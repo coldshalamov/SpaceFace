@@ -3,14 +3,14 @@
  "purpose": "Produced hull renders for the interface (design/frontend/ONE_PHOTOGRAPH.md section 9, asset 1): new-game and load stage posters, shipworks elevation.",
  "classification": "project-original",
  "license": "Rendered from project-original SpaceFace ship GLBs; no third-party payload.",
- "renderer": "Blender Cycles (CPU), the Look restated for Cycles (clear coat, warm key / cyan rim, lamp gain, game reflection env), AgX High Contrast, exposure 0.8, transparent film, 64 samples + denoise, saturation x1.2",
- "lighting": "warm key upper-left front, cold rim behind right, low fill, top soft; the world background at 0.35",
+ "renderer": "SpaceFace release assemblies, Three.js, four-sample linear HDR, contact shading and transparent lamp glow",
+ "lighting": "Cold overhead strips, steel fill and amber loading ramp",
  "hidden": "COLLISION_HULL and any helper/proxy/collision mesh (the game never draws them)",
- "script": "tools/art/render_hull_posters.mjs (render_hull.py, render_jig.py, jig_glyph.py, holo_glyph.py)",
+ "script": "tools/art/render_hull_posters.mjs and fittedHullStudio.js",
  "views": {
-  "hero": "perspective 70 mm, camera on the nose side swung 35 deg to port, 24 deg above, framed to the bounding sphere; 2400 x 1350",
-  "side": "orthographic starboard elevation, nose to the right, ortho scale 1.18 x the longest plan dimension; 2400 x 1100",
-  "top": "orthographic plan, camera straight down, ortho scale 1.18 x the longest plan dimension, rendered nose along +X and published rotated 90 deg counter-clockwise (nose up); marks are in the published image; 1024 x 1024"
+  "hero": "Perspective three-quarter port bow, 2400 x 1350. Alternate starting guns share the camera at 1440 x 810.",
+  "side": "Orthographic elevation, nose right, 2400 x 1100.",
+  "top": "Orthographic plan, nose up, 1024 x 1024. Coordinates from the assembled sockets."
  },
  "cssWidth": {
   "hero": 1200,
@@ -19,159 +19,84 @@
  },
  "hulls": {
   "ship_kestrel": {
-   "sourceGlb": "assets/ships/parts/wholeships/kestrel.glb",
-   "sourceGlbSha256": "5C046B50B92C4BDE9C43820F640D411A893E2312AAC3FA860EB99065AB5781DA",
+   "sourceGlb": "assets/ships/release/parts/wholeships/kestrel.glb",
+   "sourceGlbSha256": "F718D381ACF1B859E54FD9CC965E370F1129E0456B9D25C3ABEDD4F6378A2495",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_kestrel.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "ship_kestrel.hero.webp",
+    "wpn_concussion_cannon_s": "rig/ship_kestrel.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_kestrel.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 135094,
+    "bytes": 289168,
     "hullSize": [
-     27.52,
-     13.261,
-     6.82
+     24.089,
+     11.603,
+     5.968
     ],
     "longAxis": 0,
     "marks": {
-     "KESTREL_V4_LOD0_ROOT": [
-      0.4944,
-      0.5217,
-      71.429
-     ],
-     "MOTION_KESTREL_ARMOR_CAP": [
-      0.537,
-      0.5728,
-      67.712
-     ],
-     "MOTION_KESTREL_CANOPY": [
-      0.452,
-      0.4917,
-      68.824
-     ],
-     "MOTION_KESTREL_DISH": [
-      0.5085,
-      0.3521,
-      72.388
-     ],
-     "MOTION_KESTREL_DISH_STEM": [
-      0.5085,
-      0.3521,
-      72.388
-     ],
-     "MOTION_KESTREL_DISH_FEED": [
-      0.5141,
-      0.3144,
-      72.36
-     ],
-     "MOTION_KESTREL_IRIS_0": [
-      0.7126,
-      0.3063,
-      80.432
-     ],
-     "MOTION_KESTREL_IRIS_1": [
-      0.6819,
-      0.2586,
-      80.865
-     ],
-     "MOTION_KESTREL_IRIS_2": [
-      0.6503,
-      0.2806,
-      82.002
-     ],
-     "MOTION_KESTREL_IRIS_3": [
-      0.649,
-      0.3485,
-      82.706
-     ],
-     "MOTION_KESTREL_IRIS_4": [
-      0.6788,
-      0.3956,
-      82.273
-     ],
-     "MOTION_KESTREL_IRIS_5": [
-      0.7107,
-      0.3753,
-      81.136
-     ],
-     "MOTION_KESTREL_MINING": [
-      0.2787,
-      0.7994,
-      62.801
-     ],
-     "MOTION_KESTREL_POD_ARM_SHOULDER": [
-      0.6207,
-      0.4743,
-      69.791
-     ],
-     "MOTION_KESTREL_POD_ARM_ELBOW": [
-      0.6381,
-      0.4551,
-      70.689
-     ],
-     "MOTION_KESTREL_POD_HATCH": [
-      0.618,
-      0.4607,
-      69.491
-     ],
-     "MOTION_KESTREL_STRUT_F": [
-      0.4195,
-      0.6869,
-      68.759
-     ],
-     "MOTION_KESTREL_STRUT_P": [
-      0.5887,
-      0.5675,
-      74.458
-     ],
-     "MOTION_KESTREL_STRUT_S": [
-      0.5198,
-      0.5321,
-      76.135
-     ],
      "SOCKET_Camera_Focus": [
-      0.4944,
-      0.5063,
-      71.287
+      0.4982,
+      0.5062,
+      78.075
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5067,
-      0.5996,
-      72.882
+      0.5176,
+      0.6338,
+      79.441
      ],
      "SOCKET_Engine_Main": [
-      0.6839,
-      0.3239,
-      81.793
+      0.8064,
+      0.2698,
+      86.431
      ],
      "SOCKET_Mining_Front": [
-      0.2755,
-      0.8044,
-      62.694
+      0.1676,
+      0.8735,
+      71.31
      ],
      "SOCKET_RCS_Port": [
-      0.625,
-      0.6096,
-      66.59
+      0.6489,
+      0.6619,
+      73.592
      ],
      "SOCKET_RCS_Starboard": [
-      0.3272,
-      0.4544,
-      73.507
+      0.2841,
+      0.4157,
+      80.584
      ],
      "SOCKET_Trail_Main": [
-      0.6863,
-      0.3215,
-      81.943
+      0.8104,
+      0.2664,
+      86.55
      ],
      "SOCKET_Utility_Dorsal": [
-      0.6042,
-      0.4539,
-      69.73
+      0.6414,
+      0.4551,
+      76.379
      ],
      "SOCKET_Weapon_Front": [
-      0.2642,
-      0.6884,
-      61.403
+      0.1287,
+      0.7468,
+      69.757
+     ],
+     "SOCKET_Retro_Port": [
+      0.3515,
+      0.73,
+      72.895
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2571,
+      0.6598,
+      74.701
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1287,
+      0.7468,
+      69.757
      ]
     }
    },
@@ -179,153 +104,73 @@
     "file": "ship_kestrel.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 73010,
+    "bytes": 120346,
     "hullSize": [
-     27.52,
-     13.261,
-     6.82
+     24.089,
+     11.603,
+     5.968
     ],
     "longAxis": 0,
     "marks": {
-     "KESTREL_V4_LOD0_ROOT": [
-      0.5111,
-      0.5242,
-      82.56
-     ],
-     "MOTION_KESTREL_ARMOR_CAP": [
-      0.5804,
-      0.4825,
-      85.96
-     ],
-     "MOTION_KESTREL_CANOPY": [
-      0.5912,
-      0.4153,
-      82.56
-     ],
-     "MOTION_KESTREL_DISH": [
-      0.4433,
-      0.3327,
-      81.66
-     ],
-     "MOTION_KESTREL_DISH_STEM": [
-      0.4433,
-      0.3327,
-      81.66
-     ],
-     "MOTION_KESTREL_DISH_FEED": [
-      0.4323,
-      0.2837,
-      81.66
-     ],
-     "MOTION_KESTREL_IRIS_0": [
-      0.0938,
-      0.4661,
-      84.058
-     ],
-     "MOTION_KESTREL_IRIS_1": [
-      0.0938,
-      0.408,
-      82.56
-     ],
-     "MOTION_KESTREL_IRIS_2": [
-      0.0938,
-      0.4661,
-      81.062
-     ],
-     "MOTION_KESTREL_IRIS_3": [
-      0.0938,
-      0.5823,
-      81.062
-     ],
-     "MOTION_KESTREL_IRIS_4": [
-      0.0938,
-      0.6404,
-      82.56
-     ],
-     "MOTION_KESTREL_IRIS_5": [
-      0.0938,
-      0.5823,
-      84.058
-     ],
-     "MOTION_KESTREL_MINING": [
-      0.8837,
-      0.5947,
-      82.56
-     ],
-     "MOTION_KESTREL_POD_ARM_SHOULDER": [
-      0.4587,
-      0.42,
-      86.91
-     ],
-     "MOTION_KESTREL_POD_ARM_ELBOW": [
-      0.4218,
-      0.42,
-      86.91
-     ],
-     "MOTION_KESTREL_POD_HATCH": [
-      0.4649,
-      0.3952,
-      86.91
-     ],
-     "MOTION_KESTREL_STRUT_F": [
-      0.6527,
-      0.6518,
-      82.56
-     ],
-     "MOTION_KESTREL_STRUT_P": [
-      0.3879,
-      0.6686,
-      84.16
-     ],
-     "MOTION_KESTREL_STRUT_S": [
-      0.3879,
-      0.6686,
-      80.96
-     ],
      "SOCKET_Camera_Focus": [
-      0.5111,
+      0.5112,
       0.5007,
-      82.56
+      72.266
      ],
      "SOCKET_Cargo_Ventral": [
-      0.4865,
-      0.6653,
-      82.56
+      0.4866,
+      0.6652,
+      72.266
      ],
      "SOCKET_Engine_Main": [
-      0.0846,
+      0.0849,
       0.5242,
-      82.56
+      72.266
      ],
      "SOCKET_Mining_Front": [
       0.8886,
-      0.5968,
-      82.56
+      0.5967,
+      72.266
      ],
      "SOCKET_RCS_Port": [
-      0.5604,
-      0.494,
-      89.16
+      0.5605,
+      0.4939,
+      78.041
      ],
      "SOCKET_RCS_Starboard": [
-      0.5604,
-      0.494,
-      75.96
+      0.5605,
+      0.4939,
+      66.491
      ],
      "SOCKET_Trail_Main": [
-      0.0784,
+      0.0787,
       0.5242,
-      82.56
+      72.266
      ],
      "SOCKET_Utility_Dorsal": [
-      0.4664,
-      0.3932,
-      86.36
+      0.4666,
+      0.3999,
+      75.591
      ],
      "SOCKET_Weapon_Front": [
-      0.8997,
-      0.4281,
-      82.56
+      0.9237,
+      0.4348,
+      72.266
+     ],
+     "SOCKET_Retro_Port": [
+      0.7409,
+      0.5295,
+      73.758
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7409,
+      0.5295,
+      70.774
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9237,
+      0.4348,
+      72.266
      ]
     }
    },
@@ -333,241 +178,171 @@
     "file": "ship_kestrel.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 51582,
+    "bytes": 72132,
     "hullSize": [
-     27.52,
-     13.261,
-     6.82
+     24.089,
+     11.603,
+     5.968
     ],
     "longAxis": 0,
     "marks": {
-     "KESTREL_V4_LOD0_ROOT": [
-      0.5,
-      0.4889,
-      82.92
-     ],
-     "MOTION_KESTREL_ARMOR_CAP": [
-      0.3953,
-      0.4196,
-      82.3
-     ],
-     "MOTION_KESTREL_CANOPY": [
-      0.5,
-      0.4088,
-      81.3
-     ],
-     "MOTION_KESTREL_DISH": [
-      0.5277,
-      0.5567,
-      80.07
-     ],
-     "MOTION_KESTREL_DISH_STEM": [
-      0.5277,
-      0.5567,
-      80.07
-     ],
-     "MOTION_KESTREL_DISH_FEED": [
-      0.5277,
-      0.5677,
-      79.34
-     ],
-     "MOTION_KESTREL_IRIS_0": [
-      0.4539,
-      0.9062,
-      82.055
-     ],
-     "MOTION_KESTREL_IRIS_1": [
-      0.5,
-      0.9062,
-      81.19
-     ],
-     "MOTION_KESTREL_IRIS_2": [
-      0.5461,
-      0.9062,
-      82.055
-     ],
-     "MOTION_KESTREL_IRIS_3": [
-      0.5461,
-      0.9062,
-      83.785
-     ],
-     "MOTION_KESTREL_IRIS_4": [
-      0.5,
-      0.9062,
-      84.65
-     ],
-     "MOTION_KESTREL_IRIS_5": [
-      0.4539,
-      0.9062,
-      83.785
-     ],
-     "MOTION_KESTREL_MINING": [
-      0.5,
-      0.1163,
-      83.97
-     ],
-     "MOTION_KESTREL_POD_ARM_SHOULDER": [
-      0.366,
-      0.5413,
-      81.37
-     ],
-     "MOTION_KESTREL_POD_ARM_ELBOW": [
-      0.366,
-      0.5782,
-      81.37
-     ],
-     "MOTION_KESTREL_POD_HATCH": [
-      0.366,
-      0.5351,
-      81
-     ],
-     "MOTION_KESTREL_STRUT_F": [
-      0.5,
-      0.3473,
-      84.82
-     ],
-     "MOTION_KESTREL_STRUT_P": [
-      0.4507,
-      0.6121,
-      85.07
-     ],
-     "MOTION_KESTREL_STRUT_S": [
-      0.5493,
-      0.6121,
-      85.07
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
-      0.4889,
-      82.57
+      0.4888,
+      72.275
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.5135,
-      85.02
+      0.5134,
+      74.419
      ],
      "SOCKET_Engine_Main": [
       0.5,
-      0.9154,
-      82.92
+      0.9151,
+      72.581
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.1114,
-      84
+      73.526
      ],
      "SOCKET_RCS_Port": [
       0.2968,
-      0.4396,
-      82.47
+      0.4395,
+      72.187
      ],
      "SOCKET_RCS_Starboard": [
       0.7032,
-      0.4396,
-      82.47
+      0.4395,
+      72.187
      ],
      "SOCKET_Trail_Main": [
       0.5,
-      0.9216,
-      82.92
+      0.9213,
+      72.581
      ],
      "SOCKET_Utility_Dorsal": [
       0.383,
-      0.5336,
-      80.97
+      0.5334,
+      70.962
      ],
      "SOCKET_Weapon_Front": [
       0.5,
-      0.1003,
-      81.49
+      0.0763,
+      71.417
+     ],
+     "SOCKET_Retro_Port": [
+      0.4475,
+      0.2591,
+      72.651
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5525,
+      0.2591,
+      72.651
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0763,
+      71.417
      ]
     }
    }
   },
   "ship_pelican": {
-   "sourceGlb": "assets/ships/parts/wholeships/pelican_production_v1.glb",
-   "sourceGlbSha256": "B8E88754055E08A3BBA0ACF67F8E450B03327C8A6568988554CBB929CA0D70BD",
+   "sourceGlb": "assets/ships/release/parts/wholeships/pelican_production_v1.glb",
+   "sourceGlbSha256": "26FB42469FD1ACD4A85342239384BC75E0E9AB0598391A416BD5EC5FCB434E84",
+   "startingGuns": {
+    "wpn_autocannon_s": "ship_pelican.hero.webp",
+    "wpn_pulse_laser_s": "rig/ship_pelican.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_pelican.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_pelican.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 116594,
+    "bytes": 177178,
     "hullSize": [
-     14.71,
-     6.26,
-     4.634
+     27.52,
+     11.711,
+     8.67
     ],
     "longAxis": 0,
     "marks": {
-     "PELICAN_PRODUCTION_V1_LOD0_ROOT": [
-      0.501,
-      0.516,
-      38.356
-     ],
-     "MOTION_HULL_CORE": [
-      0.501,
-      0.516,
-      38.356
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      37.365
+      0.4189,
+      0.5037,
+      87.945
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6828,
-      39.168
+      0.4737,
+      0.7057,
+      91.201
      ],
      "SOCKET_Engine_Main": [
-      0.6596,
-      0.3431,
-      42.881
+      0.7318,
+      0.2555,
+      97.317
      ],
      "SOCKET_Mining_Front": [
-      0.2696,
-      0.7522,
-      33.177
+      0.1265,
+      0.7643,
+      80.848
      ],
      "SOCKET_RCS_Port": [
-      0.5803,
-      0.5406,
-      37.262
+      0.5724,
+      0.5233,
+      87.313
      ],
      "SOCKET_RCS_Starboard": [
-      0.4238,
-      0.4614,
-      39.23
+      0.3795,
+      0.3963,
+      91.567
      ],
      "SOCKET_Tether_Massline": [
-      0.5897,
-      0.3246,
-      40.239
+      0.6165,
+      0.2267,
+      92.731
      ],
      "SOCKET_Trail_Main": [
-      0.6895,
-      0.312,
-      43.868
+      0.782,
+      0.2137,
+      98.994
      ],
      "SOCKET_Trail_Port": [
-      0.72,
-      0.3247,
-      43.458
+      0.8214,
+      0.2356,
+      98.107
      ],
      "SOCKET_Trail_Starboard": [
-      0.6596,
-      0.2995,
-      44.278
+      0.7433,
+      0.1922,
+      99.88
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3082,
-      37.324
+      0.4737,
+      0.201,
+      87.678
      ],
      "SOCKET_Weapon_Front": [
-      0.2652,
-      0.7424,
-      33.041
+      0.1204,
+      0.7509,
+      80.605
+     ],
+     "SOCKET_Retro_Port": [
+      0.3599,
+      0.6964,
+      83.148
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2162,
+      0.5905,
+      86.293
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1204,
+      0.7509,
+      80.605
      ]
     }
    },
@@ -575,83 +350,88 @@
     "file": "ship_pelican.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 62872,
+    "bytes": 77000,
     "hullSize": [
-     14.71,
-     6.26,
-     4.634
+     27.52,
+     11.711,
+     8.67
     ],
     "longAxis": 0,
     "marks": {
-     "PELICAN_PRODUCTION_V1_LOD0_ROOT": [
-      0.498,
-      0.5261,
-      44.13
-     ],
-     "MOTION_HULL_CORE": [
-      0.498,
-      0.5261,
-      44.13
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
       0.5,
-      44.13
+      82.56
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.785,
-      44.13
+      82.56
      ],
      "SOCKET_Engine_Main": [
       0.1466,
       0.5135,
-      44.13
+      82.56
      ],
      "SOCKET_Mining_Front": [
       0.8949,
       0.5189,
-      44.13
+      82.56
      ],
      "SOCKET_RCS_Port": [
       0.5,
       0.5,
-      46.008
+      86.073
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
       0.5,
-      42.252
+      79.046
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
       0.3674,
-      44.13
+      82.56
      ],
      "SOCKET_Trail_Main": [
       0.0705,
       0.5135,
-      44.13
+      82.56
      ],
      "SOCKET_Trail_Port": [
       0.0705,
       0.5135,
-      44.913
+      84.024
      ],
      "SOCKET_Trail_Starboard": [
       0.0705,
       0.5135,
-      43.347
+      81.096
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.215,
-      44.13
+      82.56
      ],
      "SOCKET_Weapon_Front": [
       0.9007,
       0.5,
-      44.13
+      82.56
+     ],
+     "SOCKET_Retro_Port": [
+      0.7228,
+      0.5314,
+      85.158
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7228,
+      0.5314,
+      79.962
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9007,
+      0.5,
+      82.56
      ]
     }
    },
@@ -659,181 +439,191 @@
     "file": "ship_pelican.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 42236,
+    "bytes": 42404,
     "hullSize": [
-     14.71,
-     6.26,
-     4.634
+     27.52,
+     11.711,
+     8.67
     ],
     "longAxis": 0,
     "marks": {
-     "PELICAN_PRODUCTION_V1_LOD0_ROOT": [
-      0.5,
-      0.502,
-      44.337
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.502,
-      44.337
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      44.13
+      82.56
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      46.397
+      86.802
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.8534,
-      44.237
+      82.761
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.1051,
-      44.28
+      82.841
      ],
      "SOCKET_RCS_Port": [
       0.3918,
       0.5,
-      44.13
+      82.56
      ],
      "SOCKET_RCS_Starboard": [
       0.6082,
       0.5,
-      44.13
+      82.56
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      43.075
+      80.586
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9295,
-      44.237
+      82.761
      ],
      "SOCKET_Trail_Port": [
       0.4549,
       0.9295,
-      44.237
+      82.761
      ],
      "SOCKET_Trail_Starboard": [
       0.5451,
       0.9295,
-      44.237
+      82.761
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      41.863
+      78.318
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0993,
-      44.13
+      82.56
+     ],
+     "SOCKET_Retro_Port": [
+      0.42,
+      0.2772,
+      83.028
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.58,
+      0.2772,
+      83.028
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0993,
+      82.56
      ]
     }
    }
   },
   "ship_wasp": {
-   "sourceGlb": "assets/ships/parts/wholeships/wasp_production_v1.glb",
-   "sourceGlbSha256": "23F1F312B699A523158A26EB86C5E161BD80CAE58EE0F8C0A2384DC3ED16FD1A",
+   "sourceGlb": "assets/ships/release/parts/wholeships/wasp_production_v1.glb",
+   "sourceGlbSha256": "A993B30CEA91975086EF663A8569A4E66147478D4C27E32F9FF57FA5127DD263",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_wasp.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_wasp.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_wasp.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_wasp.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 118514,
+    "bytes": 157118,
     "hullSize": [
-     21.62,
-     16.16,
-     2.65
+     18.92,
+     14.142,
+     2.32
     ],
     "longAxis": 0,
     "marks": {
-     "WASP_PRODUCTION_V1_LOD0_ROOT": [
-      0.5018,
-      0.5219,
-      56.452
-     ],
-     "MOTION_WASP_GUNS": [
-      0.4356,
-      0.5592,
-      53.834
-     ],
-     "MOTION_WASP_WINGLET_P": [
-      0.7844,
-      0.4234,
-      59.738
-     ],
-     "MOTION_WASP_WINGLET_S": [
-      0.5163,
-      0.3055,
-      64.977
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      54.918
+      0.4157,
+      0.5376,
+      60.373
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.571,
-      56.731
+      0.4517,
+      0.5758,
+      61.915
      ],
      "SOCKET_Engine_Main": [
-      0.6683,
-      0.3448,
-      63.541
+      0.6298,
+      0.3642,
+      67.798
      ],
      "SOCKET_Mining_Front": [
-      0.2632,
-      0.7543,
-      48.558
+      0.2153,
+      0.7271,
+      54.891
      ],
      "SOCKET_RCS_Port": [
-      0.6439,
-      0.5728,
-      53.672
+      0.5881,
+      0.5754,
+      59.124
      ],
      "SOCKET_RCS_Starboard": [
-      0.3686,
-      0.4335,
-      58.752
+      0.3254,
+      0.4402,
+      63.854
      ],
      "SOCKET_Tether_Massline": [
-      0.589,
-      0.3842,
-      59.588
+      0.5447,
+      0.3977,
+      64.405
      ],
      "SOCKET_Trail_Main": [
-      0.6886,
-      0.3236,
-      64.529
+      0.6328,
+      0.3614,
+      67.914
      ],
      "SOCKET_Trail_Port": [
-      0.7424,
-      0.3464,
-      63.47
+      0.7646,
+      0.3979,
+      66.529
      ],
      "SOCKET_Trail_Starboard": [
-      0.6365,
-      0.3016,
-      65.587
+      0.5437,
+      0.3002,
+      70.725
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.4277,
-      55.693
+      0.4517,
+      0.4663,
+      61.256
      ],
      "SOCKET_Weapon_Front": [
-      0.2602,
-      0.7476,
-      48.422
+      0.2125,
+      0.7202,
+      54.776
+     ],
+     "SOCKET_Retro_Port": [
+      0.3579,
+      0.6739,
+      57.115
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2838,
+      0.6309,
+      58.42
+     ],
+     "SOCKET_FittedGun_0": [
+      0.3628,
+      0.742,
+      53.919
+     ],
+     "SOCKET_FittedGun_1": [
+      0.1499,
+      0.6144,
+      57.611
      ]
     }
    },
@@ -841,93 +631,93 @@
     "file": "ship_wasp.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 36150,
+    "bytes": 62834,
     "hullSize": [
-     21.62,
-     16.16,
-     2.65
+     18.92,
+     14.142,
+     2.32
     ],
     "longAxis": 0,
     "marks": {
-     "WASP_PRODUCTION_V1_LOD0_ROOT": [
-      0.4965,
-      0.5363,
-      64.86
-     ],
-     "MOTION_WASP_GUNS": [
-      0.6219,
-      0.4893,
-      64.86
-     ],
-     "MOTION_WASP_WINGLET_P": [
-      0.1829,
-      0.5192,
-      69.86
-     ],
-     "MOTION_WASP_WINGLET_S": [
-      0.1829,
-      0.5192,
-      59.86
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
       0.5,
-      64.86
+      56.759
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.609,
-      64.86
+      56.759
      ],
      "SOCKET_Engine_Main": [
       0.1241,
       0.5321,
-      64.86
+      56.759
      ],
      "SOCKET_Mining_Front": [
       0.9041,
       0.5128,
-      64.86
+      56.759
      ],
      "SOCKET_RCS_Port": [
       0.5,
       0.5,
-      69.708
+      61.001
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
       0.5,
-      60.012
+      52.516
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
       0.4615,
-      64.86
+      56.759
      ],
      "SOCKET_Trail_Main": [
-      0.0724,
+      0.117,
       0.5321,
-      64.86
+      56.759
      ],
      "SOCKET_Trail_Port": [
-      0.0724,
-      0.5321,
-      66.88
+      0.0747,
+      0.5363,
+      60.522
      ],
      "SOCKET_Trail_Starboard": [
-      0.0724,
-      0.5321,
-      62.84
+      0.0747,
+      0.5363,
+      52.996
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.391,
-      64.86
+      0.4406,
+      56.759
      ],
      "SOCKET_Weapon_Front": [
       0.908,
       0.5,
-      64.86
+      56.759
+     ],
+     "SOCKET_Retro_Port": [
+      0.7361,
+      0.5417,
+      57.929
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7361,
+      0.5417,
+      55.589
+     ],
+     "SOCKET_FittedGun_0": [
+      0.8453,
+      0.489,
+      60.07
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8453,
+      0.489,
+      53.448
      ]
     }
    },
@@ -935,206 +725,206 @@
     "file": "ship_wasp.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 51906,
+    "bytes": 77180,
     "hullSize": [
-     21.62,
-     16.16,
-     2.65
+     18.92,
+     14.142,
+     2.32
     ],
     "longAxis": 0,
     "marks": {
-     "WASP_PRODUCTION_V1_LOD0_ROOT": [
-      0.5,
-      0.5035,
-      65.285
-     ],
-     "MOTION_WASP_GUNS": [
-      0.5,
-      0.3781,
-      64.735
-     ],
-     "MOTION_WASP_WINGLET_P": [
-      0.304,
-      0.8171,
-      65.085
-     ],
-     "MOTION_WASP_WINGLET_S": [
-      0.696,
-      0.8171,
-      65.085
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      64.86
+      56.759
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      66.135
+      57.874
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.8759,
-      65.235
+      57.087
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0959,
-      65.01
+      56.89
      ],
      "SOCKET_RCS_Port": [
       0.31,
       0.5,
-      64.86
+      56.759
      ],
      "SOCKET_RCS_Starboard": [
       0.69,
       0.5,
-      64.86
+      56.759
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      64.41
+      56.365
      ],
      "SOCKET_Trail_Main": [
       0.5,
-      0.9276,
-      65.235
+      0.883,
+      57.087
      ],
      "SOCKET_Trail_Port": [
-      0.4208,
-      0.9276,
-      65.235
+      0.3314,
+      0.9253,
+      57.131
      ],
      "SOCKET_Trail_Starboard": [
-      0.5792,
-      0.9276,
-      65.235
+      0.6686,
+      0.9253,
+      57.131
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      63.585
+      56.151
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.092,
-      64.86
+      56.759
+     ],
+     "SOCKET_Retro_Port": [
+      0.4476,
+      0.2639,
+      57.186
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5524,
+      0.2639,
+      57.186
+     ],
+     "SOCKET_FittedGun_0": [
+      0.3517,
+      0.1547,
+      56.647
+     ],
+     "SOCKET_FittedGun_1": [
+      0.6483,
+      0.1547,
+      56.647
      ]
     }
    }
   },
   "ship_hornet": {
-   "sourceGlb": "assets/ships/parts/wholeships/hornet_production_v1.glb",
-   "sourceGlbSha256": "602C73827C0D729C87D264F729C6F7F7642F53D0F8BCEE0898CFC9710D8C37EC",
+   "sourceGlb": "assets/ships/release/parts/wholeships/hornet_production_v1.glb",
+   "sourceGlbSha256": "F88D3A20B828425C8587EE74FE1A39AFA1B888F97913B58FD470E3B29CF90C6E",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_hornet.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_hornet.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_hornet.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_hornet.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 125878,
+    "bytes": 176266,
     "hullSize": [
-     9.84,
-     8.8,
-     1.455
+     27.52,
+     25.076,
+     4.482
     ],
     "longAxis": 0,
     "marks": {
-     "HORNET_LOD0_ROOT": [
-      0.4869,
-      0.5431,
-      25.456
-     ],
-     "MOTION_HORNET_CANARD_P": [
-      0.4387,
-      0.707,
-      23.152
-     ],
-     "MOTION_HORNET_CANARD_S": [
-      0.3098,
-      0.6314,
-      24.2
-     ],
-     "MOTION_HORNET_FLAP_P": [
-      0.7853,
-      0.4608,
-      27.079
-     ],
-     "MOTION_HORNET_FLAP_S": [
-      0.5027,
-      0.3334,
-      29.594
-     ],
-     "MOTION_HORNET_TIPPOD_P": [
-      0.8898,
-      0.5204,
-      25.826
-     ],
-     "MOTION_HORNET_TIPPOD_S": [
-      0.3955,
-      0.2956,
-      30.175
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      24.995
+      0.3465,
+      0.5425,
+      88.03
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.5828,
-      25.86
+      0.3946,
+      0.6005,
+      90.312
      ],
-     "SOCKET_Engine_Main": [
-      0.6779,
-      0.3377,
-      29.144
+     "SOCKET_Engine_Port": [
+      0.6939,
+      0.3256,
+      98.213
+     ],
+     "SOCKET_Engine_Starboard": [
+      0.6284,
+      0.2886,
+      99.906
      ],
      "SOCKET_Mining_Front": [
-      0.2793,
-      0.7491,
-      22.337
+      0.102,
+      0.77,
+      81.305
      ],
      "SOCKET_RCS_Port": [
-      0.6738,
-      0.588,
-      24.201
+      0.582,
+      0.6263,
+      85.055
      ],
      "SOCKET_RCS_Starboard": [
-      0.3441,
-      0.4211,
-      26.967
+      0.225,
+      0.3903,
+      93.994
      ],
      "SOCKET_Tether_Massline": [
-      0.5891,
-      0.3795,
-      27.104
-     ],
-     "SOCKET_Trail_Main": [
-      0.6903,
-      0.3247,
-      29.421
+      0.5194,
+      0.3642,
+      93.351
      ],
      "SOCKET_Trail_Port": [
-      0.7548,
-      0.352,
-      28.845
+      0.7061,
+      0.3151,
+      98.688
      ],
      "SOCKET_Trail_Starboard": [
-      0.6282,
-      0.2985,
-      29.997
+      0.6407,
+      0.2785,
+      100.381
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.4154,
-      25.308
+      0.3946,
+      0.436,
+      88.999
      ],
-     "SOCKET_Weapon_Front": [
-      0.2729,
-      0.7345,
-      22.202
+     "SOCKET_Weapon_Port": [
+      0.7402,
+      0.6962,
+      84.199
+     ],
+     "SOCKET_Weapon_Starboard": [
+      0.1807,
+      0.3312,
+      98.251
+     ],
+     "SOCKET_Retro_Port": [
+      0.2401,
+      0.741,
+      82.921
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.155,
+      0.6763,
+      85.04
+     ],
+     "SOCKET_FittedGun_0": [
+      0.7402,
+      0.6962,
+      84.199
+     ],
+     "SOCKET_FittedGun_1": [
+      0.1807,
+      0.3312,
+      98.251
+     ],
+     "SOCKET_FittedGun_2": [
+      0.3189,
+      0.462,
+      86.423
      ]
     }
    },
@@ -1142,108 +932,103 @@
     "file": "ship_hornet.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 49506,
+    "bytes": 63838,
     "hullSize": [
-     9.84,
-     8.8,
-     1.455
+     27.52,
+     25.076,
+     4.482
     ],
     "longAxis": 0,
     "marks": {
-     "HORNET_LOD0_ROOT": [
-      0.5258,
-      0.5447,
-      29.52
-     ],
-     "MOTION_HORNET_CANARD_P": [
-      0.7325,
-      0.5522,
-      30.52
-     ],
-     "MOTION_HORNET_CANARD_S": [
-      0.7325,
-      0.5522,
-      28.52
-     ],
-     "MOTION_HORNET_FLAP_P": [
-      0.1986,
-      0.5616,
-      31.92
-     ],
-     "MOTION_HORNET_FLAP_S": [
-      0.1986,
-      0.5616,
-      27.12
-     ],
-     "MOTION_HORNET_TIPPOD_P": [
-      0.233,
-      0.5447,
-      33.67
-     ],
-     "MOTION_HORNET_TIPPOD_S": [
-      0.233,
-      0.5447,
-      25.37
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      29.52
+      0.5139,
+      82.559
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.6273,
-      29.52
+      0.6412,
+      82.559
      ],
-     "SOCKET_Engine_Main": [
-      0.0995,
-      0.5371,
-      29.52
+     "SOCKET_Engine_Port": [
+      0.078,
+      0.551,
+      83.958
+     ],
+     "SOCKET_Engine_Starboard": [
+      0.078,
+      0.551,
+      81.161
      ],
      "SOCKET_Mining_Front": [
       0.8807,
-      0.5282,
-      29.52
+      0.5421,
+      82.559
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      32.16
+      0.5139,
+      89.942
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      26.88
+      0.5139,
+      75.176
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
-      0.454,
-      29.52
-     ],
-     "SOCKET_Trail_Main": [
-      0.0677,
-      0.5371,
-      29.52
+      0.4678,
+      82.559
      ],
      "SOCKET_Trail_Port": [
-      0.0677,
-      0.5371,
-      30.62
+      0.0565,
+      0.551,
+      83.958
      ],
      "SOCKET_Trail_Starboard": [
-      0.0677,
-      0.5371,
-      28.42
+      0.0565,
+      0.551,
+      81.161
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.3727,
-      29.52
+      0.4289,
+      82.559
      ],
-     "SOCKET_Weapon_Front": [
-      0.8893,
-      0.5,
-      29.52
+     "SOCKET_Weapon_Port": [
+      0.4354,
+      0.5585,
+      94.166
+     ],
+     "SOCKET_Weapon_Starboard": [
+      0.4354,
+      0.5585,
+      70.953
+     ],
+     "SOCKET_Retro_Port": [
+      0.7655,
+      0.5639,
+      84.309
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7655,
+      0.5639,
+      80.808
+     ],
+     "SOCKET_FittedGun_0": [
+      0.4354,
+      0.5585,
+      94.166
+     ],
+     "SOCKET_FittedGun_1": [
+      0.4354,
+      0.5585,
+      70.953
+     ],
+     "SOCKET_FittedGun_2": [
+      0.6047,
+      0.3855,
+      82.559
      ]
     }
    },
@@ -1251,206 +1036,201 @@
     "file": "ship_hornet.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 67176,
+    "bytes": 73750,
     "hullSize": [
-     9.84,
-     8.8,
-     1.455
+     27.52,
+     25.076,
+     4.482
     ],
     "longAxis": 0,
     "marks": {
-     "HORNET_LOD0_ROOT": [
-      0.5,
-      0.4742,
-      29.758
-     ],
-     "MOTION_HORNET_CANARD_P": [
-      0.4139,
-      0.2675,
-      29.798
-     ],
-     "MOTION_HORNET_CANARD_S": [
-      0.5861,
-      0.2675,
-      29.798
-     ],
-     "MOTION_HORNET_FLAP_P": [
-      0.2933,
-      0.8014,
-      29.848
-     ],
-     "MOTION_HORNET_FLAP_S": [
-      0.7067,
-      0.8014,
-      29.848
-     ],
-     "MOTION_HORNET_TIPPOD_P": [
-      0.1426,
-      0.767,
-      29.758
-     ],
-     "MOTION_HORNET_TIPPOD_S": [
-      0.8574,
-      0.767,
-      29.758
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      29.52
+      82.766
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      30.198
+      84.661
      ],
-     "SOCKET_Engine_Main": [
-      0.5,
-      0.9005,
-      29.718
+     "SOCKET_Engine_Port": [
+      0.4569,
+      0.922,
+      83.318
+     ],
+     "SOCKET_Engine_Starboard": [
+      0.5431,
+      0.922,
+      83.318
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.1193,
-      29.67
+      83.185
      ],
      "SOCKET_RCS_Port": [
       0.2726,
       0.5,
-      29.52
+      82.766
      ],
      "SOCKET_RCS_Starboard": [
       0.7274,
       0.5,
-      29.52
+      82.766
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      29.275
-     ],
-     "SOCKET_Trail_Main": [
-      0.5,
-      0.9323,
-      29.718
+      82.08
      ],
      "SOCKET_Trail_Port": [
-      0.4053,
-      0.9323,
-      29.718
+      0.4569,
+      0.9435,
+      83.318
      ],
      "SOCKET_Trail_Starboard": [
-      0.5947,
-      0.9323,
-      29.718
+      0.5431,
+      0.9435,
+      83.318
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      28.842
+      81.501
      ],
-     "SOCKET_Weapon_Front": [
+     "SOCKET_Weapon_Port": [
+      0.1426,
+      0.5646,
+      83.43
+     ],
+     "SOCKET_Weapon_Starboard": [
+      0.8574,
+      0.5646,
+      83.43
+     ],
+     "SOCKET_Retro_Port": [
+      0.4461,
+      0.2345,
+      83.51
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5539,
+      0.2345,
+      83.51
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1426,
+      0.5646,
+      83.43
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8574,
+      0.5646,
+      83.43
+     ],
+     "SOCKET_FittedGun_2": [
       0.5,
-      0.1107,
-      29.52
+      0.3953,
+      80.854
      ]
     }
    }
   },
   "ship_mule": {
-   "sourceGlb": "assets/ships/parts/wholeships/mule_production_v1.glb",
-   "sourceGlbSha256": "8CE294B2DB1EF8B4F38605C630C1A8A3C6CDB69696C41A173F6E0DB3551B66A8",
+   "sourceGlb": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
+   "sourceGlbSha256": "F2B8EF1EBACDC02F327D5770B80329C124A24002369423DA48A0FE840B4A2D39",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_mule.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_mule.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "ship_mule.hero.webp"
+   },
    "hero": {
     "file": "ship_mule.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 169418,
+    "bytes": 428158,
     "hullSize": [
-     17.387,
-     10.542,
-     4.514
+     37.838,
+     22.793,
+     9.728
     ],
     "longAxis": 0,
     "marks": {
-     "MULE_PRODUCTION_V1_LOD0_ROOT": [
-      0.512,
-      0.5422,
-      45.898
-     ],
-     "MOTION_HULL_CORE": [
-      0.512,
-      0.5422,
-      45.898
-     ],
-     "MOTION_MULE_BLADE": [
-      0.3215,
-      0.7459,
-      40.66
-     ],
-     "MOTION_MULE_TOWERS": [
-      0.4555,
-      0.531,
-      43.815
-     ],
      "SOCKET_Camera_Focus": [
-      0.4812,
-      0.5322,
-      44.716
+      0.5076,
+      0.4341,
+      122.045
      ],
      "SOCKET_Cargo_Ventral": [
-      0.513,
-      0.6088,
-      46.339
+      0.552,
+      0.5294,
+      125.411
      ],
      "SOCKET_Engine_Main": [
-      0.6824,
-      0.3672,
-      51.934
+      0.798,
+      0.2471,
+      136.371
      ],
      "SOCKET_Mining_Front": [
-      0.3013,
-      0.6167,
-      39.49
+      0.2664,
+      0.5165,
+      111.596
      ],
      "SOCKET_RCS_Port": [
-      0.5877,
-      0.5365,
-      44.594
+      0.6342,
+      0.4506,
+      121.217
      ],
      "SOCKET_RCS_Starboard": [
-      0.4421,
-      0.4631,
-      46.772
+      0.4738,
+      0.3455,
+      126.691
      ],
      "SOCKET_Tether_Massline": [
-      0.5948,
-      0.3795,
-      48.128
+      0.6686,
+      0.2578,
+      128.73
      ],
      "SOCKET_Trail_Main": [
-      0.6865,
-      0.3627,
-      52.098
+      0.8042,
+      0.2418,
+      136.696
      ],
      "SOCKET_Trail_Port": [
-      0.7149,
-      0.375,
-      51.645
+      0.834,
+      0.3001,
+      130.259
      ],
      "SOCKET_Trail_Starboard": [
-      0.6587,
-      0.3506,
-      52.552
+      0.6637,
+      0.2007,
+      136.187
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5132,
-      0.4581,
-      45.444
+      0.5523,
+      0.3511,
+      123.459
      ],
      "SOCKET_Weapon_Front": [
-      0.2977,
-      0.604,
-      39.334
+      0.2618,
+      0.5015,
+      111.267
+     ],
+     "SOCKET_Retro_Port": [
+      0.5439,
+      0.6328,
+      113.039
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.267,
+      0.4329,
+      122.396
+     ],
+     "SOCKET_FittedGun_0": [
+      0.2618,
+      0.5015,
+      111.267
      ]
     }
    },
@@ -1458,93 +1238,88 @@
     "file": "ship_mule.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 78790,
+    "bytes": 188650,
     "hullSize": [
-     17.387,
-     10.542,
-     4.514
+     37.838,
+     22.793,
+     9.728
     ],
     "longAxis": 0,
     "marks": {
-     "MULE_PRODUCTION_V1_LOD0_ROOT": [
-      0.4759,
-      0.5843,
-      52.161
-     ],
-     "MOTION_HULL_CORE": [
-      0.4759,
-      0.5843,
-      52.161
-     ],
-     "MOTION_MULE_BLADE": [
-      0.8171,
-      0.5843,
-      52.161
-     ],
-     "MOTION_MULE_TOWERS": [
-      0.5851,
-      0.478,
-      52.161
-     ],
      "SOCKET_Camera_Focus": [
       0.5367,
-      0.5193,
-      52.161
+      0.5216,
+      113.515
      ],
      "SOCKET_Cargo_Ventral": [
       0.4738,
-      0.6907,
-      52.161
+      0.693,
+      113.515
      ],
      "SOCKET_Engine_Main": [
       0.086,
-      0.5971,
-      52.161
+      0.5994,
+      113.515
      ],
      "SOCKET_Mining_Front": [
       0.843,
-      0.3823,
-      52.161
+      0.3846,
+      113.515
      ],
      "SOCKET_RCS_Port": [
       0.4738,
-      0.5193,
-      54.239
+      0.5216,
+      118.037
      ],
      "SOCKET_RCS_Starboard": [
       0.4738,
-      0.5193,
-      50.084
+      0.5216,
+      108.994
      ],
      "SOCKET_Tether_Massline": [
       0.3006,
-      0.4634,
-      52.161
+      0.4658,
+      113.515
      ],
      "SOCKET_Trail_Main": [
       0.0753,
-      0.5971,
-      52.161
+      0.5994,
+      113.515
      ],
      "SOCKET_Trail_Port": [
-      0.0753,
-      0.5971,
-      53.027
+      0.1738,
+      0.542,
+      118.412
      ],
      "SOCKET_Trail_Starboard": [
-      0.0753,
-      0.5971,
-      51.296
+      0.1738,
+      0.542,
+      108.619
      ],
      "SOCKET_Utility_Dorsal": [
       0.4738,
-      0.4567,
-      52.161
+      0.4633,
+      113.515
      ],
      "SOCKET_Weapon_Front": [
       0.8478,
-      0.361,
-      52.161
+      0.3633,
+      113.515
+     ],
+     "SOCKET_Retro_Port": [
+      0.6811,
+      0.5275,
+      121.244
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6811,
+      0.5275,
+      105.787
+     ],
+     "SOCKET_FittedGun_0": [
+      0.8478,
+      0.3633,
+      113.515
      ]
     }
    },
@@ -1552,181 +1327,191 @@
     "file": "ship_mule.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 65462,
+    "bytes": 99978,
     "hullSize": [
-     17.387,
-     10.542,
-     4.514
+     37.838,
+     22.793,
+     9.728
     ],
     "longAxis": 0,
     "marks": {
-     "MULE_PRODUCTION_V1_LOD0_ROOT": [
-      0.5,
-      0.5241,
-      52.954
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.5241,
-      52.954
-     ],
-     "MOTION_MULE_BLADE": [
-      0.5,
-      0.1829,
-      52.954
-     ],
-     "MOTION_MULE_TOWERS": [
-      0.5,
-      0.4149,
-      51.954
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4633,
-      52.342
+      113.957
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5262,
-      53.954
+      117.465
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.914,
-      53.074
+      115.55
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.157,
-      51.054
+      111.154
      ],
      "SOCKET_RCS_Port": [
       0.3987,
       0.5262,
-      52.342
+      113.957
      ],
      "SOCKET_RCS_Starboard": [
       0.6013,
       0.5262,
-      52.342
+      113.957
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6994,
-      51.817
+      112.814
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9247,
-      53.074
+      115.55
      ],
      "SOCKET_Trail_Port": [
-      0.4578,
-      0.9247,
-      53.074
+      0.3903,
+      0.8262,
+      114.375
      ],
      "SOCKET_Trail_Starboard": [
-      0.5422,
-      0.9247,
-      53.074
+      0.6097,
+      0.8262,
+      114.375
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5262,
-      51.754
+      112.764
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.1522,
-      50.854
+      110.719
+     ],
+     "SOCKET_Retro_Port": [
+      0.3269,
+      0.3189,
+      114.079
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6731,
+      0.3189,
+      114.079
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.1522,
+      110.719
      ]
     }
    }
   },
   "ship_drifter": {
-   "sourceGlb": "assets/ships/parts/wholeships/drifter_production_v1.glb",
-   "sourceGlbSha256": "1E088387BDA49503A58EA2A2621F4B1FDEAFD385D192EDC031FC22475BD79AB6",
+   "sourceGlb": "assets/ships/release/parts/wholeships/drifter_production_v1.glb",
+   "sourceGlbSha256": "08AD80BE5AF359C7ACEAB574557E022164BD4328AFC6902028304D87C5F7CB72",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_drifter.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_drifter.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_drifter.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_drifter.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 100630,
+    "bytes": 192462,
     "hullSize": [
-     18.62,
-     7.11,
-     3.365
+     30.96,
+     11.822,
+     5.595
     ],
     "longAxis": 0,
     "marks": {
-     "DRIFTER_LOD0_ROOT": [
-      0.5055,
-      0.5405,
-      48.949
-     ],
-     "MOTION_HULL_CORE": [
-      0.5055,
-      0.5405,
-      48.949
-     ],
      "SOCKET_Camera_Focus": [
-      0.4637,
-      0.5357,
-      47.316
+      0.416,
+      0.489,
+      98.973
      ],
      "SOCKET_Cargo_Ventral": [
-      0.4989,
-      0.6044,
-      49.094
+      0.4764,
+      0.5954,
+      101.782
      ],
      "SOCKET_Engine_Main": [
-      0.671,
-      0.3587,
-      55.045
+      0.7843,
+      0.2407,
+      110.684
      ],
      "SOCKET_Mining_Front": [
-      0.2642,
-      0.7528,
-      41.899
+      0.0869,
+      0.7774,
+      90.811
      ],
      "SOCKET_RCS_Port": [
-      0.5714,
-      0.5361,
-      47.302
+      0.5748,
+      0.5037,
+      98.487
      ],
      "SOCKET_RCS_Starboard": [
-      0.4296,
-      0.4644,
-      49.559
+      0.3821,
+      0.3769,
+      102.823
      ],
      "SOCKET_Tether_Massline": [
-      0.588,
-      0.3786,
-      51.305
+      0.6331,
+      0.2656,
+      104.955
      ],
      "SOCKET_Trail_Main": [
-      0.6873,
-      0.3414,
-      55.733
+      0.7903,
+      0.2357,
+      110.887
      ],
      "SOCKET_Trail_Port": [
-      0.7148,
-      0.3532,
-      55.263
+      0.9075,
+      0.2751,
+      109.525
      ],
      "SOCKET_Trail_Starboard": [
-      0.6603,
-      0.3299,
-      56.204
+      0.7211,
+      0.1695,
+      113.853
      ],
      "SOCKET_Utility_Dorsal": [
-      0.4988,
-      0.3915,
-      47.766
+      0.4764,
+      0.3867,
+      100.283
      ],
      "SOCKET_Weapon_Front": [
-      0.2607,
-      0.745,
-      41.763
+      0.0816,
+      0.7657,
+      90.595
+     ],
+     "SOCKET_Retro_Port": [
+      0.3429,
+      0.6686,
+      93.913
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2191,
+      0.6417,
+      97.149
+     ],
+     "SOCKET_FittedGun_0": [
+      0.0816,
+      0.7657,
+      90.595
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8045,
+      0.101,
+      110.314
      ]
     }
    },
@@ -1734,83 +1519,93 @@
     "file": "ship_drifter.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 56652,
+    "bytes": 71484,
     "hullSize": [
-     18.62,
-     7.11,
-     3.365
+     30.96,
+     11.822,
+     5.595
     ],
     "longAxis": 0,
     "marks": {
-     "DRIFTER_LOD0_ROOT": [
-      0.4868,
-      0.5737,
-      55.825
-     ],
-     "MOTION_HULL_CORE": [
-      0.4868,
-      0.5737,
-      55.825
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
       0.5,
-      55.825
+      92.821
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.6621,
-      55.825
+      92.821
      ],
      "SOCKET_Engine_Main": [
       0.1136,
       0.5638,
-      55.825
+      92.821
      ],
      "SOCKET_Mining_Front": [
       0.901,
       0.5149,
-      55.825
+      92.821
      ],
      "SOCKET_RCS_Port": [
       0.5,
       0.5,
-      57.979
+      96.403
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
       0.5,
-      53.671
+      89.24
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
       0.4533,
-      55.825
+      92.821
      ],
      "SOCKET_Trail_Main": [
-      0.0717,
+      0.1054,
       0.5638,
-      55.825
+      92.821
      ],
      "SOCKET_Trail_Port": [
-      0.0717,
-      0.5638,
-      56.722
+      0.0745,
+      0.5687,
+      96.396
      ],
      "SOCKET_Trail_Starboard": [
-      0.0717,
-      0.5638,
-      54.928
+      0.0745,
+      0.5687,
+      89.246
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.3379,
-      55.825
+      0.4466,
+      92.821
      ],
      "SOCKET_Weapon_Front": [
       0.9055,
       0.5,
-      55.825
+      92.821
+     ],
+     "SOCKET_Retro_Port": [
+      0.7166,
+      0.5146,
+      95.249
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7166,
+      0.5791,
+      90.645
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9055,
+      0.5,
+      92.821
+     ],
+     "SOCKET_FittedGun_1": [
+      0.0897,
+      0.4253,
+      92.821
      ]
     }
    },
@@ -1818,171 +1613,191 @@
     "file": "ship_drifter.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 40374,
+    "bytes": 44436,
     "hullSize": [
-     18.62,
-     7.11,
-     3.365
+     30.96,
+     11.822,
+     5.595
     ],
     "longAxis": 0,
     "marks": {
-     "DRIFTER_LOD0_ROOT": [
-      0.5016,
-      0.5132,
-      56.602
-     ],
-     "MOTION_HULL_CORE": [
-      0.5016,
-      0.5132,
-      56.602
-     ],
      "SOCKET_Camera_Focus": [
       0.5016,
       0.4322,
-      55.86
+      92.879
      ],
      "SOCKET_Cargo_Ventral": [
       0.5016,
       0.5,
-      57.492
+      95.593
      ],
      "SOCKET_Engine_Main": [
       0.5016,
       0.8864,
-      56.502
+      93.947
      ],
      "SOCKET_Mining_Front": [
       0.5016,
       0.099,
-      56.01
+      93.129
      ],
      "SOCKET_RCS_Port": [
       0.4036,
       0.5,
-      55.86
+      92.879
      ],
      "SOCKET_RCS_Starboard": [
       0.5996,
       0.5,
-      55.86
+      92.879
      ],
      "SOCKET_Tether_Massline": [
       0.5016,
       0.6864,
-      55.39
+      92.098
      ],
      "SOCKET_Trail_Main": [
       0.5016,
-      0.9283,
-      56.502
+      0.8946,
+      93.947
      ],
      "SOCKET_Trail_Port": [
-      0.4607,
-      0.9283,
-      56.502
+      0.4037,
+      0.9255,
+      94.03
      ],
      "SOCKET_Trail_Starboard": [
-      0.5424,
-      0.9283,
-      56.502
+      0.5994,
+      0.9255,
+      94.03
      ],
      "SOCKET_Utility_Dorsal": [
       0.5016,
       0.5,
-      54.228
+      91.985
      ],
      "SOCKET_Weapon_Front": [
       0.5016,
       0.0945,
-      55.86
+      92.879
+     ],
+     "SOCKET_Retro_Port": [
+      0.4351,
+      0.2834,
+      93.123
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5612,
+      0.2834,
+      94.203
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5016,
+      0.0945,
+      92.879
+     ],
+     "SOCKET_FittedGun_1": [
+      0.5016,
+      0.9103,
+      91.629
      ]
     }
    }
   },
   "ship_ironback": {
-   "sourceGlb": "assets/ships/parts/wholeships/ironback_production_v1.glb",
-   "sourceGlbSha256": "60F36486FED2CB896E319DB857F7D2B6EDC6CB88812D9433FF08B07FEA53749A",
+   "sourceGlb": "assets/ships/release/parts/wholeships/ironback_production_v1.glb",
+   "sourceGlbSha256": "9B78D621AD0568D521C561BE336A534238C69AF89E6FC986D092D6BD57EDC8A5",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_ironback.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_ironback.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_ironback.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_ironback.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 109566,
+    "bytes": 314232,
     "hullSize": [
-     19.916,
-     6.78,
-     3.824
+     41.28,
+     14.052,
+     7.926
     ],
     "longAxis": 0,
     "marks": {
-     "IRONBACK_LOD0_ROOT": [
-      0.4997,
-      0.5525,
-      52.124
-     ],
-     "MOTION_HULL_CORE": [
-      0.4997,
-      0.5525,
-      52.124
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      50.59
+      0.4909,
+      0.4574,
+      131.917
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6119,
-      52.54
+      0.5469,
+      0.5656,
+      135.763
      ],
      "SOCKET_Engine_Main": [
-      0.6821,
-      0.3525,
-      59.342
+      0.8495,
+      0.2182,
+      148.451
      ],
      "SOCKET_Mining_Front": [
-      0.2644,
-      0.7539,
-      44.765
+      0.1844,
+      0.7252,
+      120.977
      ],
      "SOCKET_RCS_Port": [
-      0.5639,
-      0.5323,
-      50.716
+      0.6273,
+      0.4639,
+      131.608
      ],
      "SOCKET_RCS_Starboard": [
-      0.4387,
-      0.469,
-      52.848
+      0.4695,
+      0.3601,
+      136.712
      ],
      "SOCKET_Tether_Massline": [
-      0.5891,
-      0.3778,
-      54.847
+      0.6922,
+      0.2484,
+      139.874
      ],
      "SOCKET_Trail_Main": [
-      0.6882,
-      0.3461,
-      59.619
+      0.86,
+      0.2094,
+      148.972
      ],
      "SOCKET_Trail_Port": [
-      0.7124,
-      0.3565,
-      59.175
+      0.8921,
+      0.2275,
+      147.908
      ],
      "SOCKET_Trail_Starboard": [
-      0.6643,
-      0.3358,
-      60.063
+      0.8284,
+      0.1915,
+      150.035
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3847,
-      51.025
+      0.5469,
+      0.2527,
+      132.557
      ],
      "SOCKET_Weapon_Front": [
-      0.2611,
-      0.7467,
-      44.629
+      0.1798,
+      0.7151,
+      120.707
+     ],
+     "SOCKET_Retro_Port": [
+      0.4639,
+      0.7035,
+      123.753
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2496,
+      0.5441,
+      130.644
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1798,
+      0.7151,
+      120.707
      ]
     }
    },
@@ -1990,83 +1805,88 @@
     "file": "ship_ironback.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 50294,
+    "bytes": 120418,
     "hullSize": [
-     19.916,
-     6.78,
-     3.824
+     41.28,
+     14.052,
+     7.926
     ],
     "longAxis": 0,
     "marks": {
-     "IRONBACK_LOD0_ROOT": [
-      0.5005,
-      0.5801,
-      59.749
-     ],
-     "MOTION_HULL_CORE": [
-      0.5005,
-      0.5801,
-      59.749
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
       0.5,
-      59.749
+      123.84
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.6729,
-      59.749
+      123.84
      ],
      "SOCKET_Engine_Main": [
       0.0878,
       0.5708,
-      59.749
+      123.84
      ],
      "SOCKET_Mining_Front": [
       0.9025,
       0.5139,
-      59.749
+      123.84
      ],
      "SOCKET_RCS_Port": [
       0.5,
       0.5,
-      61.783
+      128.056
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
       0.5,
-      57.715
+      119.624
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
       0.4513,
-      59.749
+      123.84
      ],
      "SOCKET_Trail_Main": [
       0.072,
       0.5708,
-      59.749
+      123.84
      ],
      "SOCKET_Trail_Port": [
       0.072,
       0.5708,
-      60.596
+      125.597
      ],
      "SOCKET_Trail_Starboard": [
       0.072,
       0.5708,
-      58.901
+      122.083
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.3271,
-      59.749
+      123.84
      ],
      "SOCKET_Weapon_Front": [
       0.9067,
       0.5,
-      59.749
+      123.84
+     ],
+     "SOCKET_Retro_Port": [
+      0.7254,
+      0.5532,
+      129.531
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7254,
+      0.5532,
+      118.149
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9067,
+      0.5,
+      123.84
      ]
     }
    },
@@ -2074,181 +1894,186 @@
     "file": "ship_ironback.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 43884,
+    "bytes": 78222,
     "hullSize": [
-     19.916,
-     6.78,
-     3.824
+     41.28,
+     14.052,
+     7.926
     ],
     "longAxis": 0,
     "marks": {
-     "IRONBACK_LOD0_ROOT": [
-      0.5,
-      0.4995,
-      60.611
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4995,
-      60.611
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      59.749
+      123.84
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      61.611
+      127.7
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9122,
-      60.511
+      125.42
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0975,
-      59.899
+      124.151
      ],
      "SOCKET_RCS_Port": [
-      0.4135,
+      0.4134,
       0.5,
-      59.749
+      123.84
      ],
      "SOCKET_RCS_Starboard": [
       0.5865,
       0.5,
-      59.749
+      123.84
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      59.224
+      122.752
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.928,
-      60.511
+      125.42
      ],
      "SOCKET_Trail_Port": [
       0.4639,
       0.928,
-      60.511
+      125.42
      ],
      "SOCKET_Trail_Starboard": [
       0.5361,
       0.928,
-      60.511
+      125.42
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      57.886
+      119.98
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0933,
-      59.749
+      123.84
+     ],
+     "SOCKET_Retro_Port": [
+      0.3832,
+      0.2746,
+      125.027
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6168,
+      0.2746,
+      125.027
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0933,
+      123.84
      ]
     }
    }
   },
   "ship_hawser": {
-   "sourceGlb": "assets/ships/parts/wholeships/yard_tug.glb",
-   "sourceGlbSha256": "4CEAC593D5489242577FDE8F0C1157C390C289BE179832CB28BB5D5D63C383FA",
+   "sourceGlb": "assets/ships/release/parts/wholeships/yard_tug.glb",
+   "sourceGlbSha256": "7A727819779BDD66413A6279DEC69B4479EA41061DBF4FBD326F2F5E6B441825",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_hawser.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_hawser.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_hawser.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_hawser.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 123998,
+    "bytes": 217380,
     "hullSize": [
-     26.292,
-     7.82,
-     5.795
+     37.837,
+     11.253,
+     8.767
     ],
     "longAxis": 0,
     "marks": {
-     "SF_NPCWORK_YARD_TUG_ROOT": [
-      0.5028,
-      0.5714,
-      69.153
-     ],
-     "MOTION_YARD_TUG_FAIRLEAD": [
-      0.6542,
-      0.3316,
-      76.146
-     ],
-     "MOTION_YARD_TUG_HOOK": [
-      0.6618,
-      0.3341,
-      76.697
-     ],
-     "MOTION_YARD_TUG_WINCH": [
-      0.6174,
-      0.3435,
-      73.844
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      66.786
+      0.4681,
+      0.4296,
+      120.825
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6293,
-      69.518
+      0.5248,
+      0.5638,
+      124.582
      ],
      "SOCKET_Engine_Main": [
-      0.6826,
-      0.3768,
-      78.657
+      0.8321,
+      0.2237,
+      136.435
      ],
      "SOCKET_Mining_Front": [
-      0.2608,
-      0.755,
-      58.959
+      0.1526,
+      0.7008,
+      110.613
      ],
      "SOCKET_RCS_Port": [
-      0.5557,
-      0.5282,
-      67.131
+      0.5957,
+      0.4293,
+      120.837
      ],
      "SOCKET_RCS_Starboard": [
-      0.4463,
-      0.4728,
-      69.59
+      0.4562,
+      0.3378,
+      124.924
      ],
      "SOCKET_Tether_Massline": [
-      0.6637,
-      0.332,
-      76.809
+      0.7989,
+      0.1582,
+      133.915
      ],
      "SOCKET_Trail_Main": [
-      0.6872,
-      0.3718,
-      78.934
+      0.8401,
+      0.2168,
+      136.797
      ],
      "SOCKET_Trail_Port": [
-      0.7082,
-      0.3811,
-      78.422
+      0.8683,
+      0.233,
+      135.945
      ],
      "SOCKET_Trail_Starboard": [
-      0.6663,
-      0.3627,
-      79.446
+      0.8122,
+      0.2008,
+      137.649
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3662,
-      67.202
+      0.5248,
+      0.1968,
+      121.179
      ],
      "SOCKET_Weapon_Front": [
-      0.2584,
-      0.7495,
-      58.823
+      0.149,
+      0.693,
+      110.425
+     ],
+     "SOCKET_Retro_Port": [
+      0.4439,
+      0.7058,
+      115.265
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2675,
+      0.574,
+      120.433
+     ],
+     "SOCKET_FittedGun_0": [
+      0.149,
+      0.693,
+      110.425
      ]
     }
    },
@@ -2256,93 +2081,88 @@
     "file": "ship_hawser.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 72658,
+    "bytes": 79270,
     "hullSize": [
-     26.292,
-     7.82,
-     5.795
+     37.837,
+     11.253,
+     8.767
     ],
     "longAxis": 0,
     "marks": {
-     "SF_NPCWORK_YARD_TUG_ROOT": [
-      0.4943,
-      0.6144,
-      78.877
-     ],
-     "MOTION_YARD_TUG_FAIRLEAD": [
-      0.1607,
-      0.4843,
-      78.877
-     ],
-     "MOTION_YARD_TUG_HOOK": [
-      0.1414,
-      0.5019,
-      78.877
-     ],
-     "MOTION_YARD_TUG_WINCH": [
-      0.2494,
-      0.4421,
-      78.877
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      78.877
+      0.4896,
+      113.51
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.7002,
-      78.877
+      0.6898,
+      113.51
      ],
      "SOCKET_Engine_Main": [
       0.085,
-      0.6144,
-      78.877
+      0.604,
+      113.51
      ],
      "SOCKET_Mining_Front": [
       0.9076,
-      0.5105,
-      78.877
+      0.5001,
+      113.51
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      81.223
+      0.4896,
+      116.886
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      76.531
+      0.4896,
+      110.134
      ],
      "SOCKET_Tether_Massline": [
       0.1366,
-      0.5019,
-      78.877
+      0.4915,
+      113.51
      ],
      "SOCKET_Trail_Main": [
-      0.0731,
-      0.6144,
-      78.877
+      0.073,
+      0.604,
+      113.51
      ],
      "SOCKET_Trail_Port": [
-      0.0731,
-      0.6144,
-      79.854
+      0.073,
+      0.604,
+      114.917
      ],
      "SOCKET_Trail_Starboard": [
-      0.0731,
-      0.6144,
-      77.899
+      0.073,
+      0.604,
+      112.103
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.2998,
-      78.877
+      0.2893,
+      113.51
      ],
      "SOCKET_Weapon_Front": [
       0.9108,
-      0.5,
-      78.877
+      0.4896,
+      113.51
+     ],
+     "SOCKET_Retro_Port": [
+      0.6995,
+      0.6094,
+      117.779
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6995,
+      0.6094,
+      109.242
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9108,
+      0.4896,
+      113.51
      ]
     }
    },
@@ -2350,181 +2170,201 @@
     "file": "ship_hawser.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 48572,
+    "bytes": 50588,
     "hullSize": [
-     26.292,
-     7.82,
-     5.795
+     37.837,
+     11.253,
+     8.767
     ],
     "longAxis": 0,
     "marks": {
-     "SF_NPCWORK_YARD_TUG_ROOT": [
-      0.5,
-      0.5057,
-      80.504
-     ],
-     "MOTION_YARD_TUG_FAIRLEAD": [
-      0.5,
-      0.8393,
-      78.654
-     ],
-     "MOTION_YARD_TUG_HOOK": [
-      0.5,
-      0.8586,
-      78.904
-     ],
-     "MOTION_YARD_TUG_WINCH": [
-      0.5,
-      0.7506,
-      78.054
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      78.877
+      113.296
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      81.724
+      117.394
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.915,
-      80.504
+      115.638
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0924,
-      79.027
+      113.512
      ],
      "SOCKET_RCS_Port": [
       0.4244,
       0.5,
-      78.877
+      113.296
      ],
      "SOCKET_RCS_Starboard": [
       0.5756,
       0.5,
-      78.877
+      113.296
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.8634,
-      78.904
+      113.336
      ],
      "SOCKET_Trail_Main": [
       0.5,
-      0.9269,
-      80.504
+      0.927,
+      115.638
      ],
      "SOCKET_Trail_Port": [
       0.4685,
-      0.9269,
-      80.504
+      0.927,
+      115.638
      ],
      "SOCKET_Trail_Starboard": [
       0.5315,
-      0.9269,
-      80.504
+      0.927,
+      115.638
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      76.03
+      109.199
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0892,
-      78.877
+      113.296
+     ],
+     "SOCKET_Retro_Port": [
+      0.4044,
+      0.3005,
+      115.748
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5956,
+      0.3005,
+      115.748
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0892,
+      113.296
      ]
     }
    }
   },
   "ship_bastion": {
-   "sourceGlb": "assets/ships/parts/wholeships/bastion_production_v1.glb",
-   "sourceGlbSha256": "F51AB92E03AFD678B21FB25CB1706A1AFF85C996119D9CC6927898101747F86D",
+   "sourceGlb": "assets/ships/release/parts/wholeships/bastion_production_v1.glb",
+   "sourceGlbSha256": "08104753CBF8902B002D419DD2CE6F47B3867DB387B8B17796F289159C166CB3",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_bastion.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_bastion.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_bastion.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_bastion.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 108092,
+    "bytes": 233054,
     "hullSize": [
-     21.104,
-     8.6,
-     5.079
+     37.84,
+     15.419,
+     10.098
     ],
     "longAxis": 0,
     "marks": {
-     "BASTION_LOD0_ROOT": [
-      0.4926,
-      0.5901,
-      55.181
-     ],
-     "MOTION_HULL_CORE": [
-      0.4926,
-      0.5901,
-      55.181
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      53.607
+      0.4315,
+      0.4281,
+      120.719
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6407,
-      55.883
+      0.4944,
+      0.5951,
+      124.628
      ],
      "SOCKET_Engine_Main": [
-      0.6807,
-      0.3904,
-      63.154
+      0.8319,
+      0.2227,
+      136.378
      ],
      "SOCKET_Mining_Front": [
-      0.2635,
-      0.7542,
-      47.409
+      0.0858,
+      0.7269,
+      110.647
      ],
      "SOCKET_RCS_Port": [
-      0.5768,
-      0.5389,
-      53.519
+      0.6029,
+      0.4472,
+      119.974
      ],
      "SOCKET_RCS_Starboard": [
-      0.4269,
-      0.463,
-      56.223
+      0.3908,
+      0.3087,
+      125.574
      ],
      "SOCKET_Tether_Massline": [
-      0.5891,
-      0.3781,
-      58.121
+      0.6576,
+      0.1953,
+      128.017
      ],
      "SOCKET_Trail_Main": [
-      0.6872,
-      0.3833,
-      63.468
+      0.8445,
+      0.212,
+      136.89
      ],
      "SOCKET_Trail_Port": [
-      0.7161,
-      0.396,
-      62.905
+      0.8874,
+      0.2366,
+      135.723
      ],
      "SOCKET_Trail_Starboard": [
-      0.6588,
-      0.3708,
-      64.031
+      0.8022,
+      0.1877,
+      138.056
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.354,
-      53.858
+      0.4944,
+      0.1509,
+      120.92
      ],
      "SOCKET_Weapon_Front": [
-      0.2605,
-      0.7473,
-      47.274
+      0.0808,
+      0.7161,
+      110.414
+     ],
+     "SOCKET_Retro_Port": [
+      0.3599,
+      0.8162,
+      114.807
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.1835,
+      0.6804,
+      119.476
+     ],
+     "SOCKET_FittedGun_0": [
+      0.0808,
+      0.7161,
+      110.414
+     ],
+     "SOCKET_FittedGun_1": [
+      0.1772,
+      0.6841,
+      109.21
+     ],
+     "SOCKET_FittedGun_2": [
+      0.6184,
+      0.5289,
+      116.356
+     ],
+     "SOCKET_FittedGun_3": [
+      0.2738,
+      0.2987,
+      125.412
      ]
     }
    },
@@ -2532,83 +2372,103 @@
     "file": "ship_bastion.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 55192,
+    "bytes": 72300,
     "hullSize": [
-     21.104,
-     8.6,
-     5.079
+     37.84,
+     15.419,
+     10.098
     ],
     "longAxis": 0,
     "marks": {
-     "BASTION_LOD0_ROOT": [
-      0.5148,
-      0.6261,
-      63.312
-     ],
-     "MOTION_HULL_CORE": [
-      0.5148,
-      0.6261,
-      63.312
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      63.312
+      0.4758,
+      113.52
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.7181,
-      63.312
+      0.6939,
+      113.52
      ],
      "SOCKET_Engine_Main": [
       0.0891,
-      0.6349,
-      63.312
+      0.6107,
+      113.52
      ],
      "SOCKET_Mining_Front": [
       0.9037,
-      0.5131,
-      63.312
+      0.4889,
+      113.52
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      65.892
+      0.4758,
+      118.146
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      60.732
+      0.4758,
+      108.894
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
-      0.4518,
-      63.312
+      0.4276,
+      113.52
      ],
      "SOCKET_Trail_Main": [
       0.0723,
-      0.6349,
-      63.312
+      0.6107,
+      113.52
      ],
      "SOCKET_Trail_Port": [
       0.0723,
-      0.6349,
-      64.387
+      0.6107,
+      115.447
      ],
      "SOCKET_Trail_Starboard": [
       0.0723,
-      0.6349,
-      62.237
+      0.6107,
+      111.592
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.2819,
-      63.312
+      0.2577,
+      113.52
      ],
      "SOCKET_Weapon_Front": [
       0.9077,
-      0.5,
-      63.312
+      0.4758,
+      113.52
+     ],
+     "SOCKET_Retro_Port": [
+      0.7347,
+      0.6503,
+      117.375
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7347,
+      0.6503,
+      109.663
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9077,
+      0.4758,
+      113.52
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8784,
+      0.4256,
+      116.27
+     ],
+     "SOCKET_FittedGun_2": [
+      0.5591,
+      0.4643,
+      121
+     ],
+     "SOCKET_FittedGun_3": [
+      0.5591,
+      0.4643,
+      106.04
      ]
     }
    },
@@ -2616,171 +2476,206 @@
     "file": "ship_bastion.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 42258,
+    "bytes": 47810,
     "hullSize": [
-     21.104,
-     8.6,
-     5.079
+     37.84,
+     15.419,
+     10.098
     ],
     "longAxis": 0,
     "marks": {
-     "BASTION_LOD0_ROOT": [
-      0.5,
-      0.4852,
-      64.752
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4852,
-      64.752
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      63.312
+      113.024
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      65.802
+      117.488
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9109,
-      64.852
+      115.785
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0963,
-      63.462
+      113.293
      ],
      "SOCKET_RCS_Port": [
       0.3964,
       0.5,
-      63.312
+      113.024
      ],
      "SOCKET_RCS_Starboard": [
       0.6036,
       0.5,
-      63.312
+      113.024
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      62.762
+      112.038
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9277,
-      64.852
+      115.785
      ],
      "SOCKET_Trail_Port": [
       0.4568,
       0.9277,
-      64.852
+      115.785
      ],
      "SOCKET_Trail_Starboard": [
       0.5432,
       0.9277,
-      64.852
+      115.785
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      60.823
+      108.561
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0923,
-      63.312
+      113.024
+     ],
+     "SOCKET_Retro_Port": [
+      0.4137,
+      0.2653,
+      116.595
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5864,
+      0.2653,
+      116.595
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0923,
+      113.024
+     ],
+     "SOCKET_FittedGun_1": [
+      0.4384,
+      0.1216,
+      111.997
+     ],
+     "SOCKET_FittedGun_2": [
+      0.3325,
+      0.4409,
+      112.789
+     ],
+     "SOCKET_FittedGun_3": [
+      0.6675,
+      0.4409,
+      112.789
      ]
     }
    }
   },
   "ship_atlas": {
-   "sourceGlb": "assets/ships/parts/wholeships/atlas_production_v1.glb",
-   "sourceGlbSha256": "2EDB848D43D5CE2901791089C0A49CF09017442BD8661F00ECFE1CA107448D9B",
+   "sourceGlb": "assets/ships/release/parts/wholeships/atlas_production_v1.glb",
+   "sourceGlbSha256": "736FBD75A57B9C4A36E689BA3DC809F482B28DCBC0D9AB929DAAC18AD63D4276",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_atlas.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_atlas.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_atlas.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_atlas.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 134726,
+    "bytes": 239566,
     "hullSize": [
-     23.72,
-     7.58,
-     4.486
+     52.848,
+     18.57,
+     9.759
     ],
     "longAxis": 0,
     "marks": {
-     "ATLAS_LOD0_ROOT": [
-      0.4971,
-      0.5409,
-      61.854
-     ],
-     "MOTION_HULL_CORE": [
-      0.4971,
-      0.5409,
-      61.854
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      60.252
+      0.469,
+      0.4898,
+      169.287
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6107,
-      62.564
+      0.5282,
+      0.6031,
+      174.071
      ],
      "SOCKET_Engine_Main": [
-      0.6824,
-      0.3404,
-      70.569
+      0.8499,
+      0.2177,
+      189.717
      ],
      "SOCKET_Mining_Front": [
-      0.262,
-      0.7547,
-      53.232
+      0.1419,
+      0.7735,
+      155.445
      ],
      "SOCKET_RCS_Port": [
-      0.5599,
-      0.5303,
-      60.48
+      0.6085,
+      0.4932,
+      169.095
      ],
      "SOCKET_RCS_Starboard": [
-      0.4424,
-      0.4708,
-      62.864
+      0.4508,
+      0.3899,
+      175.084
      ],
      "SOCKET_Tether_Massline": [
-      0.5892,
-      0.3716,
-      65.272
+      0.6824,
+      0.2589,
+      179.12
      ],
      "SOCKET_Trail_Main": [
-      0.6882,
-      0.3343,
-      70.884
+      0.8605,
+      0.2087,
+      190.337
      ],
      "SOCKET_Trail_Port": [
-      0.7109,
-      0.344,
-      70.387
+      0.8926,
+      0.2268,
+      189.089
      ],
      "SOCKET_Trail_Starboard": [
-      0.6657,
-      0.3248,
-      71.38
+      0.8288,
+      0.1909,
+      191.585
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3861,
-      60.78
+      0.5284,
+      0.2744,
+      170.108
      ],
      "SOCKET_Weapon_Front": [
-      0.2593,
-      0.7486,
-      53.096
+      0.1378,
+      0.7645,
+      155.162
+     ],
+     "SOCKET_Retro_Port": [
+      0.463,
+      0.6884,
+      158.755
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2184,
+      0.5122,
+      167.959
+     ],
+     "SOCKET_FittedGun_0": [
+      0.0967,
+      0.6653,
+      152.301
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8403,
+      0.0964,
+      187.292
      ]
     }
    },
@@ -2788,83 +2683,93 @@
     "file": "ship_atlas.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 61210,
+    "bytes": 72602,
     "hullSize": [
-     23.72,
-     7.58,
-     4.486
+     52.848,
+     18.57,
+     9.759
     ],
     "longAxis": 0,
     "marks": {
-     "ATLAS_LOD0_ROOT": [
-      0.5057,
-      0.5579,
-      71.16
-     ],
-     "MOTION_HULL_CORE": [
-      0.5057,
-      0.5579,
-      71.16
-     ],
      "SOCKET_Camera_Focus": [
-      0.5678,
+      0.5562,
       0.5,
-      71.16
+      158.69
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6709,
-      71.16
+      0.49,
+      0.6669,
+      158.69
      ],
      "SOCKET_Engine_Main": [
-      0.0877,
-      0.5501,
-      71.16
+      0.0874,
+      0.5489,
+      158.69
      ],
      "SOCKET_Mining_Front": [
-      0.9059,
-      0.5117,
-      71.16
+      0.8863,
+      0.5114,
+      158.69
      ],
      "SOCKET_RCS_Port": [
+      0.49,
       0.5,
-      0.5,
-      73.434
+      163.637
      ],
      "SOCKET_RCS_Starboard": [
+      0.49,
       0.5,
-      0.5,
-      68.886
+      153.743
      ],
      "SOCKET_Tether_Massline": [
-      0.3136,
-      0.4415,
-      71.16
+      0.308,
+      0.4429,
+      158.69
      ],
      "SOCKET_Trail_Main": [
-      0.0727,
-      0.5501,
-      71.16
+      0.0728,
+      0.5489,
+      158.69
      ],
      "SOCKET_Trail_Port": [
-      0.0727,
-      0.5501,
-      72.108
+      0.0728,
+      0.5489,
+      160.751
      ],
      "SOCKET_Trail_Starboard": [
-      0.0727,
-      0.5501,
-      70.213
+      0.0728,
+      0.5489,
+      156.629
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3291,
-      71.16
+      0.49,
+      0.3331,
+      158.69
      ],
      "SOCKET_Weapon_Front": [
-      0.9094,
+      0.8898,
       0.5,
-      71.16
+      158.69
+     ],
+     "SOCKET_Retro_Port": [
+      0.6959,
+      0.4988,
+      166.293
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6959,
+      0.4988,
+      151.087
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9237,
+      0.3802,
+      158.69
+     ],
+     "SOCKET_FittedGun_1": [
+      0.1045,
+      0.4054,
+      158.69
      ]
     }
    },
@@ -2872,171 +2777,201 @@
     "file": "ship_atlas.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 46554,
+    "bytes": 46828,
     "hullSize": [
-     23.72,
-     7.58,
-     4.486
+     52.848,
+     18.57,
+     9.759
     ],
     "longAxis": 0,
     "marks": {
-     "ATLAS_LOD0_ROOT": [
-      0.5,
-      0.4943,
-      71.903
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4943,
-      71.903
-     ],
      "SOCKET_Camera_Focus": [
-      0.5,
-      0.4322,
-      71.16
+      0.4976,
+      0.4438,
+      158.543
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.5,
-      73.353
+      0.4976,
+      0.51,
+      163.313
      ],
      "SOCKET_Engine_Main": [
-      0.5,
-      0.9123,
-      71.803
+      0.4976,
+      0.9126,
+      159.942
      ],
      "SOCKET_Mining_Front": [
-      0.5,
-      0.0941,
-      71.31
+      0.4976,
+      0.1137,
+      158.869
      ],
      "SOCKET_RCS_Port": [
-      0.4188,
-      0.5,
-      71.16
+      0.4183,
+      0.51,
+      158.543
      ],
      "SOCKET_RCS_Starboard": [
-      0.5812,
-      0.5,
-      71.16
+      0.577,
+      0.51,
+      158.543
      ],
      "SOCKET_Tether_Massline": [
-      0.5,
-      0.6864,
-      70.41
+      0.4976,
+      0.692,
+      156.911
      ],
      "SOCKET_Trail_Main": [
-      0.5,
-      0.9273,
-      71.803
+      0.4976,
+      0.9272,
+      159.942
      ],
      "SOCKET_Trail_Port": [
-      0.4661,
-      0.9273,
-      71.803
+      0.4646,
+      0.9272,
+      159.942
      ],
      "SOCKET_Trail_Starboard": [
-      0.5339,
-      0.9273,
-      71.803
+      0.5307,
+      0.9272,
+      159.942
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.5,
-      68.967
+      0.4976,
+      0.51,
+      153.772
      ],
      "SOCKET_Weapon_Front": [
-      0.5,
-      0.0906,
-      71.16
+      0.4976,
+      0.1102,
+      158.543
+     ],
+     "SOCKET_Retro_Port": [
+      0.3757,
+      0.3041,
+      158.509
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6196,
+      0.3041,
+      158.509
+     ],
+     "SOCKET_FittedGun_0": [
+      0.4976,
+      0.0763,
+      155.119
+     ],
+     "SOCKET_FittedGun_1": [
+      0.4976,
+      0.8955,
+      155.839
      ]
     }
    }
   },
   "ship_ranger": {
-   "sourceGlb": "assets/ships/parts/wholeships/ranger_production_v1.glb",
-   "sourceGlbSha256": "A931523A8B82A61BD3584187240EB982CF276DE2B5AC06B11C75BEF94A6552FE",
+   "sourceGlb": "assets/ships/release/parts/wholeships/ranger_production_v1.glb",
+   "sourceGlbSha256": "9C97801C041C1810F4E670A10D8281CDA4E65AB8D3672C8BE9A8EE2F74FF9C7B",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_ranger.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_ranger.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_ranger.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_ranger.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 78006,
+    "bytes": 181496,
     "hullSize": [
-     17.73,
-     7.541,
-     3.393
+     30.96,
+     13.167,
+     7.481
     ],
     "longAxis": 0,
     "marks": {
-     "RANGER_LOD0_ROOT": [
-      0.513,
-      0.557,
-      46.932
-     ],
-     "MOTION_HULL_CORE": [
-      0.513,
-      0.557,
-      46.932
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      45.037
+      0.3991,
+      0.478,
+      99.111
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6112,
-      46.768
+      0.4562,
+      0.5866,
+      101.987
      ],
      "SOCKET_Engine_Main": [
-      0.681,
-      0.3755,
-      52.956
+      0.7634,
+      0.2645,
+      111.743
      ],
      "SOCKET_Mining_Front": [
-      0.3768,
-      0.7187,
-      43.047
+      0.2585,
+      0.721,
+      96.059
      ],
      "SOCKET_RCS_Port": [
-      0.5802,
-      0.5406,
-      44.913
+      0.5592,
+      0.4986,
+      98.402
      ],
      "SOCKET_RCS_Starboard": [
-      0.4238,
-      0.4614,
-      47.283
+      0.358,
+      0.365,
+      103.184
      ],
      "SOCKET_Tether_Massline": [
-      0.589,
-      0.3871,
-      48.885
+      0.6043,
+      0.2766,
+      105.182
      ],
      "SOCKET_Trail_Main": [
-      0.6878,
-      0.3681,
-      53.232
+      0.7753,
+      0.2541,
+      112.182
      ],
      "SOCKET_Trail_Port": [
-      0.7181,
-      0.3813,
-      52.739
+      0.8162,
+      0.2777,
+      111.186
      ],
      "SOCKET_Trail_Starboard": [
-      0.6582,
-      0.3552,
-      53.726
+      0.7352,
+      0.2309,
+      113.178
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3855,
-      45.428
+      0.4562,
+      0.2701,
+      99.599
      ],
      "SOCKET_Weapon_Front": [
-      0.3738,
-      0.711,
-      42.911
+      0.2539,
+      0.71,
+      95.832
+     ],
+     "SOCKET_Retro_Port": [
+      0.3265,
+      0.7229,
+      95.44
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2343,
+      0.6532,
+      97.631
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1472,
+      0.7707,
+      90.926
+     ],
+     "SOCKET_FittedGun_1": [
+      0.0823,
+      0.7187,
+      92.451
+     ],
+     "SOCKET_FittedGun_2": [
+      0.4624,
+      0.2248,
+      99.484
      ]
     }
    },
@@ -3044,83 +2979,98 @@
     "file": "ship_ranger.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 49364,
+    "bytes": 73624,
     "hullSize": [
-     17.73,
-     7.541,
-     3.393
+     30.96,
+     13.167,
+     7.481
     ],
     "longAxis": 0,
     "marks": {
-     "RANGER_LOD0_ROOT": [
-      0.474,
-      0.6091,
-      53.19
-     ],
-     "MOTION_HULL_CORE": [
-      0.474,
-      0.6091,
-      53.19
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      53.19
+      0.525,
+      92.879
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.6717,
-      53.19
+      0.6967,
+      92.879
      ],
      "SOCKET_Engine_Main": [
       0.0892,
-      0.6091,
-      53.19
+      0.6342,
+      92.879
      ],
      "SOCKET_Mining_Front": [
       0.7273,
-      0.63,
-      53.19
+      0.655,
+      92.879
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      55.452
+      0.525,
+      96.829
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      50.928
+      0.525,
+      88.929
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
-      0.4661,
-      53.19
+      0.4911,
+      92.879
      ],
      "SOCKET_Trail_Main": [
       0.0715,
-      0.6091,
-      53.19
+      0.6342,
+      92.879
      ],
      "SOCKET_Trail_Port": [
       0.0715,
-      0.6091,
-      54.133
+      0.6342,
+      94.525
      ],
      "SOCKET_Trail_Starboard": [
       0.0715,
-      0.6091,
-      52.247
+      0.6342,
+      91.233
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.3283,
-      53.19
+      0.3533,
+      92.879
      ],
      "SOCKET_Weapon_Front": [
       0.7321,
-      0.6144,
-      53.19
+      0.6394,
+      92.879
+     ],
+     "SOCKET_Retro_Port": [
+      0.7037,
+      0.6396,
+      94.688
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7037,
+      0.6396,
+      91.07
+     ],
+     "SOCKET_FittedGun_0": [
+      0.875,
+      0.5536,
+      94.139
+     ],
+     "SOCKET_FittedGun_1": [
+      0.875,
+      0.5536,
+      91.619
+     ],
+     "SOCKET_FittedGun_2": [
+      0.4927,
+      0.3106,
+      92.879
      ]
     }
    },
@@ -3128,171 +3078,211 @@
     "file": "ship_ranger.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 39028,
+    "bytes": 51282,
     "hullSize": [
-     17.73,
-     7.541,
-     3.393
+     30.96,
+     13.167,
+     7.481
     ],
     "longAxis": 0,
     "marks": {
-     "RANGER_LOD0_ROOT": [
-      0.5,
-      0.526,
-      54.237
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.526,
-      54.237
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      53.19
+      93.298
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      54.837
+      96.173
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9108,
-      54.237
+      95.126
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.2727,
-      54.437
+      95.475
      ],
      "SOCKET_RCS_Port": [
       0.3919,
       0.5,
-      53.19
+      93.298
      ],
      "SOCKET_RCS_Starboard": [
       0.6081,
       0.5,
-      53.19
+      93.298
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      52.865
+      92.731
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9285,
-      54.237
+      95.126
      ],
      "SOCKET_Trail_Port": [
       0.4549,
       0.9285,
-      54.237
+      95.126
      ],
      "SOCKET_Trail_Starboard": [
       0.5451,
       0.9285,
-      54.237
+      95.126
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      51.543
+      90.423
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.2679,
-      54.287
+      95.213
+     ],
+     "SOCKET_Retro_Port": [
+      0.4505,
+      0.2963,
+      95.216
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5495,
+      0.2963,
+      95.216
+     ],
+     "SOCKET_FittedGun_0": [
+      0.4655,
+      0.125,
+      93.776
+     ],
+     "SOCKET_FittedGun_1": [
+      0.5345,
+      0.125,
+      93.776
+     ],
+     "SOCKET_FittedGun_2": [
+      0.5,
+      0.5073,
+      89.708
      ]
     }
    }
   },
   "ship_warden": {
-   "sourceGlb": "assets/ships/parts/wholeships/warden_production_v1.glb",
-   "sourceGlbSha256": "9700E1CEE5A14F05B833819CE14C8F215DDF8D6735F7D2C8278B1D6EE420C715",
+   "sourceGlb": "assets/ships/release/parts/wholeships/warden_production_v1.glb",
+   "sourceGlbSha256": "3AB3EFCDFAE9AA27760E6B8434548E13C805B7BFD35426D5C4AD2654E4F6C9CD",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_warden.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_warden.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_warden.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_warden.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 123038,
+    "bytes": 256414,
     "hullSize": [
-     42.126,
-     12.5,
-     11.049
+     44.719,
+     15.496,
+     11.728
     ],
     "longAxis": 0,
     "marks": {
-     "WARDEN_LOD0_ROOT": [
-      0.4944,
-      0.6065,
-      110.546
-     ],
-     "MOTION_HULL_CORE": [
-      0.4944,
-      0.6065,
-      110.546
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      107.007
+      0.4551,
+      0.4442,
+      142.906
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6547,
-      111.755
+      0.5182,
+      0.6327,
+      147.749
      ],
      "SOCKET_Engine_Main": [
-      0.6721,
-      0.4048,
-      125.336
+      0.8399,
+      0.2579,
+      160.722
      ],
      "SOCKET_Mining_Front": [
-      0.2565,
-      0.7564,
-      94.202
+      0.0972,
+      0.7481,
+      130.58
      ],
      "SOCKET_RCS_Port": [
-      0.5555,
-      0.5281,
-      107.564
+      0.5968,
+      0.4438,
+      142.926
      ],
      "SOCKET_RCS_Starboard": [
-      0.4464,
-      0.4729,
-      111.494
+      0.442,
+      0.3419,
+      147.745
      ],
      "SOCKET_Tether_Massline": [
-      0.5891,
-      0.3808,
-      116.057
+      0.6816,
+      0.2137,
+      151.575
      ],
      "SOCKET_Trail_Main": [
-      0.6863,
-      0.3892,
-      126.698
+      0.8673,
+      0.2341,
+      162.034
      ],
      "SOCKET_Trail_Port": [
-      0.7073,
-      0.3985,
-      125.879
+      0.8986,
+      0.2523,
+      161.03
      ],
      "SOCKET_Trail_Starboard": [
-      0.6656,
-      0.3801,
-      127.517
+      0.8364,
+      0.2161,
+      163.038
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3389,
-      107.302
+      0.5182,
+      0.1431,
+      142.922
      ],
      "SOCKET_Weapon_Front": [
-      0.255,
-      0.753,
-      94.066
+      0.0947,
+      0.7427,
+      130.441
+     ],
+     "SOCKET_Retro_Port": [
+      0.3744,
+      0.7724,
+      135.942
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2207,
+      0.6551,
+      140.726
+     ],
+     "SOCKET_FittedGun_0": [
+      0.0947,
+      0.7427,
+      130.441
+     ],
+     "SOCKET_FittedGun_1": [
+      0.196,
+      0.7176,
+      129.532
+     ],
+     "SOCKET_FittedGun_2": [
+      0.6023,
+      0.5172,
+      137.471
+     ],
+     "SOCKET_FittedGun_3": [
+      0.2988,
+      0.313,
+      146.851
      ]
     }
    },
@@ -3300,83 +3290,103 @@
     "file": "ship_warden.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 82542,
+    "bytes": 102866,
     "hullSize": [
-     42.126,
-     12.5,
-     11.049
+     44.719,
+     15.496,
+     11.728
     ],
     "longAxis": 0,
     "marks": {
-     "WARDEN_LOD0_ROOT": [
-      0.5112,
-      0.6547,
-      126.379
-     ],
-     "MOTION_HULL_CORE": [
-      0.5112,
-      0.6547,
-      126.379
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
       0.5,
-      126.379
+      134.156
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.7403,
-      126.379
+      134.156
      ],
      "SOCKET_Engine_Main": [
       0.1109,
       0.6437,
-      126.379
+      134.156
      ],
      "SOCKET_Mining_Front": [
       0.9137,
       0.5066,
-      126.379
+      134.156
      ],
      "SOCKET_RCS_Port": [
       0.5,
       0.5,
-      130.129
+      138.137
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
       0.5,
-      122.629
+      130.175
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
       0.4561,
-      126.379
+      134.156
      ],
      "SOCKET_Trail_Main": [
       0.0743,
       0.6437,
-      126.379
+      134.156
      ],
      "SOCKET_Trail_Port": [
       0.0743,
       0.6437,
-      127.942
+      135.815
      ],
      "SOCKET_Trail_Starboard": [
       0.0743,
       0.6437,
-      124.817
+      132.497
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.2597,
-      126.379
+      134.156
      ],
      "SOCKET_Weapon_Front": [
       0.9157,
       0.5,
-      126.379
+      134.156
+     ],
+     "SOCKET_Retro_Port": [
+      0.7311,
+      0.6278,
+      138.113
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7311,
+      0.6278,
+      130.21
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9157,
+      0.5,
+      134.156
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8793,
+      0.4644,
+      137.224
+     ],
+     "SOCKET_FittedGun_2": [
+      0.5777,
+      0.4612,
+      141.904
+     ],
+     "SOCKET_FittedGun_3": [
+      0.5777,
+      0.4612,
+      126.408
      ]
     }
    },
@@ -3384,171 +3394,221 @@
     "file": "ship_warden.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 46966,
+    "bytes": 55700,
     "hullSize": [
-     42.126,
-     12.5,
-     11.049
+     44.719,
+     15.496,
+     11.728
     ],
     "longAxis": 0,
     "marks": {
-     "WARDEN_LOD0_ROOT": [
-      0.5,
-      0.4888,
-      129.904
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4888,
-      129.904
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      126.379
+      134.156
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      131.854
+      139.967
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.8891,
-      129.654
+      137.632
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0863,
-      126.529
+      134.315
      ],
      "SOCKET_RCS_Port": [
       0.4246,
       0.5,
-      126.379
+      134.156
      ],
      "SOCKET_RCS_Starboard": [
       0.5754,
       0.5,
-      126.379
+      134.156
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      125.379
+      133.095
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9257,
-      129.654
+      137.632
      ],
      "SOCKET_Trail_Port": [
       0.4686,
       0.9257,
-      129.654
+      137.632
      ],
      "SOCKET_Trail_Starboard": [
       0.5314,
       0.9257,
-      129.654
+      137.632
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      120.905
+      128.345
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0843,
-      126.379
+      134.156
+     ],
+     "SOCKET_Retro_Port": [
+      0.425,
+      0.2689,
+      137.247
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5748,
+      0.2689,
+      137.247
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0843,
+      134.156
+     ],
+     "SOCKET_FittedGun_1": [
+      0.4419,
+      0.1207,
+      133.295
+     ],
+     "SOCKET_FittedGun_2": [
+      0.3532,
+      0.4223,
+      133.217
+     ],
+     "SOCKET_FittedGun_3": [
+      0.6468,
+      0.4223,
+      133.217
      ]
     }
    }
   },
   "ship_colossus": {
-   "sourceGlb": "assets/ships/parts/wholeships/colossus_production_v1.glb",
-   "sourceGlbSha256": "15A89FDB446B14356BC3DC1D9649788F5BDEE6776757688F7CD3A1CDB8D09F8F",
+   "sourceGlb": "assets/ships/release/parts/wholeships/colossus_production_v1.glb",
+   "sourceGlbSha256": "A458642EAD8EB1E58C0028597A54553CB56AEDC39FC023D65E8EB0C16004D042",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_colossus.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_colossus.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_colossus.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_colossus.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 141384,
+    "bytes": 222340,
     "hullSize": [
-     53.5,
-     26.216,
-     12.066
+     55.039,
+     26.97,
+     13.063
     ],
     "longAxis": 0,
     "marks": {
-     "COLOSSUS_LOD0_ROOT": [
-      0.4987,
-      0.585,
-      140.486
-     ],
-     "MOTION_HULL_CORE": [
-      0.4987,
-      0.585,
-      140.486
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      135.897
+      0.4903,
+      0.4084,
+      175.753
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6335,
-      141.534
+      0.5415,
+      0.5349,
+      181.299
      ],
      "SOCKET_Engine_Main": [
-      0.6839,
-      0.3784,
-      160.29
+      0.8211,
+      0.2247,
+      198.688
      ],
      "SOCKET_Mining_Front": [
-      0.255,
-      0.7569,
-      119.517
+      0.1976,
+      0.6548,
+      160.469
      ],
      "SOCKET_RCS_Port": [
-      0.5928,
-      0.547,
-      134.979
+      0.6482,
+      0.4362,
+      173.845
      ],
      "SOCKET_RCS_Starboard": [
-      0.4125,
-      0.4557,
-      143.221
+      0.4405,
+      0.3,
+      183.641
      ],
      "SOCKET_Tether_Massline": [
-      0.589,
-      0.3833,
-      147.437
+      0.6742,
+      0.225,
+      186.471
      ],
      "SOCKET_Trail_Main": [
-      0.6865,
-      0.3757,
-      160.604
+      0.8252,
+      0.2212,
+      198.982
      ],
      "SOCKET_Trail_Port": [
-      0.7213,
-      0.391,
-      158.887
+      0.8673,
+      0.2455,
+      196.941
      ],
      "SOCKET_Trail_Starboard": [
-      0.6523,
-      0.3607,
-      162.321
+      0.7838,
+      0.1975,
+      201.022
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3617,
-      136.666
+      0.5415,
+      0.1926,
+      176.186
      ],
      "SOCKET_Weapon_Front": [
-      0.2538,
-      0.7542,
-      119.381
+      0.196,
+      0.6513,
+      160.335
+     ],
+     "SOCKET_Retro_Port": [
+      0.4708,
+      0.7031,
+      165.874
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2713,
+      0.5516,
+      175.286
+     ],
+     "SOCKET_FittedGun_0": [
+      0.196,
+      0.6513,
+      160.335
+     ],
+     "SOCKET_FittedGun_1": [
+      0.2972,
+      0.7155,
+      156.064
+     ],
+     "SOCKET_FittedGun_2": [
+      0.1091,
+      0.565,
+      164.82
+     ],
+     "SOCKET_FittedGun_3": [
+      0.6556,
+      0.4916,
+      169.528
+     ],
+     "SOCKET_FittedGun_4": [
+      0.3629,
+      0.2959,
+      183.281
      ]
     }
    },
@@ -3556,83 +3616,108 @@
     "file": "ship_colossus.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 66648,
+    "bytes": 88012,
     "hullSize": [
-     53.5,
-     26.216,
-     12.066
+     55.039,
+     26.97,
+     13.063
     ],
     "longAxis": 0,
     "marks": {
-     "COLOSSUS_LOD0_ROOT": [
-      0.5027,
-      0.6285,
-      160.5
-     ],
-     "MOTION_HULL_CORE": [
-      0.5027,
-      0.6285,
-      160.5
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      160.5
+      0.4891,
+      165.118
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.7068,
-      160.5
+      0.6959,
+      165.118
      ],
      "SOCKET_Engine_Main": [
       0.0813,
-      0.6199,
-      160.5
+      0.609,
+      165.118
      ],
      "SOCKET_Mining_Front": [
       0.9158,
-      0.5052,
-      160.5
+      0.4943,
+      165.118
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      168.365
+      0.4891,
+      173.209
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      152.635
+      0.4891,
+      157.027
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
-      0.46,
-      160.5
+      0.4491,
+      165.118
      ],
      "SOCKET_Trail_Main": [
       0.0747,
-      0.6199,
-      160.5
+      0.609,
+      165.118
      ],
      "SOCKET_Trail_Port": [
       0.0747,
-      0.6199,
-      163.777
+      0.609,
+      168.489
      ],
      "SOCKET_Trail_Starboard": [
       0.0747,
-      0.6199,
-      157.223
+      0.609,
+      161.747
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.2932,
-      160.5
+      0.2823,
+      165.118
      ],
      "SOCKET_Weapon_Front": [
       0.9174,
-      0.5,
-      160.5
+      0.4891,
+      165.118
+     ],
+     "SOCKET_Retro_Port": [
+      0.7226,
+      0.623,
+      172.893
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7226,
+      0.623,
+      157.343
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9174,
+      0.4891,
+      165.118
+     ],
+     "SOCKET_FittedGun_1": [
+      0.9121,
+      0.4789,
+      172.35
+     ],
+     "SOCKET_FittedGun_2": [
+      0.9121,
+      0.4789,
+      157.886
+     ],
+     "SOCKET_FittedGun_3": [
+      0.5505,
+      0.48,
+      176.478
+     ],
+     "SOCKET_FittedGun_4": [
+      0.5505,
+      0.48,
+      153.758
      ]
     }
    },
@@ -3640,171 +3725,236 @@
     "file": "ship_colossus.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 55536,
+    "bytes": 69304,
     "hullSize": [
-     53.5,
-     26.216,
-     12.066
+     55.039,
+     26.97,
+     13.063
     ],
     "longAxis": 0,
     "marks": {
-     "COLOSSUS_LOD0_ROOT": [
-      0.5,
-      0.4973,
-      164.219
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4973,
-      164.219
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      160.5
+      164.793
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      166.483
+      170.948
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9187,
-      163.969
+      168.362
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0842,
-      160.65
+      164.947
      ],
      "SOCKET_RCS_Port": [
       0.3754,
       0.5,
-      160.5
+      164.793
      ],
      "SOCKET_RCS_Starboard": [
       0.6246,
       0.5,
-      160.5
+      164.793
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      159.343
+      163.603
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9253,
-      163.969
+      168.362
      ],
      "SOCKET_Trail_Port": [
       0.4481,
       0.9253,
-      163.969
+      168.362
      ],
      "SOCKET_Trail_Starboard": [
       0.5519,
       0.9253,
-      163.969
+      168.362
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      154.517
+      158.638
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0826,
-      160.5
+      164.793
+     ],
+     "SOCKET_Retro_Port": [
+      0.3803,
+      0.2774,
+      168.779
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.6197,
+      0.2774,
+      168.779
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0826,
+      164.793
+     ],
+     "SOCKET_FittedGun_1": [
+      0.3886,
+      0.0879,
+      164.491
+     ],
+     "SOCKET_FittedGun_2": [
+      0.6114,
+      0.0879,
+      164.491
+     ],
+     "SOCKET_FittedGun_3": [
+      0.3251,
+      0.4495,
+      164.523
+     ],
+     "SOCKET_FittedGun_4": [
+      0.6749,
+      0.4495,
+      164.523
      ]
     }
    }
   },
   "ship_leviathan": {
-   "sourceGlb": "assets/ships/parts/wholeships/leviathan_production_v1.glb",
-   "sourceGlbSha256": "6018D1F95B9183567B12908713D3956D4FC69327CAA7A7593F247C15EE0ACD76",
+   "sourceGlb": "assets/ships/release/parts/wholeships/leviathan_production_v1.glb",
+   "sourceGlbSha256": "730C56611F82A7094C4BB99B487BE5900C17BFF4980D17291A22AB6981D4EB5E",
+   "startingGuns": {
+    "wpn_autocannon_s": "rig/ship_leviathan.wpn_autocannon_s.webp",
+    "wpn_pulse_laser_s": "rig/ship_leviathan.wpn_pulse_laser_s.webp",
+    "wpn_concussion_cannon_s": "rig/ship_leviathan.wpn_concussion_cannon_s.webp"
+   },
    "hero": {
     "file": "ship_leviathan.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 140488,
+    "bytes": 281140,
     "hullSize": [
-     61.1,
-     33.12,
-     17.406
+     77.399,
+     42.283,
+     24.024
     ],
     "longAxis": 0,
     "marks": {
-     "LEVIATHAN_LOD0_ROOT": [
-      0.4976,
-      0.6164,
-      160.959
-     ],
-     "MOTION_HULL_CORE": [
-      0.4976,
-      0.6164,
-      160.959
-     ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      155.203
+      0.4171,
+      0.5098,
+      247.752
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6683,
-      162.38
+      0.4688,
+      0.681,
+      256.509
      ],
      "SOCKET_Engine_Main": [
-      0.6847,
-      0.4029,
-      183.865
+      0.7526,
+      0.3531,
+      281.018
      ],
      "SOCKET_Mining_Front": [
-      0.2544,
-      0.7571,
-      136.434
+      0.1208,
+      0.7613,
+      226.188
      ],
      "SOCKET_RCS_Port": [
-      0.603,
-      0.5521,
-      153.654
+      0.5883,
+      0.5459,
+      244.338
      ],
      "SOCKET_RCS_Starboard": [
-      0.4035,
-      0.4512,
-      164.067
+      0.3563,
+      0.392,
+      259.576
      ],
      "SOCKET_Tether_Massline": [
-      0.5891,
-      0.3808,
-      168.33
+      0.6028,
+      0.3197,
+      262.757
      ],
      "SOCKET_Trail_Main": [
-      0.6858,
-      0.4017,
-      184.015
+      0.7543,
+      0.3516,
+      281.19
      ],
      "SOCKET_Trail_Port": [
-      0.7242,
-      0.4189,
-      181.846
+      0.8013,
+      0.3793,
+      278.015
      ],
      "SOCKET_Trail_Starboard": [
-      0.6482,
-      0.385,
-      186.184
+      0.7083,
+      0.3245,
+      284.365
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3241,
-      155.341
+      0.4688,
+      0.2444,
+      247.405
      ],
      "SOCKET_Weapon_Front": [
-      0.2533,
-      0.7548,
-      136.298
+      0.1194,
+      0.7583,
+      226.023
+     ],
+     "SOCKET_Retro_Port": [
+      0.3743,
+      0.7791,
+      234.752
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.2131,
+      0.656,
+      245.33
+     ],
+     "SOCKET_FittedGun_0": [
+      0.1194,
+      0.7583,
+      226.023
+     ],
+     "SOCKET_FittedGun_1": [
+      0.2147,
+      0.8074,
+      225.144
+     ],
+     "SOCKET_FittedGun_2": [
+      0.0974,
+      0.713,
+      232.772
+     ],
+     "SOCKET_FittedGun_3": [
+      0.6222,
+      0.6315,
+      241.696
+     ],
+     "SOCKET_FittedGun_4": [
+      0.7769,
+      0.5127,
+      252.577
+     ],
+     "SOCKET_FittedGun_5": [
+      0.3077,
+      0.4179,
+      262.398
+     ],
+     "SOCKET_FittedGun_6": [
+      0.433,
+      0.2978,
+      275.459
      ]
     }
    },
@@ -3812,83 +3962,118 @@
     "file": "ship_leviathan.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 76310,
+    "bytes": 133232,
     "hullSize": [
-     61.1,
-     33.12,
-     17.406
+     77.399,
+     42.283,
+     24.024
     ],
     "longAxis": 0,
     "marks": {
-     "LEVIATHAN_LOD0_ROOT": [
-      0.5049,
-      0.6756,
-      183.301
-     ],
-     "MOTION_HULL_CORE": [
-      0.5049,
-      0.6756,
-      183.301
-     ],
      "SOCKET_Camera_Focus": [
       0.5678,
-      0.5,
-      183.301
+      0.5236,
+      232.197
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.7619,
-      183.301
+      0.7855,
+      232.197
      ],
      "SOCKET_Engine_Main": [
       0.0777,
-      0.665,
-      183.301
+      0.6886,
+      232.197
      ],
      "SOCKET_Mining_Front": [
       0.9168,
-      0.5045,
-      183.301
+      0.5281,
+      232.197
      ],
      "SOCKET_RCS_Port": [
       0.5,
-      0.5,
-      193.237
+      0.5236,
+      244.783
      ],
      "SOCKET_RCS_Starboard": [
       0.5,
-      0.5,
-      173.365
+      0.5236,
+      219.61
      ],
      "SOCKET_Tether_Massline": [
       0.3136,
-      0.4561,
-      183.301
+      0.4797,
+      232.197
      ],
      "SOCKET_Trail_Main": [
       0.0749,
-      0.665,
-      183.301
+      0.6886,
+      232.197
      ],
      "SOCKET_Trail_Port": [
       0.0749,
-      0.665,
-      187.441
+      0.6886,
+      237.441
      ],
      "SOCKET_Trail_Starboard": [
       0.0749,
-      0.665,
-      179.161
+      0.6886,
+      226.953
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.2381,
-      183.301
+      0.2617,
+      232.197
      ],
      "SOCKET_Weapon_Front": [
       0.9182,
-      0.5,
-      183.301
+      0.5236,
+      232.197
+     ],
+     "SOCKET_Retro_Port": [
+      0.7248,
+      0.6401,
+      240.934
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7248,
+      0.6401,
+      223.46
+     ],
+     "SOCKET_FittedGun_0": [
+      0.9182,
+      0.5236,
+      232.197
+     ],
+     "SOCKET_FittedGun_1": [
+      0.8803,
+      0.5573,
+      238.497
+     ],
+     "SOCKET_FittedGun_2": [
+      0.8803,
+      0.5573,
+      225.897
+     ],
+     "SOCKET_FittedGun_3": [
+      0.5137,
+      0.5777,
+      249.297
+     ],
+     "SOCKET_FittedGun_4": [
+      0.3201,
+      0.5756,
+      251.097
+     ],
+     "SOCKET_FittedGun_5": [
+      0.5137,
+      0.5777,
+      215.097
+     ],
+     "SOCKET_FittedGun_6": [
+      0.3201,
+      0.5756,
+      213.297
      ]
     }
    },
@@ -3896,181 +4081,217 @@
     "file": "ship_leviathan.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 60548,
+    "bytes": 91920,
     "hullSize": [
-     61.1,
-     33.12,
-     17.406
+     77.399,
+     42.283,
+     24.024
     ],
     "longAxis": 0,
     "marks": {
-     "LEVIATHAN_LOD0_ROOT": [
-      0.5,
-      0.4951,
-      189.104
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4951,
-      189.104
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4322,
-      183.301
+      233.185
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5,
-      191.954
+      244.146
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9223,
-      188.754
+      240.093
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.0832,
-      183.451
+      233.375
      ],
      "SOCKET_RCS_Port": [
       0.3622,
       0.5,
-      183.301
+      233.185
      ],
      "SOCKET_RCS_Starboard": [
       0.6378,
       0.5,
-      183.301
+      233.185
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.6864,
-      181.851
+      231.348
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9251,
-      188.754
+      240.093
      ],
      "SOCKET_Trail_Port": [
       0.4426,
       0.9251,
-      188.754
+      240.093
      ],
      "SOCKET_Trail_Starboard": [
       0.5574,
       0.9251,
-      188.754
+      240.093
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5,
-      174.648
+      222.224
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.0818,
-      183.301
+      233.185
+     ],
+     "SOCKET_Retro_Port": [
+      0.4043,
+      0.2752,
+      238.061
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.5957,
+      0.2752,
+      238.061
+     ],
+     "SOCKET_FittedGun_0": [
+      0.5,
+      0.0818,
+      233.185
+     ],
+     "SOCKET_FittedGun_1": [
+      0.431,
+      0.1197,
+      234.596
+     ],
+     "SOCKET_FittedGun_2": [
+      0.569,
+      0.1197,
+      234.596
+     ],
+     "SOCKET_FittedGun_3": [
+      0.3128,
+      0.4863,
+      235.451
+     ],
+     "SOCKET_FittedGun_4": [
+      0.2931,
+      0.6799,
+      235.361
+     ],
+     "SOCKET_FittedGun_5": [
+      0.6872,
+      0.4863,
+      235.451
+     ],
+     "SOCKET_FittedGun_6": [
+      0.7069,
+      0.6799,
+      235.361
      ]
     }
    }
   },
   "ship_saucer": {
-   "sourceGlb": "assets/ships/parts/wholeships/saucer_production_v1.glb",
-   "sourceGlbSha256": "658F17F4ACB8F815BB84ABB341FC03D8ABD99AE6CA3025ADBE82592A1C668A7D",
+   "sourceGlb": "assets/ships/release/parts/wholeships/saucer_production_v1.glb",
+   "sourceGlbSha256": "B61EDED82A450503B8D90AD2ACE9DDA1ED145DF724B2565DC3038F5A851B0CA0",
+   "startingGuns": {},
    "hero": {
     "file": "ship_saucer.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 138650,
+    "bytes": 313264,
     "hullSize": [
-     20.962,
-     22.06,
-     7.56
+     32.68,
+     34.39,
+     11.786
     ],
-    "longAxis": 1,
+    "longAxis": 0,
     "marks": {
-     "SAUCER_LOD0_ROOT": [
-      0.5205,
-      0.4984,
-      56.885
-     ],
-     "MOTION_HULL_CORE": [
-      0.5205,
-      0.4984,
-      56.885
-     ],
      "SOCKET_Camera_Focus": [
-      0.5205,
-      0.4705,
-      56.682
+      0.5001,
+      0.4321,
+      112.078
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5202,
-      0.6025,
-      57.658
+      0.4998,
+      0.5778,
+      113.632
      ],
      "SOCKET_Engine_Main": [
-      0.52,
-      0.6668,
-      58.146
+      0.4997,
+      0.6491,
+      114.409
      ],
      "SOCKET_Mining_Front": [
-      0.2462,
-      0.3791,
-      62.647
+      0.2035,
+      0.7317,
+      101.299
      ],
      "SOCKET_RCS_Port": [
-      0.4646,
-      0.7676,
-      48.619
+      0.8458,
+      0.5411,
+      108.868
      ],
      "SOCKET_RCS_Starboard": [
-      0.7751,
-      0.3999,
-      61.041
+      0.3779,
+      0.257,
+      124.533
      ],
      "SOCKET_Tether_Massline": [
-      0.4981,
-      0.5906,
-      58.077
+      0.4799,
+      0.595,
+      112.785
      ],
      "SOCKET_Trail_Main": [
-      0.7863,
-      0.653,
-      52.469
+      0.7002,
+      0.3177,
+      121.838
      ],
      "SOCKET_Trail_Port": [
-      0.6526,
-      0.7406,
-      49.887
+      0.7975,
+      0.4201,
+      116.003
      ],
      "SOCKET_Trail_Starboard": [
-      0.8117,
-      0.5289,
-      56.622
+      0.547,
+      0.2742,
+      124.497
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5208,
-      0.3914,
-      56.112
+      0.5002,
+      0.3452,
+      111.172
      ],
      "SOCKET_Weapon_Front": [
-      0.2509,
-      0.372,
-      62.46
+      0.2097,
+      0.714,
+      101.403
      ],
      "SOCKET_Weapon_Port": [
-      0.2846,
-      0.7212,
-      49.47
+      0.8044,
+      0.6668,
+      102.435
      ],
      "SOCKET_Weapon_Starboard": [
-      0.6838,
-      0.3092,
-      64.586
+      0.2273,
+      0.2927,
+      121.498
+     ],
+     "SOCKET_Retro_Port": [
+      0.5402,
+      0.7426,
+      99.82
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.1621,
+      0.4701,
+      112.254
      ]
     }
    },
@@ -4078,93 +4299,93 @@
     "file": "ship_saucer.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 76166,
+    "bytes": 128566,
     "hullSize": [
-     20.962,
-     22.06,
-     7.56
+     32.68,
+     34.39,
+     11.786
     ],
-    "longAxis": 1,
+    "longAxis": 0,
     "marks": {
-     "SAUCER_LOD0_ROOT": [
-      0.5,
-      0.4819,
-      66.911
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.4819,
-      66.911
-     ],
      "SOCKET_Camera_Focus": [
-      0.5,
+      0.4719,
       0.44,
-      66.911
+      103.17
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
+      0.4719,
       0.6411,
-      66.911
+      103.17
      ],
      "SOCKET_Engine_Main": [
-      0.5,
+      0.4719,
       0.7417,
-      66.911
+      103.17
      ],
      "SOCKET_Mining_Front": [
-      0.5,
+      0.8834,
       0.5126,
-      56.199
+      103.17
      ],
      "SOCKET_RCS_Port": [
-      0.8189,
+      0.3183,
       0.4903,
-      70.911
+      116.11
      ],
      "SOCKET_RCS_Starboard": [
-      0.1811,
+      0.3183,
       0.4903,
-      70.911
+      90.231
      ],
      "SOCKET_Tether_Massline": [
-      0.5,
+      0.5027,
       0.6411,
-      66.111
+      103.17
      ],
      "SOCKET_Trail_Main": [
-      0.5,
+      0.1377,
       0.5112,
-      75.611
+      103.17
      ],
      "SOCKET_Trail_Port": [
-      0.6729,
+      0.1953,
       0.5112,
-      74.111
+      110.186
      ],
      "SOCKET_Trail_Starboard": [
-      0.3271,
+      0.1953,
       0.5112,
-      74.111
+      96.155
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
+      0.4719,
       0.3226,
-      66.911
+      103.17
      ],
      "SOCKET_Weapon_Front": [
-      0.5,
+      0.8753,
       0.497,
-      56.411
+      103.17
      ],
      "SOCKET_Weapon_Port": [
-      0.888,
+      0.4854,
       0.4735,
-      66.561
+      118.916
      ],
      "SOCKET_Weapon_Starboard": [
-      0.112,
+      0.4854,
       0.4735,
-      66.561
+      87.425
+     ],
+     "SOCKET_Retro_Port": [
+      0.7043,
+      0.487,
+      113.44
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7043,
+      0.487,
+      92.901
      ]
     }
    },
@@ -4172,93 +4393,93 @@
     "file": "ship_saucer.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 63032,
+    "bytes": 178128,
     "hullSize": [
-     20.962,
-     22.06,
-     7.56
+     32.68,
+     34.39,
+     11.786
     ],
-    "longAxis": 1,
+    "longAxis": 0,
     "marks": {
-     "SAUCER_LOD0_ROOT": [
-      0.5,
-      0.5281,
-      65.964
-     ],
-     "MOTION_HULL_CORE": [
-      0.5,
-      0.5281,
-      65.964
-     ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.5281,
-      65.464
+      102.054
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5281,
-      67.864
+      105.795
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.5281,
-      69.064
+      107.666
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.1166,
-      66.33
+      103.404
      ],
      "SOCKET_RCS_Port": [
       0.1811,
       0.6817,
-      66.064
+      102.989
      ],
      "SOCKET_RCS_Starboard": [
       0.8189,
       0.6817,
-      66.064
+      102.989
      ],
      "SOCKET_Tether_Massline": [
       0.5,
       0.4973,
-      67.864
+      105.795
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.8623,
-      66.314
+      103.379
      ],
      "SOCKET_Trail_Port": [
       0.3271,
       0.8047,
-      66.314
+      103.379
      ],
      "SOCKET_Trail_Starboard": [
       0.6729,
       0.8047,
-      66.314
+      103.379
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
       0.5281,
-      64.064
+      99.871
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.1247,
-      66.144
+      103.114
      ],
      "SOCKET_Weapon_Port": [
       0.112,
       0.5146,
-      65.864
+      102.678
      ],
      "SOCKET_Weapon_Starboard": [
       0.888,
       0.5146,
-      65.864
+      102.678
+     ],
+     "SOCKET_Retro_Port": [
+      0.2469,
+      0.2957,
+      102.928
+     ],
+     "SOCKET_Retro_Starboard": [
+      0.7531,
+      0.2957,
+      102.928
      ]
     }
    }

@@ -14,7 +14,6 @@ import {
   starterById,
 } from '../../data/newGameDefaults.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
-import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
 import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
@@ -230,13 +229,6 @@ const STARTER_UTILITY_NOTES = Object.freeze({
   mod_ram_plate: 'Harder bow rams, less self-damage',
 });
 
-function starterRoleLabel(starter) {
-  const lattice = starter && describeHullRole(starter.shipId);
-  if (lattice && lattice.roleLabel) return lattice.roleLabel;
-  const card = starter ? starterAirCard(starter) : null;
-  return (card && card.railLabel) || (starter && starter.tag) || '';
-}
-
 function starterLoadoutRows(starter) {
   const labels = {
     weapon: 'Primary',
@@ -354,8 +346,7 @@ export const newGameScreen = {
     const starterWords = words(NEW_GAME_STARTERS.map((s) => ({
       action: 'starter:' + s.id,
       label: s.name,
-      // Use the same authored hull role label Shipyard prints (Starter Scout, Prospect Miner, Light Fighter).
-      sub: starterRoleLabel(s),
+      sub: s.tag,
     })), {
       row: true, size: 'body', ariaLabel: 'Start as',
       onPick: (action) => this._setStarter(action.slice('starter:'.length)),
@@ -735,13 +726,17 @@ export const newGameScreen = {
     caption.appendChild(sheetHost);
     this._paintStarterSheet = (starter) => {
       const card = starterAirCard(starter);
+      const guns = starterLoadoutRows(starter).filter(row => row[0] === 'Primary').map(row => row[1]);
+      const armament = guns.length > 1 && guns.every(name => name === guns[0])
+        ? guns.length + ' × ' + guns[0] : guns.join(' + ');
       sheetHost.innerHTML = shipSheetHtml(card.sheet, {
         compact: true,
         verdict: starter.summary || '',
+        sentence: [armament, card.massT + ' t loaded'].filter(Boolean).join(' · '),
       });
       const rootSheet = sheetHost.querySelector('[data-sfs]');
       const sheetWordEl = sheetHost.querySelector('.sfs__word');
-      if (sheetWordEl) sheetWordEl.textContent = starter.tag || starterRoleLabel(starter);
+      if (sheetWordEl) sheetWordEl.textContent = starter.tag;
       const list = rootSheet && rootSheet.querySelector('.sfs__stats');
       const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
       const clearStatMeaning = () => {

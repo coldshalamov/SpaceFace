@@ -357,20 +357,61 @@ function concussion({ turn, top, side }, flame, probeRadius) {
     [1.002, probeRadius - 0.004, CARBON]], 0, 12, BLACK);
 }
 
-function rail({ loft, box, barrel }) {
-  for (const side of SIDES) {
-    const z = side * 0.077;
-    loft([[0.105, 0.09, 0.068, 0, z], [0.36, 0.098, 0.067, 0, z],
-      [0.92, 0.042, 0.034, 0, z], [1, 0.027, 0.03, 0, z]], EDGE);
-    box(0.37, 0.95, 0.009, z * 0.63, 0.017, 0.01, ICE, true);
+function rail({ loft, box, top, turn, side }, siege) {
+  // The rails end *outside* the shot line. A tungsten shoe and the
+  // hot switching strip sit in the slot between the two dark cheeks.
+  const width = siege ? 0.121 : 0.087;
+  const hot = siege ? GOLD : ICE;
+  loft([[0.27, 0.058, width, -0.056], [0.86, 0.026, width, -0.032],
+    [0.96, 0.012, width, -0.026]], BLACK);
+  top(0.288, 0.907, 0.006, 0, siege ? 0.03 : 0.018, hot, 0, true);
+  for (const s of SIDES) {
+    const z = s * width;
+    loft([[0.139, 0.08, 0.052, 0, z], [0.39, 0.09, 0.061, 0, z],
+      [0.72, 0.073, 0.05, 0, z], [0.919, 0.073, 0.05, 0, z],
+      [1, 0.037, 0.018, 0.007, z * 0.67]], OIL);
+    const lane = z + 0.049 * s;
+    top(0.718, 0.917, 0.074, z, 0.032, STEEL);
+    top(0.73, 0.914, 0.075, z - 0.029 * s, 0.008, TITANIUM);
+    top(0.76, 0.891, 0.076, z + 0.009 * s, 0.01, BLACK);
+    side(0.74, 0.88, -0.015, lane + s * 0.002, 0.028, TEMPER);
+    for (let i = 0; i < 4; i++) {
+      const x = 0.757 + 0.031 * i;
+      side(x, x + 0.02, -0.015, lane + s * 0.004, 0.028, BLACK, s * 0.014);
+    }
+    loft([[0.888, 0.077, 0.051, 0, z], [0.908, 0.08, 0.059, 0, z],
+      [0.93, 0.079, 0.059, 0, z], [0.958, 0.064, 0.047, 0, z * 0.875]], ALLOY);
+    top(0.908, 0.929, 0.081, z, 0.034, EDGE);
+    // Serrated heat fins above the siege barrel. The smaller railgun
+    // shows its exposed copper feed and leaves the top open.
+    for (let i = 0; i < 4; i++) {
+      const x = 0.298 + i * 0.104;
+      const h = 0.143 - i * 0.011;
+      const r = (width + 0.039) * s;
+      loft([[x, h * 0.79, 0.046, 0, r], [x + 0.012, h, 0.05, 0, r],
+        [x + 0.05, h, 0.05, 0, r], [x + 0.066, h * 0.8, 0.037, 0, r]], CAST);
+      top(x + 0.013, x + 0.037, h + 0.001, r, 0.039, i === 0 ? CERAMIC : BRASS);
+      side(x + 0.014, x + 0.047, 0, r + s * 0.051, h * 0.62, i ? BRASS : OXIDE);
+      if (siege) {
+        loft([[x - 0.025, 0.009, 0.007, h + 0.114, r * 1.26],
+          [x + 0.014, 0.055, 0.018, h + 0.026, r],
+          [x + 0.068, 0.019, 0.024, h - 0.022, r]], STEEL);
+      }
+    }
   }
-  for (let i = 0; i < 5; i++) {
-    const x = 0.21 + i * 0.093;
-    box(x, x + 0.052, 0, 0, 0.136 - i * 0.011, 0.166 - i * 0.009, i % 2 ? STEEL : BRASS);
+  if (siege) {
+    turn([[0.31, 0.108], [0.44, 0.106, STEEL], [0.535, 0.094, OIL],
+      [0.57, 0.095, BRASS], [0.647, 0.095, CAST], [0.683, 0.087, OIL],
+      [0.707, 0.084, NICKEL], [0.707, 0.061, CARBON], [0.68, 0.059, FIRE, 1, true],
+      [0.664, 0.056, BLACK]], 0, 12, BLACK, 0.041);
+  } else {
+    box(0.354, 0.532, 0.027, 0, 0.071, 0.061, CARBON);
+    top(0.356, 0.524, 0.099, 0, 0.024, hot, 0, true);
+    for (const x of [0.281, 0.543, 0.682]) {
+      box(x, x + 0.024, 0.072, 0, 0.019, 0.132, STEEL);
+      top(x + 0.004, x + 0.015, 0.092, 0, 0.106, EDGE);
+    }
   }
-  barrel(0.29, 0.98, 0.027, CARBON);
-  box(0.34, 0.97, 0.041, 0, 0.01, 0.022, ICE, true);
-  box(0.91, 0.961, 0, 0, 0.061, 0.13, BLACK);
 }
 
 function launcher({ loft, box, barrel }, torpedo) {
@@ -442,7 +483,7 @@ export function buildGunModels(mounts, hullId) {
       case 'concussion': case 'flame':
         concussion(g, f === 'flame', shiv ? 0.076 : hullId === 'ship_kestrel' ? 0.089 : 0);
         break;
-      case 'rail': rail(g); break;
+      case 'rail': rail(g, mount.size === 'L'); break;
       case 'launcher': case 'torpedo': launcher(g, f === 'torpedo'); break;
       default: projector(g, f === 'plasma');
     }

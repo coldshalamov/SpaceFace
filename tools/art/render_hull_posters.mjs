@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// Produce the interface hull renders (assets/ui/renders/hulls/) from the live player hull GLBs.
+// Regenerate the three photographic views and Swarm's one-weapon variants directly
+// from the released and fitted flight models. No modelling application is needed.
 //
-//   node tools/art/render_hull_posters.mjs                 # every player hull
-//   node tools/art/render_hull_posters.mjs ship_kestrel    # one or more hulls
-//   --hud-only rebuilds the flight schematics without touching the other posters
-//   --holo-only re-cuts the instrument-light glyphs from the published plan renders (no render):
-//              for a change to holo_glyph.py alone
-//   --write-posters-js also rewrites src/ui/hullPosters.js to list every rendered hull
+// node scripts/fleet/game-lock.mjs run -- node tools/art/render_hull_posters.mjs [ship_mule ...]
+//   --out=folder        render to a proof folder and leave the published art alone
+//   --hud-only          regenerate the flight schematics from the release GLBs
+//   --jig-only          regenerate the Adventure refit outlines
+//   --holo-only         regenerate the phosphor glyphs from the top photographs
+//   --write-posters-js  rewrite the list of available views when adding a new hull
 //
-// Per hull: Cycles hero / side / top (tools/art/render_hull.py), the refit-jig line drawing
-// (render_jig.py + jig_glyph.py) and the instrument-light glyph (holo_glyph.py), published as WebP,
-// then the manifest entry (framing, projected socket marks, source hash) and src/ui/hullPosters.js.
-// Rerun it whenever a player hull body changes; stale posters show the player a ship that no longer
-// exists.
 import { execFileSync } from 'node:child_process';
+import { startBenchServer } from '../../scripts/lib/benchServer.mjs';
+import { loadPlaywright } from '../../scripts/lib/load-playwright.mjs';
+import { swarmFitFile } from '../../src/ui/swarmHullPoster.js';
+import { swarmOpeningGuns } from '../../src/data/survivalDraft.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -26,11 +26,12 @@ import sharp from 'sharp';
 import { ordinaryWholeShipVisualForEntity, WHOLE_SHIP_FILE_BY_DEF_ID } from '../../src/data/wholeShipVisualIdentity.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const OUT = path.join(ROOT, 'assets/ui/renders/hulls');
+const PUBLISHED = path.join(ROOT, 'assets/ui/renders/hulls');
+const destination = process.argv.find(a => a.startsWith('--out='));
+const OUT = destination ? path.resolve(destination.slice(6)) : PUBLISHED;
 const TMP = process.env.SF_POSTER_TMP || path.join(os.tmpdir(), 'sf-hull-posters');
 const MANIFEST = path.join(OUT, 'manifest.json');
 const POSTERS_JS = path.join(ROOT, 'src/ui/hullPosters.js');
-const SAMPLES = process.env.SF_POSTER_SAMPLES || '64';
 const releaseIO = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
@@ -94,37 +95,70 @@ async function renderFlightPlans(id) {
   }
 }
 
-async function renderHull(id, file) {
-  const glb = `assets/ships/parts/wholeships/${file}.glb`;
-  const entry = { sourceGlb: glb, sourceGlbSha256: createHash('sha256').update(readFileSync(path.join(ROOT, glb))).digest('hex').toUpperCase() };
-  for (const [view, [w, h]] of Object.entries(VIEWS)) {
-    const raw = path.join(TMP, `${id}.${view}.png`);
-    const log = run(BLENDER, ['-b', '-P', 'tools/art/render_hull.py', '--', glb, raw, view, String(w), String(h), SAMPLES]);
-    if (!/RENDER_DONE/.test(log)) throw new Error(`${id} ${view}: render failed`);
-    const meta = JSON.parse(readFileSync(raw.replace(/\.png$/, '.json'), 'utf8'));
-    let marks = meta.marks;
-    // Chroma lift to match the Look's paint saturation in flight (docs/visual-assets/LOOK.md).
-    let img = sharp(raw).modulate({ saturation: 1.2 });
-    if (view === 'top') {
-      // Rendered nose along +X; published nose up (90 deg counter-clockwise). Marks follow.
-      img = img.rotate(-90);
-      marks = Object.fromEntries(Object.entries(marks).map(([k, [u, v, d]]) => [k, [v, +(1 - u).toFixed(4), d]]));
+// The release loader needs the same isolation and import map as a game frame.
+// A fresh page per hull retires its texture decoders, buffers and preview context together.
+async function photographHulls(ids, manifest) {
+  const map = readFileSync(path.join(ROOT, 'scripts/engine/world-stills/host.html'), 'utf8').split('</script>')[0] + '</script>';
+  const server = await startBenchServer();
+  let browser;
+  try {
+    const pw = await loadPlaywright();
+    browser = await pw.chromium.launch({
+      headless: true,
+      args: ['--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb',
+        ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])],
+    });
+    for (const id of ids) {
+      const page = await browser.newPage();
+      try {
+        const failures = [];
+        page.on('pageerror', e => failures.push(e.message));
+        page.on('console', m => { if (m.type() === 'error') failures.push(m.text()); });
+        await page.route('**/studio.html', route => route.fulfill({
+          contentType: 'text/html',
+          headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+          body: map + '</head><body></body></html>',
+        }));
+        await page.goto(server.baseUrl + '/studio.html');
+        await page.evaluate(async hullId => {
+          const { createHullStudio } = await import('/tools/art/fittedHullStudio.js');
+          window.photograph = await createHullStudio(hullId);
+        }, id);
+        manifest.hulls[id] = await takeViews(page, id, failures);
+      } finally {
+        await page.close();
+      }
     }
-    const name = `${id}.${view}.webp`;
-    await img.webp({ quality: 88, alphaQuality: 90, effort: 6 }).toFile(path.join(OUT, name));
-    entry[view] = { file: name, width: w, height: h, bytes: statSync(path.join(OUT, name)).size,
-      hullSize: meta.size, longAxis: meta.long_axis, marks };
-    process.stdout.write(`  ${id} ${view} ok\n`);
+  } finally {
+    await browser?.close();
+    await server.close();
   }
-  // Instrument-light glyph from the plan render (its own crop), and the refit-jig line drawing in
-  // the plan view's frame so the top marks land on it.
-  run(PYTHON, ['tools/art/holo_glyph.py', path.join(TMP, `${id}.top.png`), path.join(OUT, `${id}.holo.webp`), '90']);
-  rmSync(path.join(OUT, `${id}.holo_prev.jpg`), { force: true }); // holo_glyph.py's review preview
-  const jigRaw = path.join(TMP, `${id}.jigraw.png`);
-  run(BLENDER, ['-b', '-P', 'tools/art/render_jig.py', '--', glb, jigRaw, '1024']);
-  run(PYTHON, ['tools/art/jig_glyph.py', jigRaw, path.join(OUT, `${id}.jig.webp`)]);
-  process.stdout.write(`  ${id} holo+jig ok\n`);
-  await renderFlightPlans(id);
+}
+
+async function takeViews(page, id, failures) {
+  const sourceGlb = 'assets/ships/release/parts/' + WHOLE_SHIP_FILE_BY_DEF_ID[id];
+  const entry = { sourceGlb, sourceGlbSha256: createHash('sha256').update(readFileSync(path.join(ROOT, sourceGlb))).digest('hex').toUpperCase() };
+  const shots = Object.entries(VIEWS).map(([view, [width, height]]) => ({ file: id + '.' + view + '.webp', view, width, height }));
+  entry.startingGuns = {};
+  for (const { defId } of swarmOpeningGuns(id)) {
+    const file = swarmFitFile(id, defId);
+    if (file) {
+      shots.push({ gun: defId, view: 'hero', width: 1440, height: 810, file });
+      shots.push({ gun: defId, view: 'top', width: 384, height: 384, file: swarmFitFile(id, defId, 'top') });
+    }
+    entry.startingGuns[defId] = file || id + '.hero.webp';
+  }
+  for (const shot of shots) {
+    const { width, height, file, view, gun } = shot;
+    const { png, marks, hullSize } = await page.evaluate(s => window.photograph(s), shot);
+    if (failures.length) throw new Error(id + ': ' + failures.join('\n'));
+    const film = sharp(Buffer.from(png, 'base64'));
+    const { channels } = await film.stats();
+    if (channels[3]?.min !== 0 || channels[3]?.max !== 255) throw new Error('Missing transparent silhouette ' + file);
+    const { size } = await film.webp({ quality: 89, alphaQuality: 94, effort: 4 }).toFile(path.join(OUT, file));
+    if (!gun) entry[view] = { file, width, height, bytes: size, hullSize, longAxis: 0, marks };
+  }
+  console.log(id, shots.length, 'views,', Object.keys(entry.top.marks).length, 'projected hooks');
   return entry;
 }
 
@@ -141,6 +175,15 @@ async function main() {
   const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   const ids = want.length ? want : Object.keys(PLAYER_HULLS);
   for (const id of ids) if (!PLAYER_HULLS[id]) throw new Error(`unknown hull ${id}`);
+  if (process.argv.includes('--jig-only')) {
+    for (const id of ids) {
+      const glb = path.join(ROOT, 'assets/ships/parts/wholeships/' + PLAYER_HULLS[id] + '.glb');
+      const raw = path.join(TMP, id + '.jigraw.png');
+      run(BLENDER, ['-b', '-P', 'tools/art/render_jig.py', '--', glb, raw, '1024']);
+      run(PYTHON, ['tools/art/jig_glyph.py', raw, path.join(OUT, id + '.jig.webp')]);
+    }
+    return;
+  }
   if (process.argv.includes('--hud-only')) {
     for (const id of ids) await renderFlightPlans(id);
     return;
@@ -156,16 +199,17 @@ async function main() {
     }
     return;
   }
-  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  manifest.script = 'tools/art/render_hull_posters.mjs (render_hull.py, render_jig.py, jig_glyph.py, holo_glyph.py)';
-  manifest.renderer = `Blender Cycles (CPU), the Look restated for Cycles (clear coat, warm key / cyan rim, lamp gain, game reflection env), AgX High Contrast, exposure 0.8, transparent film, ${SAMPLES} samples + denoise, saturation x1.2`;
-  for (const id of ids) {
-    process.stdout.write(`${id}\n`);
-    manifest.hulls[id] = await renderHull(id, PLAYER_HULLS[id]);
-    writeRetry(MANIFEST, `${JSON.stringify(manifest, null, 1)}\n`);
-  }
+  mkdirSync(path.join(OUT, 'rig'), { recursive: true });
+  const manifest = JSON.parse(readFileSync(path.join(PUBLISHED, 'manifest.json'), 'utf8'));
+  manifest.script = 'tools/art/render_hull_posters.mjs and fittedHullStudio.js';
+  manifest.renderer = 'SpaceFace release assemblies, Three.js, four-sample linear HDR, contact shading and transparent lamp glow';
+  manifest.lighting = 'Cold overhead strips, steel fill and amber loading ramp';
+  manifest.views.hero = 'Perspective three-quarter port bow, 2400 x 1350. Alternate starting guns share the camera at 1440 x 810.';
+  manifest.views.top = 'Orthographic plan, nose up, 1024 x 1024. Coordinates from the assembled sockets.';
+  manifest.views.side = 'Orthographic elevation, nose right, 2400 x 1100.';
+  await photographHulls(ids, manifest);
+  writeRetry(MANIFEST, JSON.stringify(manifest, null, 1) + '\n');
   const published = Object.keys(PLAYER_HULLS).filter((id) => manifest.hulls[id]);
-  // src/ui is the ORRERY lane's (AGENTS.md): only rewrite the poster table when asked to.
   if (process.argv.includes('--write-posters-js')) writePostersJs(published);
   process.stdout.write(`done: ${ids.length} hull(s); ${published.length} published\n`);
 }
