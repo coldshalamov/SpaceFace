@@ -177,6 +177,36 @@ test('a hull skim leaves a short cut at the face and filings opposite the relati
   }finally{out.dispose();}
 });
 
+test('a scrap receipt closes into the moving hull without towing a cable to the spent drop',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene()),ship=s.entities.get(1);
+  const drop={pickupId:87,collectorId:ship.id,kind:'credits',amount:45,pos:{x:26,z:0}};
+  ship.radius=18;ship.rot=0;
+  try{
+    assert.equal(out.emit('pickup:collected',{...drop,acceptedAmount:0},s),false);
+    assert.ok(out.emit('pickup:collected',drop,s));
+    ship.pos.x=80;ship.pos.z=50;ship.rot=Math.PI/2;
+    s.simTime+=.07;out.update(s);
+    const [origin,path,shape]=out.batch.attributes;
+    assert.ok(out.batch.count>1&&out.batch.count<=4);
+    for(let i=0;i<out.batch.count;i++){
+      assert.equal(origin.getX(i),80);assert.equal(origin.getZ(i),68);
+      assert.ok(Math.sin(origin.getW(i))<-.99,'the collector turns the inlet inward with it');
+      assert.equal(path.getX(i),ACTION_PRIMITIVES.connection);
+      assert.ok(Math.abs(path.getY(i))<=8&&Math.abs(path.getZ(i))<=8);
+      assert.ok(shape.getX(i)<=.33&&shape.getY(i)<=.25,'fine intake filaments');
+    }
+    const early=path.getZ(1);
+    s.simTime+=.04;out.update(s);
+    assert.ok(path.getZ(1)>early,'the leading filament moves into the hold');
+    s.simTime+=.10;out.update(s);
+    assert.equal(out.batch.count,0);assert.equal(out.particles.live,0);
+    s.settings.video.motionReduce=true;
+    assert.ok(out.emit('pickup:collected',drop,s));
+    s.simTime+=.07;out.update(s);
+    assert.equal(out.batch.count,1,'a seated glint remains with reduced motion');
+  }finally{out.dispose();}
+});
+
 test('action pool is bounded, rejects missing positions, and clears after a clock rewind',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   assert.equal(out.emit('well:capture',{},{}),false);

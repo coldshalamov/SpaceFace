@@ -288,6 +288,27 @@ export class ActionPrimitiveComposer {
     const family=s.recipe.primitive||actionPrimitiveForVerb(verb);
     const cutoff=s.recipe.continuous?clamp((progress-.50)*2.2)-.1:clamp((progress-.62)*2.9)-.1;
     const feed=clamp(age/(.10+s.seed*.07));
+    if(s.event==='pickup:collected'){
+      // The physical drop already flew the approach. Only show the last magnetic
+      // pull into the hull. Tracking back to the spent drop would trail a cable
+      // halfway across the arena behind a fast collector.
+      const reach=clamp(r*.50,1.4,8),width=clamp(r*.019,.12,.25);
+      const light=smooth(age/.025)*(1-smooth((progress-.46)/.53))*(flash?.48:1);
+      const seat=reach*.79;
+      this._piece(2,s.x,s.z,a,seat-width*2,seat+width*2,width*1.3,width,
+        0,0,0,seed,light*(reduced?1:smooth((progress-.23)/.25)),1,-.1,1.35);
+      if(reduced)return;
+      for(let i=0;i<3;i++){
+        const t=clamp((progress-.08*i)*1.45);
+        if(t<=0||t>=1)continue;
+        const head=seat*(1-(1-t)*(1-t));
+        const tail=head-reach*(.52-.09*i)*(1-t);
+        const offset=(i===0?0:i===1?-1:1)*width*3.8*(1-t);
+        this._piece(2,s.x,s.z,a,tail,head,width*(1-.19*i),width*.8,
+          offset*.3,offset,0,seed+2.1*i,light*(1-t*t),1,-.1,1.32);
+      }
+      return;
+    }
     if(s.event==='flight:sweptHull'){
       // A near scrape is a local glint, not a tool working the entire face.
       // Keep the leading cut seated. Hot filings run back along the tangent

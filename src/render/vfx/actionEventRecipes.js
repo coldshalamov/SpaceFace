@@ -73,7 +73,7 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
   'machine:workpiecePlaced': {verb:'arm',primitive:'capture',surfaceCapture:true,color:0xffcf84,life:.75,continuous:false},
   'salvage:cutComplete': {verb:'grind',primitive:'deposition',color:0xf3c286,life:.85,surfaceWork:true,continuous:false},
   'salvage:completed': {verb:'harvest',primitive:'deposition',color:0xc9ba98,life:1.2,continuous:false},
-  'pickup:collected': {verb:'transfer',primitive:'connection',color:0xb4e0c0,life:.58,continuous:false},
+  'pickup:collected': {verb:'transfer',primitive:'connection',color:0x75edbd,life:.20,continuous:false},
   // A confirmed point-defence kill answers at the missile's own point — a brief disrupt/
   // induction contact spark, not a kill burst. The target is already dead when this lands.
   'pds:intercept': {verb:'disrupt',primitive:'induction',color:0xffd9a0,life:.22,continuous:false},
@@ -276,9 +276,13 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
     if(!(successfulPickupAmount(p)>0)||!point(p.pos))return null;
     const collector=body(state,p.collectorId??state.playerId);
     if(!point(collector?.pos))return null;
-    const a=Math.atan2(p.pos.z-collector.pos.z,p.pos.x-collector.pos.x),r=collector.radius||6;
+    // Seat the intake on the side that received the drop. Its inward direction
+    // stays hull-local even when the pickup vanishes and the collector banks.
+    const dx=p.pos.x-collector.pos.x,dz=p.pos.z-collector.pos.z;
+    const a=dx||dz?Math.atan2(dz,dx):collector.rot||0,r=collector.radius||6;
+    const nx=Math.cos(a),nz=Math.sin(a);
     return {...p,targetId:collector.id,sourceId:p.pickupId,sourcePos:copyPoint(p.pos),
-      pos:{x:collector.pos.x+Math.cos(a)*r,z:collector.pos.z+Math.sin(a)*r,y:1.5},attachToTarget:true};
+      pos:{x:collector.pos.x+nx*r,z:collector.pos.z+nz*r,y:1.5},direction:{x:-nx,z:-nz},attachToTarget:true};
   }
   if (name === 'countermeasure:deployed') {
     const ship=body(state,p.shipId), cm=ship?.data?.cm, effect=cm?.effect;
