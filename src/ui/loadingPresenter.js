@@ -1409,7 +1409,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
             overlay.dataset.firstPlayableFrameAt = String(firstPictureAt);
             if (!continueAdmission && destinationRoute !== 'restore'
                 && (scene === 'adventure' || (scene === 'swarm' && launchStage() === FOUNDRY_STAGE))) {
-              stopLaunchWave = playLaunchWave(document, scene);
+              stopLaunchWave = playLaunchWave(document, scene, state);
             }
           }
           hide({ releaseAfterReveal: true, submitted });

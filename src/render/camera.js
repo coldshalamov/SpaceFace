@@ -4,6 +4,7 @@
 // "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard law: zero
 // camera rotation. R10: a hero impact adds a short, directed translation after framing.
 import * as THREE from 'three';
+import { createFoundryArrival } from './foundryArrival.js';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { getWorldFrame } from './worldFrame.js';
@@ -543,6 +544,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _racingMotion = { vx: NaN, vz: NaN };
   const _racingAnchor = { x: 0, z: 0 };
   const _overheadPose = {};
+  const seatFoundry = createFoundryArrival();
   const _racingPose = {};
   let _exceptionalHold = 0;
   let _fieldBuildActive = false;
@@ -1553,6 +1555,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _overheadPose.eyeY = offset.y;
       _overheadPose.lookX = c.focus.x + panX;
       _overheadPose.lookZ = c.focus.z + panZ;
+      seatFoundry(_overheadPose, state, frame, p?.pos ? _playerLocalScratch : null,
+        playerSpeed > 18 || state.input?.fire || state.input?.manualFlightInput || state.input?.moveX || state.input?.moveZ,
+        reduced || stern || _deathCam || _fieldBuildBlend > .05 || directorOwnsComposition || c.zoom !== SWARM_ZOOM.rest);
       racingRigOf(state && state.settings, _racingRig);
       _racingRig.distance = Math.max(_racingRig.distance, hullRadius * 2.2);
       _racingRig.height = Math.max(_racingRig.height, hullRadius * 0.8);
