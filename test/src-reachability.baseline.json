@@ -269,7 +269,6 @@
     "scripts/release-candidate.mjs :: pathToFileURL(join(cleanRoot, 'scripts', file)).href": [],
     "scripts/run-bench-scenario.mjs :: pathToFileURL(join(ROOT, 'scripts/lib/bench/verbBench.mjs')).href": ["scripts/lib/bench/verbBench.mjs"],
     "scripts/run-memlab.mjs :: path.isAbsolute(scenarioPath) ? `file://${scenarioPath}` : `file://${path.resolve(scenarioPath)}`": [],
-    "scripts/test-cinder-route.mjs :: pathToFileURL(path.join(root, 'scripts/compost-clearance-geometry.mjs')).href": ["scripts/compost-clearance-geometry.mjs"],
     "scripts/test-compost-cargo.mjs :: pathToFileURL(arg('--coordinate-core-source','src/core/coordinates.js'))": ["src/core/coordinates.js"],
     "scripts/test-compost-cargo.mjs :: pathToFileURL(arg('--coordinates-source','src/data/sectorCoordinates.js'))": ["src/data/sectorCoordinates.js"],
     "scripts/test-compost-cargo.mjs :: pathToFileURL(arg('--identity-source','src/data/cargoIdentity.js'))": ["src/data/cargoIdentity.js"],
