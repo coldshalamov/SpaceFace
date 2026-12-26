@@ -84,9 +84,18 @@ async function capture(dir, spec) {
     const ready = () => state.tick >= MIN_TICK && ropeReady()
       && state.entities.get(state.playerId)?.alive && !state.ui.dockedStationId
       && kept(collectSelectable(state, 'hostile'));
+    let released = false;
     for (let step = 0; step < MAX_TICK && !ready(); step++) {
       const snapshot = createBotWorldSnapshot(state);
-      const intent = route.controls(snapshot) ?? bot.decide(snapshot);
+      // Leave the player a free line. The route pilot may otherwise keep reeling
+      // or shooting until the last contact is gone. Use the same inputs as Continue.
+      const rock = state.tick >= MIN_TICK && !snapshot.hud.docked && collectSelectable(state, 'hostile').length
+        && collectSelectable(state, 'object').find(({ e }) => e.type === 'asteroid')?.e;
+      const intent = rock ? { aim: rock.pos } : route.controls(snapshot) ?? bot.decide(snapshot);
+      if (rock && snapshot.hud.tetherActive && !released) {
+        bridge.pressOneShot('KeyF');
+        released = true;
+      }
       if (intent?.verbPress) bridge.pressOneShot(intent.verbPress);
       bridge.apply(intent);
       await host.step(1);
