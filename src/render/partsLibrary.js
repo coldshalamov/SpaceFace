@@ -7316,12 +7316,19 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
   const contextLosses = recovery && recovery.losses;
   const contextGeneration = recovery && recovery.generation;
   const combatActorEpoch = boundary?.userData?.combatActorEpoch;
+  // Adventure adopts this title group with its uploads still in flight. These
+  // specimens belong to the attached group, never to the menu's run object.
+  const stock = boundary?.parent;
+  const openingStock = stock?.userData?.rosterPrewarm === 'opening-species-warm'
+    && stock.userData.warmBuilding === true && stock.parent === runtime?.scene;
   const ownerKey = {};
   const ownerActive = () => !!boundary && !!entity && entity.alive !== false
     && (combatActorEpoch == null || (render?.combatActors?.epoch === combatActorEpoch
       && boundary.userData?.combatActorEpoch === combatActorEpoch
       && representativeActorForId(liveState, entity.id) === entity))
-    && (!runtime || (!!liveState && liveState.run === run && getAuthoredRuntimeState() === liveState))
+    && (!runtime || (!!liveState && getAuthoredRuntimeState() === liveState
+      && (openingStock ? boundary.parent === stock && stock.parent === runtime.scene
+        && stock.userData.warmBuilding === true : liveState.run === run)))
     && (!render || (getAuthoredRuntimeState() === liveState && liveState.render === render
       && render.renderer === nativeRenderer && render.admissionRunGeneration === generation
       && render.contextRecovery === recovery && (!recovery || (recovery.losses === contextLosses
