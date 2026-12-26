@@ -76,7 +76,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | planetRuntime | [systems/planetRuntime.js](../src/systems/planetRuntime.js) | worker | 57 | table | 12 | 3 |
 | combat | [systems/combat.js](../src/systems/combat.js) | worker | 76 | table | 20 | 29 |
 | combatOutcome | [systems/combatOutcome.js](../src/systems/combatOutcome.js) | worker | 77 | near / 6 | 6 | 22 |
-| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 78 | calendar / 30 | 27 | 27 |
+| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 78 | calendar / 30 | 27 | 29 |
 | dyingHull | [systems/dyingHull.js](../src/systems/dyingHull.js) | worker | 79 | table | 4 | 8 |
 | capitalBossEncounters | [systems/capitalBossRuntime.js](../src/systems/capitalBossRuntime.js) | worker | 18 | table | 6 | 6 |
 | swarmBossTricks | [systems/swarmBossTricks.js](../src/systems/swarmBossTricks.js) | worker | 192 | table | 18 | 14 |
