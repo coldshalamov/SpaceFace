@@ -111,6 +111,96 @@ function paintMax(data, x, y, channel, alpha) {
   if (a > data[i]) data[i] = a;
 }
 
+// Draw only the dirty range of each row. Pitch changes once per row and
+// the parabolic skirt fades completely before the limit of the nozzle.
+function scorch(data, plan, N) {
+  for (const c of plan.scorch) {
+    const cx = c.u * N, cy = c.v * N;
+    const rx = c.ru * N, ry = c.rv * N;
+    const ix = 1 / rx, iy = 1 / ry;
+    for (let y = Math.ceil(cy - ry - 0.5); y < cy + ry - 0.5; y++) {
+      const dy = (y + 0.5 - cy) * iy;
+      const height = 1 - dy * dy;
+      const dx = Math.sqrt(height) * rx;
+      const hi = Math.min(N, Math.ceil(cx + dx - 0.5));
+      const lo = Math.max(0, Math.ceil(cx - dx - 0.5));
+      let p = (y * N + lo) * 4 + 1;
+      for (let x = lo; x < hi; x++, p += 4) {
+        const u = (x + 0.5 - cx) * ix;
+        const a = height - u * u;
+        const v = (255 * WEAR_SCORCH_ALPHA * a * a * a * a + 0.5) | 0;
+        if (v > data[p]) data[p] = v;
+      }
+    }
+  }
+}
+
+// A cut starts with a bite of missing paint. A series of narrower drag
+// marks picks up at its trailing edge and skips as the rubbing hull rolls.
+function scrape(data, b, N, polish) {
+  const across = b.dv > b.du;
+  const len = Math.round((across ? b.dv : b.du) * N);
+  const width = Math.round((across ? b.du : b.dv) * N);
+  const x = Math.round(b.u * N), y = Math.round(b.v * N);
+  for (let i = 0; i < len; i++) {
+    const t = (i + 0.5) / len;
+    const lobe = 4 * t * (1 - t);
+    const slot = (x + 3 * y + i) % 11;
+    const power = polish ? 0.91 * lobe : 0.97 - 0.38 * t;
+    const depth = polish ? lobe : 1 - t * t;
+    const first = Math.floor((1 - depth) * (width - 1) * 0.5);
+    const last = width - first - (slot < 3 && i > 4 ? 1 : 0);
+    for (let j = first; j < last; j++) {
+      const skip = j === first && i > 4 && slot <= 3;
+      paintMax(data, x + (across ? j : i), y + (across ? i : j), 2, skip ? power * 0.22 : power);
+    }
+    if (t > 0.19 && slot > 2) {
+      const a = x + (across ? width + 2 : i), c = y + (across ? i : width + 2);
+      if (a / N > WEAR_RASH_NOSE_U || c / N < WEAR_RASH_EDGE_V || c / N > 1 - WEAR_RASH_EDGE_V) {
+        paintMax(data, a, c, 2, power * 0.54);
+      }
+    }
+  }
+}
+
+// Stagger access plates on either side of each transverse seam. Double
+// fasteners, chamfered corners and vent cuts share the existing alpha lane.
+function plateEdges(data, plan, N) {
+  for (const u of plan.seams) {
+    const x = Math.round(u * N);
+    let row = 0, side = x & 1 ? 1 : -1;
+    for (let start = 0; start < N; start += 128) {
+      const a = start + 17 + ((x + row * 17) % 27);
+      const l = 26 + ((x + row * 11) % 44);
+      const width = 9 + (x + row * 9) % 15;
+      for (let j = 0; j < 128; j++) {
+        const y = start + j;
+        const d = Math.min(y - a, a + l - y);
+        const offset = Math.min(6, Math.max(0, d));
+        const edge = x + side * offset;
+        const k = Math.min(y, N - y - 1);
+        const opacity = k < 64 ? 0.88 - 0.46 * smooth(k / 64) : 0.42;
+        paintMax(data, edge, y, 3, opacity);
+        paintMax(data, edge + 1, y, 3, opacity * 0.68);
+        if (d < 0) continue;
+        const outer = edge + side * width;
+        paintMax(data, outer, y, 3, 0.48);
+        if (d < 2) {
+          for (let i = 1; i < width; i++) paintMax(data, edge + side * i, y, 3, 0.62);
+        } else if (d >= 7 && d < 12) {
+          const span = 2 - (d === 7 || d === 11 ? 1 : 0);
+          const bolt = edge + side * (width >> 1);
+          for (let i = -span; i <= span; i++) paintMax(data, bolt + i, y, 3, 1);
+        } else if (d > 15 && width >= 14 && (d % 6) < 3) {
+          for (let i = 4; i < width - 3; i++) paintMax(data, edge + side * i, y, 3, 0.87);
+        }
+      }
+      row++;
+      side = -side;
+    }
+  }
+}
+
 /** The sheet's RGBA bytes for a class. Pure, deterministic, no canvas. */
 export function wearSheetPixels(classId) {
   const N = WEAR_SHEET;
@@ -123,7 +213,7 @@ export function wearSheetPixels(classId) {
       const t = (x1 - x) / Math.max(1, x1 - x0); // 0 at the seam, 1 at the tail
       const cy = (s.v + s.drift * t) * N;
       const half = (s.width * N * 0.5) * (1 - 0.75 * t);
-      const fade = Math.pow(1 - t, 1.4) * 0.9;
+      const fade = 0.9 * (1 - t) * Math.sqrt(1 - t);
       const yLo = Math.floor(cy - half - 1), yHi = Math.ceil(cy + half + 1);
       for (let y = yLo; y <= yHi; y++) {
         const edge = 1 - Math.min(1, Math.abs(y + 0.5 - cy) / (half + 0.5));
@@ -131,54 +221,10 @@ export function wearSheetPixels(classId) {
       }
     }
   }
-  // Scorch: a soft ellipse behind each nozzle, strongest at the nozzle and dying forward.
-  for (const c of plan.scorch) {
-    const cx = c.u * N, cy = c.v * N;
-    const rx = c.ru * N, ry = c.rv * N;
-    for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
-      for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.ceil(cx + rx); x++) {
-        const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
-        if (d < 1) paintMax(data, x, y, 1, WEAR_SCORCH_ALPHA * (1 - d) * (1 - d));
-      }
-    }
-  }
-  // Rash: short bright bites with a hard core and a feathered end.
-  for (const b of plan.rash) {
-    const x0 = Math.round(b.u * N), y0 = Math.round(b.v * N);
-    const w = Math.max(2, Math.round(b.du * N)), h = Math.max(2, Math.round(b.dv * N));
-    for (let y = y0; y < y0 + h; y++) {
-      for (let x = x0; x < x0 + w; x++) {
-        const along = b.du > b.dv ? (x - x0) / w : (y - y0) / h;
-        paintMax(data, x, y, 2, 0.95 * (1 - 0.5 * along));
-      }
-    }
-  }
-  // Edge polish: bright rubs along the rim, tapered at both ends of each placed segment and
-  // weighted by band exposure, so the flank and nose edges read polished (channel B, beside
-  // the rash) while the recessed centre keeps only the dimmer marks below.
-  for (const b of plan.edgePolish) {
-    const x0 = Math.round(b.u * N), y0 = Math.round(b.v * N);
-    const w = Math.max(2, Math.round(b.du * N)), h = Math.max(2, Math.round(b.dv * N));
-    for (let y = y0; y < y0 + h; y++) {
-      for (let x = x0; x < x0 + w; x++) {
-        const along = b.du > b.dv ? (x - x0) / w : (y - y0) / h;
-        const taper = Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, along)))), 0.5);
-        const band = wearBandWeight((x + 0.5) / N, (y + 0.5) / N);
-        paintMax(data, x, y, 2, 0.9 * taper * (0.7 + 0.3 * band));
-      }
-    }
-  }
-  // Seams: hairline panel breaks across the whole beam, weighted by band exposure - full
-  // strength where the seam meets the exposed flanks, recessed (dimmer) across the centre.
-  for (const u of plan.seams) {
-    const x = Math.round(u * N);
-    for (let y = 0; y < N; y++) {
-      const band = wearBandWeight(u, (y + 0.5) / N);
-      const alpha = 0.5 * (0.45 + 0.75 * band);
-      paintMax(data, x, y, 3, alpha);
-      paintMax(data, x + 1, y, 3, alpha * 0.4);
-    }
-  }
+  scorch(data, plan, N);
+  for (const r of plan.rash) scrape(data, r, N, false);
+  for (const r of plan.edgePolish) scrape(data, r, N, true);
+  plateEdges(data, plan, N);
   return data;
 }
 
