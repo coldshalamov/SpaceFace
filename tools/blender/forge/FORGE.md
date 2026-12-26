@@ -15,6 +15,26 @@ baked 1K maps). Each shipped its own texel density, surface noise and material n
 runtime stacked restyling layers on top. Result: ships that read as leather, scraped tin or plastic,
 none of them from the same game. Forge replaced the system, not just the models.
 
+## Fast path for agent blockouts — Sculta (ex-Forma)
+
+Sculta (formerly Forma; [`wrong-nebula/sculta`](https://github.com/wrong-nebula/sculta), npm
+`sculta-3d`) is a ~6 MB pure-Rust headless modeling engine built for agents: declarative pipe
+scripts, strict watertight booleans, GLB export and a built-in preview renderer, no Blender process.
+Installed on this machine as the native binary (`sculta` / `sculta-mcp` 0.5.1 in
+`%LOCALAPPDATA%\sculta\bin`, on the user PATH) and wired for agents in this repo: MCP server `sculta`
+in [`.mcp.json`](../../../.mcp.json) and `.codex/config.toml` (`npx -y -p sculta-3d@0.5.1 sculta-mcp`).
+
+```
+sculta spec                                                  # language reference (~485 tokens)
+sculta eval --strict --out part.glb --render part.png part.sculta
+sculta inspect part.glb                                      # watertight/topology facts
+```
+
+Use it for fast agent blockouts, simple props and mechanical parts (plates, bores, booleans,
+patterns) and quick visual checks. It does **not** carry Forge finishes, LODs or the publish
+pipeline, so flyable ships that must pass through the Look still go through Forge/Blender below.
+Official downloads only: GitHub Releases above or npm `sculta-3d` — never third-party mirrors.
+
 ## The look (the bar every ship is judged against)
 
 The camera is a 60° top-down chase at 144 WU (ship ≈ 170 px wide) with an optional close zoom at
