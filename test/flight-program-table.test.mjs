@@ -20,6 +20,19 @@ test('only the engine trail program requires its history buffer', async () => {
   trail.dispose();
 });
 
+test('the first warhead and cold release share a linked program with the travelling front', async t => {
+  const { createFlipbookMaterial, FLIPBOOK_SHEETS } = await import('../src/render/combat/flipbookSprites.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const family = effects.find(f => f.name === 'rupture');
+  for (const id of Object.keys(FLIPBOOK_SHEETS).filter(id => FLIPBOOK_SHEETS[id].blend)) {
+    const m = createFlipbookMaterial(id, new THREE.Texture(), new THREE.Texture());
+    t.after(() => m.dispose());
+    const key = effectKey(m.vertexShader, m.fragmentShader, m.defines);
+    assert.ok(family.keys.includes(key), id);
+  }
+});
+
 test('the Rope is ready before the first latch, not compiled by it', async () => {
   const { createMasslineRopeMaterial } = await import('../src/render/masslineRope.js');
   const { effects } = await import('../src/render/flightPrograms.generated.js');

@@ -1613,7 +1613,14 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   // sprite buckets, tether cables & persistent beams, weapon discharge/ribbon/distortion/HullScorchPool
   // contact marks, ContinuousPlumeSystem, seam markers, target reticle,
   // emergent combat structures and their retained payloads.
-  await use('vfxSalvo', async () => (await R('vfx.js')).createVfxPrecompileSalvo());
+  await use('vfxSalvo', async () => {
+    // The offline baker has no window.Image. Leaving the textures undefined
+    // omits every animated sheet, deferring their first link into combat.
+    const { FLIPBOOK_SHEETS } = await R('combat/flipbookSprites.js');
+    const flipbookTextures = Object.fromEntries(Object.keys(FLIPBOOK_SHEETS)
+      .map(id => [id, new THREE.Texture()]));
+    return (await R('vfx.js')).createVfxPrecompileSalvo({ vfxTextures: { flipbookTextures } });
+  });
 
   await use('spaceArenaPrecompile', async () => (await R('arenaSets/spaceArenaKit.js')).createSpaceArenaPrecompileGroup());
   await use('arenaStagePrecompile', async () => (await R('arenaSets/arenaStageSet.js')).createArenaStagePrecompileGroup());

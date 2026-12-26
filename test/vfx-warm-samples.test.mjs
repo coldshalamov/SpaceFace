@@ -84,13 +84,23 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   const routeDamage = createDamageRouter({ state, bus, catalog: createCombatCatalog(), helpers: {} });
   const hit = routeDamage({ attackerId: player.id, targetId: target.id,
     origin: { kind: 'weapon', weaponId: 'wpn_pulse_laser_s' },
-    packet: scalarHitToDamagePacket({ damage: 12, damageType: 'kinetic', pos: { x: 55, z: 0 },
+    packet: scalarHitToDamagePacket({ damage: 12, damageType: 'energy', pos: { x: 55, z: 0 },
       approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 } }),
   });
   assert.ok(hit.hullDamage > 0);
   advance();
   listVariants();
-  assert.ok(variants.has('flipFire') && variants.has('puff'), 'hull hit publishes fire and GPU smoke');
+  assert.ok(variants.has('shard'), 'an ion bolt sheds charged needles');
+  assert.ok(!variants.has('flipFire') && !variants.has('puff'), 'a clean ion cut is smokeless');
+  const shell = routeDamage({ attackerId: player.id, targetId: target.id,
+    origin: { kind: 'weapon', weaponId: 'wpn_autocannon_s' },
+    packet: scalarHitToDamagePacket({ damage: 12, damageType: 'kinetic', pos: { x: 55, z: 0 },
+      approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 } }),
+  });
+  assert.ok(shell.hullDamage > 0);
+  advance();
+  listVariants();
+  assert.ok(variants.has('flipFire') && variants.has('puff'), 'a shell breach publishes fire and GPU smoke');
 
   const line = Object.assign(Object.create(tetherGameplay), { bus, helpers: {} });
   line._mirror(state, rock.id, 0, 42, 'loaded');

@@ -290,7 +290,7 @@ const LEGACY_RELEVANT_AFTER = {
 
 function makeOwner({ npcLive = false } = {}) {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() };
+  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), rupture: tex(), motion: tex() };
   const scene = new THREE.Scene();
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 180, z: 40 }, rot: 0.2,

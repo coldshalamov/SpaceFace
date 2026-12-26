@@ -32,7 +32,6 @@ const COVER_LANE_BY_BUCKET = Object.freeze({
   ringLo: VFX_COVER_LANE.FORCE,
   flipRing: VFX_COVER_LANE.FORCE,
   flipSpark: VFX_COVER_LANE.FORCE,
-  flipWisp: VFX_COVER_LANE.FORCE,
 });
 const VERDICT_SETS = 64;
 const VERDICT_WAYS = 8;
@@ -126,15 +125,22 @@ export function createInstancedSpriteBuckets(
   // Omission selects the window loader. Null explicitly retains the volume effects.
   if (flipbookTextures != null || (flipbookTextures === undefined && flipbooksAvailable() && !flipbooksDisabled())) {
     const textureFor = flipbookTextures ? family => flipbookTextures[family] : getFlipbookTexture;
+    buckets.rupture = textureFor('rupture');
     buckets.flip = {
       fire: createBucket(scene, 'flipFire', safeCapacity, textureFor('fire'), THREE.CustomBlending, 1, 'fire', null, null, textureFor('motion')),
       smoke: createBucket(scene, 'flipSmoke', safeCapacity, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke', null, null, textureFor('motion')),
       ring: createBucket(scene, 'flipRing', safeCapacity, textureFor('ring'), THREE.AdditiveBlending, 1, 'ring'),
       spark: createBucket(scene, 'flipSpark', safeCapacity, textureFor('spark'), THREE.AdditiveBlending, 1, 'spark'),
-      // One crackling Line arc at a time; a tiny bucket keeps its buffers negligible.
-      wisp: createBucket(scene, 'flipWisp', 4, textureFor('wisp'), THREE.AdditiveBlending, 1, 'wisp'),
     };
-    for (const b of flipBucketList(buckets)) scene.add(b.mesh);
+    buckets.films = Object.values(buckets.flip);
+    // The low and high pressure meshes share their material. No extra
+    // emitter, draw or per-impact texture allocation for any of these.
+    for (const b of [ring, buckets.flip.fire, buckets.flip.spark]) {
+      const u = b.mesh.material.uniforms;
+      u.uRupture.value = buckets.rupture;
+      u.uHasRupture.value = 1;
+    }
+    for (const b of buckets.films) scene.add(b.mesh);
   }
   return buckets;
 }
@@ -145,10 +151,7 @@ function urlFlagOff(name) {
   } catch (_) { return false; }
 }
 function flipbooksDisabled() { return urlFlagOff('vfxFlip'); }
-function flipBucketList(buckets) {
-  const f = buckets && buckets.flip;
-  return f ? [f.fire, f.smoke, f.ring, f.spark, f.wisp] : [];
-}
+const NO_FILMS = Object.freeze([]);
 
 /**
  * The authored sheet a flipbook family's bucket samples, or null when flipbooks are off. The
@@ -174,7 +177,7 @@ export function resetInstancedSpriteBuckets(buckets) {
   buckets.overdrawArea = 0;
   buckets.budgetDropped = 0;
   if (buckets.cover) { buckets.cover.sprites.begin(); buckets.verdicts.frame++; }
-  for (const b of flipBucketList(buckets)) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
+  for (const b of buckets.films || NO_FILMS) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
   if (buckets.lo) {
     buckets.lo.glow.cooled = 0;
     for (const b of [buckets.lo.glow, buckets.lo.ring]) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
@@ -235,7 +238,6 @@ export function writeInstancedSpriteFields(
     : bucketKind === 'flipSmoke' ? flip.smoke
       : bucketKind === 'flipRing' ? flip.ring
         : bucketKind === 'flipSpark' ? flip.spark
-          : bucketKind === 'flipWisp' ? flip.wisp
           : bucketKind === 'smoke'
             ? buckets.smoke
             : (bucketKind === 'combustion' ? buckets.combustion : (bucketKind ? buckets.ring : buckets.glow));
@@ -279,7 +281,7 @@ export function writeInstancedSpriteFields(
       if (effScaleX > maxS) effScaleX = maxS;
       if (effScaleY > maxS) effScaleY = maxS;
     }
-    if (!placed && bucket.id !== 'flipWisp') {
+    if (!placed) {
       const area = spriteOverdrawArea(buckets.lodCam, x, y, z, Math.max(effScale, effScaleX, effScaleY));
       if (admitted >= 4 && buckets.overdrawArea + area > VFX_BUDGET.spriteMaxOverdrawArea) {
         buckets.budgetDropped++;
@@ -435,7 +437,7 @@ export function commitInstancedSpriteBuckets(buckets) {
   commitBucket(buckets.ring, ringVis);
   commitBucket(buckets.smoke);
   commitBucket(buckets.combustion);
-  for (const b of flipBucketList(buckets)) commitFlipBucket(b);
+  for (const b of buckets.films || NO_FILMS) commitFlipBucket(b);
   if (buckets.lo) { commitBucket(buckets.lo.glow, glowVis); commitBucket(buckets.lo.ring, ringVis); }
 }
 

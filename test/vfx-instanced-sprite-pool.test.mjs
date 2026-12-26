@@ -37,6 +37,13 @@ test('a hero blow earns one world front, and a clean release changes its colour'
   const { system } = makeHarness({ flipbookTextures: sheets, owns: () => false });
   t.after(() => system.destroy());
   const { ring, flip } = system._spriteBatches;
+  assert.equal(system._spriteBatches.lo.ring.mesh.material, ring.mesh.material);
+  for (const bucket of [ring, flip.spark, flip.fire]) {
+    const { uRupture, uHasRupture } = bucket.mesh.material.uniforms;
+    assert.equal(uRupture.value, sheets.rupture);
+    assert.equal(uHasRupture.value, 1);
+  }
+  assert.equal(flip.smoke.mesh.material.uniforms.uHasRupture.value, 0, 'dust never samples flame detail');
   const beat = { cause: 'throwKillHeavy', pos: { x: 18, z: -4 }, impactNormal: { x: 0, z: 1 }, massClass: 'heavy' };
   system.bus.emit('hero:beat', beat);
   system._integrateSprites(0.08);

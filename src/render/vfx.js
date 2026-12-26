@@ -2268,7 +2268,7 @@ export const vfx = {
       add(this._spriteBatches.lo.glow.mesh); add(this._spriteBatches.lo.ring.mesh);
     }
     if (this._spriteBatches && this._spriteBatches.flip) {
-      for (const key of ['fire', 'smoke', 'ring', 'spark', 'wisp']) add(this._spriteBatches.flip[key].mesh);
+      for (const bucket of this._spriteBatches.films) add(bucket.mesh);
     }
     add(this._explosionRupture && this._explosionRupture.mesh);
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
@@ -2360,6 +2360,7 @@ export const vfx = {
     // Sprite volume films live in ShaderMaterial uniform dictionaries. Publish the bucket-owned
     // identities explicitly instead of broadening the context walker to arbitrary uniform values.
     for (const bucket of spriteBucketValues(this._spriteBatches)) add(bucket && bucket.texture);
+    add(this._spriteBatches?.rupture);
     addProvider(this._gas);
     addProvider(this._arcadeStructural);
     addProvider(this._weaponPresenter);
@@ -14893,7 +14894,7 @@ const VFX_SALVO_SECTIONS = [
         group, 6, undefined, undefined, undefined, undefined, ctx.vfxTextures?.flipbookTextures,
       );
       resetInstancedSpriteBuckets(spriteBatches);
-      // The factory also creates the authored fire, smoke, ring, spark and live Line wisp.
+      // The factory also creates the authored fire, smoke, ring and spark.
       // Give each a drawable instance; a zero-count bucket keeps its material invisible.
       const kinds = [false, true, 'smoke', 'combustion'];
       for (const bucket of Object.values(spriteBatches.flip || {})) kinds.push(bucket.id);
@@ -15314,7 +15315,7 @@ function spriteBucketValues(buckets) {
   const flip = buckets.flip;
   const out = [buckets.glow, buckets.ring, buckets.smoke, buckets.combustion];
   if (buckets.lo) out.push(buckets.lo.glow, buckets.lo.ring);
-  if (flip) out.push(flip.fire, flip.smoke, flip.ring, flip.spark, flip.wisp);
+  if (flip) out.push(...buckets.films);
   return out;
 }
 

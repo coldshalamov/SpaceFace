@@ -43,7 +43,6 @@ export const VFX_BUDGET = Object.freeze({
     flipSpark: 28,
     glow: 28,
     glowLo: 36,
-    flipWisp: 4,
   }),
   spriteMaxSmokeScale: 26,
   spriteMaxOverdrawArea: 2.2,

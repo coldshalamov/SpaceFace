@@ -126,6 +126,8 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
 
 const EVENT_BUCKET_FRAGMENT = /* glsl */`
   ${EVENT_VOLUME_GLSL}
+  uniform sampler2D uRupture;
+  uniform float uHasRupture;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vSection;
@@ -136,6 +138,26 @@ const EVENT_BUCKET_FRAGMENT = /* glsl */`
   void main() {
     vec4 event = sfEventSurface(vKind, vUv, vec2(vSection, vSection), vPhase.y, vPhase.x,
       vWorld, vSpriteColor, vSpriteOpacity, 0.72);
+    if (vKind > 3.5 && uHasRupture > .5) {
+      // Thread the discharge through the moving annulus. Both halves of
+      // its cross-section sample the same longitude, including the seam.
+      float age = vPhase.x;
+      float az = (vSection+vUv.x)*(SF_EVENT_TAU/3.) + vPhase.y*SF_EVENT_TAU;
+      float d = vUv.y-.30;
+      float surge = sin(az*5.+age*6.);
+      float angle = az+.21*age+.038*d*surge;
+      vec2 dir = vec2(cos(angle),sin(angle));
+      float r = .342 + .007*surge + d*(.117-.037*age);
+      vec3 ink = texture2D(uRupture,vec2(.75,.25)+dir*.5*r).rgb;
+      float knot = smoothstep(.004,.23,ink.g);
+      float eddy = min(1.,ink.b*1.6 + .21*knot);
+      float life = 1.-smoothstep(.35,.98,age);
+      float charge = eddy*(.66+.31*surge)*life;
+      // Colour comes from the impact. Only a few knots go white.
+      vec3 stream = mix(vSpriteColor*2.5, vec3(2.8,2.64,2.38), ink.r);
+      event.rgb = mix(event.rgb,stream,charge*(1.-.57*event.a));
+      event.a = min(.91,event.a + vSpriteOpacity*charge*(1.-event.a));
+    }
     if (vKind < 3.5) event.a = min(event.a * 0.68, 0.42);
     if (event.a < 0.003) discard;
     gl_FragColor = event;
@@ -285,6 +307,8 @@ export function createTransientVfxMaterial(kind, radiance, densityTexture = null
         uObjectToWorld: { value: new THREE.Matrix4() },
       } : {
         uEventKind: { value: eventKind },
+        uRupture: { value: null },
+        uHasRupture: { value: 0 },
       }),
     },
     vertexShader: volume ? VOLUME_VERTEX : EVENT_BUCKET_VERTEX,

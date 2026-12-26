@@ -368,7 +368,7 @@ test('the effects owner wakes for a Rope alone, draws the path, keeps the ship l
   state.world = { currentSectorId: 'sx', activeSector: { hazards: [] } };
   const system = Object.create(vfx);
   system.init({ state, bus: createBus(), helpers: { player: () => state.entities.get(1) },
-    vfxTextures: { flipbookTextures: { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() }, owns: () => true } });
+    vfxTextures: { flipbookTextures: { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), rupture: tex(), motion: tex() }, owns: () => true } });
   const { group } = system._powerPreview;
   const alpha = () => (group.visible && group.children[0].geometry.drawRange.count ? group.children[0].geometry.attributes.color.array[3] : 0);
   let wall = 1000;

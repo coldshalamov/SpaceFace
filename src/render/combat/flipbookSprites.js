@@ -12,11 +12,12 @@ export const FLIPBOOK_SHEETS = Object.freeze({
   smoke: Object.freeze({ file: 'smoke_billow_sheet', blend: 'normal', hdr: 1, cooling: 0 }),
   ring: Object.freeze({ file: 'shock_ring_sheet', blend: 'add', hdr: 1.9, cooling: 0 }),
   spark: Object.freeze({ file: 'spark_ember_sheet', blend: 'add', hdr: 2.3, cooling: 1 }),
-  wisp: Object.freeze({ file: 'energy_wisp_sheet', blend: 'add', hdr: 2.6, cooling: 0 }),
+  rupture: Object.freeze({ file: 'rupture', format: 'webp' }),
 });
 
 export function flipbookSheetPath(id) {
-  return `assets/fx/sprites/${FLIPBOOK_SHEETS[id].file}.png`;
+  const sheet = FLIPBOOK_SHEETS[id];
+  return `assets/fx/sprites/${sheet.file}.${sheet.format || 'png'}`;
 }
 
 export function flipbooksAvailable() {
@@ -94,6 +95,8 @@ const VERT = /* glsl */`
 const FRAG = /* glsl */`
   uniform sampler2D uSheet;
   uniform sampler2D uFlow;
+  uniform sampler2D uRupture;
+  uniform float uHasRupture;
   uniform float uFlowChannel;
   uniform float uPunch;
   uniform float uHdr;
@@ -109,6 +112,12 @@ const FRAG = /* glsl */`
     vec2 uv = (cell + clamp(coord, 0.004, 0.996)) * 0.25;
     vec2 d = abs(coord-0.5);
     return texture2D(uSheet, uv) * (1.0-smoothstep(0.46,0.50,max(d.x,d.y)));
+  }
+  // A black-backed plate is radiance, not a silhouette. Use the advancing
+  // heat and optical flow of the film to expose and then erode that detail.
+  vec3 plate(vec2 center, vec2 p) {
+    float edge = 1.0 - smoothstep(.39, .446, max(abs(p.x),abs(p.y)));
+    return texture2D(uRupture, center + .5*clamp(p, -.45, .45)).rgb * edge;
   }
   void main() {
     float film = clamp(vPhase.x, 0.0, 1.0) * 15.0;
@@ -130,11 +139,43 @@ const FRAG = /* glsl */`
     float radial = 1.0 - smoothstep(0.45, 1.0, rDist);
     float cover = tx.a * radial;
     float punch = uPunch * (1.0-smoothstep(0.0,0.56,vPhase.x)) * exp(-rDist*rDist*22.0);
-    if ((cover+punch)*vOpacity < 0.004) discard;
     // The spark atlas was painted in amber. Reverse its heat ramp for an
     // ion cut so multiplying by blue light doesn't leave a muddy brown fringe.
     bool ion = uPunch > 0.5 && vTint.r < 0.6*vTint.b;
     vec3 rgb = ion ? tx.bgr : tx.rgb;
+    vec3 discharge = vec3(0.);
+    if (uHasRupture > .5) {
+      float age = vPhase.x;
+      vec2 p = vUv - .5;
+      // A different roll for each casing. The smoke overtakes the hot gas
+      // as it stalls. Curl away from the hot channels of the moving film.
+      vec2 tangent = vec2(-p.y,p.x) * (vPhase.y-.5);
+      if (uAdditive > 1.5) {
+        float open = 1.-smoothstep(.035,.315,age);
+        float cooling = smoothstep(.24,.73,age);
+        vec2 q = p + tangent*(.31*age+.48*rDist) - offset*.41;
+        vec3 lobes = plate(vec2(.25,.75), q*(.93+.55*open+.22*cooling));
+        vec3 ash = plate(vec2(.75,.75), p*(1.04-.26*age)-tangent*(age*.48+.17)+.43*offset);
+        float activeGas = smoothstep(.008,.17,lobes.r);
+        float hot = (.54+.46*tx.r)*(1.-cooling)*activeGas;
+        float soot = smoothstep(.002,.033,max(ash.r,ash.b))*smoothstep(.10,.52,age);
+        float vents = smoothstep(.007,.18,ash.r-ash.b);
+        vec3 heated = lobes*vec3(1.38,.97,.72) + rgb*(.24+.25*open);
+        rgb = mix(rgb,heated,.84*hot);
+        rgb = mix(rgb,ash*vec3(1.6,1.26,.91),soot*(.64+.33*cooling));
+        rgb += vec3(1.,.23,.035)*vents*(.82-.66*age);
+        cover = max(cover, max(activeGas*(1.-cooling),.9*soot));
+      } else if (ion) {
+        // The cut opens a forked channel for a fraction of a second. Its
+        // branches reach out past the core before voltage falls away.
+        float spread = 1.-smoothstep(0.,.42,age);
+        vec3 arc = plate(vec2(.25,.25),p*(.91+.31*spread)+tangent*(.64*age-.24));
+        float channel = smoothstep(.06,.42,arc.g);
+        vec3 ink = mix(vec3(.065,.61,1.),vec3(.81,1.,1.),channel);
+        discharge = ink*(arc.b*1.46+arc.g*2.3)*(.52+.48*spread)*(1.-smoothstep(.38,.93,age));
+      }
+    }
+    if ((cover+punch+discharge.b)*vOpacity < 0.004) discard;
     float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
     if (uAdditive > 0.5) {
       // Heat lives only in the brightest texels: keep punchy fire edges while capping peak
@@ -159,7 +200,7 @@ const FRAG = /* glsl */`
         col = mix(flame, vec3(2.35,2.12,1.82), core*opening*0.78)
           * smoothstep(0.025,0.22,lum);
       }
-      vec3 outCol = min((col*cover*lifeFade + vTint*punch*1.8)*vOpacity,vec3(2.4));
+      vec3 outCol = min((col*cover*lifeFade + vTint*punch*1.8 + discharge)*vOpacity,vec3(2.4));
       // Dense soot occludes the deck while hot fissures emit in the same pass.
       float extinction = min(0.64,cover*vOpacity*lifeFade*(1.0-smoothstep(0.035,0.54,lum)));
       gl_FragColor = vec4(outCol, uAdditive > 1.5 ? extinction : 1.0);
@@ -183,6 +224,8 @@ export function createFlipbookMaterial(familyId, texture = null, flow = null) {
     uniforms: {
       uSheet: { value: texture || getFlipbookTexture(familyId) },
       uFlow: { value: flow || texture || getFlipbookTexture(familyId) },
+      uRupture: { value: null },
+      uHasRupture: { value: 0 },
       uFlowChannel: { value: flow ? (thermal ? 1 : 2) : 0 },
       uPunch: { value: familyId === 'spark' ? 1 : 0 },
       uHdr: { value: spec.hdr },
