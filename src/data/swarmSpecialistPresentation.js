@@ -7,7 +7,6 @@ const FIELDS = Object.freeze([
   'anchorActive', 'anchorRadius', 'anchorStrength', 'windupSourceX', 'windupSourceZ',
   'interrupted', 'interruptedAt',
 ]);
-const AXES = Object.freeze(['x', 'z']);
 const KINDS = new Set(['warden', 'jackal', 'anchor']);
 const PHASES = new Set(['idle', 'windup', 'active', 'recovery']);
 const cache = new WeakMap();
@@ -20,22 +19,30 @@ export function swarmSpecialistPresentationFrame(view) {
   let changed = !record;
   if (!record) { record = { values: [], frame: null }; cache.set(view, record); }
   let i = 0;
-  for (const key of FIELDS) {
-    const value = scalar(view[key]);
+  for (let k = 0; k < FIELDS.length; k++) {
+    const value = scalar(view[FIELDS[k]]);
     if (record.values[i] !== value) changed = true;
     record.values[i++] = value;
   }
-  for (let point = 0; point < 3; point++) for (const axis of AXES) {
-    const value = Number.isFinite(view.salvoPoints?.[point]?.[axis]) ? view.salvoPoints[point][axis] : null;
-    if (record.values[i] !== value) changed = true;
-    record.values[i++] = value;
+  for (let point = 0; point < 3; point++) {
+    const salvo = view.salvoPoints?.[point];
+    const x = Number.isFinite(salvo?.x) ? salvo.x : null;
+    const z = Number.isFinite(salvo?.z) ? salvo.z : null;
+    if (record.values[i] !== x) changed = true;
+    record.values[i++] = x;
+    if (record.values[i] !== z) changed = true;
+    record.values[i++] = z;
   }
   if (!changed) return record.frame;
   const projected = {};
   for (let k = 0; k < FIELDS.length; k++) {
     if (record.values[k] !== null) projected[FIELDS[k]] = record.values[k];
   }
-  if (view.kind === 'jackal' && record.values.slice(FIELDS.length).every(Number.isFinite)) {
+  let salvoFinite = view.kind === 'jackal';
+  for (let k = FIELDS.length; salvoFinite && k < record.values.length; k++) {
+    if (!Number.isFinite(record.values[k])) salvoFinite = false;
+  }
+  if (salvoFinite) {
     projected.salvoPoints = [0, 1, 2].map((p) => ({
       x: record.values[FIELDS.length + p * 2], z: record.values[FIELDS.length + p * 2 + 1],
     }));

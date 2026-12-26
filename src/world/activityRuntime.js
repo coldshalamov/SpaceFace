@@ -20,7 +20,7 @@ export {
 } from './activityJournal.js';
 import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
-import { entityIndexFresh, isFixedRoomWall, keyBits } from '../core/entityQuery.js';
+import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -953,23 +953,32 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
   });
 }
 
-// The every-tick recheck asks `data` for a field only when the bag carries it (keyBits). A new
-// `data` read in ownerRecDirty or bodyLocalBits needs its key here; a full evaluation passes no
-// `has` and reads everything, so SF_CLASSIFY_VERIFY=1 catches a key left out.
+// The every-tick recheck asks `data` for a field only when the bag carries it. Object.hasOwn keeps
+// this allocation-free on dictionary-storage bags where for...in would mint a key list. A new `data`
+// read in ownerRecDirty or bodyLocalBits needs its key here; a full evaluation passes no `has` and
+// reads everything, so SF_CLASSIFY_VERIFY=1 catches a key left out.
 const HAS_WAKE = 1, HAS_AI = 2, HAS_RECORD = 4, HAS_TRAFFIC = 8, HAS_TETHER = 16, HAS_ESCORT = 32,
   HAS_ITINERARY = 64, HAS_FOUNDRY = 128, HAS_MISSION = 256, HAS_CRAFT = 512;
-const RECHECK_KEYS = new Map([
-  ['nextEventAtT', HAS_WAKE], ['ai', HAS_AI], ['worldRecordId', HAS_RECORD], ['trafficRole', HAS_TRAFFIC],
-  ['tethered', HAS_TETHER], ['escort', HAS_ESCORT], ['itinerary', HAS_ITINERARY], ['foundryHallPiece', HAS_FOUNDRY],
-  // hasMissionPin
-  ['missionPinned', HAS_MISSION], ['missionId', HAS_MISSION], ['missionTag', HAS_MISSION],
-  ['activityActorSlotId', HAS_MISSION], ['transitCritical', HAS_MISSION], ['predationRole', HAS_MISSION],
-  ['freightCustodyPersistence', HAS_MISSION], ['freightCustody', HAS_MISSION],
-  ['activityObjectSlotId', HAS_MISSION], ['jobId', HAS_MISSION],
-  // craft only
-  ['namedAceId', HAS_CRAFT], ['aceMemory', HAS_CRAFT], ['homeSectorId', HAS_CRAFT],
-  ['persistenceOwner', HAS_CRAFT], ['factionPresence', HAS_CRAFT], ['named', HAS_CRAFT],
-]);
+function recheckKeyBits(data) {
+  let bits = 0;
+  if (Object.hasOwn(data, 'nextEventAtT')) bits |= HAS_WAKE;
+  if (Object.hasOwn(data, 'ai')) bits |= HAS_AI;
+  if (Object.hasOwn(data, 'worldRecordId')) bits |= HAS_RECORD;
+  if (Object.hasOwn(data, 'trafficRole')) bits |= HAS_TRAFFIC;
+  if (Object.hasOwn(data, 'tethered')) bits |= HAS_TETHER;
+  if (Object.hasOwn(data, 'escort')) bits |= HAS_ESCORT;
+  if (Object.hasOwn(data, 'itinerary')) bits |= HAS_ITINERARY;
+  if (Object.hasOwn(data, 'foundryHallPiece')) bits |= HAS_FOUNDRY;
+  if (Object.hasOwn(data, 'missionPinned') || Object.hasOwn(data, 'missionId')
+    || Object.hasOwn(data, 'missionTag') || Object.hasOwn(data, 'activityActorSlotId')
+    || Object.hasOwn(data, 'transitCritical') || Object.hasOwn(data, 'predationRole')
+    || Object.hasOwn(data, 'freightCustodyPersistence') || Object.hasOwn(data, 'freightCustody')
+    || Object.hasOwn(data, 'activityObjectSlotId') || Object.hasOwn(data, 'jobId')) bits |= HAS_MISSION;
+  if (Object.hasOwn(data, 'namedAceId') || Object.hasOwn(data, 'aceMemory')
+    || Object.hasOwn(data, 'homeSectorId') || Object.hasOwn(data, 'persistenceOwner')
+    || Object.hasOwn(data, 'factionPresence') || Object.hasOwn(data, 'named')) bits |= HAS_CRAFT;
+  return bits;
+}
 
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
 function bodyLocalBits(entity, data, runtime, ai, sector, bands, has = -1) {
@@ -1691,7 +1700,7 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   } else if (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime)) return true;
 
   const data = entity.data || EMPTY_FACT_BAG;
-  const has = keyBits(data, RECHECK_KEYS);
+  const has = recheckKeyBits(data);
   if (has & HAS_WAKE && isDue(data.nextEventAtT, simTime)) return true;
   const ai = ownerAiRecord(entity, has & HAS_AI ? data : EMPTY_FACT_BAG);
   if (ai && (isDue(ai.nextEventAtT, simTime) || isDue(ai.activity?.nextEventAtT, simTime))) return true;
