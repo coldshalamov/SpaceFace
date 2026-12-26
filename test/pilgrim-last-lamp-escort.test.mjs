@@ -124,15 +124,17 @@ test('native Wasp procession and input-only follower earn the sampled escort, in
   const h=await bootRealPath({seed:913,systems:['tacticalAI','flightV3','aiPorts','physics'],
    hulls:[{hullId,isPlayer:true,rot:Math.atan2(uz,ux),pos:{x:-290*ux,z:-290*uz}}]});
   try{
-   const l={id:'native-pilgrim',vars:{},data:{sceneAxis:{ux,uz}},anchor:{x:0,z:0}};
+   const l={id:'native-pilgrim',shape:encounter,shapeId:encounter.id,squadId:'native-pilgrim',
+    sectorId:'sector_phoebe_echo',vars:{},data:{sceneAxis:{ux,uz}},anchor:{x:0,z:0}};
    const grants=[],reps=[];let contacts=0,firstHold=null,acceptedAt=null,lastStart=null;
    h.bus.on('physics:impact',()=>contacts++);
    const d={now:()=>h.state.simTime,player:()=>h.player,
     entsOf:()=>l.ids.map(id=>h.state.entities.get(id)).filter(Boolean),
-    spawnShips(live,rows){const ids=rows.map(row=>{
-     const e=h.spawnShip({hullId,pos:row.pos,team:2,factionId:row.factionId});
-     e.data.ai={passive:true,roe:'hold_fire',squadId:live.id};live.roles[e.id]=row.role;return e.id;
-    });live.ids.push(...ids);return ids;},say(){},offerChoices(){},
+    // Use the director's actual Wasp archetype, AI profile, spawn clearance
+    // and facing. Only the player supplies control packets after spawn.
+    state:h.state,helpers:{spawnEntity:body=>h.runtime.spawn(body)},
+    stream:encounterDirector.stream,spawnShips:encounterDirector.spawnShips,
+    say(){},offerChoices(){},
     grant(amount){grants.push(amount);},rep(faction,delta){reps.push({faction,delta});},
     resolve(live,outcome){live.phase='done';live.outcome=outcome;},
     abort(live,reason){live.phase='done';live.outcome='aborted:'+reason;}};

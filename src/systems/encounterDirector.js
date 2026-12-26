@@ -2160,11 +2160,8 @@ export const encounterDirector = {
   spawnShips(live, ships) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function' || !ships || !ships.length) return [];
-    // Terrain lee (WF-02): a squad whose plan declares `terrain: 'lee'` takes its stand behind the
-    // best rock near its anchor instead of floating in open space. The batch the script actually
-    // spawns is shifted rigidly (formation preserved), once per encounter — later batches (claim
-    // victims) already anchor on the shifted lead ship.terrainAnchors furnishes big rocks on the
-    // telegraph event, which fires before script.fire, so the furnished monoliths are visible here.
+    // The telegraph supplied cover. Shift the first formation together,
+    // then let later spawns use the shifted lead as their anchor.
     if (live && live.plan && live.plan.terrain === 'lee'
       && !(live.data && live.data.terrainLee)) {
       const p = this.player();
@@ -2190,10 +2187,7 @@ export const encounterDirector = {
     try {
       for (let i = 0; i < ships.length && spawned.length < grant; i++) {
         const sh = ships[i];
-        // Most encounters materialize an enemy archetype. A self-registered encounter may instead
-        // provide a complete ship spec when its identity is the mechanic (H8 mirrors the player's
-        // current hull). The spec still passes through the same budget, doctrine, causality, and
-        // live-id ownership below; it only avoids briefly spawning the wrong hull identity.
+        // A custom hull (e.g. H8's mirror) still needs the same budget, doctrine and identity.
         const spec = sh.entitySpec && sh.entitySpec.type === 'ship'
           ? sh.entitySpec
           : makeEnemySpawnSpec(sh.archetype, sh.level, sh.pos, {
@@ -2201,6 +2195,13 @@ export const encounterDirector = {
               startedTick: this.state.tick,
             });
         if (sh.team != null) spec.team = sh.team;
+        // Facing +X on a westbound leg makes the Wasps turn through each other at launch.
+        if (live.shapeId === 'scene_pilgrim_lamp_walk') {
+          const axis = live.data?.sceneAxis;
+          if (Number.isFinite(axis?.ux) && Number.isFinite(axis?.uz) && (axis.ux || axis.uz)) {
+            spec.rot = Math.atan2(axis.uz, axis.ux);
+          }
+        }
         if (sh.hullFrac != null) spec.hull = Math.max(1, Math.round(spec.hullMax * sh.hullFrac));
         spec.data = spec.data || {};
         spec.data.ai = spec.data.ai || {};
@@ -2276,10 +2277,7 @@ export const encounterDirector = {
           applyNestBroodSpawnSpec(spec, live, slot);
           if (sh.nestSavedActor) applyNestSavedSpawnSpec(spec, sh.nestSavedActor);
         }
-        // R11 shared admission: a script seat that is already occupied or sits on a live
-        // body's 2 s path relocates along the bounded deterministic walk instead of being
-        // born inside a collider. Clear seats — nearly all of them — keep the script's
-        // formation geometry exactly.
+        // Preserve clear seats. Relocate only bodies facing a collision within two seconds.
         const clearSeat = findClearSpawnPoint(this.state, {
           x: spec.pos.x, z: spec.pos.z,
           radius: Number.isFinite(spec.radius) ? spec.radius : 10,
