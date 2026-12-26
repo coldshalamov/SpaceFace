@@ -673,6 +673,9 @@ export class SimWorkerHost {
 
   get current() { return this.#channel?.terminated ? null : this.#channel; }
 
+  // A failed channel stays the owner's last worker until disposal or replacement.
+  ownsChannel(channel) { return this.#channel === channel; }
+
   get pendingAttempt() {
     const pending = this.#pendingAttempt;
     if (!pending || pending.channel.terminated || pending.channel.closed) return null;

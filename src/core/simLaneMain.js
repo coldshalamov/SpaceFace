@@ -1517,7 +1517,7 @@ function buildLane({
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
     if (ready) queueMicrotask(() => {
-      if (host.current === channel) recordWorkerStop(state, site);
+      if (host.ownsChannel(channel)) recordWorkerStop(state, site);
     });
   }
   function assertLaneOpen() {
