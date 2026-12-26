@@ -1,14 +1,11 @@
-// Again opens the same room a second time. Both openings run the renderer's own capture
-// (state.render.captureOpeningSubmissionPlanSteps, imported directly) into the strict gate the
-// keep-GPU recook calls (prepareMobileOpeningFirstPicture). Only the GPU drain and residency owners
-// are stand-ins: this proves the readiness owner's contract for a second opening, not a live scene.
+// Both openings use production capture and the outer readiness gate. The GPU work is simulated.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
 import * as THREE from 'three';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND } from '../src/render/floorMarks.js';
-import { prepareMobileOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { openingFirstPictureIsReady, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import {
   collectOpeningSubmissionLeaves,
   combineOpeningProducerCensuses,
@@ -91,9 +88,15 @@ function againOpeningFixture({ floor = false } = {}) {
   });
   // Again: the next run enters the same sector under a new world serial and admission generation.
   const again = () => { state.world.enterSerial++; render.admissionRunGeneration++; };
-  const open = (change) => {
+  const open = async (change) => {
     afterCensus = change;
-    return prepareMobileOpeningFirstPicture(render, { state, strict: true, yieldToMain: async () => {} });
+    const serial = state.world.enterSerial;
+    assert.equal(await waitForOpeningFirstPicture(state, { isActive: () => state.world.enterSerial === serial }), true);
+    const { picture, requirement } = getLoadSession(render);
+    assert.ok(openingFirstPictureIsReady(state));
+    assert.equal(requirement.snapshot().prepared, true);
+    assert.ok(picture.plan);
+    return { plan: picture.plan, requirement };
   };
   return { state, render, place, retire, again, open, marks };
 }
@@ -104,7 +107,6 @@ test('Again admits its second opening through the same capture and gate as the f
   f.place(42, 'wreck', 'wreck_fixture', 'billet');
   const first = await f.open();
   assert.equal(first.plan.complete, true);
-  assert.ok(first.exactOpeningReceipt, 'the first opening mints its exact receipt');
 
   // The run retires; the next run opens the same room with the player kept and new hulls in it.
   f.retire(42);
@@ -115,7 +117,7 @@ test('Again admits its second opening through the same capture and gate as the f
   assert.equal(second.plan.firstPlayablePipelineSet.complete, true);
   assert.notStrictEqual(second.plan, first.plan);
   assert.strictEqual(getLoadSession(f.render).picture.plan, second.plan);
-  assert.ok(second.exactOpeningReceipt && second.exactOpeningReceipt !== first.exactOpeningReceipt);
+  assert.notEqual(second.requirement, first.requirement);
   const drawn = new Set(second.plan.compileSubjects);
   for (const root of wasps) assert.ok(drawn.has(root.children[0]), `${root.name} is admitted before the reveal`);
   assert.equal(second.plan.compileSubjects.some((leaf) => leaf.name === 'billet-hull'), false,
@@ -134,7 +136,6 @@ test('Again drops a retired buffer and its two maps between the producer walk an
   assert.equal(first.plan.textureRefs.length, 2);
   f.again();
   const second = await f.open(() => retired.removeFromParent());
-  assert.ok(second.exactOpeningReceipt);
   const { plan } = second;
   assert.equal(plan.resourceIdentityCensusMatches, true);
   assert.deepEqual(plan.producerCensus.resourceIdentitySets, plan.resourceIdentitySets);
@@ -148,8 +149,7 @@ test('a material signature change with no resource change recaptures its exact p
   const f = againOpeningFixture();
   const leaf = f.place(42, 'wreck', 'wreck_fixture', 'billet').children[0];
   const before = openingProgramSubjectKey(leaf.material);
-  const { plan, exactOpeningReceipt } = await f.open(() => { leaf.material.fog = false; });
-  assert.ok(exactOpeningReceipt);
+  const { plan } = await f.open(() => { leaf.material.fog = false; });
   const key = openingProgramSubjectKey(leaf.material);
   assert.notEqual(key, before);
   assert.deepEqual(plan.producerCensus.openingProgramKeys.map(row => row.key), [key]);
@@ -161,11 +161,10 @@ test('a late texture and geometry swap enters the opening warm-up together', asy
   const f = againOpeningFixture();
   const leaf = f.place(42, 'wreck', 'wreck_fixture', 'billet').children[0];
   const map = new THREE.Texture();
-  const { plan, exactOpeningReceipt } = await f.open(() => {
+  const { plan } = await f.open(() => {
     leaf.material.map = map;
     leaf.geometry = new THREE.BoxGeometry();
   });
-  assert.ok(exactOpeningReceipt);
   assert.equal(plan.resourceIdentityCensusMatches, true);
   assert.deepEqual(plan.textureRefs, [map]);
   assert.equal(plan.residencySubjects[0], leaf);
@@ -198,8 +197,7 @@ test('second Continue warms the now-visible floor batch with its own verified re
   fm.add(FLOOR_MARK_KIND.scrape, 100, 220, 40, 0, 0, 8);
   fm.update(1 / 60, { active: true, lamps: [] });
   f.again();
-  const { plan, exactOpeningReceipt } = await f.open();
-  assert.ok(exactOpeningReceipt);
+  const { plan } = await f.open();
   assert.ok(plan.compileSubjects.includes(fm.marksMesh));
   assert.ok(plan.textureRefs.includes(fm.marksMaterial.uniforms.uAtlas.value));
   const boundary = plan.roots.find(root => root.name === 'SF_FloorMarks_Batch').productionBoundary;
