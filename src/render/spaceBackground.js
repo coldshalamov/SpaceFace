@@ -3764,12 +3764,11 @@ export class SpaceBackground {
         Math.max(-marginX, Math.min(marginX, skyDx)),
         Math.max(-marginY, Math.min(marginY, skyDz)),
       );
-      // The sky base shares the region-entry anchor and the same cover/margin law; only its own
-      // parallax and aspect differ. Same unwrapped, clamped treatment — the backdrop can never
-      // fold its edge into the frame.
+      // Clamp each base to its own cover margin, even while the incoming sky loads.
       if (un.uSkyBaseOffset && un.uSkyBaseScale) {
         const image = this.deepSkyBases?.activeId ?? baseArt?.plate;
-        un.uOrbitView?.value.set(image === 'sky-helios-sunward-limb' ? 1 : image === 'sky-sedna-vigil' ? -1 : 0, this.state?.camera?.viewMix || 0);
+        const east = image === 'sky-sedna-vigil' || image === 'sky-ashfall-burn-front';
+        un.uOrbitView?.value.set(image === 'sky-helios-sunward-limb' ? 1 : east ? -1 : 0, this.state?.camera?.viewMix || 0);
         const baseParallax = baseArt?.parallax || 0.002;
         const baseImage = this.skyBase?.image;
         const baseAspect = baseImage?.height ? baseImage.width / baseImage.height : 16 / 9;

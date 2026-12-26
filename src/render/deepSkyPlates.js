@@ -111,10 +111,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // PLACES-1 (INV-25 items 1+2) — two more base backdrops, baked by the same offline pipeline
-  // (bake_deep_sky_plates.mjs) at the sector-skies luminance band (measured mean 0.016 / 0.017,
-  // manifest.json carries the stats). Files live with the accent plates because they are locally
-  // baked, not drop imports; they are bound through profile background.sky like the six above.
+  // The ice shelf is baked alongside the accent plates in bake_deep_sky_plates.mjs.
   'sky-fringe-pale-ice-shelf': Object.freeze({
     id: 'sky-fringe-pale-ice-shelf',
     url: '/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png',
@@ -122,12 +119,14 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
+  // The abandoned exoskeleton in the Roaming Burn. The painting is the
+  // master, as in Helios and Sedna. Keep the original aspect and mip chain.
   'sky-ashfall-burn-front': Object.freeze({
     id: 'sky-ashfall-burn-front',
     url: '/assets/background/deep-sky/sky-ashfall-burn-front.png',
-    width: 2048,
-    height: 1024,
-    residentBytes: 11184812,
+    width: 1774,
+    height: 887,
+    residentBytes: 8386712,
   }),
   // The Cryo Graveyard's own base (master art/masters/cryo): split ice sheets breaking in from the
   // upper right over open dark, fading to RGB 5,8,14 across the outer 8.5% so the clamp is

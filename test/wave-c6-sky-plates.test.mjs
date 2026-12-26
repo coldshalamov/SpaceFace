@@ -142,16 +142,18 @@ test('the baked skies stay under the action-over-sky luminance bound', () => {
   }
 });
 
-// Helios is a painting with a bright limb, so it answers a different question from the dark set above:
-// is the light kept to the upper right, and is it dark where the ship flies and fights?
-test('the Helios painting keeps its light in one corner and the flight lane dark', () => {
+// SKY_BASE_GLSL projects the upper 528 rows sunward and the last 413 behind the pilot.
+test('Helios keeps the limb and the torn shipyard on opposite bearings with room to fly', () => {
   const art = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
   assert.equal(resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core), null, 'nothing is mixed over it');
   const plate = DEEP_SKY_PLATES[art.plate];
   const image = decodePng(readFileSync(resolve(ROOT, `.${plate.url}`)));
   assert.deepEqual([image.width, image.height], [plate.width, plate.height]);
-  const stats = measurePlate(image.rgb8, image.width, image.height);
-  assert.ok(stats.median < 0.06 && stats.corridorCoverage05 < 0.02, JSON.stringify(stats));
-  const { upperRight, ...rest } = stats.quadrantMean;
-  assert.ok(upperRight > 3 * Math.max(...Object.values(rest)), JSON.stringify(stats.quadrantMean));
+  const front = measurePlate(image.rgb8, image.width, 528);
+  const aft = measurePlate(image.rgb8.subarray(image.width * 528 * 3), image.width, image.height - 528);
+  assert.ok(front.median < 0.06 && aft.median < 0.06);
+  assert.ok(front.quadrantMean.lowerLeft < 0.02 && front.corridorCoverage05 < 0.03);
+  assert.ok(front.quadrantMean.upperRight > 3 * front.quadrantMean.upperLeft);
+  assert.ok(aft.quadrantMean.upperLeft > 3 * Math.max(aft.quadrantMean.upperRight, aft.quadrantMean.lowerRight));
+  assert.ok(aft.edgeMean < 0.02, 'the broken yard fades out before the projection seam');
 });

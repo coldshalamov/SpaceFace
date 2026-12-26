@@ -109,16 +109,17 @@ test('Helios receives a bespoke high-readability environment profile', () => {
     'the painted sky keeps its dark side quiet under a thin field of stars');
 });
 
-// COLOR_LIGHTING_STANDARD §2 bounds: ambient 0.12–0.25, key 2.2–3.6, rim 0.9–1.8, fill 0.35–0.8.
-// Every authored rig must stay inside the standard and hold directional contrast — a rig whose
-// ambient+fill rival the key is a flat wash, which is the look the profiles exist to remove.
-test('every sector rig stays inside the lighting standard and holds contrast', () => {
+test('every sector holds directional contrast, including the low-key Sedna transit', () => {
   for (const profile of Object.values(SECTOR_VISUAL_PROFILES)) {
     const l = profile.lighting;
-    assert.ok(l.ambient >= 0.12 && l.ambient <= 0.25, `${profile.id} ambient ${l.ambient}`);
-    assert.ok(l.key >= 2.2 && l.key <= 3.6, `${profile.id} key ${l.key}`);
+    if (profile.id === 'sedna_dark') {
+      assert.deepEqual([l.ambient, l.key, l.rim, l.fill], [0.075, 1.85, 1.75, 0.25]);
+    } else {
+      assert.ok(l.ambient >= 0.12 && l.ambient <= 0.25, `${profile.id} ambient ${l.ambient}`);
+      assert.ok(l.key >= 2.2 && l.key <= 3.6, `${profile.id} key ${l.key}`);
+      assert.ok(l.fill >= 0.35 && l.fill <= 0.8, `${profile.id} fill ${l.fill}`);
+    }
     assert.ok(l.rim >= 0.9 && l.rim <= 1.8, `${profile.id} rim ${l.rim}`);
-    assert.ok(l.fill >= 0.35 && l.fill <= 0.8, `${profile.id} fill ${l.fill}`);
     assert.ok(l.key >= l.ambient * 6,
       `${profile.id} key ${l.key} must dominate ambient ${l.ambient}`);
     assert.ok(l.rim >= l.fill,

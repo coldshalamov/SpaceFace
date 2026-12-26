@@ -1,9 +1,5 @@
-// §22 C6 — nine skies. Plate luminance stays under the starter muzzle and the engine core.
-// Exactly one profile is the galaxy. The authored set is the seven palette-family skies plus
-// the per-sector rigs that inherit a family's sky (they share the plate, not a new sky) — and,
-// since PLACES-1 (INV-25 items 1+2), the two locally-baked backdrops: the icy fringe's
-// pale-ice shelf family and Ashfall Reach's burn front. The seventh family is the Bolus
-// throat's own dark sky (5ef2693e9dd0, SEED-SC-22).
+// Plate luminance stays under the starter muzzle and the engine core.
+// Only Tethys shows the galaxy. Sedna and Ashfall have their own paintings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -41,8 +37,9 @@ test('the authored skies sit under the muzzle and the engine, and only Tethys is
     const structure = resolveBackgroundStructure(profile);
     return `structure:${resolveDeepFieldStructureRecipe(structure).id}`;
   }));
-  assert.equal(skyIdentities.size, 9,
-    'nine distinct skies — the seven palette families plus the pale-ice shelf and Ashfall\'s burn front');
+  assert.equal(skyIdentities.size, 10, 'seven palette families, the ice shelf, Ashfall and Sedna');
+  assert.equal(resolveBackgroundSky(resolveSectorVisualProfile({ id: 'sector_sedna_dark' })).plate, 'sky-sedna-vigil');
+  assert.equal(resolveBackgroundSky(resolveSectorVisualProfile({ id: 'sector_ashfall_reach' })).plate, 'sky-ashfall-burn-front');
   assert.ok(muzzle > 1 && engine > muzzle, 'the engine core outshines the starter muzzle');
   const galaxies = profiles.filter((profile) => profile.galaxyPlate === true);
   assert.deepEqual(galaxies.map((profile) => profile.id), ['tethys']);
