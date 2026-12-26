@@ -102,10 +102,6 @@ function perp(a) {
   return { x: -finite(a && a.z), z: finite(a && a.x) };
 }
 
-function mid(a, b) {
-  return { x: (finite(a && a.x) + finite(b && b.x)) * 0.5, z: (finite(a && a.z) + finite(b && b.z)) * 0.5 };
-}
-
 function cross(ax, az, bx, bz) {
   return ax * bz - az * bx;
 }
