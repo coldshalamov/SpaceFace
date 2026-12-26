@@ -596,7 +596,6 @@ test('player pilot forward command publishes in the throttle row', () => {
   let slot = reader.latest({}).slot;
   assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 1.15, 'clamped player command');
   assert.equal(rowField(slot, reader.rowOf(slot, 2, 20), RENDER_ROW.THROTTLE), 0, 'npc ignores pilot input');
-  // A frame throttle still wins via max, and a negative input leaves only the command throttle.
   state.input.moveZ = 0.65;
   player._flightFrame = { throttle: 0.9 };
   state.tick = 2; state.simTime = 2 * DT;

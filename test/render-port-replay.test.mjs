@@ -1,4 +1,3 @@
-// R1 direct tests: post-stage replay signature and scratch-only experiment guard.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REPLAY_SIGNATURE_SCHEMA as S, buildReplaySignature as bs, compareReplaySignatures as cs, firstReplayMismatch as fm } from '../scripts/engine/render-port/replaySignature.mjs';

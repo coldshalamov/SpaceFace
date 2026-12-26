@@ -1,4 +1,3 @@
-// Pure R1 post-stage replay signature (no DOM/Node/browser globals).
 export const REPLAY_SIGNATURE_SCHEMA = 'spaceface.replaySignature.v1';
 const ok = (c, m) => { if (!c) throw new Error(`replay capture: ${m}`); };
 const ord = (a, b) => typeof a === 'number' && typeof b === 'number' ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;

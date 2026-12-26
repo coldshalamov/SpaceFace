@@ -739,8 +739,8 @@ async function replayExperiment() {
     return { id: r.still.id, hash: r.signature.hash, signature: `${r.still.id}.signature.json`, png: `${r.still.id}.png`, digest: r.digest, pop: r.pop, draw: r.draw };
   });
   try { writeFileSync(join(plan.outputDir, 'manifest.json'), JSON.stringify({ schema: 'spaceface.renderPortReplay.v1', selected: plan.ids, device: plan.device, rows }, null, 1) + '\n', { flag: 'wx' }); }
-  catch (e) { failures++; console.error(`ERROR manifest: ${String(e.message || e)}`); }
-  console.log(`REPLAY ${results.length} stills, ${failures} failures -> ${plan.outputDir}`);
+  catch (e) { failures++; console.error('ERROR ' + (e.message || e)); }
+  console.log(`R ${results.length}/${failures} -> ${plan.outputDir}`);
   process.exitCode = failures ? 1 : 0;
 }
 async function main() {

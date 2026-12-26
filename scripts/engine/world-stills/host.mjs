@@ -708,7 +708,7 @@ export const api = {
     if (!roomReady) throw new Error('Room assets did not finish loading');
     const settled = clock.real() - changedAt >= quietMs && subOk && s.viewPending === 0 && libsDone;
     clock.t = 1e7; // one fixed presentation time so animated materials and idle motion phase never depend on how long loading took
-    clock.on = true;
+    clock.frozen = true; clock.on = true;
     S.journal.requestRebuild('world-stills-final'); // presentation motion restarts from the simulation pose, so the count of load frames cannot leak into the picture
     framePilot(S.rt.state);
     settleStillFlight(S.rt.state, S.enteredAtS, present);
@@ -828,7 +828,7 @@ export const api = {
 
   captureSignature(o = {}) {
     const st = S?.rt?.state, r = st?.render || {};
-    if (!st) throw new Error('replay: host not started');
+    if (!st) throw new Error('replay: not started');
     const cam = r.camera, ren = r.renderer, gl = ren?.getContext?.(), w = getWorldFrame(), pick = (v) => Number.isFinite(v) ? v : null;
     cam?.updateMatrixWorld?.(true);
     const inp = JSON.parse(JSON.stringify(st.input || {}));
