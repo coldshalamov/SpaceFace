@@ -172,12 +172,12 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
 
   window[key] = {
     ready,
-    status() { return { ready: ready(), reason: gate() || interruption }; },
+    status() { return { ready: ready(), reason: interruption || gate() }; },
     arm() { current = { atMs: null, baseline: null, result: null }; },
-    result: () => (inspect() ? { status: 'interrupted', reason: interruption } : current?.result),
+    result: () => (inspect(true) ? { status: 'interrupted', reason: interruption } : current?.result),
     take() {
       let result = current?.result ?? null;
-      if (!result && inspect()) result = { status: 'interrupted', reason: interruption };
+      if (!result && inspect(true)) result = { status: 'interrupted', reason: interruption };
       if (!result) {
         const missing = current?.atMs == null ? 'trusted-keydown-missing'
           : !current.baseline ? 'released-baseline-lost' : null;
@@ -200,7 +200,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       return result;
     },
     finish() {
-      inspect();
+      inspect(true);
       const releaseBaseline = {
         keyHeld: held, lastTrustedKeyupAtMs, lastAcceptedMoveZ, neutralDraws,
         lastValidGlow: previousGlow, lastAcceptedDrawAgoMs: lastDrawAt === null ? null : performance.now() - lastDrawAt,

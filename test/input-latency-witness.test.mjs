@@ -113,6 +113,8 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   state.entities.set(5, { ...player, occupantGeneration: 5 });
   assert.equal(witness.result().status, 'interrupted');
   assert.equal(witness.result().reason, 'fight-changed');
+  holdPlate = {};
+  assert.equal(witness.status().reason, 'fight-changed', 'sticky interruption wins over a transient gate reason');
   const finished = witness.finish();
   assert.equal(finished.interruption, 'fight-changed');
   assert.equal(finished.releaseBaseline.keyHeld, true);
