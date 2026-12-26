@@ -108,7 +108,6 @@ export function isNativeSolidContact(value, source = null, target = null) {
     && (!source || source===issued.source) && (!target || target===issued.target);
 }
 
-const REELED_ATTACHMENT_REPLAY_QUANTUM = 1e-7;
 const MAX_OWNER_SUBSTEPS = 64;
 // Coincident-center guard: a Rapier narrow phase on nearly-concentric collider centers
 // degenerates to a ~10^6-unit penetration and the step teleports both bodies — co-created
@@ -1519,8 +1518,8 @@ export class Sg02DynamicBodyOwner {
         const give = this.contactResponse.needsStructuralGive(table, row, stepReceipts.length > 0);
         if (give) giveRows[giveCount++] = row;
         // Contact evidence reads corrected motion before plane enforcement.
-        // Only a contact, floor body, reel or native write needs that barrier.
-        if (!give && rec._hadContactTick !== this.tick && !(stepFlags[row] & STEP_FLOOR) && !(rec._legacyReels > 0)) {
+        // Only a contact, floor body or native write needs that barrier.
+        if (!give && rec._hadContactTick !== this.tick && !(stepFlags[row] & STEP_FLOOR)) {
           rec._skippedSleepKinematics = false;
           mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
           if (mask === 0) {
@@ -1585,7 +1584,6 @@ export class Sg02DynamicBodyOwner {
     for (let i = 0; i < publishCount; i++) {
       const row = outPending[i];
       const rec = records[row];
-      if (!(stepFlags[row] & STEP_FLOOR) && rec._legacyReels > 0) this._canonicalizeManualSpringBody(rec, row);
       publishedSleeping += this._publishBodyRow(rec, row);
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this.floorPhysics.floorKinematics(rec) : this.floorPhysics.enforcePlane(rec));
@@ -1732,28 +1730,6 @@ export class Sg02DynamicBodyOwner {
       rec._anchoredRecoilProfile = recoil;
       this._anchoredRecoilRosterDirty = true;
     }
-  }
-
-  _canonicalizeManualSpringBody(rec, row) {
-    // A save/load rebuild necessarily discards Rapier's private solver history. Manual springs are
-    // otherwise fully serialized, so keep their participating bodies on a deterministic lattice
-    // 1,000x finer than SG-02's published snapshot quantum. This prevents reconstruction noise from
-    // accumulating into replay-visible drift without quantizing unrelated or unreelled bodies.
-    const table = this._bodyTable;
-    const x = quantize(table.kinX[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const z = quantize(table.kinZ[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const yaw = quantize(table.kinYaw[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const vx = quantize(table.kinVx[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const vz = quantize(table.kinVz[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const wy = quantize(table.kinWy[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
-    setBodyTranslationXYZ(rec.body, x, rec.depthBox != null ? rec.entity.pos.y : 0, z);
-    this._setBodyPose(rec, x, z);
-    table.markPostDirty(row, POST_P_DIRTY);
-    setBodyYaw(rec.body, yaw);
-    invalidatePreStepYaw(rec);
-    setBodyLinvelXYZ(rec.body, vx, rec.depthBox != null ? rec.entity.vel.y : 0, vz);
-    setBodyAngvelXYZ(rec.body, 0, -wy, 0);
-    table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
   _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledMotion = 0) {
@@ -2120,7 +2096,7 @@ export class Sg02DynamicBodyOwner {
       _tumbling: undefined, _tumbleMaterial: undefined, _carryBounceMaterial: undefined,
       _carryHook: undefined, _impulseStampTick: undefined,
       _pierceSource: undefined, _pendingPierceScale: undefined,
-      _lines: undefined, _legacyReels: 0,
+      _lines: undefined,
       _floorCarried: undefined, _craneHeld: undefined, _floorThrow: undefined,
       depthBox: undefined, _depthBounds: undefined, _depthExit: undefined,
       _sleepAllowed: undefined, _skippedSleepKinematics: undefined,
