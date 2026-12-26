@@ -179,6 +179,7 @@ import * as THREE from 'three';
 import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
 import { captureGpuResidencyPass, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 import { prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+import { authoredInstancePoolProbeSeam, rebindAuthoredDraws } from '../src/render/partsLibrary.js';
 
 function gpuFixture() {
   const table = createResidencyPlanTable();
@@ -214,7 +215,7 @@ function gpuFixture() {
   const upload = gpuPass => prepareStartupGpuResidency(renderer, scene, {
     gpuPass, includeEmpty: true, yieldToMain: async () => {},
   });
-  return { table, state, draw, scene, binds, uploads, pass, link, upload, bind };
+  return { table, state, draw, scene, binds, uploads, pass, link, upload, bind, renderer, target };
 }
 
 for (const first of ['upload', 'link']) {
@@ -263,6 +264,50 @@ test('fitted admission can reprepare a changed layout but never a stale or incom
   draw.material = new THREE.MeshBasicMaterial();
   assert.equal(color.attachSubject(scene, life, touch, missing), false);
   assert.deepEqual(missing, []);
+});
+
+test('a pooled Wasp part can move during rebind, but an omitted direct draw still fails', async () => {
+  const { scene, draw, pass, link, upload, renderer, target } = gpuFixture();
+  const root = new THREE.Group();
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  root.add(draw, hook);
+  scene.add(root);
+  const color = pass(), life = color.life(root);
+  await link(color);
+  await upload(color);
+  hook.material = new THREE.MeshStandardMaterial();
+  const missing = [];
+  assert.equal(color.attachSubject(root, life, { drawnLeafIds: [draw.uuid, hook.uuid] }, missing), false);
+  assert.deepEqual(missing, [hook]);
+
+  // Between selection and Three's material traversal, the second hull
+  // transfers the first hull's part onto the shared chunk.
+  let handle, refusal;
+  renderer.compile = (view, camera, lights, programs) => {
+    handle = authoredInstancePoolProbeSeam.allocateInstance(
+      scene, root, hook, hook.geometry, hook.material, 'nav', {
+        activateProxy() {
+          hook.isMesh = false;
+          hook.userData.spacefaceRenderPackagePooled = hook.userData.spacefaceInstanceProxy = true;
+        },
+      });
+    view.traverse(leaf => { if (leaf.isMesh) programs.add(renderer.info.programs[0]); });
+  };
+  renderer.compile.collectsPrograms = true;
+  const prepare = leaves => prepareFlightPrograms(renderer, target, {}, scene, leaves, {
+    gpuPass: color, leavesOnly: true,
+  }).catch(error => { refusal = error.message; throw error; });
+  const redraw = async () => ({ drawnLeafIds: [draw.uuid] });
+  const result = await rebindAuthoredDraws(scene, life, missing, prepare, redraw);
+  assert.equal(refusal, 'No flight program selected');
+  assert.equal(result.omitted, undefined);
+  assert.equal(color.attachSubject(root, life, result.fresh), true, 'the direct hull still earns its own receipt');
+  const unrelated = new Error('driver failed');
+  await assert.rejects(rebindAuthoredDraws(scene, life, [draw], async () => { throw unrelated; }, redraw), unrelated);
+  assert.equal((await rebindAuthoredDraws(scene, life, [draw], async () => {}, async () => ({}))).omitted, draw);
+  await handle.release();
+  assert.equal((await rebindAuthoredDraws(scene, life, missing, async () => {}, redraw)).omitted, hook,
+    'a retired slot no longer covers the same node');
 });
 
 test('a replacement renderer generation must upload even with a surviving geometry stamp', async () => {

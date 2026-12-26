@@ -218,7 +218,7 @@ import {
   disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects,
   residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
   PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
-  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool,
+  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool, rebindAuthoredDraws,
 } from './partsLibrary.js';
 import {
   entityIsMissionCritical, PRESENTATION_ADMISSION, setPresentationAdmission,
@@ -9472,14 +9472,13 @@ export const render = {
                 // lanes yield. Reconcile just those live leaves once. Never attach the
                 // old draw after compiling or accept a redraw that omitted a failed leaf.
                 if (!exactTargetReady && missing?.length) {
-                  await prepare(missing);
-                  beginLeg('exact-target');
-                  const fresh = await touch();
-                  const drawn = new Set(fresh?.drawnLeafIds);
-                  exactTargetReady = missing.every(draw => drawn.has(draw.uuid))
-                    && gpuPass.attachSubject(subject, life, fresh, null, openingDraws);
+                  const { fresh, drawn, omitted } = await rebindAuthoredDraws(scene, life, missing, prepare, () => {
+                    beginLeg('exact-target');
+                    return touch();
+                  });
+                  exactTargetReady = !omitted && gpuPass.attachSubject(subject, life, fresh, null, openingDraws);
                   if (!exactTargetReady) {
-                    const draw = missing.find(leaf => !drawn.has(leaf.uuid) || !gpuPass.ready(leaf)) || missing[0];
+                    const draw = omitted || missing.find(leaf => drawn.has(leaf.uuid) && !gpuPass.ready(leaf)) || missing[0];
                     const reason = !drawn.has(draw.uuid) ? 'not redrawn'
                       : !gpuPass.linked(gpuPass.entry(draw)) ? 'unlinked'
                       : !gpuPass.uploaded(draw) ? 'upload not current' : 'attachment rejected';

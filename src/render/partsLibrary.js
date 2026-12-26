@@ -7266,6 +7266,37 @@ export function exactTargetSkipBackedByInstancePool(root) {
   return poolBacked && !directColorDrawable;
 }
 
+// A second hull can transfer a direct draw to its instance pool during
+// the first hull's paced rebind. Require the exact, published slot. A
+// stale proxy stamp, a pending chunk or a detached leaf still owes a draw.
+export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw) {
+  const transferred = draw => {
+    const data = draw.userData;
+    if (draw.isMesh !== false || !data?.spacefaceRenderPackagePooled
+        || !data.spacefaceInstanceProxy || !life.current(draw)) return false;
+    const pool = sceneStates.get(scene)?.pools.get(data.spacefaceInstancePoolKey);
+    return pool?.chunks.some(chunk => {
+      if (chunk.ordinal !== data.spacefaceInstancePoolChunk || chunk.retired
+          || chunk.packageAdmission || chunk.mesh.parent !== scene) return false;
+      const slot = chunk.slots.get(data.spacefaceInstancePoolSlot);
+      return slot?.proxy === draw && !slot.released && !slot.admission;
+    }) === true;
+  };
+  const direct = missing.filter(draw => !transferred(draw));
+  if (direct.length) {
+    try { await prepare(direct); }
+    catch (error) {
+      // Three selected the view while the parts were Meshes but visited
+      // only proxies. A failed link or even one remaining mesh is fatal.
+      if (error?.message !== 'No flight program selected' || !direct.every(transferred)) throw error;
+    }
+  }
+  const fresh = await redraw();
+  const drawn = new Set(fresh?.drawnLeafIds);
+  const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
+  return { fresh, drawn, omitted };
+}
+
 // During admission a packaged body has no scene parent. Keep the live
 // owner reachable for driver link reports only while its compile is running.
 const compilingOwners = new WeakMap();
