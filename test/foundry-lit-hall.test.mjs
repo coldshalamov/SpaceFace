@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
 import { STEEL, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
+import { createFoundryEscapementGeometry } from '../src/render/arenaSets/foundryEscapementGeometry.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { foundryCoreColor } from '../src/render/look.js';
 import {
@@ -24,6 +25,18 @@ import {
 } from '../src/render/arenaSets/foundrySet.js';
 
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+test('the Escapement carries a full steel surface down every tooth, spoke and hub', t => {
+  const gear = createFoundryEscapementGeometry();
+  t.after(() => gear.dispose());
+  const uv = gear.attributes.foundryIsland;
+  for (let i = 0; i < gear.index.count; i += 3) {
+    const [a, b, c] = gear.index.array.subarray(i, i + 3);
+    const area2 = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a))
+      - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a));
+    assert.ok(Math.abs(area2) > 1e-9, `triangle ${i / 3} must cover more than a line on the steel sheet`);
+  }
+});
 
 function lighting(t) {
   const bake = {
