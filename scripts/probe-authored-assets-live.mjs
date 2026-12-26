@@ -1016,7 +1016,7 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
   const evidence = { firstDefaultView: null, defaultView: null, requestedCoverageView: null,
     cameraConvergenceUnmeasured: true,
     coverage: 'expanded-public-wheel-ship-coverage', defaultViewIsThreeShipAcceptance: false,
-    expectedRequestedZoom: 225, acknowledgedWheelInputs: 0,
+    expectedRequestedZoom: null, acknowledgedWheelInputs: 0,
     input: { type: 'mouseWheel', notches: 5, deltaY: 120, x: WIDTH / 2, y: HEIGHT / 2 },
   };
   try {
@@ -1036,6 +1036,8 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
       // finish readiness without requesting assets, changing the camera, or extending the budget.
       await pause(Math.min(50, deadlineMs - now()));
     }
+    // The flight wheel steps by a ratio, so the five notches compound from the observed view.
+    evidence.expectedRequestedZoom = evidence.defaultView.view.requestedZoom * 1.15 ** evidence.input.notches;
     const capture = options.captureDefaultView || (() => captureScreenshot(cdp, DEFAULT_SHOT));
     await capture();
     for (let i = 0; i < evidence.input.notches; i++) {
@@ -1044,8 +1046,9 @@ export async function establishAuthoredShipCoverageView(cdp, options = {}) {
       evidence.acknowledgedWheelInputs++;
     }
     evidence.requestedCoverageView = await collectAuthoredGateSnapshot(cdp);
-    assert.equal(evidence.requestedCoverageView.view.requestedZoom, evidence.expectedRequestedZoom,
-      'public wheel input must actually establish the declared coverage zoom');
+    const actualZoom = evidence.requestedCoverageView.view.requestedZoom;
+    assert.ok(Math.abs(actualZoom - evidence.expectedRequestedZoom) < 1e-6,
+      `public wheel input must actually establish the declared coverage zoom (expected ${evidence.expectedRequestedZoom}, got ${actualZoom})`);
     return evidence;
   } catch (error) {
     error.authoredShipCoverageView = evidence;
