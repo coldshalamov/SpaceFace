@@ -658,7 +658,7 @@ import {
   normalizeWarmHullFile,
   openingWarmShipSpecsForState,
   packagedDecodeFileForEntity,
-  requestAuthoredUpgrade,
+  requestAuthoredUpgrade, canUpgradeBoundary, queueVisibleUpgrade,
   stampCanonicalSurfaceProgramKeys,
   swarmWarmOutcomeClaims,
   warmHullFilesForSpecs,
@@ -4447,13 +4447,14 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
   if (ceresWorkfleetRole(entity) || mesh?.userData?.appearanceReplacementFailure) {
     owner?._retryAppearanceReplacement?.(entity, mesh);
   }
-  if (!canRequestAuthoredUpgrade(entity, state)) return;
+  if (typeof mesh?.userData?.requestAuthoredUpgrade !== 'function' || !canRequestAuthoredUpgrade(entity, state)) return;
   // A terminal verdict that published nothing drawable is retryable while the entity stays
   // relevant — a transient fetch/decode miss must not blank the owner for the session. The
   // residency poll cadence plus the policy's own backoff bound the queue churn this adds.
   retryFailedAuthoredAdmission(mesh, typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now());
+  if (!canUpgradeBoundary(mesh)) return;
   // The scan variant is verdict-identical with player/camera/glass resolved once at pass
   // head instead of per call — mesh walks mint it at their head; other callers pass null
   // and keep the live per-call derivation.
@@ -4462,9 +4463,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
     : entityIsOnReadableGlass(entity, state);
   if (liveFlyDefersOnGlassAuthoredUpgrade(state) && onReadableGlass) {
     const subject = mesh;
-    afterBrowserPaint(() => {
-      if (!subject || !subject.parent) return;
-      if (!subject.userData || typeof subject.userData.requestAuthoredUpgrade !== 'function') return;
+    queueVisibleUpgrade(subject, state.render?.loadSession?.signal, () => {
       // The entity itself may have gone irrelevant during the yield (killed mid-frame, or
       // its sector entered the pending-prewarm exclusion) — re-grade before posting
       // serial-lane decode+compose for a subject that can never present it.
@@ -4476,9 +4475,9 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
       if (!canRequestAuthoredUpgrade(currentEntity, state)) return;
       // The deferred re-check runs across at least one yielded frame — re-derive the live
       // camera terms rather than grading on the scan minted at pass head.
-      requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
+      return requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
         entityIsOnReadableGlass(currentEntity, state) ? { admissionVisible: true } : undefined);
-    }, { signal: state.render?.loadSession?.signal, priority: 2, maxWaitMs: 48 });
+    });
     return;
   }
   // A hull that crossed onto glass after the pass-head scan minted still earns the

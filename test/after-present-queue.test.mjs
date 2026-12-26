@@ -209,3 +209,27 @@ test('a stalled presentation callback gets one bounded idle slice, not one start
   await Promise.all(jobs);
   assert.equal(order.length, 8);
 });
+
+test('repeated visible mesh sweeps share one upload and retired bindings cannot start it', async t => {
+  const { canUpgradeBoundary, queueVisibleUpgrade } = await import('../src/render/load/warmShared.js');
+  const { frame } = host(t);
+  const data = { admissionEpoch: 1, requestAuthoredUpgrade() {} };
+  const mesh = { parent: {}, userData: data };
+  let starts = 0;
+  const schedule = () => queueVisibleUpgrade(mesh, null, () => ++starts);
+  assert.equal(canUpgradeBoundary({ userData: {} }), false);
+  const first = schedule();
+  for (let n = 0; n < 100; n++) assert.equal(schedule(), first);
+  data.admissionEpoch++;
+  const replacement = schedule();
+  await frame();
+  assert.equal(await first, null);
+  assert.equal(await replacement, 1);
+  data.authoredAssetState = 'loading';
+  const late = schedule();
+  data.authoredAssetState = 'authored';
+  assert.equal(canUpgradeBoundary(mesh), false);
+  await frame();
+  assert.equal(await late, null);
+  assert.equal(starts, 1);
+});
