@@ -44,17 +44,12 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // The exposed mineral holds the green volatile cue under Helios's amber light.
   gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.52, 1.38, 0.90], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
   junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
-  // The opening's rescue rock: pale fractured silicate (master art/masters/helios rescue set), so the
-  // one rock a new pilot is told to swing reads apart from every ordinary rock around it. The set is
-  // already pale (mean linear luminance ~0.38 against silicate's ~0.15). The rock only ever stands under
-  // Helios's amber key (warm key, warm light tint, warm Look rim), where a neutral cream reads sand-gold,
-  // so its tint counters the key (blue lifted, little of the map's own colour kept) and its own rim stays
-  // neutral: lit faces read pale cream, shadow faces cool grey. `flat` is the same counter-tinted stone for
-  // the maps-off branch. Bound only by installRescueRockSurface, never by an asset id.
+  // Pale feldspar on a graphite split. The cut silhouette carries the shape,
+  // so keep the scan at a quieter slope and reserve the lightest tone for the veins.
   // onDemand: the set loads only where that rock exists (the Adventure opening), never in the boot preload,
   // so a Swarm run never holds it. ktx2: each map ships a transcodable sibling (`<url>.ktx2`, baked mips),
   // tried first; the WebP beside it is the fallback.
-  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 24, normal: 1.45, tint: [1.00, 1.28, 1.80], sat: 0.15, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.22, 0.22, 0.21], flat: 0x98aac6 }),
+  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 31, normal: 1.22, tint: [0.67, 0.83, 1.14], sat: 0.21, contrast: 1.81, rough: 0.78, ao: 1.28, ember: 0, metal: 0.16, frost: 0, floor: 0.055, rim: [0.064, 0.07, 0.075], flat: 0x98aac6 }),
 });
 
 function missingFamilies() {
@@ -498,7 +493,16 @@ export function installTriplanarRock(material, family, options = {}) {
     if (data?.spacefaceRescueRock && !data.spacefaceSwarmPebbleHotSlag) {
       const rescue = ROCK_TRIPLANAR_FAMILIES.rescue;
       const flat = new THREE.Color(rescue.flat).multiplyScalar(stone.flatRel);
-      Object.assign(shader.uniforms, rockUniforms(rescue, slotFor('rescue'), flat, stone.flatRel, rescue.frost));
+      const mineral = rockUniforms(rescue, slotFor('rescue'), flat, stone.flatRel, rescue.frost);
+      if (data.spacefaceAuthoredMaterialName === 'Material_Stone_deep') {
+        mineral.sfTpTint.value.multiplyScalar(0.115);
+        mineral.sfTpMetal.value = 0.58;
+        mineral.sfTpRim.value.multiplyScalar(0.3);
+      } else if (data.spacefaceAuthoredMaterialName === 'Material_Stone_strata') {
+        mineral.sfTpTint.value.multiply(new THREE.Vector3(1.23, 1.44, 1.70));
+        mineral.sfTpRough.value = 0.58;
+      }
+      Object.assign(shader.uniforms, mineral);
     } else {
       Object.assign(shader.uniforms, uniforms);
       if (data?.spacefaceSwarmPebbleHotSlag) applyHotSlag(shader);

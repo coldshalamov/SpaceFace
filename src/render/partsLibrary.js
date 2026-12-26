@@ -97,6 +97,7 @@ import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
 import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish } from './heliosStationFinish.js';
 import { fitCrewHabitat } from './crewHabitatFittings.js';
+import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
@@ -4774,11 +4775,11 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   yield;
   normalizePlacePropBindings(bindings);
   if (placeId === 'place_habitat_pod') fitCrewHabitat(root);
+  if (instancePalette?.rescueRockSurface && placeId === 'place_rock_silicate_boulder') fitRescueBoulder(root, record.bounds, scale);
   yield;
   centerAuthoredPlaceRoot(root, record, scale, originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
   yield;
-  // Stations key on the placeFile stem recorded on the boundary (e.g. place_station_trade_hub),
-  // not the GLB's internal assetId.
+  // Stations key on the placeFile stem recorded on the boundary.
   installAuthoredApproachYaw(root, entity, ownerBoundary?.userData?.placeId || placeId);
   installWorldSitePresentation(root, entity);
   yield;

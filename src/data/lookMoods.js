@@ -408,7 +408,9 @@ export const LOOK_MOODS = deepFreeze({
   // ground here is ash, not smelter glare), with the burnt contour and ink the scoured hulls keep.
   ember_ash: {
     surface: {
-      rockFill: 0.55, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
+      rockFill: 0.14,
+      rockFloor: 0.055,
+      rockRim: 0.095,
       bandMix: 0.24,
       shadowTint: [0.66, 0.72, 1.06],
       lightTint: [1.14, 0.98, 0.86],
