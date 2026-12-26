@@ -303,7 +303,7 @@ function rotary({ loft, turn, top, side }, flak, feedSide) {
   top(0.191, 0.253, 0.157, 0, 0.031, GOLD, 0, true);
 }
 
-function concussion({ turn, top, side }, flame, stinger) {
+function concussion({ turn, top, side }, flame, probeRadius) {
   // A clamped recoil cylinder between two scratched hydraulic rams. The
   // working end of each ram is polished. Seal carriers are blackened steel.
   turn([[0.239, 0.138], [0.313, 0.143, OIL], [0.326, 0.156, ALLOY],
@@ -351,9 +351,10 @@ function concussion({ turn, top, side }, flame, stinger) {
     const x = 0.78 + 0.022 * i;
     top(x, x + 0.012, 0.179, 0, 0.039, BRASS, 0.029);
   }
-  // The Shiv has a fixed probe along the bore. A flush ignition cap covers
-  // the probe while leaving room to see the recessed seal around it.
-  if (stinger) turn([[0.937, 0.076], [0.994, 0.076, BLACK], [1, 0.071, CARBON]], 0, 12, BLACK);
+  // The Shiv has a fixed probe along the bore. Hitch has two. End the
+  // ignition cap just ahead of them, inside the recessed pressure seal.
+  if (probeRadius) turn([[0.937, probeRadius], [0.994, probeRadius, BLACK],
+    [1.002, probeRadius - 0.004, CARBON]], 0, 12, BLACK);
 }
 
 function rail({ loft, box, barrel }) {
@@ -438,7 +439,9 @@ export function buildGunModels(mounts, hullId) {
     switch (f) {
       case 'pulse': case 'beam': pulse(g, f === 'beam'); break;
       case 'rotary': case 'flak': rotary(g, f === 'flak', mount.tip[2] > 0 ? 1 : -1); break;
-      case 'concussion': case 'flame': concussion(g, f === 'flame', shiv); break;
+      case 'concussion': case 'flame':
+        concussion(g, f === 'flame', shiv ? 0.076 : hullId === 'ship_kestrel' ? 0.089 : 0);
+        break;
       case 'rail': rail(g); break;
       case 'launcher': case 'torpedo': launcher(g, f === 'torpedo'); break;
       default: projector(g, f === 'plasma');
