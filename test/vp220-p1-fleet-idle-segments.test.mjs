@@ -400,15 +400,15 @@ test('route-level idle sleeps production energy; thrust wakes it non-allocating'
 
   // PQ-023 §4.1: when no ship is thrusting the energy subsystem must do zero work.
   // A merely alive player does not keep production awake.
-  assert.equal(system._energyPlumeRelevant(), false, 'idle player must let production sleep');
   for (let f = 0; f < 8; f++) system.update(1 / 60);
   const idleFrame = system.inspect().subsystems.lastFrame;
   assert.equal(idleFrame.energy, 0, 'idle frame must not run energy updates');
 
   // Thrust wakes the fleet: plume attaches at the nozzle, bounded and non-allocating.
   player._flightFrame = { throttle: 1 };
-  assert.equal(system._energyPlumeRelevant(), true, 'thrusting player must wake production');
-  for (let f = 0; f < 8; f++) system.update(1 / 60);
+  system.update(1 / 60);
+  assert.equal(system.inspect().subsystems.lastFrame.energy, 1, 'first thrust frame must wake production');
+  for (let f = 1; f < 8; f++) system.update(1 / 60);
 
   const energy = system._energy;
   assert.ok(energy && energy.fleet, 'fleet must be initialized on wake');
