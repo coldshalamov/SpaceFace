@@ -160,8 +160,8 @@ const pinnedRoute = values['baseline-source'] !== undefined && routeOnly && sour
   && values['swarm-menu-cycles'] === undefined;
 const coldLaunch = (values['baseline-source'] !== undefined && !pinnedRoute)
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
-if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch)) {
-  throw new Error('--adventure-only requires --route-only without a Swarm selection');
+if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch || matureSwarmCadence)) {
+  throw new Error('--adventure-only requires --route-only without a Swarm selection or 120 s cadence');
 }
 const baselineSource = values['baseline-source'] ? path.resolve(ROOT, values['baseline-source']) : null;
 const titleDwellMs = Number(values['title-dwell-ms'] ?? 0);
