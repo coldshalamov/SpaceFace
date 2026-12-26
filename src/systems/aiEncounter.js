@@ -11,14 +11,8 @@ import { clearanceFootprint } from './swarmSafety.js';
 import { safeEmit } from '../core/eventBus.js';
 
 
-/** Quiet latch: skips shipLike reinforcement-author scans when no unrecalled
- * reinforcement packages remain and no pending spawn/command work is live. */
-
-/** Membership rescan while latched (0.5 s @ 60 Hz). */
+// Recheck in-place changes twice a second even without a roster change.
 const AI_ENCOUNTER_QUIET_RESCAN_TICKS = 30;
-
-/** Membership lanes for the quiet latch — the reinforcement census reads shipLike only,
- * so projectile/pickup churn no longer wakes it. */
 const AI_ENCOUNTER_QUIET_LANES = ['shipLike'];
 
 function publishAiEncounterQuiet(state, latched) {
@@ -122,7 +116,6 @@ export const aiEncounter = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._aiEncounterQuiet = null;
-    this._aiEncounterWakeSeq = 0;
     this._reinforcementFootprints = new WeakMap();
     this._unsubs = [];
     ensureOwnerState(this.state);
@@ -131,8 +124,6 @@ export const aiEncounter = {
       this._unsubs = [
         // The wake latch is aggregate bookkeeping — a spawn burst needs one wake,
         // so the coalesced batch replaces the per-entity dispatch.
-        this.bus.on('entity:spawnedBatch', () => this._wakeAiEncounterQuiet()),
-        this.bus.on('entity:destroyed', () => this._wakeAiEncounterQuiet()),
         this.bus.on('combat:damage', () => this._wakeAiEncounterQuiet()),
         this.bus.on('save:loaded', () => this._wakeAiEncounterQuiet()),
         this.bus.on('sector:enter', () => this._wakeAiEncounterQuiet()),
@@ -142,43 +133,25 @@ export const aiEncounter = {
   },
 
   update(_dt, state) {
-    // Quiet open flight: every tick walked shipLike for authored reinforcement callers even
-    // when no unrecalled packages existed and no pending spawn/command work was live.
-    // Quiet latch short-circuits that scan (and ensure*); wakes on membership,
-    // combat/spawn/save/sector, command/pending churn, or 0.5 s rescan.
+    // The ship lane advances on spawn, retirement and index rebuild. A volley
+    // of projectiles never changes which ships can call for help.
+    const lane = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
+    const membership = lane === -1 ? entityIndexVersion(state) : lane;
     const quiet = this._aiEncounterQuiet;
-    if (quiet) {
-      const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const tick = state.tick | 0;
-      const wakeSeq = this._aiEncounterWakeSeq | 0;
-      const enc = state.aiEncounter;
-      const owner = enc && enc.owner;
-      const cmdLen = enc && Array.isArray(enc.commands) ? enc.commands.length : 0;
-      const pendingLen = owner && Array.isArray(owner.pendingReinforcements)
-        ? owner.pendingReinforcements.length : 0;
-      const nextSeq = enc ? (enc.nextSeq | 0) : 0;
-      const lastApplied = owner ? (owner.lastAppliedSeq | 0) : 0;
-      if (membership != null
-        && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
-        && quiet.cmdLen === cmdLen
-        && quiet.pendingLen === pendingLen
-        && quiet.nextSeq === nextSeq
-        && quiet.lastApplied === lastApplied
-        && pendingLen === 0
-        && lastApplied >= (nextSeq - 1)
-        && ((tick - (quiet.armedTick | 0)) < AI_ENCOUNTER_QUIET_RESCAN_TICKS)) {
-        publishAiEncounterQuiet(state, true);
-        return;
-      }
+    const current = state.aiEncounter;
+    if (quiet && quiet.encounter === current && quiet.membership === membership
+        && quiet.cmdLen === current.commands?.length && quiet.nextSeq === current.nextSeq
+        && quiet.lastApplied === current.owner?.lastAppliedSeq
+        && current.owner.pendingReinforcements?.length === 0
+        && state.tick >= quiet.armedTick && state.tick - quiet.armedTick < AI_ENCOUNTER_QUIET_RESCAN_TICKS) {
+      publishAiEncounterQuiet(state, true);
+      return;
     }
 
-    const encounter = ensureEncounterState(state);
     const owner = ensureOwnerState(state);
-
-    this._queueAuthoredReinforcements(encounter, state);
-    const commands = Array.isArray(encounter.commands) ? encounter.commands : [];
+    const encounter = state.aiEncounter;
+    const waiting = this._queueAuthoredReinforcements(encounter, state);
+    const commands = encounter.commands;
     if (commandsOutOfOrder(commands)) commands.sort((a, b) => finiteInt(a && a.seq) - finiteInt(b && b.seq));
     for (const command of commands) {
       const seq = finiteInt(command && command.seq);
@@ -187,57 +160,17 @@ export const aiEncounter = {
       owner.lastAppliedSeq = Math.max(owner.lastAppliedSeq, seq);
     }
     this._spawnDue(owner, state);
-
-    const laneVersion = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-    const census = this._censusAiEncounterWork(state, encounter, owner);
-    if (membership != null && !census.busy) {
-      this._aiEncounterQuiet = {
-        membership,
-        armedTick: state.tick | 0,
-        wakeSeq: this._aiEncounterWakeSeq | 0,
-        cmdLen: census.cmdLen,
-        pendingLen: census.pendingLen,
-        nextSeq: census.nextSeq,
-        lastApplied: census.lastApplied,
-      };
-      publishAiEncounterQuiet(state, true);
-    } else {
-      this._aiEncounterQuiet = null;
-      publishAiEncounterQuiet(state, false);
-    }
+    const idle = membership != null && !waiting && owner.pendingReinforcements.length === 0
+      && owner.lastAppliedSeq >= encounter.nextSeq - 1;
+    this._aiEncounterQuiet = idle ? {
+      encounter, membership, armedTick: state.tick, cmdLen: commands.length,
+      nextSeq: encounter.nextSeq, lastApplied: owner.lastAppliedSeq,
+    } : null;
+    publishAiEncounterQuiet(state, idle);
   },
 
   _wakeAiEncounterQuiet() {
-    this._aiEncounterWakeSeq = (this._aiEncounterWakeSeq | 0) + 1;
     this._aiEncounterQuiet = null;
-  },
-
-  /** Count unrecalled reinforcement authors + pending spawn/command work. */
-  _censusAiEncounterWork(state, encounter, owner) {
-    let authors = 0;
-    for (const entity of indexedShipLikeScan(state)) {
-      if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      const data = entity.data;
-      const authored = data && data.reinforcements;
-      if (!authored || !authored.packageId) continue;
-      const ai = data.ai;
-      if (ai && ai._calledReinforcements === true) continue;
-      authors++;
-    }
-    const cmdLen = Array.isArray(encounter.commands) ? encounter.commands.length : 0;
-    const pendingLen = Array.isArray(owner.pendingReinforcements) ? owner.pendingReinforcements.length : 0;
-    const nextSeq = encounter.nextSeq | 0;
-    const lastApplied = owner.lastAppliedSeq | 0;
-    const unapplied = nextSeq - 1 > lastApplied;
-    return {
-      authors,
-      cmdLen,
-      pendingLen,
-      nextSeq,
-      lastApplied,
-      busy: authors > 0 || pendingLen > 0 || unapplied,
-    };
   },
 
   inspect() {
@@ -288,19 +221,21 @@ export const aiEncounter = {
 
   newGame() {
     this._aiEncounterQuiet = null;
-    this._aiEncounterWakeSeq = 0;
     this.state.aiEncounter = { schemaVersion: AI_CONTRACT_VERSION, nextSeq: 1, commands: [] };
     ensureOwnerState(this.state);
     publishAiEncounterQuiet(this.state, false);
   },
 
   _queueAuthoredReinforcements(encounter, state) {
+    let waiting = 0;
     for (const entity of indexedShipLikeScan(state)) {
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      const data = entity.data || {};
+      const data = entity.data;
+      const authored = data?.reinforcements;
+      if (!authored?.packageId) continue;
       const ai = data.ai || (data.ai = {});
-      const authored = data.reinforcements;
-      if (!authored || !authored.packageId || ai._calledReinforcements === true) continue;
+      if (ai._calledReinforcements === true) continue;
+      waiting++;
       // FB-020: a caller may author the call on physical mount loss (`turretsLostAtLeast`) —
       // the vent/readable beat — in addition to the hull-fraction trigger. Either admits it.
       const turretEdge = finite(authored.turretsLostAtLeast, 0) > 0
@@ -341,6 +276,7 @@ export const aiEncounter = {
       if (encounter.commands.length > ENCOUNTER_COMMAND_RING_CAPACITY) {
         encounter.commands.splice(0, encounter.commands.length - ENCOUNTER_COMMAND_RING_CAPACITY);
       }
+      waiting--;
       ai._calledReinforcements = true;
       safeEmit(this.bus, 'ai:encounterCommand', command);
       safeEmit(this.bus, 'alert', {
@@ -350,6 +286,7 @@ export const aiEncounter = {
       safeEmit(this.bus, 'toast', { text: 'Hostile screen ships inbound!', kind: 'danger', ttl: 3 });
       safeEmit(this.bus, 'audio:cue', { id: 'ui_alert' });
     }
+    return waiting;
   },
 
   _applyCommand(command, owner, state) {

@@ -26,32 +26,18 @@ function boot() {
   });
   state.playerId = player.id;
   player.isPlayer = true;
-  const ships = [player];
   for (let i = 0; i < 24; i++) {
-    ships.push(helpers.spawnEntity({
+    helpers.spawnEntity({
       type: 'ship',
       pos: { x: 400 + i * 40, z: (i % 5) * 30 },
       vel: { x: 0, z: 0 }, rot: 0,
       radius: 8, mass: 12, hull: 80, hullMax: 80, collides: true, team: 0,
       physicsSleeping: true,
       data: { ai: { passive: true } },
-    }));
-  }
-  if (state.entityIndex) {
-    state.entityIndex.ready = true;
-    state.entityIndex.__spacefaceEntityIndexV1 = true;
-    state.entityIndex.ships = ships;
-    state.entityIndex.shipLike = ships;
-    state.entityIndex.version = 1;
+    });
   }
   aiEncounter.init({ state, bus, helpers, registry: null });
-  return { state, bus, helpers, ships, player };
-}
-
-function bumpIndex(state) {
-  if (state.entityIndex) {
-    state.entityIndex.version = (state.entityIndex.version | 0) + 1;
-  }
+  return { state, bus, helpers };
 }
 
 function tick(state, n = 1) {
@@ -74,7 +60,7 @@ test('aiEncounter quiet latch arms and skips empty shipLike work', () => {
 });
 
 test('aiEncounter quiet latch wakes on reinforcement-author spawn', () => {
-  const { state, helpers, ships } = boot();
+  const { state, helpers } = boot();
   tick(state, 4);
   assert.equal(state.aiEncounterRuntime?.quietLatched, true);
 
@@ -89,13 +75,7 @@ test('aiEncounter quiet latch wakes on reinforcement-author spawn', () => {
       name: 'TEST BOSS',
     },
   });
-  ships.push(boss);
-  state.entityIndex.ships = ships;
-  state.entityIndex.shipLike = ships;
-  bumpIndex(state);
-  // Mimic bus spawn notification
-  aiEncounter._wakeAiEncounterQuiet();
-
+  assert.ok(state.entityIndex.shipLike.includes(boss));
   tick(state, 2);
   assert.equal(state.aiEncounterRuntime?.quietLatched, false);
   assert.equal(aiEncounter._aiEncounterQuiet, null);
@@ -112,13 +92,24 @@ test('aiEncounter quiet latch wakes on combat:damage bus', () => {
   const { state, bus } = boot();
   tick(state, 4);
   assert.equal(state.aiEncounterRuntime?.quietLatched, true);
-  const armed = aiEncounter._aiEncounterQuiet.armedTick;
+  const before = state.tick;
   bus.emit('combat:damage', { amount: 1 });
   tick(state, 1);
-  // Wake clears latch; re-arms on next quiet census
-  assert.ok(
-    aiEncounter._aiEncounterQuiet == null
-      || aiEncounter._aiEncounterQuiet.armedTick !== armed
-      || state.aiEncounterRuntime?.quietLatched === true,
-  );
+  assert.equal(aiEncounter._aiEncounterQuiet.armedTick, before + 1);
+});
+
+test('a volley does not rescan the crew or grant AI to unpiloted ships', () => {
+  const { state, bus, helpers } = boot();
+  const hull = helpers.spawnEntity({ type: 'ship', pos: { x: 10, z: 0 }, data: {} });
+  tick(state);
+  assert.equal(hull.data.ai, undefined);
+  const armed = aiEncounter._aiEncounterQuiet;
+  for (let i = 0; i < 20; i++) {
+    const bolt = helpers.spawnEntity({ type: 'projectile', pos: { x: i, z: 0 }, data: {} });
+    bus.emit('entity:spawnedBatch', { receipts: [{ entity: bolt }], count: 1 });
+    helpers.removeEntity(bolt.id, { immediate: true });
+    bus.flush();
+    tick(state);
+    assert.equal(aiEncounter._aiEncounterQuiet, armed);
+  }
 });
