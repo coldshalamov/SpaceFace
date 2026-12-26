@@ -1,0 +1,21 @@
+# SpaceFace renderer migration · goal for the lead agent
+
+You own the SpaceFace renderer port. Execute it. This is a two-day engineering sprint with a usable, checked result at each stop. Optimize time to control and sustained play at the current artistic quality. Keep exact pointer response, gameplay, cameras, HUD, save compatibility, device support and recovery. Never lower resolution, LOD, effects, counts, simulation rate or render frequency to win. A fast frame with less game in it fails.
+
+## Get moving
+
+1. In the intended checkout read the root and renderer AGENTS files. Pin the actual playable starting commit as BASE. Start on the checked foundation branch when working from GitHub. Record its full hash in the first owned commit body. Resume from that same hash across context resets. The original kit was checked against `0057bec0b9`. Use the working project's current art when starting a fresh sprint. Never substitute another builder’s working files for a frozen comparison.
+2. Run `node scripts/engine/render-port/queue.mjs --list`, then `node scripts/engine/render-port/queue.mjs --job=R0`. Read only the current card and any needed section of [the comparison rules](CHECKS.md). The cards live in [WORK.md](WORK.md). Start editing immediately. Keep the lead on R1 and R2. Give R3 and R4 to independent builders as soon as the common inputs are fixed. The lead owns shared exports, import maps, dispatcher and boot code. Never launch a paid model without the owner’s authorization.
+3. Use `node scripts/engine/render-port/queue.mjs --ref=BASE --lane=models` with the actual hash for six paths at a time. Pin batches to BASE so file order stays stable, then look for new sites on HEAD before cutover. Source hits guide discovery. Require actual draws and runtime coverage. No giant output, speculative audits, parallel local games, new reporting framework or repeated whole-game boots. Batch named tests on GitHub. One local browser through game-lock.
+4. After each checked slice commit only owned paths. Put the card ID and actual scope in the subject, e.g. `R4 port hull paint, keep scorch unsupported`. Include the one-line result and next gap in the body. Resume via `git log -12 --oneline -- scripts/engine/render-port src/render`. Never infer an entire card passed from a partial commit. Use small checked pushes on an isolated branch, preserving the parent’s publication boundary. No mixed pushes, Play, releases, force operations or changing master.
+
+## The order
+
+- **First half of day 1** · R0, R1 and R2. Build one complete path from an actual prepared frame through the new device. Establish a valid visual and timing comparison. The included hull calibration passed twice on the Intel GPU. Start at R1 on the same inputs. Recheck R0 only if its inputs or device change.
+- **Second half of day 1** · R3, R4 and R5 in parallel. Prove one dense frame, then finish its moving sequence. R6 identifies the cost worth attacking. If the candidate has a measurable disadvantage, fix its largest measured cost before widening the port.
+- **First half of day 2** · R7 converts the remaining reached families in batches. R8 verifies loading and recovery. R9 applies the same renderer to real player routes. Use a single owner for every active behavior. Delete replaced code as soon as its callers are covered.
+- **Second half of day 2** · R10 compares the finalists and R11 ships the winning, supported path on the working branch. Keep the last quarter of day 2 for integration. No sprint-ending rewrite.
+
+If one job is blocked by hardware or a failed check, continue its independent siblings. Keep the working renderer available. If the new backend loses on equal work, finish the transferable optimizations in R6 on the existing backend. A successful optimization and a complete port are separate outcomes. If time expires, leave the best proven path active and state the precise missing families, device or failed measurement. Never label an unsupported fallback WebGPU. Never claim mathematical optimality or a blanket absence of performance problems.
+
+Return the checked commit, active default and fallback, remaining old code, two gameplay measurements with baseline and candidate, visual/behavior results, unknowns and any remaining blocker. Do not spend the sprint writing another plan.
