@@ -846,7 +846,9 @@ function killProcessTree(pid) {
 function run(def, { artifactPath }) {
   const started = Date.now();
   return new Promise((resolve) => {
-    const child = spawn(def.command, {
+    // Direct tests need the same vendored engine as the game and npm test.
+    const command = def.command.replace(/^node --test\b/, 'node --import ./scripts/test-kit/register.mjs --test');
+    const child = spawn(command, {
       env: commandDeadlineEnv(process.env, started, def.timeoutMs),
       shell: true,
       detached: process.platform !== 'win32',

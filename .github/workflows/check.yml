@@ -59,7 +59,7 @@ jobs:
       # plume/contrail path, not a substitute for the full suite below.
       - name: Validate immutable thruster history
         if: matrix.shard == 1
-        run: node --test test/plasma-stream-thruster.test.mjs test/thruster-history-contract.test.mjs
+        run: node --import ./scripts/test-kit/register.mjs --test test/plasma-stream-thruster.test.mjs test/thruster-history-contract.test.mjs
 
       # Focused renderer/ship contracts ahead of the repository-wide control-plane gate, so a visual
       # regression stays independently observable when plan-index work on master has gone red.
@@ -71,15 +71,15 @@ jobs:
 
       - name: Validate planar physics and attachment residency
         if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: node --test test/sg02-planar-obb-depth.test.mjs test/sg02-planar-prism-depth.test.mjs test/sg02-planar-prism-restore.test.mjs test/sg02-planar-prism-settings.test.mjs test/activity-broken-attachment-continuation.test.mjs
+        run: node --import ./scripts/test-kit/register.mjs --test test/sg02-planar-obb-depth.test.mjs test/sg02-planar-prism-depth.test.mjs test/sg02-planar-prism-restore.test.mjs test/sg02-planar-prism-settings.test.mjs test/activity-broken-attachment-continuation.test.mjs
 
       - name: Validate native restore transactions
         if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: node --test test/sg02-native-save-reconciliation.test.mjs test/sg02-native-save-duplicate-record.test.mjs test/sg02-native-attachment-policy.test.mjs test/sg02-native-save-supersession.test.mjs test/sg02-native-rebuild-lifetime.test.mjs
+        run: node --import ./scripts/test-kit/register.mjs --test test/sg02-native-save-reconciliation.test.mjs test/sg02-native-save-duplicate-record.test.mjs test/sg02-native-attachment-policy.test.mjs test/sg02-native-save-supersession.test.mjs test/sg02-native-rebuild-lifetime.test.mjs
 
       - name: Validate Orchard worker Continue
         if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: node --test --test-concurrency=1 test/anvil-work-rematerialization.test.mjs test/anvil-orchard-input-route.test.mjs test/anvil-orchard-refill-residency.test.mjs test/anvil-worker-world-promotion.test.mjs test/anvil-outbound-field-arrival.test.mjs test/npc-jobs-orchard-persistence.test.mjs test/anvil-orchard-production-continue.test.mjs test/anvil-orchard-target-readout.test.mjs
+        run: node --import ./scripts/test-kit/register.mjs --test --test-concurrency=1 test/anvil-work-rematerialization.test.mjs test/anvil-orchard-input-route.test.mjs test/anvil-orchard-refill-residency.test.mjs test/anvil-worker-world-promotion.test.mjs test/anvil-outbound-field-arrival.test.mjs test/npc-jobs-orchard-persistence.test.mjs test/anvil-orchard-production-continue.test.mjs test/anvil-orchard-target-readout.test.mjs
 
       - name: Validate Ceres physical workfleet and Continue
         if: ${{ !cancelled() && matrix.shard == 1 }}
