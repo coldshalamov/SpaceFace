@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 788" width="1280" height="788" role="img" aria-labelledby="title desc">
+<title id="title">Helios and Ceres, one Plow scan in each field</title>
+<desc id="desc">Seed 4242. At the Helios west edge pointing east, eight of fourteen local rock centres are selected plus six beyond the white frame. At Ceres centre pointing west, one local rock lies behind the ship. All three selected rocks are beyond the frame. Both plots have the same scale.</desc>
+<rect width="1280" height="788" fill="#0b141e"/>
+<g font-family="Arial, Helvetica, sans-serif" fill="#f5f7f6">
+<text x="38" y="50" font-size="32" fill="#f5f7f6" font-weight="bold">How much of the catch can you see?</text>
+<text x="39" y="85" font-size="20" fill="#c1d2de" font-weight="normal">One scan at sector entry. Both plots use the same scale. The white frame measures 330 × 200 world units.</text>
+<path d="M38 110 L1242 110" fill="none" stroke="#344a5c"/>
+<text x="42" y="152" font-size="27" fill="#f5f7f6" font-weight="bold">Helios Prime</text>
+<text x="42" y="184" font-size="19" fill="#bfd2e3" font-weight="normal">West edge, facing east</text>
+<rect x="39" y="201" width="590" height="340" rx="4" fill="#122336"/>
+<path d="M84 201 L84 541" fill="none" stroke="#22384b"/>
+<path d="M134 201 L134 541" fill="none" stroke="#22384b"/>
+<path d="M184 201 L184 541" fill="none" stroke="#22384b"/>
+<path d="M234 201 L234 541" fill="none" stroke="#22384b"/>
+<path d="M284 201 L284 541" fill="none" stroke="#22384b"/>
+<path d="M334 201 L334 541" fill="none" stroke="#22384b"/>
+<path d="M384 201 L384 541" fill="none" stroke="#22384b"/>
+<path d="M434 201 L434 541" fill="none" stroke="#22384b"/>
+<path d="M484 201 L484 541" fill="none" stroke="#22384b"/>
+<path d="M534 201 L534 541" fill="none" stroke="#22384b"/>
+<path d="M584 201 L584 541" fill="none" stroke="#22384b"/>
+<path d="M39 221 L629 221" fill="none" stroke="#22384b"/>
+<path d="M39 271 L629 271" fill="none" stroke="#22384b"/>
+<path d="M39 321 L629 321" fill="none" stroke="#22384b"/>
+<path d="M39 371 L629 371" fill="none" stroke="#22384b"/>
+<path d="M39 421 L629 421" fill="none" stroke="#22384b"/>
+<path d="M39 471 L629 471" fill="none" stroke="#22384b"/>
+<path d="M39 521 L629 521" fill="none" stroke="#22384b"/>
+<rect x="169" y="271" width="330" height="200" fill="#1e3549"/>
+<path d="M346 357 L600 204 L600 538 L346 385 Z" fill="#56e6c4" fill-opacity=".07"/>
+<circle cx="506.63" cy="505.25" r="6.305" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="445.59" cy="248.27" r="5.59" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="591.77" cy="517.73" r="8.19" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="428.64" cy="291.08" r="5.3950000000000005" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="621.3" cy="521.36" r="5.07" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="453.69" cy="485.5" r="7.15" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="519.89" cy="535.68" r="5.8500000000000005" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="399.26" cy="500.14" r="8.97" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="433.43" cy="516.4" r="6.565" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="405.75" cy="304.58" r="5.915" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="364.8" cy="408.75" r="5.654999999999999" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="234" cy="471" r="9.75" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="407.15" cy="523.85" r="4" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="374.7" cy="287.88" r="10" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="325.98" cy="315.06" r="10" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="560.09" cy="497.7" r="4.9399999999999995" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="480.36" cy="279" r="7.15" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="490.4" cy="312.19" r="4.680000000000001" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="528.33" cy="483.81" r="6.565" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="412.46" cy="372.39" r="5.915" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="480.62" cy="463.07" r="5.8500000000000005" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="593.94" cy="466.3" r="8.97" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="393.37" cy="329.49" r="5.9799999999999995" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="552.22" cy="469.89" r="4.875" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="503.88" cy="478.23" r="4" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="437.89" cy="369.05" r="4.9399999999999995" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="454" cy="331" r="10" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="419.33" cy="343.64" r="4" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="512" cy="395" r="6.5" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<rect x="169" y="271" width="330" height="200" fill="none" stroke="#f2f7ff" stroke-width="2"/>
+<path d="M351 371 L322 360 L327 371 L322 382 Z" fill="#f4f8ff" stroke="#06111c" stroke-width="2"/>
+<text x="41" y="580" font-size="22" fill="#f5f7f6" font-weight="bold">14 rocks in the frame</text>
+<text x="41" y="616" font-size="23" fill="#65f2d0" font-weight="bold">8 caught inside</text>
+<text x="257" y="616" font-size="23" fill="#ffb564" font-weight="bold">6 caught beyond it</text>
+<text x="41" y="652" font-size="19" fill="#c2d3e1" font-weight="normal">Turn to face west here and the same scan catches zero.</text>
+<text x="654" y="152" font-size="27" fill="#f5f7f6" font-weight="bold">Ceres Belt</text>
+<text x="654" y="184" font-size="19" fill="#bfd2e3" font-weight="normal">Field centre, facing west</text>
+<rect x="651" y="201" width="590" height="340" rx="4" fill="#122336"/>
+<path d="M696 201 L696 541" fill="none" stroke="#22384b"/>
+<path d="M746 201 L746 541" fill="none" stroke="#22384b"/>
+<path d="M796 201 L796 541" fill="none" stroke="#22384b"/>
+<path d="M846 201 L846 541" fill="none" stroke="#22384b"/>
+<path d="M896 201 L896 541" fill="none" stroke="#22384b"/>
+<path d="M946 201 L946 541" fill="none" stroke="#22384b"/>
+<path d="M996 201 L996 541" fill="none" stroke="#22384b"/>
+<path d="M1046 201 L1046 541" fill="none" stroke="#22384b"/>
+<path d="M1096 201 L1096 541" fill="none" stroke="#22384b"/>
+<path d="M1146 201 L1146 541" fill="none" stroke="#22384b"/>
+<path d="M1196 201 L1196 541" fill="none" stroke="#22384b"/>
+<path d="M651 221 L1241 221" fill="none" stroke="#22384b"/>
+<path d="M651 271 L1241 271" fill="none" stroke="#22384b"/>
+<path d="M651 321 L1241 321" fill="none" stroke="#22384b"/>
+<path d="M651 371 L1241 371" fill="none" stroke="#22384b"/>
+<path d="M651 421 L1241 421" fill="none" stroke="#22384b"/>
+<path d="M651 471 L1241 471" fill="none" stroke="#22384b"/>
+<path d="M651 521 L1241 521" fill="none" stroke="#22384b"/>
+<rect x="781" y="271" width="330" height="200" fill="#1e3549"/>
+<path d="M934 357 L680 204 L680 538 L934 385 Z" fill="#56e6c4" fill-opacity=".07"/>
+<circle cx="714.32" cy="206.69" r="4.615" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1203.31" cy="454.88" r="7.085000000000001" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="655.93" cy="305.58" r="5.525" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1198.14" cy="517.8" r="5.33" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1096.63" cy="523.83" r="5.525" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1220.34" cy="403.01" r="7.0200000000000005" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1210" cy="371" r="4" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="1234.94" cy="266.67" r="10" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="962" cy="419" r="7.800000000000001" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<circle cx="726.24" cy="249.48" r="7.6049999999999995" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="683.02" cy="257.47" r="8.515" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<circle cx="717.1" cy="502.54" r="10" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<rect x="781" y="271" width="330" height="200" fill="none" stroke="#f2f7ff" stroke-width="2"/>
+<path d="M929 371 L958 360 L953 371 L958 382 Z" fill="#f4f8ff" stroke="#06111c" stroke-width="2"/>
+<text x="653" y="580" font-size="22" fill="#f5f7f6" font-weight="bold">1 rock in the frame</text>
+<text x="653" y="616" font-size="23" fill="#65f2d0" font-weight="bold">0 caught inside</text>
+<text x="869" y="616" font-size="23" fill="#ffb564" font-weight="bold">3 caught beyond it</text>
+<text x="653" y="652" font-size="19" fill="#c2d3e1" font-weight="normal">All three catches start out of frame.</text>
+<path d="M38 678 L1242 678" fill="none" stroke="#344a5c"/>
+<circle cx="46" cy="714" r="7" fill="#102032" stroke="#879cb1" stroke-width="2"/>
+<text x="64" y="721" font-size="18" fill="#c1d2de" font-weight="normal">Other field rock</text>
+<circle cx="269" cy="714" r="7" fill="#65f2d0" stroke="#0c1821" stroke-width="1.5"/>
+<text x="286" y="721" font-size="18" fill="#c1d2de" font-weight="normal">Selected inside</text>
+<circle cx="494" cy="714" r="7" fill="#ffb564" stroke="#0c1821" stroke-width="1.5"/>
+<text x="511" y="721" font-size="18" fill="#c1d2de" font-weight="normal">Selected outside</text>
+<path d="M880 720v-12 M880 714h100 M980 720v-12" stroke="#c1d2de" stroke-width="2" fill="none"/>
+<text x="993" y="721" font-size="18" fill="#c1d2de" font-weight="normal">100 world units</text>
+<text x="40" y="761" font-size="17" fill="#9fb5c7" font-weight="normal">Seed 4242   /   Dots show positions. Symbol sizes and the forward fan are illustrative. Selection comes from the game’s Plow planner.</text>
+</g>
+</svg>

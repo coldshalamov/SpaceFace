@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" font-family="system-ui,Segoe UI,Arial,sans-serif">
+<rect width="1200" height="520" fill="#0c1118"/>
+<defs>
+<g id="you"><path d="M34 0 L-14 -19 L-24 -8 L-24 8 L-14 19 Z" fill="#e58a2e" stroke="#ffd29a" stroke-width="2"/><circle cx="6" cy="0" r="5" fill="#49c6ff"/></g>
+<g id="skiff"><path d="M18 0 L-12 -11 L-7 0 L-12 11 Z" fill="#dfe6ee" stroke="#7e8ea0" stroke-width="2"/><path d="M-9 -6 L-26 0 L-9 6 Z" fill="#6fa8ff" opacity=".55" transform="translate(30 0) scale(1.1)"/></g>
+</defs>
+<g stroke="#1d2836" stroke-width="2"><path d="M400 30V490M800 30V490"/></g>
+<g font-size="26" font-weight="700" fill="#f2f5f8"><text x="40" y="66">One line</text><text x="440" y="66">Two lines</text><text x="840" y="66">Three lines</text></g>
+<g font-size="17" fill="#a9b6c4"><text x="40" y="94">A nuisance</text><text x="440" y="94">Really slow</text><text x="840" y="94">Deal with it now</text></g>
+<g stroke="#aab4bf" stroke-width="3" fill="none"><path d="M150 285L276 250"/><path d="M545 200L676 244M545 305L676 256"/><path d="M940 170L1076 240M925 250L1076 250M940 335L1076 260"/></g>
+<g fill="#ff8a1f"><path d="M205 270l4 18 12-14zM250 257l4 18 12-14zM600 219l-2 18 15-8zM640 232l-2 18 15-8zM600 284l8 16 9-15zM640 270l8 16 9-15zM990 196l-3 18 15-7zM1032 218l-3 18 15-7zM980 250l5 17 11-15zM1026 250l5 17 11-15zM990 305l9 15 8-16zM1032 284l9 15 8-16z"/></g>
+<use href="#skiff" transform="translate(135 289) rotate(-15)"/><use href="#skiff" transform="translate(530 195) rotate(18)"/><use href="#skiff" transform="translate(530 310) rotate(-20)"/><use href="#skiff" transform="translate(925 162) rotate(27)"/><use href="#skiff" transform="translate(908 250)"/><use href="#skiff" transform="translate(925 344) rotate(-29)"/>
+<use href="#you" transform="translate(300 245)"/><use href="#you" transform="translate(700 250)"/><use href="#you" transform="translate(1100 250)"/>
+<g fill="#1d2836"><rect x="40" y="420" width="320" height="16" rx="8"/><rect x="440" y="420" width="320" height="16" rx="8"/><rect x="840" y="420" width="320" height="16" rx="8"/></g>
+<rect x="40" y="420" width="279" height="16" rx="8" fill="#6bd08a"/><rect x="440" y="420" width="169" height="16" rx="8" fill="#ffc247"/><rect x="840" y="420" width="113" height="16" rx="8" fill="#ff5a4d"/>
+<g font-size="17" fill="#dbe3ec"><text x="40" y="466">170 of 195. A boost snaps it in 1.4 seconds</text><text x="440" y="466">103 of 195. A boost takes 2.8 seconds</text><text x="840" y="466">69 of 195. Shove them, or shoot one off</text></g>
+</svg>

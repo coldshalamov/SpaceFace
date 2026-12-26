@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1652 1396" font-family="system-ui, sans-serif">
+<rect width="1652" height="1396" fill="#f6f7f9"/>
+<path d="M1050 858 Q986.0 730.0 922 602" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1050 858 Q954.0 954.0 858 1050" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1050 858 Q1082.0 986.0 1114 1114" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1050 858 Q986.0 826.0 922 794" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M922 794 Q922.0 698.0 922 602" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 282 Q698.0 218.0 794 154" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 282 Q794.0 282.0 986 282" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 282 Q538.0 378.0 474 474" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 282 Q474.0 218.0 346 154" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M922 602 Q858.0 506.0 794 410" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M922 602 Q1018.0 538.0 1114 474" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 1050 Q506.0 986.0 410 922" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 1050 Q730.0 1050.0 858 1050" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M602 1050 Q762.0 1178.0 922 1306" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1306 90 Q1146.0 186.0 986 282" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M858 1050 Q890.0 1178.0 922 1306" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1434 1050 Q1274.0 1082.0 1114 1114" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1434 1050 Q1498.0 922.0 1562 794" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M410 922 Q378.0 794.0 346 666" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M794 154 Q890.0 218.0 986 282" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M794 154 Q794.0 282.0 794 410" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M346 154 Q282.0 282.0 218 410" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1114 474 Q1050.0 378.0 986 282" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1114 474 Q794.0 194.0 474 474" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1114 474 Q1178.0 602.0 1242 730" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1114 474 Q1242.0 410.0 1370 346" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M90 602 Q154.0 506.0 218 410" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M90 602 Q122.0 730.0 154 858" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M90 602 Q218.0 634.0 346 666" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1498 538 Q1434.0 442.0 1370 346" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1498 538 Q1530.0 666.0 1562 794" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1498 538 Q1370.0 634.0 1242 730" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1370 346 Q1178.0 314.0 986 282" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M218 410 Q346.0 442.0 474 474" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M474 474 Q410.0 570.0 346 666" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M346 666 Q794.0 698.0 1242 730" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M986 282 Q890.0 346.0 794 410" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<path d="M1562 794 Q1402.0 762.0 1242 730" fill="none" stroke="#9aa3af" stroke-width="3"/>
+<circle cx="1050" cy="858" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="1050" y="909" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">moon</text>
+<text x="1050" y="909" font-size="21" font-weight="600" text-anchor="middle" fill="#111">moon</text>
+<circle cx="922" cy="794" r="23" fill="#cfe8c6" stroke="#374151" stroke-width="2"/>
+<text x="922" y="838" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">Bolus</text>
+<text x="922" y="838" font-size="21" font-weight="600" text-anchor="middle" fill="#111">Bolus</text>
+<circle cx="602" cy="282" r="38" fill="#f4c97a" stroke="#374151" stroke-width="2"/>
+<text x="602" y="341" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">mountain</text>
+<text x="602" y="341" font-size="21" font-weight="600" text-anchor="middle" fill="#111">mountain</text>
+<circle cx="922" cy="602" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="922" y="653" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">gardens</text>
+<text x="922" y="653" font-size="21" font-weight="600" text-anchor="middle" fill="#111">gardens</text>
+<circle cx="602" cy="1050" r="26" fill="#e3b8c6" stroke="#374151" stroke-width="2"/>
+<text x="602" y="1097" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">Cryo</text>
+<text x="602" y="1097" font-size="21" font-weight="600" text-anchor="middle" fill="#111">Cryo</text>
+<circle cx="1306" cy="90" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="1306" y="124" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">weighbridge</text>
+<text x="1306" y="124" font-size="21" font-weight="600" text-anchor="middle" fill="#111">weighbridge</text>
+<circle cx="858" cy="1050" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="858" y="1084" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">last buoy</text>
+<text x="858" y="1084" font-size="21" font-weight="600" text-anchor="middle" fill="#111">last buoy</text>
+<circle cx="1434" cy="1050" r="23" fill="#cfe8c6" stroke="#374151" stroke-width="2"/>
+<text x="1434" y="1094" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">breakers'</text>
+<text x="1434" y="1115" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">yard</text>
+<text x="1434" y="1094" font-size="21" font-weight="600" text-anchor="middle" fill="#111">breakers'</text>
+<text x="1434" y="1115" font-size="21" font-weight="600" text-anchor="middle" fill="#111">yard</text>
+<circle cx="410" cy="922" r="26" fill="#e3b8c6" stroke="#374151" stroke-width="2"/>
+<text x="410" y="969" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">Foundry</text>
+<text x="410" y="969" font-size="21" font-weight="600" text-anchor="middle" fill="#111">Foundry</text>
+<circle cx="794" cy="154" r="38" fill="#f4c97a" stroke="#374151" stroke-width="2"/>
+<text x="794" y="213" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">city</text>
+<text x="794" y="213" font-size="21" font-weight="600" text-anchor="middle" fill="#111">city</text>
+<circle cx="346" cy="154" r="23" fill="#cfe8c6" stroke="#374151" stroke-width="2"/>
+<text x="346" y="198" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">free-for-all</text>
+<text x="346" y="198" font-size="21" font-weight="600" text-anchor="middle" fill="#111">free-for-all</text>
+<circle cx="1114" cy="474" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="1114" y="525" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">Between the</text>
+<text x="1114" y="546" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">warships</text>
+<text x="1114" y="525" font-size="21" font-weight="600" text-anchor="middle" fill="#111">Between the</text>
+<text x="1114" y="546" font-size="21" font-weight="600" text-anchor="middle" fill="#111">warships</text>
+<circle cx="90" cy="602" r="23" fill="#cfe8c6" stroke="#374151" stroke-width="2"/>
+<text x="90" y="646" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">dead canyon</text>
+<text x="90" y="646" font-size="21" font-weight="600" text-anchor="middle" fill="#111">dead canyon</text>
+<circle cx="1498" cy="538" r="26" fill="#e3b8c6" stroke="#374151" stroke-width="2"/>
+<text x="1498" y="585" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">Lagrange</text>
+<text x="1498" y="585" font-size="21" font-weight="600" text-anchor="middle" fill="#111">Lagrange</text>
+<circle cx="1370" cy="346" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="1370" y="397" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">town under</text>
+<text x="1370" y="418" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">the ice</text>
+<text x="1370" y="397" font-size="21" font-weight="600" text-anchor="middle" fill="#111">town under</text>
+<text x="1370" y="418" font-size="21" font-weight="600" text-anchor="middle" fill="#111">the ice</text>
+<circle cx="218" cy="410" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="218" y="461" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">dust</text>
+<text x="218" y="461" font-size="21" font-weight="600" text-anchor="middle" fill="#111">dust</text>
+<circle cx="154" cy="858" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="154" y="892" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">flock</text>
+<text x="154" y="892" font-size="21" font-weight="600" text-anchor="middle" fill="#111">flock</text>
+<circle cx="474" cy="474" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="474" y="525" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">stones</text>
+<text x="474" y="525" font-size="21" font-weight="600" text-anchor="middle" fill="#111">stones</text>
+<circle cx="922" cy="1306" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="922" y="1340" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">chimes</text>
+<text x="922" y="1340" font-size="21" font-weight="600" text-anchor="middle" fill="#111">chimes</text>
+<circle cx="1114" cy="1114" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="1114" y="1148" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">dark road</text>
+<text x="1114" y="1148" font-size="21" font-weight="600" text-anchor="middle" fill="#111">dark road</text>
+<circle cx="346" cy="666" r="38" fill="#f4c97a" stroke="#374151" stroke-width="2"/>
+<text x="346" y="725" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">hanging</text>
+<text x="346" y="746" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">ships</text>
+<text x="346" y="725" font-size="21" font-weight="600" text-anchor="middle" fill="#111">hanging</text>
+<text x="346" y="746" font-size="21" font-weight="600" text-anchor="middle" fill="#111">ships</text>
+<circle cx="986" cy="282" r="38" fill="#f4c97a" stroke="#374151" stroke-width="2"/>
+<text x="986" y="341" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">railway</text>
+<text x="986" y="341" font-size="21" font-weight="600" text-anchor="middle" fill="#111">railway</text>
+<circle cx="1562" cy="794" r="13" fill="#dfe3e8" stroke="#374151" stroke-width="2"/>
+<text x="1562" y="828" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">wake</text>
+<text x="1562" y="828" font-size="21" font-weight="600" text-anchor="middle" fill="#111">wake</text>
+<circle cx="1242" cy="730" r="23" fill="#cfe8c6" stroke="#374151" stroke-width="2"/>
+<text x="1242" y="774" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">surf</text>
+<text x="1242" y="774" font-size="21" font-weight="600" text-anchor="middle" fill="#111">surf</text>
+<circle cx="794" cy="410" r="30" fill="#a9cdf0" stroke="#374151" stroke-width="2"/>
+<text x="794" y="461" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">river of</text>
+<text x="794" y="482" font-size="21" font-weight="600" text-anchor="middle" fill="none" stroke="#f6f7f9" stroke-width="5" stroke-linejoin="round">metal</text>
+<text x="794" y="461" font-size="21" font-weight="600" text-anchor="middle" fill="#111">river of</text>
+<text x="794" y="482" font-size="21" font-weight="600" text-anchor="middle" fill="#111">metal</text>
+<circle cx="24" cy="1246" r="10" fill="#f4c97a" stroke="#374151"/><text x="42" y="1253" font-size="20" fill="#111">Big</text>
+<circle cx="24" cy="1275" r="10" fill="#a9cdf0" stroke="#374151"/><text x="42" y="1282" font-size="20" fill="#111">One strong idea</text>
+<circle cx="24" cy="1304" r="10" fill="#cfe8c6" stroke="#374151"/><text x="42" y="1311" font-size="20" fill="#111">Small</text>
+<circle cx="24" cy="1333" r="10" fill="#e3b8c6" stroke="#374151"/><text x="42" y="1340" font-size="20" fill="#111">Swarm room</text>
+<circle cx="24" cy="1362" r="10" fill="#dfe3e8" stroke="#374151"/><text x="42" y="1369" font-size="20" fill="#111">Road with a sight</text>
+</svg>
