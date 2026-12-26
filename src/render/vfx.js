@@ -11118,7 +11118,17 @@ export const vfx = {
     const dt = this._worldStep(frameDt);
     noteWorldLayer('vfx', dt);
     if (!(dt > 0)) {
-      // A held clock can still present a new camera, latch or restored Line.
+      // A held world clock can still present a newer committed actor pose.
+      // Refresh only the pilot's live bells, without ticking the fleet.
+      const stream = this._energy?.plasmaStream;
+      if (stream?.group?.visible) {
+        const player = this.state.entities?.get(this.state.playerId);
+        const row = this._presentedRowFor(player);
+        if (row?.player && player.alive && !player.flags?.docked) {
+          const plume = row.refreshPlume();
+          if (stream.repose(plume.poses, plume.count, player)) this._syncPlayerPlasmaStreamLight(player);
+        }
+      }
       if (this._tetherCableActive()) this._updateTetherCable(0);
       return;
     }

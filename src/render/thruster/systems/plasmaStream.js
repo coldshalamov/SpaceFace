@@ -186,6 +186,7 @@ export class PlasmaStreamSystem {
     } };
     this._trails = [];
     this._trailNozzles = [];
+    this._nozzleCount = 0;
     // One forge mouth per line, each line's collar an instance of one forge draw. Paired with the
     // trail rather than with the bell, because it has to follow the line's heading, not the hull's.
     this._forge = null;
@@ -487,22 +488,8 @@ export class PlasmaStreamSystem {
     // the hull, so the flow leaves along -ax. Only a socketless hull falls back.
     const primary = list ? list[0] : this._fallbackNozzle;
     const nSock = list ? Math.min(list.length, this._trailNozzles.length) : 1;
-    for (let i = 0; i < nSock; i++) {
-      const socket = list ? list[i] : primary;
-      const bell = this._trailNozzles[i];
-      const ax = Number.isFinite(socket.ax) ? socket.ax : 1;
-      const ay = Number.isFinite(socket.ay) ? socket.ay : 0;
-      const az = Number.isFinite(socket.az) ? socket.az : 0;
-      const len = Math.hypot(ax, ay, az);
-      bell.x = socket.x || 0;
-      bell.y = socket.y || 0;
-      bell.z = socket.z || 0;
-      bell.aftX = len ? -ax / len : -1;
-      bell.aftY = len ? -ay / len : 0;
-      bell.aftZ = len ? -az / len : 0;
-    }
-    const nozzle = this._trailNozzles[0];
-    const { x: nx, y: ny, z: nz, aftX: ex, aftY: ey, aftZ: ez } = nozzle;
+    this._writeNozzles(list, nSock);
+    const { x: nx, z: nz, aftX: ex, aftZ: ez } = this._trailNozzles[0];
 
     const pathCfg = this.recipe.path || {};
     const spacing = pathCfg.sampleSpacingWU || 0.5;
@@ -598,11 +585,6 @@ export class PlasmaStreamSystem {
       if (this._pathErase >= 1.15) this.sampler.clear();
     }
 
-    this._prevNx = nx;
-    this._prevNy = ny;
-    this._prevNz = nz;
-    this._hasNozzle = true;
-
     this.group.visible = true;
 
     // ---- Element builds ----------------------------------------------------------------------
@@ -666,10 +648,101 @@ export class PlasmaStreamSystem {
     const rankReach = (trailScale - 1) / 1.5;
     this._ribbonShape.maxVisibleSpanWU = hullLength * (3.9 + 2.1 * boostSm + rankReach);
 
+    this._ribbonShape.shock = this._shock;
+    const clump = low ? this._clump * LOW_CLUMP : this._clump;
+    this._ribbonShape.clump = clump;
+    pShape.centerData = this._centerData;
+    pShape.shock = this._shock;
+    pShape.clump = clump;
+
+    const trailLive = this._drawPlume(nSock, frameDt, motionScroll, throatLive && !!list);
+    this._active = emitting || drifting || trailLive >= 2 || slug.live || throatLive;
+
+    // Sustained event-light source: the lit bell itself, refreshed every live frame so vfx can
+    // keep the player's hull light on the exact nozzle the jet is leaving. (The family-plume
+    // light path never fires for the plasma stream — its fleet record's driveState stays zero.)
+    const ls = this._lightSource;
+    ls.on = throatLive;
+    // Ramp: the hull light fades in/out with the chamber heat (vfx scales its intensity by this),
+    // instead of snapping on/off at about a quarter of its brightness.
+    ls.ramp = Math.max(0, Math.min(1, this._throatGlow / 0.35));
+    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim * (low ? LOW_HULL_LIGHT : 1);
+    ls.drive = Math.max(activeDrive, this._throatGlow);
+    ls.boost = boostSm;
+
+    if (this._throat.visible) {
+      const throatCfg = this.recipe.throat;
+      const tu = this._throat.material.uniforms;
+      tu.uDrive.value = this._throatGlow;
+      tu.uBoost.value = boostSm;
+      tu.uOpacity.value = (throatCfg?.opacity ?? 0.9) * flashScale;
+      tu.uRadiance.value = (throatCfg?.radiance ?? 2.4)
+        * (1 + boostSm * 0.35 + ignition * 0.55) * flashScale * dying.dim;
+    }
+
+    this._pointCount = trailLive;
+    return {
+      live: this._pointCount,
+      continuous: true,
+      medium: 'ribbon-sheets',
+      pointCount: this._pointCount,
+      construction: 'swept-ribbon-sheets',
+      jetLengthWU: jetLen,
+      ribbons: this._ribbons.ribbons,
+      ribbonStations: this._ribbons.stations,
+      plumeSeconds: this._ribbons.plumeSeconds,
+      spool: this._env.spool,
+      dash: this._env.dash,
+      ignition,
+    };
+  }
+
+  _writeNozzles(list, nSock) {
+    let changed = this._nozzleCount !== nSock;
+    this._nozzleCount = nSock;
+    for (let i = 0; i < nSock; i++) {
+      const socket = list ? list[i] : this._fallbackNozzle;
+      const bell = this._trailNozzles[i];
+      const ax = Number.isFinite(socket.ax) ? socket.ax : 1;
+      const ay = Number.isFinite(socket.ay) ? socket.ay : 0;
+      const az = Number.isFinite(socket.az) ? socket.az : 0;
+      const len = Math.hypot(ax, ay, az);
+      const x = socket.x || 0, y = socket.y || 0, z = socket.z || 0;
+      const aftX = len ? -ax / len : -1, aftY = len ? -ay / len : 0, aftZ = len ? -az / len : 0;
+      changed ||= bell.x !== x || bell.y !== y || bell.z !== z
+        || bell.aftX !== aftX || bell.aftY !== aftY || bell.aftZ !== aftZ;
+      bell.x = x; bell.y = y; bell.z = z;
+      bell.aftX = aftX; bell.aftY = aftY; bell.aftZ = aftZ;
+    }
+    return changed;
+  }
+
+  // A committed actor can move across several presents while world time
+  // holds. Record its real path, keeping heat, ignition and all ages frozen.
+  repose(poses, count, owner) {
+    if (!this._active || !this.group?.visible || !count || this._owner !== owner) return false;
+    const nSock = Math.min(count, this._trailNozzles.length);
+    if (!this._writeNozzles(poses, nSock)) return false;
+    this._pointCount = this._drawPlume(nSock, 0, 0, this._lightSource.on);
+    return true;
+  }
+
+  _drawPlume(nSock, frameDt, motionScroll, showThroat) {
+    const nozzle = this._trailNozzles[0];
+    const { x: nx, y: ny, z: nz, aftX: ex, aftY: ey, aftZ: ez } = nozzle;
+    this._prevNx = this._lightSource.x = nx;
+    this._prevNy = this._lightSource.y = ny;
+    this._prevNz = this._lightSource.z = nz;
+    this._hasNozzle = true;
+    const slug = this._slug;
+    const jetLen = slug.length;
+    const pShape = this._plumeShape;
+    const jetCfg = this.recipe.jet || {};
+
     // Multiple bells meet the same hot jet boundary. Consume its scratch
     // immediately, keeping each trail's own birth phase and seam age.
     const shape = this._ribbonShape;
-    shape.jetHandoff = nSock > 1 && (emitting || drifting) ? resolveJetHandoff(shape.recipe, shape) : null;
+    shape.jetHandoff = nSock > 1 && (shape.emitting || shape.drifting) ? resolveJetHandoff(shape.recipe, shape) : null;
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
@@ -710,54 +783,22 @@ export class PlasmaStreamSystem {
       lag.maxBendRad = lagCfg.maxBendRad ?? 1.4;
       this._lagTipBend = this._lag.buildCenterline(lag);
     }
-    this._ribbonShape.shock = this._shock;
-    const clump = low ? this._clump * LOW_CLUMP : this._clump;
-    this._ribbonShape.clump = clump;
-    pShape.centerData = this._centerData;
-    pShape.shock = this._shock;
-    pShape.clump = clump;
-
     // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
     // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
     this._ribbons.setCamera(this._camObj);
     this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
 
-    this._active = emitting || drifting || trailLive >= 2 || slug.live || throatLive;
-
-    // Sustained event-light source: the lit bell itself, refreshed every live frame so vfx can
-    // keep the player's hull light on the exact nozzle the jet is leaving. (The family-plume
-    // light path never fires for the plasma stream — its fleet record's driveState stays zero.)
-    const ls = this._lightSource;
-    ls.on = throatLive;
-    // Ramp: the hull light fades in/out with the chamber heat (vfx scales its intensity by this),
-    // instead of snapping on/off at about a quarter of its brightness.
-    ls.ramp = Math.max(0, Math.min(1, this._throatGlow / 0.35));
-    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim * (low ? LOW_HULL_LIGHT : 1);
-    ls.x = nx;
-    ls.y = ny;
-    ls.z = nz;
-    ls.drive = Math.max(activeDrive, this._throatGlow);
-    ls.boost = boostSm;
-
-    // Each channel seats on the actual aft axis, including pitch and cant.
-    const throatCfg = this.recipe.throat || {};
-    const throatRadius = throatCfg.radiusWU ?? this._ribbonBase.throatRadius;
-    const throatOpacity = (throatCfg.opacity != null ? throatCfg.opacity : 0.9) * flashScale;
-    const throatRadiance = (throatCfg.radiance != null ? throatCfg.radiance : 2.4)
-      * (1 + boostSm * 0.35 + ignition * 0.55) * flashScale * dying.dim;
     const throat = this._throat;
-    const throatCount = throatLive && list ? Math.min(nSock, THROAT_COUNT) : 0;
+    const throatCount = showThroat ? Math.min(nSock, THROAT_COUNT) : 0;
     const tPose = this._throatPose;
     if (throatCount > 0) {
       // The draw sits at the first bell so the transparent sort sees the lamp where it is; each
       // instance is its bell relative to that.
-      const s0 = list[0];
-      const ox = s0.x || 0, oy = s0.y || 0, oz = s0.z || 0;
-      throat.position.set(ox, oy, oz);
-      tPose.scale.setScalar(throatRadius);
+      throat.position.set(nx, ny, nz);
+      tPose.scale.setScalar(this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius);
       for (let ti = 0; ti < throatCount; ti++) {
         const bell = this._trailNozzles[ti];
-        tPose.position.set(bell.x - ox, bell.y - oy, bell.z - oz);
+        tPose.position.set(bell.x - nx, bell.y - ny, bell.z - nz);
         tPose.lookAt(this._throatAim.set(bell.aftX, bell.aftY, bell.aftZ).add(tPose.position));
         tPose.updateMatrix();
         throat.setMatrixAt(ti, tPose.matrix);
@@ -766,29 +807,7 @@ export class PlasmaStreamSystem {
     }
     throat.count = throatCount;
     throat.visible = throatCount > 0;
-    if (throatCount > 0) {
-      const tu = throat.material.uniforms;
-      tu.uDrive.value = this._throatGlow;
-      tu.uBoost.value = boostSm;
-      tu.uOpacity.value = throatOpacity;
-      tu.uRadiance.value = throatRadiance;
-    }
-
-    this._pointCount = trailLive;
-    return {
-      live: this._pointCount,
-      continuous: true,
-      medium: 'ribbon-sheets',
-      pointCount: this._pointCount,
-      construction: 'swept-ribbon-sheets',
-      jetLengthWU: jetLen,
-      ribbons: this._ribbons.ribbons,
-      ribbonStations: this._ribbons.stations,
-      plumeSeconds: this._ribbons.plumeSeconds,
-      spool: this._env.spool,
-      dash: this._env.dash,
-      ignition,
-    };
+    return trailLive;
   }
 
   /**
