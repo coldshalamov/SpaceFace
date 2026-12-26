@@ -4,6 +4,7 @@
 import { placeEntity, resolveScenarioEntity, stage47aHandoffActors } from '../../src/sim/runtime/simScenarioDriver.js';
 import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
+import { playerTetherLink } from '../../src/combat/attachments.js';
 import { SIM_DT } from '../../src/core/clock.js';
 import { LINE_ENVELOPE } from '../../src/core/constraints/masslineController.js';
 import { getDressingRow, isSolidDressingRow } from '../../src/world/dressingTable.js';
@@ -80,14 +81,19 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   let staged = false;
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
   let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
+  let released = false, broken, stick;
   const path = metrics.towPath = [];
   bus.on('scenario:beatEntered', () => {
     const load = actor(SPINDLE);
     if (load?.alive && path.length < 8) {
-      path.push(`${state.tick}:${Math.round(load.pos.x)},${Math.round(load.pos.z)}@${Math.round(load.vel.x)},${Math.round(load.vel.z)}`);
+      // A late loss can begin at restore, several minutes before contact.
+      // Retain one requested/accepted sample per beat, never a second trace.
+      const input = state.input;
+      const accepted = input?.actions?.directionalStick ? 'drive' : input?.brake ? 'brake' : 'idle';
+      const pad = metrics.saveReloads ? `/${stick ? Math.round(stick.moveX * 100) + ',' + Math.round(stick.moveZ * 100) : 'ease'}:${accepted}` : '';
+      path.push(`${state.tick}:${Math.round(load.pos.x)},${Math.round(load.pos.z)}@${Math.round(load.vel.x)},${Math.round(load.vel.z)}${pad}`);
     }
   });
-  let released = false, broken, lineId;
   bus.on('fields:deployed', event => {
     if (event.kind === 'cone' && event.sourceId === actor('scavenger_harasser')?.id) {
       metrics.firstGunnerCone ??= state.tick;
@@ -123,9 +129,6 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       .sort((a, b) => distance(a) - distance(b)).slice(0, 4).map(e => `${label(e)} ${describe(e)}`);
     warning = `${status()} nearby=[${near}]`;
   });
-  bus.on('tether:attached', event => {
-    if (ownLine(event)) lineId = event.attachmentId;
-  });
   bus.on('tether:broken', event => {
     if (!ownLine(event)) return;
     if (event.reason === 'action_cut' && event.actorId === state.playerId) released = true;
@@ -133,7 +136,6 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`
       + ` impacts=[${impacts}] warning=${warning}`;
   });
-  let stick;
   let opening;
   return {
     get opening() { return opening; },
@@ -146,9 +148,12 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         records: eventTrace.snapshot(),
         combatTrace: readCombatTrace(state.combat, { actorId: state.playerId }),
       };
-      const line = !released && state.combat.attachments?.byId?.[lineId];
+      // A restored line is already live. No fresh latch event is required,
+      // and the previous pilot sample belongs to the old pair of bodies.
+      const line = !released && playerTetherLink(state);
       const easing = line?.loadRatio > .5;
-      if (!easing && stick && tick % 12) return stick;
+      if (!easing && stick && tick % 12 && lastShip === player()
+          && (released || state.entities.get(lastLoad.id) === lastLoad)) return stick;
       const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
