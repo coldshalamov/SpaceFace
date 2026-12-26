@@ -41,7 +41,7 @@ import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '
 import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
-import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
+import { openingPlanChange } from './openingSubmissionPlan.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 
@@ -872,9 +872,11 @@ export function waitForOpeningFirstPicture(state, options = {}) {
     // here and verdicts through the wrapper — never a premature `prepared`.
     await waitForFatalHardAdmissionGates(render, generation);
     assertActive();
-    if ((waitSession.picture.plan && waitSession.picture.plan !== plan) || !openingPlanIsCurrent(plan)) {
+    const changed = waitSession.picture.plan && waitSession.picture.plan !== plan
+      ? 'plan replaced' : openingPlanChange(plan);
+    if (changed) {
       requirement?.invalidateReceipts();
-      throw Object.assign(new Error('Opening attachment changed before publication'),
+      throw Object.assign(new Error('Opening attachment changed before publication (' + changed + ')'),
         { code: OPENING_PLAN_INCOMPLETE });
     }
     getLoadSession(render).picture.owner = owner;

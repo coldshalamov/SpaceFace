@@ -1065,14 +1065,23 @@ test('a pool proxy returned to direct drawing without a graft rejoins the openin
   const roster = openingResourceRosterFor({ _meshes: new Map() }, state, scene);
   lamp.isMesh = false;
   lamp.userData.spacefaceInstanceProxy = true;
-  assert.equal(drain(roster.refreshSteps()).visible(scene).length, 0);
+  const hull = mesh('body');
+  root.add(hull);
+  const initial = drain(roster.refreshSteps());
+  const plan = createOpeningSubmissionPlan({ frame: initial, scene, candidates: [{ root, role: 'player' }] });
+  assert.deepEqual(initial.visible(scene).map(row => row.name), ['body']);
+  assert.ok(!initial.select([root]).includes(lamp));
   lamp.isMesh = true;
   lamp.userData = { spacefacePackagePoolCandidate: true };
   const fresh = drain(roster.refreshSteps());
   assert.ok(fresh.visible(scene).includes(lamp));
+  assert.ok(openingPlanIsCurrent(plan), 'restoring a sibling draw did not replace the prepared hull');
   lamp.isMesh = false;
   lamp.userData = { spacefaceInstanceProxy: true };
-  assert.equal(drain(roster.refreshSteps()).visible(scene).length, 0);
+  assert.deepEqual(drain(roster.refreshSteps()).visible(scene).map(row => row.name), ['body']);
+  assert.ok(openingPlanIsCurrent(plan));
+  hull.geometry = hull.geometry.clone();
+  assert.equal(openingPlanIsCurrent(plan), false, 'changing the prepared geometry must still refuse publication');
 });
 
 test('portrait opening includes the whole rigid hull group that Three submits at the screen edge', () => {
