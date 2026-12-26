@@ -3,7 +3,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
-import { exerciseControls, flightResponse, observeBoost } from '../scripts/probe-flight-visual.mjs';
+import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot } from '../src/core/timeEffects.js';
+import { FixedStepClock } from '../src/core/clock.js';
+import { exerciseControls, flightResponse, observeFlightControls } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
@@ -44,14 +46,25 @@ test('the real stock controls require movement, boost expenditure, braking and r
   ].map((sample, i) => ({ player: 7, frame: i, tick: 12 * i, x: 0, z: 0, rot: 0,
     angVel: 0, forward: 0, lateral: 0, speed: 0, energy: 100, ...sample }));
   const keys = [];
-  const page = {
-    evaluate: async () => samples.shift(),
-    evaluateHandle: async (fn, before) => {
-      assert.equal(fn, observeBoost);
-      assert.equal(before.forward, 25);
-      return { evaluate: async stop => stop({ stop() {} }), dispose() {} };
+  let edge, before, wrongKey = false, disposed = 0;
+  const observer = {
+    read() {
+      const current = samples.shift() || before;
+      const result = { edge, current, frames: [current], drawMs: 16, scale: 1 };
+      before = current;
+      return result;
     },
-    keyboard: { down: key => keys.push('+' + key), up: key => keys.push('-' + key) },
+    stop() { disposed++; },
+  };
+  const page = {
+    evaluateHandle: async fn => {
+      assert.equal(fn, observeFlightControls);
+      return { evaluate: async read => read(observer), dispose() {} };
+    },
+    keyboard: {
+      down(code) { keys.push('+' + code); edge = { code: wrongKey ? 'KeyX' : code, down: true, before }; },
+      up(code) { keys.push('-' + code); edge = { code, down: false, before }; },
+    },
     waitForTimeout: async () => assert.fail('unexpected extra sample'),
   };
   const result = await exerciseControls(page, () => {});
@@ -59,10 +72,12 @@ test('the real stock controls require movement, boost expenditure, braking and r
     '+ShiftLeft', '-ShiftLeft', '-KeyW', '+KeyX', '-KeyX', '+KeyS', '-KeyS']);
   assert.equal(flightResponse('boost', result.throttle, { ...result.boost, energy: 100 }), false);
   assert.equal(flightResponse('reverse', result.brake, { ...result.reverse, forward: 0 }), false);
-  page.evaluate = async () => result.initial;
+  wrongKey = true;
+  samples.push(result.initial, result.right);
   page.waitForTimeout = async () => {};
   await assert.rejects(exerciseControls(page, () => {}, 0), /No right response/);
   assert.deepEqual(keys.slice(-2), ['+KeyD', '-KeyD']);
+  assert.equal(disposed, 2);
 });
 
 test('stability counts only distinct submissions and rejects a missing final ship', async t => {
@@ -233,34 +248,70 @@ test('throttle redirects a capped strafe and rejects unpowered drift', () => {
   assert.equal(flightResponse('throttle', before, { ...after, x: before.x, z: before.z }), false);
 });
 
-test('sparse mobile frames need player boost, measured spend and speed even after recharge', t => {
-  const before = { player: 1, frame: 24, tick: 5204, speed: 195, energy: 200 };
-  const after = { ...before, frame: 37, tick: 7293, speed: 1047, boosting: false };
-  const player = { alive: true, id: 1, boost: { energy: 200 } };
-  const state = { playerId: 1, tick: before.tick, entities: new Map([[1, player]]) };
-  let next, ignition;
-  globalThis.window = { SF: { state, bus: {
-    on(name, fn) { assert.equal(name, 'ship:boostStart'); ignition = fn; },
-    off(name, fn) { assert.equal(fn, ignition); ignition = null; },
-  } } };
+test('slow draws pace the worker and preserve submitted left and boost frames before the next poll', async t => {
+  const player = { alive: true, id: 1, pos: { x: 701, z: 399 }, vel: { x: 0, z: 0 },
+    rot: 1.583, bank: 0, angVel: 0, boost: { energy: 200 }, mesh: { userData: { hull: { rotation: { x: 0 } } } } };
+  const state = { mode: 'flight', playerId: 1, tick: 2575, entities: new Map([[1, player]]),
+    render: { worldSubmittedFrames: 12 } };
+  const worker = {}, timeEffects = createTimeEffects(state), listeners = new Map();
+  const on = (name, fn) => listeners.set(name, fn);
+  const off = (name, fn) => { assert.equal(fn, listeners.get(name)); listeners.delete(name); };
+  globalThis.window = { SF: { state, bus: { on, off }, timeEffects }, addEventListener: on, removeEventListener: off };
+  let next, now = 0;
   globalThis.requestAnimationFrame = fn => { next = fn; return 1; };
   globalThis.cancelAnimationFrame = () => { next = null; };
   t.after(() => { delete globalThis.window; delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; });
-  const monitor = observeBoost(before);
-  const responds = () => flightResponse('boost', before, { ...after, burn: monitor.read() });
-  state.tick++;
-  ignition({ shipId: 2 });
-  assert.equal(responds(), false);
-  ignition({ shipId: 1 });
-  assert.equal(responds(), false, 'a toggle alone spends no energy');
+  const pending = observeFlightControls();
+  next(now);
+  await Promise.resolve();
+  state.render.worldSubmittedFrames++;
+  next(now += 4000);
+  const monitor = await pending;
+  applyRemoteTimeEffectsSnapshot(worker, 'page', readLocalTimeEffectsSnapshot(state));
+  const clock = new FixedStepClock();
+  // Reproduce four seconds between draws, with the 60 Hz worker running independently.
+  const draw = () => {
+    for (let i = 0; i < 240; i++) {
+      clock.accrue(1000 / 60, worker.timeScale);
+      state.tick += clock.takeSteps().steps;
+    }
+    state.render.worldSubmittedFrames++;
+    next(now += 4000);
+  };
+  const press = code => listeners.get('keydown')({ isTrusted: true, type: 'keydown', code });
+  press('KeyA');
+  player.rot -= 0.5;
+  player.angVel = -5.52;
+  player.bank = player.mesh.userData.hull.rotation.x = -0.058;
+  draw();
+  player.rot = -1.5674; // A late poll alone would wrap this left turn past pi.
+  draw();
+  const left = monitor.read();
+  assert.ok(left.frames[0].tick - left.edge.before.tick <= 8);
+  assert.ok(flightResponse('left', left.edge.before, left.frames[0]));
+  assert.equal(flightResponse('left', left.edge.before, left.current), false);
+
+  player.vel.x = 195;
+  press('ShiftLeft');
+  player.vel.x = 380;
   player.boost.energy = 148;
-  next();
+  listeners.get('ship:boostStart')({ shipId: 2 });
+  draw();
+  listeners.get('ship:boostStart')({ shipId: 1 });
+  draw();
+  player.vel.x = 0.03;
   player.boost.energy = 200;
-  state.tick = after.tick;
-  assert.ok(responds());
-  assert.equal(flightResponse('boost', before, { ...after, speed: 195, burn: monitor.read() }), false);
-  assert.equal(flightResponse('boost', before, { ...after, player: 2, burn: monitor.read() }), false);
+  draw();
+  const { edge, frames, current } = monitor.read();
+  assert.equal(flightResponse('boost', edge.before, frames[0]), false, 'other pilot');
+  assert.ok(flightResponse('boost', edge.before, frames[1]));
+  assert.equal(flightResponse('boost', edge.before, current), false, 'already stopped');
+  assert.equal(flightResponse('boost', edge.before, { ...frames[1], player: 2 }), false);
+  timeEffects.set('pause', { scale: 0 });
   monitor.stop();
   assert.equal(next, null);
-  assert.equal(ignition, null);
+  assert.equal(listeners.size, 0);
+  assert.equal(state.timeScale, 0);
+  timeEffects.clear('pause');
+  assert.equal(state.timeScale, 1);
 });

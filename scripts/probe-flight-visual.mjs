@@ -18,43 +18,73 @@ const viewports = [
   { name: 'mobile', width: 390, height: 844, deviceScaleFactor: 2, isMobile: true },
 ];
 
-// Software rendering can block a keyboard round trip longer than an entire burn.
-// Observe the worker's player-only ignition and the gauge on the page while Shift is held.
-// A later frame may already show a recharged tank. Never infer a burn from speed alone.
-export function observeBoost(before) {
-  const { bus, state } = window.SF;
-  let active = false, minEnergy = before.energy, frame;
-  function sample() {
-    const player = state.entities.get(state.playerId);
-    if (player?.alive && player.id === before.player && state.tick > before.tick) {
-      if (player.flags?.boosting) active = true;
-      if (active && Number.isFinite(player.boost?.energy)) minEnergy = Math.min(minEnergy, player.boost.energy);
+// The worker advances at 60 fixed ticks/s even when a software draw takes several
+// seconds. Pace playback through the game's clock service, then record the frames
+// between real keyboard events. Never reset the pilot or synthesize a response.
+export async function observeFlightControls() {
+  const { bus, timeEffects } = window.SF;
+  const source = 'probe:flight-controls';
+  const nextDraw = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const start = await nextDraw();
+  const first = window.SF.state.render.worldSubmittedFrames;
+  let end;
+  do { end = await nextDraw(); } while (window.SF.state.render.worldSubmittedFrames <= first);
+  const drawMs = end - start;
+  // Aim for six ticks per slow frame. Leave ordinary frame rates at full speed.
+  const scale = Math.min(1, Math.max(0.03, 100 / Math.max(1, drawMs)));
+  if (scale < 1) timeEffects.set(source, { scale });
+  let frame, edge, burn;
+  const frames = [];
+  function snapshot() {
+    const state = window.SF.state;
+    const p = state.entities.get(state.playerId);
+    if (!p?.alive || state.mode !== 'flight') throw new Error('Lost live flight while measuring controls');
+    const { x, z } = p.vel;
+    if (burn && p.id === edge.before.player && state.tick > edge.before.tick) {
+      if (p.flags?.boosting) burn.started = true;
+      if (burn.started && Number.isFinite(p.boost?.energy)) burn.minEnergy = Math.min(burn.minEnergy, p.boost.energy);
     }
+    return {
+      player: p.id, frame: state.render.worldSubmittedFrames, tick: state.tick, scale: state.timeScale,
+      x: p.pos.x, z: p.pos.z, rot: p.rot, bank: p.bank, angVel: p.angVel,
+      hullRotX: (p.mesh || p.view?.root)?.userData?.hull?.rotation.x,
+      speed: Math.hypot(x, z), forward: x * Math.cos(p.rot) + z * Math.sin(p.rot),
+      lateral: -x * Math.sin(p.rot) + z * Math.cos(p.rot), boosting: p.flags?.boosting === true,
+      energy: p.boost?.energy, burn: burn && { ...burn },
+    };
   }
-  const started = ({ shipId }) => {
-    if (shipId === before.player) { active = true; sample(); }
+  const key = event => {
+    if (!event.isTrusted || event.repeat) return;
+    burn = undefined;
+    edge = { code: event.code, down: event.type === 'keydown', before: snapshot() };
+    if (edge.down && edge.code === 'ShiftLeft') burn = { started: false, minEnergy: edge.before.energy };
+    frames.length = 0;
   };
-  const watch = () => { sample(); frame = requestAnimationFrame(watch); };
+  const started = ({ shipId }) => {
+    if (burn && shipId === edge.before.player) burn.started = true;
+  };
+  const record = () => {
+    const current = snapshot();
+    if (current.frame !== frames.at(-1)?.frame) frames.push(current);
+    return current;
+  };
+  const watch = () => {
+    if (edge && frames.length < 120) record();
+    frame = requestAnimationFrame(watch);
+  };
+  window.addEventListener('keydown', key, true);
+  window.addEventListener('keyup', key, true);
   bus.on('ship:boostStart', started);
   frame = requestAnimationFrame(watch);
   return {
-    read() { sample(); return { started: active, minEnergy }; },
-    stop() { cancelAnimationFrame(frame); bus.off('ship:boostStart', started); },
-  };
-}
-
-function readShip(boost) {
-  const state = window.SF.state;
-  const p = state.entities.get(state.playerId);
-  if (!p?.alive || state.mode !== 'flight') throw new Error('Lost live flight while measuring controls');
-  const { x, z } = p.vel;
-  return {
-    player: p.id, frame: state.render.worldSubmittedFrames, tick: state.tick,
-    x: p.pos.x, z: p.pos.z, rot: p.rot, bank: p.bank, angVel: p.angVel,
-    hullRotX: (p.mesh || p.view?.root)?.userData?.hull?.rotation.x,
-    speed: Math.hypot(x, z), forward: x * Math.cos(p.rot) + z * Math.sin(p.rot),
-    lateral: -x * Math.sin(p.rot) + z * Math.cos(p.rot), boosting: p.flags?.boosting === true,
-    energy: p.boost?.energy, burn: boost?.read(),
+    read() { return { edge, current: record(), frames: frames.splice(0), drawMs, scale }; },
+    stop() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keyup', key, true);
+      bus.off('ship:boostStart', started);
+      timeEffects.clear(source);
+    },
   };
 }
 
@@ -81,49 +111,53 @@ export function flightResponse(stage, before, after) {
   }
 }
 
-// Record just the first fresh presentation showing each input. A missed control
-// fails with the actual two samples, never a fresh boot or a silent retry.
 export async function exerciseControls(page, log, timeoutMs = 30_000) {
-  const samples = { initial: await page.evaluate(readShip) };
-  let last = samples.initial;
-  const expect = async (stage, label = stage, boost) => {
-    log(label);
-    const deadline = Date.now() + timeoutMs;
-    let current;
-    do {
-      current = await page.evaluate(readShip, boost);
-      if (flightResponse(stage, last, current)) {
-        samples[label] = current;
-        last = current;
-        return;
-      }
-      await page.waitForTimeout(50);
-    } while (Date.now() < deadline);
-    throw new Error(`No ${label} response: ${JSON.stringify({ before: last, after: current })}`);
-  };
-  const held = async (key, action) => {
-    await page.keyboard.down(key);
-    try { await action(); } finally { await page.keyboard.up(key); }
-  };
-  for (const [key, direction] of [['KeyD', 'right'], ['KeyA', 'left']]) {
-    await held(key, () => expect(direction));
-    await expect('release', direction + 'Release');
-    await expect('settled', direction + 'Settled');
-  }
-  await held('Period', () => expect('strafe'));
-  await held('KeyW', async () => {
-    await expect('throttle');
-    const boost = await page.evaluateHandle(observeBoost, last);
-    try {
-      await held('ShiftLeft', () => expect('boost', 'boost', boost));
-    } finally {
-      await boost.evaluate(observer => observer.stop());
-      await boost.dispose();
+  const observer = await page.evaluateHandle(observeFlightControls);
+  const read = () => observer.evaluate(handle => handle.read());
+  try {
+    const { current: initial, drawMs, scale } = await read();
+    log(`control playback ${Math.round(drawMs)}ms/frame at ${scale.toFixed(3)}x`);
+    const samples = { initial };
+    const expect = async (key, stage, label = stage, settledFrom) => {
+      log(label);
+      const deadline = Date.now() + timeoutMs;
+      let observed;
+      do {
+        observed = await read();
+        const { edge, frames } = observed;
+        const down = stage !== 'release' && stage !== 'settled';
+        if (edge?.code === key && edge.down === down && edge.before.player === initial.player) {
+          const sample = frames.find(after => flightResponse(stage, settledFrom || edge.before, after));
+          if (sample) {
+            samples[label] = sample;
+            return sample;
+          }
+        }
+        await page.waitForTimeout(50);
+      } while (Date.now() < deadline);
+      throw new Error(`No ${label} response: ${JSON.stringify({ edge: observed.edge, after: observed.current })}`);
+    };
+    const held = async (key, stage, next) => {
+      await page.keyboard.down(key);
+      try {
+        await expect(key, stage);
+        if (next) await next();
+      } finally { await page.keyboard.up(key); }
+    };
+    for (const [key, direction] of [['KeyD', 'right'], ['KeyA', 'left']]) {
+      await held(key, direction);
+      const released = await expect(key, 'release', direction + 'Release');
+      await expect(key, 'settled', direction + 'Settled', released);
     }
-  });
-  await held('KeyX', () => expect('brake'));
-  await held('KeyS', () => expect('reverse'));
-  return samples;
+    await held('Period', 'strafe');
+    await held('KeyW', 'throttle', () => held('ShiftLeft', 'boost'));
+    await held('KeyX', 'brake');
+    await held('KeyS', 'reverse');
+    return samples;
+  } finally {
+    await observer.evaluate(handle => handle.stop());
+    await observer.dispose();
+  }
 }
 
 function readAdmission() {
