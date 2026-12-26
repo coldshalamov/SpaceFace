@@ -165,6 +165,7 @@ import * as kit from './ships/shipKit.js';
 import { installSaucerDrive } from './ships/saucerDrive.js';
 import { installShivFinish } from './ships/shivFinish.js';
 import { fitMuleRam } from './ships/muleRam.js';
+import { fitHitchTowRig } from './ships/hitchTowRig.js';
 import { installFittedGuns } from './fittedGuns.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -12796,7 +12797,10 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
   root.userData.updateLod('lod0');
   yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
   if (wholeShip && entity.data?.defId === 'ship_mule') fitMuleRam(root, hull, entity);
-  if (wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) installFittedGuns(root, hull, entity);
+  if (wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
+    if (entity.data?.defId === 'ship_kestrel') fitHitchTowRig(root, hull, entity);
+    installFittedGuns(root, hull, entity);
+  }
 }
 
 // The camera metadata pass already visits every live node in order. A
