@@ -332,22 +332,9 @@ function buildLane({
   state: incomingState, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
   allocateRenderExpansion, deferInit = false,
 }, channel, host) {
-  // LIFE-35B staged candidate lane: when the host built this lane privately
-  // for a pending candidate channel, every fold lands in the staged
-  // projection's private model and every scalar write lands on a shadow
-  // state in front of the live one — no live mirror publish, no storage
-  // writes (the candidate holds no write lease), and no pose-feed
-  // registration until activateLiveState() at install. Ordinary lanes keep
-  // the exact previous binding.
-  // Mutation-gap bound (35B review IMPORTANT-4) — surfaces that still touch
-  // shared state during staging, all pre-existing ordinary-route behavior:
-  // (1) shared-render continueAdmission/admission generation at press
-  // (written on state.render by the press/reserve seam);
-  // (2) pre-commit bus-event replay except save:loaded/game:started
-  // (restore lifecycle events must reach take(); other worker events replay
-  // to the main bus as on the ordinary route);
-  // (3) untagged in-place route when ready && !combatDrawEnabled (staging
-  // only engages under the reserve condition below).
+  // A Continue candidate has a private mirror and shadows page scalars until
+  // install. It shares the page bus and render admission, but has no write
+  // lease. Hold world-dependent notifications until their mirror is live.
   const stagedProjection = channel.candidateStaged === true ? (channel.projection ?? null) : null;
   let state = stagedProjection ? Object.create(incomingState) : incomingState;
   const resolved = flags || resolveSimLaneFlags();
@@ -2179,6 +2166,13 @@ function buildLane({
   // emitGameplayFact, presentation-only impacts -> emitPresentationOnly, settings replace, player
   // store capability, sector ids, kinetic turret shot presentation, occupant generation check.
   function replayLaneEvent(ev) {
+    // A candidate restores into a private mirror. Until install, page listeners still
+    // see the title (or the previous flight), even inside the mode shim below. Keep
+    // the destination with the request so cancellation drops it with that request.
+    if (ev?.t === 'sector:enter' && stagedProjection && !stagedProjection.installed) {
+      if (pendingRestore) pendingRestore.sectorEntry = ev;
+      return;
+    }
     if (ev?.shipAppearanceGeneration !== undefined) {
       // The mirror has applied the reply's births already, so this slot may
       // now belong to a different ship than the one that emitted the refresh.
@@ -2205,21 +2199,13 @@ function buildLane({
               || !pendingRestore || !matchesRestoreReply(p)) return;
           // The worker emits loaded before native adoption. Keep this notification
           // private until the exact roster and its durable turn have been admitted.
-          if (ev.t === 'save:restoreCommitted') restore.committed = p;
-          // LIFE-35B finalize-boundary mirror install: main's finalize waits
-          // (library/visuals/GPU readiness) read the LIVE world, so the
-          // staged mirror must land before take() starts them. The capture
-          // taken here is the rollback for abort/publish-throw; generation,
-          // lease and session:started still install at the frame-boundary
-          // commit in bindRun's publish.
-          // Bound (35B review IMPORTANT-4): from here until commit the live
-          // mirror is B's under the veil — the same exposure window the
-          // ordinary route always had, now capture-backed. Still shared
-          // during staging: (1) shared-render continueAdmission/admission
-          // generation at press; (2) pre-commit bus-event replay except
-          // save:loaded/game:started; (3) untagged in-place route when
-          // ready && !combatDrawEnabled (no staging on that press).
-          if (ev.t === 'save:restoreCommitted') installStagedMirror();
+          // Finalization reads the live world under cover. The captured mirror
+          // allows rollback until bindRun publishes the generation and lease.
+          if (ev.t === 'save:restoreCommitted') {
+            restore.committed = p;
+            installStagedMirror();
+            if (pendingRestore.sectorEntry) replayLaneEvent(pendingRestore.sectorEntry);
+          }
           if (ev.t === 'save:loaded') {
             restore.loaded ??= p;
             return;
@@ -2231,6 +2217,9 @@ function buildLane({
           supervisor.sync();
         }
         if (ev.t === 'sector:enter' && p && typeof p === 'object') {
+          // A sliced listener can outlive the temporary serial below. Keep the
+          // worker's identity on the entry so a later jump supersedes its tail.
+          if (p.enterEpoch == null && Number.isSafeInteger(ev.es)) p.enterEpoch = ev.es;
           // The bridge ships a lite {id,name,seed} shell; renderer sector
           // visuals need the full sector — resolve it from the world
           // mirror (world.sectors is a mirrored leaf).

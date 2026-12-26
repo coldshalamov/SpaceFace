@@ -133,6 +133,12 @@ async function continueUnderCover(host, order) {
   let frames = null;
   try {
     let committed = false;
+    const entries = [];
+    bus.on('sector:enter', ({ sectorId, sector, enterEpoch }) => {
+      entries.push({ mode: state.mode, sectorId, enterEpoch, serial: state.world?.enterSerial,
+        current: state.world?.currentSectorId, installed: !!sector && sector === state.world?.sectors?.[sectorId],
+        pilot: state.entities.has(state.playerId), committed });
+    });
     bus.on('save:restoreCommitted', () => { committed = true; });
     frames = setInterval(() => {
       if (lane.runner.isClosed()) return;
@@ -143,6 +149,9 @@ async function continueUnderCover(host, order) {
     getLoadSession(state).veil.opaque = true;
     bus.emit('game:load', { slot: 'latest' });
     await until(() => committed, 'the restore to commit');
+    assert.deepEqual(entries, [{ mode: 'loading', sectorId: state.world.currentSectorId,
+      enterEpoch: state.world.enterSerial, serial: state.world.enterSerial, current: state.world.currentSectorId,
+      installed: true, pilot: true, committed: false }], 'the page opens the installed sector before finalizing');
     // main.js's enterLoadingMode: the restored world waits behind the cover.
     laneSetMode(state, bus, 'loading', undefined, state.render.admissionRunGeneration);
     await until(() => state.mode === 'loading', 'the loading mode to mirror back');
