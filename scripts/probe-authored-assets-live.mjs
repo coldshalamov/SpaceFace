@@ -2433,6 +2433,9 @@ async function spawnChrome(debugPort, profileDir) {
   const chromePath = await findChrome();
   const child = spawn(chromePath, [
     '--headless=new',
+    // The hosted Linux runners have no GPU. Use the same WebGL2 device as the title check.
+    ...(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux'
+      ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'] : []),
     '--no-sandbox',
     '--no-first-run',
     '--no-default-browser-check',
