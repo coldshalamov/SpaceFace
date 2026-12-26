@@ -1,16 +1,14 @@
 // PL-33 The funeral tow — a slow tow crosses Rib Street in Pallas and every lamp in the harbor
 // dims. Dim yours and be nodded to. Boost past it and Rib Street remembers.
 
-import * as lifecycle from '../plantLifecycle.js';
-import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { laneEncounter, laneSite, actor } from '../plantLane.js';
 
 export const PL33_RESPECTED_EVENT = 'plants:pl33:respected';
 export const PL33_DISRESPECTED_EVENT = 'plants:pl33:disrespected';
 
 export const PL33_TUNING = Object.freeze({
   plId: 'pl33',
-  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 420, z: -660 }, 'sector_pallas_drift')),
-  activationRadiusWu: 640,
+  ...laneSite('sector_pallas_drift', 420, -660, 640),
   crossingLengthWu: 700,
   crossingSpeedWuS: 24,
   respectRadiusWu: 320,
@@ -20,62 +18,36 @@ export const PL33_TUNING = Object.freeze({
   respectHoldS: 3,
 });
 
-// The one sector this scene plays in: update()'s opening guard and the runtime's sector
-// activation list both read it.
-const PL33_SECTOR = 'sector_pallas_drift';
+const T = PL33_TUNING;
 
-export const pl33FuneralTow = {
-  modes: ['flight'],
-  sectors: Object.freeze([PL33_SECTOR]),
-  name: 'plants33',
-
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
-    this._towId = null;
-    this._crossing = false;
-    this._crossingDone = false;
-    this._dimHoldS = 0;
-    this._unsubs = [];
-  },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== PL33_SECTOR) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos || !player.vel) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const T = PL33_TUNING;
-
-    if (!this._spawned) {
-      if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const tow = this.helpers.spawnEntity({
+export const pl33FuneralTow = laneEncounter({
+  name: 'plants33', site: T,
+  receipt: false,
+  needsVelocity: true,
+  actors() {
+    return {
+      tow: {
         type: 'ship', team: 0, mass: 130, radius: 14,
         pos: { x: T.anchor.x - T.crossingLengthWu / 2, z: T.anchor.z },
         vel: { x: T.crossingSpeedWuS, z: 0 },
         data: {
           pl33FuneralTow: true, nonHostile: true, scanLabel: 'FUNERAL TOW', lampsDimmed: true,
         },
-      });
-      if (tow && tow.id != null) this._towId = tow.id;
-      this._crossing = true;
-      return;
-    }
-
-    const tow = this._towId != null && state.entities.get(this._towId);
+      },
+    };
+  },
+  enter(scene) {
+    scene.dimHoldS = 0;
+  },
+  step(scene, state, player, dt, now) {
+    const tow = actor(state, scene.tow);
     if (!tow || tow.alive === false || !tow.pos) return;
     const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
 
-    if (this._crossing && !this._crossingDone) {
+    if (!scene.crossingDone) {
       tow.pos.x += T.crossingSpeedWuS * dt;
       if (tow.pos.x >= T.anchor.x + T.crossingLengthWu / 2) {
-        this._crossingDone = true;
+        scene.crossingDone = true;
       }
 
       const dist = Math.hypot(player.pos.x - tow.pos.x, player.pos.z - tow.pos.z);
@@ -99,8 +71,8 @@ export const pl33FuneralTow = {
       // Respect: lamps low while it passes.
       if (world.pl33Respected !== true && world.pl33Disrespected !== true
         && dist <= T.respectRadiusWu && (playerSpeed <= T.dimSpeedWuS || quiet)) {
-        this._dimHoldS += dt;
-        if (this._dimHoldS >= T.respectHoldS) {
+        scene.dimHoldS += dt;
+        if (scene.dimHoldS >= T.respectHoldS) {
           world.pl33Respected = true;
           if (this.bus) {
             this.bus.emit(PL33_RESPECTED_EVENT, { t: now });
@@ -108,19 +80,8 @@ export const pl33FuneralTow = {
           }
         }
       } else {
-        this._dimHoldS = 0;
+        scene.dimHoldS = 0;
       }
     }
   },
-
-  destroy() {
-    lifecycle.unsubscribe(this);
-    this.state = null;
-    this.bus = null;
-    this._spawned = false;
-    this._towId = null;
-    this._crossing = false;
-    this._crossingDone = false;
-    this._dimHoldS = 0;
-  },
-};
+});

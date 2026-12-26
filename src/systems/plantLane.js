@@ -95,7 +95,8 @@ export function laneEncounter({ name, site, destination, needsVelocity, receipt,
       if (!player?.pos || (needsVelocity && !player.vel)) return;
       const now = Number.isFinite(state.simTime) ? state.simTime : 0;
       if (this._scene) return step.call(this, this._scene, state, player, dt, now);
-      if (sector !== sectorId || kept(this, receipt) || typeof this.helpers?.spawnEntity !== 'function') return;
+      // Repeatable scenes have no saved completion flag.
+      if (sector !== sectorId || (receipt !== false && kept(this, receipt)) || typeof this.helpers?.spawnEntity !== 'function') return;
       if (Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) > activationRadiusWu) return;
 
       // Only the first turn builds actors. Starting a scene must not also

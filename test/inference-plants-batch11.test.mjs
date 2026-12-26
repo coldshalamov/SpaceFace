@@ -121,6 +121,7 @@ test('PL-22: beat the line and they escort; lose and PL-211 feeds the band', asy
   h.player.pos.x = T22.anchor.x + T22.sprintLengthWu + 10;
   tick(h.inst, h.state, 0.1);
   assert.equal(h.bus.find(PL22_PLAYER_WON_EVENT).length, 1, 'player won');
+  assert.ok(h.bus.find(PL22_PLAYER_WON_EVENT)[0].payload.raceS > 0, 'reports elapsed time from joining the line');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'The Slipway kids fall in on your wing.'));
   assert.equal(h.bus.find(PL22_KID_WON_EVENT).length, 0);
   h.inst.destroy();

@@ -3,7 +3,7 @@
 // yourself and it lights. Lazy-spawns ONLY inside the activation radius — the 47-A replay path
 // never comes near, so zero spawns and zero RNG draws off-route.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { laneEncounter, actor } from '../plantLane.js';
 
 export const PL21_LAMP_LIT_EVENT = 'plants:pl21:lampLit';
 export const PL21_DARK_REACHED_EVENT = 'plants:pl21:darkLampReached';
@@ -20,93 +20,63 @@ export const PL21_TUNING = Object.freeze({
   litIntervalS: 6,
 });
 
-export const pl21Lamplighter = {
-  modes: ['flight'],
-  sectors: Object.freeze(['sector_helios_prime']),
-  name: 'plants21',
+const T = PL21_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
-    this._skiffId = null;
-    this._lampIds = [];
-    this._darkLampId = null;
-    this._litIndex = 0;
-    this._nextLitAt = 0;
-    this._stalled = false;
-    this._unsubs = [];
-  },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_helios_prime') return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const T = PL21_TUNING;
-    const playerDistAnchor = Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z);
-
-    // Lazy spawn: nothing exists, nothing is decided, until the player actually comes near.
-    if (!this._spawned) {
-      if (playerDistAnchor > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const skiff = this.helpers.spawnEntity({
+export const pl21Lamplighter = laneEncounter({
+  name: 'plants21', site: { sectorId: 'sector_helios_prime', anchor: T.anchor, activationRadiusWu: T.activationRadiusWu },
+  receipt: false,
+  actors() {
+    return {
+      skiff: {
         type: 'ship', team: 0, mass: 26, radius: 7,
         pos: { x: T.anchor.x, z: T.anchor.z }, vel: { x: 0, z: 0 },
         data: { pl21Lamplighter: true, nonHostile: true, scanLabel: 'LAMPLIGHTER' },
-      });
-      if (skiff && skiff.id != null) this._skiffId = skiff.id;
-      for (let i = 0; i < T.lampCount; i++) {
-        const lamp = this.helpers.spawnEntity({
-          type: 'prop', mass: 0, radius: 5, collides: false,
-          pos: { x: T.anchor.x + 60 + i * T.lampSpacingWu, z: T.anchor.z - i * 30 },
-          vel: { x: 0, z: 0 },
-          data: { pl21Lamp: true, lampIndex: i, lit: false, nonHostile: true },
-        });
-        if (lamp && lamp.id != null) this._lampIds.push(lamp.id);
-      }
-      const dark = this.helpers.spawnEntity({
+      },
+      lamps: Array.from({ length: T.lampCount }, (_, i) => ({
+        type: 'prop', mass: 0, radius: 5, collides: false,
+        pos: { x: T.anchor.x + 60 + i * T.lampSpacingWu, z: T.anchor.z - i * 30 },
+        vel: { x: 0, z: 0 },
+        data: { pl21Lamp: true, lampIndex: i, lit: false, nonHostile: true },
+      })),
+      darkLamp: {
         type: 'prop', mass: 0, radius: 5, collides: false,
         pos: { x: T.anchor.x + T.darkLampOffset.x, z: T.anchor.z + T.darkLampOffset.z },
         vel: { x: 0, z: 0 },
         data: { pl21DarkLamp: true, lit: false, nonHostile: true, scanLabel: 'DARK LAMP' },
-      });
-      if (dark && dark.id != null) this._darkLampId = dark.id;
-      this._nextLitAt = now + T.litIntervalS;
-      return;
-    }
-
-    const skiff = this._skiffId != null && state.entities.get(this._skiffId);
+      },
+    };
+  },
+  enter(scene, now) {
+    scene.litIndex = 0;
+    scene.nextLitAt = now + T.litIntervalS;
+  },
+  step(scene, state, player, dt, now) {
+    const skiff = actor(state, scene.skiff);
     if (!skiff || skiff.alive === false) return;
 
     // Lamp to lamp on the rhythm; the skiff hops to each one as it lights.
-    if (!this._stalled && now >= this._nextLitAt && this._litIndex < this._lampIds.length) {
-      const lamp = state.entities.get(this._lampIds[this._litIndex]);
+    if (!scene.stalled && now >= scene.nextLitAt && scene.litIndex < scene.lamps.length) {
+      const lamp = actor(state, scene.lamps[scene.litIndex]);
       if (lamp && lamp.alive !== false && lamp.data) {
         lamp.data.lit = true;
         skiff.pos.x = lamp.pos.x; skiff.pos.z = lamp.pos.z;
-        if (this.bus) this.bus.emit(PL21_LAMP_LIT_EVENT, { lampIndex: this._litIndex, t: now });
-        this._litIndex++;
-        this._nextLitAt = now + T.litIntervalS;
+        if (this.bus) this.bus.emit(PL21_LAMP_LIT_EVENT, { lampIndex: scene.litIndex, t: now });
+        scene.litIndex++;
+        scene.nextLitAt = now + T.litIntervalS;
       }
     }
 
     // The last one is too high. It hovers beneath and stalls.
-    const darkLamp = this._darkLampId != null && state.entities.get(this._darkLampId);
-    if (!this._stalled && this._litIndex >= this._lampIds.length && darkLamp && darkLamp.pos) {
-      this._stalled = true;
+    const darkLamp = actor(state, scene.darkLamp);
+    if (!scene.stalled && scene.litIndex >= scene.lamps.length && darkLamp && darkLamp.pos) {
+      scene.stalled = true;
       skiff.pos.x = darkLamp.pos.x; skiff.pos.z = darkLamp.pos.z + 60;
       if (skiff.vel) { skiff.vel.x = 0; skiff.vel.z = 0; }
       if (this.bus) this.bus.emit(PL21_DARK_REACHED_EVENT, { skiffId: skiff.id, t: now });
     }
 
     // The player reaches the dark one.
-    if (this._stalled && darkLamp && darkLamp.alive !== false && darkLamp.pos && darkLamp.data && !darkLamp.data.lit) {
+    if (scene.stalled && darkLamp && darkLamp.alive !== false && darkLamp.pos && darkLamp.data && !darkLamp.data.lit) {
       if (Math.hypot(player.pos.x - darkLamp.pos.x, player.pos.z - darkLamp.pos.z) <= T.darkLampRangeWu) {
         darkLamp.data.lit = true;
         if (this.bus) {
@@ -124,16 +94,4 @@ export const pl21Lamplighter = {
       }
     }
   },
-
-  destroy() {
-    lifecycle.unsubscribe(this);
-    this.state = null;
-    this.bus = null;
-    this._spawned = false;
-    this._skiffId = null;
-    this._lampIds = [];
-    this._darkLampId = null;
-    this._litIndex = 0;
-    this._stalled = false;
-  },
-};
+});

@@ -2,7 +2,7 @@
 // slow behind the queue and Ansel patches your hull on the house. Jump it at speed and every
 // ship in line honks you out of the lane.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { laneEncounter } from '../plantLane.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -22,68 +22,39 @@ export const PL23_TUNING = Object.freeze({
   patchAmount: 25,
 });
 
-// The one sector this scene plays in: update()'s opening guard and the runtime's sector
-// activation list both read it.
 const PL23_SECTOR = 'sector_tethys_junction';
 // The shutter is authored sector-local; live positions are galactic-global.
 const SHUTTER = Object.freeze(sectorLocalToGlobalForSector(PL23_TUNING.shutterPos, PL23_SECTOR));
 
-export const pl23AnselsQueue = {
-  modes: ['flight'],
-  sectors: Object.freeze([PL23_SECTOR]),
-  name: 'plants23',
+const T = PL23_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._reset();
-    this._unsubs = [];
+export const pl23AnselsQueue = laneEncounter({
+  name: 'plants23', site: { sectorId: PL23_SECTOR, anchor: SHUTTER, activationRadiusWu: T.activationRadiusWu },
+  receipt: false,
+  needsVelocity: true,
+  actors() {
+    return {
+      queue: Array.from({ length: T.queueCount }, (_, i) => ({
+        type: 'ship', team: 0, mass: 60, radius: 10,
+        pos: { x: SHUTTER.x - 80 - i * T.queueSpacingWu, z: SHUTTER.z },
+        vel: { x: 0, z: 0 },
+        data: { pl23Queued: true, nonHostile: true, scanLabel: 'LUNCH QUEUE' },
+      })),
+    };
   },
-
-  _reset() {
-    this._spawned = false;
-    this._queueIds = [];
-    this._waitS = 0;
-    this._served = false;
-    this._honked = false;
+  enter(scene) {
+    scene.waitS = 0;
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== PL23_SECTOR) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos || !player.vel) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const T = PL23_TUNING;
-
-    if (!this._spawned) {
-      if (Math.hypot(player.pos.x - SHUTTER.x, player.pos.z - SHUTTER.z) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      for (let i = 0; i < T.queueCount; i++) {
-        const q = this.helpers.spawnEntity({
-          type: 'ship', team: 0, mass: 60, radius: 10,
-          pos: { x: SHUTTER.x - 80 - i * T.queueSpacingWu, z: SHUTTER.z },
-          vel: { x: 0, z: 0 },
-          data: { pl23Queued: true, nonHostile: true, scanLabel: 'LUNCH QUEUE' },
-        });
-        if (q && q.id != null) this._queueIds.push(q.id);
-      }
-      return;
-    }
-
+  step(scene, state, player, dt, now) {
     const playerSpeed = Math.hypot(player.vel.x || 0, player.vel.z || 0);
     const backOfQueueX = SHUTTER.x - 80 - (T.queueCount - 1) * T.queueSpacingWu;
     const distBack = Math.hypot(player.pos.x - (backOfQueueX - 50), player.pos.z - SHUTTER.z);
 
     // Cutting the line at speed: crossing ahead of the queued hulls fast.
-    if (!this._honked && !this._served && playerSpeed >= T.jumpMinSpeedWuS
+    if (!scene.honked && !scene.served && playerSpeed >= T.jumpMinSpeedWuS
       && player.pos.x > backOfQueueX - 20 && player.pos.x < SHUTTER.x + 60
       && Math.abs(player.pos.z - SHUTTER.z) <= 90) {
-      this._honked = true;
+      scene.honked = true;
       queuePhysicsImpulse(player, { x: -60, z: player.pos.z >= SHUTTER.z ? 40 : -40 }, { source: 'plants:pl23:honkedOut' });
       if (this.bus) {
         this.bus.emit(PL23_HONKED_EVENT, { t: now });
@@ -98,14 +69,14 @@ export const pl23AnselsQueue = {
     }
 
     // Waiting your turn, slow, behind the queue.
-    if (!this._served && !this._honked) {
+    if (!scene.served && !scene.honked) {
       if (distBack <= T.waitRangeWu && playerSpeed <= T.waitMaxSpeedWuS) {
-        this._waitS += dt;
+        scene.waitS += dt;
       } else {
-        this._waitS = Math.max(0, this._waitS - dt * 2);
+        scene.waitS = Math.max(0, scene.waitS - dt * 2);
       }
-      if (this._waitS >= T.waitRequiredS) {
-        this._served = true;
+      if (scene.waitS >= T.waitRequiredS) {
+        scene.served = true;
         const hullMax = Number(player.hullMax) || Number(player.hull) + T.patchAmount;
         const before = Number(player.hull) || 0;
         player.hull = Math.min(hullMax, before + T.patchAmount);
@@ -116,11 +87,4 @@ export const pl23AnselsQueue = {
       }
     }
   },
-
-  destroy() {
-    lifecycle.unsubscribe(this);
-    this.state = null;
-    this.bus = null;
-    this._reset();
-  },
-};
+});
