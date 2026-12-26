@@ -73,6 +73,7 @@ import { stencilPayloadFor } from './illustratedStencils.js';
 import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure, upgradeBareOpticStone } from './opticCellPresentation.js';
 import { buildPlanetSiteVisual } from './planetSiteVisual.js'; // PQ-013 colossal planet-site body
 import { buildFaunaMesh } from './faunaVisuals.js'; // Alien Ecology program — organic fauna bodies
+import { buildFlightFaunaMesh } from './faunaDistance.js';
 import { buildNurseryMineralRib } from './veilRayNurseryVisuals.js';
 import { buildMachineMesh } from './machineVisuals.js'; // Verge-Layer machines — pale procedural bodies
 import { buildFoldAberrantVisual, buildFoldPayloadVisual } from './foldAberrantVisual.js';
@@ -8333,7 +8334,7 @@ export function createVisualFactory({
               || attachPackagedBody(freezeStaticPresentation(buildWreck(e), { merge: false }), file, e, readyBodies));
           }
           // Alien Ecology: organic fauna — procedural bodies, no authored GLB in the slice.
-          case 'fauna': return stampBuiltVisual(buildFaunaMesh(e));
+          case 'fauna': return stampBuiltVisual(buildFlightFaunaMesh(e, renderer?.domElement));
           // Verge-Layer: machine entities — kinematic procedural bodies (prism/custodian/auditor).
           case 'machine': return stampBuiltVisual(buildMachineMesh(e));
           // PQ-013: the colossal planet-site body (Q18 identity transaction spawns exactly one).
