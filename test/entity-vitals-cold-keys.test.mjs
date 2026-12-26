@@ -1,4 +1,4 @@
-// Cold-vital key probes must stay allocation-free on dictionary-mode data bags
+// Cold-vital key probes must see every fact on dictionary-mode data bags
 // and still see facts added after the first visit; drain order and shape are pinned.
 import test from 'node:test';
 import assert from 'node:assert/strict';
