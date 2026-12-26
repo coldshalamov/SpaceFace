@@ -7,6 +7,7 @@ import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
 import {
   admissionOwnerInactive,
   authoredUpgradePriority,
+  bindAuthoredPartsRuntime,
   boundaryLiveEntity,
   AUTHORED_ADMISSION_RETRY_BASE_DELAY_MS,
   AUTHORED_ADMISSION_RETRY_MAX,
@@ -22,6 +23,38 @@ import { assertCompleteAppearanceAdmission } from '../src/render/renderer.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 
 import { vfx } from '../src/render/vfx.js';
+
+test('a title specimen can finish its upload during Adventure handover, but only in its original warm group', async t => {
+  const scene = new THREE.Scene(), renderer = {};
+  const stock = new THREE.Group(), specimen = new THREE.Group(), live = new THREE.Group();
+  stock.userData.rosterPrewarm = 'opening-species-warm';
+  stock.userData.warmBuilding = true;
+  stock.add(specimen);
+  scene.add(stock, live);
+  const entity = { id: 'opening-warm:wreck:0', alive: true, type: 'wreck' };
+  let pending;
+  const state = { mode: 'menu', run: null, render: {
+    renderer, admissionRunGeneration: 8,
+    prepareAuthoredGpuResidency(_root, { isActive }) { pending = isActive; },
+  } };
+  t.after(bindAuthoredPartsRuntime(renderer, scene, () => state));
+  const ordinary = residencyOptionsForBoundary({ ...entity, id: 12 }, live, renderer);
+  const options = residencyOptionsForBoundary(entity, specimen, renderer);
+  await options.prepareAuthoredGpuResidency(specimen);
+  assert.equal(pending(), true);
+  state.mode = 'loading';
+  state.run = { kind: 'adventure' };
+  assert.equal(ordinary.isResidencyOwnerActive(), false);
+  assert.equal(pending(), true, 'the title group still owns the queued upload');
+  scene.remove(stock);
+  assert.equal(pending(), false);
+  scene.add(stock);
+  stock.userData.warmBuilding = false;
+  assert.equal(pending(), false);
+  stock.userData.warmBuilding = true;
+  state.render.admissionRunGeneration++;
+  assert.equal(pending(), false);
+});
 
 function freshRuntime() {
   return { assets: new Map(), failures: new Map(), retiring: false };
