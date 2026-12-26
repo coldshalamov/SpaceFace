@@ -4,7 +4,7 @@ Print one card with `node scripts/engine/render-port/queue.mjs --job=R1`. Comman
 
 ## R0 Freeze one workload and calibrate the device
 
-**Lead · first 20 minutes · scripts/engine/render-port/**
+**Renderer owner · alongside A0 · scripts/engine/render-port/**
 
 - Save the full base SHA, browser version, GPU, graphics preset, viewport, internal buffer and effective DPR in the scratch run directory. Make one immutable comparison per batch. Use the same input, model bytes and reference camera in both arms. Pin BASE once in the shell as described in CHECKS.
 - Use the existing calibration in CHECKS when its inputs match. Otherwise run the targeted checks and one locked hull calibration. Compare shipped → stock, stock → nodes-gl, nodes-gl → nodes-gpu, then the two endpoints. The first differing pair localizes an engine upgrade, material translation or driver issue. Require real GPU selection. If unavailable, work on the paired WebGL paths and hold the WebGPU verdict.
@@ -76,7 +76,7 @@ Print one card with `node scripts/engine/render-port/queue.mjs --job=R1`. Comman
 - Use `foundry-r12-t300` and `adv-helios-traffic-t800`. Same geometry, materials, lights, actor IDs, post-processing, camera and quality in each arm. If only a subset works, compare the identical subset both ways, label it partial and use it only to locate costs. Never extrapolate it to full flight.
 - Keep `benchTime` for CPU preparation and submission. Keep WebGL disjoint queries in `src/render/gpuTimers.js`. In the candidate host feature-detect timestamp queries, use the installed renderer’s supported timing API or pass timestamps, read asynchronously after several frames and reject dropped or invalid samples. No blocking readback or `onSubmittedWorkDone()` per frame. Missing GPU time is unknown.
 - Change one cost per experiment. If preparation dominates, reuse transforms and dirty spans in `presentationWorld`. For submission, group stable opaque instances by geometry, material, LOD and pass using `instanceLayer/instanceLayer.js`. Preserve transparent order and per-object IDs. Try bundles only for unchanged groups with explicit invalidation. For GPU time, start with the most expensive pass and remove redundant reads, clears or equivalent full-screen work. For startup, deduplicate actual pipeline keys before compilation, hold only genuinely visible first-use work behind the veil.
-- If simulation is late with GPU headroom, keep physics and AI intact. Route the measured culprit to a separate change using `npm run fight -- --source-baseline=<BASE>`. Check matched hashes and state counts. A faster worker says nothing about the renderer. Do not rewrite unrelated simulation to save this trial.
+- Start with the current A0 measurement. If simulation or publication is late with GPU headroom, prioritize A1–A3 now. If main preparation dominates, share one A4 implementation. Compare against the improved WebGL path before crediting the new backend.
 - Spend at most two cheap matched experiments on the top cost before re-ranking. Keep the faster simple implementation with parity. Drop losing variants. If plain WebGL benefits from the data layout, apply that improvement first and measure the incremental benefit from WebGPU against that stronger baseline.
 
 **Exit** · Identify which phase changed and which remained expensive. Only expand device-specific code for a demonstrated win or a small remaining barrier to a valid comparison. If the GPU is unavailable, improve portable code and retain a runnable candidate. No backend switch on inconclusive data.
@@ -118,7 +118,7 @@ Print one card with `node scripts/engine/render-port/queue.mjs --job=R1`. Comman
 
 **Lead · final quarter of day 2 · integrated candidate only**
 
-Use the comparison rules in CHECKS. Compare the strongest current WebGL build with the candidate on the same laptop, in serial. Reference and candidate use the same supported quality and power conditions. Keep the exact commit, actual backend and hardware in the result. Throw away mismatched workloads and incomplete timestamp samples. Confirm that a second comparison in reverse order supports any claimed win outside normal noise. Spend the second pair only when it can change the verdict.
+Use A6 and the comparison rules in CHECKS. First measure integrated CPU and loading changes against BASE. Then compare the strongest current WebGL build with the candidate on the same laptop, in serial. Reference and candidate use the same supported quality and power conditions. Keep the exact commit, actual backend and hardware in the result. Throw away mismatched workloads and incomplete timestamp samples. Confirm that a second comparison in reverse order supports any claimed win outside normal noise. Spend the second pair only when it can change the verdict.
 
 1. If visual, behavior, recovery or resource parity fails, fix the first failing layer and recheck the affected case. No blanket waiver.
 2. If CPU dominates and the new device adds overhead, retain the smaller passing WebGL improvements. If GPU dominates, target the expensive pass first. Do not migrate for a faster empty scene.
@@ -131,7 +131,7 @@ Use the comparison rules in CHECKS. Compare the strongest current WebGL build wi
 
 **Lead · after R10 · exact owned paths**
 
-- Remove supplanted runtime branches, duplicate shader variants, test flags and unused dependency edges. Keep one compatibility route for hardware that needs it. Test the absence of candidate downloads on the old default if WebGPU was rejected. No permanent per-frame tracing or screenshot collection.
+- Remove supplanted runtime branches, duplicate shader variants, test flags and unused dependency edges. Keep one compatibility route for hardware that needs it. Test the absence of candidate downloads on the old default if WebGPU was rejected. Keep the winning CPU and loading work independently of backend selection. No permanent per-frame tracing or screenshot collection.
 - Refresh only generated products affected by the actual committed paths. Inspect `node scripts/fresh.mjs --stale-for=src/render/renderer.js` using the actual path list. Use `--head=<checked-SHA>` and narrow `--only=` rows when rebuilding. Preserve other builders’ manifest rows. Run `node scripts/engine/check-arch.mjs --export-commit=<checked-SHA>` once.
 - Commit by owned paths. Reuse CI for broad coverage. If shared HEAD contains unrelated commits, push only from the isolated candidate after tree comparison. Do not publish the checkouts of other builders. No store release or Play promotion.
 - State which device draws the default frame, which device draws fallback, which work was removed, where the measured improvement came from and what is still slow. Full port requires all reachable production paths, both supported backends or a validated retained fallback, and the integrated results. A successful trial or a faster WebGL build is valuable in its own right.

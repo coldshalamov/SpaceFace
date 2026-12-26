@@ -1,20 +1,57 @@
-# SpaceFace renderer checks
+# SpaceFace performance checks
 
-[Goal](GOAL.md) · [Work cards](WORK.md) · [Existing performance targets](../PERFORMANCE-PLAN.md). Commands use PowerShell at the repository root. The kit adds no dependency, GPU flag, CI trigger, game import or player setting.
+[Goal](GOAL.md) · [CPU and loading](CPU.md) · [Renderer](WORK.md) · [Targets](../PERFORMANCE-PLAN.md). PowerShell at the repository root. Choose the one command that answers the current question.
 
-## Spend the smallest useful check
+## Start once and stay small
 
 ```powershell
-$base = git rev-parse HEAD
 $port = 'scripts/engine/render-port'
-node "$port/queue.mjs" --list
-node "$port/queue.mjs" --job=R0
-node --max-old-space-size=1024 "$port/queue.mjs" --ref=$base --lane=effects --page=1
-node "$port/queue.mjs" --ref=$base --file=src/render/vfx/gpuParticlePool.js
-npm test -- scripts/engine/render-port/pixels.mjs test/render-port-pixels.test.mjs
+$base = git rev-parse HEAD
+node "$port/queue.mjs" --start --ref=$base
 ```
 
-Set `$base` once before changing runtime code. Recover it from the first sprint commit on resumption. Use a base with the intended art and no mixed runtime edits. `git rev-parse HEAD` does not include uncommitted changes. If other builders share a file, use the repository's own-commit helper and compare the exact integrated candidate in isolation. For a focused test supply the changed modules alongside the chosen test, for example `npm test -- src/render/textureBank.js test/texture-bank-dedupe-residency.test.mjs`. Use a small assertion for new behavior in the closest existing test. Keep one terminal line per result. Save full output only on failure in ignored scratch.
+Recover `$base` from the first sprint commit after a reset. Use `--job=A3` to read one card. The startup smoke uses eight files once, then 30 warm and 60 measured Swarm 6 steps. No browser. A failure stops the command. Read A0 separately and isolate the failed step. Quick commands request a 15-second wait for memory or an open game slot by default. Active play and headless queues have separate protections. Exit 75 or an occupied game slot means defer and move to another job.
+
+```powershell
+node "$port/check.mjs" A1 A4 -- src/core/renderTable.js src/render/presentationWorld.js
+node "$port/check.mjs" A1 --wide -- src/core/renderTable.js test/render-table-history.test.mjs
+node "$port/check.mjs" -- src/core/renderTable.js test/render-table-history.test.mjs
+node "$port/check.mjs" A1 --since=$green
+```
+
+- Use the first form for a group of edits, the second before integrating a changed boundary, the third for just the failed file. Substitute **all** your changed modules and new or edited tests after `--`. With no paths the runner tests committed HEAD. `--base=$sha` selects a different snapshot. Own-tree redirects tracked module imports. Raw file reads, assets and newly added files still see disk. Use an isolated checkout or CI when those differ.
+- A0–A6, C0 and R0–R9 select one nearby test file each. `--wide` adds related cases, with a 12-file local limit. Include a test for the actual change. R10/R11 need integration evidence. A green smoke cannot certify a port or a worker pool.
+- Start at 2–4 related edits. Grow the batch after two green runs. Save `$green = git rev-parse HEAD` after a passing commit. For an uncommitted failure keep the direct test and halve the owned module list with its dependencies. Leave other builders' files untouched. Test the smallest suspect edit, fix it and rerun the original group.
+- For a **committed** red group, `--since=$green` with no working paths rechecks the first failing file alone at both ends, then probes up to four midpoints. It prints adjacent passing and failing snapshots and stays red. It assumes a repeatable regression within 16 linear commits modifying existing JS modules. Changed test, fixture, merge, timeout or conflicting result means no attribution. Check the named case directly. Never reset the checkout.
+
+## Follow the measured delay
+
+```powershell
+node "$port/costs.mjs" $capture
+node "$port/costs.mjs" $beforeCapture $afterCapture
+node scripts/test-kit/own-tree.mjs --base=$base -- node --expose-gc scripts/engine/main-lane-bench.mjs --scene=swarm6 --warm=30 --steps=60 --brief
+npm run fight -- --scene=swarm12 --profile
+npm run fight -- --scene=adventure --source-baseline=$base
+```
+
+Supply a `.devshots/play-route/<label>` directory or its `report.json` for each capture. The reader prints CPU, worker, waits and picture age side by side. Check commit, scene, camera, quality, load, capture duration and hardware before comparing. Choose one suggested probe and run it under game-lock. Match warm-up and steps. The handoff is in-process. Fight compares worker logic, hashes and counts. Neither includes the live main thread and GPU together.
+
+For fresh evidence use a single shared run when the result could change the decision. Pick an unused label and the actual target (`--electron` or `--chromium-hardware`). Start with the cadence run. Use the latency witness for A6 and scheduling changes. A dozen samples can flag broken controls. Use the supported longer sample for a latency decision. Keep profiling separate from final timings.
+
+```powershell
+$label = 'cpu-' + (git rev-parse --short HEAD)
+node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --electron --flight-cadence=20 --frame-ledger --label=$label
+$capture = ".devshots/play-route/$label"
+node "$port/costs.mjs" $capture
+node scripts/fleet/game-lock.mjs run -- node scripts/measure-input-latency.mjs --electron --rate=60 --samples=12 --label="$label-input"
+```
+
+## Find the next drawing family
+
+```powershell
+node --max-old-space-size=1024 "$port/queue.mjs" --ref=$base --lane=effects --page=1
+node "$port/queue.mjs" --ref=$base --file=src/render/vfx/gpuParticlePool.js
+```
 
 The queue reads committed JavaScript under `src`. It groups probable native device calls, WebGL render targets, custom shader constructors and compile hooks. It can miss aliases, multiline calls, wrappers and dynamic dispatch. It can include comments, unused paths or tooling. Use live binding coverage as well. A smaller queue alone earns no credit.
 
@@ -64,12 +101,14 @@ Each line answers a different question. Never run the block for every edit. `tim
 Batch independent checks on a pushed, owned ref that contains the workflow. Replace the ref with the candidate branch. Never use source-only for a test reading art, Basis, audio or the packaged release.
 
 ```powershell
-gh workflow run all-tests.yml --ref $candidateBranch -f "tests=test/glb-prepass.test.mjs test/gltf-glb-body-range.test.mjs"
+$files = node "$port/check.mjs" A1 A2 A3 --wide --files
+if ($LASTEXITCODE -eq 0 -and $files) { gh workflow run all-tests.yml --ref $candidateBranch -f "tests=$files" }
+gh workflow run fight.yml --ref $candidateBranch -f "before=$base"
 gh workflow run all-tests.yml --ref $candidateBranch -f probe=residency
 gh workflow run all-tests.yml --ref $candidateBranch -f probe=controls
 ```
 
-Use only the applicable line when an automatic push job is not already covering it. Existing controls and residency probes use the shipped selection unless explicitly wired to a development build. The runner can check numerical equivalence, software rendering and recovery. Only target hardware determines real GPU speed. On local exit 75 give the slot back and advance another card.
+Set `$candidateBranch` to your pushed branch. Fight requires an ancestor SHA on that branch and runs Swarm and Adventure in parallel. Use only the applicable line when an automatic push job is not already covering it. Existing controls and residency probes use the shipped selection unless explicitly wired to a development build. The runner can check numerical equivalence, software rendering and recovery. Only target hardware determines real GPU speed. On local exit 75 give the slot back and advance another card.
 
 ## Decision rule
 
