@@ -261,7 +261,10 @@ export class DriveForge {
       nozzle.z + aimZ / aimLen,
     );
     pose.lookAt(this._aim);
-    pose.scale.setScalar(shown ? 1 : 0);
+    // Local XY spans the lips. Keep axial length and the mounted aim intact.
+    const scale = nozzle.seatScale || 1;
+    if (shown) pose.scale.set(scale, scale, 1);
+    else pose.scale.setScalar(0);
     pose.updateMatrix();
     this._poses[slot].copy(pose.matrix);
     this._shown[slot] = shown ? 1 : 0;

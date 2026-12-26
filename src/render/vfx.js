@@ -12799,6 +12799,7 @@ export const vfx = {
           this._productionPlumeSocketView[i] = out;
           out.x = src.x; out.y = src.y; out.z = src.z;
           out.ax = src.ax; out.ay = src.ay; out.az = src.az;
+          out.bellRadiusWU = src.bellRadiusWU;
         }
         return count;
       }
@@ -12813,6 +12814,7 @@ export const vfx = {
     for (let i = 0; i < count; i++) {
       const out = this._productionPlumeSockets[i];
       this._productionPlumeSocketView[i] = out;
+      out.bellRadiusWU = authored[i]?.userData?.bellRadiusWU || 0;
       let pose = null;
       if (authored[i]) pose = this._trailSocketPoseFromObject(authored[i], view);
       else if (i === 0) {

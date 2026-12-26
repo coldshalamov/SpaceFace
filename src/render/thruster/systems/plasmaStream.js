@@ -705,6 +705,7 @@ export class PlasmaStreamSystem {
   _writeNozzles(list, nSock) {
     let changed = this._nozzleCount !== nSock;
     this._nozzleCount = nSock;
+    const reference = this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius;
     for (let i = 0; i < nSock; i++) {
       const socket = list ? list[i] : this._fallbackNozzle;
       const bell = this._trailNozzles[i];
@@ -714,8 +715,11 @@ export class PlasmaStreamSystem {
       const len = Math.hypot(ax, ay, az);
       const x = socket.x || 0, y = socket.y || 0, z = socket.z || 0;
       const aftX = len ? -ax / len : -1, aftY = len ? -ay / len : 0, aftZ = len ? -az / len : 0;
-      changed ||= bell.x !== x || bell.y !== y || bell.z !== z
+      const radius = socket.bellRadiusWU || 0;
+      changed ||= bell.bellRadiusWU !== radius || bell.x !== x || bell.y !== y || bell.z !== z
         || bell.aftX !== aftX || bell.aftY !== aftY || bell.aftZ !== aftZ;
+      bell.bellRadiusWU = radius;
+      bell.seatScale = radius > 0 && reference > 0 ? radius / reference : 1;
       bell.x = x; bell.y = y; bell.z = z;
       bell.aftX = aftX; bell.aftY = aftY; bell.aftZ = aftZ;
     }
@@ -835,9 +839,10 @@ export class PlasmaStreamSystem {
       // The draw sits at the first bell so the transparent sort sees the lamp where it is; each
       // instance is its bell relative to that.
       throat.position.set(nx, ny, nz);
-      tPose.scale.setScalar(this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius);
+      const fallbackRadius = this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius;
       for (let ti = 0; ti < throatCount; ti++) {
         const bell = this._trailNozzles[ti];
+        tPose.scale.setScalar(bell.bellRadiusWU || fallbackRadius);
         tPose.position.set(bell.x - nx, bell.y - ny, bell.z - nz);
         tPose.lookAt(this._throatAim.set(bell.aftX, bell.aftY, bell.aftZ).add(tPose.position));
         tPose.updateMatrix();

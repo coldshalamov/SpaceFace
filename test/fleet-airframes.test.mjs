@@ -56,8 +56,8 @@ test('released player, traffic, faction and enemy meshes keep one flight basis',
 
 // Assemble the released socket matrices through the ordinary ship builder.
 // No textures or GL needed. The visual bounds above use the full meshes.
-async function assemble(data) {
-  const entity = { id: 37, type: 'ship', alive: true, team: 0, radius: 14, data };
+async function assemble(data, isPlayer = false) {
+  const entity = { id: 37, isPlayer, type: 'ship', alive: true, team: 0, radius: 14, data };
   const options = { requiredWholeShip: true };
   const { file, assetId } = wholeShipVisualForEntity(entity, options);
   const nodes = await read(file);
@@ -99,13 +99,16 @@ test('first-hour mounted hardware, ribbon and plasma sit on their own hull', asy
   }
 });
 
-for (const [defId, bells] of [
-  ['ship_wasp', ['Trail_Port', 'Trail_Starboard']],
-  ['ship_kestrel', ['Engine_Main']],
-  ['ship_hornet', ['Engine_Port', 'Engine_Starboard']],
+const outlets = count => Array.from({ length: count }, (_, i) => 'Engine_Bank_' + i);
+for (const [defId, bells, radii] of [
+  ['ship_wasp', ['Trail_Port', 'Trail_Starboard'], [.052, .052]],
+  ['ship_kestrel', ['Engine_Main'], [.087]],
+  ['ship_hornet', ['Engine_Port', 'Engine_Starboard'], [.061, .061]],
+  ['ship_mule', outlets(3), [.084, .051, .051]],
+  ['ship_atlas', outlets(4), [.037, .037, .037, .037]],
 ]) {
   test(`${defId} flies a jet and a fading path from each released bell`, async t => {
-    const { entity: player, scene, root } = await assemble({ defId });
+    const { entity: player, scene, root } = await assemble({ defId }, true);
     Object.assign(player, { view: { root }, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
       rot: 0, maxSpeed: 195, hull: 100, hullMax: 100, flags: {} });
     const state = { mode: 'flight', simTime: 0, playerId: player.id, player: {},
@@ -152,6 +155,10 @@ for (const [defId, bells] of [
       const socket = root.getObjectByName('SOCKET_' + name);
       const pos = socket.getWorldPosition(new THREE.Vector3());
       const pose = new THREE.Matrix4();
+      const r = radii[i] * player.radius;
+      assert.ok(Math.abs(u.uSeatScale.value.getComponent(i) * stream.recipe.throat.radiusWU - r) < .001);
+      stream._throat.getMatrixAt(i, pose);
+      assert.ok(Math.abs(new THREE.Vector3().setFromMatrixScale(pose).x - r) < .001);
       jet.mesh.getMatrixAt(i, pose);
       assert.ok(new THREE.Vector3().setFromMatrixPosition(pose).distanceTo(pos) < 0.001, name);
       const aim = new THREE.Vector3(-1, 0, 0).transformDirection(socket.matrixWorld);
@@ -196,6 +203,7 @@ for (const [defId, bells] of [
     for (const [i, name] of bells.entries()) {
       const pose = new THREE.Matrix4();
       plate.getMatrixAt(i, pose);
+      assert.ok(Math.abs(new THREE.Vector3().setFromMatrixScale(pose).x - radii[i] * player.radius) < .001);
       const actual = new THREE.Vector3().setFromMatrixPosition(pose).add(plate.position);
       assert.ok(actual.distanceTo(root.getObjectByName('SOCKET_'+name).getWorldPosition(new THREE.Vector3()))<.001);
     }

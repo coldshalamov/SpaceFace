@@ -214,6 +214,7 @@ function readPlumeSockets(host, row, entity) {
   const local = row._plume.local;
   for (let i = 0; i < count; i++) {
     const out = row._plume.poses[i] ??= newPose();
+    out.bellRadiusWU = authored?.[i]?.userData?.bellRadiusWU || 0;
     let pose = null;
     if (authored && authored[i] && typeof host._trailSocketPoseFromObject === 'function') {
       pose = host._trailSocketPoseFromObject(authored[i], view);

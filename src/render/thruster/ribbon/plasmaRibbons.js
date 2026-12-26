@@ -130,6 +130,9 @@ const RIBBON_VERT = /* glsl */`
   uniform float uJetLength;     // world units, current — this is what grows out of the bell
   uniform float uEmbed;         // WU the jet root sits INSIDE the bell: exhaust is born in the throat
   uniform float uThroatRadius;
+  #ifdef USE_INSTANCING
+    uniform vec4 uSeatScale;
+  #endif
   uniform float uSpread;        // radial billow over the jet's length
   uniform float uCoherence;     // fraction of the length that stays an unbroken column
   uniform float uFlowRate;      // travelling-wave speed: structures per second down the jet
@@ -230,13 +233,19 @@ const RIBBON_VERT = /* glsl */`
 
     // A luminous annulus pinches into a column just behind the lip. Keep the
     // first sheets nearly concentric so we can see into it from the chase view.
-    float coreR = uThroatRadius * 0.62 * (0.86 + seedB * 0.28);
+    // Fit the charged annulus and first pinch to the aperture. The gas
+    // downstream expands freely into the shared wake profile.
+    float lipR = uThroatRadius;
+    #ifdef USE_INSTANCING
+      lipR *= mix(uSeatScale[gl_InstanceID], 1.0, smoothstep(0.04, 0.42, s));
+    #endif
+    float coreR = lipR * 0.62 * (0.86 + seedB * 0.28);
     float breakup = smoothstep(uCoherence, min(uCoherence * 3.5 + 0.22, 1.0), s);
     float fan = mix(1.0, 0.30 + seedA * 1.7, breakup);
     float throat = 1.0 - smoothstep(0.0, 0.19, s);
     float compression = 0.83 + 0.17 * cos(s * 24.0 - 0.45);
     float radius = mix(coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3,
-      uThroatRadius, throat);
+      lipR, throat);
 
     // STANDING SHOCK-CELL TRAIN (recipe jet.shock). Over-expanded nozzles pinch into a short run
     // of diamonds hard by the lip and the train decays before the shear layer takes over — a
@@ -272,7 +281,7 @@ const RIBBON_VERT = /* glsl */`
     // made boost read as a triangle inflating in place.
     radius *= 1.0 - uBoost * 0.14 + uDash * 0.35;
 
-    radiusRatio = radius / max(uThroatRadius * 0.62, 1e-3);
+    radiusRatio = radius / max(lipR * 0.62, 1e-3);
 
     // WHERE THE SPINE LIVES. Analytic (default): straight off the current bell axis — the shock
     // structure of a real nozzle stands still relative to the bell. Lagged (uUseLag): the spine is
@@ -582,6 +591,7 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       uJetLength: { value: JET_LENGTH_WU },
       uEmbed: { value: opts.embedWU ?? 1.05 },
       uThroatRadius: { value: 1.32 },
+      uSeatScale: { value: new T.Vector4(1, 1, 1, 1) },
       uSpread: { value: 1.75 },
       uCoherence: { value: 0.42 },
       // Structures per jet length, and how many of them pass a fixed point each second. Together these
@@ -722,6 +732,7 @@ export class PlasmaRibbonPlume {
       this.mesh.count = count;
       for (let i = 0; i < count; i++) {
         const bell = bells ? bells[i] : nozzle;
+        u.uSeatScale.value.setComponent(i, bell.seatScale || 1);
         this._bellAim.set(bell.aftX, bell.aftY, bell.aftZ);
         this._bellTurn.setFromUnitVectors(this._aft, this._bellAim);
         this._bellPose.makeRotationFromQuaternion(this._bellTurn).setPosition(bell.x, bell.y, bell.z);
