@@ -4,7 +4,7 @@
   "seed": 47,
   "ticks": 720,
   "inputTape": "test/47a.inputs.json",
-  "stateHash": "b4c182e432865c5a7744bd738200a9c9f27edb08d724eddb90139d521a75c07c",
+  "stateHash": "7f1844f9cb0144e67807c2d4fd0efffe54f0eedb0eaa4ef26a6e3a2c8e2575e4",
   "traceLimit": 256,
   "events": [
     "scenario.*",

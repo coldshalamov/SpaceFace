@@ -100,7 +100,9 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     let sent = null;
     let groupKey = null;
     let releaseBoostClick = false;
-    let releaseStick = false;
+    // Fresh tapes own their initial connected sample. A resumed prefix
+    // starts behind the same held-input fence as a mid-tape reload.
+    let releaseStick = h.state.tick > 0;
     const padFrame = (input, clickBoost = false) => {
       const buttons = Array.from({ length: 17 }, () => ({
         pressed: false, touched: false, value: 0,

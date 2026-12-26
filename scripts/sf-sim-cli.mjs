@@ -473,10 +473,16 @@ async function run47a({
 
   for (let tick = tickStart; tick < ticks; tick++) {
     if (beginWindow && tick === forkTick) continuation = beginWindow(h, forkTick, reloadTicks, { end: ticks });
-    const input = await tapePlayer.apply(tick);
-    if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(input)) metrics.firstMeaningfulSteeringTick = tick;
+    await tapePlayer.apply(tick);
     stageActors();
     await h.step(1);
+    // Count the vector accepted by the live input owner. A held stick
+    // fenced after New Game or restore is not a steering sample.
+    if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(state.input)) {
+      const { moveX, moveZ, turnIntent } = state.input;
+      metrics.firstMeaningfulSteeringTick = tick;
+      metrics.firstAcceptedSteering = { moveX, moveZ, turnIntent };
+    }
     // The production scenario calendar can settle its safe-opening posture after the harness
     // has staged the scripted cast. Reassert the harness-owned activation after the step so
     // snapshots and the next tick see the same live combat handoff.
@@ -489,9 +495,7 @@ async function run47a({
     if (reloadAt != null && state.tick === reloadAt) {
       const envelope = captures.serialize('sf-sim-reload');
       assert.equal((await h.reload(envelope, 'sf-sim-reload')).ok, true, 'save/load reload should restore the run');
-      // A held stick must return to neutral for one connected sample after load.
-      // An explicit tape still owns every sample when there is no live pilot.
-      if (pilot) tapePlayer.releaseControls();
+      tapePlayer.releaseControls();
       persistentAtReload = persistentSnapshot(state);
       metrics.saveReloads++;
     }
