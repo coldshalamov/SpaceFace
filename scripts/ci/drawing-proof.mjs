@@ -1,34 +1,18 @@
 #!/usr/bin/env node
-// DRAWING PROOF: does a drawing change alter the look, or cost more? Run on one GitHub runner by
-// .github/workflows/drawing-proof.yml, from two commit ids:
-//   record the stills on "before" -> check "before" against itself (noise control) -> check "after"
-//   against them; fly both title doors on each; print what each side cost.
-// Red: the picture changed, a still costs more draw calls, shader programs or textures, or "after" no
-// longer draws or boots. A still "before" cannot repeat is "too noisy to judge", never a regression. Anything the run
-// could not settle (noise, a counter that did not repeat, a moved simulation, a difference too small for the still
-// tool to fail, a door that needed a second try, no time left) is NOT PROVEN.
-// Title-to-flight seconds and request counts are printed and never judged: one run on a shared runner
-// cannot tell a slow change from a slow machine.
-// It switches the checkout it runs in, so it refuses to run anywhere but a GitHub runner. The workflow
-// keeps a copy of this file, title-to-flight.mjs and world-stills.mjs outside the tree (--tools), so
-// both commits are measured by the same ruler over their own renderer. Imports nothing local.
+// One scene per GitHub runner. Compare both commits with the same capture tool and GPU.
+// A repeat of the baseline measures noise. Timed-out captures fail the job without
+// attributing a regression. boot.yml separately checks and times the title doors.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Rocks, ships, a station and a place; all early ticks, so little simulation is replayed on software graphics.
-export const DEFAULT_STILLS = ['belt-rock-near', 'ships-read-hornet', 'yard-station', 'foundry-r1-t100'];
 const COUNTERS = [['calls', 'draw calls'], ['programs', 'shader programs'], ['textures', 'textures']];
-const DOORS = ['adventure', 'swarm'];
 const BLANK_COLOURS = 64; // fewer in a sampled frame and there is nothing to compare
-const BUDGET_MINUTES = 45; // under the workflow step's 50
-const CHILD_MINUTES = 8; // one still or one door; both finish in a fraction of this when healthy
-
-const LATE = 'ran out of time';
-const HUNG = 'hung until it was stopped';
-const drawn = (row) => !!row && !row.error;
+// On software graphics the yard control alone has taken over seven minutes.
+export const captureMinutes = id => id === 'yard-station' ? 12 : 8;
+const drawn = (row) => !!row?.draw && !row.error && !row.timedOut;
 
 /**
  * One still: the recording (r), the same commit checked against it (c), and the change checked against it (a).
@@ -37,7 +21,9 @@ const drawn = (row) => !!row && !row.error;
 export function judgeStill(id, r, c, a) {
   const out = { id, verdict: 'same', why: [], worse: [], notes: [], before: r?.draw ?? null, after: a?.draw ?? null };
   const stop = (verdict, why) => ({ ...out, verdict, why: [why] });
-  if (r?.timedOut || c?.timedOut || a?.timedOut) return stop('unjudged', LATE);
+  for (const [stage, row] of [['before', r], ['control', c], ['after', a]]) {
+    if (row?.timedOut) return stop('unjudged', `${stage} timed out: ${row.error}`);
+  }
   if (!drawn(r)) return stop('unjudged', `"before" could not be drawn: ${r?.error || 'no result'}`);
   if (!drawn(c) || c.pct === undefined) return stop('noisy', `"before" could not be drawn and compared a second time: ${c?.error || 'no result'}`);
   if (c.simMoved) return stop('noisy', 'the simulation did not repeat on "before"');
@@ -77,71 +63,54 @@ export function judgeStill(id, r, c, a) {
   return out;
 }
 
-/** record/control/after are world-stills WS_REPORT rows; flights are title-to-flight reports. */
-export function judge({ ids, record = [], control = [], after = [], flightBefore = [], flightAfter = [] }) {
-  const row = (rows, key, value) => rows.find((x) => x[key] === value);
-  const stills = ids.map((id) => judgeStill(id, row(record, 'id', id), row(control, 'id', id), row(after, 'id', id)));
-  const flights = DOORS.map((mode) => {
-    const before = row(flightBefore, 'mode', mode) ?? null, now = row(flightAfter, 'mode', mode) ?? null;
-    const late = !!(before?.timedOut || now?.timedOut); // the job's own time ran out; a hung door is not late
-    const verdict = late || !before?.ok ? 'unjudged' : !now?.ok ? 'worse' : now.flaky ? 'unjudged' : 'same';
-    const why = verdict === 'worse' ? `"after" did not reach flight cleanly: ${now?.why || 'no result'}`
-      : late ? LATE
-        : verdict !== 'unjudged' ? ''
-          : before?.ok ? '"after" failed to reach flight once and passed on a second try: look at flight-after in the artifact'
-            : `"before" did not reach flight cleanly${now?.ok ? ' ("after" does)' : ', so "after" cannot be blamed'}`;
-    return { mode, verdict, why, before, after: now };
-  });
-  const regressions = [
-    ...stills.filter((s) => s.verdict === 'worse').map((s) => `${s.id}: ${s.why.join('; ')}`),
-    ...flights.filter((f) => f.verdict === 'worse').map((f) => `${f.mode} door: ${f.why}`),
-  ];
-  const unjudged = [
-    ...stills.filter((s) => s.verdict === 'noisy').map((s) => `${s.id}: too noisy to judge (${s.why.join('; ')})`),
-    ...stills.filter((s) => s.verdict === 'unjudged').map((s) => `${s.id}: ${s.why.join('; ')}`),
-    ...flights.filter((f) => f.verdict === 'unjudged').map((f) => `${f.mode} door: ${f.why}`),
-  ];
-  const kinds = new Set(stills.flatMap((s) => s.worse));
-  if (flights.some((f) => f.verdict === 'worse')) kinds.add('broken');
-  const said = [['broken', '"AFTER" NO LONGER DRAWS OR BOOTS'], ['look', 'LOOK CHANGED'], ['cost', 'COSTS MORE']]
-    .filter(([kind]) => kinds.has(kind)).map(([, words]) => words);
-  // Nothing at all drawn on "before" is a broken job, not a noisy one; a green tick there would prove nothing for ever.
-  const broken = !record.some(drawn);
-  const headline = broken ? 'THE PROOF JOB FAILED: no still could be drawn on "before"'
-    : said.length ? said.join(', AND ')
-      : unjudged.length ? 'NOT PROVEN: nothing got worse in what could be judged, but not all of it could be'
-        : 'PROVEN for these stills: same picture, no more draw calls, shader programs or textures';
-  return { headline, failed: broken || regressions.length > 0, stills, flights, regressions, unjudged };
+export function judge(id, record, control, after) {
+  const still = judgeStill(id, record, control, after);
+  const timeout = [record, control, after].some(row => row?.timedOut);
+  const broken = timeout || !drawn(record) || !drawn(control) || control.pct === undefined
+    || (!drawn(after) && still.verdict !== 'worse');
+  const headline = broken ? 'THE PROOF JOB FAILED'
+    : still.worse.includes('broken') ? '"AFTER" NO LONGER DRAWS'
+      : still.worse.length ? still.worse.map(kind => kind === 'look' ? 'LOOK CHANGED' : 'COSTS MORE').join(', AND ')
+        : still.verdict === 'same' ? 'PROVEN' : 'NOT PROVEN';
+  return { still, headline, failed: broken || still.verdict === 'worse' };
 }
 
-export function render(result, { before, after, notes = [] }) {
-  const cell = (value) => value ?? '-';
-  const lines = [`## ${result.headline}`, '', `before \`${before}\`, after \`${after}\``, ''];
-  if (before === after) lines.push('- SELF-CHECK: the same commit on both sides. This tests the job; it says nothing about a change.');
-  for (const line of result.regressions) lines.push(`- WORSE: ${line}`);
-  for (const line of result.unjudged) lines.push(`- NOT JUDGED: ${line}`);
-  lines.push('', '| still | draw calls | shader programs | textures | triangles |', '| --- | --- | --- | --- | --- |');
-  for (const s of result.stills) {
-    lines.push(`| ${s.id} | ${['calls', 'programs', 'textures', 'triangles'].map((k) => `${cell(s.before?.[k])} -> ${cell(s.after?.[k])}`).join(' | ')} |`);
+export function render({ still, headline }, { before, after, notes = [] }) {
+  const rows = ['calls', 'programs', 'textures', 'triangles'].map(k =>
+    `${still.before?.[k] ?? '-'} -> ${still.after?.[k] ?? '-'}`);
+  return [
+    `## ${still.id} — ${headline}`, '',
+    `Before \`${before}\` · after \`${after}\``, '',
+    ...(before === after ? ['- SELF-CHECK on one commit'] : []),
+    ...[...still.why, ...still.notes, ...notes].map(note => `- ${note}`), '',
+    '| Draw calls | Shader programs | Textures | Triangles |',
+    '| --- | --- | --- | --- |',
+    `| ${rows.join(' | ')} |`, '',
+    `Pictures and reports in \`drawing-proof-${still.id}\`. Menus and HUD are outside the frame.`, '',
+  ].join('\n');
+}
+
+// A failed baseline cannot be used to judge a change. Keep the pictures already taken.
+export function compareStill({ id, before, after, use, capture }) {
+  use(before);
+  const record = capture('before', 'record', id);
+  const control = drawn(record) ? capture('control', 'check', id) : null;
+  let changed;
+  if (drawn(control) && control.pct !== undefined) {
+    if (before !== after) use(after);
+    changed = capture('after', 'check', id);
   }
-  lines.push('', '| title to flight | seconds | requests | shader programs | textures |', '| --- | --- | --- | --- | --- |');
-  for (const f of result.flights) {
-    lines.push(`| ${f.mode} | ${['seconds', 'requests', 'programs', 'textures'].map((k) => `${cell(f.before?.[k])} -> ${cell(f.after?.[k])}`).join(' | ')} |`);
-  }
-  const small = result.stills.flatMap((s) => s.notes.map((note) => `${s.id}: ${note}`));
-  lines.push('', ...[...notes, ...small].map((note) => `- ${note}`),
-    '- Seconds, requests and the title-to-flight programs and textures are shown, not judged.',
-    '- Menus and HUD are not in the stills. Pictures are in the run\'s artifact.', '');
-  return lines.join('\n');
+  return judge(id, record, control, changed);
 }
 
 function main() {
   if (process.env.GITHUB_ACTIONS !== 'true') throw new Error('drawing-proof switches the checkout: it runs on a GitHub runner only');
   const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
-  const { before, after } = args;
+  const { before, after, still: id } = args;
+  if (!before || !after || !id || !/^[a-z0-9-]+$/.test(id)) {
+    throw new Error('usage: --before=<sha> --after=<sha> --still=<id> --tools=<dir> --out=<dir>');
+  }
   const tools = resolve(args.tools), out = resolve(args.out);
-  const ids = args.stills ? args.stills.split(',') : DEFAULT_STILLS;
-  if (!before || !after) throw new Error('usage: --before=<sha> --after=<sha> --tools=<dir> --out=<dir> [--stills=a,b]');
   mkdirSync(out, { recursive: true });
   const STILL_DIR = resolve('design/program/engine/stills'), SHOTS = resolve('.devshots/world-stills');
   const npm = (command, argv) => execFileSync(command, argv, { stdio: 'inherit' });
@@ -150,10 +119,8 @@ function main() {
 
   const use = (sha) => {
     execFileSync('git', ['checkout', '--force', '--detach', sha], { stdio: 'inherit' });
-    for (const [file, to] of [['title-to-flight.mjs', 'scripts/ci'], ['world-stills.mjs', 'scripts/engine']]) {
-      mkdirSync(to, { recursive: true });
-      copyFileSync(join(tools, file), join(to, file));
-    }
+    mkdirSync('scripts/engine', { recursive: true });
+    copyFileSync(join(tools, 'world-stills.mjs'), 'scripts/engine/world-stills.mjs');
     if (lock() !== installed) {
       npm('npm', ['ci']);
       npm('npx', ['playwright', 'install', 'chromium']);
@@ -161,81 +128,47 @@ function main() {
     }
   };
 
-  // The children share one deadline inside the workflow step's limit, so a slow runner still gets a
-  // verdict. One still per child: a hang loses that still, not the pass.
-  const deadline = Date.now() + BUDGET_MINUTES * 60_000;
-  // Two ways to be stopped. "late": the job's own time ran out, so nothing was learned. "hung": the child
-  // used its whole allowance and never finished, which counts as that side failing.
-  const run = (label, script, argv, env, reportVar) => {
-    const report = join(out, `${label}.json`);
-    rmSync(report, { force: true });
-    const limit = CHILD_MINUTES * 60_000, left = deadline - Date.now();
-    if (left < 30_000) return { rows: [], stopped: 'late' };
-    const started = Date.now();
-    console.log(`::group::${label}`);
-    const done = spawnSync(process.execPath, [script, ...argv],
-      // SIGKILL: Playwright traps SIGTERM, closes its browser and lives on, and the stills tool would then retry.
-      { stdio: 'inherit', timeout: Math.min(limit, left), killSignal: 'SIGKILL', env: { ...process.env, ...env, [reportVar]: report } });
-    console.log('::endgroup::');
-    console.log(`${label}: exit ${done.status ?? done.signal} after ${Math.round((Date.now() - started) / 1000)} s`);
-    // A child that failed leaves no report, or a partial one; the judge reads that as what it is.
-    const stopped = done.error?.code === 'ETIMEDOUT' ? (left < limit ? 'late' : 'hung') : null;
-    return { rows: !stopped && existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : [], stopped };
-  };
-  const failure = (stopped) => (stopped === 'late' ? { timedOut: true, error: LATE, why: LATE } : { error: HUNG, why: HUNG });
-
-  const stills = (label, command, wanted) => {
-    rmSync(SHOTS, { recursive: true, force: true });
-    const rows = wanted.flatMap((id) => {
-      const got = run(`${label}-${id}`, 'scripts/engine/world-stills.mjs', [command, `--only=${id}`],
-        { WS_SOFTWARE: '1', WS_SETTLE_CAP_MS: '120000' }, 'WS_REPORT');
-      return got.stopped ? [{ id, ...failure(got.stopped) }] : got.rows;
-    });
-    if (existsSync(SHOTS)) cpSync(SHOTS, join(out, label), { recursive: true });
-    return rows;
-  };
-  // One door per child: a stuck door fails on its own wait and says why, and cannot erase the other.
-  const flight = (label, mode) => {
-    const got = run(`${label}-${mode}`, 'scripts/ci/title-to-flight.mjs', [mode], {}, 'TITLE_TO_FLIGHT_REPORT');
-    const failures = resolve('.devshots/title-to-flight');
-    if (existsSync(failures)) cpSync(failures, join(out, label), { recursive: true });
-    rmSync(failures, { recursive: true, force: true });
-    return got.stopped ? [{ mode, ok: false, ...failure(got.stopped) }] : got.rows;
-  };
-
   const notes = [];
-  use(before);
-  const record = stills('before', 'record', ids);
-  // Only what "before" drew is worth drawing again; the judge lists the rest.
-  const recordedIds = record.filter(drawn).map((row) => row.id);
-  let control = [], changed = [], flightBefore = [], flightAfter = [];
-  if (recordedIds.length) {
-    control = stills('control', 'check', recordedIds);
-    flightBefore = DOORS.flatMap((mode) => flight('flight-before', mode));
-    const kept = join(out, 'recorded');
-    if (existsSync(STILL_DIR)) cpSync(STILL_DIR, kept, { recursive: true });
-    use(after);
-    if (existsSync(kept)) cpSync(kept, STILL_DIR, { recursive: true });
-    changed = stills('after', 'check', recordedIds);
-    flightAfter = DOORS.flatMap((mode) => {
-      const first = flight('flight-after', mode);
-      const flew = (rows) => rows.some((r) => r.ok);
-      if (flew(first) || first.some((r) => r.timedOut) || !flew(flightBefore.filter((r) => r.mode === mode))) return first;
-      const again = flight('flight-after-again', mode);
-      if (again.some((r) => r.timedOut)) return first; // no time to retry: the failure seen stands
-      return again.map((r) => ({ ...r, flaky: true }));
+  const capture = (stage, command, id) => {
+    const report = join(out, `${stage}.json`);
+    rmSync(report, { force: true });
+    rmSync(SHOTS, { recursive: true, force: true });
+    if (stage === 'after') {
+      // The checkout may replace tracked baselines. Restore just this scene and its index.
+      mkdirSync(STILL_DIR, { recursive: true });
+      copyFileSync(join(out, 'before', `${id}.png`), join(STILL_DIR, `${id}.png`));
+      copyFileSync(join(out, 'stills.json'), join(STILL_DIR, 'stills.json'));
+    }
+    const started = Date.now();
+    console.log(`::group::${stage} ${id}`);
+    const done = spawnSync(process.execPath, ['scripts/engine/world-stills.mjs', command, `--only=${id}`], {
+      stdio: 'inherit', timeout: captureMinutes(id) * 60_000, killSignal: 'SIGKILL',
+      env: { ...process.env, WS_SOFTWARE: '1', WS_SETTLE_CAP_MS: '120000', WS_REPORT: report },
     });
-  }
+    console.log('::endgroup::');
+    const elapsed = Math.round((Date.now() - started) / 1000);
+    console.log(`${stage}: exit ${done.status ?? done.signal} after ${elapsed} s`);
+    if (existsSync(SHOTS)) cpSync(SHOTS, join(out, stage), { recursive: true });
+    if (done.error?.code === 'ETIMEDOUT') return { timedOut: true, error: `${elapsed} s` };
+    if (done.error || done.signal) return { error: done.error?.message || done.signal };
+    const row = existsSync(report) && JSON.parse(readFileSync(report, 'utf8')).find(r => r.id === id);
+    if (!row) return { error: `no report for ${id}` };
+    // A pixel difference or changed simulation intentionally exits 1. Judge the measured result.
+    if (done.status && !row.changed && !row.simMoved && !row.error) return { error: `exit ${done.status}` };
+    if (stage === 'before' && drawn(row)) copyFileSync(join(STILL_DIR, 'stills.json'), join(out, 'stills.json'));
+    return row;
+  };
+  const result = compareStill({ id, before, after, use, capture });
   const ruler = execFileSync('git', ['diff', '--name-only', before, after, '--', 'scripts/engine/world-stills', 'design/program/engine/replays'], { encoding: 'utf8' }).trim();
   if (ruler) notes.push(`The still tool's own page or replays differ between the two commits, which can change a picture by itself: ${ruler.split('\n').join(', ')}`);
 
-  const result = judge({ ids, record, control, after: changed, flightBefore, flightAfter });
   const text = render(result, { before, after, notes });
   console.log(text);
   writeFileSync(join(out, 'verdict.md'), text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-  if (result.failed) console.log(`::error::${result.headline}`);
-  else if (result.unjudged.length) console.log(`::warning::${result.headline}: ${result.unjudged.join(' | ')}`);
+  if (result.failed || result.still.verdict !== 'same') {
+    console.log(`::${result.failed ? 'error' : 'warning'}::${id} ${result.headline} — ${result.still.why.join(' | ')}`);
+  }
   process.exitCode = result.failed ? 1 : 0;
 }
 
