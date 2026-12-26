@@ -761,6 +761,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/ilexArkBody.js",
   "../ai/adventureSenses.js",
   "../data/stationBubbles.js",
+  "../systems/lawResponseReadModel.js",
   "../ai/hostility.js",
   "../combat/capitalPlatePersistence.js",
   "../missions/starterWorkday.js",
