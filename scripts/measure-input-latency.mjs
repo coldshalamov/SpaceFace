@@ -55,31 +55,38 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   let interruption = null;
 
   function ready() {
-    return !held && neutralDraws >= 2 && performance.now() - lastDrawAt < 150;
+    return !interruption && !gate() && !held && neutralDraws >= 2
+      && performance.now() - lastDrawAt < 150;
   }
 
   function fail(reason) { interruption ??= reason; }
 
-  function inspect() {
-    if (window[drawKey] !== observe) fail('draw-witness-replaced');
-    if (document.visibilityState !== 'visible') fail('page-hidden');
+  function gate() {
+    if (window[drawKey] !== observe) return 'draw-witness-replaced';
+    if (document.visibilityState !== 'visible') return 'page-hidden';
     const live = state.run;
     if (window.SF?.state !== state || state.render !== render || state.mode !== 'flight'
         || state.entities.get(state.playerId) !== player || player.occupantGeneration !== life
         || !player.alive || live?.phase !== 'active' || live.retireToken !== token
         || live.wave !== settings.round || live.arenaId !== settings.arenaId
-        || render.admissionRunGeneration !== admission) fail('fight-changed');
+        || render.admissionRunGeneration !== admission) return 'fight-changed';
     if (render.presentedContextGeneration !== context || render.contextRecovery?.pending
-        || render.contextRecovery?.simPaused) fail('graphics-context-changed');
-    if (render.frameCap !== rate) fail('effective-frame-cap-changed');
+        || render.contextRecovery?.simPaused) return 'graphics-context-changed';
+    if (render.frameCap !== rate) return 'effective-frame-cap-changed';
     if (!(state.timeScale > 0) || render.loadSession?.veil?.holdsSim || state.ui?.screenStack?.length
-        || document.getElementById('sf-world-hold') || document.getElementById('sf-focus-pause')) fail('flight-held');
+        || document.getElementById('sf-world-hold') || document.getElementById('sf-focus-pause')) return 'flight-held';
+    return null;
+  }
+
+  function inspect(allowIdleHold = false) {
+    const reason = gate();
+    if (reason && !(allowIdleHold && reason === 'flight-held' && current?.atMs == null)) fail(reason);
     return interruption;
   }
 
   function observe(drawRender) {
     try {
-      if (drawRender !== render || inspect()) return;
+      if (drawRender !== render || inspect(true)) return;
       const frame = render.worldSubmittedFrames;
       if (!Number.isSafeInteger(frame) || frame <= lastFrame) return;
       const at = performance.now();
@@ -164,7 +171,8 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   }
 
   window[key] = {
-    ready: () => inspect() || ready(),
+    ready,
+    status() { return { ready: ready(), reason: gate() || interruption }; },
     arm() { current = { atMs: null, baseline: null, result: null }; },
     result: () => (inspect() ? { status: 'interrupted', reason: interruption } : current?.result),
     take() {
@@ -248,8 +256,12 @@ export async function measureInputLatency(page, { rate, requested, timeout = val
   if (armed === 'armed') {
     try {
       for (let attempt = 0; attempt < requested; attempt++) {
-        const ready = await condition(key => window[key]?.ready(), 3000).catch(() => 'released-baseline-timeout');
-        if (ready !== true) { interruption = String(ready); break; }
+        const ready = await condition(key => window[key]?.ready() === true, 3000).catch(() => false);
+        if (ready !== true) {
+          const status = await evaluate(key => window[key]?.status?.() ?? null).catch(() => null);
+          interruption = status?.reason ? String(status.reason) : 'released-baseline-timeout';
+          break;
+        }
         await evaluate(key => window[key].arm());
         try {
           await withPlaywrightDeadline(timeout(2000), () => new Error('KeyW down did not finish'), () => page.keyboard.down('KeyW'));

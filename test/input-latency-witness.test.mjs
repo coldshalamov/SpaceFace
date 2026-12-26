@@ -15,8 +15,9 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   const mesh = { visible: true, parent: {}, userData: { presentationOccupantGeneration: 4 } };
   const stream = { _owner: player, group: { visible: true, parent: {} },
     _throat: { visible: true, count: 1, material: { uniforms } } };
+  let holdPlate = null;
   const document = {
-    visibilityState: 'visible', getElementById: () => null,
+    visibilityState: 'visible', getElementById: name => name === 'sf-world-hold' ? holdPlate : null,
     addEventListener: (name, callback) => events.set(name, callback),
     removeEventListener: name => events.delete(name),
   };
@@ -39,6 +40,10 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   const witness = window.__SF_INPUT_LATENCY_WITNESS__;
   draw(0.040);
   draw(0.035);
+  holdPlate = {};
+  assert.equal(witness.ready(), false, 'a launch hold plate blocks arming without poisoning the witness');
+  assert.equal(witness.status().reason, 'flight-held');
+  holdPlate = null;
   assert.equal(witness.ready(), true);
   witness.arm();
   key('keydown', false);
