@@ -13,7 +13,7 @@ import { createBenchArrival } from './lib/uiBenchArrival.mjs';
 import { findBannedPlayerWords } from './lib/playerWords.mjs';
 import { judgeAudit, formatAudit } from './lib/uiBenchAudit.mjs';
 import { PNG } from 'pngjs';
-import { readLock, stale } from './lib/gameLockOwnership.mjs';
+import { inheritedOwnerHoldsLock, readLock, stale } from './lib/gameLockOwnership.mjs';
 import {
   BENCH_OPENERS, classifyRing, focusLimit, formatFocusVerdict, judgeArrowMoves, judgeFocusStop, judgePadGraph,
   imageDiffPixels, judgeTabOrder, ringBandContrast,
@@ -25,7 +25,9 @@ import {
 // walk in 232 s. The wait is bounded so a long capture batch cannot starve the bench — past it, the
 // shoot yields exactly as before (STRUCT-PICTURES-IN-SECONDS).
 const GAME_BOOT_WAIT_MS = 120_000;
-if (gameBootRunning()) {
+// When game-lock launched this bench, that lock is ours for the entire
+// shoot. Only a different owner's boot should delay a menu capture.
+if (!inheritedOwnerHoldsLock() && gameBootRunning()) {
   const deadline = Date.now() + GAME_BOOT_WAIT_MS;
   let noted = false;
   while (gameBootRunning() && Date.now() < deadline) {
