@@ -16,7 +16,7 @@ export const HULL_LAYOUT_KIND_OUTLAW_PATCHED = 10;
 export const LANCER_PAINT = Object.freeze({ kind: 11, strength: 0.96, accent: '#cee8dd' });
 export const CORSAIR_PAINT = Object.freeze({ kind: 12, strength: 0.90, accent: '#c4743f' });
 const FREIGHT_BANDS = Object.freeze({ kind: 13, strength: 0.88, accent: '#f3cb79' });
-const REAVER_FINS = Object.freeze({ kind: 14, strength: 0.96, accent: '#f1ac61' });
+const REAVER_FINS = Object.freeze({ kind: 14, strength: 0.25, accent: '#8d1821' });
 const PATROL_BANDS = Object.freeze({ kind: 15, strength: 0.92, accent: '#e5f3fa' });
 
 /** Mount only on the authored panels. These ship IDs come from the

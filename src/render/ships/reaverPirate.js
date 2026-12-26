@@ -23,7 +23,7 @@
 // Coordinate contract: +X forward, +Y up, +Z starboard, metres. collisionRadius ~16-18 (enemies.js).
 import * as THREE from 'three';
 import * as kit from './shipKit.js';
-import { mergeCompatibleGeometries } from '../geometryMerge.js';
+import { fitRaiderPlates } from './raiderCutwork.js';
 
 const COLOR = Object.freeze({
   hull: '#5a4a44',          // dirty brown-grey base — a sun-bleached stolen civilian hull
@@ -57,7 +57,7 @@ function cutFin(box, { side, sweep }) {
 }
 
 // The release Rig has an open truss, not the loft below. Its rails sit at ±1.2 m.
-// Bake into the existing painted primitive before hull coordinates, instancing and
+// Bake into the paint and signal primitives before hull coordinates, instancing and
 // CPU detach. The same decoder runs on context restore, so its buffers match.
 export function registerReaverTrim(loader, metadata) {
   if (!/^sf\.render\.ashline-rig(?:-lod[12])?$/.test(metadata?.assetId)) return;
@@ -65,41 +65,14 @@ export function registerReaverTrim(loader, metadata) {
     name: 'ReaverTrim',
     afterRoot({ scene }) {
       for (const row of metadata.runtime?.primitives || []) {
-        if (!/^LOD[012]_MOTION_HULL_CORE_Hull$/.test(row.name) || !row.matrix) continue;
+        const match = /^LOD([012])_MOTION_HULL_CORE_(Hull|Lights_Cyan)$/.exec(row.name);
+        if (!match || !row.matrix) continue;
         const mesh = scene.getObjectByName(row.name);
         if (mesh?.material?.userData?.forgeShip !== 'ashline_rig') continue;
-        const toLocal = new THREE.Matrix4().fromArray(row.matrix).invert();
-        const fins = TRIM.map(fin => rigFin(fin, toLocal, mesh.geometry.attributes));
-        const merged = mergeCompatibleGeometries([mesh.geometry, ...fins]);
-        if (merged) mesh.geometry = merged;
+        fitRaiderPlates(mesh, row, Number(match[1]), match[2] === 'Lights_Cyan');
       }
     },
   }));
-}
-
-function rigFin(fin, toLocal, attributes) {
-  const { x, side, width, span, painted } = fin;
-  const box = cutFin(new THREE.BoxGeometry(width, 0.32, span), fin);
-  box.translate(x, 0.3, side * (0.85 + span / 2)).applyMatrix4(toLocal);
-  // Sample the plain plate patch the Rig's own hull panels use, not the whole 0..1 sheet.
-  const uv = box.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, -0.02 + uv.getX(i) * 0.78, 0.58 + uv.getY(i) * 0.38);
-  box.computeTangents();
-  // Match the package's quantized buffers, including painted vertex colour.
-  const count = box.attributes.position.count;
-  for (const [name, source] of Object.entries(attributes)) {
-    const values = box.attributes[name];
-    if (!values && name !== 'color') continue;
-    const size = source.itemSize;
-    const packed = new THREE.BufferAttribute(new source.array.constructor(count * size), size, source.normalized);
-    packed.gpuType = source.gpuType;
-    for (let i = 0; i < count; i++) {
-      if (name === 'color') packed.setXYZ(i, 1, painted ? 0.16 : 0.82, 0.75);
-      else for (let j = 0; j < size; j++) packed.setComponent(i, j, values.getComponent(i, j));
-    }
-    box.setAttribute(name, packed);
-  }
-  return box;
 }
 
 /**
