@@ -117,8 +117,14 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
+      # Give Git a chance to retry a stalled transfer instead of spending
+      # the entire 90-minute test budget waiting for the checkout.
       - name: Checkout
         uses: actions/checkout@v4
+        timeout-minutes: 15
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1024'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           fetch-depth: 0
           filter: blob:none
