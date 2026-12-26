@@ -24,6 +24,61 @@ node "$port/check.mjs" A1 --since=$green
 - Start at 2–4 related edits. Grow the batch after two green runs. Save `$green = git rev-parse HEAD` after a passing commit. For an uncommitted failure keep the direct test and halve the owned module list with its dependencies. Leave other builders' files untouched. Test the smallest suspect edit, fix it and rerun the original group.
 - For a **committed** red group, `--since=$green` with no working paths rechecks the first failing file alone at both ends, then probes up to four midpoints. It prints adjacent passing and failing snapshots and stays red. It assumes a repeatable regression within 16 linear commits modifying existing JS modules. Changed test, fixture, merge, timeout or conflicting result means no attribution. Check the named case directly. Never reset the checkout.
 
+## Sonnet checkpoints and promotion
+
+Move future sprint work to one **dedicated checkout** on `foundation/ember-<id>` based on current published master. Never switch branches under another builder. If you need a fresh checkout, use `git worktree add -b foundation/ember-perf ../SpaceFace-ember-perf origin/master` with a free name and location. Use its repo root for all three agents. Install its dependencies once. Preserve any unfinished owned changes separately and transfer only their named paths. Keep existing gameplay comparisons and the original measurement BASE. Pin `$start` to the full commit immediately before the first new packet on this branch. This review start stays fixed across sessions. Do not mark previously published changes as reviewed.
+
+A packet is one coherent implementation change and its direct check, committed together. The reviewer uses the diff from the last accepted review, with a hard 48,000-byte limit. Keep individual changes much smaller. Preview before pushing. If a batch is getting large, finish reviewing the previous pushed batch early. Split oversized or unrelated edits before committing. In a new shell recover the same start from your first packet's parent. Do not send private material, raw saves, logs or secrets.
+
+```powershell
+$port = 'scripts/engine/render-port'
+$candidateBranch = git branch --show-current
+$sha = git rev-parse HEAD
+$range = @("--base=$start","--ref=$sha","--branch=$candidateBranch")
+node "$port/review.mjs" @range
+# Lead pushes this exact, checked candidate to the dedicated branch only.
+# Reviewer runs the following once after the push.
+node "$port/review.mjs" @range --run
+node "$port/ci.mjs" --ref=$sha --branch=$candidateBranch
+```
+
+`--run` calls local Claude Code with `--model sonnet --effort xhigh` at five commits, 30 KB or a sensitive boundary. It sends the committed text diff with tools disabled. Use `--run --final` sooner for the first use of a new architecture, changes to game authority, GPU cutover, a tricky regression, or the last short batch. Use this only when the steering prompt authorizes the review. Never use a paid review to poll CI.
+
+A clear Sonnet PASS advances a private local Git ref keyed by branch and start. Changes since then need review. BLOCK or INCOMPLETE keeps the old checkpoint. Reproduce a finding, make the smallest correction, and recheck the corrected range. Include the earlier failed change. No repeated model calls on an unchanged diff. If the CLI, access or context is missing, advance independent work and leave promotion blocked.
+
+```powershell
+# Recompute $sha and $range after any new commit.
+node "$port/review.mjs" @range --run --final
+node "$port/review.mjs" @range --ready
+```
+
+Only `--ready` checks both the reviewed remote tip and its GitHub results. It never pushes. The exact tip also needs relevant A6/R10 device and visual evidence. Hold integration if any required result is missing or failed. Keep working on independent packets. Preserve unrelated baseline failures and identify their owners. Never relax a test, change the pinned comparison build, bypass review or push directly to master to clear a blockage. Leave the checked candidate for integration. If master moves, verify the actual integrated revision again.
+
+## GitHub loop
+
+Use the existing push jobs. After each isolated push hand the reviewer the actual full SHA and branch. A local commit can differ from the published one. Run once at a useful checkpoint and move on while queued.
+
+```powershell
+node scripts/engine/render-port/ci.mjs --ref=$sha --branch=$candidateBranch
+gh run view $run --json jobs --jq '.jobs[] | select(.conclusion=="failure") | [.databaseId,.name] | @tsv'
+gh run view $run --job $job --log-failed | Select-String 'FAIL|diverging tick|not ok|Error:' | Select-Object -First 4
+```
+
+The first line reads push runs only. Use the other two only for the first relevant failure. Exit 0 requires the six expected checks and other reported push jobs to succeed. Exit 1 means a failure. Exit 2 means incomplete, including missing, cancelled or skipped work. Use an exact GitHub commit page if `gh` is unavailable. Never infer success from a different push. Superseded queued suites may never run. Use the integrated tip for the final decision.
+
+| Automatic check | What the reviewer checks |
+|---|---|
+| Gameplay parity | Independent Swarm and Adventure machines compare the candidate with the fixed entry build using the same scripts and seeds. Inspect the first differing tick, event, count or reload. A failed reference means the comparison is unavailable. |
+| Boot | Actual keyboard and pointer launch into Swarm and Adventure plus a saved Adventure through Continue on software Chromium. Triage launch, shader and missing asset failures separately. |
+| Architecture and check | Dependency boundaries, controls, simulation, scenarios and browser checks. |
+| All-tests and endurance | Sharded tests, longer campaigns, residency and visuals. For many failures use the combined `failures-all` artifact. Compare exact cases with the starting commit. |
+
+Gameplay parity runs on master, main and foundation pushes. The workflow holds master at `4f4c27974e` before CPU changes and the isolated repair line at `95e53603e3`. It records only the reference in temporary storage. The candidate must match. Never refresh expected results from the candidate to get green. The two QA branches run parity alone. They cannot earn a complete push verdict.
+
+Swarm checks tether latch, release, whip impact, kills, restart sequencing and a boss encounter over 2,300 ticks. Adventure checks 900 ticks of sector traffic including combat, saving at tick 450, repeated reload and cargo retention. The existing LIFE-W10 exception can leave a difference between uninterrupted and reloaded play. Inspect its TODO. A passing comparison establishes repeatability against the reference only for these cases.
+
+Return one line per actionable issue with SHA, run ID, failing case or tick, affected owner and smallest next check. Keep pre-existing failures visible. Fix new regressions before building on them. Never assume an old red job explains a new red case. Use the same-SHA `boot.yml` five-attempt Continue dispatch when the intermittent save route changes. Reserve target hardware for motion, latency, GPU and speed decisions.
+
 ## Follow the measured delay
 
 ```powershell
@@ -106,6 +161,7 @@ if ($LASTEXITCODE -eq 0 -and $files) { gh workflow run all-tests.yml --ref $cand
 gh workflow run fight.yml --ref $candidateBranch -f "before=$base"
 gh workflow run all-tests.yml --ref $candidateBranch -f probe=residency
 gh workflow run all-tests.yml --ref $candidateBranch -f probe=controls
+gh workflow run boot.yml --ref $candidateBranch -f doors=continue -f attempts=5
 ```
 
 Set `$candidateBranch` to your pushed branch. Fight requires an ancestor SHA on that branch and runs Swarm and Adventure in parallel. Use only the applicable line when an automatic push job is not already covering it. Existing controls and residency probes use the shipped selection unless explicitly wired to a development build. The runner can check numerical equivalence, software rendering and recovery. Only target hardware determines real GPU speed. On local exit 75 give the slot back and advance another card.
