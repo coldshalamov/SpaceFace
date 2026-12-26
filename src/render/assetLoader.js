@@ -802,7 +802,10 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     isActive,
     load(url, requestOptions = {}) {
       if (!active) return Promise.resolve(null);
-      return loadAuthoredPart(url, { ...requestOptions, renderer, ...loadOptions });
+      return loadAuthoredPart(url, {
+        admissionVisible: role === ASSET_RETAIN_ROLE.PREVIEW,
+        ...requestOptions, renderer, ...loadOptions,
+      });
     },
     release(reason = 'authored-asset-lease-released') {
       if (!active) return 0;

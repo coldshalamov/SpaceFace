@@ -184,3 +184,14 @@ test('a full queue prunes retired tasks before rejecting fresh work', async t =>
   await Promise.all([warm, opening]);
   assert.equal(ran, 2);
 });
+
+test('visible decodes get through an overdue warm backlog without starving it', async t => {
+  const { frame } = host(t);
+  const order = [];
+  const queue = (id, lane) => scheduleGltfCompile(() => order.push(id), lane);
+  const jobs = [queue('warm1', 'ambient'), queue('warm2', 'ambient'),
+    queue('preview1', 'visible'), queue('preview2', 'visible')];
+  for (let i = 0; i < jobs.length; i++) await frame({ cost: 14, elapsed: 500 });
+  await Promise.all(jobs);
+  assert.deepEqual(order, ['preview1', 'warm1', 'preview2', 'warm2']);
+});
