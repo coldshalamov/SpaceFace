@@ -14282,6 +14282,12 @@ export const render = {
     const { renderer, scene, state } = this;
     if (!warm || !warm.root || !renderer || !scene) return null;
     const root = warm.root;
+    const waitAtMost = async (work, ms) => {
+      let timer;
+      try {
+        await Promise.race([work, new Promise(resolve => { timer = setTimeout(resolve, ms); })]);
+      } finally { clearTimeout(timer); }
+    };
     const yieldStep = typeof options.yieldToMain === 'function' ? options.yieldToMain : null;
     const budgetLeft = typeof options.budgetRemainingMs === 'function'
       ? options.budgetRemainingMs
@@ -14296,12 +14302,8 @@ export const render = {
     // counting has finished: closing it early turned every later body away from its real art.
     if (warm.buildsReady) {
       const buildsWaitMs = Math.max(0, Math.min(budgetLeft() - 12000, 30000));
-      await (state.mode === 'menu' ? warm.buildsReady : Promise.race([
-        warm.buildsReady,
-        new Promise((resolve) => setTimeout(resolve, buildsWaitMs)),
-      ]));
-      // A failed continuation already tore the warm down — its root is detached
-      // and both latches cleared; the census below would only fill a dead root.
+      if (state.mode === 'menu') await warm.buildsReady;
+      else await waitAtMost(warm.buildsReady, buildsWaitMs);
       if (warm.building !== true) return null;
     }
     // Only procedural remains use this non-package pool. Visit their own subtrees.
@@ -14334,12 +14336,7 @@ export const render = {
       const finishExtras = [this.rockSurfaceLibraryReady];
       if (this._foundrySet && this._foundrySet.ready) finishExtras.push(this._foundrySet.ready);
       if (this._arenaStageSet && this._arenaStageSet.ready) finishExtras.push(this._arenaStageSet.ready);
-      await Promise.race([
-        Promise.allSettled(
-          warm.decodes.concat(warm.pendingAttachments, finishExtras),
-        ),
-        new Promise((resolve) => setTimeout(resolve, decodeWaitMs)),
-      ]);
+      await waitAtMost(Promise.allSettled(warm.decodes.concat(warm.pendingAttachments, finishExtras)), decodeWaitMs);
     }
     try { warmPresentedHullHitFlashes(root); } catch (_) { /* flash clones are optional behind the veil */ }
     // Deferred-lane parity: kicks that settled retriable inside the window released
@@ -14368,35 +14365,23 @@ export const render = {
       };
       collectReKicks();
       if (reKicks.length) {
-        await Promise.race([
-          Promise.allSettled(reKicks),
-          new Promise((resolve) => setTimeout(resolve, reKickBudget)),
-        ]);
+        await waitAtMost(Promise.allSettled(reKicks), reKickBudget);
         // Kicks still in flight at the first census can settle retriable during
         // the race — one re-scan gives them the same bounded strike.
         const settledCount = reKicks.length;
         collectReKicks();
         if (reKicks.length > settledCount) {
           const tailBudget = Math.max(0, Math.min(budgetLeft() - 2000, 8000));
-          await Promise.race([
-            Promise.allSettled(reKicks.slice(settledCount)),
-            new Promise((resolve) => setTimeout(resolve, tailBudget)),
-          ]);
+          await waitAtMost(Promise.allSettled(reKicks.slice(settledCount)), tailBudget);
         }
       }
     }
 
     // Snapshot once. An unrelated in-flight decode must never hold up this roster.
     this._armCrucibleWarmBuildingSettle(warm);
-    // Sync settled peek instead of the awaited registry walk: settledOnly semantics
-    // and Map order are identical, minus one promise pair per live decode entry.
-    let records = [];
-    try {
-      records = peekSettledAuthoredEntries(renderer, launchPackageKeys(warm, state));
-    } finally {
-      // A mid-finish throw must not leave residency leases pointing at a live owner.
-      warm.building = false;
-    }
+    // The bounded settle above owns both latches. Peeking the cache must not
+    // cancel an upload that is still running for a mounted specimen.
+    const records = peekSettledAuthoredEntries(renderer, launchPackageKeys(warm, state));
     // A follow-up census re-peeks every record; holders already mounted for a key are not
     // instantiated twice — only records that settled after the first census are new work.
     const instantiatedKeys = warm.censusInstantiatedKeys || (warm.censusInstantiatedKeys = new Set());
