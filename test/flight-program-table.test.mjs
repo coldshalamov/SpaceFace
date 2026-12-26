@@ -440,6 +440,20 @@ test('Cryo reserves distinct texture units for the deadlight volume, shadow comp
   }
 });
 
+test('the material upload preserves the renderer-owned finish on each batched ship', async () => {
+  const { surfaces } = await import('../src/render/flightPrograms.generated.js');
+  const batched = surfaces.filter(s => s.vertexShader.includes('batchingFinishTexture'));
+  assert.ok(batched.some(s => s.name === 'illustrated-instance'));
+  for (const family of batched) {
+    const p = { shaderID: 'physical', uniforms: {}, batching: true, vertexShader: '', fragmentShader: '' };
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, null, () => family.keys[0]);
+    assert.equal(p.flightSurface, family.name);
+    assert.ok(!Object.hasOwn(p.uniforms, 'batchingFinishTexture'), family.name);
+    assert.ok(!Object.hasOwn(p.uniforms, 'batchingTexture'), family.name);
+  }
+});
+
 test('Cryo ice returns from screen to HDR without a second effect program or a stale colour transform', t => {
   const stage = createCryoSet(new THREE.Scene());
   t.after(() => stage.dispose());

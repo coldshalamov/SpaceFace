@@ -99,7 +99,11 @@ function buildFamilyMaps(effectFamilies, surfaceFamilies, collection = []) {
   // volume or comparison depth texture. GLSL ES qualifies both as highp.
   const samplers = new Map([...effectFamilies, ...surfaceFamilies].map(family => [
     family, [...(family.vertexShader + '\n' + family.fragmentShader)
-      .matchAll(/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler(?:2DShadow|2D|3D|Cube))\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
+      .matchAll(/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler(?:2DShadow|2D|3D|Cube))\s+(\w+)\s*;/g)]
+      // The renderer binds these per object, before the material upload.
+      // A neutral material entry here would overwrite every batch's finish.
+      .filter(([, , id]) => !/^batching(?:Id|Color|Finish)?Texture$/.test(id))
+      .map(([, type, id]) => [id, type]),
   ]));
   const inlineBySource = new Map();
   for (const entry of collection) {

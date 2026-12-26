@@ -118,17 +118,21 @@ export function glacierMaterial(map,lamp) {
         vec2 plane = abs(N.x)>abs(N.z) ? vP.zy : vP.xy;
         if(abs(N.y)>.72) plane=vP.xz;
         vec2 block = mat2(.99,.12,-.12,.99)*plane / 143.;
-        vec3 saltIce = texture2D(uFossil,block).rgb;
+        vec3 saltIce = texture2D(uFossil,block,.42).rgb;
         float chips = clamp((saltIce.g-.022)*6.1,0.,1.);
         vec3 dx = dFdx(vP), dy = dFdy(vP);
         vec3 across = cross(dy,N), up = cross(N,dx);
         float area = max(.000001,dot(dx,across));
-        N = normalize(N*area - .83*(across*dFdx(chips)+up*dFdy(chips)));
+        // Tiny bubbles can throw a glint. Only the larger shear planes bend
+        // the buried fracture. Cap the slope even at point-blank range.
+        vec3 shear = N;
+        vec3 slope = .095*(across*dFdx(chips)+up*dFdy(chips))/area;
+        N = normalize(shear-slope*inversesqrt(1.+18.*dot(slope,slope)));
         float facing = clamp(dot(N,V),0.,1.);
         float exposed = max(0.,dot(N,L));
         float rim = pow(1.-facing,3.);
         // Looking through the surface separates the fault from the frost.
-        vec3 through = refract(-V,N,.762);
+        vec3 through = refract(-V,shear,.762);
         vec2 slip = (through.xz+through.y*.17)*(4.+14.*vCut.z);
         vec2 uv = (vP.xz + vec2(.37,-.95)*vP.y)*.00383;
         vec4 shell = texture2D(uPressure,uv);
@@ -150,11 +154,11 @@ export function glacierMaterial(map,lamp) {
         col += vec3(.024,.22,.35)*(veins+thin*thin*.57+salt);
         col += vec3(.66,.91,.97) * (snow*(.043+.59*exposed)*(.44+grain.a)
           + fracture*(.06+.72*exposed+.36*rim) + rim*(.024+.16*thin));
-        float frost = .46+chips*1.73;
+        float frost = .57+chips*1.11;
         col *= frost;
         col += saltIce*(.10+.68*thin+.49*exposed+.3*rim) + trapped*(.085+.62*thin)*layer;
         vec3 h = normalize(L+V);
-        col += vec3(.74,.89,1.)*pow(max(0.,dot(h,N)),55.)*(.45+grain.a);
+        col += vec3(.74,.89,1.)*pow(max(0.,dot(h,N)),46.)*(.21+.48*grain.a);
         if (uBowGain>0. && range<${(LOOK_HEADLIGHT.range+200).toFixed(1)}) {
           vec3 sfLensRay=(viewMatrix*vec4(uBowSource,1.)).xyz-vEye;
           vec3 sfLensAxis=normalize(mat3(viewMatrix)*(uBowSource-uBowTarget));
@@ -163,9 +167,9 @@ export function glacierMaterial(map,lamp) {
             (1.-smoothstep(46.,${LOOK_HEADLIGHT.range.toFixed(1)},sfLensDepth));
           float front = max(0.,dot(normalize(sfLensRay),mat3(viewMatrix)*N));
           vec3 normalLight = normalize(sfLensRay)*mat3(viewMatrix);
-          float glint = pow(max(0.,dot(N,normalize(normalLight+V))),29.);
+          float glint = pow(max(0.,dot(N,normalize(normalLight+V))),23.);
           col += light*(vec3(.07,.17,.27)*veins + (.34*trapped+saltIce*1.33)*(.29+1.11*front)
-            + vec3(.64,.84,.92)*(front*(fracture*.55+.15*snow)+glint*.66));
+            + vec3(.64,.84,.92)*(front*(fracture*.55+.15*snow)+glint*.38));
         }
         vec3 dust = vec3(.007,.025,.037);
         float bank = (1.-smoothstep(-69.,34.,vP.y+shell.a*32.))*smoothstep(110.,920.,range);
