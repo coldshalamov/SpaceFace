@@ -5,7 +5,7 @@ import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
 import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot } from '../src/core/timeEffects.js';
 import { FixedStepClock } from '../src/core/clock.js';
-import { exerciseControls, flightResponse, observeFlightControls } from '../scripts/probe-flight-visual.mjs';
+import { exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
@@ -307,6 +307,21 @@ test('slow draws pace the worker and preserve submitted left and boost frames be
   assert.ok(flightResponse('boost', edge.before, frames[1]));
   assert.equal(flightResponse('boost', edge.before, current), false, 'already stopped');
   assert.equal(flightResponse('boost', edge.before, { ...frames[1], player: 2 }), false);
+  // At the slow turn rate CI advanced only 65 ticks in 30s, still moving forward.
+  player.rot = Math.PI / 2;
+  player.vel.z = 215;
+  press('KeyS');
+  applyRemoteTimeEffectsSnapshot(worker, 'page', readLocalTimeEffectsSnapshot(state));
+  player.vel.z = 28;
+  draw();
+  const reverse = monitor.read();
+  assert.equal(reverse.current.tick - reverse.edge.before.tick, 30);
+  assert.equal(flightResponse('reverse', reverse.edge.before, reverse.current), false);
+  player.vel.z = -10;
+  draw();
+  const reversed = monitor.read().current;
+  assert.ok(flightResponse('reverse', reverse.edge.before, reversed));
+  assert.equal(flightResponse('reverse', reverse.edge.before, { ...reversed, frame: reverse.edge.before.frame }), false);
   timeEffects.set('pause', { scale: 0 });
   monitor.stop();
   assert.equal(next, null);
@@ -314,4 +329,21 @@ test('slow draws pace the worker and preserve submitted left and boost frames be
   assert.equal(state.timeScale, 0);
   timeEffects.clear('pause');
   assert.equal(state.timeScale, 1);
+});
+
+test('mobile flight capture uses the visible CSS canvas bounds and current admission', t => {
+  const box = { left: 0, top: 0, right: 390, bottom: 844 };
+  const canvas = { width: 780, height: 1688, checkVisibility: () => true, getBoundingClientRect: () => box };
+  const loadSession = { picture: { validation: { ok: true } } };
+  globalThis.window = { innerWidth: 390, innerHeight: 844, SF: { state: { render: { loadSession } } } };
+  globalThis.document = { getElementById: id => id === 'gl-canvas' && canvas };
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
+  const frame = readFlightFrame();
+  assert.equal(frame.submitted, true);
+  assert.deepEqual(frame.clip, { x: 0, y: 0, width: 390, height: 844 });
+  box.left = 390;
+  box.right = 780;
+  assert.throws(readFlightFrame, /outside viewport/);
+  canvas.checkVisibility = () => false;
+  assert.throws(readFlightFrame, /must be visible/);
 });

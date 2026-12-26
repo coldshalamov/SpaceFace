@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { render, createOpeningSpecimenCohort } from '../src/render/renderer.js';
+import { holdStaticBatchGeometry } from '../src/render/staticBatchGeometryCache.js';
 import { admitOpeningUnitsAcrossSlices, collectAdmissionUnitsPaced, uniqueAdmissionUnits } from '../src/render/residencyManager.js';
 import { openingCompileIssueKey, recordOpeningDraws, openingPreparedFilter } from '../src/render/runtime/openingAdmissionPlanning.js';
 
@@ -10,6 +11,9 @@ test('loading links pool and fallback variants behind one fence and releases tem
   const host = { scene, _meshes: new Map(), state: { mode: 'loading',
     render: { compileObjectPipelines() { calls.push('standalone'); } } } };
   const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const releaseGeometry = holdStaticBatchGeometry(geometry);
+  let geometryDisposals = 0;
+  geometry.addEventListener('dispose', () => geometryDisposals++);
   const mounted = new THREE.InstancedMesh(geometry, material, 2);
   mounted.setColorAt(0, new THREE.Color());
   scene.add(mounted);
@@ -17,8 +21,12 @@ test('loading links pool and fallback variants behind one fence and releases tem
   const resource = { geometry, material };
   const stage = render._runKeyedAsteroidSpecimenWarm.bind(host);
   await stage([resource, resource], { cohort });
+  const twins = [...cohort.leaves];
+  assert.equal(twins.length, 2);
+  // Only an InstancedMesh owns a per-object buffer and emits dispose.
+  const instance = twins.find(mesh => mesh.isInstancedMesh);
   let disposed = 0;
-  for (const twin of cohort.leaves) twin.addEventListener('dispose', () => disposed++);
+  instance.addEventListener('dispose', () => disposed++);
   const units = uniqueAdmissionUnits([mounted, ...cohort.leaves]);
   assert.deepEqual(units.geometrySubjects.filter(m => m.geometry === geometry && m !== mounted), []);
   assert.equal(units.programSubjects.length, 3);
@@ -26,7 +34,12 @@ test('loading links pool and fallback variants behind one fence and releases tem
   await admitOpeningUnitsAcrossSlices({
     renderer: {}, units, strict: true, issueKeyFor: openingCompileIssueKey,
     beginReadinessBatch: () => ({
-      drain() { calls.push('drain'); assert.equal(disposed, 0); return { programs: 0 }; },
+      drain() {
+        calls.push('drain');
+        assert.equal(disposed, 0);
+        assert.ok(twins.every(mesh => mesh.parent));
+        return { programs: 0 };
+      },
       close() {},
     }),
     compileLeaves(leaves) {
@@ -44,11 +57,18 @@ test('loading links pool and fallback variants behind one fence and releases tem
   assert.deepEqual(calls, ['colored', 'plain', 'direct', 'drain']);
   cohort.dispose();
   cohort.dispose();
-  assert.equal(disposed, 2);
+  assert.equal(disposed, 1);
+  assert.ok(twins.every(mesh => mesh.parent === null));
+  assert.equal(cohort.leaves.length, 0);
   assert.deepEqual(scene.children, [mounted]);
   assert.equal(mounted.material, material);
   await stage([resource]);
   assert.equal(calls.at(-1), 'standalone', 'unrelated live registrations still own their warm');
+  assert.equal(geometryDisposals, 0, 'the mounted mesh retains the shared geometry');
+  mounted.dispose();
+  releaseGeometry();
+  assert.equal(geometryDisposals, 1, 'both fallback variants released their leases');
+  material.dispose();
 });
 
 test('cancelled specimen collection releases its twins before the source geometry', async () => {

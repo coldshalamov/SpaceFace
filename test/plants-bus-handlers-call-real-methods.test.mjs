@@ -6,29 +6,25 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Plants, plus the Swarm/survival systems that share the run:ended reset pattern. (missions.js mixes
-// its handlers in from other modules, so a same-file check would be wrong there.)
+// Most callbacks call a method declared next to the registration. Import only
+// modules with indirect definitions so a factory result must really be callable.
 const DIRS = ['src/systems/plants', 'src/systems'];
 const INCLUDE = (dir, f) => dir.endsWith('plants') || /^(swarm|survival)/.test(f);
 const HANDLER = /on\(\s*'[^']+'\s*,\s*\([^)]*\)\s*=>\s*this\.(_[A-Za-z0-9]+)\(/g;
+const METHOD = /^\s*(?:async\s+)?(_[A-Za-z0-9]+)\s*\([^)]*\)\s*\{/gm;
 
-function defines(src, name) {
-  const lines = src.split('\n');
-  return lines.some((line) => {
-    const t = line.trim();
-    return t.startsWith(`${name}(`) || t.startsWith(`async ${name}(`)
-      || t.includes(`${name} = (`) || t.includes(`${name} = function`) || t.includes(`${name}: function`)
-      || t.includes(`this.${name} =`);
-  });
-}
-
-test('every on(event, () => this._name(...)) handler calls a method its file defines', () => {
+test('plant and survival bus handlers call real system methods', async () => {
   const missing = [];
   for (const dir of DIRS) {
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && INCLUDE(dir, n))) {
       const src = readFileSync(join(dir, f), 'utf8');
       const names = new Set([...src.matchAll(HANDLER)].map((m) => m[1]));
-      for (const name of names) if (!defines(src, name)) missing.push(`${dir}/${f}: this.${name}()`);
+      for (const [, name] of src.matchAll(METHOD)) names.delete(name);
+      if (!names.size) continue;
+      const systems = Object.values(await import(`../${dir}/${f}`));
+      for (const name of names) {
+        if (!systems.some(system => typeof system?.[name] === 'function')) missing.push(`${dir}/${f}: this.${name}()`);
+      }
     }
   }
   assert.deepEqual(missing, []);

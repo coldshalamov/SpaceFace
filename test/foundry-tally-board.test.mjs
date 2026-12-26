@@ -363,7 +363,8 @@ test('Foundry set keeps the tally board frozen on steady frames, hides it in the
   assert.equal(steadyLocal.mock.callCount(), 0);
   assert.equal(steadyWorld.mock.callCount(), 0);
 
-  // Pilot inside the gatehouse bay hides both roof and board; rebase still refreshes board.matrixWorld.
+  // A hidden board can defer its world product until the first visible frame.
+  const before = new THREE.Vector3().setFromMatrixPosition(board.matrixWorld);
   const inBayPlayer = { id: 1, isPlayer: true, alive: true, pos: { x: 800 + FOUNDRY_GATEHOUSE.x, z: -1200 + FOUNDRY_GATEHOUSE.z } };
   set.installBanks([inBayPlayer], 1);
   assert.equal(board.visible, false);
@@ -371,11 +372,17 @@ test('Foundry set keeps the tally board frozen on steady frames, hides it in the
   origin.z = -150;
   set.frame(1 / 60, membrane);
   updatePresentedSceneMatrices(scene);
-  assert.equal(steadyWorld.mock.callCount(), 1);
+  assert.equal(steadyWorld.mock.callCount(), 0, 'the hidden board skips the rebase walk');
 
   const outsidePlayer = { id: 1, isPlayer: true, alive: true, pos: { x: 800, z: -1200 + 260 } };
   set.installBanks([outsidePlayer], 1);
   assert.equal(board.visible, true);
+  set.frame(1 / 60, membrane);
+  updatePresentedSceneMatrices(scene);
+  assert.equal(steadyWorld.mock.callCount(), 1, 'the first visible frame must apply the rebase');
+  assert.equal(steadyLocal.mock.callCount(), 0, 'the board stays fixed to the roof');
+  const expected = before.sub(new THREE.Vector3(origin.x, 0, origin.z));
+  assert.ok(expected.distanceTo(new THREE.Vector3().setFromMatrixPosition(board.matrixWorld)) < 1e-9);
 
   set.dispose();
   assert.equal(canvases[0].width, 0);

@@ -33,6 +33,7 @@ import {
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import {
   createRendererLifecycleBindings,
+  disposeRendererOwnedResources,
   retireAppearanceGpuGeneration,
   receiptReportsContextLost,
   queueContextRecoveryExactTargetTouch,
@@ -981,7 +982,7 @@ test('repeated losses merge provenance into one stash; empty stashes are rejecte
   assert.deepEqual(geometry._listeners.dispose, []);
 });
 
-test('renderer wiring: the loss handler stashes the consumed provenance and teardown strips before any dispose fires', () => {
+test('the renderer loss handler stashes the consumed provenance and includes detached resources', () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const lostAt = source.indexOf('const onContextLost = (ev) =>');
   const lostEnd = source.indexOf('const onContextRestored = (source) =>', lostAt);
@@ -1019,13 +1020,32 @@ test('renderer wiring: the loss handler stashes the consumed provenance and tear
     'environment bake must retain the lazy equirectangular callback identity delta',
   );
 
-  const disposeAt = source.search(/function disposeObject\(obj\b/);
-  assert.ok(disposeAt >= 0, 'disposeObject must be inspectable');
-  const disposeBody = source.slice(disposeAt, source.indexOf('\nfunction ', disposeAt + 10));
-  const stripAt = disposeBody.indexOf('detachStashedStaleWebGlDisposeListeners([obj]);');
-  const traverseAt = disposeBody.indexOf('obj.traverse((c) => {');
-  assert.ok(stripAt >= 0, 'teardown must strip stashed stale listeners from the tree');
-  assert.ok(traverseAt > stripAt, 'the strip must run before the disposal traversal — any later and the world-site controller disposes fixture geometries through stale callbacks before their strip');
+});
+
+test('renderer teardown strips parked listeners before a site controller can dispose its child', () => {
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  const child = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(root);
+  root.add(child);
+  const events = [];
+  const stale = () => events.push('stale');
+  child.geometry.addEventListener('dispose', stale);
+  child.geometry.addEventListener('dispose', () => events.push('current'));
+  stashStaleWebGlDisposeProvenance({ geometries: new Set([stale]) });
+  // The controller owns the fixture. Its disposal runs on the parent, before
+  // the tree walk would otherwise visit the child's geometry.
+  child.userData.borrowedGeometryMaterial = true;
+  root.userData.disposeWorldSitePresentation = () => {
+    events.push('site');
+    child.geometry.dispose();
+    child.material.dispose();
+  };
+  disposeRendererOwnedResources({
+    scene, state: { render: {}, entities: new Map() }, _meshes: new Map([[7, root]]),
+  });
+  assert.deepEqual(events, ['site', 'current']);
+  assert.equal(child.geometry.hasEventListener('dispose', stale), false);
 });
 
 import { createResidencyPlanTable, RESOURCE_STATE } from '../src/render/residency/planTable.js';

@@ -208,6 +208,13 @@ export async function buildRuntimeTableForRenderGlb(renderGlbPath, options = {})
     // rather than the glTF asset extras readAssetMetadata would consult, so pass it explicitly.
     assetId: options.assetId || assetExtras.spacefaceAsset?.assetId || assetExtras.assetId || null,
   });
+  // JSON records both signs of zero as 0. Matrix multiplication can produce -0
+  // on only one Three.js backend. Keep all other bits for exact package checks.
+  for (const rows of [table.markers, table.primitives]) {
+    for (const { matrix } of rows) {
+      for (let i = 0; i < matrix.length; i++) if (Object.is(matrix[i], -0)) matrix[i] = 0;
+    }
+  }
   if (options.boundsOverride) table.bounds = options.boundsOverride;
   return table;
 }

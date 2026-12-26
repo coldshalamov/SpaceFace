@@ -892,9 +892,10 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       if (!published || !published.requiredUnits
           || published.completedUnits !== published.requiredUnits) {
         getLoadSession(render).picture.ready = false;
+        const pending = requirement.pendingUnitIds?.() ?? [];
         try { requirement.invalidateReceipts?.(); } catch (_) { /* metering only */ }
         throw Object.assign(new Error(
-          `Opening picture still has pending leaves at publication (${(requirement.pendingUnitIds?.() ?? []).join(',')})`),
+          `Opening picture still has pending leaves at publication (${pending.join(',')})`),
           { code: OPENING_PLAN_INCOMPLETE });
       }
     }

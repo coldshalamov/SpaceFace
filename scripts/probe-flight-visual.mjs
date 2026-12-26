@@ -1,6 +1,5 @@
 // Exercise the actual flight controls and the frame the player sees. Physics resets,
 // game mode changes and scene surgery on the page cannot control a worker-owned ship.
-import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -58,6 +57,9 @@ export async function observeFlightControls() {
     burn = undefined;
     edge = { code: event.code, down: event.type === 'keydown', before: snapshot() };
     if (edge.down && edge.code === 'ShiftLeft') burn = { started: false, minEnergy: edge.before.energy };
+    // Reverse has to cancel the remaining boost momentum before crossing zero.
+    // Unlike the turn and burn, this sustained response can span many ticks per draw.
+    if (edge.down && edge.code === 'KeyS' && scale < 0.125) timeEffects.set(source, { scale: 0.125 });
     frames.length = 0;
   };
   const started = ({ shipId }) => {
@@ -160,12 +162,23 @@ export async function exerciseControls(page, log, timeoutMs = 30_000) {
   }
 }
 
-function readAdmission() {
+export function readFlightFrame() {
+  // Read the CSS clip and admission in one page task, even on slow software GL.
+  const canvas = document.getElementById('gl-canvas');
+  if (!canvas?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      || !canvas.width || !canvas.height) throw new Error('flight canvas must be visible');
+  const box = canvas.getBoundingClientRect();
+  const x = Math.max(0, Math.floor(box.left));
+  const y = Math.max(0, Math.floor(box.top));
+  const width = Math.min(window.innerWidth, Math.ceil(box.right)) - x;
+  const height = Math.min(window.innerHeight, Math.ceil(box.bottom)) - y;
+  if (!(width > 0 && height > 0)) throw new Error('flight canvas outside viewport');
   const render = window.SF.state.render;
   const session = render.loadSession;
   const validation = session?.picture?.validation;
   const settle = render.openingCompositionSettle;
   return {
+    clip: { x, y, width, height },
     submitted: validation?.ok === true,
     reason: validation?.reason, missingProgramBindings: validation?.missingProgramBindings?.length,
     uncaptured: validation?.uncaptured?.length,
@@ -190,9 +203,9 @@ async function runViewport(browser, baseUrl, viewport, run, runs, options) {
     const samples = await withPlaywrightDeadline(180_000,
       () => new Error('Flight controls exceeded three minutes'), () => exerciseControls(page, log));
     log('canvas');
-    const shot = await screenshotCanvas(page);
+    const { clip, ...admission } = await page.evaluate(readFlightFrame);
+    const shot = await page.screenshot({ type: 'png', clip });
     const pixels = samplePngPixels(shot);
-    const admission = await page.evaluate(readAdmission);
     const issues = observed.issues.filter(issue => !isIgnorablePlatformShaderCompilerWarning(issue));
     const errors = observed.errorIssues();
     const warnings = issues.filter(issue => issue.type === 'warning');
@@ -259,17 +272,6 @@ function isIgnorablePlatformShaderCompilerWarning(issue) {
   return /^THREE\.WebGLProgram: Program Info Log:/i.test(text)
     && /warning X(?:4000|4122):/i.test(text)
     && !/\b(?:ERROR|VALIDATE_STATUS false|LINK_STATUS false)\b/i.test(text);
-}
-
-async function screenshotCanvas(page) {
-  const box = await page.locator('#gl-canvas').boundingBox();
-  assert.ok(box && box.width > 0 && box.height > 0, 'flight canvas must be visible');
-  const viewport = page.viewportSize() || { width: Math.ceil(box.x + box.width), height: Math.ceil(box.y + box.height) };
-  const x = Math.max(0, Math.floor(box.x));
-  const y = Math.max(0, Math.floor(box.y));
-  const width = Math.max(1, Math.min(Math.ceil(box.width), viewport.width - x));
-  const height = Math.max(1, Math.min(Math.ceil(box.height), viewport.height - y));
-  return page.screenshot({ type: 'png', clip: { x, y, width, height } });
 }
 
 function samplePngPixels(buffer) {

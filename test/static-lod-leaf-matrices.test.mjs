@@ -57,6 +57,9 @@ test('presentation skips inactive LOD leaf work while visible matrices match nat
       tree.root.rotation.set(frame / 30, frame / 60, frame / 20);
       tree.root.scale.set(1 + frame / 100, 1.25, 0.75);
       for (let i = 0; i < tree.leaves.length; i++) {
+        // A static local pose is memoized even by the full Three walk. Exercise
+        // actual composition work so a stale local matrix on reveal also fails.
+        tree.leaves[i].position.y = frame + i;
         tree.leaves[i].visible = (i % 3) === (Math.floor(frame / 10) % 3);
       }
     }
@@ -153,7 +156,7 @@ test('vendored frozen ancestors cannot conceal a deferred dirty leaf on LOD re-e
   assert.deepEqual(new vendor.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [22, 0, 33]);
 });
 
-test('new children or runtime tags immediately defeat a registered hidden leaf skip', () => {
+test('hidden sockets answer explicit queries and newly animated leaves rejoin on reveal', () => {
   const root = new THREE.Group();
   const leaf = lodLeaf();
   installStaticLodLeafMatrixUpdate(leaf);
@@ -165,12 +168,21 @@ test('new children or runtime tags immediately defeat a registered hidden leaf s
   leaf.add(socket);
   root.position.set(7, 8, 9);
   updatePresentedObjectMatrices([root]);
-  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(socket.matrixWorld).toArray(), [9, 11, 13]);
+  assert.equal(installStaticLodLeafMatrixUpdate(leaf), false);
+  assert.deepEqual(socket.getWorldPosition(new THREE.Vector3()).toArray(), [9, 11, 13]);
+  root.position.x++;
+  leaf.visible = true;
+  updatePresentedObjectMatrices([root]);
+  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(socket.matrixWorld).toArray(), [10, 11, 13]);
   leaf.remove(socket);
   leaf.userData.animated = true;
+  assert.equal(installStaticLodLeafMatrixUpdate(leaf), false);
+  leaf.visible = false;
   leaf.position.set(11, 12, 13);
   updatePresentedObjectMatrices([root]);
-  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [18, 20, 22]);
+  leaf.visible = true;
+  updatePresentedObjectMatrices([root]);
+  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [19, 20, 22]);
 });
 
 test('required runtime transforms and custom updaters are never registered', () => {
@@ -207,8 +219,10 @@ test('repeat installation is idempotent and clones acquire no presentation owner
   const root = new THREE.Group();
   root.add(clone);
   clone.position.set(6, 7, 8);
+  clone.visible = true;
   updatePresentedObjectMatrices([root]);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(clone.matrixWorld).toArray(), [6, 7, 8]);
+  clone.visible = false;
   assert.equal(installStaticLodLeafMatrixUpdate(clone), true);
   updatePresentedObjectMatrices([root]);
   assert.equal(clone.matrixWorldNeedsUpdate, true);
