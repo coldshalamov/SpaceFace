@@ -21,7 +21,7 @@
 //   the lease is refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -181,21 +181,12 @@ export const farBerthOps = {
     this._farBerthHulls = new Map();
   },
 
-  _farBerthEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   // The shadow tug is plant-owned and deliberately absent from the freighter census.
   _stepFarBerthShadow(state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     for (const row of this._farBerthStations.values()) {
       if (row.tugId == null) continue;
-      const tug = this._farBerthEntityById(row.tugId);
+      const tug = rosterEntity(this.state, row.tugId);
       if (!tug || tug.alive === false) {
         row.tugId = null;
         row.shadowUntil = -Infinity;

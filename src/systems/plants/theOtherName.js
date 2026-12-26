@@ -16,7 +16,7 @@
 // The chalk is physical: the board prop at the station carries data.swarmFloorPad {label}
 // (rendered by the existing pad-label layer) plus the plantsBoardName stamp PL-250 reads.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -132,20 +132,11 @@ export const otherNameOps = {
     return prop;
   },
 
-  _otherNameEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _onOtherNameDockRange(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.shipId !== this.state.playerId || payload.inRange !== true) return;
     const now = finite(this.state.simTime, 0);
-    const player = this._otherNameEntityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
     const row = otherNameRowFor(this._otherNameMemoryMap(), payload.stationId, now);
     if (!row) return;
     row.lastAt = now;

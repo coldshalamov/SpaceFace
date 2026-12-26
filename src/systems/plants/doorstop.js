@@ -19,7 +19,7 @@
 //   leased deflection, aborted when refused.
 // - Cooldowns per station key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -135,15 +135,6 @@ export const doorstopOps = {
     return this._doorstopMemory;
   },
 
-  _doorstopEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _doorstopStationById(id) {
     return id == null ? null : plantStationById(this.state, id);
   },
@@ -233,7 +224,7 @@ export const doorstopOps = {
   _onDoorstopImpact(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.causalActorId !== this.state.playerId) return;
-    const prop = this._doorstopEntityById(payload.aId) || this._doorstopEntityById(payload.bId);
+    const prop = rosterEntity(this.state, payload.aId) || rosterEntity(this.state, payload.bId);
     if (!prop || !prop.data || prop.data.doorstopShutter !== true) return;
     const now = finite(this.state.simTime, 0);
     this._doorstopCheckPin(this._doorstopStationById(prop.data.stationId), prop.data.stationId, now);
@@ -242,7 +233,7 @@ export const doorstopOps = {
   _doorstopCheckPin(station, stationId, now) {
     const row = this._doorstopMemoryMap().get(stationId);
     if (!row || !row.jammed || row.propId == null) return;
-    const prop = this._doorstopEntityById(row.propId);
+    const prop = rosterEntity(this.state, row.propId);
     if (!prop || prop.alive === false) return;
     const geometry = doorstopDoorGeometry(station);
     const pin = classifyDoorstopPin(prop, geometry);

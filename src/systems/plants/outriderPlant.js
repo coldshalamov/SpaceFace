@@ -20,7 +20,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const OUTRIDER_EVENT = 'plants:outrider';
 
@@ -172,13 +171,7 @@ export const outriderPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl184', 'spawn') % 100 >= OUTRIDER_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(OUTRIDER_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const convoyIds = [];
@@ -199,7 +192,7 @@ export const outriderPlant = {
       boostedOff: false,
       ranksClosed: false,
     });
-  },
+  }),
 
   _endMeeting(enc, now) {
     releaseTrafficReaction(this, this._entity(enc.outriderId));

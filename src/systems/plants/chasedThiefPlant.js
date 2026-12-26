@@ -24,7 +24,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const CHASED_THIEF_EVENT = 'plants:chasedThief';
 export const CHASED_THIEF_CONCORD_EVENT = 'plants:chasedThiefConcord';
@@ -151,13 +150,7 @@ export const chasedThiefPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl158', 'spawn') % 100 >= CHASED_THIEF_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(CHASED_THIEF_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const thief = this._spawnShip('ship_drifter', { x: base.x + 160, z: base.z - 260 }, 'thief', CHASED_THIEF_CALLSIGN, { laden: true });
@@ -177,7 +170,7 @@ export const chasedThiefPlant = {
       blockStartAt: null,
       resolved: false,
     });
-  },
+  }),
 
   _onSnapCatch(p) {
     if (!this._flight() || !p) return;

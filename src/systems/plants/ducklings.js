@@ -18,7 +18,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, with the live `state.player.tether`
 // read as authority. Plants never read invented player stamps.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -113,15 +113,6 @@ export const ducklingsOps = {
     return towTargetIdOf(state, this._ducklingTowMemoryMap(), now);
   },
 
-  _ducklingEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _onDucklingImpact(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.causalActorId !== this.state.playerId) return;
@@ -130,7 +121,7 @@ export const ducklingsOps = {
     const row = this._ducklingMemoryMap().get(payload.aId) || this._ducklingMemoryMap().get(payload.bId);
     if (!row || row.phase !== 'riding') return;
     const hullId = payload.aId != null && this._ducklingMemoryMap().has(payload.aId) ? payload.aId : payload.bId;
-    const hull = this._ducklingEntityById(hullId);
+    const hull = rosterEntity(this.state, hullId);
     row.phase = 'shooed';
     row.lastAt = now;
     // They take the long way: steer off on a wide tangent for a while.
@@ -167,7 +158,7 @@ export const ducklingsOps = {
 
     // What is the player towing, and is it big?
     const towTargetId = this._ducklingTowTargetId(state, now);
-    const towTarget = this._ducklingEntityById(towTargetId);
+    const towTarget = rosterEntity(this.state, towTargetId);
     const towingBig = towTarget && towTarget.alive !== false
       && finite(towTarget.radius, 0) >= DUCKLING_TUNING.bigRadiusWu;
     if (!towingBig) {
@@ -176,7 +167,7 @@ export const ducklingsOps = {
       let leaving;
       for (const [id, row] of memory) if (row.phase === 'riding') (leaving ??= []).push(id);
       if (leaving) for (const id of leaving) {
-        const hull = this._ducklingEntityById(id);
+        const hull = rosterEntity(this.state, id);
         if (hull) releaseTrafficReaction(this, hull);
         memory.get(id).phase = 'none';
       }

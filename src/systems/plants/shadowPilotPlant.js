@@ -23,7 +23,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const SHADOW_PILOT_EVENT = 'plants:shadowPilot';
 export const SHADOW_PILOT_ECHO_EVENT = 'plants:shadowPilotEcho';
@@ -112,13 +111,7 @@ export const shadowPilotPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl133', 'spawn') % 100 >= SHADOW_PILOT_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(SHADOW_PILOT_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const rookie = this._spawnRookie({ x: base.x - SHADOW_PILOT_TUNING.wakeOffsetWu * 2, z: base.z });
@@ -133,7 +126,7 @@ export const shadowPilotPlant = {
       lastImpactAt: null,
       lastImpactOther: null,
     });
-  },
+  }),
 
   _onImpact(p) {
     if (!this._flight() || !p) return;

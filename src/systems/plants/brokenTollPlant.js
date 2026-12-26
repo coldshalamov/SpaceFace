@@ -27,7 +27,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { stationInfo } from '../../economy/stationMarketProfile.js';
-import { hash32 } from '../../core/rng.js';
 
 export const BROKEN_TOLL_EVENT = 'plants:brokenToll';
 export const BROKEN_TOLL_GOSSIP_EVENT = 'plants:brokenTollGossip';
@@ -140,13 +139,7 @@ export const brokenTollPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl131', 'spawn') % 100 >= BROKEN_TOLL_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(BROKEN_TOLL_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const raider = this._spawnRaider({ x: base.x + 300, z: base.z + 40 });
@@ -160,7 +153,7 @@ export const brokenTollPlant = {
       paid: false,
       passedFree: false,
     });
-  },
+  }),
 
   // Pay for the story: the real receipt is the player's docking toll — arriving in range
   // of a station whose services include 'toll' (the profile the customs post charges

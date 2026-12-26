@@ -18,7 +18,7 @@
 // payoff fires only when the player has actually tethered the wreck (latched at arrival or
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -102,15 +102,6 @@ export const orphanWreckOps = {
     return this._orphanTowMemory;
   },
 
-  _orphanEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _orphanSpawnWreck(state, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
@@ -163,7 +154,7 @@ export const orphanWreckOps = {
       }
       return;
     }
-    const wreck = this._orphanEntityById(this._orphanRow.wreckId);
+    const wreck = rosterEntity(this.state, this._orphanRow.wreckId);
     if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
       || wreck.data?.orphanWreck !== true) {
       this._orphanRow = null;
@@ -245,7 +236,7 @@ export const orphanWreckOps = {
     const row = this._orphanRow;
     if (!row) return false;
     if (!isOrphanFiler(e, rec, state)) return false;
-    const wreck = this._orphanEntityById(row.wreckId);
+    const wreck = rosterEntity(this.state, row.wreckId);
     if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
       || wreck.data?.orphanWreck !== true || !wreck.pos) return false;
 

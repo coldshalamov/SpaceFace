@@ -123,13 +123,7 @@ export const carriedWordPlant = {
     return best;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, CARRIED_WORD_TUNING.plId, 'spawn') % 100 >= CARRIED_WORD_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(CARRIED_WORD_TUNING, function (seed, sectorId) {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const kind = haulerKindFor(seed, sectorId, CARRIED_WORD_TUNING);
@@ -143,7 +137,7 @@ export const carriedWordPlant = {
       lastOfferAt: null,
       fromSectorId: null,
     });
-  },
+  }),
 
   _spawnHauler(pos, kind) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

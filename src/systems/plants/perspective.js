@@ -13,7 +13,7 @@
 //   does NOT turn (this plant never claims it), and the worse-one spawns as its own hull.
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { isPlayerWanted } from '../heat.js';
 import { isMistakenPatrol } from './mistaken.js';
@@ -79,15 +79,6 @@ export const perspectiveOps = {
   _perspectiveMemoryMap() {
     if (!(this._perspectiveMemory instanceof Map)) this._perspectiveMemory = new Map();
     return this._perspectiveMemory;
-  },
-
-  _perspectiveEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   /**
@@ -162,7 +153,7 @@ export const perspectiveOps = {
     const now = finite(state.simTime, 0);
     const row = this._perspectiveMemoryMap().get('lane');
     if (!row || !row.worseOneId || row.foundAt >= 0) return false;
-    const worseOne = this._perspectiveEntityById(row.worseOneId);
+    const worseOne = rosterEntity(this.state, row.worseOneId);
     if (!worseOne || worseOne.alive === false || !worseOne.pos) return false;
     const d = Math.hypot(finite(player.pos.x) - finite(worseOne.pos.x), finite(player.pos.z) - finite(worseOne.pos.z));
     if (d > PERSPECTIVE_TUNING.findRangeWu) return false;

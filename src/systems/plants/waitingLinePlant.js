@@ -21,7 +21,6 @@
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
-import { hash32 } from '../../core/rng.js';
 
 export const WAITING_LINE_EVENT = 'plants:waitingLine';
 
@@ -154,13 +153,7 @@ export const waitingLinePlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl221', 'spawn') % 100 >= WAITING_LINE_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(WAITING_LINE_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     // A line across the lane, waiting: two buoys and the segment between them.
@@ -177,7 +170,7 @@ export const waitingLinePlant = {
       spent: false,
       lastPlayerPos: null,
     });
-  },
+  }),
 
   _letGo(enc, now, reason) {
     enc.snag = false;

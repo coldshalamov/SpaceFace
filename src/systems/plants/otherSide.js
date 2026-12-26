@@ -17,7 +17,7 @@
 // the hailed stranger inside pushWindowS, or the player actively tethered to the stranger
 // (real tether seams via towWatch). A stranger that merely drifts near a dock credits nobody.
 
-import { finite } from '../plantSupport.js';
+import { finite, rosterEntity } from '../plantSupport.js';
 import { resolveActiveSimMode, SIM_MODE } from '../../core/catchupPolicy.js';
 import { towLatch, towRelease, towTargetIdOf } from './towWatch.js';
 import { plantMapOrder } from '../plantEntityViews.js';
@@ -157,24 +157,15 @@ export const otherSidePlant = {
     const hitId = payload.aId === this.state.playerId ? payload.bId : payload.aId;
     if (hitId == null) return;
     const row = this._otherSideMemory.get(`stranger:${hitId}`);
-    if (!row || row.phase !== 'hailed' || row.entity !== this._otherSideEntityById(hitId)) return;
+    if (!row || row.phase !== 'hailed' || row.entity !== rosterEntity(this.state, hitId)) return;
     row.playerContactAt = now;
     row.lastAt = now;
-  },
-
-  _otherSideEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   update() {
     if (!civilianRescueActive(this.state)) return;
     const now = finite(this.state.simTime, 0);
-    const player = this._otherSideEntityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
     if (!player || player.alive === false || !player.pos) return;
 
     const karmaRow = otherSideRowFor(this._otherSideMemory, 'karma', now);

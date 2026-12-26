@@ -24,7 +24,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const STALLED_STRING_EVENT = 'plants:stalledString';
 
@@ -179,13 +178,7 @@ export const stalledStringPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl220', 'spawn') % 100 >= STALLED_STRING_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(STALLED_STRING_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const beacon = this._spawnBeacon({ x: base.x + 300, z: base.z - 150 });
@@ -210,7 +203,7 @@ export const stalledStringPlant = {
       resolved: false,
       lastShoveAt: null,
     });
-  },
+  }),
 
   // The intended verb: a thrown body lands a real shove on a container.
   _onImpact(p) {

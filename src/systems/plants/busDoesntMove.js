@@ -19,7 +19,7 @@
 //   when shoved (sway is lamps + voice only) and otherwise flies its own leased loop beat.
 // - Cooldowns per bus key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
@@ -178,15 +178,6 @@ export const busDoesntMoveOps = {
     return entry.stops;
   },
 
-  _entityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _busSpawn(state, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
@@ -235,7 +226,7 @@ export const busDoesntMoveOps = {
       if (now >= this._busShiftEndsAt) {
         const removeEntity = this.helpers && this.helpers.removeEntity;
         if (typeof removeEntity === 'function') removeEntity(this._busEntityId);
-        releaseTrafficReaction(this, this._entityById(this._busEntityId));
+        releaseTrafficReaction(this, rosterEntity(this.state, this._busEntityId));
         this._busEntityId = null;
         this._busRespawnAt = now + BUS_TUNING.respawnGapS;
         return false;
@@ -247,7 +238,7 @@ export const busDoesntMoveOps = {
       return false;
     }
 
-    const bus = this._entityById(this._busEntityId);
+    const bus = rosterEntity(this.state, this._busEntityId);
     if (!bus || bus.alive === false || !bus.pos) return false;
     const stops = this._busLoopStopsCached(plantStations(state), (state.world && state.world.currentSectorId) || 's');
     const wp = stops[this._busWpIndex % stops.length];
@@ -269,8 +260,8 @@ export const busDoesntMoveOps = {
     if (causal !== this.state.playerId) return;
     const closingSpeed = finite(payload.preSolveClosingSpeed, 0);
     if (closingSpeed < BUS_TUNING.shoveClosingSpeedMinWu) return;
-    const candidateA = this._entityById(payload.aId);
-    const candidateB = this._entityById(payload.bId);
+    const candidateA = rosterEntity(this.state, payload.aId);
+    const candidateB = rosterEntity(this.state, payload.bId);
     const bus = isBennyBus(candidateA) ? candidateA : isBennyBus(candidateB) ? candidateB : null;
     if (!bus) return;
 
@@ -366,7 +357,7 @@ export const busDoesntMoveOps = {
 
     // Hand the pod up: a kept pod within handUpRadiusWu of the bus at a stop.
     if (row.podId != null && row.podKeptAt >= 0 && busAtStop(e, stops)) {
-      const pod = this._entityById(row.podId);
+      const pod = rosterEntity(this.state, row.podId);
       if (pod && pod.alive !== false && pod.pos) {
         const d = Math.hypot(finite(pod.pos.x) - finite(e.pos.x), finite(pod.pos.z) - finite(e.pos.z));
         if (d <= BUS_TUNING.handUpRadiusWu) {

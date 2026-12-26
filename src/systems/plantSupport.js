@@ -1,3 +1,4 @@
+import { hash32 } from '../core/rng.js';
 import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
 import { beginEncounter, beginOwned, listen, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
 export * from './plantLifecycle.js';
@@ -52,6 +53,20 @@ export const traffic = Object.freeze({
   },
 });
 
+// The chance roll belongs to arrival, before the scene checks its own refusals,
+// debts and other conditions. Repeat visits use the same seed and sector.
+export function chanceOnArrival(tuning, start) {
+  return function onSectorEnter(payload) {
+    if (this._resetSector) this._resetSector();
+    else this._reset('sector_enter');
+    if (!this._flight()) return;
+    const sectorId = payload?.sectorId || this.state.world?.currentSectorId || 's1';
+    const seed = this.state.meta?.seed ?? 1;
+    if (hash32(seed, sectorId, tuning.plId, 'spawn') % 100 >= tuning.spawnChancePct) return;
+    start.call(this, seed, sectorId);
+  };
+}
+
 export function beginTraffic(plant, ctx) {
   beginOwned(plant, ctx);
   const on = listen(plant);
@@ -91,6 +106,15 @@ export function destroySession() {
 
 export function simulationTime() {
   return timeOf(this.state);
+}
+
+// Radio and tow observers also accept a plain array in standalone scenes.
+// Only search the supplied roster. A missing id cannot fall back to a stale list.
+export function rosterEntity(state, id) {
+  if (id == null) return null;
+  const entities = state?.entities;
+  if (typeof entities?.get === 'function') return entities.get(id) || null;
+  return Array.isArray(entities) ? entities.find(e => e && e.id === id) || null : null;
 }
 
 export function findEntity(id) {

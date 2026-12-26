@@ -17,7 +17,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, live `state.player.tether` as
 // authority. Plants never read invented player stamps.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import * as lifecycle from '../plantLifecycle.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
@@ -119,19 +119,10 @@ export const deadLanePlant = {
   _deadLaneDarkBeacons() {
     const out = [];
     for (const id of this._deadLaneBeacons.keys()) {
-      const b = this._entityById(id);
+      const b = rosterEntity(this.state, id);
       if (b && b.alive !== false) out.push(b);
     }
     return out;
-  },
-
-  _entityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _darkenLane(now) {
@@ -173,20 +164,20 @@ export const deadLanePlant = {
     if (this._deadLaneBeacons.size === 0) return;
 
     const darkBeacons = this._deadLaneDarkBeacons();
-    const player = this._entityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
 
     // Tow a lamp line: the player's tethered target (real tether seams, towWatch) is a lit
     // beacon and the player is inside the dark stretch — relight what the lamp line passes.
     let relitAny = false;
     if (player && player.alive !== false && player.pos) {
       const towTargetId = this._deadLaneTowTargetId(now);
-      const towTarget = this._entityById(towTargetId);
+      const towTarget = rosterEntity(this.state, towTargetId);
       const towingLamp = towTarget && towTarget.alive !== false && towTarget.type === 'beacon'
         && !(towTarget.data && towTarget.data.beaconDark === true);
       if (towingLamp && inDeadLaneZone(player.pos, darkBeacons)) {
         const relightSq = DEAD_LANE_TUNING.relightRadiusWu * DEAD_LANE_TUNING.relightRadiusWu;
         for (const [id] of this._deadLaneBeacons) {
-          const b = this._entityById(id);
+          const b = rosterEntity(this.state, id);
           if (!b || !b.pos) continue;
           const dx = b.pos.x - player.pos.x;
           const dz = b.pos.z - player.pos.z;

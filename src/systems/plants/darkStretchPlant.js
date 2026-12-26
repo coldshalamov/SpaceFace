@@ -23,7 +23,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const DARK_STRETCH_EVENT = 'plants:darkStretch';
 
@@ -171,13 +170,7 @@ export const darkStretchPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl132', 'spawn') % 100 >= DARK_STRETCH_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(DARK_STRETCH_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const startX = base.x + 500;
@@ -199,7 +192,7 @@ export const darkStretchPlant = {
       abandoned: false,
       arrived: false,
     });
-  },
+  }),
 
   _arrive(enc, hauler, now) {
     if (enc.arrived) return;

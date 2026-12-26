@@ -27,7 +27,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { stationInfo } from '../../economy/stationMarketProfile.js';
-import { hash32 } from '../../core/rng.js';
 
 export const TIP_LINE_EVENT = 'plants:tipLine';
 
@@ -101,13 +100,7 @@ export const tipLinePlant = {
 
   // ---- internals ----
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, TIP_LINE_TUNING.plId, 'spawn') % 100 >= TIP_LINE_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(TIP_LINE_TUNING, function () {
     // "seams stop surfacing to you": the embargo, once sold, is respected by every spawn.
     const embargo = this._memory.get('embargo');
     if (embargo && finite(embargo.until, 0) > this._now()) {
@@ -129,7 +122,7 @@ export const tipLinePlant = {
     if (rock) {
       this._memory.set('seam', { rockId: rock.id, worked: false, shots: 0, nearTicks: 0 });
     }
-  },
+  }),
 
   _spawnStranger(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

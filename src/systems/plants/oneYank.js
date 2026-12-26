@@ -19,7 +19,7 @@
 // the pile lands on them — a real impulse through the physics authority
 // (queuePhysicsImpulse, src/core/physicsAuthority.js) plus the deny beat.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -121,15 +121,6 @@ export const oneYankOps = {
   _oneYankMemoryMap() {
     if (!(this._oneYankMemory instanceof Map)) this._oneYankMemory = new Map();
     return this._oneYankMemory;
-  },
-
-  _oneYankEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _oneYankDrop(state, now) {
@@ -253,7 +244,7 @@ export const oneYankOps = {
     // All down and stacked: the lane applauds (checked every tick — pods settle by physics).
     let stackedEarly = 0;
     for (const podId of row.podIds) {
-      const pod = this._oneYankEntityById(podId);
+      const pod = rosterEntity(this.state, podId);
       if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
         || !(pod.data && pod.data.oneYankFalling)) continue;
       const sd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);
@@ -304,7 +295,7 @@ export const oneYankOps = {
 
     // One practiced yank: pods within reach of the stack point snap toward it.
     for (const podId of row.podIds) {
-      const pod = this._oneYankEntityById(podId);
+      const pod = rosterEntity(this.state, podId);
       if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
         || !(pod.data && pod.data.oneYankFalling)) continue;
       const pd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);

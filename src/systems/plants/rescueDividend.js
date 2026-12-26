@@ -214,13 +214,7 @@ export const rescueDividendPlant = {
   },
 
   // A disabled stranger on the ordinary route: seeded per sector entry.
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, RESCUE_DIVIDEND_TUNING.plId, 'spawn') % 100 >= RESCUE_DIVIDEND_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(RESCUE_DIVIDEND_TUNING, function () {
     if (this._crossedOff(this._now())) {
       this.bus.emit(RESCUE_DIVIDEND_EVENT, { kind: 'pool_refuses', t: this._now() });
       return;
@@ -232,7 +226,7 @@ export const rescueDividendPlant = {
     if (!stranger) return;
     this._capMemory();
     this._memory.set('rescue', { strangerId: stranger.id, delivered: false });
-  },
+  }),
 
   _spawnDisabledStranger(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

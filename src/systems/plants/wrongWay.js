@@ -14,7 +14,7 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite, cappedRow } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -280,7 +280,7 @@ export const wrongWayOps = {
   },
 
   _standDownTug(row, now, reason) {
-    const tug = row.tugEntityId != null ? this._entityById(row.tugEntityId) : null;
+    const tug = row.tugEntityId != null ? rosterEntity(this.state, row.tugEntityId) : null;
     const own = tug && tug.alive !== false && plantOwnsBody(this.state, tug)
       && tug.data && tug.data.plantsWrongWayTug === true ? tug : null;
     if (own) own.data.holdingNoseOn = false;
@@ -295,12 +295,4 @@ export const wrongWayOps = {
     row.withFlowSince = -1;
   },
 
-  _entityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
 };
