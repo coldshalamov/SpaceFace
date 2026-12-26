@@ -170,7 +170,7 @@ ${S} #sf-settings-pane .orr-set-check__state[data-state="ready"]::before, ${S} #
 ${S} #sf-settings-pane::before, ${S} #sf-settings-pane::after { content:none !important; display:none !important; }
 ${S} #sf-settings-pane .k-rows { ${PLAIN} position:relative; margin:0 !important; padding:2px 0 !important; max-width:none !important; }
 ${S} #sf-settings-pane .k-row { ${PLAIN} position:relative !important; display:grid !important; grid-template-columns:var(--orr-label-w, 206px) minmax(0, 1fr) !important;
-  align-items:center !important; column-gap:22px !important; row-gap:3px !important; min-height:50px !important; height:auto !important; padding:7px 6px !important;
+  align-items:center !important; column-gap:22px !important; row-gap:3px !important; min-height:50px !important; height:auto !important; padding:7px 6px 7px 18px !important;
   border-bottom:1px solid rgb(236 230 216 / .14) !important; color:var(--menu-bone) !important; }
 ${S} #sf-settings-pane .k-row::before, ${S} #sf-settings-pane .k-row::after { content:none !important; display:none !important; }
 ${S} #sf-settings-pane .k-row:is(:hover,:focus-within) { background:linear-gradient(90deg, #f7b83d15, transparent) !important; }
@@ -336,6 +336,7 @@ ${S} #sf-settings-pane > .k-words > .k-word:hover { color:#ffffff !important; ba
 ${S} #sf-settings-pane > .k-words > .k-word:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${S} #sf-settings-pane > .k-words > .k-word:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(242 185 80 / .58) !important; }
 ${S} #sf-settings-pane > .k-words > .k-t-fine { font-family:var(--dp-face-read, "Instrument Sans") !important; font-size: 12px !important; color:rgb(${BONE} / .64) !important; }
+/* the rows start 18px in, so the thumb (7–9px) runs in its own gutter, not through each label's first letter (844x390) */
 ${S} #sf-settings-pane > .orr-extent::before { left:7px; }
 /* a category arrives row by row */
 ${S} #sf-settings-pane .orr-set-rise { animation:orr-rise 460ms var(--dp-ease-out, ease-out) both; animation-delay:var(--orr-delay, 0ms); }
@@ -525,6 +526,9 @@ html.sf-reduce-motion ${S} #sf-settings-pane .sf-bind-btn { animation:none !impo
   ${S} #sf-settings-pane .sf-bind-btn, ${S} #sf-settings-pane select.k-select { border-bottom:1px solid CanvasText !important; }
   ${S} #sf-settings-pane :is(.k-word, .sf-bind-btn):focus-visible { outline:2px solid Highlight !important; }
 }
+/* the Access page's preset (Calm preset and its line) sat on the pane's rail with no inset; it starts
+   where every row's words start (18px in, as .k-row pads), clear of the rail */
+${S} #sf-settings-pane > .k-words--row:has(> .fh-key--legend) { padding-left:12px !important; box-sizing:border-box; }
 `;
 
 const EMBLEM = new URL('../../../assets/ui/emblem/orrery-emblem.svg', import.meta.url).href;
@@ -575,6 +579,8 @@ ${C} .k-hang > .k-words:is(:focus-within, :hover) .k-word[aria-current="true"]::
 ${C} .k-hang > .k-words .k-word { white-space:normal !important; line-height:1.35 !important; padding-top:7px !important; padding-bottom:7px !important;
   color:rgb(${BONE} / .78) !important; }
 ${C} .k-hang > .k-words .k-word[aria-current="true"] { color:rgb(${HOT}) !important; }
+/* the chosen rung is already lit, so a Tab stop on it needs its own sign: a bone ring round the word */
+${C} .k-hang > .k-words .k-word:focus-visible { outline:2px solid rgb(${BONE} / .85) !important; outline-offset:2px !important; border-radius:2px; }
 ${C} .k-hang > li::before { color:rgb(${BONE} / .78) !important; }
 ${C} .k-hang > li:has(> .k-word[aria-current="true"])::before { color:rgb(${HOT}) !important; }
 ${C} .orr-cr-progress { display:grid; grid-template-columns:84px auto; align-items:center; column-gap:16px; margin:30px 0 0 6px; pointer-events:none; }
@@ -647,6 +653,7 @@ ${C} .orr-cr-end::before { content:""; width:28px; height:1px; background:rgb(${
 /* Scroll Reveal: each line rises out of the dark as the reel brings it up */
 ${C} .orr-cr-line { opacity:0; transform:translateY(16px); transition:opacity 640ms var(--dp-ease-out, ease-out), transform 760ms var(--dp-ease-out, ease-out); }
 ${C} .orr-cr-line.is-in { opacity:1; transform:none; }
+${C} .orr-cr-line.is-focus-in { transition:none !important; filter:none !important; }
 ${C} .orr-cr-head.orr-cr-line { filter:blur(3px); transition:opacity 640ms var(--dp-ease-out, ease-out), transform 760ms var(--dp-ease-out, ease-out), filter 640ms linear; }
 ${C} .orr-cr-head.orr-cr-line.is-in { filter:none; }
 html.sf-reduce-motion ${C} .orr-cr-line { opacity:1 !important; transform:none !important; filter:none !important; transition:none !important; }
@@ -1040,7 +1047,20 @@ export function revealReel(root, lines) {
     }
   }, { root, threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
   for (const n of all) io.observe(n);
-  return { dispose() { io.disconnect(); } };
+  // a keyboard player reaches a control (Read the licence) before the line has risen into view: the line
+  // shows the moment focus lands in it, so Tab never stops on something invisible
+  const onFocusIn = (ev) => {
+    const t = ev && ev.target;
+    if (!t) return;
+    for (const n of all) {
+      if (n.classList.contains('is-in') || !(n === t || (typeof n.contains === 'function' && n.contains(t)))) continue;
+      io.unobserve(n);
+      // no rise for a focused line: the control has to be usable the instant it holds focus
+      n.classList.add('is-in', 'is-focus-in');
+    }
+  };
+  if (typeof root.addEventListener === 'function') root.addEventListener('focusin', onFocusIn);
+  return { dispose() { io.disconnect(); if (typeof root.removeEventListener === 'function') root.removeEventListener('focusin', onFocusIn); } };
 }
 
 const SPOT_CSS = `

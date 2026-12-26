@@ -1311,7 +1311,7 @@ export const codexScreen = {
     // scrub through with the pointer (or the arrow keys once it has focus); locked ticks read as
     // cipher under the cursor.
     const foot = el('footer', 'k-foot');
-    const close = el('button', 'k-word k-word--emph sf-back', 'Close');
+    const close = el('button', 'k-word k-word--emph sf-back', 'Back');
     close.type = 'button'; close.dataset.action = 'close';
     close.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
     foot.appendChild(close);

@@ -1378,3 +1378,11 @@ export function createBarScreen(ctx) {
     },
   };
 }
+
+// The contact's record (contactDeedMemory) prints as a small drawn pip before the name: the bare glyph
+// (○ ◐ ● −) set at name size read as a letter O in front of every new face.
+const RECORD_BAND = { '○': 'unproven', '◐': 'remembered', '●': 'established', '−': 'strained' };
+function barRecordMark(glyph) {
+  const band = RECORD_BAND[glyph] || 'unproven';
+  return `<span class="sx-bar-row__mark" data-mark="${band}" role="img" aria-label="Record: ${band}"></span>`;
+}

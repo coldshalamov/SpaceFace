@@ -117,7 +117,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
           `<span class="sx-cc__news-tag">${handoff.completed ? escapeHtml(handoff.completed) + ' · ' : ''}Next · ${escapeHtml(handoff.next.label)}</span>` +
           `<p class="sx-cc__news-text"><strong>${escapeHtml(handoff.next.title)}.</strong> ${escapeHtml(handoff.next.text)}</p>` +
           (handoffKey
-            ? `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc-svc__primary" data-cc-handoff="${escapeHtml(handoff.next.key)}">` +
+            ? `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc-svc__primary" data-cc-handoff="${escapeHtml(handoff.next.key)}" data-arrival-focus>` +
                 `<span class="sx-cc-svc__primary-label">${escapeHtml(handoffKey)}</span>` +
               `</button>`
             : '') +
@@ -182,13 +182,14 @@ export function createConcourseScreen(ctx, hooks = {}) {
     `</section>`;
 
     const doorsHtml = `<nav class="sx-cc__doors" data-count="${doors.length}" aria-label="Station doors">` +
-      doors.map((door) => {
+      doors.map((door, doorIndex) => {
         const badgeHtml = door.badge
           ? `<span class="sx-cc-door__badge is-${escapeHtml(door.tone)}">${escapeHtml(door.badge)}</span>`
           : '';
         const subAttr = door.openOptions?.sub ? ` data-door-sub="${escapeHtml(door.openOptions.sub)}"` : '';
         return `<button type="button" ${stationControlAttrs(door.controlId)} class="sx-cc-door is-${escapeHtml(door.tone)}"` +
           ` data-cc-door="${escapeHtml(door.id)}" data-cc-door-key="${escapeHtml(door.key)}"${subAttr}` +
+          (doorIndex === 0 && !handoffKey ? ' data-arrival-focus' : '') +
           ` aria-label="Door ${escapeHtml(door.key)}, ${escapeHtml(door.label)}. ${escapeHtml(door.summary)}">` +
           `<span class="sx-cc-door__head">` +
             `<kbd class="sx-cc-door__key" aria-hidden="true">${escapeHtml(door.key)}</kbd>` +

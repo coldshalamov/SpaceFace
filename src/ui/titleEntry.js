@@ -262,9 +262,12 @@ export async function mountTitle({ document: doc = document, window: win = windo
     bus, runner, waves, onPress() { content.stop(); bootMark('title-early-press'); },
   });
 
-  // Hover and focus aim the dwell at a door (a no-op while the graph is the only lane).
+  // Hover and focus aim the dwell at a door (a no-op while the graph is the only lane). The same signal
+  // re-aims the hull preload at that door at once (FX-52: the lit door is the destination); only a pick
+  // ('setup') remembers it as the last door.
   bus.on('ui:titleDoorIntent', ({ door, source } = {}) => {
     if (source === 'setup') content.promote(door);
+    else content.prefer(door);
     try { runner.focusDoor(door, { source: source === 'hover' ? 'hover' : 'focus' }); } catch { /* optional */ }
   });
 
@@ -366,6 +369,11 @@ export function createTitleContentLeg({ win, doc, profile } = {}) {
     promote(door) {
       if (door !== 'swarm' && door !== 'adventure') return;
       try { writePageProfileItem(STORAGE_KEYS.pageKeys.lastDoor, door, profile); } catch { /* optional */ }
+      this.prefer(door);
+    },
+    /** Fetch this door's hull first from now on, without remembering it as the last door. */
+    prefer(door) {
+      if ((door !== 'swarm' && door !== 'adventure') || selected === door) return;
       selected = door;
       if (current && current.door !== door) current.controller.abort();
     },

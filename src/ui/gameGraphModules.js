@@ -982,6 +982,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/haulPresentation.js",
   "../render/vfx/combatContactVfx.js",
   "../render/thruster/systems/dyingDrive.js",
+  "../render/motionMeshBindings.js",
   "../render/rcsJets.js",
   "../render/bodyImpactCompression.js",
   "../render/vfx/wreckAftermathState.js",

@@ -162,7 +162,8 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
     const withArc = !purseLayer && W >= 520;
     const R_ARC = H >= 190 ? 52 : 44;
     const arcW = withArc ? R_ARC * 2 + 140 : 0;
-    const padL = 0;
+    // the axis stands a gutter in from the card's edge, so its bracket and numerals read as a scale and not as the frame
+    const padL = 20;
     const padR = 12;
     const x0 = padL;
     const x1 = W - padR - arcW;

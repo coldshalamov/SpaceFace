@@ -229,6 +229,12 @@ ${page} button:enabled:hover, ${screen}.orr-base .base-foot .k-word:hover, ${scr
 ${page} .orr-base__cand.is-armed { background: rgb(242 185 80 / .14); border-color: var(--base-gold); color: #ffd98c; }
 ${screen}.orr-base .orr-base__cand-num, ${screen}.orr-base .orr-base__cand-range, ${screen}.orr-base .orr-base__key,
 ${screen}.orr-base .orr-base__esc { color: rgb(242 240 234 / .64); }
+/* the Esc beside Return/Close is a keycap, as on every other screen's back key, not a loose grey word */
+${screen}.orr-base .base-foot .orr-base__esc {
+  display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:22px; padding:0 6px;
+  box-sizing:border-box; margin-right:-3px; border:1px solid rgb(255 255 255 / .18); border-radius:4px;
+  background:#15171d; box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 1px 0 rgb(0 0 0 / .5);
+  font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace); letter-spacing:0; color:#e6e8ee; }
 ${screen}.orr-base .base-foot { background: #141416; border-top: 1px solid rgb(255 255 255 / .13); }
 ${screen}.orr-base .orr-base__lamp { letter-spacing: 0 !important; text-transform: none !important; }
 /* the page keeps its own scrollbar: the rim cue beside it only covered the ledger's first reading */

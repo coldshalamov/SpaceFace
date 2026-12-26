@@ -222,6 +222,8 @@ function bossRound(t, doctrineId) {
     ai: { combatDoctrineId: doctrineId },
   } });
   survivalHud.init({ state, bus });
+  // FX-20: uiRoot owns the one Swarm run plate and frames it from survivalHud.swarmRunView each
+  // presented frame; that composed view is what the plate paints.
   const view = () => {
     survivalHud.update(1 / 60, state);
     return survivalHud.swarmRunView(state);

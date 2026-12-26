@@ -157,6 +157,10 @@ html body #screens #sf-range .sf-range__canvas[data-range-canvas] { outline: non
   border: 0; box-shadow: none;
   overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
 #sf-range .sf-range__drawer[hidden] { display: none; }
+/* A scrolling bestiary fades its last line while there is more below, and shows it whole at the end. */
+@supports (animation-timeline: scroll()) { #sf-range .sf-range__drawer { animation: sf-range-drawer-more linear both; animation-timeline: scroll(self); }
+  @keyframes sf-range-drawer-more { 0%, 97% { -webkit-mask-image: linear-gradient(black calc(100% - 40px), transparent); mask-image: linear-gradient(black calc(100% - 40px), transparent); }
+    100% { -webkit-mask-image: none; mask-image: none; } } }
 #sf-range .sf-range__pane { display: flex; flex-direction: column; gap: var(--k-pad); padding-right: 22px; }
 #sf-range .sf-range__pane[hidden] { display: none; }
 /* The empty state is the same glass, no plate sprite. */
