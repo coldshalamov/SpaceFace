@@ -136,6 +136,21 @@ test('two contacts landing on one frame do not ring in lockstep', () => {
   clearShieldContacts();
 });
 
+test('a glass interception lights a point and narrow fractures, leaving the struck pane open', () => {
+  const hit = SHIELD_SHELL_GLSL.slice(SHIELD_SHELL_GLSL.indexOf('vec2 sfShieldContact('),
+    SHIELD_SHELL_GLSL.indexOf('vec4 sfShieldShellResponse('));
+  assert.match(SHIELD_SHELL_GLSL, /max\(width, fwidth\(distance\)\)/, 'filter fine edges at overhead size');
+  assert.match(SHIELD_SHELL_GLSL, /coverage = max\(0\.0, 1\.0 - x \* x\)/, 'a stroke has a clear outside');
+  assert.match(hit, /radius = sqrt\(2\.0 \* d\)/, 'width follows chord length, including at the pole');
+  const width = (field) => Number(hit.match(new RegExp('sfShieldBand\\(' + field + ', ([0-9.]+)'))?.[1]);
+  assert.ok(width('radius') <= 0.09, 'a normal strike occupies at most 9% of the projected radius');
+  assert.ok(width('delta') <= 0.025, 'the travelling edge must not grow into a curtain');
+  assert.ok(width('fissure') < width('delta'), 'fractures are finer than the pressure front');
+  assert.doesNotMatch(hit, /impactVeil|exp\(|uShellTime|sfShieldWorkingFrame/,
+    'no face wash or clock rotation of the incoming direction');
+  assert.match(hit, /return vec2\(0\.0, edge \* w \* facing\)/, 'torn glass has no central flash');
+});
+
 test('the shell owns a clock, and it is the simulation clock', () => {
   assert.match(SHIELD_SHELL_GLSL, /uniform float uShellTime;/,
     'the shared construction declares its own clock, so both consumers compile with or without it');
@@ -151,7 +166,7 @@ test('the shell owns a clock, and it is the simulation clock', () => {
   // frame precesses, so hits do not skate around the hull as the shield spins.
   for (const term of [
     'sfShieldWorkingFrame', 'shellPulse', 'layerPulse',
-    'innerFrame', 'outerFrame', 'impactVeil',
+    'innerFrame', 'outerFrame',
   ]) {
     assert.ok(SHIELD_SHELL_GLSL.includes(term), `shield keeps its ${term} channel`);
   }
@@ -165,9 +180,6 @@ test('the shell owns a clock, and it is the simulation clock', () => {
     'missing frame uniforms degrade to the identity frame instead of normalizing zero');
   assert.match(SHIELD_SHELL_GLSL, /dir = sfShieldWorkingFrame\(normalize\(dir\)\);/,
     'panel structure samples the slow precessing frame');
-  assert.match(SHIELD_SHELL_GLSL, /ring = clamp\(ring \+ impactVeil \* 0\.52/,
-    'the broad impact veil loads the extended surface rather than bleaching the hot core');
-
   const clockUses = SHIELD_SHELL_GLSL.split('clock').length - 1;
   assert.ok(clockUses >= 4, `the clock drives real structure, not one decorative term (${clockUses} uses)`);
 
@@ -342,8 +354,9 @@ test('FX-38 low charge interrupts one azimuth, sparse bands keep the same tear g
   assert.equal(readShieldContacts('low')[0]-16, readShieldContacts('high')[0]);
   ageShieldContacts(.07);
   assert.equal(readShieldContacts('low')[3], readShieldContacts('high')[3]);
-  assert.match(SHIELD_SHELL_GLSL, /lowTank\*smoothstep.*sin\(hexAz/);
-  assert.match(SHIELD_SHELL_GLSL, /bands\*fringe/);
+  assert.match(SHIELD_SHELL_GLSL, /lowTank \* smoothstep\(-0\.3, 0\.2, azimuth\)/);
+  assert.match(SHIELD_SHELL_GLSL, /if \(bands > 0\.5\) \{[^}]*float fork =/,
+    'sparse contacts keep the primary front and skip secondary fractures');
   assert.match(SHIELD_SHELL_GLSL, /smoothstep\(0.0,0.14,1.0-d\)/);
   assert.match(SHIELD_FLEX_GLSL, /facing <= 0.0/);
   assert.match(SHIELD_FLEX_GLSL, /return 0.052\*opening/);

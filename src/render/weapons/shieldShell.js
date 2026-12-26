@@ -209,7 +209,9 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
   // and contact fronts in the material, so the shell does not depend on bloom to hide stair steps.
   float sfShieldBand(float distance, float width) {
     float resolved = max(width, fwidth(distance));
-    return exp(-pow(distance / resolved, 2.0)) * width / resolved;
+    float x = distance / resolved;
+    float coverage = max(0.0, 1.0 - x * x);
+    return coverage * coverage * width / resolved;
   }
 
   // The CPU-side clock owner supplies this orthonormal basis once per presentation frame. Doing
@@ -305,61 +307,57 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     float spread = clamp(len - 1.0, 0.0, 1.0);
     float age = spread > 0.0005 ? spread : 1.0 - w;
     if (flags > 0.0) age = spread;
-    // 0 at the impact point, 2 at the far side; a chord measure, so no inverse trig on the hot path.
+    // Measure the actual chord. A width in 1-cos(angle) blooms into a huge soft patch near the
+    // pole. A width in chord units stays fine all the way to the centre of the strike.
     float d = 1.0 - clamp(dot(N, dir), -1.0, 1.0);
-    float ringR = 0.035 + age * 0.62;
-    float ringW = 0.030 + age * 0.085;
-    // HEXAGONAL FACETING. The stress front travels further along six lattice directions, so the
-    // ripple expands as a hexagonal energy cell anchored at the strike — the directional grid
-    // read — instead of a smooth circle. Azimuth around the impact axis needs a stable tangent
-    // frame; the degenerate pole case falls back to the X axis.
+    float radius = sqrt(2.0 * d);
+    float facing = smoothstep(0.0,0.14,1.0-d);
+    if (torn > 0.5) {
+      // A tear spends its reach on the remaining aperture. Never paint inside the opening.
+      float edge = sfShieldBand(radius - sqrt(0.36 * spread), 0.028 + 0.016 * spread);
+      return vec2(0.0, edge * w * facing);
+    }
+
+    // Unfold the struck hemisphere into a chord-length chart centred on the real incoming
+    // direction. This basis matches shieldTangent's fallback, including the pole case.
     vec3 hexAxis = abs(dir.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 hexT1 = normalize(cross(dir, hexAxis));
     vec3 hexT2 = cross(dir, hexT1);
-    // Four vec4s cannot carry arbitrary incident azimuth losslessly. Use
-    // the CPU tangent fallback frame. Exact incident stays in contact meta.
-    float across = dot(N, hexT2);
-    float alongHit = dot(N, hexT1);
-    float hexAz = atan(across, alongHit + 0.000001);
-    float fringe = sfShieldBand(abs(across)-0.105,0.026)
-      * exp(-18.0*alongHit*alongHit) * (1.0-age) * w;
-    float hexMod = 0.86 + 0.14 * cos(6.0 * hexAz);
-    // The travelling wave gathers along manufactured panel directions. This gives
-    // each hit a scalloped liquid-glass edge instead of another perfect neon circle.
-    float scallop = 1.0 + 0.16 * sin(N.x * 21.0 + N.z * 13.0) * sin(N.y * 17.0 - N.z * 9.0);
-    float ring = sfShieldBand(d - ringR * scallop * hexMod, ringW) * w * (0.35 + 0.65 * w);
-    // Trailing inner cell: a fainter hex echo at 60% of the front's reach — the lattice charging
-    // behind the wavefront. Same facet modulation, tighter band, so the grid read survives bloom.
-    ring += bands * sfShieldBand(d - ringR * scallop * hexMod * 0.62, ringW * 0.55) * w * (0.30 + 0.40 * w);
-    ring *= 1.0-smoothstep(0.8,1.0,age);
-    ring *= 1.0-lowTank*smoothstep(-0.3,0.2,sin(hexAz+0.65));
-    ring += bands*fringe*0.32;
-    float coreWidth = 0.016 + age * 0.020;
-    float resolvedCore = max(coreWidth, fwidth(d));
-    float core = exp(-d / resolvedCore) * coreWidth / resolvedCore * w * w;
-
-    // The round does not only draw a line: the struck FACE of the dielectric loads up and briefly
-    // becomes more opaque. Keep it broad, directional and short-lived so the player can read where
-    // the shot landed without turning the whole shield into a permanent translucent ball.
-    float impactVeilWidth = 0.105 + age * 0.090;
-    impactVeilWidth *= 1.0-0.48*lowTank;
-    float resolvedVeil = max(impactVeilWidth, fwidth(d));
-    float impactVeil = exp(-d / resolvedVeil) * w * (0.35 + 0.65 * w);
-    // Keep the veil out of the incandescent core. It is mostly opacity / dielectric loading, with
-    // only a modest radiance contribution; this makes the struck FACE denser without bleaching the
-    // whole patch white. The second channel already represents the extended surface response.
-    ring = clamp(ring + impactVeil * 0.52, 0.0, 1.4);
-    // Broaden localLoad onto adjacent welds under overload.
-    ring += overload*impactVeil*0.48;
-    if (torn > 0.5) {
-      core = 0.0;
-      ring = sfShieldBand(d-0.18*spread,0.024+0.028*spread)*w;
+    vec2 p = vec2(dot(N, hexT1), dot(N, hexT2)) * inversesqrt(max(0.5, 1.0 - 0.5 * d));
+    vec2 q = abs(p);
+    // Fold to the nearest of six cleavage planes. X measures travel perpendicular to its face,
+    // Y runs along it. Leave a little spherical curvature between the bright corners.
+    vec2 facet = q.y > 0.57735027 * q.x
+      ? vec2(0.5 * q.x + 0.8660254 * q.y, 0.5 * q.y - 0.8660254 * q.x)
+      : vec2(q.x, p.y);
+    float front = sqrt(2.0 * (0.035 + age * 0.62));
+    float delta = mix(radius, 1.04 * facet.x, 0.78) - front;
+    float corner = smoothstep(0.22 * front, 0.53 * front, abs(facet.y));
+    float ridge = sfShieldBand(delta, 0.017 + 0.006 * overload);
+    float ring = ridge * (0.94 + 0.42 * corner + 0.24 * overload);
+    if (bands > 0.5) {
+      // Short, bifurcating cracks stay fixed in the glass. Only their tips follow the passing
+      // wave. Different runs on opposite faces prevent a repeating six-spoke reticle.
+      float run = facet.x + dot(p, vec2(0.19, -0.26));
+      vec2 folds = abs(fract(run * vec2(5.3, 12.7)) - 0.5) - 0.25;
+      float fissure = facet.y - dot(folds, vec2(0.112, 0.046)) * smoothstep(0.0, 0.12, run);
+      float crack = sfShieldBand(fissure, 0.008);
+      float fork = sfShieldBand(fissure - 0.47 * (run - 0.17), 0.0055) * step(0.17, run);
+      float reach = (1.0 - smoothstep(0.16, 0.47 + 0.29 * overload, run))
+        * (1.0 - smoothstep(-0.03, 0.02, delta));
+      ring += max(crack, 0.76 * fork) * reach * (1.04 + 0.55 * overload);
+      // A second reflection catches just the bevelled corners, leaving the face clear.
+      ring += sfShieldBand(delta + 0.055, 0.009) * corner * 0.76;
     }
-    return vec2(core, ring) * smoothstep(0.0,0.14,1.0-d);
+    // sin(azimuth + 0.65) expressed as a projection, preserving the low-charge missing arc.
+    float azimuth = dot(p, vec2(0.6051864, 0.7960838)) / max(radius, 0.0001);
+    ring *= 1.0 - lowTank * smoothstep(-0.3, 0.2, azimuth);
+    ring *= 1.0 - smoothstep(0.8, 1.0, age);
+    float core = sfShieldBand(radius, 0.070 + 0.018 * overload) * (0.55 + 0.70 * w);
+    return vec2(core, ring) * (w * facing);
   }
 
-  // One response for both lanes. The pooled instance passes its four accumulated contacts; the
-  // per-ship fallback passes none. Every term is thin — a grazing limb, the welded seams, the
+  // Both lanes pass four accumulated contacts. Every term is thin — a grazing limb, the welded seams, the
   // machined frames, and whatever a local impact is doing — so a fragment in the middle of a pane
   // is fully transparent and the hull reads straight through the bubble.
   vec4 sfShieldShellResponse(vec4 lattice, float rim, float flash, float base, vec2 contact, vec3 tint) {
@@ -387,7 +385,7 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     vec3 loadFlow=sfLivingPotential(vec2(along*2.6-clock*.46,cell*13.7));
     float breath = loadFlow.x;
     float shellPulse = 0.76 + 0.24 * loadFlow.x;
-    float layerPulse = sfLivingPotential(vec2(along*3.8-clock*.31,cell*19.1+4.7)).x;
+    float layerPulse = 1.0 - abs(fract(along * 3.8 - clock * 0.31 + cell + 0.3 * breath) * 2.0 - 1.0);
 
     // Absorbed charge does not light every panel at once: each panel has its own place in the
     // sequence, so the lattice energises as a scatter across the shell and drains the same way.
@@ -454,9 +452,8 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     vec3 glassTint = mix(tint * vec3(0.50, 0.47, 0.94), tint, smoothstep(0.10, 0.45, heat));
     // Thin-film hue separates the compressed face from the travelling ridge.
     // Keep the pane transparent and never increase the contact's peak energy.
-    vec3 film = mix(vec3(0.61,1.0,0.96),vec3(0.94,0.64,1.0),smoothstep(0.12,0.79,rim+ring*0.5));
-    vec3 col = mix(glassTint, vec3(0.90, 0.98, 1.0), heat * heat);
-    col *= mix(vec3(1.0),film,localLoad);
+    vec3 film = mix(vec3(0.65,1.0,0.98),vec3(0.70,0.84,1.0),smoothstep(0.12,0.79,rim));
+    vec3 col = mix(glassTint * mix(vec3(1.0), film, localLoad), vec3(0.90, 0.98, 1.0), heat * heat);
     // Lift hot impact cores and the seam current only where heat is already high, so weak
     // contacts keep their authored restraint. Alpha and panes untouched.
     float crestLift = smoothstep(0.30, 0.90, heat);
