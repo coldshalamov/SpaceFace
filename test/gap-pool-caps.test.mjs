@@ -176,6 +176,19 @@ test('a full arena keeps incoming shards and records the next kill without a min
   kill();
   assert.equal(free.entity.alive, false);
   assert.equal(boundWrecks(h).length, rows.length);
+
+  // A seated ship shares its carrier's body. Releasing it restores a loose
+  // body and must trim the pool even if no more ships die.
+  const seated = rows[1].entity, body = seated.physicsBody;
+  seated.physicsBody = false;
+  seated._haul = 'aboard';
+  kill();
+  assert.equal(boundWrecks(h).length, rows.length + 1);
+  assert.equal(seated.alive, true);
+  seated.physicsBody = body;
+  seated._haul = null;
+  h.bus.emit('haul:dropped', { count: 1 });
+  assert.equal(boundWrecks(h).length, rows.length);
 });
 
 test('live arena kills and projectile splits stay capped over 60000 ticks', () => {

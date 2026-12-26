@@ -54,12 +54,13 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   const player = () => state.entities.get(state.playerId);
   const station = state.entityList.find(e => e.type === 'station' && e.data?.stationId === 'station_helios');
   const start = { ...player().pos };
-  // Leave the opening firing lane before settling inside the sanctuary.
   const sx = station.pos.x - start.x, sz = station.pos.z - start.z;
   // Move across the gunner's approach during the refusal countdown, staying
   // outside the sanctuary until the wing has actually fired.
   const flank = { x: start.x - sz / 16, z: start.z + sx / 16 };
-  const cover = { x: start.x + sx / 4 - sz / 8, z: start.z + sz / 4 + sx / 8 };
+  // After the first volley, take the station's clear side at 45 degrees.
+  // The other side is the carrier wreck and the drifting starter belt.
+  const cover = { x: start.x + (sx + sz) / 4, z: start.z + (sz - sx) / 4 };
   // B0 is the protected tutorial. This encounter starts after the first
   // contract, still requiring the spindle, demand, refusal and no-fire wait.
   state.story.beatIndex = 1;

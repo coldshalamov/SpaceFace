@@ -1343,6 +1343,10 @@ export const aftermathWrecks = {
       }
     };
     this._onSaveError = () => { this._saveRestoring = false; };
+    this._onHaulRelease = () => {
+      const sectorId = arenaWreckSectorId(this.state);
+      if (sectorId) this._enforceArenaWreckCap(sectorId, 0);
+    };
     this._onLooseImpact = (payload) => this._shedImpactChips(payload || {});
     this._onRuptureFired = (payload) => this._setRuptureClipFired(payload || {});
 
@@ -1355,6 +1359,8 @@ export const aftermathWrecks = {
       this.bus.on('entity:destroyedBatch', this._onDestroyed);
       this.bus.on('wreckField:source', this._onFieldSource);
       this.bus.on('physics:impact', this._onLooseImpact);
+      this.bus.on('haul:dropped', this._onHaulRelease);
+      this.bus.on('haul:shed', this._onHaulRelease);
       // Render-side rupture-clip reports: sim owns the durable fractureRuptureFired latch.
       this.bus.on('wreck:ruptureFired', this._onRuptureFired);
       this.bus.on('sector:enter', this._onSectorEnter);
@@ -1976,7 +1982,8 @@ export const aftermathWrecks = {
     for (const marker of list) {
       if (!marker || isProtectedMarker(marker)) continue;
       const entity = this._resolveBoundWreck(marker.markerId);
-      if (entity) bound.push({ marker, entity });
+      // Aboard hulls share their carrier's body until haul returns them to physics.
+      if (entity && !(entity._haul === 'aboard' && entity.physicsBody === false)) bound.push({ marker, entity });
     }
     return bound;
   },
@@ -3936,6 +3943,10 @@ export const aftermathWrecks = {
       if (this._onDestroyed) this.bus.off('entity:destroyedBatch', this._onDestroyed);
       if (this._onFieldSource) this.bus.off('wreckField:source', this._onFieldSource);
       if (this._onLooseImpact) this.bus.off('physics:impact', this._onLooseImpact);
+      if (this._onHaulRelease) {
+        this.bus.off('haul:dropped', this._onHaulRelease);
+        this.bus.off('haul:shed', this._onHaulRelease);
+      }
       if (this._onSectorEnter) this.bus.off('sector:enter', this._onSectorEnter);
       if (this._onSectorExit) this.bus.off('sector:exit', this._onSectorExit);
       if (this._onPatrolPulse) this.bus.off('scan:pulse', this._onPatrolPulse);

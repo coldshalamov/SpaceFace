@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { captureFittedLife } from '../src/render/appearanceAdmissionReceipt.js';
 import { admitAuthoredAssetTask } from '../src/render/assetLoader.js';
 import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
 import {
@@ -41,19 +42,28 @@ test('a title specimen can finish its upload during Adventure handover, but only
   const ordinary = residencyOptionsForBoundary({ ...entity, id: 12 }, live, renderer);
   const options = residencyOptionsForBoundary(entity, specimen, renderer);
   await options.prepareAuthoredGpuResidency(specimen);
+  const detached = new THREE.Group();
+  const { stockMounted } = pending.ownerKey;
+  const packageLife = captureFittedLife(state, detached, null, null, stockMounted);
+  const liveLife = captureFittedLife(state, live, null);
   assert.equal(pending(), true);
   state.mode = 'loading';
   state.run = { kind: 'adventure' };
   assert.equal(ordinary.isResidencyOwnerActive(), false);
   assert.equal(pending(), true, 'the title group still owns the queued upload');
+  assert.equal(packageLife.current(), true, 'the inner upload shares the title handover');
+  assert.equal(liveLife.current(), false, 'an ordinary live root still belongs to its run');
   scene.remove(stock);
   assert.equal(pending(), false);
+  assert.equal(packageLife.current(), false);
   scene.add(stock);
   stock.userData.warmBuilding = false;
   assert.equal(pending(), false);
+  assert.equal(packageLife.current(), false);
   stock.userData.warmBuilding = true;
   state.render.admissionRunGeneration++;
   assert.equal(pending(), false);
+  assert.equal(packageLife.current(), false);
 });
 
 function freshRuntime() {

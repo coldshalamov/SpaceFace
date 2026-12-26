@@ -64,6 +64,21 @@ test('47-A pilot corrects a belt crossing without abandoning the course', () => 
   assert(avoid.moveZ > resume.moveZ);
 });
 
+test('after hostile fire the tow turns out of the debris lane toward Helios', () => {
+  const { pilot, load, state, bus, rock } = crossingTow();
+  pilot.pos = { x: 0, z: 0 };
+  load.pos = { x: 92, z: 0 };
+  rock.alive = false;
+  state.scenario = { safeOpening: { response: 'refuse' } };
+  const metrics = { hostileCombatFire: 0 };
+  const route = create47aEncounter({ state, bus }, null, metrics, { snapshot: () => [] });
+  const flank = route.steer(5352, {});
+  assert(flank.moveZ > 0, 'keep crossing the gunner until the first shot');
+  metrics.hostileCombatFire++;
+  const escape = route.steer(5364, {});
+  assert(escape.moveX > 0 && escape.moveZ < 0, 'fly toward Helios, clear of the drifting rocks');
+});
+
 test('47-A pilot brakes shared momentum but eases a stretched line first', () => {
   const { route, rock, pilot, load, state, bus } = crossingTow();
   rock.alive = false;
