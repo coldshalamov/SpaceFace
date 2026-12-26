@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import * as THREE from 'three';
+import { beginCameraRoofFrame, cameraRoofAt, endCameraRoofFrame } from '../src/render/cameraClearanceGuard.js';
 import { installVigilCutawaySteps } from '../src/render/vigilCutaway.js';
 
 function mount(root, scale = 1) {
@@ -48,6 +49,16 @@ test('the three real Ceres wreck levels lift their bridge and aft arch only for 
   const owner = mount(root);
   scene.add(owner);
   scene.updateMatrixWorld(true);
+  owner.userData.kind='place';
+  const world={_meshes:new Map([[2,owner]]), _meshesVersion:1};
+  const roofAt=(height,z,aimZ=z) => {
+    beginCameraRoofFrame(height,-152,aimZ);
+    try { return cameraRoofAt(world, -220,z); } finally { endCameraRoofFrame(); }
+  };
+  assert.ok(roofAt(91,-50) > 39,'a high camera still clears the arch');
+  assert.equal(roofAt(18,-50),-Infinity,'the stern camera fits through the open bay');
+  assert.ok(roofAt(18,-50,27) > 39,'a ray cutting across the wall is excluded');
+  assert.ok(roofAt(18,27) > 20,'the pressure wall itself still blocks the eye');
   const eye = new THREE.PerspectiveCamera(), pilot = new THREE.Vector3();
   function view(x, z, height = 157, back = 45) {
     pilot.set(x, 0, z);

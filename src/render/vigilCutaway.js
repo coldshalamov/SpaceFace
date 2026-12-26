@@ -95,6 +95,7 @@ function bindToScene(root, boundary, update, geometry) {
     }
     ancestry.length = 0;
     if (!scene) return;
+    if (boundary.userData.cameraPassage === update.passage) delete boundary.userData.cameraPassage;
     const owners = seats.get(scene);
     owners.splice(owners.indexOf(update), 1);
     if (owners.length) scene.userData.updateVigilCutaway = owners.at(-1);
@@ -116,6 +117,7 @@ function bindToScene(root, boundary, update, geometry) {
           if (!seats.has(scene)) seats.set(scene, []);
           seats.get(scene).push(update);
           scene.userData.updateVigilCutaway = update;
+          boundary.userData.cameraPassage = update.passage;
         }
         break;
       }
@@ -181,5 +183,17 @@ export function* installVigilCutawaySteps(root, boundary, scale) {
     const pad = open ? 20 : 9;
     expose(Math.abs(local.x) <= 324 + pad && local.z >= -92 - pad && local.z <= 16 + pad);
   }
+  // The same clear prism is checked against every published triangle.
+  // Only the low eye and its aim ray fit. A turn into a pressure wall or
+  // a high custom camera still goes through the ordinary roof solver.
+  update.passage = (x, y, z, lookX, lookZ, pad) => {
+    if (!root.visible || !boundary.parent?.isScene || Math.abs(boundary.quaternion.w)<.999999) return false;
+    const sz = scale*boundary.scale.z, sy = scale*boundary.scale.y;
+    const rise = y-boundary.position.y;
+    if (rise < -28*sy || rise > 34*sy) return false;
+    const lower = boundary.position.z - 92*sz+4+pad;
+    const upper = boundary.position.z + 16*sz-4-pad;
+    return z>=lower && z<=upper && lookZ>=lower && lookZ<=upper;
+  };
   bindToScene(root, boundary, update, bins[0].view);
 }

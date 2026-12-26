@@ -637,8 +637,8 @@ export function cameraRoofAt(owner, x, z, pad = 0) {
 // Glide frame bracket. stepCameraGlide opens one around its queries; the snapshot is dropped on
 // close so no validated record outlives the frame that measured it.
 let _roofFrame = null;
-export function beginCameraRoofFrame() {
-  _roofFrame = { owner: null, meshes: null, recs: null };
+export function beginCameraRoofFrame(eyeY = Infinity, lookX = NaN, lookZ = NaN) {
+  _roofFrame = { owner: null, meshes: null, recs: null, eyeY, lookX, lookZ };
 }
 export function endCameraRoofFrame() {
   _roofFrame = null;
@@ -758,6 +758,14 @@ function cameraClearanceFloorWalk(structural, camX, camZ, camY, pad = 0, frozenR
   for (let i = 0; i < structural.length; i++) {
     const rec = frozenRecs ? frozenRecs[i] : cameraClearanceBoxForMesh(structural[i]);
     if (!rec) continue;
+    // An authored passage can admit the low stern eye below its own
+    // ceiling. The other roots, including moving wrecks, still take part.
+    const passage = structural[i].userData?.cameraPassage;
+    if (passage) {
+      const f = frozenRecs && _roofFrame;
+      if (f ? passage(camX, f.eyeY, camZ, f.lookX, f.lookZ, pad)
+        : Number.isFinite(camY) && passage(camX, camY, camZ, camX, camZ, pad)) continue;
+    }
     const roof = clearanceRoofRawAt(structural[i], rec, camX, camZ, pad) + CAMERA_CLEARANCE_MARGIN_WU;
     if (camY < roof && roof > floor) floor = roof;
   }

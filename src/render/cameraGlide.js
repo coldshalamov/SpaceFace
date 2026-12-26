@@ -232,7 +232,7 @@ export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling =
   if (typeof roofAt !== 'function' || !(ry > 1)) {
     return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, 0);
   }
-  beginCameraRoofFrame();
+  beginCameraRoofFrame(viewMix > .98 ? ry : Infinity, tx, tz);
   try {
     const stern = Math.min(1, Math.max(0, viewMix || 0));
     const scale = stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, stern, motion);
