@@ -1,0 +1,57 @@
+name: worker comparison
+run-name: Worker comparison against ${{ inputs.before }}
+on:
+  workflow_dispatch:
+    inputs:
+      before:
+        description: Baseline commit on this branch
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [swarm12, adventure]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Compare three alternating pairs on this runner
+        shell: bash
+        env:
+          SCENE: ${{ matrix.scene }}
+          BEFORE: ${{ inputs.before }}
+        run: |
+          [[ "$BEFORE" =~ ^[a-fA-F0-9]{7,40}$ ]] || { echo "Supply a commit ID"; exit 2; }
+          base=$(git rev-parse --verify "$BEFORE^{commit}")
+          git merge-base --is-ancestor "$base" "$GITHUB_SHA"
+          npm run fight -- --scene="$SCENE" --source-baseline="$base" --out=timings.json | tee timing.log
+      - name: Summarize matched runs and flag divergent ones
+        if: always()
+        run: |
+          {
+            echo '### ${{ matrix.scene }} · worker time in milliseconds'
+            echo 'Compare within this machine only. No rendering or player FPS is measured.'
+            echo '~~~'
+            if test -f timing.log; then
+              sed -n '/^Source comparison:/,$p' timing.log | cut -c1-215
+            fi
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: worker-${{ matrix.scene }}
+          path: timings.json
+          retention-days: 7
