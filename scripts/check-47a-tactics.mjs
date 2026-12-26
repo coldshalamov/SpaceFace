@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
 import {
-  branchById, combatTraceHas, HANDOFF_TACTICS, lineAction, readScenarioContract, run47aTactic,
+  branchById, combatTraceHas, HANDOFF_TACTICS, lineAction, readScenarioContract, run47aTactic, TACTIC_END_TICK,
 } from './lib/check-47a-common.mjs';
 
 const scenario = readScenarioContract();
@@ -17,9 +18,15 @@ assert.equal(new Set(tactics.map(t => t.id)).size, tactics.length);
 assert.deepEqual(tactics.map(t => t.branchId).sort(), scenario.branches.map(b => b.id).sort(),
   'each authored branch needs its own tactic');
 
-const completed = [];
-for (const tactic of tactics) {
-  const trace = run47aTactic(tactic, branchById(scenario, tactic.branchId));
+const { values } = parseArgs({ options: { case: { type: 'string' }, ticks: { type: 'string' } } });
+const selected = values.case == null ? tactics : tactics.filter(tactic => tactic.id === values.case);
+assert(selected.length, `unknown --case ${values.case}`);
+const ticks = Number(values.ticks ?? TACTIC_END_TICK);
+assert(Number.isSafeInteger(ticks) && ticks >= 5400 && ticks <= TACTIC_END_TICK,
+  `--ticks must include the 90-second encounter and end by tick ${TACTIC_END_TICK}`);
+assert(ticks === TACTIC_END_TICK || values.case, 'a partial probe needs a specific --case');
+for (const tactic of selected) {
+  const trace = run47aTactic(tactic, branchById(scenario, tactic.branchId), null, ticks);
   const { metrics } = trace;
   assert.equal(metrics.firstTetherAttachTick, 4, `${tactic.id} must keep the opening attach timing`);
   assert(metrics.combatDamage > 0, `${tactic.id} must deal damage`);
@@ -37,6 +44,8 @@ for (const tactic of tactics) {
     assert.equal(combatTraceHas(trace.opening, 'attachment.broken', { reason: 'action_cut' }), cut,
       `${tactic.id} must match its deliberate cut`);
   }
-  completed.push(`${tactic.id}:${tactic.branchId}`);
+  const result = ticks === TACTIC_END_TICK ? tactic.branchId : `partial through tick ${ticks}`;
+  console.log(`47-A ${tactic.id} ${result}: hostile shots=${metrics.hostileCombatFire} `
+    + `first=${metrics.firstHostileShotTick} gunnerCone=${metrics.firstGunnerCone ?? 'none'} `
+    + `breaks=${metrics.masslineBroken} warnings=${metrics.masslineNearBreak}`);
 }
-console.log(`47-A tactic checks OK (${completed.join(', ')})`);
