@@ -62,23 +62,24 @@ test('Compost cargo action and objective cross the production worker using the s
     const sync = async () => { await drain(); const reply = await asWorker(() => host.tick({ tick: ++tick, steps: 0, commands: [] }));
       reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane); return reply; };
     await sync();
-    assert.match(main.nav.waypoint.reason, /free Iron Ore: jettison 17u/);
+    // The receiver needs 10t. Follow the smallest whole-unit load at 0.8t per ore.
+    assert.match(main.nav.waypoint.reason, /free Iron Ore: jettison 13u \(10\.4t feed\)/);
     assert.equal(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).show, true);
     const cargoFacade = createLaneSystemFacade({ state: main, bus })('cargo');
-    await drain(); const request = cargoFacade.jettison(iron, 17); 
+    await drain(); const request = cargoFacade.jettison(iron, 13);
     lane.runner.prepareWithoutAdvance(); await drain();
-    assert.equal(await request, 17);
+    assert.equal(await request, 13);
     const pods = state.entityList.filter(e => e.alive && e.data?.jettisonedCargo);
     assert.equal(pods.length, 1);
     const pod = pods[0], life = pod.occupantGeneration;
-    assert.equal(registry.get('lootShards').gardenFeedMass(pod), 13.600000000000001);
+    assert.equal(registry.get('lootShards').gardenFeedMass(pod), 10.4);
     await asWorker(() => missions._ensureStoryWaypoint()); await sync();
     assert.equal(main.nav.waypoint.targetEntityId, pod.id);
     assert.equal(main.entities.get(pod.id).occupantGeneration, life);
     assert.equal(main.nav.waypoint.stable.stamp.occupantGeneration, life);
-    assert.match(main.nav.waypoint.reason, /13\.6t usable loose feed/);
-    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /13\.6t usable loose feed/);
-    assert.equal(state.player.cargo.items[iron] || 0, 0);
+    assert.match(main.nav.waypoint.reason, /10\.4t usable loose feed/);
+    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /10\.4t usable loose feed/);
+    assert.equal(state.player.cargo.items[iron], 4, 'the surplus ore stays aboard');
     // Explicitly stage the player pressing nearest Line after physics preparation.
     // The native tether owner creates and mirrors the real attachment.
     const physics = registry.get('physics');
@@ -93,8 +94,8 @@ test('Compost cargo action and objective cross the production worker using the s
     assert.equal(state.player.tether.targetId, pod.id, JSON.stringify(denial));
     assert.equal(state.combat.attachments.byId[state.player.tether.attachmentId].targetGeneration, life);
     await asWorker(() => missions._ensureStoryWaypoint()); await sync();
-    assert.match(main.nav.waypoint.reason, /13\.6t valid feed on your Rope/);
-    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /13\.6t valid feed on your Rope/);
+    assert.match(main.nav.waypoint.reason, /10\.4t valid feed on your Rope/);
+    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /10\.4t valid feed on your Rope/);
     // Staged final pose; no towing journey or success event is fabricated.
     pod.pos.copy(garden.pos); pod.vel.set(0, 0, 0);
     await asWorker(() => gardenOwner.update(0, state));
