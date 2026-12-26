@@ -1,0 +1,76 @@
+name: gameplay parity
+run-name: Gameplay parity · ${{ github.ref_name }}
+on:
+  push:
+    branches: [master, main, 'foundation/**', qa/repair-26, qa/performance-26]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Each line keeps its pre-optimization checkpoint across pushes. A rolling parent
+# comparison would turn green again on the push after a regression.
+env:
+  BASE: ${{ (github.ref_name == 'foundation/repair-26' || github.ref_name == 'qa/repair-26') && '95e53603e38b84682b2e0c4085b45438a66d2558' || '4f4c27974e4741c98ff504e82ae2a4f976eba84b' }}
+
+jobs:
+  replay:
+    name: ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: Swarm
+            cases: swarm-tether-throw,swarm-restart,boss-the_anvil
+          - mode: Adventure
+            cases: adv-sector-traffic
+    env:
+      CASES: ${{ matrix.cases }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/*/
+            /src/
+            /scripts/
+            /test/
+            /vendor/
+            /design/program/engine/replays/
+            /plans/first-hour/fh2-jobs.json
+            /assets/cooked/archetypes.index.json
+            /assets/wreck-court/variants.json
+            /assets/ui/generated/achievements/manifest.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Replay the pinned reference into runner scratch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Reference $BASE → candidate $GITHUB_SHA · $CASES" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir .replay-base
+          git archive "$BASE" src scripts test vendor package.json package-lock.json index.html \
+            design/program/engine/replays plans/first-hour/fh2-jobs.json \
+            assets/cooked/archetypes.index.json assets/wreck-court/variants.json \
+            assets/ui/generated/achievements/manifest.json | tar -x -C .replay-base
+          cd .replay-base
+          if ! cmp -s package-lock.json ../package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
+          node scripts/engine/behaviour-lock.mjs record --jobs=1 --only="$CASES" \
+            --candidate="$BASE" --dir="$RUNNER_TEMP/expected" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare gameplay, events and reloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp .replay-base/scripts/engine/behaviour-lock.mjs scripts/engine/behaviour-lock.mjs
+          node scripts/engine/behaviour-lock.mjs check --jobs=1 --only="$CASES" \
+            --candidate="$GITHUB_SHA" --dir="$RUNNER_TEMP/expected" \
+            --manifest="$PWD/.replay-base/design/program/engine/replays/manifest.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
