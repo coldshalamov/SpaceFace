@@ -92,7 +92,8 @@ const LOW_CLUMP = 0.4;
 const LOW_WAKE_RADIANCE = 0.7;
 const LOW_HULL_LIGHT = 0.6;
 
-function createThroatMesh(T, color) {
+/** Use the same instanced channel geometry and material in flight and at shader bake time. */
+export function createPlasmaThroatMesh(T = THREE, color = PLAYER_PLASMA_STREAM_RECIPE.throat.color) {
   // Radius and aft depth in bell radii. Local +Z is the exhaust axis.
   const geo = new T.LatheGeometry([
     new T.Vector2(0, 0.18), new T.Vector2(0.1, 0.18),
@@ -289,7 +290,7 @@ export class PlasmaStreamSystem {
 
     const throatCfg = this.recipe.throat || {};
     const throatColor = throatCfg.color || [0.5, 0.9, 1];
-    this._throat = createThroatMesh(T, throatColor);
+    this._throat = createPlasmaThroatMesh(T, throatColor);
     this._throat.name = 'sf-plasma-throat';
     this.group.add(this._throat);
     this.group.traverse(node => { if (node.isMesh) node.__sfDriveGroup = this.group; });

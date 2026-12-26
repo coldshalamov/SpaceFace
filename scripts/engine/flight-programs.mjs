@@ -1634,6 +1634,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
     return bubble;
   });
   await use('contrail', async () => (await R('thruster/ribbon/contrailTrail.js')).createContrailMaterial(THREE));
+  await use('plasmaThroat', async () => (await R('thruster/systems/plasmaStream.js')).createPlasmaThroatMesh(THREE));
   await use('driveForge', async () => {
     const { DriveForge } = await R('thruster/ribbon/driveForge.js');
     const forge = new DriveForge(THREE, { count: 1 });

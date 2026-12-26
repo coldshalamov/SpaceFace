@@ -411,7 +411,10 @@ const TRAIL_VERT = /* glsl */`
     vec3 toEye = uCamPos - p;
     float eyeDistance = max(length(toEye), 0.0001);
     float floorHalf = eyeDistance * uMinPxWidth;
-    halfWidth = max(halfWidth, floorHalf * edgeCoverage * (1.0 + isCore));
+    // The pair below is crossed at 45 degrees. Give the brighter sheet a
+    // two-pixel half-width at the reference resolution even in the worst
+    // orientation (1/cos(45°)). Divide out the extra area immediately.
+    halfWidth = max(halfWidth, floorHalf * edgeCoverage * mix(1.0, 2.828427, isCore));
     vWidthGain = halfWidth > 1e-5 ? clamp(wantedHalf / halfWidth, 0.06, 1.0) : 1.0;
     // In chase, long lengths of a single filament can cover the same pixels.
     // Let the engine remain the brightest part of that sightline.
@@ -421,9 +424,11 @@ const TRAIL_VERT = /* glsl */`
     vec3 center = p + ref * (cos(theta) * radius) + up * (sin(theta) * radius);
 
     float twist = theta + 0.8 + sin(flowCoordinate * 0.7 + braid) * 1.1;
-    // The core banks gently across the flight plane. Letting both central
-    // sheets roll edge-on together makes the tracer blink out mid-turn.
-    twist = mix(twist, 0.35 * sin(flowCoordinate + aStrand), isCore);
+    // Bank the core filaments together, a quarter turn apart. From a low
+    // chase camera, two near-horizontal sheets both vanish edge-on as the
+    // ship yaws. A crossed pair keeps one projected width >= 1/sqrt(2).
+    float bank = 0.22 * sin(flowCoordinate) + (aStrand - 0.5) * 1.5707963;
+    twist = mix(twist, bank, isCore);
     vec3 wide = normalize(ref * cos(twist) + up * sin(twist));
     vec3 sheetN = normalize(cross(tangent, wide));
 

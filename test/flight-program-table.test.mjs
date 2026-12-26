@@ -113,6 +113,19 @@ const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await impor
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession, createLoadRequirement } = await import('../src/core/loadSession.js');
 
+test('the first burn has the fitted discharge channel, collar and swept jet in the flight table', async t => {
+  const { PlasmaStreamSystem } = await import('../src/render/thruster/systems/plasmaStream.js');
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  for (const mesh of [stream._throat, stream._forge.mesh, stream._ribbons.mesh]) {
+    const { vertexShader, fragmentShader, defines } = mesh.material;
+    const entry = flightProgramLookup({ vertexShader, fragmentShader, defines, instancing: true }, spacefaceProgramSourceKey);
+    assert.equal(entry?.kind, 'effect');
+    assert.ok(!entry.missing, (mesh.name || 'drive shader') + ' missing on first thrust');
+  }
+});
+
 test('both native composites bypass the pyramid family and its filter inputs', async t => {
   const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
   const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
