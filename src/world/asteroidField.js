@@ -267,7 +267,7 @@ export function collectMasslineObstructionRocks(state, bounds, out = []) {
       || !Number.isFinite(maxX) || !Number.isFinite(maxZ)
       || maxX < minX || maxZ < minZ) return rocks;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const xz = obstacleXZScratch;
+  const xz = { x: 0, z: 0 };
 
   const live = indexedTypeScan(state, 'asteroids');
   for (let i = 0; i < live.length; i++) {

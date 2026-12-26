@@ -37,12 +37,8 @@ export function sweptDiscsOverlap(pos, radius, other, {
 
 function overlap(rx, rz, vx, vz, horizon, reach2) {
   const speed2 = vx * vx + vz * vz;
-  // Inline the 0..horizon clamp without losing Math.min/max NaN semantics.
-  const raw = -(rx * vx + rz * vz) / speed2;
   const t = speed2 > 1e-12
-    ? (raw !== raw || horizon !== horizon ? NaN
-      : raw > horizon ? (horizon > 0 ? horizon : 0) : raw > 0 ? raw : 0)
-    : 0;
+    ? Math.max(0, Math.min(horizon, -(rx * vx + rz * vz) / speed2)) : 0;
   const dx = rx + vx * t;
   const dz = rz + vz * t;
   return dx * dx + dz * dz < reach2;
