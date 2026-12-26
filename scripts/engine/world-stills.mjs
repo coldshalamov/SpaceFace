@@ -218,6 +218,21 @@ export function timeStillsFor(onlyArg) {
   });
 }
 
+export function validateReplayExperiment({ only, device, out, root = ROOT, exists = existsSync } = {}) {
+  const ids = String(only ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!ids.length) throw new Error('empty selection');
+  const bad = ids.filter((id) => !STILLS.some((s) => s.id === id));
+  if (bad.length) throw new Error(`unknown shot id: ${[...new Set(bad)].join(', ')}`);
+  const dev = String(device ?? '').trim();
+  if (!dev || /^(?:none|unknown|missing)$/i.test(dev)) throw new Error('missing device');
+  const raw = String(out ?? '').trim();
+  if (!raw) throw new Error('missing output');
+  const base = resolve(root, '.devshots', 'render-port'), dst = resolve(root, raw);
+  if (!dst.startsWith(base + (base.includes('\\') ? '\\' : '/'))) throw new Error('output must be under .devshots/render-port');
+  if (exists(dst)) throw new Error('refusing to overwrite');
+  return { ids: STILLS.filter((s) => ids.includes(s.id)).map((s) => s.id), outputDir: dst, device: dev };
+}
+
 /** Hand-built spec for a space-level Swarm start (no behaviour-lock replay exists for these arenas). The host
  *  (host.mjs buildArenaStartScene) turns boot.kind 'arena-start' into a sandbox survival launch in that arena. */
 export function arenaStartSpec(arenaId) {

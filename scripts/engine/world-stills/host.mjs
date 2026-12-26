@@ -825,6 +825,27 @@ export const api = {
     };
   },
 
+  async captureSignature(o = {}) {
+    const st = S?.rt?.state, r = st?.render || {};
+    if (!st) throw new Error('replay: host not started');
+    const cam = r.camera, ren = r.renderer, gl = ren?.getContext?.(), w = getWorldFrame(), pick = (v) => Number.isFinite(v) ? v : null;
+    cam?.updateMatrixWorld?.(true);
+    let dev = null;
+    try { const e = gl?.getExtension?.('WEBGL_debug_renderer_info'); dev = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl?.getParameter?.(gl.RENDERER) ?? '').trim() || null; } catch {}
+    const mats = new Set(), meshes = new Set();
+    r.scene?.traverseVisible?.((m) => { if (!m.isMesh) return; const mk = [].concat(m.material || []).map((x) => x?.type + '|' + x?.name); mk.forEach((k) => mats.add(k)); meshes.add([m.name || '', m.geometry?.name || '', ...mk].join('~')); });
+    return (await import('../render-port/replaySignature.mjs')).buildReplaySignature({
+      settled: o.settled === true, mode: st.mode, gpuErrors: o.gpuErrors ?? [], dev,
+      b: gl && !gl.isContextLost?.() && ren?.isWebGLRenderer ? { kind: 'webgl', api: gl instanceof WebGL2RenderingContext ? 'webgl2' : 'webgl', initialized: true } : null,
+      view: st.settings?.gameplay?.steeringView ?? 'default', exp: pick(ren?.toneMappingExposure), dim: { width: gl?.drawingBufferWidth ?? 0, height: gl?.drawingBufferHeight ?? 0, pixelRatio: pick(ren?.getPixelRatio?.()) },
+      inp: st.input || {}, cam: cam ? { p: Array.from(cam.projectionMatrix.elements), v: Array.from(cam.matrixWorldInverse.elements), w: Array.from(cam.matrixWorld.elements) } : null,
+      obs: (st.entityList || []).filter((e) => e?.alive !== false && e.id != null).map((e) => ({ id: e.id, generation: e.occupantGeneration ?? null })),
+      mats: [...mats], meshes: [...meshes], seed: st.meta?.seed ?? st.seed ?? null, tick: st.tick, simTime: st.simTime,
+      clk: { t: pick(w?.t), dt: pick(w?.dt), steppedMs: pick(clock?.t) },
+      draw: o.draw ? { ...o.draw, submittedFrame: o.submittedFrame ?? o.draw.submittedFrame } : null,
+    });
+  },
+
   /** Measure the real draw route from the same prepared scene, one query frame per browser turn. */
   async benchGpu(hide) {
     const frames = 240;
