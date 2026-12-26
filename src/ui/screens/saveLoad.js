@@ -17,12 +17,12 @@ import { SHIPS, shipDisplayName as shipLabel } from '../../data/ships.js';
 import { THUNDERCHILD, THUNDERCHILD_TITLE_ID, TITLES } from '../../data/titles.js';
 import { rankFromRep } from '../../systems/factions.js';
 import { localizeText } from '../../localization/sourceText.js';
-import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
 import { AUTO_SLOTS, slotName } from '../../save/saveSlots.js';
 import { compareOccupiedSlotNewestFirst, earlierSaveLine, isUnavailableAdventure } from '../../save/saveSlotIdentity.js';
-import { saveErrorText } from '../saveFeedback.js';
+import { fmtCredits, fmtPlaytime, fmtSavedAt, saveErrorText, saveSlotLabel as slotLabel, slotFigures, slotObjectiveSummary } from '../saveFeedback.js';
+export { fmtCredits, fmtPlaytime, slotObjectiveSummary };
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
@@ -233,41 +233,11 @@ export function loadSlotIntent(id, meta) {
   return { slot: id, savedAt: meta.savedAt };
 }
 
-function slotLabel(id) {
-  id = slotName(id);
-  if (AUTO_SLOTS.includes(id)) return 'Autosave';
-  if (id === 'm2-seamless-world') return 'Legacy world';
-  if (id === 'quick' || id === 'autosave' || id === 'auto') return id[0].toUpperCase() + id.slice(1);
-  return 'Slot ' + id;
-}
-
-export function fmtPlaytime(playtimeS) {
-  const s = Number(playtimeS);
-  if (!Number.isFinite(s) || s < 0) return '';
-  const m = Math.floor(s / 60);
-  const h = Math.floor(m / 60);
-  return h > 0 ? (h + 'h ' + (m % 60) + 'm played') : (m + 'm played');
-}
-
-export function fmtCredits(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '';
-  return Math.round(n).toLocaleString('en-US') + ' cr';
-}
-
 function titleCaseWords(s) {
   return String(s).split(/[\s_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
 export { shipLabel };
-
-function fmtSavedAt(meta) {
-  const when = meta.savedAt || meta.lastSavedAt;
-  if (!when) return '';
-  const d = new Date(when);
-  if (!Number.isFinite(d.getTime())) return '';
-  return 'saved ' + d.toLocaleString();
-}
 
 /** "today", "yesterday", "3 days ago", else the date — the title's "last flown" phrase. */
 export function fmtLastFlown(savedAt, now = Date.now()) {
@@ -319,30 +289,15 @@ function unavailableLine(meta) {
 export function slotSummaryLines(meta) {
   if (!isOccupied(meta)) return { context: 'Empty slot', detail: 'No save data yet' };
   if (isUnavailableAdventure(meta)) return { context: 'Saved game', detail: unavailableLine(meta) };
-  if (meta.integrity === 'recovery') return { context: earlierSaveLine(meta, shipLabel), detail: fmtSavedAt(meta) };
+  if (meta.integrity === 'recovery') return { context: earlierSaveLine(meta), detail: fmtSavedAt(meta) };
   if (meta.reason === 'newer_version') return { context: 'Saved game', detail: 'This save is from a newer version of SpaceFace' };
   const context = [
     meta && meta.sectorName,
     shipLabel(meta && meta.shipName),
   ].filter(Boolean).join(' - ') || 'Saved game';
-  // The header summary first (round / minutes / credits it stamped at write
-  // time), then the card's own fields — an old slot with no summary falls back
-  // to exactly the line it always read.
-  const head = (meta && meta.summary && typeof meta.summary === 'object') ? meta.summary : null;
-  const round = head && Number.isInteger(head.round) ? head.round
-    : (meta && Number.isInteger(meta.round) ? meta.round : null);
-  const minutes = head && Number.isFinite(head.minutes) ? head.minutes
-    : (meta && Number.isFinite(meta.minutes) ? meta.minutes : null);
-  const credits = head && Number.isFinite(head.credits) ? head.credits : (meta && meta.credits);
-  const played = fmtPlaytime(meta && meta.playtimeS)
-    || (minutes != null ? minutes + 'm played' : '');
-  const detail = [
-    round != null ? 'Round ' + round : '',
-    slotObjectiveSummary(meta),
-    played,
-    fmtCredits(credits),
-    fmtSavedAt(meta),
-  ].filter(Boolean).join(' - ') || 'Saved';
+  const { round, played, credits } = slotFigures(meta);
+  const detail = [round, slotObjectiveSummary(meta), played, credits, fmtSavedAt(meta)]
+    .filter(Boolean).join(' - ') || 'Saved';
   return { context, detail };
 }
 
@@ -394,12 +349,6 @@ export async function importValidatedSave(sys, text, slot) {
   return false;
 }
 
-export function slotObjectiveSummary(meta) {
-  if (!meta) return '';
-  const raw = meta.objectiveSummary || meta.navObjectiveSummary || meta.missionSummary || meta.storySummary || '';
-  return playerFacingObjectiveSummary(raw, meta.sampleRecovered === true);
-}
-
 // An empty slot says "empty" once: one heading plus one sentence. The berth
 // mark and the etched line stay silent — no badge, no second caption.
 export function emptySlotDetailCopy(saveAllowed) {
@@ -448,16 +397,14 @@ export function slotModeLabel(meta) {
  * The playtime phrase is one unbreakable run — on the filmstrip's narrow station
  * columns "played" dangled on its own line under "6h 39m", and "6h / 30m" split.
  */
-export function slotRowSubLine(meta, noteText) {
+export function slotRowSubLine(meta, noteText, figures = slotFigures(meta)) {
   if (!isOccupied(meta)) return 'Empty slot';
   if (meta.reason === 'damaged') return 'Damaged save · Export or delete';
   if (isUnavailableAdventure(meta)) return unavailableLine(meta);
-  if (meta.integrity === 'recovery') return earlierSaveLine(meta, shipLabel);
+  if (meta.integrity === 'recovery') return earlierSaveLine(meta);
   if (meta.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
-  const played = fmtPlaytime(meta && meta.playtimeS).replace(/ /g, '\u00A0');
-  const headRound = meta && meta.summary && Number.isInteger(meta.summary.round) ? meta.summary.round
-    : (meta && Number.isInteger(meta.round) ? meta.round : null);
-  return [slotModeLabel(meta), headRound != null ? 'Round ' + headRound : '',
+  const played = figures.played.replace(/ /g, '\u00A0');
+  return [slotModeLabel(meta), figures.round,
     meta && meta.shipName && shipLabel(meta.shipName),
     meta && meta.sectorName, played, noteText]
     .filter(Boolean).join(' · ') || 'Saved game';
@@ -972,6 +919,7 @@ let refs = null;
 
 export const saveLoadScreen = {
   id: 'saveLoad',
+  _confirm: confirm,
 
   mount(rootEl, ctx) {
 
@@ -1311,7 +1259,7 @@ export const saveLoadScreen = {
     const items = ids.map((id) => {
       const meta = loadRowMeta(slots, id);
       const occupied = isOccupied(meta);
-      const summary = slotSummaryLines(meta);
+      const figures = occupied ? slotFigures(meta) : null;
       const note = this._notices && this._notices[id];
       const campaign = campaigns.indexOf(meta?.campaignId);
       const prefix = campaign >= 0 ? 'Campaign ' + (campaign + 1) + ' · ' : '';
@@ -1320,9 +1268,9 @@ export const saveLoadScreen = {
         id,
         name: prefix + name,
         sub: occupied
-          ? slotRowSubLine(meta, note && note.text)
-          : [summary.context, note && note.text].filter(Boolean).join(' · '),
-        num: occupied ? fmtCredits(meta.credits) : '',
+          ? slotRowSubLine(meta, note && note.text, figures)
+          : [slotSummaryLines(meta).context, note && note.text].filter(Boolean).join(' · '),
+        num: occupied ? figures.credits : '',
         selected: refs.selected === id,
         occupied,
         badges: slotBadges(id, meta, currentSlot, latestSlot),
@@ -1549,7 +1497,7 @@ export const saveLoadScreen = {
       refs.portrait.remove();
     }
     const objective = isUnavailableAdventure(meta) ? unavailableLine(meta)
-      : occupied ? earlierSaveLine(meta, shipLabel) || slotObjectiveSummary(meta) : '';
+      : occupied ? earlierSaveLine(meta) || slotObjectiveSummary(meta) : '';
     refs.objective.textContent = occupied
       ? (objective || 'Saved game')
       : emptyCopy.sentence;
@@ -1557,14 +1505,13 @@ export const saveLoadScreen = {
     // The run's facts as readings. An empty slot mid-run reads the live run (what Save here files);
     // an empty slot at the title keeps the same lines, blank, so the page is designed, not missing.
     const liveState = ctx && ctx.state;
-    const headRound = meta && meta.summary && Number.isInteger(meta.summary.round) ? meta.summary.round
-      : (meta && Number.isInteger(meta.round) ? meta.round : null);
+    const figures = occupied ? slotFigures(meta) : null;
     const factRows = occupied
       ? [
-        ['Credits', fmtCredits(meta.credits) || '—', 'figure'],
+        ['Credits', figures.credits || '—', 'figure'],
         ['Sector', meta.sectorName || '—', 'sector'],
-        ...(headRound != null ? [['Round', 'Round ' + headRound]] : []),
-        ['Played', fmtPlaytime(meta.playtimeS).replace(/ played$/, '') || '—'],
+        ...(figures.round ? [['Round', figures.round]] : []),
+        ['Played', figures.played.replace(/ played$/, '') || '—'],
         ['Saved', fmtSavedStamp(meta.savedAt || meta.lastSavedAt) || '—'],
       ]
       : saveAllowed
@@ -1576,7 +1523,7 @@ export const saveLoadScreen = {
         ]
         : [['Credits', '—', 'figure'], ['Sector', '—', 'sector'], ['Played', '—'], ['Saved', '—']];
     if (refs.orr) {
-      const creditsN = occupied ? meta.credits : (saveAllowed ? livePlayer && livePlayer.credits : null);
+      const creditsN = occupied ? figures.creditsValue : (saveAllowed ? livePlayer && livePlayer.credits : null);
       this._paintFacts(factRows, Number.isFinite(Number(creditsN)) && creditsN != null ? Number(creditsN) : null);
     } else {
       refs.facts.innerHTML = '';
@@ -1834,7 +1781,7 @@ export const saveLoadScreen = {
     if (isUnavailableAdventure(meta) && (action === 'save' || action === 'load')) return;
     if (action === 'save' && (meta?.active === false || meta?.reason || AUTO_SLOTS.includes(slotName(id)))) return;
     if (action === 'newGame') {
-      if (Object.values(refs.slots).some(isOccupied) && !await confirm({
+      if (Object.values(refs.slots).some(isOccupied) && !await this._confirm({
         title: 'Start a new game?', body: 'Your other Adventure campaigns and their saves stay on disk.',
         confirmLabel: 'New game', cancelLabel: 'Back',
       })) return;
@@ -1842,7 +1789,7 @@ export const saveLoadScreen = {
       return;
     }
     if (action === 'load') {
-      const ok = await confirm({
+      const ok = await this._confirm({
         title: 'Load this save?',
         body: loadConfirmBody(id, meta),
         confirmLabel: 'Load', danger: true,
@@ -1865,7 +1812,7 @@ export const saveLoadScreen = {
       // Overwrite confirmation if the slot is already occupied (UX-2) — saving clobbers the
       // previous save irreversibly. Empty slots save without a prompt.
       if (occupied) {
-        const ok = await confirm({
+        const ok = await this._confirm({
           title: 'Overwrite save?',
           body: overwriteConfirmBody(id, meta),
           confirmLabel: 'Overwrite', danger: true,
@@ -1962,7 +1909,7 @@ export const saveLoadScreen = {
     }
     const slot = /^\d+$/.test(slotName(refs?.selected)) ? slotName(refs.selected) : '1';
     const destinationWord = armImportDestination(slot) + ' in a new campaign';
-    const confirmed = await confirm({
+    const confirmed = await this._confirm({
       title: 'Import save file?',
       body: importConfirmBody(f),
       confirmLabel: 'Import & Load', danger: true,
