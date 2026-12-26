@@ -17,19 +17,19 @@ const JSON_CHUNK = 0x4e4f534a;
 const SITE_ID = 'world_site_helios_relay';
 const CATHEDRAL_PART_ID = 'place_landmark_wreck_cathedral';
 const CATHEDRAL_ASSET_ID = 'SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL';
-// Refreshed 2026-12-15 for the rebuilt source GLB (source 18192b2d…, release 163ae512… unchanged).
+// VIGIL 09 carries the original site sockets through the broken hull and all three LODs.
 // release_manifest.json, the generated pins in src/data/worldSiteAssetBindings.js and the PQ-018
 // admission test all pin the values below. Recomputed from the bytes, not copied.
 const CATHEDRAL_CONTRACT = Object.freeze({
   source: Object.freeze({
     path: 'assets/ships/parts/places/place_landmark_wreck_cathedral.glb',
-    sha256: '18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897',
-    bytes: 19616480,
+    sha256: '9bb3973d4b5fa0cf3236655af18d18574ef41a5f0e7e9c800de806d5d7604e27',
+    bytes: 14071088,
   }),
   release: Object.freeze({
     path: 'assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb',
-    sha256: '163ae51227a49827511a157ef8b1bffc1867a6f3c6c17da4fba4cbfff9af2f93',
-    bytes: 5352488,
+    sha256: '7e095d043077d720109b19b5799f1d8e6106eac015c2dd765ef30e8ae53d74d8',
+    bytes: 4408896,
   }),
 });
 const CATHEDRAL_SEMANTIC_NODES = Object.freeze({

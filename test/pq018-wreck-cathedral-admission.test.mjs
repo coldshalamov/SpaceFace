@@ -26,10 +26,9 @@ const SOURCE_PATH = `assets/ships/parts/${PART_FILE}`;
 const RELEASE_PATH = `assets/ships/release/parts/${PART_FILE}`;
 const RENDER_PATH = 'assets/ships/release/render-packages/wreck-cathedral/render.glb';
 
-// Re-encoding the D226 source preserved the geometry, textures and exact release GLB bytes.
-// Pin the reviewed authoring file that now reproducibly generates the admitted landmark.
-const SOURCE_SHA256 = '18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897';
-const SOURCE_BYTES = 19616480;
+// Nine vaulted pressure frames. Source and materials are built by tools/art/cathedral/build.mjs.
+const SOURCE_SHA256 = '9bb3973d4b5fa0cf3236655af18d18574ef41a5f0e7e9c800de806d5d7604e27';
+const SOURCE_BYTES = 14071088;
 
 // Every marker the later PQ-018 phases bind against. Release optimization must not rename, merge,
 // or drop any of them, and their local transforms must survive byte-for-byte.
@@ -87,34 +86,47 @@ const release = readGlb(RELEASE_PATH);
 const partsManifest = JSON.parse(readFileSync('assets/ships/parts/parts_manifest.json', 'utf8'));
 const releaseManifest = JSON.parse(readFileSync('assets/ships/release/release_manifest.json', 'utf8'));
 
-test('the Cathedral render package omits zero-area faces at every detail level', async () => {
+test('the packaged Cathedral leaves the entire flight passage clear at all three detail levels', async () => {
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const root = (await io.read(RENDER_PATH)).getRoot();
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
+  const face = new THREE.Triangle();
+  const vertex = [0,0,0];
+  const channel = new THREE.Box3(
+    new THREE.Vector3(-320,-35,-92),
+    new THREE.Vector3(320,39,16),
+  ).translate(new THREE.Vector3(16.00636548,0,-12.99468677));
   const detailLevels = new Set();
+  const totals = { LOD0: 0, LOD1: 0, LOD2: 0 };
   for (const node of root.listNodes()) {
     const level = node.getName().match(/^LOD[012]/)?.[0];
     const mesh = node.getMesh();
     if (!level || !mesh) continue;
     detailLevels.add(level);
+    const transform = new THREE.Matrix4().fromArray(node.getWorldMatrix());
     for (const primitive of mesh.listPrimitives()) {
-      const positions = primitive.getAttribute('POSITION').getArray();
+      const positions = primitive.getAttribute('POSITION');
       const indices = primitive.getIndices().getArray();
       let zeroArea = 0;
+      let blocked = 0;
+      totals[level] += indices.length/3;
       for (let i = 0; i < indices.length; i += 3) {
-        a.fromArray(positions, indices[i] * 3);
-        b.fromArray(positions, indices[i + 1] * 3).sub(a);
-        c.fromArray(positions, indices[i + 2] * 3).sub(a);
-        if (b.cross(c).lengthSq() === 0) zeroArea++;
+        face.a.fromArray(positions.getElement(indices[i], vertex)).applyMatrix4(transform);
+        face.b.fromArray(positions.getElement(indices[i+1], vertex)).applyMatrix4(transform);
+        face.c.fromArray(positions.getElement(indices[i+2], vertex)).applyMatrix4(transform);
+        if (!face.getArea()) zeroArea++;
+        if (channel.intersectsTriangle(face)) blocked++;
       }
       assert.equal(zeroArea, 0, node.getName());
+      assert.equal(blocked, 0, node.getName()+' clips the 108 × 74 m hangar');
     }
   }
   assert.deepEqual([...detailLevels].sort(), ['LOD0', 'LOD1', 'LOD2']);
+  assert.ok(totals.LOD0 > totals.LOD1 && totals.LOD1 > totals.LOD2 && totals.LOD2 > 0);
+  for (const [level,count] of Object.entries(totals)) {
+    assert.equal(count, source.json.asset.extras.spacefaceAsset.lodTriangles[level.toLowerCase()]);
+  }
 });
 
 test('the reviewed source candidate is the exact asset being admitted', () => {
@@ -131,7 +143,7 @@ test('the parts manifest row describes the committed source exactly', () => {
   assert.equal(part.file, PART_FILE);
   assert.equal(part.category, 'places');
   assert.equal(part.mount, 'origin');
-  assert.equal(part.budgetClass, 'landmark', 'a 134k-triangle hero body must not inherit the modular part budget');
+  assert.equal(part.budgetClass, 'landmark', 'a 608 m vessel uses the landmark budget');
   assert.equal(part.bytes, source.bytes.length);
   assert.equal(part.tris, triangleCount(source.json));
   assert.deepEqual([...(part.sockets || [])].sort(),

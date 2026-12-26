@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 43,
-    "red": 261,
+    "green": 44,
+    "red": 260,
     "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -127870,68 +127870,68 @@
     {
       "bounds": {
         "center": [
-          16.002581,
-          37.913584,
-          -12.991794
+          16.006378,
+          37.742304,
+          -12.987655
         ],
         "max": [
-          320.633533,
-          148.286752,
-          113.211407
+          320.006378,
+          147.984284,
+          113.019836
         ],
         "min": [
-          -288.628371,
-          -72.459585,
-          -139.194994
+          -287.993622,
+          -72.499676,
+          -138.995146
         ],
         "size": [
-          609.261904,
-          220.746337,
-          252.406402
+          608,
+          220.48396,
+          252.014982
         ]
       },
-      "bytes": 5352488,
+      "bytes": 4408896,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_landmark_wreck_cathedral",
         "kind": "proxy",
         "outline": [
-          286.898763,
-          287.311965,
-          117.759237,
-          67.868563,
-          124.797737,
-          130.080612,
-          105.496366,
-          82.302365,
-          116.707882,
-          176.536437,
-          307.558576,
           0,
-          308.967192,
-          244.510245,
-          130.4555,
-          86.349484,
-          76.454496,
+          283.806014,
+          243.435445,
+          173.948906,
+          137.786492,
+          119.217256,
+          130.007876,
+          137.884133,
+          165.527561,
+          244.810286,
+          323.517557,
           0,
-          0,
-          119.701293,
-          135.961899,
-          174.432075,
-          259.651986,
-          309.606713
+          310.768199,
+          308.132053,
+          238.297001,
+          168.415094,
+          144.015703,
+          130.040246,
+          36.865976,
+          136.284972,
+          171.787116,
+          248.218215,
+          322.263285,
+          314.606829
         ],
         "overTolerance": false,
         "stickWu": 0,
         "throatSealed": false,
-        "toleranceWu": 37.152806,
+        "toleranceWu": 38.822107,
         "worstSize": null
       },
       "drawOffset": [
-        -16.002581,
+        -16.006378,
         0,
-        12.991794
+        12.987655
       ],
       "drawScale": 1,
       "family": "wreck",
@@ -127953,14 +127953,14 @@
         "lod2": true,
         "outlineDeltaWu": {},
         "overTolerance": false,
-        "toleranceWu": 24.768537
+        "toleranceWu": 25.881405
       },
       "materials": [
         {
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Accent_ConcordBlue_Burned",
           "role": "opaqueHull"
         },
@@ -127968,7 +127968,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Armor_Scorched",
           "role": "opaqueHull"
         },
@@ -127976,7 +127976,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Conduit_Copper",
           "role": "opaqueHull"
         },
@@ -127984,7 +127984,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": false,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Emissive_ColdEmergency",
           "role": "emissive"
         },
@@ -127992,7 +127992,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": false,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Emissive_MarkerAmber",
           "role": "emissive"
         },
@@ -128000,7 +128000,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Hull_ConcordGray",
           "role": "opaqueHull"
         },
@@ -128008,7 +128008,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Interior_ExposedAlloy",
           "role": "opaqueHull"
         },
@@ -128016,7 +128016,7 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
+          "doubleSided": false,
           "name": "Material_Mechanical_Exposed",
           "role": "opaqueHull"
         }
@@ -128028,32 +128028,23 @@
       "note": null,
       "opening": null,
       "pivot": [
-        16.002581,
-        37.913584,
-        -12.991794
+        16.006378,
+        37.742304,
+        -12.987655
       ],
       "proposedSkin": {
         "adopted": true,
         "capped": false,
-        "cellWu": 37.152806,
+        "cellWu": 38.822107,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 21,
+        "primitiveCount": 22,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -23.687168,
-            "bz": -3.118475,
-            "id": "arm-0",
-            "kind": "capsule",
-            "r": 0.0375
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -22.104739,
-            "bz": -9.156083,
+            "bx": -21.834816,
+            "bz": -9.044277,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.0375
@@ -128061,8 +128052,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -7.772168,
-            "bz": -5.963794,
+            "bx": -16.080971,
+            "bz": -12.339363,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.0375
@@ -128070,8 +128061,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -3.432834,
-            "bz": -4.473757,
+            "bx": -8.814303,
+            "bz": -11.487023,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.0375
@@ -128079,8 +128070,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -3.973457,
-            "bz": -9.592775,
+            "bx": -4.387673,
+            "bz": -10.592779,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.0375
@@ -128088,26 +128079,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -1.232947,
-            "bz": -9.365162,
+            "bx": -1.294572,
+            "bz": -9.833254,
             "id": "arm-5",
             "kind": "capsule",
-            "r": 1.414911
+            "r": 0.0375
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 1.000443,
-            "bz": -7.599121,
+            "bx": 1.411944,
+            "bz": -10.724779,
             "id": "arm-6",
             "kind": "capsule",
-            "r": 1.147503
+            "r": 0.0375
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 2.618268,
-            "bz": -6.321058,
+            "bx": 4.390786,
+            "bz": -10.600296,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.0375
@@ -128115,8 +128106,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 5.910459,
-            "bz": -7.70266,
+            "bx": 8.387087,
+            "bz": -10.930264,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.0375
@@ -128124,8 +128115,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 11.658092,
-            "bz": -8.945568,
+            "bx": 16.171866,
+            "bz": -12.409109,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.0375
@@ -128133,8 +128124,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 23.663525,
-            "bz": -9.801753,
+            "bx": 24.892206,
+            "bz": -10.310689,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.0375
@@ -128142,17 +128133,17 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 25.510471,
-            "bz": 3.358517,
+            "bx": 22.345086,
+            "bz": 2.941786,
             "id": "arm-12",
             "kind": "capsule",
-            "r": 0.0375
+            "r": 3.380282
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 18.809436,
-            "bz": 7.791124,
+            "bx": 23.707677,
+            "bz": 9.820041,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.0375
@@ -128160,8 +128151,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 8.611553,
-            "bz": 6.607877,
+            "bx": 15.741254,
+            "bz": 12.078689,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.0375
@@ -128169,8 +128160,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 4.370374,
-            "bz": 5.695582,
+            "bx": 8.533572,
+            "bz": 11.121167,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.0375
@@ -128178,8 +128169,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 2.431778,
-            "bz": 5.870831,
+            "bx": 4.586324,
+            "bz": 11.072365,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.0375
@@ -128187,8 +128178,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -3.81093,
-            "bz": 9.2004,
+            "bx": 1.412296,
+            "bz": 10.727454,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.0375
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.398823,
+            "bz": 3.029358,
+            "id": "arm-18",
+            "kind": "capsule",
+            "r": 0.0375
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -4.339789,
+            "bz": 10.477177,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.0375
@@ -128196,8 +128205,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -6.887217,
-            "bz": 8.975596,
+            "bx": -8.704635,
+            "bz": 11.344101,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.0375
@@ -128205,8 +128214,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -11.518967,
-            "bz": 8.838814,
+            "bx": -16.397173,
+            "bz": 12.581994,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.0375
@@ -128214,8 +128223,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -19.975198,
-            "bz": 8.273998,
+            "bx": -24.79564,
+            "bz": 10.27069,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.0375
@@ -128223,23 +128232,21 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -22.261649,
-            "bz": 2.930802,
+            "bx": -22.620839,
+            "bz": 2.97809,
             "id": "arm-23",
             "kind": "capsule",
-            "r": 3.367649
+            "r": 3.422036
           }
         ],
-        "silhouetteRadius": 309.606713,
-        "toleranceWu": 37.152806
+        "silhouetteRadius": 323.517557,
+        "toleranceWu": 38.822107
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 592,
-        "inwardFaceFraction": 0.452,
-        "silhouetteRadius": 309.606713,
+        "boundaryEdges": 19576,
+        "inwardFaceFraction": 0.39225,
+        "silhouetteRadius": 323.517557,
         "sliceY": 0
       },
       "sockets": [
@@ -128270,15 +128277,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 258746,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 54278,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb",
       "worldSize": [
-        609.261904,
-        220.746337,
-        252.406402
+        608,
+        220.48396,
+        252.014982
       ]
     },
     {

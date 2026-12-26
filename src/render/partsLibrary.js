@@ -321,6 +321,7 @@ import {
   noteCanonicalProgramsLinked,
 } from './programCanon.js';
 import { installWorldSitePresentation } from './worldSitePresentation.js';
+import { installVigilCutawaySteps } from './vigilCutaway.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
 import {
   entityRequiresAuthoredPresentation,
@@ -4786,6 +4787,9 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   installWorldSitePresentation(root, entity);
   yield;
   yield* installWreckCathedralOpaqueDepthPrepass(root, placeId, bindings);
+  if (placeId === WRECK_CATHEDRAL_PLACE_ID && data.worldSiteId === 'world_site_wreck_cathedral') {
+    yield* installVigilCutawaySteps(root, ownerBoundary, scale);
+  }
   yield* installStationOpaqueDepthPrepass(root, entity, bindings);
   yield* specializeClaimRelayOpaqueMaterials(root, placeId);
   yield;

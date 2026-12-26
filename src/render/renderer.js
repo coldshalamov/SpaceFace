@@ -19976,6 +19976,7 @@ export const render = {
     const focusMesh = this.state && this._meshes ? this._meshes.get(this.state.playerId) : null;
     const focusPos = focusMesh && focusMesh.position;
     if (!camPos || !focusPos) return;
+    this.scene?.userData?.updateVigilCutaway?.(this.cam.obj, focusPos);
     const opts = _cameraOccluderOpts;
     opts.playerId = this.state.playerId;
     const entityFrame = this._entityFrame;
