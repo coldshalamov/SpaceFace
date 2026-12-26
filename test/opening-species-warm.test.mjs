@@ -850,6 +850,20 @@ function adoptionHarness(state, { staged = null, openingWarm = null } = {}) {
   return { owner, counts };
 }
 
+test('title scene residency follows only a completed Swarm launch', () => {
+  for (const run of [ordinaryRun, survivalRun]) for (const building of [true, false]) {
+    const { owner } = adoptionHarness(adoptionState(kestrelOwned, run));
+    const scene = { root: new THREE.Group(), building };
+    owner._menuSwarmSceneWarm = scene;
+    owner._discardMenuSwarmSceneWarm = expected => {
+      assert.equal(expected, scene);
+      owner._menuSwarmSceneWarm = null;
+    };
+    owner._beginEarlyCrucibleRosterWarm();
+    assert.equal(owner._menuSwarmSceneWarm, run === survivalRun && !building ? scene : null);
+  }
+});
+
 test('F2 survival adoption discards a stamped-stale staged warm', () => {
   const staged = stampedWarmForState(adoptionState(waspOwned, survivalRun),
     { swarmScoped: false, courseWindow: false, menuStaged: true });

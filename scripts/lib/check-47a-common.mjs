@@ -367,12 +367,17 @@ function frameAt(byTick, tick) {
   return frame;
 }
 
-export function checkHandoffReload(tactic, branch, trace) {
+export function runHandoffReload(tactic, branch) {
   const RELOAD_AFTER_LIVE_EVIDENCE_TICK = 12000;
-  assertLivePredicateResolution(trace, tactic, false);
   const resumed = run47aTactic(tactic, branch, RELOAD_AFTER_LIVE_EVIDENCE_TICK);
   assert.equal(resumed.metrics.saveReloads, 1);
   assertLivePredicateResolution(resumed, tactic, true);
+  return resumed;
+}
+
+export function checkHandoffReload(tactic, branch, trace) {
+  assertLivePredicateResolution(trace, tactic, false);
+  const resumed = runHandoffReload(tactic, branch);
   // Native contact warm-start state is transient. Compare the actual outcome.
   assert.equal(resumed.scenarioContract.resolvedBranchId, trace.scenarioContract.resolvedBranchId);
   assert.deepEqual(resumed.scenarioContract.factValues, trace.scenarioContract.factValues);

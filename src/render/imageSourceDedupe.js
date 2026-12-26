@@ -1,5 +1,6 @@
 // GLB decoding hashes each embedded image once. The texture bank owns the
 // live users, sampler views, upload leases and lifetime of the shared pixels.
+import { scheduleGltfCompile } from './decodeTasks.js';
 import { adoptTextureImageSource, sharedImageStats, resetTextureBankForTests } from './textureBank.js';
 
 let hashedBytesTotal = 0;
@@ -128,6 +129,23 @@ const MATERIAL_TEXTURE_KEYS = [
  * the embedded-KTX2 plugin already dedupes them at decode time (clone keeps the mipmap chain,
  * which a bare source swap would lose). Returns the number of textures registered.
  */
+// External images already have verified source keys. Compressed textures use
+// the texture bank. Neither needs to hold a decode slot for another frame.
+export function scheduleTextureDedupe(gltf, decodeClass, token, trace) {
+  const parser = gltf?.parser;
+  if (!parser?.extensions?.KHR_binary_glTF?.body || !(parser.associations instanceof Map)
+      || !parser.json?.images?.some(image => Number.isInteger(image?.bufferView))) return;
+  // Check the decoded type, so an uncompressed fallback still gets shared.
+  for (const object of parser.associations.keys()) {
+    if (!object?.isTexture || object.isCompressedTexture) continue;
+    trace?.('dedupe:queued');
+    return scheduleGltfCompile(() => {
+      trace?.('dedupe:start');
+      return dedupeGltfTextureSources(gltf);
+    }, decodeClass, token).then(() => trace?.('dedupe:complete'));
+  }
+}
+
 export async function dedupeGltfTextureSources(gltf) {
   const parser = gltf && gltf.parser;
   const json = parser && parser.json;

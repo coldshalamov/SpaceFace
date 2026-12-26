@@ -47,7 +47,7 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots } from './cargoCustody.js';
-import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { CRYO_LOCK_STATUS_ID, CRYO_LOCK_DURATION_TICKS } from '../combat/cryoLock.js';
@@ -1213,7 +1213,7 @@ export const lootShards = {
     const victim = payload.id != null && state.entities && state.entities.get
       ? state.entities.get(payload.id) : null;
     const type = victim ? victim.type : payload.type;
-    if (type !== 'ship' && type !== 'drone') return;
+    if (!isShardVictimType(type)) return;
     if (payload.id === state.playerId) return;
     if (!victim) return;
     // The Unclosed pays an inertial datum, not the hostile-drone scrap burst.

@@ -19,7 +19,7 @@ import {
   dropPackageDetachManifest,
   packageDetachDiagnostics,
 } from './packageCpuDetach.js';
-import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey, verifiedImageSourceKey } from './imageSourceDedupe.js';
+import { scheduleTextureDedupe, rememberVerifiedImageSourceKey, verifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cloneObjectPreservingUserData } from './userDataClone.js';
 import {
@@ -1998,12 +1998,7 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   // Cross-package image-source dedupe: embedded PNG/JPEG copies collapse onto one THREE.Source
   // per distinct byte payload; embedded KTX2 sources already dedupe inside the texture plugin.
   // Paced through the class lanes so clustered parse replies can't stack the sync walk.
-  trace?.('dedupe:queued');
-  await scheduleGltfCompile(() => {
-    trace?.('dedupe:start');
-    return dedupeGltfTextureSources(gltf);
-  }, options.request?.decodeClass || activeDecodeClass(), options.parseToken);
-  trace?.('dedupe:complete');
+  await scheduleTextureDedupe(gltf, options.request?.decodeClass || activeDecodeClass(), options.parseToken, trace);
   return gltf;
 }
 

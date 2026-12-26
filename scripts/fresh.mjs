@@ -584,6 +584,7 @@ async function writeHead(ref, { only, cheap, also }) {
     if (only) args.push('--only=' + only.join(','));
     const res = spawnSync(process.execPath, [join(cleanRoot, 'scripts/fresh.mjs'), ...args], {
       cwd: cleanRoot, windowsHide: true, stdio: 'inherit',
+      env: { ...process.env, SPACEFACE_SOURCE_COMMIT: ref },
     });
     if (res.error) throw res.error;
     if (res.status !== 0) throw new Error('rebuild in committed export failed (exit ' + res.status + ')');

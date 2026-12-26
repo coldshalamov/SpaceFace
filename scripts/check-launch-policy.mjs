@@ -35,7 +35,6 @@ assert.match(shared, /if \(stats\.isDirectory\(\)\)\s*\{[\s\S]*?file = path\.joi
 assert.match(shared, /const DEV_FRESHNESS_ROOTS = Object\.freeze\(\['index\.html', 'src', 'styles'\]\)/, 'Dev freshness should watch source/UI roots without scanning large asset/build directories');
 assert.match(shared, /module\.exports\s*=\s*{[\s\S]*MIME[\s\S]*createGameServer/, 'Shared module must export MIME + createGameServer');
 assert.match(shared, /__spaceface_health/, 'Shared server must expose the minimal shell liveness probe on both routes');
-assert.match(shared, /attachPlayerStore/, 'Shared server must attach the Browser/Electron player save store when a directory is configured');
 assert.match(shared, /devDiagnostics\s*=\s*opts\.devDiagnostics\s*!==\s*false/, 'Shared server must make dev diagnostics explicitly disableable');
 assert.match(shared, /if \(devDiagnostics && method === 'GET' && url\.startsWith\('\/__dev_freshness'\)\)/,
   'Dev freshness must be gated off in packaged production');
@@ -103,6 +102,12 @@ assert.doesNotMatch(electronMain.match(/const gameUrl[^\n]*/)?.[0] || '', /\?|pr
 // BROWSER SERVER — must also wire the shared module (ESM via createRequire).
 // ─────────────────────────────────────────────────────────────────────────────
 const devServer = read('server.js');
+assert.match(devServer, /extraRoutes:\s*\[\s*createSaveFileHost\(saveRoot,\s*\{\s*temporary: !playerStoreDir,[^}]*\}\)\.route/,
+  'Browser saves require the configured file host and a temporary store without a profile');
+assert.match(electronMain, /createSaveFileHost\(path\.join\(saveHome, 'saves'\),\s*\{\s*temporary: launchConfig\.isolatedEvidence/,
+  'Isolated Electron probes require a temporary save host');
+assert.match(electronMain, /extraRoutes:\s*\[saveFiles\.route\]/, 'The Electron server must use its file host');
+
 assert.match(
   devServer,
   /require\(['"]\.\/scripts\/lib\/gameServer\.cjs['"]\)/,
@@ -159,7 +164,7 @@ assert.match(launcherScript, /SpaceFace is already running/, 'The launcher must 
 assert.match(launcherScript, /waitForSpaceFace/, 'The launcher must wait for readiness after starting the server');
 assert.match(launcherScript, /if \(!Object\.hasOwn\(env, 'SPACEFACE_PLAYER_STORE_DIR'\)\) args\.push\('--player-saves'\)/,
   'Only the ordinary player launch opts into shared saves. Smoke servers keep their custom store');
-assert.match(launcherScript, /provisionElectronRuntime\(\{ root: ROOT \}\)/, 'The desktop route must provision the declared Electron runtime');
+assert.match(launcherScript, /provisionElectronRuntime\(\{ root: pair\?\.hostRoot \?\? ROOT \}\)/, 'The desktop route must provision the declared Electron runtime');
 assert.match(devServer, /browserSaveRoots\(process\.env, args\)/,
   'Both browser server roots must use the same opt-in save policy');
 
@@ -231,7 +236,7 @@ assert.match(newGameRoute,
   /const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{\s*if\s*\(!runTransitionGuard\.isCurrent\(\s*transitionToken\s*\)\)\s*return;/,
   'New Game startup must re-check the claimed generation before doing startup work');
 assert.match(newGameRoute,
-  /const startWhenSimLaneReady\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?runTransitionGuard\.claimNewGame\([\s\S]*?bus\.emit\('game:loadingProgress'[\s\S]*?observeSimLaneReady\(\{[\s\S]*?onReady:\s*\(\)\s*=>\s*startNewGameTransition\(\s*token\s*\)/,
+  /const startWhenSimLaneReady\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?runTransitionGuard\.claimNewGame\([\s\S]*?bus\.emit\('game:loadingProgress'[\s\S]*?observeSimLaneReady\(\{[\s\S]*?onReady:\s*\(\)\s*=>\s*startNewGameTransition\(\s*token\s*[,)]/,
   'New Game must claim its own run generation before publishing startup progress or waiting for the worker, and start from that claimed token');
 assert.match(newGameRoute,
   /const saveSystem\s*=\s*registry\.get\(\s*'save'\s*\);[\s\S]*?if\s*\(\s*saveSystem\s*&&\s*typeof\s+saveSystem\.deferRunTransition\s*===\s*'function'\s*&&\s*saveSystem\.deferRunTransition\(\s*startWhenSimLaneReady\s*\)\s*\)\s*return;\s*startWhenSimLaneReady\(\);\s*$/,
