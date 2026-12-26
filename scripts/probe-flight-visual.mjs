@@ -162,7 +162,7 @@ export async function exerciseControls(page, log, timeoutMs = 30_000) {
   }
 }
 
-export function readFlightFrame() {
+export async function readFlightFrame() {
   // Read the CSS clip and admission in one page task, even on slow software GL.
   const canvas = document.getElementById('gl-canvas');
   if (!canvas?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
@@ -173,18 +173,57 @@ export function readFlightFrame() {
   const width = Math.min(window.innerWidth, Math.ceil(box.right)) - x;
   const height = Math.min(window.innerHeight, Math.ceil(box.bottom)) - y;
   if (!(width > 0 && height > 0)) throw new Error('flight canvas outside viewport');
-  const render = window.SF.state.render;
+  const { state, registry } = window.SF;
+  const { render } = state;
   const session = render.loadSession;
-  const validation = session?.picture?.validation;
-  const settle = render.openingCompositionSettle;
+  const requirement = session?.requirement;
+  const progress = requirement?.snapshot();
+  const picture = session?.picture;
+  const plan = picture?.plan;
+  const observation = picture?.firstDrawObservation;
+  const frame = progress?.submitted?.frame;
+  // Adventure seals an exact plan. Its requirement owns the completed composition
+  // and the matching world submission, including the arrival and context epoch.
+  const current = progress?.ownerSession === session && requirement?.isCurrent() && requirement.matchesKey({
+    generation: render.admissionRunGeneration ?? null,
+    arrival: state.world?.currentSectorId ?? null,
+    contextEpoch: state.contextRestoreSeq ?? null,
+  });
+  const settled = !!(current && progress.kind === 'ready' && progress.requiredUnits > 0
+    && plan?.complete && plan.firstPlayablePipelineSet?.complete && picture.receipt?.plan === plan);
+  const observed = observation?.complete === true && observation.draws?.length > 0;
+  let validation = picture?.validation;
+  // On software GL the renderer may still be slicing attribution across paints.
+  // Validate its immutable first draw without publishing or advancing that work.
+  if (!validation && settled && observed && picture.diagnosticsDeferred) {
+    const owner = registry.get('render');
+    const before = observation.before.currentCounts;
+    const after = observation.currentCounts;
+    const delta = { programs: after.programs - before.programs, geometries: after.geometries - before.geometries };
+    let lateAdmissions;
+    if (delta.programs > 0 || delta.geometries > 0) {
+      const { describeOpeningAdmissionIdentityDelta } = await import(new URL('/src/render/residencyManager.js', window.location.href));
+      lateAdmissions = describeOpeningAdmissionIdentityDelta(picture.firstDrawIdentity, owner.renderer, owner.scene, plan, { observation });
+    }
+    validation = picture.validation ?? owner._validateOpeningDraw(owner.renderer, picture, observation, { delta, lateAdmissions });
+  }
+  const count = rows => Array.isArray(rows) ? rows.length : null;
+  const missingProgramBindings = count(validation?.missingProgramBindings);
+  const uncaptured = count(validation?.uncaptured);
+  const reason = validation?.reason ?? (
+    !settled ? 'opening-plan-not-ready'
+    : !observed ? 'missing-first-draw-observation'
+    : !validation ? 'missing-first-draw-validation'
+    : missingProgramBindings !== 0 || uncaptured !== 0 ? 'incomplete-first-draw-bindings'
+    : null);
   return {
     clip: { x, y, width, height },
-    submitted: validation?.ok === true,
-    reason: validation?.reason, missingProgramBindings: validation?.missingProgramBindings?.length,
-    uncaptured: validation?.uncaptured?.length,
+    submitted: !!(settled && observed && frame > 0 && frame <= render.worldSubmittedFrames
+      && session === render.loadSession && validation?.ok === true && !reason),
+    frame, reason, observed, verdict: progress?.kind, missingProgramBindings, uncaptured,
     firstPlayableFrameAt: session?.paint?.firstPlayableFrameAt,
-    holdsSim: session?.veil?.holdsSim === true,
-    settled: settle?.settled === true, pending: settle?.pending,
+    holdsSim: session?.veil?.holdsSim !== false,
+    settled, pending: progress ? progress.requiredUnits - progress.completedUnits : null,
   };
 }
 

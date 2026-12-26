@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
 import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot } from '../src/core/timeEffects.js';
+import { createLoadSession, createLoadRequirement } from '../src/core/loadSession.js';
 import { FixedStepClock } from '../src/core/clock.js';
 import { exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
@@ -331,19 +332,62 @@ test('slow draws pace the worker and preserve submitted left and boost frames be
   assert.equal(state.timeScale, 1);
 });
 
-test('mobile flight capture uses the visible CSS canvas bounds and current admission', t => {
+test('mobile flight capture checks the visible CSS clip and the current submitted Adventure plan', async t => {
   const box = { left: 0, top: 0, right: 390, bottom: 844 };
   const canvas = { width: 780, height: 1688, checkVisibility: () => true, getBoundingClientRect: () => box };
-  const loadSession = { picture: { validation: { ok: true } } };
-  globalThis.window = { innerWidth: 390, innerHeight: 844, SF: { state: { render: { loadSession } } } };
+  const loadSession = createLoadSession();
+  const key = { generation: 5, arrival: 'home', contextEpoch: 2 };
+  const requirement = createLoadRequirement(loadSession, { ...key, units: [{ id: 'leaf:1' }] });
+  requirement.freeze();
+  requirement.completeUnit('leaf:1', key);
+  requirement.markAttached(key);
+  requirement.noteGpuReceipt(key);
+  const plan = { complete: true, firstPlayablePipelineSet: { complete: true } };
+  const currentCounts = { programs: 10, geometries: 21 };
+  const observation = { complete: true, draws: [{}], before: { currentCounts }, currentCounts };
+  const picture = Object.assign(loadSession.picture, { plan, receipt: { plan }, firstDrawObservation: observation });
+  loadSession.paint.firstPlayableFrameAt = 45;
+  loadSession.veil.holdsSim = false;
+  const state = { render: { loadSession, worldSubmittedFrames: 12, admissionRunGeneration: 5 },
+    world: { currentSectorId: 'home' }, contextRestoreSeq: 2 };
+  const registry = { get: () => ({
+    _validateOpeningDraw(renderer, actual, firstDraw, counts) {
+      assert.equal(actual, picture);
+      assert.equal(firstDraw, observation);
+      assert.deepEqual(counts.delta, { programs: 0, geometries: 0 });
+      return { ok: true, missingProgramBindings: [], uncaptured: [] };
+    },
+  }) };
+  globalThis.window = { innerWidth: 390, innerHeight: 844, SF: { state, registry } };
   globalThis.document = { getElementById: id => id === 'gl-canvas' && canvas };
   t.after(() => { delete globalThis.window; delete globalThis.document; });
-  const frame = readFlightFrame();
+  assert.equal((await readFlightFrame()).submitted, false, 'paint alone');
+  requirement.noteSubmittedFrame({ ...key, frame: 3 });
+  assert.equal((await readFlightFrame()).submitted, false, 'no validation');
+  picture.diagnosticsDeferred = true;
+  const frame = await readFlightFrame();
   assert.equal(frame.submitted, true);
+  assert.equal(frame.pending, 0);
+  assert.equal(frame.missingProgramBindings, 0);
+  assert.equal(frame.uncaptured, 0);
+  assert.equal(picture.validation, null, 'probe never publishes a result');
+  picture.validation = { ok: false, missingProgramBindings: ['rail'], uncaptured: [] };
+  const failed = await readFlightFrame();
+  assert.equal(failed.submitted, false);
+  assert.equal(failed.missingProgramBindings, 1);
+  picture.validation = { ok: true };
+  assert.equal((await readFlightFrame()).submitted, false, 'no binding census');
+  picture.validation = { ok: true, missingProgramBindings: [], uncaptured: [] };
+  assert.equal((await readFlightFrame()).submitted, true);
+  observation.complete = false;
+  assert.equal((await readFlightFrame()).reason, 'missing-first-draw-observation');
+  observation.complete = true;
+  state.contextRestoreSeq++;
+  assert.equal((await readFlightFrame()).settled, false, 'previous context');
   assert.deepEqual(frame.clip, { x: 0, y: 0, width: 390, height: 844 });
   box.left = 390;
   box.right = 780;
-  assert.throws(readFlightFrame, /outside viewport/);
+  await assert.rejects(readFlightFrame, /outside viewport/);
   canvas.checkVisibility = () => false;
-  assert.throws(readFlightFrame, /must be visible/);
+  await assert.rejects(readFlightFrame, /must be visible/);
 });
