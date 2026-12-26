@@ -96,7 +96,7 @@ test('47-A pilot brakes shared momentum but eases a stretched line first', () =>
   pilot.vel.x = 4;
   load.vel.x = 24;
   assert.equal(route.steer(10140, {}).brake, true);
-  state.combat.attachments = { byId: { line: { loadRatio: 0.8 } } };
+  state.combat.attachments = { byId: { line: { state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: 0.8 } } };
   bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
   const easing = route.steer(10141, {});
   assert(!easing.brake && easing.moveX < 0 && easing.moveZ > 0);
@@ -111,11 +111,27 @@ test('an overload warning leads the spindle instead of accelerating a wide swing
   // The actual endpoints at the first warning during a high-speed swing.
   Object.assign(pilot, { pos: { x: -63, z: -279 }, vel: { x: 164, z: -173 } });
   Object.assign(load, { pos: { x: 38, z: -291 }, vel: { x: 183, z: -2 } });
-  state.combat.attachments = { byId: { line: { loadRatio: 1, nearBreakWarned: true } } };
+  state.combat.attachments = { byId: { line: { state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: 1, nearBreakWarned: true } } };
   bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
   const relief = route.steer(14755, {});
   assert(relief.moveX > 0 && relief.moveZ > 0 && !relief.brake,
     'still close the gap but counter the sideways separation');
+});
+
+test('restoring a tow discards the old course and reads the restored winch without a new latch', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  rock.alive = false;
+  const before = route.steer(11988, {});
+  assert(before.moveX > 0);
+  const restored = { ...load, id: 702, pos: { x: 282, z: 71 } };
+  state.entityList[state.entityList.indexOf(load)] = restored;
+  state.entities.delete(load.id);
+  state.entities.set(restored.id, restored);
+  state.combat.attachments = { byId: { restored: {
+    state: 'active', ownerId: pilot.id, targetId: restored.id, loadRatio: 0.8,
+  } } };
+  const after = route.steer(12001, {});
+  assert(after.moveX < 0 && after.moveZ === 0, 'the first sample after centering must ease the restored line');
 });
 
 function approachingBeacon() {
