@@ -136,6 +136,25 @@ function assertCameraOutsideRoof(owner, cam, label) {
     `${label}: eye entered roof at [${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}] (roof ${roof.toFixed(2)})`);
 }
 
+test('a station abeam clears the overhead view without shrinking the pilot in a clean stern lane', () => {
+  const { state, cam } = chaseHarness('overhead', { x: 0, z: 0 });
+  const owner = ownerWith(solid(0, 128, 90, 55, 180));
+  const clearanceAt = (x, z, y) => cameraClearanceFloorAt(owner, x, z, y);
+  clearanceAt.roofAt = (x, z, pad) => cameraRoofAt(owner, x, z, pad);
+  const dt = 1 / 60;
+  const follow = () => cam.follow({ gameDt: dt, wallDt: dt, steerDt: dt }, 1, undefined, clearanceAt);
+  for (let i = 0; i < 120; i++) follow();
+  assert.ok(cam.obj.position.y >= 180, 'the tactical view clears the neighbouring structure');
+  state.settings.gameplay.steeringView = 'racing';
+  for (let i = 0; i < 120; i++) {
+    follow();
+    assertCameraOutsideRoof(owner, cam, `stern blend ${i}`);
+  }
+  assert.equal(state.camera.clearanceScale, 1);
+  assert.ok(Math.abs(cam.obj.position.x + 24) < 1e-6);
+  assert.ok(Math.abs(cam.obj.position.y - 6) < 1e-6);
+});
+
 test('low stern rig clears a full-size authored station at rest', () => {
   const owner = ownerWith(solid(0, 0, 1300, 1300, 364));
   const clearanceAt = (x, z, y) => cameraClearanceFloorAt(owner, x, z, y);

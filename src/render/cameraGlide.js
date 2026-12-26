@@ -46,6 +46,9 @@ export const GLIDE_TUNING = Object.freeze({
   maxDownScalePerS: 0.55,    // fastest return, scale units per second (~65 WU/s at default zoom)
   holdS: 0.45,               // keep the lifted framing this long after the way clears
   maxScale: 16,              // aesthetic dolly ceiling for the normal framing target
+  sternPreviewScale: 1.24,   // a possible turn past a tower may open the shot by at most a quarter
+  sternReturnS: 0.48,        // close the gap after passing the obstacle, before the next turn
+  sternReturnRate: 1.6,
   maxClearanceScale: 256,    // bounded fallback when a caller has no finite far-plane ceiling
   fixedPointPasses: 5,       // dolly moves the camera column; iterate the requirement to a fixed point
   clearanceRefinePasses: 6,  // fixed bracket refinement for the hard current-column guarantee
@@ -184,11 +187,8 @@ function smoothDamp(glide, target, smoothS, maxRate, dt) {
   return out;
 }
 
-// PLAY-NOTHING-INVISIBLE-STOPS-YOU: the glide path only samples roofs between the look target
-// and the eye. A tall solid just beyond the ship (a derelict at the nose) can still tower over
-// the closest zoom and hide the contact point. Sampling a small neighbourhood around the look
-// target and holding the eye above the tallest roof found there keeps the closest zoom over
-// the tallest nearby solid.
+// Overhead needs a clear plan view of contacts on all sides of the pilot.
+// From the stern, a station alongside the ship belongs above the horizon.
 export const NEARBY_SOLID_SAMPLE_WU = 128;
 const _nearbyOffsets = Object.freeze([
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1],
@@ -222,23 +222,38 @@ export function nearbySolidScale(roofAt, lookX, lookZ, eyeY, currentScale) {
  * @param {number} rz camera offset from the target at scale 1 (Z)
  * @param {(x:number,z:number,pad:number)=>number} roofAt lowest allowed camera Y at a column
  * @param {number} [ceiling] highest Y the camera may be asked to reach (far-plane sanity bound)
+ * @param {number} [viewMix] flight view, from overhead (0) to stern (1). Omit for the eye path alone.
+ * @param {{vx:number,vz:number}} [motion] pilot velocity, independent of the view's orbit
  * @returns {number} dolly scale to apply to (rx, ry, rz)
  */
-export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity) {
+export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity, viewMix, motion) {
   // One frame's roof queries share a validated structural snapshot (see cameraRoofAt). The bracket
   // closes even if a caller's roof callback throws, so no snapshot outlives the frame.
   if (typeof roofAt !== 'function' || !(ry > 1)) {
-    return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling);
+    return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, 0);
   }
   beginCameraRoofFrame();
   try {
-    return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling);
+    const stern = Math.min(1, Math.max(0, viewMix || 0));
+    const scale = stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, stern, motion);
+    if (viewMix == null || stern === 1) return scale;
+    // Fade the extra overhead clearance in world height while orbiting. A
+    // ratio based on the falling eye alone would push the ship *away* as
+    // the camera dives towards it. Share the same roof snapshot throughout.
+    const raised = nearbySolidScale(glide.roof, tx, tz, ry / (1 - stern), scale);
+    if (raised === scale) return scale;
+    // Dollying to clear a nearby contact also moves the lens horizontally.
+    // A second tower may occupy that new column.
+    const max = Number.isFinite(ceiling) && ceiling > 0
+      ? Math.max(1, ceiling / Math.hypot(rx, ry, rz)) : glide.tuning.maxClearanceScale;
+    return requiredGlideScale(glide.roof, tx, tz, rx, ry, rz, 0, max, glide.tuning.fixedPointPasses,
+      Math.min(max, raised), true, glide.tuning.clearanceRefinePasses);
   } finally {
     endCameraRoofFrame();
   }
 }
 
-function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
+function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, stern, motion) {
   const t = glide.tuning;
   const diag = glide.diag;
   const step = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), t.maxStepS) : 0;
@@ -284,7 +299,12 @@ function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
   glide.lastX = tx;
   glide.lastZ = tz;
   glide.hasLast = true;
-  const speed = Math.hypot(glide.velX, glide.velZ);
+  // During an orbit the lead point is tracing an arc even at a dead stop.
+  // In the stern view forecast the pilot's travel, independent of head turns.
+  const w = stern && Number.isFinite(motion?.vx) && Number.isFinite(motion?.vz) ? stern : 0;
+  const vx = w ? glide.velX + (motion.vx - glide.velX) * w : glide.velX;
+  const vz = w ? glide.velZ + (motion.vz - glide.velZ) * w : glide.velZ;
+  const speed = Math.hypot(vx, vz);
   diag.speed = speed;
 
   // Exact requirement of the column the camera occupies right now — the guarantee.
@@ -314,8 +334,8 @@ function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
     glide.slotReq.fill(1);
   } else {
     const horizon = Math.min(speed * t.maxHorizonS, t.maxHorizonWu);
-    const dirX = glide.velX / speed;
-    const dirZ = glide.velZ / speed;
+    const dirX = vx / speed;
+    const dirZ = vz / speed;
     const spacing = Math.min(t.spacingMaxWu, horizon / (n - 1));
     const pad = spacing * 0.5;
     // When the camera leads the target (flying toward the camera's side), rising also carries the
@@ -372,6 +392,12 @@ function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
     const ramped = 1 + (need * (1 + t.headroomFraction) + t.headroomScale) * smoothstep(progress);
     if (ramped > target) target = ramped;
   }
+  // Pitched low, predictions three seconds down a curving flight path can
+  // cost hundreds of metres of setback. Let the stern rig breathe on the
+  // approach. The actual lens column always gets full clearance below.
+  if (stern > 0 && target > t.sternPreviewScale) {
+    target -= (target - t.sternPreviewScale) * stern;
+  }
   if (req0 > target) target = req0;
 
   // Hold the lifted framing while the camera is still over a footprint, and briefly after, so the
@@ -379,7 +405,7 @@ function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
   // (descending pulls the camera column back toward the target, i.e. back over the roof).
   const lifted = glide.scale > 1 + t.epsilon;
   const overSolid = lifted && roof(tx + glide.scale * rx, tz + glide.scale * rz, 0) > -Infinity;
-  if (overSolid || target >= glide.scale - t.epsilon) glide.holdT = t.holdS;
+  if (overSolid || target >= glide.scale - t.epsilon) glide.holdT = t.holdS * (1 - 0.65 * stern);
   else glide.holdT -= step;
   const following = glide.holdT > 0 ? Math.max(target, glide.scale) : target;
 
@@ -388,8 +414,8 @@ function stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling) {
     glide.scale = smoothDamp(
       glide,
       following,
-      rising ? t.smoothUpS : t.smoothDownS,
-      rising ? t.maxRiseScalePerS * 1.5 : t.maxDownScalePerS,
+      rising ? t.smoothUpS : t.smoothDownS + (t.sternReturnS - t.smoothDownS) * stern,
+      rising ? t.maxRiseScalePerS * 1.5 : t.maxDownScalePerS + (t.sternReturnRate - t.maxDownScalePerS) * stern,
       step,
     );
   }

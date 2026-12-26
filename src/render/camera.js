@@ -16,7 +16,7 @@ import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
-import { createCameraGlide, nearbySolidScale, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
+import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { readOwnedExceptionalSpeed, readOwnedCameraLead } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isSwarmControls } from '../data/swarmControls.js';
@@ -1575,11 +1575,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
-        let scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
-          rx, camY, rz, clearanceAt.roofAt, ceiling);
-        // Hold the closest zoom above the tallest nearby solid, not just the roofs on the
-        // eye path: a hull at the nose must not tower over the lens and hide the contact.
-        scale = nearbySolidScale(clearanceAt.roofAt, pose.lookX, pose.lookZ, camY, scale);
+        const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
+          rx, camY, rz, clearanceAt.roofAt, ceiling, _racingBlend.mix,
+          launching == null ? _racingMotion : null);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;

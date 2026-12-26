@@ -309,6 +309,29 @@ test('a roof that pops in for one frame does not fling the camera', () => {
   assert.ok(s < 1.05, `settles back to the set framing (s=${s.toFixed(3)})`);
 });
 
+test('a stationary pilot turning past a tower does not predict a flight through it', () => {
+  const g = createCameraGlide(), parked = { vx: 0, vz: 0 };
+  const roof = x => x > 20 ? 94 : -Infinity;
+  for (let i = 0; i < 36; i++) {
+    const s = stepCameraGlide(g, 1 / 60, i, 0, -66, 18, 0, roof, 14000, 1, parked);
+    assert.equal(s, 1);
+  }
+});
+
+test('a possible tower downrange opens the stern shot gently until the actual eye needs room', () => {
+  const g = createCameraGlide();
+  const roof = (x, z, pad) => x + pad > 100 && x - pad < 250 ? 94 : -Infinity;
+  for (let i = 0; i <= 66; i++) {
+    const s = stepCameraGlide(g, 1 / 60, i * 2, 0, -66, 18, 0, roof, 14000, 1);
+    assert.ok(s < 1.26, 'the forecast alone may not push the pilot off into the distance');
+  }
+  assert.ok(g.scale > 1, 'still anticipates the crossing');
+  for (let i = 67; i < 220; i++) {
+    const s = stepCameraGlide(g, 1 / 60, i * 2, 0, -66, 18, 0, roof, 14000, 1);
+    assert.ok(18 * s >= roof(i * 2 - 66 * s, 0, 0));
+  }
+});
+
 test('nearbySolidScale holds the eye above the tallest roof sampled around the focus', () => {
   const s = NEARBY_SOLID_SAMPLE_WU;
   // A tall solid one sample east of the focus (a derelict at the nose): eye must rise over it.
