@@ -54,7 +54,9 @@ with the same 900p flight camera. At 720p a thruster still has a dark centre, a 
 its own shadow and the two loose strands still separate from the rope. Watch the ship turn
 to see if rivets or deck grilles sparkle. When a detail is soft, check the source, its mapped
 size, the scene target and what the edge filter sampled. A small preview can hide all four.
-Use one crop at actual size per change. Keep the camera fixed for comparisons.
+Keep the camera fixed for comparisons. For a 1080p still with the deck shadows settled, use
+`node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show foundry-r1-t900`.
+Add `--resolution=900` to see the laptop image at the same display size.
 See [effects](vfx.md) and the [source and material guide](../../../docs/visual-assets/LOOK.md).
 
 ### ART-01 What is the style?
@@ -97,9 +99,9 @@ See [effects](vfx.md) and the [source and material guide](../../../docs/visual-a
 
 **Decision.** A passing hull should cross from daylight into shadow and pick up light from the work below. Keep the floor contact under ships and thrown bodies. Trace fixed lights through static architecture offline. Live shadows follow the appropriate key or bow lamp within the device budget.
 
-**Why.** The ball's shadow sweeping over a pack is worth paying for. Half a shadow is not.
+**Why.** The gap between a ship and its shadow tells a pilot how high it is. The nearest work light casts the silhouette across the plates. The keel cuts out a softer patch of skylight beneath it. Both fit in the same draw.
 
-**Check.** Ships sit on the deck instead of floating over it.
+**Check.** Bank the ship and watch the projected wings narrow. Drop a crate and watch the gap close on impact. Flight through open space leaves no shadow on the stars.
 
 **Now.** Cryo and Ceres have local light volumes. The optional moving projector shares its depth image with the haze. See [how to light a wreck](../../overhaul/07_LOOK_AND_LIGHT.md#derelict-lighting-in-flight).
 
