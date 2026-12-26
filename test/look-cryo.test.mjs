@@ -106,6 +106,42 @@ test('Cryo splits the wreck on its actual collision faces and opens its roof for
   }
 });
 
+test('the colony responds to the bow in the re-centred aisle, then settles after it sweeps past', async t => {
+  const lamp = new SpotLight(0xffffff,1450);
+  const stage = createCryoSet(new Scene(),{ nocturne:{ playerHeadlight:lamp } });
+  t.after(()=>{ stage.dispose(); lamp.dispose(); });
+  await stage.ready;
+  const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
+  const { uInstinct, uClock } = hull.material.uniforms;
+  const eye = uInstinct.value;
+  const shift = { toLocal(p,out) { out.x=p.x+870; out.z=p.z-170; } };
+  const aim = (x,z) => {
+    lamp.position.set(870-130+x,6,hull.position.z-170);
+    lamp.target.position.set(870-130,4,hull.position.z-170+z);
+  };
+  const advance = n => { while (n-- > 0) stage.frame(1/30,{ membrane:shift }); };
+  aim(-23,-110);
+  advance(10);
+  assert.ok(eye.x>.9 && eye.y<0);
+  assert.ok(eye.z>0 && eye.z<eye.x,'the reflected pulse follows the aperture');
+  aim(23,-110);
+  advance(14);
+  assert.ok(eye.y>0);
+  aim(0,110);
+  advance(12);
+  assert.ok(eye.x<.41 && eye.z>eye.x,'do not blink out the instant the lamp turns');
+  aim(0,-110);
+  const now=uClock.value;
+  stage.frame(.09,{ membrane:shift, motionReduce:true });
+  assert.equal(uClock.value,now);
+  assert.equal(eye.y,0);
+  assert.equal(eye.x,eye.z);
+  lamp.intensity=0;
+  advance(80);
+  assert.ok(eye.x<.01 && eye.z<.02);
+  assert.ok(hull.geometry.index.count/3 < 19000);
+});
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Cryo resolves its own cold star and glossy ice', () => {

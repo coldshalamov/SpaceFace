@@ -9,6 +9,7 @@ import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from '
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { BOW_LENS_FALLOFF } from '../localLightShader.js';
 import { RIB_TENTHS, RIB_FACES } from './convoyRib.generated.js';
+import { growColony, attend, COLONY_LIGHT } from './cryoBloom.js';
 import { hangBlackSun } from './cryoBlackSun.js';
 
 const SKIN = 'assets/background/cryo-treatment-bay.webp';
@@ -118,28 +119,7 @@ export function buildHull(level) {
       }
     }
   }
-  // Uneven growth inside two open bays. The foot is black against the
-  // decking. Only the broken facets of the fine ends give off light.
-  function spines(x, side) {
-    for (let n = 0; n < 21; n++) {
-      const start = steel.offset;
-      const h = 6 + 12 * (0.5 + 0.5 * Math.sin(n * 1.6));
-      const dx = Math.sin(n * 8.3) * 12;
-      const z = side * (86 + 14 * Math.cos(n * 2.2));
-      const u = x + 24 * Math.sin(n * 5.1);
-      for (let i = 0; i < 3; ++i) {
-        const t = i * 0.5, width = 2.3 - 2.23*t;
-        for (let j = 0; j < 4; j++) {
-          steel.vertex(u + dx*t*t + width*Math.cos(j*Math.PI/2), DECK - 3 + h*t,
-            z - side * (12*t*t + width*Math.sin(j*Math.PI/2)), t, 0.1*j, 0.18, -6 - t*t, 0);
-          if (!i) continue;
-          const a = start + (i-1)*4 + j, b = start + (i-1)*4 + (j+1)%4;
-          if (side > 0) steel.index.push(a,b,a+4,b,b+4,a+4);
-          else steel.index.push(a,a+4,b,b,a+4,b+4);
-        }
-      }
-    }
-  }
+  let eye;
   // A flanged receiver overlaps the drill's lower tip at y=-15. The base
   // stays below the ship and leaves a dark shadow in the deck grating.
   block(0, DECK + 1, 0, 38, 2, 38, DUCT, 0.42);
@@ -192,13 +172,14 @@ export function buildHull(level) {
       const ruptured = side === NORTH ? j === 1 : j === 4;
       const weight = 0.76 + 0.24 * Math.cos(x * 0.078 + side);
       const mid = z + side * 40;
-      block(x, -12, z + side * (wall.hz + 5.5), bay - 0.06, 49, 2 * wall.hz - 11, DUCT, 0.7);
+      const recess = ruptured ? 8 : 5.5;
+      block(x, -12, z + side * (wall.hz + recess), bay - 0.06, 49, 2 * (wall.hz - recess), DUCT, 0.7);
       if (!ruptured) {
         block(x, 28, mid, bay - 1, 76, 60, j % 3 === 1 ? DUCT : WALL, 1.36);
         block(x, 67.2, mid, bay - 1, 5, 64, SILL, 1.8);
         block(x, 39, z + side * 7, bay - 3, 2, 9, GRATE, 1.62);
       } else {
-        spines(x, side);
+        eye = growColony(steel,x,side,opening,DECK) ?? eye;
         cable(x-58, 66, z - side*4, 114, -9, 21, 1.35, side);
         cable(x-58, 67, z - side*6, 114, -8, 22, 0.42, side);
         cable(x-39, 57, z - side*7, 16, -34, 7, 0.63, side);
@@ -209,25 +190,39 @@ export function buildHull(level) {
             side * (0.23 + shard * 0.02), Math.sin(shard * 0.83) * 0.23);
         }
       }
-      block(x, -23, z + side * 6, bay - 1, 26, 11, GRATE, 1.1);
-      block(x, -7, z + side * 2.76, bay - 0.6, 5.5, 5.5, SILL, 1.5);
-      block(x, -1, z + side * 5.2, bay - 0.3, 5, 10.4, SILL, 1.37);
-      block(x, 2, z + side * 6.05, bay - 1, 2.4, 8, GRATE, 1.33);
-      if (j % 3 !== 0) {
-        const u = x + side * 6;
-        block(u, 17, z + side * 6.1, 13.4, 26, 8, POD, 1.7);
-        for (const band of [-1, 1]) {
-          block(u, 17 + band*11, z + side*5.6, 15.6, 1.2, 9.9, SILL, 1.9);
-          block(u + band*7, 17, z + side*3, 1.6, 21, 4, DUCT, 1.3);
+      if (ruptured) {
+        // The bulkhead rolled back. Sheared ends and iron only at the
+        // jamb, leaving the two sets of teeth against a dark recess.
+        for (const end of [-1,1]) {
+          block(x+end*(bay/2-5),-3,z+side*6,9.5,18,11,SILL,1.25,0,end*-.16);
         }
-        block(u, 31, z + side*4.5, 6.2, 0.58, 2.1, GRATE, 1, 0, 0, ruptured ? 0 : 1.8);
+        block(x,-10,z+side*15,bay-.02,52,3,side<0 ? DUCT : WALK,.38);
+        block(x,DECK-11,z-side*17,bay-.23,4,63,DUCT,.53);
+        for (let n=0;n<7;n++) {
+          const sill = Math.sin(7.4*n);
+          block(x-32+n*10.8,DECK-6+sill*2,z-side*23,2.1,3.2,48,SILL,.62,.23*sill,.08*sill);
+        }
+      } else {
+        block(x, -23, z + side * 6, bay - 1, 26, 11, GRATE, 1.1);
+        block(x, -7, z + side * 2.76, bay - 0.6, 5.5, 5.5, SILL, 1.5);
+        block(x, -1, z + side * 5.2, bay - 0.3, 5, 10.4, SILL, 1.37);
+        block(x, 2, z + side * 6.05, bay - 1, 2.4, 8, GRATE, 1.33);
+        if (j % 3 !== 0) {
+          const u = x + side * 6;
+          block(u, 17, z + side * 6.1, 13.4, 26, 8, POD, 1.7);
+          for (const band of [-1, 1]) {
+            block(u, 17 + band*11, z + side*5.6, 15.6, 1.2, 9.9, SILL, 1.9);
+            block(u + band*7, 17, z + side*3, 1.6, 21, 4, DUCT, 1.3);
+          }
+          block(u, 31, z + side*4.5, 6.2, 0.58, 2.1, GRATE, 1, 0, 0, 1.8);
+        }
       }
       // Recessed maneuvering lights lead to the live Forge.
       const heat = (j === 2 || j === 3);
-      block(x, -4.2, z + side * 0.98, heat ? 17 : 4, 0.78, 1, GRATE, 1, 0, 0, heat ? -3.5 : 1.8);
+      block(ruptured ? x+37 : x, -4.2, z + side * 0.98, heat ? 17 : 4, 0.78, 1, GRATE, 1, 0, 0, heat ? -3.5 : 1.8);
       for (let k = 0; k < 2; k++) {
         if (ruptured && k === 1) continue;
-        const cut = x + (k - 0.5) * bay * 0.5;
+        const cut = x + (k - 0.5) * bay * (ruptured ? .86 : .5);
         block(cut, 19, z + side * 6, 5.4, 91 * weight, 10.9, DUCT, 1.2);
         block(cut, 1, z + side * 0.65, 6, 24, 1.2, STEEL, 1.9);
         arch(cut, side, j + k, (ruptured ? 0.65 : 1.36) + 0.11 * Math.sin(cut), ruptured ? -42 : 6 * Math.sin(cut));
@@ -245,7 +240,7 @@ export function buildHull(level) {
   }
   hangBlackSun(steel, block, span, opening, DECK);
   box.dispose();
-  return { steel: steel.finish() };
+  return { steel: steel.finish(), eye };
 }
 
 // One opaque draw. Weathered steel borrows its surface gradient from the
@@ -259,7 +254,7 @@ function bayMaterial(map, lamp, field, depth) {
       uBaySkin: { value: map }, uClock: { value: 0 },
       uBowSource: { value: lamp?.position ?? new THREE.Vector3() },
       uBowTarget: { value: lamp?.target?.position ?? new THREE.Vector3(1,0,0) },
-      uBowGain: { value: 0 },
+      uBowGain: { value: 0 }, uInstinct: { value: new THREE.Vector3() },
       tShadow:{ value:map }, tShadowCompare:{ value:depth }, uShadowMatrix:{ value:new THREE.Matrix4() },
       uShadowTexel:{ value:new THREE.Vector2(1,1) }, uShadowBias:{ value:0 },
       uShadowEncoding:{ value:-1 }, uShadowReversed:{ value:0 },
@@ -299,6 +294,7 @@ function bayMaterial(map, lamp, field, depth) {
       varying vec3 vBay, vEye, vFace;
       varying vec4 vSkin;
 
+      ${COLONY_LIGHT}
       vec3 hammeredFace(vec3 n, float h) {
         vec3 dx = dFdx(vEye), dy = dFdy(vEye);
         vec3 across = cross(dy,n), along = cross(n,dx);
@@ -313,6 +309,11 @@ function bayMaterial(map, lamp, field, depth) {
       }
       void main() {
         vec3 p = vBay;
+        if (vSkin.w > -8. && vSkin.w <= -6.) {
+          gl_FragColor=vec4(colonyPaint(),1.);
+          #include <colorspace_fragment>
+          return;
+        }
         vec3 texel = texture2D(uBaySkin,vSkin.xy).rgb;
         float steel = dot(texel,vec3(.27,.59,.14));
         float distanceToEye = length(vEye);
@@ -347,7 +348,11 @@ function bayMaterial(map, lamp, field, depth) {
         light += cold*(.49*rail+.15*(1.-uCircuit.a));
         float spores=.72+.28*sin(1.33*uClock+p.x*.08);
         float breach=1.-smoothstep(12.,71.,length(vec3(abs(p.x)-130.,p.y+18.,abs(p.z)-86.)));
-        if(p.x*p.z>0.) light += vec3(.33,.26,1.51)*spores*breach;
+        if (p.x*p.z>0.) {
+          float reflected = p.x<0. ? .36 + .92*uInstinct.z : .22;
+          light += vec3(.31,.18,1.34)*spores*breach*reflected;
+          light += vec3(.06,.88,1.12)*uInstinct.x*(1.-smoothstep(9.,48.,length(p-vec3(-130.,5.,-110.))));
+        }
         float lift=1.-smoothstep(12.,88.,length(p-vec3(19.,61.,0.)));
         light += vec3(1.22,.106,.023)*lift*lift*uCircuit.z;
         vec3 hatch=(p-vec3(-174.,13.,109.))/vec3(38.,53.,60.);
@@ -383,10 +388,6 @@ function bayMaterial(map, lamp, field, depth) {
         vec3 paint=texel*light*vSkin.z+specular*smoothstep(.006,.12,steel);
         if(vSkin.w<=-8.) {
           paint+=vec3(2.1,.058,.014)*uCircuit.z*(-vSkin.w-8.);
-        } else if(vSkin.w<=-6.) {
-          vec3 violet=mix(vec3(.042,.42,1.),vec3(.45,.051,.98),.52+.46*sin(p.x*.29));
-          float tip=-vSkin.w-6.;
-          paint=vec3(.002,.009,.021)+violet*spores*(tip*tip*tip*3.8+rim*rim*.32);
         } else paint+=vec3(1.,.26,.035)*max(0.,-vSkin.w)+cold*live*max(0.,vSkin.w);
         gl_FragColor=vec4(paint,1.);
         #include <colorspace_fragment>
@@ -398,7 +399,7 @@ export function mountCryoCathedral(ctx, level, nocturne) {
   const lamp = nocturne?.playerHeadlight;
   const neutral = ctx.own(new THREE.DataTexture(new Uint8Array([24,30,34,255]),1,1));
   neutral.needsUpdate = true;
-  const { steel } = buildHull(level);
+  const { steel, eye } = buildHull(level);
   const island = level.islands.cathedral;
   const field = ctx.own(mountWreckLighting(nocturne?.content,'infirmary',ctx.root,island));
   const depth = ctx.own(emptyComparisonMap());
@@ -421,8 +422,11 @@ export function mountCryoCathedral(ctx, level, nocturne) {
   mesh.name = metal.name;
   mesh.position.set(island.x,0,island.z);
   ctx.root.add(mesh);
+  eye.add(mesh.position);
   ctx.addFrame((dt,tick)=>{
-    if (!tick.flashReduce && !tick.motionReduce) metal.uniforms.uClock.value+=dt;
+    const reduced = tick.flashReduce || tick.motionReduce;
+    if (!reduced) metal.uniforms.uClock.value+=dt;
+    attend(metal.uniforms.uInstinct.value,lamp,ctx.root.position,eye,dt,reduced);
     metal.uniforms.uBowGain.value=(lamp?.intensity || 0) / LOOK_HEADLIGHT.intensity;
     if (!nocturne?.content) field.present(dt,null,tick.flashReduce || tick.motionReduce,false);
     mesh.castShadow = !!(lamp?.castShadow && lamp.shadow.intensity>0 && lamp.intensity>0);
