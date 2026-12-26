@@ -540,12 +540,11 @@ function createSwarmShipStage({ doc, spec } = {}) {
  * ship, the picks and PLAY. Enter is PLAY anywhere on the front (the screen's onKey owns it); Esc
  * leaves. The screen owns every value and the launch: this module draws and reports.
  *
- * `first()` true (no finished run yet) leaves a picture, the pitch, PLAY and Back: the choices are
- * not drawn and take no focus, and PLAY flies the values the screen already holds.
+ * A first visit starts with Launch focused. The secondary action opens the rack in place.
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onPractice = null, onMore = () => {}, onBack = () => {},
-  resume = null, ship = null, first = () => false,
+  resume = null, ship = null, first = () => false, onChooseShip = null,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -662,6 +661,15 @@ export function createSwarmPlayFront({
     alt.appendChild(practice);
     afterFirstRun.push(practice);
   }
+  const chooseShip = make('button', 'sf-play__quiet sf-play__choose');
+  chooseShip.appendChild(make('span', 'sf-play__quiet-word', 'Choose ship & gun'));
+  chooseShip.addEventListener('click', () => {
+    if (!firstDoor || !onChooseShip) return;
+    onChooseShip();
+    paint();
+    shipStage?.chosenButton()?.focus();
+  });
+  alt.appendChild(chooseShip);
   const leave = make('button', 'sf-play__quiet sf-play__back');
   const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
   leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
@@ -769,10 +777,11 @@ export function createSwarmPlayFront({
     paintFirst();
   }
 
-  /** A first door draws no choices. The ship rack stays on its cradle as scenery and takes no input. */
+  /** Keep the first launch simple while making the ship and gun available immediately. */
   function paintFirst() {
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
+    chooseShip.hidden = !firstDoor || !shipStage || !onChooseShip;
     for (const node of afterFirstRun) { node.hidden = firstDoor; node.inert = firstDoor; }
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
