@@ -432,6 +432,7 @@ import {
   salvageLampLive,
   writeSalvageLampQuads,
 } from './salvageLamp.js';
+import { salvageSeams } from './salvageSeams.js';
 import {
   resolveStormCrossingBeat,
   stormStaticTickPlan,
@@ -8494,13 +8495,7 @@ export const vfx = {
     return live > 0 || envelopes.size > 0;
   },
 
-  // -------------------------------------------------------------------------
-  // Salvage work-lamp (inf-salvage-lamp): a wreck whose salvagePool still pays glows and sparks
-  // along its torn plate — the salvage crews' "worth a stop" — and a stripped husk goes
-  // dark. The truth read is `data.salvagePool`, the same live predicate aftermathWrecks and the
-  // beam consume. One additive mesh, one draw call; deterministic off simTime; no lights are
-  // created or toggled; the plan is pure (salvageLamp.js, headless-tested).
-  // -------------------------------------------------------------------------
+  // One draw of sodium welds on wrecks with recoverable salvage.
   _salvageLamp: null,
   _salvageLampIdleCadence: 0,
   _haulThrownId: null,
@@ -8531,19 +8526,17 @@ export const vfx = {
     if (!sl) return false;
     const state = this.state;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
+    const px = player?.pos?.x, pz = player?.pos?.z;
     if (!Number.isFinite(px) || !Number.isFinite(pz)) {
       if (sl.mesh.visible) { sl.mesh.visible = false; sl.mesh.geometry.setDrawRange(0, 0); }
       sl.idle = true;
       return false;
     }
-    // Idle watch: no paying wreck nearby re-checks on a slow cadence; a live lamp rewrites
-    // every frame so only light moves (the breath), never geometry.
+    // Recheck an empty patch twice a second. Live welds ride their wrecks.
     this._salvageLampIdleCadence += Number.isFinite(dt) ? dt : 0;
     if (sl.idle && this._salvageLampIdleCadence < 0.5) return sl.mesh.visible;
     this._salvageLampIdleCadence = 0;
-    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
+    const simTime = worldNowFor(state) || 0;
     const gain = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale;
     const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
       || (Number.isFinite(gain) && gain < 1);
@@ -8559,9 +8552,13 @@ export const vfx = {
       if (!salvageLampLive(e.data && e.data.salvagePool) || this._isHauled(e)) continue;
       const dx = px - e.pos.x, dz = pz - e.pos.z;
       if (dx * dx + dz * dz > range2) continue;
-      writeSalvageLampQuads(scratch, e.pos.x, e.pos.z,
+      const root = state.render?.meshes?.get(e.id) || e.view?.root;
+      const seams = salvageSeams(root);
+      if (seams === false || (!seams && state.render?.meshes)) continue;
+      const center = this._toLocalXZ(e.pos.x, e.pos.z, this._spawnLocalXZ);
+      writeSalvageLampQuads(scratch, center.x, center.z,
         salvageLampHalfWidthWu(e.radius),
-        salvageLampGlow01(e.id, simTime, reduced, (e.data && e.data.unstableReactor) || null) * gain, baseQuads, e.id, simTime, reduced);
+        salvageLampGlow01(e.id, simTime, reduced, e.data.unstableReactor) * gain, baseQuads, e.id, simTime, reduced, seams);
       baseQuads = scratch.indexCount / 6;
       live += 1;
     }
@@ -8570,7 +8567,6 @@ export const vfx = {
       if (sl.mesh.visible) { sl.mesh.visible = false; sl.mesh.geometry.setDrawRange(0, 0); }
       return false;
     }
-    localizeCueStrip(this, scratch);
     sl.mesh.geometry.setDrawRange(0, scratch.indexCount);
     publishCue(sl, scratch.indexCount / 6 * 4, true, Math.min(0.62, 0.62 * Math.max(0.3, gain)));
     return true;

@@ -144,6 +144,37 @@ test('a wreck with no collider hangs on a haul in Swarm, and anywhere else keeps
   assert.equal(lit({ kind: 'survival', ruleset: 'swarm' }), false);
 });
 
+test('a carrier weld stays on metal as the hull turns and drops out of the camera corridor', t => {
+  const scene = new THREE.Scene(), root = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(110, 5, 30), new THREE.MeshBasicMaterial());
+  root.add(panel);
+  root.position.set(110, -25, 70);
+  scene.add(root);
+  const wreck = { id: 2, type: 'wreck', pos: { x: 110, z: 70 }, radius: 92, data: { salvagePool: { scrap: 8 } } };
+  const state = { playerId: 1, render: { meshes: new Map([[2, root]]) }, settings: {},
+    entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }], [2, wreck]]), entityList: [wreck] };
+  const host = Object.assign(Object.create(vfx), { state, _scene: scene });
+  t.after(() => {
+    panel.geometry.dispose(); panel.material.dispose();
+    host._salvageLamp?.mesh.geometry.dispose(); host._salvageLamp?.mesh.material.dispose();
+  });
+  const read = () => {
+    assert.equal(host._updateSalvageLamp(1), true);
+    const p = host._salvageLamp.scratch.positions;
+    const local = i => root.worldToLocal(new THREE.Vector3().fromArray(p, 3 * i));
+    assert.ok(local(1).distanceTo(local(3)) < 4, 'a weld is not carrier-sized');
+    const mid = local(0).lerp(local(2), .5);
+    assert.ok(Math.abs(Math.abs(mid.x) - 55) < .01 && Math.abs(Math.abs(mid.z) - 15) < .01);
+    return mid;
+  };
+  const first = read();
+  root.position.y = -65;
+  root.rotation.y = Math.PI / 2;
+  assert.ok(first.distanceTo(read()) < .001, 'glint follows the hull');
+  root.visible = false;
+  assert.equal(host._updateSalvageLamp(1), false);
+});
+
 test('a live lamp follows its moving wreck until stripped, distant or gone', () => {
   const player = { id: 1, pos: { x: 0, z: 0 } };
   const wreck = { id: 2, type: 'wreck', pos: { x: 40, z: 20 }, radius: 10,

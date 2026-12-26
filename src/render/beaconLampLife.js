@@ -16,10 +16,8 @@
 //     is distinct from it without needing colour. Reduced motion stretches the hazard
 //     period; it never silences the warning.
 //
-// Presentation: one small additive light body (a squashed octahedron — an authored 3D bead, not
-// a camera-facing card) riding each tracked buoy's root. Slots are bounded, created once per
-// beacon, re-parented if the view root is re-grafted, and released with the buoy. No THREE
-// lights are toggled and no materials are created per frame.
+// One fluted additive lens per live mast. Only its light breathes.
+// The hardware remains at the same size through the hazard cycle.
 
 import { finite, clamp01 } from '../core/math.js';
 import * as THREE from 'three';
@@ -76,7 +74,7 @@ export function resolveBeaconLampPlan(entity, now, reduced = false, out = {}) {
   out.mode = 'running';
   out.glow01 = 0;
   out.colorHex = BEACON_LAMP_COLORS.running;
-  if (!entity || entity.type !== 'beacon' || entity.alive === false || !entity.pos
+  if (!entity || entity.type !== 'beacon' || entity.alive === false || entity.data?.laneBeaconDead || !entity.pos
     || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return out;
   const t = finite(now);
   const phase = beaconLampPhase(entity.id);
@@ -123,14 +121,45 @@ export function resolveBeaconLampPlan(entity, now, reduced = false, out = {}) {
   return out;
 }
 
-/** Bead world height above the play plane: on the mast, above the buoy's own body. */
-export function beaconLampHeight(entity) {
-  return Math.max(2, finite(entity && entity.radius, 5)) * 1.15;
+// Arrival and handoff radii describe a region of play. Their fixtures
+// are much smaller. Keep this position on the physical cap of the mast.
+function mastRadius(entity) {
+  const r = Math.max(2, finite(entity?.radius, 5));
+  const data = entity?.data;
+  if (data?.assetRef === 'asset.slice.kessler_handoff_beacon') return Math.min(28, Math.max(36, r) * .32);
+  if (data?.rescueExit || data?.rescueRole === 'beacon') return 14;
+  return r;
 }
 
-/** Bead world size: a few pixels at the chase camera, scaled by brightness at draw time. */
+export function beaconLampHeight(entity) {
+  const r = mastRadius(entity);
+  if (entity?.data?.rescueExit || entity?.data?.rescueRole === 'beacon') return r * .91;
+  return r * 1.073;
+}
+
 export function beaconLampSize(entity) {
-  return Math.max(0.5, finite(entity && entity.radius, 5) * 0.22);
+  return Math.max(.48, Math.min(2.36, mastRadius(entity) * .117));
+}
+
+// The fresnel steps and the dark gaps in the lens stay legible up
+// close. Bake their intensity into one shared surface, retaining the
+// material colour for the whole hazard/claim/traffic rhythm.
+function createBeaconLens() {
+  const steps = [
+    [.55, -.69, .03], [.84, -.58, .12], [.94, -.52, 1.5], [.91, -.39, .34],
+    [.82, -.33, .025], [.93, -.26, .025], [1, -.22, 1.3], [.92, 0, 4.1],
+    [1, .22, 1.3], [.93, .26, .025], [.82, .33, .025], [.91, .39, .34],
+    [.94, .52, 1.5], [.78, .58, .08], [.52, .59, .1], [.38, .66, 1.6], [0, .71, 3.1],
+  ];
+  const geometry = new THREE.LatheGeometry(steps.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+  for (let i = 0; i < colors.length / 3; i++) {
+    const rib = Math.floor(i / steps.length) % 3 === 0;
+    const gain = steps[i % steps.length][2] * (rib ? .26 : 1);
+    colors.fill(gain, i * 3, i * 3 + 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 /** Is this entity a beacon the lamp layer should track? Caller scans with this predicate. */
@@ -140,7 +169,7 @@ export function isLampBeacon(entity) {
 
 function createBeaconLampMaterial() {
   return new THREE.MeshBasicMaterial({
-    transparent: true, opacity: 0, depthWrite: false,
+    vertexColors: true, transparent: true, opacity: 0, depthWrite: false,
     blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
   });
 }
@@ -150,8 +179,7 @@ function createBeaconLampMaterial() {
  * precompile.js compiles and pins its WebGLProgram behind the loading veil.
  */
 export function createBeaconLampPrecompileMesh() {
-  const geometry = new THREE.OctahedronGeometry(1, 0);
-  geometry.scale(1, 1.4, 1);
+  const geometry = createBeaconLens();
   const material = createBeaconLampMaterial();
   material.opacity = 1;
   material.name = 'SF_Precompile_BeaconLamp';
@@ -166,11 +194,8 @@ export class BeaconLampLayer {
   constructor() {
     this.slots = new Map();
     // One shared geometry for every bead: the light body, not a per-beacon cost.
-    this.geometry = new THREE.OctahedronGeometry(1, 0);
-    this.geometry.scale(1, 1.4, 1);
-    this._color = new THREE.Color();
+    this.geometry = createBeaconLens();
     this._rootWorldScale = new THREE.Vector3();
-    this._lastColor = new WeakMap();
     // Recycle materials across beacon despawns instead of calling material.dispose(), which
     // drops WebGLPrograms.usedTimes to 0 and triggers mid-flight shader recompilation on the
     // next beacon admission.
@@ -216,7 +241,7 @@ export class BeaconLampLayer {
       slot.seen = epoch;
       slot.material.color.setHex(plan.colorHex);
       slot.material.opacity = clamp01(plan.glow01) * 0.95;
-      const size = beaconLampSize(entity) * (0.55 + 0.45 * clamp01(plan.glow01));
+      const size = beaconLampSize(entity);
       // The procedural buoy root is already scaled by its radius. Lamp dimensions are in
       // world units, so inheriting that scale a second time turns the bead into a giant card.
       const scale = typeof root.getWorldScale === 'function'

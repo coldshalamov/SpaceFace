@@ -194,6 +194,23 @@ test('lamp size and height remain in world units on a scaled procedural buoy', (
   } finally { layer.dispose(); }
 });
 
+test('the handoff lens uses its mast, never the objective volume, and stays the same size as it pulses', t => {
+  const layer = new BeaconLampLayer();
+  t.after(() => layer.dispose());
+  const actor = buoy({ radius: 80, view: { root: new THREE.Group() },
+    data: { assetRef: 'asset.slice.kessler_handoff_beacon' } });
+  layer.update([actor], NOW);
+  const { bead } = layer.slots.get(actor.id);
+  const size = bead.scale.clone();
+  assert.ok(Math.abs(bead.position.y - 80 * .32 * 1.075) < .1);
+  assert.ok(size.x < 2.5 && bead.geometry.attributes.color);
+  layer.update([actor], NOW + 1);
+  assert.ok(bead.scale.equals(size), 'glass stays fixed');
+  actor.data.laneBeaconDead = true;
+  layer.update([actor], NOW + 2);
+  assert.equal(layer.slots.size, 0, 'an offline lane stays dark');
+});
+
 test('despawned beacon lamp materials recycle instead of disposing and evicting the shader program', () => {
   const layer = new BeaconLampLayer();
   const makeRoot = () => ({ children: [], add(c) { this.children.push(c); }, remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); } });

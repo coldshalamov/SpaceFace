@@ -49,9 +49,8 @@ export const SALVAGE_LAMP_SPARK_S = 0.9;
  */
 export function salvageLampLive(pool) {
   if (!pool || typeof pool !== 'object') return false;
-  const values = Object.values(pool);
-  for (let i = 0; i < values.length; i++) {
-    if (Number(values[i]) > 0) return true;
+  for (const id in pool) {
+    if (Object.hasOwn(pool, id) && Number(pool[id]) > 0) return true;
   }
   return false;
 }
@@ -138,11 +137,11 @@ function glintRoll(seed, k) {
 }
 
 /**
- * Write one wreck's torn edge and sparks, flat on the play plane, into the shared pool. `baseQuads` is the quad count
+ * Write torn edges and sparks at the hull samples. Without a surface the lamp uses a compact plane. `baseQuads` is the quad count
  * already written this frame: emission appends and `out.indexCount` reports the POOL total, so the adapter can dress
  * several wrecks into one draw call. `id` fixes where the tears lie; `simTime` walks the sparks.
  */
-export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, id = 0, simTime = 0, reduced = false) {
+export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, id = 0, simTime = 0, reduced = false, seams = null) {
   if (!out || !out.positions || !out.colors) return out;
   const base = Math.max(0, Math.trunc(Number(baseQuads) || 0));
   if (base === 0) out.indexCount = 0;
@@ -157,7 +156,7 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
   let emitted = base;
 
   // Corners 0 and 2 are the hot waist, 1 and 3 the black points; the quad's diagonal runs along the waist.
-  const emitGlint = (gx, gz, angle, length, width, bright, heat) => {
+  const emitGlint = (gx, gz, angle, length, width, bright, heat, y, slope) => {
     if (emitted >= out.quadCapacity) return;
     const o = emitted * 12;
     const ax = Math.cos(angle) * length, az = Math.sin(angle) * length;
@@ -168,7 +167,7 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
     p[o + 9] = gx - ax; p[o + 11] = gz - az;
     for (let v = 0; v < 4; v++) {
       const b = v % 2 ? 0 : bright;
-      p[o + v * 3 + 1] = SALVAGE_LAMP_Y;
+      p[o + v * 3 + 1] = y + (v % 2 ? slope * length : seams ? width * .73 : 0) * (v < 2 ? 1 : -1);
       c[o + v * 3] = cr * b;
       c[o + v * 3 + 1] = cg * b * (0.55 + 0.45 * heat);
       c[o + v * 3 + 2] = cb * b * (0.3 + 0.7 * heat);
@@ -177,14 +176,18 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
   };
 
   const tearAngle = k => (k + 0.8 * glintRoll(seed, k)) / SALVAGE_LAMP_TEARS * Math.PI * 2;
+  // An actual spark is a few centimetres wide, even on the carrier.
+  // Only the distance between the fracture sites grows with the ship.
+  const size = Math.min(9, halfW);
+  const tilt = seams ? .43 : 0;
   for (let k = 0; k < SALVAGE_LAMP_TEARS; k++) {
-    const at = tearAngle(k);
-    const r = halfW * (0.58 + 0.3 * glintRoll(seed, k + 20));
-    // Along the torn edge, but never square to it: ripped plate, not a ring.
-    const lean = at + Math.PI / 2 + (glintRoll(seed, k + 40) - 0.5) * 1.5;
-    emitGlint(x + Math.cos(at) * r, z + Math.sin(at) * r, lean,
-      halfW * (0.14 + 0.2 * glintRoll(seed, k + 60)), halfW * (0.022 + 0.028 * glintRoll(seed, k + 80)),
-      glow * 2.8, 0.55 * glow);
+    const lip = seams?.[k];
+    const at = lip ? Math.atan2(lip.z - z, lip.x - x) : tearAngle(k);
+    const r = halfW * (.58 + .3 * glintRoll(seed, k + 20));
+    const lean = at + Math.PI / 2 + (glintRoll(seed, k + 40) - .5) * 1.5;
+    emitGlint(lip?.x ?? x + Math.cos(at) * r, lip?.z ?? z + Math.sin(at) * r, lean,
+      size * (.088 + .116 * glintRoll(seed, k + 60)), size * (.013 + .009 * glintRoll(seed, k + 80)),
+      glow * 3.8, .55 * glow, lip ? lip.y + .065 : SALVAGE_LAMP_Y, k % 2 ? -tilt : tilt);
   }
   const t = Number.isFinite(simTime) ? simTime : 0;
   for (let k = 0; k < SALVAGE_LAMP_SPARKS; k++) {
@@ -192,11 +195,15 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
     const life = Math.floor(turn);
     const age = turn - life;
     const roll = life * 7 + k;
-    const from = tearAngle(Math.floor(glintRoll(seed, roll + 120) * SALVAGE_LAMP_TEARS));
-    const angle = from + (glintRoll(seed, roll + 140) - 0.5) * 0.9;
-    const r = halfW * (0.62 + 0.75 * age * (1.6 - 0.6 * age));
-    emitGlint(x + Math.cos(angle) * r, z + Math.sin(angle) * r, angle,
-      halfW * (0.09 - 0.05 * age), halfW * 0.014, glow * 3 * (1 - age) ** 1.5, 1 - 0.8 * age);
+    const key = Math.floor(glintRoll(seed, roll + 120) * SALVAGE_LAMP_TEARS);
+    const lip = seams?.[key];
+    const from = lip ? Math.atan2(lip.z - z, lip.x - x) : tearAngle(key);
+    const angle = from + (glintRoll(seed, roll + 140) - .5) * .9;
+    const r = (lip ? 0 : .62 * halfW) + size * .61 * age * (1.6 - .6 * age);
+    const rise = tilt * (glintRoll(seed, roll + 160) * 2 - .45);
+    emitGlint((lip?.x ?? x) + Math.cos(angle) * r, (lip?.z ?? z) + Math.sin(angle) * r, angle,
+      size * (.065 - .041 * age), size * .0085, glow * 4 * (1 - age) ** 1.5, 1 - .8 * age,
+      lip ? lip.y + .065 + rise * r : SALVAGE_LAMP_Y, rise);
   }
   out.indexCount = emitted * 6;
   return out;
