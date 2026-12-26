@@ -3367,5 +3367,5 @@
       }
     }
   },
-  "changeReason": "Fit the Hawser with a working trawl drum, hook and caged cab on its existing motion nodes. All three LODs shed faces and the draw budget stays fixed."
+  "changeReason": "Reuse the Drifter spike mesh draw slot for a hooked bill, armour plates and loaded funeral freezer, keeping paint and weapon sockets intact."
 }

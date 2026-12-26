@@ -169,6 +169,7 @@ import { fitMuleRam } from './ships/muleRam.js';
 import { fitHitchTowRig } from './ships/hitchTowRig.js';
 import { fitIronbackCrusher } from './ships/ironbackCrusher.js';
 import { fitHawserTrawl } from './ships/hawserTrawl.js';
+import { fitDrifterHearse } from './ships/drifterHearse.js';
 import { installLeviathanCrown } from './ships/leviathanCrown.js';
 import { installFittedGuns } from './fittedGuns.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
@@ -12806,6 +12807,7 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
     if (entity.data?.defId === 'ship_kestrel') fitHitchTowRig(root, hull, entity);
     if (entity.data?.defId === 'ship_ironback') fitIronbackCrusher(root, hull, entity);
     if (entity.data?.defId === 'ship_hawser') fitHawserTrawl(root, hull, entity);
+    if (entity.data?.defId === 'ship_drifter') fitDrifterHearse(root, hull, entity);
     installFittedGuns(root, hull, entity);
   }
 }
