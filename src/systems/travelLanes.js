@@ -49,7 +49,10 @@
 // are persisted by their owning claim as stable construction records. This system only derives
 // geometry and a live readout from those owners; it never serializes a second copy. Restore a save
 // and both route families recompute from their authoritative inputs. `state.travelLanes` remains a
-// PUBLISHED READOUT plus ephemeral spawn bookkeeping; losing it costs one tick.
+// PUBLISHED READOUT plus spawn bookkeeping. The bookkeeping is rebuilt from the live bodies at a
+// load boundary. The chain's own beacons and haulers are saved as entity rows
+// (`isLaneInfrastructureBody`): this owner runs on the calendar clock, so a lane that had to
+// re-materialize from nothing would stay empty for up to a period and regain one beacon per run.
 //
 // This matters beyond convenience: `src/save/saveSystem.js` is an explicit per-system whitelist, and
 // adding another travel-owned save key would create competing route truth. Deriving instead of
@@ -428,6 +431,22 @@ function isLaneTraffic(entity, laneId, index) {
     && entity.data.laneTrafficIndex === index;
 }
 
+// This lane's own live bodies: a chain beacon or a closed-form hauler. Both carry their lane
+// identity in data, so the save can write them as rows and Continue can hand them back under
+// the same ids. Without a row they vanish on load and only trickle back one beacon per calendar
+// run. Type and identity alone decide it, so a saved row passes through the same predicate.
+export function isLaneInfrastructureBody(entity) {
+  if (!entity || entity.alive === false) return false;
+  const data = entity.data;
+  if (!data || typeof data !== 'object') return false;
+  if (entity.type === 'beacon') {
+    return data.parentType === 'story_prop' && data.laneId === LANE_HELIOS_TETHYS.id
+      && Number.isInteger(data.laneBeaconIndex);
+  }
+  return entity.type === 'freighter' && data.parentType === 'lane_traffic'
+    && data.laneId === LANE_HELIOS_TETHYS.id && Number.isInteger(data.laneTrafficIndex);
+}
+
 export const travelLanes = {
   name: 'travelLanes',
 
@@ -446,14 +465,14 @@ export const travelLanes = {
     this.firstHaulLane = LANE_HELIOS_CERES;
     this.firstHaulGeometry = buildLaneGeometry(LANE_HELIOS_CERES);
     this._firstHaulFixScratch = {};
-    // Ephemeral spawn bookkeeping. Deliberately NOT on `state` — it is entity ids, which are
-    // meaningless across a reload, and the save system's own rule for encounter spawns is the same
-    // ("never live encounters/squads/entity ids").
+    // Spawn bookkeeping. Deliberately NOT on `state`: it names entity ids, which the save owner
+    // restores for this lane's own bodies and which a load boundary re-resolves here.
     this._beaconIds = new Map();   // beacon index -> entity id
     this._trafficIds = [];         // entity ids, index-aligned with the deterministic roster
     this._trafficBindings = [];    // exact object/life custody for each roster slot
     this._trafficNeedsRebind = false;
     this._trafficAmbiguous = new Set();
+    this._beaconAmbiguous = new Set(); // chain indices with more than one live restored carrier
     this._slingHaulerId = null;
     this._slingHaulerBinding = null;
     this._slingPlayerActive = false;
@@ -547,8 +566,8 @@ export const travelLanes = {
 
     const bus = this.bus;
     if (bus && typeof bus.on === 'function') {
-      // A restored save re-publishes the readout so UI that missed the transition is not blank, and
-      // drops entity bookkeeping whose ids no longer refer to anything.
+      // A restored save hands the saved chain back under its own ids: re-publish the readout so
+      // UI that missed the transition is not blank, and re-resolve bookkeeping onto those bodies.
       bus.on('save:loaded', () => this._resetRunBindings(true));
       bus.on('sector:enter', () => { this._trafficNeedsRebind = true; });
       bus.on('run:started', (payload) => {
@@ -567,6 +586,7 @@ export const travelLanes = {
     this._trafficBindings.length = 0;
     this._trafficNeedsRebind = rebindOwned;
     this._trafficAmbiguous.clear();
+    this._beaconAmbiguous.clear();
     this._slingHaulerId = null;
     this._slingHaulerBinding = null;
     this._slingPlayerActive = false;
@@ -594,6 +614,7 @@ export const travelLanes = {
   _rebindOwnedTraffic(state) {
     this._trafficNeedsRebind = false;
     this._trafficAmbiguous.clear();
+    this._rebindRestoredBeacons(state);
     const entities = state.entities;
     if (!entities?.values) return;
     const candidates = new Map();
@@ -626,6 +647,28 @@ export const travelLanes = {
     if (haulerCount === 1 && !currentLaneEntity(this._slingHaulerBinding, entities.get(this._slingHaulerId))) {
       this._slingHaulerId = hauler.id;
       this._slingHaulerBinding = bindLaneEntity(hauler);
+    }
+  },
+
+  // A Continue hands the saved chain back under its own ids. Adopt each index that has exactly
+  // one live carrier so the next pass does not spawn a twin; two carriers for one index cannot
+  // be told apart, so that index fails closed: neither moves, none is added.
+  _rebindRestoredBeacons(state) {
+    this._beaconAmbiguous.clear();
+    if (!state?.entities?.values) return;
+    const carriers = new Map();
+    const beacons = queryTypes(state, 'beacon', this._rebindBeaconScratch || (this._rebindBeaconScratch = []), 'map');
+    for (let i = 0; i < beacons.length; i++) {
+      const entity = beacons[i];
+      if (entity?.alive === false || !isLaneInfrastructureBody(entity)) continue;
+      const index = entity.data.laneBeaconIndex;
+      if (!this.geometry.beacons.some((beacon) => beacon.index === index)) continue;
+      carriers.set(index, carriers.has(index) ? null : entity);
+    }
+    this._rebindBeaconScratch.length = 0;
+    for (const [index, entity] of carriers) {
+      if (!entity) { this._beaconAmbiguous.add(index); continue; }
+      this._beaconIds.set(index, entity.id);
     }
   },
 
@@ -1339,7 +1382,7 @@ export const travelLanes = {
     const pz = finite(player.pos.z);
     for (let i = 0; i < this.geometry.beacons.length; i++) {
       const beacon = this.geometry.beacons[i];
-      if (this._beaconIds.has(beacon.index)) continue;
+      if (this._beaconIds.has(beacon.index) || this._beaconAmbiguous.has(beacon.index)) continue;
       const dx = beacon.pos.x - px;
       const dz = beacon.pos.z - pz;
       if (dx * dx + dz * dz > BEACON_SPAWN_RANGE_WU * BEACON_SPAWN_RANGE_WU) continue;

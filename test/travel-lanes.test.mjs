@@ -461,8 +461,10 @@ test('lane traffic uses the same route, at constant entity cost', () => {
   );
 });
 
-test('traffic position is closed-form, so it survives save/load with nothing persisted', () => {
-  // Acceptance item 8. The lane stores nothing: same simTime + same player position ⇒ same world.
+test('traffic position is closed-form, so a lane without saved rows reproduces at the next pass', () => {
+  // Acceptance item 8, for a save written before lane rows existed (or a chain first reached
+  // after a load): the lane stores nothing of its own. Same simTime + same player position ⇒
+  // same world. A save that carries the rows hands the same bodies back instead (tests below).
   const a = makeState(onChord(4096));
   const hostA = makeHost(a);
   for (let i = 0; i < 100; i++) { a.simTime += 1 / 60; hostA.sys.update(1 / 60, a); }
@@ -744,4 +746,56 @@ test('ambiguous restored traffic identity fails closed instead of moving either 
   assert.equal([...state.entities.values()].filter(e => e.data?.parentType === 'lane_traffic'
     && e.data.laneTrafficIndex === old.data.laneTrafficIndex).length, 2);
   assert.equal(host.sys._trafficIds[old.data.laneTrafficIndex], undefined);
+});
+
+// ─── chain beacons are saved rows: a load boundary adopts them instead of spawning twins ───────
+
+/** Materialize one chain beacon, then hand it back the way Continue does when its saved id was
+ *  taken by the sector rebuild first: the same lane identity under a new id and a new life. */
+function restoredLaneBeacon(state, host) {
+  host.sys.update(1 / 60, state);
+  const beacon = host.spawned.find(e => e.type === 'beacon' && e.data?.laneBeaconIndex != null);
+  assert.ok(beacon, 'no chain beacon materialized near the player');
+  const restored = structuredClone(beacon);
+  restored.id = beacon.id + 5000;
+  restored.occupantGeneration = (beacon.occupantGeneration || 0) + 1;
+  state.entities.delete(beacon.id);
+  state.entities.set(restored.id, restored);
+  return restored;
+}
+
+test('Continue and sector rematerialization adopt a restored chain beacon and spawn no twin', () => {
+  for (const boundary of ['save:loaded', 'sector:enter']) {
+    const state = makeState(onChord(2048));
+    const host = makeHost(state);
+    const restored = restoredLaneBeacon(state, host);
+    const index = restored.data.laneBeaconIndex;
+    const before = structuredClone(restored);
+    host.bus.emit(boundary, {});
+    state.simTime += 1;
+    host.sys.update(1 / 60, state);
+    assert.equal(host.sys._beaconIds.get(index), restored.id, boundary);
+    const carriers = [...state.entities.values()].filter(e => e.alive !== false
+      && e.type === 'beacon' && e.data?.laneBeaconIndex === index);
+    assert.deepEqual(carriers, [restored], boundary);
+    assert.equal(host.spawned.filter(e => e.type === 'beacon' && e.data?.laneBeaconIndex === index).length, 1, boundary);
+    assert.deepEqual(restored, before, boundary);
+  }
+});
+
+test('two live carriers for one chain index fail closed: none is adopted and no third is spawned', () => {
+  const state = makeState(onChord(2048));
+  const host = makeHost(state);
+  const restored = restoredLaneBeacon(state, host);
+  const index = restored.data.laneBeaconIndex;
+  const duplicate = structuredClone(restored);
+  duplicate.id = restored.id + 5000;
+  state.entities.set(duplicate.id, duplicate);
+  host.bus.emit('save:loaded', {});
+  state.simTime += 1;
+  host.sys.update(1 / 60, state);
+  assert.equal(host.sys._beaconIds.has(index), false);
+  assert.equal(host.spawned.filter(e => e.type === 'beacon' && e.data?.laneBeaconIndex === index).length, 1);
+  assert.equal([...state.entities.values()].filter(e => e.alive !== false
+    && e.type === 'beacon' && e.data?.laneBeaconIndex === index).length, 2);
 });
