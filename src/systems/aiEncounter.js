@@ -230,10 +230,13 @@ export const aiEncounter = {
     for (const entity of indexedShipLikeScan(state)) {
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
       const data = entity.data;
-      const authored = data?.reinforcements;
-      if (!authored?.packageId) continue;
+      if (!data) continue;
+      const authored = data.reinforcements;
+      // Traffic and checkpoint crews take control on their first encounter
+      // turn. Initializing at spawn lets them steer a step too early.
+      if (!authored?.packageId && !data.trafficRole && !data.role) continue;
       const ai = data.ai || (data.ai = {});
-      if (ai._calledReinforcements === true) continue;
+      if (!authored?.packageId || ai._calledReinforcements === true) continue;
       waiting++;
       // FB-020: a caller may author the call on physical mount loss (`turretsLostAtLeast`) —
       // the vent/readable beat — in addition to the hull-fraction trigger. Either admits it.

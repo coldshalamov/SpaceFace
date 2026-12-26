@@ -101,7 +101,13 @@ test('aiEncounter quiet latch wakes on combat:damage bus', () => {
 test('a volley does not rescan the crew or grant AI to unpiloted ships', () => {
   const { state, bus, helpers } = boot();
   const hull = helpers.spawnEntity({ type: 'ship', pos: { x: 10, z: 0 }, data: {} });
+  const tug = helpers.spawnEntity({ type: 'ship', pos: { x: 70, z: 0 }, data: { trafficRole: 'tug' } });
+  const net = helpers.spawnEntity({ type: 'ship', pos: { x: 90, z: 0 }, data: { role: 'customs' } });
+  assert.equal(tug.data.ai, undefined);
+  assert.equal(net.data.ai, undefined);
   tick(state);
+  assert.ok(tug.data.ai && net.data.ai);
+  assert.notEqual(tug.data.ai, net.data.ai);
   assert.equal(hull.data.ai, undefined);
   const armed = aiEncounter._aiEncounterQuiet;
   for (let i = 0; i < 20; i++) {
