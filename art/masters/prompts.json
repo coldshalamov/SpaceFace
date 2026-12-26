@@ -6,6 +6,13 @@
   "flightSurfaces20261226": [
     {
       "mode": "generate",
+      "path": "art/masters/helios/breakwater.png",
+      "size": "1254x1254",
+      "prompt": "Create a square 1:1 edge-to-edge game material, the original full-color albedo master for the exterior shell of an enormous futuristic deep-space port. Strictly orthographic perpendicular view of a flat surface. A SEAMLESS REPEATING PBR TILE in both axes, no border or frame, no scene, no perspective or horizon, no words, no letters, no insignias, no numbers, no specular hotspot, no outer shadows, no vignette. High-end super-detailed practical modelmaking, beautiful convincing machined details and physical wear that retain a precise graphic read. Masculine worn orbital drydock hardware of a lonely frontier. Show roughly 25 by 25 meters, as seen from straight above. About 70% of the area is broad satin medium slate steel-blue and pewter metal cladding, differing tones between plates; 20% is recessed blackened gunmetal and mechanical access trenches, the rest is sparse distinct streaks of chipped oxide-orange primer, cream inspection ticks and weathered petrol-teal paint. Staggered panel layout like a tightly interlocked puzzle of around 20 large differently proportioned industrial plates with cleverly clipped or stepped corners: balanced hierarchy, two or three large quiet plates and thinner irregular groups of smaller access panels. A few elegant precise arcs or shallow circular machine-lathe grooves and lines akin to subtle Art Deco ornament, balanced asymmetry. Narrow, deep horizontal dark recessed service channels with occasional visible pipes, oil-dark radiator fins, exposed cable runs, riveted tie downs, louvres, pistons; fine edge nicks revealing bare silver under the finish, cold welding, ingrained dirt, tiny bolt flanges, sub-millimeter surface scratches, thin streaks at a couple of joints. No large focal point, absolutely no light sources, no lights, no glow. Make materials look real, slightly ominous, convincingly used salvage craft. Crisp edges at every scale, little noise, neutral diffuse flat even light with slight local ambient occlusion in grooves, perfectly tileable like a scanned Substance material. Fill every pixel from edge to edge, no margins or border. Single diffuse texture map only.",
+      "bake": "tools/art/bake-breakwater-skin.mjs"
+    },
+    {
+      "mode": "generate",
       "path": "assets/background/cryo-treatment-bay.webp",
       "size": "2048x1024",
       "layout": "Two original square panels packed side by side at 1024 per panel. Left is the treatment ward and right is the Black Sun trim.",

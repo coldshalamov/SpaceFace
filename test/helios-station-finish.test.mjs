@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { PNG } from 'pngjs';
+import { preloadHeliosCladding } from '../src/render/heliosStationFinish.js';
 import { STATION_BY_ID } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
@@ -11,6 +13,32 @@ import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../s
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { buildPlacePropRootSteps, sharedMaterialFor } from '../src/render/partsLibrary.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
+
+// Exercise the actual release maps through the raster fallback. Both the
+// market and the memorial compose against the same three prepared textures.
+const loads = [];
+const options = {
+  async loadTexture(url) {
+    loads.push(url);
+    const path = url.slice(url.indexOf('/assets/'));
+    const { data, width, height } = PNG.sync.read(readFileSync(new URL('..' + path, import.meta.url)));
+    return new THREE.DataTexture(data, width, height);
+  },
+};
+const [skin, second] = await Promise.all([preloadHeliosCladding(null, options), preloadHeliosCladding(null, options)]);
+
+test('cladding shares one aligned diffuse, relief and packed material set', () => {
+  assert.ok(skin && skin === second);
+  assert.equal(loads.length, 3);
+  assert.deepEqual([skin.map, skin.normal, skin.orm].map(t => t.image.width), [768, 512, 512]);
+  assert.equal(skin.map.colorSpace, THREE.SRGBColorSpace);
+  for (const texture of [skin.normal, skin.orm]) {
+    assert.equal(texture.colorSpace, THREE.NoColorSpace);
+    assert.ok(texture.repeat.equals(skin.map.repeat) && texture.offset.equals(skin.map.offset));
+    assert.equal(texture.wrapS, THREE.RepeatWrapping);
+    assert.equal(texture.wrapT, THREE.RepeatWrapping);
+  }
+});
 
 async function recordFor(t, file) {
   const pilot = lookupAsset('assets/ships/release/parts/places/' + file + '.glb');
@@ -87,7 +115,7 @@ test('Candle Fleet keeps the brighter light in the actual bowl rims and shades t
   const glass = live.get('glow_warm'), rim = live.get('glow_amber');
   assert.ok(rim.emissiveIntensity > glass.emissiveIntensity * 5 && glass.emissiveIntensity > 0);
   assert.ok(rim.emissiveIntensity < original('glow_amber').emissiveIntensity);
-  assert.ok(live.get('paint').map.isDataTexture);
+  assert.ok(live.get('paint').map === skin.map);
   for (const key of ['glow_red', 'glow_green', 'hazard', 'paint.scorch', 'dark']) {
     const source = original(key), fitted = live.get(key);
     assert.ok(fitted.color.equals(source.color), key);
@@ -128,7 +156,7 @@ test('Helios dresses the real market and SCN wheel lanes without repainting othe
   const crown = hub.find(o => o.material.userData.forgeKey === 'paint.cap');
   assert.ok(teeth.length && crown);
   const finish = teeth[0].material;
-  assert.ok(finish.map.isDataTexture && finish.normalMap.isDataTexture && finish.roughnessMap.isDataTexture);
+  assert.ok(finish.map === skin.map && finish.normalMap === skin.normal && finish.roughnessMap === skin.orm);
   assert.equal(finish.roughnessMap.id, finish.metalnessMap.id);
   assert.equal(finish.map.id, crown.material.map.id);
   for (const tooth of teeth) assert.equal(tooth.material.map.id, finish.map.id);

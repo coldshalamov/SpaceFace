@@ -1,4 +1,7 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
+import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
+import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
+import { decodeOpeningImages } from './openingImages.js';
 
 // The tally wheel is a separate SCN package. Its bronze face, oxide cranes and
 // teeth surround the market's teal paint, ivory lighthouse and much darker apron.
@@ -15,133 +18,61 @@ const wheel = {
 };
 
 export function heliosStationPlate(material) {
-  if (!material?.isMeshStandardMaterial || !material.map || material.transparent) return null;
+  // An early warm specimen can still use the supplied maps. Give it the
+  // ordinary material key so it cannot seed the finished variant cache.
+  if (!plating || !material?.isMeshStandardMaterial || !material.map || material.transparent) return null;
   const { forgeShip, forgeKey } = material.userData;
   if (forgeShip === 'place_station_trade_hub') return harbour[forgeKey];
   if (forgeShip === 'var_station_trade_hub_scn_overlay_v01') return wheel[forgeKey];
   return null;
 }
 
-const SIZE = 128;
-let plating;
+// The cladding is fitted once while the station package decodes. All meshes
+// share the same three textures. No shader variants, per-frame work or new slots.
+const maps = ['plate', 'relief', 'orm'].map(slot => ({
+  slot, url: runtimeAssetUrl('assets/ships/release/surfaces/breakwater/' + slot + '.png', import.meta.url),
+}));
+let plating, pending;
 
-function sheet(data, name, color = false) {
-  const texture = new DataTexture(data, SIZE, SIZE);
-  texture.name = 'Helios_' + name;
-  // Forge box projects in metres: V = .81 - height / 4 on vertical faces.
-  // One 8 × 10 m bay. The 25–30 m wheel teeth cover the upper half, the
-  // continuous drum exposes the maintenance gallery in the bottom half.
-  texture.repeat.set(0.5, 0.4);
-  texture.offset.y = 0.676;
+function fit(texture, { slot }) {
+  texture.name = 'Helios_' + slot;
+  // Each 4 m of the Forge projection covers one UV unit. A 20 m span
+  // takes the full service run across several teeth of the market wheel.
+  texture.repeat.set(.20, .20);
+  texture.offset.set(.06, .35);
   texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.generateMipmaps = true;
-  texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
   texture.anisotropy = 4;
-  if (color) texture.colorSpace = SRGBColorSpace;
+  if (slot === 'plate') texture.colorSpace = SRGBColorSpace;
   texture.needsUpdate = true;
-  return texture;
 }
 
-function makePlating() {
-  const pixels = SIZE * SIZE;
-  const height = new Uint8Array(pixels).fill(14);
-  const tone = new Uint8Array(pixels).fill(28);
-  function strip(x, y, w, h, z, value, cut = 0) {
-    for (let j = 0; j < h; j++) {
-      const inset = Math.max(0, cut - Math.min(j, h - 1 - j));
-      const start = (y + j) * SIZE + x;
-      height.fill(z, start + inset, start + w - inset);
-      tone.fill(value, start + inset, start + w - inset);
-    }
+async function loadCladding(renderer, options) {
+  const loader = options.loadTexture || options.loadCompressedTexture
+    ? null : await acquireSharedKtx2Loader(renderer);
+  try {
+    const [map, normal, orm] = await decodeOpeningImages(renderer, maps, fit, {
+      ...options, loadCompressedTexture: loader ? url => loader.loadAsync(url) : options.loadCompressedTexture,
+    });
+    plating = { map, normal, orm };
+    return plating;
+  } finally {
+    if (loader) releaseSharedKtx2Loader(loader);
   }
-  function plate(x, y, w, h, value, cut) {
-    strip(x, y, w, h, 23, 54, cut);
-    strip(x + 1, y + 1, w - 2, h - 2, 29, value, cut);
-  }
-  function radiator(x, y, w, rows) {
-    strip(x, y, w, rows * 4 + 2, 7, 13, 2);
-    for (let i = 0; i < rows; i++) {
-      strip(x + 2, y + 1 + i * 4, w - 4, 2, 17, 73);
-    }
-  }
+}
 
-  // Riveted top rail. One big bolted access panel beside two banks of
-  // exchangers. Alternating run lengths keep the tiny edge-on read legible.
-  strip(0, 1, 128, 6, 29, 94);
-  strip(0, 3, 128, 2, 24, 65);
-  plate(1, 9, 44, 45, 103, 4);
-  plate(46, 9, 29, 45, 86, 3);
-  plate(77, 9, 50, 45, 108, 4);
-  radiator(5, 15, 36, 5);
-  radiator(81, 28, 27, 5);
-  strip(12, 40, 26, 8, 24, 46, 2);
-  strip(14, 41, 13, 3, 28, 254);
-  strip(30, 41, 4, 3, 28, 173);
-  strip(51, 12, 10, 34, 33, 114, 2);
-  strip(64, 12, 4, 34, 22, 51);
-  strip(113, 12, 8, 34, 22, 51, 2);
-  strip(115, 14, 4, 20, 25, 96);
-  strip(82, 15, 23, 3, 30, 158);
-  strip(82, 20, 9, 2, 30, 141);
-  strip(94, 20, 4, 2, 30, 253);
-
-  // Steel return, shadowed service chase, then a run of glazed inspection
-  // bays. Only the lens strips catch cold white or sodium reflections.
-  strip(0, 55, 128, 5, 27, 84);
-  strip(0, 61, 128, 3, 32, 137);
-  strip(0, 66, 128, 16, 10, 16);
-  strip(0, 68, 128, 2, 15, 78);
-  strip(0, 78, 128, 2, 15, 66);
-  const windows = [254, 174, 52, 92, 253, 81, 47, 164];
-  for (let i = 0; i < windows.length; i++) {
-    strip(16 * i, 66, 4, 16, 20, 71);
-    strip(16 * i + 5, 72, 9, 4, 14, windows[i]);
+export function preloadHeliosCladding(renderer, options = {}) {
+  if (plating) return Promise.resolve(plating);
+  if (!renderer?.isWebGLRenderer && !options.loadTexture && !options.loadCompressedTexture) return null;
+  if (!pending) {
+    pending = loadCladding(renderer, options).catch(error => {
+      pending = null;
+      console.warn('[Helios] Using the supplied hull finish', error);
+      return null;
+    });
   }
-  plate(1, 84, 60, 35, 85, 4);
-  plate(62, 84, 49, 35, 109, 4);
-  plate(112, 84, 15, 35, 75, 2);
-  strip(6, 89, 26, 23, 32, 112, 3);
-  radiator(35, 90, 21, 4);
-  strip(69, 89, 35, 22, 23, 65, 3);
-  strip(71, 91, 31, 18, 27, 95, 2);
-  strip(75, 96, 13, 3, 27, 153);
-  strip(75, 101, 7, 2, 27, 153);
-  strip(0, 121, 128, 5, 26, 77);
-  for (let x = 6; x < SIZE; x += 16) {
-    strip(x, 2, 2, 3, 31, 139);
-    strip(x, 122, 2, 3, 31, 137);
-  }
-
-  const albedo = new Uint8Array(pixels * 4);
-  const normal = new Uint8Array(pixels * 4);
-  const orm = new Uint8Array(pixels * 4);
-  let seed = 1729;
-  for (let i = 0; i < pixels; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const x = i % SIZE;
-    const dx = height[x ? i - 1 : i + SIZE - 1] - height[x === SIZE - 1 ? i - SIZE + 1 : i + 1];
-    const dy = height[(i - SIZE + pixels) % pixels] - height[(i + SIZE) % pixels];
-    const z = height[i];
-    const v = tone[i];
-    const edge = dx || dy;
-    const flake = edge && z >= 26 && (seed & 7) < 3;
-    const grain = (seed >>> 28) - 8;
-    const light = Math.max(6, v + grain + (flake ? 33 : 0) + Math.max(-27, Math.min(36, -dx - dy * 2)));
-    const j = 4 * i;
-    albedo[j] = v === 254 ? 165 : v === 253 ? 255 : light - 4;
-    albedo[j + 1] = v === 254 ? 229 : v === 253 ? 161 : light;
-    albedo[j + 2] = v === 254 ? 255 : v === 253 ? 65 : light + (flake ? 0 : 6);
-    albedo[j + 3] = normal[j + 3] = orm[j + 3] = 255;
-    const slope = 127 / Math.sqrt(dx * dx + dy * dy + 144);
-    normal[j] = 128 + dx * slope;
-    normal[j + 1] = 128 + dy * slope;
-    normal[j + 2] = 128 + 12 * slope;
-    orm[j] = z < 19 ? 174 : 255;
-    orm[j + 1] = (flake || v > 145 ? 101 : z < 20 ? 223 : 182) + grain * 2;
-    orm[j + 2] = flake ? 245 : z >= 29 ? 98 : 155;
-  }
-  return { map: sheet(albedo, 'Breakwater', true), normal: sheet(normal, 'Relief'), orm: sheet(orm, 'ORM') };
+  return pending;
 }
 
 // Called on the keyed local copy only. Reuse the exact map slots on each
@@ -152,11 +83,11 @@ export function finishHeliosStationPlate(material, plate) {
 }
 
 function applySteelMaps(material) {
-  plating ??= makePlating();
+  if (!plating) return;
   material.map = plating.map;
   if (material.normalMap) {
     material.normalMap = plating.normal;
-    material.normalScale.set(0.82, Math.sign(material.normalScale.y) * 0.82);
+    material.normalScale.set(.91, Math.sign(material.normalScale.y) * .91);
   }
   if (material.aoMap) material.aoMap = plating.orm;
   if (material.roughnessMap) material.roughnessMap = plating.orm;

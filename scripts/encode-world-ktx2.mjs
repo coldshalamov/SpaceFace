@@ -92,6 +92,10 @@ const JOBS = [
   { src: 'assets/ships/release/surfaces/common-rock/rock_basecolor.png', opts: SRGB },
   { src: 'assets/ships/release/surfaces/common-rock/rock_normal.png', opts: LINEAR },
   { src: 'assets/ships/release/surfaces/common-rock/rock_orm.png', opts: LINEAR },
+  // The Helios port and its merchant wheel share one relief and paint job.
+  { src: 'assets/ships/release/surfaces/breakwater/plate.png', opts: SRGB },
+  { src: 'assets/ships/release/surfaces/breakwater/relief.png', opts: LINEAR },
+  { src: 'assets/ships/release/surfaces/breakwater/orm.png', opts: LINEAR },
 ];
 
 export const WORLD_KTX2_JOBS = JOBS;

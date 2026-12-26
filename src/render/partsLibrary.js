@@ -95,7 +95,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
-import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish } from './heliosStationFinish.js';
+import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish, preloadHeliosCladding } from './heliosStationFinish.js';
 import { fitCrewHabitat } from './crewHabitatFittings.js';
 import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
@@ -3800,6 +3800,8 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
     : loadAuthoredPart;
   let record = null;
   try {
+    const cladding = isCriticalStartingHub(entity) || placeFile === 'places/place_landmark_candle_fleet.glb'
+      ? preloadHeliosCladding(renderer) : null;
     record = await waitForAuthoredAdmission(loadPart(`${partRoot}${placeFile}`, {
       renderer,
       slot: 'place',
@@ -3812,6 +3814,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       admissionVisible: options.admissionVisible,
       signal: options.signal,
     }), options);
+    if (cladding) await waitForAuthoredAdmission(cladding, options);
     assertQueuedAuthoredAdmissionActive(options, 'after-place-load');
   } catch (error) {
     assertQueuedAuthoredAdmissionActive(options, 'after-place-load-error');
@@ -11514,12 +11517,8 @@ async function loadPlanIntoLibrary(renderer, options, library, plan) {
   const loadPart = options && typeof options.loadAuthoredPart === 'function'
     ? options.loadAuthoredPart
     : loadAuthoredPart;
-  // Deliberately serial. GLB fetch is local and cheap; meshopt/KTX2 decode and GPU upload are the
-  // expensive resident operations. Serial admission prevents renderer + GPU memory from rising by
-  // hundreds of megabytes in one task while preserving the exact source assets.
-  // Flatten the plan once so file boundaries can be counted: the terminal file must not pay
-  // a present-yield â€” a frame boundary after the last decode only delays the compose that
-  // follows it, which is the pop latency the boundary exists to prevent.
+  // Admit packages serially to bound peak memory. Yield between files, never
+  // after the last one.
   const pendingFiles = [];
   const recordsBySlot = new Map();
   for (const [slot, files] of Object.entries(plan || {})) {
