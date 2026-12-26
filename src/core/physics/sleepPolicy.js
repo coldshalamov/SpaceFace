@@ -122,7 +122,7 @@ export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
   if (rec.floorBody) return afterStep || !rec._hadCommand;
   return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
     sleeping: true,
-    held: rec._legacyReels > 0,
+    held: !!rec._lines?.size,
     hadCommand: afterStep ? false : rec._hadCommand === true,
   });
 }

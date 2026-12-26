@@ -497,8 +497,7 @@ export class FloorLaw {
       && table.pred[o + PLANAR_WY] === 0
       && rec.controlTorque.y === 0
       && entType !== 'ship' && entType !== 'drone'
-      && table.kinKnown(row) && entity.rot === table.kinYaw[row]
-      && !rec._legacyReels;
+      && table.kinKnown(row) && entity.rot === table.kinYaw[row];
     if (!skipQuatRead && (flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
       this.owner._readBodyRow(row, BODY_ROTATION);
     }
