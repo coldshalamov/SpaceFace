@@ -28,6 +28,7 @@
 // determinism-safe, zero per-frame allocation.
 
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
+import { isBerthTank, setBerthGauge } from './berthTank.js';
 import { resolveMaydayLamp, maydayViewportBurn } from './survivorPodVisual.js';
 import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 import { hash32 } from '../core/rng.js';
@@ -327,9 +328,11 @@ export function createOrdnanceMotionTracker() {
     const cfg = resolveOrdnanceKindConfig(kind);
     if (!cfg) return;
     lastSimTime = simTime;
-    if (isLanternWardHardwareEntity(entity) || (kind === 'payload' && entity.data?.ruckusPart === 'core')) {
-      // The Ward hardware's sockets and the pressure core's warning radius
-      // both follow the native planar pose, including while a line is attached.
+    const mounted = kind === 'payload' && isBerthTank(entity.data);
+    if (mounted) setBerthGauge(mesh.userData?.berthGauge, entity);
+    if (mounted || isLanternWardHardwareEntity(entity) || (kind === 'payload' && entity.data?.ruckusPart === 'core')) {
+      // Hard mounts and the pressure core's warning radius follow the
+      // native planar pose, including while a line is attached.
       const previous = meshMotion.get(mesh);
       const changed = !!(mesh.rotation && (mesh.rotation.x !== 0 || mesh.rotation.z !== 0))
         || !!(previous?.scaleDirty && mesh.scale);

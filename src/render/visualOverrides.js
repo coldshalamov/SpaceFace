@@ -3,6 +3,7 @@ import { isRigWorkshopBody } from '../features/rigWorkshop/render.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
+import { isBerthTank } from './berthTank.js';
 import { isPowerChargeEntity, isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isLatchActor } from './latchNineVisuals.js';
 import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
@@ -1347,6 +1348,9 @@ export function packagedPropSpec(entity) {
     // Ruckus closes its articulated jaws around this authored pressure core.
     // The generic travel pod would hide the core and its fuse cues.
     if (data.ruckusPart === 'core') return null;
+    // Station fittings are anchored. Neither the gauge nor the open breach
+    // should be hidden by the asynchronous loose-freight mount.
+    if (isBerthTank(data)) return null;
     // Workshop parts and Ward machinery already have authored visual owners in the factory.
     // The generic tow override would replace their requests and draw a cargo pod over them.
     // Explicit authored recipes above retain their normal admission priority.
