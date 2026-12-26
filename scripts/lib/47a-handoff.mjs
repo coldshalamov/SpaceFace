@@ -46,6 +46,27 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   }
   const ownLine = event => (event.ownerId ?? event.actorId) === state.playerId
     && (event.targetId === lastLoad?.id || event.targetId === actor(SPINDLE)?.id);
+  // Capture what the line was reacting to, before the endpoints fly apart.
+  // Keep four real impacts, never a full physics trace on an endurance run.
+  const impacts = [];
+  let warning;
+  const own = id => id === state.playerId || id === lastLoad?.id;
+  const label = e => e?.data?.scenarioActorId ?? e?.data?.defId ?? e?.type;
+  bus.on('physics:impact', ({ aId, bId, dp }) => {
+    if (!(dp > 0) || (!own(aId) && !own(bId))) return;
+    const other = state.entities.get(own(aId) ? bId : aId);
+    impacts.push(`${state.tick}:${aId}/${bId}:${label(other)}:${Math.round(dp)}`);
+    if (impacts.length > 4) impacts.shift();
+  });
+  bus.on('tether:nearBreak', event => {
+    if (!ownLine(event)) return;
+    const load = actor(SPINDLE);
+    if (!load?.pos) return;
+    const distance = e => Math.hypot(e.pos.x - load.pos.x, e.pos.z - load.pos.z);
+    const near = state.entityList.filter(e => e.alive && e.pos && !own(e.id) && distance(e) < 280)
+      .sort((a, b) => distance(a) - distance(b)).slice(0, 4).map(e => `${label(e)} ${describe(e)}`);
+    warning = `${status()} nearby=[${near}]`;
+  });
   bus.on('tether:attached', event => {
     if (ownLine(event)) lineId = event.attachmentId;
   });
@@ -53,7 +74,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
     if (!ownLine(event)) return;
     if (event.reason === 'action_cut' && event.actorId === state.playerId) released = true;
     else broken = `47-A line broke (${event.reason}, tension=${event.tension}, actor=${event.actorId}) ${status()}`
-      + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`;
+      + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`
+      + ` impacts=[${impacts}] warning=${warning}`;
   });
   let stick;
   let opening;
