@@ -25,6 +25,9 @@ test('short failure messages keep both values and bound multiline output', async
   const event = { type: 'test:complete', data: { file: 'a.test.mjs', details: { passed: false, error } } };
   const [line] = await Array.fromAsync(failures([event]));
   assert.equal(JSON.parse(line).message, 'wrong hull | + 27 | - 93');
+  error.message = '[fresh] ' + 'path/'.repeat(65) + '\nnode:internal/modules/run_main:123\ntriggerUncaughtException(\n^\nError: missing model';
+  const [crash] = await Array.fromAsync(failures([event]));
+  assert.match(JSON.parse(crash).message, /Error: missing model/);
 });
 
 test('the reporter records a failure whatever was thrown, then says it finished', async () => {
