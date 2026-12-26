@@ -234,6 +234,7 @@ export async function readFlightFrame() {
     geometryOwners.push({ id, root: draw.root, object: draw.objectName, type: draw.object?.type,
       material: draw.materialName, materialType: draw.materialType,
       inScene: !!prior, priorGeometry: prior?.geometry?.uuid, planned: !!leaf,
+      camera: draw.cameraType, poolCandidate: draw.poolCandidate, resolving: draw.resolving,
       planRoot: leaf?.rootId, plannedGeometry: leaf?.geometryBufferId });
   }
   const reason = validation?.reason ?? (

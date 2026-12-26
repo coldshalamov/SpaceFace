@@ -1053,3 +1053,23 @@ test('opening seats a waiting ship batch without counting a marker as an authore
   assert.deepEqual(plan.pooledResourceIdentitySets.geometryBufferIds, ['uuid:' + silhouette.geometry.uuid]);
   assert.ok(plan.pooledResourceSubjects.some(draw => draw.isInstancedMesh && draw.geometry === silhouette.geometry));
 });
+
+test('a pool proxy returned to direct drawing without a graft rejoins the opening census', () => {
+  const scene = new THREE.Scene();
+  const root = productionMetadata(new THREE.Group());
+  const lamp = mesh('nav lamp');
+  root.add(lamp);
+  scene.add(root);
+  const state = { render: {} };
+  const roster = openingResourceRosterFor({ _meshes: new Map() }, state, scene);
+  lamp.isMesh = false;
+  lamp.userData.spacefaceInstanceProxy = true;
+  assert.equal(drain(roster.refreshSteps()).visible(scene).length, 0);
+  lamp.isMesh = true;
+  lamp.userData = { spacefacePackagePoolCandidate: true };
+  const fresh = drain(roster.refreshSteps());
+  assert.ok(fresh.visible(scene).includes(lamp));
+  lamp.isMesh = false;
+  lamp.userData = { spacefaceInstanceProxy: true };
+  assert.equal(drain(roster.refreshSteps()).visible(scene).length, 0);
+});
