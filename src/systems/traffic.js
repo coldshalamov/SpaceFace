@@ -3538,7 +3538,7 @@ export const traffic = {
     }
     const routeLabel = `${stationName(origin, itinerary.originStationId)} → ${stationName(destination, itinerary.destinationStationId)}`;
     data.hitchable = true;
-    data.trafficLabel = `EXPRESS LINER · ${routeLabel}`;
+    data.trafficLabel = (data.namedLaneContactId && data.callsign) || `EXPRESS LINER · ${routeLabel}`;
     data.scanLabel = `${data.trafficLabel} · HITCHABLE`;
     rec.itinerary = itinerary;
   },

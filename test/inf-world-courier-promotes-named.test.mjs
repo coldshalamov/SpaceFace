@@ -78,6 +78,8 @@ test('Cinder Run Courier: fixture mints her named, the boot shelves her, promote
   assert.equal(minted.data.namedLaneContactId, COURIER_CONTACT_ID,
     'fixture stamps the authored contact before any shelving');
   assert.equal(minted.data.name, 'The Cinder Run Courier');
+  assert.equal(minted.data.itinerary.kind, 'express_hitch_route');
+  const originalRoute = minted.data.itinerary.routeId;
   const mintedId = minted.id;
   const mintedPos = { x: minted.pos.x, z: minted.pos.z };
 
@@ -117,6 +119,9 @@ test('Cinder Run Courier: fixture mints her named, the boot shelves her, promote
   assert.equal(expressContactEntity(h), promoted, 'the named contact IS the promoted hull');
   assert.equal(promoted.data.name, 'The Cinder Run Courier', 'name restored on promote');
   assert.equal(promoted.data.callsign, 'CINDER-RUN', 'callsign restored on promote');
+  assert.equal(promoted.data.itinerary?.routeId, originalRoute, 'promotion must not reroll her route');
+  assert.equal(promoted.data.hitchable, true);
+  assert.equal(promoted.data.scanLabel, 'CINDER-RUN · HITCHABLE');
   assert.ok(h.state.traffic.freighters.some((r) => r && r.id === promoted.id),
     'promote re-tracks her with a live roster record (motion/freight owner)');
   assert.ok(!hadRecord || restored, 'the restore event fired for the recordless promote');

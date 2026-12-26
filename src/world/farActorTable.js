@@ -944,7 +944,12 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   if (rec.type === 'ship' && data.defId == null && data.hullDefId) data.defId = data.hullDefId;
   const convoy = rec.jobId && rec.intent?.routeId === rec.jobId;
   if (rec.intent && !convoy) data.intent = rec.intent;
-  if (rec.route) data.route = rec.route;
+  // The far row has one route slot. An express itinerary drives both the hitch
+  // prompt and simulation residency. A generic route would lose both on return.
+  if (rec.trafficRole === 'express' && rec.route?.kind === 'express_hitch_route') {
+    data.itinerary = rec.route;
+    data.hitchable = rec.route.hitchable === true;
+  } else if (rec.route) data.route = rec.route;
   if (rec.jobId != null) data.jobId = rec.jobId;
   if (rec.trafficRole != null) data.trafficRole = rec.trafficRole;
   if (Number.isFinite(rec.nextEventAtT)) data.nextEventAtT = rec.nextEventAtT;
