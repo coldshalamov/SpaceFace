@@ -25,7 +25,7 @@ import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './motionBank.js';
 import { lookupAsset } from './assetIndex.js';
-import { dedupeGltfTextureSources, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
+import { scheduleTextureDedupe, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
 import {
   createSourceDetachManifest,
   dropPackageDetachManifest,
@@ -2798,7 +2798,7 @@ export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch
     // The dedupe's texture walk + source bookkeeping is synchronous — pace it through the
     // class lanes so a parse-cluster burst can't stack several walks in one microtask drain.
     // Its async digests already yield off-main.
-    await scheduleGltfCompile(() => dedupeGltfTextureSources(gltf), activeDecodeClass(), parseToken);
+    await scheduleTextureDedupe(gltf, activeDecodeClass(), parseToken);
     noteSourceDetachRef(gltf, await sourceDetachRefFor(requestUrl, loader, fetchImpl));
     return gltf;
   }
@@ -2814,7 +2814,7 @@ export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch
   if (errors.length) throw new AssetContractError(url, errors);
   const parsed = await scheduleGltfParse(() => loader.parseAsync(buffer, assetBasePath(requestUrl)), parseToken, parseIsLive);
   if (parsed == null) return null;
-  await scheduleGltfCompile(() => dedupeGltfTextureSources(parsed), activeDecodeClass(), parseToken);
+  await scheduleTextureDedupe(parsed, activeDecodeClass(), parseToken);
   noteSourceDetachRef(parsed, await sourceDetachRefFor(requestUrl, loader, fetchImpl, bytes));
   return parsed;
 }
