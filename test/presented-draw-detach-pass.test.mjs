@@ -3,11 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
-import {
-  claimSharedImageTexture,
-  resetImageSourceDedupeForTests,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { claimSharedImageTexture, sharedImageTextureFor } from '../src/render/textureBank.js';
 import {
   createPackageDetachManifest,
   createStaticImageDetachManifest,

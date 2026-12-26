@@ -13,12 +13,7 @@ import {
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import {
-  claimSharedImageTexture,
-  resetImageSourceDedupeForTests,
-  sharedImageSourceEntry,
-  releaseSharedImageSource,
-} from '../src/render/imageSourceDedupe.js';
+import { resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
 import {
   detachedTextureUploadPending,
   isPackageTextureDetached,
@@ -27,7 +22,7 @@ import {
   rehydrateDetachedTextures,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
-import { bankTextureEntryFor } from '../src/render/textureBank.js';
+import { claimSharedImageTexture, sharedImageSourceEntry, releaseSharedBankImageSource as releaseSharedImageSource, bankTextureEntryFor } from '../src/render/textureBank.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 

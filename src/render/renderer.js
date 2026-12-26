@@ -568,12 +568,13 @@ import {
   retainPackageGeometryCpu,
 } from './packageCpuDetach.js';
 import {
+  sharedImageSourceUsers,
   assertBankTextureRefillReady as assertPackageTextureRefillReady,
   bankTextureUploadPending as detachedTextureUploadPending,
   isBankTextureDetached as isPackageTextureDetached,
   refillBankTextures as rehydrateDetachedTextures,
 } from './textureBank.js';
-import { sharedImageSourceUsers } from './imageSourceDedupe.js';
+
 import {
   shouldSkipPendingOpeningRoot,
   openingPreparationContext,

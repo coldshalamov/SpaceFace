@@ -33,8 +33,8 @@ import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } 
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps, captureGpuResidencyPass } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
-import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
-import { registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
+
+import { textureUploadLeased, registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
 import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';

@@ -2,14 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import {
-  adoptSharedImageSourceClone,
-  claimSharedImageTexture,
-  imageSourceDedupeStats,
-  imageSourceKeyAsync,
-  resetImageSourceDedupeForTests,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceDedupeStats, imageSourceKeyAsync, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { adoptSharedImageSourceClone, claimSharedImageTexture, sharedImageTextureFor } from '../src/render/textureBank.js';
 
 function bytes(seed, length = 64) {
   const out = new Uint8Array(length);
