@@ -6,28 +6,26 @@ import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
 import { SIM_DT } from '../../src/core/clock.js';
 import { LINE_ENVELOPE } from '../../src/core/constraints/masslineController.js';
+import { getDressingRow, isSolidDressingRow } from '../../src/world/dressingTable.js';
+import { modelTruthPlanarRadius } from '../../src/data/modelTruth.js';
 
 const SPINDLE = 'evidence_spindle_47a';
 const TOW_SPEED = 12;
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
 // tow so its ends never choose opposite sides of a crossing body.
-function clearTowCourse(state, tow, radius, course) {
+function clearTowCourse(state, tow, radius, course, handoff) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
   let offsetX = 0, offsetZ = 0;
-  for (const body of state.entityList) {
-    const traffic = body.type === 'ship' && body.id !== state.playerId;
-    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false) continue;
+  function consider(body, ux, uz, horizon, bodyRadius) {
     const rx = tow.x - body.pos.x, rz = tow.z - body.pos.z;
-    const ux = tow.vx - body.vel.x, uz = tow.vz - body.vel.z;
     const speed2 = ux * ux + uz * uz;
-    if (speed2 < 1) continue;
+    if (speed2 < 1) return;
     const t = -(rx * ux + rz * uz) / speed2;
-    // Ships turn under thrust. Only react to their immediate passes.
-    if (t <= 0 || t >= soonest || (traffic && t > 2)) continue;
+    if (t <= 0 || t >= soonest || t > horizon) return;
     const cross = ux * rz - uz * rx;
-    const clearance = body.radius + radius + TOW_SPEED; // one second of travel in reserve
-    if (cross * cross >= clearance * clearance * speed2) continue;
+    const clearance = bodyRadius + radius + TOW_SPEED; // one second of travel in reserve
+    if (cross * cross >= clearance * clearance * speed2) return;
     soonest = t;
     // Correct the crossing component, preserving our forward progress.
     // A belt of rocks must not replace the destination with endless sidesteps.
@@ -39,6 +37,17 @@ function clearTowCourse(state, tow, radius, course) {
     const correction = Math.max(0, Math.min(TOW_SPEED, missing) - planned);
     offsetX = nx * correction;
     offsetZ = nz * correction;
+  }
+  for (const body of state.entityList) {
+    const traffic = body.type === 'ship' && body.id !== state.playerId;
+    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false) continue;
+    // Ships turn under thrust. Only react to their immediate passes.
+    consider(body, tow.vx - body.vel.x, tow.vz - body.vel.z, traffic ? 2 : 8, body.radius);
+  }
+  // Berth structures live outside entityList. Test the planned five-second
+  // approach against their measured silhouettes even when starting at rest.
+  if (handoff) for (const row of state.world?.dressing?.rows ?? []) {
+    if (isSolidDressingRow(row)) consider(row, course.x, course.z, 5, modelTruthPlanarRadius(row));
   }
   course.x += offsetX;
   course.z += offsetZ;
@@ -97,10 +106,11 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   const impacts = [];
   let warning;
   const own = id => id === state.playerId || id === lastLoad?.id;
-  const label = e => e?.data?.scenarioActorId ?? e?.data?.defId ?? e?.type;
+  const label = e => e?.data?.scenarioActorId ?? e?.data?.defId ?? e?.data?.placeId ?? e?.type;
   bus.on('physics:impact', ({ aId, bId, dp }) => {
     if (!(dp > 0) || (!own(aId) && !own(bId))) return;
-    const other = state.entities.get(own(aId) ? bId : aId);
+    const otherId = own(aId) ? bId : aId;
+    const other = state.entities.get(otherId) ?? getDressingRow(state, otherId);
     impacts.push(`${state.tick}:${aId}/${bId}:${label(other)}:${Math.round(dp)}`);
     if (impacts.length > 4) impacts.shift();
   });
@@ -173,7 +183,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const distance = Math.hypot(dx, dz);
       // Cross the sector at cruise once the handoff opens. Start slowing
       // five seconds out so both ends settle short of the occupied berth.
-      const gap = Math.max(0, distance - (handoff ? 96 : 24));
+      const standOff = handoff ? (goal.collides === false ? 0 : 96) : 24;
+      const gap = Math.max(0, distance - standOff);
       const speed = Math.min(waiting ? 6 : handoff ? TOW_SPEED * 2 : TOW_SPEED, gap / 5);
       // Use the pad brake to spend shared overspeed. Never brake the ship
       // against a load moving the other way or a line already under strain.
@@ -186,7 +197,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const course = { x: dx * approach, z: dz * approach };
       if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
-        clearTowCourse(state, tow, radius, course);
+        clearTowCourse(state, tow, radius, course, handoff);
       }
       const vx = course.x - tow.vx, vz = course.z - tow.vz;
       const error = Math.hypot(vx, vz);
