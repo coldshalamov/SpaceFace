@@ -2,6 +2,11 @@ import { hash32, mulberry32 } from '../core/rng.js';
 
 export const PLAYER_FIRST_HIT_TRUTH_FIELD = 'playerFirstHitTruth';
 
+// Combat must only reserve a bounty for victims the shard listener handles.
+export function isShardVictimType(type) {
+  return type === 'ship' || type === 'drone';
+}
+
 const PLAYER_FIRST_HIT_TRUTH_VERSION = 1;
 
 function normalizedRunSeed(seed) {
