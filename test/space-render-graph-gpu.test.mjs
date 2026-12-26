@@ -31,6 +31,36 @@ test('fullscreen changes resize the final world once and retain an unchanged cap
   } finally { graph.dispose(); }
 });
 
+test('occlusion follows focal length and reconstructs view-space depth through the same lens', () => {
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+  }, { qualityPreset: 'high', ao: true, packedHdr: 'off' });
+  graph.quad.render = () => true;
+  try {
+    const camera = new PerspectiveCamera(50, 16 / 9, 1, 14000);
+    for (const [height, scale, zoom] of [[900, 0.5, 1], [1080, 0.5, 1.5], [720, 0.25, 1]]) {
+      graph.setSize(height * 16 / 9, height, { aoScale: scale });
+      camera.zoom = zoom;
+      camera.setViewOffset(1920, 1080, 0, 33, 1920, 1080);
+      camera.updateProjectionMatrix();
+      assert.equal(graph._renderAo(camera), true);
+      const ao = graph.aoMaterial.uniforms, blur = graph.blurMaterial.uniforms;
+      const spread = ao.uPixelSpread.value;
+      assert.equal(blur.uPixelSpread.value, spread);
+      const { x, y, z, w } = blur.uViewZ.value;
+      for (const distance of [2, 65, 315, 1080]) {
+        const p = camera.projectionMatrix.elements;
+        const depth = ((p[14] - p[10] * distance) / distance + 1) / 2;
+        const inverseW = depth * y + w;
+        assert.ok(Math.abs((depth * x + z) / inverseW + distance) < 1e-6);
+        const projected = ao.uRadius.value * inverseW / spread;
+        const expected = ao.uRadius.value / distance * p[5] * graph.aoTarget.height * 0.5;
+        assert.ok(Math.abs(projected - expected) < 1e-6);
+      }
+    }
+  } finally { graph.dispose(); }
+});
+
 test('animated exposure matches a full options update without rechecking post storage', () => {
   const graph = new SpaceRenderGraph({
     isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },

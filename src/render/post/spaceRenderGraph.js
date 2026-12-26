@@ -95,16 +95,10 @@ const AO_FRAG = /* glsl */`
   uniform vec2 uInvResolution;
   uniform mat4 uProjectionInv;
   uniform bool uAxialProjection;
-  uniform float uNear;
-  uniform float uFar;
+  uniform float uPixelSpread;
   uniform float uRadius;
   uniform float uIntensity;
   uniform float uBias;
-
-  float linearDepth(float d) {
-    float z = d * 2.0 - 1.0;
-    return (2.0 * uNear * uFar) / max(uFar + uNear - z * (uFar - uNear), 1e-5);
-  }
 
   vec3 viewPosition(vec2 uv, float depth) {
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -151,24 +145,29 @@ const AO_FRAG = /* glsl */`
     vec3 normal = cross(dx, dy);
     float normalLengthSq = dot(normal, normal);
     vec3 n = normalLengthSq > 0.0 ? normal * inversesqrt(normalLengthSq) : vec3(0.0, 0.0, 1.0);
-    float z = linearDepth(depth);
-    float pixelRadius = clamp(uRadius / max(z, 0.25), 1.5, 18.0);
+    // A metre on the deck projects to more pixels as we dive. The inverse
+    // lens maps one AO texel back to uPixelSpread world units at clip W=1.
+    float invW = uProjectionInv[2].w * (depth * 2.0 - 1.0) + uProjectionInv[3].w;
+    float reach = clamp(uRadius * invW / uPixelSpread, 1.5, 18.0);
 
+    // Four interleaved orientations give a different quarter of the disk
+    // to each neighbour the bilateral pass can use. Nothing rotates in time.
+    float phase = dot(mod(floor(gl_FragCoord.xy), 2.0), vec2(0.39269908, 0.78539816));
+    vec2 axis = vec2(cos(phase), sin(phase));
+    const mat2 third = mat2(0.8660254, 0.5, -0.5, 0.8660254);
+    vec2 dirs[3];
+    dirs[0] = axis * max(0.68, reach * 0.14);
+    dirs[1] = third * axis * max(1.1, reach * 0.42);
+    dirs[2] = third * (third * axis) * reach * 0.91;
     const int SAMPLES = 12;
-    vec2 dirs[SAMPLES];
-    dirs[0]=vec2(1.0,0.0); dirs[1]=vec2(-1.0,0.0);
-    dirs[2]=vec2(0.0,1.0); dirs[3]=vec2(0.0,-1.0);
-    dirs[4]=normalize(vec2(1.0,1.0)); dirs[5]=normalize(vec2(-1.0,1.0));
-    dirs[6]=normalize(vec2(1.0,-1.0)); dirs[7]=normalize(vec2(-1.0,-1.0));
-    dirs[8]=normalize(vec2(2.0,1.0)); dirs[9]=normalize(vec2(-2.0,1.0));
-    dirs[10]=normalize(vec2(1.0,2.0)); dirs[11]=normalize(vec2(-1.0,-2.0));
-
     float occ = 0.0;
     float weight = 0.0;
     for (int i=0; i<SAMPLES; i++) {
-      float ring = 0.35 + 0.65 * float((i % 3) + 1) / 3.0;
-      vec2 suv = clamp(centerUv + dirs[i] * uInvResolution * pixelRadius * ring, vec2(0.001), vec2(0.999));
-      ivec2 samplePixel = ivec2(suv * vec2(size));
+      vec2 dir = dirs[i % 3];
+      if (i >= 6) dir = -dir;
+      if ((i / 3) % 2 == 1) dir = vec2(-dir.y, dir.x);
+      vec2 offset = dir * uInvResolution * vec2(size);
+      ivec2 samplePixel = clamp(pixel + ivec2(round(offset)), ivec2(0), size - 1);
       float sd = texelFetch(tDepth, samplePixel, 0).x;
       if (sd >= 0.999999) continue;
       vec3 q = viewPosition((vec2(samplePixel) + 0.5) * texel, sd);
@@ -179,7 +178,8 @@ const AO_FRAG = /* glsl */`
       occ += nd * range;
       weight += range;
     }
-    float ao = 1.0 - clamp((occ / max(weight, 1e-4)) * uIntensity, 0.0, 0.88);
+    // A single nearby wall against the clear sky cannot fill the hemisphere.
+    float ao = 1.0 - clamp((occ / max(weight, 7.0)) * uIntensity, 0.0, 0.78);
     gl_FragColor = vec4(vec3(ao), 1.0);
   }
 `;
@@ -191,7 +191,8 @@ const BILATERAL_FRAG = /* glsl */`
   uniform sampler2D tDepth;
   uniform vec2 uInvResolution;
   uniform vec2 uDirection;
-  uniform float uSharpness;
+  uniform vec4 uViewZ;
+  uniform float uPixelSpread;
 
   void main() {
     // In open space every tap is white. Its weighted sum equals its
@@ -209,6 +210,13 @@ const BILATERAL_FRAG = /* glsl */`
     // Explicit level zero after the non-uniform exit. The depth target
     // has no mip chain, and the original center and tap UVs are unchanged.
     float centerDepth = textureLod(tDepth, vUv, 0.0).x;
+    if (centerDepth >= 0.999999) { gl_FragColor = vec4(1.0); return; }
+    // Compare metres across a hull seam. Raw depth differences shrink with
+    // distance and used to bleed contact shadows across empty space.
+    vec2 center = uViewZ.xy * centerDepth + uViewZ.zw;
+    float invW = max(center.y, 1e-6);
+    float z = center.x / invW;
+    float tolerance = clamp(2.1 * uPixelSpread / invW, 0.30, 2.4);
     float sum = 0.0;
     float wsum = 0.0;
     for (int i=0; i<7; i++) {
@@ -217,7 +225,9 @@ const BILATERAL_FRAG = /* glsl */`
       float d = i == 3 ? centerDepth : textureLod(tDepth, uv, 0.0).x;
       float ao = taps[i];
       float spatial = exp(-fi * fi * 0.34);
-      float depthW = exp(-abs(d - centerDepth) * uSharpness);
+      vec2 sampleZ = uViewZ.xy * d + uViewZ.zw;
+      float dz = (sampleZ.x / max(sampleZ.y, 1e-6) - z) / tolerance;
+      float depthW = d >= 0.999999 ? 0.0 : 1.0 / (1.0 + dz * dz);
       float w = spatial * depthW;
       sum += ao * w;
       wsum += w;
@@ -418,12 +428,12 @@ export class SpaceRenderGraph {
 
     this.aoMaterial = shaderMaterial(AO_FRAG, {
       tDepth: null, uInvResolution: new THREE.Vector2(1,1),
-      uProjectionInv: new THREE.Matrix4(), uAxialProjection: false, uNear: 0.1, uFar: 4000,
+      uProjectionInv: new THREE.Matrix4(), uAxialProjection: false, uPixelSpread: 1,
       uRadius: 10, uIntensity: 1.2, uBias: 0.02,
     });
     this.blurMaterial = shaderMaterial(BILATERAL_FRAG, {
       tAo: null, tDepth: null, uInvResolution: new THREE.Vector2(1,1),
-      uDirection: new THREE.Vector2(1,0), uSharpness: 700,
+      uDirection: new THREE.Vector2(1,0), uViewZ: new THREE.Vector4(), uPixelSpread: 1,
     });
     this.bloomDownsampleMaterial = shaderMaterial(BLOOM_DOWNSAMPLE_FRAG, {
       ...hallUniforms(this.blackBloomTexture),
@@ -1121,12 +1131,13 @@ export class SpaceRenderGraph {
     const m = aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse).elements;
     aoU.uAxialProjection.value = m[1] === 0 && m[2] === 0 && m[3] === 0
       && m[4] === 0 && m[6] === 0 && m[7] === 0;
-    aoU.uNear.value = camera.near;
-    aoU.uFar.value = camera.far;
+    aoU.uPixelSpread.value = Math.max(1e-7, 2 * Math.abs(m[5]) / this.aoTarget.height);
     if (!this.quad.render(renderer, this.aoMaterial, this.aoTarget)) return false;
     if (this.drawCensus) this.drawCensus.lap(renderer, 'ao');
 
     const blurU = this.blurMaterial.uniforms;
+    blurU.uViewZ.value.set(m[10] * 2, m[11] * 2, m[14] - m[10], m[15] - m[11]);
+    blurU.uPixelSpread.value = aoU.uPixelSpread.value;
     blurU.tDepth.value = this.sceneTarget.depthTexture;
     blurU.uInvResolution.value.set(1/this.aoTarget.width, 1/this.aoTarget.height);
     blurU.tAo.value = this.aoTarget.texture;
@@ -1541,4 +1552,3 @@ function aoTarget(width, height, previous) {
     depthBuffer:false, stencilBuffer:false,
   });
 }
-
