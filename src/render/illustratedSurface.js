@@ -49,6 +49,11 @@ const PASS_UNIFORMS = Object.freeze({
 // share one paint are otherwise drawn with the first one's.
 const PER_SHIP_UNIFORMS = Object.freeze(['sfPlowRim', 'sfFrost']);
 
+// Three invokes onBeforeCompile for each new material, even when the GPU
+// program is warm. Keep a few exact post-hook source pairs across Forge clones.
+// The only uniform records here are shared pass bindings from the light hooks.
+const illustratedSources = [];
+
 // Capture local RGB after Three has evaluated point/spot attenuation, material response and
 // real shadow visibility. Reuse the existing directional loop for the smooth geometric term;
 // rebuilding it from raw light colors would put unoccluded sunlight back into a shadow.
@@ -341,6 +346,28 @@ export function installIllustratedSurface(material) {
       shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
       shader.uniforms.sfStencilSize = { value: new Vector3().fromArray(stencils?.size || [1, 1, 1]) };
     }
+    const { vertexShader, fragmentShader } = shader;
+    const envmap = ShaderChunk.envmap_physical_pars_fragment;
+    let source;
+    for (const row of illustratedSources) {
+      if (row.useHullDetail === useHullDetail && row.vault === vault && row.envmap === envmap
+          && row.vertexShader === vertexShader && row.fragmentShader === fragmentShader) {
+        source = row.source;
+        break;
+      }
+    }
+    if (!source) {
+      // Never retain the live shader, its material getters, or upstream uniforms.
+      source = { vertexShader, fragmentShader, uniforms: {} };
+      patchSource(source, useHullDetail, envmap);
+      if (illustratedSources.length === 8) illustratedSources.shift();
+      illustratedSources.push({ vertexShader, fragmentShader, useHullDetail, vault, envmap, source });
+    }
+    if (vertexShader) shader.vertexShader = source.vertexShader;
+    shader.fragmentShader = source.fragmentShader;
+    Object.assign(shader.uniforms, source.uniforms);
+  }
+  function patchSource(shader, useHullDetail, envmap) {
     if (shader.vertexShader) shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 sfHullPosition;\nvarying vec3 vSfHullPosition;\nuniform float sfPlowRim;\nvarying float vPlowRim;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHullPosition = sfHullPosition;')
@@ -360,7 +387,7 @@ export function installIllustratedSurface(material) {
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <envmap_physical_pars_fragment>',
-        ShaderChunk.envmap_physical_pars_fragment.replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
+        envmap.replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
       .replace('#include <common>', `#include <common>
         uniform vec3 sfPlowRimColor;
         varying float vPlowRim;

@@ -1,6 +1,10 @@
 import { canonicalizeSurfaceProgramFamilyKey } from './illustratedSurface.js';
 import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 
+// The same packed pass can wrap stock, illustrated or custom fragment text.
+// Key only by the complete input after upstream hooks, never by a program ID.
+const packedSources = new Map();
+
 export function installSingleSamplePackedOrmShader(material) {
   if (!material || material.userData?.spacefacePackedOrmSingleSample === true) return material;
   const orm = material.roughnessMap;
@@ -16,6 +20,12 @@ export function installSingleSamplePackedOrmShader(material) {
     // An admitted material can later lose a map on a private clone. Three includes
     // map presence in its program key, so use its stock chunks for that variant.
     if (!this.roughnessMap || !this.metalnessMap || !this.aoMap) return;
+    const input = shader.fragmentShader;
+    const cached = packedSources.get(input);
+    if (cached !== undefined) {
+      shader.fragmentShader = cached;
+      return;
+    }
     const replacements = [
       [
         '#include <roughnessmap_fragment>',
@@ -62,6 +72,8 @@ export function installSingleSamplePackedOrmShader(material) {
       }
       shader.fragmentShader = shader.fragmentShader.replace(needle, replacement);
     }
+    if (packedSources.size === 8) packedSources.delete(packedSources.keys().next().value);
+    packedSources.set(input, shader.fragmentShader);
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, originalOnBeforeCompile);
   material.customProgramCacheKey = () => canonicalizeSurfaceProgramFamilyKey(
