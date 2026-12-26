@@ -20,7 +20,8 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8'
 const args = isMainModule() ? process.argv.slice(2) : [];
 const indexed = args.includes('--index');
 const exported = args.find(arg => arg.startsWith('--export-commit='))?.slice(16);
-const base = indexed ? git('rev-parse', '--verify', args.find(a => a.startsWith('--base='))?.slice(7) || 'HEAD') : null;
+const from = args.find(a => a.startsWith('--base='))?.slice(7);
+const base = indexed ? git('rev-parse', '--verify', from || 'HEAD') : from;
 const candidate = indexed ? git('write-tree') : exported;
 if (candidate != null && !/^[a-f0-9]{40,64}$/.test(candidate)) throw new Error('Invalid export check');
 const root = candidate ? git('rev-parse', '--show-toplevel') : ROOT;
@@ -1445,10 +1446,15 @@ export function netSourceGrowth(numstat) {
   }, 0);
 }
 
-// The full connection scan reads every source file (about 16 s), and only a changed line that
-// sends, listens or looks something up can strand a connection. GitHub scans every push in full.
+// The worker's import graph decides which listeners run. Adding just an import can expose
+// a missing forward to a listener several modules away, without changing either bus call.
 const CONNECTION_LINE = '(^|[^A-Za-z0-9_$])(emit|safeEmit|laneBusEmit|queue|on|once|_on|onBus|listen|_listen|subscribe)[[:space:]]*\\('
+  + '|["\'][.][.]?/[^"\']+["\']'
   + '|helpers|registry|[eE]vent[A-Za-z]*[[:space:]]*:|["\'`][A-Za-z0-9_.-]+:[A-Za-z0-9_:.-]+["\'`]';
+
+export function rewiresConnections(root, before, after) {
+  return Boolean(git('-C', root, 'diff-tree', '-r', '--no-renames', '--name-only', '-G' + CONNECTION_LINE, before, after, '--', 'src'));
+}
 
 const CLOCK_ROW_CACHE = new WeakMap();
 export function measureDeadConnections(sources, declarations = SYSTEM_DECLARATIONS) {
@@ -1716,15 +1722,43 @@ export function needsReason(before, after) {
   return false;
 }
 
-function checkLimitChange(next) {
-  // Gate exports can be several commits past the edit. Compare against its own parent.
-  const parent = indexed ? base : git('-C', root, 'log', '-1', '--format=%P', candidate, '--', LIMITS).split(' ')[0];
-  if (!parent) return;
-  const previous = JSON.parse(git('-C', root, 'show', parent + ':' + LIMITS));
-  const reason = typeof next.changeReason === 'string' && next.changeReason.trim();
-  if (needsReason(previous, next) && (!reason || reason === previous.changeReason?.trim())) {
-    throw new Error('check-arch FAIL explain the raised limit in ratchets.json changeReason in this commit');
+// Use the exact same rule for a staged tree and a published commit. A later explanation
+// (or a later deletion) must not hide the change that consumed the budget.
+function checkChange(root, parent, tree, stats, failures) {
+  const growth = netSourceGrowth(stats);
+  const limitsChanged = stats.split('\n').some(line => line.endsWith('\t' + LIMITS));
+  if (!limitsChanged && growth <= COMMIT_GROWTH_LIMIT) return;
+  if (limitsChanged) {
+    const read = revision => JSON.parse(git('-C', root, 'show', revision + ':' + LIMITS));
+    const before = read(parent), after = read(tree);
+    const raised = needsReason(before, after);
+    const reason = typeof after.changeReason === 'string' && after.changeReason.trim();
+    if (reason && reason !== before.changeReason?.trim()) return;
+    if (raised) failures.push(`${tree.slice(0, 10)}: explain the raised limit in ratchets.json changeReason in this commit`);
   }
+  if (growth > COMMIT_GROWTH_LIMIT) failures.push(`[growth] ${tree.slice(0, 10)} adds ${growth} net source lines (limit ${COMMIT_GROWTH_LIMIT})`);
+}
+
+export function changeFailures({ root, base, candidate, indexed = false }) {
+  const failures = [];
+  if (indexed) {
+    checkChange(root, base, candidate, git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', base, candidate, '--', 'src', LIMITS), failures);
+    return failures;
+  }
+  // GitHub supplies the start of the push or PR. A standalone export checks the tip
+  // and the last edit to the limits, even if later commits touched other files.
+  const range = base && !/^0+$/.test(base);
+  if (range && !/^[a-f0-9]{40,64}$/.test(base)) throw new Error('Invalid export base');
+  const revs = range ? ['--no-merges', base + '..' + candidate] : ['--no-walk', candidate,
+    git('-C', root, 'log', '-1', '--format=%H', candidate, '--', LIMITS) || candidate];
+  const changes = git('-C', root, '-c', 'core.quotePath=false', 'log', '--format=@%H %P',
+    '--numstat', '--no-renames', ...revs, '--', 'src', LIMITS);
+  for (const block of changes.split(/^@/m).filter(Boolean)) {
+    const [head, ...stats] = block.split('\n');
+    const [sha, parent] = head.split(' ');
+    if (parent) checkChange(root, parent, sha, stats.join('\n'), failures);
+  }
+  return failures;
 }
 
 function loadRatchets() {
@@ -1819,10 +1853,10 @@ if (isMainModule()) {
   const options = { root, commit: candidate };
   if (indexed && !changed.has(LIMITS) && !changed.has('src/sim/schedule.js')) {
     options.changed = changed;
-    options.rewired = Boolean(git('diff-tree', '-r', '--no-renames', '--name-only', '-G' + CONNECTION_LINE, base, candidate, '--', 'src'));
+    options.rewired = rewiresConnections(root, base, candidate);
   }
   if (candidate) options.exportFiles = listAllTrackedFiles(options);
-  if (candidate && !record && existing && (!indexed || changed.has(LIMITS))) checkLimitChange(existing);
+  const changeErrors = candidate && !record ? changeFailures({ root, base, candidate, indexed }) : [];
   const current = collectCurrent(existing, options);
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
@@ -1862,13 +1896,7 @@ if (isMainModule()) {
     for (const line of summarizeRatchets(tightened)) console.log(line);
     process.exit(0);
   }
-  if (indexed) {
-    const grown = netSourceGrowth(git('diff-tree', '-r', '--no-renames', '--numstat', base, candidate, '--', 'src'));
-    const before = JSON.parse(git('show', base + ':' + LIMITS)).changeReason;
-    if (grown > COMMIT_GROWTH_LIMIT && (!ratchet.changeReason?.trim() || ratchet.changeReason === before)) {
-      failures.push(`[growth] this commit adds ${grown} net source lines (limit ${COMMIT_GROWTH_LIMIT})`);
-    }
-  }
+  failures.push(...changeErrors);
   for (const f of failures) console.error(`check-arch FAIL ${f}`);
   if (indexed && !failures.length) process.exit(0);
   if (!options.changed) for (const s of suggestions) console.log(`check-arch note: ${s}`);

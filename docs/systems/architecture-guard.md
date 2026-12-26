@@ -41,9 +41,15 @@ reaches the player.
 
 ## 2. How it works
 
-`node scripts/engine/check-arch.mjs` (wired as `npm run check:arch`) reads every tracked `src`
-file from `git ls-files src` once and compares the current scan with `ratchets.json`. Every
-ratchet may only stay the same or shrink.
+`npm run check:arch` compares tracked sources with `ratchets.json`. The commit hook checks
+the staged tree. An import can bring a listener into the worker, so changing a relative
+module path also checks message delivery across the game.
+
+Each commit can add up to 300 net JavaScript lines under `src/`. A larger addition or
+a higher limit needs a new `changeReason` in `scripts/engine/ratchets.json` in that commit.
+GitHub checks each non-merge commit in the push or pull request and scans the final
+tree once. To check the same range locally, use
+`node scripts/engine/check-arch.mjs --export-commit=<full-sha> --base=<previous-full-sha>`.
 
 The legacy sets are `threeDomAllowlist` (sim files allowed to reference the global DOM or
 `three`) and `coreCycles` (allowed `src/core` import cycles). Raw clocks are ratcheted in `rows`

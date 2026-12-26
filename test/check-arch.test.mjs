@@ -23,6 +23,8 @@ import {
   measureDrawingCore,
   DRAWING_CORE_PATTERNS,
   netSourceGrowth,
+  changeFailures,
+  rewiresConnections,
   needsReason,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
@@ -385,7 +387,7 @@ test('testsReadingSource counts a planted readFileSync of source, styles, docs a
     {});
 });
 
-test('testsReadingSource counts committed test blobs, never uncommitted working-tree edits', (t) => {
+function gitFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'check-arch-row-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', [
@@ -398,6 +400,11 @@ test('testsReadingSource counts committed test blobs, never uncommitted working-
   };
   git('init', '--quiet', '--template=');
   git('config', 'core.autocrlf', 'false');
+  return { dir, git, write };
+}
+
+test('testsReadingSource counts committed test blobs, never uncommitted working-tree edits', (t) => {
+  const { dir, git, write } = gitFixture(t);
   write('test/committed.test.mjs', "readFileSync('src/core/one.js', 'utf8');\n");
   write('test/clean.test.mjs', "readFileSync('test/fixtures/save.json', 'utf8');\n");
   git('add', '--', 'test');
@@ -649,6 +656,55 @@ test('a new UI import of a registered non-glass sim system fails the presentatio
 test('commit growth is net across source files, so a split file counts nothing', () => {
   assert.equal(netSourceGrowth('0\t400\tsrc/render/big.js\n402\t0\tsrc/render/half.js'), 2);
   assert.equal(netSourceGrowth('10\t3\tsrc/a.js\n-\t-\tsrc/render/model.png\n'), 7);
+});
+
+test('a change in worker reachability checks unchanged listeners, in either direction', t => {
+  const { dir, git, write } = gitFixture(t);
+  const tree = text => {
+    write('src/worker.js', text);
+    git('add', '--', 'src/worker.js');
+    return git('write-tree');
+  };
+  const original = tree('export const rate = 60;\n');
+  assert.equal(rewiresConnections(dir, original, tree('export const rate = 30;\n')), false);
+  for (const source of ["import './listener.js';", 'export { bind } from\n"../features/bind.js";', "await import('./lane.js');"]) {
+    const linked = tree(source);
+    assert.equal(rewiresConnections(dir, original, linked), true);
+    assert.equal(rewiresConnections(dir, linked, original), true);
+  }
+});
+
+test('an export checks each change at its own parent, with the same budget as the staged tree', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const limits = (n, changeReason) => write('scripts/engine/ratchets.json', JSON.stringify({
+    threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts: { file: n } } }, changeReason,
+  }));
+  const commit = () => {
+    git('add', '--', 'scripts/engine/ratchets.json', 'src/example.js');
+    git('commit', '--quiet', '-m', 'Fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  limits(1, 'initial');
+  write('src/example.js', '');
+  const base = commit();
+  limits(2, ' initial ');
+  write('src/example.js', 'run();\n'.repeat(301));
+  git('add', '--', 'scripts/engine/ratchets.json', 'src/example.js');
+  const staged = changeFailures({ root, base, candidate: git('write-tree'), indexed: true });
+  assert.equal(staged.length, 2);
+  const bad = commit();
+  assert.equal(changeFailures({ root, candidate: bad }).length, 2);
+  limits(3, 'explanation for this change');
+  write('src/example.js', 'run();\n'.repeat(608));
+  const explained = commit();
+  write('src/example.js', '');
+  const candidate = commit();
+  const errors = changeFailures({ root, base, candidate });
+  assert.equal(errors.length, 2);
+  assert.ok(errors.every(message => message.includes(bad.slice(0, 10))));
+  assert.match(errors.join('\n'), /301 net source lines/);
+  assert.deepEqual(changeFailures({ root, base: bad, candidate: explained }), []);
+  assert.deepEqual(changeFailures({ root, candidate }), []);
 });
 
 test('the drawing core rows count matching lines under src/render and a new one fails', () => {
