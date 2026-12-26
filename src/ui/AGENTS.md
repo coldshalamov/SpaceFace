@@ -33,9 +33,4 @@ instrument, an alarm goes to `src/ui/alerts.js`, and a big moment has its own pr
 - Layers: canvas 0 < vignette 5 < HUD and receipts 10–11 < prompt deck 20 < modal backdrop 90 < screens 100 < alerts 1100. `#ui-root` is
   `pointer-events:none`; interactive children opt in.
 
-## Seeing it
-
-`node scripts/ui-bench.mjs --shot=<id>` mounts the real screen over a still in seconds (`--list` for ids, `--walk` to try each control). Its state
-is made up, so it shows composition, not live behaviour. `scripts/ui-look.mjs --only=<id>` boots the game for a screen the bench can't mount; leave
-that to the verifier. Guide: [`docs/UI_VISUAL_ITERATION.md`](../../docs/UI_VISUAL_ITERATION.md). Other checks: `check:ui-a11y`,
-`check:wcag-contrast`, `node scripts/check-ui-screen-imports.mjs`.
+[See the changed screen](../../docs/UI_VISUAL_ITERATION.md) for layout, focus, control walks and live game commands.

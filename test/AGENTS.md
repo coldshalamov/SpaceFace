@@ -1,13 +1,14 @@
-# test/
+# Tests
 
-- Run your own files: `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --test test/<name>.test.mjs`. Other agents' dirty files
-  are served at HEAD, so a red is yours. Only module loads are redirected: a test that reads source with `fs` sees the working tree.
-- A red test is yours, whoever broke it. Fix the game, or bring the test up to a deliberate change and name the commit, or
-  delete it if it only matches wording. Never skip it or loosen a real check. GitHub runs every test on each push:
-  `gh run list --workflow all-tests.yml`, then `gh run download <id>` for the failures.
-- Compare scene objects with `assert.ok(mesh.parent === expected, 'wrong parent')` or by id. Passing a connected Three.js scene to an
-  assertion formatter ran Windows out of memory.
-- Use seeded state and simulation time, not wall-clock sleeps. Take payloads from what the live producer sends.
-- `*.expected.json` goldens are recorded by the batch verifier, never edited by hand to make a change pass.
-- When you replace code, move its tests to the behaviour that matters or delete them in the same commit.
-  No new test may read `src/` as text.
+Use the [focused test command](../AGENTS.md). Its isolation
+redirects module loads for other tracked edits to HEAD. Direct `fs` reads still see the working tree.
+Trace failures before changing shared code. Fix regressions and adapt tests to intentional
+behavior changes without skipping or weakening coverage.
+
+- Exercise behavior with seeded state, simulation time and real producer payloads.
+  Keep source-text assertions out of new tests.
+- Compare connected Three.js objects by id or `assert.ok(mesh.parent === expected, 'wrong parent')`.
+  Formatting an entire scene on failure can exhaust memory.
+- Record `*.expected.json` with the relevant recorder. Never hand-edit a golden to pass.
+
+For push failures use `gh run list --workflow all-tests.yml` and `gh run download <id>`.

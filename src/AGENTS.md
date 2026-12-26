@@ -1,18 +1,16 @@
-# src/
+# Source map
 
-The browser starts its simulation in `src/core/wholeSimBrowserWorker.js`. `docs/MODULE_MAP.md` lists each folder's owner, `docs/systems/` has one
-page per system, and `docs/COMMON_BUGS.md` covers recurring traps.
+The page starts in [main.js](main.js). The browser runs simulation in
+[wholeSimBrowserWorker.js](core/wholeSimBrowserWorker.js). Follow [core](core/AGENTS.md)
+for frame delivery and [save](save/AGENTS.md) for storage and restore.
 
-- `src/core/` state, events, worker transport, frame pacing, physics. `src/runtime/` system start-up and host bindings.
-- `src/sim/schedule.js` declares update order, modes and clocks. `src/systems/` holds the registered fixed-step systems.
-- `src/ai/`, `src/combat/` are libraries those systems call. `src/data/` is content definitions with stable ids.
-- `src/world/`, `src/story/`, `src/characters/`, `src/nemesis/`, `src/chronicler/`, `src/onboarding/`, `src/localization/`, `src/economy/`,
-  `src/missions/` (its note also covers `src/law/` and `src/physicalCargo/`), `src/contracts/`, `src/careers/` are libraries too: they return
-  numbers or intents, and the writers stay in `src/systems/`.
-- `src/render/`, `src/audio/`, `src/presentation/` read the simulation and never write outcomes. `src/ui/` sends intents; it may write
-  selection it owns, such as `state.player.targetId`.
-- `src/save/` owns the save envelope. `src/observability/` is shipped diagnostics.
-- `src/testing/` is offline only and never in the player bundle: `lab/` runs deterministic scenarios, `bots/` holds route bots.
-
-Credits, cargo, wanted heat, reputation and derived ship stats each have one writer in `src/systems/`. Player flight is owned by `src/systems/flightV3.js`
-(propulsion catalog); tactical NPC flight reads `src/core/flightDynamics.js` profiles via `aiPorts`. The two are tuned separately.
+- [Schedule](sim/AGENTS.md) declares registered ticks. [Runtime](runtime/AGENTS.md) binds them.
+  [Systems](systems/AGENTS.md) own gameplay writes including credits, cargo, heat, reputation
+  and derived ship stats. Domain libraries supply rules, data and intents. The
+  [module map](../docs/MODULE_MAP.md) lists them by folder. [Missions](missions/AGENTS.md)
+  also covers law and physical cargo.
+- Tune player propulsion in `systems/flightV3.js`. Tactical NPCs use `core/flightDynamics.js`
+  profiles via `aiPorts`.
+- Render, audio and presentation read outcomes. UI sends intents and owns selection such as
+  `state.player.targetId`. Observability ships with the game. `testing/` scenarios and route
+  bots stay offline.

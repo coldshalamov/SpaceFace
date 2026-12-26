@@ -12,5 +12,4 @@ Start at [the build map](../build_map.md#which-plan-to-use) for order and scope.
 | `design/program/` | Engine constraints (`engine/`), packets (`fleet/`), idea shelves and older programs. Facts only, never orders |
 | `design/expansion/`, `design/alien-ecology-program/`, `design/depth-program/` | Kept for later |
 
-New work is a row in `plans/first-hour/fh2-jobs.json`, with a brief under `plans/first-hour/briefs/` if it needs one, rather than a new plan
-document. Retired plans live in git history.
+For board work, use the [batch commands](../plans/first-hour/foundation/BUILD-RULES.md).
