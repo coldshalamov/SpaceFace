@@ -9,6 +9,7 @@
 #                                     then {"finished":true} if the shard got to the end
 # A shard whose machine died has no file. Its job log names each test file as it started and ended.
 name: all-tests
+run-name: ${{ inputs.probe && inputs.probe != 'none' && format('Game check · {0}', inputs.probe) || inputs.tests && 'Focused tests' || github.event.pull_request.title || github.event.head_commit.message || 'All tests' }}
 
 on:
   push:
