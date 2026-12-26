@@ -1014,6 +1014,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../features/convoyRaid/train.js",
   "../features/convoyRaid/catalog.js",
   "../features/convoyRaid/controller.js",
+  "../combat/attackKinds.js",
   "../combat/adventureAttackReaders.js",
   "../features/convoyRaid/runtime.js",
   "../features/convoyRaid/presentation.js",
