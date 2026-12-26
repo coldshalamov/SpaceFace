@@ -1286,6 +1286,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
   const { enforceCanonicalMaterialContract } = await import('../../src/render/canonicalMaterials.js');
   const { canonicalizeObjectSurfaceProgramKeys } = await import('../../src/render/illustratedSurface.js');
   const { calibrateWaspTrimEmission } = await import('../../src/render/waspTrimEmission.js');
+  const { installSaucerLens } = await import('../../src/render/ships/saucerDrive.js');
   const { rockTriplanarFamilyForAsset } = await import('../../src/render/rockTriplanar.js');
   const { makeFoundryBodyLightMaterial } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
   const {
@@ -1338,8 +1339,12 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       if (!record) continue;
       const flags = flagsByMaterial.get(index) || { color: false, colorSize: 3, tangent: false, uv: false };
       const signature = gltfMaterialRecipeKey(record, flags, token);
-      if (seen.has(signature)) continue;
-      seen.add(signature);
+      // The fitted disc keeps the underlying PBR maps but receives its own coating
+      // after assembly. Keep both the ordinary paint and the coated variant admitted.
+      const disc = key === 'saucer-production-v1' && record.name === 'Material_Hull';
+      const source = disc ? 'saucer-lens:' + signature : signature;
+      if (seen.has(source)) continue;
+      seen.add(source);
       const material = createGltfMaterial(THREE, record, flags);
       const geometry = geometryForScenario(THREE, {}, {
         ...flags, uv: flags.uv || Object.keys(record.pbrMetallicRoughness?.baseColorTexture || {}).length > 0,
@@ -1354,6 +1359,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       try { installAuthoredPackedOrmOnPrimitives([mesh]); } catch { /* optional */ }
       try { enforceCanonicalMaterialContract(root); } catch { /* optional */ }
       try { canonicalizeObjectSurfaceProgramKeys(root); } catch { /* optional */ }
+      if (disc) installSaucerLens(material);
       scenarios.push({
         material, geometry, label: `authored:${key}:${record.name || index}`,
         sourceKind: placePackages.has(key) ? 'place' : 'fitted', kind: 'mesh', pass: 'world',
@@ -1635,6 +1641,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   });
   await use('contrail', async () => (await R('thruster/ribbon/contrailTrail.js')).createContrailMaterial(THREE));
   await use('plasmaThroat', async () => (await R('thruster/systems/plasmaStream.js')).createPlasmaThroatMesh(THREE));
+  await use('saucerField', async () => (await R('ships/saucerDrive.js')).createSaucerFieldMesh());
   await use('driveForge', async () => {
     const { DriveForge } = await R('thruster/ribbon/driveForge.js');
     const forge = new DriveForge(THREE, { count: 1 });

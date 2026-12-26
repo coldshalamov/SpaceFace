@@ -162,6 +162,10 @@ import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadiu
 import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
+import { installSaucerDrive } from './ships/saucerDrive.js';
+import { installShivFinish } from './ships/shivFinish.js';
+import { fitMuleRam } from './ships/muleRam.js';
+import { installFittedGuns } from './fittedGuns.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, installStaticLodLeafMatrixUpdate } from './staticChildMatrices.js';
@@ -12791,6 +12795,8 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
   installAuthoredLod(root, bindings, safetyCore, levels, wholeShip);
   root.userData.updateLod('lod0');
   yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
+  if (wholeShip && entity.data?.defId === 'ship_mule') fitMuleRam(root, hull, entity);
+  if (wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) installFittedGuns(root, hull, entity);
 }
 
 // The camera metadata pass already visits every live node in order. A
@@ -13512,6 +13518,12 @@ export function unpoolStaticPropLeaves(scene, boundary) {
 }
 
 function finishComposedShip(authored, entity) {
+  if (authored?.wholeShip && entity.data?.defId === 'ship_wasp') {
+    installShivFinish(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
+  if (authored?.wholeShip && entity.data?.defId === 'ship_saucer') {
+    installSaucerDrive(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
   const root = authored.root;
   const hull = root.userData.hull;
@@ -13806,6 +13818,7 @@ export function flightRootTemplateKey({
     team: entity && entity.team,
     radius: entity && entity.radius,
     swarmDrawScale: swarmCharacterDrawSpec(entity).scale,
+    showFittedGuns: !!(entity?.isPlayer || data.showFittedGuns),
     appearance: shipAppearanceSignature(data.appearance, data.defId),
     palette: {
       hull: palette && palette.hull,
