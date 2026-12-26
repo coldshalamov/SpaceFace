@@ -23,36 +23,46 @@ function runtimeFixture({ tasks = [], decoders = [] } = {}) {
   };
 }
 
-function renderPackageFixture(url, contentHash, { evicted = false } = {}) {
+function renderPackageFixture(url, contentHash) {
   const renderPackage = {
     prepared: { url, report: {} },
     assetId: 'sf.render.test-eviction',
     contentHash,
     residencyKey: `render-package:${contentHash}`,
-    evicted,
-    retain() { return !this.evicted; },
+    evicted: false, released: false,
+    retain() { return !this.evicted && !this.released; },
   };
   return { renderPackage };
 }
 
-async function testEvictedSourceUrlTaskRetriesForEveryActiveObserver() {
-  assert.equal(typeof assetLoader.loadAuthoredRenderPackagePilot, 'function',
-    'assetLoader must expose the source-url render-package admission seam');
-  if (typeof assetLoader.loadAuthoredRenderPackagePilot !== 'function') return;
-
-  const url = 'assets/ships/release/parts/wholeships/test-eviction.glb';
+// Admit a real source task before its package becomes unmountable. A bare resolved
+// Promise lacks the loader's trust metadata and exercises the refit path instead.
+async function staleSource(url, flag) {
   const cacheKey = `${url}::hull`;
-  const pilot = {
-    metadataUrl: 'assets/ships/release/render-packages/test-eviction/render-package.json',
-    expectedContentHash: 'fresh-content-hash',
-  };
-  const stale = renderPackageFixture(url, 'stale-content-hash', { evicted: true });
-  const fresh = renderPackageFixture(url, 'fresh-content-hash');
-  const staleRecord = assetLoader.assembleRenderPackageRecord(stale.renderPackage, url, 'test-eviction');
-  const staleTask = Promise.resolve(staleRecord);
-  let loadCalls = 0;
+  const pilot = { metadataUrl: `${url}.json`, hash: 'package-hash', assetId: 'sf.render.test-eviction' };
+  const { renderPackage } = renderPackageFixture(url, pilot.hash);
   const runtime = runtimeFixture();
-  runtime.assets.set(cacheKey, staleTask);
+  runtime.renderPackages = {
+    async load(metadata, options) {
+      assert.equal(metadata, pilot.metadataUrl);
+      assert.equal(options.expectedContentHash, pilot.hash);
+      return renderPackage;
+    },
+  };
+  const record = await assetLoader.loadAuthoredRenderPackagePilot(runtime, pilot, url, { slot: 'hull' });
+  assert.strictEqual(record.renderPackage, renderPackage);
+  const staleTask = runtime.assets.get(cacheKey);
+  assert.ok(staleTask);
+  // Simulate an eviction without a notification so the next observer sees the stale hit.
+  renderPackage[flag] = true;
+  return { runtime, pilot, cacheKey, staleTask };
+}
+
+async function testEvictedSourceUrlTaskRetriesForEveryActiveObserver() {
+  const url = 'assets/ships/release/parts/wholeships/test-eviction.glb';
+  const { runtime, pilot, cacheKey, staleTask } = await staleSource(url, 'evicted');
+  const fresh = renderPackageFixture(url, pilot.hash);
+  let loadCalls = 0;
   runtime.renderPackages = {
     async load() {
       loadCalls += 1;
@@ -72,8 +82,7 @@ async function testEvictedSourceUrlTaskRetriesForEveryActiveObserver() {
   assert.notStrictEqual(runtime.assets.get(cacheKey), staleTask,
     'a stale observer never leaves the fulfilled evicted task in the source-url cache');
 
-  const inactiveRuntime = runtimeFixture();
-  inactiveRuntime.assets.set(cacheKey, staleTask);
+  const { runtime: inactiveRuntime } = await staleSource(url, 'evicted');
   let inactiveLoads = 0;
   inactiveRuntime.renderPackages = {
     async load() {
@@ -98,18 +107,9 @@ async function testReleasedSourceUrlTaskRetriesThroughLoader() {
   // that record must retry through the loader, which reacquires the entry instead of returning a
   // record whose retain() would silently fail (D24 stale-task surface).
   const url = 'assets/ships/release/parts/released-retry.glb';
-  const cacheKey = `${url}::hull`;
-  const pilot = {
-    metadataUrl: 'assets/ships/release/render-packages/released-retry/render-package.json',
-  };
-  const stale = renderPackageFixture(url, 'released-generation');
-  stale.renderPackage.released = true;
-  const fresh = renderPackageFixture(url, 'released-generation');
-  const staleRecord = assetLoader.assembleRenderPackageRecord(stale.renderPackage, url, 'released-retry');
-  const staleTask = Promise.resolve(staleRecord);
+  const { runtime, pilot, cacheKey, staleTask } = await staleSource(url, 'released');
+  const fresh = renderPackageFixture(url, pilot.hash);
   let loadCalls = 0;
-  const runtime = runtimeFixture();
-  runtime.assets.set(cacheKey, staleTask);
   runtime.renderPackages = {
     async load() {
       loadCalls += 1;
@@ -132,16 +132,10 @@ async function testReleasedSourceUrlTaskRetriesThroughLoader() {
 
 async function testDepartedSourceObserverRetiresReleasedTask() {
   const url = 'assets/ships/release/parts/departed-release.glb';
-  const cacheKey = `${url}::hull`;
-  const stale = renderPackageFixture(url, 'released-generation');
-  stale.renderPackage.released = true;
-  const runtime = runtimeFixture();
-  runtime.assets.set(cacheKey, Promise.resolve(
-    assetLoader.assembleRenderPackageRecord(stale.renderPackage, url, 'departed-release'),
-  ));
+  const { runtime, pilot, cacheKey } = await staleSource(url, 'released');
   runtime.renderPackages = { load() { assert.fail('a departed owner cannot re-admit a package'); } };
 
-  const record = await assetLoader.loadAuthoredRenderPackagePilot(runtime, {}, url, {
+  const record = await assetLoader.loadAuthoredRenderPackagePilot(runtime, pilot, url, {
     slot: 'hull', isResidencyOwnerActive: () => false,
   });
 
@@ -152,22 +146,16 @@ async function testDepartedSourceObserverRetiresReleasedTask() {
 
 async function testDepartedStaleObserverDoesNotJoinActiveReplacement() {
   const url = 'assets/ships/release/parts/active-replacement.glb';
-  const cacheKey = `${url}::hull`;
-  const stale = renderPackageFixture(url, 'old-generation', { evicted: true });
-  const fresh = renderPackageFixture(url, 'new-generation');
-  const runtime = runtimeFixture();
-  const staleTask = Promise.resolve(
-    assetLoader.assembleRenderPackageRecord(stale.renderPackage, url, 'active-replacement'),
-  );
-  runtime.assets.set(cacheKey, staleTask);
+  const { runtime, pilot, cacheKey, staleTask } = await staleSource(url, 'evicted');
+  const fresh = renderPackageFixture(url, pilot.hash);
   const decode = deferred(), started = deferred();
   let loads = 0;
   runtime.renderPackages = { load() { loads++; started.resolve(); return decode.promise; } };
 
-  const active = assetLoader.loadAuthoredRenderPackagePilot(runtime, {}, url, {
+  const active = assetLoader.loadAuthoredRenderPackagePilot(runtime, pilot, url, {
     slot: 'hull', isResidencyOwnerActive: () => true,
   });
-  const departed = assetLoader.loadAuthoredRenderPackagePilot(runtime, {}, url, {
+  const departed = assetLoader.loadAuthoredRenderPackagePilot(runtime, pilot, url, {
     slot: 'hull', isResidencyOwnerActive: () => false,
   });
   await started.promise;

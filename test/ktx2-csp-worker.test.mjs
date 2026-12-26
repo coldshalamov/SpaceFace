@@ -267,7 +267,9 @@ test('CSP-safe KTX2 loader uses an external worker and drains worker failures', 
 });
 
 
-test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async () => {
+test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async (t) => {
+  // A low-core CI runner correctly caps the pool at two, leaving no excess slot to trim.
+  t.mock.getter(navigator, 'hardwareConcurrency', () => 8);
   let nextTimer = 1;
   const timers = new Map();
   const setTimer = (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; };

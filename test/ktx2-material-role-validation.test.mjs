@@ -20,7 +20,7 @@ test('material roles require explicit codec and transfer-function profiles', () 
   assert.throws(() => expectedKtx2ProfileForRole('unknownTexture'), /unsupported/);
 });
 
-test('a published hull has role-correct KTX2 descriptors and complete mip chains', () => {
+test('the SG-04 fighter has UASTC textures, role-correct transfer functions and complete mip chains', () => {
   const parsed = parseReleaseGlbPayload(
     readFileSync(resolve(ROOT, 'assets/ships/release/parts/hulls/hull_fighter.glb')),
     'fighter release fixture',
@@ -29,10 +29,16 @@ test('a published hull has role-correct KTX2 descriptors and complete mip chains
     parsed.gltf,
     parsed.binary,
     'fighter release fixture',
+    { uastcOnly: true },
   );
   assert.equal(report.textureCount, parsed.gltf.textures.length);
   assert.ok(report.textures.every((texture) => texture.levels > 1));
-  assert.ok(report.textures.some((texture) => texture.profile === 'ETC1S-sRGB'));
-  assert.ok(report.textures.some((texture) => texture.profile === 'UASTC-linear'));
-  assert.ok(report.textures.some((texture) => texture.profile === 'ETC1S-linear'));
+  for (const [role, profile] of Object.entries({
+    baseColorTexture: 'UASTC-sRGB', normalTexture: 'UASTC-linear',
+    metallicRoughnessTexture: 'UASTC-linear', occlusionTexture: 'UASTC-linear',
+  })) {
+    assert.equal(report.textures.find(t => t.roles.includes(role))?.profile, profile, role);
+  }
+  assert.throws(() => validateKtx2MaterialRolePayloads(parsed.gltf, parsed.binary), /require ETC1S-sRGB/,
+    'the mixed-codec builder must still reject this UASTC-only release');
 });
