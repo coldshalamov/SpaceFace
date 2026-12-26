@@ -1013,7 +1013,7 @@ export const fields = {
     const applied = this._applyForces(dt, state, rt);
     this._collectingLoads = false;
     if (casts) for (const cast of casts) this._reportCast(state, cast, dt);
-    this._castLoads = null;
+    this._castLoads = null; this._fieldStepAccelerator.releaseContacts();
     // PT-FIX-C item 4 — queued combos fire HERE, after the force pass: iterative, capped, and
     // never inside the membership loop that queued them.
     this._drainComboQueue(state);
