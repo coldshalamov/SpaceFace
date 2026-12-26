@@ -499,11 +499,18 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   await press();
   assert.equal(state.player.tether.targetId, rock.id);
   await release();
+  // The sector sends its own traffic and wrecks while the trials run, and any of them can drift
+  // nearer a press than the body under test. The headless view draws only this scene's bodies.
+  function clearStrangers() {
+    const laidOut = new Set([player.id, ...Object.values(targets).map(body => body.id)]);
+    for (const stranger of state.entityList.filter(e => !laidOut.has(e.id))) scene.remove(stranger.id);
+  }
   // A press the Line cannot take on the pointed body catches the reachable surface
   // nearest the press instead of refusing (tether-pointer-pick: "F skips a blocked
   // body"). The F mark names that catch before the press; the card stays on the
   // pointed body without refusal words, because nothing was refused.
   async function fallsBack(x, z, pointed, metaText, caught = null) {
+    clearStrangers();
     move(x, z);
     draw();
     assert.equal(ui.worldObject.diagnostics().hoverId, pointed?.id ?? null);
@@ -542,12 +549,15 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.equal(scene.mark?.selected.targetId, rock.id, 'the last fallback cannot hide the next pick');
   assert.match(hint(), /F · ROPE/);
   // A Shift-Tab selection does not outrank the surface nearest a canvas miss.
-  move(330, 240);
+  // (The selection must differ from the catch: a lock on the catch itself stands in for its mark.)
+  clearStrangers();
+  move(rock.pos.x, rock.pos.z);
   draw();
   await press('Tab', true);
   const selected = state.player.targetId;
   assert.equal(state.player.targetKind, 'object');
-  await fallsBack(330, 240, null);
+  assert.notEqual(selected, nearFar.id);
+  await fallsBack(330, 240, null, undefined, nearFar);
   assert.equal(state.player.targetId, selected, 'F leaves the selection alone');
 });
 
