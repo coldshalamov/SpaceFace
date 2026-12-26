@@ -8,6 +8,7 @@ import { barkFor, FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/bark
 import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
+import { is47aScavengerCounterplayAuthorized } from '../ai/engagementAuthority.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
@@ -594,7 +595,11 @@ function moraleDecision(members, state, baseline, patrol) {
   // patrol on glass does not send it home. Its designed exits stay: ≤30% hull or beat done.
   const wingBeat = (m) => m && m.data?.onboardingRaidWing === true
     && state?.onboarding?.raid?.active && !state?.onboarding?.raid?.wingDone;
-  if (patrol && !members.every(wingBeat)) return { reason: 'lawful-patrol-nearby', outcome: 'fled', threat: patrol };
+  // Law already honors the pilot's explicit 47-A refusal. A patrol cannot
+  // countermand that same encounter one second later. Damage still counts.
+  if (patrol && !members.every(m => wingBeat(m) || is47aScavengerCounterplayAuthorized(state, m, player))) {
+    return { reason: 'lawful-patrol-nearby', outcome: 'fled', threat: patrol };
+  }
   if (badProfitRisk(members, state)) return { reason: 'profit-risk-bad', outcome: 'fled', threat: player };
 
   const average = averageHullFraction(members);

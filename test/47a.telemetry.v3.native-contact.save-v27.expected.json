@@ -68,9 +68,9 @@
     "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "3ef2294fc60467b06c1b0dfadd65b8901f739510f11451fa8f8951e813db1ba8",
+    "authoritativeHash": "e52348986c7967e34082048db57e1838cf8cbe37cd4b159bdb81c2d38c7bfc6f",
     "authoritativeHashByReloadAt": {
-      "60": "3ef2294fc60467b06c1b0dfadd65b8901f739510f11451fa8f8951e813db1ba8"
+      "60": "e52348986c7967e34082048db57e1838cf8cbe37cd4b159bdb81c2d38c7bfc6f"
     },
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,

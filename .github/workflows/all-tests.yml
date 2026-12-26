@@ -39,18 +39,24 @@ jobs:
     timeout-minutes: 15
     env:
       SOURCE_PATHS: |
-        src
-        scripts
-        test
-        vendor
-        styles
-        .github
+        /*
+        !/*/
+        /src/
+        /scripts/
+        /test/
+        /vendor/
+        /styles/
+        /.github/
+        /assets/cooked/archetypes.index.json
+        /assets/wreck-court/variants.json
+        /assets/ui/generated/achievements/manifest.json
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
           sparse-checkout: ${{ inputs.source_only && env.SOURCE_PATHS || '' }}
       - uses: actions/setup-node@v4
         with:

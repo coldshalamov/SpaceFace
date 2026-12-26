@@ -67,7 +67,7 @@
     "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "5cfe1072f9ec30616501486677dcf8af0710c729eb856619c1bd93526df4fb30",
+    "authoritativeHash": "dd40b0dbd3b82c462441f0f099a427657605b09d094c036f07878709d570905e",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -78,7 +78,7 @@
     "canonicalLongBranchId": "escape_with_evidence",
     "canonicalLongBranchFactChanges": 3,
     "authoritativeHashByReloadAt": {
-      "600": "5cfe1072f9ec30616501486677dcf8af0710c729eb856619c1bd93526df4fb30"
+      "600": "dd40b0dbd3b82c462441f0f099a427657605b09d094c036f07878709d570905e"
     }
   },
   "notes": [

@@ -4,7 +4,7 @@ import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { products, shaderText } from '../scripts/fresh.mjs';
+import { graphDocumentInput, products, shaderText } from '../scripts/fresh.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -76,4 +76,13 @@ test('the loading shader table goes stale when a shader or a material changes, a
   assert.equal(shaderText(source.replace('const n0 = 0', 'const n0 = 9')), base);
   assert.notEqual(shaderText(source.replace('0.3', '0.4')), base, 'plain arithmetic inside a shader counts');
   assert.notEqual(shaderText(source.replace('MeshBasicMaterial', 'MeshLambertMaterial')), base);
+});
+
+test('title hint regeneration leaves the graph fresh but an import map change invalidates it', () => {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const hint = html.replace('<!-- modulepreload:registry:begin -->', '$&\n<link rel="modulepreload" href="./next.js" />');
+  const map = html.replace('"three":', '"three-alternate":');
+  assert.notEqual(hint, html);
+  assert.equal(graphDocumentInput(hint), graphDocumentInput(html));
+  assert.notEqual(graphDocumentInput(map), graphDocumentInput(html));
 });
