@@ -156,12 +156,19 @@ function nearbyReflectors(state, origin) {
   else if (entityIndexFresh(state)) bodies = queryTagMembers(state, REFLECTOR_TAG, hits);
   else bodies = gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits);
   let count = 0;
-  for (const e of bodies) {
-    if (!e?.alive || !e.collides || !materialSurface(e) || !finiteXZ(e.pos)) continue;
-    if (spatial && e.type === 'projectile' && isPlainBoundBullet(e)) continue;
+  const consider = (e) => {
+    if (!e?.alive || !e.collides || !materialSurface(e) || !finiteXZ(e.pos)) return;
+    if (spatial && e.type === 'projectile' && isPlainBoundBullet(e)) return;
     const dx = e.pos.x - origin.x, dz = e.pos.z - origin.z;
     if (Math.abs(dx) <= SURFACE_SAMPLE_RADIUS && Math.abs(dz) <= SURFACE_SAMPLE_RADIUS
         && Math.hypot(dx, dz) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
+  };
+  if (Array.isArray(bodies)) {
+    for (let i = 0; i < bodies.length; i++) consider(bodies[i]);
+  } else if (bodies && typeof bodies.forEach === 'function') {
+    bodies.forEach(consider);
+  } else if (bodies) {
+    for (const e of bodies) consider(e);
   }
   hits.length = count;
   if (count <= 1) return hits;
@@ -196,7 +203,9 @@ function sampleFlight(record, state, player) {
   sample.velocity.x = player.vel.x;
   sample.velocity.z = player.vel.z;
   history.push(sample);
-  for (const entity of nearbyReflectors(state, player.pos)) {
+  const reflectors = nearbyReflectors(state, player.pos);
+  for (let ri = 0; ri < reflectors.length; ri++) {
+    const entity = reflectors[ri];
     const life = bodyLife(entity, state);
     const row = record.surfaceHistory[life.id] ||= { id: entity.id, lifeId: life.id, frames: [] };
     const frame = row.frames.length === LIMITS.history ? row.frames.shift() : { tick, pos: {}, rot: 0 };
