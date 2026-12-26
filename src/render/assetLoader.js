@@ -2596,6 +2596,13 @@ function validateAssetMetadata(meta, expectedSlot, errors) {
   }
 }
 
+// Program canonicalization fills empty slots *after* source admission. On
+// readmission validate the original slots. A neutral texel is neither an
+// authored image nor a substitute for a missing required texture.
+function authoredMap(texture) {
+  return texture?.isSpacefaceNeutralMap === true ? null : texture;
+}
+
 function validatePrimitive(node, material, canopy, gltf, metadata, errors, warnings) {
   const prefix = label(node);
   const geometry = node.geometry;
@@ -2615,11 +2622,11 @@ function validatePrimitive(node, material, canopy, gltf, metadata, errors, warni
     return;
   }
 
-  const map = material.map;
-  const normal = material.normalMap;
-  const ao = material.aoMap;
-  const rough = material.roughnessMap;
-  const metal = material.metalnessMap;
+  const map = authoredMap(material.map);
+  const normal = authoredMap(material.normalMap);
+  const ao = authoredMap(material.aoMap);
+  const rough = authoredMap(material.roughnessMap);
+  const metal = authoredMap(material.metalnessMap);
   if (!map && !legacyPart && !factorOnly) errors.push(`${prefix} is missing baseColor map`);
   if (!normal && !legacyPart && !factorOnly) errors.push(`${prefix} is missing tangent-space normal map`);
   if ((!ao || !rough || !metal) && !legacyPart && !factorOnly) errors.push(`${prefix} is missing packed ORM assignments (aoMap + roughnessMap + metalnessMap)`);
