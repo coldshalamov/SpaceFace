@@ -33,6 +33,7 @@
 // Every position this module chooses is derived from the live sector's own entity ordering, so two
 // runs of the same seed observe the same world.
 
+import { LAW_RESPONSE_INTERCEPT_HEAT } from '../../../../src/law/authorityResponse.js';
 import { createImpactHit } from '../../../../src/combat/damage.js';
 import { createAuthoritativeRuntime } from '../../../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../../../src/systems/ships.js';
@@ -245,6 +246,11 @@ export async function clausePatrolChoice(seed, { stimulus = true } = {}) {
   // TRAP 1: if the victim never got a body it never really flew, and `.03`'s denominator is a lie.
   const missingBodies = bodilessActors(runtime, { attacker, victim });
 
+  // In a high-security sector a first offence draws a hail and a fine, and no patrol moves until the
+  // pilot is wanted (bc60494e27, the offence ladder). The stay-or-chase split is the full response,
+  // so this pilot is a wanted man on his third offence by the time he fires (not while the sector settles).
+  state.player.heatOffenceCount = 2;
+  state.player.heat = LAW_RESPONSE_INTERCEPT_HEAT;
   const events = [];
   for (const name of ['law:incidentOpened', 'law:dispatchStarted', 'aftermathWreck:recorded',
     'aftermathWreck:spawned', 'survivorPod:ejected', 'law:witnessChoice']) {
