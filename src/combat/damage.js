@@ -37,7 +37,7 @@ import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { occupantGenerationOf } from '../core/entity.js';
+import { occupantGenerationOf, occupantLifeOf } from '../core/entity.js';
 // PORT-PRO-FIVE TOWJAW: the active fight's bridge redirects shots into its real armor
 // plates and exposed mechanisms; every unrelated hit passes through unchanged.
 import { interceptTowjawDamage } from '../features/towjaw/damageBridge.js';
@@ -150,6 +150,29 @@ export function npcGrudgeAdmits(state, attacker, target, origin) {
   return true;
 }
 
+// Station patrols and pirates share NPC team 1. Only the dispatched chaser's
+// weapons may hit the reported offender. Both numeric IDs recycle, and a shot
+// can arrive after the incident or the assignment has ended.
+function patrolShotAdmitted(state, attacker, target, origin) {
+  const ai = attacker.data?.ai;
+  if (!ai?.lawful || ai.witnessRole !== 'chase' || ai.securityTargetId !== target.id
+    || !ai.witnessIncidentId || origin?.kind !== 'weapon' || target.team !== 1
+    || attacker.type !== 'ship' || target.type !== 'ship' || !target.data?.ai
+    || target.data.ai.lawful || target.data.runCohort != null
+    || target.id === state?.playerId || attacker.id === state?.playerId) return false;
+  const incidents = state?.lawSecurity?.incidents;
+  for (const key in incidents) {
+    const row = incidents[key];
+    if (row?.id !== ai.witnessIncidentId) continue;
+    return row.status === 'responding' && row.attackerId === target.id
+      && row.attackerGeneration != null && row.attackerGeneration === occupantLifeOf(target)
+      && row.responderGenerations?.[attacker.id] != null
+      && row.responderGenerations[attacker.id] === occupantLifeOf(attacker)
+      && row.responderIds.includes(attacker.id);
+  }
+  return false;
+}
+
 /**
  * The damage authority's friendly-fire admission, as a pure read: true when a hit from `attacker`
  * on `target` is REFUSED as friendly fire. routeDamage rejects with 'friendly_fire' on it, and the
@@ -177,10 +200,9 @@ export function friendlyFireRefuses(state, attacker, target, origin, flags) {
   const targetIsOwnDevice = (target.ownerId != null && target.ownerId === attacker.id)
     || target.factionId === 'faction_player';
   if (attackerIsPlayer && !targetIsOwnDevice) return false;
-  // A protected civilian fails both NPC admissions on this same fact alone, so decide it once
-  // here instead of re-deriving it inside each admission. The flag is pure target.data reads
-  // and nothing writes target.data between the evaluations, so the verdict is identical.
+  // No same-team NPC weapon admission overrides civilian protection.
   if (isProtectedCivilianShip(target)) return true;
+  if (patrolShotAdmitted(state, attacker, target, origin)) return false;
   if (npcCrossfireAdmits(state, attacker, target, origin) || npcGrudgeAdmits(state, attacker, target, origin)) return false;
   return true;
 }
