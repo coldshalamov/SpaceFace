@@ -1795,11 +1795,7 @@ export class ChartMarks {
       discs: marks.concat(discs),
       rings,
       segments: beam.length ? segments.concat(beam, beam, beam, beam, beam, beam) : segments,
-      maxLeader: 64,
-      // a holder's name over its basin (painted by the terrain view): a place's name takes another seat
-      // rather than print across it, and covers it only when no seat near the mark is clear
-      soft: (this._host._chartView && Array.isArray(this._host._chartView.holderNameRects)
-        ? this._host._chartView.holderNameRects.map((r) => ({ ...r })) : []),
+      maxLeader: 64, soft: (this._host._chartView?.holderNameRects || []).map((r) => ({ ...r })), // holder names over basins: seat around them
     };
     // Both navigation names must clear the rail's veil; solve them together before reserving
     // their seats for the other labels. The veil edge shares the chrome measurement cache.
