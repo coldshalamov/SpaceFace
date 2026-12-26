@@ -50,7 +50,7 @@ function rendererOwner({ id, scene, state }, boundary) {
   });
 }
 
-async function restoreRefinery({ archetype = REFINERY, flags = {}, bind = true } = {}) {
+async function restoreRefinery({ archetype = REFINERY, flags = {}, bind = true, contextLost = false, mode = 'loading' } = {}) {
   const worker = workerRefinery();
   const { scene, state, spawn } = worker;
   const prior = spawn(101);
@@ -69,6 +69,8 @@ async function restoreRefinery({ archetype = REFINERY, flags = {}, bind = true }
   assert.equal(entity.presentationAdmission, PRESENTATION_ADMISSION.pending);
   Object.assign(boundary.userData, flags);
   owner._presentationWorld.bindMesh = () => bind;
+  owner._contextLost = contextLost;
+  state.mode = mode;
   assert.equal(reattachResidentGpuMeshes(owner), 1);
   assert.equal(entity.view.root, boundary);
   return { entity, boundary, state };
@@ -77,6 +79,8 @@ async function restoreRefinery({ archetype = REFINERY, flags = {}, bind = true }
 test('restoring Ceres keeps the admitted station appearance and approach gate in sync', async () => {
   const { entity, boundary, state } = await restoreRefinery();
   assert.equal(boundary.userData.authoredAssetState, 'authored');
+  assert.equal(boundary.userData.sfAdmittedOnce, true);
+  assert.equal(boundary.userData.presentationOccupantGeneration, 202);
   assert.equal(entity.presentationAdmission, PRESENTATION_ADMISSION.ready);
   assert.equal(presentationStatusWord(entity), null);
   assert.equal(presentationAllowsPlayerFacingAction(entity, state), true);
@@ -89,9 +93,14 @@ test('a station rebind stays pending until its matching root can draw', async ()
     { flags: { sfAdmittedOnce: false } },
     { flags: { [RESIDENCY_HELD]: true } },
     { bind: false },
+    { contextLost: true },
+    { mode: 'flight' },
+    { flags: { geometryPending: true } },
+    { flags: { pipelinesPending: true } },
   ];
   for (const options of blockedCases) {
-    const { entity, state } = await restoreRefinery(options);
+    const { entity, state, boundary } = await restoreRefinery(options);
+    assert.equal(boundary.userData.sfAdmittedOnce, false, JSON.stringify(options));
     assert.equal(entity.presentationAdmission, PRESENTATION_ADMISSION.pending, JSON.stringify(options));
     assert.equal(presentationStatusWord(entity), 'Appearance loading');
     assert.equal(presentationAllowsPlayerFacingAction(entity, state), false);

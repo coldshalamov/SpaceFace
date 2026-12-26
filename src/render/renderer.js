@@ -16331,6 +16331,10 @@ export const render = {
       stampCanonicalSurfaceProgramKeys(mesh);
       mesh.userData.spacefaceProgramKeyStamp = mesh.userData.authoredVisualRoot || '';
     }
+    // A restore replaces the worker life but can retain the same station and
+    // GPU package. Save its proof before clearing the old occupant's stamps.
+    const restoredStation = entity.type === 'station' && this.state.mode === 'loading'
+      && stableKey != null && mesh.userData.sfStableEntityKey === stableKey && mesh.userData.sfAdmittedOnce === true;
     if (mesh.userData.presentationOccupantGeneration != null
         && (mesh.userData.presentationEntityId !== entity.id
           || mesh.userData.presentationOccupantGeneration !== entity.occupantGeneration)) {
@@ -16391,16 +16395,15 @@ export const render = {
     }
     const bound = world.bindMesh(handle, mesh, entity, entityVisualCullRadius(entity, mesh));
     if (!bound) return false;
-    // A restored station can inherit a resident boundary while its new entity starts pending.
-    // Carry the ready verdict with the confirmed bind of the exact admitted station.
     const authored = mesh.userData;
     if (entity.type === 'station' && entity.presentationAdmission === PRESENTATION_ADMISSION.pending
         && mesh.parent === this.scene && this._contextLost !== true
         && authored.authoredAssetState === 'authored' && authored.authoredVisualRoot === 'authored-root'
-        && authored.hull?.parent === mesh && authored.sfAdmittedOnce === true
+        && authored.hull?.parent === mesh && (authored.sfAdmittedOnce === true || restoredStation)
         && authored[RESIDENCY_HELD] !== true && rebuildBridgeDrawable(mesh)) {
       const file = resolvePlaceFileForEntity(entity);
       if (file && authored.authoredSlots?.place?.some(url => url === file || url.endsWith(`/${file}`))) {
+        authored.sfAdmittedOnce = true;
         setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
       }
     }
