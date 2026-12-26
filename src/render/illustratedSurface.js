@@ -224,6 +224,52 @@ export function updateCryoFrost(state, mesh, previous, dt) {
   return frost;
 }
 
+const HULL_DETAIL_UNIFORMS = /* glsl */ `
+        uniform float sfLayoutKind;
+        uniform float sfLayoutStrength;
+        uniform vec3 sfLayoutAccent;
+        uniform vec3 sfHullCenter;
+        uniform vec3 sfHullSize;
+        uniform sampler2D sfStencilMap;
+        uniform float sfStencilStrength;
+        uniform vec3 sfStencilCenter;
+        uniform vec3 sfStencilSize;
+        uniform sampler2D sfWearMap;
+        uniform float sfWearStrength;
+        uniform float sfFrost;
+        uniform vec3 sfWearCenter;
+        uniform vec3 sfWearSize;
+`;
+
+const HULL_DETAIL_COLOR = /* glsl */ `
+          if (sfLayoutStrength > 0.0) { ${HULL_LAYOUT_GLSL} }
+          if (sfStencilStrength > 0.0) { ${STENCIL_GLSL} }
+          if (sfWearStrength > 0.0) { ${WEAR_GLSL} }
+          if (sfFrost > 0.0) {
+            // Reuse the hull detail sheet and its hull-space projection for ice on panel edges.
+            vec3 fp = (vSfHullPosition - sfWearCenter) / max(sfWearSize, vec3(0.001));
+            vec2 uv = fp.xz + 0.5;
+            vec4 detail = texture2D(sfWearMap, uv);
+            float edge = smoothstep(0.18, 0.48, max(abs(fp.x), abs(fp.z)));
+            float ice = clamp(sfFrost * (0.48 + 0.35 * edge + 0.65 * max(detail.a, detail.b)), 0.0, 0.9);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.88, 0.98), ice);
+            sfSurfaceRoughnessDelta += ice * 0.3;
+            sfSurfaceMetalnessScale *= 1.0 - ice * 0.5;
+          }
+`;
+
+const HULL_DETAIL_NORMAL = /* glsl */ `
+        // Recessed paint-panel joints catch light through the existing material normal. Their
+        // relief disappears before becoming subpixel; source normal-map manufacture remains.
+        if (sfLayoutStrength > 0.0) {
+          vec3 sfDx = dFdx(-vViewPosition), sfDy = dFdy(-vViewPosition);
+          vec3 sfR1 = cross(sfDy, normal), sfR2 = cross(normal, sfDx);
+          float sfDet = dot(sfDx, sfR1);
+          vec3 sfGradient = sign(sfDet) * (dFdx(sfSurfaceRelief) * sfR1 + dFdy(sfSurfaceRelief) * sfR2);
+          normal = normalize(max(abs(sfDet), 0.000001) * normal - sfGradient);
+        }
+`;
+
 /** Chain existing packed-ORM/breakup hooks. One version key for every colour and hull. */
 export function installIllustratedSurface(material) {
   if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)
@@ -239,6 +285,9 @@ export function installIllustratedSurface(material) {
   const frostUniform = { value: 0 };
   function illustratedSurfaceShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
+    illuminate.call(this, shader);
+  }
+  function illuminate(shader) {
     if (!shader.fragmentShader.includes(LIGHT_NEEDLE) || !shader.fragmentShader.includes(OUTPUT_NEEDLE)) {
       throw new Error('[render] illustrated surface: physical lighting shader contract changed');
     }
@@ -261,13 +310,6 @@ export function installIllustratedSurface(material) {
     const isRockRole = sharedRole === 'rock'
       || (!sharedRole && this.userData?.spacefaceMaterialRole === 'geology');
     shader.uniforms.sfRockSurface = { value: isRockRole ? 1 : 0 };
-    const layout = this.userData?.spacefaceHullLayout;
-    shader.uniforms.sfLayoutKind = { value: layout?.kind || 0 };
-    shader.uniforms.sfLayoutStrength = { value: layout?.strength || 0 };
-    shader.uniforms.sfLayoutAccent = { value: new Color(layout?.accent || '#ffffff') };
-    shader.uniforms.sfHullCenter = { value: new Vector3().fromArray(layout?.center || [0, 0, 0]) };
-    shader.uniforms.sfHullSize = { value: new Vector3().fromArray(layout?.size || [1, 1, 1]) };
-    const stencils = this.userData?.spacefaceHullStencils;
     const hostileMaterial = this;
     const hostileRgb = new Color(HOSTILE_RIM_COLOR);
     const hostileRim = new Vector4(hostileRgb.r, hostileRgb.g, hostileRgb.b, 0);
@@ -276,16 +318,28 @@ export function installIllustratedSurface(material) {
       return hostileRim;
     } };
     shader.uniforms.sfAlbedoFloor = { get value() { return hostileRimParams(hostileMaterial.userData).floor; } };
-    shader.uniforms.sfStencilMap = { value: stencils?.texture || stencilFallbackTexture() };
-    shader.uniforms.sfStencilStrength = { value: stencils?.strength || 0 };
-    // Directed wear: raiders and the Hitch only. Civil hulls carry no payload, so strength 0 skips the fetch.
-    const wear = this.userData?.spacefaceHullWear;
-    shader.uniforms.sfWearMap = { value: wear?.texture || stencilFallbackTexture() };
-    shader.uniforms.sfWearStrength = { value: wear?.strength || 0 };
-    shader.uniforms.sfWearCenter = { value: new Vector3().fromArray(wear?.center || [0, 0, 0]) };
-    shader.uniforms.sfWearSize = { value: new Vector3().fromArray(wear?.size || [1, 1, 1]) };
-    shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
-    shader.uniforms.sfStencilSize = { value: new Vector3().fromArray(stencils?.size || [1, 1, 1]) };
+    // Stone already carries two object-space maps and its own frost.
+    // Leave hull-only samplers free for batched transforms and finish rows.
+    const useHullDetail = !shader.uniforms.sfTpAlbedo;
+    if (useHullDetail) {
+      const layout = this.userData?.spacefaceHullLayout;
+      shader.uniforms.sfLayoutKind = { value: layout?.kind || 0 };
+      shader.uniforms.sfLayoutStrength = { value: layout?.strength || 0 };
+      shader.uniforms.sfLayoutAccent = { value: new Color(layout?.accent || '#ffffff') };
+      shader.uniforms.sfHullCenter = { value: new Vector3().fromArray(layout?.center || [0, 0, 0]) };
+      shader.uniforms.sfHullSize = { value: new Vector3().fromArray(layout?.size || [1, 1, 1]) };
+      const stencils = this.userData?.spacefaceHullStencils;
+      shader.uniforms.sfStencilMap = { value: stencils?.texture || stencilFallbackTexture() };
+      shader.uniforms.sfStencilStrength = { value: stencils?.strength || 0 };
+      // Directed wear: raiders and the Hitch only. Civil hulls carry no payload, so strength 0 skips the fetch.
+      const wear = this.userData?.spacefaceHullWear;
+      shader.uniforms.sfWearMap = { value: wear?.texture || stencilFallbackTexture() };
+      shader.uniforms.sfWearStrength = { value: wear?.strength || 0 };
+      shader.uniforms.sfWearCenter = { value: new Vector3().fromArray(wear?.center || [0, 0, 0]) };
+      shader.uniforms.sfWearSize = { value: new Vector3().fromArray(wear?.size || [1, 1, 1]) };
+      shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
+      shader.uniforms.sfStencilSize = { value: new Vector3().fromArray(stencils?.size || [1, 1, 1]) };
+    }
     if (shader.vertexShader) shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 sfHullPosition;\nvarying vec3 vSfHullPosition;\nuniform float sfPlowRim;\nvarying float vPlowRim;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHullPosition = sfHullPosition;')
@@ -337,20 +391,7 @@ export function installIllustratedSurface(material) {
         uniform vec3 sfLookRim;
         uniform vec3 sfPaintPigment;
         uniform float sfPaintStrength;
-        uniform float sfLayoutKind;
-        uniform float sfLayoutStrength;
-        uniform vec3 sfLayoutAccent;
-        uniform vec3 sfHullCenter;
-        uniform vec3 sfHullSize;
-        uniform sampler2D sfStencilMap;
-        uniform float sfStencilStrength;
-        uniform vec3 sfStencilCenter;
-        uniform vec3 sfStencilSize;
-        uniform sampler2D sfWearMap;
-        uniform float sfWearStrength;
-        uniform float sfFrost;
-        uniform vec3 sfWearCenter;
-        uniform vec3 sfWearSize;
+        ${useHullDetail ? HULL_DETAIL_UNIFORMS : ''}
         uniform vec4 sfHostileRim;
         uniform float sfAlbedoFloor;
         varying vec3 vSfHullPosition;
@@ -363,7 +404,7 @@ export function installIllustratedSurface(material) {
         // contributions here (mix(c, x, 0) == c), so the whole chain skips under one
         // uniform-coherent predicate — no new program key, no per-pixel branch. Layout still
         // reads sfAlbedoY/sfNeutralPaint, so the shared terms sit inside the disjunction.
-        if (sfPaintStrength > 0.0 || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0 || sfWearStrength > 0.0 || sfFrost > 0.0) {
+        if (sfPaintStrength > 0.0${useHullDetail ? ' || sfLayoutStrength > 0.0 || sfStencilStrength > 0.0 || sfWearStrength > 0.0 || sfFrost > 0.0' : ''}) {
           float sfAlbedoY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
           float sfChroma = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))
             - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
@@ -380,32 +421,11 @@ export function installIllustratedSurface(material) {
             sfLacquer *= mix(vec3(1.0), sfTexGrain, 0.28);
             diffuseColor.rgb = mix(diffuseColor.rgb, sfLacquer, sfNeutralPaint * sfPaintStrength);
           }
-          if (sfLayoutStrength > 0.0) { ${HULL_LAYOUT_GLSL} }
-          if (sfStencilStrength > 0.0) { ${STENCIL_GLSL} }
-          if (sfWearStrength > 0.0) { ${WEAR_GLSL} }
-          if (sfFrost > 0.0) {
-            // Reuse the hull detail sheet and its hull-space projection for ice on panel edges.
-            vec3 fp = (vSfHullPosition - sfWearCenter) / max(sfWearSize, vec3(0.001));
-            vec2 uv = fp.xz + 0.5;
-            vec4 detail = texture2D(sfWearMap, uv);
-            float edge = smoothstep(0.18, 0.48, max(abs(fp.x), abs(fp.z)));
-            float ice = clamp(sfFrost * (0.48 + 0.35 * edge + 0.65 * max(detail.a, detail.b)), 0.0, 0.9);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.88, 0.98), ice);
-            sfSurfaceRoughnessDelta += ice * 0.3;
-            sfSurfaceMetalnessScale *= 1.0 - ice * 0.5;
-          }
+        ${useHullDetail ? HULL_DETAIL_COLOR : ''}
         }
       `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        // Recessed paint-panel joints catch light through the existing material normal. Their
-        // relief disappears before becoming subpixel; source normal-map manufacture remains.
-        if (sfLayoutStrength > 0.0) {
-          vec3 sfDx = dFdx(-vViewPosition), sfDy = dFdy(-vViewPosition);
-          vec3 sfR1 = cross(sfDy, normal), sfR2 = cross(normal, sfDx);
-          float sfDet = dot(sfDx, sfR1);
-          vec3 sfGradient = sign(sfDet) * (dFdx(sfSurfaceRelief) * sfR1 + dFdy(sfSurfaceRelief) * sfR2);
-          normal = normalize(max(abs(sfDet), 0.000001) * normal - sfGradient);
-        }
+        ${useHullDetail ? HULL_DETAIL_NORMAL : ''}
       `)
       // Paint value and chroma are Look values: gamma 1 shows the authored albedo (the retired
       // pass lifted it by pow 0.80 into pastel), saturation deepens colour at constant luminance.
@@ -525,6 +545,12 @@ export function installIllustratedSurface(material) {
     if (vault) addVigilReceiver(shader);
   }
   Object.assign(illustratedSurfaceShader, previousHook);
+  // Textured Forge clones can acquire their geology after fitting. Let
+  // that layer sit under the light exactly as it does on a raw stone.
+  // A later wrapper must not inherit this direct composition via Object.assign.
+  Object.defineProperty(illustratedSurfaceShader, 'sfIllustration', {
+    value: { base: previousHook, illuminate },
+  });
   const known = registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
   illustratedSurfaceShader[TAG] = ILLUSTRATED_SURFACE_KEY;
   material.onBeforeCompile = illustratedSurfaceShader;

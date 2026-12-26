@@ -569,6 +569,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
   material.onBeforeCompile = function foundryBodyLightShader(shader, renderer) {
     compileSurface.call(this, shader, renderer);
     Object.assign(shader.uniforms, lighting.uniforms);
+    // A stone can join a shared draw before or after it enters the hall.
+    // Put the seat lookup before projection (the carrier writes after it)
+    // and the varyings at common so either order produces identical GLSL.
     shader.vertexShader = `${storedLightUniforms}
       ${eventAtGlsl}
       uniform mat4 foundryWorldToHall;
@@ -576,7 +579,6 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       varying vec3 foundryBodyFlare;
       ${shader.vertexShader}`
       .replace('#include <project_vertex>', /* glsl */`
-        #include <project_vertex>
         vec4 seat = vec4(0.0, 0.0, 0.0, 1.0);
         #ifdef USE_BATCHING
           seat = batchingMatrix * seat;
@@ -588,8 +590,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
         foundryBodyLight = clamp(foundryLightAt(hallSeat), 0.0, 1.0);
         // Blasts, slag and fire light the hulls beside them the way they light the deck.
         foundryBodyFlare = foundryEventAt(hallSeat);
-      `);
-    shader.fragmentShader = `varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n${shader.fragmentShader}`
+        #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n#include <common>')
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= mix(vec3(0.74), vec3(1.2), foundryBodyLight);
         diffuseColor.rgb *= vec3(1.0) + 0.9 * foundryBodyFlare;

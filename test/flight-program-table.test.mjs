@@ -1596,10 +1596,41 @@ test('the scene carrier lease hands one material to warm and live owners and nev
   source.dispose();
 });
 
+test('late slag and rescue finishes share the baked stone program in the hall and in space', async t => {
+  const { installIllustratedSurface } = await import('../src/render/illustratedSurface.js');
+  const { installRescueRockSurface, installSwarmPebbleHotSlag } = await import('../src/render/rockTriplanar.js');
+  const { createSurfaceMaterial } = await import('../src/render/materials/registry.js');
+  const { makeFoundryBodyLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { flightProgramLookup } = await import('../src/render/programTable.js');
+  for (const attach of [installSwarmPebbleHotSlag, installRescueRockSurface]) {
+    const rock = new THREE.MeshStandardMaterial();
+    rock.userData = { spacefaceMaterialRole: 'geology', forgeShip: 'place_rock_slag_pebble' };
+    assert.ok(installIllustratedSurface(rock));
+    assert.ok(attach(rock));
+    const carrier = createSurfaceMaterial(rock, 'geology');
+    const hall = makeFoundryBodyLightMaterial(carrier, { uniforms: {} });
+    const lit = makeFoundryBodyLightMaterial(rock, { uniforms: {} });
+    const mounted = createSurfaceMaterial(lit, 'geology');
+    t.after(() => lit.dispose());
+    let hallKey;
+    for (const material of [rock, carrier, hall, mounted]) {
+      t.after(() => material.dispose());
+      const shader = { ...THREE.ShaderLib.physical, shaderID: 'physical', uniforms: {} };
+      material.onBeforeCompile(shader, null);
+      const hit = flightProgramLookup(shader, spacefaceProgramSourceKey);
+      assert.equal(hit.family, material === rock ? 'triplanar' : 'triplanar-instance');
+      if (material === hall) hallKey = hit.key;
+      if (material === mounted) assert.equal(hit.key, hallKey);
+      assert.ok(shader.uniforms.sfTpAlbedo && shader.uniforms.sfLookSceneEnv);
+      if (attach === installSwarmPebbleHotSlag) assert.ok(shader.uniforms.sfTpEmber.value > 1);
+    }
+  }
+});
+
 test('a surface family with no layout row stops the bake and names itself', async () => {
   const { surfaceLayouts } = await import('../scripts/engine/flight-programs.mjs');
   assert.throws(() => surfaceLayouts('made-up-family'), /"made-up-family"/);
-  assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced']);
+  assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced', 'batched']);
   assert.throws(() => surfaceLayouts('triplanar-instance-env'), /no row/);
 });
 

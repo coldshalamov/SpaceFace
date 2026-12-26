@@ -477,6 +477,8 @@ export function installTriplanarRock(material, family, options = {}) {
   const base = spec.alias || family;
   const slot = slotFor(base);
   const previousHook = material.onBeforeCompile;
+  const finish = previousHook?.sfIllustration;
+  const substrate = finish ? finish.base : previousHook;
   const previousKey = material.customProgramCacheKey?.() || '';
   const { stone } = resolveSurfaceDescriptor(material, { family, frost: spec.frost, flatColor: options.flatColor });
   const uniforms = rockUniforms(spec, slot, new THREE.Color().fromArray(stone.flat), stone.rel, stone.frost);
@@ -486,7 +488,7 @@ export function installTriplanarRock(material, family, options = {}) {
   material.transparent = false;
   material.depthWrite = true;
   function triplanarRockShader(shader, renderer) {
-    previousHook?.call(this, shader, renderer);
+    substrate?.call(this, shader, renderer);
     // Read the clone's variant here so illustrated shading wraps last. The
     // rescue rock has its own pale fallback and sampler cells until its maps land.
     const data = this?.userData;
@@ -517,6 +519,7 @@ export function installTriplanarRock(material, family, options = {}) {
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${FRAGMENT_METAL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${FRAGMENT_EMISSIVE}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_NORMAL}`);
+    finish?.illuminate.call(this, shader);
   }
   Object.assign(triplanarRockShader, previousHook);
   registerGeometryPreservingShaderHook(triplanarRockShader, previousHook);

@@ -1483,6 +1483,18 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     applyAuthoredMaterialProfile(illWreck, 'hull', { assetId: 'ship_wasp', bounds: { center: [0, 0, 0], size: [8, 4, 12] }, slot: 'hull' });
     installWreckBurntPlate(illWreck);
     scenarios.push({ material: illWreck, geometry: null, label: 'fitted:wreck-illustrated', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    // A burnt Forge hull has a single ORM sample but no synthetic breakup
+    // grain. Bake that actual stack as well as the older weathered hulls.
+    const packed = scenarios.find(s => s.material.userData?.spacefacePackedOrmSingleSample
+      && s.material.userData?.spacefaceIllustratedSurface && !s.material.customProgramCacheKey().includes('break')
+      && s.material.userData?.spacefaceMaterialRole === 'hull');
+    if (packed) {
+      const material = packed.material.clone();
+      material.onBeforeCompile = packed.material.onBeforeCompile;
+      material.customProgramCacheKey = packed.material.customProgramCacheKey;
+      installWreckBurntPlate(material);
+      scenarios.push({ material, geometry: packed.geometry, label: 'fitted:wreck-forge', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    }
     const breakBase = scenarios.find(s => typeof s.material?.customProgramCacheKey === 'function'
       && s.material.customProgramCacheKey().includes('break'));
     if (breakBase) {
@@ -1882,7 +1894,7 @@ const SURFACE_LAYOUTS = Object.freeze({
   illustrated: ['native', 'batched'],
   'illustrated-instance': ['instanced', 'batched'],
   triplanar: ['instanced'],
-  'triplanar-instance': ['instanced'],
+  'triplanar-instance': ['instanced', 'batched'],
   prism: ['instanced'],
   parallax: ['instanced'],
   diffuse: ['instanced'],
