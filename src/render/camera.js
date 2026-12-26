@@ -35,7 +35,7 @@ import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
   createCameraFramingState,
-  hudSafeLeadScale,
+  fitHudLead,
   noteThrowImpact,
   noteHaulAboard,
   noteHaulBurst,
@@ -1530,11 +1530,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // Lead is authored at baseZoom. Don't spend an automatic zoom-out on
           // extra lead (that can reverse a settling offset), but honour any closer view.
           const leadZoom = Math.min(baseZoom, _dynamicZoom);
-          const scale = hudSafeLeadScale(dx, dz, hullRadius, leadZoom, cam.fov, tiltRad, frameViewport);
-          if (scale < 1) {
-            c.focus.x = _playerLocalScratch.x + dx * scale;
-            c.focus.z = _playerLocalScratch.z + dz * scale;
-          }
+          const fit = fitHudLead(dx, dz, hullRadius, leadZoom, cam.fov, tiltRad, frameViewport, _safeFocusInputScratch);
+          if (fit.x !== dx) c.focus.x = _playerLocalScratch.x + fit.x;
+          if (fit.z !== dz) c.focus.z = _playerLocalScratch.z + fit.z;
         }
       }
       if (p && p.pos) {

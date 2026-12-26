@@ -95,14 +95,18 @@ test('Wasp stays clear of the flight HUD through straight boost, a hard turn and
 });
 
 test('a close zoom leaves no sideways snap when flying parallel to the instrument band', t => {
-  const { tick, cruise, camera } = flight(t, 'ship_wasp', 1280, 720, waspPanels);
-  camera.setZoom(92); // just over a pixel of spare height on each side of the padded hull
-  let previous;
-  for (let i = 0; i < 150; i++) previous = tick(cruise, -0.4);
-  for (let i = 1; i <= 60; i++) {
-    const next = tick(cruise, Math.min(0.4, -0.4 + i * 0.025));
-    assert.ok(Math.abs(next.x - previous.x) < 12, `lateral jump at frame ${i}`);
-    previous = next;
+  for (const sign of [-1, 1]) {
+    const { tick, cruise, camera } = flight(t, 'ship_wasp', 1280, 720, waspPanels);
+    camera.setZoom(92);
+    const angle = i => (sign > 0 ? 0 : Math.PI) + Math.min(0.4, -0.4 + i * 0.025);
+    let previous;
+    for (let i = 0; i < 150; i++) previous = tick(cruise, angle(0));
+    for (let i = 1; i <= 60; i++) {
+      const next = tick(cruise, angle(i));
+      assert.ok(Math.abs(next.x - previous.x) < 3, `lateral jump at frame ${i} moving ${sign}`);
+      assert.ok((next.x - 640) * sign > 160, 'keep the useful horizontal look-ahead in both directions');
+      previous = next;
+    }
   }
 });
 

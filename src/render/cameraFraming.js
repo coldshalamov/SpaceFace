@@ -358,42 +358,45 @@ const HUD_CLEARANCE_PX = 24;
 const LAUNCH_VIEW_WU = 190;
 const hudRect = {};
 
-// A padded screen edge is a plane through the eye. Keep the hull sphere on
-// its inside: lateral + r * |plane normal| <= slope * depth. Scaling the
-// focus offset changes both lateral and depth linearly, even on a turn.
-function edgeLeadScale(lateral, approach, slope, zoom, radius, turnRoom) {
-  const travel = Math.max(turnRoom, lateral + slope * approach);
-  return Math.max(0, slope * zoom - radius * Math.sqrt(1 + slope * slope)) / travel;
+// A padded screen edge is a plane through the eye. Keep the hull sphere
+// inside. Ease into the limit over at most six CSS pixels.
+function edgeRoom(slope, depth, radius) {
+  return Math.max(0, slope * depth - radius * Math.sqrt(1 + slope * slope));
 }
 
-/** Shorten the already sprung chase offset along its own ray. */
-export function hudSafeLeadScale(dx, dz, radius, zoom, fov, tiltRad, viewport) {
-  if (!viewport || (!dx && !dz)) return 1;
+function fitLead(value, room, softness) {
+  const size = Math.abs(value);
+  const ease = Math.min(0.1 * size, softness);
+  if (size + ease <= room) return value;
+  if (size - ease >= room) return Math.sign(value) * room;
+  return Math.sign(value) * (room - (room + ease - size) ** 2 / (4 * ease));
+}
+
+/** Fit depth first. A turn parallel to a close instrument band must not
+ * pull the whole horizontal lead in and out as the ship brushes its edge. */
+export function fitHudLead(dx, dz, radius, zoom, fov, tiltRad, viewport, out) {
+  out.x = dx; out.z = dz;
+  if (!viewport || (!dx && !dz)) return out;
   const rect = frameInsetNdcRect(hudRect);
   const halfY = Math.tan(fov * Math.PI / 360);
   const pixel = 2 * halfY / viewport.height;
   const halfX = pixel * viewport.width * 0.5;
   const pad = HUD_CLEARANCE_PX * pixel;
-  // Chase mirrors world X. Forward (+Z) lead brings the ship closer and lower.
-  const approach = dz * Math.cos(tiltRad);
-  const down = dz * Math.sin(tiltRad);
-  // At close zoom the centred hull can fill a whole edge. Reserve a little
-  // room to turn even parallel to it, so the lead fades to zero from both
-  // directions instead of disappearing the instant the heading crosses it.
-  const length = Math.hypot(dx, down);
-  const turnRoom = length * 0.1;
-  const limit = Math.min(
-    edgeLeadScale(-dx, approach, -rect.left * halfX - pad, zoom, radius, turnRoom),
-    edgeLeadScale(dx, approach, rect.right * halfX - pad, zoom, radius, turnRoom),
-    edgeLeadScale(-down, approach, rect.top * halfY - pad, zoom, radius, turnRoom),
-    edgeLeadScale(down, approach, -rect.bottom * halfY - pad, zoom, radius, turnRoom),
+  const cos = Math.cos(tiltRad), sin = Math.sin(tiltRad);
+  const top = rect.top * halfY - pad, bottom = -rect.bottom * halfY - pad;
+  const sign = Math.sign(dz);
+  const towardTop = sign * (top * cos - sin);
+  const towardBottom = sign * (bottom * cos + sin);
+  const reach = Math.min(
+    towardTop > 0 ? edgeRoom(top, zoom, radius) / towardTop : Infinity,
+    towardBottom > 0 ? edgeRoom(bottom, zoom, radius) / towardBottom : Infinity,
   );
-  // Round the corner of min(1, limit) over a few CSS pixels. The existing
-  // springs ease in and out without a second lag that could overshoot the HUD.
-  const ease = Math.min(0.1, 6 * pixel * zoom / length);
-  if (limit >= 1 + ease) return 1;
-  if (limit <= 1 - ease) return limit;
-  return 1 - (1 + ease - limit) ** 2 / (4 * ease);
+  out.z = fitLead(dz, reach, 6 * pixel * zoom);
+  // Chase mirrors X. Horizontal lead is independent at this solved depth.
+  const depth = zoom - out.z * cos;
+  const side = (dx < 0 ? -rect.left : rect.right) * halfX - pad;
+  out.x = fitLead(dx, edgeRoom(side, depth, radius), 6 * pixel * depth);
+  return out;
 }
 
 /**
