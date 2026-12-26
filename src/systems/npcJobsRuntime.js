@@ -4729,10 +4729,10 @@ export const npcJobsRuntime = {
       // job; `releaseControl` completes the handback.
       if (entry.job.phase === NPC_JOB_PHASE.COMPLETE && !claimed) { this.release(jobId); continue; }
 
-      if (cinderglassTarget?.held) this._driveLivingAdventureWorker(entry, entity, cinderglassTarget);
-      else if (!claimed) this._drive(entry, entity);
-      // The finite paired passage owns the same movement channel as seam work. Do not let
-      // an ambient errand overwrite its authenticated hold/formation after _drive.
+      if (cinderglassTarget?.held && (!claimed || entry.control.holder === 'cinderglassJob')) {
+        this._driveLivingAdventureWorker(entry, entity, cinderglassTarget, entry.control?.claimId);
+      } else if (!claimed) this._drive(entry, entity);
+      // Ambient errands must not overwrite a work hold or formation after _drive.
       if (!claimed && (entry.errand || entry.nearMissSwerve)
         && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
         && !cinderglassTarget && !entry.job.payload?.salvageIntakeWait && !isScrapSweeperJob(entry, entity) && !prospecting
@@ -5182,7 +5182,7 @@ export const npcJobsRuntime = {
     return { pos: waypoint.pos, reach: 12 };
   },
 
-  _driveLivingAdventureWorker(entry, entity, target) {
+  _driveLivingAdventureWorker(entry, entity, target, claimId) {
     const pos = target.workPose?.pos || entity.pos, vel = target.workPose?.vel || entity.vel;
     const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
     const distance = Math.hypot(dx, dz), close = distance <= target.reach;
@@ -5200,7 +5200,7 @@ export const npcJobsRuntime = {
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
       this._writeIntent(entity, clampNumber(side / Math.max(1, profile.strafeAccel), -1, 1),
         clampNumber(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
-        false, distance > stopRadius ? aim : entity.rot || 0, false);
+        false, distance > stopRadius ? aim : entity.rot || 0, false, claimId);
       return;
     }
 
