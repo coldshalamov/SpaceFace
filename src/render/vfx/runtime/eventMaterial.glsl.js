@@ -100,7 +100,19 @@ vec4 sfEventPressureSurface(vec2 uv,vec2 section,float seed,float t,vec3 pigment
   float glow=1.0-smoothstep(0.0,0.55,abs(d));
   float knots=smoothstep(-0.62,0.86,pulse+0.55*roll);
   float line=crest+fringe*0.70*knots+wake*(0.20+0.64*knots);
-  float white=crest*(0.74+0.23*knots)*(1.0-t*0.43);
+  // The companion's cold wave opens like its lock. A dozen cuts drawn
+  // through the return current share the pressure mesh. The physical front
+  // still travels at the exact sweep speed, even as the glass breaks away.
+  float glass=0.0;
+  if(pigment.b>pigment.r*2.0){
+    float cell=abs(fract(az*(12.0/SF_EVENT_TAU)+0.5+0.24*t)-0.5)*2.0;
+    float bevel=abs(d+0.58+0.16*t)+cell*0.37;
+    float cuts=sfPressureThread(bevel-0.36,0.078);
+    float spark=sfPressureThread(abs(d+0.58)+0.43*(1.0-cell),0.14);
+    glass=(cuts+spark)*(1.0-smoothstep(0.17,0.76,t));
+    line+=glass*(0.58+0.70*knots);
+  }
+  float white=min(1.0,crest*(0.88+0.23*knots)*(1.0-t*0.43)+glass*0.48);
   vec3 light=mix(pigment,vec3(1.0,0.98,0.94),white);
   float rupture=smoothstep(-0.7,0.18,sin(3.0*az+phase)+0.4*roll+0.8-1.5*t);
   float strength=(0.22*glow+line*(0.66+0.24*knots))*mix(0.15,1.0,rupture);
