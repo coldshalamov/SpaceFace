@@ -46,6 +46,37 @@ function harness(capacity=24){
 }
 function data(pool){const out=[];for(let i=0;i<pool.batch.count;i++)for(const attr of pool.batch.attributes)for(let k=0;k<4;k++)out.push(attr.array[i*4+k]);return out;}
 
+test('a 78-piece pileup keeps every contact on one compact mesh with close-up lip and taper detail', t => {
+  const h = harness();
+  t.after(() => h.pool.dispose());
+  for (let i = 0; i < 13; i++) {
+    assert.ok(h.pool.emit('consequence', { ...h.p, otherId: i + 2, pos: { x: 30 + i, z: 10 } }, h.state));
+  }
+  h.update(.2);
+  const { mesh, roots } = h.pool;
+  assert.ok(roots.length === 1 && roots[0] === mesh && mesh.visible);
+  assert.equal(mesh.count, 78);
+  const { geometry } = mesh, positions = geometry.getAttribute('position');
+  assert.ok(geometry.index.count / 3 * mesh.count <= 22464);
+  assert.ok(positions.count * mesh.count <= 13338);
+  const along = new Set(), across = new Set();
+  for (const index of geometry.index.array) {
+    along.add(positions.getX(index));
+    across.add(positions.getY(index));
+  }
+  const path = [...along].sort((a, b) => a - b);
+  assert.ok(path[0] === 0 && path.at(-1) === 1 && along.has(.5));
+  assert.ok(path[1] <= .021 && path.at(-2) >= .979, 'fine steps remain at both tapered ends');
+  for (const v of [-1, -.5, 0, .5, 1]) assert.ok(across.has(v), 'rolled sections retain their extrema');
+  const arc = Math.abs(h.pool.batch.attributes[1].getZ(0) - h.pool.batch.attributes[1].getY(0));
+  for (let i = 1; i < path.length; i++) {
+    const sagitta = 1 - Math.cos(arc * (path[i] - path[i - 1]) * .5);
+    assert.ok(sagitta < .001, 'the pressure arc stays within a thousandth of its radius');
+  }
+  h.update(.25);
+  assert.ok(mesh.geometry === geometry && mesh.geometry.getAttribute('position') === positions);
+});
+
 test('collision consequences use bounded world extents rather than dimensionless camera trauma',()=>{
   assert.ok(combatContactExtent(7,34,true)>5);
   assert.ok(combatContactExtent(7,34,true)>combatContactExtent(7,34,false));

@@ -241,10 +241,17 @@ function drawThrow(composer, s, t, r, reduced, flash) {
   }
 }
 
+// The widest contact lip spans 1.33 radians. Sixteen spans hold its arc
+// within 0.1% of the radius. Keep the two fine end samples where folded
+// metal and welds taper sharply. The eight-sided sweep preserves the axes
+// of the curled and prismatic sections. Heat and cuts are per fragment.
+const CONTACT_PATH = [0, 1, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 47, 48]
+  .map(step => step / 48);
+
 export class CombatContactVfx {
   constructor(scene,{toLocal=null,capacity=24}={}){
     this.capacity=clamp(Math.floor(capacity),1,48);
-    this.batch=new SweptSurfaceBatch(scene,{capacity:this.capacity*10,name:'SF_CombatContactMatter',fieldVolume:true});
+    this.batch=new SweptSurfaceBatch(scene,{capacity:this.capacity*10,name:'SF_CombatContactMatter',pathSamples:CONTACT_PATH});
     this.mesh=this.batch.mesh;this.roots=[this.mesh];
     this.composer=new ActionPrimitiveComposer(this.batch,null,toLocal);
     this.slots=Array.from({length:this.capacity},()=>({alive:false}));

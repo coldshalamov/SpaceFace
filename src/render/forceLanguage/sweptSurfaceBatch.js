@@ -433,15 +433,16 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-function stripGeometry(across= SURFACE_ACROSS){
+function stripGeometry(across, pathSamples){
   const g=new THREE.BufferGeometry();
-  const p=new Float32Array((SURFACE_STATIONS+1)*(across+1)*3);
-  const ix=new Uint16Array(SURFACE_STATIONS*across*6);
+  const stations=pathSamples ? pathSamples.length-1 : SURFACE_STATIONS;
+  const p=new Float32Array((stations+1)*(across+1)*3);
+  const ix=new Uint16Array(stations*across*6);
   let n=0,k=0;
-  for(let s=0;s<=SURFACE_STATIONS;s++)for(let a=0;a<=across;a++){
-    p[n++]=s/SURFACE_STATIONS; p[n++]=a/across*2-1; p[n++]=0;
+  for(let s=0;s<=stations;s++)for(let a=0;a<=across;a++){
+    p[n++]=pathSamples ? pathSamples[s] : s/stations; p[n++]=a/across*2-1; p[n++]=0;
   }
-  for(let s=0;s<SURFACE_STATIONS;s++)for(let a=0;a<across;a++){
+  for(let s=0;s<stations;s++)for(let a=0;a<across;a++){
     const j=s*(across+1)+a,b=j+across+1;
     ix[k++]=j;ix[k++]=b;ix[k++]=j+1;ix[k++]=b;ix[k++]=b+1;ix[k++]=j+1;
   }
@@ -450,7 +451,7 @@ function stripGeometry(across= SURFACE_ACROSS){
 }
 
 export class SweptSurfaceBatch {
-  constructor(scene,{capacity=224,name='SF_ForceSurfaces',fieldVolume=false}={}){
+  constructor(scene,{capacity=224,name='SF_ForceSurfaces',fieldVolume=false,pathSamples=null}={}){
     this.capacity=capacity;this.count=0;this.disposed=false;this.dropped=0;
     this.name=name;
     // Only the deployed-field owner receives the picture compiler. Action matter, status
@@ -458,7 +459,7 @@ export class SweptSurfaceBatch {
     this._compilesFieldPicture=fieldVolume&&name==='SF_FieldForceLanguage';
     this._fieldBodyOrdinal=0;
     this._scratch = new Float32Array(SURFACE_FLOATS);
-    this.geometry = stripGeometry(fieldVolume ? FIELD_SURFACE_ACROSS : SURFACE_ACROSS);
+    this.geometry = stripGeometry(fieldVolume ? FIELD_SURFACE_ACROSS : SURFACE_ACROSS, pathSamples);
     this.attributes = [];
     this._dirtyStart = new Uint32Array(NAMES.length);
     this._dirtyEnd = new Uint32Array(NAMES.length);
