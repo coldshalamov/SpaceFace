@@ -1,16 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-import { startBenchServer } from '../scripts/lib/benchServer.mjs';
-import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
+import { withJournalBench, captureJournal } from './helpers/journalBench.mjs';
 
-const shots = 'C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/finish/integration-2026-11-04/journal-unification';
-test('mounted chart and journal expose commission views and navigation at desktop and compact sizes', async () => {
-  await mkdir(shots, { recursive: true });
-  const server = await startBenchServer();
-  const { chromium } = await loadPlaywright();
-  const browser = await chromium.launch({ headless: true });
-  try {
+test('mounted chart and journal expose commission views and navigation at desktop and compact sizes', () =>
+  withJournalBench(async (server, browser) => {
     for (const [name, viewport] of [['desktop',{width:1440,height:900}],['phone',{width:390,height:844}]]) {
       const page = await browser.newPage({ viewport });
       await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=missionLog&chrome=0${name === 'phone' ? '&phone=1' : ''}`, { waitUntil:'domcontentloaded' });
@@ -39,7 +32,7 @@ test('mounted chart and journal expose commission views and navigation at deskto
       assert.equal(actions[0].token, 'life:1'); assert.equal(actions[0].operationId, 'cg:1');
       assert.equal(actions[0].markerId, 'cinderglassJob:pod');
       await panel.scrollIntoViewIfNeeded();
-      await page.screenshot({path:`${shots}/journal-${name}.png`});
+      await captureJournal(page, `journal-${name}`);
       await page.evaluate(() => {
         const j = window.__BENCH_STATE.cinderglassJobView.journal;
         j.outcome = {id:'delivered_tala',paidCr:300}; j.objective = null;
@@ -54,7 +47,7 @@ test('mounted chart and journal expose commission views and navigation at deskto
       await lastReceipt.scrollIntoViewIfNeeded();
       const box = await lastReceipt.boundingBox();
       assert.ok(box && box.y < viewport.height && box.y + box.height > 0, 'last completed receipt is reachable');
-      await page.screenshot({path:`${shots}/journal-receipts-${name}.png`});
+      await captureJournal(page, `journal-receipts-${name}`);
       for (const [sector, nameToFind, mode] of [
         ['sector_ceres_belt','Breakwater Spur','spur'],
         ['sector_pallas_drift','Counterweight Circuit','circuit'],
@@ -76,12 +69,12 @@ test('mounted chart and journal expose commission views and navigation at deskto
         const result=page.locator('.gm-search-item').filter({hasText:nameToFind}).first();
         await result.click({timeout:5000});
         await page.mouse.move(5, 5);
-        await page.screenshot({path:`${shots}/chart-${mode}-${name}.png`});
+        await captureJournal(page, `chart-${mode}-${name}`);
         assert.match(await page.locator('body').innerText(), new RegExp(nameToFind,'i'));
         if (mode === 'spur') assert.match(await page.locator('.gm-inspector-details').innerText(), /Deliver the supply cartridge/i);
         const track=page.locator('#gm-set-course-btn');
         await track.scrollIntoViewIfNeeded();
-        await page.screenshot({path:`${shots}/chart-action-${mode}-${name}.png`});
+        await captureJournal(page, `chart-action-${mode}-${name}`);
         await track.click({timeout:5000});
         const course=await page.evaluate(() => window.__chartCourses.at(-1));
         assert.ok(course && Number.isFinite(course.pos?.x) && Number.isFinite(course.pos?.z), `${mode} emits an actual course`);
@@ -92,6 +85,5 @@ test('mounted chart and journal expose commission views and navigation at deskto
       }
       await page.close();
     }
-  } finally { await browser.close(); await server.close(); }
-});
+  }));
 async function assertVisibleText(locator, text) { await locator.waitFor({state:'visible'}); assert.ok((await locator.innerText()).toLowerCase().includes(text.toLowerCase())); }
