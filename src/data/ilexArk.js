@@ -7,7 +7,9 @@ export const ILEX_ARK = Object.freeze({ id:'ilex:seed-ark:v1', actorId:'ilex:see
   persistenceOwner:'ilexArk', deadlineS:3000, offerRange:360, receiverSpeed:8,
   baseRewardCr:1200, vaultRewardCr:300, harvestDelayS:120, provisionsPerVault:12 });
 export const ILEX_VAULT_IDS = Object.freeze(['vault_1','vault_2','vault_3','vault_4','vault_5','vault_6']);
-export const ILEX_START = Object.freeze(sectorLocalToGlobalForSector({x:690,z:760},ILEX_ARK.originSectorId));
+// The outer Switchyard rail runs at z=980. Leave room on both sides of
+// the westbound Ark for a vault to separate and for its carrier to turn.
+export const ILEX_START = Object.freeze(sectorLocalToGlobalForSector({x:690,z:1250},ILEX_ARK.originSectorId));
 export const ILEX_RECEIVER = Object.freeze(sectorLocalToGlobalForSector({x:-1100,z:620},ILEX_ARK.destinationSectorId));
 // An open corridor above the busy hubs: both sides of the incident remain flyable.
 export const ILEX_ROUTE = Object.freeze([
