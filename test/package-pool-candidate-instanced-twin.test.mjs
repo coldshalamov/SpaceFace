@@ -14,7 +14,7 @@ import {
   prepareAuthoredVisualPipelines,
   settlePackagePoolCandidateInstancedTwins,
 } from '../src/render/partsLibrary.js';
-import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/authoredInstancePoolProbes.js';
+import { runAuthoredInstanceFeedTransitionProbe } from './helpers/authoredInstancePoolProbes.mjs';
 
 function geometryWith() {
   const geometry = new THREE.BufferGeometry();

@@ -1,8 +1,8 @@
 // Contract probes and the camera-dirty microbench for the authored instance pools.
 // Tests import these directly; the game never loads this module.
 import * as THREE from 'three';
-import { cloneMaterialPreservingUserData } from './userDataClone.js';
-import { createDynamicBufferCoordinator } from './dynamicBufferRanges.js';
+import { cloneMaterialPreservingUserData } from '../../src/render/userDataClone.js';
+import { createDynamicBufferCoordinator } from '../../src/render/dynamicBufferRanges.js';
 import {
   attachRenderEntity as attachPoolRenderEntity,
   beginRenderEntityFrame as beginPoolRenderEntityFrame,
@@ -11,8 +11,8 @@ import {
   detachRenderEntity as detachPoolRenderEntity,
   endRenderEntityFrame as endPoolRenderEntityFrame,
   rebaseRenderEntityFrame as rebasePoolRenderEntityFrame,
-} from './renderEntityFrame.js';
-import { authoredInstancePoolProbeSeam as seam, syncAuthoredInstancePools } from './partsLibrary.js';
+} from '../../src/render/renderEntityFrame.js';
+import { authoredInstancePoolProbeSeam as seam, syncAuthoredInstancePools } from '../../src/render/partsLibrary.js';
 
 const {
   allocateInstance, sceneState, sceneStates, createPoolStats, primePoolStats, finalizePoolStats,
