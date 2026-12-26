@@ -42,6 +42,19 @@ test('integrated graphics first-run guidance agrees with the chosen preset and c
   assert.ok(notes.some((note) => /first launch uses Balanced at 60 fps/.test(note.textContent)));
 });
 
+test('Render resolution offers a middle step and publishes a numeric setting', (t) => {
+  const state = createGameState(4242);
+  const { root, bus } = openVideo(t, state);
+  const picker = root.querySelector('[data-sf-row="render-resolution"] select');
+  assert.deepEqual(picker.querySelectorAll('option').map(o => o.value), ['720', '900', '1080', 'native']);
+  const changes = [];
+  bus.on('settings:changed', change => changes.push(change));
+  picker.value = '900';
+  dispatch(picker, 'change');
+  assert.equal(state.settings.video.resolution, 900);
+  assert.deepEqual(changes, [{ section: 'video', key: 'resolution', value: 900 }]);
+});
+
 test('the Frame cap picker offers four choices and publishes a 45 fps selection', (t) => {
   const state = createGameState(4242);
   const { cap, bus } = openVideo(t, state);

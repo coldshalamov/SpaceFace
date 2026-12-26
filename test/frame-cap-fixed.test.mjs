@@ -1,4 +1,4 @@
-// fh2-engine-render-frame-contract-one-cap: one 720p scene in a display-size buffer, CAS on,
+// fh2-engine-render-frame-contract-one-cap: one fixed scene raster in a display-size buffer,
 // one fixed cap per profile, nothing that changes mode after boot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,11 +49,12 @@ test('every preset reconstructs a smaller raster and leaves a native raster unsh
   try {
     graph.setSize(1920, 1080);
     for (const preset of QUALITY_PRESETS) {
-      for (const resolution of [720, 1080, 'native']) {
+      for (const resolution of [720, 900, 1080, 'native']) {
         const { contentHeight } = worldRasterPlan(1920, 1080, 1, 2, resolution);
         graph.setOptions({ qualityPreset: preset.id, renderScale: contentHeight / 1080 });
-        assert.equal(graph._casActive(), resolution === 720, preset.id + ' ' + resolution);
-        assert.equal(graph._casScales(), resolution === 720, preset.id + ' scale path');
+        const scaled = resolution === 720 || resolution === 900;
+        assert.equal(graph._casActive(), scaled, preset.id + ' ' + resolution);
+        assert.equal(graph._casScales(), scaled, preset.id + ' scale path');
       }
     }
   } finally {

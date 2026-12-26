@@ -33,11 +33,8 @@ export function defaultSettings() {
       comms: 0.7,
       defaultMuteVersion: AUDIO_DEFAULT_MUTE_VERSION,
     },
-    // renderScale raised from 0.85 after a matched A/B on the 60fps target hardware
-    // (Intel iGPU, ANGLE/D3D11, 1920x1080, 20s warmup so authored admission had settled): baseline
-    // p95 16.80ms max 17.20ms vs full-res p95 16.80ms max 17.00ms. Identical — the frame is
-    // vsync-locked with headroom at 44-108 draw calls, so 85% resolution was quality given away for
-    // perf that was never needed. Evidence: .devshots/gfx/ab2-a-base.json vs ab2-b-quality.json.
+    // The stored resolution owns the scene's short edge. Fresh installs get
+    // their hardware-specific choice when the graphics context is available.
     // Pooled contact shadows keep the hull grounded. Quality adds directional shadows.
     // shadowsDefaultVersion stamps the migration policy (graphicsProfileBootstrap owns it).
     video: { resolution: DEFAULT_WORLD_RESOLUTION, renderScale: 1.0, bloom: true, bloomStrength: 0.40, bloomThreshold: 1.0, vsync: true, fov: 50, particleQuality: 'medium', engineTrails: true, pixelRatioCap: 2, motionReduce: false, shadows: false, shadowsDefaultVersion: SHADOWS_DEFAULT_VERSION, autoFrameCapVersion: AUTO_FRAME_CAP_VERSION, nocturne: true, nocturneShadows: false, nocturneAtmosphere: true, nocturneQuality: 'auto', energyMaterials: true, renderGraph: false, dynamicResolution: false, qualityMode: 'manual', chaseClose: false, qualityPreset: 'medium', frameCap: DEFAULT_VIDEO_FRAME_CAP, bloomLevels: 2, postFx: true, sharpen: false, screenShake: 100, brightness: 1, hudScale: 1, hudOpacity: 1, arcadeEffects: 'full' },

@@ -74,23 +74,12 @@ export function detectGpu(renderer) {
 }
 
 // --- Player quality presets -------------------------------------------------------------------
-// High performance / Balanced / High quality are the player-facing modes (settings → Video →
-// Quality mode, one press each so the cost of the expensive settings can be A/B'd live). Each mode
-// maps to an adaptive-quality tier: the internal-resolution posture (dynamic-resolution floor +
-// persisted render scale + pixel-ratio cap) and the optional presentation features that tier may
-// use. A preset NEVER changes simulation content — no actor, spawn, cargo, mission, or economy
-// count is read or written; it only trades rendering quality for headroom. Every preset is Manual.
-//
-// Presets deliberately do not disable authored world content (ships, trails, stations): they lower
-// optional effects and particle density. The player chooses world resolution separately.
+// Presets set effects, particle density and frame cap. First launch chooses
+// a world raster alongside them. Changing modes later preserves that choice.
 export const DEFAULT_VIDEO_FRAME_CAP = 60;
 
 export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
-  // High performance is now a cadence profile, not a picture cut: native raster, the authored
-  // two-level bloom, medium particles, Nocturne/trails/energy materials/postFx, and no sun-shadow
-  // map. The authored sky's own measurement says the mid tier holds 60 fps on this iGPU, and the
-  // frame is submission-bound; the 30 fps cap is the lever. The hitch governor may shed bloom/post
-  // under sustained blocking but never drops raster.
+  // High performance caps at 30 fps and keeps the authored sky and bloom.
   low: Object.freeze({
     id: 'low',
     label: 'High performance',
@@ -620,7 +609,7 @@ export function createFrameCap({ vsync = true, displayHz = 60, apply } = {}) {
 export const DEFAULT_WORLD_RESOLUTION = 720;
 
 export function normalizeWorldResolution(value) {
-  return value === 1080 || value === 'native' ? value : DEFAULT_WORLD_RESOLUTION;
+  return value === 900 || value === 1080 || value === 'native' ? value : DEFAULT_WORLD_RESOLUTION;
 }
 
 // The canvas drawing buffer is the DISPLAY: CSS size x device pixel ratio, limited by the player's

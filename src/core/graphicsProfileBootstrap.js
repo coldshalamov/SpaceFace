@@ -270,13 +270,22 @@ export function applyFirstRunGraphicsPreset(state, gpuInfo, storage = playerProf
   if (video.qualityPreset && video.qualityPreset !== DEFAULT_QUALITY_PRESET) return false;
   // A touch laptop still uses its GPU tier. On phones a dense display is also a
   // fill-rate cost, and WebKit may withhold the memory hint entirely.
-  const phone = win?.matchMedia?.('(pointer: coarse)')?.matches
-    && (nav?.maxTouchPoints > 0 || 'ontouchstart' in win)
-    && Math.min(win.innerWidth, win.innerHeight) <= 600;
+  const touch = win?.matchMedia?.('(pointer: coarse)')?.matches
+    && (nav?.maxTouchPoints > 0 || 'ontouchstart' in win);
+  const phone = touch && Math.min(win.innerWidth, win.innerHeight) <= 600;
   const preset = phone
     ? (gpuInfo?.software || !(nav?.deviceMemory >= 6) || win.devicePixelRatio > 2.5 ? 'low' : 'medium')
     : chooseFirstRunPreset(gpuInfo, nav?.hardwareConcurrency, nav?.deviceMemory);
   applyQualityPreset(state.settings, preset);
+  // Keep the 720p fallback for touch, unknown or constrained devices.
+  // 900p gives desktop integrated graphics 56% more scene samples on
+  // a 1080p display. Resolution remains independent of future presets.
+  if (!touch && !gpuInfo?.software && video.resolution === 720) {
+    if (preset === 'high') video.resolution = 1080;
+    else if (gpuInfo?.tier === 'integrated' && nav?.hardwareConcurrency >= 4 && nav?.deviceMemory >= 4) {
+      video.resolution = 900;
+    }
+  }
   video.firstRunPresetChosen = true;
   return true;
 }

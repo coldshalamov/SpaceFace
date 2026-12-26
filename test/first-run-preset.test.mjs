@@ -35,22 +35,23 @@ function profileStorage(t, raw = null) {
   return storage;
 }
 
-test('the first-run settings step picks the fixed picture for five machine profiles', () => {
+test('first launch chooses desktop detail independently from effects and frame cap', () => {
   const rows = [
-    ['Intel(R) Graphics', 12, 8, 'medium', 60],
-    ['Google SwiftShader', 12, 8, 'low', 30],
-    ['NVIDIA GeForce RTX 4060', 8, 2, 'medium', 60],
-    ['NVIDIA GeForce RTX 4060', 2, 8, 'medium', 60],
-    ['NVIDIA GeForce RTX 4060', 4, 4, 'high', 0],
+    ['Intel(R) Graphics', 12, 8, 'medium', 60, 900],
+    ['Intel(R) Graphics', 2, 4, 'medium', 60, 720],
+    ['Google SwiftShader', 12, 8, 'low', 30, 720],
+    ['NVIDIA GeForce RTX 4060', 8, 2, 'medium', 60, 720],
+    ['NVIDIA GeForce RTX 4060', 2, 8, 'medium', 60, 720],
+    ['NVIDIA GeForce RTX 4060', 4, 4, 'high', 0, 1080],
   ];
-  for (const [renderer, hardwareConcurrency, deviceMemory, preset, cap] of rows) {
+  for (const [renderer, hardwareConcurrency, deviceMemory, preset, cap, resolution] of rows) {
     const state = createGameState(40);
     const nav = { hardwareConcurrency, deviceMemory };
     assert.equal(applyFirstRunGraphicsPreset(state, gpu(renderer), null, nav), true);
     const video = state.settings.video;
     assert.equal(video.qualityPreset, preset, renderer);
     assert.equal(video.frameCap, cap, renderer);
-    assert.equal(video.resolution, 720, renderer);
+    assert.equal(video.resolution, resolution, renderer);
     assert.equal(video.dynamicResolution, false, renderer);
     assert.equal(video.firstRunPresetChosen, true, renderer);
     assert.equal(qualityModeForVideo(video), 'manual', renderer);
@@ -82,15 +83,18 @@ test('Balanced at 60 is saved once, skips the slow-frame offer, and keeps later 
   assert.equal(storage.writes, 1);
   assert.equal(readProfileSettings(storage).video.firstRunPresetChosen, true);
   assert.equal(readProfileSettings(storage).video.frameCap, 60);
+  assert.equal(readProfileSettings(storage).video.resolution, 900);
 
   const screen = Object.assign(Object.create(settingsScreen), { _render() {} });
   screen._applyPreset({ state, bus }, 'low');
+  assert.equal(state.settings.video.resolution, 900);
   assert.equal(state.render.frameCap, 30);
   const writesAfterPlayerChoice = storage.writes;
   const relaunched = createGameState(41);
   assert.equal(bootstrapProfileSettingsBeforeRegistry(relaunched, storage), true);
   assert.equal(applyFirstRunGraphicsPreset(relaunched, integrated, storage, nav), false);
   assert.equal(relaunched.settings.video.qualityPreset, 'low');
+  assert.equal(relaunched.settings.video.resolution, 900);
   assert.equal(relaunched.settings.video.frameCap, 30);
   assert.equal(relaunched.settings.video.firstRunPresetChosen, true);
   assert.equal(storage.writes, writesAfterPlayerChoice);

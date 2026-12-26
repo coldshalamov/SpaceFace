@@ -10,6 +10,8 @@ test('the drawing buffer is the display and the world raster is the chosen short
   for (const [width, height, dpr, resolution, buffer, content] of [
     [1920, 1080, 1, undefined, [1920, 1080], [1280, 720]],
     [1536, 864, 1.25, 720, [1920, 1080], [1280, 720]],
+    [1536, 864, 1.25, 900, [1920, 1080], [1600, 900]],
+    [1366, 768, 1, 900, [1366, 768], [1366, 768]],
     [1280, 720, 1, 720, [1280, 720], [1280, 720]],
     [720, 1280, 2, 720, [1440, 2560], [720, 1280]],
     [1024, 576, 1, 720, [1024, 576], [1024, 576]],
@@ -40,7 +42,7 @@ test('ordinary software and hardware draws use the same raster and skip repeated
   const writes = [];
   const sceneSizes = [];
   const canvas = { width: 300, height: 150, style: {} };
-  let logicalWidth = 300, logicalHeight = 150, ratio = 1, scale = 1;
+  let logicalWidth = 300, logicalHeight = 150, ratio = 1;
   const owner = Object.assign(Object.create(render), {
     state: {
       settings: { video: { qualityMode: 'auto', renderScale: 0.5, pixelRatioCap: 0.5, dynamicResolution: true } },
@@ -60,14 +62,16 @@ test('ordinary software and hardware draws use the same raster and skip repeated
         writes.push([canvas.width, canvas.height]);
       },
     },
-    bloom: {
-      setContentScale: (value) => { scale = value; },
-      setSize: (width, height) => sceneSizes.push([width * scale, height * scale]),
+    _renderGraph: {
+      setSize(width, height, { renderScale }) {
+        this.sceneTarget = { width: Math.round(width * renderScale), height: Math.round(height * renderScale) };
+        sceneSizes.push([this.sceneTarget.width, this.sceneTarget.height]);
+      },
     },
   });
   try {
     owner._applySize();
-    assert.deepEqual(canvas.style, { width: '1536px', height: '864px' });
+    assert.deepEqual(owner.state.render.viewport, { width: 1536, height: 864 });
     assert.deepEqual(writes, [[1920, 1080]]);
     assert.deepEqual(sceneSizes.at(-1).map(Math.round), [1280, 720]);
 
@@ -76,6 +80,11 @@ test('ordinary software and hardware draws use the same raster and skip repeated
     owner._applySize();
     assert.deepEqual(writes, [[1920, 1080]], 'integrated GPUs keep the same buffer');
     assert.deepEqual(sceneSizes.at(-1).map(Math.round), [1280, 720]);
+
+    owner.state.settings.video.resolution = 900;
+    owner._applySize();
+    assert.deepEqual(sceneSizes.at(-1), [1600, 900]);
+    assert.deepEqual(owner.state.render.viewport, { width: 1536, height: 864 });
 
     owner.state.settings.video.resolution = 'native';
     owner._applySize();

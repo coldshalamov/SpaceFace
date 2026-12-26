@@ -225,17 +225,12 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   uniform float uLookToneNeutral;   // 0 = ACES fit, 1 = Khronos PBR Neutral (LOOK-04)
   ${SLOW_TIME_POST_GLSL}
 
-  // Edge resolve + wet-ink finish, fused into the existing composite. The scene target is
-  // single-sampled by design, so this is where post-AA lives: a Lottes-style tap resolve that
-  // blends only along detected contrast edges, leaving flat fields, authored texture interior,
-  // and pinprick stars single-sampled. The same diagonal taps then feed the pigment deposit —
-  // a dark seam pools into the painted side of an edge. The deposit reads the resolved luma and
-  // the fixed neighbourhood range, where the old fwidth(y) term re-derived gradient energy per
-  // pixel per frame and pooled/unpooled under any subpixel drift (the "congealing clumps" the
-  // owner reported 2026-09-21). Bright cores stay unfiltered.
+  // The single-sample flight path resolves edges at scene resolution.
+  // Both this and the optional ink finish reuse the four diagonal taps.
+
   vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, out float outEdgeDetail) {
     // The scene fills its allocation. CLAMP_TO_EDGE handles the four fixed
-    // and four adaptive taps, even when the lens bends the centre UV.
+    // and two adaptive taps, even when the lens bends the centre UV.
     vec3 c = texture2D(sceneTexture, uv).rgb;
     vec3 rgbNW = textureOffset(sceneTexture, uv, ivec2(-1, 1)).rgb;
     vec3 rgbNE = textureOffset(sceneTexture, uv, ivec2( 1, 1)).rgb;
@@ -251,30 +246,27 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
     float contrast = lumaMax - lumaMin;
     vec3 resolved = c;
-    // Only a real local contrast earns the extra taps; the scale-relative gate keeps dim hull
-    // edges eligible while HDR brights skip (bloom already softens them). Owner complaint —
-    // edges read smeared, not drawn: the gate firmed up so faint gradients keep their authored
-    // pixel, and the resolve span tightened from ±8 to ±6 texels so a real edge still resolves
-    // but no longer reaches as far along itself.
-    // The colour target has just level zero. Explicit LOD keeps the four
-    // optional reads independent of derivatives across the branch boundary.
-    // Flat scuffs and hairline tool marks keep their original sample. A
-    // genuine silhouette still gets the full directional edge resolve.
-    if (contrast > max(0.021, lumaMax * 0.16)) {
-      vec2 dir = vec2(
-        -((lumaNW + lumaNE) - (lumaSW + lumaSE)),
-        ((lumaNW + lumaSW) - (lumaNE + lumaSE)));
-      float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
-      float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-      dir = clamp(dir * rcpDirMin, -6.0, 6.0) * (1.0 / vec2(textureSize(sceneTexture, 0)));
-      vec3 rgbA = 0.5 * (
-        textureLod(sceneTexture, uv + dir * (1.0 / 3.0 - 0.5), 0.0).rgb +
-        textureLod(sceneTexture, uv + dir * (2.0 / 3.0 - 0.5), 0.0).rgb);
-      vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        textureLod(sceneTexture, uv + dir * -0.5, 0.0).rgb +
-        textureLod(sceneTexture, uv + dir * 0.5, 0.0).rgb);
-      float lumaB = dot(rgbB, vec3(0.2126, 0.7152, 0.0722));
-      resolved = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+    // Estimate the edge direction from opposite corners. Intersecting
+    // slopes are typically lettering, grilles or a one-pixel highlight.
+    // Leave them alone. At a continuous contour, integrate only the nearest
+    // subpixel on either side along its tangent. Keep the centre sample:
+    // the output may still have to survive display reconstruction.
+    if (contrast > max(.013, lumaMax * .14)) {
+      vec2 tangent = vec2(lumaSW + lumaSE - lumaNW - lumaNE,
+                          lumaNE + lumaSE - lumaNW - lumaSW);
+      float sector = max(abs(tangent.x), abs(tangent.y));
+      float confidence = smoothstep(.53, 1.19, sector / contrast);
+      if (confidence > .025) {
+        vec2 stepUv = tangent * (.84 / sector) / vec2(textureSize(sceneTexture, 0));
+        vec3 along = .5 * (textureLod(sceneTexture, uv + stepUv, 0.0).rgb +
+                           textureLod(sceneTexture, uv - stepUv, 0.0).rgb);
+        float lumaA = dot(along, vec3(.2126, .7152, .0722));
+        // A hot spark adjacent to a dark edge must never be pulled into
+        // the silhouette. Attenuate the solve at outliers on either side.
+        float error = abs(lumaA - lumaM) / contrast;
+        float coverage = 1.0 - smoothstep(.28, .75, error);
+        resolved = mix(c, along, .62 * confidence * coverage);
+      }
     }
     if (uLookInk == 0.0) return resolved;
     float y = dot(resolved, vec3(0.2126, 0.7152, 0.0722));

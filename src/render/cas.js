@@ -6,9 +6,9 @@ import { ShaderMaterial, GLSL3 } from 'three';
 import { FULLSCREEN_VERT } from './post/fullscreenPass.js';
 import { FFX_A_H, FFX_CAS_H } from './casHeaders.generated.js';
 
-// A modest reconstruction boost for the painted edges and hairline
-// instruments at reduced render resolution. Native frames skip this pass.
-export const CAS_SHARPNESS = 0.24;
+// Keep a modest negative lobe. A stronger boost sharpens paused hull
+// lettering slightly but makes gratings and the engine rim crawl in motion.
+export const CAS_SHARPNESS = 0.32;
 
 /**
  * The done-when gate: a frame drawn below the display resolution sharpens; a full-res (or
