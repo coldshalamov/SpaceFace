@@ -21,7 +21,7 @@ import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { mineLayerWakePoint } from '../ai/mineLayerVerb.js';
 import { chaffDecoyPoint } from './countermeasures.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { finiteOr } from '../core/math.js';
 import { safeEmit } from '../core/eventBus.js';
 
@@ -147,8 +147,7 @@ export const bountyHunt = {
     // Quiet open flight: no live bounty hunters still paid a full shipLike
     // census (isBountyHunter / normalize / trick) every tick. Latch when the
     // census stays empty; wake on membership, hunter spawn/tag, or 0.5 s rescan.
-    const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, BOUNTY_QUIET_LANES);
     const tick = state.tick | 0;
     const wakeSeq = this._hunterWakeSeq | 0;
     const quiet = this._huntersQuiet;
@@ -184,8 +183,7 @@ export const bountyHunt = {
       if (this._tickQuarry(state, quarry, hunterByTarget)) anyQuarryActive = true;
     }
     if (!anyHunter && !anyQuarryActive) {
-      const laneVersion = entityIndexLaneVersion(state, BOUNTY_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+      const membership = entityMembershipVersion(state, BOUNTY_QUIET_LANES);
       if (membership != null) {
         this._huntersQuiet = {
           membership,

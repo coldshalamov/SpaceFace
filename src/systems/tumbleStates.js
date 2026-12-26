@@ -40,7 +40,7 @@ import {
   tumbleYawKick,
   boundedYawKick,
 } from '../combat/impulseKernel.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeOrEntitiesScan, indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, indexedShipLikeOrEntitiesScan, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   captureTumbleRakeSeed,
@@ -177,8 +177,7 @@ export const tumbleStates = {
       return;
     }
     const tick = state.tick | 0;
-    const laneVersion = entityIndexLaneVersion(state, TUMBLE_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, TUMBLE_QUIET_LANES);
     const impulseGen = impulseProvenanceGeneration();
     // Quiet latch: no tumble / rcs / recovery / drift on the last full walk → skip shipLike
     // walk + RCS provenance scan. Wake on membership, new impulse provenance (RCS discovery),

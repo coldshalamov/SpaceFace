@@ -89,6 +89,13 @@ let _collidesFlipEpoch = 0;
 export function bumpCollidesFlipEpoch() { _collidesFlipEpoch++; }
 export function collidesFlipEpoch() { return _collidesFlipEpoch; }
 
+// Watch only the requested lanes when available. Older indexes can still
+// invalidate on any membership change. An unready index cannot arm a cache.
+export function entityMembershipVersion(state, lanes) {
+  const version = entityIndexLaneVersion(state, lanes);
+  return version === -1 ? entityIndexVersion(state) : version;
+}
+
 /** Incremented on every indexed spawn/remove; a cheap "membership changed" watch for caches. */
 export function entityIndexVersion(state) {
   // ready-gated on top of the leaf's marker-only answer: a cache latch must see null while
