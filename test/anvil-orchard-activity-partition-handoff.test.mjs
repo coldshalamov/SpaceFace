@@ -13,14 +13,12 @@ for (const flying of [false, true]) test(`fixed-to-dynamic handoff wakes warmed 
     const state = h.sim.state;
     const pod = state.entityList.find(e => e.alive !== false && e.data?.orchardKind === 'pod');
     if (flying) h.worker.vel.x = 1;
-    const modes = [];
+    // dc2cf697f2 seeded activity once and deleted the frame-retain/early-quiet-latch
+    // classify modes; the wake is proven by the partition assertions below, not mode names.
     for (let i = 0; i < 4; i++) {
       state.tick++;
-      modes.push(ensureActivityClassified(state).classifyMode);
+      ensureActivityClassified(state);
     }
-    console.log({ flying, modes });
-    assert.ok(modes.includes(flying ? 'flying-frame-retain' : 'frame-retain'));
-    if (!flying) assert.ok(modes.includes('early-quiet-latch'));
     assert.equal(pod._physicsPartition, 1);
     const epoch = physicsPartitionEpoch();
     const stage = h.owner.prepareOrchardPodHandoff(h.frame, pod, 1, state);

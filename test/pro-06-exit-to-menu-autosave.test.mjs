@@ -11,8 +11,6 @@ import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { runSession } from '../src/systems/runSession.js';
 import { economy } from '../src/systems/economy.js';
 import { PRODUCTION_INIT_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
-import { orbitalGallery } from '../src/gallery/orbital/system.js';
-import { installPhysicsVenueHooks, stagePhysicsVenue } from '../src/ui/physicsVenues.js';
 
 import { campaignStore } from './helpers/campaignStore.mjs';
 
@@ -49,7 +47,7 @@ function flightState(seed = 4242) {
 }
 
 // Boot the real system against a state and a real bus, the way the game does.
-function boot(state, { withEconomy = false, withVenue = false } = {}) {
+function boot(state, { withEconomy = false } = {}) {
   const bus = createBus();
   const seen = [];
   const wrapped = {
@@ -66,7 +64,6 @@ function boot(state, { withEconomy = false, withVenue = false } = {}) {
     owners.set('core', Object.create(core));
     owners.set('economy', Object.create(economy));
   }
-  if (withVenue) owners.set('orbitalGallery', Object.create(orbitalGallery));
   const helpers = { saveFileStore: disk.store };
   const registry = { get(name) { return owners.get(name) || null; } };
   const ctx = { state, bus: wrapped, helpers, registry };
@@ -76,7 +73,6 @@ function boot(state, { withEconomy = false, withVenue = false } = {}) {
     bus: wrapped, seen, state, helpers, registry,
     events: (name) => seen.filter((e) => e.event === name),
     restore() {
-      owners.get('orbitalGallery')?.destroy();
       session.destroy();
       owners.get('core')?.destroy();
       save.state = prev.state; save.bus = prev.bus;
@@ -255,8 +251,7 @@ const FOOD = 'cmdty_food';
 
 async function arcadeBoundary(kind = 'survival', { exit = true } = {}) {
 
-  const isVenue = kind === 'venue' || kind === 'direct-venue';
-  const h = boot(flightState(), { withEconomy: true, withVenue: isVenue });
+  const h = boot(flightState(), { withEconomy: true });
   const econ = h.registry.get('economy');
   econ.ensureMarket(STATION);
   const originalStock = h.state.economy.markets[STATION][FOOD].stock;
@@ -269,20 +264,6 @@ async function arcadeBoundary(kind = 'survival', { exit = true } = {}) {
     h.bus.emit('game:new', { seed: 4242, racingSession: true });
     h.bus.emit('game:started', {});
     assert.equal(save._ephemeralRacing, true);
-  } else if (isVenue) {
-    h.state.mode = 'flight';
-    if (kind === 'venue') {
-      const off = installPhysicsVenueHooks(h.bus, () => ({ state: h.state }));
-      try {
-        assert.equal(stagePhysicsVenue(h.bus, 'gallery', 'og-a1-straight-cue'), true);
-        h.state.physicsVenueSession = true; // the new-game boot's session flag
-        h.bus.emit('game:started', {});
-        await Promise.resolve();
-      } finally { off(); }
-      assert.equal(save._ephemeralRacing, true);
-    } else h.bus.emit('orbital-gallery:enter', { scenarioId: 'og-a1-straight-cue' });
-    assert.equal(h.state.physicsVenue?.active, true, 'the real court owner entered');
-    h.state.mode = 'paused';
   } else {
     h.bus.emit('run:beginRequested', { kind, ruleset: 'swarm', seed: 4242 });
     for (const [expectedPhase, nextPhase] of [
@@ -362,7 +343,7 @@ test('PRO-06: attempted/canceled New Game and failed/stale restore cannot releas
   } finally { h.close(); }
 });
 
-for (const kind of ['survival', 'racing', 'venue', 'direct-venue']) {
+for (const kind of ['survival', 'racing']) {
 test(`PRO-06: ${kind} late restore failure and rollback preserve session ownership`, async (t) => {
   const h = await arcadeBoundary(kind, { exit: kind === 'survival' });
   assert.equal(save._campaignSaveSuppressed(), true, 'the actual ownership flag initially protects state');
@@ -381,22 +362,15 @@ test(`PRO-06: ${kind} late restore failure and rollback preserve session ownersh
     assert.equal(h.state.player.credits, 5000, 'rollback returned the live temporary player');
     assert.ok(h.state.economy.coldChain[STATION], 'rollback retained the real arena consequence');
     t.diagnostic(JSON.stringify({ kind, ephemeralRacing: save._ephemeralRacing,
-      activeVenue: h.state.physicsVenue?.active === true, suppressed: save._campaignSaveSuppressed() }));
+      suppressed: save._campaignSaveSuppressed() }));
     assert.equal(errors.filter(([message]) => String(message).startsWith('[bus]')).length, 0,
       errors.map(args => args.map(value => value?.message || String(value)).join(' ')).join('\n'));
-    if (kind === 'direct-venue') {
-      assert.equal(h.state.physicsVenue, undefined, 'the real court owner cleaned up during restore');
-      assert.equal(save._campaignSaveSuppressed(), false, 'the remaining state is the ongoing Adventure');
-      assert.equal(save.save('after_court'), true);
-      await save._lastSaveDurability;
-      assert.equal(JSON.parse(await save.exportSlotAsync('after_court')).data.player.credits, 5000);
-      assert.equal(await save.exportSlotAsync('auto'), h.original);
-    } else await h.blocked();
+    await h.blocked();
   } finally { console.error = oldError; h.close(); }
 });
 }
 
-for (const kind of ['survival', 'racing', 'venue']) {
+for (const kind of ['survival', 'racing']) {
 test(`PRO-06: ${kind} successful campaign restore releases protection after owners finish restoring`, async () => {
   const h = await arcadeBoundary(kind);
   try {
@@ -413,14 +387,13 @@ test(`PRO-06: ${kind} successful campaign restore releases protection after owne
 });
 }
 
-for (const kind of ['survival', 'racing', 'venue']) {
+for (const kind of ['survival', 'racing']) {
 test(`PRO-06: ${kind} production New Game releases protection only after campaign bags change`, async () => {
   const h = await arcadeBoundary(kind);
   try {
     h.bus.emit('game:new', { seed: 19 });
     assert.equal(save._campaignSaveSuppressed(), true);
     resetRunState(h.state, { seed: 19 });
-    h.state.physicsVenueSession = false; // runNewGameSimBoot stamps this after resetRunState
     resetFreshRunSystems(h.registry);
     h.bus.emit('game:newGame', { seed: 19 });
     assert.equal(save._campaignSaveSuppressed(), false);
@@ -431,23 +404,6 @@ test(`PRO-06: ${kind} production New Game releases protection only after campaig
   } finally { h.close(); }
 });
 }
-
-test('PRO-06: an Adventure court can leave or travel without acquiring temporary-session quarantine', async () => {
-  for (const event of ['orbital-gallery:leave', 'sector:exit']) {
-    const h = await arcadeBoundary('direct-venue', { exit: false });
-    try {
-      assert.equal(save._ephemeralRacing, false);
-      assert.equal(save._temporaryCampaignState, null);
-      h.bus.emit(event, {});
-      assert.equal(h.state.physicsVenue, undefined);
-      assert.equal(save._campaignSaveSuppressed(), false);
-      assert.equal(save.save('after_court'), true);
-      await save._lastSaveDurability;
-      assert.equal(JSON.parse(await save.exportSlotAsync('after_court')).data.player.credits, 5000);
-      assert.equal(await save.exportSlotAsync('auto'), h.original);
-    } finally { h.close(); }
-  }
-});
 
 test('PRO-06: an inactive run does not block the exit save', async () => {
 

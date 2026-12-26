@@ -387,6 +387,14 @@ test('gate choice and corridor routing are deterministic', () => {
   assert.equal(out.x, 0, 'no waypoint is written when the line is clear');
 });
 
+// e1c590442a replaced corridor-mouth routing with hull-corner routing (ROUTE_CORNER_WU=110
+// off the hull edge): the cathedral waypoint is the hull corner at x=-370, not the old
+// corridor mouth at -300. Compare rounded — corner math leaves float dust in z.
+function assertWaypoint(actual, expected) {
+  assert.equal(Math.round(actual.x), expected.x, `waypoint x ${actual.x} != ${expected.x}`);
+  assert.equal(Math.round(actual.z), expected.z, `waypoint z ${actual.z} != ${expected.z}`);
+}
+
 test('corridor obstruction and waypoint follow the same room translation', () => {
   const anchor = { x: 600, z: 700 };
   const local = spaceLevelFor('cryo_drift');
@@ -395,12 +403,13 @@ test('corridor obstruction and waypoint follow the same room translation', () =>
   const shiftedWaypoint = {};
 
   assert.equal(spaceLevelRoute(local, -400, -820, 400, -820, localWaypoint), true);
-  assert.deepEqual(localWaypoint, { x: -300, z: -940 });
+  assertWaypoint(localWaypoint, { x: -370, z: -940 });
   assert.equal(spaceLevelRoute(shifted, 200, -120, 1000, -120, shiftedWaypoint), true);
-  assert.deepEqual(shiftedWaypoint, { x: 300, z: -240 });
+  assertWaypoint(shiftedWaypoint, { x: 230, z: -240 });
 
-  const localBox = local.corridors[0].box;
-  assert.deepEqual(shifted.corridors[0].box, { ...localBox, x: localBox.x + anchor.x, z: localBox.z + anchor.z });
+  // e1c590442a: corridors carry a/b endpoints (the old padded box left with corridor routing).
+  assert.deepEqual(shifted.corridors[0].a, { x: local.corridors[0].a.x + anchor.x, z: local.corridors[0].a.z + anchor.z });
+  assert.deepEqual(shifted.corridors[0].b, { x: local.corridors[0].b.x + anchor.x, z: local.corridors[0].b.z + anchor.z });
   assert.equal(spaceLevelRoute(shifted, 200, -240, 1000, -240, {}), false);
 });
 
@@ -412,13 +421,14 @@ test('Cryo cathedral routes a diagonal that crosses both walls through the near 
       return spaceLevelRoute(level, x0 + at.x, z0 + at.z, x1 + at.x, z1 + at.z, waypoint)
         ? waypoint : null;
     };
-    const west = { x: at.x - 300, z: at.z - 940 };
-    const east = { x: at.x + 300, z: at.z - 940 };
+    // Hull corners (e1c590442a), not the retired corridor mouths at ±300.
+    const west = { x: at.x - 370, z: at.z - 940 };
+    const east = { x: at.x + 370, z: at.z - 940 };
     // The midpoint is in the passage, but the line hits both walls before and after it.
-    assert.deepEqual(route(-400, -1140, 400, -740), west);
-    assert.deepEqual(route(400, -740, -400, -1140), east);
-    assert.deepEqual(route(west.x - at.x, west.z - at.z, 400, -740), east);
-    assert.deepEqual(route(east.x - at.x, east.z - at.z, -400, -1140), west);
+    assertWaypoint(route(-400, -1140, 400, -740), west);
+    assertWaypoint(route(400, -740, -400, -1140), east);
+    assertWaypoint(route(west.x - at.x, west.z - at.z, 400, -740), east);
+    assertWaypoint(route(east.x - at.x, east.z - at.z, -400, -1140), west);
 
     assert.equal(route(-400, -1040, 400, -840), null, 'the full clipped diagonal fits');
     assert.equal(route(-1000, -940, 100, -940), null, 'a clear approach need not have a centered route midpoint');

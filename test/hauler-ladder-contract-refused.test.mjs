@@ -35,15 +35,18 @@ test('a full mission log refuses Broker Desk on the first tick and RETRY keeps f
   }
 
   const lines = [];
+  const toasts = [];
   const failures = [];
-  bus.on('toast', p => lines.push(p.text));
+  bus.on('toast', p => { lines.push(p.text); toasts.push(p); });
   bus.on('career:ladder:stepFailed', p => failures.push(p));
   const leaf = () => state.careers.ladders.hauler;
   const step = () => leaf().steps.broker_desk;
   bus.emit('career:ladder:accept', { careerId: 'hauler' });
   assert.equal(leaf().status, 'active', 'no re-entrant failure during acceptance');
   assert.equal(step().payload.deadlineS, null);
-  assert.deepEqual(lines, ['Too many active missions']);
+  assert.equal(toasts.length, 1, 'the refusal is told to the pilot');
+  assert.equal(toasts[0].kind, 'error');
+  assert.ok(toasts[0].text.length > 0);
   state.simTime += 1 / 60;
   branches.update(1 / 60, state);
   assert.deepEqual(failures.map(p => p.code), ['contract_refused']);

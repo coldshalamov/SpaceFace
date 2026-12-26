@@ -7,6 +7,8 @@ import { isSaveSlotId } from '../src/save/saveSlotIdentity.js';
 import { PROFILE_SETTINGS_KEY } from '../src/core/graphicsProfileBootstrap.js';
 import { ACHIEVEMENTS_STORAGE_KEY } from '../src/systems/achievements.js';
 import { CRUCIBLE_META_STORAGE_KEY } from '../src/systems/survivalRecords.js';
+import { fnv1a } from '../src/save/checksum.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 
 const read = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
@@ -84,4 +86,32 @@ test('no screen holds save key literals', () => {
       assert.equal(hit, undefined, `${rel} hand-writes a storage key: ${hit}`);
     }
   }
+});
+
+test('a save written with the two venue sections still loads and ignores them', async t => {
+  const restored = [];
+  const neighbour = name => ({ name, serialize: () => ({ kept: name }),
+    deserialize: value => restored.push([name, value]) });
+  // These two restore on either side of where the venue sections used to sit.
+  const { save, state } = await campaignFlight(t, [neighbour('spectrum'), neighbour('mercyService')]);
+  const env = save.serialize('quick');
+  assert.equal('orbitalGalleryLedger' in env.data || 'kineticLeague' in env.data, false);
+  // What a build with the venues wrote: a filled gallery ledger and a league match in progress.
+  env.data.orbitalGalleryLedger = { version: 1, attempts: { 'og-a1-straight-cue': 3 },
+    best: { 'og-a1-straight-cue': { won: true, total: 900 } } };
+  env.data.kineticLeague = {
+    memory: { version: 1, discovered: true, scrip: 20, solved: { 'kl-01': true }, records: {} },
+    session: { authoritative: true, eventId: 'kl-02', phase: 'play', simTime: 4, shotTime: 1, tick: 240,
+      bodies: [{ id: 'ball', x: 0, z: 0, vx: 1, vz: 0 }] },
+  };
+  env.checksum = fnv1a(JSON.stringify(env.data));
+  state.player.credits = 1;
+
+  assert.equal(save.loadEnvelope(env, 'quick'), true);
+  assert.equal(state.player.credits, 2000);
+  assert.deepEqual(restored, [['spectrum', { kept: 'spectrum' }], ['mercyService', { kept: 'mercyService' }]]);
+  assert.equal(state.kineticLeague, undefined);
+  assert.equal(state.orbitalGalleryLedger, undefined);
+  const next = save.serializeData();
+  assert.equal('orbitalGalleryLedger' in next || 'kineticLeague' in next, false);
 });

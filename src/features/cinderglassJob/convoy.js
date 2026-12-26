@@ -29,7 +29,9 @@ const routeFor = points => points.map(w => ({ id: w.id, pos: { ...w.pos } }));
 
 function shipSpec(shipId, role, worldRecordId, pos, rot, operationId, displayName) {
   const spec = makeShipEntitySpec(shipId, { team: 2, factionId: CINDERGLASS_JOB_CARRIER_FACTION,
-    pos: { ...pos }, rot, ai: { archetype: role === 'escort' ? 'escort' : 'civilian' } });
+    // These three hulls have real hauler/patrol jobs. Keep their helm on the
+    // route pilot when tactical AI builds its roster.
+    pos: { ...pos }, rot, ai: { passive: true, archetype: role === 'escort' ? 'escort' : 'civilian' } });
   Object.assign(spec, { vel: { x: 0, z: 0 }, ttl: Infinity, collides: true,
     flags: { missionPinned: true, persistent: true }, homeSectorId: CINDERGLASS_JOB_SECTOR_ID });
   Object.assign(spec.data, { cinderglassRole: role, worldRecordId, cinderglassOperationId: operationId,

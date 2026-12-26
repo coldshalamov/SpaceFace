@@ -97,13 +97,14 @@ test('build name: top two families by capped total, ties gun > mind > body', () 
   );
 });
 
-test('build name: per-card caps (Shot 2, the rest 3) bound the totals', () => {
+test('build name: per-card caps (Shot 3, Wide 2, the rest 3) bound the totals', () => {
   const shotHeavy = runWith([
     ...times(SWARM_RANK_SHOT_ID, 9), ...times(SWARM_RANK_PLATING_ID, 3), ...times(SWARM_RANK_MIND_ID, 3),
   ]);
   assert.equal(swarmRunRank(shotHeavy, SWARM_RANK_SHOT_ID), 9, 'the raw record really holds nine Shot picks');
-  // Capped, gun totals 2 and falls out of the top two; uncapped it would lead.
-  assert.equal(pickBuildName(shotHeavy), 'Calm Hull');
+  // 738db425f4 raised the Shot cap 2 -> 3 (four bolts): capped, gun ties mind and body
+  // at 3 and wins the tie, so the pair is gun+mind.
+  assert.equal(pickBuildName(shotHeavy), 'Hail of Knives');
 
   const platingHeavy = runWith([
     ...times(SWARM_RANK_BOUNCE_ID, 3), ...times(SWARM_RANK_MIND_ID, 3), ...times(SWARM_RANK_PLATING_ID, 9),

@@ -1,17 +1,19 @@
 // An overheated ship cools its guns at the combat heatDissipation rate, not the full rate.
+// Player guns carry no heat any more (853ed42e94, owner ruling R5) — enemy heat and vent
+// rules are unchanged, so this pins the enemy hull path.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { weapons } from '../src/systems/weapons.js';
 
 function cool(scale) {
-  const player = {
-    id: 1, alive: true, type: 'ship',
+  const npc = {
+    id: 2, alive: true, type: 'ship',
     data: { weapons: [{ defId: 'pulse', _heat: 10, heatDissip: 4, _cooldown: 0 }] },
   };
   const sys = Object.assign(Object.create(weapons), {
     _byId: new Map([['pulse', { heatDissip: 4 }]]),
-    helpers: { getEntity() { return player; } },
+    helpers: { getEntity() { return npc; } },
     _tickVent() {},
     _tickLock() {},
     _publishIncomingLock() {},
@@ -21,11 +23,11 @@ function cool(scale) {
   const state = {
     playerId: 1,
     combat: scale == null ? { entities: {} } : {
-      entities: { 1: { multipliers: { heatDissipation: scale } } },
+      entities: { 2: { multipliers: { heatDissipation: scale } } },
     },
   };
-  sys._tickPlayerWeaponsOnly(1, state);
-  return player.data.weapons[0]._heat;
+  sys._tickShipMounts(npc, 1, state, false);
+  return npc.data.weapons[0]._heat;
 }
 
 test('a healthy gun cools at the full recharge rate', () => {

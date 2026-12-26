@@ -24,7 +24,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { hash32 } from '../../core/rng.js';
 
 export const WELDERS_SPARKS_EVENT = 'plants:weldersSparks';
 
@@ -143,13 +142,7 @@ export const weldersSparksPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl207', 'spawn') % 100 >= WELDERS_SPARKS_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(WELDERS_SPARKS_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const slate = this._spawnSlate({ x: base.x + 420, z: base.z + 120 });
@@ -162,7 +155,7 @@ export const weldersSparksPlant = {
       pos: { x: base.x + 420, z: base.z + 120 },
       lastSparkAt: this._now(),
     });
-  },
+  }),
 
   _stepStash(spot, now) {
     const s = this.state;

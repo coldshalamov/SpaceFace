@@ -1190,7 +1190,7 @@ try {
 
   if (ORDINARY_TITLE) {
     // Public title route: New Game, any returning-profile confirmation, then Launch.
-    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 90_000 });
+    await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 90_000 });
     const branch = await page.waitForFunction(() => {
       const confirm = document.querySelector('.sf-confirm');
       if (confirm && confirm.offsetParent !== null) return 'confirm';

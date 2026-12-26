@@ -301,12 +301,7 @@ function barStationInfo(stationId, state) {
 /* ── deterministic RNG (FNV-1a hash + pre-advanced mulberry variant) ──────────── */
 
 function fnvHash(s) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
+  return hash32(s);
 }
 
 // Pre-advanced mulberry variant: the state starts at seed + the mulberry
@@ -956,16 +951,6 @@ function prettyType(t) {
 
 function missionOfferTitle(offer) {
   return (offer && (offer.title || prettyType(offer.type))) || 'Contract';
-}
-
-function missionOfferAvailable(ctx, missionId) {
-  const boards = ctx && ctx.state && ctx.state.missions && ctx.state.missions.boards;
-  if (!missionId || !boards) return false;
-  for (const board of Object.values(boards)) {
-    const slots = board && board.slots;
-    if (Array.isArray(slots) && slots.some((offer) => offer && offer.id === missionId)) return true;
-  }
-  return false;
 }
 
 function commodityName(id) {

@@ -36,7 +36,6 @@ function fixture({ sector = 'sector_haumea_rift', runKind = 'adventure' } = {}) 
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createHoldfast();
   sys.init({ state, bus, helpers });
@@ -216,14 +215,12 @@ test('pure rules: spots deterministic, seat gate honest, crack math, owed floor'
   assert.equal(holdfastDriftHome({ pos: { ...HOLDFAST.post }, vel: { x: 0, z: 0 } }), null);
 });
 
-test('destroy + re-init: provider and every owned hull clean', () => {
-  const { state, helpers, sys } = fixture();
-  assert.equal(helpers.sectorCookProviders.length, 1);
+test('destroy + re-init: listeners and every owned hull clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, 0);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter(
     (e) => e.alive && (e.data?.holdfast || e.data?.holdfastSpire || e.data?.holdfastFragment)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
-  assert.equal(helpers.sectorCookProviders.length, 1);
   assert.ok(robot(state));
 });

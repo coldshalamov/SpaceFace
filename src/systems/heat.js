@@ -22,6 +22,7 @@
 // real consequences. All clamp at 1.
 import { clamp01 } from '../core/math.js';
 import { isRunSealed } from '../core/runSeal.js';
+import { gatherStepRadius, hasStepSpatialQuery } from '../core/spatialQuery.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
@@ -367,21 +368,28 @@ function sectorSecurityFor(state) {
 
 // Within the search circle the pilot needs both cover and no witnesses.
 // Outside, only the witness at the instant of a level drop matters.
-function unseenByLaw(state, entity, needsCover) {
+function unseenByLaw(state, entity, needsCover, nearby) {
   const px = entity?.pos?.x, pz = entity?.pos?.z;
   if (!Number.isFinite(px) || !Number.isFinite(pz)) return !needsCover;
   let missing = needsCover ? HEAT_ROCK_FIELD_MIN_ROCKS : 0;
-  const list = Array.isArray(state.entityList) ? state.entityList : [];
+  // Order cannot affect a witness veto or a rock count. Use the solved grid
+  // when present and keep direct calls on their current entity list.
+  const list = hasStepSpatialQuery(state)
+    ? gatherStepRadius(state, entity.pos, Math.max(HEAT_UNSEEN_RADIUS_WU, HEAT_ROCK_FIELD_RADIUS_WU), nearby)
+    : state.entityList || [];
+  let witnessed = false;
   for (const other of list) {
     if (!other || other === entity || other.alive === false || !other.pos) continue;
-    const witness = other.data?.ai?.lawful === true;
-    const rock = missing > 0 && other.type === 'asteroid';
-    if (!witness && !rock) continue;
     const dx = other.pos.x - px, dz = other.pos.z - pz;
     const d2 = dx * dx + dz * dz;
-    if (witness && d2 <= HEAT_UNSEEN_RADIUS_WU * HEAT_UNSEEN_RADIUS_WU) return false;
-    if (rock && d2 <= HEAT_ROCK_FIELD_RADIUS_WU * HEAT_ROCK_FIELD_RADIUS_WU) missing--;
+    if (d2 <= HEAT_UNSEEN_RADIUS_WU * HEAT_UNSEEN_RADIUS_WU && other.data?.ai?.lawful === true) {
+      witnessed = true;
+      break;
+    }
+    if (missing && other.type === 'asteroid' && d2 <= HEAT_ROCK_FIELD_RADIUS_WU * HEAT_ROCK_FIELD_RADIUS_WU) missing--;
   }
+  nearby.length = 0;
+  if (witnessed) return false;
   if (!missing) return true;
   const id = activeSectorId(state);
   const sector = id ? SECTOR_BY_ID.get(id) : null;
@@ -403,6 +411,7 @@ export const heat = {
 
   init(ctx) {
     this.state = ctx.state;
+    this._nearby = [];
     this.bus = ctx.bus;
     this.registry = ctx.registry;
     const player = this.state.player;
@@ -868,7 +877,7 @@ export const heat = {
     const outside = outsideHeatZone(entity, zone);
     if (outside) zone.hiddenS = 0;
     else {
-      const hidden = unseenByLaw(state, entity, true);
+      const hidden = unseenByLaw(state, entity, true, this._nearby);
       zone.hiddenS = hidden ? Math.max(0, zone.hiddenS || 0) + elapsed : 0;
       if (zone.hiddenS < HIDDEN_ROCK_S) {
         zone.outsideS = 0;
@@ -878,7 +887,7 @@ export const heat = {
     zone.outsideS += elapsed;
     if (zone.outsideS < zone.clearAfterS) return;
     // Sample before the first synchronous heat event, including multi-level drops.
-    const unseen = !outside || unseenByLaw(state, entity, false);
+    const unseen = !outside || unseenByLaw(state, entity, false, this._nearby);
     while (zone.active && zone.outsideS >= zone.clearAfterS && heatLevelFor(player.heat) > 0) {
       zone.outsideS -= zone.clearAfterS;
       this._dropOneLevel(heatLevelFor(player.heat) <= 1 && unseen ? 'lost them' : undefined);

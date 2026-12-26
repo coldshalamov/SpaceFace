@@ -185,8 +185,10 @@ test('the wanted line in flight names what you did and to whom, then how to clea
   assert.equal(wantedAlertText(0.22, ram, false, inFlight), 'WANTED · rammed Inspection Cutter · leave the search zone');
   assert.equal(wantedKindText(heatPacket('unlawful_kill', 'Hauler Mk2'), null), ' · killed Hauler Mk2');
   assert.equal(wantedKindText(heatPacket('lawful_kill', 'Patrol Wasp'), null), ' · killed Patrol Wasp');
-  // Theft keeps the kind word; a kill with no readable name keeps the kind word, not an invented party.
-  assert.equal(wantedKindText(heatPacket('payload_theft', 'Hauler Mk2'), null), ' · CARGO THEFT');
+  // Theft names the victim (5bef42545b); with no readable name it — like a kill
+  // with no name — keeps the kind word, not an invented party.
+  assert.equal(wantedKindText(heatPacket('payload_theft', 'Hauler Mk2'), null), ' · stole Hauler Mk2');
+  assert.equal(wantedKindText(heatPacket('payload_theft', null), null), ' · CARGO THEFT');
   assert.equal(wantedKindText(heatPacket('reckless_kill', null), null), ' · RECKLESS KILL');
   assert.equal(wantedKindText({ incident: null }, null), '');
 

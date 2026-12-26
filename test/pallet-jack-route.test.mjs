@@ -38,10 +38,12 @@ function cargoScene(offsetZ = -1800) {
 }
 
 test('quiet-phase refusal stays truthful when the original fast jettison leaves the search radius', async () => {
-  const { source, s, player } = cargoScene(1400);
+  // A lane with no rock in it: the point of this case is a dump that keeps flying.
+  const { source, s, player } = cargoScene(1000);
   try {
     assert.equal(external(source, () => source.getSystem('cargo').jettison('cmdty_electronics', 3)), 3);
-    const cargo = s.entityList.find(e => e.alive && e.data?.jettisonedCargo);
+    // Helios starts with loose pods of its own (4f060a6d54), so name the load that was just dumped.
+    const cargo = s.entityList.find(e => e.alive && e.data?.jettisonedCargo && e.data.commodityId === 'cmdty_electronics');
     external(source, () => source.getSystem('world').relocatePlayerInSector({ x: cargo.pos.x + 250,
       z: cargo.pos.z + 200, heading: Math.PI }, { reason: 'pallet-jack-contest-pocket' }));
     assert.equal(await source.getSystem('physics').prepareBackend(s, { reset: true }), true);

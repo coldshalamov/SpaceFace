@@ -33,7 +33,10 @@ test('Pallet Jack production AI captures the original drifting jettisoned load t
       assert.equal(addCargo(state, 'cmdty_electronics', 3), 3);
       assert.equal(runtime.getSystem('cargo').jettison('cmdty_electronics', 3), 3);
     });
-    cargo = state.entityList.find(e => e.alive && e.data?.jettisonedCargo);
+    // The load this test dumped (candidate selection ranks by cargo value, 91409df583,
+    // so the first jettisoned pod in the list may be ambient freight instead).
+    cargo = state.entityList.find(e => e.alive && e.data?.jettisonedCargo
+      && e.data?.commodityId === 'cmdty_electronics' && e.data?.amount === 3);
     assert.ok(cargo);
     const owner = runtime.getSystem('palletJack');
     owner._nextRequest = Number.POSITIVE_INFINITY;

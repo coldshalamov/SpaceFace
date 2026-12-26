@@ -13,7 +13,7 @@ import {
   wholeShipLodFileForEntity,
   wholeShipVisualForEntity,
 } from '../../../src/render/partsLibrary.js';
-import { renderPackagePilotForSourceUrl } from '../../../src/render/renderPackageManifest.js';
+import { lookupAsset } from '../../../src/render/assetIndex.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } from '../../../src/render/wholeShipLodPolicy.js';
 import { repoPath } from './root.mjs';
 import { liveShieldGeometryRadius } from './shieldShell.mjs';
@@ -59,7 +59,7 @@ export function resolvePackage(relativeFile) {
   }
   const relative = String(relativeFile).replace(/^assets\/ships\/release\/parts\//, '');
   const sourceUrl = `assets/ships/release/parts/${relative}`;
-  const pilot = renderPackagePilotForSourceUrl(sourceUrl);
+  const pilot = lookupAsset(sourceUrl);
   const sourceExists = fs.existsSync(repoPath(sourceUrl));
   const metadataUrl = pilot ? pilot.metadataUrl : null;
   const metadataExists = metadataUrl ? fs.existsSync(repoPath(metadataUrl)) : false;
@@ -69,7 +69,7 @@ export function resolvePackage(relativeFile) {
     runtimeAssetId: pilot ? pilot.runtimeAssetId : null,
     sourceUrl,
     metadataUrl,
-    contentHash: pilot ? pilot.expectedContentHash : null,
+    contentHash: pilot ? pilot.hash : null,
     sourceExists,
     metadataExists,
     relativeFile: relative,

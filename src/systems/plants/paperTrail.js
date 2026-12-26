@@ -17,7 +17,7 @@
 // victimAnchor (lawSecurity publicIncident). Only incidents where attackerId === playerId
 // count as your unpaid fines. Tags are physical props taped at the berth post.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -46,21 +46,14 @@ export function outstandingFinesOf(incidentCount = 0) {
   return Math.max(0, Math.floor(Number(incidentCount) || 0));
 }
 
+const freshPaperTrailRow = (now) => ({ tagIds: [], bouquetAt: -Infinity, lastAt: now });
+
 /**
  * Memory-row builder (pure): per-station berth-post row, FIFO + stale eviction at the cap.
  */
 export function paperTrailRowFor(memory, stationId, now, cap = PAPER_TRAIL_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { tagIds: [], bouquetAt: -Infinity, lastAt: now };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshPaperTrailRow);
 }
 
 export const paperTrailOps = {

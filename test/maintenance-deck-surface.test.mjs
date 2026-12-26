@@ -8,9 +8,11 @@ test('maintenance decks share their compressed grate texture without altering li
   assert.ok(deck);
   assert.equal(deck, baseColorHash(platform, 'esk_deck_grate'));
   for (const pkg of [scaffold, platform]) {
-    // The review embeds each package's KTX2 maps instead of linking a shared image file.
+    // 3cb987de46 (December asset bank): packages carry KTX2 maps embedded or as external
+    // shared `_shared/images/<sha>.ktx2` files — either way every map is compressed KTX2.
     assert.ok(pkg.gltf.images.length >= 2, pkg.key);
-    assert.ok(pkg.gltf.images.every((image) => image.mimeType === 'image/ktx2' && Number.isInteger(image.bufferView)), pkg.key);
+    assert.ok(pkg.gltf.images.every((image) => image.mimeType === 'image/ktx2'
+      && (Number.isInteger(image.bufferView) || (typeof image.uri === 'string' && image.uri.endsWith('.ktx2')))), pkg.key);
     const material = pkg.gltf.materials.find((entry) => entry.name === 'esk_deck_grate');
     assert.ok(material.pbrMetallicRoughness.baseColorTexture);
     assert.equal(material.extras.spacefaceUseScalarPbr, true);

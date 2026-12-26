@@ -9,9 +9,18 @@ import assert from 'node:assert/strict';
 import { economy } from '../src/systems/economy.js';
 import { SID, IRON, boot } from './helpers/stationQuotes.mjs';
 
+// The hold is a bag of stacks (volume is only a readout): one iron stack with `room` units free.
+function bootHold(room, options) {
+  const booted = boot(options);
+  const held = 20 - room;
+  Object.assign(booted.state.player.cargo, { slotCount: 1, slots: [{ commodityId: IRON, qty: held }],
+    items: { [IRON]: held } });
+  return booted;
+}
+
 test('NXI-102: a nearly full hold previews the accepted whole units, not the request', () => {
-  // Iron occupies 1 vol/unit; four free units of hold mean the commit can only accept 4.
-  const { econ } = boot({ capVolume: 24, usedVolume: 20 });
+  // Four free units in the only stack mean the commit can only accept 4.
+  const { econ } = bootHold(4);
   try {
     const q = econ.quote(SID, IRON, 'buy', 10);
     assert.ok(q.ok, 'quote works: ' + q.reason);
@@ -23,19 +32,19 @@ test('NXI-102: a nearly full hold previews the accepted whole units, not the req
 });
 
 test('NXI-102: quote and settlement agree on the accepted amount and price', () => {
-  const { state, econ } = boot({ capVolume: 24, usedVolume: 20 });
+  const { state, econ } = bootHold(4);
   try {
     const q = econ.quote(SID, IRON, 'buy', 10);
     const result = econ.execute(SID, IRON, 'buy', 10);
     assert.ok(result.ok, 'commit succeeds: ' + result.reason);
     assert.equal(result.qty, q.acceptQty, 'the commit accepts exactly the previewed quantity');
     assert.equal(result.total, q.acceptTotal, 'the commit charges the accepted-total the quote named');
-    assert.equal(state.player.cargo.items[IRON], 4, 'cargo gains the accepted amount');
+    assert.equal(state.player.cargo.items[IRON], 20, 'cargo gains the accepted amount');
   } finally { economy._instance = null; }
 });
 
 test('NXI-102: a hold with no room previews zero accepted, and a roomy hold is untouched', () => {
-  const { econ } = boot({ capVolume: 20, usedVolume: 20 });
+  const { econ } = bootHold(0);
   try {
     const q = econ.quote(SID, IRON, 'buy', 5);
     assert.ok(q.ok, 'quote still answers: ' + q.reason);
@@ -54,13 +63,13 @@ test('NXI-102: a hold with no room previews zero accepted, and a roomy hold is u
 });
 
 test('NXI-106: a partial buy fill keeps one consistent cargo, credit and receipt amount', () => {
-  const { state, econ } = boot({ capVolume: 24, usedVolume: 20, credits: 100000 });
+  const { state, econ } = bootHold(4, { credits: 100000 });
   try {
     const creditsBefore = state.player.credits;
     const result = econ.execute(SID, IRON, 'buy', 10, { intentId: 'nxi106-buy' });
     assert.ok(result.ok, 'commit succeeds: ' + result.reason);
     assert.equal(result.qty, 4, 'result reports accepted, not requested, quantity');
-    const cargoDelta = state.player.cargo.items[IRON] || 0;
+    const cargoDelta = (state.player.cargo.items[IRON] || 0) - 16;
     const creditDelta = creditsBefore - state.player.credits;
     assert.equal(cargoDelta, result.qty, 'cargo gained the result quantity');
     assert.equal(creditDelta, result.total, 'credits paid the result total');

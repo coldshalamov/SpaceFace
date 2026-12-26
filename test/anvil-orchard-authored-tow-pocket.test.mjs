@@ -22,7 +22,7 @@ import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { createAttachmentService, effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
@@ -108,6 +108,8 @@ for (const scenario of [
       rot: Math.atan2(escapeDir.z, escapeDir.x),
     }));
     state.playerId = tug.id;
+    // Telemetry is on-demand since 4963652c51; this test reads the tug's drive receipt.
+    requestPhysicsTelemetry(tug);
     const propulsionProfile = resolvePropulsionProfile(tug, state);
     assert.ok(propulsionProfile.mainAccel > 0, 'the fitted Leviathan publishes a usable drive ceiling');
 

@@ -8,6 +8,8 @@
 // Pure frozen data. No bus, no storage, no RNG.
 
 
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
+
 export const SURVIVAL_DEFAULT_HULL_ID = 'ship_kestrel';
 
 /** Axes a returning account is forbidden to raise over a fresh one. */
@@ -18,16 +20,6 @@ export const SURVIVAL_POWER_AXES = Object.freeze([
 export const ZERO_POWER = Object.freeze(Object.fromEntries(
   SURVIVAL_POWER_AXES.map((axis) => [axis, 0]),
 ));
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
 
 function entry(def) {
   return freezeDeep({
@@ -91,10 +83,6 @@ export const SURVIVAL_STARTERS = freezeDeep([
     'Starts with a light kinetic repeater. Lower cadence than Pulse; a different feel.',
   ),
 ]);
-
-export const SURVIVAL_STARTER_BY_ID = Object.freeze(Object.fromEntries(
-  SURVIVAL_STARTERS.map((row) => [row.id, row]),
-));
 
 /**
  * Account unlocks. `grants` names options; `earn` is the only way an id becomes earned.

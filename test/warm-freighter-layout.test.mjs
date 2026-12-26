@@ -12,7 +12,9 @@ const glbPath = 'assets/ships/release/parts/wholeships/mule_production_v1.glb';
 const rows = count => Array.from({ length: count }, (_, i) => ({ moduleId: `original-${i}`, rot: i / 10, scale: 1 }));
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, `${a} != ${b}`);
 const host = { pos: { x: 4000, z: -2000 }, rot: 0, radius: 18 };
-const datum = { center: [0.49363615250941795, 0.7934447155455506, 0], envelope: 17.387331051356725 };
+// d835ef8cc3 re-cooked the Mule (brows over the bells): bounds moved to the
+// values below, matching WARM_FREIGHTER_HOST.assetCenter/assetSize in src.
+const datum = { center: [0.493833065032959, 0.7935398309403323, 0], envelope: 17.387743949890137 };
 
 test('existing rows keep identities and counts in bounded bands, without a missing host', () => {
   for (const [band, count] of [['base', 12], ['bloom', 8], ['ambient', 6]]) {

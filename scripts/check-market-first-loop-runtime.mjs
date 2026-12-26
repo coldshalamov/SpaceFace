@@ -2,9 +2,10 @@
 // check-market-first-loop-runtime.mjs — browser smoke for first-session economy readability.
 //
 // DESIGN TRUTH (src/ui/station/screens/market.js): the Market is an instrument, not a table — a
-// commodity list with live price + trend, a central price chart, a BUY/SELL console, and a Trade
+// commodity list with live buy and sell prices, a central price chart, a BUY/SELL console, and a Trade
 // Routes panel that shows the best known runs (profit) with one-click "Set Course". First-loop bar:
 // a new player can read prices, actually trade (credits move), and plot a profitable route.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { installMarketBuyObservation } from './lib/marketBuyDiagnostics.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { reportStationHandoffFailure, installStationHandoffTimingObserver, startStationHandoffTrace, startMarketBuyCpuProfile } from './lib/stationHandoffDiagnostics.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -45,6 +47,7 @@ try {
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
   // Boots the worker lane — the only simulation that ships.
+  await installFrameKeepalive(page);
   await page.goto(server.baseUrl + '?simLane=worker', { waitUntil: 'domcontentloaded' });
   assert.equal(new URL(page.url()).search, '?simLane=worker', 'market first-loop probe must use the canonical root URL with only the lane pin');
   // Headless boot is roughly TWICE as slow as a real GPU here, and not because the game is slow:
@@ -56,9 +59,8 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: START_TIMEOUT_MS });
   await waitForVisible(page, '[data-screen="mainMenu"]', 15000, 'main menu');
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game rail');
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await pressNewGame(page);
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     const player = state && state.entities && state.entities.get(state.playerId);
@@ -106,11 +108,11 @@ try {
   assert.ok(seeded && seeded.cmdtyId, 'probe should find a live commodity to seed route intel');
 
   // re-render market so routes pick up the seeded intel
-  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="factions"]');
+  await domClick(page, '[data-screen="station"] .sx-dock [data-nav="bar"]');
   await domClick(page, '[data-screen="station"] .sx-dock [data-nav="market"]');
   await page.waitForTimeout(200);
 
-  // ---- readability: list rows with prices + trend, a price chart, stats ----
+  // ---- readability: list rows with buy and sell prices, a price chart, stats ----
   const readable = await page.evaluate(() => {
     const text = (el) => (el && el.textContent || '').replace(/\s+/g, ' ').trim();
     const rows = [...document.querySelectorAll('[data-screen="station"] .sx-mkt-row[data-cmdty]')];
@@ -120,18 +122,14 @@ try {
         id: r.getAttribute('data-cmdty'),
         name: text(r.querySelector('.sx-mkt-row__name')),
         price: text(r.querySelector('.sx-mkt-row__price')),
-        trend: text(r.querySelector('.sx-mkt-row__tr')),
+        sell: text(r.querySelector('.sx-mkt-row__sell')),
       })),
       chart: !!document.querySelector('[data-screen="station"] .sx-mkt-chart'),
       // the four readings under the price trace (marketPresentation.js readoutsHtml): Buy, Sell,
       // Galactic average, Demand -- each a dt with its mark
       stats: [...document.querySelectorAll('[data-screen="station"] .sx-mkt-readouts dt')].map((k) => text(k)),
-      // The docked credit readout lives in the fascia purse. `.sx-credits__v` was a SUPERSEDED
-      // design: no JavaScript in src/ ever emitted that markup, so this assertion had been reading
-      // an element that does not exist and reporting the game broken. Verified live in the station
-      // lab -- `.sxb-purse__value` reads "12,453" under a "Credits" label while `.sx-credits` is
-      // absent from the DOM entirely.
-      credits: text(document.querySelector('[data-screen="station"] .sxb-purse__value')),
+      // Inside a door the credits a pilot reads are in the station head.
+      credits: text(document.querySelector('[data-screen="station"] .sx-dh__credits-v')),
     };
   });
   assert.ok(readable.rowCount > 0, 'Market should list at least one traded commodity at the first dockable station');
@@ -139,7 +137,7 @@ try {
     assert.ok(row.name, 'commodity row should show a name: ' + JSON.stringify(row));
     assert.match(row.price, /\d/, 'commodity row should show a numeric price: ' + JSON.stringify(row));
     assert.notEqual(row.price.replace(/[^\d]/g, ''), '0', 'commodity price should not read as zero: ' + JSON.stringify(row));
-    assert.match(row.trend, /%/, 'commodity row should show a trend %: ' + JSON.stringify(row));
+    assert.ok(row.sell, 'commodity row should show what the station pays (or a dash): ' + JSON.stringify(row));
   }
   assert.equal(readable.chart, true, 'Market should render a price chart for the selected commodity');
   for (const stat of ['Buy', 'Sell', 'Demand']) {
@@ -179,10 +177,14 @@ try {
   }
   const c1 = await page.evaluate(() => window.SF.state.player.credits);
   assert.ok(c1 < c0, 'buying should spend credits: ' + c0 + ' -> ' + c1);
+  await page.waitForFunction(() => Object.values(window.SF.state.player.cargo.items || {}).some((qty) => qty > 0),
+    null, { timeout: DOCK_TIMEOUT_MS });
 
-  // ---- cargo handoff: the common "sell what I hauled" action must open the same Market in
-  // sell mode and focus its list on what is actually in the hold, even when Market is already open.
-  await domClick(page, '[data-screen="station"] .sxb-next[data-handoff="market"][data-handoff-mode="sell"]');
+  // ---- cargo handoff: the common "sell what I hauled" action (Hold on the door head, then the good in
+  // the manifest) must open the same Market in sell mode and focus its list on what is actually in the
+  // hold, even when Market is already open.
+  await domClick(page, '[data-screen="station"] .sx-dh [data-hold]');
+  await domClick(page, '[data-screen="station"] .sx-pop--hold [data-hold-item]');
   await page.waitForFunction(() => {
     const active = document.querySelector('[data-screen="station"] .sx-seg__btn.is-on');
     return active && active.getAttribute('data-mode') === 'sell';
@@ -235,16 +237,20 @@ try {
 
   const probeRow = routes.rows.find((r) => r.dest === '__probe_trade_dest');
   assert.ok(probeRow, 'the seeded buyer should appear as a route destination: ' + JSON.stringify(routes.rows));
-  const nav = await page.evaluate(() => {
-    const btn = document.querySelector('[data-screen="station"] .sx-route-row [data-course][data-dest="__probe_trade_dest"]');
-    if (!btn) return { clicked: false };
-    btn.click();
-    const wp = window.SF.state.nav && window.SF.state.nav.waypoint;
-    return { clicked: true, waypoint: wp };
-  });
-  assert.equal(nav.clicked, true, 'Set Course should be clickable');
-  assert.equal(nav.waypoint && nav.waypoint.kind, 'trade', 'Set Course should plot a trade waypoint');
-  assert.equal(nav.waypoint && nav.waypoint.stationId, '__probe_trade_dest', 'Set Course should target the seeded buyer station');
+  const course = page.locator('[data-screen="station"] .sx-route-row [data-course][data-dest="__probe_trade_dest"]').first();
+  const commodityId = await course.getAttribute('data-course');
+  await course.click({ timeout: DOCK_TIMEOUT_MS });
+  // The click queues a nav command. Read the worker's published waypoint,
+  // including the buyer and commodity selected by this particular row.
+  const waypoint = await page.waitForFunction((commodity) => {
+    const wp = window.SF.state.nav?.waypoint;
+    return wp?.kind === 'trade' && wp.stationId === '__probe_trade_dest'
+      && wp.commodityId === commodity ? wp : false;
+  }, commodityId, { timeout: DOCK_TIMEOUT_MS });
+  const plotted = await waypoint.jsonValue();
+  assert.equal(plotted.kind, 'trade', 'Set Course should plot a trade waypoint');
+  assert.equal(plotted.stationId, '__probe_trade_dest', 'Set Course should target the seeded buyer station');
+  assert.equal(plotted.commodityId, seeded.cmdtyId, 'Set Course should keep the traded commodity');
 
   assert.deepEqual(issues.errorIssues(), [], 'market first-loop probe should not record page errors');
   console.log('Market first loop OK: readable prices + chart -> BUY moves credits -> Trade Routes profit + Set Course plots a trade waypoint');
@@ -272,17 +278,6 @@ async function waitForVisible(page, selector, timeoutMs, label) {
     const r = el.getBoundingClientRect();
     return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 20 && r.height > 10;
   }, selector, { timeout: timeoutMs }).catch((err) => { throw new Error('Timed out waiting for ' + label + ': ' + err.message); });
-}
-
-async function clickButton(page, label) {
-  return page.evaluate((wanted) => {
-    const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-    const exact = [...document.querySelectorAll('button')].find((b) => normalize(b.textContent) === normalize(wanted));
-    const button = exact || [...document.querySelectorAll('button')].find((b) => normalize(b.textContent).includes(normalize(wanted)));
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  }, label);
 }
 
 async function startFreshServer() {

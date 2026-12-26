@@ -72,7 +72,7 @@ Asteroids live out in the **belt sectors** (e.g. Ceres Belt) — the starting hu
 - **Missions** — deterministic station boards, 22 mission types (delivery, bounty, mining quota, escort, smuggling, …), objective tracking, and an 8-beat story spine arranged into four acts that teaches the systems.
 - **Automation (anti‑idle)** — mining drones, hired traders on routes, outposts, fleet orders — passive income that is **capped** below active earnings, with upkeep, loss risk, and offline catch‑up.
 - **Full UI** — flight HUD (vitals, throttle, radar, target panel, cargo/credits, alerts), station hub (market/shipyard/outfitting/missions/services/factions/bar), star map, tech tree, automation panel, pause/settings/save‑load/help/main menu.
-- **Save/load** — versioned saves to localStorage + JSON export/import, autosave, migrations.
+- **Save/load** — versioned campaign files (IndexedDB on the hosted web build) + JSON export/import, autosave, migrations.
 - **Audio system** — synthesized state-driven SFX and adaptive music today, with shared buses and an authored-source path for cues that benefit from recorded material.
 
 ---

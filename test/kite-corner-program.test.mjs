@@ -143,14 +143,25 @@ function stationMountHarness() {
     createKiteCornerScreen(_ctx, opts) { returnToServices = opts.onReturn; return programme; },
     closePop() {}, setCommsOpen() {}, DESTINATIONS: [...screens.keys()].map(id => ({ id })),
     app: node(), rootEl: node(), dock: { setActive() {} }, stationOperationToSurface: id => id,
-    applyDestinationRegister() {}, screenFor: dest => screens.get(dest.id), effects: { navigate() {}, syncPolicy() {} },
+    applyDestinationRegister() {}, screenFor: dest => screens.get(dest.id), effects: { navigate() {}, syncPolicy() {}, show() {} },
     isPhoneLayout: () => false, renderStatus() {}, applyDockAttention() {}, lastMissionAttention: null,
     markStationControl,
+    // Doubles for the current stationApp.js owner block (kite + navigate +
+    // refresh): the slices below name these in scope.
+    offerReturnLoad() {}, lawFineDesk: { refresh() {}, setActive() {} },
+    isConfirmOpen: () => false, popOpen: false, concourseScreen: { el: node(), onShow() {}, refresh() {} },
+    titleBlock: null, facilityRailEl: null, clearReceiptStroke() {}, renderHandoff() {},
+    withScreenTransition: (fn) => fn(), STATION_OPERATION_TO_VIEW: {}, activeMarketRow: () => null,
+    requestUiFrame: () => 0, cancelUiFrame() {}, isFocusableControl: () => false, launchEl: null,
   };
-  const mount = stationSource.slice(stationSource.indexOf("  // Kite's Corner borrows"), stationSource.indexOf('  // The register per destination'));
+  // The old end marker ('// The register per destination') is gone from
+  // stationApp.js; the kite block now runs to the destination-register
+  // scrim comment, and the slice must stop there or it eats the outer
+  // factory return (Illegal return statement in the vm script).
+  const mount = stationSource.slice(stationSource.indexOf("  // Kite's Corner borrows"), stationSource.indexOf('  // Market and Ledger use a deeper scrim'));
   const refresh = stationSource.slice(stationSource.indexOf('  function refresh(_nextCtx'), stationSource.indexOf('  // Implicit exits'));
   const active = stationSource.slice(stationSource.indexOf('  function activeScreen()'), stationSource.indexOf('\n  return {\n    el: app,'));
-  const api = vm.runInNewContext(`let activeId = 'market', shown = true; ${mount}\n${refresh}\n${active}\n({ openKite, closeKite, navigate, refresh, syncKiteEntry, activeScreen, get activeId() { return activeId; }, get open() { return kiteOpen; } })`, context);
+  const api = vm.runInNewContext(`let activeId = 'market', shown = true, guideReturnFrame = 0, phoneScrollFrame = 0, remedyReturn = null; ${mount}\n${refresh}\n${active}\n({ openKite, closeKite, navigate, refresh, syncKiteEntry, activeScreen, get activeId() { return activeId; }, get open() { return kiteOpen; } })`, context);
   return { api, calls, state, bodyEl, button: controls[0], programme, returnToServices: () => returnToServices() };
 }
 test('normal Ceres footer entry preserves the service and returns focus without campaign writes', () => {
@@ -192,6 +203,7 @@ test('mission attention updates never reopen a hidden service or interrupt the p
   for (const onboardingChoice of [false, true]) {
     let got;
     vm.runInNewContext(`(() => { ${handler} })()`, { shown: true, kiteOpen: true, payload: { onboardingChoice },
+      offerReturnLoad() {},
       applyDockAttention(options) { got = options; } });
     assert.equal(got.allowAutoOpen, false); assert.equal(got.refreshActive, false);
   }

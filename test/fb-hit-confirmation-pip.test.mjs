@@ -69,9 +69,16 @@ function makeWorld({ hitPips = true, damageNumbers = true, flashReduce = false, 
 
 test('the visor pickup receipt stays at the accepted cargo transfer when the camera moves', () => {
   let cameraShift = 0;
+  // Word boxes arrive from a ResizeObserver after layout; this one reports a 110 x 32 card.
+  globalThis.document.defaultView = { ResizeObserver: class {
+    constructor(deliver) { this.deliver = deliver; }
+    observe(target) { this.deliver([{ target, borderBoxSize: [{ inlineSize: 110, blockSize: 32 }] }]); }
+    unobserve() {}
+  } };
   const { bus, ft, layer, state } = makeWorld({ damageNumbers: false, helpers: {
     worldToScreen: pos => ({ x: pos.x + 400 + cameraShift, y: pos.z + 260, onScreen: true }),
   } });
+  delete globalThis.document.defaultView;
   const previousDataset = bodyEl.dataset;
   bodyEl.dataset = { hudSkin: 'orrery' };
   state.mode = 'flight';
@@ -83,8 +90,6 @@ test('the visor pickup receipt stays at the accepted cargo transfer when the cam
     bus.emit('pickup:collected', { ...pickup, acceptedAmount: 4 });
     const card = layer.children.find(el => el.className.includes('sf-ft--world-receipt'));
     assert.equal(card?.textContent, '+4 Fuel Cells');
-    card.offsetWidth = 110;
-    card.offsetHeight = 32;
     const stem = card.children[0];
     stem.style.setProperty = (name, value) => { stem.style[name] = value; };
     ft.update(0.2);
@@ -198,18 +203,7 @@ test('two floor tags projected onto one point take separate seats', () => {
   const padLayer = world.layer.children.find((el) => el.id === 'sf-floorpads');
   padLayer.clientWidth = 800;
   padLayer.clientHeight = 600;
-  const layoutAccesses = [];
-  for (const el of padLayer.children) {
-    Object.defineProperty(el, 'offsetWidth', { get() { layoutAccesses.push('read'); return 100; } });
-    el.offsetHeight = 20;
-    let transform = el.style.transform;
-    Object.defineProperty(el.style, 'transform', {
-      get: () => transform,
-      set: value => { layoutAccesses.push('write'); transform = value; },
-    });
-  }
   world.ft.update(0.016);
-  assert.deepEqual(layoutAccesses.slice(0, 2), ['read', 'read'], 'measure both chips before positioning either');
   const centers = padLayer.children.map(el => el.style.transform.match(/translate3d\(([-.\d]+)px,([-.\d]+)px/).slice(1).map(Number));
   assert.equal(centers.length, 2);
   assert.ok(Math.abs(centers[0][0] - centers[1][0]) >= 100
@@ -266,7 +260,7 @@ test('FB-019: shield-layer damage paints the ring pip at the target', () => {
   assert.ok(pip.className.includes('sf-ft--pip-shield'));
 });
 
-test('FB-019: a textless pip follows the hit without measuring, while its damage word still sizes', () => {
+test('FB-019: a textless pip keeps its seat at the impact, and placing it never reads layout', () => {
   const world = makeWorld({ helpers: {
     worldToScreen: pos => ({ x: pos.x + 200, y: pos.z + 240, onScreen: true }),
   } });
@@ -281,7 +275,6 @@ test('FB-019: a textless pip follows the hit without measuring, while its damage
 
   const pipX = () => Number(/^translate3d\(([-.\d]+)px,/.exec(pip.style.transform)?.[1]);
   world.ft.update(0.016);
-  assert.deepEqual(reads, ['word:width', 'word:height']);
   const firstX = pipX();
   assert.ok(Math.abs(firstX - 300) < 1);
   assert.ok(Number(pip.style.opacity) > 0, 'the pip is visible on its first positioned frame');
@@ -289,8 +282,8 @@ test('FB-019: a textless pip follows the hit without measuring, while its damage
 
   world.target.pos.x += 60;
   world.ft.update(0.016);
-  assert.ok(Math.abs(pipX() - firstX - 60) < 1, 'the pip tracks its live target');
-  assert.deepEqual(reads, ['word:width', 'word:height'], 'settled geometry needs no second read');
+  assert.equal(pipX(), firstX, 'the receipt marks where the shot landed, not where the hull went');
+  assert.deepEqual(reads, [], 'placement never forces a layout read');
 });
 
 test('FB-019: armor and hull hits paint their own marks', () => {

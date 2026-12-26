@@ -60,7 +60,8 @@ test('Ceres production source is a real claim crate; towing and receiver proximi
     h.attach();h.state.player.targetId=h.crate.id;
     assert.equal(contactHailAvailability(h.state).kind,'tally_three');
     assert.equal(h.sim.registry.get('physics')._sg02.records.get(h.crate.id).body.mass(),180);
-    const offer=h.hail();assert.match(offer.lines.join(' '),/OWNED.*4u.*cr/);assert.match(offer.lines.join(' '),/CERES-RECOVERY-03/);
+    // df01ea648d: cargo counts read "4 units / 140 cr" on player lines (no bare "4u").
+    const offer=h.hail();assert.match(offer.lines.join(' '),/OWNED.*4 units \/ 140 cr/);assert.match(offer.lines.join(' '),/CERES-RECOVERY-03/);
     assert.equal(source.extracted,false);assert.equal(h.state.player.credits,before);
     const actor=tallyThreeBody(h.state,T.assessorId),body=h.sim.registry.get('physics')._sg02.records.get(actor.id);
     assert.equal(actor.data.placeId,'place_tally_three');assert.equal(actor.data.placeScale,1);

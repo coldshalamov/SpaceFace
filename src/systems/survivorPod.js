@@ -30,7 +30,7 @@ import { copyJsonTree as clone } from '../core/jsonTree.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { clearEntityRuntime, occupantGenerationOf } from '../core/entity.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
@@ -709,21 +709,7 @@ export const survivorPod = {
     };
     if (this._bus && this._bus.on) {
       this._bus.on('salvage:placed', this._onPlaced);
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains the same _onSectorEnter under its slice clock in listener order.
-      this._bus.on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this._state, p, this._cookProvider)) return;
-        this._onSectorEnter(p);
-      });
-      // Census arm: survivor-pod promotion lands inside the sector cook deterministically.
-      if (this.helpers) {
-        this._cookProvider = (sector) => this._enterSteps({
-          sectorId: (sector && sector.id)
-            || (this.state && this.state.world && this.state.world.currentSectorId),
-        });
-        (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-          .push(this._cookProvider);
-      }
+      this._bus.on('sector:enter', (p) => this._onSectorEnter(p));
       this._bus.on('mission:offered', this._onMissionOffered);
       this._bus.on('survivorPod:choose', this._onChoice);
       this._bus.on('survivorPod:heatCooled', this._onHeatCooled);

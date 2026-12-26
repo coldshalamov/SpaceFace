@@ -158,9 +158,9 @@ test('a gun hit curls the grazer at a survivable hull, the ball flies long and c
     for (let i = 0; i < 8; i++) { state.tick++; state.simTime += dt; native.syncFromEntities(state.entityList);
       buildStepSpatialQuery(state); tether.update(dt, state); native.step(dt, state.tick); }
     state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
-    state.tick++; state.simTime += dt; tether.update(dt, state); native.step(dt, state.tick);
+    state.tick++; state.simTime += dt; buildStepSpatialQuery(state); tether.update(dt, state); native.step(dt, state.tick);
     state.input.actions.tetherFire = false;
-    for (let i = 0; i < 2; i++) { state.tick++; state.simTime += dt; tether.update(dt, state); native.step(dt, state.tick); }
+    for (let i = 0; i < 2; i++) { state.tick++; state.simTime += dt; buildStepSpatialQuery(state); tether.update(dt, state); native.step(dt, state.tick); }
     assert.equal(state.player.tether.targetId, animal.id);
     native.records.get(animal.id).body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     animal.vel.set(0, 0, 0);

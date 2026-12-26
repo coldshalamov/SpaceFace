@@ -1094,4 +1094,3 @@ export function createWreckCourtSystem() {
   };
 }
 
-export const wreckCourt = createWreckCourtSystem();

@@ -154,14 +154,9 @@ export const dockDenyBanner = {
       ...(deny.reason === 'speed' ? { speedGate: deny.speedGate } : {}) };
     if (this._bus && this._bus.emit) {
       this._bus.emit('dock:denied', { stationId: deny.stationId, reason: deny.reason, text: deny.text, remedy,
+        factionId: deny.factionId,
         ...(deny.reason === 'speed' ? { speedGate: deny.speedGate } : {}) });
     }
-
-    // ONE comm-denial voice line per attempt — through the arbiter, never a raw toast.
-    const helpers = (this._ctx && this._ctx.helpers) || {};
-    const line = { channel: 'comms', text: deny.text, kind: 'dockDeny', factionId: deny.factionId };
-    if (helpers.voice?.say) helpers.voice.say(line);
-    else this._bus?.emit?.('voice:say', line);
 
     this._render(deny, remedy);
   },

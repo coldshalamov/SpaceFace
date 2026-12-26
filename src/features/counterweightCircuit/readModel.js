@@ -11,7 +11,6 @@ import {
   OFFER_RANGE_WU, DISCOVER_RANGE_WU, GHOST_MAX_SAMPLES,
 } from './definition.js';
 import { venueAnchorGlobal } from './physical.js';
-import { medalAtMost } from './scoring.js';
 import { ghostAllowed } from './ghost.js';
 import { copyCounterweightHandling } from './handlingReadout.js';
 

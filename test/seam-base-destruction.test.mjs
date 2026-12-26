@@ -24,6 +24,7 @@ import { combat } from '../src/systems/combat.js';
 import { economy } from '../src/systems/economy.js';
 import { sectorSim } from '../src/systems/sectorSim.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 
@@ -32,9 +33,11 @@ const ANCHOR = Object.freeze({ x: 9200, z: 9200 });
 const SHAPE_ID = 'press_camp_raid';
 
 function makeHarness() {
+  // aiPorts is in the production schedule (table(ALL)) and owns helpers.aiManeuver,
+  // which freeCaptive needs to release the captive (7fcda9f414).
   const sim = createSimulation({
     seed: 47,
-    systems: [spawnBudget, encounterDirector, combat],
+    systems: [spawnBudget, encounterDirector, combat, aiPorts],
   });
   const { state, bus } = sim;
   state.mode = 'flight';

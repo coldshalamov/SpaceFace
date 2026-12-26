@@ -260,11 +260,14 @@ test('time-trial restart leaves the shared F8 travel key available outside its r
 });
 
 test('gamepad A/B own an open confirm instead of falling through to the screen', () => {
+  // b2009a8a9d (UI-PASS) rewrote the pad grammar: `confirming` gate, optional-chained
+  // presses, hold-to-confirm on accept, nav between Cancel and the verb.
   assert.match(
     INPUT_SRC,
-    /if \(isConfirmOpen\(\)\) \{\s*if \(gp\.actions\.accept && gp\.actions\.accept\.pressed\) confirmGamepadAccept\(\);/,
+    /if \(confirming\) \{\s*cancelPadVerbs\(\);\s*if \(gp\.actions\.cancel\?\.\pressed\) \{ confirmGamepadCancel\(\); return; \}/,
   );
-  assert.match(INPUT_SRC, /gp\.actions\.cancel && gp\.actions\.cancel\.pressed\) confirmGamepadCancel\(\)/);
+  assert.match(INPUT_SRC, /if \(!holding && gp\.actions\.accept\?\.\pressed\) confirmGamepadAccept\(\);/);
+  assert.match(INPUT_SRC, /if \(directionStep\(d\)\) confirmGamepadNav\(d\);/);
   assert.equal(isConfirmOpen(), false);
   assert.equal(confirmGamepadAccept(), false);
   assert.equal(confirmGamepadCancel(), false);
@@ -274,7 +277,8 @@ test('gamepad A/B own an open confirm instead of falling through to the screen',
 // screen) and restores routing — the capture listeners are removed and the pad capture handler
 // cleared so ordinary navigation works again.
 test('a canceled rebind capture eats its Escape and restores routing', () => {
-  assert.match(SETTINGS_SRC, /const onKey = \(ev\) => \{\s*ev\.preventDefault\(\); ev\.stopPropagation\(\);[\s\S]{0,160}ev\.code === 'Escape'\) \{ done\(false\); return; \}/);
+  // e160c16f94 added the repeat guard and the ev.key Escape alias inside the window.
+  assert.match(SETTINGS_SRC, /const onKey = \(ev\) => \{\s*ev\.preventDefault\(\); ev\.stopPropagation\(\);[\s\S]{0,300}ev\.code === 'Escape' \|\| ev\.key === 'Escape'\) \{ done\(false\); return; \}/);
   assert.match(SETTINGS_SRC, /window\.removeEventListener\('keydown', onKey, true\)/);
   assert.match(SETTINGS_SRC, /setGamepadCaptureHandler\(null\)/);
 });

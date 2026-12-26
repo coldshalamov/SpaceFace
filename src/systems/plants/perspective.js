@@ -13,7 +13,7 @@
 //   does NOT turn (this plant never claims it), and the worse-one spawns as its own hull.
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { isPlayerWanted } from '../heat.js';
 import { isMistakenPatrol } from './mistaken.js';
@@ -60,24 +60,15 @@ export function perspectivePass(player, patrol, tuning = PERSPECTIVE_TUNING) {
   return { dist: d, relSpeed };
 }
 
+const freshPerspectiveRow = (now) => ({ lastPassAt: -Infinity, worseOneId: null, worseOneAt: -Infinity, foundAt: -Infinity, lastAt: now });
+const perspectiveRowStale = (old, now) => now - old.lastAt > PERSPECTIVE_TUNING.passCooldownS * 4;
+
 /**
  * Memory-row builder (pure): perspective bookkeeping, FIFO + stale eviction at the cap.
  */
 export function perspectiveRowFor(memory, key, now, cap = PERSPECTIVE_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > PERSPECTIVE_TUNING.passCooldownS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastPassAt: -Infinity, worseOneId: null, worseOneAt: -Infinity, foundAt: -Infinity, lastAt: now };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshPerspectiveRow, perspectiveRowStale);
 }
 
 export const perspectiveOps = {
@@ -88,15 +79,6 @@ export const perspectiveOps = {
   _perspectiveMemoryMap() {
     if (!(this._perspectiveMemory instanceof Map)) this._perspectiveMemory = new Map();
     return this._perspectiveMemory;
-  },
-
-  _perspectiveEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   /**
@@ -171,7 +153,7 @@ export const perspectiveOps = {
     const now = finite(state.simTime, 0);
     const row = this._perspectiveMemoryMap().get('lane');
     if (!row || !row.worseOneId || row.foundAt >= 0) return false;
-    const worseOne = this._perspectiveEntityById(row.worseOneId);
+    const worseOne = rosterEntity(this.state, row.worseOneId);
     if (!worseOne || worseOne.alive === false || !worseOne.pos) return false;
     const d = Math.hypot(finite(player.pos.x) - finite(worseOne.pos.x), finite(player.pos.z) - finite(worseOne.pos.z));
     if (d > PERSPECTIVE_TUNING.findRangeWu) return false;

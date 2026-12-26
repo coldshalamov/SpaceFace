@@ -50,6 +50,11 @@ const PAGE_SIDE = [
 ];
 
 export default [
+  // `eslint .` must not walk the local piles (.dev alone held a million files) or the asset tree.
+  { ignores: [
+    '.dev/**', '.devshots/**', '.worktrees/**', '.campaign/**', '.vercel/**', '.tmp*/**', 'scratch/**',
+    'agent-tools/**', 'assets/**', 'build/**', 'dist/**', 'vendor/**',
+  ] },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
   {
     files: ['src/**/*.{js,mjs}', 'server.js'],

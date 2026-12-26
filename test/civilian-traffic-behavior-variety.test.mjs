@@ -498,6 +498,7 @@ test('a scrape between working hulls is an accident; a ram by the pilot and gunf
   assert.deepEqual(hit(launch.id, 'collision'), [0, 0], 'another working hull');
   assert.deepEqual(hit(player.id, 'collision'), [1, 1], 'the pilot rammed it');
   assert.deepEqual(hit(launch.id, 'weapon'), [2, 2], 'it was shot');
+  assert.deepEqual(hit(tug.id, 'collision'), [2, 2], 'it hurt itself');
 });
 
 test('ordinary ships obey the same physics everyone else does (no teleporting out of danger)', () => {

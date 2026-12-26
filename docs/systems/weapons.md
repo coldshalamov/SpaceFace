@@ -10,7 +10,7 @@ See the [working-draft review](../../build_map.md#flight-and-combat-decisions) f
 
 Beyond guns there are missile racks, beams, mines, wells and tools that act on one body (snare, marker, shunt, tumbler). The Bomb power (key 4) drops drift bombs from a fitted rack: two sockets at the start, loaded with Frag and Goo.
 
-In Swarm guns are bought on the floor, the Forge upgrades the gun in hand, and run credits buy rate-of-fire levels. In Adventure the same guns are bought, salvaged and fitted at a station, and bombs are bought into hangar stock and loaded into the rack.
+In Swarm guns are bought on the floor and the Forge upgrades the gun in hand. In Adventure the same guns are bought, salvaged and fitted at a station, and bombs are bought into hangar stock and loaded into the rack.
 
 ## 2. How it works
 
@@ -24,7 +24,7 @@ In Swarm guns are bought on the floor, the Forge upgrades the gun in hand, and r
 - `src/systems/heat.js` owns WANTED heat. Keep it independent of weapon state. Remove stale player gun locks on restore without clearing real power cooldowns or enemy heat.
 - `src/systems/bombs.js`, export `bombs`, owns the bay: `state.bombs` (rack, stock, selection, cooldowns), bomb entities (type `bomb`) and their fields. Bombs write their own kinematics (`physicsBody: false`); blast math is in `src/combat/bombDynamics.js` and `src/combat/shockwaveSweep.js`.
 - `src/systems/mines.js`, export `mines`, owns entities of type `mine` (laid by mine-layer AI, thrown by the player, or placed on `mines:placeRequest`). The Vector Mine and Gravity Well weapons are separate: `weapons.js` spawns type `vectormine` entities (`_spawnVectorMine`, `_tickVectorMines`) and runs the mortar and debris orbit itself.
-- AI side: `src/ai/gunnery.js` (lead pip, wraps `solveLeadAngle` from `src/combat/leadAngle.js`), `src/ai/fireDiscipline.js`, `src/systems/aiFireIntent.js`, `src/ai/mineLayerVerb.js`, `src/ai/npcBombMirror.js`.
+- AI side: `src/systems/aiFireIntent.js` (aims with `solveLeadAngle` from `src/combat/leadAngle.js`), `src/ai/fireDiscipline.js`, `src/ai/mineLayerVerb.js`, `src/ai/npcBombMirror.js`.
 - Render reads results: `src/render/weapons/` (`presenter.js`, `recipes.js`), `src/render/bombPresentation.js`. Audio: `src/audio/bombAudio.js`.
 
 ### Data tables
@@ -32,7 +32,7 @@ In Swarm guns are bought on the floor, the Forge upgrades the gun in hand, and r
 - `src/data/weapons.js`: `SHIPPED_WEAPONS`, `WEAPONS` (51 rows, including saucer and emergent-primitive rows), `WEAPON_MOUNT_CLASSES`, `HARDPOINT_ACCEPTS`, `npcWeaponDef`. Rows carry damage, rate, energy, speed, range, heat, `impulsePerHit`, `tumbleTorque` and `statuses`. User-dropped JSON weapons merge in at module load, and unknown keys are rejected (`USER_WEAPON_KEYS`).
 - `src/data/gunFamilies.js`: `GUN_FAMILIES`, `GUN_FAMILY_BY_WEAPON_ID`, `gunFamilyOf`, `GUN_FAMILY_BANDS`, `ROCK_SIZE_CLASS`, `rockKickSpeed`, `weaponShopFigures`. Every weapon id has a family.
 - `src/data/bombs.js`: `BOMB_DEFS`, `BOMB_DRIFT`, `BOMB_RACK`, `BOMB_STARTER_KIT`, `resolvedBombDef`.
-- `src/data/swarmWeaponLevels.js` (rate levels), `src/data/swarmMods.js` (Forge, `SWARM_FORGE_HERO_FORMS`, `swarmForgeTraits`), `src/data/swarmStarterProfiles.js` (per-hull damage multiplier), `src/data/combatDefs.js` (status ids).
+- `src/data/swarmMods.js` (Forge, `SWARM_FORGE_HERO_FORMS`, `swarmForgeTraits`), `src/data/swarmStarterProfiles.js` (per-hull damage multiplier), `src/data/combatDefs.js` (status ids).
 - NPC guns use the same rows: `npcWeaponDef(def)` overlays `npcProfile`, and enemy rows in `src/data/enemies.js` add `dmgOverride` and `rofOverride`.
 
 ### Families
@@ -66,13 +66,12 @@ The former player vent, feathering band and heat gauge are retired by R5. Existi
 - Pulse Laser S uses an explicit enemy profile. Preserve enemy rate, damage, travel and spread when player tuning changes.
 - `TURRET_RING_OUTPUT` 0.75 (damage and splash an aimed gun keeps on a ring), `TURRET_SLEW_RAD_S` 1.5, `STAGGER_MIN_KICK_IMPULSE` 140, `SHOVE_METRIC_MIN` 10 (smallest impulse the shop shows as kick).
 - Rock kick scale (`ROCK_SIZE_CLASS`): radius to 14 is 1.6, to 26 is 1, to 45 is 0.2, larger is 0.
-- Missiles (`missileV2`, on in production): fuel 6 s, seeker cone 100 deg, seeker range 2000, coast drag 16 (`MISSILE_*` in `weapons.js`).
+- Missiles: fuel 6 s, seeker cone 100 deg, seeker range 2000, coast drag 16 (`MISSILE_*` in `weapons.js`).
 - Projectiles: `PROJECTILE_FLIGHT_SECONDS` 16, bounce refresh `PROJECTILE_BOUNCE_REFRESH_SECONDS` 12 up to `PROJECTILE_BOUNCE_REFRESH_CAP` 3, `PROJECTILE_LIVE_CAP` 420 (oldest retire first). `range` is engagement range, not the flight limit.
-- Incinerator Twin Laser M (`wpn_incinerator_m`): spinal, tier 4, hitscan beam, dmg 105/s, range 280, energy 24, heat 64/s against dissipation 23, applies `status_burning` 3 stacks for 240 ticks. Adventure unlocks it with the `tech_capital_weapons` research; Swarm puts it on the Cinder Sluice floor as a wall gun from wave 2. `incineratorBeamOrigins` seats its two apertures on the hull's forward skin.
+- Incinerator Twin Laser M (`wpn_incinerator_m`): spinal, tier 4, hitscan beam, dmg 105/s, range 280, energy 24, heat 64/s against dissipation 23, applies `status_burning` 3 stacks for 240 ticks. Adventure unlocks it with the `tech_capital_weapons` research. `incineratorBeamOrigins` seats its two apertures on the hull's forward skin.
 
 Swarm:
 
-- Weapon levels: `SWARM_WEAPON_LEVEL_MAX` 5, each level adds `SWARM_WEAPON_LEVEL_STEP` 0.12 to the rate (`swarmWeaponRofScale`). Prices by level: 18, 30, 46, 66, 90 run credits.
 - Forge: `SWARM_FORGE_PRICE` 3500, `SWARM_FORGE_DMG_MULT` 1.4, `SWARM_FORGE_IMPULSE_MULT` 1.35, once per gun per run. Six hero forms in `SWARM_FORGE_HERO_FORMS`: Concussion Cannon to Wrecking Ball, Bank Stream to Pinball, Railgun to Skewer, Heavy Beam to Sunlance, Disc Launcher to Ricochet Saw, Singularity Mortar to Event Horizon. Any other gun becomes "Forged <name>".
 - Hull weapon multiplier (`SWARM_STARTER_PROFILES`): Kestrel 1.4, Wasp 2.0, Mule 1.0.
 
@@ -124,4 +123,4 @@ Keep the current `GUN_FAMILIES` and the R5 damage and kick trade. The old Armory
 - Sustain, release, old saves and firing exceptions follow [the firing brief](../../plans/first-hour/briefs/fh2.refvid.01-gun-reliability.md).
 - A fire behaviour: `_serviceBeam`, `_serviceDeployWeapon`, `_serviceProjectileWeapon` in `weapons.js`; volley shape in `src/combat/attackSpec.js`.
 - A bomb payload or the rack economy: `src/data/bombs.js` (`BOMB_DEFS`, `BOMB_RACK`); behaviour in `src/systems/bombs.js`; blast and field math in `src/combat/bombDynamics.js`.
-- Swarm Forge and rate levels: `src/data/swarmMods.js`, `src/data/swarmWeaponLevels.js`.
+- Swarm Forge: `src/data/swarmMods.js`.

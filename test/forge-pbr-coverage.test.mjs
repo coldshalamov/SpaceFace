@@ -10,7 +10,11 @@ async function releaseDocument(name) {
   return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
 }
 
-test('factor-only Forge stone in release assets stays flagged for surface remaster', async () => {
+// d3da4017e9 ("Cursor graphics asset review: texture, normal-map, LOD and material-pass
+// fixes across ships, parts, places and kits") remastered these two release GLBs: their
+// Forge stone is no longer factor-only. The remaster flag itself (fa37e83616) still has to
+// fire on a factor-only geology surface, so that half is now checked on a synthetic strip.
+test('remastered Forge stone in release assets carries textures; a factor-only strip stays flagged', async () => {
   for (const id of ['place_asteroid_rock_a', 'place_claim_mark']) {
     const document = await releaseDocument(id);
     const index = document.materials.findIndex(material => material.extras?.forgeFinish === 'stone');
@@ -20,9 +24,9 @@ test('factor-only Forge stone in release assets stays flagged for surface remast
       primitive.material === index && primitive.attributes?.TEXCOORD_0 !== undefined)),
     `${id} uses the stone on UV-bearing geometry`);
     const pbr = source.pbrMetallicRoughness || {};
-    assert.equal(pbr.baseColorTexture, undefined);
-    assert.equal(pbr.metallicRoughnessTexture, undefined);
-    assert.equal(source.normalTexture, undefined);
+    assert.ok(pbr.baseColorTexture, `${id} stone carries a base-colour texture (remastered in d3da4017e9)`);
+    assert.ok(pbr.metallicRoughnessTexture, `${id} stone carries a metallic-roughness texture`);
+    assert.ok(source.normalTexture, `${id} stone carries a normal texture`);
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color().fromArray(pbr.baseColorFactor || [1, 1, 1]),
       roughness: pbr.roughnessFactor ?? 1,

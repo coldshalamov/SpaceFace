@@ -185,7 +185,7 @@ import {
 } from './hitVoice.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isOpticEnergyBolt, isOpticOrdnance, opticMaterialOf } from '../combat/opticField.js';
-import { pickupHoldIsFull, successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { slotUnitsFit, unitsPerSlotForDef } from '../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 
@@ -1254,7 +1254,7 @@ export const audio = {
     rt._resumePromise = null;
     rt._contextEverRan = false;
     rt._contextStateChangeHandler = null;
-    rt._pickupHoldFull = pickupHoldIsFull(this.state.player && this.state.player.cargo);
+    rt._pickupHoldFull = this._holdIsPacked(this.state.player && this.state.player.cargo);
     rt._docked = false;           // station-interior latch (set by dock:docked; reconciled at boundaries)
     rt._dockStationId = null;
     // Wall-clock cue offsets (dock/respawn/vent chimes, hum teardown) ride _defer() so a session
@@ -4637,7 +4637,7 @@ export const audio = {
     // After loop cancellation: a docked restore re-starts the station hum, an
     // undocked one keeps it stopped.
     this._reconcileDockedState(runBoundary);
-    rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
+    rt._pickupHoldFull = this._holdIsPacked(this.state && this.state.player && this.state.player.cargo);
     // THE EAR: the next run's score opens fresh — no inherited fight, aftermath or phrase anchor.
     // A sector entry keeps its bed runtime: the theme crossfades the new place in. Every other
     // boundary silences the old place here, so it cannot sound into the new session.

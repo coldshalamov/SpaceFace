@@ -145,10 +145,12 @@ test('NXI-004 under a different resolved map only B\'s fresh mapping is accepted
     assert.equal(gp._mapCache.map.cancel[0], 'alt', 'the fresh map, not A\'s, resolved');
     assert.equal(gp.actions.cancel.held, false,
       'B\'s held B/Circle means nothing under the new map — the old seat is unbound');
-    // CONTROLLER-1: A carries SHOVE in flight (five powers) — B's held A is its own verb —
-    // and Y is PULL's seat with nothing held on it.
-    assert.equal(gp.actions.shove.held, true, 'B\'s held A is SHOVE under the fresh map');
-    assert.equal(gp.actions.pull.held, false, 'nothing is held on Y, PULL\'s new seat');
+    // 114f0f151e ("Controllers: ... A Pull, B Shove, X Pin, Y Bomb...") reseated the
+    // five powers after this pin was written for the twin-stick seats: B's fresh A
+    // is PULL, and its inherited B/Circle hold is SHOVE's seat but stays silent.
+    assert.equal(gp.actions.pull.held, true, 'B\'s held A is PULL under the fresh map');
+    assert.equal(gp.actions.shove.held, false,
+      'B\'s inherited B/Circle hold does not publish SHOVE (held through the baseline)');
 
     padsRef.pads = [fakePad('pad-b', [0, 0, 0, 0], [])]; // B lets go of everything
     tick();

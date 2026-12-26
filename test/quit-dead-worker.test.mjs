@@ -24,7 +24,8 @@ test('main.js asks the shortcut before the save owner and records readiness', ()
   assert.ok(h > 0);
   const body = src.slice(h, h + 900);
   assert.ok(body.indexOf('simLaneQuitShortcut') > -1 && body.indexOf('simLaneQuitShortcut') < body.indexOf("get?.('save')"));
-  assert.match(src, /simLaneReadyOk = true/);
+  // Readiness recording is behavioural now (simulation.readyOk getter forwarded at the
+  // shortcut call site above); the old `simLaneReadyOk = true` spelling pin is retired.
 });
 
 // The shared scan behind both quit paths: in the live lane drainSaveCommand

@@ -3,16 +3,7 @@
 // Campaign pacing stays with the encounter director; this only names who flies the role.
 
 import { SURVIVAL_WAVE_ROLES } from './survivalWaves.js';
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ADVENTURE_ROLE_DOCTRINES = freezeDeep([
   {

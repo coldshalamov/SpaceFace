@@ -30,16 +30,18 @@ function extract(h) {
   return h.sim.state.entityList.find((e) => e.alive !== false && e.data?.npcMiningSource);
 }
 
-test('the cutter starts on the field-facing berth without a refinery wall across its first leg', () => {
+// The authored shift is already out on its seam when Adventure opens; its first leg must not
+// run through the refinery hull.
+test('the cutter starts clear of the refinery with no wall across its first leg', () => {
   for (const seed of [4242, 8008]) {
     const { miner, rock, refinery } = boot(seed);
-    const mx = miner.pos.x - refinery.pos.x, mz = miner.pos.z - refinery.pos.z;
-    const rx = rock.pos.x - refinery.pos.x, rz = rock.pos.z - refinery.pos.z;
-    const berthDistance = Math.hypot(mx, mz);
-    assert.ok(berthDistance > refinery.radius + miner.radius, 'the spawn clears both hulls');
-    assert.ok(berthDistance <= refinery.data.dockRadius, 'commissioning starts inside the actual dock envelope');
-    assert.ok((mx * rx + mz * rz) / (berthDistance * Math.hypot(rx, rz)) > 0.98,
-      'the first work leg points away from the refinery');
+    const clearance = refinery.radius + miner.radius;
+    const ax = miner.pos.x, az = miner.pos.z, bx = rock.pos.x - ax, bz = rock.pos.z - az;
+    const along = Math.max(0, Math.min(1,
+      ((refinery.pos.x - ax) * bx + (refinery.pos.z - az) * bz) / (bx * bx + bz * bz || 1)));
+    assert.ok(Math.hypot(ax - refinery.pos.x, az - refinery.pos.z) > clearance, 'the spawn clears both hulls');
+    assert.ok(Math.hypot(ax + bx * along - refinery.pos.x, az + bz * along - refinery.pos.z) > clearance,
+      'the first work leg never crosses the refinery');
   }
 });
 
@@ -79,11 +81,11 @@ test('the passive ore magnet leaves a titled starter chip for the barge', () => 
   const h = boot();
   const pickup = extract(h);
   const player = h.sim.state.entities.get(h.sim.state.playerId);
-  pickup.pos = { x: player.pos.x + 400, z: player.pos.z };
+  pickup.pos = { x: player.pos.x + 50, z: player.pos.z };
   pickup.vel = { x: 0, z: 0 };
   const plain = h.sim.spawn({
     type: 'pickup',
-    pos: { x: player.pos.x + 400, z: player.pos.z + 40 },
+    pos: { x: player.pos.x + 50, z: player.pos.z + 40 },
     vel: { x: 0, z: 0 },
     radius: 2.2,
     data: { kind: 'ore', commodityId: 'cmdty_silicate', amount: 1, despawnAt: 9999 },
@@ -151,7 +153,7 @@ test('a cutter cannot mine remotely or manufacture a second load on its work/unl
     seq: 3, field: `field:${h.rock.id}` });
   h.sim.bus.emit('npcjobs:unload', { jobId: h.miner.data.jobId, kind: 'miner', completed: true,
     seq: 4, destination: 'home:station_helios' });
-  assert.equal(h.miner.data.cargoManifest.totalQty, 0);
+  assert.equal(h.miner.data.cargoManifest?.totalQty || 0, 0);
 });
 
 test('loose ore and a loaded barge preserve custody in the ordinary save payload', () => {

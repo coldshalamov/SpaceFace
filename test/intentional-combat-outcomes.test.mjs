@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
-import { cargo } from '../src/systems/cargo.js';
+import { addCargo, cargo } from '../src/systems/cargo.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
 import { pirateDisengage } from '../src/systems/pirateDisengage.js';
 import { combatOutcome } from '../src/systems/combatOutcome.js';
@@ -30,8 +30,7 @@ function bootParley({ cargoItems = { cmdty_refined_metals: 12 }, seed = 4701 } =
   };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200 });
   state.playerId = player.id;
-  state.player.cargo.items = { ...cargoItems };
-  sim.registry.get('cargo').recompute();
+  for (const [id, qty] of Object.entries(cargoItems)) assert.equal(addCargo(state, id, qty), qty);
   const pirate = sim.spawn({
     type: 'ship',
     team: 1,

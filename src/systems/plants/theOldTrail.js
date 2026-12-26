@@ -11,7 +11,7 @@
 // - Anchors sector_ashfall_reach / poi_ashfall_burn_lamp (the Burn Lamp field) with
 //   station_ashcache as fallback; never edits src/data.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -32,7 +32,6 @@ export const OLD_TRAIL_TUNING = Object.freeze({
   ownLineCap: 4,            // memoryCap: your line's markers
   memoryCap: 16,            // all trail props this module may hold
 });
-
 
 /** Pure: the seeded trail line: marker positions off the anchor. */
 export function trailLine(anchorPos, seed, sectorId, count = OLD_TRAIL_TUNING.markers, legWu = OLD_TRAIL_TUNING.legWu) {
@@ -56,12 +55,11 @@ export function inOrder(progress, idx) {
   return idx === progress;
 }
 
-export const theOldTrailPlant = {
-  modes: ['flight'],
+export const theOldTrailPlant = sectorScene(OLD_TRAIL_TUNING, {
   name: 'plants169',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'trail',
+  start(on) {
     this._ownedIds = new Set();
     this._markerIds = [];
     this._lampId = null;
@@ -71,27 +69,14 @@ export const theOldTrailPlant = {
     this._throughDone = false;
     this._bothDone = false;
     this._ploughPoses = [];
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('massline:throw', (p) => this._onThrow(p));
     on('sector:exit', () => this._resetVisit());
-    // game:newGame: no sector:exit fires at the boot boundary, so the trail's markers,
-    // rest lamp and progress flags would survive into the new game — the trail and lamp
-    // never respawn and _followedThrough stamps lamps on a live reused id-holder.
-    on('game:newGame', () => this._resetVisit());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== OLD_TRAIL_TUNING.sectorId) return;
+  turn(dt, s) {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz — ash drift pace
-    this._accum = 0;
+    if (!sceneDue(this, dt, 1)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._ensureProps(anchor, now);
     const player = s.entities && s.entities.get(s.playerId);
@@ -112,18 +97,9 @@ export const theOldTrailPlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._despawnOwned();
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -234,7 +210,8 @@ export const theOldTrailPlant = {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
-    const from = p.pos || (player && player.pos);
+    const thrown = p.payloadId != null && s.entities ? s.entities.get(p.payloadId) : null;
+    const from = p.pos || (thrown && thrown.pos) || (player && player.pos);
     if (!from) return;
     const line = trailLine(anchor.pos, s.meta && s.meta.seed, OLD_TRAIL_TUNING.sectorId);
     const nearTrail = line.pts.some((pt) => Math.hypot(from.x - pt.x, from.z - pt.z) <= OLD_TRAIL_TUNING.ploughRangeWu);
@@ -284,19 +261,6 @@ export const theOldTrailPlant = {
     this._despawnOwned();
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [OLD_TRAIL_TUNING.plId]: { role: 'trail' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'THE TRAIL', category: 'traffic', text, ttl, persist: false });
@@ -315,4 +279,4 @@ export const theOldTrailPlant = {
     this._lampId = null;
     this._ownLineIds = [];
   },
-};
+});

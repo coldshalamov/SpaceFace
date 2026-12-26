@@ -46,6 +46,7 @@ import { ENEMY_TYPES } from './enemies.js';
 import {
   userContentCandidates, claimUserContentId, acceptUserContent, rejectUserContent,
 } from './userContent.js';
+import { hash32 } from '../core/rng.js';
 
 // ─────────────────────────────── user content (PQ-172.00) ───────────────────────────────
 // User-dropped JSON encounter records merge into the shipped registry here, at module-eval time.
@@ -600,13 +601,7 @@ export function encountersForZoneTypes(zoneTypeSet, tier) {
 
 /** Deterministic uint32 hash (FNV-1a) — inline so this module stays import-free. */
 function barkHash32(...args) {
-  let h = 0x811c9dc5;
-  const str = args.join('|');
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
+  return hash32(args.join('|'));
 }
 
 /** The bark text for a bark id with `{key}` substitution (empty string if unknown).

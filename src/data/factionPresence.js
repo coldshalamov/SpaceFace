@@ -11,12 +11,7 @@ import { sectorGlobalOrigin } from './sectorCoordinates.js';
 import { conflictPairsForSector, escalationForConflict } from './conflictZones.js';
 import { factionBerthsInSector, factionBerthKeeperPos } from './factionBerths.js';
 import { conductDeskClosure } from './factionConduct.js';
-
-function freeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
 const STATION_SERVICES = new Map();
 for (const sector of SECTORS) {

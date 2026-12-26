@@ -219,6 +219,11 @@ test('SF-290 contract delivery lands in the market and the starved line resumes'
   const iron = market.cmdty_ore_iron;
   const metals = market.cmdty_refined_metals;
   iron.stock = iron.baseEq * 0.05; // starving — the line limps at throttle
+  // Stored-curves market (6fddfd284f): the live shelf is eq + decayed dents, so starve the
+  // shelf itself (the nxi-108 convention), not just its stamped stock mirror.
+  iron.eq = iron.stock;
+  iron.equilibrium = iron.stock;
+  iron.dents = [];
   const starvedMetals = metals.stock;
   econ.applyStationIndustry(60);
   const starvedDelta = metals.stock - starvedMetals;

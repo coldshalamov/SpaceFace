@@ -238,16 +238,12 @@ player within the 650 wu range. An absent historical record cannot create a mark
 four-level generic projection in `scripts/lib/simEventBridge.mjs`; there is no outgoing allowlist
 or per-type adapter to add. Offer choices contain no functions or entity references.
 
-The base registry initializes node-safe systems only in the worker when `ctx.simLane ===
-'worker'`. That includes `voiceArbiter` and the registered `salvageOutfitsPrompt`. In that realm,
-the adapter has no prompt deck, but queues radio through the installed `helpers.voice.say`
-port. This keeps its `valid()` predicate inside the voice owner rather than on the wire. Only
-the matching `voice:surface` produces `barkDirector:voice`, already consumed by existing audio.
-
-The main UI mount below handles prompt cards on the worker lane and disables its duplicate
-radio producer. Preserve `ctx.simLane` when mounting. In the single-realm lane, the registered
-adapter handles both prompts and the same voice floor. Do not add a second radio/toast producer,
-forward `voice:say`, or call a nonexistent worker facade for `salvageOutfits`.
+`voiceArbiter` runs with the simulation and `salvageOutfitsPrompt` runs on the page. The arbiter
+hears `salvageOutfits:radio` itself and queues the line, so its `valid()` predicate stays inside
+the voice owner. The page adapter handles prompt cards, remembers each radio line, and turns the
+matching `voice:surface` into `barkDirector:voice`, already consumed by existing audio. Do not add
+a second radio or toast producer, forward `voice:say`, or call a worker facade for
+`salvageOutfits`.
 
 ## 5. Mount the concrete UI adapter
 

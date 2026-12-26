@@ -10,6 +10,7 @@ import {
 import { canonicalize, stableStringify } from './trace.js';
 import { DEFAULT_CONSTRAINTS } from './attackLineage.js';
 import { describeVolley } from './attackPropagation.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ATTACK_SPEC_SCHEMA_VERSION = 1;
 
@@ -24,16 +25,6 @@ const DAMAGE_CHANNEL = Object.freeze({
   emp: 'ion',
   plasma: 'plasma',
 });
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
 
 function isPlainObject(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
@@ -157,11 +148,6 @@ export function normalizeModifierStacks(modifiers) {
   const stacks = [...ranks]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return { stacks, issues };
-}
-
-export function attackModifiersFromRun(run) {
-  if (!run || !Array.isArray(run.modifiers)) return [];
-  return normalizeModifierStacks(run.modifiers).stacks;
 }
 
 function traitCompatible(trait, weapon) {

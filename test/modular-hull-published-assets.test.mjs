@@ -61,13 +61,15 @@ test('all ten published modular hull pairs are hash-bound, compressed, and role-
     assert.ok(partRow, `${id} parts-manifest row`);
     assert.equal(partRow.file, `hulls/${id}.glb`);
     assert.equal(partRow.bytes, sourceBytes.length, `${id} source byte count`);
-    assert.match(partRow.note, /neutral OpenGL normal/);
+    // The December asset bank gave every core the shared panel relief as its normal map.
+    for (const material of parsed.gltf.materials) {
+      const normal = parsed.gltf.textures[material.normalTexture?.index];
+      assert.equal(parsed.gltf.images[normal?.source]?.name, 'forge_panel_normal', `${id} ${material.name} relief`);
+    }
     assert.match(partRow.note, /Blender AO bake on untransformed UV0 when valid/);
-    assert.equal(
-      parsed.gltf.asset?.generator,
-      'SpaceFace tools/art/repair_modular_hull_texture_roles.mjs v2',
-      `${id} truthful generator`,
-    );
+    // The graphics review (d3da4017e9) re-exported the hulls, so glTF-Transform is the last writer;
+    // the repair script's record of where they came from stays in the extras below.
+    assert.equal(parsed.gltf.asset?.generator, 'glTF-Transform v4.5.0', `${id} truthful generator`);
     assert.match(finalizer?.priorGenerator, /SpaceFace/, `${id} prior generator provenance`);
 
     assert.ok(releaseRow, `${id} release-manifest row`);
@@ -77,9 +79,11 @@ test('all ten published modular hull pairs are hash-bound, compressed, and role-
     assert.equal(releaseRow.releaseBytes, releaseBytes.length);
     assert.equal(releaseRow.sourceSha256, sha256(sourceBytes));
     assert.equal(releaseRow.releaseSha256, sha256(releaseBytes));
-    assert.match(releaseRow.textureProfiles.baseColorTexture, /^ETC1S /);
-    assert.match(releaseRow.textureProfiles.normalTexture, /^UASTC /);
-    assert.match(releaseRow.textureProfiles.materialTextures, /^ETC1S /);
+    // Hulls publish through the SG-04 builder: every slot UASTC, recorded once for the whole manifest.
+    const profiles = releaseRow.textureProfiles ?? releaseManifest.textureProfiles;
+    assert.match(profiles.baseColorTexture, /^UASTC /);
+    assert.match(profiles.normalTexture, /^UASTC /);
+    assert.match(profiles.materialTextures, /^UASTC /);
 
     validateSourceTextureRoleCoverage(parsed.gltf, id);
     const audit = await auditEmbeddedTextureChannels(parsed, id);
@@ -102,6 +106,7 @@ test('all ten published modular hull pairs are hash-bound, compressed, and role-
         parsedRelease.gltf,
         parsedRelease.binary,
         `${id} release`,
+        { uastcOnly: true },
       ).textureCount,
       parsedRelease.gltf.textures.length,
     );

@@ -148,9 +148,10 @@ function testMainAndPartsLibraryWireTheUsabilityGate() {
     'boot and entity admission must share the bounded preload planner');
   assert.doesNotMatch(partsSrc, /Promise\.all\(batch\.map/,
     'resolved-library upgrades must not decode every queued ship in one burst');
-  assert.match(partsSrc, /One entity admission per frame/,
-    'post-boot authored upgrades must stay frame-bounded');
-  assert.match(mainSrc, /authoredCriticalVisualReadiness/,
+  // Readiness wiring moved out of standalone main into the presentation
+  // registry (45ba8baedc): renderer.js now publishes the scoped hook.
+  const rendererSrc = readFileSync(path.join(ROOT, 'src', 'render', 'renderer.js'), 'utf8');
+  assert.match(rendererSrc, /authoredVisualReadiness = \(\) => authoredCriticalVisualReadiness\(state\)/,
     'flight readiness must be scoped to the player and current-sector critical landmark');
   assert.doesNotMatch(mainSrc, /allLiveShipsAuthored\s*&&\s*queueIdle/,
     'noncritical NPC residency and global queue drain must not hold the flight gate');

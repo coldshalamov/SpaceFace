@@ -106,6 +106,8 @@ export function normalizeField(spec = {}) {
       x: finite(spec.frame && spec.frame.x),
       z: finite(spec.frame && spec.frame.z),
     },
+    // A machine's bite (not an ambient current): the terrain drift cap does not hold it back.
+    ...(spec.driven ? { driven: true } : {}),
     ...(thermal ? { thermal } : {}),
     ...(wellConsequences ? { wellConsequences } : {}),
   };

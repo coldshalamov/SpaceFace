@@ -4,7 +4,6 @@
 // freight loop, two persistent commercial charters. No second currencies, no
 // timers pretending a ship arrived: every transition comes from a real receipt.
 
-export const BREAKWATER_SAVE_SECTION = 'world.breakwaterSpur';
 export const BREAKWATER_OWNER = 'breakwaterSpur';
 export const BREAKWATER_ROW_VERSION = 1;
 
@@ -20,7 +19,6 @@ export const BREAKWATER_POI_ID = 'poi_breakwater_spur';
 export const BREAKWATER_SITE_LOCAL = Object.freeze({ x: -1250, z: -1650 });
 export const BREAKWATER_DISCOVERY_RADIUS = 650;   // approach reveal distance
 export const BREAKWATER_ACTION_RADIUS = 150;      // site action / custody engagement range
-export const BREAKWATER_CONTACT_ID = 'contact_breakwater_spur';
 export const BREAKWATER_DISPATCHER = 'Nessa Vale';
 
 // ---------------------------------------------------------------------------

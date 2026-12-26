@@ -1,7 +1,7 @@
 // LW-05 — Iron Kraken maturity: the swarm wave opener names the scheduled character before
 // contact, the score fields a bounded hull-aimed wake trawl whose packet carries a real
-// momentum-sink hold, the later acts actually cast it, and a Kraken-sourced sink keeps the
-// wave's henchmen at tell/attack volume through the character's recovery window.
+// momentum-sink hold, the later acts actually cast it, and a Kraken-sourced sink does not
+// freeze the wave's shooters through recovery (the shooter cap was deleted by a19025d7f6).
 //
 // Harnesses mirror crucible-announce.test.mjs (live-run announce boot),
 // iron-kraken-combat.test.mjs (planWave options, the direct score driver, and the wave harness
@@ -55,10 +55,12 @@ function bootAnnounce() {
 }
 
 test('the swarm wave opener names the scheduled Kraken before its staged seat lands', () => {
-  const heavyPlan = planFor(7);
+  // The course cast owns rounds 1-30 (4757ab2081), so the heavy's seat lands on the
+  // next open-ladder slot past it: wave 37 (7 + 6k, not a boss/act/cast round).
+  const heavyPlan = planFor(37);
   assert.equal(heavyPlan.swarm.boss, false, 'a character wave is not a champion wave');
   assert.equal(heavyPlan.swarm.character.name, 'Iron Kraken');
-  const line = waveOpeningLine(7, heavyPlan);
+  const line = waveOpeningLine(37, heavyPlan);
   assert.ok(line.includes('Iron Kraken'), line);
   assert.ok(line.length < 160, `the opener stays inside the banner budget: ${line.length}`);
   const colossusPlan = planFor(31);
@@ -70,9 +72,9 @@ test('the swarm wave opener names the scheduled Kraken before its staged seat la
 
   const h = bootAnnounce();
   try {
-    h.bus.emit('run:wavePlanned', { wave: 7, plan: heavyPlan });
+    h.bus.emit('run:wavePlanned', { wave: 37, plan: heavyPlan });
     const spoken = h.emitted.filter((e) => e.event === 'voice:say' || e.event === 'alert');
-    const opener = spoken.filter((e) => e.payload.id === 'survival:w7:open');
+    const opener = spoken.filter((e) => e.payload.id === 'survival:w37:open');
     assert.equal(opener.length, 1, 'the character joins the one opener line — the wave budget is intact');
     assert.ok(opener[0].payload.text.includes('Iron Kraken'));
     assert.ok(spoken.length <= 5, `per-wave line budget holds, got ${spoken.length}`);
@@ -209,7 +211,7 @@ test('a hull that slips the locked wake paint before the trawl fires takes nothi
 // The wave-owner harness from iron-kraken-combat.test.mjs: real survivalWave + the production
 // capital encounter owner, so _characterFightId, fight.bossId and the shooter cap are the
 // shipped seam rather than a stub.
-function waveHarness(wave = 7) {
+function waveHarness(wave = 37) {
   resetSwarmPressureState();
   const state = createGameState(4242), raw = createBus(), events = [], spawned = [], damage = [];
   const bus = { on: raw.on.bind(raw), off: raw.off.bind(raw), once: raw.once.bind(raw),
@@ -241,16 +243,15 @@ function waveHarness(wave = 7) {
   return h;
 }
 
-test('a Kraken-sourced sink keeps the wave\'s shooters at tell volume through recovery', () => {
-  const h = waveHarness(7);
+test('a Kraken-sourced sink does not freeze the wave\'s shooters through recovery (no attack caps)', () => {
+  const h = waveHarness(37);
   try {
     for (let guard = 0; guard < 1200 && h.krakens().length === 0; guard++) h.tick();
     const boss = h.krakens()[0];
     assert.ok(boss, 'the character seat landed');
     const fight = h.state.capitalBossEncounters.fights[boss.data.ironKraken.fightId];
     assert.equal(fight.bossId, boss.id);
-    // Enough armed henchmen for the recovery cap to bind: wave 7's table is six, so the
-    // recovery budget of five releases four besides the boss, and tell volume releases two.
+    // Extra armed henchmen beside the wave's own cast, so the free-fire count is real.
     for (let i = 0; i < 6; i++) {
       const henchman = { id: h.state.nextEntityId++, alive: true, type: 'ship',
         pos: { x: 60 + i * 10, z: 40 }, radius: 8, hull: 60, hullMax: 60, data: { ai: {} } };
@@ -259,31 +260,24 @@ test('a Kraken-sourced sink keeps the wave\'s shooters at tell volume through re
     }
     const released = () => [...h.waveSystem._cohort.values()]
       .filter((m) => m.entity !== boss && m.entity.data.ai.swarmFireHeld === false).length;
+    const liveNonBoss = () => [...h.waveSystem._cohort.values()]
+      .filter((m) => m.entity && m.entity.alive !== false && m.entity !== boss).length;
 
     for (let guard = 0; guard < 4000 && fight.phase !== 'recovery'; guard++) h.tick();
     assert.equal(fight.phase, 'recovery', 'the opening cast spent into its open-mantle window');
     h.tick(3);
-    assert.equal(released(), 4, 'recovery volume: four henchmen beside the boss');
+    assert.equal(released(), liveNonBoss(), 'no attack cap: every live hull beside the boss may fire in recovery');
 
-    // The player carries the Kraken's own sink: recovery keeps tell/attack volume.
+    // The player carries the Kraken's own sink. The old tell-volume hold rode the
+    // shooter cap deleted by a19025d7f6 ("no attack caps, nobody frozen"), so the
+    // sink must not freeze anyone now.
     h.state.combat.entities = h.state.combat.entities || {};
     h.state.combat.entities[h.player.id] = { statuses: { [MOMENTUM_SINK_STATUS_ID]: {
       id: MOMENTUM_SINK_STATUS_ID, stacks: 1,
       appliedTick: h.state.tick, expiresTick: h.state.tick + 90, attackerId: boss.id } } };
     h.tick();
-    assert.equal(released(), 2, 'kraken-sourced sink holds the wave at tell volume through recovery');
+    assert.equal(released(), liveNonBoss(), 'a kraken-sourced sink does not freeze shooters in recovery');
     h.tick(2);
-    assert.equal(released(), 2, 'the hold persists while the sink is live');
-
-    // The same status from any other attacker restores the ordinary recovery budget.
-    h.state.combat.entities[h.player.id].statuses[MOMENTUM_SINK_STATUS_ID].attackerId = 555;
-    h.tick();
-    assert.equal(released(), 4, 'a sink from another source does not extend the cap');
-    h.state.combat.entities[h.player.id].statuses[MOMENTUM_SINK_STATUS_ID].attackerId = boss.id;
-
-    // And when the grip has run its clock, the budget returns on the next shaping pass.
-    h.state.combat.entities[h.player.id].statuses[MOMENTUM_SINK_STATUS_ID].expiresTick = h.state.tick;
-    h.tick();
-    assert.equal(released(), 4, 'an expired sink restores recovery volume');
+    assert.equal(released(), liveNonBoss(), 'every live hull is still free while the sink is live');
   } finally { h.close(); }
 });

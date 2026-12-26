@@ -254,7 +254,7 @@ test('bank shot requests blades, arcs, and shards', () => {
 });
 
 test('flagged projectile:hit is a bank; an ordinary hit is not', () => {
-  const { system, bus } = makeVfxHarness();
+  const { system, bus, state } = makeVfxHarness();
   const before = spawned(system);
   bus.emit('projectile:hit', {
     targetId: TARGET_ID,
@@ -265,6 +265,9 @@ test('flagged projectile:hit is a bank; an ordinary hit is not', () => {
   });
   assert.equal(spawned(system).blades, before.blades, 'ordinary hit must not request blades');
 
+  // One committed contact per attacker/target/tick (FX-37 envelope join): the bounce
+  // hit is a distinct contact on the next tick, not a second delivery of the first.
+  state.tick += 1;
   bus.emit('projectile:hit', {
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,

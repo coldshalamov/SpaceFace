@@ -10,30 +10,23 @@ status system.
 2. [`../program/README.md`](../program/README.md) and [`../../build_map.md`](../../build_map.md) — older status and chunk maps, for facts about the code only.
 3. [`BUILD_PLAN.md`](BUILD_PLAN.md) — canonical 31-chunk Depth scope, dependencies, and acceptance
    intent.
-4. [`PROGRESS_LEDGER.md`](PROGRESS_LEDGER.md) — detailed receipts and chunk evidence; it cannot
-   promote global completion.
-5. The activated pipeline/spec below, then current code/checks/player evidence.
+4. Current code, checks and player evidence.
 
 ## Document roles
 
 | Surface | Role |
 |---|---|
 | [`BUILD_PLAN.md`](BUILD_PLAN.md) | Detailed active scope for factions, ships, landmarks, wrecks, planets, props, NPCs, encounters, The Band, Ship's Ledger, Living Hull, and doctrine audit. |
-| [`P1-sector-landmarks.md`](P1-sector-landmarks.md) | Worked landmark actualization pipeline. |
-| [`P2-story-beat-embodiment.md`](P2-story-beat-embodiment.md) | Worked story-beat embodiment pipeline. |
-| [`P3-faction-visual-identity.md`](P3-faction-visual-identity.md) | Worked faction identity/livery pipeline. |
-| [`P4-set-piece-mission-types.md`](P4-set-piece-mission-types.md) | Worked structural mission-variety pipeline. |
-| [`00_DEPTH_PROGRAM.md`](00_DEPTH_PROGRAM.md) | Earlier four-pipeline intake map; useful orientation, not a second backlog. |
-| [`PLANNER_BRIEFING.md`](PLANNER_BRIEFING.md), [`PLANNER_PROMPT.md`](PLANNER_PROMPT.md) | Planning tools, not product authority or status. |
-| [`research/verified/README.md`](research/verified/README.md) | Verified comparative research and provenance; evidence for decisions, not implementation instructions. |
-| [`research/00_RESEARCH_SPRINTS.md`](research/00_RESEARCH_SPRINTS.md) and templates | Historical/reusable research machinery. Do not rerun without a named uncertainty. |
 | [`unique-loot-reservations.json`](unique-loot-reservations.json) | Machine-readable reservation data; validate against live consumers before changing it. |
+
+The worked pipeline pages (P1 landmarks, P2 story beats, P3 faction identity, P4 mission types), the
+research sprints and the progress ledger were retired on 2026-12-17; [Retired documents](../../docs/RETIRED-DOCS.md) says what each held and where to recover it.
 
 ## Status and activation
 
-- [`design/overhaul/12_PIPELINE.md`](../overhaul/12_PIPELINE.md) owns live status; admitted Depth scope is named on [`../../build_map.md`](../../build_map.md).
-- The detailed ledger records evidence and remaining chunk detail. `DONE`, `IN-PROGRESS`, or a green
-  narrow check there does not replace normal-route, visual, full-regression, and git proof.
+- Work and status live in [`plans/first-hour/`](../../plans/first-hour/README.md); admitted Depth scope is named on [`../../build_map.md`](../../build_map.md).
+- A `DONE`, `IN-PROGRESS`, or a green narrow check does not replace normal-route, visual,
+  full-regression, and git proof.
 - Valuable Depth-adjacent ideas not yet admitted belong in
   [`../program/06_RETAINED_FUTURE_BACKLOG.md`](../program/06_RETAINED_FUTURE_BACKLOG.md), not in a
   new competing queue.

@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { bootHeadlessGame } from '../src/testing/bots/harness.js';
+import { isHeliosStationTraffic } from '../src/systems/traffic.js';
 
 test('a new Adventure opens with four distinct civilian hulls on both Helios station legs', async () => {
   const rt = await bootHeadlessGame({ seed: 73311, swarm: false });
@@ -11,10 +12,13 @@ test('a new Adventure opens with four distinct civilian hulls on both Helios sta
     assert.equal(state.world.currentSectorId, 'sector_helios_prime');
     for (let tick = 0; tick < 45; tick++) rt.step(1 / 60);
     const pilot = state.entities.get(state.playerId);
+    // cee1ca75b1 moved the opening seat from (1280,-560) to (1400,-520) for an open
+    // departure ("keep the working harbour in the corner of the chase frame"), so the
+    // authored apron fixtures are no longer within 145 WU of the pilot. Select them by
+    // their durable Helios station-traffic identity instead of pilot distance.
     const apron = state.traffic.freighters.filter(({ id }) => {
       const ship = state.entities.get(id);
-      return ship?.alive && ship.team === 2
-        && Math.hypot(ship.pos.x - pilot.pos.x, ship.pos.z - pilot.pos.z) <= 145;
+      return ship?.alive && ship.team === 2 && isHeliosStationTraffic(ship);
     });
     const census = state.traffic.freighters.map(rec => [rec.role, state.entities.get(rec.id)?.pos]);
     const ships = new Map(apron.map(rec => [rec.role, { rec, ship: state.entities.get(rec.id) }]));

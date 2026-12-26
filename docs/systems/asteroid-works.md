@@ -25,7 +25,7 @@ The first machine installed in a bored rock claims it. The claim survives leavin
 - `src/systems/fieldDepletion.js`: the depletion ledger in `state.fieldDepletion`; mining raises it, time heals it, and it gates rich seams (`claimRichSeamOpportunity`).
 - `src/world/asteroidField.js`: the cell-indexed store of field rocks (`ensureAsteroidField`, `queryAsteroidField`, `promoteAsteroidFieldRock`). `src/world/resourceBodyRecords.js` keeps a worked rock's state (`asteroidHasDrillProgress`). Rock chunks come from `mining.js`, not `hullFracture.js`.
 - Ceres work sites (`ceresWorkfleet.js` in `src/systems` and `src/data`) are authored set pieces; see `docs/systems/adventure-set-pieces.md`.
-- UI, read and intent only: `src/ui/asteroid/asteroidScreen.js` (registered as screen id `drill`), `asteroidController.js`, `asteroidRenderer3d.js`; `src/ui/screens/drill.js` keeps the input controller and helpers. Render: `src/render/asteroidInstancePool.js` batches rock bodies into instanced draws.
+- UI, read and intent only: `src/ui/asteroid/asteroidScreen.js` (registered as screen id `drill`), `asteroidController.js`, `asteroidRenderer3d.js`; `src/ui/screens/drill.js` keeps the input controller and helpers. Render: `src/render/instanceLayer/instanceLayer.js` batches rock bodies into instanced draws.
 
 ### Entry and events
 

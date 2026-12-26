@@ -35,6 +35,7 @@ import {
 } from '../data/wreckCathedralEvidenceCatalog.js';
 import { isPlainObject } from '../core/jsonTree.js';
 import { numberOr } from '../core/math.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const SHIP_LEDGER_SCHEMA_VERSION = 1;
 export const SHIP_LEDGER_PAGE_SIZE = 12;
@@ -164,13 +165,6 @@ function sourceArray(value) {
 
 function sourceObjectValues(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? Object.values(value) : [];
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-  return value;
 }
 
 function templateFor(seed, type, sourceId) {

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkpointFlight, takeCheckpointTow } from './helpers/checkpoint-flight.mjs';
+import { campaignFlight } from './helpers/campaignStore.mjs';
+import { takeCheckpointTow } from './helpers/checkpoint-flight.mjs';
 
 test('a remote tow ticket recovers its site on return even without the old deferred-spawn flag', async t => {
-  const h = checkpointFlight(t);
+  // f736857731 (SAVE-S2) routes slot writes through the campaign file store.
+  const h = await campaignFlight(t);
   const { sim, state, jobs, save } = h;
   const ticket = takeCheckpointTow(h);
   assert.deepEqual(ticket.targetEntityIds, []);

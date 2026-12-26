@@ -18,7 +18,6 @@
 // Run:
 //   node test/first-hour-alert-dedupe.test.mjs
 // Adjacent (not modified by this lane):
-//   npm run check:one-voice
 //   node scripts/check-ui-a11y.mjs
 
 import assert from 'node:assert/strict';

@@ -127,7 +127,22 @@ function bootAutomation() {
     },
   };
   const inst = Object.create(automation);
-  inst.init({ state, bus: createBus(), helpers, registry: null });
+  const bus = createBus();
+  // cef2ab0e8c: outpost builds pay through economy:chargeCredits (economy is the sole
+  // credits writer; NXB-009 exact requests carry expectedCredits + a commit). Answer
+  // like the sole writer — validate, commit, deduct — or every build is refused.
+  bus.on('economy:chargeCredits', (p) => {
+    if (!p || p.requireFull !== true) return;
+    if (p.result === true) return;
+    p.result = false;
+    const live = state.player.credits;
+    if (!Number.isSafeInteger(p.amount) || p.amount < 0) return;
+    if (live !== p.expectedCredits || live < p.amount || typeof p.commit !== 'function') return;
+    if (p.commit() !== true) return;
+    state.player.credits = live - p.amount;
+    p.result = true;
+  });
+  inst.init({ state, bus, helpers, registry: null });
   inst.newGame();
   inst._orePrice = () => 28;
   inst._stationPrice = () => 28;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // DEMO-BOOT-1 offline bake: world textures (deep-sky plates, painted planet atlases,
-// asteroid rock-family maps) still ship as PNG/JPG — the runtime pays full image
+// common-rock maps) still ship as PNG/JPG — the runtime pays full image
 // decode plus a runtime mipgen and an uncompressed RGBA upload for every boot.
 // This script encodes each source beside itself as .ktx2 (UASTC + baked mip tail),
 // so the runtime loaders can hand the shared KTX2Loader GPU-ready payloads instead.
@@ -67,7 +67,6 @@ const SRGB = Object.freeze({
 });
 const LINEAR = Object.freeze({ ...SRGB, isInputSRGB: false, isSetKTX2SRGBTransferFunc: false });
 
-const SURFACES = 'assets/ships/release/surfaces/asteroid-families';
 const JOBS = [
   // Deep-sky plates — the largest uncompressed uploads in the boot path (8–11 MB RGBA each).
   { src: 'assets/background/deep-sky/core-lantern-shelf.png', opts: SRGB },
@@ -87,15 +86,6 @@ const JOBS = [
   { src: 'assets/background/quiet-planets-2.png', opts: SRGB },
   { src: 'assets/background/quiet-ringed-planet.png', opts: SRGB },
   { src: 'assets/background/quiet-ringed-planet-2.png', opts: SRGB },
-  // Rock family maps: albedo/emissive sRGB, normals linear.
-  { src: `${SURFACES}/metal_basecolor.jpg`, opts: SRGB },
-  { src: `${SURFACES}/metal_normal.png`, opts: LINEAR },
-  { src: `${SURFACES}/crystal_basecolor.jpg`, opts: SRGB },
-  { src: `${SURFACES}/crystal_normal.png`, opts: LINEAR },
-  { src: `${SURFACES}/crystal_emissive.jpg`, opts: SRGB },
-  { src: `${SURFACES}/exotic_basecolor.jpg`, opts: SRGB },
-  { src: `${SURFACES}/exotic_normal.png`, opts: LINEAR },
-  { src: `${SURFACES}/exotic_emissive.jpg`, opts: SRGB },
   // Common-rock packed maps (albedo sRGB; normal + packed ORM are linear data).
   { src: 'assets/ships/release/surfaces/common-rock/rock_basecolor.png', opts: SRGB },
   { src: 'assets/ships/release/surfaces/common-rock/rock_normal.png', opts: LINEAR },

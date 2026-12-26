@@ -24,7 +24,6 @@ for (const capability of capabilities) {
         geometryBatchDrawables: batched ? 32 : undefined,
         textureBatch: batched ? { textureBatchCount: 16, textureBatchBytes: 8 * 1024 * 1024 } : null,
         compositionSettleMs: 12000,
-        residencyBudgetMs: capability.serial ? 750 : 5000,
       });
     });
   }

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { BARK_LINE_REPEAT_S } from '../src/data/barkPolicy.js';
 import {
   BODY_NEAR_MISS_COOLDOWN_TICKS,
   BODY_NEAR_MISS_EXIT_WU,
@@ -104,6 +105,9 @@ for (const seed of SEEDS) {
       // Parked past the exit radius for the cooldown, the pass re-arms.
       harness.hull.pos.x = harness.witness.pos.x + BODY_NEAR_MISS_EXIT_WU + 40;
       step(harness.system, harness.state, BODY_NEAR_MISS_COOLDOWN_TICKS + 5);
+      // CX-061: the radio never repeats a line inside its ten-minute memory, so the pass
+      // re-arms now and is heard again only once that window has gone by.
+      harness.state.simTime += BARK_LINE_REPEAT_S;
       flyPass(harness, APPROACH);
       assert.equal(harness.receipts.length, 2);
     } finally {

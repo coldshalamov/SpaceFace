@@ -75,7 +75,8 @@ test('seed 4242: a staged scar pays insurance and sends real warrant hunters aft
     const result = c.court.action({ verb: 'file', hypothesisId: claim.id });
     assert.equal(result.ruling.status, 'accepted');
     assert.ok(c.rt.state.player.credits > credits, 'economy pays the insurance recovery');
-    c.rt.step(1 / 60);
+    // Court rulings queue onto the warrant-wave lane (CRT-01, 7a29a70441); step until it lands.
+    for (let i = 0; i < 60 && c.waves.length === 0; i++) c.rt.step(1 / 60);
     assert.equal(c.waves.length, 1);
     assert.equal(c.waves[0].targetId, c.rival.id);
     const hunter = c.rt.state.entities.get(c.waves[0].entityIds[0]);
@@ -117,7 +118,7 @@ for (const defect of ['trajectory', 'temperature']) test(`seed 4242: conflicting
     const result = c.court.action({ verb: 'file', hypothesisId: claim.id });
     assert.equal(result.ruling.status, 'unaccepted');
     assert.equal(c.rt.state.player.credits, credits);
-    c.rt.step(1 / 60);
+    for (let i = 0; i < 60 && c.waves.length === 0; i++) c.rt.step(1 / 60);
     assert.equal(c.waves.length, 1);
     assert.equal(c.waves[0].targetId, c.rt.state.playerId);
     assert.equal(deedsFor(c.rt.state, { kinds: ['wanted_tier'] }).filter(d => d.detail?.insurance && d.detail.fraud).length, 1);

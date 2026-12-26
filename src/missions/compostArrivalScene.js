@@ -173,7 +173,7 @@ export function syncCompostArrival(owner, gardens) {
       : 'Feed received; this garden has no further growth stage';
   } else if (fed > 0 && !grewHere && held && !heard.returnLoad) {
     id = 'returnLoad';
-    text = `“Another load. We still have the first.” ${amount(fed)}t kept; ${amount(held.mass)}t new feed on your Line. ${!next ? 'This garden has no further growth stage.' : held.mass + 1e-9 >= needed ? 'This load can make the first growth if all of it reaches the mouth.' : `After this load, ${amount(Math.ceil((needed - held.mass) * 10) / 10)}t more is needed.`} Keep the Line attached until intake.`;
+    text = `“Another load. We still have the first.” ${amount(fed)}t kept; ${amount(held.mass)}t new feed on your Rope. ${!next ? 'This garden has no further growth stage.' : held.mass + 1e-9 >= needed ? 'This load can make the first growth if all of it reaches the mouth.' : `After this load, ${amount(Math.ceil((needed - held.mass) * 10) / 10)}t more is needed.`} Keep the Rope attached until intake.`;
     cue = 'New load, same garden; only material actually received counts';
   } else if (fed > 0 && !grewHere && next && !held && heard.partial && !heard.resupply) {
     id = 'resupply';
@@ -181,7 +181,7 @@ export function syncCompostArrival(owner, gardens) {
     cue = 'Your feed is kept; check the Journal for the remaining supply';
   } else if (held && !heard.load) {
     id = 'load';
-    text = `“We can use the ${amount(held.mass)}t on your Line.” Take the east approach, cockpit outside. Keep the load at ${quietSpeed} WU/s or less. If the shell rattles, sling scrap sideways to draw off the needles. Keep the Line attached until intake; a pod dropped near a station goes to the Dump Chute instead. ${!next ? 'This garden is at its last stage; this load cannot produce a new growth here.' : held.mass + 1e-9 >= needed ? 'This load is enough for the next growth if all of it reaches us.' : `${amount(Math.ceil((needed - held.mass) * 10) / 10)}t will still be needed after this load.`}`;
+    text = `“${amount(held.mass)}t incoming.” Approach east, cockpit outside. Load limit ${quietSpeed} WU/s. Shell rattling? Sling scrap sideways to distract needles. Keep the Rope attached until intake. Drop near station and the Dump Chute takes it instead. ${!next ? 'This load cannot produce a new growth here.' : held.mass + 1e-9 >= needed ? 'Full delivery earns the next growth.' : `${amount(Math.ceil((needed - held.mass) * 10) / 10)}t short after delivery.`}`;
     cue = 'Guide the load center across its receiving ring; keep cockpit outside';
   }
   if (!id) return;

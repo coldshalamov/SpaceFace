@@ -19,5 +19,6 @@ test('cargo variants share their corrugated shell while retaining hazard and dam
   const scorch = breached.gltf.materials.find((material) => material.name === 'esk_scorch');
   assert.ok(scorch.pbrMetallicRoughness.baseColorTexture, 'the breach keeps its scorch material');
   assert.ok(scorch.pbrMetallicRoughness.baseColorFactor[0] < 0.2, 'the scorch keeps its authored dark tint');
-  assert.deepEqual([hazmat, breached].map((pkg) => primitiveCount(pkg.gltf)), [6, 6]);
+  // e1fcf4aaaa added the chevron hazard band, lot patch and cage lamp (+2 primitives).
+  assert.deepEqual([hazmat, breached].map((pkg) => primitiveCount(pkg.gltf)), [8, 8]);
 });

@@ -120,9 +120,12 @@ test('the act table rows stay honest on record, and the validator still bites', 
     packages: [{ enemyId: 'wasp_swarmer', count: SPAWN_BUDGET_DEFAULT_MAX + 1, gateIndex: 0, atTick: 0 }],
   };
   assert.ok(swarmActIssues(26, overBudget).some((issue) => /exceeds budget/.test(issue.message)));
+  // Unlock waves are the course-cast debuts since eda7eb4d08 replaced the roster's
+  // hard-coded fromWave values: field_anchor_controller now debuts at wave 14, so the
+  // still-locked body at wave 16 is customs_cutter (debut 19).
   const earlyDebut = {
     id: SWARM_ACT_ID, round: 1,
-    packages: [{ enemyId: 'field_anchor_controller', count: 1, gateIndex: 0, atTick: 0 }],
+    packages: [{ enemyId: 'customs_cutter', count: 1, gateIndex: 0, atTick: 0 }],
   };
   assert.ok(swarmActIssues(16, earlyDebut).some((issue) => /before its wave/.test(issue.message)),
     'a body the wave has not unlocked cannot be authored in');

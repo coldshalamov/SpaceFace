@@ -67,13 +67,7 @@ function clamp01(value) {
 }
 
 function hashSeed(value) {
-  const text = String(value || '');
-  let hash = 2166136261 >>> 0;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619) >>> 0;
-  }
-  return hash || 1;
+  return hash32(String(value || '')) || 1;
 }
 
 function seededRandom(seed) {
@@ -95,6 +89,7 @@ function roleWord(entity) {
 // and leave the receipt, and any string its author already wrote with lower case ("Freight Seal Clerk"),
 // as it is.
 import { isShouty, shoutyToSentence, labelCase, labelCaseLine } from './labelCase.js';
+import { hash32 } from '../core/rng.js';
 export { isShouty, shoutyToSentence };
 export function hailCaseWord(text) { return labelCase(text); }
 export function hailCaseLine(line) { return labelCaseLine(line); }

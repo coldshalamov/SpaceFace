@@ -32,10 +32,10 @@ test('production Choir crew repairs and brings Mercy to the actual Helios berth'
     assert.ok(attendant.data.jobId, 'production boot commissions the actual tender job');
     console.log('CHOIR_BOOT', attendant.data.jobId);
     const collected = new Set(), deliveries = [], faces = new Set();
-    const completedShifts = () => {
-      const miner = state.entityList.find((e) => e.data?.activityActorSlotId === 'helios_starter_cutter');
-      return state.npcJobs.byId[miner?.data.jobId]?.job.loopCount || 0;
-    };
+    // A traffic-staged starter cutter keeps the shift; without one the claim's seam miner does.
+    const shiftCutter = () => ['helios_starter_cutter', 'helios_seam_miner']
+      .map((slot) => state.entityList.find((e) => e.data?.activityActorSlotId === slot)).find(Boolean);
+    const completedShifts = () => state.npcJobs.byId[shiftCutter()?.data.jobId]?.job.loopCount || 0;
     bus.on('traffic:oreCollected', (p) => collected.add(p.manifestId));
     bus.on('freight:arrival', (p) => { if (collected.has(p.manifestId)) deliveries.push(p); });
     const start = { ...patient.pos };
@@ -46,7 +46,7 @@ test('production Choir crew repairs and brings Mercy to the actual Helios berth'
       if (repairedAt == null && state.player.uniqueWrecks.choirRelief.driveRestored) repairedAt = state.simTime;
       if ((second + 1) % 30 === 0) console.log('CHOIR_PROGRESS', second + 1,
         { ...state.player.uniqueWrecks.choirRelief, repairedAt, deliveries: deliveries.length, faces: [...faces] },
-        state.entityList.filter((e) => e.data?.choirReliefRole || e.data?.activityActorSlotId === 'helios_starter_cutter').map((e) => ({ role: e.data.choirReliefRole || 'cutter',
+        state.entityList.filter((e) => e.data?.choirReliefRole || e === shiftCutter()).map((e) => ({ role: e.data.choirReliefRole || 'cutter',
           pos: e.pos, jobId: e.data.jobId, phase: e.data.jobPhase, speed: Math.hypot(e.vel.x, e.vel.z), beam: e.data.minerShiftBeamS })));
     }
     assert.ok(repairedAt != null, 'the real tender approaches and completes drive repair');

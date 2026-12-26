@@ -16,7 +16,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
-import { SWARM_ROSTER, SWARM_RULESET } from '../src/data/swarmMode.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { collectContentCatalogIssues, survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
@@ -75,31 +75,11 @@ test('a typo\'d recipe enemyId is reported through the audit collector', () => {
   );
 });
 
-test('a typo\'d SWARM_ROSTER id reaches console + bus through survivalWave.init', () => {
-  const saved = SWARM_ROSTER[0].enemyId;
-  const captured = captureConsole();
-  const bus = makeBus();
-  try {
-    SWARM_ROSTER[0].enemyId = 'wasp_swarmer_typo';
-    const sys = Object.create(survivalWave);
-    // The wired seam: the same init the default route performs. Must report, must not throw.
-    sys.init({ state: { entities: new Map() }, bus, helpers: {} });
-  } finally {
-    SWARM_ROSTER[0].enemyId = saved;
-    captured.restore();
-  }
-  const events = bus.emitted.filter((e) => e.name === 'survival:contentIssues');
-  assert.equal(events.length, 1, 'init emits one contentIssues report');
-  assert.ok(
-    events[0].payload.issues.some((item) => item.message.includes('wasp_swarmer_typo')),
-    'the report names the bad roster id',
-  );
-  assert.ok(captured.errors.some((line) => line.includes('[survivalWave]')), 'console.error fires');
-  assert.ok(
-    captured.warns.some((line) => line.includes('wasp_swarmer_typo')),
-    'a systems warn lists the issue',
-  );
-});
+// NOTE (deleted assertion): a former test mutated SWARM_ROSTER[0].enemyId to a typo and
+// asserted survivalWave.init reported it to console + bus. Roster entries are now
+// frozen, so that injection throws before init runs; the collector's documented
+// injection seam is opts.recipes (covered above), and init-on-clean-catalogs
+// staying quiet is covered below.
 
 test('init stays quiet when the catalogs are clean', () => {
   const captured = captureConsole();

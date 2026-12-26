@@ -6,13 +6,23 @@ export function saveSlotLabel(slot) {
   return 'Slot ' + id;
 }
 
-function skippedNewerNotice(skippedNewer) {
-  if (!skippedNewer || !skippedNewer.slot) return '';
-  return ` Newest save (${saveSlotLabel(skippedNewer.slot)}) was damaged — not loaded.`;
+const SKIPPED_WHY = {
+  newer_version: 'is from a newer version of SpaceFace',
+  older_version: 'is from an older version of SpaceFace',
+  swarm_run: 'is a Swarm run',
+};
+
+// Names the save Continue passed over. A damaged file carries no date, so it is never called newest.
+export function skippedSaveText(skipped) {
+  if (!skipped || !skipped.slot) return '';
+  const label = saveSlotLabel(skipped.slot);
+  const why = SKIPPED_WHY[skipped.reason];
+  return why ? `Newest save (${label}) ${why}` : `A damaged save (${label}) could not be read`;
 }
 
 export function saveErrorText(payload = {}) {
-  return saveErrorReasonText(payload) + skippedNewerNotice(payload.skippedNewer);
+  const skipped = skippedSaveText(payload.skippedNewer);
+  return saveErrorReasonText(payload) + (skipped ? ` ${skipped} — not loaded.` : '');
 }
 
 // A failed commit outlives the short receipt feed. Keep one keyboard/touch
@@ -68,7 +78,7 @@ function saveErrorReasonText(payload = {}) {
     case 'no_player': return writeAttempt ? 'Start or load a game before saving' : slot + ' has no playable ship';
     case 'no_save': return 'No save found for ' + slot;
     case 'save_changed': return slot + ' has changed. Reopen Load to see the latest save.';
-    case 'damaged': return slot + ' is damaged. Export or delete it from Load.';
+    case 'damaged': return (payload.slot === 'latest' ? 'A save' : slot) + ' is damaged. Export or delete it from Load.';
     case 'read_failed': return 'Could not read ' + slot;
     case 'parse_failed':
     case 'bad_format':

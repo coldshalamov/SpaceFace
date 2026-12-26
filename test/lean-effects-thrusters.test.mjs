@@ -241,8 +241,9 @@ function viewlessEntity(fields) {
 
 function fleetSockets(host, entity) {
   const count = host._writeProductionPlumeSockets(entity, true);
-  const fleetLike = { socketsPerShip: 4 };
-  const ship = { socketCount: 0, sockets: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 })) };
+  // The fleet sizes its plume batches from each family's socket demand (de30853e64).
+  const fleetLike = { socketsPerShip: 4, _familySocketDemand: [0] };
+  const ship = { familyIndex: 0, socketCount: 0, sockets: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 })) };
   FamilyProductionFleet.prototype.setShipSockets.call(fleetLike, ship, host._productionPlumeSocketView, count);
   return { count, socketCount: ship.socketCount, sockets: ship.sockets.slice(0, ship.socketCount).map((s) => ({ ...s })) };
 }

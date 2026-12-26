@@ -117,8 +117,9 @@ test('formatWeaponShopFigures reads plain and partFacts carries it', () => {
 test('autocannon S player retune with NPC parity preserved', () => {
   const def = weaponById('wpn_autocannon_s');
   assert.equal(def.dmg, 16);
-  assert.equal(def.rof, 3.0);
-  assert.equal(def.dps, 48);
+  // Wave B starter buff (5fb64eb12f, fh2-refvid-02): player gun 4/s, NPC copy pins the old 2.2/s.
+  assert.equal(def.rof, 4.0);
+  assert.equal(def.dps, 64);
   assert.equal(def.armorPierce, 0.65);
   assert.equal(def.impulsePerHit, 56);
   const npc = npcWeaponDef(def);

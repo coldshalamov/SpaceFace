@@ -51,7 +51,11 @@ test('seed 4242: an overload snap paints ROPE BROKE; a deliberate cut does not',
   };
   const bus = createBus();
   const hud = Object.assign({}, masslineHud);
+  // 026dfcd229 ("masslineHud subscribes only with a document"): the verdict mirrors
+  // subscribe only in a document-bearing presentation. Stand in for it at init.
+  globalThis.document ??= {};
   hud.init({ state, bus, helpers: {} });
+  delete globalThis.document;
 
   bus.emit('tether:broken', { targetId: rock.id, reason: 'tether_cut', tension: 10 });
   assert.equal(state.masslineReleaseVerdict, null, 'a deliberate cut is not a break');

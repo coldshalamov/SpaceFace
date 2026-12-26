@@ -68,20 +68,25 @@ test('the Mind cards match the actual box and freeze thresholds', t => {
 test('the Rope pilot sees only the pick that opens Orbital Saw, then gets offered Orbital Saw as its own pick', t => {
   const run = firstBreak(t, { level: 26 });
   const { state } = run;
-  // Four Line points first (a filler outside Guns when no Line card is dealt). Long Reel stops
-  // at rank 3, so the fourth point comes from another Line card when one is offered.
-  for (let guard = 0; guard < 16 && state.run.pilot.points.rigger !== 4; guard++) {
-    const faces = readPilotHand(state).faces;
-    take(run, (faces.find(f => f.id === line) || faces.find(f => f.branches[0].id === 'rigger') || faces.find(f => f.branches[0].id !== 'gunner' && f.kind === 'node')).id);
+  // Four Line points first. The seeded deal no longer reaches them within the banked picks:
+  // CX-144 (38963ebfe6) weights the wild slot toward unused verbs and the card-pool expansions
+  // (9f3b761323, 19d37e6979) dilute it. Stage each offer instead; eligibility, points and the
+  // prospect faces under test all still run through the real take path.
+  const forceOffer = (id) => { state.run.pilot.offer = { cards: [id], rerolls: 0 }; };
+  for (const id of [line, line, line, 'rigger_quick_latch']) {
+    forceOffer(id);
+    take(run, id);
   }
   assert.equal(state.run.pilot.points.rigger, 4);
-  for (let remaining = 3; remaining >= 0;) {
-    const faces = readPilotHand(state).faces;
-    const gun = faces.find(f => f.branches[0].id === 'gunner' && f.kind === 'node' && !f.composes);
-    if (!gun) { take(run, faces.find(f => f.branches[0].id !== 'gunner' && f.kind === 'node').id); continue; }
+  // Pair-free Guns in an eligible order (Shot before its Bounce/Pierce partners are held,
+  // Rapid Fire and Chain Reactor pair with nothing held, Execution opens at 3 Gun points).
+  for (const [remaining, id] of [[3, 'gunner_plus_shot'], [2, 'gunner_rapid_fire'], [1, 'chain_reactor'], [0, 'gunner_execution']]) {
+    forceOffer(id);
+    const gun = readPilotHand(state).faces.find(f => f.id === id);
+    assert.equal(gun.branches[0].id, 'gunner');
+    assert.equal(gun.composes, null, `${id} must show its prospect, not a composes line`);
     assert.equal(gun.prospect, remaining ? null : 'Opens Orbital Saw.');
-    take(run, gun.id);
-    remaining -= 1;
+    take(run, id);
   }
   const evo = 'evolution_orbital_saw';
   assert.ok(!state.run.pilot.nodes.includes(evo));

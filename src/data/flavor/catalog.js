@@ -1,11 +1,8 @@
 // Browser-safe flavor registry. Node discovers authored modules and writes the static import
 // graph; browser, Electron, tests, and the release bundle consume the same frozen catalogue.
 
-export function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../../core/deepFreeze.js';
+export { deepFreeze };
 
 export function defineFlavorPack({ id, kind, entries, description = '', schemaVersion = 1 }) {
   if (!id || !kind || !Array.isArray(entries) || entries.length === 0) {

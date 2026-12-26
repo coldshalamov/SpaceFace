@@ -859,7 +859,7 @@ export async function enterPublicFlight(runtime, seed = PERFORMANCE_LIFECYCLE_FI
   }, null, { timeout: 30_000 });
   if (await page.locator('[data-screen="mainMenu"]').isVisible().catch(() => false)) {
     await acquireRuntimeForeground(runtime);
-    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+    await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   }
   await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
   await acquireRuntimeForeground(runtime);

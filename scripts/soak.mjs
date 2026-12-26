@@ -900,6 +900,7 @@ async function recoverAdventure(deadline) {
   // startup-failure pane, whose "Retry" re-runs the same launch.
   const clicked = await clickButtonMatching(/^try again$/i, '[data-startup-failure]')
     || await clickButtonMatching(/^new game$/i)
+    || await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').first().click({ timeout: 3000 }).then(() => true, () => false)
     || await clickButtonMatching(/main menu|return to title/i);
   if (!clicked) { await page.keyboard.press('Escape').catch(() => {}); return 'no recovery control'; }
   // Wait for the death sheet to resolve into a live ship, a mode transition, or the title.

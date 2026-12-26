@@ -29,7 +29,9 @@ import {
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 const FOUNDRY = 'helios_core';
-const OTHER = 'ceres_belt';
+// Non-Mirrorjaw authored arena. ceres_belt was cut with the Ceres/Tethys side
+// rooms (5c84e460ac) and the planner now rejects it as an unknown arenaId.
+const OTHER = 'lagrange_crucible';
 const SEED = 47;
 const DT = 1 / 60;
 

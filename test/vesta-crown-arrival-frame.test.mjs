@@ -63,10 +63,12 @@ test('a Helios gate arrival holds one framing look on the Crown, then returns to
   assert.ok(Math.abs(crown.pos.x - expectedGlobal.x) < 1 && Math.abs(crown.pos.z - expectedGlobal.z) < 1,
     `Crown stays at its authored global place, got ${JSON.stringify(crown.pos)}`);
 
-  // Ordinary flight framing from the arrival seat cannot see it (~3300 WU away)...
+  // Ordinary flight framing from the arrival seat cannot see it. 0289e5032d
+  // (SIM-GATES-COME-CLOSER) deliberately seats gate arrivals at the gate itself
+  // instead of the sector rim, so the old ~3300 WU rim separation is now ~1400 WU.
   const player = state.entities.get(state.playerId);
   const separation = Math.hypot(crown.pos.x - player.pos.x, crown.pos.z - player.pos.z);
-  assert.ok(separation > 3000, `gate arrival seats the pilot far from the Crown, got ${separation}`);
+  assert.ok(separation > 1000, `gate arrival seats the pilot far from the Crown, got ${separation}`);
 
   assert.equal(state.render.vestaCrownGateArrivalEpoch, state.world.enterSerial,
     'the gate arrival stamps its enter epoch for the beat');

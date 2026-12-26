@@ -2,6 +2,8 @@
 // room. A Venn lamp lit and Helios traffic slows to let you through.
 
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { lanternWardDialogueFacts } from '../../data/lanternWardHail.js';
+import { isHostileToPlayer } from '../scannerReadModel.js';
 
 export const PL85_VANE_EVENT = 'plants:pl85:vaneRoom';
 export const PL85_VENN_EVENT = 'plants:pl85:vennYield';
@@ -18,6 +20,17 @@ function hasMark(state, key, worldKey) {
   const marks = state.player && state.player.marks;
   if (marks && marks[key]) return true;
   return !!(state.world && state.world[worldKey]);
+}
+
+function hasVennLamp(state) {
+  if (hasMark(state, 'vennLamp', 'vennLampLit')) return true;
+  if (state.missions?.lanternWardReward?.status === 'settled') return true;
+  const ward = state.npcJobs?.lanternWard;
+  if (ward?.firstCompletionReceipt?.committed === true && ward.firstCompletionReceipt.playerHelped === true) {
+    return true;
+  }
+  const facts = lanternWardDialogueFacts(state);
+  return !!(facts && facts.installed === true && facts.playerHelped === true);
 }
 
 export const pl85Known = {
@@ -44,15 +57,16 @@ export const pl85Known = {
     const list = state.entityList || [];
 
     const vane = hasMark(state, 'vane', 'vaneMark');
-    const venn = sector === 'sector_helios_prime' && hasMark(state, 'vennLamp', 'vennLampLit');
+    const venn = sector === 'sector_helios_prime' && hasVennLamp(state);
     if (!vane && !venn) return;
 
     let vaneTouched = false;
     let vennTouched = false;
+    const playerTeam = player.team ?? 0;
     for (const e of list) {
       if (!e || e.alive === false || e.id === state.playerId || !e.pos) continue;
-      if (e.team === 2) continue;
       if (e.type !== 'ship') continue;
+      if (isHostileToPlayer(e, playerTeam, state)) continue;
       const dist = Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
       if (vane && dist <= T.vaneRangeWu && !(e.data && e.data.pl85GaveRoom)) {
         if (e.data) e.data.pl85GaveRoom = true;

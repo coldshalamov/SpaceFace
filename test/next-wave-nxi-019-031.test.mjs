@@ -59,10 +59,10 @@ test('NXI-019: a partial collect still reports the record aggregate, bounded by 
   });
   const rows = heldFreightCustodyRows(custodyState([record]), CMDTY, 10);
   assert.equal(rows.length, 1);
-  assert.match(rows[0].text, /up to 6 u aboard/);
+  assert.match(rows[0].text, /up to 6 units aboard/);
   // And the claim is bounded by what the hold actually carries — sold freight can't be claimed.
   const clamped = heldFreightCustodyRows(custodyState([record]), CMDTY, 3);
-  assert.match(clamped[0].text, /up to 3 u aboard/);
+  assert.match(clamped[0].text, /up to 3 units aboard/);
 });
 
 test('NXI-019: owner names come from the faction table, never the machine key', () => {
@@ -94,8 +94,8 @@ test('NXI-019: two open custodies split the held stack in custody order', () => 
   const b = custodyRecord({ custodyId: 'custody:b', playerCollectedQty: 6 });
   const rows = heldFreightCustodyRows(custodyState([b, a]), CMDTY, 10);
   assert.equal(rows.length, 2);
-  assert.match(rows[0].text, /up to 6 u aboard/);   // 'custody:a' sorts first
-  assert.match(rows[1].text, /up to 4 u aboard/);   // the remainder is all that can trace to b
+  assert.match(rows[0].text, /up to 6 units aboard/);   // 'custody:a' sorts first
+  assert.match(rows[1].text, /up to 4 units aboard/);   // the remainder is all that can trace to b
   // A third record is out of bounds — the sentence stays a sentence.
   const three = heldFreightCustodyRows(custodyState([b, a, custodyRecord({ custodyId: 'custody:c' })]), CMDTY, 20);
   assert.equal(three.length, 2);

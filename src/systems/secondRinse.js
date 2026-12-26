@@ -120,7 +120,7 @@ export const secondRinse = {
     const id = payload?.entityId ?? payload?.id ?? payload?.targetId;
     const e = id != null ? this.state.entities.get(id) : payload?.entity;
     const lost = payload?.entity ?? e;
-    if (lost && Object.hasOwn(lost, 'secondRinseMotionFrame')) lost.secondRinseMotionFrame = null;
+    if (lost && lost.secondRinseMotionFrame != null) lost.secondRinseMotionFrame = null;
     if (e?.data?.worldRecordId !== C.worldRecordId) return;
     if (this.helpers?.removeEntity && e.alive !== false) this.helpers.removeEntity(e.id);
   },

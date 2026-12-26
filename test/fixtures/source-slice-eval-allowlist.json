@@ -16,7 +16,6 @@
     "test/opaque-state-sort.test.mjs",
     "test/opening-cook-ledger.test.mjs",
     "test/opening-final-composition-window.test.mjs",
-    "test/opening-gpu-admission.test.mjs",
     "test/opening-loading-admission.test.mjs",
     "test/opening-loading-entry-lifetime.test.mjs",
     "test/package-geometry-detach.test.mjs",
@@ -32,7 +31,6 @@
     "test/swarm-menu-scene-warm.test.mjs",
     "test/tethys-watch-overlook.test.mjs",
     "test/triton-field-lab-dressing.test.mjs",
-    "test/variance-adjustment-berth.test.mjs",
     "test/worker-continue-finalizer.test.mjs"
   ]
 }

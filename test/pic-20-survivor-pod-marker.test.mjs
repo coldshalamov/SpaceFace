@@ -115,7 +115,7 @@ test('PIC-20 seed 4242 paints one cause colour where the pod was and removes the
     });
 
     assert.equal(new Set(colours).size, 3);
-    assert.equal(SURVIVOR_POD_RETIRE.rescued.verb, 'cool');
+    assert.equal(SURVIVOR_POD_RETIRE.rescued.verb, 'catch'); // FX-46 (c6b84902c5): cool/deposition → catch/capture
     assert.equal(SURVIVOR_POD_RETIRE.ransomed.verb, 'command');
     assert.equal(SURVIVOR_POD_RETIRE.abandoned.verb, 'disrupt');
 

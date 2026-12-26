@@ -83,9 +83,12 @@ for(const branch of ['a','b']) test('native original hulls + real input + actual
    writeRealPathInput(h.state,{moveZ:branch==='b'&&l.phase==='await_discretion'?-.5:0,moveX:0,turnIntent:0});
    if(l.phase==='offer'){h.bus.emit('encounter:choose',{encounterId:l.id,choiceId:branch});assert.deepEqual(grants,[]);assert.deepEqual(reps,[]);if(branch==='a')h.state.input.actions={...(h.state.input.actions||{}),scanPulse:true};}
    h.step(1);
+   // Bodies are admitted only within ~750 WU of the player; branch b retreats far past
+   // that on purpose, so presence is proven after the first sync, while actors are near.
+   if(n===0)h.assertBodies(original);
   }
   if(l.outcome!==branch)console.log('NATIVE_PENDING',JSON.stringify({branch,phase:l.phase,now:h.state.simTime,player:h.player.pos,vel:h.player.vel,actors:original.map(e=>({id:e.id,pos:e.pos,alive:e.alive})),deadline:l.deadlineAt}));
-  assert.equal(l.outcome,branch);assert.deepEqual(reps,branch==='a'?[2]:[1,-1]);if(branch==='b'){assert.ok(Math.hypot(h.player.pos.x+250,h.player.pos.z)>=400);assert.ok(Math.hypot(h.player.pos.x,h.player.pos.z)>=600);assert.ok(original.every(e=>Math.hypot(e.pos.x-h.player.pos.x,e.pos.z-h.player.pos.z)>=400));}assert.deepEqual(grants,branch==='a'?[30]:[]);assert.equal(pulses.length,branch==='a'?1:0);assert.equal(h.state.player.credits,branch==='a'?30:0);assert.ok(original.every(e=>h.state.entities.get(e.id)===e&&e.alive));h.assertBodies(original);assert.equal(h.proof().backend,'rapier-dynamic');assert.equal(contacts,0);
+  assert.equal(l.outcome,branch);assert.deepEqual(reps,branch==='a'?[2]:[1,-1]);if(branch==='b'){assert.ok(Math.hypot(h.player.pos.x+250,h.player.pos.z)>=400);assert.ok(Math.hypot(h.player.pos.x,h.player.pos.z)>=600);assert.ok(original.every(e=>Math.hypot(e.pos.x-h.player.pos.x,e.pos.z-h.player.pos.z)>=400));}assert.deepEqual(grants,branch==='a'?[30]:[]);assert.equal(pulses.length,branch==='a'?1:0);assert.equal(h.state.player.credits,branch==='a'?30:0);assert.ok(original.every(e=>h.state.entities.get(e.id)===e&&e.alive));if(branch==='a')h.assertBodies(original);assert.equal(h.proof().backend,'rapier-dynamic');assert.equal(contacts,0);
   console.log('ORCUS_NATIVE_BEARING',JSON.stringify({at:h.state.simTime,branch,seq:pulses[0]?.seq,radius:pulses[0]?.radius,scanner:pulses[0]?.scannerId,playerX:h.player.pos.x,runner:original[0].id,range:Math.hypot(original[0].pos.x-h.player.pos.x,original[0].pos.z-h.player.pos.z),contacts,credits:h.state.player.credits}));
  }finally{h.dispose();}
 });

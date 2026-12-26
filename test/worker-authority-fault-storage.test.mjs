@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimHost } from '../src/runtime/laneSimulationService.js';
-import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { acceptWorkerIntent, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 import { openPlayerProfile, installPlayerProfile } from '../src/save/store/playerProfile.js';
 import { ACHIEVEMENTS_STORAGE_KEY, mergeAchievementBags } from '../src/systems/achievements.js';
@@ -22,8 +22,8 @@ test('worker shutdown retains committed durable writes and refuses the partial w
       }
       terminate() {}
     },
-    initFields: { seed: 4242, withPoseChannel: false },
   });
+  acceptWorkerIntent(channel, { initFields: { seed: 4242, withPoseChannel: false } });
   channel.raw.onmessage({ data: { kind: 'boot' } });
   const sim = createSimHost({ onFlightCommit() { assert.fail('partial step published'); } });
   await sim.init({ ...await init.promise, combatDrawTransport: {},
@@ -66,17 +66,18 @@ test('speculative worker profile writes wait in the attempt queue until commit a
   host.connectAttempt = profile.connectAttempt;
   const page = new SimWorkerHost(host);
   t.after(() => page.dispose());
+  let spawned;
   function start() {
     const init = Promise.withResolvers();
-    const channel = page.start({
+    const channel = spawned = page.start({
       WorkerImpl: class {
         postMessage(msg, transfer) {
           if (msg.kind === 'init') init.resolve(structuredClone(msg, { transfer }));
         }
         terminate() {}
       },
-      initFields: { withPoseChannel: false },
     });
+    acceptWorkerIntent(channel, { initFields: { withPoseChannel: false } });
     channel.raw.onmessage({ data: { kind: 'boot' } });
     return init.promise;
   }
@@ -100,7 +101,8 @@ test('speculative worker profile writes wait in the attempt queue until commit a
   liveView.setItem(ACHIEVEMENTS_STORAGE_KEY, award);
   await liveView.flush();
   assert.equal(await store.profile().read('achievements'), null, 'candidate award stays off disk before commit');
-  assert.equal(page.current.commitPlayerAttempt(), true);
+  // The page commits the warmed worker's attempt on its channel once the run takes it.
+  assert.equal(spawned.commitPlayerAttempt(), true);
   assert.ok((await profile.flush()).ok);
   assert.ok(await store.profile().read('achievements'), 'committed worker attempt publishes its award once');
 });

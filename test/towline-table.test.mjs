@@ -139,7 +139,9 @@ test('ordinary prompt exposes every live choice and closes stale state on Contin
       canTake:true,canDeliver:true,canAssist:true,canRelease:true,canCourse:true};
     for(const action of ['take','deliver','assist','release','course','leave']){sim.bus.emit('towlineTable:offer',offer);
       assert.deepEqual(row.choices.map(c=>c.id),['take','deliver','assist','release','course','leave']);row.onChoose(action);}
-    assert.equal(chosen.length,5);assert.ok(chosen.every(p=>p.memberId==='mara'&&p.revision===12&&p.targetId===77));
+    assert.equal(chosen.length,5);assert.ok(chosen.every(p=>p.memberId==='mara'&&p.revision===12));
+    // 26f29b748d: a target identifies cargo only for assist; it must never select deliver's actor.
+    assert.deepEqual(chosen.filter(p=>p.targetId===77).map(p=>p.action),['assist']);
     for(const event of ['save:restoring','dock:docked','sector:exit'])sim.bus.emit(event);assert.equal(resolved,9);
   }finally{sim.dispose();setPromptDeck(null);}
 });

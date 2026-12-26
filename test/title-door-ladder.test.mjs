@@ -84,7 +84,7 @@ async function mountTitle(registered) {
   };
 }
 
-const ALL = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'physicsVenues', 'crucible'];
+const ALL = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'crucible'];
 
 test('on show the first live door has focus, with no Tab press', async (t) => {
   const h = await mountTitle(new Set(ALL));

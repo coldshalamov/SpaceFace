@@ -22,6 +22,7 @@
 import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
+import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../../core/physicsAuthority.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById } from '../plantEntityViews.js';
@@ -72,8 +73,6 @@ export function createPl107EmptySlot() {
       this._lastRightOfWay = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,
@@ -167,6 +166,13 @@ export function createPl107EmptySlot() {
 
       const live = this._bargeId != null ? this._get(this._bargeId) : null;
       if (live && live.alive !== false && live.pos) {
+        // It is moved by position, so nothing else spends a velocity a sling throw or a ram leaves on it.
+        const vx = Number(live.vel?.x) || 0;
+        const vz = Number(live.vel?.z) || 0;
+        if (vx || vz) {
+          const mass = resolvePhysicsBodySpec(live).mass;
+          queuePhysicsImpulse(live, { x: -vx * mass, z: -vz * mass }, { tick: s.tick, kind: 'pl107_station_keeping' });
+        }
         const mouthD = Math.hypot(live.pos.x - this._mouth.x, live.pos.z - this._mouth.z);
         if (mouthD <= t.slotRadiusWu) {
           // Led home: the mouth flashes thanks, the barge goes in, the extra lap ends.

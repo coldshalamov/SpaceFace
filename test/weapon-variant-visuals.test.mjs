@@ -53,7 +53,9 @@ test('projectile recipes prefer equipped identity and preserve draw-key-only pac
 });
 
 test('equipped identities keep delivery and one-based packet assignments', () => {
-  const packets = [11,2,3,14,1,3,27,4,8,1,28,3,3,11,12,11,5,2,9,9,11,11,10,6,7,15,
+  // 91c2a4f1bc gave the saucer pair their own appended wire variants (saucer-ray 30,
+  // saucer-bolt 31; stable order preserved) instead of continuous-beam/thermal-bolt.
+  const packets = [30,31,3,14,1,3,27,4,8,1,28,3,3,11,12,11,5,2,9,9,11,11,10,6,7,15,
     16,18,8,13,17,7,1,23,9,2,25,26,24,29,19,20,15,21,22,15,15,15,7,8,15,7];
   assert.equal(WEAPONS.length, packets.length);
   for (const [index, def] of WEAPONS.entries()) {

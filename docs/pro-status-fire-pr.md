@@ -107,7 +107,7 @@ All commands below exited **0**. The complete status suite and import/syntax che
 | `node scripts/bench-sim-fight.mjs --weapon=wpn_flamethrower_s --pay --status-stats --out=../final-bench-flame.json` | Flamethrower loadout; same full-length run and observation span. Cause/limit results below. |
 | `SPACEFACE_CHROMIUM_PATH=/home/agent/.cache/puppeteer/chrome-headless-shell/linux-142.0.7444.175/chrome-headless-shell-linux64/chrome-headless-shell node scripts/capture-status-lab.mjs` | All **8** presets at **1920×1080** in **37.144 s**, below 180 s total. SwiftShader images opened and reviewed; no render-performance inference. |
 
-The capture script uses Playwright's normal Chromium default when installed; the optional browser-path environment variable selected the installed headless shell in this workspace.
+The capture script uses Playwright's normal Chromium default when installed; the optional browser-path environment variable selected the installed headless shell in this workspace. That capture script (`scripts/capture-status-lab.mjs`) was removed on 2026-12-07 with the dead render labs; the row above is the record of what was run, not a command to repeat.
 
 ### Kills by cause and burning limits
 

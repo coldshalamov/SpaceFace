@@ -87,9 +87,10 @@ committed player rams mint one `mod_ram_plate_scarred` bound to that hull (`norm
 `src/data/swarmStarterProfiles.js` scales the trio only for a crucible-profile player so each reaches about
 Hornet's budget (read by `swarmStarterProfileFor`). The Swarm door picks from every hull except earn-only
 ones; `SWARM_DEFAULT_HULL_ID` is `ship_hornet` (`src/ui/crucibleLaunch.js`). The Hangar
-(`src/data/swarmHangar.js`, `src/systems/swarmHangar.js`) sells hulls for banked bounty by tier
-(`HANGAR_HULL_PRICES`, `hangarHullRack`); `buyHull` refuses any saucer id, and `src/systems/swarmHangar.js` adds earned
-crossover hulls from the ledger (`swarmEarnedHullDefIds`).
+(`src/data/swarmHangar.js`) sells hulls for banked bounty by tier
+(`HANGAR_HULL_PRICES`, `hangarHullRack`); `buyHull` refuses any saucer id. At run start `installRunHulls`
+(`src/systems/survivalRun.js`) adds the bought hulls and the earned crossover hulls from the ledger
+(`swarmEarnedHullDefIds`).
 
 **Saucer.** `src/data/saucer.js` (`SAUCER_ID`, `SAUCER_WEAPONS`, `saucerFittingRefusal`): built-in drive and
 boost, three built-in turret weapons, and it refuses engine, thruster and boost-replacement fittings. Its

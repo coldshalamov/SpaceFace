@@ -41,6 +41,8 @@ import {
   PQ019C_HEIST_STATION_ID,
 } from '../src/data/heistMission.js';
 import { NPC_JOB_PHASE, routePosition } from '../src/systems/npcJobs.js';
+import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const SYSTEMS = [physics, world, heistFacilities, lawSecurity, heat, npcJobsRuntime, missions];
 const ROUTE_ID = (tier, index) => BREAKAWAY_BERTH.serviceTiers[tier].waypoints[index].id;
@@ -54,9 +56,16 @@ function spawnPlayer(sim) {
   return player;
 }
 
-function scene({ seed = 19504 } = {}) {
+function standByBerth(pilot) {
+  const origin = sectorGlobalOrigin(PQ019_HEIST_SECTOR_ID);
+  pilot.pos.x = origin.x + BREAKAWAY_BERTH.workerLocalPos.x + 150;
+  pilot.pos.z = origin.z + BREAKAWAY_BERTH.workerLocalPos.z;
+  if (pilot.prevPos) { pilot.prevPos.x = pilot.pos.x; pilot.prevPos.z = pilot.pos.z; }
+}
+
+function scene({ seed = 19504, systems = SYSTEMS } = {}) {
   const bus = createBus();
-  const sim = createSimulation({ seed, bus, systems: SYSTEMS });
+  const sim = createSimulation({ seed, bus, systems });
   const { state } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -64,8 +73,10 @@ function scene({ seed = 19504 } = {}) {
   state.player.credits = 5000;
   if (!state.ui) state.ui = {};
   if (!state.nav) state.nav = { waypoint: null };
-  spawnPlayer(sim);
+  const pilot = spawnPlayer(sim);
   sim.registry.get('world').enterSector(PQ019_HEIST_SECTOR_ID);
+  // Watch from beside the berth: a hull far from the pilot is folded away and draws no body.
+  standByBerth(pilot);
 
   const jobs = sim.registry.get('npcJobsRuntime');
   const facilities = sim.registry.get('heistFacilities');
@@ -152,8 +163,9 @@ function scene({ seed = 19504 } = {}) {
     },
     restore(snapshot) {
       save._clearEntities.call(saveOwner);
-      spawnPlayer(sim);
+      const restored = spawnPlayer(sim);
       sim.registry.get('world').enterSector(PQ019_HEIST_SECTOR_ID);
+      standByBerth(restored);
       t.jobs.deserialize(snapshot.npcJobs);
       bus.emit('save:loaded', { slot: 'test' });
     },
@@ -300,24 +312,28 @@ test('(c) an abandoned run leaves Berth Three stalled', () => {
 
 // ── (d) the consequence survives a real save → load ──────────────────────────────────────────────
 
-test('(d) a resumed berth is still resumed after a real save → load', async () => {
-  const t = scene();
+test('(d) a resumed berth is still resumed after a real save → load', async (tc) => {
+  const disk = await campaignStore(tc);
+  const t = scene({ systems: [...SYSTEMS, save] });
+  const saver = t.sim.registry.get('save');
+  saver.helpers.saveFileStore = disk.store;
+  tc.after(() => saver.destroy?.());
   await t.deliverLawfully({ condition01: 1 });
   assert.equal(t.berth().tier, 'resumed');
-  const snapshot = t.capture();
-  const savedWorker = snapshot.entities.persistent.filter(
-    (e) => e.data?.berthWorkerId === BREAKAWAY_BERTH.id,
-  );
-  assert.equal(savedWorker.length, 0, 'the worker hull is owned by heistFacilities, not the save');
+  const receiptId = t.commits.at(-1).receiptId;
 
-  t.restore(snapshot);
+  assert.equal(await saver.saveAsync('quick'), true);
+  assert.equal(await saver.load('quick'), true);
+
   const status = t.berth();
   assert.equal(status.active, true, 'the resumed consequence survived the reload');
   assert.equal(status.tier, 'resumed');
-  assert.equal(status.receiptId, t.commits.at(-1).receiptId);
-  const worker = t.worker();
-  assert.ok(worker, 'heistFacilities re-materialized the worker with the sector');
-  assert.equal(worker.data.jobId, status.jobId, 'the restored job re-linked to the fresh hull');
+  assert.equal(status.receiptId, receiptId);
+  const hulls = t.state.entityList.filter((e) => e.alive !== false
+    && e.data?.berthWorkerId === BREAKAWAY_BERTH.id);
+  assert.equal(hulls.length, 1, 'Continue keeps one worker hull, never a rebuilt twin beside it');
+  assert.equal(hulls[0].data.jobId, status.jobId, 'the restored job re-linked to the hull');
+  assert.equal(status.entityId, hulls[0].id);
 });
 
 test('(d) a stalled berth is still stalled after a real save → load', () => {

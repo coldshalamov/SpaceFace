@@ -215,7 +215,7 @@ import {
 import { markAuxRowDirty, markAuxRowRemoved } from '../world/auxRowJournal.js';
 import { stampSolidDressing } from '../world/solidDressing.js';
 import { lanternWardReservations, materializeLanternWardDressing } from '../world/lanternWardDressing.js';
-import { isRacingCorridorSession, racingCorridorSceneryShift } from '../world/racingCorridor.js';
+import { isRacingCorridorSession, racingCorridorSceneryShift, racingOneOffSeat } from '../world/racingCorridor.js';
 import { requestDecodeRunwayPromote, resetWorldPresentationTables } from '../world/presentationSources.js';
 import {
   materializeAlienEcology,
@@ -4225,7 +4225,7 @@ export const world = {
         x: anchorPos.x + oneOff.offsetLocal.x,
         z: anchorPos.z + oneOff.offsetLocal.z,
       };
-      const pos = this._toGlobal(localPos, sector.id);
+      const pos = racingOneOffSeat(this.state, sector.id, this._toGlobal(localPos, sector.id), oneOff);
       let ent = null;
       if (oneOff.physicalBody) {
         const identityKey = `worldOneOff:${oneOff.id}`;
@@ -6609,10 +6609,11 @@ export const world = {
 
   _liveRockWithin(state, center, radius, ignoreFieldId) {
     if (!center) return false;
-    const r2 = radius * radius;
+    const r2 = radius * radius, sectorId = state.world && state.world.currentSectorId;
     const within = (pos, data) => {
       if (!pos) return false;
-      if (ignoreFieldId && data && data.fieldId === ignoreFieldId) return false;
+      // A neighbour sector's rocks are live in continuous space but are the long haul, not nearby work.
+      if (data && ((ignoreFieldId && data.fieldId === ignoreFieldId) || (sectorId && data.homeSectorId && data.homeSectorId !== sectorId))) return false;
       const dx = pos.x - center.x;
       const dz = pos.z - center.z;
       return dx * dx + dz * dz <= r2 && !!(data && data.yieldU > 0);
@@ -6620,7 +6621,6 @@ export const world = {
     // Authored field rocks idle as dormant records, not entities — a stocked field must still
     // count here or the "nothing minable nearby" check reads a full belt as empty. The bag is
     // cross-sector and positions are sector-local, so only the current sector's records count.
-    const sectorId = state.world && state.world.currentSectorId;
     const bag = state.world && state.world.asteroidField;
     if (bag && Array.isArray(bag.rocks)) {
       for (const rec of bag.rocks) {
@@ -7565,13 +7565,12 @@ export const world = {
     });
   },
 
-  // =========================================================================================
   // route planning (Dijkstra) — handles world:requestRoute / ui:setCourse
-  // =========================================================================================
   _onRequestRoute({ targetSectorId, mode }) {
     const route = this.computeRoute(targetSectorId, mode || 'fuel');
     this.state.nav.route = route;
     this.state.nav.autoTravel = !!route;
+    this.bus?.emit('nav:routeChanged', { targetSectorId, legs: route?.legs?.length || 0 });
     return route;
   },
 
@@ -7714,6 +7713,7 @@ export const world = {
       this.state.nav.autopilot.active = false;
       this.state.nav.autopilot.status = route ? 'route-plotted' : 'idle';
     }
+    this.bus?.emit('nav:routeChanged', { targetSectorId: sectorId, legs: route?.legs?.length || 0 });
     return route;
   },
 

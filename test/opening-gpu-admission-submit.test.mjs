@@ -132,12 +132,13 @@ test('strict opening admission rejects context loss and touch failures after cle
 });
 
 
-test('serial GPU touches do not pay a second idle task after the reservation drains', async () => {
+test('each serial GPU reservation yields and flushes once without blocking on completion', async () => {
   const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
   const events = [];
   const renderer = { getContext: () => ({
     isContextLost: () => false,
-    finish: () => events.push('finish'),
+    flush: () => events.push('flush'),
+    finish: () => assert.fail('serial admission must not block on GPU completion'),
   }) };
   const paceQueue = makeGpuQueuePacer(renderer, {
     parallelCompile: false,
@@ -159,13 +160,9 @@ test('serial GPU touches do not pay a second idle task after the reservation dra
   });
   assert.equal(result.issued, 3);
   assert.equal(result.touched, 3);
-  assert.equal(events.filter((event) => event === 'pace-task').length, 6);
-  assert.equal(events.filter((event) => event === 'finish').length, 6);
-  for (const id of ['a', 'b', 'c']) {
-    const index = events.indexOf(`touch:${id}`);
-    assert.deepEqual(events.slice(index + 1, index + 3), ['pace-task', 'finish']);
-  }
-  assert.equal(redundantTouchYields, 0, 'the real serial reservation already yields and drains every touch');
+  assert.deepEqual(events, ['compile', 'touch'].flatMap(step =>
+    ['a', 'b', 'c'].flatMap(id => [`${step}:${id}`, 'pace-task', 'flush'])));
+  assert.equal(redundantTouchYields, 0, 'the serial reservation already yields before each flush');
 });
 
 for (const mode of ['pace-fallback', 'grouped', 'parallel', 'custom-submit', 'custom-submit-with-pacer']) {

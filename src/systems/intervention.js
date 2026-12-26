@@ -16,7 +16,7 @@
 // story" law. Never writes credits, cargo, or rep (single-writer §0.6); never rolls its own losses.
 
 import { drawSeeded, hash32 } from '../core/rng.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterProviderInFlight } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 
 const MAX_ACTIVE = 4;        // cap concurrent interventions so a mass-loss event doesn't spam wrecks
@@ -74,17 +74,7 @@ export const intervention = {
     // The trigger: an automation asset was lost. Spawn salvage + raise the alert.
     this.bus.on('automation:assetLost', (p) => this._onAssetLost(p));
     // Cross-sector honesty: a logged site materializes when the player arrives.
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-    // drains the same _materializePendings call under its slice clock in
-    // listener order instead of synchronously inside the emit.
-    this.bus.on('sector:enter', (p) => {
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-      this._materializePendings();
-    });
-    // Census arm: logged sites materialize inside the sector cook deterministically.
-    this._cookProvider = () => this._materializePendingsSteps();
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
+    this.bus.on('sector:enter', () => this._materializePendings());
   },
 
   _onAssetLost(p) {
@@ -145,11 +135,6 @@ export const intervention = {
   },
 
   _materializePendings() {
-    // Sync lane (emit listener, update sweep): drain the chunked steps inline —
-    // the census drive holds the same generator across its slices. While the
-    // FIFO holds this provider's live entry, the inline run would be a second
-    // driver on the same mutable pendingInterventions array — defer to it.
-    if (deferredEnterProviderInFlight(this.state, this._cookProvider)) return;
     for (const _ of this._materializePendingsSteps()) { /* inline */ }
   },
 
@@ -158,9 +143,8 @@ export const intervention = {
     const current = state.world && state.world.currentSectorId;
     if (!current) return;
     const pendings = state.pendingInterventions || [];
-    // Drain to a fixpoint: a pending logged while this generator is suspended
-    // lands past the bound cursor, so a single backwards walk never visits it —
-    // the emit-era inline drain re-walked and caught it. Re-walk only while a
+    // Drain to a fixpoint: a pending logged by a spawn's own listeners lands past
+    // the bound cursor, so a single backwards walk never visits it. Re-walk only while a
     // pass consumed at least one record (each splice shrinks the list, so the
     // fixpoint terminates); a failed spawn still returns immediately.
     for (;;) {

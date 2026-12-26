@@ -5,103 +5,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createDamageIndicators } from '../src/ui/damageIndicators.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 
-class FakeStyle {
-  constructor() {
-    this._props = new Map();
-  }
-
-  setProperty(name, value) {
-    this._props.set(name, String(value));
-  }
-}
-
-class FakeClassList {
-  constructor(el) {
-    this.el = el;
-  }
-
-  add(...names) {
-    const set = new Set(String(this.el.className || '').split(/\s+/).filter(Boolean));
-    for (const name of names) set.add(name);
-    this.el.className = [...set].join(' ');
-  }
-
-  remove(...names) {
-    const remove = new Set(names);
-    this.el.className = String(this.el.className || '').split(/\s+/).filter((name) => !remove.has(name)).join(' ');
-  }
-}
-
-class FakeElement {
-  constructor(tag, ownerDocument) {
-    this.tagName = String(tag || '').toUpperCase();
-    this.ownerDocument = ownerDocument;
-    this.children = [];
-    this.parentNode = null;
-    this.style = new FakeStyle();
-    this.className = '';
-    this.classList = new FakeClassList(this);
-    this.attributes = new Map();
-    this.textContent = '';
-    this.id = '';
-  }
-
-  appendChild(child) {
-    if (!child) return child;
-    child.parentNode = this;
-    this.children.push(child);
-    if (child.id) this.ownerDocument._ids.set(child.id, child);
-    return child;
-  }
-
-  append(...children) {
-    for (const child of children) this.appendChild(child);
-  }
-
-  setAttribute(name, value) {
-    this.attributes.set(name, String(value));
-  }
-}
-
-class FakeDocument {
-  constructor() {
-    this._ids = new Map();
-    this.head = this.createElement('head');
-    this.body = this.createElement('body');
-  }
-
-  createElement(tag) {
-    return new FakeElement(tag, this);
-  }
-
-  getElementById(id) {
-    return this._ids.get(id) || null;
-  }
-
-  mount(id) {
-    const el = this.createElement('div');
-    el.id = id;
-    this._ids.set(id, el);
-    this.body.appendChild(el);
-    return el;
-  }
-}
-
-function installFakeDom() {
-  const document = new FakeDocument();
-  document.mount('hud');
-  document.mount('ui-root');
-  globalThis.document = document;
-  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
-  globalThis.requestAnimationFrame = (fn) => {
-    if (typeof fn === 'function') fn();
-    return 1;
-  };
-  return document;
-}
+import { installDom } from '../test/helpers/hud-fake-dom.mjs';
 
 function checkFloatingTextSleepsWhenInactive() {
-  installFakeDom();
   const bus = createBus();
   const state = {
     settings: { showDamageNumbers: true },
@@ -123,14 +29,7 @@ function checkFloatingTextSleepsWhenInactive() {
   assert.equal(projectionCalls, 0, 'inactive floating text should not project or scan the DOM pool');
   assert.equal(ft._activeCount(), 0, 'floating text should start asleep');
 
-  // The fixture pins a NON-player-caused hit (attackerId 99, playerId unset): since FB-019 landed
-
-  // in 183b91a57, a player-caused combat:damage legitimately wakes TWO pool nodes  the layer hit
-
-  // pip (control receipt) plus the damage number. This check owns the sleep contract, not the pip,
-
-  // so one event still means one number here.
-
+  // A hit by another ship spawns just the damage number, without the player's hit pip.
   bus.emit('combat:damage', { targetId: 2, amount: 5, attackerId: 99 });
   assert.equal(ft._activeCount(), 1, 'floating text should wake when a combat number spawns');
   ft.update(1 / 60);
@@ -144,7 +43,6 @@ function checkFloatingTextSleepsWhenInactive() {
 }
 
 function checkDamageIndicatorsSleepWhenInactive() {
-  installFakeDom();
   const indicator = createDamageIndicators().bind(() => {
     playerReads++;
     return { id: 1, pos: { x: 0, z: 0 } };
@@ -191,10 +89,7 @@ function checkHudMetaCargoIsEventDriven() {
 }
 
 function checkModalChromeAvoidsFrameDomQueries() {
-  const input = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
   const uiRoot = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-  const comms = readFileSync(new URL('../src/ui/comms.js', import.meta.url), 'utf8');
-  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.ok(uiRoot.includes('this.comms.isModalOpen'), 'uiRoot frame should consume comms modal state directly');
   assert.ok(!uiRoot.includes("document.querySelector('.sf-endgame--c.open')"), 'uiRoot frame should not query endgame modal DOM state');
   assert.ok(uiRoot.includes('_modalBackdropEl'), 'uiRoot should cache the shared modal backdrop element');
@@ -251,62 +146,24 @@ function blockFor(source, selector) {
   return match[1];
 }
 
-function extractFunctionBody(source, name) {
-  const patterns = [
-    new RegExp(`function\\s+${name}\\s*\\(`),
-    new RegExp(`const\\s+${name}\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>\\s*\\{`),
-    new RegExp(`const\\s+${name}\\s*=\\s*(?:async\\s*)?function\\s*\\(`),
-  ];
-  let start = -1;
-  for (const pattern of patterns) {
-    start = source.search(pattern);
-    if (start >= 0) break;
-  }
-  assert.ok(start >= 0, `${name}() should exist for HUD movement contract checks`);
-  const brace = source.indexOf('{', start);
-  assert.ok(brace >= 0, `${name}() body should be parseable`);
-  let depth = 0;
-  for (let i = brace; i < source.length; i++) {
-    const ch = source[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) return source.slice(brace, i + 1);
-    }
-  }
-  assert.fail(`${name}() body should close`);
+// Moving HUD markers now use the shared canvas. Their motion and the corresponding DOM
+// writes are exercised on a mounted HUD in check-ui-identity. The stick still moves in uiRoot.
+function checkFlightCursorMotion() {
+  const root = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(root, /\.style\.(?:left|top)\s*=(?!=)|setStyle\([^,]+,\s*['"](?:left|top)['"]/,
+    'moving the flight stick must not trigger layout');
+  assert.match(root, /translate3d\(/, 'the combat stick should move by transform');
 }
 
-function checkHudMovementUsesTransformOnly() {
-  const uiRoot = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  const hotPaths = [
-    ['syncFlightCursor', uiRoot],
-    ['updateCombatHud', hud],
-    ['updateTargetArcs', hud],
-    ['frame', hud],
-  ];
-
-  for (const [name, source] of hotPaths) {
-    const body = extractFunctionBody(source, name);
-    assert.doesNotMatch(body, /\.style\.left\s*=/, `${name}() must not write style.left during gameplay updates`);
-    assert.doesNotMatch(body, /\.style\.top\s*=/, `${name}() must not write style.top during gameplay updates`);
-    assert.doesNotMatch(body, /setStyle\([^,]+,\s*['"]left['"]/, `${name}() must not set left via setStyle during gameplay updates`);
-    assert.doesNotMatch(body, /setStyle\([^,]+,\s*['"]top['"]/, `${name}() must not set top via setStyle during gameplay updates`);
-  }
-
-  assert.match(uiRoot, /translate3d\(/, 'flight reticle should move via translate3d');
-  assert.match(hud, /setHudScreenTransform/, 'HUD overlays should use the shared transform helper');
-  assert.match(hud, /setHudScreenTransform\(lockDiamond/, 'lock diamond should use transform-only positioning');
-  assert.match(hud, /setHudScreenTransform\(leadPip/, 'lead pip should use transform-only positioning');
-  assert.match(hud, /setHudScreenTransform\(targetArcs/, 'target arcs should use transform-only positioning');
-  assert.match(hud, /setHudScreenTransform\(proTick/, 'prograde tick should use transform-only positioning');
+const dom = installDom();
+try {
+  checkFloatingTextSleepsWhenInactive();
+  checkDamageIndicatorsSleepWhenInactive();
+} finally {
+  dom.restore();
 }
-
-checkFloatingTextSleepsWhenInactive();
-checkDamageIndicatorsSleepWhenInactive();
 checkHudMetaCargoIsEventDriven();
 checkModalChromeAvoidsFrameDomQueries();
 checkFullscreenCompositorShellsSleep();
-checkHudMovementUsesTransformOnly();
+checkFlightCursorMotion();
 console.log('UI frame sleep checks OK');

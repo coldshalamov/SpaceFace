@@ -149,7 +149,8 @@ test('every primitive compiles to a frozen AttackSpec whose recursion cap is 4',
   assert.equal(prism.trajectory.bounces, 4);
   const pulse = WEAPONS.find((weapon) => weapon.id === 'wpn_pulse_laser_s');
   assert.equal(pulse.heatPerShot, 6); // R5 (2026-11-18): the starter heats half as fast
-  assert.equal(pulse.rof, 5.5);
+  // 5fb64eb12f Wave B starter buff: player pulse fires 7.5/s (NPC copies pin 5.5).
+  assert.equal(pulse.rof, 7.5);
   assert.equal(pulse.energyCost, 2);
   const bombs = PRODUCTION_UPDATE_ORDER.indexOf('bombs');
   const emergent = PRODUCTION_UPDATE_ORDER.indexOf('emergentPrimitives');
@@ -238,7 +239,10 @@ test('fitting a primitive does not heat-lock or drain the baseline pulse', () =>
   assert.equal(driver._heat || 0, 0);
   assert.ok(!(player.data.weapons || []).some((w) => (w._lockUntil || 0) > 0));
   assert.ok(player.cap >= 78);
-  assert.ok((pulse._heat || 0) > 0);
+  // Wave B (5fb64eb12f): direct player guns spend no heat, so the pulse fires (its
+  // cooldown arms) without ever heating — fitting the primitive cannot drain it.
+  assert.equal(pulse._heat || 0, 0);
+  assert.ok((pulse._cooldown || 0) > 0, 'the baseline pulse actually fired');
   assert.equal(ensureEmergent(state).projectileLive, 1);
 });
 

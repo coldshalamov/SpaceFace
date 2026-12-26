@@ -5,16 +5,7 @@
 
 import { ATTACK_TRAITS } from './attackTraits.js';
 import { SURVIVAL_MUTATOR_CATALOG } from './survivalMutators.js';
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 /**
  * One row per landed Crucible attack trait. `fittedId` is the module or unique weapon a player

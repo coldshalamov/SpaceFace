@@ -26,6 +26,7 @@ import { grantAlienUnique } from '../data/alienEcology.js';
 import { insertDressingRow } from '../world/dressingTable.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { hasRelic } from '../data/relics.js';
 import { hasFittedModuleFlag } from '../core/fittedModules.js';
 import { addCargo, removeCargo } from './cargo.js';
 import { COMMODITY_NAME_BY_ID, commodityIsBiohazard } from '../data/commodities.js';
@@ -430,11 +431,11 @@ export function tickMachineLayer(world, dt) {
       }
     }
 
-    // K05 lattice coupler: a fitted coupler echoes the site's standing directive through
+    // K05 lattice coupler: the Coupler echoes the site's standing directive through
     // comms on first approach even before the site's own line fires — grammar by listening.
     if (player?.pos && !rec.couplerEcho
       && Math.sqrt(dist2(player.pos.x, player.pos.z, g.x, g.z)) < site.radius + 260
-      && hasFittedModuleFlag(state, 'latticeCoupler')) {
+      && (hasRelic(state, 'mod_lattice_coupler_s') || hasFittedModuleFlag(state, 'latticeCoupler'))) {
       rec.couplerEcho = true;
       const spoken = spokenDirectiveId(site.directive, ae.machineProtocol);
       const dir = spoken && MACHINE_DIRECTIVES[spoken];

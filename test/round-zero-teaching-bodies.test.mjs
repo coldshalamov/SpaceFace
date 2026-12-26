@@ -147,15 +147,22 @@ function fakeStorage() {
   };
 }
 
-/** Drive the real door: launch config -> game:new -> game:started -> run:beginRequested. */
-function launchCrucible(h, starterId = 'kinetic_baseline') {
+/** Drive the real door: launch config -> game:new -> game:started -> run:beginRequested.
+ * 321e6d287a made the lesson an explicit door choice (canChooseSwarmOpeningLesson):
+ * history no longer marks the first run, so tests ask for training explicitly. */
+function launchCrucible(h, starterId = 'kinetic_baseline', lesson = false) {
   const setup = crucibleSetupFor({ starterId, seed: SEED });
   assert.equal(setup.ok, true, 'the Crucible starter validates');
+  if (lesson) setup.value.openingLesson = true;
   requestCrucibleRun(h.bus, setup.value);
   launchBus.emit('game:started');
 }
 
 function reachWaveOneActive(h) {
+  // The door emits run:loadoutReady only after its native fitted check
+  // (d020a71849), which this harness skips by design (no ships system), so
+  // signal the same readiness the door would.
+  h.bus.emit('run:loadoutReady', {});
   tick(h, 1);                            // loadout -> arena_intro
   tick(h, SURVIVAL_ARENA_INTRO_TICKS);   // arena_intro -> wave_intro (plans wave 1)
   tick(h, SURVIVAL_WAVE_INTRO_TICKS);    // wave_intro -> active (dispatches tick-0 batches)
@@ -169,14 +176,14 @@ test('a first Crucible run asks for the lesson and stages three teaching bodies'
   armLaunch(h);
   useCrucibleMetaStorage(fakeStorage()); // no profile on disk: this player has never run it
 
-  launchCrucible(h);
+  launchCrucible(h, 'kinetic_baseline', true); // explicit training choice (321e6d287a)
 
   const begins = named(h.emitted, 'run:beginRequested');
   assert.equal(begins.length, 1);
   assert.equal(begins[0].payload.kind, 'survival');
   assert.equal(begins[0].payload.ruleset, SWARM_RULESET);
   assert.equal(begins[0].payload.seed, SEED);
-  assert.equal(begins[0].payload.openingLesson, true, 'empty meta history marks the first run');
+  assert.equal(begins[0].payload.openingLesson, true, 'the explicit training choice marks the lesson run');
 
   reachWaveOneActive(h);
   assert.equal(h.state.run.phase, 'active');
@@ -245,14 +252,14 @@ test('the same first run is byte-deterministic on the same seed', () => {
   const first = boot();
   armLaunch(first);
   useCrucibleMetaStorage(fakeStorage());
-  launchCrucible(first);
+  launchCrucible(first, 'kinetic_baseline', true);
   reachWaveOneActive(first);
 
   resetCrucibleMetaForTests();
   const second = boot();
   launchCtx = second.ctx; // same singleton hook, fresh ctx
   useCrucibleMetaStorage(fakeStorage());
-  launchCrucible(second);
+  launchCrucible(second, 'kinetic_baseline', true);
   reachWaveOneActive(second);
 
   const lessonEntities = (h) => [...h.state.entities.values()]
@@ -303,36 +310,53 @@ test('a player with settled history gets the ordinary wave 1 — pack on time, n
   assert.equal(lessonRocks.length, 0, 'no lesson rock');
   assert.equal(h.fieldsSys._kernel.has(LESSON_WELL_ID), false, 'no lesson well');
 
-  // The pack materializes on its authored timing — full pressure immediately, out on the
-  // wave's authored gate ring, never at handshake distance.
+  // 559cfa2235 (PRI-11a): round one opens with the three-Wasp opening beat;
+  // the authored seven follow once the beat ends (1.5 s clock or first kill).
+  // Ordinary arrivals still hold the gate ring, never at handshake distance.
   tick(h, 30);
-  assert.equal(liveHostiles(h).length, swarmConcurrent(1), 'the room opened at full strength');
+  assert.equal(liveHostiles(h).length, 3, 'the opening beat trio owns the room first');
   for (const hostile of liveHostiles(h)) {
     assert.ok(
       distanceFromPlayer(h, hostile.pos) >= GATE_RING_FLOOR,
       'ordinary arrivals hold the wave gate ring',
     );
   }
+  tick(h, 120);
+  assert.equal(liveHostiles(h).length, swarmConcurrent(1),
+    'the pack follows the beat to full strength');
 });
 
-test('missing, empty, or malformed profile history all read as a first run', () => {
+// 321e6d287a deleted the automatic first-run detection: history (missing,
+// empty or malformed) no longer marks a lesson run. Only the door's explicit
+// training choice does, whatever the profile holds.
+test('profile history never marks the lesson; only the explicit training choice does', () => {
   resetCrucibleMetaForTests();
   const h = boot();
   armLaunch(h);
 
-  // Missing key entirely.
+  // Missing key entirely, ordinary launch: no lesson.
   useCrucibleMetaStorage(fakeStorage());
   launchCrucible(h);
-  assert.equal(named(h.emitted, 'run:beginRequested').at(-1).payload.openingLesson, true);
+  assert.notEqual(named(h.emitted, 'run:beginRequested').at(-1).payload.openingLesson, true,
+    'missing history alone does not mark a lesson run');
 
-  // Malformed payload: the parser falls back to an empty profile rather than trusting it.
+  // Malformed payload: the parser falls back to an empty profile, still no lesson.
   const bad = fakeStorage();
   bad.setItem('sf.save.crucible_meta', '{"unterminated');
   useCrucibleMetaStorage(bad);
   const h2 = boot();
   launchCtx = h2.ctx;
   launchCrucible(h2);
-  assert.equal(named(h2.emitted, 'run:beginRequested').at(-1).payload.openingLesson, true);
+  assert.notEqual(named(h2.emitted, 'run:beginRequested').at(-1).payload.openingLesson, true,
+    'malformed history does not mark a lesson run');
+
+  // The same empty profile with the explicit training choice: lesson.
+  useCrucibleMetaStorage(fakeStorage());
+  const h3 = boot();
+  launchCtx = h3.ctx;
+  launchCrucible(h3, 'kinetic_baseline', true);
+  assert.equal(named(h3.emitted, 'run:beginRequested').at(-1).payload.openingLesson, true,
+    'the explicit training choice marks the lesson run');
 
   resetCrucibleMetaForTests();
 });

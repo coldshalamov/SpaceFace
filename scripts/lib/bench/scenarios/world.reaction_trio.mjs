@@ -33,6 +33,7 @@
 // Every position this module chooses is derived from the live sector's own entity ordering, so two
 // runs of the same seed observe the same world.
 
+import { LAW_RESPONSE_INTERCEPT_HEAT } from '../../../../src/law/authorityResponse.js';
 import { createImpactHit } from '../../../../src/combat/damage.js';
 import { createAuthoritativeRuntime } from '../../../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../../../src/systems/ships.js';
@@ -42,6 +43,7 @@ import { sectorLocalToGlobalForSector } from '../../../../src/data/sectorCoordin
 import { frameToGlobal } from '../../../../src/core/coordinates.js';
 import { protectedStationAt } from '../../../../src/ai/engagementAuthority.js';
 import { zoneAt } from '../../../../src/data/sectorZones.js';
+import { ownMassOf } from '../../../../src/combat/haulState.js';
 
 const DT = 1 / 60;
 const SECTOR_ID = 'sector_helios_prime';
@@ -244,6 +246,11 @@ export async function clausePatrolChoice(seed, { stimulus = true } = {}) {
   // TRAP 1: if the victim never got a body it never really flew, and `.03`'s denominator is a lie.
   const missingBodies = bodilessActors(runtime, { attacker, victim });
 
+  // In a high-security sector a first offence draws a hail and a fine, and no patrol moves until the
+  // pilot is wanted (bc60494e27, the offence ladder). The stay-or-chase split is the full response,
+  // so this pilot is a wanted man on his third offence by the time he fires (not while the sector settles).
+  state.player.heatOffenceCount = 2;
+  state.player.heat = LAW_RESPONSE_INTERCEPT_HEAT;
   const events = [];
   for (const name of ['law:incidentOpened', 'law:dispatchStarted', 'aftermathWreck:recorded',
     'aftermathWreck:spawned', 'survivorPod:ejected', 'law:witnessChoice']) {
@@ -592,9 +599,12 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
     runtime.runTicks(1, DT); // actual native admission AND solve of the live ship, no scalar repair
     const missingBodies = bodilessActors(runtime, { victim });
     const death = nativeMotion(owner, victim);
+    // A carrier that dies leaves only its own weight; what it was hauling goes its own way.
+    const ownMass = death ? ownMassOf(state, victim) : null;
     const victimSpeed = death ? Math.hypot(death.vel.x, death.vel.z) : 0;
     const clearanceAtDeathWU = coastClearance(state, victim.pos, victim.vel, victim.radius, victim.id);
     if (collisionClear && clearanceAtDeathWU <= 80) throw new Error('world.reaction_trio: coast lane obstructed before kill');
+    const wrecksBefore = new Set(state.entityList.filter(e => e.type === 'wreck').map(e => e.id));
     let marker = null;
     bus.on('aftermathWreck:recorded', p => { if (p.victimId === victim.id) marker = p; });
     const impacts = [];
@@ -626,6 +636,9 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
     const aftermath = runtime.getSystem('aftermathWrecks');
     wreck = marker ? aftermath._resolveBoundWreck(marker.markerId) : null;
     const wreckId = wreck?.id, wreckGeneration = wreck?.occupantGeneration;
+    // The kill breaks plates off the hull, and their weight comes out of the wreck.
+    const shedMass = state.entityList.reduce((sum, e) => sum
+      + (e.type === 'wreck' && e !== wreck && !wrecksBefore.has(e.id) ? e.mass : 0), 0);
     const killT = state.simTime;
     let contactSamples = 0;
     for (let i = 0; i < 120; i++) {
@@ -642,8 +655,7 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
       && Math.abs(Math.atan2(Math.sin(admission.rot - death.rot), Math.cos(admission.rot - death.rot))) < 0.001
       && dist(death.vel, admission.vel) < 0.001
       && Math.abs(death.spin - admission.spin) < 0.001
-      && Math.abs(death.mass - admission.mass) < 0.001
-      && dist(death.momentum, admission.momentum) < 0.01;
+      && Math.abs(admission.mass + shedMass - ownMass) < 0.001;
     const wreckSpeed = final ? Math.hypot(final.vel.x, final.vel.z) : null;
     const unmeasured = missingBodies.length > 0 || !death || !admission;
     return {
@@ -658,7 +670,8 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
       impacts, contactSamples, coastSeconds: state.simTime - killT,
       victimSpeed: Number(victimSpeed.toFixed(2)),
       victimSpin: death ? Number(death.spin.toFixed(3)) : null,
-      victimMass: death?.mass ?? null,
+      victimMass: ownMass,
+      shedMass,
       wreckSpeedAt2s: wreckSpeed == null ? null : Number(wreckSpeed.toFixed(2)),
       speedRetainedPct: wreckSpeed != null && victimSpeed > 0
         ? Number(((wreckSpeed / victimSpeed) * 100).toFixed(1)) : null,
@@ -669,7 +682,7 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
       shoveable: final ? final.mass < 1e6 : null,
       wreckHasBody: !!final,
       met: !unmeasured && inherited && sameBody && victimSpeed > 0
-        && (wreckSpeed / victimSpeed) >= 0.8 && final.mass === death.mass && final.mass < 1e6
+        && (wreckSpeed / victimSpeed) >= 0.8 && final.mass <= admission.mass && final.mass < 1e6
         && (!collisionClear || (contactSamples === 0 && impacts.length === 0)),
     };
   } finally {

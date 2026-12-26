@@ -320,6 +320,9 @@ test('the shipped tactical route makes the offensive raider first-fire while the
   // not put the PD wingmate between the selected raider and carrier, then observe warning to fire.
   raider.pos.x = target.pos.x + 300;
   raider.pos.z = target.pos.z - 100;
+  // No flight owner on this seam slews the nose (bd24084a31 one-pass attack runs hold fire while
+  // committed_aim_off_bore), so stage the heading flight would have flown on the ingress lane.
+  raider.rot = Math.atan2(target.pos.z - raider.pos.z, target.pos.x - raider.pos.x);
   // Two-hauler convoy: the off-target carrier is incidental to this relation — park it clear of
   // the raider's authored ingress lane instead of letting its jittered lane position block LOS.
   const secondHauler = haulers.find((candidate) => candidate !== target);

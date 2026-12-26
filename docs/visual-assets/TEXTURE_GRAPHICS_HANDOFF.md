@@ -8,8 +8,8 @@ Read [`TEXTURE_QUALITY_CHECKLIST.md`](./TEXTURE_QUALITY_CHECKLIST.md) for the st
 judged against, and [`texture_library/manifest.json`](../../assets/incubator/texture_library/manifest.json)
 for the reusable source textures.
 
-The [December 2 review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
-records current asset observations and live texture assignments. The earlier continuation below
+The December 2 review (git history: `design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md`)
+recorded asset observations and live texture assignments. The earlier continuation below
 describes the state on November 28.
 
 ## November 28 changes
@@ -39,8 +39,8 @@ the repository. All 53 are now recovered, catalogued and reusable.
 - `design/program/fleet/graphics-asset-review/material-pass/README.md` explains the live review
   inventory. Refresh with `node scripts/fleet/refresh-material-inventory.mjs` (~80 s).
 - All 422 current render packages have a review event that matches their file hash, including
-  the 30 everyday-kit packages that needed a fresh record in November. The [December 2 review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
-  links the per-package follow-up, current in-game views, and release readiness.
+  the 30 everyday-kit packages that needed a fresh record in November. The December 2 review (git history: `design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md`)
+  linked the per-package follow-up, in-game views, and release readiness.
 - Only one game instance at a time: prefix any capture with `node scripts/fleet/game-lock.mjs run --`.
   The lock aborts when Windows commit headroom falls under 4,096 MiB. Concurrent agent sessions with
   headless browsers routinely caused that during this pass, so budget retries and use a quiet

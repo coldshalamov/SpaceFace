@@ -77,12 +77,12 @@ test('shield contact writes four bubble hit slots instead of a spark in empty sp
   assert.equal(hits.length, SHIELD_HIT_SLOTS * 4);
   assert.ok(hits[3] > 0, 'slot 0 age/strength is live');
   assert.ok(hits[0] < 0, 'contact direction faces the inbound hit');
+  // aa1bd9ef48 (FX-38B) retired the presenter duplicate surface ring for shield
+  // contact families: the bubble slots above are the shield answer now.
   const impact = presenter.discharges.slots.find(
     (slot) => slot.alive && slot.role === SURFACE_ROLE.IMPACT,
   );
-  assert.ok(impact, 'shield hit also keeps a swept contact surface');
-  assert.equal(impact.kind, IMPACT_KIND.SHIELD);
-  assert.equal(impact.attached, true, 'shield contact stays retained to the target hull');
+  assert.equal(impact, undefined, 'shield hit no longer spawns a duplicate swept surface');
   clearShieldContacts();
 });
 
@@ -189,7 +189,7 @@ test('pulse chase-camera evidence: dash, barrel flipbook, and contact survive bl
   clearShieldContacts();
 });
 
-test('reduced-flash and reduced-motion keep the dash and contact mark, not haze', () => {
+test('reduced-motion drops haze while reduced-flash keeps dash, contact mark and haze (FX-35)', () => {
   const camera = chaseCamera();
   const projectile = pulseProjectile(3, 0, 0);
   const run = (settings) => {
@@ -223,7 +223,9 @@ test('reduced-flash and reduced-motion keep the dash and contact mark, not haze'
   });
   assert.equal(reducedFlash.bolts.live, 1);
   assert.ok(readShieldContacts('foe'));
-  assert.equal(reducedFlash.distortion.live, 0, 'reduced-flash kills muzzle/hit haze');
+  // b65b2a52dc (FX-35) narrowed the haze gate to reduced-motion only: a
+  // flash-reduced pilot keeps muzzle/shield haze, a motion-reduced one drops it.
+  assert.ok(reducedFlash.distortion.live > 0, 'reduced-flash alone keeps muzzle/hit haze (FX-35)');
   clearShieldContacts();
 
   const reducedMotion = run({
@@ -387,24 +389,32 @@ test('shared accessibility freezes bolt decoration and removes crackle without s
   const projectile = pulseProjectile(77, 0, 0);
   projectile.data.weaponId = 'wpn_emp_disruptor_m';
   const state = {
-    entityList: [projectile], entities: new Map(), settings: {}, render: { meshes: new Map() },
+    entityList: [projectile], entities: new Map(), settings: {}, render: { meshes: new Map() }, simTime: 0,
   };
   const advance = () => {
     projectile.prevPos.x = projectile.pos.x;
     projectile.pos.x += 5;
+    // b65b2a52dc (FX-35): presenter.update derives frame dt from simTime delta,
+    // so the harness must advance simTime with the projectile (first frame dt=0).
+    state.simTime += 1 / 60;
     presenter.update(1 / 60, { state, interpolationAlpha: 1 });
     assert.equal(presenter.bolts.pos.getX(0), projectile.pos.x);
     const recipe = resolveWeaponRecipe(projectile.data.weaponId, projectile.data);
     // fh2-x-read-the-enemy-2: the tail is the swept segment along the velocity — this frame's travel
-    // plus a short tail — and the authored streak rides in the head glow.
-    assert.ok(Math.abs(presenter.bolts.prev.getX(0) - (projectile.pos.x - projectile.vel.x / 60 * 1.25)) < 1e-4,
-      'EMP tail is velocity-derived (the frame sweep) rather than the previous tick position');
+    // plus a short tail — and the authored streak rides in the head glow. c2509e3803 carries that
+    // sweep through the one presented shot position; the very first presented sample has no
+    // predecessor to sweep from, so the tail pin starts on the second advance.
+    if (state.simTime > 0.02) {
+      assert.ok(Math.abs(presenter.bolts.prev.getX(0) - (projectile.pos.x - projectile.vel.x / 60 * 1.25)) < 1e-4,
+        'EMP tail is velocity-derived (the frame sweep) rather than the previous tick position');
+    }
     assert.ok(Math.abs(presenter.bolts.size.getX(0) - recipe.flight.dashLength) < 1e-4,
       'EMP head carries its authored streak');
     assert.equal(presenter.bolts.size.getW(0), 4, 'EMP family remains selected');
     assert.equal(presenter.bolts.live, 1);
   };
   const uniforms = presenter.bolts.material.uniforms;
+  advance(); // primes the presenter's world sample (first frame dt = 0)
   advance();
   const fullTime = uniforms.uBoltTime.value;
   assert.ok(fullTime > 0);

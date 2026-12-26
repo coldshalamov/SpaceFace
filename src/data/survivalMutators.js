@@ -6,15 +6,7 @@
 //
 // Pure frozen data. The run seed is not replaced; mutators are extra deterministic input.
 
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 /** Mutator ids the wave planner already interprets. Unknown ids are recorded and ignored there. */
 export const SURVIVAL_PLANNER_MUTATORS = Object.freeze([

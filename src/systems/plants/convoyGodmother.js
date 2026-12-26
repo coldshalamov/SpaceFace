@@ -25,7 +25,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const CONVOY_GODMOTHER_EVENT = 'plants:convoyGodmother';
 
@@ -180,13 +179,7 @@ export const convoyGodmotherPlant = {
     return pod;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, CONVOY_GODMOTHER_TUNING.plId, 'spawn') % 100 >= CONVOY_GODMOTHER_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(CONVOY_GODMOTHER_TUNING, function () {
     // "convoys share hull numbers at junctions, all of them": a siphoner gets no adoption.
     const refuse = this._memory.get('convoyRefuse');
     if (refuse && finite(refuse.until, 0) > this._now()) {
@@ -211,7 +204,7 @@ export const convoyGodmotherPlant = {
       lastFuelAt: null,
       siphoned: false,
     });
-  },
+  }),
 
   // A scoop of the line before you have flown with them is a siphon.
   _onPickupCollected(p) {

@@ -1,34 +1,83 @@
+// The material-settle touches used to live as an inline block in renderer.js; the
+// residency owner now runs them (admitOpeningUnitsAcrossSlices, 1bc53bed34 "Keep
+// opening admission under the residency owner"). This pins the same behaviour at
+// that seam: hidden chains are revealed only for the synchronous touch draw and
+// restored afterwards, grouped touches draw a batch in one render while single
+// touches draw per subject, the render target is restored, and a throwing touch
+// is reported per result row without abandoning the cohort.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import * as THREE from 'three';
-import { load } from './flight-start-support.mjs';
-const { admitOpeningUnitsAcrossSlices,uniqueAdmissionUnits,touchSubjectOnExactTarget } = await load('01-touch-visible-only','src/render/residencyManager.js');
-const { revealSubjectWithAncestors } = await load('01-touch-visible-only','src/render/compilePresentSlice.js');
-const source=fs.readFileSync('src/render/renderer.js','utf8');
-const anchor=source.indexOf('            materialSettle = await admitOpeningUnitsAcrossSlices({');
-const start=source.lastIndexOf('            const settleDrawableSession =',anchor);
-const end=source.indexOf('            if (cookStale()) return cookSuperseded;',anchor);
-const body=source.slice(start<0?anchor:start,end);
-const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-const names=['admitOpeningUnitsAcrossSlices','uniqueAdmissionUnits','mintTouchDrawableSession','cookStale','remainingMs','renderer','staleSubjects','beginScenePipelineReadinessBatch','stampSubjectEnvAsync','revealSubjectWithAncestors','touchExactTargetSubject','touchExactTargetSubjects','cam','scene','state','createSlicedYield','yieldAndFlushLiveSectorGpu','pacedFrameSpend','PACED_FRAME_BUDGET_MS','notePacedFrameSpend','cookSuperseded','getLoadSession'];
-const run=new AsyncFunction(...names,'let materialSettle;\n'+body+'\nreturn materialSettle;');
-for(const mode of ['loading','flight'])for(const throws of [false,true])test(`settle preserves mode cadence and hidden chains (mode=${mode}, throw=${throws})`,async()=>{
- const scene=new THREE.Scene(),holder=new THREE.Group();holder.visible=false;scene.add(holder);
- const subjects=[];for(let i=0;i<8;i++){const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());mesh.visible=false;holder.add(mesh);subjects.push(mesh);}
- let target=null,draws=0,seen=new Set();
- const renderer={getRenderTarget:()=>target,setRenderTarget:v=>target=v,render(){draws++;scene.traverseVisible(o=>{if(o.isMesh)seen.add(o);});}};
- const touch=group=>{if(throws)throw new Error('touch-failed');return touchSubjectOnExactTarget(renderer,null,group,new THREE.PerspectiveCamera(),scene);};
- // The real touchExactTargetSubjects reveals each subject around the synchronous draw
- // (66a099286cf4) — a subject still hidden contributes no drawable and the touch skips it.
- const grouped=async(group,session)=>{assert.ok(session);if(throws)throw new Error('touch-failed');
-  const restores=group.map(s=>revealSubjectWithAncestors(s));
-  try{return touchSubjectOnExactTarget(renderer,null,group,new THREE.PerspectiveCamera(),scene,{drawableSession:session});}
-  finally{for(let i=restores.length-1;i>=0;i--)restores[i]();}};
- const out=await run.call({_selectPostRoute:()=> 'bloom',_compilePostRoute:async()=>({ready:true})},
-  admitOpeningUnitsAcrossSlices,uniqueAdmissionUnits,async(targetScene,drawables)=>({scene:targetScene,drawables:drawables||[]}),()=>false,()=>6000,renderer,subjects,
-  ()=>({drain:async()=>({}),close(){},restoreEntryTarget(){}}),async()=>{},revealSubjectWithAncestors,touch,grouped,{obj:new THREE.PerspectiveCamera()},scene,{mode},fn=>fn,async()=>{},()=>0,4,()=>{},{},()=>({veil:{holdsSim:false}}));
- assert.equal(out.touched,8);assert.equal(holder.visible,false);assert.ok(subjects.every(s=>s.visible===false));assert.equal(target,null);
- if(!throws){assert.equal(draws,mode==='loading'?1:8,'loading groups the eight leaves, flight keeps one-subject draws');assert.equal(seen.size,8,'every old touch still issues its draw');}
- else assert.ok(out.results.every(r=>r.touchError?.message==='touch-failed'));
-});
+import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
+import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
+
+function setup(throws) {
+  const scene = new THREE.Scene();
+  const holder = new THREE.Group();
+  holder.visible = false;
+  scene.add(holder);
+  const subjects = [];
+  for (let i = 0; i < 8; i++) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    mesh.visible = false;
+    holder.add(mesh);
+    subjects.push(mesh);
+  }
+  let target = null;
+  let draws = 0;
+  const seen = new Set();
+  const renderer = {
+    getRenderTarget: () => target,
+    setRenderTarget: (v) => { target = v; },
+    render() { draws++; scene.traverseVisible((o) => { if (o.isMesh) seen.add(o); }); },
+  };
+  const camera = new THREE.PerspectiveCamera();
+  const touchOne = (subject) => {
+    if (throws) throw new Error('touch-failed');
+    const restore = revealSubjectWithAncestors(subject);
+    try {
+      return touchSubjectOnExactTarget(renderer, null, subject, camera, scene);
+    } finally { restore(); }
+  };
+  const touchMany = (group) => {
+    if (throws) throw new Error('touch-failed');
+    const restores = group.map((s) => revealSubjectWithAncestors(s));
+    try {
+      return touchSubjectOnExactTarget(renderer, null, group, camera, scene);
+    } finally {
+      for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+    }
+  };
+  return {
+    scene, holder, subjects, renderer,
+    stats: () => ({ draws, seen, target: renderer.getRenderTarget() }),
+    options: (grouped) => ({
+      subjects,
+      beginReadinessBatch: () => ({ async drain() { return {}; }, close() {}, restoreEntryTarget() {} }),
+      compileOne: async () => ({}),
+      ...(grouped ? { touchMany, touchBatchSize: 4 } : { touchOne }),
+      yieldToMain: async () => {},
+    }),
+  };
+}
+
+for (const grouped of [true, false]) {
+  for (const throws of [false, true]) {
+    test(`settle preserves hidden chains and cadence (grouped=${grouped}, throw=${throws})`, async () => {
+      const s = setup(throws);
+      const out = await admitOpeningUnitsAcrossSlices(s.options(grouped));
+      assert.equal(out.touched, 8);
+      assert.equal(s.holder.visible, false);
+      assert.ok(s.subjects.every((m) => m.visible === false));
+      assert.equal(s.stats().target, null);
+      if (!throws) {
+        // Grouped: batches of four behind the shell -> 2 draws. Single: one draw per subject.
+        assert.equal(s.stats().draws, grouped ? 2 : 8);
+        assert.equal(s.stats().seen.size, 8, 'every subject still issues its draw');
+      } else {
+        assert.ok(out.results.every((r) => r.touchError?.message === 'touch-failed'));
+      }
+    });
+  }
+}

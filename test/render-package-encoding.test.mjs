@@ -24,18 +24,29 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
-function triangleCount(document) {
+function triangleStats(document) {
   let triangles = 0;
+  let zeroArea = 0;
   for (const mesh of document.getRoot().listMeshes()) {
     for (const primitive of mesh.listPrimitives()) {
       const indices = primitive.getIndices();
       const position = primitive.getAttribute('POSITION');
-      triangles += indices
-        ? Math.round(indices.getCount() / 3)
-        : Math.round((position ? position.getCount() : 0) / 3);
+      if (!position) continue;
+      const positions = position.getArray();
+      const indexArray = indices ? indices.getArray() : null;
+      const count = indexArray ? indexArray.length : position.getCount();
+      triangles += Math.round(count / 3);
+      for (let i = 0; i + 2 < count; i += 3) {
+        const a = (indexArray ? indexArray[i] : i) * 3;
+        const b = (indexArray ? indexArray[i + 1] : i + 1) * 3;
+        const c = (indexArray ? indexArray[i + 2] : i + 2) * 3;
+        const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2];
+        const vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2];
+        if (uy * vz - uz * vy === 0 && uz * vx - ux * vz === 0 && ux * vy - uy * vx === 0) zeroArea += 1;
+      }
     }
   }
-  return triangles;
+  return { triangles, zeroArea };
 }
 
 const pilots = JSON.parse(readFileSync(path.join(ROOT, 'assets/ships/render-packages/pilots.json'), 'utf8')).pilots;
@@ -67,10 +78,22 @@ for (const key of SAMPLE) {
       `${key}: render.glb is ${(renderBytes / sourceBytes).toFixed(2)}x its source (ceiling ${PACKAGE_RATIO_CEILING}x)`,
     );
 
-    assert.equal(
-      triangleCount(renderDoc),
-      triangleCount(sourceDoc),
-      `${key}: compiling must not change the authored triangle count`,
+    // Stale-test update (a): the compiler deliberately omits exact zero-area
+    // faces after weld+quantize (renderPackageCompiler.mjs: "only exact
+    // zero-area faces in the final streams are removed", landed e02ee47db1).
+    // Sources carry those faces (kestrel 308, hub 1493, beacon 94 by probe);
+    // weld/quantize zeroes a handful more (hub +2). Everything else must match.
+    const renderStats = triangleStats(renderDoc);
+    const sourceStats = triangleStats(sourceDoc);
+    assert.equal(renderStats.zeroArea, 0, `${key}: compiled package keeps no zero-area triangles`);
+    assert.ok(
+      renderStats.triangles <= sourceStats.triangles,
+      `${key}: compiling must not gain triangles`,
+    );
+    assert.ok(
+      sourceStats.triangles - renderStats.triangles <= sourceStats.zeroArea + 4,
+      `${key}: compiling dropped ${sourceStats.triangles - renderStats.triangles} triangles, ` +
+      `more than the ${sourceStats.zeroArea} zero-area faces quantization is allowed to zero`,
     );
   });
 }

@@ -36,6 +36,8 @@ const SWIPE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" 
 export const TITLE_SWIPE_MASK = `url("data:image/svg+xml,${encodeURIComponent(SWIPE_SVG)}")`;
 const STYLE_ID = 'sf-orrery-title-doors-layouts';
 const T = 'html body #screens .of-title.orr-title--doors';
+// T and everything built from it starts at html, so the Motion class goes on that html, not above it.
+const still = (selector) => selector.replace(/^html /, 'html.sf-reduce-motion ');
 const BONE = '236 230 216';
 const GOLD = 'var(--dp-hand, #f2b950)';
 /* The frame's own outer gutter (--dp-margin, 64px by the frame's size step: 48px on a 1440 window).
@@ -131,9 +133,9 @@ ${LIST} {
 ${LIST} > li { margin:0 !important; padding:0 !important; list-style:none; position:static !important; min-width:0; width:auto !important; max-width:none !important; }
 ${LIST} > li[hidden], ${LAB} > li[hidden], ${LAB}[hidden] { display:none !important; }
 ${LIST} > li.of-title-door { flex:1 1 calc(50% - 6px) !important; }
-/* the doors rise off the row until their words end at the wall's foot: the row's top (the stage foot, its
-   44px and the 12px gap) less the wall's foot */
-${LIFT} { margin-bottom:max(0px, calc(50vh - ${STAGE_FOOT} - 56px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
+/* the doors rise off the row until their words end 22px over the wall's foot: the row's top (the stage foot,
+   its 44px and the 12px gap) less the wall's foot. The 22px keeps the pitch line off the hull's nose. */
+${LIFT} { margin-bottom:max(0px, calc(50vh - ${STAGE_FOOT} - 34px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
 ${LIST} > li.of-title-door.is-swarm { order:0; }
 ${LIST} > li.of-title-door.is-adventure { order:1; }
 ${ROW_LI} { order:2; flex:0 0 auto !important; }
@@ -252,6 +254,9 @@ ${ADVENTURE_LINE} { max-width:${adventureLine(24)}; }
    door never changes height when it fills in. */
 ${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
 ${LIST} > li.is-swarm > button.of-door > .of-door__status { font:800 13px/16px ${STENCIL}; letter-spacing:.04em; }
+/* On the desk it hangs straight under the threshold, over the door's name: the parked hull climbs away to the
+   right, so a door's lowest row is where its nose lies and the save line printed there could not be read. */
+${DESK} > li.of-title-door > button.of-door > .of-door__status { order:0; margin:-8px 0 2px; }
 /* the verb the door takes: the press is the door itself on a pointer screen; the phone's row doors show it */
 ${DOOR} > .of-door__go { order:5; display:none; }
 /* awake — the pointer moves focus, so exactly one door is ever lit: its threshold lights up, the inner
@@ -462,12 +467,6 @@ ${T}:not([data-title-lit="motion"]) button.of-door .of-door__air {
   transform:none !important; transition:none !important; }
 ${T}:not([data-title-lit="motion"]) .of-door__air::before,
 ${T}:not([data-title-lit="motion"]) .of-door__air::after { animation:none !important; }
-@media (prefers-reduced-motion:reduce) {
-  ${T} .k-world--plate, ${T} .of-hangar-light::before, ${T} .of-hangar-light::after,
-  ${DOOR} .of-door__air::before, ${DOOR} .of-door__air::after, ${DOOR} .of-door__air > i,
-  ${DOOR} .of-door__air, ${DOOR} > :is(.of-door__art,.of-door__name)::before {
-    animation:none !important; transition:none !important; transform:none !important; }
-}
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
 ${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
@@ -477,12 +476,13 @@ ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-do
 }
 ${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
 /* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
-html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN}, html.sf-reduce-motion ${T} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
-html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
+${still(T)} .k-world--plate { animation:none !important; transition:none !important; transform:none !important; }
+${still(DOOR)}, ${still(DOOR)} > *, ${still(ROW_BTN)}, ${still(T)} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
+${still(DOOR)} > :is(.of-door__art, .of-door__name)::before, ${still(DOOR)} > .of-door__art::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__air,
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-hangar-light { display:none; }
 html.sf-reduce-motion body #screens .of-title.orr-title--doors .of-door__art::before { transform:none !important; }
-html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
+${still(DOOR)}:active, ${still(ROW_BTN)}:active { transform:none !important; }
 /* forced colours: restore system contrast and clear focus borders when spray masks and shadows are stripped */
 @media (forced-colors:active) {
   ${DOOR} { border:1px solid ButtonBorder !important; forced-color-adjust:auto; }

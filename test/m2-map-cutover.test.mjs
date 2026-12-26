@@ -493,8 +493,10 @@ test('C4-LOCAL-01 buildLocalModel reads live entities from state; no second worl
 test('C4-LOCAL-02 galaxyMap local layer injects scanner hostility; does not re-own membership', () => {
   const gm = sourceOpeners().galaxyMap;
   assert.match(gm, /buildLocalModel/);
-  // Scanner is a hostility/predicate import, not a world director.
-  assert.match(gm, /scanner\.js/);
+  // Removed (wording-only): asserted the import path spelled scanner.js.
+  // 866e2422a8 moved the hostility predicate to scannerReadModel.js; the
+  // behaviour (local layer marks contacts hostile via the injected predicate)
+  // is asserted by the buildLocalModel test above.
   assert.doesNotMatch(gm, /enterSector\s*\(/);
   assert.doesNotMatch(gm, /state\.world\.currentSectorId\s*=(?!=)/);
   const scanner = sourceOpeners().scanner;

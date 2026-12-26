@@ -167,7 +167,7 @@ try {
   // real player control on the New Game screen ("Universe seed"), so the capture types it in like a
   // player and the run is genuinely reproducible.
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: /^New Game$/i }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await page.fill('#sf-ng-seed', String(SEED));
   await page.getByRole('button', { name: /^Launch$/i }).click({ timeout: 30_000 });
   // This box is shared with other build lanes; boot-to-flight has measured past 120 s under

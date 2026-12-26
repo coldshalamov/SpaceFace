@@ -158,6 +158,9 @@ export const palletJack = {
     cargo.data.palletJackBodyId = targetCargoId; cargo.data.persistenceOwner = C.owner;
     cargo.data.palletJackCargoId = targetCargoId; cargo.data.homeSectorId = sectorId;
     delete cargo.data.despawnAt; cargo.flags = { ...cargo.flags, persistent: true };
+    // Kept moving while the thief wants it: a load parked far from the pilot keeps reporting the
+    // speed it had, and the thief then steers for a load that is not where it says it is going.
+    cargo.data.transitCritical = true;
     actor.data.palletJackBodyId = `${id}:actor`; actor.data.persistenceOwner = C.owner;
     actor.data.palletJackActorId = C.actorId; actor.data.homeSectorId = sectorId;
     syncEntitySectorMembership(this.state && this.state.entityIndex, cargo);
@@ -255,6 +258,7 @@ export const palletJack = {
     if (r.clampId && this.ctx.registry?.get('physics')?._sg02?.attachments.has(r.clampId))
       return { ok: false, reason: 'native_release_pending' };
     const c = this._find('cargo'); this._clearCargoLatch(c);
+    if (c?.data) delete c.data.transitCritical;
     r.clampId = null; r.releaseDone = true; r.cargoOutcome = terminal.has(r.cargoOutcome) ? r.cargoOutcome : 'live';
     r.result = r.releasePending === 'actor_lost' ? 'thief_lost' : 'cargo_recovered';
     const receipt = { id: `${r.id}:release`, kind: 'release', reason: r.releasePending,
@@ -295,7 +299,11 @@ export const palletJack = {
     const r = this._row.incident, a = this._find('actor'), c = this._find('cargo'); if (!r || !a) return;
     let flightPoint = r.routeEndpoint, flightVelocity = { x: 0, z: 0 }, faceAngle = a.rot;
     if (['approach', 'target', 'grab', 'acquiring'].includes(r.phase) && c) {
-      faceAngle = r.phase === 'approach' ? Math.atan2(c.pos.z - a.pos.z, c.pos.x - a.pos.x) : r.grabAngle;
+      // Run down a fast load from behind. Chasing the changing line of sight
+      // turns the fork sideways across the drift and leaves the tug orbiting.
+      faceAngle = r.phase !== 'approach' ? r.grabAngle
+        : Math.hypot(c.vel.x, c.vel.z) > C.grabSpeed ? Math.atan2(c.vel.z, c.vel.x)
+          : Math.atan2(c.pos.z - a.pos.z, c.pos.x - a.pos.x);
       const cradle = palletJackCradleSocket();
       const elapsed = Math.max(0, this.state.tick - (r.grabStartTick ?? this.state.tick)) / 60;
       const drift = r.grabVelocity || { x: 0, z: 0 };
@@ -412,6 +420,8 @@ export const palletJack = {
     if (!terminal.has(r.cargoOutcome) && !this._find('cargo') && !this._bindings.has('cargo') && r.cargo) {
       const saved = clone(r.cargo), p = saved.pose;
       delete saved.pose; delete saved.data.masslineLatched; delete saved.data.palletJackLatched;
+      // A release while the load was shelved could not reach it: the saved copy still says wanted.
+      if (r.releaseDone) delete saved.data.transitCritical;
       const e = this.helpers.spawnEntity({ ...saved, pos: { x: p.x, z: p.z }, vel: { x: p.vx, z: p.vz },
         rot: p.rot, angVel: p.spin, collides: true, flags: { persistent: true } });
       if (e) this._bindings.set('cargo', { e, life: e.occupantGeneration });

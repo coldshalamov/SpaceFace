@@ -1,6 +1,7 @@
 // Authored parametric character, NOT a fallback body. R-07 is a rescue automaton, not a
 // flyable hull. All topology, rigid parts, choreography and force surfaces live here.
 // Used unchanged by visualFactory and the review bench. No textures, loads or sim writes.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { MORROW } from '../../data/morrow.js';
@@ -277,11 +278,5 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
 }
 
 export function disposeMorrowVisual(root) {
-  if (!root || root.userData.morrowDisposed) return;
-  root.userData.morrowDisposed=true;
-  const geometries=new Set(),materials=new Set();
-  root.traverse((o)=>{ if(o.geometry)geometries.add(o.geometry); if(o.material) {
-    for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m); } });
-  for(const g of geometries)g.dispose(); for(const m of materials)m.dispose();
-  root.removeFromParent();
+  disposeCharacterVisual(root, 'morrowDisposed');
 }

@@ -12,6 +12,7 @@ import {
 import { PICKUP_KIND, classifyPickupKind, isLargeLightPoolPickup } from '../../core/pickupKind.js';
 import { NocturneProbes } from './probes.js';
 import { worldNowFor } from '../worldFrame.js';
+import { hash32 } from '../../core/rng.js';
 
 const LIMIT = NOCTURNE_CONTENT_LIMITS;
 const EMPTY = Object.freeze({});
@@ -19,9 +20,7 @@ const ZERO3 = Object.freeze([0, 0, 0]);
 const TAU = Math.PI * 2;
 const DARK_POWER = new Set(['off', 'offline', 'failed', 'destroyed', 'unpowered']);
 function idHash(id) {
-  const text = String(id); let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-  return hash >>> 0;
+  return hash32(String(id));
 }
 function activeReactor(data) {
   if (data.reactorActive === true) return true;

@@ -213,7 +213,6 @@ export function recordKill(comboState, kill = {}) {
   else combo.gunKills += 1;
   return points;
 }
-export function recordTrickKill(combo, kill = {}) { return recordKill(combo, { ...kill, trickKill: true }); }
 
 /**
  * A detected trick claims its dead victims' kills — in either event order. A

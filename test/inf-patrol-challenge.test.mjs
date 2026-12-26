@@ -19,6 +19,25 @@ import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 4242;
 
+// Since f22886af47 [FND:SIM-25] route intent goes through the accepted-pilot port
+// (submitRouteIntent), which a bare Object.create(traffic) cannot satisfy. Stand in
+// for that port (same writes as aiPorts.submitRouteIntent) so the brake-lease logic
+// under test runs; helm acceptance itself is covered by the full-sim Continue test.
+function pilotController() {
+  const controller = Object.create(traffic);
+  controller._routeIntent = (e, moveX, moveZ, boost, aimAngle, brake) => {
+    const intent = (e.data.intent ??= {});
+    intent.moveX = moveX;
+    intent.moveZ = moveZ;
+    intent.boost = boost;
+    intent.fire = false;
+    intent.aimAngle = aimAngle;
+    if (brake !== undefined) intent.brake = brake;
+    return intent;
+  };
+  return controller;
+}
+
 function events(bus, name) {
   return bus.emitLog.filter((row) => row.evt === name);
 }
@@ -146,7 +165,7 @@ test('real numeric patrol ids survive the next watch and release with the sheet'
 
 test('a released near-ring patrol returns its borrowed brake before its ordinary orbit', () => {
   const { run, hull } = challengeScene({ patrol: patrolEntity('patrol', { x: 220 }) });
-  const controller = Object.create(traffic);
+  const controller = pilotController();
   run.law.update(1 / 60, run.state);
   controller._stepHeatChallenge(hull, run.state);
   assert.equal(hull.data.intent.brake, true, 'the challenge holds the ring');
@@ -161,7 +180,7 @@ test('a released near-ring patrol returns its borrowed brake before its ordinary
 test('release keeps a pre-existing brake and never alters another intent or occupant', () => {
   for (const change of ['preexisting', 'intent', 'generation', 'job']) {
     const { run, hull } = challengeScene({ playerId: 1, patrol: patrolEntity(2, { x: 220 }) });
-    const controller = Object.create(traffic);
+    const controller = pilotController();
     hull.occupantGeneration = 17;
     hull.data.intent = { brake: change === 'preexisting' };
     run.law.update(1 / 60, run.state);
@@ -341,13 +360,13 @@ function challengedHull(at = { x: 2000, z: 0 }) {
 
 test('traffic closes onto the standoff ring and then holds it, nose on the hull', () => {
   const far = challengedHull({ x: 2000, z: 0 });
-  assert.equal(traffic._stepHeatChallenge(far, trafficState()), true);
+  assert.equal(pilotController()._stepHeatChallenge(far, trafficState()), true);
   assert.equal(far.data.intent.moveZ, 0.45, 'closing the ring is station-keeping speed, never a ramming burn');
   assert.equal(far.data.intent.boost, false);
   assert.equal(far.data.intent.aimAngle, Math.atan2(0, -2000), 'nose toward the wanted hull');
 
   const near = challengedHull({ x: LAW_HEAT_CHALLENGE_STANDOFF_WU, z: 0 });
-  assert.equal(traffic._stepHeatChallenge(near, trafficState()), true);
+  assert.equal(pilotController()._stepHeatChallenge(near, trafficState()), true);
   assert.equal(near.data.intent.moveZ, 0, 'on the ring the patrol holds position');
   assert.equal(near.data.intent.brake, true, 'engines cut on the ring — the stop is the pressure');
   assert.equal(near.data.intent.aimAngle, Math.atan2(0, -LAW_HEAT_CHALLENGE_STANDOFF_WU));

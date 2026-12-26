@@ -127,8 +127,10 @@ test('an Iron Maw spawned through Swarm is the score actor: 680 hull, no shield,
   assert.equal(maw.armorHp, 0);
   assert.equal(maw.armorMax, 0);
   assert.equal(maw.shieldRegenRate, 0);
-  assert.equal(maw.mass, actor.mass);
-  assert.equal(maw.radius, actor.radius);
+  // 8ab8d800d0 (SIM-MAW-BIG): Swarm fields the Maw twice the size — the score
+  // actor's 420/28 stays the Adventure hull; Swarm fights swarmHull 1200/56.
+  assert.equal(maw.mass, IRON_MAW.swarmHull.mass);
+  assert.equal(maw.radius, IRON_MAW.swarmHull.radius);
   assert.equal(maw.maxSpeed, actor.maxSpeed);
   h.capSys.destroy();
 });

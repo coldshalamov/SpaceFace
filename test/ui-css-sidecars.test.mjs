@@ -32,7 +32,6 @@ function screenRoot() {
 test('tracked UI CSS sidecars exactly match their authored sources', async () => {
   const result = await buildUiCssSidecars({ root: ROOT, check: true });
   assert.deepEqual(result.map(({ path, changed }) => ({ path, changed })), [
-    { path: 'styles/deckplate.generated.css', changed: false },
     { path: 'styles/hud-flight.generated.css', changed: false },
     { path: 'styles/archive.generated.css', changed: false },
     { path: 'styles/constellation.generated.css', changed: false },

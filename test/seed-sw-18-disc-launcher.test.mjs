@@ -42,7 +42,7 @@ function fixture() {
     state,
     helpers: { getEntity: (id) => entities.get(id) || null, spawnEntity: () => null, routeCombatDamage: () => true },
     bus: { emit: () => {} },
-    _attackLive: new Map(),
+    _attackLive: new WeakMap(),
     _attackQueryScratch: [],
   };
   const runtime = createLineage({ lineageId: SEED, spec, createdTick: 5, sourceEntityId: 'player' });
@@ -54,7 +54,7 @@ function fixture() {
   };
   state.entities.set(projectile.id, projectile);
   state.entityList.push(projectile);
-  host._attackLive.set(projectile.id, { projectile, projectileGeneration: null, spec, runtime });
+  host._attackLive.set(projectile, { projectileId: projectile.id, projectileGeneration: null, spec, runtime });
   return { state, host, projectile, runtime, spec };
 }
 
@@ -81,7 +81,7 @@ test('the disc ricochets off hostile bodies — at least two real contacts befor
   // Contact 1 at h1 (+x flight): the hit lands AND the body flies on (consumed? no).
   hit(host, projectile, 'h1', 38);
   assert.equal(runtime.remaining.bounces, spec.trajectory.bounces - 1, 'one bounce spent');
-  assert.ok(host._attackLive.has(projectile.id), 'disc still live after first hull');
+  assert.ok(host._attackLive.has(projectile), 'disc still live after first hull');
   assert.ok(projectile.vel.x < 0, `reflected flight, got vx=${projectile.vel.x}`);
   // The disc is a Rapier-owned bullet: the ricochet must reach the real body through the
   // projectile continuation membrane — a bare vel mirror would die in the readback and the
@@ -93,6 +93,6 @@ test('the disc ricochets off hostile bodies — at least two real contacts befor
   // Contact 2 at h2 (-x flight): second hull spends the second bounce.
   hit(host, projectile, 'h2', -58);
   assert.equal(runtime.remaining.bounces, spec.trajectory.bounces - 2, 'second bounce spent');
-  assert.ok(host._attackLive.has(projectile.id), 'disc still live after second hull');
+  assert.ok(host._attackLive.has(projectile), 'disc still live after second hull');
   assert.ok(projectile.vel.x > 0, 'reflected again');
 });

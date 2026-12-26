@@ -16,7 +16,7 @@ function fixture() {
  const p=spawn({type:'ship',radius:6,mass:20,hull:100,pos:worldPoint({x:-450,z:0}),physicsBody:{dynamic:true,radius:6,mass:20}});s.playerId=p.id;
  const owner={state:s,bus,helpers:{spawnEntity:spawn},registry:{get:n=>n==='physics'?{_sg02:native}:null}};
  const dispose=installCeresNinthMouth(owner);
- const step=(n=1)=>{for(let i=0;i<n;i++){s.tick++;s.simTime+=1/60;native.tick++;native._simTick=s.tick;for(const row of native.records.values()){row._postStepReadTick=native.tick;row.spec=row.entity.physicsBody||{dynamic:true};}stepCeresNinthMouth(owner,1/60);}};
+ const step=(n=1,dt=1/60)=>{for(let i=0;i<n;i++){s.tick++;s.simTime+=dt;native.tick++;native._simTick=s.tick;for(const row of native.records.values()){row._postStepReadTick=native.tick;row.spec=row.entity.physicsBody||{dynamic:true};}stepCeresNinthMouth(owner,dt);}};
  const get=role=>s.entityList.find(e=>e.alive&&e.data.ninthMouthRole===role);
  const pose=(e,at,velocity={x:0,z:0})=>{e.pos={...at};e.vel={...velocity};const r=native.records.get(e.id);r.pose.pos={...at};r.pose.vel={...velocity};};
  const choose=action=>{const o=s.ceresNinthMouthOffer;assert.ok(o?.choices.some(c=>c.id===action&&!c.disabled),JSON.stringify(o));bus.emit('ceresNinthMouth:action',{action,offerId:o.id,playerLife:o.playerLife});return o;};
@@ -28,8 +28,8 @@ test('one real original must arrive released, slow, with live receiver; repetiti
  const barge=get('barge');step(180);assert.equal(s.npcJobs.ceresNinthMouth.rescue,null);
  pose(barge,worldPoint(C.berth.local),{x:4,z:0});step(180);assert.equal(s.npcJobs.ceresNinthMouth.rescue,null);
  pose(barge,worldPoint(C.berth.local));s.combat.attachments.byId.a={state:'active',ownerId:s.playerId,targetId:barge.id,targetGeneration:barge.occupantGeneration};step(180);assert.equal(s.npcJobs.ceresNinthMouth.rescue,null);
- s.combat.attachments.byId={};step(30);for(let i=0;i<200;i++)stepCeresNinthMouth(owner,1/60);assert.equal(s.npcJobs.ceresNinthMouth.rescue,null,'same tick cannot accelerate dwell');
- step(100);assert.equal(ceresNinthMouthStatus(owner).rescuedBarges,1);step(200);
+ s.combat.attachments.byId={};step(19,0.1);for(let i=0;i<200;i++)stepCeresNinthMouth(owner,1/60);assert.equal(s.npcJobs.ceresNinthMouth.rescue,null,'same tick cannot accelerate dwell');
+ step(1,0.1);assert.equal(ceresNinthMouthStatus(owner).rescuedBarges,1);step(200);
  assert.equal(events.filter(e=>e[0]==='ceresNinthMouth:rescueCommitted').length,1);
  assert.equal(events.some(e=>/cargo|credit|economy|mission:completed/.test(e[0])),false);
  f.dispose();

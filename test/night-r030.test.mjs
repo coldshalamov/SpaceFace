@@ -200,38 +200,42 @@ test('C R030 bolts STOP pin: step gate elides repeats; spawn reset rewrites even
       segments: [{ ax: 0, az: 0, bx: 100, bz: 40, hop: 0 }] };
     h.bus.emit('hazard:arcDischarge', payload);
     h.tick(31);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 1, base[1] + 1],
-      'first live frame writes step 0 on slot 0 (glow+core)');
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 1, base[1] + 2],
+      'first live frame writes step 0 on slot 0 (glow once, core main-ribbon + race hot quad)');
     const step0Glow = bytesOf(glow);
     const step0Core = bytesOf(core);
     h.tick(31);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 1, base[1] + 1],
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 1, base[1] + 2],
       'same-simNow repeat: step gate elides');
-    // Derivation (hazardArcVfx.js spawnBolt:420-422, tickBolts:473-485): spawn sets
+    // Derivation (hazardArcVfx.js spawnBolt:420-422, tickBolts:476-502): spawn sets
     // bornAt=now, until=now+0.11, step=-1; a live frame computes
-    // step=min(2,floor((now-bornAt)/0.04)) and writes (one needsUpdate bump per mesh) iff
-    // step!==slot.step. So spawn@31 writes step0 (base+1) and repeat@31 elides. A rejag tick
+    // step=min(2,floor((now-bornAt)/0.04)) and writes iff step!==slot.step — glow gets
+    // one needsUpdate bump, core gets two (main ribbon in tickBolts plus the race()
+    // travelling hot quad added by FX-47 e958283af4; one bind still uploads once).
+    // So spawn@31 writes step0 (glow base+1, core base+2) and repeat@31 elides. A rejag tick
     // must sit INSIDE the next window, not on its edge: the old born+0.04 tick (31.04) is
     // inexact in binary and (31.04-31)/0.04 floors to 0, so the gate correctly elided it
     // ([1,1], not [2,2]) -- the fixture tick, not the gate, was wrong. Mid-window ages pin
-    // it robustly: 31.06 (age .06 -> step1, base+2), 31.09 (age .09 -> step2, base+3);
-    // 31.10 stays clamped step2, 31.2 is past until. Respawn below reuses slot0
-    // (until<=now), spawnBolt resets step=-1, so step0 rewrites (base+4) even though the
-    // identical payload reproduces the step0 bytes.
+    // it robustly: 31.06 (age .06 -> step1, glow base+2/core base+4), 31.09 (age .09 ->
+    // step2, glow base+3/core base+6); at 31.10 the step stays clamped at 2 so the
+    // main ribbon is gated, but race()'s head still advances and rewrites the core
+    // hot quad (core base+7); 31.2 is past until. Respawn below reuses slot0
+    // (until<=now), spawnBolt resets step=-1, so step0 rewrites (glow base+4/core
+    // base+9) even though the identical payload reproduces the step0 bytes.
     h.tick(31.06);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 2, base[1] + 2],
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 2, base[1] + 4],
       'rejag step 1 writes (mid-window age .06, not the inexact .04 edge)');
     h.tick(31.09);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 3], 'rejag step 2 writes');
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 6], 'rejag step 2 writes');
     h.tick(31.10);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 3],
-      'step stays 2 inside the life: no bump');
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 7],
+      'step stays 2: main ribbon gated, race head advances and rewrites the core hot quad');
     h.tick(31.2);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 3],
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 3, base[1] + 7],
       'expired bolt writes nothing');
     h.bus.emit('hazard:arcDischarge', payload);
     h.tick(31.3);
-    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 4, base[1] + 4],
+    assert.deepEqual([posOf(glow).version, posOf(core).version], [base[0] + 4, base[1] + 9],
       'STOP pin: spawn resets step=-1, identical payload rewrites and bumps (no tuple elision landed)');
     assert.deepEqual(bytesOf(glow), step0Glow, 'identical respawn reproduces step-0 glow bytes');
     assert.deepEqual(bytesOf(core), step0Core, 'identical respawn reproduces step-0 core bytes');

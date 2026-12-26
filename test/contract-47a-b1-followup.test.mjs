@@ -15,6 +15,7 @@ import {
   missions as missionsProto,
 } from '../src/systems/missions.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function harness() {
   const state = createGameState(471);
@@ -93,8 +94,11 @@ function bootAtFirstBerth(t, { tutorialAtDock = false } = {}) {
   state.simTime = 40;
   state.settings.gameplay.tutorialHints = tutorialAtDock;
   if (tutorialAtDock) {
+    // 169e6111a2: a berth-first save that never threw the rope resumes on the rope, so a
+    // pilot genuinely standing at the dock beat carries rope+raider done in the record.
     sim.registry.get('onboarding').deserialize({
       version: 2, active: true, mainRailActive: true, currentBeatKey: 'dock',
+      beatDoneAt: { rope: 1, raider: 1 },
     });
   }
   state.world.currentSectorId = HELIOS;
@@ -106,7 +110,10 @@ function bootAtFirstBerth(t, { tutorialAtDock = false } = {}) {
     data: { fieldId: 'f_helios_starter', asteroidSlotId: 'fixture-47a-slot' } });
   const missions = sim.registry.get('missions');
   missions.newGame();
-  bus.emit('mining:yield', { minerId: state.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: { ...rock.pos } });
+  // ad61020c66: B0 completes by towing the sample body to the dock, not by mining yield.
+  const sampleBody = missions.promoteContract47aSample();
+  state.player.tether = { active: true, targetId: sampleBody.id };
+  bus.emit('tether:latched', { targetId: sampleBody.id, sourceId: state.playerId });
   const dock = (stationId, sectorId) => {
     state.world.currentSectorId = sectorId;
     Object.assign(state.ui, { docked: true, dockedStationId: stationId });
@@ -147,10 +154,19 @@ test('the queued story freight boards without taking the course from the job cho
   assert.equal(h.state.nav.waypoint.missionId, freight.id);
 });
 
+// Campaign saves live in the campaign file store (f736857731); without one a
+// harness save lands nowhere and Continue reads "no save".
+async function withCampaignStore(t, h) {
+  h.save.helpers.saveFileStore = (await campaignStore(t)).store;
+}
+
 test('Continue after leaving the first Helios berth points to the open alloy contract before delivery',
-  { timeout: 5000 }, async t => {
+  { timeout: 20000 }, async t => {
+  // 5c5db013b7: the first berth turns in Kessler's job and that ends the rail.
   const h = bootAtFirstBerth(t, { tutorialAtDock: true });
-  assert.equal(h.state.onboarding.beatDoneAt.dock, h.state.simTime);
+  await withCampaignStore(t, h);
+  assert.equal(h.state.onboarding.finished, true);
+  assert.equal(h.state.onboarding.active, false);
   assert.equal(h.activeAlloyRun(), undefined);
   const written = receipt(h.bus, 'save:completed');
   h.bus.emit('game:exitToMenu', { source: 'pause' });
@@ -160,8 +176,16 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   const loaded = receipt(h.bus, 'save:loaded');
   h.bus.emit('game:load', { slot });
   await loaded;
+  // save:loaded is sent from inside the restore; saving is refused until the restore closes.
+  for (const deadline = performance.now() + 10_000; h.save._restoring && performance.now() < deadline;) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(h.save._restoring, false, 'the restore closes after save:loaded');
   assert.equal(h.state.mode, 'flight');
   assert.equal(h.state.ui.docked, false);
+  // A finished rail writes no tutorial record, so Continue must not bring the lessons back.
+  assert.equal(h.state.onboarding.active, false);
+  assert.equal(h.onboarding.serialize(), null);
   assert.equal(h.activeAlloyRun(), undefined);
   assert.equal(h.state.nav.waypoint.stationId, 'station_helios');
   const restoredObjective = /Dock at Helios Station.*accept.*Sealed crate for Tethys/;
@@ -169,8 +193,7 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   h.state.simTime += 5;
   h.onboarding.update(0.25, h.state);
   assert.match(h.state.nav.waypoint.reason, restoredObjective);
-  assert.equal(h.state.onboarding.finished, false);
-  assert.equal(h.save.save('quick'), true);
+  assert.equal(await h.save.saveAsync('quick'), true);
   assert.equal(await h.save.load('quick'), true);
   assert.match(h.state.nav.waypoint.reason, restoredObjective);
   assert.equal(h.activeAlloyRun(), undefined);
@@ -185,21 +208,6 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   assert.equal(h.state.player.cargo.items[ALLOYS], 6);
   assert.equal(h.state.nav.waypoint.missionId, mission.id);
   assert.equal(h.state.nav.waypoint.stationId, 'station_tethys');
-  assert.equal(h.state.onboarding.finished, true);
-});
-
-test('Continue restages an already-started flight drill at the completed berth', async t => {
-  const h = bootAtFirstBerth(t, { tutorialAtDock: true });
-  Object.assign(h.state.ui, { docked: false, dockedStationId: null });
-  h.state.simTime += 5;
-  h.onboarding.update(0.25, h.state);
-  assert.equal(h.onboarding.serialize().currentBeatKey, 'thrust');
-  assert.equal(h.save.save('quick'), true);
-  assert.equal(await h.save.load('latest'), true);
-  assert.equal(h.state.onboarding.active, true);
-  assert.equal(h.onboarding.serialize().currentBeatKey, 'thrust');
-  assert.ok(!h.state.nav.waypoint || h.state.nav.waypoint.markerId === 'onboarding:thrust');
-  assert.equal(h.activeAlloyRun(), undefined);
 });
 
 test('the authored alloy run can replace a lost seal after Continue and pays only on delivery', async t => {
@@ -215,7 +223,8 @@ test('the authored alloy run can replace a lost seal after Continue and pays onl
   assert.match(h.state.nav.waypoint.reason, /Return to Helios Station for replacement cargo/);
   assert.equal(h.state.player.credits, credits);
 
-  assert.equal(h.save.save('quick'), true);
+  await withCampaignStore(t, h);
+  assert.equal(await h.save.saveAsync('quick'), true);
   assert.equal(await h.save.load('latest'), true);
   assert.equal(h.activeAlloyRun().params.cargoRecoveryNeeded, true);
   assert.equal(h.state.nav.waypoint.stationId, 'station_helios');
@@ -259,9 +268,9 @@ test('replacement stock restores only the undelivered part of an accounted alloy
 
 test('47-A settlement dispatches the sealed alloy run — §34.7 Book 1 first post', () => {
   const h = harness();
-  h.bus.emit('mining:yield', {
-    commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos },
-  });
+  const sampleBody = h.missions.promoteContract47aSample();
+  h.state.player.tether = { active: true, targetId: sampleBody.id };
+  h.bus.emit('tether:latched', { targetId: sampleBody.id, sourceId: 1 });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
   const activeB1 = () => h.state.missions.active

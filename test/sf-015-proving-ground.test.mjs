@@ -36,14 +36,15 @@ function wrapPi(a) {
   return a;
 }
 
-test('the rail lists all three proving-ground rungs after the legacy nine', () => {
+test('the rail lists all three proving-ground rungs after the legacy eight', () => {
   assert.ok(mulberry32(SEED)() >= 0, 'seed 4242 drives the fixture rng');
-  assert.equal(rangeRungIndex(SLIP_GAP_DRILL_ID), 9);
-  assert.equal(rangeRungIndex(BRAKE_BESIDE_LOAD_DRILL_ID), 10);
-  assert.equal(rangeRungIndex(ORBIT_RELEASE_DRILL_ID), 11);
+  // 50a3558e0d deleted the stroke rung from the rail, shifting every later row down one.
+  assert.equal(rangeRungIndex(SLIP_GAP_DRILL_ID), 8);
+  assert.equal(rangeRungIndex(BRAKE_BESIDE_LOAD_DRILL_ID), 9);
+  assert.equal(rangeRungIndex(ORBIT_RELEASE_DRILL_ID), 10);
   // The legacy rung indices a returning pilot already learned are unmoved.
   assert.equal(rangeRungIndex('swing_do_not_pull'), 2);
-  assert.equal(rangeRungIndex('tractor_throw'), 7);
+  assert.equal(rangeRungIndex('tractor_throw'), 6);
   const ids = RANGE_RAIL_ROWS.map((row) => row.id);
   for (const id of [SLIP_GAP_DRILL_ID, BRAKE_BESIDE_LOAD_DRILL_ID, ORBIT_RELEASE_DRILL_ID]) {
     assert.ok(ids.includes(id), `${id} missing from the rail`);
@@ -217,7 +218,7 @@ test('orbit_before_release clears on a full swing and fails on an early cut', ()
     }
     assert.ok(result.verdict, 'the early cut must reach a verdict');
     assert.equal(result.verdict.kind, 'fail');
-    assert.equal(result.verdict.text, 'HALF AN ORBIT');
+    assert.equal(result.verdict.text, 'RELEASED TOO EARLY');
     assert.ok(sim.orbit.swept < sim.orbit.needed);
     assert.equal(sim.exitGate.crossed, true, 'the early release still crosses the exit line — the gate judges it');
   }
@@ -237,7 +238,7 @@ test('orbit_before_release clears on a full swing and fails on an early cut', ()
     }
     assert.ok(result.verdict, 'the rope-free run must resolve');
     assert.equal(result.verdict.kind, 'fail');
-    assert.equal(result.verdict.text, 'IT NEVER TURNED');
+    assert.equal(result.verdict.text, 'NO FULL ORBIT');
   }
 });
 

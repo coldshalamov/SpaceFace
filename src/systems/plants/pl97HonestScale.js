@@ -1,7 +1,10 @@
 // PL-97 The honest scale — put any story cargo on the Scale at Nereid and it reads
 // 12.4 over. Fair Tobias checks it twice and says nothing. (The echo of PL-16.)
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { PERSISTENT_FOOTPRINT } from '../cargoHold.js';
+import { isPersistentCargo } from '../cargoReservations.js';
 
 export const PL97_READ_EVENT = 'plants:pl97:readTwelvePointFour';
 
@@ -13,15 +16,40 @@ export const PL97_TUNING = Object.freeze({
   overMass: 12.4,
 });
 
-function isStoryCargo(e) {
-  return !!(e && e.data && (e.data.storyCargo === true || e.data.persistent === true));
+function isPersistentStoryId(state, id) {
+  if (typeof id !== 'string' || !id) return false;
+  return isPersistentCargo(state, id) || PERSISTENT_FOOTPRINT.has(id);
+}
+
+function isStoryCargo(e, state) {
+  if (!e || !e.data) return false;
+  if (e.data.storyCargo === true || e.data.persistent === true) return true;
+  if (isPersistentStoryId(state, e.data.commodityId)) return true;
+  if (e.flags?.persistent === true
+    && (e.type === 'payload' || e.type === 'pickup' || e.type === 'prop')
+    && (e.data.story === true || e.data.storyTag != null || e.data.contractId != null)) return true;
+  return false;
 }
 
 function playerCarriesStoryCargo(state) {
   const cargo = state.player && state.player.cargo;
-  if (!Array.isArray(cargo)) return false;
-  for (const item of cargo) {
-    if (item && (item.storyCargo === true || item.persistent === true || item.story === true)) return true;
+  if (Array.isArray(cargo)) {
+    for (const item of cargo) {
+      if (item && (item.storyCargo === true || item.persistent === true || item.story === true)) return true;
+    }
+    return false;
+  }
+  if (cargo && typeof cargo === 'object') {
+    if (cargo.items && typeof cargo.items === 'object') {
+      for (const [id, qty] of Object.entries(cargo.items)) {
+        if (Number(qty) > 0 && isPersistentStoryId(state, id)) return true;
+      }
+    }
+    if (Array.isArray(cargo.slots)) {
+      for (const slot of cargo.slots) {
+        if (slot && Number(slot.qty) > 0 && isPersistentStoryId(state, slot.commodityId)) return true;
+      }
+    }
   }
   return false;
 }
@@ -32,11 +60,10 @@ export const pl97HonestScale = {
   name: 'plants97',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._read = false;
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    const on = lifecycle.listen(this);
   },
 
   update(dt, state) {
@@ -53,7 +80,7 @@ export const pl97HonestScale = {
     const list = state.entityList || [];
     for (const e of list) {
       if (!e || e.alive === false || !e.pos) continue;
-      if (!isStoryCargo(e)) continue;
+      if (!isStoryCargo(e, state)) continue;
       if (Math.hypot(e.pos.x - T.scalePos.x, e.pos.z - T.scalePos.z) <= T.hoverRangeWu) { found = e; break; }
     }
     const playerHovering = Math.hypot(player.pos.x - T.scalePos.x, player.pos.z - T.scalePos.z) <= T.hoverRangeWu;
@@ -72,6 +99,7 @@ export const pl97HonestScale = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._read = false;

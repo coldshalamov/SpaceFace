@@ -67,7 +67,7 @@ function installLawWave(h, wave, arenaId = FOUNDRY, at = 10) {
 
 test('a wave install announces the room once; a same-phase re-plan stays quiet', () => {
   const h = boot({ arenaId: FOUNDRY });
-  const at = installLawWave(h, 3); // wave 3 -> shutter_slow
+  const at = installLawWave(h, 3); // opening waves are the idle room since 24fd29d149
   const installed = lawAlerts(h).filter((p) => p.key === 'swarm-law-room-w3');
   assert.equal(installed.length, 1, 'one room line for the install');
   assert.ok(installed[0].text.length > 0, 'and it is the authored room note');
@@ -76,13 +76,14 @@ test('a wave install announces the room once; a same-phase re-plan stays quiet',
   h.state.simTime = at + 1;
   assert.equal(lawAlerts(h).filter((p) => p.key === 'swarm-law-room-w3').length, 1);
   // A later wave installing a different phase is a new room and is named again.
-  installLawWave(h, 4);
-  assert.equal(lawAlerts(h).filter((p) => p.key === 'swarm-law-room-w4').length, 1);
+  // Wave 4 is still the idle opening room (same signature, quiet); wave 6 is shutter_slow.
+  installLawWave(h, 6);
+  assert.equal(lawAlerts(h).filter((p) => p.key === 'swarm-law-room-w6').length, 1);
 });
 
 test('foundry shutters are a mid-wave law flip too — named once per state per wave', () => {
   const h = boot({ arenaId: FOUNDRY });
-  const at = installLawWave(h, 3); // shutter_slow: two authored foundry shutters on one clock
+  const at = installLawWave(h, 6); // shutter_slow: two authored foundry shutters on one clock
   h.state.simTime = at + 2.1; // past the default SHUTTER_CYCLE warning window
   swarmArena.update();
   const surges = h.receipts.filter((p) => p.verb === 'phase' && p.phase === 'surge' && p.source === 'shutter');

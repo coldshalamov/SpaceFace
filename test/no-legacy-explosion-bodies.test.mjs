@@ -9,9 +9,12 @@ import {
 } from '../src/render/combat/phasedExplosions.js';
 
 const source = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-// The per-phase picture methods live in the presentation recipe module (spread onto vfx);
-// pool-level pins stay on vfx.js, phase-structure pins read the recipe file.
-const phaseSource = readFileSync(new URL('../src/render/vfx/explosionPresentationVfx.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+// ae4a84d220 ([FND:FX-41] fuel explosion staged ignition...) deliberately replaced the
+// inline per-phase bodies in the presentation module: rupture/pressure/causal structural
+// beats now route to ExplosionRupture sheets (src/render/combat/explosionRupture.js) and
+// the painted body (ignition/residue/roll/curl/secondary) stays in the recipe module.
+// The pins below are behavioural captures against fake rupture/sprite seams, not source
+// text, so they survive that ownership split.
 
 function spriteKind(name) {
   const match = source.match(new RegExp(`const ${name} = (\\d+);`));
@@ -21,8 +24,9 @@ function spriteKind(name) {
 
 const SPR_FLASH_KIND = spriteKind('SPR_FLASH');
 const SPR_RING_KIND = spriteKind('SPR_RING');
+const SPR_PUFF_KIND = spriteKind('SPR_PUFF');
 
-function captureExplosionLifecycle({ dirX, dirZ, reduced = false, serial = 41 }) {
+function captureExplosionLifecycle({ dirX, dirZ, reduced = false, serial = 41, combustible = true }) {
   const calls = [];
   let phaseLabel = null;
   const harness = Object.create(vfx);
@@ -35,11 +39,20 @@ function captureExplosionLifecycle({ dirX, dirZ, reduced = false, serial = 41 })
   harness._spawnProjectileTrailStreak = (...args) => calls.push({ type: 'streak', phase: phaseLabel, args });
   harness._impactParticleCone = (...args) => calls.push({ type: 'cone', phase: phaseLabel, args });
   harness._flashLight = (...args) => calls.push({ type: 'light', phase: phaseLabel, args });
+  harness._eventLight = () => {};
+  harness._flashSize = (span) => span;
+  // Structural beats since FX-41 land on ExplosionRupture sheets, not streak calls.
+  harness._explosionRupture = {
+    emitPhase: (phase, entry) => calls.push({ type: 'rupture', phase: phaseLabel, args: [phase, entry] }),
+  };
   for (const [classId, scheduleDef] of Object.entries(EXPLOSION_SCHEDULES)) {
     for (const event of scheduleDef.events) {
       phaseLabel = `${classId}:${event.phase}`;
       harness._emitExplosionPhase(event.phase, {
         classId, serial, x: 0, z: 0, radius: classId === 'capital' ? 60 : 8, dirX, dirZ,
+        // Scheduled kills carry an explicit angle (the direct-call fallback in the
+        // painted body derives one only when a schedule is absent).
+        angle: Math.atan2(dirZ, dirX), combustible, age: 0, phaseAt: 0,
       });
     }
   }
@@ -61,42 +74,39 @@ test('the phased lifecycle is the only executable explosion implementation', () 
 });
 
 test('explosion residue uses the irregular smoke role instead of the circular additive glow card', () => {
-  const start = phaseSource.indexOf("    if (phase === 'residue') {");
-  const end = phaseSource.indexOf('\n  },\n\n  _spawnCauseFragment', start);
-  assert.ok(start >= 0 && end > start, 'residue phase must remain inspectable');
-  const body = phaseSource.slice(start, end);
-  assert.match(body, /_spawnSprite\(SPR_PUFF/,
-    'residue remains on the bounded pooled smoke lifecycle');
-  assert.match(source, /if \(s\.kind === SPR_PUFF\) \{\s*smokeOrder\[smokeCount\+\+\] = i;/,
-    'puff events must enter the bounded far-to-near smoke order');
-  assert.match(source, /writeInstancedSpriteFields\(\s*this\._spriteBatches,\s*'smoke'/,
-    'ordered puffs must route through the allocation-free irregular smoke bucket writer');
-  assert.match(source, /if \(!this\._explosionRupture\) this\._emitGasAftermath\(/,
-    'legacy smoke remains a fallback, not a second envelope over the new material body');
+  const calls = captureExplosionLifecycle({ dirX: 1, dirZ: 0 });
+  const residueSprites = calls.filter((call) => (
+    call.type === 'sprite' && /:residue$/.test(call.phase)
+  ));
+  assert.ok(residueSprites.length > 0, 'residue phase emits smoke sprites');
+  assert.ok(residueSprites.every((call) => call.args[0] === SPR_PUFF_KIND),
+    'residue remains on the bounded pooled smoke lifecycle (SPR_PUFF only)');
+  assert.equal(calls.some((call) => call.type === 'sprite' && call.args[0] === SPR_RING_KIND), false,
+    'no phase rebuilds the circular additive glow card');
 });
 
 test('primary rupture and pressure remain non-ring while bright cores stay directional', () => {
-  const start = phaseSource.indexOf('  _emitExplosionPhase(');
-  const end = phaseSource.indexOf('  _emitCausalExplosionPhase(', start);
-  assert.ok(start >= 0 && end > start, 'phased destruction emitter must remain inspectable');
-  const body = phaseSource.slice(start, end);
-  const ruptureStart = body.indexOf("    if (phase === 'rupture') {");
-  const debrisStart = body.indexOf("    if (phase === 'debris') {", ruptureStart);
-  const pressureStart = body.indexOf("    if (phase === 'pressure') {", debrisStart);
-  const residueStart = body.indexOf("    if (phase === 'residue') {", pressureStart);
-  assert.ok(ruptureStart >= 0 && debrisStart > ruptureStart && pressureStart > debrisStart && residueStart > pressureStart);
-  assert.doesNotMatch(body.slice(ruptureStart, debrisStart), /SPR_RING/,
-    'primary rupture must not rebuild an expanding ring');
-  assert.doesNotMatch(body.slice(pressureStart, residueStart), /SPR_RING/,
-    'pressure residue must remain paired shears rather than a ring');
-  assert.doesNotMatch(body, /Math\.random\(\)/,
-    'fixed destruction receipts must retain stable silhouettes across normal-route captures');
-  assert.match(body, /phase === 'breakup'/,
-    'capital destruction retains a structural breakup stage before rupture');
-  assert.match(body, /explosionPattern(?:01|Signed)/,
-    'irregular placement comes from the deterministic presentation mixer');
-
   const normal = captureExplosionLifecycle({ dirX: 1, dirZ: 0 });
+  // FX-41 (ae4a84d220): rupture/pressure structural beats route to the rupture
+  // sheets owner; the painted body never rebuilds them as ring sprites.
+  const rupturePhases = normal.filter((call) => call.type === 'rupture').map((call) => call.args[0]);
+  assert.ok(rupturePhases.includes('rupture'), 'rupture routes to the rupture sheets owner');
+  // A burning body paints its own pressure beat; an inert one routes pressure
+  // to the rupture owner (whose sheet set deliberately declines to draw it).
+  const inertPhases = captureExplosionLifecycle({ dirX: 1, dirZ: 0, combustible: false })
+    .filter((call) => call.type === 'rupture').map((call) => call.args[0]);
+  assert.ok(inertPhases.includes('pressure'), 'inert pressure routes to the rupture sheets owner');
+  // Breakup is a schedule stage for heavy/capital (FX-41 dropped it as a
+  // generic beat for staged burning presentations, retaining it in the schedule).
+  for (const classId of ['heavy', 'capital']) {
+    const phases = EXPLOSION_SCHEDULES[classId].events.map((e) => e.phase);
+    assert.ok(phases.includes('breakup') && phases.indexOf('breakup') < phases.indexOf('rupture'),
+      `${classId} schedule retains a breakup stage before rupture`);
+  }
+  assert.equal(normal.some((call) => (
+    call.type === 'sprite' && call.args[0] === SPR_RING_KIND
+    && /:(?:rupture|pressure)$/.test(call.phase)
+  )), false, 'primary rupture and pressure must not rebuild an expanding ring');
   const normalReplay = captureExplosionLifecycle({ dirX: 1, dirZ: 0 });
   const reduced = captureExplosionLifecycle({ dirX: 1, dirZ: 0, reduced: true });
   const reducedReplay = captureExplosionLifecycle({ dirX: 1, dirZ: 0, reduced: true });
@@ -110,8 +120,10 @@ test('primary rupture and pressure remain non-ring while bright cores stay direc
     call.type === 'sprite' && call.args[0] === SPR_FLASH_KIND
   ));
   assert.ok(heatCores.length > 0);
-  assert.ok(heatCores.every((call) => Number(call.args[12]) > 1 && Number.isFinite(call.args[13])),
-    'normal and reduced bright cores must use explicit aspect and direction, never circular fallback');
+  // FX-41 painted cores carry their elongation in explicit width/height
+  // (args 5/6) plus an explicit roll angle (args 13), not the old aspect slot.
+  assert.ok(heatCores.every((call) => call.args[5] !== call.args[6] && Number.isFinite(call.args[13])),
+    'normal and reduced bright cores must use explicit non-circular size and direction, never circular fallback');
   assert.equal(allCalls.filter((call) => (
     call.type === 'sprite'
     && call.args[0] === SPR_RING_KIND
@@ -130,18 +142,16 @@ test('primary rupture and pressure remain non-ring while bright cores stay direc
     assert.ok(Math.abs(delta - Math.PI / 2) < 1e-9,
       `heat-core roll ${i} must rotate with the receipt direction`);
   }
-  const explicitAxes = (calls) => calls.filter((call) => (
-    call.type === 'streak' && Number.isFinite(call.args[10]) && Number.isFinite(call.args[11])
-  ));
-  const normalAxes = explicitAxes(normal);
-  const rotatedAxes = explicitAxes(rotated);
-  assert.ok(normalAxes.length > 0);
-  assert.equal(rotatedAxes.length, normalAxes.length);
-  for (let i = 0; i < normalAxes.length; i++) {
-    assert.ok(Math.abs(rotatedAxes[i].args[10] + normalAxes[i].args[11]) < 1e-9
-      && Math.abs(rotatedAxes[i].args[11] - normalAxes[i].args[10]) < 1e-9,
-    `streak axis ${i} must rotate with the receipt direction`);
-  }
+  // Structural streaks are rupture-sheet records since FX-41: the routed
+  // entries must carry the rotated receipt direction.
+  const normalRuptures = normal.filter((call) => call.type === 'rupture');
+  const rotatedRuptures = rotated.filter((call) => call.type === 'rupture');
+  assert.ok(normalRuptures.length > 0);
+  assert.equal(rotatedRuptures.length, normalRuptures.length);
+  assert.ok(normalRuptures.every((call) => call.args[1].dirX === 1 && call.args[1].dirZ === 0),
+    'rupture entries carry the normal receipt direction');
+  assert.ok(rotatedRuptures.every((call) => call.args[1].dirX === 0 && call.args[1].dirZ === 1),
+    'rupture entries rotate with the receipt direction');
 });
 
 test('causal destruction profiles retain pooled non-ring structural language', () => {
@@ -155,6 +165,11 @@ test('causal destruction profiles retain pooled non-ring structural language', (
     harness._spawnSprite = (...args) => calls.push({ type: 'sprite', args });
     harness._spawnProjectileTrailStreak = (...args) => calls.push({ type: 'streak', args });
     harness._flashLight = (...args) => calls.push({ type: 'light', args });
+    harness._eventLight = () => {};
+    harness._flashSize = (span) => span;
+    harness._explosionRupture = {
+      emitPhase: (phase, entry) => calls.push({ type: 'rupture', args: [phase, entry] }),
+    };
     const entry = {
       cause, classId: 'ordinary', serial: 9, x: 0, z: 0, radius: 8,
       dirX: 1, dirZ: 0, hasNormal: true, normalX: 0, normalZ: 1,
@@ -163,7 +178,16 @@ test('causal destruction profiles retain pooled non-ring structural language', (
     for (const event of explosionScheduleFor('ordinary', cause).events) {
       harness._emitExplosionPhase(event.phase, entry);
     }
-    assert.ok(calls.some((call) => call.type === 'streak'), `${cause} retains structural streaks`);
+    // Since FX-41 (ae4a84d220) structural streaks are rupture-sheet records:
+    // every causal profile must route at least one structural phase there.
+    const structural = new Set([
+      'rupture', 'kinetic-tear', 'terrain-spall', 'collision-shear',
+      'contact-compression', 'internal', 'breakup',
+    ]);
+    assert.ok(
+      calls.some((call) => call.type === 'rupture' && structural.has(call.args[0])),
+      `${cause} retains structural rupture beats`,
+    );
     assert.equal(calls.some((call) => call.type === 'sprite' && call.args[0] === SPR_RING_KIND), false,
       `${cause} must not regain a circular primary ring`);
   }

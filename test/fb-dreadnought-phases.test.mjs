@@ -23,7 +23,7 @@ import {
   turretMountsOf, turretLossCount, turretPhaseEdges, isTurretSubsystemId,
 } from '../src/combat/turretSubsystems.js';
 import { weaponBankReadiness } from '../src/systems/weapons.js';
-import { CombatDoctrineRuntime, CombatDoctrineId } from '../src/ai/combatDoctrine.js';
+import { CombatDoctrineRuntime, CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../src/ai/combatDoctrine.js';
 import { applyTurretEdgeEffects } from '../src/systems/tacticalAI.js';
 import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { measureThrusterAuthority } from '../src/core/physicsAuthority.js';
@@ -200,7 +200,8 @@ test('FB-020 edges: mount loss at 4 and 10 fires the two phase transitions', () 
   assert.equal(r.telegraph.kind, 'swarmer_vent', 'the vent is telegraphed as its own beat');
   assert.equal(r.telegraphStarted, true, 'the edge telegraphs exactly once at transition');
   // The posture change is real: the broadside cycle shortens (fire window cadence changes).
-  r = driveDoctrine(runtime, 150, 4);
+  // 5ce67ccf04 unified the telegraph floor to 36 ticks (0.6 s), so one full tell must pass.
+  r = driveDoctrine(runtime, 120 + DOCTRINE_TELEGRAPH_TICKS, 4);
   assert.equal(r.phase, 'broadside_fire', 'edge 1 keeps the broadside cadence running, faster');
 
   // Ninth mount: still inside edge 1.

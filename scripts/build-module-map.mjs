@@ -12,13 +12,11 @@ const SOURCE_EXT = new Set(['.js', '.mjs', '.cjs']);
 // chooses that file only; the purpose sentence is still read out of the file itself.
 const PRINCIPAL_FILE = new Map(Object.entries({
   features: 'proExperiencesBrowser.js',
-  gallery: 'orbital/live.js',
   law: 'authorityResponse.js',
   matter: 'aggregateCapture.js',
   physicalCargo: 'breakaway/captureKernel.js',
   response: 'mercyService/runtime.js',
   shipjack: 'componentProvenance.js',
-  sports: 'kineticLeague/live.js',
 }));
 
 function posix(path) {

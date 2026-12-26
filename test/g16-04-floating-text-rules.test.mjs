@@ -132,6 +132,9 @@ function geometryDoc(list, stats) {
       stats.queries += 1;
       stats.queried.push(selector);
       if (selector === '.round,.toast') return list.filter((el) => el.set === 'base');
+      // 541ab64020: plates are found one selector at a time, so answer singles too.
+      if (selector === '.round') return list.filter((el) => el.order === 1);
+      if (selector === '.toast') return list.filter((el) => el.order === 3);
       if (selector === '.pad') return list.filter((el) => el.set === 'pad');
       if (selector === '.obs') return list.slice();
       return [];
@@ -177,7 +180,7 @@ test('HUD obstacles share one geometry cache and keep consumer exclusions, extra
   const floating = createAvoidRects(doc, { exclude: (el) => el === toast });
   const boss = createAvoidRects(doc, { extraSelectors: ['.pad'] });
   const phone = createAvoidRects(doc);
-  assert.deepEqual(stats.queried, ['.round,.toast', '.pad'], 'each selector set resolves once');
+  assert.deepEqual(stats.queried, ['.round', '.toast', '.pad'], 'each selector set resolves once, one selector at a time (541ab64020)');
   assert.equal(stats.reads, 0, 'resolving selector sets measures nothing');
   ro.fire(Array.from(ro.observed));
   assert.equal(stats.reads, 3, 'each obstacle is measured once through the shared observer cache');
@@ -196,7 +199,7 @@ test('HUD obstacles share one geometry cache and keep consumer exclusions, extra
   assert.equal(stats.reads, reads, 'invalidation reads no rect synchronously');
   assert.equal(stats.queries, queries, 'invalidation runs no selector query synchronously');
   for (const fn of doc._queue.splice(0)) fn();
-  assert.equal(stats.queries, queries + 2, 'both selector sets re-resolve once on the clean-layout edge');
+  assert.equal(stats.queries, queries + 3, 'both selector sets re-resolve once on the clean-layout edge (base set is two single-selector queries)');
   assert.equal(stats.reads, reads + 3, 'one batched re-read of the avoid plates');
   assert.deepEqual(positions(phone), [1], 'the hidden toast leaves every reader');
   assert.deepEqual(positions(boss), [1, 2]);
@@ -209,7 +212,7 @@ test('HUD obstacles share one geometry cache and keep consumer exclusions, extra
   doc._fireResize();
   assert.equal(stats.reads, readsBeforeResize, 'resize reads no rect synchronously');
   for (const fn of doc._queue.splice(0)) fn();
-  assert.equal(stats.queries, queriesBeforeResize + 2, 'resize re-resolves the tracked selector sets');
+  assert.equal(stats.queries, queriesBeforeResize + 3, 'resize re-resolves the tracked selector sets');
   assert.equal(stats.reads, readsBeforeResize + 3, 'one clean-layout re-read of the surviving observed plates');
   assert.deepEqual(positions(boss), [1]);
   void geometry;

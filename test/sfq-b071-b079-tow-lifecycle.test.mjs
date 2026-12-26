@@ -162,6 +162,22 @@ test('B071 a moved core still answers the berth gate — sling_in settles from w
   h.sim.dispose();
 });
 
+test('a story tow pays at the station hull, not anywhere in the yard', () => {
+  const h = boot();
+  const mission = forceOffer(h, 'station_ceres');
+  mission.storyTag = 'campaign47a:b4:operation';
+  const core = slagCore(h, mission);
+  const station = destStation(h, mission);
+  core.pos = { x: station.pos.x + 300, z: station.pos.z };
+  h.sim.bus.emit('massline:throw', { payloadId: core.id, aimTargetId: null });
+  h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+  assert.equal(mission.status, 'active', 'inside the 700 WU yard is still short of the dock');
+  core.pos = { x: station.pos.x + 60, z: station.pos.z };
+  h.sim.bus.emit('massline:throw', { payloadId: core.id, aimTargetId: null });
+  assert.equal(mission.status, 'completed');
+  h.sim.dispose();
+});
+
 test('B079 the object fails: destroying the core settles once, stamps the loss site, and never softlocks', () => {
   const h = boot();
   const mission = forceOffer(h, 'station_ceres');
@@ -262,5 +278,22 @@ test('B071 a hard sector exit tears the body down and re-entry respawns the same
   const newCore = slagCore(h, mission);
   assert.ok(newCore, 'the core respawned on re-entry');
   assert.equal(newCore.data.missionTag, mission.id);
+  h.sim.dispose();
+});
+
+test('a tow accepted before the yard rule is not handed back inside the delivery yard', () => {
+  const h = boot();
+  const mission = forceOffer(h, 'station_ceres');
+  const core = slagCore(h, mission);
+  const station = destStation(h, mission);
+  // An older save remembers a pickup 200 WU from the dock.
+  mission.params.towHome = { x: station.pos.x - 200, z: station.pos.z };
+  h.sim.bus.emit('ui:abandonMission', { missionId: mission.id, keepTow: true });
+  h.state.simTime += 121;
+  h.missionsSys.update(1 / 60, h.state);
+  assert.ok(Math.hypot(core.pos.x - station.pos.x, core.pos.z - station.pos.z) > 700,
+    'the yard crew leaves it outside the delivery radius');
+  h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+  assert.equal(mission.status, 'active', 'docking alone pays nothing');
   h.sim.dispose();
 });

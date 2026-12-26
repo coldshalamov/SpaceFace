@@ -78,7 +78,8 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Scanner pulse'), 'LB / L1 + B / ○');
   assert.equal(rows.get('Pin (anchor)'), 'X / □');
   assert.equal(rows.get('Pull (gravity well)'), 'A / Cross');
-  assert.equal(rows.get('Plow (clearing wedge)'), 'LB / L1');
+  // e6af90fd7d: telekinesis took LB alone; the Plow moved to LB+X.
+  assert.equal(rows.get('Plow (clearing wedge)'), 'LB / L1 + X / □');
   assert.equal(rows.get('Cloak'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Cruise drive'), 'hold D-Pad Down — context wheel');
 });

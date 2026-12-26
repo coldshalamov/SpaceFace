@@ -93,8 +93,12 @@ test('an honored claim consumes the policy — a second defeat on the same trip 
   c.bus = { emit() {}, on() {} };
   state.playerId = 'player';
   state.world.currentSectorId = plan.sectorId;
-  state.entities.set('player', { id: 'player', alive: false, flags: { defeated: true }, pos: { x: 0, z: 0 }, data: {} });
-  c._pendingPlayerRecovery = { playerId: 'player', receipt: { recovery: plan } };
+  const body = { id: 'player', type: 'ship', alive: false, flags: { defeated: true }, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  state.entities.set('player', body);
+  // LIFE-48 (123dd743c0) binds recovery to the defeated occupant: pending carries the
+  // body reference and its occupant generation, and a bare {playerId, receipt} is stale.
+  const { occupantGenerationOf } = await import('../src/core/entity.js');
+  c._pendingPlayerRecovery = { playerId: 'player', body, life: occupantGenerationOf(body), receipt: { recovery: plan } };
   const res = c.recoverPendingPlayer({});
   assert.equal(res.ok, true, 'recovery committed');
   assert.equal(state.player.cargoPolicy, undefined, 'the honored claim consumed the policy');

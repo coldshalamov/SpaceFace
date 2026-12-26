@@ -19,7 +19,6 @@
 // - Reads only: hull fraction, station entity data (stationId/dockRadius/sectorId).
 
 import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
 export const PL_171_RATTLE_EVENT = 'plants:pl171:rattle';
@@ -144,5 +143,3 @@ export const pl171Rattle = {
   },
 };
 
-// Deterministic approach-salt: stable per sector for any pure consumer that needs one.
-export const APPROACH_SALT = hash32('plantsPl171', RATTLE_IN_B_TUNING.sectorId);

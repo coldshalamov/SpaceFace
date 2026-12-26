@@ -3,13 +3,8 @@
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { modelTruthRow, modelTruthProxyManifest, modelTruthSkinHull } from './modelTruth.js';
 import { DEFAULT_MASK } from '../core/entity.js';
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
-const freeze = value => {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.values(value).forEach(freeze); Object.freeze(value);
-  }
-  return value;
-};
 const id = 'lw_ceres_ninth_mouth';
 const sectorId = 'sector_ceres_belt';
 const center = sectorLocalToGlobalForSector({x:700,z:1600},sectorId);

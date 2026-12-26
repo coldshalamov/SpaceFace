@@ -18,6 +18,8 @@ import {
   SWARM_BROOD_FULL_WAVE,
   SWARM_BROOD_OPENING,
   SWARM_BROOD_COHORT_ROOM,
+  SWARM_BROOD_QUEEN_ID,
+  swarmBroodBossFor,
   swarmBroodCohortCount,
   swarmBroodPlan,
   swarmBroodPopulation,
@@ -39,8 +41,9 @@ function total(plan) {
   return plan.reduce((sum, part) => sum + Math.max(0, part.count || 0), 0);
 }
 
-test('every round 1..120 fields at most 40 Brood bodies — the count never climbs back to a horde', () => {
-  for (let wave = 1; wave <= 120; wave++) {
+test('every round 1..140 fields at most 40 Brood bodies — the count never climbs back to a horde', () => {
+  let queenWaves = 0;
+  for (let wave = 1; wave <= 140; wave++) {
     const population = swarmBroodPopulation(wave);
     assert.ok(population <= 40, `round ${wave} plans ${population} bodies, over the forty ceiling`);
     assert.ok(population <= SWARM_BROOD_MAX,
@@ -51,13 +54,19 @@ test('every round 1..120 fields at most 40 Brood bodies — the count never clim
     assert.equal(total(room), population,
       `round ${wave} folds to ${total(room)} bodies, off its authored ${population}`);
     assert.ok(total(room) <= 40, `round ${wave} fields ${total(room)} bodies after the folds`);
+    if (swarmBroodBossFor(wave) === SWARM_BROOD_QUEEN_ID) {
+      queenWaves++;
+      assert.deepEqual(room, [{ id: 'mite', count: SWARM_BROOD_MAX }],
+        `round ${wave}: the Queen keeps a full room of mites after both folds`);
+    }
     for (const part of room) {
       assert.ok(Number.isInteger(part.count) && part.count > 0,
         `round ${wave} plans a ${part.id} row of ${part.count}`);
     }
   }
+  assert.ok(queenWaves > 0, 'the rotation fields the Queen');
   // Deep into the wrapped champions the room is still dozens, never hundreds.
-  for (const wave of [140, 200, 260, 400]) {
+  for (const wave of [200, 260, 400]) {
     assert.ok(swarmBroodPopulation(wave) <= 40, `round ${wave} is a horde again`);
   }
 });
@@ -93,19 +102,6 @@ test('the ramp grows to the ceiling by round 20 and holds there, one body a roun
     assert.equal(swarmBroodPopulation(wave), SWARM_BROOD_MAX,
       `round ${wave} left the ceiling — past the ramp the difficulty axis is composition`);
   }
-});
-
-test('champion rounds keep the full room — a champion no longer empties the room around it', () => {
-  // The old 0.4 boss discount existed so a champion stayed legible inside a four-hundred-body
-  // flood. At dozens it only leaves a champion round with too few bodies to seat its cast.
-  for (const wave of [25, 30, 40, 50, 60, 70, 80]) {
-    assert.equal(swarmBroodPopulation(wave), SWARM_BROOD_MAX,
-      `champion round ${wave} fields ${swarmBroodPopulation(wave)} of a possible ${SWARM_BROOD_MAX}`);
-  }
-  // Her flood is still every body a mite — the signature is unchanged, the size is not.
-  const queen = folded(70);
-  assert.deepEqual(queen.map((part) => part.id), ['mite'], 'the Queen\'s wave is still a flood');
-  assert.equal(total(queen), SWARM_BROOD_MAX, 'her flood is the ceiling, not four hundred');
 });
 
 test('a cohort authored against the old horde scales to the room it lands in', () => {

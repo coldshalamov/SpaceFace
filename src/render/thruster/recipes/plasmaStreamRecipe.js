@@ -1,25 +1,17 @@
 /**
- * Player thruster recipe — a raymarched exhaust volume plus a stylistic history thread.
+ * Player thruster recipe — a swept-ribbon exhaust plus a stylistic history thread.
  *
- *  1. `jet`    Physical envelope of the exhaust: length, exit radius, exhaust speed, shock train.
- *              These are engine properties, so the plume never scales with hull speed. The volume
+ *  1. `jet`    Physical envelope of the exhaust: length, exit radius, shock train.
+ *              These are engine properties, so the plume never scales with hull speed. The ribbon
  *              block below says what the gas inside this envelope looks like.
  *  2. `throat` The over-range pinpoint inside the bell that an emission integral cannot reach.
  *  3. `thread` Path-thread release timing. The legacy hidden "snake" strip mesh was deleted; the
  *              live jet is the swept ribbon plume and the recorded wake is the contrail.
  *
- * There is no layer stack and no wake-parcel cloud here any more. Those described camera-facing
- * sheets, which are physically incapable of self-occlusion and could only ever render banding on a
- * cone; `../materials/volumetricPlumeMaterial.js` explains what replaced them.
- *
  * Scale reference: lab ship ~8 WU long, nozzle bell radius ~1.35 WU.
  */
 
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freezeDeep(child);
-  return Object.freeze(value);
-}
+import { deepFreeze as freezeDeep } from '../../../core/deepFreeze.js';
 
 export function smoothstep(edge0, edge1, x) {
   if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;
@@ -29,7 +21,7 @@ export function smoothstep(edge0, edge1, x) {
 
 export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   id: 'player_liquid_plasma_v29.0',
-  kind: 'raymarched_plasma_volume',
+  kind: 'swept_ribbon_plasma',
   displayName: 'Player continuous liquid plasma thruster',
   notes: 'v29: the live jet grew rotational memory (owner ruling 2026-09-30 — a turn must bend '
     + 'the jet and let it flow back onto the bell, not swing it like a bolted tail): '
@@ -40,8 +32,7 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
     + 'v28: wake rework — the recorded contrail grows a searing burn core pinned on the flown '
     + 'line (the inner strand pair) inside a tighter corded sheath, and the live jet roots inside '
     + 'the bell (uEmbed) so exhaust visibly exits the throat instead of appearing beside it. '
-    + 'Hotter sear phase, tighter ribbon cord, lit throat. v27: raymarched density volume notes '
-    + 'below describe the retired reference block; the live jet is the swept ribbon plume.',
+    + 'Hotter sear phase, tighter ribbon cord, lit throat.',
 
   // ---- Physical envelope of the plume -------------------------------------------------------
   jet: {
@@ -49,23 +40,17 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
     exitRadiusWU: 1.32,
     // Length at zero throttle as a fraction of lengthWU (a lit engine is never zero-length).
     driveLengthFloor: 0.45,
-    // Advection speed of the filament field, WU/s. A steady jet's coherent structure is nearly
-    // standing (it is set by the nozzle), so this is deliberately far below any literal exhaust
-    // velocity: axialFreq * this must land around 3 cycles/s or the filaments read as static.
-    exhaustSpeedWU: 30,
-    boostSpeedMul: 1.6,
-    boostCollimate: 0.28,
     // Standing shock train. Kept compact near the throat: a train that survives far downstream
     // reads as a rung ladder rather than the couple of diamonds a real nozzle shows.
+    // `pinch` sets how strong the diamonds are.
     shock: {
       pitchWU: 1.5,
-      amplitude: 0.34,
       boostGain: 0.4,
       pinch: 0.14,
       decayWU: 5.0,
     },
     // One-shot ignition transient so boost reads as an event, not a width ramp.
-    ignition: { decayPerS: 3.6, lengthOvershoot: 0.24, radianceOvershoot: 0.7, shockGain: 0.8 },
+    ignition: { decayPerS: 3.6, lengthOvershoot: 0.24 },
     // Rotational memory of the live jet (owner ruling 2026-09-30). `exhaustRefSpeedWU` is the
     // convection speed of the visible structure: tipAgeS = jetLength / that, so a stubbier
     // throttle jet is stiffer and boost's longer jet lags more. `maxMemoryS` caps the reach;
@@ -80,61 +65,13 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
     },
   },
 
-  // ---- Exhaust volume (the raymarched plume) ------------------------------------------------
-  // Every number here is a property of the density field the shader integrates, not of a mesh.
-  // `jet.lengthWU` and `jet.exitRadiusWU` still set the plume's physical size; this block sets
-  // what the gas inside that envelope looks like.
+  // ---- Colour ramp -----------------------------------------------------------------------------
+  // The jet's three tones, searing white at the throat through electric cyan to a deep blue fringe.
+  // `resolveJetHandoff` reads them to colour the point where the jet becomes the recorded contrail.
+  // Red is kept very low in the mid and edge tones on purpose: these are additive HDR values, the
+  // tone mapper compresses green and blue past 1.0, and the surviving red decides how saturated the
+  // plume looks.
   volume: {
-    maxNozzles: 4,
-    // Marching budget. Close framing gets the ceiling; the system scales down by apparent size.
-    minSteps: 12,
-    maxSteps: 56,
-    quality: 1,
-
-    // Envelope. Roughly a 1:3 width-to-length plume: wide enough that the tail is clearly a
-    // dissipating cloud, narrow enough that it still reads as a directed jet rather than a bloom.
-    tailFlare: 2.0,
-    spread: 0.62,
-    fadeStart: 0.42,
-
-    // Structure. `stretch` elongates noise features along the flow: without it the field resolves
-    // as blobs of smoke instead of strands. `threshold` opens the dark veins between filaments,
-    // and is the single strongest control over whether the plume reads as gas or as fog.
-    // Low on purpose: this sets how many strands span the plume, and the target is roughly eight
-    // thick ropes, not a fine fuzz. Fine fuzz is also the frequency the march cannot resolve, so
-    // raising this trades visible structure for speckle that the mip filter then has to erase.
-    noiseScale: 0.18,
-    stretch: 2.8,
-    threshold: 0.50,
-    // Extinction is set so a centre ray accumulates roughly 0.8 opacity over the plume's length.
-    // Higher saturates the whole cone to white and erases every filament inside it.
-    sigma: 0.58,
-    // Small. The veil is a smooth term added everywhere, so it fills the dark veins between
-    // strands and is the fastest way to turn a plasma jet back into fog.
-    veil: 0.05,
-    // Length of the unbroken supersonic core, as a fraction of plume length, before the shear
-    // layer breaks down into filaments. Wispiness right at the lip is the classic fake-jet tell.
-    coherence: 0.15,
-    coreDensity: 0.5,
-    radialTight: 2.0,
-
-    // Curl warp — the reason filaments braid instead of running parallel. Amplitude grows with the
-    // square of axial distance so eddies visibly widen from the lip to the tail.
-    warpAmp: 1.2,
-    warpScale: 0.24,
-    warpGrowth: 2.0,
-    warpBoostGain: 0.3,
-
-    // Downstream advection of the density field, as a fraction of `jet.exhaustSpeedWU`.
-    flowScale: 0.22,
-    shockScale: 0.12,
-    radiance: 2.3,
-
-    // Temperature ramp: searing white at the throat through electric cyan to a deep blue fringe.
-    // Red is kept very low in the mid and edge tones on purpose. These are additive HDR values and
-    // radiance pushes green and blue past 1.0, so the tone mapper compresses those channels while
-    // red stays where it is — the surviving red is what decides how saturated the plume looks. Set
-    // red anywhere near green and the whole cloud desaturates to grey smoke on the way through ACES.
     coreColor: [1.0, 0.99, 0.97],
     midColor: [0.14, 0.62, 1.0],
     edgeColor: [0.02, 0.10, 0.72],
@@ -176,12 +113,9 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   },
 
   drive: {
-    idleFloor: 0.04,
-    // Boost is length + heat, NOT width. A uniform width multiply is what made boost read as a
-    // triangle inflating in place.
+    // Boost stretches the jet. Its extra heat comes from ribbon/driveEnvelope.js, and it never
+    // widens: a uniform width multiply is what made boost read as a triangle inflating in place.
     boostLengthMul: 1.55,
-    boostWidthMul: 1.08,
-    boostRadianceMul: 1.5,
   },
 
   // Nozzle-interior glow discs (one per socket): the lit engine core inside the bell.

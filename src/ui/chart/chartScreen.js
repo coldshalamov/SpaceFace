@@ -4683,7 +4683,7 @@ export const chartScreen = {
           <div class="gm-hint-row k-row k-row--static"><span>${label}</span><kbd>${keys}</kbd></div>`).join('');
     const lensChipsHtml = MAP_LENSES.map((lens) => {
       const on = lens.layers.every((id) => this._layers[id]);
-      return `<button ${mapControlAttrs('lens')} class="gm-lens-chip k-word fh-key" type="button" data-lens="${lens.id}" aria-pressed="${on}" title="${lens.label} layer">
+      return `<button ${mapControlAttrs('lens')} class="gm-lens-chip k-word fh-key" type="button" data-lens="${lens.id}" aria-pressed="${on}">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${lens.icon}</svg>
         <span>${lens.label}</span></button>`;
     }).join('');
@@ -5460,16 +5460,14 @@ export const chartScreen = {
       chartScreen.refresh();
       chartScreen._wake();
     };
-    for (const event of [
-      'nav:routeChanged',
-      'nav:executorChanged',
-      'sector:enter',
-      'encounter:fired',
-      'claim:raidWarning',
-      'faction:aggro',
-    ]) {
-      on(event, wake);
-    }
+    // A long route mirrors up to ten ticks late, so a route message paints twice.
+    const wakeRoute = () => { wake(); clearTimeout(chartScreen._routeRepaint); chartScreen._routeRepaint = setTimeout(wake, 250); };
+    for (const event of ['nav:routeChanged', 'nav:routeExecutor', 'nav:routeInvalidated']) on(event, wakeRoute);
+    // A dropped route answers only here, and a mark on a drifting hull sends it every tick: one late paint.
+    on('nav:waypoint', () => {
+      chartScreen._courseRepaint ||= setTimeout(() => { chartScreen._courseRepaint = 0; wake(); }, 250);
+    });
+    for (const event of ['sector:enter', 'encounter:spawned', 'claim:raidWarning', 'faction:aggro']) on(event, wake);
   },
 
   _unsubscribeKills() {
@@ -5478,6 +5476,8 @@ export const chartScreen = {
     }
     this._busUnsubs = [];
     this._killUnsub = null;
+    clearTimeout(this._routeRepaint);
+    this._courseRepaint = clearTimeout(this._courseRepaint);
   },
 
   /**

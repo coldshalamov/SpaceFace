@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import {
@@ -198,6 +198,8 @@ test('newer opposite-polarity field cancels a live pin while still inside the We
     state.playerId = player.id;
     const physicsSystem = sim.registry.get('physics');
     assert.equal(await physicsSystem.prepareBackend(state), true);
+    // 2bf3e23561: telemetry is opt-in only; without this readPhysicsTelemetry returns null.
+    requestPhysicsTelemetry(target);
     try {
       state.input.aimWorld = { x: 100, z: 0 };
       state.input.actions.deployWell = true;

@@ -97,6 +97,16 @@ test('the first Wasp the pilot throws into a kill gets its own line, once a run'
   assert.deepEqual(h.said.map((s) => s.text), ['That was his friend.']);
 });
 
+test('a shot sent home gets its line from the trick receipt the game publishes', () => {
+  const h = boot();
+  h.round(2);
+  h.bus.emit('stunt:trickDetected', { trickId: 'near_miss' });
+  assert.equal(h.said.length, 0);
+  h.bus.emit('stunt:trickDetected', { trickId: 'return_to_sender' });
+  assert.equal(h.said.length, 1);
+  assert.ok(KILN_LINES['seeker:returned'].lines.includes(h.said[0].text));
+});
+
 test('one seed, one script', () => {
   const run = () => { const h = boot(); h.round(2); carom(h); h.round(3); crush(h); return h.said.map((s) => s.text); };
   assert.deepEqual(run(), run());

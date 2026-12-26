@@ -198,9 +198,8 @@ test('T6c lamp roles: lamp text is for money and the one live value; a selected 
   assert.equal(dp.get('--dp-text-2'), 'var(--dp-ink-dim)');
 });
 
-test('T7 the type ramp carries the text-scale setting and the 12 px floor on one source', () => {
-  for (const step of ['etch', 'data', 'body']) assert.match(dp.get(`--dp-fs-${step}`), /var\(--sf-text-scale, 1\)/, `--dp-fs-${step} follows Large text`);
-  for (const step of ['read', 'num', 'menu', 'hero', 'title', 'name']) assert.match(dp.get(`--dp-fs-${step}`), /var\(--sf-text-scale, 1\)/, `--dp-fs-${step} follows Large text`);
+test('T7 the type ramp carries the text-scale setting on one source', () => {
+  for (const step of ['data', 'body', 'read', 'num', 'menu', 'hero', 'title', 'name']) assert.match(dp.get(`--dp-fs-${step}`), /var\(--sf-text-scale, 1\)/, `--dp-fs-${step} follows Large text`);
 });
 
 test('T8 z ladder: at most eight rungs, ascending', () => {

@@ -2,14 +2,9 @@
 // Immutable authored identities and future hooks only: no render, scanner, gameplay, or save state.
 import { hash32 } from '../core/rng.js';
 import { sectorGlobalOrigin } from './sectorCoordinates.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 const EMPTY_ASSIGNMENTS = Object.freeze([]);
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 function stateDef(id, label, baseType, visualRoles, gameplayHooks) {
   return deepFreeze({ id, label, baseType, visualRoles, gameplayHooks });

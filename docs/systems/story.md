@@ -40,8 +40,7 @@ Swarm has no campaign. All of this is Adventure.
 
 **Story reward buyers.** `src/data/storyRewardBuyers.js` (`STORY_REWARD_BUYERS`, `storyBuyerOffersAt`, `storyBuyerRow`) is pure data. It names who buys a unique wreck's story item, at which berth type, for how many credits, and which rep moves. The bar shows the buyer under the contact prefix `STORY_BUYER_CONTACT_PREFIX`. The sim owner `src/systems/uniqueWrecks.js` settles the sale and writes `player.uniqueWrecks.storyRewards[rewardId].disposition`.
 
-**Codex and chronicle.** `src/data/codexPages.js` (`CODEX_PAGES`, `codexPageGate`, `codexFigureUnlockBeat`) gates pages by beat. `src/systems/chronicler.js` (`createChronicler`) digests the world and cites story facts. Its pure read model `src/chronicler/digestReadModel.js` (`CHRONICLER_DIGEST_WEEK_S`, `chroniclerDigestWeek`, `selectWeeklyDigest`, `priority`) owns the weekly digest ranking that `src/ui/dockArrival.js` reads without importing the writer. `src/story/beatStandard.js` and `factionRegisters.js` read `docs/worldbuilding`, and tools use them. They stay out of the sim loop.
-
+**Codex and chronicle.** `src/data/codexPages.js` (`CODEX_PAGES`, `codexPageGate`, `codexFigureUnlockBeat`) gates pages by beat. `src/systems/chronicler.js` (`createChronicler`) digests the world and cites story facts. Its pure read model `src/chronicler/digestReadModel.js` (`CHRONICLER_DIGEST_WEEK_S`, `chroniclerDigestWeek`, `selectWeeklyDigest`, `priority`) owns the weekly digest ranking that `src/ui/dockArrival.js` reads without importing the writer.
 **Weight evidence.** `src/systems/masslineTelemetry.js` (`_stepMassWeighing`) turns a loaded, moving tow against a manifest declaration into a weight slip. The weight-slip conversation at the bar (`src/ui/station/massSlipConversation.js`) is the player-facing side.
 
 **Saving.** `state.story` saves whole. Its keys: `beatIndex`, `branch`, `flags`, `chainProgress` (missions), the narrative keys above (story.js), `campaign47a`, `facts`, `record`, `writtenFinale`, `postEnding`. Saves must keep loading, so any new key needs a default in `story._ensureState` and a migration in `migrateCampaign47aState` if it lives in the sidecar.
@@ -79,8 +78,7 @@ Swarm has no campaign. All of this is Adventure.
 - Story fact ids are deduplicated by id. Reusing an id for new text silently keeps the old row (the only replace is the declined-career case in `recordCareerDecision`).
 - `buildMissionBoardContract` applies a miss to an offer only when the caller passes `options.state`. Without it the offer is never scarred.
 - A headline verb is not a solution. `storySpine.js` records a method only when it is one of the beat's two solutions.
-- `story.js` listens to `story:beatAdvanced`. The registry runs story after missions so the listener is ready the same tick. Moving it earlier loses the beat's devices.
-- `beatStandard.js` and `factionRegisters.js` read the worldbuilding docs. Do not import them from the sim loop.
+- `story.js` listens to `story:beatAdvanced`. The schedule (`src/sim/schedule.js`) runs story after missions so the listener is ready the same tick. Moving it earlier loses the beat's devices.
 - Deed and fact caps (64 each) drop the oldest row. Anything that needs a permanent record must use its own saved key, not these lists.
 - A passing `check:sim` golden is the guard for story timing. If a story change moves it on purpose, say so and name the moved replay; the lead re-records.
 

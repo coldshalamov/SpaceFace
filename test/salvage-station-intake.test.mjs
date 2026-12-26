@@ -81,6 +81,11 @@ test('Forge accepts the exact legal salvage consumed by its existing fab listing
     const playerOfferBefore = econ.quote(FORGE_ID, SCRAP_ID, 'sell', 3);
 
     assert.equal(scrap.role, 'consume', 'Forge is the existing sourced buyer for scrap metal');
+    // valueCr is the listings' mid value of the accepted lines at intake time.
+    // Prices now come from seeded curves (6fddfd284f), so derive the expectation
+    // from the live listings instead of pinning one seeded market's literal.
+    const expectedValueCr = Math.max(1, Math.round(
+      scrap.lastMid * 7 + electronics.lastMid * 2));
     sim.bus.emit('salvage:npcUnload', receipt);
 
     assert.deepEqual(receipt.intakeResult, {
@@ -91,7 +96,7 @@ test('Forge accepts the exact legal salvage consumed by its existing fab listing
       lotId: receipt.lotId,
       commodityId: null,
       qty: 9,
-      valueCr: 192,
+      valueCr: expectedValueCr,
       acceptedLines: [{ commodityId: 'cmdty_salvage_electronics', qty: 2 }, { commodityId: SCRAP_ID, qty: 7 }],
       ignoredCommodityIds: [],
     });

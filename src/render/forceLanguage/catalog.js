@@ -1,17 +1,11 @@
 import { weaponEffect } from '../../data/vfxProfiles.js';
 import { FIELD_LIFECYCLES } from './effectLifecycle.js';
+import { freezeAll as freeze } from '../../core/deepFreeze.js';
 /**
  * Force language = WHAT acts. causalVfxGrammar = HOW the contact happened.
  * Neither owns simulation. Do not infer a force from a color, or turn unknown effects into wells.
  * Geometry, motion and phase are the primary channels; color is redundant reinforcement.
  */
-const freeze = (value) => {
-  if (value && typeof value === 'object') {
-    Object.freeze(value);
-    for (const child of Object.values(value)) freeze(child);
-  }
-  return value;
-};
 
 /**
  * Authored material per STRUCTURAL MEMBER, shared by every field recipe so a family's hardware and

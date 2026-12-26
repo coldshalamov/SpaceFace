@@ -1,15 +1,5 @@
-// Dock-key exclusivity probe for src/ui/input.js.
-//
-// THE DEFECT THIS PINS. The dock branch called ev.preventDefault() and nothing else. In this codebase
-// preventDefault() is NOT suppression: the window-level flight adapter (src/systems/input.js) never
-// inspects defaultPrevented — its only gates are modalInputActive / text-entry / ui-command targets.
-// So the dock key also reached the flight verbs, and `strafeRight` is KeyE in BOTH the pilot (default)
-// and classic scheme tables. Pressing E to dock therefore also strafed the ship sideways, precisely
-// while the player was trying to hold a docking line. Helm-assist was unaffected because it binds
-// strafeRight to KeyD/ArrowRight, which is why this never showed up in a scheme sweep.
-//
-// stopPropagation() from the document-level UI listener is what actually stops the window-level one.
-// claimBase already used that idiom; dock did not. Nothing covered E.
+// Dock and undock own a fresh interaction press. Exercise the capture and bubble
+// listeners in registration order so the page router sees the same event in both phases.
 import assert from 'node:assert/strict';
 
 import { createUiInput } from '../src/ui/input.js';
@@ -26,8 +16,11 @@ function installDomHarness() {
   globalThis.document = {
     activeElement: null,
     body: { tagName: 'BODY', isContentEditable: false },
-    addEventListener(type, fn) { documentListeners.set(type, fn); },
-    removeEventListener(type, fn) { if (documentListeners.get(type) === fn) documentListeners.delete(type); },
+    addEventListener(type, fn) {
+      if (!documentListeners.has(type)) documentListeners.set(type, new Set());
+      documentListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { documentListeners.get(type)?.delete(fn); },
   };
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   return documentListeners;
@@ -42,11 +35,11 @@ function press(listeners, key, code, { repeat = false } = {}) {
     defaultPrevented: false,
     propagationStopped: false,
     preventDefault() { this.defaultPrevented = true; },
-    stopPropagation() { this.propagationStopped = true; },
+    stopPropagation() { this.cancelBubble = this.propagationStopped = true; },
   };
-  const handler = listeners.get('keydown');
-  assert.equal(typeof handler, 'function', 'UI input should register a keydown listener');
-  handler(event);
+  const handlers = listeners.get('keydown');
+  assert.ok(handlers?.size, 'UI input should register a keydown listener');
+  for (const handler of handlers) handler(event);
   return event;
 }
 
@@ -98,18 +91,14 @@ function makeHarness({ inRange }) {
   return { listeners, events, state, input, bus, station };
 }
 
-check('the dock key is bound to a flight verb in the shipped schemes — so exclusivity matters', () => {
-  // If this ever stops being true the rest of this file is moot, so assert the premise rather than
-  // leaving it implied.
-  const dockCode = BINDINGS.dock.code || ('Key' + String(BINDINGS.dock.key).toUpperCase());
-  const collisions = [];
-  for (const [scheme, table] of Object.entries((DEFAULTS && DEFAULTS.SCHEMES) || {})) {
-    for (const [action, codes] of Object.entries(table || {})) {
-      if (Array.isArray(codes) && codes.includes(dockCode)) collisions.push(`${scheme}.${action}`);
+check('the shipped flight schemes leave the interaction key to the UI', () => {
+  const schemes = Object.entries(DEFAULTS.SCHEMES);
+  assert.ok(schemes.length > 0);
+  for (const [name, table] of schemes) {
+    for (const [action, codes] of Object.entries(table)) {
+      assert.ok(!codes.includes(BINDINGS.dock.code), name + '.' + action + ' overlaps dock');
     }
   }
-  assert(collisions.length > 0,
-    `expected the dock code ${dockCode} to collide with at least one flight verb (it collides in pilot/classic); found none — if the schemes were re-keyed, retarget this probe`);
 });
 
 check('docking in range stops propagation so the dock key cannot also fly the ship', () => {
@@ -128,22 +117,37 @@ check('Enter, the secondary dock trigger, is suppressed the same way', () => {
   h.input.dispose();
 });
 
-check('out of dock range the key falls through untouched so ordinary strafing still works', () => {
+check('interact outside dock range flies to the offered berth without remotely docking', () => {
   const h = makeHarness({ inRange: false });
+  const ev = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
+  assert.ok(ev.defaultPrevented && ev.propagationStopped);
+  const routes = h.events.filter(event => event.name === 'ui:setCourse');
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0].payload.targetEntityId, h.station.id);
+  assert.equal(routes[0].payload.berthAutopilot, true);
+  assert.ok(!h.events.some(event => event.name === 'dock:attempt' || event.name === 'dock:docked'));
+  h.input.dispose();
+});
+
+check('without a berth or another interaction the key falls through', () => {
+  const h = makeHarness({ inRange: false });
+  h.state.entities.delete(h.station.id);
+  h.state.entityList.pop();
+  h.state.world.activeSector.stations.length = 0;
   const ev = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
   assert.equal(ev.defaultPrevented, false, 'away from a dock the key must reach normal flight input');
   assert.equal(ev.propagationStopped, false, 'away from a dock the key must not be swallowed');
   h.input.dispose();
 });
 
-check('holding strafe into dock range requires a fresh press before docking', () => {
+check('holding interact into dock range requires a fresh press before docking', () => {
   const h = makeHarness({ inRange: false });
   press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
   h.station.pos.x = 20;
   h.bus.emit('dock:range', { stationId: 'station_helios', inRange: true });
   const repeated = press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code, { repeat: true });
   assert.equal(h.events.filter((event) => event.name === 'dock:attempt').length, 0,
-    'keyboard repeat from a held strafe must not become a newly available dock command');
+    'keyboard repeat from a held key must not become a newly available dock command');
   assert.equal(repeated.propagationStopped, false, 'a held flight action should remain available to flight input');
   press(h.listeners, BINDINGS.dock.key, BINDINGS.dock.code);
   assert.equal(h.events.filter((event) => event.name === 'dock:docked').length, 1,

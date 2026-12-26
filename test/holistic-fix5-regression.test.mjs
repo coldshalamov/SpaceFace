@@ -230,7 +230,20 @@ test('I4: massline orbit-assist fails with empty input', async () => {
 });
 
 test('I4: massline latch-reel with full input still passes causal assertions', async () => {
-  const result = await runLabScenarioInternal(latchDoc, { verbosity: 1 });
+  // Current controls (a2c549b47e: F is a plain attach/detach toggle, so pressing F on the
+  // pre-latched fixture detaches it; reeling now feeds tether reelDelta, which the lab tape
+  // takes from frame input): drop the KeyF/KeyQ events and reel via frame reelDelta -1
+  // for ticks 60-100, the fixture's old KeyQ window.
+  const doc = {
+    ...latchDoc,
+    inputEvents: latchDoc.inputEvents.filter((e) => e.code !== 'KeyF' && e.code !== 'KeyQ'),
+    frames: [
+      { tick: 0, input: { moveX: 0, moveZ: 1, turnIntent: 0 } },
+      { tick: 60, input: { moveX: 0, moveZ: 1, turnIntent: 0, reelDelta: -1 } },
+      { tick: 100, input: { moveX: 0, moveZ: 1, turnIntent: 0, reelDelta: 0 } },
+    ],
+  };
+  const result = await runLabScenarioInternal(doc, { verbosity: 1 });
   assert.notEqual(result.exitClass, 3, result.error);
   assert.equal(result.ok, true, JSON.stringify(result.oracle?.failed || result.error));
   assert.equal(result.params?.attachmentActiveAtEnd, true);

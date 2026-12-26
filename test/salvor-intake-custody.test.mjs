@@ -11,6 +11,7 @@ import { save } from '../src/save/saveSystem.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { insertFarActor, promoteFarActor } from '../src/world/farActorTable.js';
 import { livingWorkStatusText } from '../src/data/contactHail.js';
+import { shelfUnitsAt } from '../src/economy/marketModel.js';
 
 const YARD = 'station_forge', SCRAP = 'cmdty_scrap_metal', ELEC = 'cmdty_salvage_electronics', FOOD = 'cmdty_food';
 function fixture(t, { pool = { [SCRAP]: 5, [ELEC]: 2, [FOOD]: 3 }, beforeIntake } = {}) {
@@ -54,7 +55,7 @@ test('partial industrial intake keeps unsupported original cargo and truthfully 
   assert.equal(h.unload(), true);
   assert.deepEqual(h.cutter.data.cargoManifest.lines, [{ commodityId: FOOD, qty: 3 }]);
   assert.equal(h.cutter.data.cargoManifest.totalQty, 3);
-  assert.match(livingWorkStatusText(h.cutter, { state: h.state }), /SALVAGE HELD · 3u ABOARD · NO YARD INTAKE/);
+  assert.match(livingWorkStatusText(h.cutter, { state: h.state }), /SALVAGE HELD · 3 units ABOARD · NO YARD INTAKE/);
   assert.equal(h.cutter.data.cargoManifest.manifestId, h.original.manifestId);
   assert.equal(h.cutter.data.cargoManifest.salvageIntakeGeneration, 1);
   assert.equal(h.market[SCRAP].stock, h.stock[SCRAP] + 5);
@@ -90,6 +91,7 @@ test('kill from settlement notification spills only the unaccepted remainder', t
       type: 'ship', pos: { ...h.cutter.pos }, targetHostileToPlayer: false });
   });
   assert.equal(h.unload(), true);
+  h.sim.helpers.drainEntitySpawnJobs(); // death cargo mints at the end of the step
   const drops = h.state.entityList.filter(e => !existing.has(e.id) && e.alive !== false && e.data?.payloadType === CIVILIAN_MANIFEST_PAYLOAD_TYPE);
   assert.equal(drops.length, 1);
   assert.deepEqual(drops[0].data.salvagePool, { [FOOD]: 3 });
@@ -200,10 +202,13 @@ test('same worker and repeated WORK sequence on a different finite source are di
   assert.equal(cutter.data.cargoManifest.totalQty, 3);
   assert.notEqual(cutter.data.cargoManifest.manifestId, firstReceipt.manifestId);
   cutter.pos = { x: h.yard.pos.x + 60, z: h.yard.pos.z };
+  // The shelf heals toward its baseline while time passes, so read it at the moment of the unload.
+  const before = shelfUnitsAt(h.market[SCRAP], SCRAP, h.state.simTime);
   assert.equal(h.sys._onNpcJobUnload({ ...h.intent, jobId: entry.job.id }), true);
-  assert.equal(h.market[SCRAP].stock, h.stock[SCRAP] + 8);
+  const credited = h.market[SCRAP].stock;
+  assert.ok(Math.abs(credited - before - 3) < 1e-9, `the second lot adds its own 3 units (${credited - before})`);
   assert.equal(h.econ.applyNpcSalvageIntake(firstReceipt).duplicate, true);
-  assert.equal(h.market[SCRAP].stock, h.stock[SCRAP] + 8);
+  assert.equal(h.market[SCRAP].stock, credited);
 });
 
 test('Continue and replay of the same consumed source cannot cut or credit it again', t => {

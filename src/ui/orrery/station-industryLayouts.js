@@ -8,8 +8,6 @@ const STYLE_ID = 'sf-orrery-station-industry';
 // desktop only — phones carry data-sf-mobile and their own sheet (mobileScreenLayouts.js);
 // narrow ≤650 windows keep the unbound strip so the stacked fab is not padded into a 90px card
 const D = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station';
-// the same warm bone the station tabs' grammar is drawn with (stationTabsLayouts.js)
-const BONE = '236 230 216';
 // deeper than stationTabsLayouts.js's .sx-fab rules (T … .sx-fab), so same-property overrides win
 // without editing that file. min-width:651 keeps phones / stacked strips out of the card.
 const FAB = `${D} .sx-ind .sx-ind__stage > .sx-fab`;

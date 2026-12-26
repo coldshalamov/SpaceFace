@@ -170,9 +170,21 @@ for (const seed of SEEDS) {
   test(`seed ${seed}: a ≥3-kill clear buys ≥4 s of thinner air, then a telegraphed group`, () => {
     const h = boot(seed);
     beginSwarm(h, seed);
-    tick(h, 40);
+    // c3c3a7900e: round one's owed pack follows a second and a half in whatever the pilot does, and
+    // a5cd5c4779 sends round two in whole packs, so the breath is measured on round three.
+    for (let i = 0; i < 12000 && !(h.state.run.wave === 3 && h.state.run.phase === 'active'); i++) {
+      if (i % 40 === 0 && h.state.run.phase === 'active') killOne(h);
+      if (h.state.run.phase === 'draft') {
+        h.bus.emit('run:draftResolved', {});
+        h.bus.emit('run:breathEndRequested', { later: true });
+        h.bus.emit('run:breathEndRequested', {});
+      }
+      tick(h, 1);
+    }
+    tick(h, 480);
+    assert.deepEqual([h.state.run.wave, h.state.run.phase], [3, 'active'], 'the walk reached round three');
     const before = liveHostiles(h).length;
-    assert.ok(before >= 6, `wave opened with a swarm (${before})`);
+    assert.ok(before >= SWARM_CLEAR_KILLS + 3, `round three is a swarm (${before})`);
 
     let killed = 0;
     for (let i = 0; i < SWARM_CLEAR_KILLS; i++) {
@@ -231,7 +243,9 @@ test('quota still flows: a 3-kill breath does not stall wave 1', () => {
     tick(h, 1);
   }
   assert.ok(cleared, 'wave 1 still met its kill quota');
-  assert.ok(cleared.killed >= 15, `quota flowed (${cleared.killed} kills)`);
+  // Round one's roster is ten hulls (559cfa2235: three in view, seven redoubled) — the whole
+  // roster resolving is the flow; a breath that stalled the quota would clear short of it.
+  assert.ok(cleared.killed >= 10, `quota flowed (${cleared.killed} kills)`);
   // A finite-quota round clears only when every admitted body has resolved — survivors is
   // structurally 0 (survivalWave._checkCleared gates on _cohort.size). Nothing rolls forward;
   // wave 2 opens fresh. The >0 read belonged to the retired duration-clear ruleset.

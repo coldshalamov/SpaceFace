@@ -41,8 +41,17 @@ import {
 const SPEC = OPTIC_STRUCTURES.find((s) => s.id === IO_BOLTHOLE_ID);
 const SECTOR_ID = 'sector_io_reach';
 const ZONE_ID = 'zone_io_derelict';
-const HIDE = { x: -OPTIC_LATTICE_SPACING, z: 0 }; // interior cell (-1,0): deepest off the door lane
+const HIDE_LOCAL = { x: -OPTIC_LATTICE_SPACING, z: 0 }; // interior cell (-1,0): deepest off the door lane
 const ENEMY_ID = 900;
+
+// Shots and seats below are written in the recipe's own frame (the door faces local -z);
+// the site turns the whole box by spec.heading.
+function sited(x, z) {
+  const cos = Math.cos(SPEC.heading);
+  const sin = Math.sin(SPEC.heading);
+  return { x: x * cos - z * sin, z: x * sin + z * cos };
+}
+const HIDE = sited(HIDE_LOCAL.x, HIDE_LOCAL.z);
 
 // ---------------------------------------------------------------------------
 // Recipe legality + site binding
@@ -74,11 +83,10 @@ test('the bolthole recipe compiles legal: lattice cells, 45-degree heading, no o
   const bodies = compileOpticStructure(SPEC);
   assert.equal(bodies.length, cells.length);
   for (const body of bodies) {
-    // Heading 0: every body lands exactly on the lattice grid.
-    assert.ok(Math.abs(body.x - Math.round(body.x / OPTIC_LATTICE_SPACING) * OPTIC_LATTICE_SPACING) < 1e-6,
-      `body ${body.ix},${body.iz} x off the lattice`);
-    assert.ok(Math.abs(body.z - Math.round(body.z / OPTIC_LATTICE_SPACING) * OPTIC_LATTICE_SPACING) < 1e-6,
-      `body ${body.ix},${body.iz} z off the lattice`);
+    // Every body lands exactly on the turned lattice grid.
+    const at = sited(body.ix * OPTIC_LATTICE_SPACING, body.iz * OPTIC_LATTICE_SPACING);
+    assert.ok(Math.abs(body.x - at.x) < 1e-6, `body ${body.ix},${body.iz} x off the lattice`);
+    assert.ok(Math.abs(body.z - at.z) < 1e-6, `body ${body.ix},${body.iz} z off the lattice`);
   }
 
   // No unexpected overlaps: nothing may sit inside another body, and the only
@@ -150,9 +158,11 @@ test('the bolthole binds to a real hostile fight zone in a real sector — not C
   assert.equal(zone.type, 'derelict_field');
   assert.ok(zone.presence && zone.presence.hostile === true,
     'the zone must field hostiles — this is a fight the player survives inside the box');
-  const dist = Math.hypot(SPEC.origin.x - zone.center.x, SPEC.origin.z - zone.center.z);
-  assert.ok(dist + 320 < zone.radius,
-    `origin must sit inside the zone with the structure's reach (dist ${dist.toFixed(1)}, radius ${zone.radius})`);
+  // Measured body by body: the sentinel reaches furthest, and it may point back into the zone.
+  const reach = Math.max(...compileOpticStructure(SPEC).map((body) => Math.hypot(
+    SPEC.origin.x + body.x - zone.center.x, SPEC.origin.z + body.z - zone.center.z) + body.radius));
+  assert.ok(reach < zone.radius,
+    `the whole structure must sit inside the zone (reach ${reach.toFixed(1)}, radius ${zone.radius})`);
   assert.deepEqual(SPEC.origin, IO_BOLTHOLE_ORIGIN);
 });
 
@@ -228,6 +238,12 @@ function bolt(id, x, z, vx, vz = 0, ownerId = ENEMY_ID) {
       maxDistance: 4000,
     },
   });
+}
+
+function localBolt(id, x, z, vx, vz) {
+  const at = sited(x, z);
+  const vel = sited(vx, vz);
+  return bolt(id, at.x, at.z, vel.x, vel.z);
 }
 
 function opticRock(id, body) {
@@ -357,14 +373,14 @@ test('a hostile bolt aimed at the player inside lands on the shell, never the hu
   // Whatever line of fire the fight picks, the first thing the bolt meets is the
   // box — diamond skin or stone liner — never the ship.
   const lanes = [
-    { x: 500, z: HIDE.z, vx: -300, vz: 0, first: '3,0' },      // east face
-    { x: -500, z: HIDE.z, vx: 300, vz: 0, first: '-3,0' },     // west face
-    { x: HIDE.x, z: 500, vx: 0, vz: -300, first: '-1,3' },     // south apron diamond
-    { x: HIDE.x, z: -500, vx: 0, vz: 300, first: '-1,-2' },    // north liner, off the door lane
+    { x: 500, z: HIDE_LOCAL.z, vx: -300, vz: 0, first: '3,0' },      // east face
+    { x: -500, z: HIDE_LOCAL.z, vx: 300, vz: 0, first: '-3,0' },     // west face
+    { x: HIDE_LOCAL.x, z: 500, vx: 0, vz: -300, first: '-1,3' },     // south apron diamond
+    { x: HIDE_LOCAL.x, z: -500, vx: 0, vz: 300, first: '-1,-2' },    // north liner, off the door lane
   ];
   lanes.forEach((lane, i) => {
     const before = grammar.hits.length;
-    addEntity(state, bolt(200 + i, lane.x, lane.z, lane.vx, lane.vz));
+    addEntity(state, localBolt(200 + i, lane.x, lane.z, lane.vx, lane.vz));
     runTicks(host, state, 160);
     const fresh = grammar.hits.slice(before);
     assert.ok(fresh.length > 0, `lane ${i}: the bolt must meet something`);
@@ -393,7 +409,7 @@ test('the door is the only leak — a bolt threaded through it dies on the inner
 
   // The one-cell door at (0,-2) with the mouth clearing above it leaves a firing
   // lane roughly between the sentinel rim and the stone jambs. x=+24 threads it.
-  const leak = addEntity(state, bolt(300, 24, -500, 0, 300));
+  const leak = addEntity(state, localBolt(300, 24, -500, 0, 300));
   runTicks(host, state, 180);
   const leakHit = grammar.hits.find((h) => h.projectileId === leak.id);
   assert.ok(leakHit, 'the threaded bolt must land somewhere');
@@ -401,13 +417,14 @@ test('the door is the only leak — a bolt threaded through it dies on the inner
     'the leak bolt crosses the interior and dies on the back wall — through the door, not through stone');
 
   // Dead-center down the lane the sentinel answers instead: the shot is banked back.
-  const axis = addEntity(state, bolt(301, 0, -500, 0, 300));
+  const axis = addEntity(state, localBolt(301, 0, -500, 0, 300));
   runTicks(host, state, 60);
   const axisHit = grammar.contacts.find((c) => c.projectileId === axis.id);
   assert.ok(axisHit, 'the axis bolt must meet the sentinel');
   assert.equal(axisHit.plan.kind, 'reflect', 'the sentinel reflects the dead-center shot');
   assert.equal(axisHit.targetId, byCell.get('0,-5').id);
-  assert.ok(axis.vel.z < 0, 'the bounced shot heads back at the shooter');
+  const inward = sited(0, 1);
+  assert.ok(axis.vel.x * inward.x + axis.vel.z * inward.z < 0, 'the bounced shot heads back at the shooter');
   assert.equal(grammar.hits.filter((h) => h.targetId === player.id).length, 0);
   assert.equal(player.hull, player.hullMax);
 });
@@ -423,8 +440,8 @@ test('the mirror lane banks grazing shots into the shell — several lines arriv
 
   // Shots grazing the sentinel's rim bank inward and land on the horn diamonds —
   // the east rim feeds the east horn, the west rim the west horn.
-  const grazingEast = addEntity(state, bolt(400, 15, -500, 0, 300));
-  const grazingWest = addEntity(state, bolt(401, -15, -500, 0, 300));
+  const grazingEast = addEntity(state, localBolt(400, 15, -500, 0, 300));
+  const grazingWest = addEntity(state, localBolt(401, -15, -500, 0, 300));
   runTicks(host, state, 240);
 
   for (const [shot, horn] of [[grazingEast, '3,-3'], [grazingWest, '-3,-3']]) {
@@ -450,7 +467,7 @@ test('one fight: the eruption spends the skin, then the field goes dark for the 
   assert.equal(shell.length, 21);
 
   // The bolt that starts it: into the east face diamond.
-  addEntity(state, bolt(500, 500, 0, -300, 0));
+  addEntity(state, localBolt(500, 500, 0, -300, 0));
   runTicks(host, state, 400);
 
   // The fuse burned the contiguous skin — the family cap leaves at most one cell lit.
@@ -492,7 +509,7 @@ test('one fight: the eruption spends the skin, then the field goes dark for the 
   const dark = byCell.get('3,0');
   assert.equal(dark.data.opticMaterial, 'spent');
   const spawnCount = state.entityList.filter((e) => e.type === 'projectile').length;
-  const bolt3 = addEntity(state, bolt(502, dark.pos.x + 400, dark.pos.z, -300, 0));
+  const bolt3 = addEntity(state, localBolt(502, 3 * OPTIC_LATTICE_SPACING + 400, 0, -300, 0));
   runTicks(host, state, 120);
   const third = grammar.contacts.filter((c) => c.projectileId === bolt3.id);
   assert.equal(third.length, 1, 'the bolt on the dark shell resolves exactly once');

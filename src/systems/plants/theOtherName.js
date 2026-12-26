@@ -16,7 +16,7 @@
 // The chalk is physical: the board prop at the station carries data.swarmFloorPad {label}
 // (rendered by the existing pad-label layer) plus the plantsBoardName stamp PL-250 reads.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -63,21 +63,14 @@ export function broughtInAsleep(entity, tuning = OTHER_NAME_TUNING) {
   return false;
 }
 
+const freshOtherNameRow = (now) => ({ asleepName: null, betterName: null, lastBothAt: -Infinity, lastAt: now });
+
 /**
  * Memory-row builder (pure): the chalked board row, FIFO + stale eviction at the cap.
  */
 export function otherNameRowFor(memory, stationId, now, cap = OTHER_NAME_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { asleepName: null, betterName: null, lastBothAt: -Infinity, lastAt: now };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshOtherNameRow);
 }
 
 export const otherNameOps = {
@@ -88,7 +81,6 @@ export const otherNameOps = {
       this.bus.on('dock:range', (p) => this._onOtherNameDockRange(p));
       this.bus.on('entity:killed', (p) => this._onOtherNameDeed(p));
       this.bus.on('sector:exit', () => this._otherNameCleanup());
-      this.bus.on('save:loaded', () => this._otherNameCleanup());
     }
   },
 
@@ -140,20 +132,11 @@ export const otherNameOps = {
     return prop;
   },
 
-  _otherNameEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _onOtherNameDockRange(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.shipId !== this.state.playerId || payload.inRange !== true) return;
     const now = finite(this.state.simTime, 0);
-    const player = this._otherNameEntityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
     const row = otherNameRowFor(this._otherNameMemoryMap(), payload.stationId, now);
     if (!row) return;
     row.lastAt = now;

@@ -63,6 +63,24 @@ function integratedHarness(state = baseState()) {
       state.entityList.push(entity);
       return entity;
     },
+    // 7e088f2812 moved fracture shards onto the batch spawner ("keep fracture
+    // groups whole"); shedArenaShard no-ops without it. Mirrors coreSystem.js:
+    // construct the group, publish it, then settle.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec, i) => ({
+        ...spec,
+        id: 9000 + state.entities.size + i,
+        alive: true,
+        pos: { ...(spec.pos || {}) },
+        data: spec.data || {},
+      }));
+      for (const entity of bodies) {
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+      }
+      if (typeof settle === 'function') settle(bodies);
+      return bodies;
+    },
   };
   const registry = {
     get(name) { return name === 'aftermathWrecks' ? aftermathWrecks : null; },

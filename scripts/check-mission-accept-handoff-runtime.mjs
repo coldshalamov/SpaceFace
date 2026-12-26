@@ -4,6 +4,7 @@
 // DESIGN TRUTH (src/ui/station/): Contracts board → "Accept & Track" a commodity job. That seeds an
 // active + tracked mission and a trade nav waypoint (sim logic). The loop is then legible: Market
 // flags the tracked contract's commodity ("buy it here"), and Mission Log opens on the J binding.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { reportStationHandoffFailure, installStationHandoffTimingObserver, startStationHandoffTrace } from './lib/stationHandoffDiagnostics.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -45,15 +46,15 @@ try {
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
   const navigationStartedAt = Date.now();
+  await installFrameKeepalive(page);
   await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(new URL(page.url()).search, '', 'mission handoff probe must use the canonical root URL with no query flags');
   // Public menu readiness is the functional route boundary. Source boot can remain on its public
   // loading screen well past 30s on a cold headless start; the context-seam check below starts
   // only after the New Game control is visible and keeps its original strict 30s limit.
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => {
-    const label = String(button.textContent || '').replace(/\s+/g, ' ').trim();
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-screen="mainMenu"] [data-action="newGame"]')].some((button) => {
     const style = getComputedStyle(button), rect = button.getBoundingClientRect();
-    return label === 'New Game' && !button.disabled && style.display !== 'none'
+    return !button.disabled && style.display !== 'none'
       && style.visibility !== 'hidden' && Number(style.opacity) !== 0
       && rect.width > 20 && rect.height > 10;
   }), null, { timeout: COLD_SOURCE_MENU_TIMEOUT_MS, polling: 250 });
@@ -69,8 +70,7 @@ try {
   }, null, { timeout: 30000, polling: 250 });
   const sfReadyAt = await page.evaluate(() => window.__sfMissionHandoffSfReadyAtUnixMs || Date.now());
   console.log(`[mission-handoff] navigation-to-SF-context-ms: ${Math.max(0, sfReadyAt - navigationStartedAt)}`);
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game first-session rail');
+  await pressNewGame(page);
   await page.evaluate(() => {
     window.__sfMissionHandoffLaunch = { started: false, failure: null };
     const bus = window.SF && window.SF.bus;
@@ -84,7 +84,7 @@ try {
       };
     });
   });
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     if (window.__sfMissionHandoffLaunch?.failure) {
       throw new Error(`game:startFailed ${JSON.stringify(window.__sfMissionHandoffLaunch.failure)}`);

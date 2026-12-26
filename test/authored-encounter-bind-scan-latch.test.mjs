@@ -27,6 +27,7 @@ function makeIndex() {
     physicsStaticVersion: 0,
     physicsDynamicsVersion: 0,
     byStationId: new Map(),
+    byRoomSolidId: new Map(),
     byWorldSiteId: new Map(),
     byActivityObjectSlotId: new Map(),
     byActivityActorSlotId: new Map(),

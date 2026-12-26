@@ -60,37 +60,6 @@ const ARC_WHIP_HORIZON_S = 8;                        // s — beyond this the wh
 const MASS_WEIGH_DWELL_S = 0.5;    // s of qualifying loaded motion the weigh needs
 const MASS_WEIGH_MIN_TARGET_SPEED = 2; // wu/s — a parked line is not a scale
 
-const FALLBACK = Object.freeze({
-  active: false,
-  targetId: null,
-  phase: 'slack',
-  previousPhase: 'slack',
-  distance: 0,
-  restLength: 0,
-  strain: 0,
-  load: 0,
-  tensionEstimate: 0,
-  radialSpeed: 0,
-  tangentialSpeed: 0,
-  angularSpeed: 0,
-  playerSpeed: 0,
-  targetSpeed: 0,
-  maxStrainSinceLatch: 0,
-  maxTangentialSpeedSinceLatch: 0,
-  maxAngularSpeedSinceLatch: 0,
-  // FB-011 — ratio of this tick's omega to the crest observed since latch. 0 until
-  // the swing has an angular crest. The readout only reads it.
-  apexProximity: 0,
-  // Relay of tether.storedEnergy (the spring the line is already holding). Not a
-  // second energy law.
-  storedSwingEnergy: 0,
-  latchTick: null,
-  latchTime: null,
-  snapCatch: null,
-  reelPump: null,
-  arcPreview: null,
-});
-
 export const masslineTelemetry = {
   id: 'masslineTelemetry',
   name: 'masslineTelemetry',
@@ -684,4 +653,3 @@ function computeLineKinematics(player, target) {
   return { distance, radialSpeed, tangentialSpeed, angularSpeed };
 }
 
-export { FALLBACK };

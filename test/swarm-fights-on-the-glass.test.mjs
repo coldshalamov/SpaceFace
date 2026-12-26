@@ -143,10 +143,11 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
 });
 
 // Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
-for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6],
-  [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
-  test(`round ${round}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
-    const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: round });
+// Seed 7 is a round eight whose Jackals sweep out of the picture in the middle of their drop runs.
+for (const [round, kind, runs, shotsAtLeast, seed = 4242] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [8, 'mine_layer_jackal', 4, 8, 7],
+  [13, 'quiet_ghost', 6, 6], [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
+  test(`round ${round}${seed === 4242 ? '' : ` (seed ${seed})`}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
+    const { runtime, state, bus, player } = await bootFoundrySwarm({ seed, startWave: round });
     t.after(() => runtime.dispose());
     const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
     const lit = [], shots = [], strangers = [];
@@ -164,7 +165,7 @@ for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [
     assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
     assert.deepEqual(strangers, [], 'every attack is aimed at the pilot');
     assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
-    // A Jackal lays its line across the picture and may drop the last mine on the way out.
+    // A Jackal's gun shuts at the line; its muzzle can still sit a few units past it as the hull sweeps out.
     const off = shots.filter((r) => r > 1.05).length;
     assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
   });
@@ -207,14 +208,21 @@ test('the first three Wasps go down at the door and the other seven are diving f
   for (let i = 0; i < 180; i++) runtime.step(DT);
   for (const e of first) { e.alive = false; e.hull = 0; bus.emit('entity:killed', { id: e.id, killerId: player.id }); }
   let dive1 = null; let near = Infinity;
+  const came = new Set();
   bus.on('ai:telegraph', (p) => { if (kindOf(state.entities.get(p.entityId)) === 'wasp_swarmer') dive1 ??= state.tick; });
   const t0 = state.tick;
   for (let i = 0; i < 10 * 60; i++) {
     player.hull = player.hullMax; runtime.step(DT);
-    for (const e of pack()) near = Math.min(near, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
+    for (const e of pack()) {
+      const gap = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      near = Math.min(near, gap);
+      if (gap < 90) came.add(e.id);
+    }
   }
   assert.ok(dive1 && dive1 - t0 <= 4.5 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
   assert.ok(near < 90, `they come in past the wreckage (${near.toFixed(0)})`);
+  // One lucky ship is not the pack: the crate, the rocks and the three wrecks lie between them and him.
+  assert.ok(came.size >= 5, `most of the seven come in (${came.size})`);
 });
 
 test('a ship outside its leash comes back on the same tick after a save', () => {

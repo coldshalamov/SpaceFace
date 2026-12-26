@@ -1,5 +1,6 @@
 // src/render/characters/solsticeModel.js — Authored 3D procedural character art for Solstice / SL-9.
 // Three.js hard-surface art, astronomical clockwork, gimbal rings, solar reflector petals, and focus prisms.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { SOLSTICE as C } from '../../data/solstice.js';
@@ -664,18 +665,5 @@ export function buildSolsticeVisual(entity) {
 }
 
 export function disposeSolsticeVisual(root) {
-  if (!root || root.userData.solsticeDisposed) return;
-  root.userData.solsticeDisposed = true;
-  const geometries = new Set(), materials = new Set();
-  root.traverse(o => {
-    if (o.geometry) geometries.add(o.geometry);
-    if (o.material) {
-      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
-        materials.add(mat);
-      }
-    }
-  });
-  for (const g of geometries) g.dispose();
-  for (const mat of materials) mat.dispose();
-  root.removeFromParent();
+  disposeCharacterVisual(root, 'solsticeDisposed');
 }

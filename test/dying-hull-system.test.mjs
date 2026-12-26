@@ -181,11 +181,15 @@ test('a gunfire kill leaves a dying successor with the victim momentum, then rup
   assert.equal(begin.windowS, dyingWindowS({ mass: 48, radius: victim.radius, feel: swarmFeel(h.state) }));
   assert.ok(Math.hypot(wreck.vel.x - 132, wreck.vel.z + 47) < 1, 'the successor carries the real momentum, not a reset');
 
-  // Exactly the two finite forces of a failing hull went through the physics membrane.
+  // The failing hull's own two finite forces went through the physics membrane, tagged.
+  // The wreck may also carry the fracture seat's untagged breakup impulse (2d70612ed0
+  // parts a broken hull into bow/stern bodies); that is not the dying nozzle's doing.
   const command = consumePhysicsCommand(wreck);
-  assert.equal((command.impulses || []).length, 1, 'one damaged-nozzle impulse');
-  assert.equal((command.torqueImpulses || []).length, 1, 'one yaw/tumble impulse');
-  const impulse = command.impulses[0];
+  const nozzleImpulses = (command.impulses || []).filter((i) => i.kind === 'dying_nozzle');
+  const tumbleImpulses = (command.torqueImpulses || []).filter((i) => i.kind === 'dying_tumble');
+  assert.equal(nozzleImpulses.length, 1, 'one damaged-nozzle impulse');
+  assert.equal(tumbleImpulses.length, 1, 'one yaw/tumble impulse');
+  const impulse = nozzleImpulses[0];
   const dv = Math.hypot(impulse.x, impulse.z) / wreck.mass;
   assert.ok(dv >= 1 && dv <= 11, `bounded nozzle dv ${dv}`);
 

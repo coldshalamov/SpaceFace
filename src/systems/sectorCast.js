@@ -1,5 +1,4 @@
 import { farActorTableRadius } from '../world/farActorTable.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queryVersion } from '../core/entityQuery.js';
 import { finiteXZ } from '../core/math.js';
 
@@ -18,7 +17,7 @@ export function sectorCast(sectorId, belongs) {
       return !this._restoring && this._home() && this.state.mode === 'flight' && this.state.timeScale > 0
         && p?.alive && !p.flags?.docked && Number.isFinite(p.pos?.x) && Number.isFinite(p.pos?.z);
     },
-    _sync() { for (const _ of this._syncSteps()) { /* drain inline outside the cook */ } },
+    _sync() { for (const _ of this._syncSteps()) { /* inline */ } },
     _clear() {
       // removeEntity can swap the last body into the just-vacated slot.
       const parts = this.state?.entityList?.filter(belongs);
@@ -43,15 +42,8 @@ export function sectorCast(sectorId, belongs) {
       return true;
     },
     _bindSector(on) {
-      const providers = this.helpers.sectorCookProviders ||= [];
-      // The live-sector census and the enter listener must share provider identity.
-      this._cookProvider = () => this._syncSteps();
-      providers.push(this._cookProvider);
       on('sector:exit', () => this._leave());
-      on('sector:enter', p => {
-        this._capture(); this._reset();
-        if (!deferSectorEnterMaterialization(this.state, p, this._cookProvider)) this._sync();
-      });
+      on('sector:enter', () => { this._capture(); this._reset(); this._sync(); });
       on('save:restoring', () => { this._restoring = true; this._clear(); this._reset(); });
       on('save:loaded', () => { this._restoring = false; this._reset(); this._sync(); });
       on('game:newGame', () => this.newGame());
@@ -60,7 +52,6 @@ export function sectorCast(sectorId, belongs) {
       this._cancelWelcome?.();
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      releaseProvider(this);
       this._clear();
       if (this._notes) this._notes.length = 0;
     },
@@ -75,21 +66,8 @@ function inSector(state, sectorId) {
     && state?.world?.currentSectorId === sectorId;
 }
 
-function releaseProvider(owner) {
-  const provider = owner._cookProvider;
-  if (!provider) return;
-  const list = owner.helpers?.sectorCookProviders;
-  const index = list?.indexOf(provider) ?? -1;
-  if (index >= 0) list.splice(index, 1);
-  const queue = owner.state?.render?.deferredEnterMaterializers;
-  if (queue) for (let i = queue.length - 1; i >= 0; i--) {
-    if (queue[i].provider === provider) queue.splice(i, 1);
-  }
-  owner._cookProvider = null;
-}
-
 // A single marked actor owns its hull and save row. Keep adoption and
-// character-specific pose repair in the actor's resumable census.
+// character-specific pose repair in the actor's own sync steps.
 export function sectorResident(name, sectorId, fresh, normalize) {
   return {
     name,
@@ -110,13 +88,7 @@ export function sectorResident(name, sectorId, fresh, normalize) {
       on('game:newGame', () => this.newGame());
       on('save:restoring', () => this._reset());
       on('save:loaded', () => { this._reset(); this._syncEntity(); });
-      on('sector:enter', p => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._scanSeq = 0;
-        this._syncEntity();
-      });
-      this._cookProvider = () => { this._scanSeq = 0; return this._syncEntitySteps(); };
-      (this.helpers.sectorCookProviders ||= []).push(this._cookProvider);
+      on('sector:enter', () => { this._scanSeq = 0; this._syncEntity(); });
     },
     newGame() {
       this._removeOwned();
@@ -136,7 +108,6 @@ export function sectorResident(name, sectorId, fresh, normalize) {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
       if (this._notes) this._notes.length = 0;
-      releaseProvider(this);
       this._removeOwned();
     },
     hasWork(state) { return this._id != null || (state.simTime || 0) >= this._nextSync; },
@@ -153,7 +124,7 @@ export function sectorResident(name, sectorId, fresh, normalize) {
       this._id = null;
     },
     _syncEntity() {
-      for (const _ of this._syncEntitySteps()) { /* synchronous outside the cook */ }
+      for (const _ of this._syncEntitySteps()) { /* inline */ }
     },
     *_findResident() {
       let found = null;
@@ -191,19 +162,14 @@ export function streamedCast(config, anchor) {
       on('game:newGame', () => this.newGame());
       on('save:restoring', () => { this._restoring = true; interrupt(); });
       on('save:loaded', () => { this._restoring = false; this._reset(); this._sync(); });
-      on('sector:enter', p => {
-        if (!deferSectorEnterMaterialization(this.state, p, this._cookProvider)) this._sync();
-      });
-      this._cookProvider = () => this._syncSteps();
-      (this.helpers.sectorCookProviders ||= []).push(this._cookProvider);
+      on('sector:enter', () => this._sync());
     },
     _entity(ref) { return ref && this.state?.entities?.get(ref.id) === ref && ref.alive ? ref : null; },
-    _sync() { for (const _ of this._syncSteps()) { /* synchronous outside the cook */ } },
+    _sync() { for (const _ of this._syncSteps()) { /* inline */ } },
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
       if (this.state) this._removeOwned();
-      releaseProvider(this);
     },
     hasWork(state) { return this._streaming || (state.simTime || 0) >= this._syncAt; },
     _player() { return this.state?.entities?.get(this.state.playerId); },

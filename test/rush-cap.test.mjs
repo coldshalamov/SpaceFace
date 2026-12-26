@@ -56,10 +56,9 @@ function fakeHelpers(state) {
   return { helpers, batchCalls, singleCalls };
 }
 
-test('rush-cap: mixed burst removes oldest originals once, spares recycled id, falls back for missing row', () => {
+test('rush-cap: mixed burst removes oldest originals once and spares recycled id', () => {
   const v1 = manifestBody(10);
   const v2 = manifestBody(22);
-  const missing = manifestBody(33);
   const s1 = manifestBody(44);
   const s2 = manifestBody(55);
   const recycled = shipBody(22); // new occupant reusing v2's id, ahead of it in the list
@@ -73,19 +72,18 @@ test('rush-cap: mixed burst removes oldest originals once, spares recycled id, f
     entities: new Map([
       [22, recycled], // map now belongs to the recycled occupant
       [10, v1], [44, s1], [55, s2], [77, filler],
-      // 33 absent: the missing row has no live map entry
     ]),
-    entityIndex: {
-      __spacefaceEntityIndexV1: true, ready: true, version: 1,
-      payloads: [v1, v2, missing, s1, s2], // scan lane still holds the missing row
-    },
+    // No ready index: the cap walks the live list. A ready index never
+    // answers from a stale roster (db9e05492d), so a phantom lane row with
+    // no live body is ignored rather than evicted via the fallback.
+    entityIndex: null,
   };
   const { helpers, batchCalls, singleCalls } = fakeHelpers(state);
 
-  // Cap 2 over 5 found bodies: the three oldest (10, 22, missing 33) go.
+  // Cap 2 over 4 found bodies: the two oldest (10, 22) go.
   const removed = enforceCivilianManifestPayloadCap(state, helpers, 2);
 
-  assert.equal(removed, 3);
+  assert.equal(removed, 2);
   assert.equal(batchCalls.length, 1, 'one batched removal for the located victims');
   // Victim order preserved: v1 sits at index 4, v2 at index 2.
   assert.deepEqual(batchCalls[0].indices, [4, 2]);
@@ -95,8 +93,7 @@ test('rush-cap: mixed burst removes oldest originals once, spares recycled id, f
   assert.equal(recycled.alive, true, 'recycled-id occupant must survive');
   assert.ok(state.entityList.includes(recycled), 'recycled occupant stays in the live list');
   assert.equal(state.entities.get(22), recycled, 'recycled map entry untouched');
-  assert.deepEqual(singleCalls, [{ id: 33, opts: { immediate: true, reason: 'manifest_payload_cap' } }],
-    'missing row falls through to the existing per-entity fallback exactly once');
+  assert.deepEqual(singleCalls, [], 'located victims never touch the per-entity fallback');
   assert.deepEqual(state.entityList, [recycled, s2, filler, s1],
     'only the original victims leave the list; younger bodies stay');
 });
@@ -118,7 +115,7 @@ test('rush-cap: single eviction stays on the cheap batched path', () => {
   assert.deepEqual(state.entityList, [keep]);
 });
 
-test('rush-cap: single missing victim uses only the fallback; at/under cap is a no-op', () => {
+test('rush-cap: phantom row in a stale index lane is ignored; at/under cap is a no-op', () => {
   const keep = manifestBody(2);
   const missing = manifestBody(1);
   const state = {
@@ -131,11 +128,14 @@ test('rush-cap: single missing victim uses only the fallback; at/under cap is a 
   };
   const { helpers, batchCalls, singleCalls } = fakeHelpers(state);
 
-  assert.equal(enforceCivilianManifestPayloadCap(state, helpers, 1), 1);
+  // Only one live payload exists, so cap 1 is already met: the phantom
+  // lane row (never a live body) must not count or trigger the fallback.
+  assert.equal(enforceCivilianManifestPayloadCap(state, helpers, 1), 0);
   assert.deepEqual(batchCalls, [], 'no located victim means no batched call');
-  assert.deepEqual(singleCalls.map((c) => c.id), [1]);
+  assert.deepEqual(singleCalls, [], 'phantom row never reaches the fallback');
   assert.equal(keep.alive, true);
+  assert.equal(missing.alive, true, 'phantom body is untouched');
 
   assert.equal(enforceCivilianManifestPayloadCap(state, helpers, 5), 0);
-  assert.equal(singleCalls.length, 1, 'no further fallback calls at/under cap');
+  assert.equal(singleCalls.length, 0, 'no fallback calls at/under cap');
 });

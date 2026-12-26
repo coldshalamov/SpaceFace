@@ -124,7 +124,12 @@ test(`seed ${SEED}: impound posts a yard and a clerk from reserve`, () => {
   assert.equal(yard.id, pound.yardId);
   const yardDist = Math.hypot(yard.pos.x - player.pos.x, yard.pos.z - player.pos.z);
   assert.ok(yardDist >= 200, `yard must be a place (dist ${yardDist}), not on the player`);
-  assert.ok(Math.abs(yardDist - WANTED_IMPOUND_STANDOFF) < 1e-6);
+  // 638aa087ad ('every spawn is clear') seats the yard via findClearSpawnPoint around
+  // the requested standoff point; a blocked requested point walks to a clear seat, so
+  // the yard sits near — not exactly at — WANTED_IMPOUND_STANDOFF (seed 15130: ~428).
+  // Near means within the first retry ring: 2 x yard radius + 40, plus its 20 WU of jitter.
+  assert.ok(Math.abs(yardDist - WANTED_IMPOUND_STANDOFF) <= 132,
+    `yard stands off where the law put it (dist ${yardDist})`);
 
   const clerk = liveClerk(state);
   assert.ok(clerk, 'a pound clerk staffs the yard');

@@ -14,6 +14,7 @@ import {save} from '../src/save/saveSystem.js';
 import {SECTORS} from '../src/data/sectors.js';
 import {RIFT_FISSURE_CRACKER as MACHINE} from '../src/data/environmentalMachinery.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
+import {campaignStore} from './helpers/campaignStore.mjs';
 const SID='sector_haumea_rift', ZID='zone_haumea_fissure';
 const sector=SECTORS.find(s=>s.id===SID);
 const global=p=>sectorLocalToGlobalForSector(p,SID);
@@ -116,15 +117,16 @@ test('partial serialization resets observations while completed aftermath and le
  const old=structuredClone(data);old.aftermath[h.row().behaviorId].fingerprint='legacy-three-bearing';h.own.deserialize(old);h.own.planSector(SID);assert.equal(h.row().status,'aftermath');assert.equal(h.row().fingerprint,'legacy-three-bearing');
  }finally{h.dispose()}
 });
-test('actual Save/Continue retains accepted survey mission, completed aftermath and shutdown choice',async()=>{
- const storage=new Map(),old=globalThis.localStorage;globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+test('actual Save/Continue retains accepted survey mission, completed aftermath and shutdown choice',async t=>{
+ // f736857731 (SAVE-S2): slot bytes go through helpers.saveFileStore, not localStorage.
+ const disk=await campaignStore(t);
  const h=boot();try{
  h.admit(8);h.machine.shutdownKillMachine(MACHINE.id,'player_shutdown');h.pulse(16.5);
  assert.equal(h.sim.registry.get('missions').acceptMission(h.offers[0].id),true);const id=h.state.missions.active[0].id;
- const saver=h.sim.registry.get('save');assert.equal(saver.save('quick'),true);h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};
+ const saver=h.sim.registry.get('save');saver.helpers.saveFileStore=disk.store;assert.equal(await saver.saveAsync('quick'),true);h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};
  assert.ok(await saver.load('quick'));assert.ok(h.state.missions.active.some(m=>m.id===id));
  h.state.world.currentSectorId=SID;h.own.planSector(SID);assert.equal(h.row().status,'aftermath');assert.equal(h.state.world.discovery[SID].machineShutdowns[MACHINE.id].cause,'player_shutdown');
- }finally{h.dispose();globalThis.localStorage=old}
+ }finally{h.dispose()}
 });
 
 test('same-state New Game clears admitted identities and prior survey evidence',()=>{
@@ -143,15 +145,16 @@ test('replacement field kernel needs new owner admission and a fresh baseline',(
  h.pulse(20);h.pulse(28.5);assert.equal(h.row().status,'resolved');
  }finally{h.dispose()}
 });
-test('fresh-instance Continue cannot inherit old admission or unfinished baseline',async()=>{
- const storage=new Map(),old=globalThis.localStorage;globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+test('fresh-instance Continue cannot inherit old admission or unfinished baseline',async t=>{
+ const disk=await campaignStore(t);
  let h=boot();try{
- h.pulse(8);assert.equal(h.sim.registry.get('save').save('quick'),true);h.dispose();h=boot();
- assert.ok(await h.sim.registry.get('save').load('quick'));h.state.mode='flight';h.state.world.currentSectorId=SID;
+ h.pulse(8);const saver=h.sim.registry.get('save');saver.helpers.saveFileStore=disk.store;assert.equal(await saver.saveAsync('quick'),true);h.dispose();h=boot();
+ h.sim.registry.get('save').helpers.saveFileStore=disk.store;
+ assert.ok(await h.sim.registry.get('save').load('latest'));h.state.mode='flight';h.state.world.currentSectorId=SID;
  const restored=h.state.entities.get(h.state.playerId);assert.ok(restored);assert.equal(h.machine.readFissureSurvey(restored),null);
  h.own.planSector(SID);assert.equal(h.row().progress,0);h.own._onZoneEntered({zoneId:ZID});
  assert.ok(h.spoken.some(s=>s.includes('fresh scan in calm')));
- }finally{h.dispose();globalThis.localStorage=old}
+ }finally{h.dispose()}
 });
 
 test('earned fracture lead reaches a real neighboring target and settles exactly once',()=>{

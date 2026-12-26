@@ -87,18 +87,18 @@ export function createPl230VennsWindow() {
       this._pendingDark = [];
       this._audienceDoneBand = null;
       this._parkSince = null;
-      encounter.bindVisit(this, { keepBodies: true });
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
 
-    _resetSession(opts) {
-      this._drop(opts);
+    _resetSession() {
+      this._drop();
     },
 
-    _drop(opts) {
+    _drop() {
       const rm = this.helpers?.removeEntity;
-      if (opts?.removeEntities !== false && typeof rm === 'function') {
+      if (typeof rm === 'function') {
         for (const id of this._windowIds || []) rm(id);
       }
       this._windowIds = [];

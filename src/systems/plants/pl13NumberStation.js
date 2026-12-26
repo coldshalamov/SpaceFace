@@ -6,6 +6,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL13_PATTERN_EVENT = 'plants:pl13:patternHeard';
 export const PL13_CACHE_EVENT = 'plants:pl13:cacheClaimed';
@@ -80,7 +81,7 @@ export const pl13NumberStation = {
 
     if (sectorId === 'sector_sedna_dark') {
       let cache = this._cacheId != null && state.entities.get(this._cacheId);
-      if ((!cache || cache.alive === false) && world.pl13CacheClaimed !== true
+      if ((!cache || cache.alive === false) && !kept(this)
         && typeof this.helpers?.spawnEntity === 'function') {
         cache = this.helpers.spawnEntity({
           type: 'debris', mass: 55, radius: 12, collides: true,
@@ -102,13 +103,13 @@ export const pl13NumberStation = {
         });
         if (second && second.id != null) this._secondBeaconId = second.id;
       }
-      if (cache && cache.pos && world.pl13CacheClaimed !== true) {
+      if (cache && cache.pos && !kept(this)) {
         const d = Math.hypot(player.pos.x - cache.pos.x, player.pos.z - cache.pos.z);
         const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
           && Object.values(state.combat.attachments.byId).some((att) => att
             && String(att.targetId) === String(cache.id) && String(att.ownerId) === String(state.playerId));
         if (d <= PL13_TUNING.cacheRangeWu || latched) {
-          world.pl13CacheClaimed = true;
+          keep(this);
           cache.alive = false;
           if (this.bus) {
             this.bus.emit('entity:retired', { id: cache.id, cause: 'plants:pl13:claimed', t: now });

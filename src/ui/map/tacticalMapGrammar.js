@@ -744,19 +744,6 @@ export function projectRadarPoint(playerPos, targetPos, range, metrics = COMPACT
   return Object.freeze({ x, y, dx, dz, distance, offRange, angle, scale, resolved: true });
 }
 
-export function objectiveCorridorMode({
-  markerDistancePx = 0,
-  hostileCount = 0,
-  contactCount = 0,
-  expanded = false,
-} = {}) {
-  if (markerDistancePx < 34) return 'none';
-  if (expanded) return 'full';
-  if (hostileCount >= 8 || contactCount >= 28) return 'terminal';
-  if (hostileCount >= 4 || contactCount >= 16) return 'reduced';
-  return 'full';
-}
-
 /**
  * A map label either fits whole or becomes a plain role word. It is never clipped mid-name and never
  * ends in "…": a clipped name ("RECOVER THE MASS SAMPL", "RELIEF-FREIGHTER CH…") reads as a

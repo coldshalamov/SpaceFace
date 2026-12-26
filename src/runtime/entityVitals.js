@@ -5,6 +5,7 @@ import { machineKindById } from '../data/precursorMachines.js';
 import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
+import { keyBits } from '../core/entityQuery.js';
 import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
@@ -129,11 +130,27 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
   return fields;
 }
 
+// writeColdVitals asks `data` for a field only when the bag carries it: every new `data` probe
+// there needs its key here, or it never fires.
+const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SCAN_LABEL = 1 << 4,
+  SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
+  AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
+  ORCHARD = 1 << 15, JETTISON = 1 << 16;
+const COLD_KEYS = new Map([
+  ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
+  ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
+  ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
+  ['cm', COUNTERMEASURE], ['ai', AI], ['activityActorSlotId', ACTOR_SLOT], ['ninthMouthRole', NINTH_MOUTH],
+  ['lanternWardId', LANTERN_WARD], ['mawWorksite', MAW], ['mawSlot', MAW], ['orchardKind', ORCHARD],
+  ['playerJettisonOrigin', JETTISON],
+]);
+
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
-    const machine = data.machine;
+    const has = keyBits(data, COLD_KEYS);
+    const machine = has & MACHINE ? data.machine : null;
     if (machine) {
       set('machineRepairing', Boolean(machine.repairing));
       set('machineWorking', Boolean(machine.working));
@@ -156,25 +173,25 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
       set('seekerDiverted', data.diverted === true);
       set('seekerGuidanceBroken', data.guidanceBroken === true);
     }
-    const specialistFrame = (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
+    const specialistFrame = has & SPECIALIST && (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
       ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
     if (specialistFrame !== VITAL_SHADOW_MISSING) set('swarmSpecialistFrame', specialistFrame);
     else if (!diff && previous?.swarmSpecialistFrame != null) set('swarmSpecialistFrame', null);
-    const riderTell = (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
+    const riderTell = has & RIDER && (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
       ? riderTellValue(e, state) : VITAL_SHADOW_MISSING;
     if (riderTell !== VITAL_SHADOW_MISSING) set('swarmRideTell', riderTell);
-    const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
+    const ruckusPose = has & RUCKUS && data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
     if (ruckusPose) set('ruckusVisualPose', ruckusPose);
     const blinkPose = phaseBlinkPublicValue(e, previous?.phaseBlink);
     if (blinkPose) set('phaseBlink', blinkPose);
     else if (!diff && previous?.phaseBlink != null) set('phaseBlink', null);
-    if (typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
+    if (has & SCAN_LABEL && typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
-    if (data.scanned !== undefined) set('dataScanned', data.scanned === true);
-    if (type === 'beacon' && data.storyPropKind === 'claim_beacon' && Number.isFinite(data.expireAt)) {
+    if (has & SCANNED && data.scanned !== undefined) set('dataScanned', data.scanned === true);
+    if (type === 'beacon' && has & STORY_PROP && data.storyPropKind === 'claim_beacon' && Number.isFinite(data.expireAt)) {
       set('dataBeaconExpireAt', data.expireAt);
     }
-    const ecology = data.ecology;
+    const ecology = has & ECOLOGY ? data.ecology : null;
     if (ecology) {
       set('ecologyName', data.name ?? null);
       set('ecologyScanLabel', data.scanLabel ?? null);
@@ -189,8 +206,8 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
       set('ecologyVisualNurseryMode', typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null);
       set('ecologyVisualMembers', Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null);
     }
-    if (data.nemesis) set('nemesisLivingHullJson', livingHullWireRecord(data.livingHull));
-    const cm = data.cm;
+    if (has & NEMESIS && data.nemesis) set('nemesisLivingHullJson', livingHullWireRecord(data.livingHull));
+    const cm = has & COUNTERMEASURE ? data.cm : null;
     if (cm) {
       set('cmEffectId', cm.effect ? countermeasureEffectId(cm.effect) : null);
       set('cmEffectKind', cm.effect?.cfg?.kind ?? null);
@@ -198,31 +215,31 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
       set('cmEffectZ', cm.effect?.originZ ?? null);
       set('cmEffectT', cm.effectT || 0);
     }
-    const ai = data.ai;
+    const ai = has & AI ? data.ai : null;
     if (ai && typeof ai === 'object') {
       set('aiFsm', typeof ai.fsm === 'string' && ai.fsm
         ? ai.fsm
         : (typeof ai.state === 'string' && ai.state ? ai.state : null));
     }
-    if (type === 'ship' && data.activityActorSlotId === 'pallas_seam_miner' && hasPallasSeamWorkLight(e)) {
+    if (type === 'ship' && has & ACTOR_SLOT && data.activityActorSlotId === 'pallas_seam_miner' && hasPallasSeamWorkLight(e)) {
       set('pallasSeamCutting', data.minerShiftActive === true);
       set('pallasSeamStandbyTick', pallasSeamStandbyTick(e));
     }
-    if (type === 'ship' && (data.activityActorSlotId === 'helios_seam_miner' || data.activityActorSlotId === 'helios_starter_cutter')) {
+    if (type === 'ship' && has & ACTOR_SLOT && (data.activityActorSlotId === 'helios_seam_miner' || data.activityActorSlotId === 'helios_starter_cutter')) {
       set('heliosCuttingActive', heliosCuttingValue(e));
       set('heliosCuttingLife', e.occupantGeneration ?? null);
       set('heliosCuttingJobId', data.jobId ?? null);
       set('heliosCuttingRecordId', data.worldRecordId ?? null);
       set('heliosCuttingSlotId', data.activityActorSlotId);
     }
-    const ninthLife = type === 'payload' && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
+    const ninthLife = type === 'payload' && has & NINTH_MOUTH && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
     if (ninthLife != null) {
       for (let k = 0; k < NINTH_MOUTH_LIGHT_VITAL_KEYS.length; k++) {
         const key = NINTH_MOUTH_LIGHT_VITAL_KEYS[k];
         set(key, ninthMouthLightVitalValue(e, key, ninthLife));
       }
     }
-    const wardLife = data.lanternWardId != null ? lanternWardPresentationLife(e) : null;
+    const wardLife = has & LANTERN_WARD && data.lanternWardId != null ? lanternWardPresentationLife(e) : null;
     if (wardLife != null) {
       for (let k = 0; k < LANTERN_WARD_VITAL_KEYS.length; k++) {
         const key = LANTERN_WARD_VITAL_KEYS[k];
@@ -240,14 +257,14 @@ function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
     if (e.towlineMotionFrame !== undefined) writeFrame(e, 'towlineMotionFrame', set);
     if (e.borrowedVoiceMotionFrame !== undefined) writeFrame(e, 'borrowedVoiceMotionFrame', set);
     if (e.latchNineMotionFrame !== undefined) writeFrame(e, 'latchNineMotionFrame', set);
-    const mawRadius = type === 'station' || data.mawWorksite != null || data.mawSlot != null
+    const mawRadius = type === 'station' || (has & MAW && (data.mawWorksite != null || data.mawSlot != null))
       ? mawPresentationRadius(e) : VITAL_SHADOW_MISSING;
     if (mawRadius !== VITAL_SHADOW_MISSING) set('mawPresentationRadius', mawRadius);
-    const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
+    const orchardPod = has & ORCHARD && data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
     if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
     if (isPhysicalMachinery(e)) set('machineryEffectivePublic', machineryEffectivePublic(e, state));
-    if (data.orchardKind === 'frame') set('orchardFramePosePublic', orchardFramePoseValue(e, state));
-    if (type === 'payload' && data.playerJettisonOrigin) set('contractSealsPublic', contractSealsValue(data));
+    if (has & ORCHARD && data.orchardKind === 'frame') set('orchardFramePosePublic', orchardFramePoseValue(e, state));
+    if (type === 'payload' && has & JETTISON && data.playerJettisonOrigin) set('contractSealsPublic', contractSealsValue(data));
   } else if (type === 'mine') {
     set('mineArmed', false);
   }

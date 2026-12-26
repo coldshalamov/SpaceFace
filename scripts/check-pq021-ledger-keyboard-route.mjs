@@ -14,6 +14,7 @@
 // selectors would be a harness that fails the moment the lease frees, for reasons that have nothing
 // to do with the Ledger. Booting the game headlessly is already routine here
 // (scripts/check-station-tab-navigation-runtime.mjs does it on every run).
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -69,8 +70,7 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx,
     null, { timeout: 15_000 });
   await waitVisible(page, '[data-screen="mainMenu"]', 'main menu');
-  await page.evaluate(() => [...document.querySelectorAll('button')]
-    .find((b) => (b.textContent || '').trim() === 'New Game').click());
+  await pressNewGame(page);
   await waitVisible(page, '[data-screen="newGame"] .sf-ng-route', 'new-game rail');
   await page.evaluate(() => [...document.querySelectorAll('button')]
     .find((b) => (b.textContent || '').trim() === 'Launch').click());

@@ -8,8 +8,10 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
+import { checkPoolCaps } from '../src/core/poolCaps.js';
+import { PROJECTILE_LIVE_CAP, reserveProjectileCapacity } from '../src/combat/projectileFlight.js';
 import { combat } from '../src/systems/combat.js';
-import { PLAYER_PROJECTILE_FOLD_CAP, weapons } from '../src/systems/weapons.js';
+import { foldShotIntoYoungestPlayerRow, PLAYER_PROJECTILE_FOLD_CAP, weapons } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
 function pulseDef() {
@@ -45,6 +47,25 @@ function channelTotal(packet) {
   for (const channel in packet.channels) sum += packet.channels[channel] || 0;
   return sum;
 }
+
+test('mixed volleys stop counting once the incoming shot fits, while pool counts remain exact', () => {
+  let reads = 0;
+  const lane = Array.from({ length: Math.max(PLAYER_PROJECTILE_FOLD_CAP, PROJECTILE_LIVE_CAP) }, (_, i) => ({
+    type: 'projectile', alive: true, data: { kind: 'bullet', weaponId: 'pulse' },
+    get ownerId() { reads++; return i === 0 ? 1 : 2; },
+  }));
+  const state = { playerId: 1, entityList: lane.slice(0, PLAYER_PROJECTILE_FOLD_CAP) };
+  assert.equal(foldShotIntoYoungestPlayerRow(state, 1, 'pulse', 5, 'kinetic'), null);
+  assert.equal(reads, 1, 'a single opposing row rules out a player fold');
+  state.entityList = lane.slice(0, PROJECTILE_LIVE_CAP);
+  reads = 0;
+  assert.equal(reserveProjectileCapacity(state, 1), 0);
+  assert.equal(reads, 1, 'the first friendly row leaves a hostile seat');
+  assert.equal(checkPoolCaps(state).bolts.count, PROJECTILE_LIVE_CAP - 1);
+  assert.equal(reserveProjectileCapacity(state, 2), 1);
+  assert.equal(lane[0].alive, true);
+  assert.equal(lane[1].alive, false, 'the oldest hostile still yields first');
+});
 
 test('500 spawns leave 400 rows and the damage total is conserved', (t) => {
   const { state, def, fireFrom } = foldFixture(t);

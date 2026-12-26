@@ -18,7 +18,9 @@ test('the fourth Round 32 stock forecast names the actual seeded pick and holds 
     _plannedBodies: plan.swarm.killTarget, _admittedTotal: 22, _concurrent: plan.swarm.concurrent,
   });
   const ordinary = owner.readNextSwarmReinforcementStock(run);
-  assert.deepEqual(ordinary, { nextStreamIndex: 3, enemyId: 'quiet_ghost', batchLimit: 3 });
+  // cdf1ea6ce9 ([FND:PLAY-TUG-BARGE]) added the Tug to the endless roster past round 30,
+  // which shifts this seeded pick from quiet_ghost to load_tug.
+  assert.deepEqual(ordinary, { nextStreamIndex: 3, enemyId: 'load_tug', batchLimit: 3 });
   assert.equal(owner._swarmReinforcementPick(run, 3).archetype.enemyId, ordinary.enemyId);
   assert.equal(swarmReinforceCount(4), 0, 'enter an authored pressure breath');
   const duringBreath = owner.readNextSwarmReinforcementStock(run);

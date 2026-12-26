@@ -1435,7 +1435,7 @@ async function bootSeededFlight(page, rootUrl, { navigateInitialRoot = true } = 
     await splash.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
   }
   await waitVisible(page, '[data-screen="mainMenu"]', 'main menu');
-  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click();
   await waitVisible(page, '[data-screen="newGame"]', 'New Game');
   await page.fill('#sf-ng-seed', String(FIXED_SEED));
   await page.getByRole('button', { name: 'Launch', exact: true }).click();

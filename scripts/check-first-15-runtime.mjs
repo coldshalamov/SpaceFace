@@ -10,6 +10,9 @@
 //
 // Does NOT weaken authored-asset startup gates. If that gate blocks flight entry, this probe
 // reports a clear BLOCKER and exits non-zero; source/headless coverage lives in check-first-hour.mjs.
+import { pressNewGame } from './lib/titleRoute.mjs';
+import { DEFAULT_STARTER_ID, starterById } from '../src/data/newGameDefaults.js';
+import { starterWorkPreview } from '../src/ui/starterWorkPreview.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -72,8 +75,7 @@ try {
   }
 
   await waitForMenuAction(page, 'newGame');
-  const opened = await clickButton(page, 'New Game');
-  assert.equal(opened, true, 'main menu should expose New Game');
+  await pressNewGame(page);
   await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game route rail');
 
   const routeReport = await page.evaluate(() => {
@@ -101,18 +103,14 @@ try {
   assert.equal(routeReport.screenVisible, true, 'New Game panel should be visible');
   assert.equal(routeReport.routeVisible, true, 'first-15 route rail should be visible');
   assert.equal(routeReport.steps.length, 4, 'first-15 route rail should have four steps');
-  // The rail promises the route the game runs (demo route 2026-11-23): latch the loose rock,
-  // throw it, dock at Helios, take a job.
-  for (const [index, phrase] of [[0, 'Rope the loose rock'], [1, 'Throw it'], [2, 'Dock at Helios']]) {
+  for (const [index, phrase] of [[0, 'Rope the loose rock'], [1, 'Let it go'], [2, 'Dock at Helios']]) {
     assert(routeReport.steps[index].includes(phrase), `route rail step ${index + 1} must be "${phrase}": ${routeReport.steps[index]}`);
   }
-  // The fourth row's heading follows the selected hull's actual Helios ticket (df437c6); the
-  // authored "Take a job" is still acceptable when the preview has not painted yet.
-  assert(routeReport.steps[3].length > 0, 'fourth rail step must carry its text');
-  assert(routeReport.steps[3].includes('Take a job')
-    || routeReport.steps[3].includes('Cut iron at Helios'),
-  'fourth rail step must name the default Hitch work: ' + routeReport.steps[3]);
-  assert.equal(routeReport.routeVisible, true, 'first-15 route rail should be visible');
+  assert.match(routeReport.steps[1], /Line.*again.*boost.*rock keeps its speed/i,
+    'the release step should teach the control and what happens to both bodies');
+  const [ticket] = starterWorkPreview(starterById(DEFAULT_STARTER_ID));
+  assert(routeReport.steps[3].includes(ticket) && routeReport.steps[3].includes('Helios Jobs board'),
+    `fourth rail step should preview the starter's job "${ticket}" and board: ${routeReport.steps[3]}`);
   if (routeReport.startingShipRect) {
     assert(routeReport.routeRect.bottom <= routeReport.startingShipRect.top,
       'first-15 rail should appear before the starter ship block');

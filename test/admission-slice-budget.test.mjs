@@ -65,17 +65,16 @@ test('live-sector cook drains meshes in yielded slices, not an Infinity block', 
   assert.match(renderer, /drainMeshBuildsBehindShell/);
   assert.match(renderer, /await drainMeshBuildsBehindShell\(\)/);
   assert.match(renderer, /_drainMeshBuildQueue\(1\)/);
-  // A survival run still gets a real 60 s cook window and a menu/Adventure leg keeps its 20 s;
-  // the scalar may pass through the shared startup-pacing scale (LOAD-3), so the pin reads the
-  // rule rather than one literal expression.
+  // a8036cfb26 ("overlap a single cook") removed the separate 6000 ms cook deadline, the
+  // cookOverBudget() break guard, the openingRoots cohort and the 'loading-budget' skip
+  // reason; e4d04cba4e then gave the single survival cook a 120000 ms deadline (a shorter
+  // internal deadline truncated program links into the round) with a 60000 ms mesh-drain
+  // floor. Those removed-mechanism assertions are gone; the live equivalents are pinned here.
   assert.doesNotMatch(renderer, /PREPARE_BUDGET_MS|openingGateBudgetMs/);
-  assert.match(renderer, /deadlineMs: 6000/);
+  assert.match(renderer, /deadlineMs: 120000/);
+  assert.match(renderer, /await drainMeshBuildsBehindShell\(60000\)/);
   assert.match(renderer, /holdLeftoverFx: true/);
-  assert.match(renderer, /if \(cookOverBudget\(\)\) break;/);
-  assert.match(renderer, /\.\.\.openingRoots,/);
   assert.match(renderer, /deadlineMs: 8000/);
-  assert.match(renderer, /reason: 'loading-budget'/);
-  assert.match(renderer, /console\.info\(\s*`\[render\] opening submission post-submit validation failed/);
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /waitForOpeningFirstPictureWithSingleOwnerRetry\(state, \{/);
   assert.doesNotMatch(main, /openingGateBudgetMs|INITIAL_AUTHORED_VISUAL_TIMEOUT_MS/);
@@ -140,10 +139,11 @@ test('the loading-shell mesh-build drain bypasses the late-present gate', async 
   // unbuildable anyway. Loading mode must skip the gate entirely.
   const { readFile } = await import('node:fs/promises');
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const drainDef = renderer.indexOf('_drainMeshBuildQueue(buildBudget) {');
+  // 6871c9ed36 split the drain into a sync wrapper plus the stepped generator twin
+  // (*_drainMeshBuildQueueSteps) that carries the gate; the wrapper delegates to it.
+  const drainDef = renderer.indexOf('*_drainMeshBuildQueueSteps(buildBudget');
   assert.ok(drainDef > 0, 'the method definition, not a call site');
-  const drainEnd = renderer.indexOf('_drainPendingMeshBuilds', drainDef);
-  const block = renderer.slice(drainDef, drainEnd > drainDef ? drainEnd : drainDef + 6000);
+  const block = renderer.slice(drainDef, drainDef + 12000);
   assert.match(block, /mode\) === 'loading'/,
     'the gate checks for loading mode');
   assert.match(block, /!loadingDrain/,

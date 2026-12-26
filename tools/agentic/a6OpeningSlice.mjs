@@ -19,7 +19,6 @@
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
 import * as THREE from '../../node_modules/three/build/three.module.js';
-import { resolveChaseComposition } from '../../src/render/camera.js';
 import { resolveDockDeny } from '../../src/ui/dockDenyBanner.js';
 import { buildSlotList, makeShipEntitySpec, fittingsFromDefaultModules } from '../../src/systems/ships.js';
 import { SHIPS } from '../../src/data/ships.js';
@@ -498,8 +497,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       && beats.some(b => b.name === 'collect')) {
       const responders = lawResponders(state);
       if (responders.length) {
-        const focus = resolveChaseComposition(state, player, player.pos, { followZoom: 72 });
-        const cam = camForFocus(focus, focus.minZoom || 72);
+        const cam = camForFocus(player.pos, 72);
         if (responders.some(e => inFrame(cam, e.pos))) beat('patrol_in_frame', { responders: responders.length });
       }
     }

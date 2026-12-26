@@ -189,7 +189,7 @@ test('the shared presenter still uses flight-interrupted defaults outside boot',
     assert.equal(pane.querySelector('.sf-state__word').textContent, 'FLIGHT INTERRUPTED');
     assert.equal(pane.querySelector('.sf-state__head').textContent, 'Flight interrupted');
     assert.equal(pane.querySelector('.sf-state__detail').textContent,
-      'Restart from the main menu to recover. Progress since your last save may be lost.');
+      'Restart from the main menu.');
     assert.equal(pane.sfStateVerb.children[0].textContent, 'Restart to main menu');
     assert.equal(fixture.host.location.reloads, 0);
     pane.sfStateVerb.click();

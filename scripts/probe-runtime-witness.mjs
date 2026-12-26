@@ -3578,7 +3578,7 @@ try {
       if (SAMPLE_LINE_RESPONSE) await page.evaluate(readStartupRouteMarks, { captureFirstPlayableFrame: true });
     } else {
       if (glDrawErrorObserver) await setGlDrawErrorPhase('adventure-launch', true);
-      await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+      await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
       await page.fill('#sf-ng-seed', String(FIXED_SEED));
       entered = await launchUntilFlight(page);
     }

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'meshoptimizer';
 import {
   parseRefreshArgs, refreshedRootBinding, refreshRenderPackagePilots, selectPilots,
 } from '../scripts/refresh-render-package-pilots.mjs';
@@ -112,7 +113,9 @@ test('compiled scene sibling survives while real runtime LOD selection hides emb
   const runtime=deriveAuthoredRuntimeTable(sceneFromGlbJson(json),{slot:'place',assetId:pilot.runtimeAssetId});
   const tags=Object.fromEntries(runtime.primitives.map(p=>[p.name,p.tags.lod]));
   assert.deepEqual(tags,{LOD0_Hull:'lod0',Remaster_BroadAssembly:'lod0',EmbeddedLow:'lod1',EmbeddedLowest:'lod2'});
-  const gltf=await new GLTFLoader().parseAsync(compiled.buffer.slice(compiled.byteOffset,compiled.byteOffset+compiled.byteLength),'');
+  // Compiled packages re-encode meshopt (86908d3c79, "stop shipping them
+  // lossless"); the runtime loaders register the decoder before parsing.
+  const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(compiled.buffer.slice(compiled.byteOffset,compiled.byteOffset+compiled.byteLength),'');
   const record={url:pilot.sourceUrl,assetId:pilot.runtimeAssetId,slot:'place',bounds:{size:[1,1,1],center:[0,0,0]},markers:[],
     primitives:runtime.primitives.map(p=>({key:p.name,name:p.name,geometry:gltf.scene.getObjectByName(p.name).geometry,
       material:gltf.scene.getObjectByName(p.name).material,matrix:new THREE.Matrix4().fromArray(p.matrix),tags:p.tags}))};

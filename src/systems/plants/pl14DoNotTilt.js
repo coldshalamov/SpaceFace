@@ -7,6 +7,7 @@
 
 import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { keep, kept } from '../plantSupport.js';
 
 export const PL14_TILTED_EVENT = 'plants:pl14:tilted';
 export const PL14_BELL_EVENT = 'plants:pl14:bellRang';
@@ -41,6 +42,7 @@ export const pl14DoNotTilt = {
     lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._podId = null;
     this._lastSector = null;
+    this._delivered = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
@@ -70,7 +72,7 @@ export const pl14DoNotTilt = {
 
     // Seeded once at home. Never re-seeded from nothing anywhere else — if it is gone, it is gone.
     let pod = this._podId != null ? state.entities.get(this._podId) : null;
-    if ((!pod || pod.alive === false) && sectorId === PL14_TUNING.homeSectorId && !this._seeded) {
+    if ((!pod || pod.alive === false) && sectorId === PL14_TUNING.homeSectorId && !this._seeded && !kept(this)) {
       if (typeof this.helpers?.spawnEntity === 'function') {
         pod = this.helpers.spawnEntity({
           type: 'debris', mass: 30, radius: 9, collides: true,
@@ -97,11 +99,17 @@ export const pl14DoNotTilt = {
       && !pod.data.delivered
       && Math.hypot(player.pos.x - pod.pos.x, player.pos.z - pod.pos.z) <= PL14_TUNING.deliveryRangeWu) {
       pod.data.delivered = true;
+      this._delivered = true;
       const knocks = pod.data.knockCount | 0;
       if (knocks === 0) {
+        keep(this);
         if (this.bus) {
           this.bus.emit(PL14_BELL_EVENT, { podId: pod.id, t: now });
-          this.bus.emit('audio:sfx', { id: 'bell_ring' });
+          this.bus.emit('audio:cue', {
+            id: 'world.toll',
+            position: { x: pod.pos.x, z: pod.pos.z },
+            gain: 0.6,
+          });
           this.bus.emit('economy:grantCredits', {
             amount: PL14_TUNING.rewardCr, reason: 'pl14_gentle_delivery', label: 'DO NOT TILT',
           });
@@ -139,7 +147,11 @@ export const pl14DoNotTilt = {
     if (this.bus && !pod.data.tilted) {
       pod.data.tilted = true;
       this.bus.emit(PL14_TILTED_EVENT, { podId: pod.id, knocks: pod.data.knockCount, source, t: now });
-      this.bus.emit('audio:sfx', { id: 'glass_rattle' });
+      this.bus.emit('audio:cue', {
+        id: 'combat.impact.ceramic',
+        position: pod.pos ? { x: pod.pos.x, z: pod.pos.z } : null,
+        gain: 0.65,
+      });
       this.bus.emit('toast', { text: 'Something inside the DO NOT TILT pod rattles loudly.', kind: 'warn', ttl: 3.2 });
     }
   },

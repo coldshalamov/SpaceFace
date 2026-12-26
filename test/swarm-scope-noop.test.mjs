@@ -4,16 +4,14 @@
 //   * The nine DOM-guarded HUD rows return at their first line with no
 //     document (the worker/Node realm) — no state change, no event — and the
 //     worker lane (nodeSafeOnly materialization + its partitions) orders none
-//     of them. Their mode scope stays ALWAYS: the browser in-process queue
-//     still steps survivalHud/swarmJuiceHud/crucibleFocus in a Swarm run, and
-//     the main-lane presentation registry drives all nine on the render side.
-//     Rescoping them to ADVENTURE would break that, so no rescope here.
-//   * titles / chronicler / voiceArbiter stay ALWAYS: fed Swarm-relevant work
-//     (a live combat hold, a kill fact, a voice line) each does real work
-//     inside a survival run, so the no-op proof fails and they stay.
+//     of them. The page paints all nine from its own lane whatever the mode;
+//     the field, pylon, planet and mining rows are Adventure-only on the
+//     scheduled queue (6ad57096a9).
+//   * titles / voiceArbiter stay ALWAYS: fed Swarm-relevant work (a live
+//     combat hold, a voice line) each does real work inside a survival run.
+//     The chronicler and the five faction owners are Adventure-only.
 //   * plants stays COMBAT_FLIGHT with its landed door lists: the swarm door
 //     walks only swarm/all plants (verify-only; the split landed earlier).
-//   * The five faction COMBAT_FLIGHT owners stay untouched (SYSTEM_IDLE).
 //   * gyreHud is a phantom: no declaration, no update slot at HEAD.
 
 import assert from 'node:assert/strict';
@@ -32,7 +30,6 @@ import {
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
 import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { THUNDERCHILD_TITLE_ID } from '../src/data/titles.js';
 
@@ -47,7 +44,6 @@ import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { crucibleFocus } from '../src/ui/crucibleFocus.js';
 
 import { createTitlesSystem } from '../src/systems/titles.js';
-import { createChronicler } from '../src/systems/chronicler.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 
@@ -82,11 +78,15 @@ function snapshot(state) {
 
 // ── (a) DOM-guarded HUD rows: 120-tick no-op in SWARM, out of the worker lane ──
 
-test('every DOM HUD row is domGuarded and keeps its ALWAYS mode scope (not ADVENTURE)', () => {
+const ADVENTURE_HUD_IDS = ['fieldHud', 'pylonHud', 'planetHud', 'miningHud'];
+
+test('every DOM HUD row is domGuarded, reaches the page, and only the Adventure four leave the Swarm queue', () => {
+  const page = getAuthoritativeUpdateOrder('production');
   for (const id of DOM_HUD_IDS) {
     assert.equal(SYSTEM_CAPABILITIES[id]?.domGuarded, true, `${id} declares domGuarded`);
+    assert.ok(page.includes(id), `${id} is in the page's update order`);
     const scope = getSystemModeScope(id);
-    assert.ok(scope.includes(SIM_MODE.SWARM), `${id} still runs in the browser queue during Swarm`);
+    assert.equal(scope.includes(SIM_MODE.SWARM), !ADVENTURE_HUD_IDS.includes(id), `${id} Swarm scope`);
     assert.ok(scope.includes(SIM_MODE.FLIGHT), `${id} still runs in Adventure flight`);
   }
 });
@@ -155,14 +155,15 @@ test('the SWARM partition built from the worker lane excludes the HUDs and keeps
   for (const id of DOM_HUD_IDS) {
     assert.equal(swarmAll.includes(id), false, `${id} in SWARM worker partition`);
   }
-  for (const id of ['titles', 'chronicler', 'voiceArbiter', 'plants']) {
+  for (const id of ['titles', 'voiceArbiter', 'plants']) {
     assert.ok(swarmAll.includes(id), `${id} missing from SWARM worker partition`);
   }
-  // The five faction COMBAT_FLIGHT owners stay in Swarm, sleeping via SYSTEM_IDLE.
-  for (const id of ['vaelLiens', 'understoryGardens', 'archiveRedaction', 'vergeCourt', 'frontierHomesteads']) {
-    assert.ok(getSystemModeScope(id).includes(SIM_MODE.SWARM), `${id} left COMBAT_FLIGHT scope`);
-    assert.equal(SYSTEM_IDLE[id], 'hasWork', `${id} lost its SYSTEM_IDLE probe`);
+  // Campaign ledgers and faction owners sit out a Swarm run; the factions still sleep on idle probes.
+  const factions = ['vaelLiens', 'understoryGardens', 'archiveRedaction', 'vergeCourt', 'frontierHomesteads'];
+  for (const id of ['chronicler', ...factions]) {
+    assert.equal(swarmAll.includes(id), false, `${id} in SWARM worker partition`);
   }
+  for (const id of factions) assert.equal(SYSTEM_IDLE[id], 'hasWork', `${id} lost its SYSTEM_IDLE probe`);
   // And a live SWARM step queue never carries a HUD owner.
   const state = {
     mode: 'swarm', run: swarmRun(), tick: 2, simTime: 0,
@@ -177,7 +178,7 @@ test('gyreHud is a phantom: no declaration and no update slot', () => {
   assert.equal(PRODUCTION_UPDATE_ORDER.includes('gyreHud'), false, 'gyreHud is in the update order');
 });
 
-// ── (c) titles / chronicler / voiceArbiter: fed Swarm work, the no-op proof fails ──
+// ── (c) titles / voiceArbiter: fed Swarm work, the no-op proof fails ──
 
 test('titles stays ALWAYS: a live combat hold resolves inside a Swarm run', () => {
   const entity = (id, worldRecordId, overrides = {}) => ({
@@ -223,30 +224,6 @@ test('titles stays ALWAYS: a live combat hold resolves inside a Swarm run', () =
   assert.ok(resolved.length >= 1, 'titles resolved no combat hold inside a Swarm run');
   assert.equal(state.story.titles.byId[THUNDERCHILD_TITLE_ID]?.holderKey, 'world:swarm-holder');
   assert.ok(getSystemModeScope('titles').includes(SIM_MODE.SWARM), 'titles left ALWAYS scope');
-});
-
-test('chronicler stays ALWAYS: a kill fact ingests inside a Swarm run', () => {
-  const state = createGameState(4242);
-  state.mode = 'flight';
-  state.run = swarmRun();
-  state.tick = 0;
-  state.simTime = 0;
-  const bus = createBus();
-  const chr = createChronicler();
-  chr.init({ state, bus });
-  const tick = (n) => {
-    for (let i = 0; i < n; i++) {
-      state.tick += 1;
-      state.simTime += DT;
-      chr.update(DT, state);
-    }
-  };
-  tick(1);
-  bus.emit('entity:killed', { victimId: 4242, killerId: state.playerId, victimName: 'Swarm Hull' });
-  tick(TICKS);
-  assert.ok(chr.diagnostics().stories >= 1, 'chronicler ingested nothing inside a Swarm run');
-  assert.ok(getSystemModeScope('chronicler').includes(SIM_MODE.SWARM), 'chronicler left ALWAYS scope');
-  if (typeof chr.destroy === 'function') chr.destroy();
 });
 
 test('voiceArbiter stays ALWAYS: a voice line surfaces inside a Swarm run', () => {

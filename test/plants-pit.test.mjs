@@ -14,29 +14,30 @@ import { createBus } from '../src/core/eventBus.js';
 import { sponsorshipPlant, PLANTS_SPONSORSHIP_EVENT, SPONSORSHIP_KILN_LINE } from '../src/systems/plants/sponsorshipPlant.js';
 import { litUpPlant, PLANTS_LIT_UP_EVENT, laneCorridorFrom, lightsOutWaveFor, distanceToCorridor } from '../src/systems/plants/litUpPlant.js';
 import { badMagnetPlant, PLANTS_BAD_MAGNET_EVENT, BAD_MAGNET_KILN_LINE, nearestBarrel } from '../src/systems/plants/badMagnetPlant.js';
+import { pl66RedBarrels, PL66_TUNING } from '../src/systems/plants/pl66RedBarrels.js';
+import { pl67TheGong } from '../src/systems/plants/pl67TheGong.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { onTheCallPlant, PLANTS_ON_THE_CALL_EVENT, crowdTailFor } from '../src/systems/plants/onTheCallPlant.js';
 import { gateGawkerPlant, PLANTS_GATE_GAWKER_EVENT, bobOffsetS } from '../src/systems/plants/gateGawkerPlant.js';
 import { reversedRobberyPlant, PLANTS_REVERSED_ROBBERY_EVENT, REVERSED_ROBBERY_KILN_LINE, isReaverKill, isThrownIntoGateKill } from '../src/systems/plants/reversedRobberyPlant.js';
 import { rungPlant, PLANTS_RUNG_EVENT, isRungKill } from '../src/systems/plants/rungPlant.js';
 import { waveBackPlant, PLANTS_WAVE_BACK_EVENT, waveBackVerdict, isShotAtStands } from '../src/systems/plants/waveBackPlant.js';
-import { sweeperRoutePlant, PLANTS_SWEEPER_ROUTE_EVENT, sweeperRoute, routeProgress } from '../src/systems/plants/sweeperRoutePlant.js';
+import { sweeperRoutePlant, PLANTS_SWEEPER_ROUTE_EVENT, SWEEPER_ROUTE_TUNING, sweeperRoute, routeProgress } from '../src/systems/plants/sweeperRoutePlant.js';
 import { oneShotShortPlant, PLANTS_ONE_SHOT_SHORT_EVENT, oneShotShortVerdict } from '../src/systems/plants/oneShotShortPlant.js';
 import { nightlyGhostPlant, PLANTS_NIGHTLY_GHOST_EVENT, betterLine } from '../src/systems/plants/nightlyGhostPlant.js';
-import { broodShortcutPlant, PLANTS_BROOD_SHORTCUT_EVENT, isHiveArena, cutReceiptKind } from '../src/systems/plants/broodShortcutPlant.js';
 import { figureheadPlant, PLANTS_FIGUREHEAD_EVENT, isStuckWaspKill, bargePositionAt, isCryoArena } from '../src/systems/plants/figureheadPlant.js';
-import { dingPlant, PLANTS_DING_EVENT, dingScheduleFromWarning, isStormArena } from '../src/systems/plants/dingPlant.js';
 
 const ALL_PLANTS = [
   sponsorshipPlant, litUpPlant, badMagnetPlant, onTheCallPlant, gateGawkerPlant,
   reversedRobberyPlant, rungPlant, waveBackPlant, sweeperRoutePlant, oneShotShortPlant,
-  nightlyGhostPlant, broodShortcutPlant, figureheadPlant, dingPlant,
+  nightlyGhostPlant, figureheadPlant,
 ];
 
 const PLANT_EVENTS = [
   PLANTS_SPONSORSHIP_EVENT, PLANTS_LIT_UP_EVENT, PLANTS_BAD_MAGNET_EVENT, PLANTS_ON_THE_CALL_EVENT,
   PLANTS_GATE_GAWKER_EVENT, PLANTS_REVERSED_ROBBERY_EVENT, PLANTS_RUNG_EVENT, PLANTS_WAVE_BACK_EVENT,
   PLANTS_SWEEPER_ROUTE_EVENT, PLANTS_ONE_SHOT_SHORT_EVENT, PLANTS_NIGHTLY_GHOST_EVENT,
-  PLANTS_BROOD_SHORTCUT_EVENT, PLANTS_FIGUREHEAD_EVENT, PLANTS_DING_EVENT,
+  PLANTS_FIGUREHEAD_EVENT,
 ];
 
 // ---- harness --------------------------------------------------------------------------------------------
@@ -139,13 +140,6 @@ function gateSolid(env, id, pos) {
   return addEntity(env, id, {
     type: 'station', pos,
     data: { roomOwner: 'arena', roomSolidId: id, roomToyId: 'foundry_gate_a', roomKind: 'gate', roomDynamic: false },
-  });
-}
-
-function relaySolid(env, id, toyId, pos) {
-  return addEntity(env, id, {
-    type: 'station', pos,
-    data: { roomOwner: 'arena', roomSolidId: id, roomToyId: toyId, roomKind: 'pylon', roomDynamic: false },
   });
 }
 
@@ -259,7 +253,7 @@ test('PL-115 negatives: other rounds and phases never reveal; corridor provenanc
 // ---- PL-137 Bad magnet ------------------------------------------------------------------------------------
 
 test('PL-137: with no live barrel on the floor the row stays silent; with one, it joins the pull', () => {
-  // no barrel bodies exist yet (red barrels row OPEN): honest silence
+  // no barrel on the floor: honest silence
   const silent = makeEnv({ run: swarmRun({ seed: 9, phase: 'active', wave: 2 }) });
   addEntity(silent, 7, { pos: { x: 0, z: 0 }, data: {} });
   silent.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
@@ -270,8 +264,8 @@ test('PL-137: with no live barrel on the floor the row stays silent; with one, i
   // a live barrel exists: it joins the pull, Kiln rates it
   const env = makeEnv({ run: swarmRun({ seed: 9, phase: 'active', wave: 2 }) });
   addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} }); // the player
-  const barrel = addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { kind: 'barrel' } });
-  addEntity(env, 51, { pos: { x: 900, z: 0 }, data: { barrel: true } });
+  const barrel = addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { volatileBarrel: true } });
+  addEntity(env, 51, { pos: { x: 900, z: 0 }, data: { volatileBarrel: true } });
   env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
   assert.equal(env.voice.length, 1);
   assert.equal(env.voice[0].text, BAD_MAGNET_KILN_LINE);
@@ -290,16 +284,43 @@ test('PL-137: with no live barrel on the floor the row stays silent; with one, i
 
   // pure: nearest wins
   const near = nearestBarrel(
-    [{ pos: { x: 10, z: 0 }, data: { kind: 'barrel' } }, { pos: { x: 5, z: 0 }, data: { barrel: true } }],
+    [{ pos: { x: 10, z: 0 }, data: { volatileBarrel: true } }, { pos: { x: 5, z: 0 }, data: { volatileBarrel: true } }],
     { x: 0, z: 0 }, 1200,
   );
   assert.equal(near.pos.x, 5);
 });
 
+test('PL-137: the red barrels a round really sets out join the pull, behind a full floor', () => {
+  const env = makeEnv({ run: swarmRun({ seed: 9, phase: 'active', wave: 2 }) });
+  addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} }); // the player
+  for (let i = 0; i < 200; i++) addEntity(env, 1000 + i, { pos: { x: i, z: 0 }, data: {} }); // the room's other bodies
+  const red = Object.create(pl66RedBarrels);
+  red.init({ state: env.state, bus: env.bus, helpers: env.helpers });
+  red.update(1 / 60, env.state);
+  const barrels = env.spawned.filter((e) => e.data.volatileBarrel === true);
+  assert.equal(barrels.length, PL66_TUNING.barrelsPerRound, 'the round set its barrels out');
+
+  env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  const pulled = env.receipts.get(PLANTS_BAD_MAGNET_EVENT);
+  assert.equal(pulled.length, 1);
+  assert.equal(pulled[0].barrelId, nearestBarrel(barrels, { x: 0, z: 0 }).id);
+  assert.equal(env.voice[0].text, BAD_MAGNET_KILN_LINE);
+});
+
+test('PL-137: a later magnet drop on a recycled id pulls again', () => {
+  const env = makeEnv({ run: swarmRun({ seed: 9, phase: 'active', wave: 2 }) });
+  addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} }); // the player
+  addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { volatileBarrel: true } });
+  env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  env.state.simTime += 40;
+  env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  assert.equal(env.receipts.get(PLANTS_BAD_MAGNET_EVENT).length, 2);
+});
+
 test('PL-137 negatives: other drops, no run', () => {
   const env = makeEnv({ run: swarmRun({ seed: 10, phase: 'active' }) });
   addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} });
-  addEntity(env, 52, { pos: { x: 100, z: 0 }, data: { kind: 'barrel' } });
+  addEntity(env, 52, { pos: { x: 100, z: 0 }, data: { volatileBarrel: true } });
   env.emit('swarm:dropCollected', { id: 92, dropId: 'big_bang', name: 'Big Bang', wave: 2 });
   assert.equal(env.voice.length, 0);
   assert.equal(env.receipts.get(PLANTS_BAD_MAGNET_EVENT).length, 0);
@@ -461,7 +482,7 @@ test('PL-188 pure helpers', () => {
 
 test('PL-189: with no gong body on the floor the row is honestly inert', () => {
   const env = makeEnv({ run: swarmRun({ wave: 7, phase: 'active' }) });
-  // a collision kill right where a gong would hang — but nothing authors the body (PL-67 OPEN)
+  // a collision kill right where a gong would hang, on a floor with no gong body
   env.emit('entity:killed', { id: 822, killerId: 7, cause: 'ship_collision', impactorId: 3, pos: { x: 60, z: 0 }, presentation: {} });
   assert.equal(env.receipts.get(PLANTS_RUNG_EVENT).length, 0, 'no receipts');
   assert.equal(env.voice.length, 0, 'no narration');
@@ -470,7 +491,7 @@ test('PL-189: with no gong body on the floor the row is honestly inert', () => {
 
 test('PL-189: an enemy through the gong rings it and the crowd drowns Kiln', () => {
   const env = makeEnv({ run: swarmRun({ wave: 7, phase: 'active' }) });
-  const gong = addEntity(env, 80, { pos: { x: 0, z: 0 }, data: { plantsGong: true } }); // PL-67's declared body convention
+  const gong = addEntity(env, 80, { pos: { x: 0, z: 0 }, data: { isTheGong: true } }); // PL-67's body mark
 
   // far from the gong: nothing
   env.emit('entity:killed', { id: 820, killerId: 7, cause: 'ship_collision', impactorId: 2, pos: { x: 900, z: 0 }, presentation: {} });
@@ -494,6 +515,21 @@ test('PL-189: an enemy through the gong rings it and the crowd drowns Kiln', () 
 
   assert.equal(isRungKill({ pos: { x: 0, z: 0 }, cause: 'ship_collision' }, { x: 0, z: 0 }, 180), true);
   assert.equal(isRungKill({ pos: { x: 500, z: 0 }, cause: 'ship_collision' }, { x: 0, z: 0 }, 180), false);
+});
+
+test('PL-189: the gong PL-67 really hangs answers a thrown kill, behind a full floor', () => {
+  const env = makeEnv({ run: swarmRun({ wave: 7, phase: 'active' }) });
+  for (let i = 0; i < 200; i++) addEntity(env, 1000 + i, { pos: { x: 3000 + i, z: 0 }, data: {} }); // the room's other bodies
+  ensureFoundryHall(env.state);
+  const owner = Object.create(pl67TheGong);
+  owner.init({ state: env.state, bus: env.bus, helpers: env.helpers });
+  owner.update(1 / 60, env.state);
+  const gong = env.spawned.find((e) => e.data.isTheGong === true);
+  assert.ok(gong, 'the plate is hung');
+
+  env.emit('entity:killed', { id: 824, killerId: 7, cause: 'ship_collision', impactorId: 3, pos: { x: gong.pos.x + 40, z: gong.pos.z }, presentation: {} });
+  assert.equal(env.receipts.get(PLANTS_RUNG_EVENT)[0].gongId, gong.id);
+  assert.equal(gong.data.lampsFlashing, true);
 });
 
 // ---- PL-212 The wave-back --------------------------------------------------------------------------------------
@@ -552,8 +588,18 @@ test('PL-212: gunfire at the stands between rounds benches a section and flashes
 
 test('PL-213: in the between-round window the sweeper crosses the clean line, bending round hazards', () => {
   const env = makeEnv({ run: swarmRun({ phase: 'active', wave: 4 }) });
-  addEntity(env, 90, { pos: { x: 200, z: 50 }, data: { kind: 'barrel' } });
-  addEntity(env, 91, { pos: { x: -300, z: -20 }, data: { kind: 'mine' } });
+  // A real floor is crowded before the barrels go out: the room's own bodies come first.
+  for (let i = 0; i < 340; i++) addEntity(env, 1000 + i, { pos: { x: 0, z: 900 }, data: {} });
+  // The red barrels are the ones their own plant sets out, not a shape made up here.
+  const barrelPlant = { ...pl66RedBarrels };
+  barrelPlant.init(env);
+  barrelPlant.update(1 / 60, env.state);
+  const barrels = env.spawned.filter((e) => e.data.volatileBarrel === true);
+  assert.equal(barrels.length, PL66_TUNING.barrelsPerRound);
+  // One of them has been shoved onto the sweeper's centre line, and a mine is lying out.
+  barrels[0].pos.x = 200;
+  barrels[0].pos.z = 0;
+  const mine = addEntity(env, 91, { pos: { x: -500, z: -20 }, data: { kind: 'mine' } });
   env.endRound(4, 'cleanup');
   const sweepers = env.ofPlant('pl213').filter((e) => e.data.plants.pl213.role === 'sweeper');
   assert.equal(sweepers.length, 1, 'sweeper out in the between-round window');
@@ -562,8 +608,14 @@ test('PL-213: in the between-round window the sweeper crosses the clean line, be
 
   const route = env.receipts.get(PLANTS_SWEEPER_ROUTE_EVENT).find((r) => r.kind === 'route');
   assert.ok(route, 'route receipt (learn the room)');
-  assert.equal(route.hazards, 2);
-  assert.ok(route.waypoints.length >= 4, 'start + bends + end');
+  assert.equal(route.hazards, barrels.length + 1);
+  // The sweeper as it actually travels never touches a barrel or the mine.
+  const touch = SWEEPER_ROUTE_TUNING.sweeperRadiusWu + PL66_TUNING.barrelRadius;
+  for (let at = routeProgress(route.waypoints, 0), d = 0; !at.done; at = routeProgress(route.waypoints, d += 2)) {
+    for (const hazard of [...barrels, mine]) {
+      assert.ok(Math.hypot(at.x - hazard.pos.x, at.z - hazard.pos.z) > touch, `clear of body ${hazard.id} at ${d} wu`);
+    }
+  }
 
   // it actually moves along the route
   const x0 = sweeper.pos.x;
@@ -581,15 +633,16 @@ test('PL-213: in the between-round window the sweeper crosses the clean line, be
 
   // pure route math
   const wps = sweeperRoute({ x: 0, z: 0 }, [{ x: 100, z: 10 }]);
-  assert.equal(wps.length, 4);
+  assert.equal(wps.length, 6);
   const start = routeProgress(wps, 0);
   assert.deepEqual({ x: start.x, z: start.z }, { x: wps[0].x, z: wps[0].z });
   const end = routeProgress(wps, 1e9);
   assert.equal(end.done, true);
-  assert.deepEqual({ x: end.x, z: end.z }, { x: wps[3].x, z: wps[3].z });
-  // the bend goes around the hazard, not through it
-  assert.equal(wps[1].x, 100);
-  assert.equal(wps[1].z, -120);
+  assert.deepEqual({ x: end.x, z: end.z }, { x: wps[5].x, z: wps[5].z });
+  // the bend leaves the line before the hazard, passes it on the near side, and rejoins after
+  assert.deepEqual(wps.slice(1, 5), [{ x: -20, z: 0 }, { x: -20, z: -110 }, { x: 220, z: -110 }, { x: 220, z: 0 }]);
+  // a hazard already clear of the line is left alone
+  assert.equal(sweeperRoute({ x: 0, z: 0 }, [{ x: 100, z: 200 }]).length, 2);
 });
 
 // ---- PL-222 One shot short --------------------------------------------------------------------------------------
@@ -683,35 +736,20 @@ test('PL-223 negative: no run, no timing', () => {
   assert.equal(env.receipts.get(PLANTS_NIGHTLY_GHOST_EVENT).length, 0);
 });
 
-// ---- PL-224 The Brood's shortcut ----------------------------------------------------------------------------------
+test('PL-223: a won run times no more rounds, but the results still get the nightly lines', () => {
+  const env = makeEnv({ run: swarmRun({ wave: 30, phase: 'active' }) });
+  env.emit('run:waveStarted', { wave: 30 });
+  env.state.simTime = 5;
+  env.emit('run:waveCleared', { wave: 30, completionKind: 'clear', durationTicks: 300 });
 
-test('PL-224: in the Hive every sac cut is kept for the run and the Brood follows from the second', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'the_hive', phase: 'active', wave: 8 }) }); // survivalCircuit.js:204
-  addEntity(env, 77, { pos: { x: 5, z: 5 }, data: {} });
+  env.state.run.phase = 'victory';
+  env.emit('run:waveStarted', { wave: 31 });
+  env.state.simTime = 9;
+  env.emit('run:waveCleared', { wave: 31, completionKind: 'clear', durationTicks: 240 });
+  env.emit('run:resultsReady', { outcome: 'victory' });
 
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 77 });
-  let receipt = env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT)[0];
-  assert.equal(receipt.kind, 'cut_open');
-  assert.equal(receipt.cutCount, 1);
-  assert.ok(receipt.markerId != null, 'the cut stays cut: marker spawned');
-
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 77 });
-  receipt = env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT)[1];
-  assert.equal(receipt.kind, 'brood_follows');
-  assert.equal(receipt.cutCount, 2);
-  assert.ok(env.cues.some((c) => c.id === 'warning'), 'the Brood coming through is audible');
-
-  assert.equal(isHiveArena('the_hive'), true);
-  assert.equal(isHiveArena('helios_core'), false);
-  assert.equal(isHiveArena('hive_marrow_1'), false, 'no such arena id exists');
-  assert.equal(cutReceiptKind(1), 'cut_open');
-  assert.equal(cutReceiptKind(3), 'brood_follows');
-});
-
-test('PL-224 negative: not the Hive floor', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'helios_core', phase: 'active', wave: 8 }) });
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 78 });
-  assert.equal(env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT).length, 0);
+  const kinds = env.receipts.get(PLANTS_NIGHTLY_GHOST_EVENT).map((r) => r.kind);
+  assert.deepEqual(kinds, ['ghost_beaten', 'nightly_lines']);
 });
 
 // ---- PL-225 The figurehead ------------------------------------------------------------------------------------------
@@ -775,58 +813,6 @@ test('PL-225 negative: no barge outside the Cryo Drift', () => {
   assert.equal(env.spawned.length, 0, 'no barge on a storm floor');
 });
 
-// ---- PL-226 The ding --------------------------------------------------------------------------------------------------
-
-test('PL-226: in the Storm Lattice the dings land before the arc, one per relay pylon', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'storm_lattice', phase: 'active', wave: 21 }) });
-  // real room solids: id 'survival-room-w<wave>-<toyId>', data.roomToyId carries the toy id
-  const relayA = relaySolid(env, 'survival-room-w21-relay_1', 'relay_1', { x: 0, z: 0 });
-  relaySolid(env, 'survival-room-w21-relay_2', 'relay_2', { x: 100, z: 0 });
-
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 1, atSim: env.state.simTime, expiresAtSim: env.state.simTime + 4, warningS: 4,
-    segments: [], nodes: [{ x: 0, z: 0, radius: 90 }, { x: 100, z: 0, radius: 90 }],
-  });
-  const schedule = env.receipts.get(PLANTS_DING_EVENT).find((r) => r.kind === 'schedule');
-  assert.ok(schedule, 'schedule receipt');
-  assert.equal(schedule.dings, 2);
-
-  // pure: every ding strictly inside the warning window
-  const dings = dingScheduleFromWarning({ atSim: 0, warningS: 4, nodes: [{ x: 0, z: 0 }, { x: 1, z: 1 }] });
-  assert.equal(dings.length, 2);
-  assert.ok(dings.every((d) => d.at > 0 && d.at < 4), 'move on the ding, not the arc');
-
-  // dings fire as sim time passes and pulse the nearest relay (matched by data.roomToyId)
-  env.advance(1.5);
-  assert.ok(env.receipts.get(PLANTS_DING_EVENT).some((r) => r.kind === 'ding'), 'first ding fired');
-  assert.equal(relayA.data.lampsFlashing, true);
-  env.advance(2);
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length, 2, 'both dings fired');
-
-  // one schedule per warning serial
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 1, atSim: env.state.simTime, warningS: 4, segments: [], nodes: [{ x: 0, z: 0 }],
-  });
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'schedule').length, 1);
-
-  // cancel clears pending dings
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 2, atSim: env.state.simTime, warningS: 4, segments: [], nodes: [{ x: 5, z: 5 }],
-  });
-  env.emit('survivalArena:stormCancel', { wave: 21, serial: 2 });
-  const dingCount = env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length;
-  env.advance(5);
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length, dingCount, 'cancelled schedule stays silent');
-});
-
-test('PL-226 negative: not a storm floor', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'helios_core', phase: 'active', wave: 21 }) });
-  env.emit('survivalArena:stormWarning', { serial: 9, atSim: 0, warningS: 4, segments: [], nodes: [{ x: 0, z: 0 }] });
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).length, 0);
-  assert.equal(isStormArena('storm_lattice'), true);
-  assert.equal(isStormArena('helios_core'), false);
-});
-
 // ---- determinism smoke: identical double-run --------------------------------------------------------------------------
 
 test('determinism: the same scripted Pit session produces byte-identical plant receipts', () => {
@@ -841,8 +827,8 @@ test('determinism: the same scripted Pit session produces byte-identical plant r
     const env = makeEnv({ run: swarmRun({ seed: 777, wave: 4, phase: 'active' }) });
     addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} });
     gateSolid(env, 'survival-room-w4-foundry_gate_a', { x: 100, z: 100 });
-    addEntity(env, 80, { pos: { x: 0, z: 0 }, data: { plantsGong: true } });
-    addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { kind: 'barrel' } });
+    addEntity(env, 80, { pos: { x: 0, z: 0 }, data: { isTheGong: true } });
+    addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { volatileBarrel: true } });
     env.emit('run:waveStarted', { wave: 4, tick: 240 });
     env.endRound(4, 'cleanup');
     const drone = env.ofPlant('pl114').find((e) => e.data.plants.pl114.role === 'banner_drone');
@@ -862,10 +848,6 @@ test('determinism: the same scripted Pit session produces byte-identical plant r
     env.emit('swarm:dropCollected', { id: 903, dropId: 'magnet', name: 'Magnet', wave: 4 });
     env.state.simTime = 2;
     env.state.tick = 120;
-    env.emit('survivalArena:stormWarning', {
-      wave: 4, serial: 3, atSim: 2, warningS: 4,
-      segments: [], nodes: [{ x: 0, z: 0 }, { x: 50, z: 0 }],
-    });
     env.advance(3, 0.5);
     const lines = env.voice.map((v) => `${v.id}|${v.text}`);
     const receipts = [];

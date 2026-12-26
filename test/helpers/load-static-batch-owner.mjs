@@ -11,7 +11,9 @@ export async function loadStaticBatchOwners() {
       if (url !== target.href) return result;
       return {
         ...result,
-        source: `${result.source}\nexport { addStaticBatchMesh, createBindings, createFlightRootTemplateEntry, instantiateFlightRootTemplate, storeFlightRootTemplate, removeFlightRootTemplate, flushStaticBatchGroup };\n`,
+        // flushStaticBatchGroup was dropped from partsLibrary as an unused export
+        // (23e37edcf0); rebuild the synchronous drain here over the Steps generator.
+        source: `${result.source}\nfunction flushStaticBatchGroup(parent, bindings, buckets, options = {}) { const steps = flushStaticBatchGroupSteps(parent, bindings, buckets, options); let step = steps.next(); while (!step.done) step = steps.next(); }\nexport { addStaticBatchMesh, createBindings, createFlightRootTemplateEntry, instantiateFlightRootTemplate, storeFlightRootTemplate, removeFlightRootTemplate, flushStaticBatchGroup };\n`,
       };
     },
   });

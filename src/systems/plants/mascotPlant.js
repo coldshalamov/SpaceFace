@@ -42,8 +42,6 @@ export const MASCOT_TUNING = Object.freeze({
   mascotHull: 80,
   numberRange: 89,           // painted numbers read like racing numbers: 10..98
   scanThrottleS: 0.5,
-  deviceScanCap: 12,
-  memoryCap: 8,
 });
 
 /** Pure: the painted number a run's mascot wears. */
@@ -83,9 +81,6 @@ export const mascotPlant = {
     on('entity:killed', (p) => this._onKilled(p));
     on('run:waveCleared', () => this._onRoundCleared());
     on('run:ended', () => this._reset());
-    // New game: simTime restarts near zero — a stale kill stamp would read as a fresh
-    // final blow (negative <= window). Clear it.
-    on('game:newGame', () => { this._lastKillAt = null; });
   },
 
   update(dt) {

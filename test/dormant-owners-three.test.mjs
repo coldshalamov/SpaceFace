@@ -40,8 +40,10 @@ test('the manifest names the three owners and each exports its probe', () => {
   }
 });
 
-test('Swarm sleeps all three on closed ticks and writes nothing', () => {
-  const f = boot();
+test('scheduled dispatch decides all three once per turn and runs them in Adventure', () => {
+  // 6ad57096a9 narrowed the faction five to Adventure and cf7738d32c loads these owners
+  // only there; in Swarm the schedule never turns them at all (probed: zero decisions).
+  const f = boot('adventure');
   try {
     const calls = owners.map((o) => countUpdates(f.sys(o.name)));
     const rawProbes = owners.map((o) => f.sys(o.name).hasWork);
@@ -52,43 +54,37 @@ test('Swarm sleeps all three on closed ticks and writes nothing', () => {
     });
     for (let i = 0; i < 30; i++) {
       const gates = owners.map((o, n) => rawProbes[n].call(f.sys(o.name), f.state));
-      assert.equal(gates[0], false, 'archive quiet');
-      assert.equal(gates[2], false, 'frontier quiet');
-      const snap = JSON.stringify([f.state.archive, f.state.frontier]);
+      // Adventure never sleeps: every owner is admitted on every scheduled turn.
+      assert.ok(gates.every(Boolean), 'all three gates open in adventure');
       const before = calls.map((c) => c.n);
       const beforeProbes = probes.slice();
       f.sim.step();
       for (let n = 0; n < owners.length; n++) {
         assert.equal(probes[n] - beforeProbes[n], 1, owners[n].name + ' decides once per scheduled update');
-        assert.equal(calls[n].n - before[n], gates[n] ? 1 : 0,
-          owners[n].name + (gates[n] ? ' runs once when admitted' : ' skipped while idle'));
+        assert.equal(calls[n].n - before[n], 1, owners[n].name + ' runs once when admitted');
       }
-      assert.equal(calls[0].n, before[0], 'archive skipped');
-      assert.equal(calls[2].n, before[2], 'frontier skipped');
-      assert.equal(JSON.stringify([f.state.archive, f.state.frontier]), snap);
     }
   } finally { f.sim.dispose(); }
 });
 
-test('Verge sleeps once its posture is at rest, and wakes when standing moves it', () => {
-  const f = boot();
+test('Verge applies the posture standing moves it to, on the next tick', () => {
+  const f = boot('adventure');
   try {
     const verge = f.sys('vergeCourt');
     f.sim.step(); f.sim.step();
-    assert.equal(verge.hasWork(f.state), false, 'dormant and settled');
+    assert.equal(verge.hasWork(f.state), true, 'adventure always has work');
     const level = f.state.verge.treatment.level;
-    // Standing changes the posture the dormant tick owes: the probe wakes, the tick applies it.
+    // Standing changes the posture the tick owes: the next tick applies it.
     f.state.factions = f.state.factions || {};
     f.state.factions.faction_verge_layers = { ...(f.state.factions.faction_verge_layers || {}), rep: 900 };
-    assert.equal(verge.hasWork(f.state), true, 'a posture owed wakes the owner');
+    assert.equal(verge.hasWork(f.state), true, 'a posture owed keeps the owner admitted');
     f.sim.step();
     assert.notEqual(f.state.verge.treatment.level, level, 'the owed posture landed');
-    assert.equal(verge.hasWork(f.state), false, 'settled again');
-    // A pending patrol or live machine wakes it outright.
+    assert.equal(verge.hasWork(f.state), true, 'still admitted in adventure');
     f.state.verge.scans.pendingPatrol = 3;
     assert.equal(verge.hasWork(f.state), true);
     f.state.verge.scans.pendingPatrol = null;
-    assert.equal(verge.hasWork(f.state), false);
+    assert.equal(verge.hasWork(f.state), true);
   } finally { f.sim.dispose(); }
 });
 
@@ -124,7 +120,7 @@ test('an open row, a deed or a live body wakes the owner; Adventure never sleeps
 
 test('a new obligation or live courier wakes its owner on the first scheduled tick', () => {
   const checkWake = (woken, spawn, verify = null) => {
-    const f = boot();
+    const f = boot('adventure');
     try {
       f.sim.step(); // Let Verge settle its initial border posture.
       const boxes = {};
@@ -146,13 +142,13 @@ test('a new obligation or live courier wakes its owner on the first scheduled ti
         f.sim.step();
         for (const name of Object.keys(boxes)) {
           assert.equal(boxes[name].probes - before[name][0], 1, name + ' decides once per scheduled update');
-          const ran = name === expectedWoken ? 1 : 0;
-          assert.equal(boxes[name].updates - before[name][1], ran,
-            name + (ran ? ' wakes on the first scheduled tick' : ' stays asleep'));
-          if (ran) assert.equal(boxes[name].admissions.at(-1), true, name + ' receives its admission');
+          // Adventure admits every owner every turn; the woken owner is the one whose
+          // work the verify step observes, not the only one that ran.
+          assert.equal(boxes[name].updates - before[name][1], 1, name + ' runs on the scheduled tick');
+          assert.equal(boxes[name].admissions.at(-1), true, name + ' receives its admission');
         }
       };
-      expectTick(null); // Quiet turn: one probe each, no update.
+      expectTick(null); // Quiet turn: one probe and one admitted update each.
       spawn(f);
       expectTick(woken);
       if (verify) verify(f);
@@ -174,7 +170,7 @@ test('measured and ordinary scheduled turns agree for the three owners', (t) => 
   const trace = (measured) => {
     profiler.setEnabled(measured);
     if (measured) profiler.reset();
-    const f = boot();
+    const f = boot('adventure');
     try {
       const log = [];
       for (const definition of owners) {
@@ -212,7 +208,7 @@ test('measured and ordinary scheduled turns agree for the three owners', (t) => 
 });
 
 test('unversioned empty ledger slices wake the three owners to normalize', () => {
-  const f = boot();
+  const f = boot('adventure');
   try {
     const arch = f.sys('archiveRedaction'), fr = f.sys('frontierHomesteads'), verge = f.sys('vergeCourt');
     f.state.archive = {};
@@ -229,17 +225,22 @@ test('unversioned empty ledger slices wake the three owners to normalize', () =>
 });
 
 test('malformed ledgers load to the same normalized record and never sleep unhealed', () => {
-  const f = boot();
+  // Healing ticks only run where the schedule turns the owners (Adventure, per
+  // 6ad57096a9/cf7738d32c); the deserialize half below keeps the Swarm probe check.
+  const heal = boot('adventure');
   try {
     // Hand-cut, unnormalized books answer "work": update() heals them as the old tick did.
-    f.state.archive = { copiedLogs: 'nope' };
-    f.state.frontier = { homesteads: 'x' };
-    f.state.verge = { violations: 7 };
-    for (const o of owners) assert.equal(f.sys(o.name).hasWork(f.state), true, `${o.name} wakes to heal`);
-    f.sim.step();
-    assert.ok(Array.isArray(f.state.archive.copiedLogs) && Array.isArray(f.state.archive.marks));
-    assert.ok(Array.isArray(f.state.frontier.homesteads));
-    assert.ok(Array.isArray(f.state.verge.violations));
+    heal.state.archive = { copiedLogs: 'nope' };
+    heal.state.frontier = { homesteads: 'x' };
+    heal.state.verge = { violations: 7 };
+    for (const o of owners) assert.equal(heal.sys(o.name).hasWork(heal.state), true, `${o.name} wakes to heal`);
+    heal.sim.step();
+    assert.ok(Array.isArray(heal.state.archive.copiedLogs) && Array.isArray(heal.state.archive.marks));
+    assert.ok(Array.isArray(heal.state.frontier.homesteads));
+    assert.ok(Array.isArray(heal.state.verge.violations));
+  } finally { heal.sim.dispose(); }
+  const f = boot();
+  try {
     // Loading through the owners' own seams normalizes at load, so the sleeping tick finds it clean.
     f.sys('archiveRedaction').deserialize({ copiedLogs: [null, { id: 'c' }], marks: 4, seq: -3 });
     f.sys('frontierHomesteads').deserialize({ leads: 'no', sites: [] });

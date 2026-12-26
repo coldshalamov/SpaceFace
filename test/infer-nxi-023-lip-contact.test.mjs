@@ -81,8 +81,9 @@ test('NXI-023: the same load inside the mouth commits once — entry, not contac
 
 test('NXI-023: the real aperture consumer kisses the lip without delivering, then enters honestly', () => {
   // Geometry pin: the lip position is inside the intake's swept volume but not
-  // inside the mouth — this is the graze the check names.
-  const lipPos = aperturePoint(-25, 10);
+  // inside the mouth — this is the graze the check names. Since a791b5b25a moved
+  // the hold apex to the inner lip, a graze inside the hold sits past that apex.
+  const lipPos = aperturePoint(-45, 10);
   assert.equal(pointInsideAperture(lipPos), true, 'the lip is inside the intake volume');
   assert.equal(pointInsideApertureMouth(lipPos), false, 'the lip is outside the mouth');
 
@@ -169,7 +170,7 @@ test('NXI-023: the lip verdict reaches the pilot on the existing receipt line, o
       id: 'lip-load-4242',
       type: 'pickup',
       alive: true,
-      pos: aperturePoint(-25, 10),   // inside the intake volume, outside the mouth
+      pos: aperturePoint(-45, 10),   // inside the intake volume, outside the mouth
       vel: { x: 6, z: 0 },
       radius: 5,
       data: { amount: 4, commodityId: 'cmdty_ore_iron', cargoClass: 'ore' },
@@ -282,7 +283,7 @@ test('NXI-023: a flapping refusal verdict cannot retell a warning inside the emb
     environmentalMachinery._industrySiteResult = null;
     environmentalMachinery._apertureLastOccupant = null;
     environmentalMachinery._apertureLastWarnToastAt = null;
-    const lipPos = aperturePoint(-25, 10);
+    const lipPos = aperturePoint(-45, 10);
     const outPos = { x: lipPos.x + 4000, z: lipPos.z + 4000 };
     const body = {
       id: 'flap-load-4242',

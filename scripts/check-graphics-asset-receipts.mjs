@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { WHOLE_SHIP_FILE_BY_DEF_ID } from '../src/data/wholeShipVisualIdentity.js';
 import {
   bakedTexMBReport,
   fileRecord as fileRecordForRoot,
@@ -137,9 +139,9 @@ assert.equal(waspPart.wiringStatus, 'live_player_wasp', 'Wasp parts-manifest wir
 assertReleaseManifest(waspRelease, 'Wasp release manifest');
 assert.equal(waspPart.bytes, waspLiveSource.bytes, 'Wasp parts-manifest bytes');
 assert.equal(waspPart.tris, glbMetrics(waspRelease.source).triangles, 'Wasp parts-manifest triangles');
-const partsLibrary = text('src/render/partsLibrary.js');
-assert.match(partsLibrary, /['"]?ship_wasp['"]?:\s*'wholeships\/wasp_production_v1\.glb'/,
+assert.equal(WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp, 'wholeships/wasp_production_v1.glb',
   'Wasp runtime must select the accepted production GLB');
+assert.equal(waspPart.file, WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp, 'Wasp catalog and runtime file');
 
 const rcsPart = required(partById.get('greeble_rcs'), 'greeble_rcs', 'parts manifest');
 const rcsRelease = required(releaseById.get('greeble_rcs'), 'greeble_rcs', 'release manifest');
@@ -176,24 +178,13 @@ assert.match(vfxSource, /`assets\/fx\/thruster\/\$\{id\}\.png`/,
 // boolean) so every drift is named.
 // ---------------------------------------------------------------------------
 
-// Resolve the live player-ship GLB from source, never from a filename guess.
-// newGameDefaults.js -> shipId; partsLibrary.js -> WHOLE_SHIP_FILE_BY_DEF_ID[shipId].
-const newGameDefaultsSrc = text('src/data/newGameDefaults.js');
-const liveShipDefIdMatch = newGameDefaultsSrc.match(/shipId:\s*['"]([^'"]+)['"]/);
-const liveShipDefId = required(liveShipDefIdMatch && liveShipDefIdMatch[1],
-  'shipId', 'src/data/newGameDefaults.js');
-assert.match(partsLibrary, new RegExp(`['"]${liveShipDefId}['"]\\s*:\\s*['"](wholeships/[^'"]+\\.glb)['"]`),
-  'partsLibrary.js must wire the live player ship to a whole-ship GLB');
-const liveShipFileMatch = partsLibrary.match(new RegExp(`['"]${liveShipDefId}['"]\\s*:\\s*['"](wholeships/[^'"]+\\.glb)['"]`));
-const liveShipFile = liveShipFileMatch[1];
-const livePlayerShipRelease = required(
-  releaseById.get(partsManifest.parts.find((p) => p.file === liveShipFile)?.id)
-    || releaseManifest.assets.find((a) => a.source.endsWith(liveShipFile)),
-  `file ${liveShipFile} (resolved from ${liveShipDefId})`, 'release manifest');
-const livePlayerShipPart = required(partById.get(livePlayerShipRelease.id),
-  livePlayerShipRelease.id, 'parts manifest');
-assert.equal(partsManifest.parts.find((p) => p.id === livePlayerShipRelease.id).file, liveShipFile,
-  'live player-ship parts-manifest file must match the runtime-wired GLB');
+// Resolve the same definition and whole-ship mapping that partsLibrary uses.
+const liveShipDefId = NEW_GAME.shipId;
+const liveShipFile = required(WHOLE_SHIP_FILE_BY_DEF_ID[liveShipDefId], liveShipDefId, 'whole-ship files');
+const livePlayerShipPart = required(partsManifest.parts.find(p => p.file === liveShipFile),
+  `file ${liveShipFile} (resolved from ${liveShipDefId})`, 'parts manifest');
+const livePlayerShipRelease = required(releaseById.get(livePlayerShipPart.id),
+  livePlayerShipPart.id, 'release manifest');
 
 // Presence guard: the sweep below verifies whatever rows exist, so deleting a manifest row would
 // silently shrink coverage. Pin the ids the check is specifically relied on to gate — the four

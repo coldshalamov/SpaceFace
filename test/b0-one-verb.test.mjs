@@ -14,7 +14,6 @@
 // Adjacent checks (not modified by this lane):
 //   npm run check:onboarding
 //   npm run check:first-hour
-//   npm run check:one-voice
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

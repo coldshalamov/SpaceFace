@@ -295,6 +295,10 @@ export async function prepareJourney(runtime, journey, aliasMap) {
     // The opening ten minutes of a new career cap simultaneous shooters. This fixture is
     // a combat route, not that opening, so it starts after the cap the way a later sortie does.
     state.simTime = 601;
+    // A sortie that limps in: a whole starter now outlasts this wing's fire, and the route under
+    // test is the death and the recovery.
+    const pilot = state.entities.get(state.playerId);
+    pilot.hull = Math.min(pilot.hull, 120);
     // Authored combat fixture. Hostility, response window, and attack activity are the
     // same fields the live encounter producer writes. The player is not pre-wrecked.
     for (const spec of journey.entities.filter((row) => row.role === 'hostile')) {

@@ -63,14 +63,20 @@ export function createPl363FamilyRate() {
       this._farmedUntil = -Infinity;
       this._hullRef = null;
       this._hullMax = null;
+      this._hullDefId = null;
       this._visitStation = null;   // the station-visit gift latch (stationId + arrival edge)
       this._visitGifted = false;
       const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
+      on('ship:berthSwitching', () => this._onHullChange());
+      on('ship:controlTransferred', () => this._onHullChange());
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._hardReset());
+    },
+
+    _onHullChange() {
+      const s = this.state;
+      if (!s || this._familySince == null) return;
+      this._farmBite(this._now());
     },
 
     destroy: encounter.destroyContext,
@@ -81,11 +87,6 @@ export function createPl363FamilyRate() {
       this._familySince = null;
       this._visitStation = null;
       this._visitGifted = false;
-    },
-
-    _hardReset() {
-      this._reset();
-      this._farmedUntil = -Infinity;
     },
 
     _now: encounter.simulationTime,
@@ -178,13 +179,18 @@ export function createPl363FamilyRate() {
       const player = s.entities && s.entities.get ? s.entities.get(s.playerId) : null;
       if (!player) return;
 
-      // The name only rides one hull: the player entity replaced under us = a hull change.
-      // (No ship-change bus receipt exists; ref identity + a hullMax jump is the signature.)
-      if (this._hullRef != null && player !== this._hullRef && this._familySince != null) {
+      // The name only rides one hull: detect live hull switches via ref replacement or defId
+      // mutation on the reused player entity (ships.js:setActiveShip). Not activeShipIndex: selling
+      // a parked hull shifts it under a pilot who never left the seat.
+      const defId = player.data && player.data.defId ? player.data.defId : null;
+      const hullChanged = (this._hullRef != null && player !== this._hullRef)
+        || (this._hullDefId != null && defId != null && defId !== this._hullDefId);
+      if (hullChanged && this._familySince != null) {
         this._farmBite(now);
       }
       this._hullRef = player;
       this._hullMax = Number.isFinite(player.hullMax) ? player.hullMax : null;
+      this._hullDefId = defId;
 
       this._dwellS += Math.max(0, finite(dt, 0));
       if (this._familySince == null && this._dwellS >= FAMILY_TUNING.laneTenureS
@@ -221,6 +227,7 @@ function _clearAll() {
   this._dwellS = 0;
   this._hullRef = null;
   this._hullMax = null;
+  this._hullDefId = null;
 }
 
 export const pl363FamilyRate = createPl363FamilyRate();

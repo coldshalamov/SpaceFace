@@ -14,7 +14,7 @@ const ALLOWED_WRITERS = new Set([
 // Check the lexical allocation as well as the name so aliases of simulation state still fail.
 const DIAGNOSTIC_DESTINATIONS = {
   'src/core/frameTruth.js': { trace: [], values: ['recorder', 'frameValues'] },
-  'src/core/presentationRunner.js': { sample: ['frameTruthIngestScratch'] },
+  'src/core/presentationRunner.js': { sample: ['frameTruthIngestScratch'], row: ['frameSampleScratch'] },
 };
 const ASSIGNMENT_OPERATORS = new Set([
   '=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=',

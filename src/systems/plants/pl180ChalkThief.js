@@ -67,15 +67,13 @@ export function createPl180ChalkThief() {
       this._lastDayIndex = -1;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetSession());
-      on('save:loaded', () => this._resetSession({ removeEntities: false }));
-      on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
     destroy: encounter.destroySession,
 
-    _resetSession(opts) {
+    _resetSession() {
       this._anchor = null;
-      if (opts?.removeEntities !== false && this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
       this._boardId = null;

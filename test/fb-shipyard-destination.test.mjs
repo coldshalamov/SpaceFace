@@ -42,7 +42,9 @@ test('the same code path resolves a hull offer and a module offer', () => {
   assert.ok(stationShopOffer(ship('ship_pelican'), HELIOS).price < ship('ship_pelican').price,
     'Helios really discounts');
   assert.equal(stationShopOffer(ship('ship_mule'), TETHYS).price, 32000);
-  assert.equal(stationShopOffer(ship('ship_atlas'), TETHYS).price, 355000);
+  // cf2275e72e rebalanced the ship ladder ("Smooth Tier 2-5 ship prices"): Atlas offer
+  // 355000 -> 240000 against catalog 260000.
+  assert.equal(stationShopOffer(ship('ship_atlas'), TETHYS).price, 240000);
   assert.ok(stationShopOffer(ship('ship_ironback'), FORGE).price < ship('ship_ironback').price,
     'Forge fabrication discount is below catalog');
   assert.ok(stationShopOffer(ship('ship_hawser'), FORGE).price < ship('ship_hawser').price);

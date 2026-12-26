@@ -21,11 +21,14 @@ function dockNews(events) {
 
 test('docking stores the station card without a second card event', () => {
   const eventId = 'ev-helios-blockade';
+  // Live-window fields match the shipped producer shape (economy.js event rows carry
+  // tStart/tEnd plus legacy startT/duration); cardsForStation enumerates live events.
   const { state, heard, news } = dockNews([{
     id: eventId,
     type: 'blockade',
     stationId: STATION,
     commodityId: 'cmdty_ore_iron',
+    tStart: 0, tEnd: 99999, startT: 0, duration: 99999,
   }]);
   try {
     assert.equal(heard.length, 0);

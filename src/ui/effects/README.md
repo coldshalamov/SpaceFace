@@ -2,8 +2,8 @@
 
 **Status:** implemented registry and shared runtime, linted by `scripts/check-ui-effects.mjs`
 (`npm run check:ui-effects`, also wired into the `check` / `check:ci` aggregates). Effects are used by
-the HUD, engineering stage, Market, Station Hub, Outfitting, and Shipyard; inspect current imports
-before changing lifecycle or registration. `index.js` is the live inventory rather than a fixed
+comms, the contact hail prompt, Range and Shipworks; inspect current imports before changing
+lifecycle or registration. `index.js` is the live inventory rather than a fixed
 primitive-count promise.
 
 This directory is the shared view-only effect seam. The former command-deck bible is retained as a
@@ -16,19 +16,13 @@ and player-facing evidence govern implementation; the reference imposes no fixed
 dependency recipe.
 
 ## What lives here
-Vanilla DOM/CSS/`<canvas>` reimplementations of the screen effects. Shipped:
+Vanilla DOM/CSS reimplementations of the screen effects. Shipped:
 
 | Module | Effect | Backing |
 |---|---|---|
-| `flickerGrid.js` | Scanner Grid | `<canvas>` + self-parking rAF |
-| `rippleField.js` | Ping Ripple | SVG + self-parking rAF |
-| `glyphMatrix.js` | Anomaly Glyph Matrix | `<canvas>` + self-parking rAF |
-| `hexPattern.js` | Hex Sector Lattice | SVG, CSS `fill` recolour (no rAF) |
 | `routeBeam.js` | Route Beam | SVG, class-gated marching dash (no rAF) |
-| `circularGauge.js` | Ring Gauge | SVG, CSS `stroke-dashoffset` (no rAF) |
-| `dockRail.js` | Service Dock | DOM/CSS, transform-scale magnify (no rAF) |
 | `morphLabel.js` | Readout Morph | DOM, CSS crossfade animation (no rAF) |
-| `supplyTree.js` | Dependency Spindle | SVG, class-gated marching edge (no rAF) |
+| `commsTrace.js` | Comms Trace | DOM over `morphLabel` (no rAF) |
 
 Reference-only concepts not currently registered include **Console Key** and **Nav Globe**. They are
 not required backlog items. Add a registered module only when a current screen problem and
@@ -50,8 +44,7 @@ license, bundle/performance, accessibility, and maintenance evidence supports th
    graph changes), `check:launch-policy`.
 
 ## Module contract
-Each factory returns its own verbs (`reveal` / `ping` / `setValue` / `resolve` / `set` / `setPath` /
-`setCells` / `setItems` …) **plus** the universal three, and carries a static `cue`:
+Each factory returns its own verbs (`set` / `setPath` / `update` …) **plus** the universal three, and carries a static `cue`:
 ```js
 // createRouteBeam(mountEl, opts) — pattern after Magic UI "animated beam"; SpaceFace: directed flow.
 export const CUE = { effect: 'routeBeam', screens: [...], triggers: [...], maxMs, loop, activeGated };
@@ -67,8 +60,8 @@ export function createRouteBeam(mountEl, opts = {}) {
 ```
 Same shape as `src/ui/shipPreviewMount.js`. Every primitive is registered in `index.js`'s `EFFECTS`
 array (`{ name, create, cue }`) and its `cue` joins `EFFECT_CUES`. `scripts/check-ui-effects.mjs` walks
-that registry to prove: import-safe with no DOM, mounts→renders→**self-parks**→disposes with no rAF
-left pending, a bounded reduced-motion path, deterministic runtime sources, registry/file coverage,
+that registry to prove: import-safe with no DOM, mounts→renders→disposes with no frame requested,
+a static reduced-motion path, deterministic runtime sources, registry/file coverage,
 and cue/lifecycle structure. It intentionally does not enforce palette, blur, dependency, primitive
 count, or cue-duration taste. Add a new effect factory + registry row together so no silent orphan is
 shipped.

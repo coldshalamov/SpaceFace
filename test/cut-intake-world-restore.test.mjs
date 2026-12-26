@@ -15,7 +15,8 @@ import { FENCES } from "../src/data/fences.js";
 import { releasableContractUnits } from "../src/systems/cargo.js";
 import { makeShipEntitySpec } from "../src/systems/ships.js";
 import { resolveCollisionProxyManifest, resolveCorridorAxisWorld, proxyOuterRadiusWu } from "../src/data/collisionProxyManifests.js";
-test("production Cut Save/Continue recreates the refinery and resumes only the original courtesy window", async () => {
+import { campaignStore } from "./helpers/campaignStore.mjs";
+test("production Cut Save/Continue recreates the refinery and resumes only the original courtesy window", async (ctx) => {
   const previousStorage = globalThis.localStorage;
   const CUT = "station_hyperion_cut", SECTOR = "sector_hyperion_cut", NYX = "station_nyx_march", WR = "wr_cut_courtesy_world_restore_proof", stored = /* @__PURE__ */ new Map();
   globalThis.localStorage = { get length() {
@@ -26,6 +27,8 @@ test("production Cut Save/Continue recreates the refinery and resumes only the o
     const started = performance.now();
     sim = createSimulation({ seed: 4242, systems: [world, missions, economy, economyContracts, factions, npcJobsRuntime, save] });
     const { state, bus } = sim, worldOwner = sim.registry.get("world"), jobs = sim.registry.get("npcJobsRuntime"), saver = sim.registry.get("save");
+    // f736857731 moved saves to per-campaign file storage: provide the shared headless store.
+    saver.helpers.saveFileStore = (await campaignStore(ctx)).store;
     let phase = "setup";
     const lines = [];
     bus.on("toast", (p) => {
@@ -82,7 +85,7 @@ test("production Cut Save/Continue recreates the refinery and resumes only the o
       assert.equal(entry.berthHold, true);
       const savedSimT = state.simTime, preSave = { bodyCount: state.entities.size, shipCount: state.entityIndex.shipLike.length, lastAdvanceSimT: entry.lastAdvanceSimT, progress: entry.job.progress };
       phase = "save";
-      assert.equal(saver.save("quick"), true);
+      assert.equal(await saver.saveAsync("quick"), true);
       phase = "load";
       const loadStarted = performance.now();
       assert.equal(await saver.load("latest"), true);

@@ -26,7 +26,7 @@ test('a tracked objective in another sector names the route instead of a false l
   assert.match(destination.line, /Plot route to Helios Prime/);
   assert.match(destination.line, /M · Chart/);
   assert.match(destination.line, /5m 00s/, 'the active mission timer remains visible');
-  assert.doesNotMatch(destination.line, /11\.4|→|ETA/);
+  assert.doesNotMatch(destination.line, /\d km|[↑↗→↘↓↙←↖]|ETA/, 'no local distance, bearing or arrival time');
   assert.equal(objectiveTravelReadout(state, waypoint).distanceWu, null);
   assert.equal(objectiveBearingGlyph(state, waypoint), '');
   assert.equal(objectiveBearingDeg(state, waypoint), null);
@@ -43,9 +43,9 @@ test('a tracked objective in another sector names the route instead of a false l
 
   state.world.currentSectorId = HELIOS;
   const local = flightDestinationSurface(state, resolveFlightObjectiveCommand(state));
-  // Tests follow df01ea648d: plain units everywhere — a distance reads "km", never the internal
-  // world-unit shorthand "11.4k u".
-  assert.match(local.line, /11\.4 km/);
+  // Plain units everywhere (df01ea648d): a distance reads "km", one decimal under ten and none
+  // from ten up, never the internal world-unit shorthand.
+  assert.match(local.line, /\b11 km\b/);
   assert.doesNotMatch(local.line, /Plot route|Next jump/);
   assert.deepEqual(resolveMinimapObjective(state).waypointPos, waypoint.pos);
 });

@@ -124,22 +124,15 @@ test('independent 30/60/90 Hunter public-route cells stay inside the healthy ban
     // Horizons are independent runs, not cumulative — longer windows must still progress.
     assert.ok(report.cells[90].completedContracts > report.cells[30].completedContracts);
     assert.ok(report.cells[90].earnedValue > report.cells[30].earnedValue);
-    // Trajectory canary: the minute the wallet first crosses 15k on the default seed. The pin
-    // was already stale at HEAD (51.69 → measured 45.79). Re-pinned 2026-10-04 for D85: while a
-    // board's faction has not Accepted the player, every bounty-capable board now splices one
-    // anchored Neutral-band entry writ at the head, so the sub-30 route rides the guaranteed
-    // writ (and its one extra rng draw shifts the board's later rolls). The crossing moved to
-    // 65.51 min — the 60-minute cell honestly reports null because the wallet never reaches
-    // 15k inside its window (ends 14,015). Cells stay independent runs sharing a prefix.
-    // Re-pinned for 89a814104: live convoy/hunter transit casts now pin mission-critical so
-    // they physically complete their runs — arrivals land, market pressure fires, and the
-    // route's wallet crosses 15k at 62.82 min instead of 65.51.
-    // Re-pinned for bounty head money (src/data/missions.js BOUNTY_HEAD_MONEY): the board writ now
-    // pays the hunter's gate-toll and repair overhead (x1.25 at the foothold rates), so the route
-    // lands 244 / 261 cr/min at 60 / 90 minutes (still inside the 62.5..400 band) and the wallet
-    // crosses 15k at 51.79 min -- inside the 60-minute window, so both cells now report it.
-    assert.equal(report.cells[60].first15kAtMin, 51.79);
-    assert.equal(report.cells[90].first15kAtMin, 51.79);
+    // Fixed-seed trajectory including docking time after local kills.
+    // The same writ crosses 15k in each independent run, after repairs.
+    for (const minutes of [30, 60, 90]) {
+      const cell = report.cells[minutes];
+      const first = cell.loops.find(row => row.creditsAfter >= 15_000);
+      assert.equal(first.t, 1505.1);
+      assert.equal(first.creditsAfter, 15_065);
+      assert.equal(cell.first15kAtMin, 25.08);
+    }
   } finally {
     restoreNondeterminism();
   }

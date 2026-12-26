@@ -3075,9 +3075,6 @@ export const trafficCausalChainOps = {
     this._emittedSector = null;
     this._emittedSimTime = 0;
     this._emittedEpoch = null;
-    this._cookedSector = null;
-    this._cookedSimTime = 0;
-    this._cookedEnterEpoch = null;
     this._ensureCausalLedgerSets();
     for (const ledger of [
       this._pendingJobActionIds,

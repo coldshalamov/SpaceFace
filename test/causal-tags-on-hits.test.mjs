@@ -71,7 +71,7 @@ function emitHit({ spec, runtime = null, hopTargets = [] }) {
       spawnEntity: () => null,
     },
   });
-  system._attackLive.set(projectile.id, { projectile, projectileGeneration: null, spec, runtime });
+  system._attackLive.set(projectile, { projectileId: projectile.id, projectileGeneration: null, spec, runtime });
   const payload = {
     projectileId: projectile.id,
     ownerId: 'player',

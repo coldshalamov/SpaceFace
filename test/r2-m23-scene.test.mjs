@@ -172,7 +172,11 @@ test('the offer moves nothing, and declining leaves the hold and the wallet alon
 test('a full hold refuses the fitting without loading polymers or paying', () => {
   const t = boot();
   const id = force(t, 'full');
-  t.state.player.cargo.usedVolume = t.state.player.cargo.capVolume;
+  // The hold is a slot bag: one slot, already holding a full stack of something else.
+  const hold = t.state.player.cargo;
+  hold.slotCount = 1;
+  hold.slots = [{ commodityId: 'cmdty_ore_iron', qty: 20 }];
+  hold.items = { cmdty_ore_iron: 20 };
   choose(t, id, 'fit');
   assert.equal(live(t, id), undefined);
   assert.equal(polymers(t.state), 0);
@@ -261,7 +265,9 @@ test('coating the hull and disabling it pays once, and a bare kill does not', ()
   bareHull.hull = 0;
   bareHull.alive = false;
   bare.sim.runTicks(70);
-  assert.equal(bare.state.story.depthProgramEncounters?.completed?.[SHAPE], undefined);
+  // Every ending is remembered (37e1ebe0d2); a bare kill is remembered as one, and unpaid.
+  assert.equal(bare.state.story.depthProgramEncounters?.completed?.[SHAPE]?.outcome, 'fought_bare');
+  assert.equal(bare.state.story.flags?.glueMeetMass, undefined, 'no calibration');
   assert.equal(credits(bare.state), 0);
   assert.equal(bare.grants.length, 0);
   assertPlain(bare.receipts.at(-1).text);

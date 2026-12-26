@@ -53,12 +53,12 @@ export const lessonOps = {
     this._lessonNoTeachUntil = -Infinity;
     this._lessonMemory = new Map();    // hullId -> last lesson simTime
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._lessonListening === (this._unsubs ||= [])) return;
+    this._lessonListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._lessonUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._lessonUnsubs = this._lessonUnsubs || [];
     on('line:classChanged', () => {
       const state = this.state;
       if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -67,9 +67,6 @@ export const lessonOps = {
     });
     on('physics:impact', (p = {}) => this._onLessonImpact(p));
     on('sector:exit', () => this._resetLesson());
-    on('save:loaded', () => this._resetLesson());
-    on('game:new', () => this._resetLesson());
-    on('game:newGame', () => this._resetLesson());
   },
 
   _resetLesson() {

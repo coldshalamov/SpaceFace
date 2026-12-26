@@ -1,17 +1,15 @@
 // PL-189 Rung — "Put an enemy through the gong and the crowd is louder than Kiln. Aim for it."
 //
 // A collision-family kill (a thrown body) that lands in the gong — the Foundry's hanging plate,
-// convention-flagged `data.plantsGong` by the hazard body owner — rings it: the gong's lamps
-// flash, the crowd roars over Kiln for a beat, once per round.
+// the body pl67TheGong hangs and marks `data.isTheGong` — rings it: the gong's lamps flash, the
+// crowd roars over Kiln for a beat, once per round.
 //
 // Invariants:
 // - Deterministic: state.simTime only; no Math.random/Date.now.
 // - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
-// - The gong body itself is the hazard owner's (PL-67's hanging plate); this plant only reads
-//   the convention flag and answers the hit. Nothing authors that flag today (PL-67 is OPEN),
-//   so until the body exists the row is honestly INERT: no narration, no Kiln line, no crowd
-//   audio, no receipts.
-// - Bounded Maps (memoryCap); once per round; the roar is audio + event, no Kiln line spent.
+// - The gong body itself is PL-67's; this plant only reads its mark and answers the hit. With no
+//   gong on the floor the row is silent: no narration, no crowd audio, no receipts.
+// - Once per round; the roar is audio + event, no Kiln line spent.
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
@@ -23,12 +21,10 @@ export const PLANTS_RUNG_EVENT = 'plants:rung';
 
 export const RUNG_TUNING = Object.freeze({
   plId: 'pl189',
-  gongFlag: 'plantsGong',      // data key the hanging-plate body owner sets
+  gongFlag: 'isTheGong',       // data key pl67TheGong stamps on its hanging plate
   gongRadiusWu: 180,           // "through the gong": kill lands inside the plate's ring
-  gongScanCap: 64,
   thrownCauses: Object.freeze([KillCause.SHIP_COLLISION, KillCause.TERRAIN_COLLISION]),
   roarS: 3,
-  memoryCap: 8,
 });
 
 /** Pure: a collision-family kill (the thrown body) landing within radius of a gong position. */
@@ -86,11 +82,9 @@ export const rungPlant = {
     const s = this.state;
     if (!s) return null;
     const ents = plantMapOrder(s);
-    const cap = Math.min(RUNG_TUNING.gongScanCap, ents.length);
-    for (let i = 0; i < cap; i++) {
+    for (let i = 0; i < ents.length; i++) {
       const e = ents[i];
-      if (!e || e.alive === false || !e.pos || !e.data || !plantOwnsBody(s, e)) continue;
-      if (e.data[RUNG_TUNING.gongFlag] !== true && e.data.kind !== 'gong') continue;
+      if (e?.data?.[RUNG_TUNING.gongFlag] !== true || !e.pos || !plantOwnsBody(s, e)) continue;
       return e;
     }
     return null;

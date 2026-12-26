@@ -90,7 +90,6 @@ function hullFracOf(entity) {
 function say(bus, from, text, dedupeKey) {
   if (!bus || typeof bus.emit !== 'function') return;
   bus.emit('comms:log', { from, text, kind: 'encounter', dedupeKey });
-  bus.emit('patrolBait:voice', { from, text, dedupeKey });
 }
 
 /**

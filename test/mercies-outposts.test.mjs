@@ -44,6 +44,13 @@ import { pl353CleanStamp, funnelPoint, isSmallHull as isSmallHull353, isCarrying
 
 const PLAYER_ID = 7;
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function makeBus() {
   const bus = createBus();
   const log = [];
@@ -753,7 +760,7 @@ test('PL-344: a new game clears the filled-pod set — a reused pod id fills nor
   assert.ok(h.plant._filledPods.has(stale.id), 'the fill is remembered');
 
   // game:newGame: the boot resets nextEntityId to 1, so a fresh pod can carry the stale id.
-  h.bus.emit('game:newGame', {});
+  startOver(h.plant, h);
   assert.equal(h.plant._filledPods.size, 0, 'the session reset clears the filled set');
   const fresh = addPod(h.state, { pos: { x: post.pos.x + 20, z: post.pos.z }, commodityId: needs[1] });
   h.state.entities.delete(fresh.id);
@@ -895,7 +902,7 @@ test('PL-346: game:new clears the hold-beat — a stale clock cannot silence the
   assert.ok(countOf(h.bus, PL_346_ROPE_EVENT) >= 1, 'the rope holds at the late clock');
   assert.ok(h.plant._saidHold >= FIXED_ROPE_TUNING.MERCY_DAY_S, 'the beat is stamped late');
   // A new game: simTime restarts near zero — the stale stamp must not silence the line.
-  h.bus.emit('game:new', {});
+  startOver(h.plant, h);
   h.state.simTime = 2;
   drive(h, 2);   // the rope re-strings on the fresh clock
   moveTo(h.state, liveKnot(frayingIdx() === 0 ? 1 : 0).pos, { x: 0, z: 4 });
@@ -1148,7 +1155,7 @@ test('PL-350: game:new clears the re-hang beat — a stale clock cannot block bo
   assert.ok(Number.isFinite(h.plant._rehangAt), 'the re-hang beat is stamped');
   // The beat stamped hours into the old run's clock, then a new game: simTime restarts.
   h.plant._rehangAt = h.state.simTime + 4000;
-  h.bus.emit('game:new', {});
+  startOver(h.plant, h);
   h.state.simTime = 3;
   moveTo(h.state, { x: wall.pos.x + 240, z: wall.pos.z });
   drive(h, 2);   // wall + keys re-spawn on the fresh clock

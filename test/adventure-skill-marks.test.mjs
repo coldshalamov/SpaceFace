@@ -127,7 +127,8 @@ test('the contested crate payout earns and stamps tug won once', () => {
     h.state.world.currentSectorId = 'sector_io_reach';
     h.player.pos.x = PL38_TUNING.anchor.x; h.player.pos.z = PL38_TUNING.anchor.z;
     pl38TugOfWar.update(0, h.state);
-    const crate = h.state.entities.get(pl38TugOfWar._crateId);
+    const crate = h.state.entityList.find(body => body.data?.pl38Crate);
+    assert.ok(crate, 'the pirates brought the contested crate');
     h.state.combat.attachments = { byId: { line: { targetId: crate.id, ownerId: h.state.playerId } } };
     pl38TugOfWar.update(0, h.state);
     crate.pos.x += PL38_TUNING.custodyDistanceWu + 1;

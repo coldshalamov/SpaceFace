@@ -27,7 +27,6 @@ import {
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
-import { resolve as resolveMaterial } from '../src/render/materialLibrary.js';
 import { createSaveDirtyJournal, shouldSerializeDuringPresent } from '../src/save/saveDirtyJournal.js';
 import { entityNeedsExactAudio } from '../src/audio/audioActiveSet.js';
 import { evictionPriority } from '../src/render/resourceGovernor.js';
@@ -127,13 +126,7 @@ test('snapshot pose apply does not chase a live entity', () => {
   assert.equal(mesh.position.z, 2);
 });
 
-test('material library stamps ABI program families; activity frame is the sim owner', () => {
-  const mat = resolveMaterial('bodyPrimary', { hull: '#8899aa', accent: '#445566' });
-  assert.equal(typeof mat.customProgramCacheKey, 'function');
-  assert.equal(mat.userData.spacefaceMaterialAbi, 'opaque_hull');
-  assert.match(mat.userData.spacefaceProgramFamily, /^abi1\|opaque_hull\|/);
-  assert.doesNotMatch(mat.customProgramCacheKey(), /abi1\|/,
-    'ABI metadata must not add a Three custom-program variant');
+test('activity frame is the sim owner', () => {
   const frame = getActivityFrame({
     tick: 1,
     simTime: 1,

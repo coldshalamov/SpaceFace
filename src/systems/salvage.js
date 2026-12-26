@@ -17,7 +17,6 @@
 // zoneId, …)); NEVER Math.random. The per-zone hash stream is independent of live state.world.rng
 // draw-order, so interleaving with other sector:enter consumers can't shift our rolls.
 
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
@@ -27,6 +26,10 @@ import { buildAdventureOffer } from './wreckCourt.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_NAME_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 
+
+function spokenUnits(n) {
+  return `${n} unit${n === 1 ? '' : 's'}`;
+}
 
 function spokenCommodity(id) {
   const name = COMMODITY_NAME_BY_ID.get(id);
@@ -39,6 +42,7 @@ import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js'
 import { getFarActor } from '../world/farActorTable.js';
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeFingerprint } from '../data/tallyThree.js';
+import { hash32 } from '../core/rng.js';
 
 // Tuning (kept conservative so we never blow the ship/entity budget — brief: ≤2 salvage per zone).
 const MAX_SALVAGE_PER_ZONE = 2;     // hard cap on entities placed per derelict zone
@@ -140,31 +144,17 @@ export const salvage = {
     }
 
     // On sector entry, (re)plan salvage for this sector's derelict fields.
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-    // drains the same plan under its slice clock in listener order.
     this.bus.on('sector:enter', (p) => {
       // A tail-sliced emit's payload can outlive the enter that minted it: entering B
       // while A's tail drains would replan A's sector on the live world and filter
-      // state.salvage.points to the dead sector. Synthetic payloads (tests, census)
-      // carry no epoch and always run.
+      // state.salvage.points to the dead sector. Synthetic payloads (tests) carry no
+      // epoch and always run.
       if (p && p.enterEpoch != null && this.state && this.state.world
           && this.state.world.enterSerial != null
           && p.enterEpoch !== this.state.world.enterSerial) return;
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
       this._planForSector(p && p.sectorId);
     });
 
-    // Census mount (vesper pattern): register a cook provider so derelict salvage points
-    // plan inside the renderer's deterministic sector census (jump + opening) instead of
-    // relying on this listener's emit position. _planForSector's plannedSectorId guard
-    // makes the emit listener's own call a no-op — ordering insurance, not a second plan.
-    if (this.helpers) {
-      this._cookProvider = (sector) => this._planForSectorSteps((sector && sector.id)
-        || (this.state && this.state.world && this.state.world.currentSectorId));
-      (this.helpers.sectorCookProviders
-        || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
-    }
     this.bus.on('aftermathWreck:recorded', (p) => this._onPlayerWreckMarker(p));
     this.bus.on('aftermathWreck:spawned', (p) => this._onPlayerWreckSpawned(p));
     // Scanning a communicator is an alternate trigger to reaching it (scan:completed carries a target).
@@ -582,8 +572,6 @@ export const salvage = {
   // PLACEMENT (deterministic, on sector entry)
   // =====================================================================================
   _planForSector(sectorId) {
-    // Sync lane (emit listener): drain the chunked steps inline — the census drive
-    // holds the same generator across its slices.
     for (const _ of this._planForSectorSteps(sectorId)) { /* inline */ }
   },
 
@@ -1322,14 +1310,14 @@ export const salvage = {
       if (!this.bus) return;
       this.bus.emit('toast', {
         text: accepted > 0
-          ? `Cradle held the core — the bay took ${accepted} units and ${refused} units are still on it.`
-          : `Cradle held the core — no room in the bay. ${refused} units stay on the core.`,
+          ? `Cradle held the core — the bay took ${spokenUnits(accepted)} and ${spokenUnits(refused)} ${refused === 1 ? 'is' : 'are'} still on it.`
+          : `Cradle held the core — no room in the bay. ${spokenUnits(refused)} ${refused === 1 ? 'stays' : 'stay'} on the core.`,
         kind: 'warn', ttl: 4,
       });
       if (lost > 0) {
         this.bus.emit('comms:log', {
           from: 'SALVAGE CRADLE',
-          text: `Delivery short: ${lost} units scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+          text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
           kind: 'salvage',
         });
       }
@@ -1362,14 +1350,14 @@ export const salvage = {
     const pct = Math.round(pocket.integrity * 100);
     this.bus.emit('toast', {
       text: accepted > 0
-        ? `Cradle took the core — ${accepted} units ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
+        ? `Cradle took the core — ${spokenUnits(accepted)} ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
         : 'Cradle took the core — the salvage bay could not take one more unit.',
       kind: accepted > 0 ? 'info' : 'warn', ttl: 4,
     });
     if (lost > 0) {
       this.bus.emit('comms:log', {
         from: 'SALVAGE CRADLE',
-        text: `Delivery short: ${lost} units scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+        text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
         kind: 'salvage',
       });
     }
@@ -1897,10 +1885,7 @@ function cleanIdentity(value) {
 
 // FNV-1a fallback (mirrors core/rng.hash32) — only used if the core helper isn't wired (headless).
 function fallbackHash32(...args) {
-  let h = 0x811c9dc5;
-  const str = args.join('|');
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return h >>> 0;
+  return hash32(args.join('|'));
 }
 function fallbackMulberry32(seed) {
   let a = seed >>> 0;

@@ -11,7 +11,6 @@
 // never repairs or harms the hull — it records; the prediction is the hook.
 import { SLATE_COLUMN } from '../data/slate.js';
 import { slateWeldSpike, slateColumnInRange, slateColumnLine } from '../characters/slateRules.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 
 const SLATE_COLUMN_GLOBAL_POS = Object.freeze(
@@ -62,14 +61,10 @@ export function createSlateColumn() {
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('sector:enter', (p) => {
+      on('sector:enter', () => {
         this._readArmed = true;
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       on('save:loaded', () => this._sync());
       on('game:newGame', () => { this._readArmed = true; this._sync(); });
       on('service:completed', (p) => this._onService(p));
@@ -78,18 +73,6 @@ export function createSlateColumn() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flags() {

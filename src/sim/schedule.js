@@ -153,8 +153,6 @@ const declarations = [
   system(480, 'actions', table(ALL)),
   system(2380, 'beacons', calendar(ADVENTURE, 4)),
   system(1340, 'travelLanes', calendar(ADVENTURE, 5), { events: ADVENTURE }),
-  system(420, 'orbitalGallery', table(ADVENTURE), { events: ADVENTURE, idle: 'hasWork', module: '../gallery/orbital/system.js' }),
-  system(430, 'kineticLeague', table(ADVENTURE), { events: ADVENTURE, module: '../sports/kineticLeague/system.js', factory: 'createKineticLeague' }),
   system(490, 'heroManeuvers', table(ALL)),
   system(500, 'flightSlot', table(ALL), { cap: FLIGHT, registryName: 'flight', aliases: ['flightV3'],
     module: '../systems/flightV3.js', exportName: 'flightV3' }),

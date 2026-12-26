@@ -19,6 +19,13 @@ import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 // recording bus, and a spawnEntity helper. The plant instance is a copy so the module singleton
 // is never left holding this test's state.
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function boot(plant, { registryGet = null } = {}) {
   const state = {
     simTime: 0, mode: 'flight', playerId: 1,
@@ -47,9 +54,10 @@ function boot(plant, { registryGet = null } = {}) {
     },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
-  inst.init({ state, bus, helpers, registry: { get: registryGet || (() => null) } });
+  const registry = { get: registryGet || (() => null) };
+  inst.init({ state, bus, helpers, registry });
   state.entities.set(1, helpers.spawnEntity({ id: 1, type: 'ship', team: 1, mass: 60, pos: { x: 0, z: 0 } }));
-  return { state, bus, helpers, inst };
+  return { state, bus, helpers, registry, inst };
 }
 
 // The same fake npcJobsRuntime seam test/inference-plants-batch9.test.mjs uses: a granted lease
@@ -93,7 +101,7 @@ test('PL-09: New Game clears the tug memory — the next tick scans and dispatch
   assert.equal(h.bus.find(PL09_DISPATCHED_EVENT).length, 1, 'the tug comes for the aged wreck');
   assert.equal(h.inst._nextScanAt, 500 + PL09_TUNING.scanPeriodS, 'stamp came from the real scan');
 
-  h.bus.emit('game:newGame', {});
+  startOver(h.inst, h);
   assert.equal(h.inst._lease, null, 'the previous campaign lease is dropped');
   assert.equal(h.inst._resolved.size, 0, 'settled wreck ids belong to the old campaign');
 
@@ -152,7 +160,7 @@ test('PL-09: a wreck id settled by a cut tow line can be towed again next campai
   assert.equal(h.bus.find(PL09_DISPATCHED_EVENT).length, 1, 'settled this campaign: never re-dispatched');
 
   // New Game recycles the id into the fresh campaign; the old settle must not follow it.
-  h.bus.emit('game:newGame', {});
+  startOver(h.inst, h);
   h.state.simTime = 0;
   h.inst.update(1 / 60, h.state);
   const dispatches = h.bus.find(PL09_DISPATCHED_EVENT);
@@ -180,7 +188,7 @@ test('PL-177: New Game lets a pod snag on a hull again on the new clock', () => 
   assert.equal(h.bus.find(PLANTS_SNAGGED_POD_EVENT).length, 1, 'the pre-reset stamp still waits');
 
   // New Game: the vignette memory belongs to the old campaign.
-  h.bus.emit('game:newGame', {});
+  startOver(h.inst, h);
   h.state.simTime = 1;
   h.inst.update();
   assert.equal(h.bus.find(PLANTS_SNAGGED_POD_EVENT).length, 2, 'a pod snags again in the new campaign');

@@ -682,6 +682,10 @@ export class ManeuverPlanner {
         }
       }
     }
+    // A moving socket has to keep up with the load before it can close.
+    // Use the tug's own cruise and yaw limits during that maneuver.
+    const matching = intent.matchFormationVelocity && !desired.obstacleAvoidance && !reflex;
+    if (matching && intent.speedLimit > 0) envelope.maxSpeed = intent.speedLimit;
     if (intent.reason?.startsWith('vignette_motion:') && intent.targetId == null
       && intent.formationVelocity && !desired.obstacleAvoidance && !reflex) {
       const pointSpeed = Math.hypot(intent.formationVelocity.x, intent.formationVelocity.z);
@@ -715,7 +719,7 @@ export class ManeuverPlanner {
     // intercept deliberately has weak strafe, which left two braking wings
     // sliding together even when the planner had chosen opposite shoulders.
     const lateralBurst = isLateralBurst(reflex) || choreoDodge || desired.shipCrossing === true;
-    const strafeAuthority = lateralBurst
+    const strafeAuthority = matching ? 1 : lateralBurst
       ? Math.max(strafeAuthorityForKind(kind), config.reflexStrafeAuthority)
       : strafeAuthorityForKind(kind);
     const emergencyManeuver = desired.obstacleAvoidance || desired.obstacleBrake
@@ -809,7 +813,8 @@ export class ManeuverPlanner {
       strafe: strafeAuthority,
       turnGate,
       slew: hullScale.slew * poiseSlew,
-      turnScale: windupTell ? WINDUP_TURN_SCALE : 1,
+      turnScale: matching && intent.turnRate > 0 ? Math.min(1, intent.turnRate / config.yawRateTarget)
+        : windupTell ? WINDUP_TURN_SCALE : 1,
       hullTrack: finite(hullScale.track),
       hullDamp: finite(hullScale.damp),
       hullAccel: finite(hullScale.accel),

@@ -351,7 +351,8 @@ test('candidate modules exist under allowlist paths', () => {
     'src/careers/ladders/prospectorLadderDefs.js',
     'src/careers/ladders/prospectorLadderFsm.js',
     'test/prospector-ladder.test.mjs',
-    '.campaign/CAREER-PROSPECTOR-LADDER-GROK-001/prompt.md',
+    // The .campaign prompt was a local campaign working file, never tracked in the repo;
+    // its existence protected no behaviour, so that entry is retired.
   ]) {
     assert.equal(existsSync(join(repoRoot, rel)), true, `missing ${rel}`);
   }

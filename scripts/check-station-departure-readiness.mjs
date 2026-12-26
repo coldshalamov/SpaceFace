@@ -7,6 +7,9 @@
 // and keeps undock reachable ("Launch Anyway") — committed through the canonical bus event.
 // Source-matching runs on comment-stripped source so a block-commented read cannot satisfy it.
 import assert from 'node:assert/strict';
+import { registerRootHudTasks } from '../src/ui/hudRates.js';
+import { departureChipIntent } from '../src/ui/station/stationApp.js';
+import { stationExitNeedsConfirm } from '../src/ui/station/stationHubModel.js';
 import { readFileSync } from 'node:fs';
 
 import {
@@ -14,10 +17,8 @@ import {
   departureReadinessSummary,
 } from '../src/ui/station/stationDepartureModel.js';
 
-const ROOT = new URL('.', import.meta.url);
 const appSource = readFileSync(new URL('../src/ui/station/stationApp.js', import.meta.url), 'utf8');
-const uiRootSource = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-const modelSource = readFileSync(new URL('../src/ui/station/stationDepartureModel.js', import.meta.url), 'utf8');
+
 
 function stripJsComments(src) {
   return src
@@ -26,7 +27,6 @@ function stripJsComments(src) {
 }
 
 const app = stripJsComments(appSource);
-const model = stripJsComments(modelSource);
 
 assert.equal(typeof departureReadinessSummary, 'function',
   'station departure model must export its pure summary contract for behavioral verification');
@@ -113,58 +113,49 @@ assert.match(app, /launchEl\.setAttribute\('data-state', depState\)/,
   'Undock command must expose its readiness state for styling and inspection');
 assert.match(app, /launchEl\.setAttribute\('aria-label', `Undock\. \$\{dep\.title\}`\)/,
   'Undock command must consume the behaviorally verified accessible departure label');
-assert.match(app, /if \(dep\.state !== 'ready'\) \{ openDeparturePop\(\); return false; \}/,
+assert.match(app, /if \(dep\.state !== 'ready' \|\| trial\) \{ openDeparturePop\(trial\); return false; \}/,
   'launching while not ready must open the Departure Check instead of stranding the player');
 assert.match(app, /data-pop-launch/,
   'the Departure Check must keep a visible Launch Anyway control');
 assert.match(app, /if \(ev\.target\.closest\('\[data-pop-launch\]'\)\) \{ closePop\(\); commitUndock\(\); \}/,
   'Launch Anyway must commit the canonical undock');
-assert.match(app, /function commitUndock\(\) \{\s*if \(ctx && ctx\.bus\) ctx\.bus\.emit\('dock:undocked', \{ committed: true, intent: 'explicit', source: 'sx-dock' \}\);\s*\}/,
+assert.match(app, /function commitUndock\([^)]*\) \{\s*if \(ctx && ctx\.bus\) ctx\.bus\.emit\('dock:undocked', \{ committed: true, intent: 'explicit', source: 'sx-dock'/,
   'committed departure emits the single canonical dock:undocked');
+assert.equal(stationExitNeedsConfirm('implicit', 'ready', false), true);
+assert.equal(stationExitNeedsConfirm('explicit', 'risk', false), true);
+assert.equal(stationExitNeedsConfirm('explicit', 'risk', true), false);
 console.log('ok    live shell: Undock reads live readiness, Departure Check + Launch Anyway reachable');
 
 // ── 4) Readiness stays live: refresh re-renders the tile from current state ──
-assert.match(uiRootSource, /def\.refresh\(this\.ctx, \{ periodic: true \}\)/,
-  'the UI heartbeat must re-refresh modal screens so the Undock tile stays current');
-// INF-095: refresh short-circuits while the shell is hidden (onShow repaints everything from
-// live state), then paints status first thing when it IS shown — the guard is part of the
-// contract, not a violation of it.
-assert.match(app, /function refresh\(_nextCtx, options = \{\}\) \{\s*if \(!shown\) return;\s*renderStatus\(\);/,
-  'shell refresh must keep the hidden-screen guard, then repaint status (vitals + Undock readiness) from live state');
+const tasks = new Map(), refreshes = [];
+const manager = { isOpen: () => true,
+  getActiveScreenDef: () => ({ refresh: (ctx, options) => refreshes.push([ctx, options]) }) };
+const ctx = { state: readyState() };
+registerRootHudTasks({ ctx, screenManager: manager,
+  hud: { frameTasks: { register: (id, run) => tasks.set(id, run) } } });
+tasks.get('open-screen')();
+manager.isOpen = () => false;
+tasks.get('open-screen')();
+assert.deepEqual(refreshes, [[ctx, { periodic: true }]], 'refresh only the open screen');
+assert.match(app, /function refresh\(_nextCtx, options = \{\}\) \{\s*if \(!shown\) return;[^}]*renderStatus\(\);/,
+  'visible station refresh repaints vitals and Undock status');
 console.log('ok    liveness: shell refresh repaints Undock readiness from live state each heartbeat');
 
-// ── 5) Chip projection keeps routing players to real destinations ────────────
-assert.match(model, /function departureReadinessChips\(state\)/,
-  'departure readiness must compute chips from live state');
-assert.match(model, /departureMissionChip\(state\)/, 'departure readiness must include tracked mission/nav state');
-assert.match(model, /function departureTradeWaypointChip\(state, waypoint\)/,
-  'departure readiness must summarize trade route waypoints');
-assert.match(model, /trackedMissionId/, 'departure readiness must read trackedMissionId');
-assert.match(model, /activeJobs\.length > 0/,
-  'departure readiness must distinguish active-but-untracked missions from having no job');
-assert.match(model, /1 untracked job/,
-  'departure readiness must tell players when an active mission still needs tracking');
-assert.match(model, /Open Mission Log to track the active job/,
-  'untracked mission readiness must route players to the Mission Log with a clear action');
-assert.match(model, /state && state\.nav && state\.nav\.waypoint/, 'departure readiness must fall back to nav waypoint');
-assert.match(model, /waypoint\.kind !== 'trade'/, 'departure readiness must identify trade waypoints');
-assert.match(model, /commodityId/, 'departure trade route readiness must read waypoint commodity ids');
-assert.match(model, /targetTab: 'market'/, 'trade and hold readiness chips must route to Market');
-assert.match(model, /targetScreen: 'missionLog'/, 'tracked objective readiness chips must route to Mission Log');
-assert.match(model, /Open Missions to accept and track a job/,
-  'empty mission readiness must still route players to the station contract board');
-assert.match(model, /targetTab: 'missions'/, 'contract-board readiness chips must route to Missions');
-assert.match(model, /targetTab: 'services'/, 'fuel and hull readiness chips must route to Services');
-assert.match(model, /actionLabel:/, 'actionable departure chips must expose clear accessible action labels');
-assert.match(model, /departureCargoChip\(state\)/, 'departure readiness must include cargo hold free space');
-assert.match(model, /capVolume/, 'departure readiness must read cargo capVolume');
-assert.match(model, /departureFuelChip\(state\)/, 'departure readiness must include fuel state');
-assert.match(model, /state && state\.fuel/, 'departure readiness must read state.fuel');
-assert.match(model, /departureHullChip\(state\)/, 'departure readiness must include hull state');
-assert.match(model, /state\.entities\.get\(state\.playerId\)/, 'departure readiness must read the live player entity');
-assert.match(model, /Undock remains available/,
-  'departure summary must explain that readiness warnings do not hard-block undock');
-console.log('ok    chips: track/trade-route/hold/fuel/hull projections keep destination routing');
+// Exercise the actual remedies instead of matching the words in each chip.
+const ship = readyState();
+const remedy = label => departureChipIntent(departureReadinessChips(ship).find(c => c.label === label));
+ship.fuel.current = 10;
+assert.equal(remedy('Fuel').destination, 'concourse');
+assert.equal(remedy('Fuel').service, 'refuel');
+ship.entities.get(ship.playerId).hull = 10;
+assert.equal(remedy('Hull').service, 'repair');
+ship.nav.waypoint = null;
+ship.ui.trackedMissionId = null;
+assert.deepEqual(remedy('Track'), { screen: 'missionLog' });
+ship.missions.active = [];
+assert.equal(remedy('Track').destination, 'contracts');
+ship.nav.waypoint = { kind: 'trade', commodityId: 'cmdty_fuel_cells', stationId: 'station_helios' };
+assert.deepEqual(remedy('Route').options, { tradeMode: 'buy', commodityId: 'cmdty_fuel_cells' });
 
 // ── 6) Live station services resolve from the docked station record ────────
 assert.match(app, /function resolveStation\(ctx\)/,

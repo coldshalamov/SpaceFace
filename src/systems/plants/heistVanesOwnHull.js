@@ -4,6 +4,7 @@
 // his enemy, or stand your ground and be his successor.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { holdPlantOffer } from './plantOffer.js';
@@ -24,34 +25,23 @@ export const J13_VANES_HULL_TUNING = Object.freeze({
   successorPayCr: 12000,
 });
 
-export const heistVanesOwnHull = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_VANES_HULL_TUNING.sector]),
-  name: 'heistVanesOwnHull',
+const T = J13_VANES_HULL_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const heistVanesOwnHull = roadsideJob({
+  name: 'heistVanesOwnHull', site: T,
+  settled: world => world.vaneStance === 'enemy' || world.vaneStance === 'successor',
+  reset() {
     this._hullId = null;
     this._slowNoted = false;
     this._lifted = false;
     this._liftedAt = null;
-    this._done = false;
-    this._unsubs = [];
-    const on = (ev, fn) => {
-      if (!this.bus || typeof this.bus.on !== 'function') return;
-      this._unsubs.push(this.bus.on(ev, fn));
-    };
+  },
+  bind(on) {
     on('jobs13:vanesHull:claimSeat', () => this._settleSuccessor());
   },
-
   _settleSuccessor() {
     const state = this.state;
     if (!state || this._done || !this._lifted) return;
-    const T = J13_VANES_HULL_TUNING;
     this._done = true;
     holdPlantOffer(this, 'vanesHull', false);
     state.world.vaneStance = 'successor';
@@ -64,38 +54,20 @@ export const heistVanesOwnHull = {
       this.bus.emit('toast', { text: 'Vane steps back from the rail. Sker has a new hand on the Line.', kind: 'good', ttl: 4.4 });
     }
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    const T = J13_VANES_HULL_TUNING;
-    if ((state.world && state.world.currentSectorId) !== T.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-
-    if (!this._spawned) {
-      if (state.world.vaneStance === 'enemy' || state.world.vaneStance === 'successor') return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const hull = this.helpers.spawnEntity({
-        type: 'prop', mass: 920, radius: 26,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
-        data: { heistVanesHull: true, tetherable: true, nonHostile: true, scanLabel: "VANE'S HULL" },
-      });
-      if (hull && hull.id != null) this._hullId = hull.id;
-      return;
-    }
-
-    if (this._done) return;
+  spawn() {
+    const hull = this.helpers.spawnEntity({
+      type: 'prop', mass: 920, radius: 26,
+      pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+      data: { heistVanesHull: true, tetherable: true, nonHostile: true, scanLabel: "VANE'S HULL" },
+    });
+    if (hull && hull.id != null) this._hullId = hull.id;
+  },
+  step(dt, state, player, now) {
     const hull = this._hullId != null && state.entities.get(this._hullId);
     if (!hull || hull.alive === false || !hull.pos) return;
     if (!hull.vel) hull.vel = { x: 0, z: 0 };
 
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(hull.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, hull);
 
     if (!this._lifted) {
       if (!latched) return;
@@ -110,8 +82,7 @@ export const heistVanesOwnHull = {
       const d = Math.hypot(dx, dz) || 1;
       hull.vel.x = (dx / d) * 20 * pace;
       hull.vel.z = (dz / d) * 20 * pace;
-      hull.pos.x += hull.vel.x * dt;
-      hull.pos.z += hull.vel.z * dt;
+      drift(hull, dt);
       if (distXZDefaulted(hull.pos, T.anchor) >= T.liftWu) {
         this._lifted = true;
         this._liftedAt = now;
@@ -140,8 +111,7 @@ export const heistVanesOwnHull = {
       hull.vel.x *= (1 - 0.4 * dt);
       hull.vel.z *= (1 - 0.4 * dt);
     }
-    hull.pos.x += hull.vel.x * dt;
-    hull.pos.z += hull.vel.z * dt;
+    drift(hull, dt);
 
     const elapsed = now - this._liftedAt;
     const clearOfHook = distXZDefaulted(hull.pos, T.anchor);
@@ -165,20 +135,4 @@ export const heistVanesOwnHull = {
       this._settleSuccessor();
     }
   },
-
-  destroy() {
-    if (Array.isArray(this._unsubs)) {
-      for (const off of this._unsubs) { try { if (typeof off === 'function') off(); } catch (_) {} }
-    }
-    this._unsubs = [];
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._hullId = null;
-    this._slowNoted = false;
-    this._lifted = false;
-    this._liftedAt = null;
-    this._done = false;
-  },
-};
+});

@@ -14,7 +14,6 @@ import { initFurnaceCapstan, stepFurnaceCapstan, syncFurnaceCapstan,
   removeFurnaceCapstan } from '../missions/furnaceCapstan.js';
 import { noteFurnaceArrival, furnaceReceiptLine, furnaceDetailRead } from '../missions/furnaceArrivalScene.js';
 import { FURNACE_INTAKE } from '../data/furnace.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 
 /** A furnace takes freight and rock — pods, jettisoned cargo, loose asteroids. Never
  *  hulls, stations, wrecks, drones, or living things. */
@@ -56,13 +55,7 @@ export function createFurnaceIntake() {
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._sync();
-      });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
+      on('sector:enter', () => this._sync());
       on('save:restoring', () => { this._restoring = true; });
       on('save:loaded', () => { this._restoring = false; this._sync(); });
       on('mission:accepted', () => this._sync());
@@ -78,18 +71,6 @@ export function createFurnaceIntake() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     _flags() {

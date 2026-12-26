@@ -4,12 +4,7 @@
 // Conditional hostility lives here instead of being faked through reputation relations.
 
 import { hash32, mulberry32 } from '../core/rng.js';
-
-function freeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
 export const FACTION_DOCTRINES = freeze({
   faction_scn: {

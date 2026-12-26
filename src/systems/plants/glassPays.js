@@ -71,7 +71,6 @@ export const glassPaysPlant = {
     on('physics:impact', (p) => this._onImpact(p));
     // game:newGame: the cooldown ledger holds absolute simTimes — with simTime back near
     // zero, `now - last` goes negative and collect/ring keys stay blocked early in the run.
-    on('game:newGame', () => this._cooldowns.clear());
   },
 
   update: eventOnly,

@@ -37,6 +37,10 @@ function harness({ awaitCook = true, cook = async () => true } = {}) {
       return () => { calls.pulses--; };
     },
     afterPresent,
+    // 635c7809a1 [FND:LIFE-35]: the finalizer now publishes at a real frame boundary
+    // (nextRunFrame in main.js) instead of afterPresent alone. Frame-boundary platform
+    // stub: resolves true while the transition is current, null once superseded.
+    nextRunFrame: async (wait) => (wait && typeof wait.isCurrent === 'function' ? wait.isCurrent() : true) === false ? null : true,
     nowMs: () => 0,
     INITIAL_AUTHORED_VISUAL_TIMEOUT_MS: 180000,
     waitForAuthoredPartLibrary: async () => true,

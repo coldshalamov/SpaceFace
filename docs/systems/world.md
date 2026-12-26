@@ -24,7 +24,7 @@ Both modes use [activityRuntime.js](../../src/world/activityRuntime.js). Start a
 - `src/data/sectorCoordinates.js`: `SECTOR_GLOBAL_ORIGINS` (frozen, one origin per sector, lattice `SECTOR_ORIGIN_LATTICE_WU`), `CORRIDOR_SECTOR_IDS`, `sectorLocalToGlobalForSector`, `globalToSectorLocalForSector`, `sectorMembershipAtGlobal` (nearest origin wins), `planDesiredResidency`, `planMaterializedResidents`, `RESIDENCY_TIER` (`FULL`, `REDUCED`, `RECORD_ONLY`), `HELIOS_STARTER_PROTECTION_RADIUS_WU`, `DEFAULT_SECTOR_ID`.
 - `src/data/sectorZones.js`: `ZONE_TYPES`, `SECTOR_ZONES` (authored zones plus accepted user-content places), `zonesForSector`, `zoneAt` (smallest containing disc wins), `zoneThreat`, `planZoneSpawns` (needs the caller's sim RNG; places hostile squads on zones that carry `presence`).
 - `src/data/authoredPlaces.js`: `AUTHORED_PLACE_ZONES` and `appendAuthoredZones(base, additions)`, an additive seam into the same zone map. It appends; it never replaces a sector's list.
-- `src/core/atlasIndex.js`: `buildAtlasIndex`, `ATLAS_SCHEMA`, `ATLAS_NODE_KINDS` (sector, station, gate, zone, poi), `ATLAS_EDGE_KINDS`, `DISCOVERY_TIER`, `gateNodeId`. A derived read model of sectors and zones with global positions. It is not a registry and holds no live discovery.
+- `src/core/atlasIndex.js`: `buildAtlasIndex`, `ATLAS_SCHEMA`, `ATLAS_NODE_KINDS` (sector, station, gate, zone, poi), `DISCOVERY_TIER`, `gateNodeId`. A derived read model of sectors and zones with global positions. It is not a registry and holds no live discovery.
 
 ### Sector character (read-only tables)
 

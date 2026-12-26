@@ -6,8 +6,11 @@ import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 test('an enemy clearing cone cannot claim the player is projecting a cone', () => {
   const npc = { kind: 'cone', tag: 'npc', ownerId: 8, engaged: true };
   assert.equal(fieldHud._resolve({ active: [npc] }, 2, null).text, '');
+  // HUD-POWER-BAR (f10cd0fe03): player power state, cooldowns and active rings
+  // live on the power-bar tiles — never as floating pills — so even the player's
+  // own engaged repulsor no longer speaks through this readout.
   const own = { kind: 'repulsor', ownerId: 1, expireAt: 8, engaged: true };
-  assert.equal(fieldHud._resolve({ active: [npc, own] }, 2, null).text, 'REPULSOR — ENGAGED 6s');
+  assert.equal(fieldHud._resolve({ active: [npc, own] }, 2, null).text, '');
 });
 
 test('breaking an enemy shield celebrates at that hull without claiming the player lost shields', () => {

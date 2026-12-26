@@ -3,13 +3,17 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { removeCargo } from '../src/systems/cargo.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import {
   CONTRACT_47A_B0_TAG,
   CONTRACT_47A_SAMPLE_ID,
   missions as missionsProto,
 } from '../src/systems/missions.js';
+import { CONTRACT_47A_REWARD_CR } from '../src/systems/missionShared.js';
+
+// ad61020c66 "Tow the 47-A sample to Helios": recovery is latching the physical sample
+// body beside the marked rock and towing it in — mining the rock mints no cargo sample.
+// The Skim (W-BOOKS-0-2) then resolves inline at the Helios dock before the dock step.
 
 function harness(seed = 47) {
   const state = createGameState(seed);
@@ -34,11 +38,18 @@ function harness(seed = 47) {
   bus.on('economy:grantCredits', (payload) => credits.push(payload));
   bus.on('faction:repDelta', (payload) => rep.push(payload));
   bus.on('toast', (payload) => toasts.push(payload));
+  let nextId = 50;
   const helpers = {
     voice: { say: () => true },
     mulberry32: (value) => {
       let a = value >>> 0;
       return () => ((a = (a + 0x6D2B79F5) >>> 0) / 4294967296);
+    },
+    spawnEntity: (spec) => {
+      const ent = { ...spec, id: nextId++, alive: true, vel: spec.vel || { x: 0, z: 0 } };
+      state.entities.set(ent.id, ent);
+      state.entityList.push(ent);
+      return ent;
     },
   };
   const missions = Object.assign({}, missionsProto);
@@ -51,41 +62,55 @@ function contract(h) {
   return h.state.missions.active.find((mission) => mission.storyTag === CONTRACT_47A_B0_TAG);
 }
 
+// The sample body the contract spawns beside the marked rock; latching it as the player
+// is the recovery act the tow redesign uses.
+function latchSample(h) {
+  const body = h.missions.promoteContract47aSample();
+  assert.ok(body, 'the sample body materializes');
+  h.state.player.tether = { active: true, targetId: body.id };
+  h.bus.emit('tether:latched', { targetId: body.id, sourceId: h.state.playerId });
+  return body;
+}
+
 test('Contract 47-A is received, located, recovered, delivered and settled once', () => {
   const h = harness();
   const mission = contract(h);
   assert.ok(mission, 'new game receives one active 47-A recovery order');
   assert.equal(h.state.ui.trackedMissionId, mission.id);
   assert.equal(h.state.nav.waypoint.label, '47-A sample');
-  assert.deepEqual(h.state.nav.waypoint.pos, h.asteroid.pos);
+  const body = h.missions.contract47aSampleEntity();
+  assert.ok(body, 'the sample body is live at the marked rock');
+  assert.deepEqual(h.state.nav.waypoint.pos, body.pos);
   assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
 
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 0, 'dock-before-recovery cannot skip the contract');
   assert.ok(contract(h), 'failed delivery remains recoverable');
 
-  h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { x: 900, z: 900 } });
-  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], undefined, 'unmarked rock cannot mint evidence');
+  // Latching any other rock is not recovery, and mining the unmarked rock mints nothing.
+  h.bus.emit('tether:latched', { targetId: h.asteroid.id, sourceId: h.state.playerId });
+  assert.notEqual(mission.params.sampleRecovered, true, 'an unmarked rock cannot be the sample');
   h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
-  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], 1);
-  assert.ok(h.state.story.persistentCargo.includes(CONTRACT_47A_SAMPLE_ID), 'sample is protected in transit');
-  assert.equal(removeCargo(h.state, CONTRACT_47A_SAMPLE_ID, 1), 0, 'sample cannot be discarded before delivery');
+  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], undefined, 'mining cannot mint the assay cargo');
+
+  latchSample(h);
+  assert.equal(mission.params.sampleRecovered, true, 'latching the sample body recovers it');
+  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], undefined,
+    'the sample is the towed body, not cargo');
   assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
-  assert.deepEqual(h.state.nav.waypoint.pos, h.station.pos);
+  assert.equal(h.state.nav.waypoint.stationId, 'station_helios');
 
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
-  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], undefined);
-  assert.equal(h.state.story.persistentCargo.includes(CONTRACT_47A_SAMPLE_ID), false);
   assert.equal(contract(h), undefined);
-  assert.equal(h.credits.filter((row) => row.amount === 400).length, 1, 'canonical story reward lands once');
+  assert.equal(h.credits.filter((row) => row.amount === CONTRACT_47A_REWARD_CR).length, 1, 'canonical story reward lands once');
   assert.ok(h.rep.some((row) => row.factionId === 'faction_scn' && row.delta === 5));
   const receipt = h.state.missions.receipts.find((row) => row.missionId === mission.id);
   assert.equal(receipt.outcome, 'completed');
-  assert.equal(receipt.rewardCr, 400);
-  assert.ok(h.toasts.some((row) => /Contract 47-A.*\+400 cr/.test(row.text)));
+  assert.equal(receipt.rewardCr, CONTRACT_47A_REWARD_CR);
+  assert.ok(h.toasts.some((row) => new RegExp(`Mission complete: Bring back the 47-A sample \\+${CONTRACT_47A_REWARD_CR} cr`).test(row.text)));
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.equal(h.credits.filter((row) => row.amount === 400).length, 1, 'repeat dock cannot duplicate settlement');
+  assert.equal(h.credits.filter((row) => row.amount === CONTRACT_47A_REWARD_CR).length, 1, 'repeat dock cannot duplicate settlement');
 });
 
 test('recovery site fix survives the bound body shelving to its field record', () => {
@@ -94,33 +119,30 @@ test('recovery site fix survives the bound body shelving to its field record', (
   assert.ok(mission, 'new game receives one active 47-A recovery order');
   const site = h.missions.contract47aSampleSite();
   assert.ok(site && site.live === true && site.pos, 'bound body is the live site while materialized');
-  assert.deepEqual(site.pos, h.asteroid.pos);
+  assert.deepEqual(site.pos, mission.params.sampleBodyPos);
 
-  // The far-actor regime shelves the body: entity removed, durable record takes the identity.
-  const shelf = insertAsteroidFieldRock(h.state, {
+  // The far-actor regime shelves the bodies: entities removed, durable record takes identity.
+  insertAsteroidFieldRock(h.state, {
     id: h.asteroid.id,
     pos: { x: h.asteroid.pos.x, z: h.asteroid.pos.z },
     radius: 8, mass: 400, hull: 100, hullMax: 100,
     data: { ...h.asteroid.data },
   });
+  const liveBody = h.missions.contract47aSampleEntity();
+  if (liveBody) h.state.entities.delete(liveBody.id);
   h.state.entities.delete(h.asteroid.id);
   h.state.entityList.length = 0;
   assert.equal(h.missions.contract47aSampleEntity(), null, 'live read must not fake a shelved body');
 
   const shelved = h.missions.contract47aSampleSite();
   assert.ok(shelved && shelved.live === false, 'the recorded fix keeps the site while shelved');
-  assert.deepEqual(shelved.pos, mission.params.samplePos,
+  assert.deepEqual(shelved.pos, mission.params.sampleBodyPos,
     'the display fix is the recorded site, never a substitute body');
 
   // The seam lesson promotes the durable record back rather than staging a substitute rock.
-  h.missions.helpers.spawnEntity = (spec) => {
-    const ent = { alive: true, vel: { x: 0, z: 0 }, ...spec };
-    h.state.entities.set(ent.id, ent);
-    h.state.entityList.push(ent);
-    return ent;
-  };
   const promoted = h.missions.promoteContract47aSample();
-  assert.ok(promoted && promoted.id === shelf.id, 'promote re-mints the bound body by durable id');
+  assert.ok(promoted, 'promote re-mints the bound body');
+  assert.deepEqual(promoted.pos, mission.params.sampleBodyPos, 'at the recorded site');
   assert.equal(h.missions.contract47aSampleEntity(), promoted, 'the promoted body is the live source again');
 });
 
@@ -132,24 +154,24 @@ test('the first visit to Helios before the sample is cut says nothing about a mi
   assert.notEqual(mission.params.sampleRecovered, true);
   assert.ok(!h.toasts.some((row) => /sample missing|re-marked/i.test(row.text)),
     'docking before the seam is not a loss');
-  // ...and the contract still closes the ordinary way: cut the sample, dock, story moves on.
-  h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
+  // ...and the contract still closes the ordinary way: latch the sample, dock, story moves on.
+  latchSample(h);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1, 'the 47-A delivery completes after an early visit');
 });
 
-test('missing sample re-marks recovery instead of dead-ending delivery', () => {
+test('a sample cut loose before the dock can be re-latched and delivered', () => {
   const h = harness(48);
-  h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
-  h.state.story.persistentCargo = [];
-  assert.equal(removeCargo(h.state, CONTRACT_47A_SAMPLE_ID, 1), 1);
+  const body = latchSample(h);
+  h.state.player.tether.active = false;
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   const mission = contract(h);
-  assert.ok(mission);
-  assert.equal(mission.params.sampleRecovered, false);
-  assert.match(h.state.nav.waypoint.reason, /Bring the 47-A sample to/);
-  assert.ok(h.toasts.some((row) => /Recovery site re-marked/.test(row.text)));
-  h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
+  assert.ok(mission, 'cutting the sample loose does not dead-end the contract');
+  assert.equal(h.state.story.beatIndex, 0, 'dock without the tow aboard does not settle');
+  assert.equal(h.credits.length, 0, 'no payment for a sample left behind');
+
+  h.state.player.tether.active = true;
+  h.bus.emit('tether:latched', { targetId: body.id, sourceId: h.state.playerId });
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.equal(h.state.story.beatIndex, 1);
+  assert.equal(h.state.story.beatIndex, 1, 're-latching and docking towing settles the contract');
 });

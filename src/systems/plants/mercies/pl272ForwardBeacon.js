@@ -107,21 +107,10 @@ export function createPl272ForwardBeacon() {
       const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnProps();
-      this._drops = 0;
-      this._cleanTakes = 0;
-      this._leftSinceTake = false;
-      this._refillAt = null;
-      this._takeAnnounced = false;
-    },
-
-    _hardReset() {
       this._despawnProps();
       this._drops = 0;
       this._cleanTakes = 0;

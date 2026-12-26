@@ -17,7 +17,7 @@ accepted look, judged by side-by-side stills against the accepted version.
 Places, pods, and 47-A props use the **same bar and the same cameras**. A cargo
 spindle or nav buoy that reads as a tube+ring next to Hitch is below the bar even
 if ships are unfinished. The live object list and the asset-versus-renderer split:
-[`design/program/GRAPHICS_3D_CAMPAIGN.md`](../program/GRAPHICS_3D_CAMPAIGN.md).
+[`design/program/GRAPHICS_3D_CAMPAIGN.md`](../../design/program/GRAPHICS_3D_CAMPAIGN.md).
 
 ---
 

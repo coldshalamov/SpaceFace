@@ -299,42 +299,6 @@ export function drawGlint(g, x, y, { size = 6, a = 0.42, rgb = BONE } = {}) {
   g.restore();
 }
 
-/**
- * The sensor lattice (ORRERY §4 #14): a field of faint points behind the chart that brightens in a
- * soft lens under the pointer. Cheap: one fillRect per point, points on a fixed screen pitch.
- */
-export function drawSensorLattice(g, w, h, { pointer = null, pitch = 30, a = 0.07, lensR = 190, lensA = 0.34, clip = null } = {}) {
-  g.save();
-  if (clip) {
-    g.beginPath();
-    g.rect(clip.x, clip.y, clip.width, clip.height);
-    g.clip();
-  }
-  const px = pointer && Number.isFinite(pointer.x) ? pointer.x : -1e9;
-  const py = pointer && Number.isFinite(pointer.y) ? pointer.y : -1e9;
-  const r2 = lensR * lensR;
-  const x0 = (w % pitch) / 2;
-  const y0 = (h % pitch) / 2;
-  g.fillStyle = rgbaOf(BONE, a);
-  const near = [];
-  for (let y = y0; y < h; y += pitch) {
-    for (let x = x0; x < w; x += pitch) {
-      const dx = x - px;
-      const dy = y - py;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < r2) { near.push(x, y, 1 - Math.sqrt(d2) / lensR); continue; }
-      g.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
-    }
-  }
-  for (let i = 0; i < near.length; i += 3) {
-    const k = near[i + 2];
-    g.fillStyle = rgbaOf(BONE, a + (lensA - a) * k * k);
-    const s = 1.5 + k * 1.2;
-    g.fillRect(near[i] - s / 2, near[i + 1] - s / 2, s, s);
-  }
-  g.restore();
-}
-
 /** A lens halo under the token the pointer rests on: a soft lit ring, the token lifted. */
 export function drawLensHalo(g, x, y, r, { a = 1 } = {}) {
   g.save();

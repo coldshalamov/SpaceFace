@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { ARENA_PALETTE } from '../src/render/arenaFinish.js';
+import { foundryCoreColor } from '../src/render/look.js';
 import { foundryFurnitureProxy, foundryFurnitureShape } from '../src/data/foundryFurniture.js';
 
 function foundry(kind, radius = 16) {
@@ -150,7 +151,12 @@ test('a foundry room solid is dark furniture, not a lit station', () => {
             } else {
               // The block/shutter wear the bank deck in one body: the top carries light panels,
               // mid clamp rails and the dark recessed channel; the sides stay dark mechanical.
-              const band = (f) => (f.luma >= 0.55 ? 'light' : f.luma >= 0.32 ? 'mid' : 'dark');
+              // The crate wears the bank-steel slab palette instead (foundryBankSurface.js:
+              // rivet steel 0x767b7d is its brightest top paint, luma 0.479 — there is no
+              // arena-light panel on it), so its three readable values sit under that ceiling.
+              const band = kind === 'crate'
+                ? (f) => (f.luma >= 0.45 ? 'light' : f.luma >= 0.28 ? 'mid' : 'dark')
+                : (f) => (f.luma >= 0.55 ? 'light' : f.luma >= 0.32 ? 'mid' : 'dark');
               for (const name of ['light', 'mid', 'dark']) {
                 const share = shareOf(top, (f) => band(f) === name);
                 assert.ok(share >= 0.05,
@@ -166,7 +172,8 @@ test('a foundry room solid is dark furniture, not a lit station', () => {
           assert.equal(mat.color.getHex(), expect.color);
           assert.equal(mat.roughness, 0.94);
           assert.equal(mat.metalness, 0.06);
-          if (kind === 'furnace') assert.equal(mat.emissiveIntensity, 0.16);
+          // 6a139878c3: the port finish took the furnace's emissive glow away — dark furniture again.
+        if (kind === 'furnace') assert.equal(mat.emissive.getHex(), 0, 'furnace body carries no emissive');
           else assert.equal(mat.emissiveIntensity, 0);
         }
         assert.equal(mesh.geometry.type, expect.geo);
@@ -174,13 +181,13 @@ test('a foundry room solid is dark furniture, not a lit station', () => {
       if (mat.isMeshBasicMaterial) {
         sawMouth = true;
         assert.equal(kind, 'furnace');
-        // LOOK-05D: the mouth is a small HDR ember core (x4) the bloom chain spreads into a halo,
-        // not a big dim patch. Read it the way visualFactory builds it.
-        const ember = new THREE.Color(0xff8a3c).multiplyScalar(4);
+        // The mouth is a small HDR ember core the bloom chain spreads into a halo, not a big
+        // dim patch. 6a139878c3 moved its paint to the shared port-finish core colour.
+        const ember = foundryCoreColor();
         assert.equal(mat.color.getHex(), ember.getHex(),
           'the furnace mouth glows hot orange');
-        assert.ok(ember.r > 1 && ember.g > 1 && ember.b < ember.r,
-          'the furnace mouth glows hot orange: red and green burn high, blue stays below red');
+        assert.ok(ember.r > 1 && ember.g < ember.r && ember.b < ember.g,
+          'the furnace mouth glows hot orange: red burns highest, blue stays lowest');
         assert.equal(mat.depthWrite, true);
       }
     }

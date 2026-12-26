@@ -482,6 +482,9 @@ test('ordinary-life rhythm: patrol scan and seam survey emit detached typed rece
       targetId: null,
       simTime: 125,
     },
+    entity: { pos: { x: 10, z: 20 } },
+    target: { kind: 'activity', id: null },
+    waypoint: { pos: { x: 30, z: 40 } },
   };
 
   // Record cathedral patrol inspection receipt

@@ -18,7 +18,7 @@ import { marketQuoteValue } from './marketDriverPresenter.js';
 import { findContractRecord } from './entityResolver.js';
 import { WATCHLIST_MAX, cleanPin, pinKindForRef } from '../save/watchlist.js';
 import { numberOr } from '../core/math.js';
-export { WATCHLIST_SCHEMA_VERSION, WATCHLIST_MAX, WATCH_KIND_FOR_TYPE, WATCH_KINDS, pinKindForRef, normalizeWatchlist } from '../save/watchlist.js';
+export { WATCHLIST_MAX, WATCH_KIND_FOR_TYPE, pinKindForRef, normalizeWatchlist } from '../save/watchlist.js';
 
 const KIND_WORD = Object.freeze({
   price: 'Price',

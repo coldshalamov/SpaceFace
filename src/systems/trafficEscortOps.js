@@ -645,6 +645,16 @@ export const trafficEscortOps = {
       effectType,
       effectApplied: effectApplied === true,
       simTime: authority.simTime,
+      // Where it happened, copied now: the screen has no job kernel to ask and no later
+      // moment to ask it. Never part of receiptAuthority, or a moving ship would void its own job.
+      points: {
+        sourceX: context.entity.pos.x,
+        sourceZ: context.entity.pos.z,
+        targetX: (context.target.entity || context.waypoint).pos.x,
+        targetZ: (context.target.entity || context.waypoint).pos.z,
+        routeX: context.waypoint.pos.x,
+        routeZ: context.waypoint.pos.z,
+      },
     };
     this.bus.emit(CERES_JOB_ACTION_RECEIPT_EVENT, receipt);
     this._releaseCausalReservation(

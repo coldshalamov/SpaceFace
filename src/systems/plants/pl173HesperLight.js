@@ -43,7 +43,6 @@ export const HESPER_LIGHT_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const LAMP_SALT = hash32('plantsPl173lamp', HESPER_LIGHT_TUNING.sectorId);
 const LOOKER_SALT = hash32('plantsPl173looker', HESPER_LIGHT_TUNING.sectorId);
 
 /** Deterministic lamp mooring: a hashed bearing and distance off the Shadow Cache. */
@@ -96,8 +95,6 @@ export const pl173HesperLight = {
     on('sector:exit', (pp = {}) => {
       if (!pp.sectorId || pp.sectorId === HESPER_LIGHT_TUNING.sectorId) this._despawnAll();
     });
-    on('save:loaded', () => this._despawnAll());
-    on('game:newGame', () => this._despawnAll());
   },
 
   destroy: encounter.destroyAndDespawn,

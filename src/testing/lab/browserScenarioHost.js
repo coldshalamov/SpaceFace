@@ -10,6 +10,8 @@ import { actions } from '../../systems/actions.js';
 import { flightV3 } from '../../systems/flightV3.js';
 import { weapons } from '../../systems/weapons.js';
 import { physics } from '../../core/physics.js';
+import { initializePhysicsModules } from '../../core/initializePhysicsModules.js';
+import { compilePhysicsModules } from '../../runtime/simWorkerChannel.js';
 import { buildEntitySpawnSpec } from './entityProfiles.js';
 import { createInputTapeDriver, hashInputTape } from './inputTape.js';
 import { buildDeterministicSurface } from './deterministicSurface.js';
@@ -354,6 +356,8 @@ async function runBrowserLabScenarioInternalBody(canonical, options = {}) {
 
     const physicsSys = runtime.getSystem('physics');
     if (physicsSys && typeof physicsSys.prepareBackend === 'function') {
+      // A page has to compile its own wasm; Node reads the pinned files itself.
+      if (!import.meta.url.startsWith('file:')) await initializePhysicsModules(await compilePhysicsModules());
       const ready = await physicsSys.prepareBackend(state, {});
       const sg02Ready = !!(state.physicsRuntime?.diagnostics?.sg02Ready);
       if (ready !== true || !sg02Ready) {

@@ -180,22 +180,24 @@ const GENERATED_BOARD_STATIONS = [
   'station_reach', 'station_sker', 'station_veil', 'station_io_merc',
 ];
 
+// Most rolled cargo jobs now carry their own terms, so a bare one the gambit can build on turns
+// up on some boards only. Walk seeds from 4242 until a live board has one.
 function generateLiveBoards() {
-  const world = initWorld({});
-  const landed = [];
-  for (const stationId of GENERATED_BOARD_STATIONS) {
-    const board = world.missionSystem.ensureBoard(stationId);
-    if (!board || !Array.isArray(board.slots) || !board.slots.length) continue;
-    landed.push(stationId);
-    if (gambitRows(world.state).length) break;
+  for (let seed = SEED; seed < SEED + 8; seed++) {
+    const world = initWorld({});
+    world.state.meta.seed = world.state.seed = seed;
+    for (const stationId of GENERATED_BOARD_STATIONS) {
+      world.missionSystem.ensureBoard(stationId);
+      if (gambitRows(world.state).length) return { ...world, seed, stationId };
+    }
   }
-  return { ...world, landed };
+  return { ...initWorld({}), seed: null, stationId: null };
 }
 
 test('a live generated board gains its Clause Gambit alternative automatically', () => {
   const world = generateLiveBoards();
   const rows = gambitRows(world.state);
-  assert.ok(rows.length >= 1, `a seed-4242 board posts an alternative (boards: ${world.landed.join(', ')})`);
+  assert.ok(rows.length >= 1, 'a live generated board posts an alternative');
   assert.equal(rows.length, 1, 'at most one alternative per board');
 
   const alt = rows[0];
@@ -231,7 +233,7 @@ test('a live generated board gains its Clause Gambit alternative automatically',
 
 // ── 2. determinism / idempotence ─────────────────────────────────────────────────────────────
 
-test('two seed-4242 worlds agree, and repeated invalidation or save:loaded never duplicates', () => {
+test('two same-seed worlds agree, and repeated invalidation or save:loaded never duplicates', () => {
   const a = generateLiveBoards();
   const b = generateLiveBoards();
   assert.deepEqual(
@@ -427,16 +429,16 @@ test('funds, active capacity and an unusable hold all leave both choices intact'
   assert.equal(count(busy.bus, 'economy:chargeCredits'), 0);
   assert.deepEqual(boardIds(busy.state).sort(), [BASE_ID, GAMBIT_ID].sort());
 
-  const full = initWorld({ offers: [gambitBase()], cargo: { capVolume: 1, capMass: 1 } });
+  const full = initWorld({ offers: [gambitBase()], cargo: { slots: [{ commodityId: CMDTY, qty: 999 }], slotCount: 1 } });
   accept(full, GAMBIT_ID);
   assert.equal(full.state.missions.active.length, 0);
   assert.equal(count(full.bus, 'economy:chargeCredits'), 0);
   assert.equal(full.state.player.cargo.items[CMDTY], undefined);
   assert.deepEqual(boardIds(full.state).sort(), [BASE_ID, GAMBIT_ID].sort());
 
-  // (c) the hold caches cannot answer (usedVolume is not a number): preflight passes, the sealed
-  // manifest cannot land, and the pair is restored where the player saw it.
-  const muddled = initWorld({ offers: [gambitBase()], cargo: { usedVolume: Number.NaN } });
+  // (c) the hold cannot stack the lot (CARGO-BUILD-1 slot law, 7592bb895f): preflight refuses
+  // and both rows stay where the player saw them.
+  const muddled = initWorld({ offers: [gambitBase()], cargo: { slots: [{ commodityId: CMDTY, qty: 999 }], slotCount: 1 } });
   const orderBefore = boardSlots(muddled.state).map((offer) => offer.id);
   accept(muddled, GAMBIT_ID);
   assert.equal(muddled.state.missions.active.length, 0);
@@ -458,7 +460,7 @@ test('orphaned, expired, unsupported and tampered alternatives cannot invent pay
   assert.equal(orphan.state.missions.active.length, 0);
   assert.equal(count(orphan.bus, 'economy:chargeCredits'), 0);
   assert.equal(
-    count(orphan.bus, 'toast', (p) => /no longer available/.test(p.text || '')), 1,
+    count(orphan.bus, 'toast', (p) => /terms are gone/.test(p.text || '')), 1,
     'the player is told the terms are gone',
   );
   assert.equal(gambitRows(orphan.state).length, 0, 'the dead row is retired in place');
@@ -682,7 +684,7 @@ test('validation and sync reject moved, expired, and unsupported alternatives', 
         assert.equal(allOffers(world.state).includes(alt), false, 'the invalid row is pruned');
       } else {
         assert.equal(world.missionSystem.acceptMission(alt.id), false);
-        assert.equal(count(world.bus, 'toast', (p) => /no longer available/.test(p.text || '')), 1);
+        assert.equal(count(world.bus, 'toast', (p) => /terms are gone/.test(p.text || '')), 1);
         assert.equal(world.state.missions.active.length, 0);
         assert.equal(count(world.bus, 'economy:chargeCredits'), 0);
         assert.equal(world.state.player.cargo.items[CMDTY], undefined);
@@ -710,7 +712,7 @@ test('pair withdrawal precedes synchronous charges and restores positions across
     assert.equal(world.state.player.cargo.items[CMDTY], 2);
   }
 
-  const failed = initWorld({ offers: [gambitBase()], cargo: { usedVolume: Number.NaN } });
+  const failed = initWorld({ offers: [gambitBase()], cargo: { slots: [{ commodityId: CMDTY, qty: 999 }], slotCount: 1 } });
   const alt = gambitRows(failed.state)[0];
   failed.state.missions.boards[DEST_ID] = {
     refreshEpoch: 0, slots: [{ id: 'unrelated' }, JSON.parse(JSON.stringify(alt))],

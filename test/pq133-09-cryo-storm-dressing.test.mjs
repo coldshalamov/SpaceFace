@@ -162,8 +162,11 @@ test('cryo install exposes authored channels, warm hulks, exhaust plume and two 
   assert.equal(p.roomSpec.props.heat.length, 1);
   assert.deepEqual(p.toySpecs.map((toy) => toy.id), ['coolant_tank', 'heat_manifold'],
     'two docked props replace the retired central shutter and plates');
-  assert.ok(p.toySpecs.every((toy) => toy.kind === 'prop' && toy.dynamic && toy.mass === 140),
-    'both portable pockets ride their 140 t dynamic bodies');
+  // 955615f78a "Tow the Heat Core": heat prop drops to 70 t so it can be towed; coolant stays 140 t.
+  assert.ok(p.toySpecs.every((toy) => toy.kind === 'prop' && toy.dynamic),
+    'both portable pockets ride dynamic bodies');
+  assert.deepEqual(p.toySpecs.map((toy) => toy.mass), [140, 70],
+    'coolant rides its 140 t body; the towable heat core rides 70 t');
   // Occupancy markers arrive as zero-strength fields — the dressing must not anchor on them.
   assert.ok(p.fieldSpecs.every((f) => f.strength === 0), 'cryo fields are occupancy only');
 });

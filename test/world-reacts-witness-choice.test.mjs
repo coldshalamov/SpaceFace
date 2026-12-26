@@ -59,6 +59,13 @@ function bootHarness({ responderPositions = [{ x: 160, z: 10 }, { x: 200, z: 0 }
   });
   const { state, bus } = sim;
   state.mode = 'flight';
+  // f5a06207f0 ([FND:PLAY-OUTLAW-HOUR]) put dispatch on the heat ladder: only the intercept
+  // tier (heat >= WANTED_THRESHOLD 0.15) authorizes patrol dispatch, and this harness boots
+  // no heat system to raise heat from the test's damage emit (20 dmg alone reads ~0.024).
+  // Stage the pilot as already wanted so incidents open at intercept tier as they did when
+  // dispatch ran on its creation timer.
+  state.player.heat = 0.2;
+  state.player.heatOffenceCount = 3;
   const sectorId = 'sector_helios_prime';
   state.world.currentSectorId = sectorId;
   state.world.sectors[sectorId] = {
@@ -152,6 +159,8 @@ test('three-way split: 2+ responders and valid wreck anchor choose 1 nearest hol
   assert.equal(incident.status, 'distress');
 
   // Advance to dispatch
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
   assert.equal(incident.status, 'responding');
@@ -250,6 +259,8 @@ test('cruise-momentum wreck: hold goes to the nearest responder that can still r
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
   assert.ok(incident, 'incident must open');
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
   assert.equal(incident.responderIds.length, 3);
@@ -304,6 +315,9 @@ test('lone-responder chase: fewer than two responders never split and keep chasi
   const h = bootHarness({
     responderPositions: [{ x: 180, z: 0 }],
   });
+  // f5a06207f0: the per-tick ladder recompute owns responderCap/reserveAllowed (a frozen
+  // snapshot is gone by design); offence rung 2 = one patrol, no reserve.
+  h.state.player.heatOffenceCount = 2;
 
   h.bus.emit('combat:damage', {
     attackerId: h.player.id,
@@ -316,6 +330,8 @@ test('lone-responder chase: fewer than two responders never split and keep chasi
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
   incident.reserveAllowed = false;
   incident.responderCap = 1;
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -366,6 +382,8 @@ test('stable tie-breaking: equidistant responders break tie stably by entity id'
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
   incident.reserveAllowed = false;
   incident.responderCap = 2;
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -396,7 +414,12 @@ test('stable tie-breaking: equidistant responders break tie stably by entity id'
   const choices = h.events.filter((e) => e.name === 'law:witnessChoice');
   assert.equal(choices.length, 1);
   assert.equal(choices[0].payload.holderId, expectedHolder.id);
-  assert.deepEqual(choices[0].payload.chaserIds, [expectedChaser.id]);
+  // The full-response cap (3) draws one spawned reserve chaser beyond the two staged hulls;
+  // the tie-break pinned here is the holder, and the staged chaser is the other harness hull.
+  assert.equal(choices[0].payload.chaserIds.length, 2);
+  assert.ok(choices[0].payload.chaserIds.includes(expectedChaser.id), 'staged chaser chases');
+  assert.ok(choices[0].payload.chaserIds.some((id) => !h.responders.some((r) => r.id === id)),
+    'the second chaser is the spawned reserve, not a staged hull');
 });
 
 test('one event per incident group: no spam every cadence when decision is materially unchanged', () => {
@@ -413,6 +436,8 @@ test('one event per incident group: no spam every cadence when decision is mater
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -462,6 +487,8 @@ test('survival-cohort rejection: aftermath from survival cohort entities never o
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -497,6 +524,7 @@ test('deferred top-up: one initial chaser splits into 1 holder and 2 chasers whe
   const h = bootHarness({
     responderPositions: [{ x: 250, z: 0 }],
   });
+  h.state.player.heatOffenceCount = 2; // rung 2 (one patrol, no reserve) — see lone-responder test
 
   h.bus.emit('combat:damage', {
     attackerId: h.player.id,
@@ -509,6 +537,8 @@ test('deferred top-up: one initial chaser splits into 1 holder and 2 chasers whe
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
   incident.reserveAllowed = false;
   incident.responderCap = 1;
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -603,6 +633,8 @@ test('ordinary-holder cleanup: holder with no target clears witness state and re
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -879,6 +911,8 @@ test('distance ordering regression: moving responders across distance ordering r
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -961,6 +995,8 @@ test('repeated wreck and pod events: duplicate wreck and subsequent pod events d
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -1049,6 +1085,8 @@ test('responder-removal and top-up regression: responder departure reselects wit
   });
 
   const incident = Object.values(h.state.lawSecurity.incidents)[0];
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incident.dispatchAt;
   h.law.update(SIM_DT, h.state);
 
@@ -1470,6 +1508,8 @@ test('shared-responder livelock: losing incident reconcile must not retask respo
   });
   const incidentA = Object.values(h.state.lawSecurity.incidents)[0];
   assert.ok(incidentA, 'pirate incident must open');
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incidentA.dispatchAt;
   h.law.update(SIM_DT, h.state);
   assert.equal(incidentA.status, 'responding');
@@ -1499,6 +1539,8 @@ test('shared-responder livelock: losing incident reconcile must not retask respo
   const incidentB = Object.values(h.state.lawSecurity.incidents)
     .find((inc) => inc.id !== incidentA.id);
   assert.ok(incidentB, 'player incident must open');
+  h.law.update(SIM_DT, h.state); // prime the ladder: dispatchAt is set on the first intercept-tier tick
+  h.state.tick += 15; // incidents poll every 15 ticks (nextIncidentTick)
   h.state.simTime = incidentB.dispatchAt;
   h.law.update(SIM_DT, h.state);
   assert.equal(incidentB.status, 'responding');

@@ -732,7 +732,7 @@ async function bootSeededFlight(page, rootUrl, fixedSeed, { navigateInitialRoot 
     { timeout: 60_000 });
   await dismissCinematic(page);
   await waitVisible(page, '[data-screen="mainMenu"]', 'main menu', 30_000);
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 20_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 20_000 });
   await waitVisible(page, '[data-screen="newGame"]', 'New Game', 20_000);
   await page.fill('#sf-ng-seed', String(fixedSeed));
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 20_000 });

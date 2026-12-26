@@ -15,7 +15,7 @@ test('rushed native lamp tow refuses Seat and Continue preserves the loose origi
   const motion=e=>({pos:{x:e.pos.x,z:e.pos.z},vel:{x:e.vel.x,z:e.vel.z},rot:e.rot,angVel:e.angVel});
   key('KeyE',true);step(30);key('KeyE',false);key('Digit0',true);step(120);key('Digit0',false);
   input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-  input.ingestLaneDomEvent({type:'cursorProjection',x:lamp.pos.x,z:lamp.pos.z});step(2);
+  input.ingestLaneDomEvent({type:'cursorProjection',x:lamp.pos.x,z:lamp.pos.z,tetherPointer:{x:lamp.pos.x,z:lamp.pos.z,active:true}});step(2);
   key('KeyF',true);step(1);key('KeyF',false);step(6);
   assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,id);
   key('BracketLeft',true);key('Digit0',true);step(180);key('BracketLeft',false);key('Digit0',false);
@@ -33,7 +33,7 @@ test('rushed native lamp tow refuses Seat and Continue preserves the loose origi
   assert.deepEqual(motion(lamp),before,'refused intent must not snap, damp or replace the original');
   assert.equal(s.npcJobs.ceresNinthMouth.rescue,null);
   const snapshot=clone(rt.getSystem('save').serialize('ninth-mouth-rushed-lamp'));
-  assert.equal(ninthMouthRoleForRecord(s.world.records.byId[identity]),'lamp:0');
+  assert.equal(ninthMouthRoleForRecord(snapshot.data.world.records.byId[identity]),'lamp:0');
   assert.equal(rt.getSystem('save').loadEnvelope(snapshot,'ninth-mouth-rushed-lamp'),true);
   s.mode='flight';s.ui.docked=false;s.ui.screenStack=[];await physics.prepareBackend(s);
   lamp=entity('lamp:0');assert.ok(lamp);

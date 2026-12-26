@@ -52,7 +52,7 @@ test('the three clock lists plus glass capabilities cover the update order exact
 test('single writers and fixed-step authorities stay on the table clock', () => {
   for (const id of [
     'physics', 'flightSlot', 'weapons', 'combat', 'mining', 'heat', 'tetherGameplay',
-    'collisionConsequences', 'wingmen', 'world', 'chronicler',
+    'collisionConsequences', 'world', 'chronicler',
   ]) {
     assert.equal(getSystemClock(id), SYSTEM_CLOCK.TABLE, `${id} must stay table`);
   }
@@ -66,8 +66,11 @@ test('moved observers land on their declared clocks', () => {
   // Pre-existing non-table assignments are untouched.
   assert.equal(getSystemClock('lawSecurity'), SYSTEM_CLOCK.NEAR);
   assert.equal(getSystemClock('barkDirector'), SYSTEM_CLOCK.CALENDAR);
-  assert.equal(getSystemClock('aiSlot'), SYSTEM_CLOCK.NEAR);
-  assert.equal(getSystemClock('tacticalAI'), SYSTEM_CLOCK.NEAR); // slot alias
+  // fc05d50a9b consolidated the schedule: wingmen joined the 10 Hz near group.
+  assert.equal(getSystemClock('wingmen'), SYSTEM_CLOCK.NEAR);
+  // 221c281090 runs AI controls on fixed ticks: the slot and its alias stay table.
+  assert.equal(getSystemClock('aiSlot'), SYSTEM_CLOCK.TABLE);
+  assert.equal(getSystemClock('tacticalAI'), SYSTEM_CLOCK.TABLE); // slot alias
 });
 
 test('an id added to the update order without a clock fails with the id named', () => {

@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 
+// Wall-clock readings, which differ between any two runs. emitWallMs stamps kill and retire receipts.
 const TIMING = new Set(['arrivalNs', 'workMs', 'drainMs', 'stepsMs', 'tailMs', 'packMs', 'boundaryMs', 'sendNs',
+  'emitWallMs',
   'domainDiffMs', 'systemProfile']);
 
 function digest(replies) {
@@ -19,7 +21,7 @@ function digest(replies) {
 async function run(profile) {
   const h = await bootSimHost({
     seed: 4242, boot: { kind: 'adventure' }, systemProfile: profile,
-    initExtra: { combatDrawTransport: true }, hostOptions: { onFlightCommit() {} },
+    initExtra: { combatDrawTransport: true }, hostOptions: { onFlightCommit() { return true; } },
   });
   await h.enterFlight({ steps: 1 });
   const replies = [];

@@ -17,6 +17,7 @@
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { resolveSectorBed } from '../../src/audio/themeMatrix.js';
 
 const OUT_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SR = 32000; // mono 16-bit; bright cues need ~14 kHz, impacts need weight, one rate for all
@@ -732,17 +733,16 @@ const SAMPLES = [
     echo: { delay: 0.23, gain: 0.38, mix: 0.5 } },
 
   // Frontier sectors: same class grammar, each rooted on the sector's own RUNTIME bed root —
-  // resolveSectorBed (src/audio/themeMatrix.js) derives an unknown sector's bed tone from a
-  // deterministic FNV hash of the sector id; this helper mirrors that derivation bit-for-bit so
-  // the arrival sample and the bed the player then hears share a root without any hand-copied
-  // magic numbers. The test (test/wf13-sector-arrival-identity.test.mjs) asserts the match.
+  // resolveSectorBed (src/audio/themeMatrix.js) owns each sector's bed tone; the arrival sample
+  // asks it, so the sample and the bed the player then hears are in one key. The id hash only
+  // varies the sparkle. test/wf13-sector-arrival-identity.test.mjs asserts the recipe match.
   ...['sector_nyx_march', 'sector_hyperion_cut', 'sector_kepler_scar', 'sector_orcus_shadow',
     'sector_rhea_cinder', 'sector_haumea_rift', 'sector_eris_margin', 'sector_phoebe_echo',
     'sector_nereid_shoal', 'sector_proteus_well', 'sector_triton_wake', 'sector_eunomia_gulf',
     'sector_sedna_dark', 'sector_dione_lane', 'sector_the_bolus'].map((id) => {
     let h = 0x811c9dc5;
     for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193) >>> 0;
-    const root = 48 + (h % 80);
+    const root = resolveSectorBed(id).hzA;
     const bit = (h >>> 3) & 1;
     const CLASS = {
       sector_nyx_march: 'fringe', sector_hyperion_cut: 'belt', sector_kepler_scar: 'fringe',

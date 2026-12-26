@@ -109,7 +109,7 @@ test('Continue and Load choose the verified earlier world, preserving the reject
   assert.equal((await disk.readBackup('auto')).header.schema, 26);
 });
 
-test('Continue takes the newest Round 1 Wasp from cold and live SFS reads', async t => {
+test('Continue takes the newest Round 1 Shiv from cold and live SFS reads', async t => {
   const { h, save, store } = await fromCopies(t);
   assert.equal(latestContinueSave(await listCampaignSlots(store)).slot, 'copy:auto');
   const cards = await save.listSlots();
@@ -118,7 +118,8 @@ test('Continue takes the newest Round 1 Wasp from cold and live SFS reads', asyn
   assert.equal(latest.slot, 'copy:auto');
   assert.equal(latest.meta.version, 32);
   assert.equal(latest.meta.summary.minutes, 2);
-  assert.match(slotRowSubLine(latest.meta), /Wasp.*Ceres Belt.*2m/);
+  // ship_wasp's display name is now Shiv (618585de03).
+  assert.match(slotRowSubLine(latest.meta), /Shiv.*Ceres Belt.*2m/);
   assert.equal(await save.loadAsync('latest'), true);
   assert.equal(h.state.world.currentSectorId, 'sector_ceres_belt');
   assert.equal(h.state.entities.get(h.state.playerId).data.defId, 'ship_wasp');

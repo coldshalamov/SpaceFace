@@ -10,6 +10,7 @@ import { gunzipSync } from 'node:zlib';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { sourceOverlayDigest } = createRequire(import.meta.url)('../scripts/lib/gameServer.cjs');
+const commandChannel = 'src/sim/runtime/simCommandChannel.js';
 
 function runCreator(name, extraArgs = []) {
   const receipt = execFileSync(process.execPath, [
@@ -32,8 +33,9 @@ function gitPaths(commit, prefix, include = () => true) {
 }
 
 function frozenBytes(commit, relativePath) {
+  // The vendored Three core exceeds Node's default 1 MiB pipe buffer.
   return execFileSync('git', ['show', `${commit}:${relativePath}`], {
-    cwd: ROOT, encoding: 'buffer', windowsHide: true,
+    cwd: ROOT, encoding: 'buffer', windowsHide: true, maxBuffer: 8 << 20,
   });
 }
 
@@ -62,7 +64,6 @@ test('all-runtime frozen baselines include Three, the command channel, source JS
   assert.deepEqual(manifest.omittedPaths, []);
   assert.equal(manifest.sourceOverlayDigest, sourceOverlayDigest(manifest.files));
 
-  const commandChannel = 'scripts/lib/simCommandChannel.mjs';
   const knownCss = 'styles/ui.css';
   const importedJson = 'src/data/anvilOrchardGeometry.json';
   const fetchedJson = 'src/data/scenarios/rescue-opening.scenario.json';
@@ -99,7 +100,7 @@ test('all-runtime working-tree baselines pin Three and imported, fetched, and ne
   });
   const output = runCreator(name, ['--working-tree', '--all-runtime']);
   const manifest = JSON.parse(gunzipSync(await readFile(output)).toString('utf8'));
-  const currentCommandChannel = await readFile(path.join(ROOT, 'src/sim/runtime/simCommandChannel.js'));
+  const currentCommandChannel = await readFile(path.join(ROOT, commandChannel));
   const currentCss = await readFile(path.join(ROOT, 'styles/ui.css'));
   const importedJson = 'src/data/anvilOrchardGeometry.json';
   const fetchedJson = 'src/data/scenarios/rescue-opening.scenario.json';
@@ -111,7 +112,7 @@ test('all-runtime working-tree baselines pin Three and imported, fetched, and ne
   assert.deepEqual(manifest.omittedPaths, []);
   assertExactEntry(manifest, 'vendor/three.core.js', await readFile(path.join(ROOT, 'vendor/three.core.js')));
   assertExactEntry(manifest, 'vendor/three.module.js', await readFile(path.join(ROOT, 'vendor/three.module.js')));
-  assertExactEntry(manifest, 'src/sim/runtime/simCommandChannel.js', currentCommandChannel);
+  assertExactEntry(manifest, commandChannel, currentCommandChannel);
   assertExactEntry(manifest, 'styles/ui.css', currentCss);
   assertExactEntry(manifest, importedJson, await readFile(path.join(ROOT, importedJson)));
   assertExactEntry(manifest, fetchedJson, await readFile(path.join(ROOT, fetchedJson)));

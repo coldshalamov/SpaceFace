@@ -95,11 +95,12 @@ test('actual screen selection updates the existing fourth row with the hull and 
 
 test('presenter clears a prior named job when the fit becomes unavailable', () => {
   const route = routeFixture();
-  route.renderWorkPreview(starterById('starter_pelican'));
-  assert.match(route.workHeading.textContent, /44-C/);
-  route.renderWorkPreview({ ...starterById('starter_pelican'), fittedModules: [] });
+  // 86877f7594 recast the starter triad (pelican out); hitch carries the named first job now.
+  route.renderWorkPreview(starterById('starter_hitch'));
+  assert.match(route.workHeading.textContent, /claim boulder/);
+  route.renderWorkPreview({ ...starterById('starter_hitch'), fittedModules: [] });
   assert.equal(route.workHeading.textContent, 'Check the local fit');
-  assert.doesNotMatch(route.workDetail.textContent, /44-C/);
+  assert.doesNotMatch(route.workDetail.textContent, /claim boulder/);
   route.renderWorkPreview(starterById('starter_wasp'));
   assert.match(route.workHeading.textContent, /gate runner/);
   route.renderWorkPreview(null);

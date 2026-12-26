@@ -17,9 +17,6 @@ export function medalForTime(def, timeS) {
 }
 
 function medalRank(medal) { return MEDAL_ORDER.indexOf(medal); }
-export function medalAtMost(medal, cap) {
-  return medalRank(medal) > medalRank(cap) ? cap : medal;
-}
 
 /**
  * Final medal for a completed attempt — the time medal, capped by measured

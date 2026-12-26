@@ -105,7 +105,7 @@ test('PL-13: the Orcus beacon encodes the Sedna coordinate and the cache pays on
   const grant = h2.bus.find('economy:grantCredits');
   assert.equal(grant.length, 1, 'paid once');
   assert.equal(grant[0].payload.amount, 1800);
-  assert.equal(h2.state.world.pl13CacheClaimed, true);
+  assert.equal(h2.state.story.flags.plants13Done, true);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'Sedna cache opened — a second beacon blinks deeper out.'));
   h2.inst.destroy();
 });
@@ -127,6 +127,7 @@ test('PL-14: carried like an egg to Phoebe the bell rings and pays; knocked it i
     'the pod crosses the gate with the player');
   tick(h.inst, h.state, 0.3);
   assert.equal(h.bus.find(PL14_BELL_EVENT).length, 1, 'the bell rings by itself');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'world.toll'), 'bell routes through live audio:cue');
   assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 2200);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'A bell rings by itself across Phoebe dock.'));
   assert.equal(h.bus.find(PL14_TILTED_DELIVERY_EVENT).length, 0, 'no dust on a clean carry');
@@ -139,6 +140,7 @@ test('PL-14: one hard knock rattles it forever — Phoebe opens dust', () => {
   const pod = h.state.entityList.find((e) => e.data && e.data.pl14DoNotTilt);
   h.bus.emit('physics:impact', { aId: 1, bId: pod.id, preSolveClosingSpeed: 34 });
   assert.equal(h.bus.find(PL14_TILTED_EVENT).length, 1, 'tilted once');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'combat.impact.ceramic'), 'glass rattle routes through live audio:cue');
   assert.equal(pod.data.knockCount, 1);
   assert.ok(h.bus.find('toast').some((e) => /rattles loudly/.test(e.payload.text)));
   // Soft bumps do not count.
@@ -230,7 +232,9 @@ test('PL-17: match speed, it paces; finish ahead and it flashes once, silent for
   tick(h.inst, h.state, 0.1);
   assert.equal(h.bus.find(PL17_BEATEN_EVENT).length, 1, 'beaten');
   assert.equal(h.state.world.pl17Beaten, true);
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'lamp_flash'), 'the lamp flash');
+  assert.equal(racer.data.lampsFlashing, true, 'farewell lamp flag set for shipEffectPools');
+  assert.ok(racer.data.lampFlashUntil > h.state.simTime, 'farewell lamp window active');
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl17.lampFlash' && e.payload.lights > 0), 'the lamp flash on live presentation:vfxCue');
   assert.equal(h.bus.find('comms:popup').length, 0, 'not one word on the radio — the silence is the plant');
   assert.equal(h.bus.find('toast').length, 0, 'not even a toast');
   h.inst.destroy();
@@ -286,6 +290,7 @@ test('PL-19: both bells inside 5 s light the hidden mouth and its cache pays onc
   // Strike the twin.
   h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
   assert.equal(h.bus.find(PL19_RUNG_EVENT).length, 1, 'the twin rings');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'world.toll'), 'twin ring routes through audio:cue');
   // Main bell rings 3 s later — inside the window.
   tick(h.inst, h.state, 3);
   h.bus.emit('plants:pl245:ring', {});
@@ -303,7 +308,7 @@ test('PL-19: both bells inside 5 s light the hidden mouth and its cache pays onc
   const grants = h.bus.find('economy:grantCredits');
   assert.equal(grants.length, 1);
   assert.equal(grants[0].payload.amount, 2000);
-  assert.equal(h.state.world.pl19CacheClaimed, true);
+  assert.equal(h.state.story.flags.plants19Done, true);
   h.inst.destroy();
 });
 
@@ -344,6 +349,28 @@ test('PL-135: an extreme strike cracks the bell and Static has the line ready', 
   assert.equal(h2.bus.find(PL135_CRACKED_EVENT).length, 0, 'rings, but does not crack');
   assert.equal(h2.bus.find(PL19_RUNG_EVENT).length, 1);
   h2.inst.destroy();
+  h.inst.destroy();
+});
+
+test('PL-19 + PL-135: striking the live pl245 main bell rings the pair and cracks the main bell itself', () => {
+  const h = boot(pl19BellsTwin, { sectorId: 'sector_ceres_belt' });
+  tick(h.inst, h.state, 0.2);
+  const twin = h.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
+  const mainBell = h.helpers.spawnEntity({
+    type: 'beacon', pos: { x: 100, z: 100 }, vel: { x: 0, z: 0 },
+    data: { plantsPl245Bell: true },
+  });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
+  tick(h.inst, h.state, 2);
+  // Main bell in bId, player in aId: rings the pair AND cracks mainBell (never the player).
+  h.bus.emit('physics:impact', { aId: 1, bId: mainBell.id, preSolveClosingSpeed: 95 });
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL19_LIT_EVENT).length, 1, 'physical impact on plantsPl245Bell completes the dual ring');
+  const cracked = h.bus.find(PL135_CRACKED_EVENT);
+  assert.equal(cracked.length, 1, 'main bell cracks at 90+ WU/s');
+  assert.equal(cracked[0].payload.bellId, mainBell.id, 'cracked event names the main bell, not the player');
+  assert.equal(mainBell.data.bellCracked, true, 'main bell carries bellCracked');
+  assert.equal(h.player.data.bellCracked, undefined, 'player is untouched');
   h.inst.destroy();
 });
 

@@ -13,7 +13,8 @@ void globalThis.MessageEvent;
 
 export async function campaignStore(t) {
   const root = await mkdtemp(join(tmpdir(), 'spaceface-campaign-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  // A later hook may still be flushing into the folder; retry rather than fail the test on ENOTEMPTY.
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const { request } = createSaveFileHost(root);
   const store = createSaveFileStore(request);
   async function seed(campaignId, slot, env, generation = 1) {

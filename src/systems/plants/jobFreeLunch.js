@@ -5,6 +5,7 @@
 // tip. Either way the shutter rolls up with your name chalked on the dish.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 import { distXZDefaulted } from '../../core/math.js';
@@ -27,28 +28,19 @@ export const J13_LUNCH_TUNING = Object.freeze({
   pullFreeSeparationWu: 75,
 });
 
-export const jobFreeLunch = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_LUNCH_TUNING.sector]),
-  name: 'jobFreeLunch',
+const T = J13_LUNCH_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const jobFreeLunch = roadsideJob({
+  name: 'jobFreeLunch', site: T,
+  settled: world => world.anselDishChalked === true,
+  reset() {
     this._crateId = null;
     this._switchId = null;
     this._carIds = [];
     this._stopped = false;
     this._pulledFree = false;
-    this._done = false;
-    this._unsubs = [];
-    const on = (ev, fn) => {
-      if (!this.bus || typeof this.bus.on !== 'function') return;
-      this._unsubs.push(this.bus.on(ev, fn));
-    };
+  },
+  bind(on) {
     on('jobs13:freeLunch:useSiding', () => this._useSiding());
     on('tether:releaseRated', (p) => {
       if (!this._done && this._crateId != null && p && String(p.targetId) === String(this._crateId)) {
@@ -56,7 +48,6 @@ export const jobFreeLunch = {
       }
     });
   },
-
   _useSiding() {
     const state = this.state;
     if (!state || this._done || !this._spawned || this._stopped) return;
@@ -80,45 +71,30 @@ export const jobFreeLunch = {
       this.bus.emit('toast', { text: "Ansel's shutter rolls up — your name is chalked on the dish.", kind: 'good', ttl: 4 });
     }
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== J13_LUNCH_TUNING.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const T = J13_LUNCH_TUNING;
-
-    if (!this._spawned) {
-      if (state.world.anselDishChalked === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      // The moving string: two freight cars with Ansel's crate riding third behind them.
-      for (let i = 0; i < 2; i += 1) {
-        const car = this.helpers.spawnEntity({
-          type: 'prop', mass: 200, radius: 11,
-          pos: { x: T.anchor.x + 120 + i * 46, z: T.anchor.z }, vel: { x: T.trainSpeedWuS, z: 0 },
-          data: { jobTrainCar: true, nonHostile: true, scanLabel: 'CONTAINER STRING' },
-        });
-        if (car && car.id != null) this._carIds.push(car.id);
-      }
-      const crate = this.helpers.spawnEntity({
-        type: 'prop', mass: 60, radius: 8,
-        pos: { x: T.anchor.x + 120 + 2 * 46, z: T.anchor.z }, vel: { x: T.trainSpeedWuS, z: 0 },
-        data: { jobAnselCrate: true, tetherable: true, nonHostile: true, scanLabel: "ANSEL'S SUPPLY", ridingString: true },
+  spawn() {
+    // The moving string: two freight cars with Ansel's crate riding third behind them.
+    for (let i = 0; i < 2; i += 1) {
+      const car = this.helpers.spawnEntity({
+        type: 'prop', mass: 200, radius: 11,
+        pos: { x: T.anchor.x + 120 + i * 46, z: T.anchor.z }, vel: { x: T.trainSpeedWuS, z: 0 },
+        data: { jobTrainCar: true, nonHostile: true, scanLabel: 'CONTAINER STRING' },
       });
-      if (crate && crate.id != null) this._crateId = crate.id;
-      const siding = this.helpers.spawnEntity({
-        type: 'prop', mass: 40, radius: 6,
-        pos: { ...T.sidingSwitch }, vel: { x: 0, z: 0 },
-        data: { jobSidingSwitch: true, nonHostile: true, scanLabel: 'SIDING SWITCH' },
-      });
-      if (siding && siding.id != null) this._switchId = siding.id;
-      return;
+      if (car && car.id != null) this._carIds.push(car.id);
     }
-
-    if (this._done) return;
+    const crate = this.helpers.spawnEntity({
+      type: 'prop', mass: 60, radius: 8,
+      pos: { x: T.anchor.x + 120 + 2 * 46, z: T.anchor.z }, vel: { x: T.trainSpeedWuS, z: 0 },
+      data: { jobAnselCrate: true, tetherable: true, nonHostile: true, scanLabel: "ANSEL'S SUPPLY", ridingString: true },
+    });
+    if (crate && crate.id != null) this._crateId = crate.id;
+    const siding = this.helpers.spawnEntity({
+      type: 'prop', mass: 40, radius: 6,
+      pos: { ...T.sidingSwitch }, vel: { x: 0, z: 0 },
+      data: { jobSidingSwitch: true, nonHostile: true, scanLabel: 'SIDING SWITCH' },
+    });
+    if (siding && siding.id != null) this._switchId = siding.id;
+  },
+  step(dt, state, player) {
     const crate = this._crateId != null && state.entities.get(this._crateId);
     if (!crate || crate.alive === false || !crate.pos) return;
     if (!crate.vel) crate.vel = { x: 0, z: 0 };
@@ -146,9 +122,7 @@ export const jobFreeLunch = {
       }
     } else holdPlantOffer(this, 'freeLunch', false);
 
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(crate.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, crate);
 
     if (!this._pulledFree) {
       // While riding the string the crate moves with it; a hard latch-yank separates it.
@@ -165,8 +139,7 @@ export const jobFreeLunch = {
         const d = Math.hypot(dx, dz) || 1;
         crate.vel.x = (dx / d) * 30;
         crate.vel.z = (dz / d) * 30;
-        crate.pos.x += crate.vel.x * dt;
-        crate.pos.z += crate.vel.z * dt;
+        drift(crate, dt);
         // Separation from the string's line: yanked free of the moving train.
         const separation = Math.hypot(crate.pos.x - (T.anchor.x + 120 + 2 * 46), crate.pos.z - T.anchor.z);
         if (this._stopped || separation >= T.pullFreeSeparationWu || Math.abs(crate.pos.z - T.anchor.z) >= 40) {
@@ -186,29 +159,11 @@ export const jobFreeLunch = {
         crate.vel.x *= (1 - 0.4 * dt);
         crate.vel.z *= (1 - 0.4 * dt);
       }
-      crate.pos.x += crate.vel.x * dt;
-      crate.pos.z += crate.vel.z * dt;
+      drift(crate, dt);
     }
 
     if (this._pulledFree && distXZDefaulted(crate.pos, T.shutter) <= T.shutterRadiusWu) {
       this._serve(state, this._stopped ? 'siding' : 'pulled_live');
     }
   },
-
-  destroy() {
-    if (Array.isArray(this._unsubs)) {
-      for (const off of this._unsubs) { try { if (typeof off === 'function') off(); } catch (_) {} }
-    }
-    this._unsubs = [];
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._crateId = null;
-    this._switchId = null;
-    this._carIds = [];
-    this._stopped = false;
-    this._pulledFree = false;
-    this._done = false;
-  },
-};
+});

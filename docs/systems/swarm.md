@@ -30,7 +30,7 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 
 - Round 30 goes straight to `victory`. There is no bench after the last boss.
 - A tenth round goes `draft`, `refit`, `wave_intro`, with cash-out offered (`isExtractionWindow`).
-- Every other round passes through `draft`. If level-up picks are banked and offered, the round stays there until `run:breathEndRequested`, or `SWARM_BREATH_GRACE_TICKS = 120` if no cards screen lands.
+- Every other round passes through `draft`, with no timer. After round 1 it stays there only while a level-up hand is offered. From round 2 the cleared floor is a breath (`swarmFloorBreath`): the run waits for `run:breathEndRequested`, which counts once the hand is taken or put off with Later (`swarmFloorOpen`).
 - `run:swarmDeepRequested` on the win banks the purse, sets `telemetry.deepContinued` and runs `victory`, `inactive`, `loadout`, `draft`; from then on `_isLastWave` is false.
 
 ### Pressure and spawning
@@ -50,7 +50,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 
 ### Saved state and Again
 
-- Profile bag `sf.save.crucible_meta` (`CRUCIBLE_META_STORAGE_KEY`), owned by `survivalRecords.js` (history, daily board, ghosts, unlocks, hangar, ladder, crossover, perks, resume).
+- Profile bag `sf.save.crucible_meta` (`CRUCIBLE_META_STORAGE_KEY`), owned by `survivalRecords.js` (history, daily board, ghosts, unlocks, hangar, ladder, crossover, resume).
 - `writeSwarmResume` runs when a draft opens after a round was flown; `clearSwarmResume` on victory, defeat and a chosen retire. A menu quit keeps the slot.
 - The Run Over plate (`_mountRunOver`) shows Kiln's line, the named killer with bearing and a still of the blow, best moment, round stats, the build line and the Adventure shop-window line, then Again. `buildCrucibleRetryRequest` (`src/ui/crucibleLaunch.js`) deep-copies setup, ruleset and opening equipment and goes through the ordinary New Game route (`requestSharedCrucibleRun`).
 
@@ -91,8 +91,8 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 
 - Doors (a priced pad that opens another wing) and Traps (a priced, cooling-down lever that fires the crusher or furnace door) on the floor, per design/game/12_SWARM_THE_PIT.
 - Past round 30 the open ladder recombines the course's named rounds two at a time (Rush Hour plus Lights Out). Today `swarmCourseFor` answers null past 30 and the deep ladder is the older endless course (design/game/12_SWARM_THE_PIT).
-- Fortify leaves the run for good. It is already off (`SWARM_FORTIFY_IN_SWARM = false`) but its panel and sim data remain. Tower defence moves to Adventure as yard defence (04_SWARM section 5).
-- The stat Hangar is cut (ranks become cosmetic marks, Bounty stops accruing), weapon levels are cut, and perk slots fold into account unlocks that never carry stats (04_SWARM section 5).
+- Fortify leaves the run for good. Its screen is already gone but its system and data (`src/systems/swarmFortify.js`, `src/data/swarmFortify.js`) remain. Tower defence moves to Adventure as yard defence (04_SWARM section 5).
+- Old Hangar ranks become cosmetic marks and Bounty stops accruing (04_SWARM section 5). The stat tracks, weapon levels and perks are already gone.
 - Difficulty pre-selects Easy once after three runs that die before round 3, and Hard is dimmed until round 10 is reached on Standard. No such gate exists in the stake code.
 - A run census that lists only run-spawned bodies and the arena set, with no campaign entity, notice or voice inside a run (04_SWARM section 6.1).
 - Kiln's Dares and the Nightly, after the Course is winnable (04_SWARM section 9).

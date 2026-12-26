@@ -21,7 +21,12 @@ test('append-selected measures exactly one new row and preserves every existing 
   writeFileSync(json,text);
  };
  seedFixture(before);
- const pin=join(tmp,'modelTruth.js');writeFileSync(pin,`const CENSUS_SHA256 = '${'0'.repeat(64)}';`);
+ const pin=join(tmp,'modelTruth.js');
+ // 87dc8add3c added modelTruthPlanarRadius to collisionProxyManifests' imports from
+ // modelTruth.js, so the pin must stub the module's full export surface (link-time),
+ // not just carry the digest literal the census script rewrites.
+ const pinNames='loadModelTruthCensusRelease installModelTruthCensusBytes loadModelTruthCensus isModelTruthCensusLoaded modelTruthCensus modelTruthRows modelTruthRow modelTruthRowForEntity modelTruthProxyRowForEntity modelTruthSkinPrimitives modelTruthContains modelTruthProxyManifest modelTruthSkinHull modelTruthSkinPolygon modelTruthFlightTolerance modelTruthThroatOpen modelTruthPlanarRadius modelTruthSlideOutside separateSkinOverlaps modelTruthSocketWorld modelTruthShotOrigin modelTruthFlashOrigin modelTruthPlumeSocketName modelTruthTrailSocketName modelTruthNozzleOrigin modelTruthRopeEnd modelTruthMountFractions modelTruthHitVolume modelTruthUnmeasuredHitVolumes modelTruthBoltRadius modelTruthMineSensorRadius modelTruthPlaceDrawScale modelTruthNameplateHeight modelTruthPipRadius censusPipRadiusPx censusNameplateOffsetPx chartMarkSizes modelTruthWeaponSocketName flightPlaneToleranceWu fittedSocketLocal'.split(' ');
+ writeFileSync(pin,`const CENSUS_SHA256 = '${'0'.repeat(64)}';export const MODEL_SUBSTANCE_TABLE={};export const CAMERA_NEAR_MARGIN_WU=0;`+pinNames.map(n=>`export function ${n}(){return ${n==='modelTruthPlanarRadius'?'0':n==='modelTruthRows'?'[]':n==='isModelTruthCensusLoaded'?'false':'null'};}`).join('')); 
  const shim=join(tmp,'redirect.mjs');
  writeFileSync(shim,`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import {fileURLToPath} from 'node:url';
  const read=fs.readFileSync.bind(fs),write=fs.writeFileSync.bind(fs),exists=fs.existsSync.bind(fs);

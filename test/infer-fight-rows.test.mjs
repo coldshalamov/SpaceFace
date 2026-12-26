@@ -379,7 +379,7 @@ test('a disabled weapon bank is not ready and does not commit, a healthy bank st
   };
   const state = { combat: { entities: { maw: runtime } }, simTime: 0 };
   weapons._serviceShip.call({
-    _byId: new Map(),
+    _byId: new Map([['dead', {}], ['live', {}]]),
     _mountRoleOpen() { return true; },
     _serviceProjectileWeapon(entity, mount) { committed.push(mount.defId); return 0; },
     _serviceBeam() { return 0; },

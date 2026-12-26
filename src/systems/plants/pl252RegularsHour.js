@@ -57,9 +57,6 @@ export function createPl252RegularsHour() {
       const on = encounter.listenIfPresent(this);
       on('plants:pl146:call', (p = {}) => this._onCall(p));
       on('sector:exit', () => { this._lastVisit = null; });
-      on('save:loaded', () => { this._lastVisit = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

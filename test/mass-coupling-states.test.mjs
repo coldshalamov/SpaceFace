@@ -8,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import {
   normalizePhysicsBodyResponse,
   readPhysicsTelemetry,
+  requestPhysicsTelemetry,
   writePhysicsBodyResponse,
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
@@ -91,6 +92,8 @@ test('player Well pins and Repulsor unmoors a non-owner through the production s
     state.playerId = player.id;
     const physicsSystem = sim.registry.get('physics');
     assert.equal(await physicsSystem.prepareBackend(state), true);
+    // 2bf3e23561 (E2 hot-path cuts): telemetry is published only for opted-in bodies.
+    requestPhysicsTelemetry(target);
 
     try {
       state.input.aimWorld = { x: 300, z: 0 };

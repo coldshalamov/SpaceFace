@@ -2,47 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { onboarding } from '../src/systems/onboarding.js';
+import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 // INF-062 — the latch lesson is taught by repeated genuine failure, not by interrupting
 // competent play. Three consecutive latch denials earn ONE contextual hint naming the
 // block; any clean latch resets the streak; player.hints keeps it once-only.
 
-class FakeClassList {
-  constructor() { this.values = new Set(); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  toggle(value, force) {
-    if (force === undefined ? !this.values.has(value) : force) this.values.add(value);
-    else this.values.delete(value);
-  }
-  contains(value) { return this.values.has(value); }
-}
-class FakeElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.children = [];
-    this.attributes = new Map();
-    this.classList = new FakeClassList();
-    this.className = '';
-    this.style = {};
-    this.textContent = '';
-    this.id = '';
-    this.innerHTML = '';
-  }
-  appendChild(child) { this.children.push(child); return child; }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  addEventListener() {}
-  removeEventListener() {}
-  querySelector() { return null; }
-  querySelectorAll() { return []; }
-}
-class FakeDocument {
-  constructor() { this.head = new FakeElement(this, 'head'); this.body = new FakeElement(this, 'body'); }
-  createElement(tagName) { return new FakeElement(this, tagName); }
-  getElementById() { return null; }
-}
 
 function drive() {
   const previousDocument = globalThis.document;
@@ -107,7 +72,9 @@ test('INF-062: three straight denials earn one contextual hint naming the block'
     h.denied('no-target');
     const shown = h.hints();
     assert.equal(shown.length, 1, 'the third consecutive denial earns exactly one hint');
-    assert.match(shown[0].payload.text, /Target .* first/i, 'the line names the targeting block');
+    // bdd8d17e38 ([FND:PLAY-ROPE-NO-SILENT-NO-WORDS]): latch denials name their fix —
+    // the no-target line is now "Aim at a rock."
+    assert.match(shown[0].payload.text, /Aim at a rock/, 'the line names the targeting block');
     h.denied('no-target');
     h.denied('no-target');
     assert.equal(h.hints().length, 1, 'once-only: further failure never repeats it');

@@ -8,7 +8,7 @@ function fixture() {
   const player = { id: 1, alive: true, pos: { x: 10020, z: -10000 }, radius: 6, rot: 0 };
   const target = { id: 2, alive: true, pos: { x: 10100, z: -10000 }, radius: 10, data: { typeId: 'iron' } };
   system._scene = new THREE.Scene();
-  system.state = { settings: { video: {}, accessibility: {} } };
+  system.state = { settings: { video: {}, accessibility: {} }, entities: new Map([[player.id, player], [target.id, target]]) };
   system.helpers = { player: () => player };
   system._ent = id => id === 2 ? target : player;
   system._spawnLocalXZ = {}; system._entityLocalXZ = {};

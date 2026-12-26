@@ -105,18 +105,10 @@ export function createPl368ThankYouSlate() {
       this._podScratch = [];
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnProps();
-      this._book = [];
-      this._pending = [];
-    },
-
-    _hardReset() {
       this._despawnProps();
       this._book = [];
       this._pending = [];

@@ -19,7 +19,14 @@ import {
   measureClockRow,
   measureLargeFiles,
   measurePresentationBoundary,
-  measureRawRunKindCompare,
+  measureFlightPrograms,
+  measureDrawingCore,
+  DRAWING_CORE_PATTERNS,
+  netSourceGrowth,
+  changeFailures,
+  stagedPaths,
+  collectCurrent,
+  needsReason,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
 } from '../scripts/engine/check-arch.mjs';
@@ -122,6 +129,7 @@ test('rawClockReads folds the legacy raw clocks and exempts wallNow, gpuTimers a
     'src/ui/a.js': 'Math.random();\nnew Date();\nperformance.now();\nDate.now();',
     'src/core/simLaneMain.js': 'const t = Date.now();',
     'src/testing/lab/probe.js': 'Date.now();',
+    'src/sim/copy.js': 'new Date(value.getTime());',
   };
   assert.deepEqual(measureClockRow('rawClockReads', sources).counts, {
     'src/core/simLaneMain.js': 1,
@@ -287,6 +295,8 @@ test('check-arch load and record refuse an invalid absent entry without rewritin
     join(dir, 'scripts', 'engine', 'check-arch.mjs'));
   copyFileSync(new URL('../scripts/lib/landingDeletes.mjs', import.meta.url),
     join(dir, 'scripts', 'lib', 'landingDeletes.mjs'));
+  // The connection scanner needs packages the temporary folder cannot resolve.
+  writeFileSync(join(dir, 'scripts', 'lib', 'eventSurfaceScan.mjs'), 'export const deadConnections = () => [];\n');
   copyFileSync(new URL('../src/save/sectionRegistry.js', import.meta.url),
     join(dir, 'src', 'save', 'sectionRegistry.js'));
   copyFileSync(new URL('../src/core/rng.js', import.meta.url),
@@ -378,7 +388,7 @@ test('testsReadingSource counts a planted readFileSync of source, styles, docs a
     {});
 });
 
-test('testsReadingSource counts committed test blobs, never uncommitted working-tree edits', (t) => {
+function gitFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'check-arch-row-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', [
@@ -391,6 +401,11 @@ test('testsReadingSource counts committed test blobs, never uncommitted working-
   };
   git('init', '--quiet', '--template=');
   git('config', 'core.autocrlf', 'false');
+  return { dir, git, write };
+}
+
+test('testsReadingSource counts committed test blobs, never uncommitted working-tree edits', (t) => {
+  const { dir, git, write } = gitFixture(t);
   write('test/committed.test.mjs', "readFileSync('src/core/one.js', 'utf8');\n");
   write('test/clean.test.mjs', "readFileSync('test/fixtures/save.json', 'utf8');\n");
   git('add', '--', 'test');
@@ -639,41 +654,112 @@ test('a new UI import of a registered non-glass sim system fails the presentatio
   assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
 });
 
-test('a new raw run-kind comparison fails the rawRunKindCompare row', () => {
-  const clean = measureRawRunKindCompare({
-    'src/ui/a.js': "// run.kind === 'survival'\nif (isSwarmRun(state)) {}\n",
-  });
-  assert.deepEqual(clean.counts, {});
+test('commit growth is net across source files, so a split file counts nothing', () => {
+  assert.equal(netSourceGrowth('0\t400\tsrc/render/big.js\n402\t0\tsrc/render/half.js'), 2);
+  assert.equal(netSourceGrowth('10\t3\tsrc/a.js\n-\t-\tsrc/render/model.png\n'), 7);
+});
 
-  const planted = measureRawRunKindCompare({
-    'src/ui/a.js': [
-      "if (state.run.kind === 'survival') return 1;",
-      "if (run.ruleset === SWARM_RULESET) return 2;",
-      "if (run.kind !== 'survival') return 3;",
-    ].join('\n'),
-  });
-  assert.deepEqual(planted.counts, { 'src/ui/a.js': 3 });
-  const ratchet = { rows: { rawRunKindCompare: { kind: 'count', counts: { 'src/ui/a.js': 2 } } } };
-  const red = evaluateRatchets({ rows: { rawRunKindCompare: planted } }, ratchet);
-  assert.equal(red.ok, false);
-  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
-    && f.includes('src/ui/a.js')
-    && f.includes('count 3 exceeds ratchet 2')), red.failures.join('\n'));
-  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
-    && f.includes('raw run-kind comparison')
-    && f.includes('.ruleset === SWARM_RULESET')), red.failures.join('\n'));
+test('staging checks changed blobs, export catches cycles and an unchanged listener newly reached by the worker', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const entry = 'src/runtime/laneSimulationService.js', local = 'src/core/local.js';
+  const readTest = 'test/clock.test.mjs', removed = 'src/old file.js';
+  write(entry, 'export const rate = 60;');
+  write('src/features/port.js', "bus.on('port:open', open);");
+  write('src/ui/button.js', "bus.emit('port:open');");
+  write('src/core/remote.js', "import './local.js';");
+  write(local, 'export const tick = 1;');
+  write(removed, 'export const retired = true;');
+  git('add', '--', 'src');
+  const base = git('write-tree');
+  write(entry, "import '../features/port.js';");
+  write(local, "import './remote.js'; export const tick = Date.now();");
+  write(readTest, "readFileSync('src/core/local.js');");
+  git('add', '--', entry, local, readTest);
+  git('update-index', '--force-remove', '--', removed);
+  const commit = git('write-tree');
+  const paths = stagedPaths(root, base, commit);
+  assert.deepEqual(paths.changed, new Set([entry, local, readTest, removed]));
+  assert.deepEqual(new Set(paths.exportFiles.keys()), new Set([entry, local, readTest]));
+  // Later working-copy edits would hide every violation.
+  write(entry, ''); write(local, ''); write(readTest, '');
+  const row = { kind: 'count', counts: {} };
+  const limits = { rows: { rawClockReads: row, testsReadingSource: row, deadConnections: row } };
+  const staged = collectCurrent(limits, { root, commit, ...paths });
+  assert.deepEqual(staged.rows.rawClockReads.counts, { [local]: 1 });
+  assert.deepEqual(staged.rows.testsReadingSource.counts, { [readTest]: 1 });
+  assert.equal(staged.rows.deadConnections, undefined);
+  assert.equal(staged.coreCycles, undefined);
+  const before = collectCurrent(limits, { root, commit: base });
+  assert.equal(evaluateRatchets(before, limits).ok, true);
+  const full = collectCurrent(limits, { root, commit });
+  const failures = evaluateRatchets(full, limits).failures.join('\n');
+  assert.match(failures, /new import cycle: src\/core\/local\.js -> src\/core\/remote\.js/);
+  assert.match(failures, /page-only port:open in src\/features\/port\.js/);
+  assert.match(failures, /rawClockReads/);
+  assert.match(failures, /testsReadingSource/);
+});
 
-  assert.deepEqual(measureRawRunKindCompare({
-    'src/core/runKind.js': "export const isSwarmRun = (run) => run.kind === 'survival';\n",
-  }).counts, {});
+test('an export checks each change at its own parent, with the same budget as the staged tree', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const limits = (n, changeReason) => write('scripts/engine/ratchets.json', JSON.stringify({
+    threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts: { file: n } } }, changeReason,
+  }));
+  const commit = () => {
+    git('add', '--', 'scripts/engine/ratchets.json', 'src/example.js');
+    git('commit', '--quiet', '-m', 'Fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  limits(1, 'initial');
+  write('src/example.js', '');
+  const base = commit();
+  limits(2, ' initial ');
+  write('src/example.js', 'run();\n'.repeat(301));
+  git('add', '--', 'scripts/engine/ratchets.json', 'src/example.js');
+  const staged = changeFailures({ root, base, candidate: git('write-tree'), indexed: true });
+  assert.equal(staged.length, 2);
+  const bad = commit();
+  assert.equal(changeFailures({ root, candidate: bad }).length, 2);
+  limits(3, 'explanation for this change');
+  write('src/example.js', 'run();\n'.repeat(608));
+  const explained = commit();
+  write('src/example.js', '');
+  const candidate = commit();
+  const errors = changeFailures({ root, base, candidate });
+  assert.equal(errors.length, 2);
+  assert.ok(errors.every(message => message.includes(bad.slice(0, 10))));
+  assert.match(errors.join('\n'), /301 net source lines/);
+  assert.deepEqual(changeFailures({ root, base: bad, candidate: explained }), []);
+  assert.deepEqual(changeFailures({ root, candidate }), []);
+});
 
-  const improved = measureRawRunKindCompare({
-    'src/ui/a.js': "if (run.kind === 'survival') return 1;\n",
-  });
-  const passed = evaluateRatchets({ rows: { rawRunKindCompare: improved } }, ratchet);
-  assert.equal(passed.ok, true);
-  const suggestion = passed.suggestions.join('\n');
-  assert.ok(suggestion.includes('[rawRunKindCompare]'));
-  assert.ok(suggestion.includes('src/ui/a.js 2 -> 1'));
-  assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
+test('the drawing core rows count matching lines under src/render and a new one fails', () => {
+  const planted = {
+    'src/render/a.js': 'scene.add(x); scene.add(y);\nscene.add(z);\n// scene.add( in a comment\n',
+    'src/render/b.js': 'mesh.pipelinesPending = true;\nif (mesh.pipelinesPending === true) {}\n',
+    'src/ui/c.js': 'scene.add(x);\n',
+  };
+  assert.deepEqual(measureDrawingCore('renderSceneAdds', planted).counts, { 'src/render/a.js': 3 });
+  assert.deepEqual(measureDrawingCore('renderPendingWrites', planted).counts, { 'src/render/b.js': 1 });
+  const rows = JSON.parse(readFileSync(new URL('../scripts/engine/ratchets.json', import.meta.url), 'utf8')).rows;
+  for (const id of Object.keys(DRAWING_CORE_PATTERNS)) assert.equal(rows[id]?.kind, 'count', `${id} is locked`);
+  const result = evaluateRatchets(
+    { rows: { renderSceneAdds: measureDrawingCore('renderSceneAdds', planted) } },
+    { rows: { renderSceneAdds: { kind: 'count', counts: { 'src/render/a.js': 2 } } } },
+  );
+  assert.equal(result.ok, false);
+});
+
+test('count only flight collection entries without executing the generated module', () => {
+  const row = measureFlightPrograms('throw Error(); export const collection = [{a:[1,2]},{}], effects = [1];');
+  assert.deepEqual(row.counts, { 'src/render/flightPrograms.generated.js': 2 });
+  assert.throws(() => measureFlightPrograms('export const collection = [...more];'));
+});
+
+test('growth, new exceptions and removed limits need an explanation even when totals fall', () => {
+  const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { largeFiles: { kind: 'count', counts } } });
+  const old = limits({ a: 8, b: 3 });
+  assert.equal(needsReason(old, limits({ a: 7 })), false);
+  assert.equal(needsReason(old, limits({ b: 4 })), true);
+  assert.equal(needsReason(old, limits({ c: 1 })), true);
+  assert.equal(needsReason(old, { ...old, rows: {} }), true);
 });

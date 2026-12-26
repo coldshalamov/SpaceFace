@@ -152,7 +152,9 @@ test('every rock the Swarm arena itself spawns is light enough to throw', () => 
   const lattice = state.entityList.filter((e) => e.data && e.data[SWARM_OPTIC_TAG] === true);
 
   // isThrowArmPayload accepts a spawned debris rock on the player's line.
-  const rock = debris.find((e) => e.type === 'asteroid' && Number.isFinite(e.radius) && e.radius <= 9);
+  // Pebble class is radius < 14 (rockSizeClassForRadius; ff05872d56 forces a
+  // radius-12 pebble into each cove) — wave 1 fields radius 12-13 pebbles.
+  const rock = debris.find((e) => e.type === 'asteroid' && Number.isFinite(e.radius) && e.radius < 14);
   assert.ok(rock, 'a pebble-class debris rock exists in wave 1');
   state.player.tether = { active: true, targetId: rock.id };
   assert.equal(isThrowArmPayload(state), true, 'a spawned pebble-class rock arms the throw');

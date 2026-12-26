@@ -87,10 +87,6 @@ export function createBodySocketPose() {
   };
 }
 
-export function isBodySocketPose(socket) {
-  return !!(socket && socket.isBodySocketPose === true);
-}
-
 /** The authored local forward of a socket object or a pose record (raw: callers apply defaults). */
 export function socketAuthoredForward(socket) {
   if (!socket) return undefined;

@@ -387,7 +387,7 @@ export function stepCeresAnchorWinching(owner, dt) {
     }
     r.bearing = angle;
     if (c.nearby && ['in', 'out'].includes(r.command)) {
-      const delta = (r.command === 'in' ? -1 : 1) * 6 * Math.min(dt, 1 / 30);
+      const delta = (r.command === 'in' ? -1 : 1) * 6 * dt;
       c.service.reel(line.id, Math.min(delta, CERES_WINCH_SPAN - line.restLength), 90);
       const stalled = r.command === 'in' && Math.hypot(c.load.vel.x, c.load.vel.z) < .04;
       rt.stall = stalled ? rt.stall + dt : 0;

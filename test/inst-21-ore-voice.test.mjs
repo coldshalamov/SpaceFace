@@ -88,7 +88,16 @@ test('seed 4242 one mining yield plays the ore voice once', () => {
     h.bus.emit('tether:snagged', { x: 4, z: 8, obstacleId: 3 });
     h.bus.flush();
     assert.deepEqual(h.plays, ['sfx_tether_twang']);
-    silentReason('tether:snagCleared');
+    // 977d8db6fd: a snag that actually clears chimes once; other snagCleared
+    // payloads (cut/break/reset closing the latch) stay silent.
+    h.plays.length = 0;
+    h.bus.emit('tether:snagCleared', { reason: 'cleared' });
+    h.bus.flush();
+    assert.deepEqual(h.plays, ['sfx_rope_snag_clear']);
+    h.plays.length = 0;
+    h.bus.emit('tether:snagCleared', { reason: 'cut' });
+    h.bus.flush();
+    assert.deepEqual(h.plays, []);
   } finally {
     h.ear.destroy();
   }

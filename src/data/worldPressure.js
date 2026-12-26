@@ -19,6 +19,7 @@ import { CAL_DAY_S, CAL_WEEK_DAYS, calendarDay } from './worldCalendar.js';
 import { faction as HELIX } from './factions/helix.js';
 import { FRONTIER_CORE_GATE_PATCHES } from './frontierRegions/index.js';
 import { sectorGlobalOrigin } from './sectorCoordinates.js';
+import { hash32 } from '../core/rng.js';
 
 export const WORLD_PRESSURE_SCHEMA_VERSION = 1;
 
@@ -328,10 +329,7 @@ export function normalizeWorldPressure(input) {
 }
 
 function hashKey(s) {
-  let h = 2166136261 >>> 0;
-  const str = String(s);
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
+  return hash32(String(s));
 }
 
 export { calendarDay };

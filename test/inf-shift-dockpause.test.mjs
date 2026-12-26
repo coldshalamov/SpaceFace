@@ -9,6 +9,7 @@ import test from 'node:test';
 import { stationDoorGlyphSvg } from '../src/ui/station/dock.js';
 import { pauseScreen, pauseBerthLine } from '../src/ui/screens/pause.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { createBus } from '../src/core/eventBus.js';
 import { dockDenyBanner, dockDenyRemedyLine, dockApproachSpeedDeny } from '../src/ui/dockDenyBanner.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
@@ -212,12 +213,13 @@ function speedHarness({ speed = 30, station = heliosStation(), placeAtBerth = tr
     player: {},
   };
   const bus = createBus();
-  const voice = [];
+  const arbiter = { ...voiceArbiter };
+  arbiter.init({ bus, state });
   const denied = [];
   bus.on('dock:denied', (p) => denied.push(p));
   const banner = Object.assign({}, dockDenyBanner);
-  banner.init({ bus, state, helpers: { voice: { say: (l) => voice.push(l) } } });
-  return { state, bus, voice, denied, banner, station, manifest, anchor };
+  banner.init({ bus, state });
+  return { state, bus, get voice() { return arbiter.queue.pending; }, denied, banner, station, manifest, anchor };
 }
 
 test('SHIFT-41: an over-gate attempt at a dockable berth is called "Brake before docking"', () => {

@@ -557,8 +557,11 @@ function saveErrorEvents(events, reason) {
   return events.filter(e => e.name === 'save:error' && (!reason || e.payload.reason === reason));
 }
 
+// Loads read a real file store, so the budget is wall time: a count of event-loop turns
+// runs out in a fraction of a second on a slow disk while the load is still reading.
 async function untilTrue(predicate, label) {
-  for (let i = 0; i < 5000; i++) {
+  const deadline = performance.now() + 30_000;
+  while (performance.now() < deadline) {
     if (predicate()) return;
     await new Promise(r => setImmediate(r));
   }

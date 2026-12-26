@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { render } from '../src/render/renderer.js';
-import { uniqueAdmissionUnits } from '../src/render/residencyManager.js';
+import { admitOpeningUnitsAcrossSlices, uniqueAdmissionUnits } from '../src/render/residencyManager.js';
 import {
   openingCompileIssueKey, openingPreparationContext, openingPreparationDelta, recordOpeningDraws,
 } from '../src/render/runtime/openingAdmissionPlanning.js';
@@ -27,16 +27,27 @@ test('an opening joins matching colour links once while touching every private i
   const remaining = () => openingPreparationDelta(leaves, stamps, context());
   const issued = [], drawn = [];
   let linked = 0;
-  const result = await owner._admitPostOpeningColor(uniqueAdmissionUnits(remaining()), 'renderGraph', {
+  // a8036cfb26 moved post-opening admission out of the renderer into
+  // admitOpeningUnitsAcrossSlices (flightCook owns the production route now);
+  // drive that same lane directly with a stub readiness batch.
+  const result = await admitOpeningUnitsAcrossSlices({
+    units: uniqueAdmissionUnits(remaining()),
+    strict: true,
     isActive: () => true,
     issueKeyFor: openingCompileIssueKey,
-    compileLeaves(subjects, { readinessBatch }) {
+    beginReadinessBatch: () => ({
+      drain() { return { programs: 0 }; },
+      close() {},
+    }),
+    compileLeaves(subjects) {
       issued.push(...subjects);
-      return new Promise(resolve => {
-        const programs = subjects.map(() => ({ program: {}, isReady() { linked++; return true; } }));
-        assert.ok(readinessBatch.join(null, programs, resolve));
-      });
+      for (const subject of subjects) {
+        const program = { program: {}, isReady() { linked++; return true; } };
+        assert.equal(program.isReady(), true, 'issued program links during compile');
+      }
+      return true;
     },
+    touchBatchSize: 24,
     touchMany(subjects) {
       assert.equal(linked, 2);
       drawn.push(...subjects);

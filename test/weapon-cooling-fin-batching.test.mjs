@@ -118,8 +118,10 @@ test('procedural weapon fins retain their boxes and independent animated heat in
     tracker.updateCraftMicroMotion(entity, root, 1, 0.016);
     tracker.updateCraftMicroMotion(otherEntity, other, 1, 0.016);
     const otherHeatBefore = otherGun.userData.coolingFins[0].material.emissiveIntensity;
-    tracker.onFire({ ownerId: entity.id, weaponId: 'railgun_heavy', hardpointIdx: 0 });
-    tracker.onFire({ ownerId: entity.id, weaponId: 'railgun_heavy', hardpointIdx: 0 });
+    // Fin heat follows the gun's §3.1 family since fffbd7176f (never id substrings), so the
+    // shots come from a real thump gun: two heavy heat costs clear the 0.2 glow threshold.
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_concussion_cannon_s', hardpointIdx: 0 });
+    tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_concussion_cannon_s', hardpointIdx: 0 });
     tracker.updateCraftMicroMotion(entity, root, 1.016, 0.016);
     assert.ok(gun.userData.coolingFins[0].material.emissiveIntensity > 0.5);
     assert.equal(otherGun.userData.coolingFins[0].material.emissiveIntensity, otherHeatBefore);

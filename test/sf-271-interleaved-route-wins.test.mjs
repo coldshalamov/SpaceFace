@@ -95,12 +95,29 @@ function makeFixture() {
   };
 
   for (const method of [
-    '_clearMissionRuntimeForRestore', '_clearEntities', '_restorePlayer', '_restoreCargo',
+    '_clearMissionRuntimeForRestore', '_clearEntities', '_restoreCargo',
     '_spawnPlayer', '_applySavedVitals', '_applySavedPose', '_spawnPersistentEntities',
     '_clearStaleTargets', '_restoreCombat', '_restoreMissions', '_restoreScenario',
     '_restoreAutomation', '_restoreCrafting', '_restoreFlight', '_restoreNav',
     '_reconcileFlightReadyAfterLoad',
   ]) save[method] = () => {};
+  // 23459ebdd9 ("Admit saved flight only after a valid native pilot...") made
+  // _restoreChunks throw 'Save has no flyable pilot after physics restore' when the
+  // restored player has no finite motion and flight admission is pending. The
+  // fixture's pilot must therefore exist with finite pos/vel, as the real
+  // _restorePlayer leaves it.
+  save._restorePlayer = (p) => {
+    const pilot = {
+      id: 1, type: 'ship', alive: true,
+      pos: { x: p?.pos?.x || 0, z: p?.pos?.z || 0 },
+      vel: { x: p?.vel?.x || 0, z: p?.vel?.z || 0 },
+      data: { ...(p?.data || {}) },
+    };
+    state.entities.set(1, pilot);
+    state.playerId = 1;
+    if (!state.entityList.includes(pilot)) state.entityList.push(pilot);
+    return pilot;
+  };
   save._restoreMeta = (meta) => {
     state.fixtureRoute = meta.route;
     timeline.push(`restore:${meta.route}`);
@@ -301,8 +318,11 @@ test('SF-271 a New Game queued mid-restore drains as winner and runs the real pi
   const outer = fixture.save._restore(fixture.dataFor('A'), 'A');
   assert.equal(ng && ng.queued, true, 'the whole begin+pipeline serializes behind the restore');
   assert.equal(fixture.state.fixtureRoute, 'N', 'drained new game owns the route');
-  assert.deepEqual(fixture.finalizerStarts, ['A'],
-    'A\'s finalizer began before synchronous ownership released and N drained');
+  // 23459ebdd9 also suppressed the finalizer while a run transition is queued
+  // ("Never expose a transient pilot to the finalizer between native adoption
+  // and that hand-off"), so A's finalizer never begins; N drains as winner.
+  assert.deepEqual(fixture.finalizerStarts, [],
+    'A\'s finalizer is suppressed while N is queued, and N drains as winner');
   assert.deepEqual(fixture.snapshot(), {
     route: 'N', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
     newGameStarts: 1, saveErrors: 0, gameFailures: 0, toasts: 0,

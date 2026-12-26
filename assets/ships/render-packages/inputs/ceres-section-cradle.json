@@ -75,7 +75,7 @@
     "motionBank": {
       "bytes": 4056,
       "rigId": "ceres_section_cradle_hydraulics",
-      "sha256": "a5874b360c5bfc2c4d38c45543381dc4b352b3814ade0f53451b83dfe07df27a",
+      "sha256": "b6fd37caf004e8347845ff5f2dccd80f8a48f3b528c53c3920242af719fabe3f",
       "uri": "assets/ships/motions/ceres-section-cradle.motion.json"
     },
     "slot": "place",

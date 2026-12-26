@@ -447,9 +447,7 @@ export function createBroodEngine(deps = {}) {
   // integration (semi-implicit Euler, family speed cap, windup hold), so it can never
   // outrun the room's own levers. The filament flinch — "a node's death pushes linked
   // members outward this hard" — rides the same death seam as an additive Δv, the exact
-  // shape the Domino shove lands through. A Hive node's death answers through the same
-  // loop (BROOD_CASCADE_EVENTS names `swarm:hiveSacKilled` a cascade seam; the arena calls
-  // hiveSacFell at the corpse, the authored "a Hive node dying" trigger).
+  // shape the Domino shove lands through.
   const griefUntil = new Float64Array(CAP);
   const griefX = new Float32Array(CAP);
   const griefZ = new Float32Array(CAP);
@@ -4160,12 +4158,7 @@ export function createBroodEngine(deps = {}) {
     armGriefAt(px[victim], pz[victim], now);
   }
 
-  // The position form of the same law. A Hive node is not a brood cell — the sac is an
-  // entity in the room (the arena's own buffers), so its death cannot ride the credited
-  // cell path above. BROOD_CASCADE_EVENTS names its receipt (`swarm:hiveSacKilled`) a
-  // cascade seam, and the authored grief trigger says "a Hive node dying clusters linked
-  // members around the body" — so the arena answers it here, at the corpse's own
-  // coordinates, with the identical radius/window/last-write law.
+  // The position form of the same law.
   function armGriefAt(x, z, now) {
     const cr2 = BROOD_CASCADE_RADIUS * BROOD_CASCADE_RADIUS;
     for (let j = 0; j < CAP; j++) {
@@ -4439,20 +4432,6 @@ export function createBroodEngine(deps = {}) {
     return born;
   }
 
-  // B4 — the room answers a sac's death: the authored grief loop arms at the corpse. A sac
-  // is the Hive node the cascade contract names (BROOD_CASCADE_EVENTS); the brood it was
-  // feeding mourn around the burst exactly as they mourn a credited cell. Returns the
-  // mourners armed (0 when the burst fell where no living brood could hear it — an
-  // honest no-op, not a pretend room).
-  function hiveSacFell(x, z) {
-    if (!hiveMode) return 0;
-    const now = finite(getState()?.simTime);
-    armGriefAt(finite(x), finite(z), now);
-    const mourners = countActive(griefUntil, now);
-    if (mourners > 0) publish();
-    return mourners;
-  }
-
   // B-BLOOM aggression — the relay/hit seam BROOD_CASCADE_EVENTS' comment names ("queen
   // hits"): a hit on the brood's relay node turns the linked brood on the hitter. The arena
   // forwards the ordinary `combat:damage` receipt for a relay entity (the Queen champion, or
@@ -4660,11 +4639,9 @@ export function createBroodEngine(deps = {}) {
     targetOnLine,
     /** Is a hit from this owner the pilot's to land on the pack? */
     creditsHit: (ownerId) => isCreditedDirectSource(ownerId, getState()),
-    // B4 — the Hive's seams: sacs spend the wave's reserve, sacs drip acid, and a sac's
-    // death is answered by the authored grief loop at the corpse (BROOD_CASCADE_EVENTS).
+    // B4 — the Hive's seams: sacs spend the wave's reserve and drip acid.
     sacRelease,
     hivePool,
-    hiveSacFell,
     // B-BLOOM aggression — the relay/hit seam: the arena forwards a relay entity's hit
     // receipt (`combat:damage` on the Queen or the Tendril's head) and the authored
     // aggression cascade arms here.

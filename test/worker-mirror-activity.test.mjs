@@ -29,7 +29,7 @@ test('presentation classifies mirrored bodies without moving their journal poses
     }),
   });
   try {
-    leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host });
+    leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host, journalOf: () => worker.host.journal });
     stepHook.fn = leanH.onStep;
     const init = await worker.init({ ...initRequest, scenarioContract });
     receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready }));
@@ -60,12 +60,8 @@ test('presentation classifies mirrored bodies without moving their journal poses
       state.simTime = tick / 60;
       ship.pos.x = x;
       journal.recordTransform(tick, ship);
-      // A zero-step turn writes no row of its own; poses reach main through the render table. The
-      // harness stamps rows with the body's occupant generation, the worker with the journal's, so
-      // the fixture body carries the journal's life token while its row is written.
-      const occupant = ship.occupantGeneration;
-      ship.occupantGeneration = journal.getActiveGeneration(ship.id);
-      try { leanH.onStep(state); } finally { ship.occupantGeneration = occupant; }
+      // A zero-step turn writes no row of its own; poses reach main through the render table.
+      leanH.onStep(state);
       const reply = await worker.tick({ tick: ++sequence, steps: 0, commands: [], generation: 0 });
       reply.commandSequence = 0;
       leanH.publish(reply, { deliver: message => receive(structuredClone(message)) });

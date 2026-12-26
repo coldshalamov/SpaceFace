@@ -101,10 +101,13 @@ test('a module the pilot already holds is never re-pitched', () => {
   assert.deepEqual(h.said, [VEIL_LINE], 'the next affordable verb-fit is named instead');
 
   const full = makeHarness({ credits: 99999 });
+  // 6891469fd1 stocked Helios with the Heavy-Duty Winch too, so the rack's
+  // verb-changing shelf is swing + veil + winch (bumper held as before).
   full.state.player.moduleInventory = [
     { instanceId: 'inst-1', defId: 'mod_swing_drive_s' },
     { instanceId: 'inst-2', defId: 'mod_veil_step' },
     { instanceId: 'inst-3', defId: 'mod_gravity_bumper_s' },
+    { instanceId: 'inst-4', defId: 'mod_winch_hd' },
   ];
   full.sell();
   assert.deepEqual(full.said, [], 'nothing on this rack is new');

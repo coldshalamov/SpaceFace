@@ -11,46 +11,57 @@ import { createLaneProgressPublisher } from '../src/runtime/laneSimulationServic
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
-import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 
-function fixture(t, mode = 'flight', sab = false) {
-  const posts = [], bus = createBus();
+function fixture(t, mode = 'flight', sab = false, { replacementBinds = false } = {}) {
+  const posts = [], bus = createBus(), handlers = [];
   const guard = createRunTransitionGuard();
-  let receive;
   const state = { mode, render: {}, entities: new Map(), entityList: [], settings: { controls: { mouse: {} } },
     meta: { seed: 4242 }, input: {}, ui: { screenStack: [] }, tick: 0, simTime: 0,
     accumulator: 0, timeScale: mode === 'paused' ? 0 : 1 };
   const lane = createSimLaneRuntime({ state, bus, registry: {},
     helpers: {
-      reserveWorkerContinueTransition() {
+      resolveLoadIntent: () => ({ seed: 4242, settings: state.settings }),
+      reserveWorkerContinueTransition(identity) {
+        // The staged replacement lane refuses its bind here, as on a page with no write-lease word,
+        // so Continue takes the in-place route on the lane under test (d6502b20d6).
+        if (!replacementBinds && identity.attemptId !== posts[0].attemptId) throw new Error('candidate bind refused');
         const token = guard.begin('load');
         state.render.admissionRunGeneration = token.generation;
         return token.generation;
       },
     },
     flags: { lane: 'worker', warnings: [], sab }, clockMode: 'worker-local',
-    channelFactory: () => ({ post: message => posts.push(structuredClone(message)),
-      onMessage: handler => { receive = handler; }, terminate() {} }),
+    // The replacement worker's init carries a pose port, so the copy has to honour the transfer list.
+    channelFactory: () => ({ post: (message, transfer = []) => posts.push(structuredClone(message, { transfer })),
+      onMessage: handler => { handlers.push(handler); }, terminate() {} }),
   });
+  const receive = handlers[0];
   t.after(() => lane.close());
   const worker = createLeanWorkerHarness({ init: posts[0], host: null });
   receive({ kind: 'ready', seq: posts[0].seq, leanTransport: worker.ready, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA });
   lane.runner.setClockActive(true);
   const commands = () => posts.filter(p => p.kind === 'clockCommand');
-  return { state, bus, lane, posts, commands, receive,
+  return { state, bus, lane, posts, commands, receive, handlers,
     pong(progress) {
       const ping = posts.at(-1);
       assert.equal(ping.kind, 'lanePing');
       receive({ kind: 'lanePong', id: ping.id, progress });
     },
     reply(fields = {}) {
-      worker.publish({ commandSequence: commands().at(-1)?.commandSequence, stateTick: 0, ...fields }, { deliver: receive });
+      // The worker stamps its identity on save receipts and RPC replies; the channel drops any other.
+      const native = { attemptId: posts[0].attemptId, incarnation: posts[0].incarnation };
+      const events = fields.events?.map(ev => ({ ...ev, p: { ...ev.p, ...native } }));
+      const rpcAcks = fields.rpcAcks?.map(ack => (ack.nativeReceipt ? { ...ack, nativeReceipt: native } : ack));
+      worker.publish({ commandSequence: commands().at(-1)?.commandSequence, stateTick: 0, ...fields,
+        ...(events && { events }), ...(rpcAcks && { rpcAcks }) }, { deliver: receive });
+      pumpLane(lane, 8); // replies and events cross in the shared ring and apply at the frame drain
     },
   };
 }
 
-function timedFixture(t, sab = false) {
+function timedFixture(t, sab = false, options = {}) {
   let clock = 0;
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
   Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } });
@@ -59,7 +70,7 @@ function timedFixture(t, sab = false) {
     if (descriptor) Object.defineProperty(globalThis, 'performance', descriptor);
     else delete globalThis.performance;
   });
-  const f = fixture(t, 'flight', sab);
+  const f = fixture(t, 'flight', sab, options);
   return { ...f,
     heartbeatFor(ms) {
       for (const end = clock + ms; clock < end;) {
@@ -85,7 +96,7 @@ for (const sab of [false, true]) {
     });
     const host = await createSimTestHost({ boot: null, hostOptions: {
       onOperationSlice(slice) {
-        if (slice) stages.push(slice);
+        if (slice?.name) stages.push(slice); // a settled RPC also reports a bare receipt
         publisher.complete(slice);
       },
     } });
@@ -251,6 +262,36 @@ test('a rejected load, deferred restore exception or exit to menu retires its ti
   assert.equal(f.lane.runner.isClosed(), false);
 });
 
+// The player's ordinary Continue goes to a fresh replacement worker while the old world is frozen.
+for (const { name, ready, waitMs, error } of [
+  { name: 'never starts', ready: false, waitMs: 180_000, error: /took too long to start/ },
+  { name: 'starts and then stalls on the restore', ready: true, waitMs: 10_000, error: /made no progress for 10000ms/ },
+]) {
+  test(`a Continue whose replacement worker ${name} ends in the load error, not a held screen`, t => {
+    const f = timedFixture(t, false, { replacementBinds: true });
+    installGameStartRecovery(f.bus);
+    const failures = [];
+    f.bus.on('game:startFailed', event => failures.push(event));
+    const before = f.posts.length;
+    f.bus.emit('game:load', { slot: 'quick' });
+    const admission = f.state.render.continueAdmission;
+    assert.notEqual(admission.attemptId, f.posts[0].attemptId, 'the press took the replacement worker');
+    const init = f.posts.slice(before).find(p => p.attemptId === admission.attemptId && p.seq !== undefined);
+    assert.ok(init, 'the replacement worker was told to start');
+    if (ready) {
+      const worker = createLeanWorkerHarness({ init, host: null });
+      f.handlers.at(-1)({ kind: 'ready', seq: init.seq, leanTransport: worker.ready,
+        combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA });
+    }
+    f.dispatch(waitMs - 1);
+    assert.equal(failures.length, 0, 'still inside its allowance');
+    f.dispatch(1);
+    f.dispatch(1000);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0].error, error);
+  });
+}
+
 test('Continue waiting behind a silent menu command gets a deadline before dispatch', t => {
   const f = timedFixture(t);
   f.lane.runner.setClockActive(false);
@@ -266,7 +307,7 @@ test('Continue waiting behind a silent menu command gets a deadline before dispa
 test('a queued RPC gets its own reply deadline when it ships', async t => {
   const f = timedFixture(t);
   f.lane.runner.setClockActive(false);
-  const first = laneRpc('saveLoad', { slot: 'quick' });
+  const first = laneRpc('noop', {});
   const second = laneRpc('physicsPrep', {});
   assert.equal(f.commands().length, 1);
   f.dispatch(9000);

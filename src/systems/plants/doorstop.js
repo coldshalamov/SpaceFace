@@ -19,7 +19,7 @@
 //   leased deflection, aborted when refused.
 // - Cooldowns per station key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -70,34 +70,25 @@ export function doorstopDoorGeometry(station, tuning = DOORSTOP_TUNING) {
   };
 }
 
+const freshDoorstopRow = (now) => ({
+    nextJamAt: -1,
+    jammed: false,
+    propId: null,
+    chalkTag: null,
+    chalkNumber: 0,
+    rerouteUntil: -Infinity,
+    lastRerouteSayAt: -Infinity,
+    lastAt: now,
+});
+const doorstopRowStale = (old, now) => now - old.lastAt > DOORSTOP_TUNING.jamCycleS * 8;
+
 /**
  * Memory-row builder (pure): per-station jam bookkeeping, FIFO + stale eviction at the cap.
  * nextJamAt starts unset (-1): the first visit schedules, it never jams on arrival.
  */
 export function doorstopRowFor(memory, stationId, now, cap = DOORSTOP_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > DOORSTOP_TUNING.jamCycleS * 8) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      nextJamAt: -1,
-      jammed: false,
-      propId: null,
-      chalkTag: null,
-      chalkNumber: 0,
-      rerouteUntil: -Infinity,
-      lastRerouteSayAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshDoorstopRow, doorstopRowStale);
 }
 
 /**
@@ -122,7 +113,6 @@ export const doorstopOps = {
       this.bus.on('dock:range', (p) => this._onDoorstopDockRange(p));
       this.bus.on('physics:impact', (p) => this._onDoorstopImpact(p));
       this.bus.on('sector:exit', () => this._doorstopCleanup());
-      this.bus.on('save:loaded', () => this._doorstopCleanup());
     }
   },
 
@@ -143,15 +133,6 @@ export const doorstopOps = {
   _doorstopMemoryMap() {
     if (!(this._doorstopMemory instanceof Map)) this._doorstopMemory = new Map();
     return this._doorstopMemory;
-  },
-
-  _doorstopEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _doorstopStationById(id) {
@@ -243,7 +224,7 @@ export const doorstopOps = {
   _onDoorstopImpact(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.causalActorId !== this.state.playerId) return;
-    const prop = this._doorstopEntityById(payload.aId) || this._doorstopEntityById(payload.bId);
+    const prop = rosterEntity(this.state, payload.aId) || rosterEntity(this.state, payload.bId);
     if (!prop || !prop.data || prop.data.doorstopShutter !== true) return;
     const now = finite(this.state.simTime, 0);
     this._doorstopCheckPin(this._doorstopStationById(prop.data.stationId), prop.data.stationId, now);
@@ -252,7 +233,7 @@ export const doorstopOps = {
   _doorstopCheckPin(station, stationId, now) {
     const row = this._doorstopMemoryMap().get(stationId);
     if (!row || !row.jammed || row.propId == null) return;
-    const prop = this._doorstopEntityById(row.propId);
+    const prop = rosterEntity(this.state, row.propId);
     if (!prop || prop.alive === false) return;
     const geometry = doorstopDoorGeometry(station);
     const pin = classifyDoorstopPin(prop, geometry);

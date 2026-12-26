@@ -240,16 +240,19 @@ test('Pin on a body: a bolt travels the real path, and a taut cable is redrawn f
   const body = { id: 9, type: 'ship', alive: true, pos: { x: 100, z: 0 }, radius: 10 };
   const s = state({ entities: new Map([[9, body]]), massSeedStakes: { list: [] } });
   fx.update(0, s);
-  fx.stakeCast({ targetId: 9, from: { x: 0, z: 0 }, to: { x: 100, z: 0 }, startAt: 1, endAt: 1.11 }, s);
+  // As massSeed sends it: startAt is when the bolt lands, endAt when the four-second hold ends.
+  fx.stakeCast({ targetId: 9, from: { x: 0, z: 0 }, to: { x: 100, z: 0 }, startAt: 1.11, endAt: 5.11 }, s);
   const A = fx.sparks.attrs[0];
   let last = 0;
   for (let i = 0; i < fx.sparks.highWater; i++) last = Math.max(last, A.getW(i));
   assert.ok(Math.abs(last - (fx.time + 0.11)) < 1e-4, 'the bolt head reaches the body when the sim says it lands');
   fx.staked({ targetId: 9, pos: { x: 100, z: 40 } }, s);
   s.massSeedStakes.list = [{ targetId: 9, pos: { x: 100, z: 40 }, started: true }];
-  const before = fx.stats.particles;
   s.simTime += 0.016; fx.update(0.016, s);
-  assert.ok(fx.stats.particles - before >= 6, 'the cable is drawn between the body and the stake point');
+  // The held cable is a sheet on the hull, not a burst of grains (0e22b7fab8).
+  const kinds = fx.sheets.arrays[3];
+  assert.ok(Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => kinds[i * 4 + 3]).includes(SHEET_KIND.TENSION_CABLE),
+    'the cable is drawn between the body and the stake point');
   fx.dispose();
 });
 
@@ -270,9 +273,10 @@ test('Plow: two prongs arc to each captured rock and launch reuses one light', (
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0);
-  fx.plowLaunched({ count: 1, ids: [5], dir: { x: 1, z: 0 } }, s);
+  const beforeLaunch = fx.stats.particles;
+  fx.plowLaunched({ count: 1, ids: [5], dir: { x: 1, z: 0 }, speed: 180, energisedUntil: s.simTime + 2 }, s);
   assert.equal(fx._powerLights.size, 1, 'launch refreshes the retained source at the bow');
-  assert.ok(fx.stats.particles >= 24, 'release kicks pooled streaks');
+  assert.equal(fx.stats.particles - beforeLaunch, 2, 'release kicks two pooled streaks off each load');
   fx.dispose();
 });
 

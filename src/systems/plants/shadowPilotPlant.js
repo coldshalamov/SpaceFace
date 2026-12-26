@@ -23,7 +23,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const SHADOW_PILOT_EVENT = 'plants:shadowPilot';
 export const SHADOW_PILOT_ECHO_EVENT = 'plants:shadowPilotEcho';
@@ -112,13 +111,7 @@ export const shadowPilotPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl133', 'spawn') % 100 >= SHADOW_PILOT_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(SHADOW_PILOT_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const rookie = this._spawnRookie({ x: base.x - SHADOW_PILOT_TUNING.wakeOffsetWu * 2, z: base.z });
@@ -133,7 +126,7 @@ export const shadowPilotPlant = {
       lastImpactAt: null,
       lastImpactOther: null,
     });
-  },
+  }),
 
   _onImpact(p) {
     if (!this._flight() || !p) return;
@@ -208,15 +201,5 @@ export const shadowPilotPlant = {
     if (this._memory) this._memory.clear();
     if (keep) this._memory.set('style', keep);
     if (this.bus) this.bus.emit(SHADOW_PILOT_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
-  },
-
-  // Cross-game hygiene: a save load or a new game is a new world — the style record dies.
-  _resetAll(reason) {
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(SHADOW_PILOT_EVENT, { kind: 'reset', reason, t: this._now() });
   },
 };

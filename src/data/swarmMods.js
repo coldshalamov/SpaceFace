@@ -17,7 +17,6 @@
 export const SWARM_FORGE_PRICE = 3500;
 export const SWARM_FORGE_DMG_MULT = 1.4;
 export const SWARM_FORGE_IMPULSE_MULT = 1.35;
-export const SWARM_FORGE_LABEL = `THE FORGE · ${SWARM_FORGE_PRICE}`;
 export const SWARM_FORGE_RECORD_KIND = 'swarm_forge';
 
 export const SWARM_TAP_RECORD_KIND = 'swarm_tap';

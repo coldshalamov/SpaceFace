@@ -119,9 +119,6 @@ const PLAYER_BOOT_TIMELINE_STUB = [
   'export function ensureBootTimeline() { return INERT; }',
   'export function bootMark() { return null; }',
   'export function bootMarkOnce() { return null; }',
-  'export function bootMarkAt() { return null; }',
-  'export function bootTimelineTable() { return []; }',
-  'export function bootTimelineLine() { return ""; }',
 ].join('\n');
 
 export const playerDevFlagPlugin = {

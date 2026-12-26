@@ -27,7 +27,6 @@ function fixture({ sector = 'sector_dione_lane', runKind = 'adventure' } = {}) {
   const helpers = {
     spawnEntity(spec) { const e = { id: 900 + state.entityList.length, alive: true, ...spec }; state.entityList.push(e); state.entities.set(e.id, e); return e; },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createTare();
   sys.init({ state, bus, helpers });
@@ -177,12 +176,11 @@ test('pure rules: weighable gate, ladder, match, lines, fragment spot', () => {
   assert.ok(Math.abs(d - (TARE.deckRadius + TARE.fragmentSpawnOffset)) < 1e-6);
 });
 
-test('destroy + re-init: provider and owned hulls clean', () => {
-  const { state, helpers, sys } = fixture();
+test('destroy + re-init: listeners and owned hulls clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.update(0.5, state);
-  const before = helpers.sectorCookProviders.length;
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, before - 1);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter((e) => e.alive && (e.data?.tare || e.data?.tareFragment)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.tare).length, 1);

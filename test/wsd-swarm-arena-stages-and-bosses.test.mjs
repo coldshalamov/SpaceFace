@@ -225,9 +225,13 @@ test('arena stages never add raw THREE.Light objects to the scene and route prac
     const disposed = [];
     const fakeNocturne = {
       createLight(lightId, kind, opts) {
+        // Real Nocturne logical lights carry a THREE.Color (24edb1cdc2 tints the fed star's
+        // core light via color.setHex in frame()); the fake mirrors that shape.
         const entry = {
           id: lightId, kind, opts,
           position: new THREE.Vector3(),
+          color: new THREE.Color(opts?.color ?? 0xffffff),
+          intensity: opts?.intensity ?? 0,
           dispose() { disposed.push(lightId); },
         };
         registered.push(entry);

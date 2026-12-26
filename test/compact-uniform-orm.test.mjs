@@ -9,14 +9,10 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { compactUniformOrmTextures } from '../scripts/lib/compactUniformOrm.mjs';
 
-let legacyBytes;
-test.before(async () => {
-  await MeshoptDecoder.ready;
-  const path = new URL('../assets/ships/release/parts/cockpits/cockpit_dome.glb', import.meta.url);
-  const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(fileURLToPath(path));
-  legacyBytes = doc.getRoot().listTextures().find((t) => t.getName() === 'spaceface_neutral_orm_1024').getImage();
-});
+// d3da4017e9 replaced the constant placeholder maps on the modular hulls, so the legacy
+// 824-byte ORM payload (sha256 3acbf9b4…, the lib's match key) no longer ships in any part
+// asset. Embed it verbatim — the reduction behaviour under test is defined on these bytes.
+const legacyBytes = new Uint8Array(Buffer.from('q0tUWCAyMLsNChoKAAAAAAEAAAAABAAAAAQAAAAAAAAAAAAAAQAAAAsAAAACAAAAWAEAACwAAACEAQAAJAAAAAAAAAAAAAAAAAAAAAAAAADFAgAAAAAAAHMAAAAAAAAAAAAQAAAAAACbAgAAAAAAACoAAAAAAAAAAAAEAAAAAAB+AgAAAAAAAB0AAAAAAAAAAAABAAAAAABhAgAAAAAAAB0AAAAAAAAAAEAAAAAAAABFAgAAAAAAABwAAAAAAAAAABAAAAAAAAApAgAAAAAAABwAAAAAAAAAAAQAAAAAAAANAgAAAAAAABwAAAAAAAAAAAEAAAAAAADzAQAAAAAAABoAAAAAAAAAQAAAAAAAAADaAQAAAAAAABkAAAAAAAAAEAAAAAAAAADBAQAAAAAAABkAAAAAAAAAEAAAAAAAAACoAQAAAAAAABkAAAAAAAAAEAAAAAAAAAAsAAAAAAAAAAIAKACmAQEAAwMAAAAAAAAAAAAAAAB/AAAAAAAAAAAA/////x8AAABLVFh3cml0ZXIAQmFzaXMgVW5pdmVyc2FsIDEuNTAAACi1L/0gEIEAAPf///8ffO8BAAAAAAAAAAAotS/9IBCBAAD3////H3zvAQAAAAAAAAAAKLUv/SAQgQAA9////x987wEAAAAAAAAAACi1L/0gQI0AAEj3////H3zvAQACAM2MIANHKLUv/WAAAJUAAEj3////H3zvAQACAO2ZFGTgCCi1L/1gAAOVAABI9////x987wEAAgDtZ1aQgSMotS/9YAAPlQAASPf///8ffO8BAAIA7Z/pgQuOKLUv/WAAP50AAEj3////H3zvAQACAO1/JgcuOAIotS/9YAD/nQAASPf///8ffO8BAAIA7f+ZGrjgCCi1L/2gAAAEAJwAAEj3////H3zvAQACAO3/MzNwwRFFAAAAAQD9/5NPICi1L/2gAAAQAJwAAEj3////H3zvAQACAO3/MzNwwRFMAAAI9wEA/P85EAJMAAAI9wEA/P85EAJMAAAI9wEA/P85EAJMAAAI9wEA/P85EAJMAAAI9wEA/P85EAJMAAAI9wEA/P85EAJNAAAI9wEA/P85EAI=', 'base64'));
 
 function fixture({ mixed = false, modified = false, used = true } = {}) {
   const doc = new Document(), image = legacyBytes.slice();

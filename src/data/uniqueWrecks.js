@@ -14,6 +14,7 @@ import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { wreckClassById } from './wreckClasses.js';
 import { ASHFALL_BURN_SURGE_PERIOD_S, ASHFALL_BURN_VENT_WINDOW_S } from './environmentalMachinery.js';
 import { CATALYST_MODULES } from '../features/kineticCatalysts/catalog.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const UNIQUE_WRECK_STATE_SCHEMA_VERSION = 3;
 export const UNIQUE_WRECK_RECEIPT_LIMIT = 24;
@@ -23,12 +24,6 @@ const PROGRAM_SEED_LABEL = 'spaceface:galaxy-keeps-receipts:v1';
 const REQUIRED_RUMOR_CHANNELS = Object.freeze([
   'bar', 'news', 'comms_intercept', 'bark', 'mission', 'campaign', 'loss_investigation',
 ]);
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
 
 function salvageDecision({
   headline,

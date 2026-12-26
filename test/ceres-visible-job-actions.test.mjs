@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createCeresJobActionVfxController } from '../src/render/ceresJobActionVfx.js';
 import { createSimulation } from '../src/core/sim.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -656,6 +657,13 @@ test('seed 47 miner extraction and refinery freight use existing owners and dedu
   ]);
   assert.equal(receipts[0].effectType, 'mining:npcExtraction');
   assert.equal(receipts[1].effectType, 'freight:arrival');
+
+  // What traffic really sends must draw on a page that has no job kernel and no job bodies.
+  const page = { world: { currentSectorId: harness.state.world.currentSectorId } };
+  const effects = createCeresJobActionVfxController();
+  for (const receipt of receipts) {
+    assert.equal(effects.accept(structuredClone(receipt), page), true, receipt.actorSlotId);
+  }
 });
 
 test('owner identities reserve before reentry and reject post-emit authority changes', () => {

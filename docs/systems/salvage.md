@@ -135,7 +135,6 @@ A fresh wreck draws a scavenger within about fifty seconds, which strips the poo
 - Pirate salvage: tow a disabled hauler whole to a fence station for its cargo's value, with Concord standing dropping if seen (CX-049). No fence exists.
 - Parts sell, new guns go to the catalogue, and cargo follows market events (CX-049). Today only the bay cash-in at 0.6 and commodity pricing exist.
 - Retire unseen wrecks after 10 minutes, oldest first (CX-049). Today the cap retires the farthest wreck.
-- Promote the Wreck Court meshes from code-native silhouettes to Forge GLBs and parts manifest entries (ADAPTER). The court draws through `src/render/wreckCourt/present.js`.
 
 Not planned: loot-rarity colour tiers (CX-049 refuses them). Nothing in the code tiers loot by colour.
 

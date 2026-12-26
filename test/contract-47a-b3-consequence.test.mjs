@@ -6,6 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { getBeatStepStatus } from '../src/story/campaign47a/index.js';
+import { slateCoreLayout } from '../src/missions/slateCoreWorksite.js';
 
 function harness() {
   const state = createGameState(473);
@@ -62,7 +63,9 @@ function harness() {
 test('47-A B3 opens on the berth tow, not a shipyard choice', () => {
   const h = harness();
   assert.equal(h.state.nav.waypoint.storyBeat, 3);
-  assert.match(h.state.nav.waypoint.reason, /VARIANCE ADJUSTMENT/i);
+  // f33b0ed634 [FND:CONTENT-BRIEFS-IN-VERBS]: the B3 hint dropped the VARIANCE
+  // ADJUSTMENT codename for the verbs — "Tow Slate's core. Feed the Maw…".
+  assert.match(h.state.nav.waypoint.reason, /Tow Slate/i);
 
   h.bus.emit('dock:docked', { stationId: 'station_tethys' });
   h.bus.emit('ship:purchased', { defId: 'ship_drifter', price: 9000, stationId: 'station_tethys' });
@@ -93,8 +96,10 @@ test('47-A B3 opens on the berth tow, not a shipyard choice', () => {
     h.state.entities.set(berth.id, berth);
     h.state.entityList.push(berth);
   }
-  h.bus.emit('tether:latched', { targetId: core.id });
-  core.pos = { x: berth.pos.x, z: berth.pos.z };
+  // 1967bdaebe: the finite core settles at Slate's exterior receiver, not the station
+  // dock — and only a player latch stamps it handled.
+  h.bus.emit('tether:latched', { targetId: core.id, sourceId: h.state.playerId });
+  core.pos = { ...slateCoreLayout().receiver };
   h.bus.emit('dock:docked', { stationId: mission.destStationId });
 
   assert.equal(mission.status, 'completed', 'the berth tow settles');

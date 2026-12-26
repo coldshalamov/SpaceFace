@@ -70,9 +70,6 @@ export function createPl175First() {
         this._mark = { beaconId: p.id ?? null, x, z, armed: false, armedAt: null };
       });
       on('sector:exit', () => { this._mark = null; this._plusHoldS = 0; });
-      on('save:loaded', () => { this._mark = null; this._junoId = null; this._tagId = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

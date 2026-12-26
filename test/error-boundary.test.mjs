@@ -265,8 +265,13 @@ test('main.js arms the boundary right after the bus exists (from the title chunk
   assert.match(source, /attachErrorBoundary\(\{ getState:/, 'armed with a state reader and the default presenter');
   assert.ok(!/attachErrorBoundary\(\{ bus/.test(source), 'the bus is not the toast route');
   const afterBus = source.indexOf('const bus = handoff ? handoff.bus : createBus();');
-  assert.ok(afterBus > 0 && source.indexOf('attachErrorBoundary(', afterBus) - afterBus < 400,
-    'attach happens immediately after createBus()');
+  const attachAt = source.indexOf('attachErrorBoundary(', afterBus);
+  const journalAt = source.indexOf('installStartupJournal(', afterBus);
+  // 775be07916 wired storage-health/profile error reporting between createBus()
+  // and the attach; the boundary still arms in the same boot block, before the
+  // startup journal and any later boot work. Order, not a character distance.
+  assert.ok(afterBus > 0 && attachAt > afterBus && (journalAt < 0 || attachAt < journalAt),
+    'attach happens in the boot block right after createBus()');
   assert.ok(!/function installGlobalErrorBoundary/.test(source),
     'the window.SF-based boundary is gone from main.js');
 });

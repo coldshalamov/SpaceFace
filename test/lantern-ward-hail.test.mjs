@@ -35,7 +35,11 @@ test('ordinary Nessa hail describes a physical repair and dispatches its offered
   const f = fixture(), before = structuredClone({ player: f.state.player, pose: f.nessa.pos, hull: f.nessa.hull });
   const offer = f.offer(); assert.ok(offer?.lanternWardHail);
   assert.equal(offer.actions.length, 3); assert.match(offer.lines.join(' '), /contacts|electronics/i);
-  assert.deepEqual({ player: f.state.player, pose: f.nessa.pos, hull: f.nessa.hull }, before);
+  // 1a7ab921aa: hailing publishes the hail mirror for camera framing; nothing else may change.
+  assert.equal(f.state.player.hailTargetId, 2);
+  const after = structuredClone({ player: f.state.player, pose: f.nessa.pos, hull: f.nessa.hull });
+  delete after.player.hailTargetId; delete before.player.hailTargetId;
+  assert.deepEqual(after, before);
   const choice = { requestId: offer.requestId, targetId: 2, choice: LANTERN_WARD_REPAIR_ACTION };
   f.bus.emit('contactHail:choice', choice); f.bus.emit('contactHail:choice', choice);
   assert.equal(f.repairCalls.length, 1); assert.equal(f.repairCalls[0], f.nessa);

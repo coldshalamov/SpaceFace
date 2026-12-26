@@ -143,6 +143,9 @@ export function auditMessages(messages) {
       findings.push({ key, word: `name '${value.trim()}'`, value });
     }
     if (looksLikeCode(value)) continue;
+    // The hazard's induction coil heats an actual crucible of molten metal.
+    // Keep rejecting the retired game mode name everywhere else.
+    if (key.startsWith('loc.src.data.hazardtotems.field.label.') && /^induction crucible$/i.test(value)) continue;
     const text = playerText(value);
     for (const [wordName, re] of [...BANNED, ...CHIPS, ...BAD_TOKENS]) {
       if (re.test(text)) findings.push({ key, word: wordName, value });

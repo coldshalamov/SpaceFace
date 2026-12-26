@@ -183,12 +183,13 @@ function expectedLevelAt(arenaId, pilotXY) {
 function gateSeatOf(state, level, label) {
   const gate = level.gates[0];
   assert.ok(gate, `${label}: authored gate exists`);
-  // Park the pilot far off so the minimum-arrival skip cannot fire; the
-  // first lateral seat (offset 0) is then the hand-derived expectation:
+  // Ordinary hulls arrive a fight's length from the pilot; a capital takes the gate's own runway,
+  // so it is the read of the authored gate. Park the pilot far off so the minimum-arrival skip
+  // cannot fire; the first lateral seat (offset 0) is then the hand-derived expectation:
   // gate.pos + gate.dir * (radius 12 + 64).
   const pilot = state.entities.get(state.playerId);
   pilot.pos = { x: level.at.x + 10000, z: level.at.z + 10000 };
-  const seat = findSpaceGateArrival(state, level, 12, { gate: gate.gate });
+  const seat = findSpaceGateArrival(state, level, 12, { gate: gate.gate, capital: true });
   assert.ok(seat, `${label}: gate seat offered`);
   assert.equal(seat.gateId, gate.id, `${label}: authored gate serves the arrival`);
   assert.equal(seat.gateGroup, gate.gate, `${label}: gate group agrees`);

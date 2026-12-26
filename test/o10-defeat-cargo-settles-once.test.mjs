@@ -1,15 +1,10 @@
-// O10 (BETA_PLAN_2026-10-23, save-loss risk): a defeat that carries contract freight settles the
-// cargo loss and the contract freight exactly ONCE.
+// O10 (BETA_PLAN_2026-10-23, save-loss risk): a defeat that carries contract freight keeps the
+// freight with its contract and takes half of the units nobody else is owed, exactly ONCE.
 //
 // This drives the REAL defeat path end to end on one bus:
 //   combat.kill(player)            -> receipt with the recovery plan, then `player:death`
-//   missions._onPlayerDeathMissions -> fails the contracts whose manifest the wreck cannot keep,
-//                                      charging the wreck's loss against the sealed freight first
 //   `player:recoveryRequested`     -> combat.recoverPendingPlayer applies the plan verbatim
 // and asserts what the player's hold, the contract log and the credit ledger end up as.
-//
-// The hand-built single-contract case lives in test/w2b-mission-settle.test.mjs; this file adds the
-// real kill path, the ledger/receipt/penalty counts, sibling contracts and the repeat-event guards.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -139,7 +134,7 @@ const receiptsFor = (world, mission) => world.state.missions.receipts.filter((r)
 const penaltiesFor = (world) => events(world.bus, 'faction:repDelta', (p) => /^mission_failed:/.test(String(p.reason)));
 const recoveryCharges = (world) => events(world.bus, 'economy:chargeCredits', (p) => /^recovery:/.test(String(p.reason)));
 
-test('real defeat: 10 sealed + 2 personal units, wreck loss 6 - the freight settles once and the personal units survive', () => {
+test('real defeat: 10 sealed + 2 personal units - the freight stays and only the free units are halved, once', () => {
   const world = makeWorld();
   const mission = acceptSealed(world, 'offer_o10_main', 10);
   assert.equal(held(world), 10, 'the manifest was loaded at accept');
@@ -147,8 +142,8 @@ test('real defeat: 10 sealed + 2 personal units, wreck loss 6 - the freight sett
   assert.equal(held(world), 12);
 
   const quote = buildRecoveryPlan(world.state, world.player);
-  assert.deepEqual(quote.cargoLosses.filter((l) => l.commodityId === GOOD), [{ commodityId: GOOD, qty: 6 }],
-    'documented loss: floor(half) of the 12 units held');
+  assert.deepEqual(quote.cargoLosses.filter((l) => l.commodityId === GOOD), [{ commodityId: GOOD, qty: 1 }],
+    'documented loss: floor(half) of the 2 units the pilot owes nobody');
 
   // The real kill. A second lethal hit on the same wreck must not settle anything again.
   combat.kill(world.player, 9, LETHAL);
@@ -157,50 +152,38 @@ test('real defeat: 10 sealed + 2 personal units, wreck loss 6 - the freight sett
   const deaths = events(world.bus, 'player:death');
   assert.equal(deaths.length, 1, 'one defeat, one player:death');
   assert.deepEqual(deaths[0].recovery.cargoLosses.filter((l) => l.commodityId === GOOD),
-    [{ commodityId: GOOD, qty: 6 }], 'the receipt carries the plan recovery will apply verbatim');
-
-  // The contract is failed exactly once, with one receipt and one standing penalty.
-  const failed = failedFor(world, mission);
-  assert.equal(failed.length, 1, 'exactly one mission:failed for the sealed contract');
-  assert.equal(failed[0].reason, 'ship_lost');
-  assert.equal(receiptsFor(world, mission).length, 1, 'exactly one failure receipt');
-  assert.equal(receiptsFor(world, mission)[0].outcome, 'failed');
-  assert.equal(penaltiesFor(world).length, 1, 'the failure standing penalty is charged once');
-  assert.ok(penaltiesFor(world)[0].delta < 0);
-  assert.equal(world.state.missions.active.some((m) => m.id === mission.id), false, 'the failed row left the log');
-
-  // The reserved freight that survives the wreck's loss (10 - 6 = 4) is forfeited with the contract.
-  assert.equal(held(world), 8, 'before recovery: 12 - 4 forfeited freight units');
+    [{ commodityId: GOOD, qty: 1 }], 'the receipt carries the plan recovery will apply verbatim');
+  assert.equal(failedFor(world, mission).length, 0, 'a lost ship does not fail a sealed delivery');
+  assert.equal(penaltiesFor(world).length, 0);
+  assert.equal(held(world), 12, 'nothing is removed at death itself');
   assertHoldSane(world);
 
   // Recovery (a double click must not charge or strip twice).
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
   world.bus.emit('player:recoveryRequested', { source: 'duplicate' });
 
-  assert.equal(held(world), 2, '10 manifest units gone in total, the 2 personal units are still aboard');
+  assert.equal(held(world), 11, 'one personal unit lost, the manifest is whole');
   assertHoldSane(world);
   const respawns = events(world.bus, 'player:respawn');
   assert.equal(respawns.length, 1, 'one respawn');
-  assert.equal(respawns[0].cargoLostQty, 6, 'the berth removed exactly the plan loss');
+  assert.equal(respawns[0].cargoLostQty, 1, 'the berth removed exactly the plan loss');
   assert.equal(recoveryCharges(world).length, 1, 'the berth charge lands once');
   assert.equal(events(world.bus, 'economy:grantCredits').length, 0, 'no payout, refund or reward on a lost ship');
   assert.equal(events(world.bus, 'player:recoveryFailed').filter((p) => p.reason === 'no_pending_defeat').length, 1,
     'the repeat request is refused, not applied');
 
-  // The whole manifest is accounted for on the receipt, once.
-  assert.equal(receiptsFor(world, mission)[0].contractCargoRemoved, 10);
-  assert.equal(failedFor(world, mission).length, 1);
-  assert.equal(receiptsFor(world, mission).length, 1);
-  assert.equal(penaltiesFor(world).length, 1);
+  const live = world.state.missions.active.find((m) => m.id === mission.id);
+  assert.ok(live && live.status === 'active', 'the contract is still live');
+  assert.equal(releasableContractUnits(world.state, live), 10, 'all 10 freight units are aboard to deliver');
 
-  // A replayed death payload (save/load or a duplicate relay) finds no contract left to fail.
+  // A replayed death payload (save/load or a duplicate relay) takes nothing more.
   world.bus.emit('player:death', { ...deaths[0] });
-  assert.equal(failedFor(world, mission).length, 1, 'a replayed death does not fail the contract again');
-  assert.equal(held(world), 2, 'a replayed death does not strip the hold again');
+  assert.equal(failedFor(world, mission).length, 0);
+  assert.equal(held(world), 11, 'a replayed death does not strip the hold');
   assertHoldSane(world);
 });
 
-test('personal cargo of another good follows the half-hold rule; the sealed freight is taken once on top of nothing', () => {
+test('personal cargo of another good follows the half-hold rule; the sealed freight is not touched', () => {
   const world = makeWorld();
   const mission = acceptSealed(world, 'offer_o10_other', 10);
   addCargo(world.state, ORE, 8);
@@ -208,62 +191,56 @@ test('personal cargo of another good follows the half-hold rule; the sealed frei
   combat.kill(world.player, 9, LETHAL);
   const death = events(world.bus, 'player:death')[0];
   const lossOf = (id) => (death.recovery.cargoLosses.find((l) => l.commodityId === id) || { qty: 0 }).qty;
-  assert.equal(lossOf(GOOD), 5, 'half of the 10 sealed units');
+  assert.equal(lossOf(GOOD), 0);
   assert.equal(lossOf(ORE), 4, 'half of the 8 personal ore');
 
-  assert.equal(failedFor(world, mission).length, 1);
-  assert.equal(held(world, ORE), 8, 'the failure only forfeits freight; personal ore waits for the berth');
-  assert.equal(held(world, GOOD), 5, 'the 5 freight units the wreck does not take are forfeited with the contract');
-
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
-  assert.equal(held(world, GOOD), 0, 'the manifest is gone exactly once (5 forfeited + 5 lost to the wreck)');
+  assert.equal(held(world, GOOD), 10);
   assert.equal(held(world, ORE), 4, 'personal ore lost exactly the documented half');
-  assert.equal(events(world.bus, 'player:respawn')[0].cargoLostQty, 9);
-  assert.equal(receiptsFor(world, mission)[0].contractCargoRemoved, 10);
+  assert.equal(events(world.bus, 'player:respawn')[0].cargoLostQty, 4);
+  assert.equal(failedFor(world, mission).length, 0);
   assertHoldSane(world);
 });
 
-test('real defeat: freight that survives the wreck keeps its contract and the loss applies once', () => {
+test('real defeat: sealed freight beside a personal pile of the same good loses half the pile only', () => {
   const world = makeWorld();
   const mission = acceptSealed(world, 'offer_o10_survives', 4);
-  addCargo(world.state, GOOD, 8); // hold of 12: 4 reserved + 8 personal, wreck loss 6
+  addCargo(world.state, GOOD, 8); // hold of 12: 4 reserved + 8 personal
 
   combat.kill(world.player, 9, LETHAL);
-  assert.equal(failedFor(world, mission).length, 0, '12 - 6 = 6 survivors still cover the 4-unit manifest');
-  assert.equal(held(world), 12, 'nothing is removed at death itself');
-
+  assert.equal(failedFor(world, mission).length, 0);
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
   world.bus.emit('player:recoveryRequested', { source: 'duplicate' });
-  assert.equal(held(world), 6, 'one loss of 6 from 12');
+  assert.equal(held(world), 8, 'one loss of 4 from the 8 personal units');
   const live = world.state.missions.active.find((m) => m.id === mission.id);
   assert.ok(live && live.status === 'active', 'the contract is still live');
   assert.ok(releasableContractUnits(world.state, live) >= 4, 'its 4 freight units are still aboard to deliver');
   assertHoldSane(world);
 });
 
-test('real defeat counts only the undelivered part of an accounted manifest', () => {
+test('real defeat: an accounted manifest reserves only its undelivered part, and still completes', () => {
   const world = makeWorld();
   const mission = acceptSealed(world, 'offer_o10_accounted_remainder', 10);
   assert.deepEqual(world.missions.deliverSealedPortion(mission.id, 6), { ok: true, removed: 6, remaining: 4 });
   assert.equal(addCargo(world.state, GOOD, 4), 4);
 
   combat.kill(world.player, 9, LETHAL);
-  assert.equal(events(world.bus, 'player:death')[0].recovery.cargoLostQty, 4);
+  assert.equal(events(world.bus, 'player:death')[0].recovery.cargoLostQty, 2);
   assert.equal(failedFor(world, mission).length, 0);
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
-  assert.equal(held(world), 4);
+  assert.equal(held(world), 6);
   assert.equal(releasableContractUnits(world.state, mission), 4);
   assert.equal(mission.params.sealedDelivered, 6);
 
   world.bus.emit('dock:docked', { stationId: 'station_beltout' });
   world.bus.emit('dock:docked', { stationId: 'station_beltout' });
-  assert.equal(held(world), 0);
+  assert.equal(held(world), 2, 'the delivery takes its 4 units once');
   assert.equal(receiptsFor(world, mission).length, 1);
   assert.equal(receiptsFor(world, mission)[0].outcome, 'completed');
   assert.equal(receiptsFor(world, mission)[0].rewardCr, 800);
 });
 
-test('real defeat: two sealed contracts of one good - only the one the wreck breaks fails, the other keeps its freight', () => {
+test('real defeat: two sealed contracts of one good both keep their freight', () => {
   const world = makeWorld();
   const a = acceptSealed(world, 'offer_o10_a', 10);
   const b = acceptSealed(world, 'offer_o10_b', 6);
@@ -271,44 +248,12 @@ test('real defeat: two sealed contracts of one good - only the one the wreck bre
   assert.equal(held(world), 18);
 
   combat.kill(world.player, 9, LETHAL);
-  const loss = events(world.bus, 'player:death')[0].recovery.cargoLosses.find((l) => l.commodityId === GOOD).qty;
-  assert.equal(loss, 9);
-
-  // 18 - 9 = 9 survivors cover B (6) but not A (10).
-  assert.equal(failedFor(world, a).length, 1, 'A fails once');
-  assert.equal(failedFor(world, b).length, 0, 'B is untouched');
-  assert.equal(penaltiesFor(world).length, 1, 'one penalty, for A only');
-
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
-  assert.equal(held(world), 8, 'A is gone once (1 forfeited + 9 lost); B\'s 6 and the pilot\'s 2 remain');
-  assert.equal(receiptsFor(world, a)[0].contractCargoRemoved, 10);
-  const liveB = world.state.missions.active.find((m) => m.id === b.id);
-  assert.ok(liveB && liveB.status === 'active');
-  assert.equal(releasableContractUnits(world.state, liveB), 6, 'B still has all 6 reserved units aboard');
-  assertHoldSane(world);
-});
-
-// Sibling over-commit guard: each contract's "do the survivors cover my manifest?" check used to read
-// the whole surviving hold, so two sealed contracts of one good could BOTH pass on the same units
-// (20 held as 10 + 10, wreck loss 10 -> 10 survive; each saw 10 >= 10 and kept its row, leaving
-// two live contracts over-reserved on one 10-unit pile: nothing deliverable, nothing sellable).
-// The newest contract is judged first and claims its share; the older one then fails once.
-test('real defeat: two full sealed contracts of one good cannot both claim the same surviving units', () => {
-  const world = makeWorld();
-  const a = acceptSealed(world, 'offer_o10_full_a', 10);
-  const b = acceptSealed(world, 'offer_o10_full_b', 10);
-  combat.kill(world.player, 9, LETHAL);
-  world.bus.emit('player:recoveryRequested', { source: 'after_action' });
-
-  assert.equal(held(world), 10);
-  const live = world.state.missions.active.filter((m) => m.id === a.id || m.id === b.id);
-  assert.equal(live.length, 1, 'only one of the two contracts can still be backed by the 10 surviving units');
-  assert.equal(releasableContractUnits(world.state, live[0]), 10, 'the survivor can still deliver its full manifest');
-  assert.equal(failedFor(world, a).length + failedFor(world, b).length, 1, 'the other one failed exactly once');
-  assert.equal(live[0].id, b.id, 'the newer contract keeps its freight; the older one is the one that fails');
-  assert.equal(failedFor(world, a).length, 1);
-  assert.equal(receiptsFor(world, a)[0].contractCargoRemoved, 10, 'the failed manifest is accounted for once');
-  assert.equal(penaltiesFor(world).length, 1, 'one penalty, for the contract that failed');
+  assert.equal(held(world), 17, 'one of the 2 personal units is lost');
+  assert.equal(failedFor(world, a).length + failedFor(world, b).length, 0);
+  assert.equal(penaltiesFor(world).length, 0);
+  assert.equal(releasableContractUnits(world.state, a), 10);
+  assert.equal(releasableContractUnits(world.state, b), 6);
   assertHoldSane(world);
 });
 
@@ -318,21 +263,19 @@ test('real defeat: Continue re-armed from the stored receipt applies the receipt
   addCargo(world.state, GOOD, 2);
 
   combat.kill(world.player, 9, LETHAL);
-  assert.equal(failedFor(world, mission).length, 1);
-  assert.equal(held(world), 8, 'forfeited freight already left the hold');
 
   // A reload over the after-action sheet: the in-memory latch is gone, the saved receipt remains.
-  // Re-pricing from the post-forfeit hold of 8 would take only 4 and leave 4 contract units aboard
-  // as loose personal cargo (duplicated freight), so the stored plan must be applied as written.
+  // Re-pricing from a fuller hold would take 3; the stored plan must be applied as written.
+  addCargo(world.state, GOOD, 4);
   combat._pendingPlayerRecovery = null;
   world.bus.emit('player:recoveryRequested', { source: 'after_action' });
   world.bus.emit('player:recoveryRequested', { source: 'duplicate' });
 
-  assert.equal(held(world), 2, 'the 2 personal units survive; no contract unit is left over');
+  assert.equal(held(world), 15);
   const respawns = events(world.bus, 'player:respawn');
   assert.equal(respawns.length, 1);
-  assert.equal(respawns[0].cargoLostQty, 6, 'the berth removed the receipt plan loss exactly');
+  assert.equal(respawns[0].cargoLostQty, 1, 'the berth removed the receipt plan loss exactly');
   assert.equal(recoveryCharges(world).length, 1);
-  assert.equal(failedFor(world, mission).length, 1);
+  assert.equal(failedFor(world, mission).length, 0);
   assertHoldSane(world);
 });

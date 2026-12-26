@@ -9,7 +9,8 @@ test('solar array ships photovoltaic detail on panels while lamps stay scalar si
   assert.ok(cell.pbrMetallicRoughness.baseColorTexture);
   assert.equal(cell.extras.spacefaceUseScalarPbr, true);
   assert.ok(gltf.images.length >= 2);
-  assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2' && Number.isInteger(image.bufferView)));
+  assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2'
+    && (Number.isInteger(image.bufferView) || (typeof image.uri === 'string' && image.uri.startsWith('../_shared/images/')))));
   // The review's relief pass textures the structural shell too; it shares the package's wear map.
   const wear = baseColorHash(solar, 'esk_struct_alloy');
   assert.ok(wear);

@@ -55,7 +55,7 @@ import { installColdburnRey, normalizeColdburnRey } from './coldburnRey.js';
 import { raceLeaseActive } from './racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isRunSealed } from '../core/runSeal.js';
-import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { shouldAmbientHaulerPlan, takeNearWorkSlice } from '../core/activityScheduler.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
 import { NEAR_EXIT_PAD_WU } from '../world/activityClassification.js';
@@ -197,7 +197,6 @@ import { orphanWreckOps } from './plants/orphanWreck.js';
 import { paperTrailOps } from './plants/paperTrail.js';
 import { perspectiveOps } from './plants/perspective.js';
 import { redAtHomeOps } from './plants/redAtHome.js';
-import { seenOps } from './plants/seen.js';
 import { sweepingLineOps } from './plants/sweepingLine.js';
 import { otherNameOps } from './plants/theOtherName.js';
 import { twoNamesOps } from './plants/twoNames.js';
@@ -613,7 +612,7 @@ export function normalizeHeliosFreightTallyList(rows) {
 export function heliosFreightTallies(state) {
   return normalizeHeliosFreightTallyList(state && state.traffic && state.traffic.heliosFreightTallies);
 }
-export const HELIOS_BERTH_MAX_DRIFT = 20;
+export const HELIOS_BERTH_MAX_DRIFT = 4;
 export function lawPresenceRole(role) {
   return role === 'patrol' || role === 'escort';
 }
@@ -1711,7 +1710,6 @@ export const traffic = {
   ...paperTrailOps,
   ...perspectiveOps,
   ...redAtHomeOps,
-  ...seenOps,
   ...sweepingLineOps,
   ...otherNameOps,
   ...twoNamesOps,
@@ -1798,6 +1796,43 @@ export const traffic = {
     return { ok: true, relinquished: true, jobId: jobId || null };
   },
 
+  // The moments traffic hosts (systems/plants). Setting them up again drops what they held and keeps
+  // the listeners they already have, so New Game and a load each call this once.
+  _initMoments(ctx) {
+    // PL-101..PL-256: world-reacts moments.
+    this._initBusDoesntMove(ctx);
+    this._initDoorstop(ctx);
+    this._initDucklings(ctx);
+    this._initFarBerth(ctx);
+    this._initFreightManners(ctx);
+    this._initKnownByName(ctx);
+    this._initLitter(ctx);
+    this._initMistaken(ctx);
+    this._initOneYank(ctx);
+    this._initOrphanWreck(ctx);
+    this._initPaperTrail(ctx);
+    this._initPerspective(ctx);
+    this._initRedAtHome(ctx);
+    this._initSweepingLine(ctx);
+    this._initOtherName(ctx);
+    this._initTwoNames(ctx);
+    this._initWitness(ctx);
+    this._initWrongWay(ctx);
+    this._initYourBerth(ctx);
+    // PL-257..PL-373: small-mercies moments.
+    this._initGutterRun(ctx);
+    this._initLesson(ctx);
+    this._initUmbrella(ctx);
+    this._initSpareKit(ctx);
+    this._initWake(ctx);
+    this._initScramblePlant(ctx);
+  },
+
+  newGame() {
+    trafficCausalChainOps.newGame.call(this);
+    this._initMoments();
+  },
+
   destroy() {
     this._captainMemory?.destroy();
     this._coldburnRey?.destroy();
@@ -1871,51 +1906,11 @@ export const traffic = {
     this._initTailgater(ctx);
     this._initRubberneckers(ctx);
     this._initNearMissPlant(ctx);
-// PL-101..PL-256: world-reacts plants install their listeners once, guarded internally.
-    this._initBusDoesntMove(ctx);
-    this._initDoorstop(ctx);
-    this._initDucklings(ctx);
-    this._initFarBerth(ctx);
-    this._initFreightManners(ctx);
-    this._initKnownByName(ctx);
-    this._initLitter(ctx);
-    this._initMistaken(ctx);
-    this._initOneYank(ctx);
-    this._initOrphanWreck(ctx);
-    this._initPaperTrail(ctx);
-    this._initPerspective(ctx);
-    this._initRedAtHome(ctx);
-    this._initSeen(ctx);
-    this._initSweepingLine(ctx);
-    this._initOtherName(ctx);
-    this._initTwoNames(ctx);
-    this._initWitness(ctx);
-    this._initWrongWay(ctx);
-    this._initYourBerth(ctx);
-// PL-257..PL-373: small-mercies plants, same guarded-listener pattern.
-    this._initGutterRun(ctx);
-    this._initLesson(ctx);
-    this._initUmbrella(ctx);
-    this._initSpareKit(ctx);
-    this._initWake(ctx);
-    this._initScramblePlant(ctx);
+    this._initMoments(ctx);
 
     this._unsubs.push(this.bus.on('sector:enter', (p) => this._onSectorEnter(p)));
     this._unsubs.push(this.bus.on('endgame:chosen', () => this._materializeEndingWorldPresence()));
     this._unsubs.push(this.bus.on('save:loaded', () => this._materializeEndingWorldPresence()));
-    // Census arm: ambient traffic materialization lands inside the sector cook
-    // deterministically (the handler falls back to world.currentSectorId itself). The cook
-    // drives the chunked twin across the census's slice clock — the emit listener drains
-    // the same steps synchronously, so both paths mint the identical roster.
-    this._cookProvider = (sector) => this._onSectorEnterSteps({
-      sector: sector || null,
-      sectorId: (sector && sector.id) || undefined,
-      _viaCook: true,
-    });
-    if (this.helpers) {
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
-    }
     // PIC-21: one glint record for the open seam, cleared when the seam is worked.
     // The listeners fire on the events; nothing here emits per tick.
     if (!this._richSeamGlintBound && this.bus && typeof this.bus.on === 'function') {
@@ -1985,6 +1980,7 @@ export const traffic = {
     this._unsubs.push(this.bus.on('combat:fire', (p) => this._onCombatFire(p || {})));
     this._unsubs.push(this.bus.on('law:incidentOpened', (p) => this._onLawIncidentOpened(p || {})));
     this._unsubs.push(this.bus.on('save:restoring', () => {
+      this._initMoments();
       this._trafficRadioNextAt = Object.create(null);
       this._trafficRadioSeq = 0;
       captureCeresWorkfleetHardware(this);clearCeresWorkfleetControls(this.state);
@@ -2146,17 +2142,9 @@ export const traffic = {
   },
 
   _onSectorEnter(p) {
-    // Live GPU + flight + hard enter: defer into the cook's FIFO — the census drains
-    // this same body under its slice clock in listener order instead of paying the
-    // whole cohort synchronously inside the emit.
-    if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-    // Sync lane (emit listener, tests): drain the chunked steps inline.
     for (const _ of this._onSectorEnterSteps(p)) { /* inline */ }
   },
 
-  // Chunked cook-provider twin: yields between atomic spawn units so the sliced sector
-  // census can interleave presentation between hulls. Dedupe stamps mint in the first
-  // synchronous step (pre-loop); a yield never separates spawnEntity from its record link.
   /**
    * R16 seat rule for every station-launched hull (roster, yard tugs, salvors): the seat at
    * (angle, radius) around the station, mirrored to the station's far side when the near one would
@@ -2181,33 +2169,19 @@ export const traffic = {
     // A tail-drained emit carries the epoch of the enter that minted it: a replayed payload
     // whose enterEpoch no longer matches the world's serial is stale — minting/cleanup for
     // it would wipe the live roster and remint the departed sector's hulls. Synthetic
-    // payloads (tests, the census cook) carry no epoch and always run.
+    // payloads (tests) carry no epoch and always run.
     if (p && p.enterEpoch != null && this.state.world && this.state.world.enterSerial != null
         && p.enterEpoch !== this.state.world.enterSerial) return;
-    // The emit listener precedes the census cook on the live enter path, so each side can
-    // only skip on the other's stamp: a replayed emit for an enter the cook or the first
-    // emit already handled, and a census cook for an enter the emit just handled (re-running
-    // would cleanup + remint the freighters the emit minted moments earlier). Continuous/
-    // noTeleport payloads are a different enter and must always run. Minted payloads
-    // discriminate by enterEpoch (a frozen simTime can't alias a second real enter). The
-    // simTime fallback applies only where the serial machinery doesn't exist — on a minted
+    // A replayed emit for an enter already handled must not cleanup and remint the freighters
+    // it minted. Continuous/noTeleport payloads are a different enter and always run. Minted
+    // payloads discriminate by enterEpoch (a frozen simTime can't alias a second real enter).
+    // The simTime fallback applies only where the serial machinery doesn't exist — on a minted
     // world an un-minted payload is a synthetic enter that must never be suppressed.
     const _serialNow = this.state.world && this.state.world.enterSerial;
-    if (p && p._viaCook && p.sector && p.sector === this._emittedSector
-      && (Number.isFinite(this._emittedEpoch)
-        ? _serialNow === this._emittedEpoch
+    if (p && p.sector && !(p.continuous || p.noTeleport) && p.sector === this._emittedSector
+      && (Number.isFinite(p.enterEpoch)
+        ? p.enterEpoch === this._emittedEpoch
         : (!Number.isFinite(_serialNow) && this.state.simTime === this._emittedSimTime))) {
-      return;
-    }
-    if (p && !p._viaCook && p.sector && !(p.continuous || p.noTeleport)
-      && ((p.sector === this._cookedSector
-          && (Number.isFinite(p.enterEpoch)
-            ? p.enterEpoch === this._cookedEnterEpoch
-            : (!Number.isFinite(_serialNow) && this.state.simTime === this._cookedSimTime)))
-        || (p.sector === this._emittedSector
-          && (Number.isFinite(p.enterEpoch)
-            ? p.enterEpoch === this._emittedEpoch
-            : (!Number.isFinite(_serialNow) && this.state.simTime === this._emittedSimTime))))) {
       return;
     }
     const sector = p && p.sector;
@@ -2230,18 +2204,9 @@ export const traffic = {
     } else {
       this._cleanup(); // hard enter: wipe previous sector's freighters (view-gated)
     }
-    if (p._viaCook) {
-      this._cookedSector = sector;
-      this._cookedSimTime = this.state.simTime;
-      // The cook runs synchronously inside the emit it cooks for, so the world's serial is
-      // already minted for this enter — stamp it so the emit's replay matches by epoch.
-      const serial = this.state.world && this.state.world.enterSerial;
-      this._cookedEnterEpoch = Number.isFinite(serial) ? serial : null;
-    } else {
-      this._emittedSector = sector;
-      this._emittedSimTime = this.state.simTime;
-      this._emittedEpoch = Number.isFinite(p.enterEpoch) ? p.enterEpoch : null;
-    }
+    this._emittedSector = sector;
+    this._emittedSimTime = this.state.simTime;
+    this._emittedEpoch = Number.isFinite(p.enterEpoch) ? p.enterEpoch : null;
     const sectorId = sector.id || requestedSectorId;
     this._materializeEndingWorldPresence();
     this._coldburnRey?.materialize();
@@ -3487,6 +3452,7 @@ export const traffic = {
         cargoDumped,
         civilianReaction: d.civilianReaction || null,
       };
+      this._keepActivityCast(rec, d);
       if (role === 'express') {
         this._stampTrafficDurableIdentity(e, sectorId, role, TRAFFIC_ROLES.express, adoptIdx);
         if (passengerItinerary) this._stampPassengerLinerService(e, rec, stations);
@@ -3572,7 +3538,7 @@ export const traffic = {
     }
     const routeLabel = `${stationName(origin, itinerary.originStationId)} → ${stationName(destination, itinerary.destinationStationId)}`;
     data.hitchable = true;
-    data.trafficLabel = `EXPRESS LINER · ${routeLabel}`;
+    data.trafficLabel = (data.namedLaneContactId && data.callsign) || `EXPRESS LINER · ${routeLabel}`;
     data.scanLabel = `${data.trafficLabel} · HITCHABLE`;
     rec.itinerary = itinerary;
   },
@@ -5065,10 +5031,15 @@ function assignWorldSiteRoute(chosen, hook, rootWorldRecordId, root) {
 
 // The order is fixed for one hook batch. Roles and claims stay live so the first
 // assignment removes that carrier from consideration for every subsequent hook.
+// A working hull is never a carrier. Continue strips every hull's jobId and npcJobs re-links it
+// only after these hooks run, so the restored job ledger is asked too. A hull that took a site
+// hook there was no longer routine traffic, was pinned exact and jumped ahead on load.
 function sortedHookCarriers(state) {
   const rows = [];
   for (const rec of state.traffic.freighters) {
     const entity = rec && liveEntity(state, rec.id);
+    const recordId = entity?.data?.worldRecordId;
+    if (recordId && state.npcJobs?.byId?.[`job:${recordId}`]) continue;
     if (entity) rows.push({ rec, entity, key: stableTrafficKey(entity) });
   }
   return rows.sort((a, b) => a.key.localeCompare(b.key));

@@ -5,7 +5,7 @@
 
 /** Practice and test modes: kept off a player's title (dev switch `?titleLab=1` shows them), still in the
  *  DOM with their own click handlers, so tooling reaches them through the same button. */
-const LAB_ACTIONS = new Set(['swarmSetup', 'crucible', 'archive', 'circuits', 'sandbox', 'physics']);
+const LAB_ACTIONS = new Set(['swarmSetup', 'crucible', 'archive', 'circuits', 'sandbox']);
 
 /** Press a title action by its data-action hook. A hidden lab verb is pressed through its own handler. */
 export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {

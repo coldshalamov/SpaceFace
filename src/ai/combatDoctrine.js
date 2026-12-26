@@ -1376,6 +1376,8 @@ export function updateMineLayer(record, tick, self, target, distance) {
   } else if (record.phase === 'reform' && age >= MINE_REFORM_TICKS) {
     advanceCycle(record, tick, 'flank');
   }
+  // The drop run sweeps out of the picture; the gun shuts there while the mines keep their cadence.
+  if (record.phase === 'mine_drop') holdFireOffTheGlass(record, self, target);
 }
 
 function makeRecord(seed, tick, entityId, doctrineId, targetId, flightProfile) {

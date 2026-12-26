@@ -25,10 +25,8 @@ for (const offset of [{ x: 0, z: 0 }, { x: 40000, z: -17000 }]) {
     visual.rotation.y = -row.rot;
     visual.updateMatrixWorld(true);
     const rings = [];
-    let needle;
     visual.traverse((node) => {
       if (node.geometry?.type === 'TorusGeometry') rings.push(node);
-      if (node.geometry?.type === 'ConeGeometry') needle = node;
     });
     assert.equal(rings.length, 1);
 
@@ -53,8 +51,12 @@ for (const offset of [{ x: 0, z: 0 }, { x: 40000, z: -17000 }]) {
     assert.ok(bounds.max.y - bounds.min.y < 2, 'the boundary must lie in the XZ flight plane');
     assert.ok(Math.abs(bounds.getCenter(point).y) < 1);
     assert.ok(row.radius >= plane.radius, 'dressing culling must include the visible boundary');
-    assert.ok(new THREE.Box3().setFromObject(needle, true).getSize(point).y < 60,
-      'expanding the boundary must preserve the reference needle size');
+    // The needle is a merged lathe mesh since 3833121161 (machine wave B), not a
+    // ConeGeometry; check the behaviour instead: the whole marker stays needle-scale
+    // in Y while the ring grows to the plane radius.
+    const visualSize = new THREE.Box3().setFromObject(visual, true).getSize(point);
+    assert.ok(visualSize.y > 10 && visualSize.y < 60,
+      `expanding the boundary must preserve the reference needle size (visual height ${visualSize.y.toFixed(1)})`);
 
     const velocity = { x: 10, z: 7 };
     assert.ok(fieldRawAcceleration(plane, center.x + plane.radius - 1, center.z, null, velocity).ax < 0);

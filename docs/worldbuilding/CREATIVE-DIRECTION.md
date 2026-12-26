@@ -6,9 +6,8 @@
 *The showrunner's bible. Written in one night by the new creative director, after reading every
 file in this folder and every line the player actually sees. This document is the authority for
 voice, casting, canon arithmetic, and the production pipeline. It does not replace
-`vibe/vibe-CANONICAL.md` (the house voice), `LITERARY-AUDIT.md` (the protected lines), or
-`stylistic-influences/` (the measurement shelf). It sits above them and tells the team how to use
-them together.*
+`vibe/vibe-CANONICAL.md` (the house voice) or `LITERARY-AUDIT.md` (the protected lines).
+It sits above them and tells the team how to use them together.*
 
 *House law, unchanged: no author surnames in player-facing prose. No exceptions made tonight.*
 
@@ -446,7 +445,7 @@ The story stack, in the order of authority and production:
 5. **Cutscenes & art** (`production/`): derived from the storyline, specced as generation prompts,
    constrained by the register law (off-frame Vethari; terminal zones airless; contrast cuts).
 6. **Player-facing text** (`src/data/narrative.js`, barks, flavor, endings, HUD): the last mile.
-   The audit protocol (`stylistic-influences/AUDIT-PROTOCOL.md`) runs on every string. Comms stay
+   Comms stay
    under twelve words unless the surface is long-form. Graffiti stays testimony.
 
 A change enters at the highest layer it belongs to and flows down. Nobody patches a lower layer
@@ -463,10 +462,7 @@ Every line of new prose passes, in order:
 2. **Register pass.** Whose zone is this? Does the line obey that zone's law? (§3)
 3. **Number pass.** Does it end on the hard fact? Delete every soft abstraction that follows one.
 4. **Voice pass.** Cover the speaker's name. Could only this character say it, this way?
-5. **Audit pass.** Run the beat through `stylistic-influences/AUDIT-PROTOCOL.md`: surface tags,
-   device tests, Patterson filter. Name the *work* you tested against in the PR note — never in
-   the string.
-6. **Kill-list pass.** §7. Then sleep on it and read it aloud. If it sounds like writing, rewrite
+5. **Kill-list pass.** §7. Then sleep on it and read it aloud. If it sounds like writing, rewrite
    it.
 
 ---

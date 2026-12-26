@@ -116,7 +116,7 @@ const FORBIDDEN_INJECTION = Object.freeze([
 ]);
 
 const REQUIRED_PUBLIC_SEAMS = Object.freeze([
-  [/getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]New Game['"]/, 'must use public New Game'],
+  [/\[data-action=["']newGame["']\]/, 'must use public New Game'],
   [/getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]Launch['"]/, 'must use public Launch'],
   [/keyboard\.press\(\s*['"]Key[MN]['"]\s*\)/, 'must open map via public N/M'],
   [/(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*['"]Set Waypoint['"])(?=[\s\S]*getByRole\(\s*['"]button['"]\s*,\s*\{\s*name:\s*\/Set Course & Jump)/, 'must arm navigation via public map controls'],

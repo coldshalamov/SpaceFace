@@ -46,9 +46,6 @@ export function createPl125UnderPaint() {
       const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('sector:exit', () => { this._hullSample = null; });
-      on('save:loaded', () => { this._revealed = false; this._hullSample = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

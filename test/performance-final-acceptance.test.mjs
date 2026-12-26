@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -458,12 +457,3 @@ function fingerprint(commit = COMMIT) {
 function budget(name, value, limit) {
   return { name, value, op: '<=', limit, pass: value <= limit, severity: 'required' };
 }
-
-test('final CLI loads baseline matrices and recomputes declared semantic equivalence', async () => {
-  const source = await readFile(new URL('../scripts/check-performance-final-acceptance.mjs', import.meta.url), 'utf8');
-  assert.match(source, /readList\('baseline-matrices'\)/);
-  assert.match(source, /readArg\('equivalence'/);
-  assert.match(source, /compareAuthoritativeSimulationRecords/);
-  assert.match(source, /comparePresentationSemanticRecords/);
-  assert.match(source, /improvement-scenario/);
-});

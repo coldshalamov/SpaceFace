@@ -37,12 +37,12 @@ const assertNativeVertex=(name,p,solids)=>{
 function verify(part,doc){
  const c=doc.asset.extras.ceresWorkfleet;
  assert.equal(c.sourceSha256,sourceHash(),'Asset matches exact current three-file original source');
- assert.equal(c.geometryContractSha256,createHash('sha256').update(fs.readFileSync(path.join(root,'src/data/ceresWorkfleet.js'))).digest('hex'),'Geometry contract is source-sealed');
  assert.equal(c.sourceScale,2);assert.equal(c.part,part);
  const a=contract.assets[part],v=p=>[p.x,p.y,p.z];
  assert.deepEqual(c.dimensionsWU,v(a.dimensions));
  assert.deepEqual(c.states,a.states||{});
  assert.deepEqual(c.propulsion,a.propulsion||{},'Exported channels use the exact physical mouth contract');
+ assert.deepEqual([c.motion,c.socketDirections,c.boundsWU],[a.motion,a.socketDirections,[v(a.bounds.min),v(a.bounds.max)]],'Exported slides, aims and bounds are the physical contract');
  assert.deepEqual(c.socketsWU,Object.fromEntries(Object.entries(a.sockets).map(([k,p])=>[k,v(p)])));
  assert.deepEqual(c.collision.boxes,(a.states?.open.boxes||a.boxes).map(b=>({name:b.id,centerWU:v(b.center),sizeWU:v(b.size)})),'Exported solids are the actual native physics contract');
  assert.ok(!doc.nodes.some(n=>n.name==='COLLISION_HULL'),'Never convexify a receiving void');

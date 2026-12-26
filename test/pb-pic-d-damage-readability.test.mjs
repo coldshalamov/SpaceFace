@@ -116,7 +116,10 @@ test('SF-225: the dock look widens and returns while the pilot and armed threat 
   let widest = settledZoom;
   let threatExtent = 0;
   let playerExtent = 0;
-  for (let i = 0; i < 240; i++) {
+  // 360 frames: the zoom ceiling lift to 720 WU (89f620b52b) lengthened the return leg
+  // from the widest point; the assertions below still pin widest-point extents and the
+  // final return to the exact flight zoom.
+  for (let i = 0; i < 360; i++) {
     camera.follow({ gameDt: DT, wallDt: DT, steerDt: DT });
     widest = Math.max(widest, state.camera.displayedZoom);
     threatExtent = Math.max(threatExtent, hullExtent(camera, attacker));

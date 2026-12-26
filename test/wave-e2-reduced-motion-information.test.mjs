@@ -37,7 +37,8 @@ test('Wave E2: Reduced motion keeps every gameplay fact while dropping camera sh
     after: { shield: 50, shieldMax: 100 },
   });
   assert.equal(shieldCue.layer, 'shield');
-  assert.equal(shieldCue.glyph, 'S', 'shield damage indicator glyph stays preserved');
+  // 2ca9319f99 took the letter off the wedge; the shield hit still reads by its own tone.
+  assert.equal(shieldCue.tone, 'shield', 'a shield hit still reads apart from a hull hit');
 
   // Juice drops: collision feel returns null under reduced motion
   const feelWithMotion = resolveCollisionFeel({ dp: 120 }, {

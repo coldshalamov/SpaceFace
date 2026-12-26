@@ -5,3 +5,10 @@
 build/
 dist/
 node_modules/
+# The other local piles. .dev alone held 25 GB in a million files.
+.dev/
+.worktrees/
+.campaign/
+.vercel/
+.tmp*/
+scratch/

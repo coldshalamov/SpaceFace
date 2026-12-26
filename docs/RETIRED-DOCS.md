@@ -12,6 +12,11 @@ The 135 HARVEST rows have entries in [Ideas kept](IDEAS-KEPT.md). The two EMPTY 
 from the [microevent catalog](../design/incubator/microevent_library/catalog/). Both can be rebuilt
 with [the catalog generator](../design/incubator/microevent_library/build-microevent-bible.mjs).
 
+The plan catalog (`plans/first-hour/catalog/plan-catalog.json`, the 2026-12-08 plan census as data)
+was retired on 2026-12-25 and is not in the table. It comes back with a different commit.
+
+    git show 032abcc1130d01fb9f9217c4ebc737ec4b2ca168:plans/first-hour/catalog/plan-catalog.json
+
 | Document | What it was | Verdict |
 |---|---|---|
 | design/A_LIST_ROADMAP.md | A-list strategy research: phases, demo plan, not-do list | HARVEST |

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import { slotFitFor } from '../src/systems/cargoHold.js';
 import { recommendMissionBoardOffer } from '../src/ui/station/stationMissionModel.js';
 
 const source = readFileSync(new URL('../src/ui/station/stationMissionModel.js', import.meta.url), 'utf8');
@@ -82,13 +83,14 @@ assert.equal(rec.disabled, true,
 assert.equal(rec.label, 'PREP FIRST');
 assert.match(rec.reason, /Risk 0-1/);
 
-const cargoCautionState = state({ capVolume: 5, usedVolume: 3 });
+const cargoCautionState = state();
+const tooMany = slotFitFor(cargoCautionState, 'cmdty_gas_hydrogen') + 1;
 cargoCautionState.ui = { dockedStationId: 'station_helios' };
 cargoCautionState.economy = {
   markets: { station_helios: { cmdty_gas_hydrogen: { stock: 0, lastBuy: 20 } } },
 };
 rec = recommendMissionBoardOffer([
-  mission({ id: 'blocked_bulk', title: 'Blocked Bulk', params: { cmdtyId: 'cmdty_gas_hydrogen', qty: 3 } }),
+  mission({ id: 'blocked_bulk', title: 'Blocked Bulk', params: { cmdtyId: 'cmdty_gas_hydrogen', qty: tooMany } }),
   mission({ id: 'check_supply_first', title: 'Check Supply First', type: 'bulk_trade', riskTier: 1, params: { cmdtyId: 'cmdty_gas_hydrogen', qty: 1 } }),
 ], cargoCautionState);
 assert.equal(rec.missionId, 'check_supply_first',
@@ -99,14 +101,14 @@ assert.match(rec.reason, /Strong pick after one check/i);
 assert.match(rec.reason, /not stocking enough|another source/i);
 
 rec = recommendMissionBoardOffer([
-  mission({ id: 'too_big', title: 'Too Big', params: { cmdtyId: 'cmdty_gas_hydrogen', qty: 3 } }),
-], state({ capVolume: 1, usedVolume: 0 }));
+  mission({ id: 'too_big', title: 'Too Big', params: { cmdtyId: 'cmdty_gas_hydrogen', qty: tooMany } }),
+], cargoCautionState);
 assert.equal(rec.missionId, 'too_big',
   'when every offer is blocked, recommendation should still name the best prep target');
 assert.equal(rec.state, 'blocked');
 assert.equal(rec.disabled, true);
 assert.equal(rec.label, 'PREP FIRST');
-assert.match(rec.reason, /Need 7\.5u cargo capacity for this contract/);
+assert.ok(rec.reason.includes(`Need ${tooMany} units of hold space for this contract`), rec.reason);
 
 rec = recommendMissionBoardOffer([
   mission({ id: '', title: 'Missing Id' }),

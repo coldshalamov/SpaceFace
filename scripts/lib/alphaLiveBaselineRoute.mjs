@@ -193,7 +193,7 @@ export async function runBrowserPublicRoute({
     recordCanonicalUrl('main-menu');
 
     phase = 'new-game';
-    const newGameButton = page.getByRole('button', { name: 'New Game', exact: true });
+    const newGameButton = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
     await newGameButton.click({ timeout: 30_000 });
     await page.locator('#sf-confirm-title').waitFor({ state: 'hidden', timeout: 10_000 });
     await waitForVisible(page, '[data-screen="newGame"]', 30_000, 'New Game');

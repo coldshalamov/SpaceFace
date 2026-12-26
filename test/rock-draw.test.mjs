@@ -1,0 +1,68 @@
+// Procedural rocks: which surface each type draws with, what the leaf warm group mounts, and that
+// every rock shape keeps its own upload record.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+
+import {
+  asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, createVisualFactory,
+} from '../src/render/visualFactory.js';
+import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
+import { buildAsteroidGeometry } from '../src/render/asteroidGeometry.js';
+import { geometryGpuResident, stampGeometryGpuResident } from '../src/render/gpuResidency.js';
+
+// An asteroid only builds once the common-rock library is ready (the same precondition the other rock tests meet).
+await preloadRockSurfaceLibrary(null, { loadTexture: async () => new THREE.Texture() });
+
+const build = (spec) => {
+  const root = createVisualFactory().build(spec);
+  assert.notEqual(root.userData.visualBuildFailed, true, `${spec.data.typeId} must build`);
+  return root;
+};
+const bodyMaterial = (typeId) => build({ id: 31, type: 'asteroid', radius: 12, data: { typeId } })
+  .userData.asteroidInstanceBody.material;
+
+test('metal, crystal, exotic and ice rocks share the one triplanar surface family', () => {
+  const families = { ast_metallic: 'metal', ast_crystalline: 'crystal', ast_rare_exotic: 'exotic', ast_icy: 'ice' };
+  const keys = new Set();
+  for (const [typeId, family] of Object.entries(families)) {
+    const material = bodyMaterial(typeId);
+    assert.equal(material.userData.spacefaceTriplanarRock, family, `${typeId} rides its substance's triplanar set`);
+    assert.equal(material.map, null, 'the triplanar surface needs no UV map');
+    assert.equal(material.roughnessMap, null, 'its roughness comes from the shader');
+    assert.ok(material.customProgramCacheKey().includes('spaceface-rock-triplanar'));
+    keys.add(material.customProgramCacheKey());
+  }
+  assert.equal(keys.size, 1, 'one program for every triplanar rock');
+});
+
+test('a tinted common rock is warmed with the same program axes as a live tinted rock', () => {
+  const spec = asteroidVisualExemplarSpecs().find((row) => row.id.endsWith('ast_common_rock:tinted'));
+  assert.ok(spec, 'the survival exemplar list carries a tinted common rock');
+  const warmMat = build(spec).userData.asteroidInstanceBody.material;
+  const liveMat = build({
+    id: 52, type: 'asteroid', radius: 12, data: { typeId: 'ast_common_rock', tint: '#ffcc88' },
+  }).userData.asteroidInstanceBody.material;
+  assert.equal(warmMat.map, null, 'tinted common rocks keep the flat tint + noise branch');
+  assert.equal(liveMat.map, null);
+  assert.equal(!!warmMat.roughnessMap, !!liveMat.roughnessMap, 'the warm exemplar carries the same roughness-map axis');
+  assert.equal(warmMat.vertexColors, liveMat.vertexColors);
+  assert.equal(warmMat.flatShading, liveMat.flatShading);
+
+  let mounted = 0;
+  buildAsteroidLeafWarmGroup().traverse((node) => {
+    if (node.userData?.rosterPrewarmLeaf === 'asteroid:ast_common_rock:tinted') mounted += 1;
+  });
+  assert.equal(mounted, 1, 'the leaf warm group mounts the tinted common exemplar');
+});
+
+test('two rock shapes cut from one sphere keep their own upload record', () => {
+  const def = { variant: 'metal', detail: 2, displace: 0.2 };
+  const first = buildAsteroidGeometry('ast_metallic', def, 0, () => 0.25);
+  const second = buildAsteroidGeometry('ast_metallic', def, 1, () => 0.75);
+  assert.equal(first.userData.spacefaceGeology.variantIndex, 0, 'a later shape must not rewrite an earlier one');
+  assert.equal(second.userData.spacefaceGeology.variantIndex, 1);
+  stampGeometryGpuResident(first);
+  assert.equal(geometryGpuResident(first), true);
+  assert.equal(geometryGpuResident(second), false, 'uploading one shape proves nothing about the next');
+});

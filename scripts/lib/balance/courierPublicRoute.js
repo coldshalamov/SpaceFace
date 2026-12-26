@@ -1575,7 +1575,11 @@ export function runCourierPublicRoute(options = {}) {
     const lots = arb.lots;
 
     const leg1S = travelTimeS(currentSectorId, buySector.id) + DOCK_OVERHEAD_S;
-    if (ctx.state.simTime + leg1S > horizonS) break;
+    // Reserve the return leg and both market tickets for every planned lot.
+    // A partial trip would book the purchase but strand its proceeds in the hold.
+    const leg2S = travelTimeS(buySector.id, sellSector.id) + DOCK_OVERHEAD_S;
+    const ticketsS = 2 * lots.length * COURIER_ROUTE_PACING.marketTicketS;
+    if (ctx.state.simTime + leg1S + ticketsS + leg2S > horizonS) break;
     const move1 = tryTravel(ctx, {
       fromSectorId: currentSectorId,
       toSectorId: buySector.id,
@@ -1640,8 +1644,6 @@ export function runCourierPublicRoute(options = {}) {
       continue;
     }
 
-    const leg2S = travelTimeS(currentSectorId, sellSector.id) + DOCK_OVERHEAD_S;
-    if (ctx.state.simTime + leg2S > horizonS) break;
     const move2 = tryTravel(ctx, {
       fromSectorId: currentSectorId,
       toSectorId: sellSector.id,

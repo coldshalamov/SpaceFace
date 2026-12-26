@@ -38,9 +38,6 @@ earned there moves standing.
 - `src/data/palettes.js`: `FACTION_PALETTES` (primary, secondary, accent, hull, emissive,
   thruster per faction). Every kit reads its own entry. `getRoleFactionLivery` (defined in
   `src/data/occupationalSilhouettes.js`, wrapped in `palettes.js`) tints a role's silhouette in a faction's colours.
-  `src/data/factionPaletteClaims.js` (`FACTION_PALETTE_CLAIMS`, `FACTION_PALETTE_COLLISIONS`,
-  `OCCUPATIONAL_PALETTE_CLAIMS`) records hue claims and the documented reason for any two
-  close hues.
 - `src/data/factionDoctrines.js`: `FACTION_DOCTRINES`, `factionDoctrineFor`, `squadCallsign`,
   `sampleFactionBehavior` (pursuit, engagement range, formations, retreat point per faction).
 - `src/data/factionContactGrammar.js`: `FACTION_CONTACT_GRAMMAR`, `contactGrammarFor`,
@@ -89,10 +86,9 @@ earned there moves standing.
   back through `berthAct(state, actionId, stationId)`. `factionPresence` publishes the answer as
   `state.factionPresence.desk` (never saved) and the People screen draws it.
 
-**Public reads** (exported from `src/systems/factions.js`, never mutate): `getStanding`,
-`getTier`, `isAggro`, `dockAccess` (`'locked' | 'restricted' | 'full'`), `priceMod`,
-`priceModForState`, `missionAvailable`, `bribeCost`, `rankFromRep`, `rankForState`,
-`rankTitleForStep`, `rankServiceDiscount`, `relationWeightFor`, `stationSurchargeWaiverActive`.
+**Public reads** (exported from `src/systems/factions.js`, never mutate): `priceModForState`,
+`bribeCost`, `rankFromRep`, `rankForState`, `rankTitleForStep`, `rankServiceDiscount`,
+`relationWeightFor`, `stationSurchargeWaiverActive`.
 Docking gates read standing in `src/core/dockAccess.js`.
 
 **Saving.** `factions.serialize()` returns `{ factions, conflicts }`; `deserialize` backfills
@@ -110,7 +106,6 @@ Standing is -1000..+1000 (`clampRep`). Nine tiers, high to low: Hero 700, Allied
 | Constant | Value | Meaning |
 |---|---|---|
 | `AGGRO_THRESHOLD` | -150 | at or below: attack on sight, docks locked |
-| `dockAccess` restricted | rep below -30 | between -150 and -30 |
 | `WITNESS_RANGE` | 1200 wu | range of the fallback witness query |
 | `SPILL_CAP` | 8 | per-event spillover clamp, one round, never recursive |
 | `KILL_BASE` | -25 | base standing for a kill |
@@ -127,8 +122,7 @@ Prices (`priceModForState`): with t = rep/1000, buy runs 0.70 to 1.40 and sell 0
 Choice A commission (`story.flags.surcharges_cleared`) removes the surcharge half.
 Bribe (`bribeCost`): zero above -30, Infinity at -400 or below, else
 `(|rep| - 29) * 8`, times 1.5 after one earlier bribe. A bribe moves rep to -29.
-Decay (`_onDayTick`): rep below -30 climbs 2 per day toward -30. Positive rep does not decay
-(`DECAY_POSITIVE` is false).
+Decay (`_onDayTick`): rep below -30 climbs 2 per day toward -30. Positive rep does not decay.
 
 War (`_onDayTick`, `_resolveFlip`): `TENSE_THRESHOLD` 40, `WAR_THRESHOLD` 75, `FLIP_THRESHOLD`
 100 (momentum). Per day, momentum gains `playerLean * PLAYER_WEIGHT (25)` plus
@@ -162,8 +156,7 @@ factions and the live hexes are in `FACTION_PALETTES`.
   `src/render/partsLibrary.js`, from `FACTION_PALETTES`). A per-faction station livery block
   (glow-strip colour, decal slot, silhouette tag) is not built.
 - Hero faction station models (Layer B), authored where tint and livery cannot carry the faction's
-  silhouette (Vael, Reach and Choir were the first candidates)
-  (`design/depth-program/P3-faction-visual-identity.md`).
+  silhouette (Vael, Reach and Choir were the first candidates).
 - Delete the helpers copied across the identity systems into one shared module (job
   `content.factions-kit-helpers`).
 - Fold the standing and relations view into the station ledger (job
@@ -181,15 +174,15 @@ factions and the live hexes are in `FACTION_PALETTES`.
   inside the same dispatch and is only valid for that tick; a verdict from an earlier tick is dropped.
 - `FACTION_META` must keep the legacy shape and order; new kit fields stay on `FACTION_KITS`.
 - `LAWFUL_STATION_FACTIONS` is literal. Adding a lawful faction means editing it.
-- A new faction needs: a kit file, an entry in `FACTION_KITS`, `FACTION_PALETTES`, `RANK_TITLES`,
-  `relations` entries on the others, and a palette claim. Saves heal missing records on load.
+- A new faction needs: a kit file, an entry in `FACTION_KITS`, `FACTION_PALETTES`, `RANK_TITLES`
+  and `relations` entries on the others. Saves heal missing records on load.
 - Faction identity systems each save under their own key. Their ids in `saveSystem.js`
   (`faction_helix`, `faction_meridian`, `faction_concord`) are system names, not faction ids.
 
 ## 6. Where to change X
 
 - A faction's name, start rep, ships, rivalries: its file in `src/data/factions/`.
-- Colours: `FACTION_PALETTES` in `src/data/palettes.js`, then `FACTION_PALETTE_CLAIMS`.
+- Colours: `FACTION_PALETTES` in `src/data/palettes.js`.
 - Standing amounts, tiers, bribes, decay, war speed: constants at the top of
   `src/systems/factions.js`.
 - How a faction flies and fights: `src/data/factionDoctrines.js`, `factionContactGrammar.js`.

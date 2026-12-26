@@ -27,8 +27,6 @@ export const pl80ScaleCheater = {
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('save:loaded', () => this._resume());
-    on('game:new', () => this._forget());
-    on('game:newGame', () => this._forget());
   },
 
   _forget() {

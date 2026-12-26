@@ -107,5 +107,8 @@ async function openGauntlet(arenaId) {
 
 test('the production worker delivers Cryo Drift prop coordinates for the main scene', async () => {
   const parts = await openGauntlet('cryo_drift');
-  for (const name of ['cryo_frame', 'cryo_tank', 'cryo_manifold']) assert.ok(parts.includes(name), name);
+  // cda421e5ea: with a spaceLevel the space stage owns cryo_frame; the law dressing
+  // still delivers the coolant/manifold props at their authored coordinates.
+  for (const name of ['cryo_tank', 'cryo_manifold']) assert.ok(parts.includes(name), name);
+  assert.equal(parts.includes('cryo_frame'), false, 'the space stage owns channel framing');
 });

@@ -201,7 +201,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d99b6bb9a1c1bd32e7109b764e7a9afac12698e2f702853d040348cce6340769",
+  "contentHash": "0d6741ae3caffcf76e7b1b31f7b7a7949261decc3725ea51240c8373e55e66eb",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-section-cradle.node.lod0-hook-ceres-depth-keeper-armor.dynamic",
@@ -7839,7 +7839,7 @@
     },
     "sourceManifest": {
       "bytes": 74411,
-      "sha256": "1d9b7fad8f3c85b0b411808b62fd4eca080b016b8e1e3278cbcf66e06ea540c7",
+      "sha256": "3b187c5a58fa923a5602e2864d355fabbe119c9458f55ee7fd8bd8bba8777d65",
       "uri": "assets/ships/render-packages/inputs/ceres-section-cradle.json"
     }
   },
@@ -10439,7 +10439,7 @@
     "motionBank": {
       "bytes": 4056,
       "rigId": "ceres_section_cradle_hydraulics",
-      "sha256": "a5874b360c5bfc2c4d38c45543381dc4b352b3814ade0f53451b83dfe07df27a",
+      "sha256": "b6fd37caf004e8347845ff5f2dccd80f8a48f3b528c53c3920242af719fabe3f",
       "uri": "assets/ships/motions/ceres-section-cradle.motion.json"
     },
     "nodeCount": 151,
@@ -12609,7 +12609,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_section_cradle.glb"
   },
-  "runtimeHash": "4839c3b1add9000453de68f089972b3e0b7aa428e9ab6ad8f713ed889f5b61e5",
+  "runtimeHash": "e9629d43082c5e6418b32f75a95b31a2034127c04ef3428de41c5e4659af0fe8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

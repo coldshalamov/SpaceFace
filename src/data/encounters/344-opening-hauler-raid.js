@@ -200,7 +200,8 @@ function stageRaidApproach(ships, state, carrier) {
       const index = ordered.indexOf(ship);
       if (index < 0) return ship;
       const pos = positions[index];
-      return { ...ship, pos, ...(ship.entitySpec ? { entitySpec: { ...ship.entitySpec, pos } } : {}) };
+      // These seats were just proven clear by 16; the wider spawn spacing would push them off the flank.
+      return { ...ship, pos, clearance: 16, ...(ship.entitySpec ? { entitySpec: { ...ship.entitySpec, pos } } : {}) };
     });
   }
   return cast;
@@ -357,6 +358,7 @@ function releaseAdoptedCarrier(d, live) {
   if (!entity || !entity.data || entity.data.worldRecordId !== adopted.worldRecordId
       || entity.occupantGeneration !== adopted.generation) return;
   if (entity.alive === false) return;
+  delete entity.data.openingRaidAdoption;
   // A living barge goes back to its own work. The fingerprint stays only on a hull this raid
   // killed, so a later unrelated death does not inherit the opening cause.
   delete entity.data.encounterFingerprint;
@@ -420,6 +422,24 @@ function sendFallbackTowardHelios(d, live, state, carrier) {
 }
 
 export const runtime = Object.freeze({
+  // A load never resumes this raid, so the barge it adopted goes back to its own work. A raid that
+  // had already spilled cargo keeps its custody: that open envelope restores it.
+  restoreSaved(d, state) {
+    const open = state.encounterDirector?.stats?.openFreightCustodies || [];
+    for (const ship of state.entityList || []) {
+      const data = ship?.data;
+      if (data?.activityActorSlotId !== STARTER_CARRIER_SLOT_ID) continue;
+      const raidId = data.freightCustody?.encounterId || data.ai?.encounterId;
+      if (!String(raidId).includes(trigger.id) || open.some((row) => row?.encounterId === raidId)) continue;
+      releaseAdoptedCarrier(d, { id: raidId, ids: [], roles: {}, data: { adoptedCarrier: {
+        ...data.openingRaidAdoption, released: false, entityId: ship.id,
+        generation: ship.occupantGeneration, worldRecordId: data.worldRecordId } } });
+      delete data.freightCustody;
+      delete data.freightCustodyCarrierIdentityKey;
+      delete data.predationIdentityKey;
+    }
+  },
+
   fire(d, live, state) {
     // Deadline lands before spawnShips so the spawned activities bake the real deadlineTick.
     live.deadlineAt = d.now() + (live.shape.transitS || 60);
@@ -452,6 +472,8 @@ export const runtime = Object.freeze({
         },
         restoreAi,
       };
+      // Saved with the barge, so a Continue can hand it back after the raid itself is gone.
+      cdata.openingRaidAdoption = live.data.adoptedCarrier;
     }
     // A partial budget grant that lands the hauler alone would resolve 'defended' for a raid
     // that never existed — the premise needs a hauler AND at least one raider on the field.

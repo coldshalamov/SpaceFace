@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { applyEntityMeshVisibility } from '../src/render/entityMeshVisibility.js';
+import { updateEntityViewMotion } from '../src/render/entityViewMotion.js';
 
 test('mesh visibility writes only on an actual visibility change', () => {
   const mesh = { visible: true };
@@ -12,13 +12,20 @@ test('mesh visibility writes only on an actual visibility change', () => {
   assert.equal(applyEntityMeshVisibility(mesh, false), false);
 });
 
-test('the visible sweep reuses option bags and gates repeated material-state writes', () => {
-  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /const _submitVisibilityOptions = \{/);
-  assert.match(renderer, /const _viewBandOptions = \{/);
-  assert.match(renderer, /const _livingMachineOptions = \{/);
-  assert.match(renderer, /userData\._appliedLodLevel !== desiredLod[\s\S]*?userData\.updateLod\(desiredLod\);[\s\S]*?userData\._appliedLodLevel = desiredLod/);
-  const motion = readFileSync(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
-  assert.match(motion, /entity\.hull !== userData\._dmgHull \|\| entity\.shield !== userData\._dmgShield[\s\S]*?userData\.updateDamageState\(entity, simNow\);/);
-  assert.match(renderer, /applyEntityMeshVisibility\(mesh, wantsVisible\)/);
+// The source-spelling checks for the _submitVisibilityOptions/_livingMachineOptions bags, the
+// _appliedLodLevel gate and the applyEntityMeshVisibility(mesh, wantsVisible) call were removed:
+// they matched variable spellings, not behaviour (the bags were superseded by positional args
+// and liveMeshSubmission; visibility-change gating is covered behaviourally above).
+test('the visible sweep gates repeated damage-state writes', () => {
+  let calls = 0;
+  const userData = { _dmgHull: 50, _dmgShield: 10, _dmgAlive: true, updateDamageState() { calls++; } };
+  const entity = { id: 1, hull: 50, shield: 10, alive: true };
+  const frame = { owner: { state: {} }, simNow: 1, presFrameDt: 0, a11y: {}, authoredNow: 1 };
+  updateEntityViewMotion(frame, entity, {}, userData, 'ship', false, true, true);
+  assert.equal(calls, 0, 'unchanged hull/shield does not rewrite damage state');
+  entity.hull = 40;
+  updateEntityViewMotion(frame, entity, {}, userData, 'ship', false, true, true);
+  assert.equal(calls, 1, 'changed hull writes damage state once');
+  updateEntityViewMotion(frame, entity, {}, userData, 'ship', false, true, true);
+  assert.equal(calls, 1, 'latched hull does not rewrite again');
 });

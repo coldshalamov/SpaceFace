@@ -22,17 +22,13 @@
 import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
 import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
+import { hash32 } from '../core/rng.js';
 
 /** Largest pitch/roll of a Swarm drop cartridge; its lens stays toward the camera. */
 export const SWARM_DROP_WOBBLE_RAD = 0.3;
 
 function hashId(id) {
-  const s = String(id || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id || ''));
 }
 
 // --- Tractor-beam gravimetric vortex: pure math ---------------------------------------------

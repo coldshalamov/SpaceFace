@@ -24,7 +24,7 @@ function stubEl(extra = {}) {
     querySelector: () => extra.querySelectorResult || null,
     querySelectorAll: () => extra.querySelectorAllResult || [],
     getBoundingClientRect: () => extra.rect || { left: 0, top: 0, width: 40, height: 20, right: 40, bottom: 20 },
-    focus() {},
+    focus() { document.activeElement = el; },
     click() { el._clicks = (el._clicks || 0) + 1; },
     contains(node) { return node === el || (extra.kids || []).includes(node); },
     closest: () => null,
@@ -133,10 +133,9 @@ test('PQ-164.00 seed 16400: shipped gamepad maps A to accept and B to cancel', (
 function drivePad(id, locked, pressedIdx) {
   installPad(-1);
   const bus = createBus();
-  const seen = { confirm: 0, cancel: 0, navigate: 0, cues: [] };
+  const seen = { confirm: 0, cancel: 0, cues: [] };
   bus.on('ui:confirm', () => { seen.confirm += 1; });
   bus.on('ui:cancel', () => { seen.cancel += 1; });
-  bus.on('ui:navigate', () => { seen.navigate += 1; });
   bus.on('audio:cue', (p) => { seen.cues.push(p && p.id); });
   const pops = [];
   const state = {
@@ -196,10 +195,11 @@ test('PQ-164.00: cancel pops a normal screen and traps a locked one', () => {
   assert.ok(station.seen.cancel >= 1, 'station B still emits ui:cancel');
 });
 
-test('PQ-164.00: dpad on a modal emits ui:navigate via the shared route', () => {
+test('PQ-164.00: dpad moves modal focus via the shared route', () => {
   document.activeElement = btnA;
-  const { seen } = drivePad('settings', false, 13);
-  assert.ok(seen.navigate >= 1, 'D-pad down must navigate inside a modal');
+  const { seen } = drivePad('settings', false, 15);
+  assert.ok(document.activeElement === btnB);
+  assert.ok(seen.cues.includes('hover'));
 });
 
 test('PQ-164.00: shoulder tab cycling on the station screen ticks hover like every other nav gesture', () => {
@@ -216,8 +216,7 @@ test('PQ-164.00: shoulder tab cycling on the station screen ticks hover like eve
   const prevFocus = document.activeElement;
   try {
     const bus = createBus();
-    const seen = { nav: 0, hover: 0 };
-    bus.on('ui:navigate', () => { seen.nav += 1; });
+    const seen = { hover: 0 };
     bus.on('audio:cue', (p) => { if (p && p.id === 'hover') seen.hover += 1; });
     const state = {
       mode: 'flight', timeScale: 0, tick: 1, ui: {},
@@ -236,7 +235,7 @@ test('PQ-164.00: shoulder tab cycling on the station screen ticks hover like eve
     installPad(5); // r1 → tabNext
     input.tick(0.016);
     input.dispose();
-    assert.ok(seen.nav >= 1, 'tab cycle still emits the navigate intent');
+    assert.equal(tabB._clicks, 1);
     assert.ok(seen.hover >= 1, 'the hover tick rides the tab gesture');
     assert.ok((tabB._clicks || 0) >= 1, 'the next tab activates');
   } finally {

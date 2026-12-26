@@ -28,7 +28,6 @@ function fixture({ sector = 'sector_kepler_scar', runKind = 'adventure' } = {}) 
   const helpers = {
     spawnEntity(spec) { const e = { id: 900 + state.entityList.length, alive: true, ...spec }; state.entityList.push(e); state.entities.set(e.id, e); return e; },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createReceipt();
   sys.init({ state, bus, helpers });
@@ -183,13 +182,11 @@ test('follow steering crosses the impulse membrane on the calendar pass', () => 
   assert.ok(imp[0].z > 0, 'the impulse points at the trailing follow point');
 });
 
-test('destroy + re-init: listeners, provider, and owned hull all clean', () => {
-  const { state, helpers, sys } = fixture();
-  const providersBefore = helpers.sectorCookProviders.length;
+test('destroy + re-init: listeners and owned hull all clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, providersBefore - 1);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.receipt).length, 0);
   sys.init({ state, bus: createBus(), helpers });
-  assert.equal(helpers.sectorCookProviders.length, providersBefore);
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.receipt).length, 1);
 });

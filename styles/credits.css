@@ -63,8 +63,6 @@ html body #screens .of-credits .orr-cr-full:not([hidden]) {
 }
 html.sf-reduce-motion #screens .of-credits .orr-cr-full:not([hidden]) { animation: none !important; }
 
-  html.sf-reduce-motion #screens .of-credits .orr-cr-full:not([hidden]) { animation: none; }
-
 
 /* ── The focused reel ──────────────────────────────────────────────────────────
    The reel is a control (it scrolls by keyboard); focus must be visible without

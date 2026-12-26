@@ -280,4 +280,3 @@ export function createSpecial500Confessional() {
   };
 }
 
-export const special500Confessional = createSpecial500Confessional();

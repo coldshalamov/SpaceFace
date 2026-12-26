@@ -186,7 +186,7 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 ### Ranked failure modes
 
 1. **Forgot the release build** — dropped GLB in `assets/ships/parts/` but never ran `npm run build:whole-ships` + `scripts/build-sg04-release-assets.mjs`. Runtime fetches from `assets/ships/release/parts/` → 404 → silent fallback. **#1 trap.**
-2. **Missing `spacefaceAsset` metadata** — finalize skipped; `src/render/assetLoader.js` rejects it (`validateWholeShipGlbJson`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
+2. **Missing `spacefaceAsset` metadata** — finalize skipped; `src/render/assetLoader.js` rejects it (`validateAssetMetadata`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
 3. **Failed hull-body audit** — the whole-ship finalizer rejects accessory-only exports with no
    credible hull body. Check the current finalizer and exact manifest record; do not carry an old
    family-wide blocked claim forward after a ship has been re-exported and accepted.
@@ -220,7 +220,7 @@ The release asset build (`scripts/build-sg04-release-assets.mjs`) uses three fol
 
 - The release.__lock folder is the build's mutex. Its owner.json file records the running build's pid. A second build refuses to start while that pid is alive, and clears the lock itself once the pid has exited. A lock folder with no readable owner.json blocks every build until it is removed; remove it only when no release build process is running.
 - The release.__building folder is the staged release tree. A normal build clears it and rebuilds; `--resume-valid` and `scripts/patch-single-release-place.mjs` read what is already staged there. A failed build leaves it behind. Once no release build process is running a leftover can be deleted; that only discards what those two would have reused.
-- Other tools read the presence of release.__lock or release.__building as a release build in flight: the Helios hub Blender builders (`tools/blender/build_m4_helios_hub_v2.py`, v3, v7, v8, v9) refuse to start, and `scripts/check-career-ladder-ui-browser.mjs` skips its browser route as pending retry. A leftover folder therefore stalls them too, and a test that mints release.__building must remove it.
+- Other tools read the presence of release.__lock or release.__building as a release build in flight: the Helios hub Blender builder `tools/blender/build_m4_helios_hub_v3.py` refuses to start, and `scripts/check-career-ladder-ui-browser.mjs` skips its browser route as pending retry. A leftover folder therefore stalls both too, and a test that mints release.__building must remove it.
 - The release.__previous folder holds the old live tree for the moment of the swap (release → release.__previous, release.__building → release) and is deleted after. If release is missing and release.__previous exists, a swap failed: rename release.__previous back to release instead of deleting it.
 
 ---
@@ -428,13 +428,13 @@ so "the hash changed" is never by itself a reason to do anything. The verdict is
 **Symptom:** `Play SpaceFace.bat` (desktop) and `Play SpaceFace in Browser.bat` (browser) are supposed to be the same
 game. Continue / Load in the browser does not show the desktop campaign.
 
-**Cause:** The game code is shared. The save *drawer* was not. Saves live in `localStorage`, which
+**Cause:** The game code is shared. The save *drawer* was not. Saves lived in `localStorage`, which
 browsers key by profile + address. The desktop app and any browser are different profiles, so those
 are two locked drawers, not two views of one campaign.
 
 **The live fix:** both player launchers write the same files under the machine's SpaceFace
-`player-saves` folder and expose them on the loopback store. The save system copies that store into
-`localStorage` at boot and writes back on every save. Isolated evidence probes and `node server.js`
+`player-saves` folder and expose them on the loopback store. The save system reads and writes those
+files directly (`src/save/store/saveFileStore.js`). Isolated evidence probes and `node server.js`
 without the launcher env do **not** touch the player drawer.
 
 **Wrong first look:** forking gameplay, ports, or "Chrome vs Electron are different games."
@@ -510,6 +510,8 @@ ship, traffic and the planet all rendered. The first station all three careers d
    diagnosis, and it took one boot. Do it before theorising.
 
 ### The instrument that was missing
+
+*(Historical. The sector-boundary staging manager this instrument lived in was deleted on 2026-12-06: arriving in a sector no longer stages hidden copies, and `disposeRecord`, `inspect()` and `sectorBoundaryPrewarm` are no longer in the tree. The lesson above stands.)*
 
 A boundary that gives up during prepare is caught in `startRecord`, stored on the record, and then
 **deleted from the records map** by `disposeRecord`. A frame later the entity just has no mesh and
@@ -626,8 +628,8 @@ still be gated.
 Even with A and B fixed, whole sessions had ships at **R0_GLASS with no `entity.mesh` at all**:
 they sat in the renderer's mesh build queue that never drained. Chain: the opening submission
 validation does a strict GPU-resource count match (programs/geometries/textures) between census
-and first draw; one benign late geometry admission classifies as
-`unexplainedFirstVisibleAdmission` and forces `ok: false`; the after-paint latch then skipped
+and first draw; one benign late geometry admission is classed as unexplained and forces
+`ok: false`; the after-paint latch then skipped
 `releaseOpeningMeshDefer` **on purpose** ("retain this delta as evidence"). `state.render`
 kept `deferNoncriticalMeshStreaming: true` for the whole session, `serviceRenderMeshResidency`
 returned `deferred` every frame, and every ship spawned or promoted after the first picture
@@ -784,8 +786,7 @@ Windows. Use `node scripts/agent-run.mjs --log <log> --timeout <seconds> [--stdi
 <command> <args>` — it resolves the shim to its real binary (cursor-agent's newest
 versioned node.exe + index.js; npm shim entries for codex/opencode/claude; exe directly)
 and spawns it with `shell:false, windowsHide:true`, kills the whole tree on timeout (exit 124),
-and writes `[agent-run]` marker lines to the log. See `design/program/finish/TOOLS.md` §top and
-`test/agent-run.test.mjs`.
+and writes `[agent-run]` marker lines to the log. See `test/agent-run.test.mjs`.
 
 
 ## 18. The game-lock queue stalls while the lock is free
@@ -847,9 +848,10 @@ the system-managed pagefile's ability to grow. One capture's reload needed 4,425
 cap even though the host could have expanded the pagefile.
 
 **Fix protocol:** read `[game-lock] Windows job commit limit` and `Windows job peak commit` in the
-run output before blaming Playwright or the page. `scripts/fleet/game-lock-win.cs` now adds
-`PagefileGrowthMiB` (12 GiB) to available commit and keeps `CommitReserveMiB` as the real-exhaustion
-reserve. A caller can request a tighter bound with `SF_LOCK_MAX_COMMIT_MIB`, but raising the cap is
+run output before blaming Playwright or the page. `scripts/fleet/game-lock-win.cs` now counts
+only commit that is already backed (the laptop's page file is fixed), keeps `CommitReserveMiB` and
+`PhysicalReserveMiB` in reserve, and holds back what running jobs are still owed (`LeaveRoomToGrow`).
+A caller can request a tighter bound with `SF_LOCK_MAX_COMMIT_MIB`, but raising the cap is
 not permission to run two browser/game instances at once.
 
 ## 22. Windows commit charge grows with no matching working set

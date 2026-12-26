@@ -28,7 +28,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const SHARED_CAB_EVENT = 'plants:sharedCab';
 
@@ -189,13 +188,7 @@ export const sharedCabPlant = {
     return held;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, SHARED_CAB_TUNING.plId, 'spawn') % 100 >= SHARED_CAB_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(SHARED_CAB_TUNING, function () {
     // "pacing clubs do not invite loners twice": clubs still form; the invite never comes.
     const loner = this._memory.get('loner');
     const lonerLive = !!(loner && finite(loner.until, 0) > this._now());
@@ -242,7 +235,7 @@ export const sharedCabPlant = {
     } else {
       this.bus.emit(SHARED_CAB_EVENT, { kind: 'no_invite', leadId: lead.id, t: this._now() });
     }
-  },
+  }),
 
   _spawnPairShip(pos, role, rot = 0) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

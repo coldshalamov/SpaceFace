@@ -21,7 +21,7 @@
 //   - Zero layout reads (getBoundingClientRect, offsetWidth...) and zero querySelector in update().
 //   - Writes DOM only on change via a lean view slice + slot caches.
 //   - All bar fills move by transform: scaleX(...) / translateX(...), never style.width.
-//   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
+//   - Reduced motion (sf-reduce-motion, sf-reduce-flash, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
 
 import { SHIP_BY_ID } from '../data/ships.js';
@@ -825,9 +825,7 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__next-ship:is(:hover,:focus-visible) { background:#f7b83d; color:#080a0d; }
 .sf-swhud__ship-stamp { bottom:calc(68px + var(--sf-safe-inset-bottom, 0px));
   font-size:clamp(24px,3vw,44px); background:#f7b83d; color:#080a0d; }
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
-}
+html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
 @keyframes sf-hull-hit { from { transform:scale(1.14); } 56% { transform:scale(.97); } to { transform:none; } }
 
 /* ── 1. Top edge, full-width molten Foundry XP bar ── */
@@ -1224,14 +1222,12 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__boss-segs { position: absolute; inset: 0; }
 .sf-swhud__boss-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff2d2; }
 .sf-swhud__boss-tick.is-near { background: white; }
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick {
-    animation: sf-notch-drop 70ms linear backwards;
-  }
-  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick.is-near::after {
-    content: ""; position: absolute; inset: 0 -1px; background: white;
-    animation: sf-notch-near 500ms ease-in-out infinite;
-  }
+html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick {
+  animation: sf-notch-drop 70ms linear backwards;
+}
+html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick.is-near::after {
+  content: ""; position: absolute; inset: 0 -1px; background: white;
+  animation: sf-notch-near 500ms ease-in-out infinite;
 }
 @keyframes sf-notch-drop { from { transform:translateY(-5px); } 50%, to { transform:none; } }
 @keyframes sf-notch-near { 0%, 100% { opacity:.5; } 50% { opacity:1; } }

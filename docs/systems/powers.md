@@ -34,10 +34,11 @@ flags (`deployWell`, `deployRepulsor`, `deployMassSeed`, `chargeThrow`, `dropBom
 **Binding shape.** `src/data/powerVerbBindings.js` owns `POWER_VERBS`, `POWER_VERB_ALIASES`,
 `POWER_LEGACY_ACTIONS`, `powerVerbFor` and `savedCodesForPower` (a saved custom key under an old
 action name still drives its power). `src/systems/powerVerbs.js` re-exports them and adds
-`POWER_INTERACTIONS` (pull, pin, bomb are `aimed`; shove `pulse`; rig `toggle`), `powersFireOnPress`,
-`powerUsesReleasePreview`, `setHeldPower`/`heldPower` (a WeakMap, never on `state`, so it is not
-saved or hashed), `bombUsesCharge`, `swarmBombSelection` (presentation only), `resolveRigTarget` (always `'cone'`), and
-the Conjurer reads `pilotPowerCooldownScale`, `pilotPowerReachScale`, `pilotPowerDepthScale`.
+`POWER_ABILITIES` and `powerAbilityFor` (each row's `interaction`: pull, pin, bomb are `aimed`; shove
+`pulse`; rig `toggle`), `powersFireOnPress`, `powerUsesReleasePreview`, `setHeldPower`/`heldPower` (a
+WeakMap, never on `state`, so it is not saved or hashed), `bombUsesCharge`, `resolveRigTarget` (always
+`'cone'`), and the Conjurer reads `pilotPowerCooldownScale`, `pilotPowerReachScale`,
+`pilotPowerDepthScale`.
 
 **State owners (one writer each).**
 - Pull and Shove: `src/systems/fields.js` (`_deployRadial`) writes `state.fields` (deployed
@@ -47,7 +48,7 @@ the Conjurer reads `pilotPowerCooldownScale`, `pilotPowerReachScale`, `pilotPowe
   `oneFeelCooldownS`, `oneFeelPhaseAt`). Forces enter as additive impulses through
   `queuePhysicsImpulse`; the system never writes velocity or touches Rapier.
 - Pin: `src/systems/massSeed.js` writes `state.massSeed` and `state.player.massSeed.cooldownUntil`;
-  data in `src/data/massSeed.js` (`MASS_SEED_DEF`, `MASS_SEED_PHASES`, `MASS_SEED_CUT_REASONS`).
+  data in `src/data/massSeed.js` (`MASS_SEED_DEF`, `MASS_SEED_CUT_REASONS`).
 - Bomb: `src/systems/impulseCharges.js` (sticky charge, chain reactions; data
   `src/data/impulseCharges.js`) and `src/systems/bombs.js` (drift bombs; data `src/data/bombs.js`).
 - Plow: mode is owned by `src/systems/fields.js`; capture, hold and launch by
@@ -114,9 +115,8 @@ falloff 1.2, no cooldown. Pack: `capacity` 25, `maxMass` 2500, `omega` 6, `maxAc
 (`LANDSLIDE_*` in `plow.js`).
 
 **Conjurer bends** (`src/data/pilotTree.js`, read through `powerVerbs.js`): Quick Cast cooldown x0.75
-(`pilotPowerCooldownScale(state, 'shove')` adds Shockwave's further x0.75, but no owner passes the
-power name, so only Quick Cast takes effect today; Shockwave widens the Shove radius and strength
-through `fieldReadModel.js`); Wide Bore reach x1.4; Echo repeats Pull, Shove and Bomb at
+(Shockwave adds a further x0.75 to Shove through `pilotPowerCooldownScale(state, 'shove')`, and widens
+the Shove radius and strength through `fieldReadModel.js`); Wide Bore reach x1.4; Echo repeats Pull, Shove and Bomb at
 strength `PILOT_ECHO_STRENGTH` 0.5 after `PILOT_ECHO_DELAY_S` 0.5; Deep Cast scales strength from x1
 at `POWER_DEPTH_HOLD_MIN_S` 0.4 to `POWER_DEPTH_MAX_MULT` 1.5 at `POWER_DEPTH_HOLD_MAX_S` 1.2, using the
 hold ticks carried in the recorded input command.
@@ -146,8 +146,8 @@ POWERS-PHYSICS-1 no longer exists: its Pull, Shove and Pin tuning is the only la
 
 ## 5. Traps
 
-- The header comment of `powerVerbs.js` still says Shove detonates charges. It does not: Bomb's
-  second press sets `chargeDetonate` in `input.js`, and R17 says Shove detonates nothing.
+- Shove does not detonate charges: Bomb's second press sets `chargeDetonate` in `input.js`, and R17
+  says Shove detonates nothing.
 - The `FIELD_DEFS` cooldowns (7 and 8) and durations are overridden by the phase table when
   `oneFeelPhaseTable` returns one; the live numbers are 6 and 5 and the phase lengths above. Edit
   `swarmFeelProfile.js`, not just `fields.js`.
@@ -166,8 +166,6 @@ POWERS-PHYSICS-1 no longer exists: its Pull, Shove and Pin tuning is the only la
   Nocturne's critical light tier (`_setPowerLight` in `vfx.js`, shaped by `applyPowerLight` in
   `powerVisualShared.js`). A new power material must join `createPowerFxPrecompileGroup` or it
   compiles mid-fight.
-- `pilotPowerCooldownScale` is called without a power name by every owner, so Shockwave's faster
-  Shove recharge is not applied; pass `'shove'` at the Shove deploy to honour it.
 - A moved `npm run check:sim` after a force change means the golden needs re-recording: say so and name
   the moved replay; the lead re-records.
 
@@ -181,7 +179,7 @@ POWERS-PHYSICS-1 no longer exists: its Pull, Shove and Pin tuning is the only la
 - Bomb blast or stick rules: `src/data/impulseCharges.js`, `src/systems/impulseCharges.js`.
 - Plow capacity, launch speed, mass limit: `FIELD_DEFS.cone.plow`, `src/systems/plow.js`.
 - Which key does what, or the press-versus-aim rule: `src/systems/input.js` (power block),
-  `src/data/powerVerbBindings.js`, `POWER_INTERACTIONS` in `powerVerbs.js`.
+  `src/data/powerVerbBindings.js`, `POWER_ABILITY_META` in `powerVerbs.js`.
 - Rail tile words and states: `FLIGHT_POWER_COPY`, `RAIL_SLOTS` in `src/ui/powerRail.js`.
 - Preview shapes and tint: `src/data/powerPreview.js`, `src/render/powerPreview.js`.
 - Conjurer bends: `src/data/pilotTree.js` plus the `pilotPower*` helpers in `powerVerbs.js`.

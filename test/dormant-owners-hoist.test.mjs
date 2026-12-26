@@ -41,8 +41,10 @@ test('the manifest names exactly the owners that export an O(1) probe', () => {
   }
 });
 
-test('Swarm sleeps both owners on closed ticks and wakes vael while a Vael hull lives', () => {
-  const f = boot();
+test('scheduled dispatch decides both owners once per turn and runs them in Adventure', () => {
+  // 6ad57096a9 narrowed the faction five to Adventure and cf7738d32c loads these owners
+  // only there; in Swarm the schedule never turns them at all (probed: zero decisions).
+  const f = boot('adventure');
   try {
     const vael = f.sys('vaelLiens'), under = f.sys('understoryGardens');
     const vaelCalls = countUpdates(vael), underCalls = countUpdates(under);
@@ -59,44 +61,40 @@ test('Swarm sleeps both owners on closed ticks and wakes vael while a Vael hull 
         const beforeUnderProbes = underProbes;
         const rngProbe = JSON.stringify(f.state.vael);
         f.sim.step();
-        // Dispatch decides each idle owner exactly once per scheduled turn, and the
+        // Dispatch decides each owner exactly once per scheduled turn, and the
         // admission travels into update(), so an admitted update never probes again.
+        // In Adventure hasWork is always true: every turn is admitted and runs.
         assert.equal(vaelProbes - beforeVaelProbes, 1, 'one vael idle decision per scheduled update');
         assert.equal(underProbes - beforeUnderProbes, 1, 'one understory idle decision per scheduled update');
-        // Oracle: a gate-open tick reaches update(); a gate-closed tick never does and
-        // leaves the ledger byte-identical.
-        if (open) { vaelOpen++; assert.equal(vaelCalls.n, before + 1, 'gate-open tick runs update'); }
-        else {
-          vaelClosed++;
-          assert.equal(vaelCalls.n, before, 'gate-closed tick skips update');
-          assert.equal(JSON.stringify(f.state.vael), rngProbe, 'closed tick wrote nothing');
-        }
+        assert.equal(open, true, 'adventure gate is always open');
+        vaelOpen++; assert.equal(vaelCalls.n, before + 1, 'admitted tick runs update');
       }
     };
     tick(40);
-    assert.equal(vaelOpen, 0);
-    assert.equal(vaelClosed, 40);
-    assert.equal(underCalls.n, 0, 'understory sleeps in a quiet arena');
+    assert.equal(vaelOpen, 40);
+    assert.equal(vaelClosed, 0);
+    assert.equal(underCalls.n, 40, 'understory runs every adventure turn');
 
     // A Warden escort carries faction_vael in Swarm: the gate opens while it lives.
     const warden = body(f.sim, {}, 300, 'ship', { factionId: 'faction_vael' });
     tick(10);
-    assert.equal(vaelOpen, 10);
-    assert.equal(vaelCalls.n, 10);
+    assert.equal(vaelOpen, 50);
+    assert.equal(vaelCalls.n, 50);
     // The sector visit the open gate wrote is itself owed ledger, so vael stays awake after the
     // hull is gone (exactly what the old in-update gate did): an idle skip never strands it.
     warden.alive = false;
     assert.equal(vael.hasWork(f.state), true, 'a recorded visit keeps the ledger awake');
 
-    // A reef or an owed favour wakes the Understory on the first eligible tick.
+    // A reef or an owed favour keeps the Understory running on the next eligible tick.
     body(f.sim, { understoryGarden: true }, 400, 'station');
+    const underBefore = underCalls.n;
     f.sim.step();
-    assert.equal(underCalls.n, 1, 'a live reef keeps the Understory awake');
+    assert.equal(underCalls.n, underBefore + 1, 'a live reef runs the Understory update');
   } finally { f.sim.dispose(); }
 });
 
 test('scheduled dispatch decides each idle owner once, passes admission, and direct calls still probe', () => {
-  const f = boot();
+  const f = boot('adventure');
   try {
     const owners = [f.sys('vaelLiens'), f.sys('understoryGardens')];
     const boxes = owners.map((owner) => {
@@ -117,7 +115,8 @@ test('scheduled dispatch decides each idle owner once, passes admission, and dir
     f.sim.step();
     boxes.forEach((box, i) => {
       assert.equal(box.probes - before[i][0], 1, box.owner.name + ' decides once on a quiet scheduled turn');
-      assert.equal(box.updates - before[i][1], 0, box.owner.name + ' skips update while idle');
+      // Adventure never sleeps: a quiet turn is still admitted and runs once.
+      assert.equal(box.updates - before[i][1], 1, box.owner.name + ' runs on a quiet adventure turn');
     });
 
     // New work wakes each owner on the same eligible scheduled turn, carrying its admission.
@@ -169,7 +168,7 @@ test('measured and ordinary scheduled turns make the same idle decisions', (t) =
   const trace = (measured) => {
     profiler.setEnabled(measured);
     if (measured) profiler.reset();
-    const f = boot();
+    const f = boot('adventure');
     try {
       const log = [];
       for (const [id, owner] of [['vael', f.sys('vaelLiens')], ['under', f.sys('understoryGardens')]]) {
@@ -248,7 +247,7 @@ test('an open obligation keeps an owner awake, and Adventure never sleeps', () =
 });
 
 test('an unversioned empty ledger slice wakes the owner to normalize it', () => {
-  const f = boot();
+  const f = boot('adventure');
   try {
     const vael = f.sys('vaelLiens'), under = f.sys('understoryGardens');
     f.state.vael = {};
@@ -291,6 +290,7 @@ test('loading a malformed ledger normalizes exactly as the old tick pass did', (
     assert.deepEqual(JSON.parse(JSON.stringify(ensureUnderstoryState({ understory: JSON.parse(JSON.stringify(u)) }))),
       JSON.parse(JSON.stringify(u)), 'a second normalization changes nothing');
     assert.equal(u.drops.length, 0);
-    assert.equal(u.notice, 0);
+    // 253a61e0fc rewrote the faction normalizers: an out-of-range notice clamps to [0,1].
+    assert.equal(u.notice, 1);
   } finally { f.sim.dispose(); }
 });

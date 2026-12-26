@@ -105,6 +105,13 @@ import {
 
 let idSeq = 1;
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function makeWorld(opts = {}) {
   const state = createGameState('mercies-world');
   state.mode = 'flight';
@@ -377,7 +384,7 @@ test('PL-258 wrong choice: try to latch them — gone between one ping and the n
 });
 
 test('PL-258 a new game wipes the grudge: the tow-along can fall in again', () => {
-  const { state, rec, bus } = boot(pl258TowAlong, {
+  const { state, rec, bus, helpers } = boot(pl258TowAlong, {
     state: { simTime: 10 }, player: { hull: 30, hullMax: 100 }, playerVel: { x: 10, z: 0 },
   });
   fixtureStation(state, 'st1', { x: 500, z: 0 });
@@ -389,7 +396,7 @@ test('PL-258 a new game wipes the grudge: the tow-along can fall in again', () =
   assert.ok(eventsOf(rec, PLANTS_TOW_ALONG_GONE_EVENT).length === 1, 'the grudge rides');
   // A new game: simTime restarts near 0, entity ids restart at 1 — and the grudge row
   // (until ~now + 1800 s) must NOT cover the whole fresh early game.
-  bus.emit('game:newGame', {});
+  startOver(pl258TowAlong, { state, bus, helpers });
   state.simTime = 5;
   sweep(pl258TowAlong, state, 3, 1);
   const again = lastSpawn(rec, (e) => e.data && e.data.plantsPl258Hauler === true);
@@ -905,13 +912,15 @@ test('PL-267 the chalk comes off the board with its week stamp; reset despawns o
 // ---------------------------------------------------------------- PL-268
 
 test('PL-268 wake gift: ride the wake into port, two farewell flashes at the gate', () => {
-  const { state, rec, host, player } = opsHost(wakeOps, { playerPos: { x: 60, z: 0 }, playerVel: { x: 40, z: 0 } });
+  const { state, rec, host, player } = opsHost(wakeOps, { playerPos: { x: -60, z: 0 }, playerVel: { x: 40, z: 0 } });
   host._initWake();
   const gate = fixtureStation(state, 'st1', { x: 100, z: 0 }, { dockRadius: 90 });
-  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 400, rot: 0 });
-  assert.equal(isRidingWake(superhauler, player), true, 'behind, close, at speed');
+  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 200, rot: 0 });
+  assert.equal(isRidingWake(superhauler, player), true, 'behind, close, at speed (ship_atlas mass 200)');
+  assert.equal(isRidingWake(superhauler, { ...player, pos: { x: 60, z: 0 } }), false, 'ahead of the hauler is not its wake');
   let farewell = false;
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
     if (superhauler.data && superhauler.data.lampsFlashing === true) { farewell = true; break; }
   }
@@ -921,16 +930,18 @@ test('PL-268 wake gift: ride the wake into port, two farewell flashes at the gat
 });
 
 test('PL-268 wrong choice: ride it again the same day — you get the wash instead', () => {
-  const { state, rec, bus, host, player } = opsHost(wakeOps, { playerPos: { x: 60, z: 0 }, playerVel: { x: 40, z: 0 } });
+  const { state, rec, bus, host, player } = opsHost(wakeOps, { playerPos: { x: -60, z: 0 }, playerVel: { x: 40, z: 0 } });
   host._initWake();
   const gate = fixtureStation(state, 'st1', { x: 100, z: 0 }, { dockRadius: 90 });
-  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 400, rot: 0 });
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 200, rot: 0 });
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
   }
   assert.ok(eventsOf(rec, PLANTS_WAKE_EVENT).length === 1);
   // Ride it again the same day: the wash, not the farewell.
-  for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
+  for (let i = 0; i < WAKE_TUNING.rideHoldS * 10 + 10; i++) {
+    state.simTime += 0.1; // traffic's real cadence: every sixth tick
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
   }
   assert.equal(eventsOf(rec, PLANTS_WAKE_EVENT).length, 1, 'no second farewell');
@@ -1183,7 +1194,7 @@ test('PL-358 wrong choice: haggle them down — journeymen set prices', () => {
 });
 
 test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run', () => {
-  const { state, rec, bus } = boot(pl358ApprenticesReturn, { state: { world: { currentSectorId: 'sector_helios_prime' } } });
+  const { state, rec, bus, helpers } = boot(pl358ApprenticesReturn, { state: { world: { currentSectorId: 'sector_helios_prime' } } });
   state.world.currentSectorId = 'sector_helios_prime';
   // Run 1: decent at Helios, the apprentice returns, haggled away — the journeymen lockout lives.
   const stranger = makeNpc(state, 'npc1', { x: 40, z: 0 }, { data: { trafficRole: 'hauler' } });
@@ -1205,7 +1216,7 @@ test('PL-358 game:new is a hard reset: nothing stale gates or gifts the new run'
   assert.ok(pl358ApprenticesReturn._journeymanUntil > state.simTime, 'the journeymen lockout is live');
 
   // A NEW game: the table clock restarts near zero; the ledger cannot survive it.
-  bus.emit('game:new', {});
+  startOver(pl358ApprenticesReturn, { state, bus, helpers });
   assert.equal(pl358ApprenticesReturn._decentAt, null, 'no stale decency across a new game');
   assert.equal(pl358ApprenticesReturn._journeymanUntil, -Infinity, 'no stale journeymen lockout');
   assert.equal(pl358ApprenticesReturn._tow, null, 'no stale tow view');
@@ -1521,6 +1532,43 @@ test('PL-363 farm bite: the berth office gives nothing while the name is farmed'
   assert.equal(rec.spawns.some((e) => e.data && e.data.plantsPl363Gift), false, 'no gift while farmed');
   assert.equal(commsOf(rec, FAMILY_GIFT_LINE).length, 0, 'no berth-office words either');
   assert.ok(commsOf(rec, 'Family means the name. It rides one hull.').length === 1);
+});
+
+test('PL-363 live berth ship swap (same entity ref via ship:berthSwitching and defId) triggers farm bite', () => {
+  const { state, rec, bus, player } = boot(pl363FamilyRate, { player: { data: { defId: 'ship_kestrel' } } });
+  state.player.activeShipIndex = 0;
+  const st1 = fixtureStation(state, 'st1', { x: 0, z: 0 });
+  fixtureStation(state, 'st2', { x: 400, z: 0 });
+  fixtureStation(state, 'st3', { x: 800, z: 0 });
+  bus.emit('dock:range', { stationId: 'st1', shipId: state.playerId, inRange: true });
+  bus.emit('dock:range', { stationId: 'st2', shipId: state.playerId, inRange: true });
+  bus.emit('dock:range', { stationId: 'st3', shipId: state.playerId, inRange: true });
+  sweep(pl363FamilyRate, state, FAMILY_TUNING.laneTenureS + 1, 1);
+  bus.emit('dock:range', { stationId: 'st1', shipId: state.playerId, inRange: true });
+  assert.ok(st1.data[PL_363_FAMILY_STAMP] > state.simTime, 'earned on kestrel');
+
+  // ships.js:switchShip mutates the same entity in place while docked and emits ship:berthSwitching.
+  state.mode = 'docked';
+  bus.emit('ship:berthSwitching', { fromId: state.playerId, fromVesselId: null, toVesselId: null });
+  player.data.defId = 'ship_mule';
+  state.player.activeShipIndex = 1;
+  assert.equal(eventsOf(rec, PLANTS_FARMED_EVENT).length, 1, 'ship:berthSwitching voids the rate');
+  assert.equal(st1.data[PL_363_FAMILY_STAMP], -Infinity, 'lane rate voided on berth swap');
+
+  // Even without the berth event, mutating defId on the same entity ref is caught on update.
+  const h2 = boot(pl363FamilyRate, { player: { data: { defId: 'ship_kestrel' } } });
+  h2.state.player.activeShipIndex = 0;
+  const s2 = fixtureStation(h2.state, 'st1', { x: 0, z: 0 });
+  fixtureStation(h2.state, 'st2', { x: 400, z: 0 });
+  fixtureStation(h2.state, 'st3', { x: 800, z: 0 });
+  h2.bus.emit('dock:range', { stationId: 'st1', shipId: h2.state.playerId, inRange: true });
+  h2.bus.emit('dock:range', { stationId: 'st2', shipId: h2.state.playerId, inRange: true });
+  h2.bus.emit('dock:range', { stationId: 'st3', shipId: h2.state.playerId, inRange: true });
+  sweep(pl363FamilyRate, h2.state, FAMILY_TUNING.laneTenureS + 1, 1);
+  h2.player.data.defId = 'ship_atlas';
+  sweep(pl363FamilyRate, h2.state, 1, 1);
+  assert.equal(eventsOf(h2.rec, PLANTS_FARMED_EVENT).length, 1, 'in-place defId change triggers farm bite');
+  assert.ok(s2.data[PL_363_FARMED_STAMP] > h2.state.simTime);
 });
 
 // ---------------------------------------------------------------- cooldown / cap / cleanup

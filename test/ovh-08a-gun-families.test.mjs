@@ -109,7 +109,7 @@ test('bench pure helpers behave on fixed input', () => {
 
   // authoredKickMomentumPerS: §3.1's "momentum delivered per second of fire" from authored stats.
   const starter = WEAPONS.find((weapon) => weapon.id === 'wpn_pulse_laser_s');
-  assert.equal(authoredKickMomentumPerS(starter), 84 * 5.5);              // 462 momentum/s
+  assert.equal(authoredKickMomentumPerS(starter), 84 * 7.5);              // 630 momentum/s (Wave B starter buff, 5fb64eb12f)
   const beamWeapon = WEAPONS.find((weapon) => weapon.id === 'wpn_beam_laser_m');
   assert.equal(authoredKickMomentumPerS(beamWeapon), 10);                  // impulsePerHit × dps/dmg = 10/s
 

@@ -1,4 +1,5 @@
-// SWARM-07 B3 — the Brood champions: the Brood Queen at wave 70 and the Tendril at wave 80.
+// SWARM-07 B3 — the Brood champions: the Brood Queen at wave 65 and the Tendril at wave 70
+// (15ac70e8a2 moved every champion onto waves 5, 10, 15, ... in one ordinal boss walk).
 //
 // Both are REAL entities on the shipped capital machinery (the FB-024 contract): the wave's
 // plan carries a single champion package, the hull materializes through the ordinary cohort
@@ -64,6 +65,25 @@ function boot(wave) {
       spawned.push(entity);
       return entity;
     },
+    // Mirrors the production batch contract (coreSystem.spawnEntityBatch): construct the
+    // whole group, settle once, return the bodies — hullFracture.commit requires it.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map((spec) => {
+        const id = state.nextEntityId++;
+        const entity = {
+          ...spec,
+          id,
+          alive: true,
+          pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 },
+        };
+        state.entities.set(id, entity);
+        state.entityList.push(entity);
+        spawned.push(entity);
+        return entity;
+      });
+      settle?.(bodies);
+      return bodies;
+    },
   };
   const player = { id: state.nextEntityId++, alive: true, pos: { x: 0, z: 0 }, type: 'ship', team: 0 };
   state.entities.set(player.id, player);
@@ -116,23 +136,26 @@ function named(h, event) {
   return h.emitted.filter((e) => e.event === event);
 }
 
-test('the rotation walks the champions — the brood champions land at waves 70 and 80', () => {
-  const order = ['corsair_wing', 'the_anvil', 'quiet_choir', 'brood_queen', 'brood_tendril',
-    'nest_carrier', 'casket_worm', 'furnace_maw', 'yardmaster', 'adjudicator_44c', 'hive_hulk'];
-  for (const [i, wave] of [40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140].entries()) {
+test('the rotation walks the champions — the brood champions land at waves 65 and 70', () => {
+  // 15ac70e8a2: one ordinal boss walk on every fifth wave (no body text beyond the subject).
+  const walk = [[5, 'iron_maw'], [10, 'corsair_wing'], [15, 'mirrorjaw_foreman'],
+    [20, 'yardmaster'], [25, 'the_anvil'], [30, 'forge_regent'], [65, 'brood_queen'],
+    [70, 'brood_tendril'], [75, 'nest_carrier'], [80, 'casket_worm'], [85, 'furnace_maw'],
+    [90, 'yardmaster'], [95, 'adjudicator_44c'], [100, 'hive_hulk']];
+  for (const [wave, id] of walk) {
     const boss = swarmBossFor(wave);
-    assert.equal(boss && boss.id, order[i], `wave ${wave}`);
+    assert.equal(boss && boss.id, id, `wave ${wave}`);
   }
-  assert.equal(swarmBossFor(150).id, 'iron_maw', 'the rotation wraps after the deep table');
+  assert.equal(swarmBossFor(105).id, 'iron_maw', 'the rotation wraps after the deep table');
+  const w65 = planFor(65).swarm;
+  assert.equal(w65.bossScoreId, 'capital_boss_brood_queen');
+  assert.equal(w65.bossEnemyId, 'brood_queen');
+  assert.equal(w65.bossRoom, 'brood_nest');
   const w70 = planFor(70).swarm;
-  assert.equal(w70.bossScoreId, 'capital_boss_brood_queen');
-  assert.equal(w70.bossEnemyId, 'brood_queen');
-  assert.equal(w70.bossRoom, 'brood_nest');
-  const w80 = planFor(80).swarm;
-  assert.equal(w80.bossScoreId, 'capital_boss_tendril');
-  assert.equal(w80.bossEnemyId, 'brood_tendril');
-  assert.equal(w80.bossRoom, 'coil_field');
-  for (const wave of [70, 80]) {
+  assert.equal(w70.bossScoreId, 'capital_boss_tendril');
+  assert.equal(w70.bossEnemyId, 'brood_tendril');
+  assert.equal(w70.bossRoom, 'coil_field');
+  for (const wave of [65, 70]) {
     const champions = planFor(wave).packages.filter((p) => p.champion === true);
     assert.equal(champions.length, 1, `wave ${wave} fields one capital hull`);
     assert.equal(champions[0].count, 1);
@@ -145,38 +168,38 @@ test('the prewarm seam sees single-enemy boss rows — the eligible-ids fix', ()
   // Reading boss.packages directly made every capital champion invisible to the launch/dwell
   // prewarm. bossPackagesFor is the seam; the ids the wave actually fields must appear.
   assert.ok(swarmEligibleEnemyIds(15).has('mirrorjaw_foreman'), 'the Foreman prewarms');
-  assert.ok(swarmEligibleEnemyIds(70).has('brood_queen'), 'the Queen prewarms');
-  assert.ok(swarmEligibleEnemyIds(80).has('brood_tendril'), 'the Tendril prewarms');
+  assert.ok(swarmEligibleEnemyIds(65).has('brood_queen'), 'the Queen prewarms');
+  assert.ok(swarmEligibleEnemyIds(70).has('brood_tendril'), 'the Tendril prewarms');
 });
 
 test('the queen wave fields the flood — every body a mite, at the full population curve', () => {
   // The flood is the fight: her signature is still a room of nothing but mites. SWARM-RAMP-2
   // rewrote the size of that room — the old assertion pinned the withdrawn 400-body horde;
   // the new rule is the forty-body cap, with champion rounds keeping the full room.
-  const plan = swarmBroodPlan(70, () => 0.5);
+  const plan = swarmBroodPlan(65, () => 0.5);
   assert.equal(plan.length, 1, 'one family, nothing else');
   assert.equal(plan[0].id, 'mite');
-  assert.equal(plan[0].count, swarmBroodPopulation(70));
-  assert.equal(swarmBroodPopulation(70), SWARM_BROOD_MAX,
+  assert.equal(plan[0].count, swarmBroodPopulation(65));
+  assert.equal(swarmBroodPopulation(65), SWARM_BROOD_MAX,
     'her flood is the forty-body cap, not the withdrawn four-hundred-body horde');
   assert.equal(swarmBroodPopulation(60), SWARM_BROOD_MAX,
     'an ordinary champion wave also keeps the full capped room');
-  assert.equal(swarmBroodBossFor(70), 'brood_queen');
-  assert.equal(swarmBroodBossFor(80), 'brood_tendril');
+  assert.equal(swarmBroodBossFor(65), 'brood_queen');
+  assert.equal(swarmBroodBossFor(70), 'brood_tendril');
   assert.equal(swarmBroodBossFor(60), null, 'other champions carry no brood rule');
   assert.equal(swarmBroodBossFor(71), null, 'ordinary waves carry no brood boss');
 });
 
 test('the queen lands as a real capital boss and her score runs the fight', () => {
-  const h = boot(70);
-  startWave(h, 70);
+  const h = boot(65);
+  startWave(h, 65);
   const boss = capitalBody(h);
   assert.ok(boss, 'the Queen hull is a real cohort body');
   assert.equal(boss.data.lootTableId, 'brood_queen');
-  assert.equal(boss.data.runWave, 70);
+  assert.equal(boss.data.runWave, 65);
   assert.equal(boss.data.bountyHunt, undefined, 'capital champions never enter the hunter path');
 
-  const fight = fightStore(h).fights['swarm:w70'];
+  const fight = fightStore(h).fights['swarm:w65'];
   assert.ok(fight, 'capitalBoss:start opened a fight record');
   assert.equal(fight.encounterId, 'capital_boss_brood_queen');
   assert.equal(fight.bossId, boss.id);
@@ -195,8 +218,8 @@ test('the queen lands as a real capital boss and her score runs the fight', () =
 });
 
 test('the queen\'s call lands real damage and act II requests her brood_screen wing', () => {
-  const h = boot(70);
-  startWave(h, 70);
+  const h = boot(65);
+  startWave(h, 65);
   const boss = capitalBody(h);
   assert.ok(boss, 'the Queen hull is a real cohort body');
   const player = h.state.entities.get(h.state.playerId);
@@ -235,13 +258,13 @@ test('the queen\'s call lands real damage and act II requests her brood_screen w
   }
 });
 
-test('the tendril lands as a real capital boss on wave 80', () => {
-  const h = boot(80);
-  startWave(h, 80);
+test('the tendril lands as a real capital boss on wave 70', () => {
+  const h = boot(70);
+  startWave(h, 70);
   const boss = capitalBody(h);
   assert.ok(boss, 'the Tendril head hull landed');
   assert.equal(boss.data.lootTableId, 'brood_tendril');
-  const fight = fightStore(h).fights['swarm:w80'];
+  const fight = fightStore(h).fights['swarm:w70'];
   assert.ok(fight);
   assert.equal(fight.encounterId, 'capital_boss_tendril');
   tick(h, 200);
@@ -304,7 +327,7 @@ function addTendrilHead(h, x = 120, z = 0, vx = -30, vz = 0) {
 }
 
 test('the tendril wave arms the body — the chain trails the head and never touches the ship budget', () => {
-  const h = broodBoot(80);
+  const h = broodBoot(70);
   assert.equal(h.engine.view.tendril, true, 'the wave armed tendril mode');
   assert.equal(h.engine.view.segAliveCount, 0, 'no chain before the head lands');
 
@@ -334,7 +357,7 @@ test('the tendril wave arms the body — the chain trails the head and never tou
 });
 
 test('the sling counter: a rock severs the weave, a mid-link kill splits the body', () => {
-  const h = broodBoot(80);
+  const h = broodBoot(70);
   addTendrilHead(h);
   tendrilStep(h, 1);
   const { x, z, alive, lead } = h.engine.census().segLanes;
@@ -373,7 +396,7 @@ test('the sling counter: a rock severs the weave, a mid-link kill splits the bod
 });
 
 test('the head dying collapses the whole body — the knot comes apart', () => {
-  const h = broodBoot(80);
+  const h = broodBoot(70);
   const head = addTendrilHead(h);
   tendrilStep(h, 1);
   assert.equal(h.engine.view.segAliveCount, TENDRIL_SEG_PER_WORM);

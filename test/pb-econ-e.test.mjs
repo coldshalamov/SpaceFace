@@ -37,7 +37,9 @@ test('SF-109 repeated sells into one station raise its stock and sag its sell qu
   const good = 'cmdty_ore_iron';
   const before = econ.quote(st, good, 'sell', 10);
   assert.ok(before.ok && before.unitAvg > 0, 'a baseline quote exists');
-  const stockBefore = state.economy.markets[st][good].stock;
+  // Quotes price a stateless book without minting it (6fddfd284f); the table the pilot
+  // reads materializes on demand, as the docked UI does.
+  const stockBefore = econ.ensureMarket(st)[good].stock;
 
   for (let i = 0; i < 6; i++) econ.applyStockPressure(st, good, 'sell', 25);
 

@@ -644,7 +644,8 @@ test('a credit-callback save retires its terminal persistent original through th
     okay(first.deliver()); stop();
     assert.ok(interrupted.entities.persistent.some(entity => entity.data?.worldRecordId === identity), 'the actual save owner captured the paid original before retirement');
     assert.equal(interrupted.yard.jobs[first.job().id].modules.engine.status, 'delivered');
-    assert.equal(interrupted.economy.markets[SITE.stationId].find(row => row[0] === commodityId)[1], stock + 1,
+    // Market row v2 (LIFE-30): index 1 is equilibrium; current stock travels at index 9.
+    assert.equal(interrupted.economy.markets[SITE.stationId].find(row => row[0] === commodityId)[9], stock + 1,
       'the synchronous credit-boundary save includes the single stock delivery');
     second = await fixture({ discover: false });
     second.sim.registry.get('economy').deserialize(interrupted.economy);

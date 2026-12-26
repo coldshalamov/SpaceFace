@@ -9,7 +9,11 @@ import { LANDMARK_QUEST_SOURCE } from '../src/data/landmarkMissions.js';
 import { PQ019C_HEIST_TYPE } from '../src/data/heistMission.js';
 import { TENDER_HAUL_TYPE } from '../src/data/missions.js';
 
-const STATION = 'station_helios';
+// Not station_helios: since 5c5db013b7 ("One opening, one job at the first dock") the
+// Helios board is opening-gated while the tutorial runs — slots reset to the story
+// spine only. The retained-bucket pass below is station-independent, so it is pinned
+// at a desk the gate does not hold.
+const STATION = 'station_ceres';
 
 // Refresh a busy board through the live producer: seed previousSlots interleaved
 // across sources (mixed-source order in the old board), advance to a new epoch,

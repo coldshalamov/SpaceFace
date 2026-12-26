@@ -92,9 +92,7 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
   const screen = Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y) && !cursor.behind;
   const px = screen ? cursor.x : point.x;
   const py = screen ? cursor.y : point.z;
-  let best = null;
-  let bestDistance = LINE_EDGE_PX;
-  let bestRange = Infinity;
+  let best = { distance: LINE_EDGE_PX, offset: Infinity, range: Infinity, entity: null };
   for (const candidate of candidates) {
     if (!isAttachable(candidate, player.id, state)) continue;
     const pos = screen ? project(candidate.pos, scratch) : candidate.pos;
@@ -105,16 +103,23 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
       const edge = project({ x: candidate.pos.x + radius, z: candidate.pos.z }, scratch);
       if (edge && !edge.behind) radius = Math.hypot(edge.x - px - dx, edge.y - py - dy);
     }
-    const distance = Math.max(0, Math.hypot(dx, dy) - radius);
-    if (!Number.isFinite(distance) || distance > bestDistance) continue;
+    const offset = Math.hypot(dx, dy);
+    const distance = Math.max(0, offset - radius);
+    if (!Number.isFinite(distance)) continue;
     const range = distance2d(player.pos, candidate.pos);
-    if (distance === bestDistance && (range > bestRange
-        || (range === bestRange && compareEntityIds(candidate, best) >= 0))) continue;
-    best = candidate;
-    bestDistance = distance;
-    bestRange = range;
+    if (pointerPrefers(distance, offset, range, candidate, best)) best = { distance, offset, range, entity: candidate };
   }
-  return best;
+  return best.entity;
+}
+
+/**
+ * Whether a body beats the pointer's current pick: nearest surface, then nearest centre, then nearest
+ * the ship, then id. Every body the pointer is inside measures 0, so the centre decides: a pod beside
+ * a hauler is not the hauler just because the hauler is closer to the ship.
+ */
+export function pointerPrefers(distance, offset, range, entity, best) {
+  return (distance - best.distance || offset - best.offset || range - best.range
+    || compareEntityIds(entity, best.entity)) < 0;
 }
 
 /**

@@ -16,7 +16,7 @@ import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
 import { breakupConsumed, peekPendingSlam, IMPACT_TEAROFF_LAW, reserveFracture, spawnCollisionTearOff,
@@ -1358,22 +1358,7 @@ export const aftermathWrecks = {
       this.bus.on('physics:impact', this._onLooseImpact);
       // Render-side rupture-clip reports: sim owns the durable fractureRuptureFired latch.
       this.bus.on('wreck:ruptureFired', this._onRuptureFired);
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains the same _onSectorEnter under its slice clock in listener order.
-      this._onSectorEnterWrapped = (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._onSectorEnter(p);
-      };
-      this.bus.on('sector:enter', this._onSectorEnterWrapped);
-      // Census arm: sector-dust wrecks materialize inside the cook, not on emit order.
-      // The cook drives the chunked steps across its slice clock; the emit listener
-      // drains the same steps synchronously, so both paths mint the identical field.
-      this._cookProvider = (sector) => this._enterSteps({
-        sectorId: (sector && sector.id)
-          || (this.state && this.state.world && this.state.world.currentSectorId),
-      });
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
+      this.bus.on('sector:enter', this._onSectorEnter);
       this.bus.on('sector:exit', this._onSectorExit);
       this.bus.on('salvage:completed', this._onSalvageCompleted);
       this.bus.on('encounter:resolved', this._onEncounterResolved);
@@ -2144,10 +2129,13 @@ export const aftermathWrecks = {
     const speed = Math.hypot(victimVel.x, victimVel.z);
     const victimRadius = boundedVictimRadius(marker.victimRadius) || WRECK_RADIUS;
     const shardRadius = Math.max(ARENA_SHARD_RADIUS_FLOOR, victimRadius);
-    // Spread along the actual separation vector, in the forward fan if drifting.
+    // Spread along the actual separation vector. Drifting, the shard leaves 65-80 degrees off the
+    // line of travel: thrown ahead, its recoil took half the hulk's speed. Spin picks the side, so
+    // the surface speed it adds carries the shard further out, not back to dead ahead.
+    const roll = hash32(seed, marker.markerId, 'shardSpreadAngle');
+    const side = Math.sign(Number(parent?.angVel) || 0) || (roll % 2 ? 1 : -1);
     const angle = speed > 1e-6
-      ? Math.atan2(victimVel.z, victimVel.x)
-        + ((hash32(seed, marker.markerId, 'shardSpreadAngle') % 161) - 80) * (Math.PI / 180)
+      ? Math.atan2(victimVel.z, victimVel.x) + side * (65 + (roll >>> 1) % 16) * (Math.PI / 180)
       : (hash32(seed, marker.markerId, 'shardOffsetAngle') % 360) * (Math.PI / 180);
     const offsetR = victimRadius + shardRadius + 3 + (hash32(seed, marker.markerId, 'shardOffsetR') % 14);
     const spread = ARENA_SHARD_MIN_SEPARATION_SPEED
@@ -3944,11 +3932,6 @@ export const aftermathWrecks = {
       if (this._onDestroyed) this.bus.off('entity:destroyedBatch', this._onDestroyed);
       if (this._onFieldSource) this.bus.off('wreckField:source', this._onFieldSource);
       if (this._onLooseImpact) this.bus.off('physics:impact', this._onLooseImpact);
-      if (this._onSectorEnterWrapped) this.bus.off('sector:enter', this._onSectorEnterWrapped);
-      if (this._cookProvider && this.helpers && Array.isArray(this.helpers.sectorCookProviders)) {
-        const at = this.helpers.sectorCookProviders.indexOf(this._cookProvider);
-        if (at >= 0) this.helpers.sectorCookProviders.splice(at, 1);
-      }
       if (this._onSectorEnter) this.bus.off('sector:enter', this._onSectorEnter);
       if (this._onSectorExit) this.bus.off('sector:exit', this._onSectorExit);
       if (this._onPatrolPulse) this.bus.off('scan:pulse', this._onPatrolPulse);

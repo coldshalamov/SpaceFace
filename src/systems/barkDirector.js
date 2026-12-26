@@ -978,6 +978,8 @@ export const barkDirector = {
       this._subscribe('law:dispatchStarted', this._onLawDispatchStarted);
       this._subscribe('law:wantedWarrantPosted', this._onLawWarrantPosted);
       this._subscribe('law:wantedCheckpointPosted', this._onLawCheckpointPosted);
+      this._subscribe('law:highSecWarrantPosted', this._onLawWarrantPosted);
+      this._subscribe('law:wantedSweepPosted', this._onLawWarrantPosted);
       this._subscribe('wreckEcology:scavenged', this._onRivalCut);
       this._subscribe('wreckEcology:rivalPressured', this._onRivalPressured);
       this._subscribe('wreckEcology:departed', this._onRivalDeparted);
@@ -1503,13 +1505,11 @@ export const barkDirector = {
   },
 
   _speakLawPursuit(payload) {
-    const state = this.state;
-    const hunter = payload && payload.hunterId != null
-      && state && state.entities && state.entities.get && state.entities.get(payload.hunterId);
+    const hunterId = payload?.hunterId ?? payload?.shipId;
+    const hunter = hunterId != null && this.state?.entities?.get?.(hunterId);
     if (!hunter || hunter.alive === false) return false;
-    // The authored pursuit corpus speaks first (the chasing faction prices the run); the generic
-    // taunt/warn chain stays as the busy-channel fallback so the moment is never fully silent.
-    const opts = { mode: 'adventure', event: `law-pursuit:${payload.warrantId ?? payload.id ?? payload.t}` };
+    // The pursuit corpus speaks first; the generic taunt/warn chain covers a busy channel.
+    const opts = { mode: 'adventure', event: `law-pursuit:${payload.contractId ?? payload.sweepId ?? payload.id ?? payload.t}` };
     return this._speakEventLine(hunter, 'law-pursuit', 'law:wantedWarrantPosted', pursuitBarkFor, payload, opts)
       || this._speak(hunter, 'taunt', 'law:wantedWarrantPosted', payload, opts)
       || this._speak(hunter, 'warn', 'law:wantedWarrantPosted', payload, opts);

@@ -5,7 +5,6 @@
 import { RUCKUS as C, RUCKUS_LINES as L, freshRuckusMemory, normalizeRuckusMemory } from '../data/ruckus.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { writePhysicsControl, queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { farActorTableRadius } from '../world/farActorTable.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { finiteXZ, distanceXZ as distance, speedOf, boundedPoint, retrieverControl,
@@ -63,9 +62,7 @@ export function createRuckus() {
       on('save:restoring', () => { this._restoring = true; this._disarm(); });
       on('save:loaded', () => { this._reset(); this._sync(); });
       on('sector:exit', () => { this._clear(); this._reset(); });
-      this._cook = () => this._syncSteps();
-      on('sector:enter', p => { if (!deferSectorEnterMaterialization(this.state, p, this._cook)) this._sync(); });
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = [])).push(this._cook);
+      on('sector:enter', () => this._sync());
     },
     _reset() {
       this._refs = {}; this._phase = 'sleep'; this._phaseAt = 0; this._deadline = 0;
@@ -314,7 +311,6 @@ export function createRuckus() {
     newGame() { this._clear(); this.state.ruckus = freshRuckusMemory(); this._reset(); },
     destroy() {
       for (const off of this._unsubs || []) off(); this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders; if (providers && this._cook) { const at = providers.indexOf(this._cook); if (at >= 0) providers.splice(at, 1); }
       this._clear();
     },
   };

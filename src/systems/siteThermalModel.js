@@ -62,6 +62,7 @@
 import { SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { machineCapability } from './siteProduction.js';
 import { radiatorFinSink } from './radiatorFins.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const THERMAL_MODEL_VERSION = 1;
 
@@ -277,13 +278,6 @@ function energyOf(rate, dtMin) {
   // the kind of implicit reasoning the 5c1d9c0c defect was made of.
   if (!Number.isFinite(e)) return SITE_THERMAL.maxEnergy;
   return e > SITE_THERMAL.maxEnergy ? SITE_THERMAL.maxEnergy : e;
-}
-
-function deepFreeze(obj) {
-  if (obj === null || typeof obj !== 'object' || Object.isFrozen(obj)) return obj;
-  Object.freeze(obj);
-  for (const k of Object.keys(obj)) deepFreeze(obj[k]);
-  return obj;
 }
 
 // --- Contact ring -------------------------------------------------------------------------------

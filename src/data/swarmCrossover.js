@@ -188,7 +188,7 @@ export function recordSwarmDiscovery(crossover, { weaponIds = [], hullId = null,
 /** One crisp Adventure line for a weapon the Swarm run put in the pilot's hands. */
 export function adventureSourceClueForWeapon(weaponId) {
   if (weaponId === 'wpn_tumbler_m') return 'Prototype vault heist in Sedna Dark';
-  const def = WEAPON_BY_ID.get(weaponId)?.name;
+  const def = WEAPON_BY_ID.get(weaponId);
   if (!def) return null;
   if (def.salvageOnly) return 'Salvage find in Adventure wrecks';
   const price = Number(def.price);

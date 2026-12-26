@@ -8,6 +8,7 @@
 // A "kind" is one family of things (weapons, enemies, screens, controls, settings, system pages, sim modules).
 // design/bible/coverage.json, when present, says which decisions cover each kind:
 //   { "<kind>": { "decisions": ["ID", ...], "note": "" } }
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -58,8 +59,15 @@ async function otherKinds() {
 
 // --- what has been planned or decided: the words used by open jobs, finished jobs and the bible
 function jobText() {
-  const board = JSON.parse(readFileSync(join(ROOT, 'plans/first-hour/fh2-jobs.json'), 'utf8'));
-  return board.briefs.map((b) => [b.id, b.title, b.player, b.design, b.check, ...(b.files || []), ...(b.tests || [])].join(' ')).join('\n').toLowerCase();
+  const file = 'plans/first-hour/fh2-jobs.json';
+  const rows = JSON.parse(readFileSync(join(ROOT, file), 'utf8')).briefs;
+  // Finished rows keep no prose on the board. Their words are in the commit each one names.
+  for (const sha of new Set(rows.map((b) => b.fullRowAt).filter(Boolean))) {
+    const then = JSON.parse(execFileSync('git', ['show', `${sha}:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }));
+    const full = new Map(then.briefs.map((b) => [b.id, b]));
+    rows.forEach((row, i) => { if (row.fullRowAt === sha && full.has(row.id)) rows[i] = full.get(row.id); });
+  }
+  return rows.map((b) => [b.id, b.title, b.player, b.design, b.check, ...(b.files || []), ...(b.tests || [])].join(' ')).join('\n').toLowerCase();
 }
 function bibleText() {
   const dir = join(ROOT, 'design/bible');

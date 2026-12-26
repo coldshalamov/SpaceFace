@@ -16,14 +16,16 @@ import { fields } from '../src/systems/fields.js';
 import { world } from '../src/systems/world.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 
-test('physical-integration owners are table clocks; the AI decision stays a near clock', () => {
+test('physical-integration owners are table clocks; AI controls run on fixed ticks', () => {
   assert.equal(getSystemClock('aiPorts'), SYSTEM_CLOCK.TABLE);
   assert.equal(getSystemClock('planetRuntime'), SYSTEM_CLOCK.TABLE);
-  assert.equal(getSystemClock('aiSlot'), SYSTEM_CLOCK.NEAR, 'decisions still run once per frame');
+  // 221c281090 moved aiSlot NEAR→TABLE: tacticalAI cadences its own decisions
+  // internally, and steering/control writes must run on every fixed step.
+  assert.equal(getSystemClock('aiSlot'), SYSTEM_CLOCK.TABLE, 'AI controls run on fixed ticks');
   const state = { runtime: { profileId: 'production' }, tick: 5, simCatchupIndex: 1 };
   assert.equal(shouldSkipSystemThisStep('aiPorts', state), false);
   assert.equal(shouldSkipSystemThisStep('planetRuntime', state), false);
-  assert.equal(shouldSkipSystemThisStep('aiSlot', state), true);
+  assert.equal(shouldSkipSystemThisStep('aiSlot', state), false);
 });
 
 // ── NPC thrust ────────────────────────────────────────────────────────────────────────────────

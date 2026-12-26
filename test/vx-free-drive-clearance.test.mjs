@@ -70,7 +70,9 @@ function castKestrel(owner, statics, a, b, shipId) {
   const ship = { ...makeShipEntitySpec(NEW_GAME.shipId, {
     isPlayer: true, pos: { ...a }, rot: Math.atan2(velocity.z, velocity.x),
   }), id: shipId, alive: true, occupantGeneration: 1, vel: { x: 0, z: 0 }, angVel: 0 };
-  owner.syncFromEntityLayers(statics, [ship], 1, null);
+  // One budgeted sync mints at most 12 native bodies (6a3cb87f8f); cast every
+  // static in a single pass by opting out, as the other owner tests do.
+  owner.syncFromEntityLayers(statics, [ship], 1, null, { budgetMints: false });
   const hull = owner.records.get(ship.id);
   assert.equal(hull.proxyId, 'skin:ship_kestrel:polygon');
   const hits = [];

@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { physics } from '../src/core/physics.js';
+import { preparePhysicsBackend } from '../src/sim/runtime/simScenarioDriver.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import {
@@ -45,16 +46,16 @@ function creditChipGrants(grants) {
 
 // The kill lands far outside the 800 WU magnet so the burst's flight is pure eject
 // ballistics until the fixture chooses to bring a chip home.
-function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victim' } = {}) {
+async function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victim' } = {}) {
   const sim = createSimulation({
     seed: SEED,
     systems: [economy, lootShards, mining, cargo, combat, physics],
   });
   const { state, bus, registry } = sim;
   state.mode = 'flight';
-  // Headless integrate() path (pos += vel*dt) for the free-flight phase; the production
-  // rapier-dynamic authority is exercised directly for the latch/throw phase below.
-  state.settings.gameplay.physicsBackend = 'custom';
+  // The custom circle solver was deleted by 1060564eb4 ("Dynamic Rapier is the one
+  // physics solver"); free flight runs under the production rapier-dynamic authority,
+  // prepared before the kill so spawned chip bodies step natively.
 
   const player = sim.spawn({
     type: 'ship', team: 0, factionId: 'faction_free',
@@ -64,6 +65,7 @@ function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victi
     data: { defId: 'ship_kestrel', derived: { masslineHeadId: 'tractor' } },
   });
   state.playerId = player.id;
+  await preparePhysicsBackend(registry, state, 'rapier-dynamic');
   registry.get('economy').newGame();
   state.player.credits = 0;
   state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 0 };
@@ -81,8 +83,8 @@ function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victi
   return { sim, state, bus, registry, player, victim, grants };
 }
 
-test('a kill throws a bounded count of physical credit chips that fly and settle into the ledger exactly once', () => {
-  const { sim, state, bus, player, grants } = bootKill();
+test('a kill throws a bounded count of physical credit chips that fly and settle into the ledger exactly once', async () => {
+  const { sim, state, bus, player, grants } = await bootKill();
 
   // Bounded count, never per-credit: the light recipe throws exactly one chip body, and the
   // richest recipe on the table still throws at most three for a payout of hundreds.
@@ -153,7 +155,7 @@ test('a kill throws a bounded count of physical credit chips that fly and settle
 });
 
 test('a latched chip is not vacuumed, survives the swing, and still pays once on collection', async () => {
-  const { sim, state, bus, player, grants } = bootKill({ worldRecordId: 'wave-f6-victim-throw' });
+  const { sim, state, bus, player, grants } = await bootKill({ worldRecordId: 'wave-f6-victim-throw' });
   const chip = chipPickupsOf(state)[0];
   assert.ok(chip, 'the kill must throw a chip');
   const chipAmount = chip.data.credits;

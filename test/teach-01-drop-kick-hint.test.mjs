@@ -3,48 +3,13 @@ import assert from 'node:assert/strict';
 
 import { onboarding } from '../src/systems/onboarding.js';
 import { DROP_KICK_CRUISE_SPEED } from '../src/systems/jettisonImpulse.js';
+import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 // TEACH-01 — 'Dump aft to push' is the drop-kick lesson: it is earned by jettisoning at
 // cruise speed, once per profile. A parked dump teaches nothing and must not spend the
 // flag; a second at-speed dump never repeats the line. Harness shape mirrors
 // inf-062-latch-denial-hint.test.mjs.
 
-class FakeClassList {
-  constructor() { this.values = new Set(); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  toggle(value, force) {
-    if (force === undefined ? !this.values.has(value) : force) this.values.add(value);
-    else this.values.delete(value);
-  }
-  contains(value) { return this.values.has(value); }
-}
-class FakeElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.children = [];
-    this.attributes = new Map();
-    this.classList = new FakeClassList();
-    this.className = '';
-    this.style = {};
-    this.textContent = '';
-    this.id = '';
-    this.innerHTML = '';
-  }
-  appendChild(child) { this.children.push(child); return child; }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  addEventListener() {}
-  removeEventListener() {}
-  querySelector() { return null; }
-  querySelectorAll() { return []; }
-}
-class FakeDocument {
-  constructor() { this.head = new FakeElement(this, 'head'); this.body = new FakeElement(this, 'body'); }
-  createElement(tagName) { return new FakeElement(this, tagName); }
-  getElementById() { return null; }
-}
 
 function drive(playerSpeed = 0) {
   const previousDocument = globalThis.document;
@@ -82,6 +47,13 @@ function drive(playerSpeed = 0) {
     jettison() {
       (handlers.get('cargo:jettisoned') || []).forEach((fn) => fn({ commodityId: 'cmdty_ore_iron', amount: 3 }));
     },
+    // f02310a2e9: hints queue FIFO behind the 7 s display window and drain on the
+    // update cadence. Advance the clock the way real play does between dumps.
+    advance(seconds) {
+      state.simTime += seconds;
+      state.tick += Math.round(seconds * 60);
+      for (let i = 0; i < 3; i++) system.update(0.2, state);
+    },
     setSpeed(v) { state.entities.get(1).vel.x = v; },
     hints() { return events.filter((e) => e.event === 'hud:firstUse'); },
   };
@@ -96,6 +68,7 @@ test('TEACH-01: jettisoning above the drop-kick bar speaks the line once per pro
     assert.equal(shown.length, 1, 'the first at-speed dump earns exactly one hint');
     assert.equal(shown[0].payload.verbId, 'masslineJettisonImpulse');
     assert.match(shown[0].payload.text, /Dump aft to push/i);
+    h.advance(8); // let the kick line's display window pass before the next dump
     h.jettison();
     h.jettison();
     // The kick stays silent (once per profile); the shelf's jettisonLot names the verb's
@@ -118,6 +91,7 @@ test('TEACH-01: a parked dump teaches nothing and does not spend the flag', () =
     assert.equal(atRest.length, 0, 'no kick hint at rest');
     assert.equal(h.state.player.hints.masslineJettisonImpulse, undefined, 'the flag is unspent');
     assert.equal(h.hints()[0].payload.verbId, 'shelf:jettisonLot', 'the shelf names the verb');
+    h.advance(8); // shelf line's display window passes before the next dumps
     // Just under the bar is still not the drop-kick.
     h.setSpeed(DROP_KICK_CRUISE_SPEED - 1);
     h.jettison();

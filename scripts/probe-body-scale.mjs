@@ -308,8 +308,8 @@ try {
         }
         // The visible exhaust is scene-level VFX, not a child of the hull mesh: NPC ships get a
         // pooled SF_RibbonTrail (engineTrailSurfaces.js), and the player hero gets the plasma
-        // volume/stream groups (thruster/systems/*.js — named plume-system:*, sf-liquid-plasma-*,
-        // sf-volumetric-plume-*). Collect every live candidate, then take the one closest to the
+        // stream groups (thruster/systems/*.js — named plume-system:*, sf-liquid-plasma-*).
+        // Collect every live candidate, then take the one closest to the
         // player's hull box so a fleet plume across the field cannot be mistaken for ours.
         if (render.scene && hull2d) {
           const hcx = (hull.min.x + hull.max.x) / 2;
@@ -337,7 +337,7 @@ try {
               candidates.push({ name: 'SF_RibbonTrail', box: tbox.clone() });
               return;
             }
-            if (/^(plume-system:|sf-liquid-plasma-root|sf-volumetric-plume-)/.test(o.name || '')) {
+            if (/^(plume-system:|sf-liquid-plasma-root)/.test(o.name || '')) {
               const b = new THREE.Box3().setFromObject(o);
               if (!b.isEmpty()) candidates.push({ name: o.name, box: b });
               return;

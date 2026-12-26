@@ -79,7 +79,7 @@ const FEATS = [
   { line: 'SEED-MT-14', id: 'rode_the_blast', name: 'Rode the Blast', good: { trickId: 'kickstart', episodeId: 'ep-blast' }, bad: { trickId: 'bolas', episodeId: 'ep-other' } },
   { line: 'SEED-MT-15', id: 'you_fit', name: 'You Fit', good: { trickId: 'needle_thread', episodeId: 'ep-gap' }, bad: { trickId: 'bolas', episodeId: 'ep-other' } },
   { line: 'SEED-MT-16', id: 'second_impulse', name: 'Second Impulse', good: { trickId: 'one_two', episodeId: 'ep-two' }, bad: { trickId: 'bolas', episodeId: 'ep-other' } },
-  { line: 'SEED-MT-17', id: 'rope_well_wreck', name: 'Rope, Well, Wreck', good: { trickId: 'slingshot_golf', episodeId: 'ep-sling' }, bad: { trickId: 'bolas', episodeId: 'ep-other' } },
+  { line: 'SEED-MT-17', id: 'rope_well_wreck', name: 'Rope, Pull, Wreck', good: { trickId: 'slingshot_golf', episodeId: 'ep-sling' }, bad: { trickId: 'bolas', episodeId: 'ep-other' } },
   { line: 'SEED-MT-18', id: 'two_hulls_one_rock', name: 'Two Hulls, One Rope, One Rock', good: { trickId: 'bolas', variantId: 'bolas_pair', episodeId: 'ep-pair' }, bad: { trickId: 'bolas', variantId: null, episodeId: 'ep-plain' } },
   { line: 'SEED-MT-19', id: 'his_own_wingman', name: 'His Own Wingman', good: { trickId: 'dead_mans_mass', variantId: 'own_wingman', episodeId: 'ep-wing' }, bad: { trickId: 'dead_mans_mass', variantId: 'other_faction', episodeId: 'ep-else' } },
   { line: 'SEED-MT-20', id: 'perfect_cut', name: 'Perfect Cut', good: { trickId: 'tow_kill', episodeId: 'ep-razor', modifiers: { razorRelease: 'razor' }, consequence: { killed: true } }, bad: { trickId: 'tow_kill', episodeId: 'ep-safe', modifiers: { razorRelease: 'razor' }, consequence: { killed: false } } },

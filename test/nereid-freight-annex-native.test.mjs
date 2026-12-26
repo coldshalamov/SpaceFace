@@ -9,6 +9,7 @@ import { economy } from '../src/systems/economy.js';
 import { claims } from '../src/systems/claims.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { save } from '../src/save/saveSystem.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const SECTOR = 'sector_nereid_shoal';
 const STATION = 'station_nereid';
@@ -38,7 +39,7 @@ function capsuleBounds(colliders) {
   return bounds;
 }
 
-function fixture() {
+function fixture(store) {
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const storage = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -49,6 +50,9 @@ function fixture() {
     removeItem: key => storage.delete(key),
   } });
   const sim = createSimulation({ seed: 4242, systems: [world, economy, claims, physics, save] });
+  // f736857731 (SAVE-S2): saves are campaign-addressed file writes, not sync
+  // localStorage puts — the fixture must hand the save owner its file store.
+  if (store) sim.registry.get('save').helpers.saveFileStore = store;
   const { state } = sim;
   state.mode = 'flight';
   state.onboarding = { active: false, finished: true };
@@ -70,8 +74,9 @@ function fixture() {
 
 const annexRecords = native => [...native.records.values()].filter(record => record.entity?.data?.nereidFreightAnnex);
 
-test('earned Nereid annex has measured native fixed bodies, deduplicates and disappears on older Save', async () => {
-  const t = fixture();
+test('earned Nereid annex has measured native fixed bodies, deduplicates and disappears on older Save', async (ctx) => {
+  const disk = await campaignStore(ctx);
+  const t = fixture(disk.store);
   try {
     const physicsOwner = t.sim.registry.get('physics');
     const saveOwner = t.sim.registry.get('save');
@@ -79,7 +84,7 @@ test('earned Nereid annex has measured native fixed bodies, deduplicates and dis
     assert.equal(await physicsOwner.prepareBackend(t.state), true);
     assert.ok(physicsOwner._sg02, 'selected Rapier backend exists');
     assert.equal(t.annex().length, 0);
-    assert.equal(saveOwner.save('quick'), true, 'save the pre-earn world');
+    assert.equal(await saveOwner.saveAsync('quick'), true, 'save the pre-earn world');
 
     assert.equal(addCargo(t.state, 'cmdty_food', 150), 150);
     assert.equal(t.sim.registry.get('economy').handleTrade('cmdty_food', 'sell', 150).ok, true);

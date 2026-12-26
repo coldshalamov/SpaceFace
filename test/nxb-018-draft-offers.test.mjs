@@ -66,6 +66,19 @@ function boot(hullId = 'ship_hornet') {
   return { state, bus, emitted, registry };
 }
 
+// d8b87ea807e ("Go from the hand straight to one Bench... [FND:STRUCT-SWARM-ONE-BENCH]")
+// made the Swarm draft continuous (it auto-resolves 'swarm_continuous' and deals
+// no armory); dealt draft rows live on the classic (non-Swarm) draft. The Bench
+// refit is covered by test/swarm-one-bench.test.mjs.
+function openClassicDraft(h, wave = 2) {
+  h.state.run = createRunState({ kind: 'survival', seed: SEED });
+  h.state.run.phase = 'draft';
+  h.state.run.wave = wave;
+  h.state.run.credits = 500;
+  h.bus.emit('run:transitioned', { phase: 'draft' });
+  return survivalDraft.currentOffers();
+}
+
 function openSwarmDraft(h, wave = 2) {
   h.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
   h.state.run.phase = 'draft';
@@ -103,23 +116,30 @@ test('a draft row names the exact fitting its card displaces', () => {
   const h = boot();
   const worn = fillEverySlot(h);
   assert.ok(worn.every(Boolean), 'fixture fills every slot so offers must displace');
-  const rows = openSwarmDraft(h);
+  const rows = openClassicDraft(h);
   const displacing = rows.filter((row) => row.replaces);
   assert.ok(displacing.length > 0, 'a full hull must still see legal sidegrades');
   for (const row of displacing) {
-    assert.equal(row.replacesName, DEF_NAME.get(row.replaces),
+    // f8fe38aaf0 deleted the rows' replacesName enrichment with the armory
+    // pricing path; the screen now derives the name via fittingName(replaces)
+    // (crucibleDraft.js). The displaced def id is still exact.
+    const named = row.replacesName ?? fittingName(row.replaces);
+    assert.equal(named, DEF_NAME.get(row.replaces),
       `${row.id} names what leaves the fit`);
-    assert.equal(typeof row.replacesName, 'string');
-    assert.notEqual(row.replacesName, 'the fitted item', 'no vague placeholder');
+    assert.equal(typeof named, 'string');
+    assert.notEqual(named, 'the fitted item', 'no vague placeholder');
   }
 });
 
 test('a stale pick refuses instead of buying a different benefit', () => {
   const h = boot();
-  const rows = openSwarmDraft(h);
-  const target = rows.find((row) => row.available && row.kind !== 'hull' && row.kind !== 'service');
+  const rows = openClassicDraft(h);
+  const target = rows.find((row) => row.available !== false && row.kind !== 'hull' && row.kind !== 'service');
   assert.ok(target, 'an affordable fitting offer exists');
-  h.state.run.credits = 0;
+  // A draft pick is free in the classic draft (no wallet leg since the Bench
+  // restructure); staleness is the fit changing after the hand was dealt.
+  // _applyOffer then refuses with 'stale_fit' instead of landing the card.
+  wearFit(h, fillEverySlot(h).reverse());
   const creditsBefore = h.state.run.credits;
   const fittingsBefore = JSON.stringify(
     h.state.player.ownedShips[h.state.player.activeShipIndex].fittings);
@@ -130,12 +150,15 @@ test('a stale pick refuses instead of buying a different benefit', () => {
     fittingsBefore,
     'a refused pick never lands a different fitting',
   );
+  const rejected = h.emitted.filter((e) => e.event === 'run:draftPickRejected');
+  assert.equal(rejected.length, 1, 'the stale pick is refused out loud');
+  assert.equal(rejected[0].payload.reason, 'stale_fit');
   assert.ok(survivalDraft.lastNotice(), 'the refusal is said, not silent');
 });
 
 test('a declined draft still reaches exactly one terminal resolution', () => {
   const h = boot();
-  openSwarmDraft(h);
+  openClassicDraft(h);
   h.bus.emit('run:draftPickRequested', { offerId: null });
   const resolved = h.emitted.filter((e) => e.event === 'run:draftResolved');
   assert.equal(resolved.length, 1);
@@ -143,6 +166,15 @@ test('a declined draft still reaches exactly one terminal resolution', () => {
   // A second request cannot resolve again — the draft is closed.
   h.bus.emit('run:draftPickRequested', { offerId: null });
   assert.equal(h.emitted.filter((e) => e.event === 'run:draftResolved').length, 1);
+});
+
+test('a swarm draft auto-resolves continuous and deals no armory rows', () => {
+  const h = boot();
+  const rows = openSwarmDraft(h);
+  assert.deepEqual(rows, [], 'the swarm hand deals no draft rows since d8b87ea807e');
+  const resolved = h.emitted.filter((e) => e.event === 'run:draftResolved');
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].payload.reason, 'swarm_continuous');
 });
 
 test('an already-fitted support module never reappears as a fresh offer', () => {
@@ -157,7 +189,7 @@ test('an already-fitted support module never reappears as a fresh offer', () => 
   });
   const h2 = h.state.player.ownedShips[h.state.player.activeShipIndex];
   h2.fittings = worn;
-  const rows = openSwarmDraft(h, 3);
+  const rows = openClassicDraft(h, 3);
   assert.ok(
     !rows.some((row) => row.defId === module.id && !row.replaces),
     'no card sells back the module you are already wearing',

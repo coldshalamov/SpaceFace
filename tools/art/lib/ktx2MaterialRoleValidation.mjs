@@ -84,7 +84,8 @@ export function parseReleaseGlbPayload(input, label = 'release GLB') {
   return { gltf: json, binary };
 }
 
-export function validateKtx2MaterialRolePayloads(gltf, binary, label = 'release GLB') {
+// `uastcOnly` is for SG-04 releases, which ship every slot UASTC; the role still decides the colour space.
+export function validateKtx2MaterialRolePayloads(gltf, binary, label = 'release GLB', { uastcOnly = false } = {}) {
   if (!(binary instanceof Uint8Array)) throw new TypeError(`${label}: binary must be embedded bytes`);
   const rolesByTexture = collectRolesByTexture(gltf, label);
   if (rolesByTexture.size !== (gltf.textures || []).length) {
@@ -127,7 +128,7 @@ export function validateKtx2MaterialRolePayloads(gltf, binary, label = 'release 
         `${label}: texture ${textureIndex} is bound to incompatible roles ${roles.join(', ')}`,
       );
     }
-    const expected = expectedProfiles[0];
+    const expected = uastcOnly ? uastcProfile(expectedProfiles[0]) : expectedProfiles[0];
     if (descriptor.colorModel !== expected.colorModel
       || descriptor.transferFunction !== expected.transferFunction
       || container.supercompressionScheme !== expected.supercompressionScheme) {
@@ -164,6 +165,15 @@ export function validateKtx2MaterialRolePayloads(gltf, binary, label = 'release 
   }
   textures.sort((left, right) => left.textureIndex - right.textureIndex);
   return { textureCount: textures.length, textures };
+}
+
+function uastcProfile(role) {
+  return {
+    ...role,
+    colorModel: KHR_DF_MODEL_UASTC,
+    supercompressionScheme: KHR_SUPERCOMPRESSION_ZSTD,
+    profile: `UASTC-${role.transferFunction === KHR_DF_TRANSFER_SRGB ? 'sRGB' : 'linear'}`,
+  };
 }
 
 function collectRolesByTexture(gltf, label) {

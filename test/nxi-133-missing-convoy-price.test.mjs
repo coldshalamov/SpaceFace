@@ -23,8 +23,12 @@ function settle(entry, priceOf) {
   const self = {
     state: { economy: { markets: { station_far: { ore: entry } } } },
     _economyPeer() {
-      return { priceOf };
+      // Since 5c2960791f the convoy sale prices the whole lot through the peer's quote()
+      // ("flat-quote convoys"), not the one-unit spot priceOf.
+      return { priceOf, quote: (_stationId, _goodId, _side, qty) => ({ ok: true, total: qty * priceOf() }) };
     },
+    // Since 94d9b32d4c returned freight re-seeds its purity through this owner method.
+    _specPurityAdd(...args) { return claims._specPurityAdd(...args); },
     _receipt(_body, kind, text, extra) { receipts.push({ kind, text, extra }); },
     _relaySaleFee() { return 0.2; },
     _stationName() { return 'Far'; },

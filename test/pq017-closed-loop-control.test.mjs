@@ -14,13 +14,13 @@ import { input, projectPilotFlightControls, transitionFlightKeyState } from '../
 import { DEFAULTS as INPUT_DEFAULTS } from '../src/data/inputBindingLabels.js';
 
 test('PQ-017 exact key tape exhaustively shares the production Pilot projection', () => {
-  const codes = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'Digit0'];
+  const codes = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'KeyX'];
   for (let mask = 0; mask < (1 << codes.length); mask += 1) {
     const keys = Object.fromEntries(codes.map((code, bit) => [code, (mask & (1 << bit)) !== 0]));
     const expected = projectPilotFlightControls({
       forward: keys.KeyW,
       reverse: keys.KeyS,
-      brakeHeld: keys.Digit0,
+      brakeHeld: keys.KeyX,
       yawLeft: keys.KeyA,
       yawRight: keys.KeyD,
       strafeLeft: keys.KeyQ,
@@ -48,28 +48,17 @@ test('PQ-017 exact key tape exhaustively shares the production Pilot projection'
   }
 });
 
-test('PQ-017 ordinary brake remains the public Pilot S input', () => {
-  const keys = pq017PublicKeysForDecision({ action: 'brake' });
-  const projected = projectPq017PilotKeyState(keys);
-  assert.equal(keys.KeyW, false);
-  assert.equal(keys.KeyS, true);
-  assert.equal(projected.moveZ, -1);
-  assert.equal(projected.brake, true);
-  assert.equal(pq017PrecisionBrakeTargetProjection(0.31), 0.5,
-    'ordinary S-only braking must retain the pre-chord 0.5 release floor');
-});
-
-test('PQ-017 released local precision brake is the production zero-translation Digit0 action', () => {
-  for (const scheme of ['pilot', 'helm-assist', 'classic']) {
-    assert.deepEqual(INPUT_DEFAULTS.SCHEMES[scheme].brake, ['Digit0'],
+test('PQ-017 released local precision brake is the production zero-translation X full stop', () => {
+  for (const scheme of ['pilot', 'classic']) {
+    assert.deepEqual(INPUT_DEFAULTS.SCHEMES[scheme].brake, ['KeyX'],
       `${scheme} must expose the same rebindable dedicated brake`);
   }
   const keys = pq017PublicKeysForDecision({ action: 'precision-brake' });
   const projected = projectPq017PilotKeyState(keys);
-  assert.equal(PQ017_PRECISION_BRAKE_KEY, 'Digit0');
+  assert.equal(PQ017_PRECISION_BRAKE_KEY, 'KeyX');
   assert.equal(keys.KeyW, false);
   assert.equal(keys.KeyS, false);
-  assert.equal(keys.Digit0, true);
+  assert.equal(keys.KeyX, true);
   assert.equal(projected.moveX, 0);
   assert.equal(projected.moveZ, 0);
   assert.equal(projected.brake, true);
@@ -121,14 +110,14 @@ test('PQ-017 dedicated brake is reachable through live transitions and rebinds w
   assert.equal(host._keys.KeyS, true);
   host.update(1 / 60, state);
   assert.equal(state.input.moveZ, -1);
-  assert.equal(state.input.brake, true);
+  assert.equal(state.input.brake, false, 'S is reverse thrust only; X is the full stop');
 
   host._keys = transitionFlightKeyState(state, host._keys, {
     code: 'KeyS',
     pressed: false,
   });
   host._keys = transitionFlightKeyState(state, host._keys, {
-    code: 'Digit0',
+    code: 'KeyX',
     pressed: true,
   });
   host.update(1 / 60, state);
@@ -205,10 +194,10 @@ test('PQ-017 dedicated brake is reachable through live transitions and rebinds w
   const reverseFrame = tape.hold(0, { KeyW: true, KeyS: true });
   assert.equal(reverseFrame.keys.KeyW, false);
   assert.equal(reverseFrame.keys.KeyS, true);
-  const brakeFrame = tape.hold(1, { Digit0: true });
+  const brakeFrame = tape.hold(1, { KeyX: true });
   assert.equal(brakeFrame.keys.KeyW, false);
   assert.equal(brakeFrame.keys.KeyS, false);
-  assert.equal(brakeFrame.keys.Digit0, true);
+  assert.equal(brakeFrame.keys.KeyX, true);
   const lateralFrame = tape.hold(1, { KeyA: true, KeyD: true });
   assert.equal(lateralFrame.keys.KeyA, false);
   assert.equal(lateralFrame.keys.KeyD, true,
@@ -231,7 +220,7 @@ test('PQ-017 precision-brake stop proof reaches launch speed monotonically witho
   }
 });
 
-test('PQ-017 captured Digit0 level hold admits nine ticks only inside its finite full-stop proof', async () => {
+test('PQ-017 captured X level hold admits nine ticks only inside its finite full-stop proof', async () => {
   assert.equal(typeof pq017Route.evaluatePq017ReleasedLaunchAppliedBatch, 'function');
   const {
     runPq017CapturedPrecisionBrakeLevelHoldHarness,
@@ -273,7 +262,7 @@ test('PQ-017 captured Digit0 level hold admits nine ticks only inside its finite
   assert.equal(run.continuedHold.corridorSafe, true);
   assert(run.trajectory.every((sample, index, trajectory) => (
     index === 0 || sample.speed <= trajectory[index - 1].speed + 1e-9
-  )), 'the real FlightV3/Rapier Digit0 trajectory must never add speed');
+  )), 'the real FlightV3/Rapier X-brake trajectory must never add speed');
   assert(run.sweeps.every((sweep) => sweep.safe),
     'every authority-owned fixed-tick segment must remain inside the captured corridor');
 
@@ -310,7 +299,7 @@ test('PQ-017 captured Digit0 level hold admits nine ticks only inside its finite
   assert.equal(ordinaryDelayed.reason, 'released-launch-batch-unbounded');
 });
 
-test('PQ-017 captured twenty-tick Digit0 hold uses the finite collision and launch envelope', async () => {
+test('PQ-017 captured twenty-tick X hold uses the finite collision and launch envelope', async () => {
   const {
     runPq017CapturedPrecisionBrakeEnvelopeHarness,
   } = await import('../scripts/lib/pq017ClosedLoopControlHarness.mjs');
@@ -326,16 +315,14 @@ test('PQ-017 captured twenty-tick Digit0 hold uses the finite collision and laun
   assert.equal(run.exactBatch.sweptSegment.safe, true);
   assert(run.exactBatch.sweptSegment.closestConstraint.clearance > 21.18);
   assert(run.exactBatch.end.speed <= pq017Route.PQ017_RELEASED_LAUNCH_READY_SPEED);
-  // Re-recorded 2026-10-02 (was 0.2603579514406662 / 3.1870867625915857 /
-  // 0.09980920307373098): the nimble-regime retune's stronger brake freezes the residual
-  // drift at the authored deadSpeed floor along a slightly different velocity direction, so
-  // the captured twenty-tick endpoint moved a few milliworld-units.
-  assert(Math.abs(run.exactBatch.end.speed - 0.2663440660038385) < 1e-12);
-  assert(Math.abs(run.exactBatch.end.crossTrack - 3.187002367577048) < 1e-12);
+  // Re-recorded for 81f2427dce, which made reverse a bounded thrust command and gave the full stop
+  // its own key: the twenty-tick endpoint moved by under a milliworld-unit.
+  assert(Math.abs(run.exactBatch.end.speed - 0.26634403532462864) < 1e-12);
+  assert(Math.abs(run.exactBatch.end.crossTrack - 3.1871952653664466) < 1e-12);
   assert(Math.abs(Math.hypot(
     run.exactBatch.end.position.x - run.start.position.x,
     run.exactBatch.end.position.z - run.start.position.z,
-  ) - 0.09605585994989997) < 1e-12);
+  ) - 0.09620482452834356) < 1e-12);
   assert(run.exactBatch.end.distance <= run.holdProof.envelopeLimit);
   assert.equal(run.holdProof.safe, true);
   assert.equal(run.holdProof.maximumSafeHoldTicks, 393);
@@ -347,19 +334,15 @@ test('PQ-017 captured twenty-tick Digit0 hold uses the finite collision and laun
   assert.equal(run.realHold.monotonicSpeedReduction, true);
   assert.equal(run.realHold.signedVelocityPreserved, true);
   assert.equal(run.realHold.reverseObserved, false);
-  // Re-recorded 2026-10-02 (was corridorSafeThroughBudget === true and
-  // maximumSafeHoldTicks === 430): the stronger real brake leaves a differently directed
-  // deadSpeed residual, so the real hold reaches the soft launch envelope at tick 381,
-  // twelve ticks before the starter-profile predictor's 393-tick bound. The predictor's
-  // purpose is an advisory bound — the applied-batch evaluator's observed-envelope gate is
-  // the fail-closed check — but the real boundary must stay within a small fidelity margin
-  // of it, and the escape must be the soft envelope, never a corridor collision.
+  // The real hold reaches the soft launch envelope just short of the predictor's bound. The
+  // predictor is advisory — the applied-batch gate is the fail-closed check — but the real boundary
+  // must stay close to it, and the escape must be the soft envelope, never a corridor collision.
   assert(run.realHold.firstUnsafe == null
     || (run.realHold.firstUnsafe.sweepSafe === true
       && run.realHold.firstUnsafe.envelopeSafe === false),
   'the first real hold boundary must be the soft launch envelope, never a corridor collision');
-  assert.equal(run.realHold.maximumSafeHoldTicks, 381,
-    'the real Rapier boundary after the nimble-regime brake retune');
+  assert.equal(run.realHold.maximumSafeHoldTicks, 392,
+    'the real Rapier boundary sits one tick inside the predictor since 81f2427dce');
   assert(run.realHold.maximumSafeHoldTicks >= run.holdProof.maximumSafeHoldTicks - 15,
     'the pure predictor bound may not lead the real Rapier boundary by more than '
       + 'the measured predictor-fidelity margin');
@@ -455,7 +438,7 @@ test('PQ-017 released launch controller uses precision brake down to launch read
     assert.equal(control.action, 'precision-brake');
     assert.equal(pq017PublicKeysForDecision(control).KeyW, false);
     assert.equal(pq017PublicKeysForDecision(control).KeyS, false);
-    assert.equal(pq017PublicKeysForDecision(control).Digit0, true);
+    assert.equal(pq017PublicKeysForDecision(control).KeyX, true);
   }
 });
 
@@ -482,7 +465,7 @@ test('PQ-017 released launch controller admits precision brake only when 1/2/4 t
     KeyQ: false,
     KeyE: false,
     ShiftLeft: false,
-    Digit0: true,
+    KeyX: true,
   });
 });
 
@@ -1096,7 +1079,7 @@ test('PQ-017 exact keyup receipt isolates active hold ticks from collection late
   ), null, 'multiple matching edges after the baseline must fail closed');
   assert.equal(pq017Route.selectPq017LocalControlKeyBatch(
     receipts,
-    'Digit0',
+    'KeyX',
     10,
   ), null, 'a missing exact-code batch must fail closed');
   assert.equal(pq017Route.selectPq017LocalControlKeyBatch(

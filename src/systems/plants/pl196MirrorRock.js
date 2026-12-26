@@ -78,9 +78,6 @@ export function createPl196MirrorRock() {
       on('beacon:deployed', () => { this._marks += 1; });
       on('plants:pl175:tagged', () => { this._marks += 1; });
       on('sector:exit', () => { this._wasInRange = false; });
-      on('save:loaded', () => { this._wasInRange = false; this._rockId = null; this._placedFor = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

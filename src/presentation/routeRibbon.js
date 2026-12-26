@@ -19,8 +19,7 @@ function waypointPoint(waypoint) {
 
 /**
  * FB-137 — a set-piece transition draws its travel line instead of emitting into nothing.
- * missions.js marks the run once (`cause.travelLineSpoken`) when it fires
- * `mission:setPieceTravelLine` on the destination-sector entry; this model is the consumer.
+ * The witness popup marks the run once on entry. The ribbon reads cause.travelLineSpoken.
  * The line is a SECOND destination ribbon — it never touches the active route: the primary
  * `routeRibbon` keeps reading nav/autopilot exactly as before, and this returns a separate
  * list the painter layers underneath it.

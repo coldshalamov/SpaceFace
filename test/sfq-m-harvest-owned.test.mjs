@@ -113,11 +113,20 @@ test('on the real Rapier path the draw brings an untouched core into the intake;
     const m = hOf(live);
     const core = ent(h, m.coreId);
     const start = dist(core.pos, ent(h, m.sorterId).pos);
+    // The fire leaves the pilot past physics reach (about 1000 WU), where the core sleeps.
+    for (let i = 0; i < 60 * 30; i++) h.sim.step(SIM_DT);
+    assert.ok(Math.abs(dist(core.pos, ent(h, m.sorterId).pos) - start) < 1, 'asleep: not drawn yet');
+    // The pilot comes to the claim. Half a minute of draw must not land on the core at once.
+    h.player.pos.x = core.pos.x + 250; h.player.pos.z = core.pos.z;
+    h.sim.step(SIM_DT);
+    const wakeSpeed = Math.hypot(core.vel.x, core.vel.z);
+    assert.ok(wakeSpeed < 2, `the draw starts gently (${wakeSpeed.toFixed(0)} WU/s)`);
     for (let i = 0; i < 60 * 20; i++) h.sim.step(SIM_DT);
     const after20 = dist(core.pos, ent(h, m.sorterId).pos);
     assert.ok(after20 < start - 40 && after20 > 200, `drawn but not yet taken at 20 s (${after20.toFixed(0)} WU)`);
     for (let i = 0; i < 60 * 80 && !m.settled; i++) h.sim.step(SIM_DT);
-    assert.deepEqual(resolved(h), ['processed']);
+    // The director keeps dealing while the pilot waits; only this claim's receipt is read.
+    assert.deepEqual(h.events.filter((e) => e.name === 'resolved' && e.payload.shape === SHAPE).map((e) => e.payload.outcome), ['processed']);
     assert.deepEqual(grants(h), []);
     const lots = pickups(h).map((p) => [p.data.commodityId, p.data.amount]).sort();
     assert.deepEqual(lots, [['cmdty_alloys', 1], ['cmdty_scrap_metal', 4]]);
@@ -138,11 +147,20 @@ test('shooting the core apart is final and pays nothing', () => {
 
 test('the ordinary sector-day roll (seed 4242) draws it off the starter corridor and it fires there without force', () => {
   const zones = zonesForSector(SECTOR);
-  let planned = null;
-  for (let day = 0; day < 60 && !planned; day++) {
-    planned = planEncountersDay(SEED, SECTOR, day, zones).find((item) => item.shapeId === SHAPE) || null;
-  }
-  assert.ok(planned, `${SHAPE} is drawn by the ordinary roll in ${SECTOR}`);
+  // One seed's first draw shifts with any change to the shared pool (4242 now waits until day 84),
+  // so the reach is read over an unpicked run of seeds.
+  const firstDraw = (seed) => {
+    for (let day = 0; day < 120; day++) {
+      const item = planEncountersDay(seed, SECTOR, day, zones).find((row) => row.shapeId === SHAPE);
+      if (item) return { day, item };
+    }
+    return null;
+  };
+  const draws = Array.from({ length: 24 }, (_, i) => firstDraw(i + 1));
+  assert.ok(draws.every(Boolean), `${SHAPE} is drawn within 120 sector-days on every seed`);
+  assert.ok(draws.filter((draw) => draw.day < 60).length >= 22, 'it normally turns up within 60 sector-days');
+  const planned = firstDraw(SEED)?.item;
+  assert.ok(planned, `${SHAPE} is drawn by the ordinary roll for seed ${SEED}`);
   assert.ok(ENCOUNTERS[SHAPE].zoneTypes.includes(planned.zoneType), 'it lands on one of its authored zone types');
   const helios = zonesForSector('sector_helios_prime');
   for (let day = 0; day < 60; day++) {

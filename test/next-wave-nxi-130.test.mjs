@@ -89,6 +89,21 @@ function volPerUnit(goodId) {
   return def.volPerU;
 }
 
+// Slot-bag law (7592bb895f): slots are the only hard admission cap; volume is a
+// readout. Bound a collect by shaping the bag, not by capVolume.
+function bagWithRoomFor(state, goodId, roomUnits) {
+  const def = COMMODITIES.find((row) => row.id === goodId);
+  const ups = def && def.stack === 1 ? 1 : 20;
+  const cargo = state.player.cargo;
+  if (roomUnits >= ups) {
+    cargo.slots = [];
+    cargo.slotCount = 96;
+  } else {
+    cargo.slots = [{ commodityId: goodId, qty: ups - roomUnits }];
+    cargo.slotCount = 1;
+  }
+}
+
 test('a full refinery says the store is full and returns to active after a real withdrawal', () => {
   const spec = BODY_SPECIALIZATION_BY_ID.get('spec_refinery');
   assert.ok(spec.outputCapU > 0 && spec.refineRatePerS > 0 && spec.inputCapU > 0);
@@ -127,10 +142,10 @@ test('a full refinery says the store is full and returns to active after a real 
   assert.equal(h.sys.ledger(body.id).status, FULL_LINE, 'paying the crew brings the full-store reason back');
 
   const goodId = Object.keys(body.spec.store.output)[0];
-  const vol = volPerUnit(goodId);
+  volPerUnit(goodId);
   const holdUnits = 4;
   body.spec.store.output[goodId] += holdUnits;
-  h.state.player.cargo.capVolume = h.state.player.cargo.usedVolume + vol * holdUnits;
+  bagWithRoomFor(h.state, goodId, holdUnits);
   const partial = h.sys.collectFromClaim(body.id);
   assert.equal(partial, holdUnits);
   const stillFull = h.sys.ledger(body.id);
@@ -140,7 +155,7 @@ test('a full refinery says the store is full and returns to active after a real 
   assert.equal(body.spec.outputFull, false, 'the sticky flag is not what the readout trusts');
 
   const remaining = stillFull.stores.outputU;
-  h.state.player.cargo.capVolume = h.state.player.cargo.usedVolume + vol * remaining;
+  bagWithRoomFor(h.state, goodId, remaining);
   const cleared = h.sys.collectFromClaim(body.id);
   assert.ok(cleared > 0);
   const open = h.sys.ledger(body.id);
@@ -148,7 +163,7 @@ test('a full refinery says the store is full and returns to active after a real 
   assert.equal(open.status, 'active');
   assert.equal(body.spec.status, 'active');
 
-  h.state.player.cargo.capVolume = h.state.player.cargo.usedVolume + 400;
+  bagWithRoomFor(h.state, goodId, 96 * 20);
   addCargo(h.state, 'cmdty_ore_iron', spec.inputCapU);
   assert.ok(h.sys.deliverToClaim(body.id, 'cmdty_ore_iron', spec.inputCapU) > 0, 'ore reaches a store that has room');
   const before = h.sys.ledger(body.id).stores.outputU;

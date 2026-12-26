@@ -31,10 +31,11 @@ test('Choice B changes the live chart identity only when the canonical consequen
 
 test('Choice B keeps reputation feedback legible without publishing the exact delta', () => {
   const payload = { factionId: 'faction_free', delta: 12.4 };
-  assert.match(factionRepToastText(visibleState, payload), /^\+12 REP · /);
+  // 485b7cb47d plain-words sweep: "REP" -> "standing", routed line -> "Standing noted".
+  assert.match(factionRepToastText(visibleState, payload), /^\+12 standing · /);
 
   const routed = factionRepToastText(quietRoutingState, payload);
-  assert.match(routed, /^STANDING UPDATE ROUTED · /);
+  assert.match(routed, /^Standing noted · /);
   assert.doesNotMatch(routed, /12|\+|-/);
 
   const guidance = factionStandingGuidance(120, { id: 'faction_free', short: 'FREE' }, {

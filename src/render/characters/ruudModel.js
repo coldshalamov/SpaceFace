@@ -1,5 +1,6 @@
 // HOOK-LEFT. The suit has a cold face and no features. The fin's root is the only cherry.
 // A cooled umbilical follows physical attachment points. No plate font, canvas, or blood.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { RUUD as C } from '../../data/ruud.js';
@@ -290,14 +291,5 @@ function buildBladder(entity) {
 }
 
 export function disposeRuudVisual(root) {
-  if (!root || root.userData.ruudDisposed) return;
-  root.userData.ruudDisposed = true;
-  const geometries = new Set(), mats = new Set();
-  root.traverse(o => {
-    if (o.geometry) geometries.add(o.geometry);
-    if (o.material) for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mats.add(mat);
-  });
-  geometries.forEach(g => g.dispose());
-  mats.forEach(mat => mat.dispose());
-  root.removeFromParent();
+  disposeCharacterVisual(root, 'ruudDisposed');
 }

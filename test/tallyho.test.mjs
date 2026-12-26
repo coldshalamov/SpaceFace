@@ -26,7 +26,6 @@ function fixture({ sector = 'sector_rhea_cinder', runKind = 'adventure' } = {}) 
   const helpers = {
     spawnEntity(spec) { const e = { id: 900 + state.entityList.length, alive: true, ...spec }; state.entityList.push(e); state.entities.set(e.id, e); return e; },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createTallyho();
   sys.init({ state, bus, helpers });
@@ -169,11 +168,10 @@ test('pure rules: sight, rateable gate, streak, lines, score, seat', () => {
   assert.equal(tallyhoScoreFor(4), 2);
 });
 
-test('destroy + re-init: provider and owned hulls clean', () => {
-  const { state, helpers, sys } = fixture();
-  const before = helpers.sectorCookProviders.length;
+test('destroy + re-init: listeners and owned hulls clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, before - 1);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter((e) => e.alive && (e.data?.tallyho || e.data?.tallyhoSpectator)).length, 0);
   sys.init({ state, bus: createBus(), helpers });
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.tallyho).length, 1);

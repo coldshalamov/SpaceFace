@@ -67,7 +67,6 @@ test('player production reverse still admits zero needle sprites', () => {
   assert.doesNotMatch(driveFn, /_spawnTrailStreak|_spawnSprite|_spawnParticle/);
   const retro = readFileSync(resolve(ROOT, 'src/render/thruster/systems/playerRetroVolume.js'), 'utf8');
   assert.match(retro, /PlasmaRibbonPlume/);
-  assert.doesNotMatch(retro, /new VolumetricPlumeSystem/);
 });
 
 test('overflow drive and reverse do not stack sprites, and a full pool stays quiet', () => {

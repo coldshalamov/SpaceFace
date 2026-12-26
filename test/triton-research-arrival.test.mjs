@@ -30,7 +30,7 @@ function boot() {
 }
 test('ordinary approach identifies the distinct Archive site once without earning research',()=>{
  const h=boot();h.move(301,0);assert.equal(h.cues.length,0);h.move(250,0);
- assert.match(h.cues[0]?.text,/ARCHIVE FIELD LAB.*Optional/);assert.match(h.cues[0].text,/300 WU.*180 WU/);
+ assert.match(h.cues[0]?.text,/ARCHIVE FIELD LAB.*Optional/);assert.match(h.cues[0].text,/300 m.*180 m/);
  assert.equal(h.row().progress,0);assert.equal(h.offers.length,0);
  h.move(301,0);h.move(250,0);h.system.update();assert.equal(h.cues.length,1);
 });
@@ -121,7 +121,7 @@ test('real voice queue can expire an invitation without consuming it; retry surf
  queue.step(8100);assert.equal(queue.active.id,'story');
  h.state.simTime=8.1;h.system.update();
  h.state.simTime=12.1;const surfaced=queue.step(12100);
- assert.match(surfaced.text,/scan 3 positions.*300 WU.*180 WU/);
+ assert.match(surfaced.text,/scan 3 positions.*300 m.*180 m/);
  h.bus.emit('voice:surface',surfaced);assert.equal(h.state.livingPoiBehaviors.entered[key],true);
  queue.step(12116);assert.equal(queue.active?.id,surfaced.id,'acknowledged cue remains visible next frame');
  queue.step(15100);assert.equal(queue.active?.id,surfaced.id,'cue retains its display window');

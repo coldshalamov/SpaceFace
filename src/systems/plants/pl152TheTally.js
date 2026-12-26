@@ -66,9 +66,6 @@ export function createPl152TheTally() {
       });
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => { this._bodyPos?.clear(); });
-      on('save:loaded', () => this._wreckIds?.clear());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

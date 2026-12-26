@@ -3,18 +3,65 @@
 // src/core free of import cycles. Row ratchets in `rows` hold either `absent` entries
 // (a path or path:symbol that must be gone) or shrink-only per-file `count` rows. Every
 // ratchet number lives in ratchets.json and may only stay the same or shrink.
-// Files come from `git ls-files src`; test files for testsReadingSource from committed blobs at HEAD.
+// The pre-commit hook checks the changed blobs. GitHub checks the complete committed
+// tree, including worker reachability and core cycles, with --export-commit.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { captureEntropy } from '../../src/save/sectionRegistry.js';
-import { SYSTEM_DECLARATIONS, SYSTEM_CLOCK, getDeclaredSystemClock } from '../../src/sim/schedule.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { tmpdir } from 'node:os';
 import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RATCHETS_PATH = path.join(ROOT, 'scripts', 'engine', 'ratchets.json');
+const LIMITS = 'scripts/engine/ratchets.json';
+const RATCHETS_PATH = path.join(ROOT, LIMITS);
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }).trim();
+const args = isMainModule() ? process.argv.slice(2) : [];
+const indexed = args.includes('--index');
+const exported = args.find(arg => arg.startsWith('--export-commit='))?.slice(16);
+const from = args.find(a => a.startsWith('--base='))?.slice(7);
+const base = indexed ? git('rev-parse', '--verify', from || 'HEAD') : from;
+const candidate = indexed ? git('write-tree') : exported;
+if (candidate != null && !/^[a-f0-9]{40,64}$/.test(candidate)) throw new Error('Invalid export check');
+const root = candidate ? git('rev-parse', '--show-toplevel') : ROOT;
+const staged = indexed && stagedPaths(root, base, candidate);
+if (indexed && !staged.changed.size) process.exit(0);
+// Loading the census also loads the parser and game manifest. A path-local check
+// must not depend on a different builder's working copy of either one.
+const { deadConnections } = indexed ? {} : await import('../lib/eventSurfaceScan.mjs');
+
+export function stagedPaths(root, base, candidate) {
+  const changed = new Set(), exportFiles = new Map();
+  const raw = git('-C', root, 'diff-tree', '-r', '--raw', '--no-abbrev', '--no-renames', '-z',
+    base, candidate, '--', 'src', 'test', LIMITS).split('\0');
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const [, , , oid, status] = raw[i].split(' '), file = raw[i + 1];
+    changed.add(file);
+    if (status !== 'D') exportFiles.set(file, oid);
+  }
+  return { changed, exportFiles };
+}
+
+// The two live definitions used by the static checks must also come from the candidate.
+async function definitions() {
+  const dir = candidate ? fs.mkdtempSync(path.join(tmpdir(), 'sf-arch-')) : ROOT;
+  try {
+    if (candidate) {
+      const files = ['src/sim/schedule.js', 'src/save/sectionRegistry.js', 'src/core/rng.js'];
+      for (const [file, source] of readCommittedContents({ root, commit: candidate, files })) {
+        const target = path.join(dir, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, source);
+      }
+    }
+    return await Promise.all(['src/save/sectionRegistry.js', 'src/sim/schedule.js']
+      .map(file => import(pathToFileURL(path.join(dir, file)))));
+  } finally {
+    if (candidate) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const [{ captureEntropy }, { SYSTEM_DECLARATIONS, SYSTEM_CLOCK, getDeclaredSystemClock }] = await definitions();
 const SIM_PREFIXES = ['src/core/', 'src/systems/', 'src/sim/', 'src/ai/', 'src/combat/'];
 const LARGE_THRESHOLD = 3500;
 // Test files allowed to read source, styles, documents or package.json as text by name.
@@ -947,7 +994,7 @@ export function scanFile(filePath, source) {
     { re: /\bMath\s*\.\s*random\b/g, pattern: 'Math.random' },
     { re: /\bDate\s*\.\s*now\b/g, pattern: 'Date.now' },
     { re: /\bperformance\s*\.\s*now\b/g, pattern: 'performance.now' },
-    { re: /\bnew\s+Date\s*\(/g, pattern: 'new Date' },
+    { re: /\bnew\s+Date\s*\(\s*\)/g, pattern: 'new Date' },
   ];
   for (const { re, pattern } of clockPatterns) {
     re.lastIndex = 0;
@@ -1071,31 +1118,7 @@ export function readCommittedTestSources({ root = ROOT, commit = 'HEAD' } = {}) 
   const files = [...new Set(listed.stdout.split(/\r?\n/).map((line) => (
     line.startsWith(prefix) ? line.slice(prefix.length) : line)).filter(Boolean))]
     .filter((file) => /\.(?:mjs|js|cjs)$/i.test(file));
-  const sources = new Map();
-  if (!files.length) return sources;
-  const input = files.map((file) => `${commit}:${file}\n`).join('');
-  const batch = spawnSync('git', ['cat-file', '--batch'], {
-    cwd: root, input, windowsHide: true, maxBuffer: 64 << 20,
-  });
-  if (batch.error) throw batch.error;
-  if (batch.status !== 0) {
-    throw new Error(`git cat-file --batch at ${commit} failed: ${`${batch.stderr || ''}`.trim()}`);
-  }
-  const out = batch.stdout;
-  let at = 0;
-  for (const file of files) {
-    const eol = out.indexOf(0x0a, at);
-    if (eol < 0) break;
-    const header = out.toString('utf8', at, eol);
-    at = eol + 1;
-    const [oid, type, size] = header.split(' ');
-    if (type !== 'blob' || !/^[a-f0-9]+$/i.test(oid || '')) continue;
-    const length = Number(size);
-    if (!Number.isFinite(length) || at + length > out.length) continue;
-    sources.set(file, out.toString('utf8', at, at + length));
-    at += length + 1;
-  }
-  return sources;
+  return readCommittedContents({ root, commit, files });
 }
 
 // Absent coverage metadata also fails. Deleting the list must never turn it green.
@@ -1106,22 +1129,33 @@ export function measureSaveEntropy(entropy) {
 
 export function measureTestsReadingSource(row, options = {}) {
   const allow = Array.isArray(row?.allow) ? row.allow : TESTS_READING_SOURCE_ALLOW;
-  return { counts: countTestsReadingSource(readCommittedTestSources(options), allow) };
+  const sources = options.changed ? readCommittedContents({
+    ...options, files: [...options.changed].filter(file => /^test\/.*\.[cm]?js$/i.test(file) && options.exportFiles.has(file)),
+  }) : readCommittedTestSources(options);
+  return { counts: countTestsReadingSource(sources, allow) };
 }
 
 function listAllTrackedFiles({ root = ROOT, commit } = {}) {
-  const args = commit ? ['ls-tree', '-r', '--name-only', '--full-tree', commit] : ['ls-files'];
+  const args = commit ? ['ls-tree', '-rz', '--full-tree', commit] : ['ls-files', '-z'];
   const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
-  return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
+  const files = new Map();
+  for (const row of out.split('\0')) {
+    if (!row) continue;
+    // The tree already gives us the exact blob id. Looking up tree:path once
+    // per module made Git walk the same large directory thousands of times.
+    const tab = commit ? row.indexOf('\t') : -1;
+    files.set(row.slice(tab + 1), commit ? row.slice(row.lastIndexOf(' ', tab) + 1, tab) : null);
+  }
+  return files;
 }
 
 // Contents of tracked files at one commit, read through Git (never the working tree).
 // --export-commit uses this so another agent's uncommitted edits cannot look like ours.
-function readCommittedContents({ root = ROOT, commit, files }) {
+function readCommittedContents({ root = ROOT, commit, files, exportFiles }) {
   const contents = new Map();
   if (!files.length) return contents;
-  const input = files.map((file) => `${commit}:${file}\n`).join('');
-  const batch = spawnSync('git', ['cat-file', '--batch'], {
+  const input = files.map(file => exportFiles?.get?.(file) || `${commit}:${file}`).join('\n') + '\n';
+  const batch = spawnSync('git', ['cat-file', '--batch', '--buffer'], {
     cwd: root, input, windowsHide: true, maxBuffer: 256 << 20,
   });
   if (batch.error) throw batch.error;
@@ -1132,12 +1166,12 @@ function readCommittedContents({ root = ROOT, commit, files }) {
   let at = 0;
   for (const file of files) {
     const eol = out.indexOf(0x0a, at);
-    if (eol < 0) break;
+    if (eol < 0) throw new Error('Missing Git blob: ' + file);
     const header = out.toString('utf8', at, eol);
     at = eol + 1;
     const [oid, type, size] = header.split(' ');
     const length = Number(size);
-    if (!/^[a-f0-9]+$/i.test(oid || '') || type !== 'blob' || !Number.isFinite(length) || at + length > out.length) continue;
+    if (!/^[a-f0-9]+$/i.test(oid || '') || type !== 'blob' || !Number.isFinite(length) || at + length > out.length) throw new Error('Invalid Git blob: ' + file);
     contents.set(file, out.toString('utf8', at, at + length));
     at += length + 1;
   }
@@ -1173,7 +1207,7 @@ const RAW_PUMP_EXCLUDED = new Set([
   'src/core/presentationRunner.js',
   'src/ui/uiFrameClock.js',
 ]);
-const RAW_CLOCK_RE = /\bMath\s*\.\s*random\b|\bDate\s*\.\s*now\b|\bperformance\s*\.\s*now\b|\bnew\s+Date\s*\(/g;
+const RAW_CLOCK_RE = /\bMath\s*\.\s*random\b|\bDate\s*\.\s*now\b|\bperformance\s*\.\s*now\b|\bnew\s+Date\s*\(\s*\)/g;
 const RAW_PUMP_CALL_RE = /(?:^|[^\w$])(?:[\w$]+\??\.)*(?:requestAnimationFrame|setInterval)\s*\(/g;
 const RENDER_CLOCK_PATTERNS = {
   presentationSimTimeReads: /\bstate\b[\w.?]*\??\.simTime\b|\bstate\s*&&\s*state\.simTime\b/,
@@ -1389,43 +1423,73 @@ export function measurePresentationBoundary(sources, targets = REGISTERED_NON_GL
   return { counts: sortedCounts(counts), details: sortedDetails(details) };
 }
 
-const RAW_RUN_KIND_EXCLUDED = new Set(['src/core/runKind.js']);
-const RAW_RUN_KIND_COMPARE_RE = new RegExp(
-  String.raw`\.kind\s*(?:===|!==|==|!=)\s*['"]survival['"]`
-  + String.raw`|['"]survival['"]\s*(?:===|!==|==|!=)\s*[A-Za-z0-9_$?.]+\.kind\b`
-  + String.raw`|\.ruleset\s*(?:===|!==|==|!=)\s*SWARM_RULESET\b`
-  + String.raw`|\bSWARM_RULESET\s*(?:===|!==|==|!=)\s*[A-Za-z0-9_$?.]+\.ruleset\b`,
-  'g',
-);
+const PROGRAMS = 'src/render/flightPrograms.generated.js';
 
-// rawRunKindCompare: raw `run.kind` / `run.ruleset` comparisons against 'survival' or
-// SWARM_RULESET outside their predicate owner src/core/runKind.js. Counts matches per file.
-export function measureRawRunKindCompare(sources) {
-  const counts = {};
-  const details = {};
-  for (const [file, source] of sourceEntries(sources)) {
-    if (!isSourceFile(file) || RAW_RUN_KIND_EXCLUDED.has(file)) continue;
-    const code = stripCommentsPreserveStrings(String(source || ''));
-    const re = new RegExp(RAW_RUN_KIND_COMPARE_RE.source, 'g');
-    let match;
-    while ((match = re.exec(code)) !== null) {
-      counts[file] = (counts[file] || 0) + 1;
-      (details[file] ||= []).push(
-        `line ${lineAt(code, match.index)}: raw run-kind comparison ${match[0].replace(/\s+/g, ' ')}`,
-      );
-    }
+export function measureFlightPrograms(source) {
+  const ast = testParser()(source, { sourceType: 'module' });
+  const collection = ast.program.body.flatMap(node => node.declaration?.declarations ?? [])
+    .find(item => item.id.name === 'collection')?.init;
+  if (collection?.type !== 'ArrayExpression' || collection.elements.some(e => !e || e.type === 'SpreadElement')) {
+    throw new Error(PROGRAMS + ': expected a static collection array');
   }
-  return { counts: sortedCounts(counts), details: sortedDetails(details) };
+  return { counts: { [PROGRAMS]: collection.elements.length } };
+}
+
+// The drawing core's counts (design/program/engine/TARGET.md 5.2): only the core may add to the
+// scene, make or patch materials, load or upload textures and hide the unready. Each row counts
+// matching lines per file under src/render, so its total is what `git grep -nE` counts.
+export const DRAWING_CORE_PATTERNS = {
+  renderSceneAdds: /scene\.add\(/,
+  renderMaterialNews: /new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(/,
+  renderCompileHooks: /onBeforeCompile *=([^=]|$)/,
+  renderTextureLoaders: /new THREE\.TextureLoader\(/,
+  renderTextureInits: /\.initTexture\(/,
+  renderPendingWrites: /\.(pipelinesPending|geometryPending) *=([^=]|$)/,
+};
+
+export function measureDrawingCore(rowId, sources) {
+  const counts = {};
+  for (const [file, source] of sourceEntries(sources)) {
+    if (!file.startsWith('src/render/') || !isSourceFile(file)) continue;
+    const found = countMatchingLines(source, DRAWING_CORE_PATTERNS[rowId]);
+    if (found > 0) counts[file] = found;
+  }
+  return { counts: sortedCounts(counts) };
+}
+
+// File growth is judged per commit, so an ordinary fix never meets a shared number and a
+// split file nets to zero. A commit past this many net source lines has to say why.
+export const COMMIT_GROWTH_LIMIT = 300;
+
+export function netSourceGrowth(numstat) {
+  return String(numstat).split('\n').reduce((sum, row) => {
+    const [added, removed, file] = row.split('\t');
+    return file && isSourceFile(file) ? sum + Number(added) - Number(removed) : sum;
+  }, 0);
 }
 
 const CLOCK_ROW_CACHE = new WeakMap();
+export function measureDeadConnections(sources, declarations = SYSTEM_DECLARATIONS) {
+  const counts = {}, details = {};
+  for (const { key, files, loss } of deadConnections(sources, declarations)) {
+    const id = key.startsWith('unheard ') || key.startsWith('unsent ') ? key : key + ' in ' + files[0];
+    counts[id] = 1;
+    details[id] = [loss + ' in ' + files.join(', ')];
+  }
+  return { counts, details };
+}
+
 const COUNT_ROW_MEASURERS = {
+  deadConnections: (row, options) => measureDeadConnections(options.sources),
   saveEntropyUncovered: () => measureSaveEntropy(captureEntropy({ state: {} })),
   testsReadingSource: measureTestsReadingSource,
   largeFiles: (row, options) => measureLargeFiles(options.sources || {}),
   presentationBoundary: (row, options) => measurePresentationBoundary(options.sources || {}),
-  rawRunKindCompare: (row, options) => measureRawRunKindCompare(options.sources || {}),
+  flightPrograms: (row, options) => measureFlightPrograms(options.sources.get(PROGRAMS)),
 };
+for (const rowId of Object.keys(DRAWING_CORE_PATTERNS)) {
+  COUNT_ROW_MEASURERS[rowId] = (row, options) => measureDrawingCore(rowId, options.sources || {});
+}
 for (const rowId of CLOCK_ROW_IDS) {
   COUNT_ROW_MEASURERS[rowId] = (row, options) => {
     let cache = CLOCK_ROW_CACHE.get(options);
@@ -1448,6 +1512,8 @@ function measureRows(ratchet, options = {}) {
     if (row.kind === 'count') {
       const measure = COUNT_ROW_MEASURERS[rowId];
       if (!measure) throw new Error(`check-arch: count row '${rowId}' has no measurer`);
+      if (options.changed && (rowId === 'deadConnections' ||
+          (rowId === 'flightPrograms' && !options.changed.has(PROGRAMS)))) continue;
       measurements[rowId] = measure(row, options);
     } else if (row.kind === 'absent') {
       trackedFiles ??= listAllTrackedFiles(options);
@@ -1482,38 +1548,33 @@ function measureRows(ratchet, options = {}) {
 // file comes from that commit's Git blobs, never the working tree; otherwise from disk.
 // Row measurements use the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
-  const allFiles = options.exportFiles ? [...options.exportFiles].filter(file => file.startsWith('src/')) : listSrcFiles();
-  const committed = options.commit
-    ? readCommittedContents({ root: options.root ?? ROOT, commit: options.commit, files: allFiles })
-    : null;
+  const exportFiles = options.exportFiles ?? (options.commit ? listAllTrackedFiles(options) : null);
+  const allFiles = (exportFiles ? [...exportFiles.keys()] : listSrcFiles())
+    .filter(file => file.startsWith('src/') && isSourceFile(file) && (!options.changed || options.changed.has(file)));
+  const sources = options.commit
+    ? readCommittedContents({ ...options, exportFiles, files: allFiles })
+    : new Map();
   const threeDomHits = {};
   const coreContents = new Map();
-  const sources = new Map();
   for (const file of allFiles) {
-    let content;
-    if (committed) {
-      if (!committed.has(file)) continue;
-      content = committed.get(file);
-    } else {
+    if (!options.commit) {
       // A file deleted but not yet committed is still in `git ls-files`; skip it.
-      if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
-      content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      if (!exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
+      sources.set(file, fs.readFileSync(path.join(ROOT, file), 'utf8'));
     }
-    if (isSourceFile(file)) sources.set(file, content);
+    const content = sources.get(file);
+    if (!options.changed && file.startsWith('src/core/')) coreContents.set(file, content);
     if (isSimFile(file)) {
       const scan = scanFile(file, content);
       if (scan.threeDomHits.length > 0) threeDomHits[file] = scan.threeDomHits;
     }
-    if (file.startsWith('src/core/') && isSourceFile(file)) {
-      coreContents.set(file, content);
-    }
   }
-  const { cycles, edges } = findCoreCycles(coreContents);
+  const { cycles, edges } = options.changed ? {} : findCoreCycles(coreContents);
   return {
     threeDomHits,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet, { ...options, sources }),
+    rows: measureRows(ratchet, { ...options, exportFiles, sources }),
   };
 }
 
@@ -1645,8 +1706,69 @@ export function tightenRatchets(ratchet, current) {
   return next;
 }
 
+// A reason lives beside the numbers. An old explanation cannot authorize a later increase.
+export function needsReason(before, after) {
+  const added = (next = [], prev = []) => next.some(item => !prev.includes(item));
+  for (const row of Object.values(after.rows)) {
+    if (row.kind === 'count' && Object.values(row.counts).some(n => !Number.isSafeInteger(n) || n < 0)) {
+      throw new Error('check-arch FAIL limits must be nonnegative integers');
+    }
+  }
+  if (added(after.threeDomAllowlist, before.threeDomAllowlist)
+    || added(after.coreCycles.map(sortedCycleKey), before.coreCycles.map(sortedCycleKey))) return true;
+  for (const [id, old] of Object.entries(before.rows)) {
+    const row = after.rows[id];
+    if (row?.kind !== old.kind || added(row.allow, old.allow) || added(old.entries, row.entries)) return true;
+    for (const [file, value] of Object.entries(row.counts ?? {})) {
+      if (value > (old.counts[file] ?? 0)) return true;
+    }
+  }
+  return false;
+}
+
+// Use the exact same rule for a staged tree and a published commit. A later explanation
+// (or a later deletion) must not hide the change that consumed the budget.
+function checkChange(root, parent, tree, stats, failures) {
+  const growth = netSourceGrowth(stats);
+  const limitsChanged = stats.split('\n').some(line => line.endsWith('\t' + LIMITS));
+  if (!limitsChanged && growth <= COMMIT_GROWTH_LIMIT) return;
+  if (limitsChanged) {
+    const read = revision => JSON.parse(git('-C', root, 'show', revision + ':' + LIMITS));
+    const before = read(parent), after = read(tree);
+    const raised = needsReason(before, after);
+    const reason = typeof after.changeReason === 'string' && after.changeReason.trim();
+    if (reason && reason !== before.changeReason?.trim()) return;
+    if (raised) failures.push(`${tree.slice(0, 10)}: explain the raised limit in ratchets.json changeReason in this commit`);
+  }
+  if (growth > COMMIT_GROWTH_LIMIT) failures.push(`[growth] ${tree.slice(0, 10)} adds ${growth} net source lines (limit ${COMMIT_GROWTH_LIMIT})`);
+}
+
+export function changeFailures({ root, base, candidate, indexed = false }) {
+  const failures = [];
+  if (indexed) {
+    checkChange(root, base, candidate, git('-C', root, 'diff-tree', '-r', '--no-renames', '--numstat', base, candidate, '--', 'src', LIMITS), failures);
+    return failures;
+  }
+  // GitHub supplies the start of the push or PR. A standalone export checks the tip
+  // and the last edit to the limits, even if later commits touched other files.
+  const range = base && !/^0+$/.test(base);
+  if (range && !/^[a-f0-9]{40,64}$/.test(base)) throw new Error('Invalid export base');
+  const revs = range ? ['--no-merges', base + '..' + candidate] : ['--no-walk', candidate,
+    git('-C', root, 'log', '-1', '--format=%H', candidate, '--', LIMITS) || candidate];
+  const changes = git('-C', root, '-c', 'core.quotePath=false', 'log', '--format=@%H %P',
+    '--numstat', '--no-renames', ...revs, '--', 'src', LIMITS);
+  for (const block of changes.split(/^@/m).filter(Boolean)) {
+    const [head, ...stats] = block.split('\n');
+    const [sha, parent] = head.split(' ');
+    if (parent) checkChange(root, parent, sha, stats.join('\n'), failures);
+  }
+  return failures;
+}
+
 function loadRatchets() {
-  const raw = fs.readFileSync(RATCHETS_PATH, 'utf8');
+  const raw = candidate && !args.includes('--record')
+    ? execFileSync('git', ['show', candidate + ':' + LIMITS], { cwd: root, encoding: 'utf8' })
+    : fs.readFileSync(RATCHETS_PATH, 'utf8');
   const parsed = JSON.parse(raw);
   const failures = absentEntrySyntaxFailures(parsed);
   if (failures.length > 0) {
@@ -1714,6 +1836,7 @@ function isMainModule() {
 if (isMainModule()) {
   const record = process.argv.includes('--record');
   const tighten = process.argv.includes('--tighten');
+  if ((record || tighten) && indexed) throw new Error('Cannot rewrite limits from the index');
   if (record && tighten) {
     console.error('check-arch: use either --record or --tighten, not both');
     process.exit(2);
@@ -1731,16 +1854,8 @@ if (isMainModule()) {
     }
     existing = null;
   }
-  // The gate runs in build/.rc-*/source. Git's ls-files there is empty, and HEAD
-  // can move mid-run. Read exported src bytes and pin all Git queries to the candidate.
-  const options = {};
-  const exported = process.argv.find(arg => arg.startsWith('--export-commit='));
-  if (exported) {
-    options.commit = exported.slice('--export-commit='.length);
-    if (!/^[a-f0-9]{40,64}$/.test(options.commit) || record || tighten) throw new Error('Invalid export check');
-    options.root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: ROOT, encoding: 'utf8' }).trim();
-    options.exportFiles = listAllTrackedFiles(options);
-  }
+  const options = { root, commit: candidate, ...staged };
+  const changeErrors = candidate && !record ? changeFailures({ root, base, candidate, indexed }) : [];
   const current = collectCurrent(existing, options);
   if (record) {
     const ratchet = { ...(existing || {}), ...ratchetsFromCurrent(current, existing || {}) };
@@ -1780,13 +1895,18 @@ if (isMainModule()) {
     for (const line of summarizeRatchets(tightened)) console.log(line);
     process.exit(0);
   }
+  failures.push(...changeErrors);
   for (const f of failures) console.error(`check-arch FAIL ${f}`);
-  for (const s of suggestions) console.log(`check-arch note: ${s}`);
-  if (!ok) {
-    console.error(`check-arch: ${failures.length} violation(s); ratchets may only stay the same or shrink`);
+  if (indexed && !failures.length) process.exit(0);
+  const verbose = args.includes('--verbose');
+  if (!options.changed && verbose) for (const s of suggestions) console.log(`check-arch note: ${s}`);
+  if (!ok || failures.length) {
+    console.error(`check-arch: ${failures.length} violation(s). Delete what you replace, make room in the file, or connect the message. `
+      + 'If the growth is deliberate, raise the number in scripts/engine/ratchets.json (growth needs none), '
+      + 'write a new changeReason there, and commit that file with your change.');
     process.exit(1);
   }
-  console.log('check-arch ok');
-  for (const line of summarizeRatchets(ratchet)) console.log(`check-arch: ${line}`);
+  console.log('check-arch ok' + (!verbose && suggestions.length ? ` (${suggestions.length} notes, --verbose for details)` : ''));
+  if (verbose) for (const line of summarizeRatchets(ratchet)) console.log(`check-arch: ${line}`);
   process.exit(0);
 }

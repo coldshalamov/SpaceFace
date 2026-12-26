@@ -202,6 +202,14 @@ function makeAuthorityHarness({ motionReduce = false, flashReduce = false } = {}
       effectType: contract.effectType,
       effectApplied: contract.effectApplied,
       simTime: job.simTime,
+      points: {
+        sourceX: actor.pos.x,
+        sourceZ: actor.pos.z,
+        targetX: (target || jobs[job.id].job.route[1]).pos.x,
+        targetZ: (target || jobs[job.id].job.route[1]).pos.z,
+        routeX: jobs[job.id].job.route[1].pos.x,
+        routeZ: jobs[job.id].job.route[1].pos.z,
+      },
     });
   }
 
@@ -227,7 +235,6 @@ function makeAuthorityHarness({ motionReduce = false, flashReduce = false } = {}
   };
   const helpers = {
     player: () => player,
-    npcJobs: { get(jobId) { return jobs[jobId] || null; } },
   };
   const bus = createBus();
   return { actors, bus, entities, entityList, helpers, jobs, player, receipts, state, targets };
@@ -292,7 +299,7 @@ test('all seven exact canonical tuples validate before detached scalar slots emi
   const controller = createCeresJobActionVfxController();
   for (const contract of EXPECTED_ACTION_ROWS) {
     assert.equal(controller.accept(
-      harness.receipts.get(contract.slotId), harness.state, harness.helpers,
+      harness.receipts.get(contract.slotId), harness.state
     ), true, contract.slotId);
   }
   const emitted = [];
@@ -326,37 +333,36 @@ test('malformed, inherited, spoofed, and duplicate receipts fail closed without 
     ['sequence', -1],
     ['kernelSequence', 0],
     ['actorSlotId', 'ceres_refinery_tender'],
-    ['actorId', String(valid.actorId)],
     ['targetRef', 'dest:not_ceres'],
     ['targetKind', 'activity'],
-    ['targetId', String(valid.targetId)],
+    // Which bodies these ids name is traffic's check: the page holds no job kernel to ask.
     ['effectType', null],
     ['effectApplied', false],
     ['simTime', Number.NaN],
   ];
   for (const [field, value] of mutations) {
     const controller = createCeresJobActionVfxController();
-    assert.equal(controller.accept({ ...valid, [field]: value }, harness.state, harness.helpers), false,
+    assert.equal(controller.accept({ ...valid, [field]: value }, harness.state), false,
       `spoofed ${field}`);
   }
 
   const missing = { ...valid };
   delete missing.effectType;
-  assert.equal(createCeresJobActionVfxController().accept(missing, harness.state, harness.helpers), false);
+  assert.equal(createCeresJobActionVfxController().accept(missing, harness.state), false);
   const inheritedOnly = Object.create(valid);
-  assert.equal(createCeresJobActionVfxController().accept(inheritedOnly, harness.state, harness.helpers), false);
+  assert.equal(createCeresJobActionVfxController().accept(inheritedOnly, harness.state), false);
   const partlyInherited = { ...valid };
   delete partlyInherited.actionId;
   Object.setPrototypeOf(partlyInherited, { actionId: valid.actionId });
   assert.equal(createCeresJobActionVfxController().accept(
-    partlyInherited, harness.state, harness.helpers,
+    partlyInherited, harness.state
   ), false, 'every required v1 field must be an own property');
 
   const controller = createCeresJobActionVfxController();
-  assert.equal(controller.accept({ ...valid, actionId: 'malformed' }, harness.state, harness.helpers), false);
-  assert.equal(controller.accept(valid, harness.state, harness.helpers), true,
+  assert.equal(controller.accept({ ...valid, actionId: 'malformed' }, harness.state), false);
+  assert.equal(controller.accept(valid, harness.state), true,
     'a malformed claimed id cannot poison later valid intake');
-  assert.equal(controller.accept(valid, harness.state, harness.helpers), false);
+  assert.equal(controller.accept(valid, harness.state), false);
   assert.deepEqual(
     {
       invalid: controller.inspect().rejectedInvalid,
@@ -367,168 +373,35 @@ test('malformed, inherited, spoofed, and duplicate receipts fail closed without 
   );
 });
 
-test('live actor, job, target, and exact Ceres sector authority are mandatory without ID coercion', () => {
-  const cases = [
-    (h, r) => h.entities.delete(r.actorId),
-    (h, r) => { h.entities.get(r.actorId).alive = false; },
-    (h, r) => { h.entities.get(r.actorId).data.sectorId = 'sector_helios_prime'; },
-    (h, r) => { delete h.jobs[r.jobId]; },
-    (h, r) => { h.jobs[r.jobId].job.materialized = false; },
-    (h, r) => h.entities.delete(r.targetId),
-    (h, r) => { h.entities.get(r.targetId).alive = false; },
-    (h, r) => { h.entities.get(r.targetId).homeSectorId = 'sector_helios_prime'; },
-    (h) => { h.state.world.currentSectorId = 'sector_helios_prime'; },
-  ];
-  for (const mutate of cases) {
-    const harness = makeAuthorityHarness();
-    const receipt = harness.receipts.get('ceres_refinery_hauler');
-    mutate(harness, receipt);
-    assert.equal(createCeresJobActionVfxController().accept(
-      receipt, harness.state, harness.helpers,
-    ), false);
+test('the page accepts a receipt with no job kernel and no mirrored entities', () => {
+  const harness = makeAuthorityHarness();
+  const page = { world: { currentSectorId: CERES_ACTIVITY_SECTOR_ID }, entities: new Map() };
+  const controller = createCeresJobActionVfxController();
+  for (const contract of EXPECTED_ACTION_ROWS) {
+    assert.equal(controller.accept(harness.receipts.get(contract.slotId), page), true, contract.slotId);
   }
+});
 
-  const forged = makeAuthorityHarness();
-  const forgedReceipt = forged.receipts.get('ceres_refinery_hauler');
-  const actor = forged.entities.get(forgedReceipt.actorId);
-  actor.data.worldRecordId = 'attacker-selected-world-record';
-  forgedReceipt.jobId = 'job:attacker-selected-world-record';
-  forgedReceipt.receiptId = `ceres-job-action:${forgedReceipt.jobId}:${forgedReceipt.action}:${forgedReceipt.sequence}:${forgedReceipt.targetRef}`;
-  forgedReceipt.actionId = forgedReceipt.receiptId;
-  assert.equal(createCeresJobActionVfxController().accept(
-    forgedReceipt, forged.state, forged.helpers,
-  ), false, 'world-record authority is derived from seed, Ceres, kind, and authored slot');
-
-  const split = makeAuthorityHarness();
-  const survey = { ...split.receipts.get('ceres_seam_surveyor'), sequence: 3 };
-  survey.receiptId = `ceres-job-action:${survey.jobId}:${survey.action}:${survey.sequence}:${survey.targetRef}`;
+test('sector, coordinates, identity, and authored sequence still fail closed', () => {
+  const harness = makeAuthorityHarness();
+  const valid = harness.receipts.get('ceres_refinery_hauler');
+  const refuse = (receipt, label, state = harness.state) => assert.equal(
+    createCeresJobActionVfxController().accept(receipt, state), false, label,
+  );
+  refuse(valid, 'another sector', { world: { currentSectorId: 'sector_helios_prime' } });
+  refuse({ ...valid, points: null }, 'no coordinates');
+  for (const field of Object.keys(valid.points)) {
+    refuse({ ...valid, points: { ...valid.points, [field]: Number.NaN } }, field);
+  }
+  const survey = { ...harness.receipts.get('ceres_seam_surveyor') };
+  refuse({ ...survey, targetId: 77 }, 'an activity mark has no body');
+  survey.sequence = 3;
+  survey.receiptId = `ceres-job-action:${survey.jobId}:${survey.action}:3:${survey.targetRef}`;
   survey.actionId = survey.receiptId;
-  assert.equal(createCeresJobActionVfxController().accept(survey, split.state, split.helpers), false,
-    'cyclic non-hauler receipts cannot split durable and kernel sequence');
-  const hauler = { ...split.receipts.get('ceres_refinery_hauler'), sequence: 3 };
-  hauler.receiptId = `ceres-job-action:${hauler.jobId}:${hauler.action}:${hauler.sequence}:${hauler.targetRef}`;
-  hauler.actionId = hauler.receiptId;
-  assert.equal(createCeresJobActionVfxController().accept(hauler, split.state, split.helpers), false,
-    'a positive hauler sequence cannot disagree with the durable live run');
-  split.jobs[hauler.jobId].job.payload.activityRunSeq = 3;
-  assert.equal(createCeresJobActionVfxController().accept(hauler, split.state, split.helpers), true,
-    'one-shot haulers retain their durable run sequence distinct from kernel sequence');
-  delete split.jobs[hauler.jobId].job.payload.activityRunSeq;
-  assert.equal(createCeresJobActionVfxController().accept(hauler, split.state, split.helpers), false,
-    'hauler run identity must be a present safe nonnegative integer');
-
-  const actorTarget = makeAuthorityHarness();
-  const escort = actorTarget.receipts.get('ceres_ambush_escort');
-  actorTarget.entities.get(escort.targetId).data.worldRecordId = 'forged-escort-target';
-  assert.equal(createCeresJobActionVfxController().accept(
-    escort, actorTarget.state, actorTarget.helpers,
-  ), false, 'actor targets require their own canonical stable world-record/job relationship');
-
-  const handoff = makeAuthorityHarness();
-  const handoffReceipt = handoff.receipts.get('ceres_ambush_escort');
-  const handoffTarget = handoff.entities.get(handoffReceipt.targetId);
-  const releasedTargetJobId = handoffTarget.data.jobId;
-  delete handoffTarget.data.jobId;
-  delete handoff.jobs[releasedTargetJobId];
-  assert.equal(createCeresJobActionVfxController().accept(
-    handoffReceipt, handoff.state, handoff.helpers,
-  ), true, 'canonical actor target remains valid during one-shot release to recommission handoff');
-  handoffTarget.data.jobId = 'job:conflicting-present-relation';
-  assert.equal(createCeresJobActionVfxController().accept(
-    handoffReceipt, handoff.state, handoff.helpers,
-  ), false, 'a present noncanonical target job relation still fails closed');
+  refuse(survey, 'cyclic non-hauler receipts cannot split durable and kernel sequence');
 });
 
-test('activity targets require null identity and the current exact finite route waypoint', () => {
-  const validHarness = makeAuthorityHarness();
-  const valid = validHarness.receipts.get('ceres_seam_surveyor');
-  assert.equal(valid.targetId, null);
-  assert.equal(createCeresJobActionVfxController().accept(
-    valid, validHarness.state, validHarness.helpers,
-  ), true);
-
-  const variants = [
-    (h, r) => { r.targetId = 77; },
-    (h, r) => { h.jobs[r.jobId].job.routeIndex = 0; },
-    (h, r) => { h.jobs[r.jobId].job.route[1].id = 'not-current-authored-mark'; },
-    (h, r) => { h.jobs[r.jobId].job.route[1].targetRef = 'activity:spoof'; },
-    (h, r) => { h.jobs[r.jobId].job.route[1].pos.x = Number.NaN; },
-    (h, r) => { delete h.jobs[r.jobId].job.route[1].pos; },
-  ];
-  for (const mutate of variants) {
-    const harness = makeAuthorityHarness();
-    const receipt = harness.receipts.get('ceres_seam_surveyor');
-    mutate(harness, receipt);
-    assert.equal(createCeresJobActionVfxController().accept(
-      receipt, harness.state, harness.helpers,
-    ), false, 'activity resolution never falls back to static pocket coordinates');
-  }
-});
-
-test('entity-backed targets require one unique live authority match and no durable tombstones', () => {
-  for (const slotId of [
-    'ceres_refinery_hauler',
-    'ceres_seam_miner',
-    'ceres_ambush_escort',
-    'ceres_cathedral_salvor',
-  ]) {
-    const harness = makeAuthorityHarness();
-    const receipt = harness.receipts.get(slotId);
-    const original = harness.entities.get(receipt.targetId);
-    const duplicate = ceresEntity(
-      800 + receipt.targetId,
-      original.type,
-      { x: original.pos.x + 1, z: original.pos.z + 1 },
-      { ...original.data },
-    );
-    harness.entities.set(duplicate.id, duplicate);
-    assert.equal(createCeresJobActionVfxController().accept(
-      receipt, harness.state, harness.helpers,
-    ), false, `${slotId}: supplied id is not authority when a second exact live match exists`);
-  }
-
-  const sourceTombstone = makeAuthorityHarness();
-  const sourceReceipt = sourceTombstone.receipts.get('ceres_seam_surveyor');
-  const source = sourceTombstone.entities.get(sourceReceipt.actorId);
-  sourceTombstone.state.world.records.byId[source.data.worldRecordId] = {
-    recordId: source.data.worldRecordId,
-    alive: false,
-    outcome: 'destroyed',
-  };
-  assert.equal(createCeresJobActionVfxController().accept(
-    sourceReceipt, sourceTombstone.state, sourceTombstone.helpers,
-  ), false, 'a stale live source body cannot outrank its durable tombstone');
-
-  for (const slotId of ['ceres_refinery_hauler', 'ceres_seam_miner', 'ceres_ambush_escort', 'ceres_cathedral_salvor']) {
-    const harness = makeAuthorityHarness();
-    const receipt = harness.receipts.get(slotId);
-    const target = harness.entities.get(receipt.targetId);
-    const contract = EXPECTED_ACTION_ROWS.find((entry) => entry.slotId === slotId);
-    let recordId = target.data.worldRecordId;
-    if (!recordId && contract.targetMatch === 'actor-slot') {
-      recordId = stableRecordId(
-        SEED,
-        CERES_ACTIVITY_SECTOR_ID,
-        RECORD_KIND.CONVOY,
-        `ceres:activity:${contract.targetValue}`,
-      );
-    }
-    if (!recordId) {
-      recordId = `test-target-record:${slotId}`;
-      target.data.worldRecordId = recordId;
-    }
-    harness.state.world.records.byId[recordId] = {
-      recordId,
-      alive: false,
-      outcome: 'defeated',
-    };
-    assert.equal(createCeresJobActionVfxController().accept(
-      receipt, harness.state, harness.helpers,
-    ), false, `${slotId}: target durable tombstone suppresses a stale live body`);
-  }
-});
-
-test('synchronous intake survives immediate removal and same-ID reuse without reacquisition', () => {
+test('intake keeps the receipt coordinates through immediate removal and same-ID reuse', () => {
   const harness = makeAuthorityHarness();
   const receipt = harness.receipts.get('ceres_seam_miner');
   const actor = harness.entities.get(receipt.actorId);
@@ -540,7 +413,7 @@ test('synchronous intake survives immediate removal and same-ID reuse without re
     routeX: routePos.x, routeZ: routePos.z,
   };
   const controller = createCeresJobActionVfxController();
-  assert.equal(controller.accept(receipt, harness.state, harness.helpers), true);
+  assert.equal(controller.accept(receipt, harness.state), true);
   harness.entities.set(receipt.actorId, ceresEntity(receipt.actorId, 'ship', { x: 9000, z: 9000 }));
   harness.entities.set(receipt.targetId, ceresEntity(receipt.targetId, 'asteroid', { x: 8000, z: 8000 }, {
     activityObjectSlotId: 'ceres_seam_ore_clast',
@@ -562,10 +435,10 @@ test('private activity and replay pools saturate and evict within fixed bounds',
   const slotId = 'ceres_seam_surveyor';
   const controller = createCeresJobActionVfxController();
   for (let sequence = 1; sequence <= CERES_JOB_ACTION_VFX_CAPACITY; sequence++) {
-    assert.equal(controller.accept(resequence(harness, slotId, sequence), harness.state, harness.helpers), true);
+    assert.equal(controller.accept(resequence(harness, slotId, sequence), harness.state), true);
   }
   assert.equal(controller.accept(
-    resequence(harness, slotId, CERES_JOB_ACTION_VFX_CAPACITY + 1), harness.state, harness.helpers,
+    resequence(harness, slotId, CERES_JOB_ACTION_VFX_CAPACITY + 1), harness.state
   ), false);
   assert.equal(controller.inspect().active, CERES_JOB_ACTION_VFX_CAPACITY);
   assert.equal(controller.inspect().rejectedSaturated, 1);
@@ -574,11 +447,11 @@ test('private activity and replay pools saturate and evict within fixed bounds',
   const ledger = createCeresJobActionVfxController();
   const noop = () => {};
   for (let sequence = 1; sequence <= CERES_JOB_ACTION_VFX_DEDUPE_CAPACITY + 1; sequence++) {
-    assert.equal(ledger.accept(resequence(ledgerHarness, slotId, sequence), ledgerHarness.state, ledgerHarness.helpers), true);
+    assert.equal(ledger.accept(resequence(ledgerHarness, slotId, sequence), ledgerHarness.state), true);
     for (let step = 0; step < 13; step++) ledger.update(0.1, false, false, noop);
   }
   assert.equal(ledger.inspect().dedupe, CERES_JOB_ACTION_VFX_DEDUPE_CAPACITY);
-  assert.equal(ledger.accept(resequence(ledgerHarness, slotId, 1), ledgerHarness.state, ledgerHarness.helpers), true,
+  assert.equal(ledger.accept(resequence(ledgerHarness, slotId, 1), ledgerHarness.state), true,
     'the 513th receipt evicts only the oldest replay identity');
 });
 
@@ -591,9 +464,14 @@ test('all seven validated receipts produce six distinct material compositions', 
     h.player.pos.x=admitted.x;h.player.pos.z=admitted.z;
     h.state.simTime=.2;h.system._updateCeresJobActionVfx(.1);h.system._updateStationOperationVfx();
     const owner=h.system._stationOperationVfx;
-    assert.ok(owner.batch.count>=3, contract.slotId);
-    const id=owner.inspect().instances[0].kind;
-    signatures.set(id,Array.from({length:owner.batch.count},(_,i)=>owner.batch.attributes[1].getX(i)).join(','));
+    // An unload nobody accepted moves no cargo: only the idle face shows (c6b84902c5).
+    if(contract.profileIndex===1&&!contract.effectApplied){
+      assert.equal(owner.batch.count,1,contract.slotId);
+    }else{
+      assert.ok(owner.batch.count>=3, contract.slotId);
+      const id=owner.inspect().instances[0].kind;
+      signatures.set(id,Array.from({length:owner.batch.count},(_,i)=>owner.batch.attributes[1].getX(i)).join(','));
+    }
     assert.equal(h.system._liveTrailStreakCount,0);assert.equal(h.system._liveSpriteCount,0);
     h.system.destroy();
   }
@@ -628,19 +506,20 @@ test('reduced motion and flash retain static geometry at a lower cadence and amp
 });
 
 test('ore-cut retains three native full-motion bites and two reduced-motion bites', () => {
-  const runLifetime = options => {
+  // Reduced motion keeps the rails and work face and drops the moving packet (c6b84902c5).
+  const runLifetime = (options, leastSurfaces) => {
     const h=makeVfxHarness(options);let maxSurfaces=0;
     assert.ok(h.system._onCeresJobActionReceipt(h.receipts.get('ceres_seam_miner')));
     for(let frame=0;frame<10;frame++){
       h.state.simTime=(frame+1)*.1;h.system._updateCeresJobActionVfx(.1);h.system._updateStationOperationVfx();
       maxSurfaces=Math.max(maxSurfaces,h.system._stationOperationVfx.batch.count);
     }
-    assert.ok(maxSurfaces>=5,'native bites supply the conductor and surface work');
+    assert.ok(maxSurfaces>=leastSurfaces,'native bites supply the conductor and surface work');
     const result={pulses:h.system.inspect().ceresJobActions.emitted,active:h.system.inspect().ceresJobActions.active,
       surfaces:h.system._stationOperationVfx.batch.count};h.system.destroy();return result;
   };
-  assert.deepEqual(runLifetime({}),{pulses:3,active:0,surfaces:0});
-  assert.deepEqual(runLifetime({motionReduce:true,flashReduce:true}),{pulses:2,active:0,surfaces:0});
+  assert.deepEqual(runLifetime({}, 5),{pulses:3,active:0,surfaces:0});
+  assert.deepEqual(runLifetime({motionReduce:true,flashReduce:true}, 4),{pulses:2,active:0,surfaces:0});
 });
 
 test('ambient admission cannot evict hero residents and owner cleanup is selective', () => {
@@ -655,19 +534,26 @@ test('ambient admission cannot evict hero residents and owner cleanup is selecti
       0, i, 0, 0, 30, 1, 2, 0.8, 0, '#ffffff', 0, 0, 1, 0, 0.9,
     );
   }
+  // e97fa618f0 retired the CPU streak pool: the GPU streak family is the only trail
+  // path now, so saturation is whatever live count the family holds after the fill.
+  const saturatedStreaks = saturated.system._liveTrailStreakCount;
+  assert.ok(saturatedStreaks > 0, 'the streak family admits residents before the receipt');
   assert.equal(saturated.system._onCeresJobActionReceipt(
     saturated.receipts.get('ceres_seam_miner'),
   ), true);
   saturated.system._updateCeresJobActionVfx(0.01);
-  assert.equal(saturated.system._liveTrailStreakCount, 96);
+  assert.equal(saturated.system._liveTrailStreakCount, saturatedStreaks);
   assert.equal(saturated.system._liveSpriteCount, 256);
-  assert.equal(saturated.system._ts.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
+  assert.equal((saturated.system._ts || []).some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(saturated.system._spr.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
 
   const selective = makeVfxHarness();
-  const unrelatedStreak = selective.system._spawnProjectileTrailStreak(
+  // e97fa618f0: GPU streak receipts carry no CPU-pool .alive flag; the live count is the contract.
+  selective.system._spawnProjectileTrailStreak(
     0, 0, 0, 30, 0.1, 2, 0.8, '#ffffff', 0, 0, 1, 0, 0.6,
   );
+  const unrelatedStreaks = selective.system._liveTrailStreakCount;
+  assert.ok(unrelatedStreaks > 0, 'the unrelated streak is resident before the receipt');
   const unrelatedSprite = selective.system._spawnSprite(
     0, 0, 0, 0, 30, 1, 2, 0.8, 0, '#ffffff', 0, 0, 1, 0, 0.6,
   );
@@ -678,14 +564,14 @@ test('ambient admission cannot evict hero residents and owner cleanup is selecti
   assert.ok(selective.system._stationOperationVfx.batch.count>0);
   selective.system._clearCeresJobActionVfx();
   assert.equal(selective.system._stationOperationVfx.batch.count,0);
-  assert.equal(unrelatedStreak.alive, true);
+  assert.equal(selective.system._liveTrailStreakCount, unrelatedStreaks);
   assert.equal(unrelatedSprite.alive, true);
-  assert.equal(selective.system._ts.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
+  assert.equal((selective.system._ts || []).some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(selective.system._spr.some((entry) => entry.alive && entry.ceresJobActionOwner), false);
   assert.equal(selective.system._onCeresJobActionReceipt(receipt), true,
     'owner cleanup clears dedupe as well as only its owned residents');
   selective.bus.emit('sector:enter');
-  assert.equal(unrelatedStreak.alive, false, 'world boundary retires old-world trails');
+  assert.equal(selective.system._liveTrailStreakCount, 0, 'world boundary retires old-world trails');
   assert.equal(unrelatedSprite.alive, false, 'world boundary retires old-world sprites');
   assert.equal(selective.system.inspect().ceresJobActions.active, 0);
   saturated.system.destroy();

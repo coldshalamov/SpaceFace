@@ -14,7 +14,7 @@
 //   a short leased beat, aborted when refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStationById } from '../plantEntityViews.js';
@@ -48,33 +48,24 @@ export function berthIdFor(stationId, pilotId, berthCount = YOUR_BERTH_TUNING.be
   return `berth-${hash32(String(stationId), 'berth', String(pilotId)) % berthCount}`;
 }
 
+const freshYourBerthRow = (now) => ({
+    pilotId: null,
+    berthId: null,
+    docks: 0,
+    lastDockAt: -Infinity,
+    chalked: false,
+    towDueAt: -Infinity,
+    towedAt: -Infinity,
+    lastAt: now,
+});
+const yourBerthRowStale = (old, now) => now - old.lastAt > YOUR_BERTH_TUNING.runBreakS * 4;
+
 /**
  * Memory-row builder (pure): per-station berth bookkeeping, FIFO + stale eviction at the cap.
  */
 export function yourBerthRowFor(memory, stationId, now, cap = YOUR_BERTH_TUNING.memoryCap) {
   if (!memory || !stationId) return null;
-  let row = memory.get(stationId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > YOUR_BERTH_TUNING.runBreakS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      pilotId: null,
-      berthId: null,
-      docks: 0,
-      lastDockAt: -Infinity,
-      chalked: false,
-      towDueAt: -Infinity,
-      towedAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(stationId, row);
-  }
-  return row;
+  return cappedRow(memory, stationId, now, cap, freshYourBerthRow, yourBerthRowStale);
 }
 
 export const yourBerthOps = {

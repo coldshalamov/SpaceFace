@@ -43,7 +43,7 @@ test('the eyebrow no longer narrates the awake verb; it rests on the standing li
 });
 
 test('the lab glosses stay one vocabulary for the dev-switch row', () => {
-  for (const action of ['crucible', 'archive', 'circuits', 'sandbox', 'physics']) {
+  for (const action of ['crucible', 'archive', 'circuits', 'sandbox']) {
     assert.ok(MENU_MODE_GLOSSES[action], `gloss for ${action}`);
   }
 });

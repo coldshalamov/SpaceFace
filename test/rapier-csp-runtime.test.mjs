@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
-import { compilePhysicsModules, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { acceptWorkerIntent, compilePhysicsModules, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { PHYSICS_BUILD } from '../src/core/physicsModules.js';
 import scenario from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 
@@ -18,8 +18,11 @@ const sourceFetch = async url => new Response(await readFile(new URL('..' + new 
 class PhysicsWorker extends Worker {
   constructor() {
     super(new URL('./helpers/physics-module-worker.mjs', import.meta.url));
-    this.on('message', data => this.onmessage({ data }));
-    this.on('error', error => this.onerror({ error }));
+    this.on('message', data => this.onmessage?.({ data }));
+    this.on('error', error => {
+      if (!this.onerror) throw error; // Surface the original exception even during teardown.
+      this.onerror({ error });
+    });
   }
   postMessage(msg, transfer) {
     if (msg.kind === 'init') {
@@ -32,27 +35,30 @@ class PhysicsWorker extends Worker {
 }
 
 function startWorker(host, physicsModules, WorkerImpl = PhysicsWorker) {
-  const channel = host.start({
-    WorkerImpl, physicsModules,
-    contractPromise: Promise.resolve({ document: scenario }),
+  const contractPromise = Promise.resolve({ document: scenario });
+  const channel = host.start({ WorkerImpl, physicsModules, contractPromise });
+  acceptWorkerIntent(channel, {
+    contractPromise,
     initFields: { seed: 47, withPoseChannel: false, clockMode: 'manual' },
   });
   return new Promise((resolve, reject) => {
     channel.onError(reject);
     channel.onMessage(msg => {
       if (msg.kind === 'error') reject(new Error(msg.message));
-      if (msg.kind === 'ready') resolve(msg);
+      if (msg.kind === 'ready') resolve({ ...msg, channel });
     });
   });
 }
 
 test('successive browser lanes clone one compile per asset and start with fresh private physics', { timeout: 60000 }, async t => {
+  // Node 22 lazily compiles its own HTTP parser on first access to Response.
+  void globalThis.Response;
   const fetch = t.mock.method(globalThis, 'fetch', sourceFetch);
   const compile = t.mock.method(WebAssembly, 'compile');
   const host = new SimWorkerHost();
   t.after(() => host.dispose());
   const first = await startWorker(host, compilePhysicsModules(source));
-  const old = host.current.raw;
+  const old = first.channel.raw; // start() stages the lane; nothing is current until a press adopts it
   host.dispose();
   await old.terminate();
   const second = await startWorker(host, compilePhysicsModules(source));

@@ -95,18 +95,17 @@ export function createWindowWarmer() {
       this._servedNight = -1;
       this._loiterS = 0;
       this._lateNights = new Map(); // hull@station -> Set of nights, capped
-      this._closedForGood = !!(this.state?.story?.flags?.plantsPl280ClosedForGood);
       this._lastNight = null;
-      const on = encounter.bindVisit(this, { resetOnLoad: true });
+      const on = encounter.bindVisit(this);
       on('dock:range', (p) => this._onDock(p));
     },
 
     destroy: encounter.destroySession,
+    _closedForGood() { return !!encounter.kept(this, 'plantsPl280ClosedForGood'); },
 
     _resetSession() {
       this._drop();
       this._lateNights?.clear();
-      this._closedForGood = !!(this.state?.story?.flags?.plantsPl280ClosedForGood);
     },
 
     _drop() {
@@ -119,7 +118,6 @@ export function createWindowWarmer() {
     },
 
     _now: encounter.simulationTime,
-    _flags: encounter.storyFlags,
     _popup: encounter.longTrafficPopup,
 
     _cue(id, gain = 0.45, rate) {
@@ -136,7 +134,7 @@ export function createWindowWarmer() {
       if (typeof spawn !== 'function' || this._windowId != null) return;
       const point = windowPointFor(station);
       this._windowPoint = point;
-      const open = this._closedForGood ? false : warmerOpenAt(now);
+      const open = this._closedForGood() ? false : warmerOpenAt(now);
       const win = spawn({
         type: 'beacon',
         pos: { x: point.x, z: point.z },
@@ -152,10 +150,10 @@ export function createWindowWarmer() {
           plantsPl280Window: true,
           placeId: 'place_observation_blister',
           everydaySpaceKit: true,
-          scanLabel: this._closedForGood
+          scanLabel: this._closedForGood()
             ? 'The fine & fuel window \u2014 CLOSED, and the clerk remembers your hull'
             : 'The fine & fuel window \u2014 dark everywhere else, this one still lit',
-          swarmFloorPad: { label: this._closedForGood ? 'CLOSED \u2014 STAYED LATE' : 'FINE & FUEL \u2014 OPEN LATE' },
+          swarmFloorPad: { label: this._closedForGood() ? 'CLOSED \u2014 STAYED LATE' : 'FINE & FUEL \u2014 OPEN LATE' },
           lampsFlashing: open,
           lampFlashUntil: open ? now + WINDOW_WARMER_TUNING.lateWindowS : now,
         },
@@ -187,7 +185,7 @@ export function createWindowWarmer() {
       if (p.shipId !== s.playerId) return;
       const now = this._now();
       const t = WINDOW_WARMER_TUNING;
-      if (this._closedForGood) {
+      if (this._closedForGood()) {
         this._cue('ui_deny', 0.4);
         this._popup(`plants:pl280:shut:${Math.round(now)}`, t.sender,
           'That window\u2019s dark. It remembers why.');
@@ -210,7 +208,7 @@ export function createWindowWarmer() {
       const player = s.entities?.get ? s.entities.get(s.playerId) : null;
       if (!player?.pos) return;
 
-      if (this._closedForGood) return;
+      if (this._closedForGood()) return;
       const open = warmerOpenAt(now, t);
       const win = this._get(this._windowId);
       if (win?.data) win.data.lampsFlashing = open;
@@ -233,9 +231,7 @@ export function createWindowWarmer() {
           this._cue('ui_deny', 0.4);
           this._emit(PL_280_LATE_EVENT, { night: night2, nights: nights.size, t: now });
           if (nights.size >= t.lateNightsForBite) {
-            this._closedForGood = true;
-            const flags = this._flags();
-            if (flags) flags.plantsPl280ClosedForGood = true;
+            encounter.keep(this, 'plantsPl280ClosedForGood');
             if (win?.data) {
               win.data.lampsFlashing = false;
               win.data.lampFlashUntil = now;

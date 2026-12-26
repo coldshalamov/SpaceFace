@@ -1,12 +1,7 @@
 // GLASSWAKE: authored expedition geometry. Units are world units / seconds / tonnes.
 // These are independent weather courses, not global balance overrides.
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    Object.values(value).forEach(freeze);
-    Object.freeze(value);
-  }
-  return value;
-}
+
+import { freezeAll as freeze } from '../../core/deepFreeze.js';
 
 export const STORM_LIMITS = freeze({
   schemaVersion: 1,

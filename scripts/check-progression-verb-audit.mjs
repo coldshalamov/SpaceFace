@@ -21,7 +21,7 @@
 // can never disagree with the table that ships.
 //
 // Verb vocabulary sources (read, not edited): src/systems/ships.js derived fold +
-// CONTROL_GUN_TOKEN_RE, src/systems/cloak.js, src/systems/countermeasures.js,
+// CONTROL_GUN_TOKEN_RE (shipSpec.js), src/systems/cloak.js, src/systems/countermeasures.js,
 // src/systems/impulseCharges.js, src/systems/weapons.js deploy gate, src/data/attackTraits.js
 // (imported directly — id-matched verb rigs), src/systems/scanner.js, src/systems/missions.js,
 // src/systems/uniqueLootAbilities.js.
@@ -68,7 +68,7 @@ const VERB_MOD_KEYS = Object.freeze({
   lineHeadId: ['fitted Line-head physical behaviors', 'ships.js fold and systems/lineHeads.js', { file: 'src/systems/lineHeads.js', symbol: 'holder.data.lineHeadId' }],
   pylonPairs: ['deploy a physical shield-pylon pair', 'systems/shieldPylons.js fitted capacity', { file: 'src/systems/shieldPylons.js', symbol: "maxFittedModuleMod(state, 'pylonPairs'" }],
   heroManeuver: ['fitted Boomerang or Pinball maneuver (selected by module ID)', 'systems/heroManeuvers.js fitting admission', { file: 'src/systems/heroManeuvers.js', symbol: 'fittings.includes(T.moduleId)' }],
-  masslineHeadId: ['tether-head verb (tractor / elastic_whip / frame_coupler / monofilament_sweep / transverse_snare / twin_bridle)', 'ships.js massline fold', { file: 'src/systems/ships.js', symbol: 'masslineHeadId' }],
+  masslineHeadId: ['tether-head verb (tractor / elastic_whip / frame_coupler / monofilament_sweep / transverse_snare / twin_bridle)', 'shipSpec.js massline fold', { file: 'src/systems/shipSpec.js', symbol: 'masslineHeadId' }],
   countermeasure: ['activated countermeasure (chaff / ecm / decoy)', 'systems/countermeasures.js', { file: 'src/systems/countermeasures.js', symbol: 'countermeasure' }],
   cloakBaseRadius: ['activated stealth cloak', 'systems/cloak.js', { file: 'src/systems/cloak.js', symbol: 'cloakBaseRadius' }],
   cloakDrainPerS: ['activated stealth cloak (energy bar)', 'systems/cloak.js', { file: 'src/systems/cloak.js', symbol: 'cloakDrainPerS' }],
@@ -78,7 +78,7 @@ const VERB_MOD_KEYS = Object.freeze({
   pullCollector: ['Pull drops a collector: loose mass binds into a knot you aim and throw (hold Pull, release)', 'systems/fields.js via core/fields/fieldReadModel.js collectorFitted', { file: 'src/core/fields/fieldReadModel.js', symbol: 'pullCollector' }],
   repulsionTrap: ['drop-a-trap radial shove', 'systems/impulseCharges.js', { file: 'src/systems/impulseCharges.js', symbol: 'repulsionTrap' }],
   droneBay: ['launch drones from a bay', 'ships.js droneBayCountForFittings', { file: 'src/systems/ships.js', symbol: 'droneBay' }],
-  jumpDriveTier: ['jump verb', 'ships.js derived fold (jumpDriveTier)', { file: 'src/systems/ships.js', symbol: 'jumpDriveTier' }],
+  jumpDriveTier: ['jump verb', 'shipSpec.js derived fold (jumpDriveTier)', { file: 'src/systems/shipSpec.js', symbol: 'jumpDriveTier' }],
   tractorWholeWrecks: ['whole-wreck tractor lift — any fitted module declaring this flag lifts whole wrecks (FB-054 fitted-flag law)', 'systems/uniqueLootAbilities.js fittedWholeWreckTractor flag read', { file: 'src/systems/uniqueLootAbilities.js', symbol: 'tractorWholeWrecks' }],
   repairDockedDrones: ['repair docked drones (test-pinned contract; no live systems consumer reads this key yet)', 'pinned by test/depth-program-authored-salvage.test.mjs', { file: 'test/depth-program-authored-salvage.test.mjs', symbol: 'repairDockedDrones' }],
   microJumpBlink: ['micro-jump blink (usesPerEncounter)', 'systems/uniqueLootAbilities.js fittedVerbSpec', { file: 'src/systems/uniqueLootAbilities.js', symbol: 'microJumpBlink' }],
@@ -126,7 +126,7 @@ const SCALAR_MOD_KEYS = Object.freeze([
   'shieldFlat', 'shieldRegenFlat', 'hullFlat', 'topSpeed', 'accelMult', 'turnMult',
   'travelCeilingMult', 'strafeMult', 'brakeMult', 'cargoFlat', 'cargoCapPct',
   'damageReductionPct', 'boostTopSpeedPct', 'boostDurS', 'boostCdS', 'hullRepairOOC',
-  'magnetRange', 'weaponRangePct', 'weaponDmgPct', 'weaponHeatDissipPct',
+  'magnetRange', 'weaponRangePct', 'weaponDmgPct', 'weaponHeatDissipPct', 'weaponProjSpeedPct',
   'ramDamageDealtMult', 'hullBurstRank', 'tetherReelRateMult', 'tetherSpoolMult',
   // 20177a037: trophy heads raise the Massline break ceiling. ships.js folds this into
   // derived.masslineLoadCapacityMult; attachments.js headLoadCapacityMultiplier reads it.
@@ -141,11 +141,11 @@ const KNOWN_MASSLINE_HEADS = new Set([
 ]);
 const KNOWN_DEPLOY_KINDS = new Set(['vector_mine', 'gravity_well']); // gravity_well lands today
 
-// CONTROL_GUN_TOKEN_RE is read out of src/systems/ships.js source (importing ships.js would drag
+// CONTROL_GUN_TOKEN_RE is read out of src/systems/shipSpec.js source (importing it would drag
 // the whole runtime). If the regex moves or renames, this audit fails loudly rather than guessing.
-const shipsSource = readFileSync(new URL('../src/systems/ships.js', import.meta.url), 'utf8');
+const shipsSource = readFileSync(new URL('../src/systems/shipSpec.js', import.meta.url), 'utf8');
 const tokenMatch = shipsSource.match(/CONTROL_GUN_TOKEN_RE\s*=\s*\/(.+?)\//);
-if (!tokenMatch) throw new Error('check-progression-verb-audit: CONTROL_GUN_TOKEN_RE not found in src/systems/ships.js — control-gun vocabulary drifted');
+if (!tokenMatch) throw new Error('check-progression-verb-audit: CONTROL_GUN_TOKEN_RE not found in src/systems/shipSpec.js — control-gun vocabulary drifted');
 const CONTROL_GUN_TOKEN_RE = new RegExp(tokenMatch[1]);
 
 const CLASS_RANK = { verb: 0, intel: 1, scalar: 2 };
@@ -168,10 +168,12 @@ function classifyModule(def) {
   const scalarKeys = [];
   const unknownKeys = [];
   const warnings = [];
-  // Id-matched verb rigs: the id IS the grammar (src/data/attackTraits.js).
-  if (ATTACK_TRAIT_BY_ID[def.id]) {
+  // Id-matched verb rigs: the id IS the grammar (src/data/attackTraits.js). A ranked rig
+  // (Twin Mount I) names the trait it carries in attackTraits.
+  const trait = ATTACK_TRAIT_BY_ID[def.id] || ATTACK_TRAIT_BY_ID[def.attackTraits?.[0]];
+  if (trait) {
     classes.add('verb');
-    verbSources.push(`id-matched attack trait (${ATTACK_TRAIT_BY_ID[def.id].family})`);
+    verbSources.push(`id-matched attack trait (${trait.family})`);
   }
   if (ID_MATCHED_VERBS[def.id]) {
     classes.add('verb');

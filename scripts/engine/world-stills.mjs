@@ -26,7 +26,9 @@
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
 // check on the same machine, close together. Flags: --delta, --threshold (% of pixels).
-// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
+// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader),
+// WS_SETTLE_CAP_MS=N (longer load cap for slow graphics), WS_REPORT=<file> (record/check results as JSON;
+// scripts/ci/drawing-proof.mjs judges a drawing change from it on GitHub).
 // A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
 // leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
 // design/program/engine/stills/ (kept untracked); diffs and actuals go to .devshots/world-stills/diff/.
@@ -132,7 +134,9 @@ export const STILLS = [
   { id: 'strange-cargo', replay: 'adv-sector-traffic', tick: 800, stage: 'strange-cargo', covers: 'Strange cargo: a heartstone leaning, a seed trailing roots, a seed rooted, a drum dark and a drum lit' },
   { id: 'station-fuel-tank', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank', covers: 'Helios fuel tank intact: upright steel drum with hazard stripe and gear-tick dots seated on the station flank, struts into the hull' },
   { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum at 0.9 scale on the station flank, peeled lid, hanging band, ember glints in the split' },
-  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
+  // oneDraw: without it capture() draws about 30 more full frames, and on GitHub's software graphics the still ran past
+  // its 8 minutes (265-394 s when it did finish, the longest of the four in the drawing proof).
+  { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, oneDraw: true, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
   ...[['quiet', 'unfed'], ['half', 'half full'], ['brim', 'one piece short of full'], ['swell', 'swelling'], ['burst', 'letting go']]
     .map(([id, what]) => ({ id: `lagrange-star-${id}`, arenaStart: 'lagrange_crucible', tick: 300, stage: `star-${id}`, covers: `Lagrange's star ${what}` })),
@@ -331,8 +335,15 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       if (process.env.WS_NORENDER) { console.log('digest-only', digest, JSON.stringify(await page.evaluate(() => window.__WS__.popDigest()))); continue; }
       if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
       if (still.stage) { const staged = await page.evaluate((s) => window.__WS__.stage(s), still.stage); log('  [' + still.id + '] stage ' + still.stage + ' ' + JSON.stringify(staged)); }
+      // Take a `oneDraw` still the way a staged one is taken: the same settle and flight frames, then one drawn frame,
+      // with no simulation step. Set from here, not in the host, so both commits of a proof are photographed alike.
+      else if (still.oneDraw) await page.evaluate(() => { Object.assign(window.__S, { stageName: 'one-draw', stageEvents: [], stageHoldFrames: 1, stageTicksPerPicture: 0, stageFocus: null }); });
       await page.evaluate(() => window.__WS__.attach());
-      const settle = await page.evaluate(() => window.__WS__.settle());
+      const capMs = Number(process.env.WS_SETTLE_CAP_MS) || 0;
+      const settle = await page.evaluate((cap) => window.__WS__.settle(cap ? { capMs: cap } : undefined), capMs);
+      // Printed as they happen, so a still that is stopped for running too long shows which part took the time.
+      const clockS = () => ((Date.now() - t2) / 1000).toFixed(0);
+      log(`  [${still.id}] settled after ${clockS()} s (${settle.frames} frames)`);
       if (flags.gpu) {
         if (!settle.settled) throw new Error(`scene still loading after ${settle.frames} frames (readiness: ${settle.scene.text})`);
         const bench = await page.evaluate((hide) => window.__WS__.benchGpu(hide), flags.hide);
@@ -345,6 +356,7 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
         continue;
       }
       const cap = await page.evaluate(() => window.__WS__.capture());
+      log(`  [${still.id}] captured after ${clockS()} s`);
       if (!cap.submittedFrame) throw new Error('Renderer did not submit the capture frame');
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
@@ -396,6 +408,13 @@ const STILL_DIR = join(ROOT, 'design', 'program', 'engine', 'stills');
 const INDEX = join(STILL_DIR, 'stills.json');
 const PIXEL_DELTA = Number(argv.delta ?? 4);          // a pixel "changed" when any channel moves more than this (of 255)
 const FAIL_PCT = Number(argv.threshold ?? 0.05);       // FAIL when more than this % of pixels changed
+
+// Distinct colours in a sampled frame: a blank or nearly blank picture would "match" itself for ever.
+function colourCount(buf) {
+  const { data } = PNG.sync.read(buf), seen = new Set();
+  for (let i = 0; i < data.length; i += 16) seen.add(((data[i] >> 2) << 12) | ((data[i + 1] >> 2) << 6) | (data[i + 2] >> 2));
+  return seen.size;
+}
 
 function diffPngs(expectedBuf, actualBuf) {
   const a = PNG.sync.read(expectedBuf), b = PNG.sync.read(actualBuf);
@@ -746,11 +765,15 @@ async function main() {
   }
   const index = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')) : { schema: 'spaceface.worldStills.v1', stills: {} };
   let failures = 0;
+  const judged = [];
   for (const r of results) {
+    const row = { id: r.still.id, ...(r.error ? { error: r.error } : { sim: r.digest, pop: r.pop, draw: r.draw }) };
+    judged.push(row);
     if (r.error) { failures++; console.log(`FAIL ${r.still.id}  could not render: ${r.error}`); continue; }
     const id = r.still.id, file = join(STILL_DIR, `${id}.png`);
     if (command === 'record') {
       writeFileSync(file, r.png);
+      row.colours = colourCount(r.png);
       index.stills[id] = { replay: r.still.replay || (r.still.arenaStart ? `arena-start:${r.still.arenaStart}` : r.still.place ? `place:${r.still.place}` : null), tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
         scene: { meshes: r.settle.scene.meshes, triangles: r.settle.scene.tris, authored: r.settle.scene.authored } };
       console.log(`RECORDED ${id}  ${drawText(r.draw)}  fallbacks ${r.fallbacks}  pop ${r.pop.digest} (${r.pop.n} bodies)`);
@@ -763,11 +786,13 @@ async function main() {
     if (simMoved) notes.push(`SIM MOVED pop ${rec.pop.digest}->${r.pop.digest}`);
     for (const k of ['calls', 'triangles', 'programs', 'lights']) if (rec.draw[k] !== r.draw[k]) notes.push(`${k} ${rec.draw[k]}->${r.draw[k]}`);
     const d = diffPngs(readFileSync(file), r.png);
+    Object.assign(row, { pct: d.pct, max: d.max, simMoved, changed: d.pct > FAIL_PCT });
     const pass = !simMoved && d.pct <= FAIL_PCT;
     if (!pass) { failures++; mkdirSync(join(WORK, 'diff'), { recursive: true }); if (d.diff) writeFileSync(join(WORK, 'diff', `${id}.diff.png`), d.diff); writeFileSync(join(WORK, 'diff', `${id}.actual.png`), r.png); }
     console.log(`${pass ? 'PASS' : 'FAIL'} ${id}  ${d.pct.toFixed(3)}% px changed, max delta ${d.max}, fallbacks ${r.fallbacks}${notes.length ? `  [${notes.join('; ')}]` : ''}${pass ? '' : `  diff: .devshots/world-stills/diff/${id}.diff.png`}`);
   }
   if (command === 'record') writeFileSync(INDEX, JSON.stringify(index, null, 1) + '\n');
+  if (process.env.WS_REPORT) writeFileSync(process.env.WS_REPORT, JSON.stringify(judged, null, 1) + '\n');
   console.log(`${command.toUpperCase()} ${results.length} stills, ${failures} failures, ${((Date.now() - t0) / 1000).toFixed(0)}s wall`);
   process.exitCode = failures ? 1 : 0;
 }

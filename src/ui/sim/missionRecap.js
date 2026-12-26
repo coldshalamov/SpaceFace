@@ -161,15 +161,13 @@ export function objectiveText(m) {
   if (isReportInRestitution(m)) return `Report in at ${dest} — no cargo required`;
   switch (m.type) {
     case 'cargo_delivery': {
-      const serviceClass = `${m.originChoiceId || ''} ${m.title || ''} ${m.mapLabel || ''}`.toLowerCase();
+      // The hauler's one chosen leg: the bond it carries says which service class was taken.
+      // Titles and map labels are freight copy and get rewritten, so they never say it.
+      if (m.storyTag !== 'origin.hauler.v1:route_risk') return `Deliver to ${dest}`;
       const cargo = `${Math.max(1, Number(p.qty) || tgt)} units ${cmdtyName(p.cmdtyId)}`;
-      if (m.originCareer === 'hauler' && serviceClass.includes('bonded express')) {
-        return `EXPRESS · Deliver ${cargo} to ${dest} · short clock · ${m.collateral_cr || 0} cr bond at risk`;
-      }
-      if (m.originCareer === 'hauler' && serviceClass.includes('open manifest')) {
-        return `OPEN · Deliver ${cargo} to ${dest} · longer window · no collateral`;
-      }
-      return `Deliver to ${dest}`;
+      return m.collateral_cr > 0
+        ? `EXPRESS · Deliver ${cargo} to ${dest} · short clock · ${m.collateral_cr} cr bond at risk`
+        : `OPEN · Deliver ${cargo} to ${dest} · longer window · no collateral`;
     }
     case 'salvage_retrieval':
     case 'passenger_transport':

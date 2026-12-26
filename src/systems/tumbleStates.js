@@ -150,6 +150,11 @@ export const tumbleStates = {
       // natural end of a tumble arrives here — the status is already gone — rather than
       // through the update walk's own `until` check. Kernel-absent boots still take the walk.
       this._unsubs.push(this.bus.on('combat:statusExpired', (p) => this._onStatusExpired(p || {})));
+      // Another owner can put the tumble status on a hull (the Filament stun): wake for it, or a
+      // quiet latch leaves the hull its helm and guns for up to half a second.
+      this._unsubs.push(this.bus.on('combat:statusApplied', (p) => {
+        if (p?.statusId === TUMBLE_STATUS_ID) this._clearQuietLatch();
+      }));
       this._unsubs.push(this.bus.on('save:loaded', () => this._clearQuietLatch()));
       this._unsubs.push(this.bus.on('game:new', () => this._clearQuietLatch()));
       this._unsubs.push(this.bus.on('game:newGame', () => this._clearQuietLatch()));
@@ -235,12 +240,13 @@ export const tumbleStates = {
       if (!tumbleActive && !drifting && !rcs && !isRecovering(state, e) && !recoveryMarker) continue;
 
       if (tumbleActive) {
-        if (tumble.data) {
+        // A stun carries no tumble pose; the hull keeps the angles it had.
+        if (tumble.data && Number.isFinite(tumble.data.pitchAngle)) {
           stepActiveTumbleKinematics(tumble.data, dt, now);
           e.pitch = tumble.data.pitchAngle;
           e.bank = tumble.data.rollAngle;
-          publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
         }
+        if (tumble.data) publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
         writePhysicsControl(e, tumbleControl(tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
@@ -457,6 +463,7 @@ export const tumbleStates = {
       kind,
       cause: source || 'weapon',
       deltaV: finite(payload.deltaV),
+      stunS: finite(payload.stunS),
       attackerId: payload.attackerId,
       attackerMass: payload.attackerMass,
       hitSide: payload.hitSide === -1 ? -1 : 1,
@@ -563,6 +570,7 @@ export const tumbleStates = {
       : (input.hitSide === -1 ? -1 : 1);
     const law = resolveHitstunLaw({
       deltaV: input.deltaV,
+      stunS: input.stunS,
       victimCruise: cruise,
       attackerMass: input.attackerMass,
       victimMass: massOf(victim),
@@ -605,7 +613,7 @@ export const tumbleStates = {
     const kin = resolveTumbleKinematicsConfig(victim, state);
     const body = ensurePhysicsBodySpec(victim);
     const inertia = Math.max(0.1, Number.isFinite(body?.inertiaY)
-      ? body.inertiaY : finite(resolveFlightProfile(victim, state).inertia, 1));
+      ? body.inertiaY : 1);
     // The gun port applies its point impulse directly to the body. Shunts
     // enqueue their own torque. Neither should receive a second kick here.
     const ownsYaw = input.provenance?.tag === 'inertial_shunt'
@@ -1339,13 +1347,12 @@ function tumbleControl(kind) {
 }
 
 function recoveryControl(entity, dt, kind) {
-  const profile = resolveFlightProfile(entity);
   const propulsion = resolvePropulsionProfile(entity);
   const body = ensurePhysicsBodySpec(entity);
-  const inertia = Math.max(0.1, finite(body && body.inertiaY, finite(profile.inertia, 1)));
+  const inertia = Math.max(0.1, finite(body && body.inertiaY, 1));
   const authority = measureThrusterAuthority(entity);
   const yaw = clampNumber(finite(authority && authority.yaw, 1), 0, 1);
-  const maxAlpha = positive(propulsion && propulsion.yawBrake, finite(profile.angularBrake, 8)) * Math.max(0.05, yaw);
+  const maxAlpha = positive(propulsion && propulsion.yawBrake, finite((entity.flightModel || entity.data?.derived?.flightModel)?.angularBrake, 8)) * Math.max(0.05, yaw);
   const rec = entity && entity.data && entity.data.tumbleRecover;
   const angVel = finite(entity.angVel, 0);
   let alpha;

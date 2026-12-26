@@ -132,7 +132,7 @@ test('rendered scenery stays visible in empty space and behind deep solids at cl
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/background-depth-fixture', route => route.fulfill({
       contentType: 'text/html',
-      body: `<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/","@elemaudio/core":"/node_modules/@elemaudio/core/dist/index.js","shallowequal":"/vendor/elemaudio-deps/shallowequal.mjs","invariant":"/vendor/elemaudio-deps/invariant.mjs","eventemitter3":"/vendor/elemaudio-deps/eventemitter3.mjs"}}</script>`,
+      body: `<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/","three-mesh-bvh":"/node_modules/three-mesh-bvh/build/index.module.js","@elemaudio/core":"/node_modules/@elemaudio/core/dist/index.js","shallowequal":"/vendor/elemaudio-deps/shallowequal.mjs","invariant":"/vendor/elemaudio-deps/invariant.mjs","eventemitter3":"/vendor/elemaudio-deps/eventemitter3.mjs"}}</script>`,
     }));
     await page.goto(`http://127.0.0.1:${server.address().port}/background-depth-fixture`);
     const samples = await page.evaluate(async () => {

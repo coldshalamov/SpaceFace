@@ -12,7 +12,7 @@ export function createRavelFixture(memory) {
   const state={tick:0,simTime:0,mode:'flight',timeScale:1,run:{kind:'adventure'},ravel:memory,
     world:{currentSectorId:C.sectorId,frameOrigin:{...O},frameOriginSeq:1},render:{},
     entities:new Map(),entityList:[],player:{credits:333,cargo:{items:{}},tether:{}},runtime:{features:{}}};
-  const helpers={sectorCookProviders:[],
+  const helpers={
     spawnEntity(spec){const e=makeEntity({...spec,id:++nextId});stampOccupantGeneration(state,e);
       state.entities.set(e.id,e);state.entityList.push(e);bus.emit('entity:spawned',{id:e.id,type:e.type,entity:e});return e;},
     removeEntity(id){const e=state.entities.get(id);if(e?.alive){e.alive=false;bus.emit('entity:destroyed',{id,type:e.type,entity:e});}},

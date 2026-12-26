@@ -274,6 +274,7 @@ test('unleased native pod keeps ordinary two-line attachment capacity',async()=>
 for(const changed of [false,true])test(`completion guidance ${changed?'preserves a newer course':'uses existing waypoint owner without autopilot'}`,async()=>{
  const h=await readyWorld();try{
   hire(h);const scanner=h.sim.registry.get('scanner');
+  const notices=[];h.sim.bus.on('toast',p=>notices.push(p.text));
   if(changed)h.state.nav.waypoint={label:'player new course',pos:{x:1,z:2}};
   // A stale same-job notification must not consume the current lot/life guidance.
   scanner._guideOrchardPickup({jobId:h.receiver.data.jobId,targetId:h.pod.id,targetGeneration:h.pod.occupantGeneration+1,lotId:h.pod.data.worldRecordId});
@@ -281,6 +282,7 @@ for(const changed of [false,true])test(`completion guidance ${changed?'preserves
   // Focused delivery-notification contract. Physical completion is covered by the route test.
   scanner._guideOrchardPickup({jobId:h.receiver.data.jobId,targetId:h.pod.id,targetGeneration:h.pod.occupantGeneration,lotId:h.pod.data.worldRecordId});
   assert.equal(h.courses.length,changed?0:1);
+  assert.deepEqual(notices,[changed?'Orchard tow complete. Pod ready.':'Orchard tow complete. Pod marked.']);
   if(!changed){assert.equal(h.courses[0].targetEntityId,h.pod.id);assert.equal(h.courses[0].autopilot,false);}
   scanner._guideOrchardPickup({jobId:h.receiver.data.jobId,targetId:h.pod.id,targetGeneration:h.pod.occupantGeneration,lotId:h.pod.data.worldRecordId});assert.equal(h.courses.length,changed?0:1);
  }finally{close(h);}

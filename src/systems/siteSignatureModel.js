@@ -57,6 +57,7 @@
 
 import { CONTACT_YIELD, SITE_BALANCE, SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { radiatorFinLoudness } from './radiatorFins.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const SIGNATURE_MODEL_VERSION = 1;
 
@@ -265,13 +266,6 @@ function saturate(v, half) {
 
 function asArray(v) {
   return Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []);
-}
-
-function deepFreeze(obj) {
-  if (obj === null || typeof obj !== 'object' || Object.isFrozen(obj)) return obj;
-  Object.freeze(obj);
-  for (const k of Object.keys(obj)) deepFreeze(obj[k]);
-  return obj;
 }
 
 // --- Source: exposed geology ----------------------------------------------------------------

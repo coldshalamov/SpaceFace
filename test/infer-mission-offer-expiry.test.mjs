@@ -42,7 +42,10 @@ test('an offer that expired while displayed cannot charge or load the player', (
   assert.equal(state.player.credits, 500);
   assert.equal(state.missions.boards.station_helios.slots.length, 0);
   assert.equal(events.some(row => row.event === 'mission:accepted' || row.event === 'economy:chargeCredits'), false);
-  assert.match(events.find(row => row.event === 'toast').payload.text, /expired/i);
+  assert.equal(events.find(row => row.event === 'toast').payload.kind, 'warn',
+    'the refusal is told with a warning toast');
+  assert.match(events.find(row => row.event === 'toast').payload.text, /gone/i,
+    'and says the job is no longer there');
 });
 
 test('unexpired and non-expiring authored offers still accept', () => {

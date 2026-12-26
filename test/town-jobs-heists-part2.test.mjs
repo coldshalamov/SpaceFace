@@ -1,4 +1,4 @@
-// 13_JOBS_AND_HEISTS.md part 2 — the eight Ceres, Vesta and Sker physical signature jobs
+// 13_JOBS_AND_HEISTS.md part 2 — the seven Ceres, Vesta and Sker physical signature jobs
 // and Class IV-VI heists: every two-ways branch, the Line Class gates, the coolant quench
 // vs the stamped plate, Vane's mark harmony, and the 60 s enemy-vs-successor reckoning.
 import test from 'node:test';
@@ -11,8 +11,9 @@ import { jobColdSideFurnace, J13_TRENCH_TUNING as TRENCH } from '../src/systems/
 import { heistWarshipPourPlate, J13_WARSHIP_TUNING as WARSHIP } from '../src/systems/plants/heistWarshipPourPlate.js';
 import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/plants/jobSecondOwnerHull.js';
 import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/systems/plants/heistVanesOwnHull.js';
-import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { PLANT_COUNT, plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
+import { isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
 
 function boot(plant, sectorId) {
   const state = {
@@ -58,8 +59,14 @@ function latch(h, targetId, key = 'a1') {
 
 const toasts = (h, re) => h.bus.find('toast').filter((t) => re.test(t.payload.text));
 
-test('census 309 and all 8 modules wired', () => {
-  assert.ok(PLANT_COUNT >= 309, `census ${PLANT_COUNT}`);
+// 306: 417de8501a deleted three registered moments that could never happen.
+// Seven modules: Vane's Favor, the eighth, was removed in f5a0e5b421.
+test('census 306 and all 7 modules wired', () => {
+  assert.ok(PLANT_COUNT >= 306, `census ${PLANT_COUNT}`);
+  for (const plant of [jobBellLoad, heistNinthMouthDoor, jobPlateWithYourName, jobColdSideFurnace,
+    heistWarshipPourPlate, jobSecondOwnerHull, heistVanesOwnHull]) {
+    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} is wired`);
+  }
 });
 
 // ── Job: Bell Load ───────────────────────────────────────────────────────────
@@ -249,7 +256,9 @@ test('cold side: pinned, the patch sets itself hands-free for the 1500 bonus', (
   const crack = { x: TRENCH.anchor.x + TRENCH.crackOffset.x, z: TRENCH.anchor.z + TRENCH.crackOffset.z };
   patch.pos.x = crack.x - 30;
   patch.pos.z = crack.z;
-  h.bus.emit('pin:applied', { targetId: patch.id });
+  // The receipt the Pin really publishes, on a plate it really may stake.
+  assert.equal(isDynamicPhysicsBodyEntity(patch), true);
+  h.bus.emit('massSeed:staked', { targetId: patch.id });
   tick(h, 12);
   const fixed = h.bus.find('jobs13:coldSide:fixed');
   assert.equal(fixed.length, 1);

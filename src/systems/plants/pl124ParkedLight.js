@@ -84,17 +84,18 @@ export function createPl124ParkedLight() {
       this._taken = 0;
       this._flashedOnce = false;
       this._raceOver = false;
+      const on = encounter.listenIfPresent(this);
       // Durable race ledger (lamplighter precedent: durable truth lives in story flags):
       // beats and race-over survive a save+reload, so the greedy take cannot be evaded.
-      const flags = this._flags?.() ?? this.state?.story?.flags ?? null;
-      this._beats = Math.max(this._beats, Math.max(0, Number(flags?.[PL_124_BEATS_FLAG]) || 0));
-      if (flags?.[PL_124_RACE_OVER_FLAG] === true) this._raceOver = true;
-      const on = encounter.listenIfPresent(this);
+      const readLedger = () => {
+        const flags = this._flags?.() ?? this.state?.story?.flags ?? null;
+        this._beats = Math.max(0, Number(flags?.[PL_124_BEATS_FLAG]) || 0);
+        this._raceOver = flags?.[PL_124_RACE_OVER_FLAG] === true;
+      };
+      on('save:loaded', readLedger);
+      readLedger();
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

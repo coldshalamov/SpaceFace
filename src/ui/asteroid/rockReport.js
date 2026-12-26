@@ -64,6 +64,7 @@ export function rockReportLines(report, { nameOf = () => 'a rock' } = {}) {
   const limit = report.limit;
   if (limit) {
     const why = limit.dark ? 'A machine has no power, so it makes nothing. Run a cable from the Core to it'
+      : limit.kind === 'thermal' ? 'Overheating'
       : limit.kind === 'power' ? 'Short of power'
       : limit.kind === 'input' ? `Waiting on ${goodName(limit.goodId)}`
         : limit.kind === 'export' ? 'Its stores are full'

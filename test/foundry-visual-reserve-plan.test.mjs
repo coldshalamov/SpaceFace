@@ -257,24 +257,29 @@ test('Standard Foundry R12 stages the exact Hornet recipe for its scheduled ship
     const roll = mulberry32(swarmStreamSeed(seed, plan.swarm.wave, index))();
     return pickSwarmArchetype(plan.swarm.wave, roll, plan.swarm.roster).enemyId;
   });
-  assert.deepEqual(picks, ['reaver_pirate', 'corsair_raider', 'corsair_raider']);
+  // Picks/capacities follow the current cast debuts (reaver fields from round 3, so no
+  // fresh-silhouette boost at R12) and the current recipe enumeration (corsair key 28
+  // after the boss-hull route added its recipes, 57135f9389).
+  assert.deepEqual(picks, ['corsair_raider', 'choir_zealot', 'choir_zealot']);
   const baseline = planFoundryVisualReserve(plan, options);
   const reserve = planFoundryVisualReserve(plan, { ...options, seed });
   const hornet = reserve.rows.find(({ enemyId }) => enemyId === 'corsair_raider');
-  assert.equal(hornet.key, 1000000027);
+  assert.equal(hornet.key, 1000000028);
   assert.equal(representativeCombatRecipeForEntity(hornet.exemplar)?.key, hornet.key);
   assert.equal(hornet.scheduled, 3);
   assert.equal(hornet.warmCount, hornet.scheduled + 7);
   assert.deepEqual(capacities(reserve), {
-    wasp_swarmer: 6, choir_zealot: 5, corsair_raider: 10, reaver_pirate: 10,
+    wasp_swarmer: 8, choir_zealot: 11, corsair_raider: 10, reaver_pirate: 5,
   });
   assert.equal(reserve.legalCapacity, baseline.legalCapacity);
-  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, 7);
+  // Seeded early-surge stock adds one surge batch (5) per distinct picked family:
+  // corsair_raider and choir_zealot under the current picks.
+  assert.equal(reserve.reserveCapacity - baseline.reserveCapacity, 10);
 });
 
 test('early surge stock counts held roots once and respects room and finite quota', () => {
   const plan = resolve(12, { swarmStake: 'contender' });
-  const key = 1000000027;
+  const key = 1000000028; // corsair_raider recipe key in the current enumeration (57135f9389)
   const held = { ...options, seed: 73311, carried: [{ key, count: 2 }, { key: 0, count: 1 }] };
   const hornet = (reserve) => reserve.rows.find((row) => row.key === key);
   const limited = hornet(planFoundryVisualReserve(plan, { ...held, bodyLimit: 21 }));

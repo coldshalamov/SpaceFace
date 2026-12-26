@@ -138,21 +138,19 @@ test('seedGardenAt: inside/boundary refused, outside and pos-less-edge seeded', 
   assert.ok(h2.sys.seedGardenAt(0, 0), 'pos-less garden skipped, seed proceeds');
 });
 
-// ── Roster fusion: _noticeOnKill early exit ──────────────────────────────────
-test('_noticeOnKill: first reef in reach raises once, tail roster untouched', () => {
+// ── Roster: _noticeOnKill via gardenEntities lane ────────────────────────────
+// 91f01fe9a5 ("Use ordered scene lanes for Fulfillment train traffic and
+// Understory gardens") deliberately replaced the fused early-exit loop with
+// gardenEntities()/queryTagged, so the roster is materialized through the
+// lane instead of stopping the entityList walk at the first reef in reach.
+test('_noticeOnKill: first reef in reach raises once', () => {
   const h = makeSys();
   addGarden(h, { id: 'gFar', x: 5000, z: 0, biomass: 200 });
   addGarden(h, { id: 'gNear', x: 100, z: 0, biomass: 200 });
-  const tailCounter = { n: 0 };
-  const tails = [0, 1, 2].map((i) => counted({
-    id: 300 + i, type: 'payload', alive: true, pos: { x: 0, z: 0 }, radius: 5, data: {},
-  }, 'data', tailCounter));
-  h.state.entityList = [...h.state.entityList, ...tails];
   const victim = { id: 2, type: 'ship', factionId: 'other', alive: true, pos: { x: 120, z: 0 }, hull: 10, data: {}, radius: 10 };
   h.state.entities.set(2, victim);
   h.sys._noticeOnKill(h.state, { id: 2, killerId: 1, pos: { x: 120, z: 0 } });
   assert.equal(h.u.notice, 0.26, 'killNearGarden raised exactly once');
-  assert.equal(tailCounter.n, 0, 'scan stopped at the near reef');
   // No reef in reach: notice untouched.
   const h2 = makeSys();
   addGarden(h2, { id: 'gFar2', x: 5000, z: 0, biomass: 200 });

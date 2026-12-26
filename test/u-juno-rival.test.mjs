@@ -60,17 +60,20 @@ function creditViaDock(seed, stationId) {
   const h = makeHarness(seed);
   const board = h.missions.ensureBoard(stationId);
   assert.ok(board && Array.isArray(board.slots), `${stationId} posts a real board`);
+  h.boardTitles = Object.fromEntries(board.slots.map((o) => [o.id, o.title]));
   h.state.simTime = 600; // cross the board-refresh epoch: epoch-0 rows expire
   h.bus.emit('dock:docked', { stationId });
   return h;
 }
 
 test('an expired-unclaimed job at Ceres is credited to Juno deterministically, the town hails her, and nobody is paid', () => {
+  let boardSlotTitle;
   const runOnce = () => {
     const h = makeHarness(47);
     const board = h.missions.ensureBoard(CERES);
     assert.ok(board.slots.some((o) => o.id === 'mo_station_ceres_0_1'),
       'the real Ceres board posts the job Juno will take');
+    boardSlotTitle = board.slots.find((o) => o.id === 'mo_station_ceres_0_1').title;
     const creditsBefore = h.state.player.credits;
     h.state.simTime = 600; // cross the board-refresh epoch: epoch-0 rows expire
     h.bus.emit('dock:docked', { stationId: CERES });
@@ -84,7 +87,7 @@ test('an expired-unclaimed job at Ceres is credited to Juno deterministically, t
   assert.equal(entry.offerId, 'mo_station_ceres_0_1');
   assert.equal(entry.stationId, CERES);
   assert.equal(entry.town, JUNO_RIVAL_TOWNS[CERES].town);
-  assert.equal(entry.title, 'Escort a convoy to Cut Refinery');
+  assert.equal(entry.title, boardSlotTitle, 'the credited job is the board job that expired');
   assert.ok(entry.rewardCr > 0, 'the ledger records (but does not pay) the posted reward');
 
   // The town hail: PL-20 speaks, naming Juno and the skipped job — on the
@@ -95,7 +98,7 @@ test('an expired-unclaimed job at Ceres is credited to Juno deterministically, t
   const hail = h.toasts.find((t) => typeof t === 'string' && t.includes('Juno Castellane'));
   assert.ok(hail, 'a toast names Juno Castellane');
   assert.match(hail, /Ceres Refinery desk/);
-  assert.match(hail, /Escort a convoy to Cut Refinery/);
+  assert.ok(hail.includes(entry.title), 'the hail names the credited job');
   assert.equal(h.state.world.junoRivalLastHail.offerId, entry.offerId);
   assert.notEqual(h.state.world.junoJobTogether, true, 'Juno took it alone — no shared-job mark update');
 
@@ -103,7 +106,7 @@ test('an expired-unclaimed job at Ceres is credited to Juno deterministically, t
   assert.equal(h.voiceCalls.length, 1, 'the hail is spoken once');
   assert.equal(h.voiceCalls[0].channel, 'bark');
   assert.match(h.voiceCalls[0].text, /Juno Castellane/);
-  assert.match(h.voiceCalls[0].text, /Escort a convoy to Cut Refinery/);
+  assert.ok(h.voiceCalls[0].text.includes(entry.title), 'the bark names the credited job');
 
   // Gone from the board, reward paid to nobody.
   assert.equal(h.missions.ensureBoard(CERES).slots.some((o) => o.id === entry.offerId), false);
@@ -123,11 +126,11 @@ test('Drift and Reach credit Juno with their own towns, titles, and hail lines',
   assert.equal(driftEntry.stationId, DRIFT);
   assert.equal(driftEntry.town, JUNO_RIVAL_TOWNS[DRIFT].town);
   assert.equal(driftEntry.sectorId, 'sector_pallas_drift');
-  assert.equal(driftEntry.title, 'Pull the pods out of the pocket near Ceres Refinery');
+  assert.equal(driftEntry.title, drift.boardTitles[driftEntry.offerId]);
   const driftHail = drift.toasts.find((t) => typeof t === 'string' && t.includes('Juno Castellane'));
   assert.ok(driftHail, 'Drift hails her');
   assert.match(driftHail, /Drift Market clerk/);
-  assert.match(driftHail, /Pull the pods out of the pocket near Ceres Refinery/);
+  assert.ok(driftHail.includes(driftEntry.title), 'the Drift hail names the credited job');
   assert.equal(drift.voiceCalls.length, 1);
 
   // Seed 1 at Reach: mo_station_reach_0_3 is the crediting roll.
@@ -138,11 +141,11 @@ test('Drift and Reach credit Juno with their own towns, titles, and hail lines',
   assert.equal(reachEntry.stationId, REACH);
   assert.equal(reachEntry.town, JUNO_RIVAL_TOWNS[REACH].town);
   assert.equal(reachEntry.sectorId, 'sector_io_reach');
-  assert.equal(reachEntry.title, 'Race the Io–Charon Claim Run outbound');
+  assert.equal(reachEntry.title, reach.boardTitles[reachEntry.offerId]);
   const reachHail = reach.toasts.find((t) => typeof t === 'string' && t.includes('Juno Castellane'));
   assert.ok(reachHail, 'Reach hails her');
   assert.match(reachHail, /Reach Station/);
-  assert.match(reachHail, /Race the Io–Charon Claim Run outbound/);
+  assert.ok(reachHail.includes(reachEntry.title), 'the Reach hail names the credited job');
   assert.equal(reach.voiceCalls.length, 1);
 });
 
@@ -341,6 +344,9 @@ test('the next town hail reads the previous hail record, and the bark repeat gua
   barkDirector.init({
     state: h.state, bus: h.bus, helpers: { voice: { say: () => true } }, registry: h.registry,
   });
+  // The hail plant finds the director through the session registry (dddb3d308a),
+  // so the harness has to hand it over or the gate is silently skipped.
+  h.registry.get = (name) => (name === 'barkDirector' ? barkDirector : null);
   try {
     h.missions.ensureBoard(CERES);
     h.missions.ensureBoard(DRIFT);
@@ -355,14 +361,15 @@ test('the next town hail reads the previous hail record, and the bark repeat gua
     const ceresHail = h.toasts.find((t) => typeof t === 'string' && t.includes('Ceres Refinery desk'));
     const driftHail = h.toasts.find((t) => typeof t === 'string' && t.includes('Drift Market clerk'));
     assert.ok(ceresHail && driftHail);
-    assert.match(driftHail, /Pull the pods out of the pocket near Ceres Refinery/);
-    assert.match(driftHail, /Escort a convoy to Cut Refinery/,
+    const ledger = h.state.missions.junoRivalLedger;
+    assert.ok(driftHail.includes(ledger[1].title), 'the hail names the job she just took');
+    assert.ok(driftHail.includes(ledger[0].title),
       'the next hail mentions the job she took before it');
     assert.equal(h.state.world.junoRivalLastHail.offerId, 'mo_station_drift_0_1');
     assert.equal(h.voiceCalls.length, 2, 'both hails are spoken (different lines, different towns)');
 
-    // The director refuses the same line again inside its repeat window: the
-    // toast still lands (the town says it), the voice does not repeat.
+    // The same credit again inside the repeat window: the toast still lands
+    // (the town says it), the voice does not (same town speaker, same event).
     const voiceBefore = h.voiceCalls.length;
     const toastsBefore = h.toasts.length;
     h.bus.emit(JUNO_RIVAL_EVENT, h.rivalEvents[h.rivalEvents.length - 1]);

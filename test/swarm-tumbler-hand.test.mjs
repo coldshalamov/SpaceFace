@@ -50,9 +50,10 @@ test('the default Swarm run deals and equips the Tumbler at the round-four break
       assert.equal(state.run.phase, 'draft', `round ${wave} reaches the live break`);
       if (wave === 4) break;
       if (wave === 3) {
-        // Later closes the breath while keeping the hand for the next break.
+        // Later banks the hand for the next break; the round then starts on the pilot's own word.
         carriedCards = state.run.pilot.offer?.cards;
         assert.ok(carriedCards?.length, 'there is a hand to carry into round four');
+        await emit('run:breathEndRequested', { later: true });
       } else {
         for (let pick = 0; pick < 2 && state.run.pilot.offer; pick += 1) {
           await emit('run:pilotCardRequested', { index: 0 });

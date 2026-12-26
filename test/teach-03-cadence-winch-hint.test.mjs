@@ -2,48 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { onboarding } from '../src/systems/onboarding.js';
+import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 // TEACH-03 — the cadence winch lesson is taught by the first swing whose readCadencePair
 // shows a real pump window: live line + technique 'swing' (taut grip, tangential speed
 // ≥ the working bar, motion mostly tangential). Once per profile via player.hints.
 // A straight tow, slack line, or dead payload never speaks.
 
-class FakeClassList {
-  constructor() { this.values = new Set(); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  toggle(value, force) {
-    if (force === undefined ? !this.values.has(value) : force) this.values.add(value);
-    else this.values.delete(value);
-  }
-  contains(value) { return this.values.has(value); }
-}
-class FakeElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.children = [];
-    this.attributes = new Map();
-    this.classList = new FakeClassList();
-    this.className = '';
-    this.style = {};
-    this.textContent = '';
-    this.id = '';
-    this.innerHTML = '';
-  }
-  appendChild(child) { this.children.push(child); return child; }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  addEventListener() {}
-  removeEventListener() {}
-  querySelector() { return null; }
-  querySelectorAll() { return []; }
-}
-class FakeDocument {
-  constructor() { this.head = new FakeElement(this, 'head'); this.body = new FakeElement(this, 'body'); }
-  createElement(tagName) { return new FakeElement(this, tagName); }
-  getElementById() { return null; }
-}
 
 // A taut payload orbiting purely tangentially at 30 wu/s — a real swing on the
 // cadence pair's own read: tangency 1, vt 30, slack 0.

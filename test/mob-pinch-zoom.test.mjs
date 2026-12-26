@@ -211,7 +211,7 @@ function makeEvent(type, init = {}) {
 }
 
 /** The 390x844 phone in flight, as the bridge mounts it on a real touch device. */
-function mount({ width = 390, height = 844 } = {}) {
+function mount({ width = 844, height = 390 } = {}) {
   const clock = { now: 1000 };
   const win = {
     innerWidth: width, innerHeight: height, listeners: [], visualViewport: null, navigator: {},
@@ -267,9 +267,13 @@ function mount({ width = 390, height = 844 } = {}) {
 test('the untouched phone camera takes the aspect-aware default on first flight frame', () => {
   const w = mount();
   try {
-    const expected = resolvePhoneDefaultZoom(FOV, 390 / 844, TILT);
-    assert.equal(w.state.camera.zoom, expected, 'the deck seeds the ruling default over the schema 144');
-    assert.ok(w.state.camera.zoom > DEFAULT_ZOOM * 1.5, 'the untouched phone view is clearly wider than the old close view');
+    const expected = resolvePhoneDefaultZoom(FOV, 844 / 390, TILT);
+    assert.equal(w.state.camera.zoom, expected, 'the deck seeds the ruling default for the flight aspect');
+    // e65d501721 fences flight behind the portrait rotate card: flight frames are landscape,
+    // where the ruling default already covers the desktop width (portrait 282 wu is unit-checked above).
+    const width = glassHorizontalWidthWu(w.state.camera.zoom, FOV, 844 / 390, TILT);
+    const desktopWidth = glassHorizontalWidthWu(DEFAULT_ZOOM, FOV, DESKTOP_REFERENCE_ASPECT, TILT);
+    assert.ok(width >= desktopWidth, 'the untouched phone view shows at least the desktop world width');
   } finally { w.dispose(); }
 });
 
@@ -277,22 +281,22 @@ test('real pointer events pinch the camera out and back; releasing a finger ends
   const w = mount();
   try {
     const d0 = w.state.camera.zoom; // the seeded aspect-aware default
-    assert.ok(d0 > DEFAULT_ZOOM, 'sanity: the phone default is wider than the desktop one');
+    assert.equal(d0, resolvePhoneDefaultZoom(FOV, 844 / 390, TILT), 'sanity: the seeded flight-aspect default');
     // Pinch lives in the left thumb's zone: two contacts there arm the pair.
-    w.finger.down(1, 100, 600);
-    w.finger.down(2, 140, 600);
+    w.finger.down(1, 100, 200);
+    w.finger.down(2, 140, 200);
     assert.equal(w.model.pinch, null);
-    w.finger.move(1, 80, 600); // 40 -> 60 apart: past the start
+    w.finger.move(1, 80, 200); // 40 -> 60 apart: past the start
     assert.ok(w.model.pinch, 'the pair became a live pinch');
-    w.finger.move(2, 330, 600); // far past the armed distance
+    w.finger.move(2, 330, 200); // far past the armed distance
     const out = w.state.camera.zoom;
     assert.ok(out > d0 * 1.2, `pinch-out widened the frame (${d0.toFixed(0)} -> ${out.toFixed(0)})`);
-    w.finger.move(2, 60, 600); // squeeze back together
+    w.finger.move(2, 60, 200); // squeeze back together
     assert.ok(w.state.camera.zoom < out, 'pinch-in pulls the camera back');
-    w.finger.up(1, 116, 600);
+    w.finger.up(1, 116, 200);
     assert.equal(w.model.pinch, null, 'one finger up ends the gesture');
     const final = w.state.camera.zoom;
-    w.finger.move(2, 380, 600); // a lone contact moving afterwards does not zoom
+    w.finger.move(2, 380, 200); // a lone contact moving afterwards does not zoom
     assert.equal(w.state.camera.zoom, final);
     assert.equal(w.model.stick?.id, 2, 'the survivor owns the stick again');
   } finally { w.dispose(); }
@@ -330,19 +334,18 @@ test('a squeeze past the phone stop enters chase and the first spread reverses t
 test('the pinch band stops at the device default, not the wheel ceiling', () => {
   const w = mount();
   try {
-    const d0 = resolvePhoneDefaultZoom(FOV, 390 / 844, TILT);
+    const d0 = resolvePhoneDefaultZoom(FOV, 844 / 390, TILT);
     w.state.camera.zoom = d0;
-    w.finger.down(1, 100, 600); w.finger.down(2, 140, 600);
-    w.finger.move(2, 340, 600);
+    w.finger.down(1, 100, 200); w.finger.down(2, 140, 200);
+    w.finger.move(2, 340, 200);
     assert.ok(w.model.pinch);
-    w.finger.move(2, 60, 600); // squeeze far past the lower band in one drag
+    w.finger.move(2, 60, 200); // squeeze far past the lower band in one drag
     assert.ok(w.state.camera.zoom >= Math.max(45, d0 * MOBILE_PINCH_ZOOM_MIN_FACTOR) - 1e-9,
-      `pinch-in cannot close past 0.6x of the default (got ${w.state.camera.zoom.toFixed(0)})`);
-    w.finger.move(1, 60, 600); w.finger.move(2, 389, 600); // then spread to the cap
+      `pinch-in cannot close past 0.5x of the default (got ${w.state.camera.zoom.toFixed(0)})`);
+    w.finger.move(1, 60, 200); w.finger.move(2, 389, 200); // then spread to the cap
     assert.ok(w.state.camera.zoom <= d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR + 1e-9,
-      `pinch-out cannot open past 1.5x of the default (got ${w.state.camera.zoom.toFixed(0)})`);
-    assert.ok(d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR > 330,
-      'the device band still reaches wider than the old 330 chase ceiling');
+      `pinch-out cannot open past 2.0x of the default (got ${w.state.camera.zoom.toFixed(0)})`);
+    // (The old >330 portrait-band reach retired with the portrait fence, e65d501721.)
     assert.ok(d0 * MOBILE_PINCH_ZOOM_MAX_FACTOR < CAMERA_ZOOM_MAX,
       'the phone pinch band stays device-scaled, below the desktop 720 manual ceiling');
   } finally { w.dispose(); }

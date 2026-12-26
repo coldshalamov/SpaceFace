@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as readiness from '../src/render/pipelineReadiness.js';
-import { freezeOpeningGraphPublication, releaseOpeningGraphPublication,
+import { installOpeningCast, freezeOpeningGraphPublication, releaseOpeningGraphPublication,
   armSectorArrivalPublishRelease } from '../src/render/renderer.js';
-import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
-import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { getLoadRequirement, getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
@@ -21,8 +19,6 @@ function between(source, start, end) {
 
 // Use the live module so the renderer and recovery share the same requirement registry.
 const api = { ...readiness, freezeOpeningGraphPublication, releaseOpeningGraphPublication };
-const loadingSource = between(renderer, '    state.render.beginOpeningLoadingAdmission = () => {',
-  '    let openingCohort = createOpeningAdmissionCohort();');
 
 function fixture() {
   const calls = [];
@@ -34,26 +30,21 @@ function fixture() {
   const owner = stageLoadSession({ state, _meshes: new Map(), _meshBuildQueuedIds: new Set(),
     _meshBuildQueue: [], _meshBuildQueueHead: 0, 'holds.deferMeshStreaming': false,
     'picture.prepared': false });
-  // This is the complete live renderer's mesh-entry owner, including the graph/defer reset
-  // before its asynchronous iterator checks. Empty required entities avoid graphics work.
-  new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
-    'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
-    'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
-    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity',
-    'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', 'syncRepresentativeCombatActors',
-    'stageOpeningMeshes', 'admitRequiredOpeningShipMeshes', 'renderer', loadingSource)
-    .call(owner, state, { follow() { calls.push('begin'); }, obj: { updateMatrixWorld() {} } },
-      { Sphere: class { constructor(center, radius) { this.center = center; this.radius = radius; } }, Vector3: class {} },
-      () => null, {}, () => true, api.releaseOpeningGraphPublication, api.createOpeningLoadingAdmission,
-      function* () {}, api.observePipelineAdmission, () => Promise.resolve(), () => 1, () => false,
-      () => false, null, syncRepresentativeCombatActors, stageOpeningMeshes,
-      api.admitRequiredOpeningShipMeshes, state.render.renderer);
+  installOpeningCast(owner, { follow() { calls.push('begin'); }, obj: {} }, () => true);
   Object.assign(state.render, {
     prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
+    // f5847ee2f7 ([FND:LOAD-16]): publication recaptures membership from
+    // plan.drawLeaves and owes the shadow unit — the stub must carry both or
+    // the sector unit never completes and publication refuses the picture.
     captureOpeningSubmissionPlan: () => {
-      calls.push('capture'); return { complete: true, firstPlayablePipelineSet: { complete: true } };
+      calls.push('capture');
+      return { complete: true, drawLeaves: [], firstPlayablePipelineSet: { complete: true } };
     },
-    drainOpeningSubmissionPlan: async () => { calls.push('submission'); return { ok: true }; },
+    drainOpeningSubmissionPlan: async (_plan, options) => {
+      calls.push('submission');
+      options?.originatingRequirement?.completeUnit('shadow', { contextEpoch: state.contextRestoreSeq });
+      return { ok: true };
+    },
     prepareOpeningGpuResources: async () => { calls.push('resources'); return { skipped: false }; },
   });
   return { api, owner, state, calls,

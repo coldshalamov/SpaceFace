@@ -17,8 +17,9 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, live `state.player.tether` as
 // authority. Plants never read invented player stamps.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
+import * as lifecycle from '../plantLifecycle.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantMapOrder } from '../plantEntityViews.js';
@@ -62,24 +63,15 @@ export function inDeadLaneZone(pos, darkBeacons, tuning = DEAD_LANE_TUNING) {
   return false;
 }
 
+const freshDeadLaneRow = (now) => ({ lastHornAt: -Infinity, horns: 0, lastAt: now });
+const deadLaneRowStale = (old, now) => now - old.lastAt > DEAD_LANE_TUNING.hornCooldownS * 6;
+
 /**
  * Memory-row builder (pure): per-hull horn bookkeeping, FIFO + stale eviction at the cap.
  */
 export function deadLaneRowFor(memory, hullId, now, cap = DEAD_LANE_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > DEAD_LANE_TUNING.hornCooldownS * 6) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastHornAt: -Infinity, horns: 0, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshDeadLaneRow, deadLaneRowStale);
 }
 
 /**
@@ -90,9 +82,7 @@ export const deadLanePlant = {
   modes: ['flight'],
   name: 'plantsPl197',
   init(ctx) {
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers;
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._deadLaneMemory = new Map();
     this._deadLaneTowMemory = new Map();
     this._deadLaneBeacons = new Map(); // beaconId -> true while dark
@@ -101,13 +91,9 @@ export const deadLanePlant = {
     this._deadLaneThanksUntil = -Infinity;
     this._deadLaneCursor = 0;
     this._beaconScratch = [];
-    if (this.bus && typeof this.bus.on === 'function') {
-      this._deadLaneOff = [
-        this.bus.on('sector:enter', () => this._deadLaneReset()),
-        this.bus.on('sector:exit', () => this._deadLaneReset()),
-        this.bus.on('save:loaded', () => this._deadLaneReset()),
-      ];
-    }
+    const on = lifecycle.listenIfPresent(this);
+    on('sector:enter', () => this._deadLaneReset());
+    on('sector:exit', () => this._deadLaneReset());
     attachTowWatch(this, 'deadLane', () => this._deadLaneTowMemory);
   },
 
@@ -133,19 +119,10 @@ export const deadLanePlant = {
   _deadLaneDarkBeacons() {
     const out = [];
     for (const id of this._deadLaneBeacons.keys()) {
-      const b = this._entityById(id);
+      const b = rosterEntity(this.state, id);
       if (b && b.alive !== false) out.push(b);
     }
     return out;
-  },
-
-  _entityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _darkenLane(now) {
@@ -187,20 +164,20 @@ export const deadLanePlant = {
     if (this._deadLaneBeacons.size === 0) return;
 
     const darkBeacons = this._deadLaneDarkBeacons();
-    const player = this._entityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
 
     // Tow a lamp line: the player's tethered target (real tether seams, towWatch) is a lit
     // beacon and the player is inside the dark stretch — relight what the lamp line passes.
     let relitAny = false;
     if (player && player.alive !== false && player.pos) {
       const towTargetId = this._deadLaneTowTargetId(now);
-      const towTarget = this._entityById(towTargetId);
+      const towTarget = rosterEntity(this.state, towTargetId);
       const towingLamp = towTarget && towTarget.alive !== false && towTarget.type === 'beacon'
         && !(towTarget.data && towTarget.data.beaconDark === true);
       if (towingLamp && inDeadLaneZone(player.pos, darkBeacons)) {
         const relightSq = DEAD_LANE_TUNING.relightRadiusWu * DEAD_LANE_TUNING.relightRadiusWu;
         for (const [id] of this._deadLaneBeacons) {
-          const b = this._entityById(id);
+          const b = rosterEntity(this.state, id);
           if (!b || !b.pos) continue;
           const dx = b.pos.x - player.pos.x;
           const dz = b.pos.z - player.pos.z;
@@ -268,11 +245,6 @@ export const deadLanePlant = {
   },
 
   destroy() {
-    if (this._deadLaneOff) {
-      for (const off of this._deadLaneOff) {
-        if (typeof off === 'function') off();
-      }
-      this._deadLaneOff = null;
-    }
+    lifecycle.unsubscribe(this);
   },
 };

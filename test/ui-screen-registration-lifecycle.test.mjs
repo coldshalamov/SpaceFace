@@ -16,7 +16,10 @@ import {
   reconcileGameStartedScreens,
   scheduleDockedStationPresentation,
   ui,
+  openDueDeathReport,
+  wireDeathReport,
 } from '../src/ui/uiRoot.js';
+import { RESULTS_DEATH_DELAY_S } from '../src/systems/survivalResults.js';
 
 test('Shipworks stays out of startup preloads and keeps its F2-time literal import', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
@@ -748,4 +751,40 @@ test('uiRoot replacement and destroy own exactly one then zero comms recovery su
   assert.equal(owner.comms, null);
   assert.equal(roots, 0);
   assert.equal(bus._listeners.get('surrender:option')?.size || 0, 0);
+});
+
+test('the ship-loss report waits for the blast before it covers the world', () => {
+  const bus = createBus();
+  const pushes = [];
+  const owner = {
+    bus,
+    state: { simTime: 10, tick: 600 },
+    _gameOverShown: false,
+    _survivalRunLive: () => false,
+    _pushScreenWhenRegistered(id) { pushes.push(id); },
+  };
+  wireDeathReport(owner);
+  bus.emit('game:over', { reason: 'ship_destroyed' });
+  openDueDeathReport(owner);
+  assert.deepEqual(pushes, [], 'nothing covers the wreck on the death itself');
+
+  owner.state.simTime = 10 + RESULTS_DEATH_DELAY_S;
+  openDueDeathReport(owner);
+  openDueDeathReport(owner);
+  assert.deepEqual(pushes, ['gameOver'], 'the report opens once, on world time');
+
+  // A stalled world clock cannot withhold the only way back.
+  owner._gameOverShown = false;
+  bus.emit('game:over', { reason: 'ship_destroyed' });
+  owner.state.tick += 240;
+  openDueDeathReport(owner);
+  assert.equal(pushes.length, 2);
+
+  // A new game inside the wait drops the latch, and the owed report with it.
+  owner._gameOverShown = false;
+  bus.emit('game:over', { reason: 'ship_destroyed' });
+  owner._gameOverShown = false;
+  owner.state.simTime += 5;
+  openDueDeathReport(owner);
+  assert.equal(pushes.length, 2);
 });

@@ -217,7 +217,6 @@ export function createRubric() {
       // Register the delivery record BEFORE queuing: a floor that is free surfaces the line immediately.
       if (important) this._offer(key, text, now);
       this._emitVoice(text, key, important);
-      this.bus.emit('rubric:voice', { key, text });
       return true;
     },
     _emitVoice(text, key, important) {

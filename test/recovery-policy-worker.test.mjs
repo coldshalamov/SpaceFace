@@ -6,6 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { DOMAIN_COLD_TICKS, DOMAIN_ENUM_TICKS } from '../src/sim/runtime/simReadModel.js';
 import { laneCommandSink, installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { gameOverScreen } from '../src/ui/screens/gameOver.js';
@@ -42,6 +43,10 @@ test('progressed Adventure fixture: recovery with no cargo claim ends the trip p
     lean.publish(reply, { deliver: (m) => receive(structuredClone(m)) });
     await drain();
   };
+  const awaitMirror = async (condition, message) => {
+    for (let i = 0; i < DOMAIN_COLD_TICKS + DOMAIN_ENUM_TICKS && !condition(); i++) await tick();
+    assert.ok(condition(), message);
+  };
   try {
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
     lane = createSimLaneRuntime({ state: main, bus, registry: {}, helpers: {}, flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
@@ -68,8 +73,10 @@ test('progressed Adventure fixture: recovery with no cargo claim ends the trip p
     state.player.cargoPolicy = { coverFrac: 0.7, coverCr: 1000, premiumCr: 100 };
     registry.get('combat').kill(player, null, { origin: { kind: 'environmental' }, result: { dominantLayer: 'hull' } });
     assert.equal(state.combat.lastPlayerDefeat.recovery.cargoPayoutCr, 0);
-    for (let i = 0; i < 65 && !main.player.cargoPolicy; i++) await tick();
-    assert.ok(main.player.cargoPolicy, 'the read model starts with the live policy');
+    // The policy and defeat arrive on separate turns. The report supplies the authoritative
+    // operation id even when the wreck has already left the render roster.
+    await awaitMirror(() => main.player.cargoPolicy && main.combat?.lastPlayerDefeat?.recoveryOperationId,
+      'the live policy and the worker-issued recovery action reach Game Over');
     globalThis.document = fakeDom();
     const screen = Object.create(gameOverScreen);
     const manager = { top: () => 'gameOver', popScreen() {}, closeAll() {} };
@@ -82,15 +89,14 @@ test('progressed Adventure fixture: recovery with no cargo claim ends the trip p
     assert.equal(state.player.cargo.items.cmdty_ore_iron, 1);
     assert.equal(state.player.credits, 4500, 'the recovery charge applies once');
     assert.equal(state.player.cargoPolicy, undefined, 'recovery ends the trip policy even without a payout');
-    for (let i = 0; i < 65 && main.player.cargoPolicy; i++) await tick();
-    assert.equal(main.player.cargoPolicy, undefined, 'main read model observes the ended policy');
+    await awaitMirror(() => main.player.cargoPolicy === undefined, 'main read model observes the ended policy');
     const save = registry.get('save');
     const saved = await asWorker(() => structuredClone(save.serializeData()));
     state.player.cargoPolicy = { coverFrac: 0.5, coverCr: 123, premiumCr: 10 };
+    await awaitMirror(() => main.player.cargoPolicy?.coverCr === 123, 'a later trip policy is visible before restore');
     await asWorker(() => save._restore(saved, 'quick'));
-    for (let i = 0; i < 65 && main.player.cargoPolicy; i++) await tick();
     assert.equal(state.player.cargoPolicy, undefined, 'the ended policy stays ended after restore');
-    assert.equal(main.player.cargoPolicy, undefined, 'the restored read model stays truthful');
+    await awaitMirror(() => main.player.cargoPolicy === undefined, 'restore removes the later policy from the read model');
     assert.equal(state.player.credits, 4500);
   } finally { lane?.close(); host.shutdown(); globalThis.document = oldDocument; }
 });

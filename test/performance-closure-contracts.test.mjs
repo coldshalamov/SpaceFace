@@ -397,12 +397,17 @@ test('perf runtime copies bounded per-frame scalars into caller-owned storage', 
     simFrameMs: 1.5,
     presentationMs: 6,
     renderMs: 4.5,
+    renderPrepareMs: 0,
+    renderDrawMs: 0,
+    renderPostMs: 0,
     vfxMs: 0.5,
     feelMs: 0.25,
     uiMs: 0.75,
     admissionMs: 1.25,
     inputToPhotonMs: null,
     inputStampMs: null,
+    spatialQueries: 0,
+    spatialCandidates: 0,
   });
 });
 

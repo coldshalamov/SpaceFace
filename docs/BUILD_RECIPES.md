@@ -154,21 +154,18 @@ Applied to the shot: src/combat/adventureAttackReaders.js:114, then attackSpec.j
 
 **Trap.** Adventure's Ricochet is a separate id, `gunner_ricochet`. Reuse that id and Swarm and Adventure collide (swarmRanks.js:46-52).
 
-### Recipe 2 · Ranked pair / named combo (example: Shot+Bounce, RICOCHET WALL)
+### Recipe 2 · Ranked pair / named combo (example: Shot+Bounce, RICOCHET)
 
-1. src/data/swarmRanks.js:255 — add `[idA, idB, 'plain line']` to SWARM_RANK_PAIRS. partnersOf (:276) reads it both ways round.
-2. The pair's line shows on the card through pilotCards.js (partnersOf import at :25).
-3. For a banner word, add a SWARM_COMBOS row (:287): id, name, `needs` as `[card, minRank]` pairs, and `event`.
-4. src/systems/runSession.js:293 — subscribe to the event and call the matching detector (:1559-1664, e.g. `_onComboBounced`). It checks swarmComboNeedsMet and emits run:comboSeen (:1542), once per run.
-5. src/systems/swarmJuice.js:273 and :873 — `_onComboSeen` emits `swarm:word` kind 'combo' (:886). src/ui/swarmJuiceHud.js draws it.
+1. src/data/swarmRanks.js:274 — add a `pair(id, name, a, b, line)` row to SWARM_PAIRS: the two card ids, the stencilled name and the line the card face prints. partnersOf (:298) reads it both ways round; swarmPairLive (:311) says whether a run holds both cards.
+2. The pair's name and line show on the card through pilotCards.js (partnersOf).
+3. What the pair does: src/systems/swarmCardTricks.js — CARD_TRICKS (:41) holds its numbers and createSwarmCardTricks (:72) its hands. A trick listens for receipts the game already publishes, queues, and acts once a tick from survivalArena's slot, before fields and physics. Four pairs live elsewhere and only announce from there: RICOCHET and PINBALL in weapons, STRIKE in collisionConsequences, FLAIL in telekinesis.
+4. The system that does it announces `swarm:pair { id, x, z }`; the name is stencilled from swarmCardTricks.
 
-**Easy to miss.** a new combo needs its own detector branch in runSession. The table row alone does nothing.
+**Easy to miss.** a new pair needs a hand somewhere: the table row alone prints a name and does nothing.
 
-**Tests.** test/swarm-combos.test.mjs.
+**Tests.** test/swarm-combo-word.test.mjs, test/swarm-card-tricks.test.mjs.
 
-**Fastest check.** `node --test test/swarm-combos.test.mjs` (through own-tree).
-
-**Trap.** `needs` ranks must be reachable under each card's cap (Shot max 3, Mind max 4).
+**Fastest check.** `node --test test/swarm-combo-word.test.mjs test/swarm-card-tricks.test.mjs` (through own-tree).
 
 ### Recipe 3 · Legendary and evolution
 
@@ -240,7 +237,7 @@ STEPS (evolution):
 
 **Fastest check.** `node --test test/swarm-boss-round.test.mjs` (through own-tree).
 
-**Trap.** an act needs a tell of at least 90 locked ticks and at most 60 active ticks (validateCapitalBossEncounter).
+**Trap.** an act needs a tell of at least 90 locked ticks and at most 60 active ticks (`npm run content:check`, the build-time boss check in `scripts/content/check.mjs`).
 
 ### Recipe 7 · Player gun (example: Concussion Cannon S)
 
@@ -520,7 +517,7 @@ A NEW prompt should use: a timed decision with verbs → promptDeck; a spoken or
 3. Resolution: resolveLookMoodId at :502, then src/render/look.js.
 4. Quality gates: src/core/videoSettingsDefaults.js:88 ADAPTIVE_QUALITY_TIERS. shadows:true and the render graph with GTAO are on the `high` tier only. low and medium have shadows:false.
 
-**Easy to miss.** the sector needs a sectorComposition row (bump ARRANGEMENT_VERSION).
+**Easy to miss.** the sector needs a row in SECTOR_COMPOSITIONS (`src/data/sectorCompositions.js`). Do not retune v1 in a shipped campaign: add a version and bump ARRANGEMENT_VERSION.
 
 **Tests.** test/nocturne-settings.test.mjs, renderer-settings-runtime-truth.test.mjs (lookMoods tests: none found)
 

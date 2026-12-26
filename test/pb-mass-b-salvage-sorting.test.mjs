@@ -241,7 +241,7 @@ test('a failed clamp adoption on a booting physics port stays held silently, the
   state.tick += 20;
   clamp.createdTick = state.tick - 20;
   physics.loadTelemetry({ tension: 5000, impulse: 0, yank: 0 });
-  for (let i = 0; i < 24 && pocket.phase === 'held'; i++) {
+  for (let i = 0; i < 48 && pocket.phase === 'held'; i++) {
     state.tick += 1;
     attachments.updateTelemetryAndBreak();
     system.update(DT, state);
@@ -275,20 +275,21 @@ test('a sheared clamp frees the core and a clean tow pays the salvage bay in ful
   assert.ok(clamp);
 
   // A deliberate tow loads the clamp past its envelope: the kernel's break pass (real tension
-  // telemetry, past the 12-tick grace) first arms the universal 15-tick warning lease, then
+  // telemetry, past the 12-tick grace) first arms the universal warning lease — 36 ticks
+  // (0.6 s) since 2cfba106ea "any break announces itself for 0.6 seconds first" — then
   // shears the clamp when the load holds through it. The line's own budget is far higher —
   // the clamp is the end that gives.
   state.tick += 20;
   clamp.createdTick = state.tick - 20;
   physics.loadTelemetry({ tension: 5000, impulse: 0, yank: 0 });
   let brokeAt = -1;
-  for (let i = 0; i < 24 && brokeAt < 0; i++) {
+  for (let i = 0; i < 48 && brokeAt < 0; i++) {
     state.tick += 1;
     attachments.updateTelemetryAndBreak();
     if (attachments.get(clamp.id).state === 'broken') brokeAt = i + 1;
   }
   assert.ok(brokeAt > 0, 'the clamp envelope gives under a genuine tow load');
-  assert.ok(brokeAt <= 17, 'the shear lands inside the authored warning lease, not immediately');
+  assert.ok(brokeAt <= 38, 'the shear lands inside the authored warning lease, not immediately');
 
   tickSort(harness); // the sort read observes the shear
   assert.equal(state.salvage.sortPockets[0].phase, 'free', 'the broken clamp frees the core');

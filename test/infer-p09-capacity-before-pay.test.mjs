@@ -8,7 +8,7 @@ import { missions } from '../src/systems/missions.js';
 const SEED = 4242;
 const OFFER_ID = 'iron-run-4242';
 
-function harness(capVolume) {
+function harness(capVolume, fullSlots = false) {
   const state = createGameState(SEED);
   const bus = createBus();
   const charges = [];
@@ -20,7 +20,12 @@ function harness(capVolume) {
   bus.on('toast', (payload) => toasts.push(payload));
   state.simTime = 1200;
   state.player.credits = 5000;
-  state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume, richLots: [] };
+  // CARGO-BUILD-1 (7592bb895f): slots are the admission cap and volume is a readout —
+  // capVolume 0 still derives the 8-slot minimum bag. A full hold is a bag whose one
+  // slot stack is already full.
+  state.player.cargo = fullSlots
+    ? { items: { cmdty_ore_iron: 20 }, usedVolume: 0, usedMass: 0, capVolume, richLots: [], slots: [{ commodityId: 'cmdty_ore_iron', qty: 20 }], slotCount: 1 }
+    : { items: {}, usedVolume: 0, usedMass: 0, capVolume, richLots: [] };
   state.missions = {
     config: { refreshSec: 600, maxActive: 8 },
     nextId: 1,
@@ -55,14 +60,14 @@ function harness(capVolume) {
 }
 
 test('a full hold refuses the sealed offer and does not take collateral', () => {
-  const { state, owner, charges, toasts } = harness(0);
+  const { state, owner, charges, toasts } = harness(40, true);
   assert.equal(owner.acceptMission(OFFER_ID), false);
   assert.equal(state.missions.active.length, 0);
-  assert.deepEqual(state.player.cargo.items, {});
+  assert.deepEqual(state.player.cargo.items, { cmdty_ore_iron: 20 }, 'the load that was aboard stays aboard, untouched');
   assert.equal(state.player.credits, 5000);
   assert.equal(charges.length, 0);
   const text = toasts.map((row) => row && row.text).join(' ');
-  assert.match(text, /cargo/i);
+  assert.match(text, /hold space/i);
   assert.equal(/[a-z]+_[a-z0-9]+/.test(text), false);
 });
 

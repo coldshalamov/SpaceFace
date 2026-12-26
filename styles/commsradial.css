@@ -96,26 +96,6 @@ body.sf-radial-owns-frame .sf-tells { visibility: hidden; }
   line-height: 1.2;
 }
 
-.sf-commsfan__freq {
-  grid-column: 2;
-  font-family: var(--sf-data-face);
-  font-size: 12px;
-  color: var(--sf-calm);
-}
-
-.sf-commsfan__ribbon {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 22px;
-  color: var(--sf-you);
-}
-
-.sf-commsfan__ribbon path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-}
-
 .sf-commsfan__wedge {
   width: 100%;
   min-height: 0;
@@ -344,28 +324,12 @@ body.sf-radial-owns-frame .sf-tells { visibility: hidden; }
   font-family:var(--dp-face-display); font-variation-settings:"wght" 760, "wdth" 105;
   font-size:16px; letter-spacing:.04em; text-transform:uppercase; color:var(--dp-ink); text-shadow:var(--dp-emit);
 }
-#sf-commsfan .sf-commsfan__class, #sf-commsfan .sf-commsfan__freq {
+#sf-commsfan .sf-commsfan__class {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 68;
   letter-spacing:.16em; text-transform:uppercase; color:var(--dp-ink-mute);
 }
-/* the scope: the live trace over a fine graticule and a centre line, inside a recessed window */
-#sf-commsfan .sf-commsfan__ribbon {
-  height:30px; box-sizing:border-box; padding:3px 0; margin-top:4px; border-radius:2px; color:var(--dp-ink);
-  background:
-    linear-gradient(0deg, transparent calc(50% - .5px), rgb(232 226 212 / .16) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
-    repeating-linear-gradient(90deg, rgb(232 226 212 / .075) 0 1px, transparent 1px 19px),
-    repeating-linear-gradient(0deg, rgb(232 226 212 / .05) 0 1px, transparent 1px 7.5px),
-    var(--bg);
-  box-shadow:0 1px 0 rgb(255 236 204 / .06);
-  filter:drop-shadow(0 0 2px rgb(232 226 212 / .55)) drop-shadow(0 0 7px rgb(205 222 255 / .22));
-}
-/* the trace is a phosphor line: a bright core with its own glow over the graticule */
-#sf-commsfan .sf-commsfan__ribbon path { stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
 /* the track: one curved rail down the lamp column; keys bow along it */
 #sf-commsfan .sf-commsfan__wedgehost { position:relative; padding-left:24px; gap:5px; }
-#sf-commsfan .sf-commsfan__rail { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
-#sf-commsfan .sf-commsfan__rail path { fill:none; stroke:var(--bg); stroke-width:5; stroke-linecap:round; }
-#sf-commsfan .sf-commsfan__rail { filter:drop-shadow(0 1px 0 rgb(255 236 204 / .1)); }
 #sf-commsfan .sf-commsfan__wedge {
   position:relative; box-sizing:border-box; height:38px; min-height:0; transform:translateX(var(--bow, 0px));
   border:0; border-radius:2px; padding:0 12px 0 10px; gap:10px; color:var(--dp-ink-dim);
@@ -413,16 +377,12 @@ body.sf-radial-owns-frame .sf-tells { visibility: hidden; }
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 650, "wdth" 68; font-size:12px; letter-spacing:.1em;
   color:var(--dp-ink-mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:none;
 }
-@media (forced-colors: active) {
-  #sf-commsfan .sf-commsfan__rail path { stroke:CanvasText; }
-  #sf-commsfan .sf-commsfan__ribbon { background:Canvas; forced-color-adjust:auto; }
-}
 
 
   html.sf-reduce-motion #sf-commsfan, html.sf-reduce-motion .sf-commsfan__hub, html.sf-reduce-motion .sf-commsfan__wedge, html.sf-reduce-motion .sf-commsfan__glyph, html.sf-reduce-motion .sf-drawer--haildeck {
     transition: none;
   }
-  html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__rail path, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__wedge, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__hub, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__ribbon path, html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
+  html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__wedge, html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__hub, html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
     animation: none;
   }
 
@@ -434,10 +394,8 @@ html.sf-reduce-motion .sf-commsfan__glyph,
 html.sf-reduce-motion .sf-drawer--haildeck {
   transition: none;
 }
-html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__rail path,
 html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__wedge,
 html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__hub,
-html.sf-reduce-motion #sf-commsfan.is-open .sf-commsfan__ribbon path,
 html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
   animation: none;
 }
@@ -456,7 +414,6 @@ html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
   }
   #sf-commsfan .sf-commsfan__wedge::before { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
 
-  .sf-commsfan__ribbon,
   .sf-haildeck__ribbon {
     color: CanvasText;
     background: Canvas;
@@ -475,14 +432,8 @@ html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
    the contact plate settles, the signal trace powers up last. Leaving stays the 180 ms latch
    fade. The dasharray here is inert at rest: pathLength=1 (set by commsRadial.js) makes one dash
    cover the whole path, so a drawn-in spine and trace cost nothing after they land. */
-#sf-commsfan .sf-commsfan__rail path,
-#sf-commsfan .sf-commsfan__ribbon path,
 .sf-haildeck__ribbon path {
   stroke-dasharray: 1;
-}
-
-#sf-commsfan.is-open .sf-commsfan__rail path {
-  animation: sf-comms-rail-draw 420ms cubic-bezier(.22, 1, .36, 1) 60ms backwards;
 }
 
 #sf-commsfan.is-open .sf-commsfan__hub {
@@ -499,14 +450,8 @@ html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
 #sf-commsfan.is-open .sf-commsfan__wedge:nth-of-type(3) { animation-delay: 230ms; }
 #sf-commsfan.is-open .sf-commsfan__wedge:nth-of-type(n+4) { animation-delay: 275ms; }
 
-#sf-commsfan.is-open .sf-commsfan__ribbon path,
 .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
   animation: sf-comms-trace-in 420ms cubic-bezier(.22, 1, .36, 1) 300ms backwards;
-}
-
-@keyframes sf-comms-rail-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
 }
 
 @keyframes sf-comms-hub-in {
@@ -523,14 +468,6 @@ html.sf-reduce-motion .sf-drawer--haildeck.is-open .sf-haildeck__ribbon path {
 @keyframes sf-comms-trace-in {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
-}
-
-/* ── the plate is also a button: the frequency row carries a quiet deck hint ─────────────────── */
-.sf-commsfan__freq {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
 }
 
 .sf-commsfan__deckhint {

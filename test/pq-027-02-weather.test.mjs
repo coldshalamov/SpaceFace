@@ -385,13 +385,17 @@ async function runPlayerFight(simTime) {
     const wasp = host.hulls[1];
     host.assertBodies([host.player, wasp], 'player fight bodies');
     const shot = spawnShot(host, muzzle, vel);
+    const shotOwnerId = shot.data && shot.data.ownerId;
     host.step(1, {
       before({ state }) {
         state.world.currentSectorId = VEIL_WEATHER_SECTOR_ID;
         state.simTime = simTime;
       },
     });
-    host.assertBodies([shot], 'player shot body');
+    // c807c30c8c: projectiles deliberately fly in projectileFlight with no Rapier body
+    // (sg02DynamicBodyOwner skips type 'projectile'); assert integration, not a body.
+    assert.equal(shot.alive !== false, true, 'player shot integrates in projectileFlight');
+    assert.ok(Number.isFinite(shot.pos.x) && Number.isFinite(shot.pos.z), 'player shot has a live position');
     let missMin = dist2d(shot.pos, wasp.pos);
     host.step(FIGHT_SHOT_TICKS, {
       before({ state }) {
@@ -417,7 +421,8 @@ async function runPlayerFight(simTime) {
       hazardPhase: read && read.phase,
       playerInside: weather && weather.playerInside,
       phaseEvents: phases.length,
-      ownerId: shot.data && shot.data.ownerId,
+      ownerId: shotOwnerId,
+      playerId: host.player.id,
       proof: host.proof(),
     };
   } finally {
@@ -444,8 +449,8 @@ test('PQ-027.02 seed 2702 the player fires: calm misses the rail, surge finishes
   ].join(' '));
 
   assert.equal(surge.proof.backend, 'rapier-dynamic');
-  assert.equal(surge.ownerId, calm.ownerId);
-  assert.ok(surge.ownerId, 'the round is the player\'s');
+  assert.equal(surge.ownerId, surge.playerId, 'the surge round is the player\'s');
+  assert.equal(calm.ownerId, calm.playerId, 'the calm round is the player\'s');
   assert.equal(surge.phase, 'surge');
   assert.ok(surge.remainingS > 0, 'the player can read how long the surge still has');
   assert.equal(surge.playerInside, true, 'the player is in the storm, not a spectator');

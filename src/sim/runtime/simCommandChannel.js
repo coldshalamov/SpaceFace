@@ -244,7 +244,8 @@ export function applySimCommandEnvelope(env, ctx) {
       if (typeof ctx.keepalive === 'function') ctx.keepalive(p && p.wallDt);
       return { type: SIM_COMMAND_TYPES.KEEPALIVE };
     case SIM_COMMAND_TYPES.UI:
-      if (typeof ctx.applyUiFold === 'function') ctx.applyUiFold(p);
+      if (p?.worldNews) state.worldNews = p.worldNews;
+      else if (typeof ctx.applyUiFold === 'function') ctx.applyUiFold(p);
       return { type: SIM_COMMAND_TYPES.UI };
     case SIM_COMMAND_TYPES.VIEWPORT:
       if (typeof ctx.setViewport === 'function') ctx.setViewport(p && p.w, p && p.h);

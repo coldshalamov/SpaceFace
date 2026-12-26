@@ -14,6 +14,7 @@ import {
   measureThrusterAuthority,
   queuePhysicsImpulse,
   readPhysicsTelemetry,
+  requestPhysicsTelemetry,
 } from '../../../../src/core/physicsAuthority.js';
 import { HITSTUN_IMPULSE_EVENT, hitstunMassFactor, recordImpulseProvenance, resolveHitstunLaw } from '../../../../src/combat/impulseKernel.js';
 import { isRecovering, readTumbleStatus } from '../../../../src/combat/tumbleStatus.js';
@@ -192,6 +193,8 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
       team: 1,
     });
     writeNpcIntent(victim, source === 'gun' || source === 'rope_throw' ? { moveZ: 1 } : emptyIntent());
+    // Physics publishes measured post-solve state only for hulls that ask for it.
+    requestPhysicsTelemetry(victim);
 
     if (hullId === 'ship_wasp') {
       victim.combatSpeed = 105;

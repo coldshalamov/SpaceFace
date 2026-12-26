@@ -17,7 +17,6 @@
 //   game:new / game:newGame; destroy() unsubscribes.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
 export const PLANTS_RATE_EVENT = 'plants:pl354:rate';
@@ -61,10 +60,6 @@ export function createPl354GoodHullRate() {
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('entity:killed', (p = {}) => this._onKilled(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
-      this._pl354TowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'pl354', () => this._memory);
     },
 

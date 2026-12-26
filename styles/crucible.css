@@ -163,7 +163,6 @@ html body #screens .sf-crucible-door .sf-crd-hulls .fh-tile {
 
 /* Run Over. The lift stays anchored to the service deck at every size. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
-  --ro-stencil: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
   --ro-read: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   --ro-mono: var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   --ro-bone: var(--dp-ink, #e8e2d4);

@@ -42,7 +42,9 @@ test('Momentum Sink is a reachable small-slot setup weapon with no control effec
 
   assert.ok(weapon);
   assert.equal(weapon.size, 'S');
-  assert.equal(weapon.requiresTech, 'tech_graviton_drives');
+  // cbe175144f (five-powers merge): the sink retired off the research tree, so the
+  // graviton reaches nothing and the weapon carries no requiresTech gate any more.
+  assert.equal(weapon.requiresTech, undefined);
   assert.ok(weapon.dmg > 0 && weapon.dmg < 10);
   assert.ok(weapon.impulsePerHit > 0 && weapon.impulsePerHit <= 1,
     'the setup round has a readable hit ping, not a displacement payoff');
@@ -118,8 +120,14 @@ test('a landed sink uses the live physics owner without taking over flight state
     const command = consumePhysicsCommand(target);
     assert.equal(command.control, null, 'the sink does not write a thrust/brake/steering controller');
     assert.deepEqual(command.torqueImpulses, [], 'the sink does not write facing torque');
-    assert.equal(command.impulses.length, 1, 'the status queues one additive linear impulse');
-    queuePhysicsImpulse(target, command.impulses[0]);
+    // Two additive impulses land: the authored hit ping (impulsePerHit 1, provenance
+    // momentum_sink_latch — asserted above) and the status's own frame pull, the one
+    // impulse with no provenance tag. The status queues exactly one of its own.
+    const sinkImpulses = command.impulses.filter((impulse) => !impulse.provenance);
+    assert.equal(sinkImpulses.length, 1, 'the status queues one additive linear impulse');
+    assert.deepEqual(command.impulses.filter((impulse) => impulse.provenance).map((impulse) => impulse.provenance.tag),
+      ['momentum_sink_latch'], 'the hit pings once, and nothing else pushes the target');
+    for (const impulse of command.impulses) queuePhysicsImpulse(target, impulse);
 
     owner.step(SIM_DT);
     assert.ok(relativeSpeed(target.vel, attacker.vel) < relativeBefore,

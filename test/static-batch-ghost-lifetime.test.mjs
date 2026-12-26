@@ -33,7 +33,10 @@ function evictSource(fixture) {
   assert.equal(fixture.disposals(), 0, 'the live ghost still owns the geometry');
 }
 
-test('phase blink preview owns a lease until actual presentation disposal', () => {
+test('phase blink preview presents the fold preview until actual presentation disposal', () => {
+  // FX-35 (b65b2a52dc) replaced the cloned phaseBlinkGhost hull with the fold
+  // preview mask (SF_BlinkPreview), which reads hull positions without cloning
+  // or leasing the source geometry — no cache lease exists to hold any more.
   clearStaticBatchGeometryCacheForTests();
   const fixture = sourceFixture();
   const scene = new THREE.Scene();
@@ -46,10 +49,11 @@ test('phase blink preview owns a lease until actual presentation disposal', () =
   try {
     owner.attach(scene);
     owner.sync(state, fixture.root, null, 0);
-    assert.ok(scene.children.some(child => child.userData?.phaseBlinkGhost));
-    evictSource(fixture);
+    assert.ok(scene.children.some(child => child.name === 'SF_BlinkPreview'),
+      'the aiming preview is the fold mask mesh');
     owner.dispose();
-    assert.equal(fixture.disposals(), 1);
+    assert.ok(!scene.children.some(child => child.name === 'SF_BlinkPreview'),
+      'disposal removes the preview from the scene');
   } finally {
     owner.dispose();
     fixture.material.dispose();
@@ -78,6 +82,12 @@ test('Crucible ghost owns a lease until actual presentation disposal', () => {
     assert.ok(scene.children.some(child => child.userData?.crucibleGhost));
     evictSource(fixture);
     owner.dispose();
+    // ADV-SMOOTH-1 (6c17f6ab0e): a released geometry keeps its cache key while
+    // idle instead of disposing at the last release; it disposes when idle
+    // pressure (limit 1, set by the evictor) trims it.
+    for (let i = 0; i < 4 && fixture.disposals() === 0; i++) {
+      rememberStaticBatchGeometry(`ghost-pressure-${i}`, new THREE.BoxGeometry(), 1);
+    }
     assert.equal(fixture.disposals(), 1);
   } finally {
     owner.dispose();

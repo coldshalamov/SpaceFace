@@ -319,9 +319,15 @@ test('hero kill obtains a blade slot after the pool is full without growing capa
   assert.equal(after.capacity, cap);
   assert.ok(after.evicted > filled.evicted);
   assert.ok(after.spawned > filled.spawned);
-  for (const mesh of fx.getMeshes()) {
-    assert.equal(mesh.instanceMatrix.array.length, mesh.count * 16);
-  }
+  // 9b3b0f1930 packs only the visible prefix into the draw buffer (mesh.count = drawIndex),
+  // so untouched pools legitimately sit at count 0 over a full-capacity preallocation.
+  // The no-growth contract is the buffer never exceeding its pool capacity.
+  const poolCapacities = [ARCADE_STRUCTURAL_FX_CAPACITY.blades, ARCADE_STRUCTURAL_FX_CAPACITY.arcs,
+    ARCADE_STRUCTURAL_FX_CAPACITY.shards, ARCADE_STRUCTURAL_FX_CAPACITY.plates];
+  fx.getMeshes().forEach((mesh, index) => {
+    assert.equal(mesh.instanceMatrix.array.length, poolCapacities[index] * 16);
+    assert.ok(mesh.count <= poolCapacities[index]);
+  });
   fx.dispose();
 });
 

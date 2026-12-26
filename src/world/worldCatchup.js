@@ -110,10 +110,6 @@ export function itineraryPositionInto(intent, simTime, out) {
   return sampleRoute(intent, simTime, out, false);
 }
 
-export function itineraryPosition(intent, simTime) {
-  return itineraryPositionInto(intent, simTime, { x: 0, z: 0 });
-}
-
 export function itineraryVelocityInto(intent, simTime, out) {
   return sampleRoute(intent, simTime, out, true);
 }

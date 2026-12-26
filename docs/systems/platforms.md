@@ -281,7 +281,8 @@ a stale version and verifies each SFS header without starting a simulation.
 ## 4. Decided, not yet built
 
 - A fresh phone profile picks the Phone picture by itself at boot (coarse pointer, short side 600 px
-  or less). `isPhoneRenderContext` exists but nothing calls it, and the default preset is `medium`.
+  or less). Today the first run (`applyFirstRunGraphicsPreset`, `src/core/graphicsProfileBootstrap.js`)
+  gives such a phone the `low` or `medium` preset, not `phone`.
 - A continuous haptic on the Rope's tension for touch (phones pulse on events only), and an 8 percent
   stick dead zone on touch (the code uses 12 percent).
 - Touch Rope pick with a larger screen-pixel radius.

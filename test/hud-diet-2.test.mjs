@@ -2,7 +2,7 @@
 //
 // Live routes driven here, with recording canvases:
 //  · the flight minimap (createChartMinimap().paint) bakes its chart ground into tiles; moving
-//    traffic never rebakes a tile, a moved rock repaints only the tile it is in;
+//    traffic and moved rocks (live marks since 98319da2a5) never rebake a tile;
 //  · the chart model keeps a ground revision that ignores the moving marks.
 
 import test from 'node:test';
@@ -126,7 +126,7 @@ function bootFlight(seed) {
   return { state, helpers, player };
 }
 
-test('moving traffic never rebakes the minimap ground; a moved rock repaints its tile in place', () => {
+test('moving traffic never rebakes the minimap ground; a moved rock updates its mark, not the tile', () => {
   const { document, canvases } = recordingDocument();
   const restore = installGlobals(document, 1920, 1080);
   try {
@@ -156,15 +156,15 @@ test('moving traffic never rebakes the minimap ground; a moved rock repaints its
     paint(1000 + 1700);
     assert.equal(tileBakes(canvases), 0, 'traffic and wrecks on the move leave every baked ground tile as it is');
 
-    // The rock is ground: moving it well past a baked pixel repaints its tile, into the same canvas.
+    // Since 98319da2a5 [FND:SIM-13b] a rock is a live mark, not baked ground: moving it
+    // updates its mark at once and leaves every baked tile untouched (no ghost, no rebake).
     clearLogs(canvases);
     rock.pos.x += 400;
     paint(1000 + 3300);
-    assert.ok(tileBakes(canvases) > 0, 'a moved rock repaints the ground under it');
-    assert.equal(canvases.length, canvasCount, 'a repainted tile reuses its own canvas');
+    assert.equal(tileBakes(canvases), 0, 'a moved rock updates its mark, not the baked ground');
+    assert.equal(canvases.length, canvasCount, 'no new tile canvas is baked for a moved rock');
 
-    // A drift far under one baked pixel at the scope's scale changes the model's ground (to the
-    // unit) but not one pixel of the tile, so nothing repaints.
+    // A sub-pixel drift likewise repaints nothing.
     clearLogs(canvases);
     rock.pos.x += 1.2;
     paint(1000 + 5000);

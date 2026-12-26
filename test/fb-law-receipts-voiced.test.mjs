@@ -55,25 +55,35 @@ test('the scripted incident (seed 4242) voices each of the six law steps once', 
 
   // The scripted incident: a raider's attack on a freighter beside the customs ring while the
   // player is docked there with a priced warrant on their own sheet.
+  // CX-061 (6981c21c21) gates every bark through one radio: the same speaker may not
+  // speak twice inside BARK_SPEAKER_GAP_S (20 s). A real incident's steps land seconds
+  // apart, so space each emission past the gap — the lawStepSaid dedupe still refuses
+  // a second voicing of the same receipt.
+  const pace = () => { run.state.simTime += 25; run.state.tick += 1500; };
   bus.emit('law:fineAssessed', {
     stationId: 'station_tethys_customs', offer: true, amount: 250,
     wantedTier: 'SCAN', heatLevel: 1,
   });
+  pace();
   bus.emit('law:distressRaised', {
     id: 'inc-4242', attackerId: 'raider-1', victimId: 'hauler-1',
     factionId: 'faction_scn', victimAnchor: { x: 120, z: 0 },
     stationId: 'station_tethys_customs',
   });
+  pace();
   bus.emit('law:responseDeferred', {
     incidentId: 'inc-4242', stationId: 'station_tethys_customs', spawnBudgetDeferred: true,
   });
+  pace();
   bus.emit('law:incidentResolved', {
     id: 'inc-4242', attackerId: 'raider-1', victimId: 'hauler-1',
     victimAnchor: { x: 120, z: 0 }, resolvedBy: 'patrol',
   });
+  pace();
   bus.emit('law:wantedWarrantReleased', {
     contractId: 'warrant-4242', hunterId: 'hunter-1', targetId: run.player.id,
   });
+  pace();
   bus.emit('law:sanctuaryWithdrawal', {
     attackerId: 'raider-1', targetId: run.player.id,
     stationId: 'station_tethys_customs', firstWithdrawal: true,
@@ -140,6 +150,8 @@ test('a re-emitted receipt cannot restate itself', () => {
   bus.emit('law:distressRaised', { ...payload });
   bus.emit('law:distressRaised', payload);
   assert.equal(said.length, 1, 'one incident, one readback — refills never repeat the line');
+  // Past the CX-061 speaker gap the dedupe key (not the gate) is what refuses a restatement.
+  run.state.simTime += 25; run.state.tick += 1500;
   // The dock offer also dedupes across re-emission.
   bus.emit('law:fineAssessed', {
     stationId: 'station_tethys_customs', offer: true, amount: 250,

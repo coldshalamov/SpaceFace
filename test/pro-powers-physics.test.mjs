@@ -42,7 +42,7 @@ async function boot({ seed = 4242 } = {}) {
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: -320 }, radius: 12, collides: true,
     vel: { x: 0, z: 0 }, rot: 0, angVel: 0, hull: 200, hullMax: 200,
-    flightModel: { inertia: 88 }, flags: {}, cap: 70,
+    flightModel: { inertia: 88 }, flags: {}, cap: 70, capMax: 70,
     physicsBody: { schemaVersion: 1, radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
     data: { combatProfileId: 'combat_profile_standard_ship' },
   });

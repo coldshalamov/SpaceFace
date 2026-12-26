@@ -57,16 +57,29 @@ test('ordinary metallic field yields finite loose ore; survey arrives physically
 test('actual material tags remain intact and optical structures remain unmineable', {timeout:120000}, async t => {
   const h=await pallasSeamNativeFixture();t.after(()=>h.close());
   const mining=h.sim.registry.get('mining');
+  let previousRock=null;
   for(const material of ['metal','crystal']) {
+    // Both rocks spawn at the same scan spot; retire the first so aim scoring cannot
+    // keep returning it for the second material.
+    if(previousRock) previousRock.alive=false;
     const data=environmentSurfaceData(material,{typeId:material==='metal'?'ast_metallic':'ast_crystalline',oreHP:100,oreHPMax:100,yieldU:8});
     const rock=h.sim.spawn({type:'asteroid',pos:{x:h.player.pos.x+50,z:h.player.pos.z},radius:12,hull:100,hullMax:100,data});
+    previousRock=rock;
     const tag=rock.data.opticMaterial;
     h.state.input.worldObjectTargetId=rock.id;
     assert.equal(mining._acquireTarget(h.player,240,h.state),rock,'ordinary pointed target stays eligible');
-    assert.ok(mining.applyMining(rock.id,18,1,h.player.id)>0);
+    // Off-seam cuts bank fractional ore (SEAM_YIELD_OFF is a yield fraction, mining.js:204,
+    // landed in 9b3b0f1930): one 18dps second shaves ore-HP long before a whole unit
+    // releases, so the bite is read on ore-HP, not the whole-unit return.
+    const hpBefore=rock.data.oreHP;
+    mining.applyMining(rock.id,18,1,h.player.id);
+    assert.ok(rock.data.oreHP<hpBefore,'beam bites a surface-tagged rock');
     assert.equal(rock.data.opticMaterial,tag);
     const hp=rock.data.oreHP;rock.data.opticStructureId='authored-optic-lattice';
-    assert.equal(mining._acquireTarget(h.player,240,h.state),null,'real optic lattice is not a mining target');
+    // The lattice rock itself must drop out of acquisition; a neighbouring field rock
+    // may legitimately be acquired instead, so the refusal pins on this rock (and the
+    // direct applyMining==0 below), not on an empty scan.
+    assert.notEqual(mining._acquireTarget(h.player,240,h.state),rock,'real optic lattice is not a mining target');
     assert.equal(mining.applyMining(rock.id,18,1,h.player.id),0);assert.equal(rock.data.oreHP,hp);
   }
 });

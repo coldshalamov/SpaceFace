@@ -84,7 +84,7 @@ R11 in `design/overhaul/00_RULINGS.md` (a calm world: pilots manage speed near r
 - Ambient counts are re-capped at 8 after every multiplier, so `trafficPerMin` alone will not crowd a sector.
 - Offscreen catch-up moves ships along itineraries only: it never decides a fight, consumes a unique target or finishes a delivery.
 - A far row that anchors nothing for `FAR_ROW_ORPHAN_GRACE_S` is dropped; a row carrying a live `jobId` or `worldRecordId` is kept. A new durable record without one of those ids is lost on eviction.
-- Sector-enter spawning can be deferred (`deferSectorEnterMaterialization`, `src/core/sectorEnterDefer.js`) and a stale replayed enter is ignored by `enterEpoch`; a second listener minting its own roster breaks this.
+- Sector-enter spawning runs inside the `sector:enter` listener, and a stale replayed enter is ignored by `enterEpoch`; a second listener minting its own roster breaks this.
 - Traffic and jobs use `state.rng`, `hash32`, `state.simTime` and `state.tick`; a `Math.random` or wall-clock read moves the `check:sim` golden.
 
 ## 6. Where to change X

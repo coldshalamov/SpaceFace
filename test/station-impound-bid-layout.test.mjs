@@ -111,20 +111,32 @@ test('phone station chooser can confirm a real fitting purchase inside safe inse
     await hardpoint.click();
     const buy = page.locator('[data-buyfit="wpn_autocannon_s"]').first();
     await buy.scrollIntoViewIfNeeded();
+    // Fitting is one press since edc4f3fad0: only a danger spend (at least half
+    // the purse) or a job-breaking swap asks again. At the healthy 18400 cr
+    // balance the 5200 cr autocannon buys on the press, no dialog.
     await buy.click({ timeout: 7000 });
-    await page.locator('.sf-confirm__cancel').click();
-    assert.equal(await page.evaluate(() => BENCH.state.player.credits), 18400);
-    assert.equal(await page.evaluate(() => BENCH.state.player.ownedShips[0].fittings[0]), 'wpn_pulse_laser_s');
-    assert.equal(await page.evaluate(() => window.__purchases.length), 0);
-    await buy.click({ timeout: 7000 });
-    const dialog = page.locator('.sf-confirm');
-    const box = await dialog.boundingBox();
-    assert.ok(box && box.y >= 47 && box.y + box.height <= 844 - 34, 'confirmation remains within safe vertical bounds');
-    await page.locator('.sf-confirm__ok').click();
     await page.waitForFunction(() => window.__purchases.length === 1);
     assert.equal(await page.evaluate(() => BENCH.state.player.credits), 13200);
     assert.equal(await page.evaluate(() => BENCH.state.player.ownedShips[0].fittings[0]), 'wpn_autocannon_s');
     assert.equal(await page.evaluate(() => BENCH.state.player.moduleInventory.some(item => item.defId === 'wpn_pulse_laser_s')), true);
+    // Danger case, staged at 9000 cr against the 5200 cr flamethrower, asks again.
+    await page.evaluate(() => { BENCH.state.player.credits = 9000; });
+    await hardpoint.click();
+    const buyFlame = page.locator('[data-buyfit="wpn_flamethrower_s"]').first();
+    await buyFlame.scrollIntoViewIfNeeded();
+    await buyFlame.click({ timeout: 7000 });
+    const dialog = page.locator('.sf-confirm');
+    const box = await dialog.boundingBox();
+    assert.ok(box && box.y >= 47 && box.y + box.height <= 844 - 34, 'confirmation remains within safe vertical bounds');
+    await page.locator('.sf-confirm__cancel').click();
+    assert.equal(await page.evaluate(() => BENCH.state.player.credits), 9000);
+    assert.equal(await page.evaluate(() => BENCH.state.player.ownedShips[0].fittings[0]), 'wpn_autocannon_s');
+    assert.equal(await page.evaluate(() => window.__purchases.length), 1);
+    await buyFlame.click({ timeout: 7000 });
+    await page.locator('.sf-confirm__ok').click();
+    await page.waitForFunction(() => window.__purchases.length === 2);
+    assert.equal(await page.evaluate(() => BENCH.state.player.credits), 3800);
+    assert.equal(await page.evaluate(() => BENCH.state.player.ownedShips[0].fittings[0]), 'wpn_flamethrower_s');
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

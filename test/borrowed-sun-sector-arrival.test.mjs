@@ -61,7 +61,7 @@ test('Borrowed Sun opens after an ordinary Helios-to-Tethys gate jump with nativ
     assert.ok(carrier, 'the owner materializes the carrier after sector arrival');
     assert.equal(owner.readout().phase, 'open',
       'the sector-owned visit clock should naturally progress arrive → deploy → open at distance');
-    assert.equal(owner._native(carrier), null,
+    assert.ok(owner._native(carrier) === null, // equal() diffs the whole physics table until the machine dies
       `the distant carrier should remain outside local native physics residency; ${JSON.stringify(nativeEvidence(owner, physics, state, carrier))}`);
     assert.equal(owner.serviceStatus().ok, false,
       'the remote open phase must not grant service without its native berth');
@@ -133,6 +133,5 @@ function nativeEvidence(owner, physics, state, entity) {
     proxyId: record?.proxyId,
     revision: record?.revision,
     bodyRevision: entity.physicsBody?.revision,
-    kinematics: record?.kinematics,
   };
 }

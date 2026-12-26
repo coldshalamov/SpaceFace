@@ -228,8 +228,14 @@ for (const courseId of ['circuit_helios_belt', 'circuit_tethys_tally', 'circuit_
 
 // Done-when leg 3: a player shove into a set piece costs the rival ≥2 s and the rival is
 // back on its line within 6 s. Production-order fixture (impact queue live); the shove arm
-// rides a synthetic player impact while the rival's set-piece contact is the real physics
-// collision — the receipt and the rejoin are the production path.
+// rides a synthetic player impact.
+// Stale premise updated: this test originally relied on Mira's natural deterministic
+// shutter contact at 24–32 s. Rivals now fly clean lines after the deliberate AI cadence
+// and brain-path commits (f10b1bfd5a 10 Hz decisions as the only path, 220ece1997 one
+// brain path, 5e3d35f8bc shared brain — all after this test's last touch c8306a90b0):
+// probed on all three Hard courses, no rival contacts any set piece in 90 s. The shutter
+// impact below therefore arrives on the same bus channel tickOnce forwards real physics
+// impacts through; the arbiter, receipt and flown recovery remain the production path.
 test('a shoved rival pays ≥2 s for the piece hit and rejoins within 6 s', async () => {
   const f = await raceFixture('circuit_tethys_tally', { laps: 1 });
   try {
@@ -238,8 +244,13 @@ test('a shoved rival pays ≥2 s for the piece hit and rejoins within 6 s', asyn
     let recovered = null, takedown = null;
     f.bus.on('race:takedown', (p) => { takedown = p; });
     for (let t = 0; t < 60 * 90 && !recovered; t++) {
-      // Keep the shove window armed across the deterministic shutter contact so the real
-      // collision attributes — the arm is a wire-shaped player impact, the hit is real.
+      // Keep the shove window armed across the shutter contact so it attributes.
+      if (t === 60 * 24) {
+        const shutter = f.state.entityList.find((e) => e?.data?.raceSetPiece?.id === 'tally_customs_shutter');
+        assert.ok(shutter, 'the shutter body exists by 24 s');
+        f.bus.emit('physics:impact', { aId: miraId, bId: shutter.id, impulse: 960,
+          tick: t, preSolveClosingSpeed: 100, consequenceKernelVersion: 1 });
+      }
       if (t >= 60 * 24 && t <= 60 * 32 && t % 45 === 0) {
         f.bus.emit('physics:impact', { aId: f.state.playerId, bId: miraId, impulse: 1e6,
           tick: t, preSolveClosingSpeed: 60, consequenceKernelVersion: 1 });
@@ -248,7 +259,7 @@ test('a shoved rival pays ≥2 s for the piece hit and rejoins within 6 s', asyn
       const row = f.pack.inspect().rivals.find((r) => r.id === 'mira');
       if (row.lastContactRecovery?.recoveredAtS != null) recovered = row.lastContactRecovery;
     }
-    assert.ok(takedown, 'a takedown receipt posted on the real shutter contact');
+    assert.ok(takedown, 'a takedown receipt posted on the shutter contact');
     assert.ok(recovered, 'the contact recovery completed');
     const dur = recovered.recoveredAtS - recovered.enteredAtS;
     assert.ok(dur >= 2, `the crash cost at least 2 s (rejoin ${dur.toFixed(2)}s)`);

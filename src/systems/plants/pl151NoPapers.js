@@ -66,9 +66,11 @@ export function createPl151NoPapers() {
         }
       });
       on('sector:exit', () => this._closeWindow(false));
-      on('save:loaded', () => this._closeWindow(false));
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      // The works is whatever the saved claims already have built.
+      on('save:loaded', () => {
+        this._modulesBuilt = (this.state.claims?.bodies || []).reduce((n, b) => n + (b.modules?.length || 0), 0);
+        if (this._modulesBuilt) this._nextHailAt = this._now() + NO_PAPERS_TUNING.firstHailDelayS;
+      });
     },
 
     destroy: encounter.destroySession,
@@ -154,7 +156,18 @@ export function createPl151NoPapers() {
           return { x: Number(e.pos?.x) - NO_PAPERS_TUNING.buyerOffsetWu, z: Number(e.pos?.z) };
         }
       }
-      // No works part lying about: hang the buyer on the first claimed body.
+      // No works part lying about: hang the buyer on the live claimed yard (claims.js).
+      const claimBodies = this.state?.claims?.bodies;
+      if (Array.isArray(claimBodies) && claimBodies.length > 0) {
+        // Only a yard in this sector: another sector's claim would hang the buyer out of reach.
+        const sectorId = this.state?.world?.currentSectorId;
+        for (const body of claimBodies) {
+          if (!body || body.sectorId !== sectorId) continue;
+          const x = Number(body.x ?? body.pos?.x);
+          const z = Number(body.z ?? body.pos?.z);
+          if (Number.isFinite(x) && Number.isFinite(z)) return { x, z };
+        }
+      }
       for (const e of this._entities(this.state)) {
         if (e?.alive !== false && e?.data?.claim === true) {
           return { x: Number(e.pos?.x ?? e?.x), z: Number(e.pos?.z ?? e?.z) };

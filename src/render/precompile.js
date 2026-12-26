@@ -24,27 +24,14 @@ import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
 import {
   getAuthoredUpgradeQueueStats,
-  holdAuthoredUpgradeQueueForFirstFlight,
-  isInitialAuthoredCompositionEntity,
-  pumpAuthoredUpgradeQueue,
-  requestOpeningCompositionUpgrades,
-  resumeAuthoredUpgradeQueueAfterOpening,
   shipArchetypeKeyForDefId,
   shipArchetypesForPrecompile,
-  waitForAuthoredUpgradeQueueIdle,
 } from './partsLibrary.js';
-import { applyRealtimeCanopyPolicy } from './canopyMaterialPolicy.js';
-import { build47aScenarioProp } from './scenarioProps47a.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
-import { noteLoadTimerExpired } from '../core/loadSession.js';
-import { createWormholePipelineMesh } from './spaceBackground.js';
 import { buildVfxPrecompileSalvoSliced, createVfxPrecompileSalvo, visiblePointLightBudget } from './vfx.js';
-import { ensurePlumeNoiseVolume } from './thruster/volume/plumeNoiseVolume.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
-import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
-import { createActionPrimitivePrecompileMesh } from './vfx/actionPrimitives.js';
 export { visiblePointLightBudget };
 import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
@@ -103,9 +90,9 @@ export function manifestProofPassesFor(options = {}) {
  * Feed the content-manifest proof ledger from a finished precompile. Every hull whose program
  * family (shipArchetypeKeyForDefId) this renderer compiled is proven per id. `passes` is exactly
  * what was linked (see manifestProofPassesFor): never more, so a screen-only warm cannot vouch
- * for the off-screen variant the flight world draws. The global group (projectiles, the common
- * rock) proves nothing here: those families are own-lane (MANIFEST_OWN_LANE_FAMILIES) and the
- * in-flight decision never reads them.
+ * for the off-screen variant the flight world draws. The global group (the common rock and the
+ * other shared families) proves nothing here: those are own-lane (MANIFEST_OWN_LANE_FAMILIES)
+ * and the in-flight decision never reads them.
  */
 export function feedManifestProofFromPrecompile(renderer, {
   compiledShipKeys = compiledShipKeysFor(renderer),
@@ -400,7 +387,7 @@ async function precompileNow(
   staging.position.set(-50000, -50000, -50000);
   scene.add(staging);
   let lightStaging = null;
-  let canopyPipelineWarmup = null;
+  let globalWarmup = null;
   let keepWarmupPrograms = false;
   let stagingAttached = true;
 
@@ -454,25 +441,15 @@ async function precompileNow(
       }
     }
     if (includeGlobalPipelines && !globalPipelinesCompiledByRenderer.has(renderer)) {
-      const globalWarmup = new THREE.Group();
+      globalWarmup = new THREE.Group();
       globalWarmup.name = 'SF_Precompile_Global_Pipelines';
       staging.add(globalWarmup);
       // One warm-up group per task: the incremental warm yields after each so no single frame
       // carries all of the construction work.
       const yieldBetweenGroups = incremental ? yieldToMain : null;
-      addWeaponProjectileWarmup(globalWarmup, vf, index);
+      globalWarmup.add(createCanonicalShaderWarmupGroup());
       if (yieldBetweenGroups) await yieldBetweenGroups();
-      addBeamWarmup(globalWarmup);
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      canopyPipelineWarmup = addAuthoredCanopyPipelineWarmup(globalWarmup);
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      addAuthoredOpaquePipelineWarmup(canopyPipelineWarmup);
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      canopyPipelineWarmup.add(createCanonicalShaderWarmupGroup());
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      addBombPresentationWarmup(canopyPipelineWarmup);
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      addLateWorldPipelineWarmup(canopyPipelineWarmup);
+      globalWarmup.add(createLateCombatPipelineWarmupGroup());
       if (yieldBetweenGroups) await yieldBetweenGroups();
       // Only the common-rock probe needs decoded rock maps. Awaiting them here overlaps the texture
       // load with every ship/global compile above instead of idling the driver before any work.
@@ -480,25 +457,21 @@ async function precompileNow(
       // Wave-143: the salvo synchronously decodes the transient-density + gas volume films.
       // Both payloads arrive via dynamic import kicked at module eval — settle them here so
       // the synchronous decoder contract holds (the same promise gates _initPools at boot).
-      // The plume's 64^3 noise volume bakes in ~2 ms slabs here (not one ~150 ms call inside the salvo).
       await Promise.all([
         GAS_VOLUME_PAYLOAD_READY,
         DENSITY_VOLUME_PAYLOAD_READY,
-        ensurePlumeNoiseVolume(options.dwellSliceMs > 0 ? { yieldToMain, sliceMs: options.dwellSliceMs } : { yieldToMain }),
       ]);
-      const commonRockWarmup = addCommonRockPipelineWarmup(canopyPipelineWarmup, vf);
+      const commonRockWarmup = addCommonRockPipelineWarmup(globalWarmup, vf);
       if (yieldBetweenGroups) await yieldBetweenGroups();
       // OPTIC-LOOK-1: the refractive prism and scorched absorber compile behind
       // the veil so programsOnGlass stays 0 when the Foundry lattice appears.
-      addOpticCellPipelineWarmup(canopyPipelineWarmup, vf);
+      addOpticCellPipelineWarmup(globalWarmup, vf);
       if (yieldBetweenGroups) await yieldBetweenGroups();
       const vfxWarmup = incremental
         ? await buildVfxPrecompileSalvoSliced({}, yieldToMain, options.dwellSliceMs > 0 ? { sliceMs: options.dwellSliceMs } : {})
         : createVfxPrecompileSalvo();
       globalWarmup.add(vfxWarmup);
-      retainVfxPipelineWarmups(vfxWarmup, canopyPipelineWarmup);
-      if (yieldBetweenGroups) await yieldBetweenGroups();
-      addShipAuxPipelineWarmup(scene, canopyPipelineWarmup);
+      tagVfxPipelineWarmups(vfxWarmup);
       if (incremental) {
         globalWarmup.updateMatrixWorld(true);
         await options.preparePipelines(globalWarmup);
@@ -507,7 +480,7 @@ async function precompileNow(
           scene,
           globalWarmup,
           options.preparePipelines,
-          () => addCommonRockShadowDepthWarmups(canopyPipelineWarmup, commonRockWarmup),
+          () => addCommonRockShadowDepthWarmups(globalWarmup, commonRockWarmup),
         );
         await yieldToMain();
       }
@@ -530,10 +503,10 @@ async function precompileNow(
     scene.remove(staging);
     stagingAttached = false;
     if (lightStaging) lightStaging.removeFromParent();
-    if (canopyPipelineWarmup) canopyPipelineWarmup.removeFromParent();
+    if (globalWarmup) globalWarmup.removeFromParent();
 
     const stillCurrent = precompileGenerationFor(renderer) === generation;
-    keepWarmupPrograms = !!canopyPipelineWarmup && stillCurrent;
+    keepWarmupPrograms = !!globalWarmup && stillCurrent;
 
     if (!incremental && stillCurrent) {
       for (const spec of shipSpecs) compiledShipKeys.add(spec.key);
@@ -552,8 +525,7 @@ async function precompileNow(
       skipped: false,
       shipArchetypes: shipSpecs.length,
       globalPipelines: includeGlobalPipelines,
-      retainedCanopyVariants: countCanopyVariants(canopyPipelineWarmup),
-      retainedPipelines: retainedPipelineIds(canopyPipelineWarmup),
+      retainedPipelines: retainedPipelineIds(globalWarmup),
       authoredUpgradeQueue: authoredQueue,
       programs: renderer.info && renderer.info.programs ? renderer.info.programs.length : 0,
     };
@@ -563,15 +535,15 @@ async function precompileNow(
       lightStaging.removeFromParent();
       lightStaging.clear();
     }
-    if (canopyPipelineWarmup) {
-      canopyPipelineWarmup.removeFromParent();
-      // retainWarmupOnEarlyExit: an aborted dwell warm keeps the canopy cohort's
+    if (globalWarmup) {
+      globalWarmup.removeFromParent();
+      // retainWarmupOnEarlyExit: an aborted dwell warm keeps the cohort's
       // linked programs — the cook's exact-scene compile still hits them; only
       // the queue's unfinished tail is surrendered.
       if (keepWarmupPrograms || options.retainWarmupOnEarlyExit === true) {
-        retainPipelineWarmup(renderer, canopyPipelineWarmup);
+        retainPipelineWarmup(renderer, globalWarmup);
       } else {
-        disposeObject(canopyPipelineWarmup);
+        disposeObject(globalWarmup);
       }
     }
     disposeObject(staging);
@@ -686,133 +658,6 @@ export function adventureOpeningWarmSpecs() {
   return uniqueSpecs(specs);
 }
 
-/**
- * PQ-210.02 — the opening is as smooth as minute two. The live-sector cook's own upgrade-idle
- * step is the last consumer of a shared prepare budget; on a contended host the budget is spent
- * before that step runs (measured 2026-09-25, open route: `live.leftoverUpgradeIdle 460ms timeout
- * (pending=3,inFlight=2,compiling=true)`), and the loading shell releases with the opening
- * composition's serial lane still working. Those composes then finish inside flight frames —
- * the +12.8 s NOVEL program link and the +17 s ~10 MB first-draw upload burst in
- * .devshots/smooth-open-pq210-02-before-1.txt are exactly that lane landing in the sample.
- *
- * This tail settle spends the gpu-resources gate's own headroom while the shell still owns the
- * picture: kick every opening-composition entity still waiting for a first draw, lift the
- * first-flight queue hold for the drain (nothing can present during loading, so the guard's
- * flight-boundary purpose is not served here), prioritize opening-composition jobs on the serial
- * lane, and wait — bounded, fail-open — for every in-flight compose, pipeline compile and GPU
- * residency upload to reach a terminal state. Committed swaps that cross the opening publication
- * gate park exactly as the cook leaves them; the expensive decode/compile/upload work is what
- * this moves behind the shell. Render/asset-side only: no sim entities are created.
- *
- * Counted exit, like the packet's other leaves: the receipt names kicks, polls, wait time and
- * the final queue/residency counters so a probe can diff first-20 s events, not vibes.
- */
-export async function settleOpeningCompositionTail(state, options = {}) {
-  const render = state && state.render;
-  const scene = render && render.scene;
-  const renderer = render && render.renderer;
-  const meshes = render && render.meshes;
-  if (!state || !scene || !renderer || !meshes) {
-    return { skipped: true, reason: 'render-state-unavailable' };
-  }
-  const budgetMs = Math.max(0, Number(options.budgetMs) || 20000);
-  const now = typeof performance !== 'undefined' && performance && typeof performance.now === 'function'
-    ? () => performance.now()
-    : () => Date.now();
-  const started = now();
-  const deadline = started + budgetMs;
-  const onlyOpening = (job) => !!(job && job.entity
-    && isInitialAuthoredCompositionEntity(job.entity, state));
-  let laneDrain = null;
-  const flushPipelineLane = () => {
-    if (laneDrain || typeof render.drainPendingPipelineAdmissions !== 'function') return;
-    try {
-      laneDrain = Promise.resolve(render.drainPendingPipelineAdmissions({
-        timeoutMs: Math.min(4000, Math.max(0, deadline - now())),
-      }))
-        .catch(() => null)
-        .finally(() => { laneDrain = null; });
-    } catch { /* the wait below still bounds the settle */ }
-  };
-  const yieldToMain = typeof options.yieldToMain === 'function'
-    ? options.yieldToMain
-    : async () => {
-      flushPipelineLane();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    };
-  const residencyPending = () => {
-    try {
-      const value = typeof render.pendingAuthoredGpuResidency === 'function'
-        ? render.pendingAuthoredGpuResidency()
-        : 0;
-      return Number.isFinite(value) ? value : 0;
-    } catch { return 0; }
-  };
-  let kicked = { requested: 0, ids: [] };
-  let stats = { idle: false, pending: null, inFlight: null, compiling: null };
-  let polls = 0;
-  while (state.mode === 'loading' && now() < deadline) {
-    // Open-composition boundaries that mounted after the cook's own request pass sit at
-    // 'awaiting-authored-admission' and would otherwise request on their first live draw.
-    // requestOpeningCompositionUpgrades is idempotent over the admission state.
-    try {
-      const request = requestOpeningCompositionUpgrades(state, renderer, scene, meshes);
-      if (request && Number.isFinite(request.requested)) {
-        kicked = {
-          requested: kicked.requested + request.requested,
-          ids: kicked.ids.concat(request.ids || []).slice(0, 16),
-        };
-      }
-    } catch { /* a refused request leaves the live trigger armed */ }
-    // During loading nothing presents, so lift the hold for the drain and restore the restricted
-    // loading lane below: held non-opening leftovers stay deferred, while the
-    // opening composition's own jobs may finish their decode/compile/upload behind the shell
-    // instead of at the in-flight latch inside the first 20 s of flight.
-    resumeAuthoredUpgradeQueueAfterOpening(scene);
-    stats = await waitForAuthoredUpgradeQueueIdle(scene, {
-      timeoutMs: Math.min(4000, Math.max(0, deadline - now())),
-      yieldToMain,
-      // This loop owns the budget: one row after the loop (below), not one per 4 s slice.
-      reportTimeout: false,
-      pump: () => pumpAuthoredUpgradeQueue(scene, { only: onlyOpening }),
-    });
-    polls += 1;
-    flushPipelineLane();
-    if (stats && stats.idle === true && residencyPending() === 0) break;
-  }
-  // One row for the tail's own budget, only when the loop ended by deadline with the queue
-  // still busy — the per-slice waits above stay silent (reportTimeout: false).
-  if (now() >= deadline && stats && stats.idle !== true
-    && (stats.pending > 0 || stats.inFlight > 0 || stats.compiling === true)) {
-    noteLoadTimerExpired('authored-upgrade-queue', { pending: stats.pending, inFlight: stats.inFlight }, budgetMs);
-  }
-  // The tail await of the last lane drain must stay bounded: a wedged compile otherwise
-  // parks here past the budget and (worse) leaves the first-flight hold un-rearmed below.
-  if (laneDrain) {
-    try {
-      await Promise.race([
-        laneDrain,
-        new Promise((resolve) => setTimeout(resolve, Math.min(4000, Math.max(0, deadline - now())))),
-      ]);
-    } catch { /* best effort */ }
-  }
-  if (scene && state.mode === 'loading') holdAuthoredUpgradeQueueForFirstFlight(scene, { loading: true });
-  const residency = residencyPending();
-  return {
-    skipped: false,
-    waitedMs: Math.round(now() - started),
-    polls,
-    kicked: kicked.requested,
-    kickedIds: kicked.ids,
-    settled: !!(stats && stats.idle === true) && residency === 0,
-    pending: stats ? stats.pending : null,
-    inFlight: stats ? stats.inFlight : null,
-    compiling: stats ? stats.compiling : null,
-    residency,
-    budget: budgetMs,
-  };
-}
-
 export function invalidatePrecompileState(renderer, options = {}) {
   if (!renderer) return;
   compiledShipKeysByRenderer.delete(renderer);
@@ -838,13 +683,7 @@ export function adventureOpeningWarmKeepAlive(renderer) {
 
 export function getPrecompileKeepAliveDiagnostics(renderer) {
   const root = renderer && pipelineKeepAliveByRenderer.get(renderer);
-  if (!root) return {
-    retainedCanopyVariants: 0,
-    variants: [],
-    retainedPipelines: [],
-    programs: [],
-  };
-  const variants = [];
+  if (!root) return { retainedPipelines: [], programs: [] };
   const programs = [];
   root.traverse((object) => {
     const materials = Array.isArray(object.material)
@@ -866,17 +705,9 @@ export function getPrecompileKeepAliveDiagnostics(renderer) {
         materialIndex: index,
         programKey,
       });
-      if (object.userData && object.userData.precompileCanopyVariant) {
-        variants.push({ id: object.userData.precompileCanopyVariant, programKey });
-      }
     }
   });
-  return {
-    retainedCanopyVariants: variants.length,
-    variants,
-    retainedPipelines: retainedPipelineIds(root),
-    programs,
-  };
+  return { retainedPipelines: retainedPipelineIds(root), programs };
 }
 
 function retainedPipelineOwner(object, root) {
@@ -884,8 +715,6 @@ function retainedPipelineOwner(object, root) {
   while (cursor && cursor !== root.parent) {
     const pipeline = cursor.userData && cursor.userData.precompileRetainedPipeline;
     if (pipeline) return String(pipeline);
-    const canopy = cursor.userData && cursor.userData.precompileCanopyVariant;
-    if (canopy) return `canopy:${canopy}`;
     if (cursor === root) break;
     cursor = cursor.parent;
   }
@@ -1041,55 +870,6 @@ function weaponForSlot(slot) {
   return WEAPONS.find((weapon) => weapon.size === size)?.id || WEAPONS[0]?.id || null;
 }
 
-function addWeaponProjectileWarmup(staging, vf, startIndex) {
-  let index = 0;
-  for (const weapon of WEAPONS) {
-    const projectile = vf.build({
-      id: -110000 - index,
-      type: 'projectile',
-      team: index % 3,
-      radius: weapon.size === 'L' ? 1.1 : weapon.size === 'M' ? 0.85 : 0.65,
-      pos: { x: 0, y: 0, z: 0 },
-      prevPos: { x: 0, y: 0, z: 0 },
-      vel: { x: 0, y: 0, z: 0 },
-      rot: 0,
-      flags: {},
-      data: {
-        weaponId: weapon.id,
-        damageType: weapon.damageType || 'energy',
-        kind: weapon.tracking === 'homing' || /missile|torpedo/i.test(weapon.id) ? 'missile' : 'bullet',
-      },
-    });
-    if (projectile) {
-      projectile.position.set(((startIndex + index) % 8) * COMPILE_GRID_SPACING, 18, Math.floor((startIndex + index) / 8) * COMPILE_GRID_SPACING);
-      staging.add(projectile);
-    }
-    index++;
-  }
-}
-
-function addBeamWarmup(staging) {
-  const beamWeapons = WEAPONS.filter((weapon) => weapon.continuous || weapon.tracking === 'hitscan' || /beam|lance/i.test(weapon.id));
-  for (let i = 0; i < Math.max(1, beamWeapons.length); i++) {
-    const weapon = beamWeapons[i] || WEAPONS[0];
-    const color = weapon.damageType === 'kinetic' ? 0xfff3c0 : 0x60d0ff;
-    const geometry = new THREE.PlaneGeometry(18, 1.4);
-    const material = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    const beam = new THREE.Mesh(geometry, material);
-    beam.name = `SF_Precompile_Beam_${weapon.id || i}`;
-    beam.rotation.x = -Math.PI / 2;
-    beam.position.set(i * 10, 4, 0);
-    staging.add(beam);
-  }
-}
-
 function compiledShipKeysFor(renderer) {
   let keys = compiledShipKeysByRenderer.get(renderer);
   if (!keys) {
@@ -1149,288 +929,6 @@ export async function prepareDirectionalShadowPipelineVariant(
     shadowMap.enabled = previousEnabled;
     keyLight.castShadow = previousCastShadow;
     noteShadowCensusLightMutation();
-  }
-}
-
-function addAuthoredCanopyPipelineWarmup(staging) {
-  // The authored cockpit catalog deliberately contains three texture-slot layouts. They compile to
-  // distinct Three.js programs even though all three share the same semantic canopy material role.
-  // Warm those declared layouts with 1x1 textures so a late traffic spawn cannot compile a canopy
-  // shader during exposed flight. This creates no authored GLB residency and retains only the three
-  // tiny synthetic variants needed to keep their shared driver programs alive.
-  const baseColor = warmupTexture([210, 230, 250, 255], THREE.SRGBColorSpace);
-  const normal = warmupTexture([128, 128, 255, 255]);
-  const surface = warmupTexture([255, 180, 0, 255]);
-  const variants = [
-    { id: 'surface', roughnessMap: surface, metalnessMap: surface },
-    { id: 'normal-surface-ao', normalMap: normal, roughnessMap: surface, metalnessMap: surface, aoMap: surface },
-    { id: 'base-normal-surface', map: baseColor, normalMap: normal, roughnessMap: surface, metalnessMap: surface },
-  ];
-  const root = new THREE.Group();
-  root.name = 'SF_Precompile_Canopy_KeepAlive';
-  const classes = [
-    {
-      suffix: '',
-      make: (maps) => new THREE.MeshPhysicalMaterial({
-        color: 0xd7edff,
-        metalness: 0,
-        roughness: 0.12,
-        transmission: 0.65,
-        side: THREE.DoubleSide,
-        forceSinglePass: true,
-        dithering: true,
-        ...maps,
-      }),
-    },
-    // The observed draw-time miss this warmup exists for is `physical,STANDARD`: every authored
-    // canopy loads through assetLoader's physical conversion — MeshPhysicalMaterial with
-    // defines { STANDARD, PHYSICAL } — and the program-canon pass then fills all six texture
-    // slots plus dithering, so a sourced MeshStandardMaterial never reaches the GPU and a
-    // standard-class probe mints a key nothing can hit. Mint the one key the real canopy
-    // program owns: physical + STANDARD/PHYSICAL defines + the canonical slot set.
-    {
-      suffix: '_Canon',
-      layouts: ['canon'],
-      make: () => {
-        const material = new THREE.MeshPhysicalMaterial({
-          color: 0xd7edff,
-          metalness: 0,
-          roughness: 0.12,
-          clearcoat: 1,
-          transmission: 0.65,
-          side: THREE.DoubleSide,
-          forceSinglePass: true,
-          dithering: true,
-          map: baseColor,
-          normalMap: normal,
-          roughnessMap: surface,
-          metalnessMap: surface,
-          aoMap: surface,
-          emissiveMap: baseColor,
-        });
-        material.defines = { STANDARD: '', PHYSICAL: '' };
-        return material;
-      },
-    },
-    // Signature axes the canopy conversion path (GLTF physical clone → realtime-canopy policy →
-    // canon slot fill) leaves variable post-canonicalization: authored doubleSided, alphaMode
-    // MASK, vertex colors, object-space normals, and the KHR extension slots canon never fills.
-    // The first canopy carrying any one of them would otherwise link a cold program at draw.
-    // Probes enumerate the single-axis classes; each still rides the canon slot set + policy.
-    {
-      suffix: '_Axis',
-      layouts: [
-        'frontside', 'tangentless', 'vertexcolors', 'mask',
-        'iridescence', 'sheen', 'anisotropy', 'transmission-map',
-        'clearcoat-map', 'objectspace-normal',
-        // KHR map slots shipped canopies actually carry (catalog grep: clearcoat ~793 GLBs,
-        // specular ~502, anisotropy ~10): each mints a USE_* variant the canon slot set lacks.
-        'clearcoat-roughness-map', 'clearcoat-normal-map',
-        'specular-intensity-map', 'specular-color-map', 'anisotropy-map',
-      ],
-      make: (maps, axisId) => {
-        const material = new THREE.MeshPhysicalMaterial({
-          color: 0xd7edff,
-          metalness: 0,
-          roughness: 0.12,
-          clearcoat: 1,
-          transmission: 0.65,
-          side: axisId === 'frontside' ? THREE.FrontSide : THREE.DoubleSide,
-          forceSinglePass: true,
-          dithering: true,
-          map: baseColor,
-          normalMap: normal,
-          roughnessMap: surface,
-          metalnessMap: surface,
-          aoMap: surface,
-          emissiveMap: baseColor,
-        });
-        material.defines = { STANDARD: '', PHYSICAL: '' };
-        switch (axisId) {
-          case 'vertexcolors':
-            material.vertexColors = true;
-            break;
-          case 'mask':
-            material.alphaTest = 0.5;
-            break;
-          case 'iridescence':
-            material.iridescence = 1;
-            material.iridescenceIOR = 1.3;
-            break;
-          case 'sheen':
-            material.sheen = 1;
-            material.sheenColor = new THREE.Color(0xffffff);
-            break;
-          case 'anisotropy':
-            material.anisotropy = 1;
-            break;
-          case 'transmission-map':
-            material.transmissionMap = surface;
-            break;
-          case 'clearcoat-map':
-            material.clearcoatMap = surface;
-            break;
-          case 'clearcoat-roughness-map':
-            material.clearcoatRoughnessMap = surface;
-            break;
-          case 'clearcoat-normal-map':
-            material.clearcoatNormalMap = normal;
-            break;
-          case 'specular-intensity-map':
-            material.specularIntensityMap = surface;
-            break;
-          case 'specular-color-map':
-            material.specularColorMap = baseColor;
-            break;
-          case 'anisotropy-map':
-            material.anisotropy = 1;
-            material.anisotropyMap = surface;
-            break;
-          case 'objectspace-normal':
-            material.normalMapType = THREE.ObjectSpaceNormalMap;
-            break;
-          default:
-            break;
-        }
-        return material;
-      },
-      prepareGeometry: (geometry, axisId) => {
-        if (axisId !== 'tangentless') geometry.computeTangents();
-        if (axisId === 'vertexcolors') {
-          const count = geometry.attributes.position.count;
-          const colors = new Float32Array(count * 3).fill(1);
-          geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        }
-      },
-    },
-    // Shipped glass that never reaches the canopy policy — names outside /canopy|cockpit.?glass/
-    // keep authored transmission or alpha-blend programs (GLB audit: cockpit glass = physical +
-    // transmission + DOUBLE_SIDED, with and without TEXCOORD_1; pelican/wasp window glass =
-    // standard + BLEND + DOUBLE_SIDED). Every existing probe mints the policy-converted key
-    // (transmission zeroed, forceSinglePass set), so these signatures would link cold at the
-    // first glass admission.
-    {
-      suffix: '_Glass',
-      skipPolicy: true,
-      layouts: ['trans', 'trans-uv1', 'blend-standard'],
-      make: (maps, axisId) => {
-        if (axisId === 'blend-standard') {
-          const material = new THREE.MeshStandardMaterial({
-            color: 0xd7edff,
-            metalness: 0,
-            roughness: 0.12,
-            side: THREE.DoubleSide,
-            transparent: true,
-            dithering: true,
-            map: baseColor,
-            normalMap: normal,
-            roughnessMap: surface,
-            metalnessMap: surface,
-            aoMap: surface,
-            emissiveMap: baseColor,
-          });
-          material.defines = { STANDARD: '' };
-          return material;
-        }
-        const material = new THREE.MeshPhysicalMaterial({
-          color: 0xd7edff,
-          metalness: 0,
-          roughness: 0.12,
-          transmission: 0.65,
-          side: THREE.DoubleSide,
-          dithering: true,
-          map: baseColor,
-          normalMap: normal,
-          roughnessMap: surface,
-          metalnessMap: surface,
-          aoMap: surface,
-          emissiveMap: baseColor,
-        });
-        material.defines = { STANDARD: '', PHYSICAL: '' };
-        return material;
-      },
-      prepareGeometry: (geometry, axisId) => {
-        geometry.computeTangents();
-        if (axisId === 'trans-uv1' && geometry.attributes.uv) {
-          geometry.setAttribute('uv1', geometry.attributes.uv);
-        }
-      },
-    },
-  ];
-  for (const { suffix, layouts, make, prepareGeometry, skipPolicy } of classes) {
-    const classLayouts = Array.isArray(layouts) ? layouts : variants.map((variant) => variant.id);
-    for (let i = 0; i < classLayouts.length; i++) {
-      const id = classLayouts[i];
-      const variant = variants.find((entry) => entry.id === id);
-      const { id: _variantId, ...maps } = variant || { id };
-      const material = make(maps, id);
-      material.name = `SF_Precompile_Canopy${suffix}_${id}`;
-      if (skipPolicy !== true) applyRealtimeCanopyPolicy(material);
-      const geometry = new THREE.PlaneGeometry(8, 5);
-      if (typeof prepareGeometry === 'function') prepareGeometry(geometry, id);
-      else geometry.computeTangents();
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = `SF_Precompile_Canopy${suffix}_${id}`;
-      mesh.userData.precompileCanopyVariant = suffix ? `${suffix.replace(/^_/, '').toLowerCase()}_${id}` : id;
-      mesh.position.set(i * 10, suffix ? 48 : 28, 0);
-      root.add(mesh);
-    }
-  }
-  staging.add(root);
-  return root;
-}
-
-function addBombPresentationWarmup(root) {
-  if (!root) return null;
-  const mesh = createBombPresentationPrecompileMesh();
-  mesh.position.set(14, 36, 0);
-  root.add(mesh);
-  const action = createActionPrimitivePrecompileMesh();
-  action.position.set(24, 36, 0);
-  root.add(action);
-  return mesh;
-}
-
-function addAuthoredOpaquePipelineWarmup(root) {
-  // Common authored traffic uses one full base/normal/ORM layout, but its calibrated response
-  // policy produces three physical program keys: ordinary metal, clear-coated metal, and coated
-  // transmissive glass. The first Helios Span can spawn after flight begins, so retain one tiny
-  // owner for each exact layout rather than linking those programs during exposed flight.
-  const baseColor = warmupTexture([190, 205, 220, 255], THREE.SRGBColorSpace);
-  const normal = warmupTexture([128, 128, 255, 255]);
-  const surface = warmupTexture([255, 164, 96, 255]);
-  const variants = [
-    { id: 'standard', clearcoat: 0, transmission: 0 },
-    { id: 'clearcoat', clearcoat: 0.7, transmission: 0 },
-    { id: 'clearcoat-transmission', clearcoat: 0.7, transmission: 0.45 },
-  ];
-
-  for (let index = 0; index < variants.length; index++) {
-    const variant = variants[index];
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    geometry.computeTangents();
-    const material = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0.35,
-      roughness: 0.55,
-      map: baseColor,
-      normalMap: normal,
-      aoMap: surface,
-      roughnessMap: surface,
-      metalnessMap: surface,
-      clearcoat: variant.clearcoat,
-      transmission: variant.transmission,
-      transparent: false,
-      side: THREE.FrontSide,
-      dithering: true,
-    });
-    material.name = `SF_Precompile_AuthoredOpaque_${variant.id}`;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = material.name;
-    mesh.frustumCulled = false;
-    mesh.userData.precompileRetainedPipeline = `authored-opaque-${variant.id}`;
-    mesh.position.set(index * 3, 32, 0);
-    root.add(mesh);
   }
 }
 
@@ -1538,55 +1036,18 @@ export function createLateCombatPipelineWarmupGroup() {
   return group;
 }
 
-// The exact Adventure route can bypass the broad scene precompile. Bind
-// the same off-scene quad to the flight target and keep its program alive
-// even if the first wormhole is several minutes away.
-export function retainedWormholePipeline(renderer) {
-  let root = pipelineKeepAliveByRenderer.get(renderer);
-  if (!root) {
-    root = new THREE.Group();
-    retainPipelineWarmup(renderer, root);
-  }
-  return root.getObjectByName('SF_Precompile_L5b_Wormhole') || addWormholePipeline(root);
-}
-
-function addWormholePipeline(root) {
-  const wormholeTexture = warmupTexture([3, 5, 12, 255], THREE.SRGBColorSpace);
-  const wormhole = createWormholePipelineMesh({
-    size: 2,
-    l1Texture: wormholeTexture,
-    name: 'SF_Precompile_L5b_Wormhole',
-  });
-  root.add(wormhole);
-  return wormhole;
-}
-
-function addLateWorldPipelineWarmup(root) {
-  addWormholePipeline(root);
-  const spindle = build47aScenarioProp({
-    radius: 10,
-    data: { assetRef: 'asset.slice.47a_spindle' },
-  });
-  if (spindle) {
-    spindle.name = 'SF_Precompile_47A_Evidence_Spindle';
-    root.add(spindle);
-  }
-  root.add(createLateCombatPipelineWarmupGroup());
-}
-
-function retainVfxPipelineWarmups(vfxWarmup, retainedRoot) {
-  if (!vfxWarmup || !retainedRoot) return;
-  // compileAsync() only links a program while a material owns it. Disposing the synthetic salvo
-  // immediately releases every rare VFX program whose zero-count live pool was skipped by the
-  // current-scene compile. Keep the bounded off-scene salvo beside the canopy probes so first-use
-  // ribbon, seam, particle, and sprite wakes cannot relink shaders during exposed flight.
+// compileAsync() only links a program while a material owns it, so the salvo stays in the retained
+// group: disposing it would release every rare VFX program whose zero-count live pool the
+// current-scene compile skipped, and first-use ribbon, seam, particle and sprite wakes would relink
+// during exposed flight.
+function tagVfxPipelineWarmups(vfxWarmup) {
+  if (!vfxWarmup) return;
   vfxWarmup.userData.precompileRetainedPipeline = 'vfx-salvo';
   let plume = null;
   vfxWarmup.traverse((object) => {
     if (!plume && object.userData?.continuousPlume) plume = object;
   });
   if (plume) plume.userData.precompileRetainedPipeline = 'hitch-main-plume';
-  retainedRoot.add(vfxWarmup);
 }
 
 function addCommonRockPipelineWarmup(root, vf) {
@@ -1716,37 +1177,6 @@ function getCommonRockShadowDepthRoot(root) {
   return shadowRoot;
 }
 
-function addShipAuxPipelineWarmup(scene, retainedRoot) {
-  let source = null;
-  scene.traverse((object) => {
-    if (!source && object.userData?.shipAuxPool === 'shieldBubble') source = object;
-  });
-  if (!source?.geometry || !source?.material) return;
-
-  const mesh = new THREE.InstancedMesh(source.geometry.clone(), source.material.clone(), 1);
-  mesh.name = 'SF_Precompile_ShipShieldBubble_Pool';
-  mesh.count = 1;
-  mesh.frustumCulled = false;
-  mesh.userData.precompileRetainedPipeline = 'ship-shield-bubble';
-  mesh.setMatrixAt(0, new THREE.Matrix4());
-  mesh.setColorAt(0, new THREE.Color(0x5fd0ff));
-  const flash = mesh.geometry.getAttribute('instanceFlash');
-  const base = mesh.geometry.getAttribute('instanceBase');
-  if (flash) flash.setX(0, 1);
-  if (base) base.setX(0, 0.15);
-  for (let i = 0; i < 4; i++) {
-    const hit = mesh.geometry.getAttribute(`instanceHit${i}`);
-    if (hit && typeof hit.setXYZW === 'function') hit.setXYZW(0, 0, 1, 0, i === 0 ? 1 : 0);
-  }
-  retainedRoot.add(mesh);
-}
-
-function countCanopyVariants(root) {
-  let count = 0;
-  if (root) root.traverse((object) => { if (object.userData?.precompileCanopyVariant) count++; });
-  return count;
-}
-
 function retainedPipelineIds(root) {
   const ids = [];
   if (root) root.traverse((object) => {
@@ -1754,13 +1184,6 @@ function retainedPipelineIds(root) {
     if (id) ids.push(id);
   });
   return ids.sort();
-}
-
-function warmupTexture(rgba, colorSpace = THREE.NoColorSpace) {
-  const texture = new THREE.DataTexture(new Uint8Array(rgba), 1, 1, THREE.RGBAFormat);
-  texture.colorSpace = colorSpace;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 function retainPipelineWarmup(renderer, root) {

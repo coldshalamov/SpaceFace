@@ -58,9 +58,6 @@ export function createPl261OpenTank() {
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyContext,

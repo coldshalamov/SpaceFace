@@ -1146,7 +1146,7 @@ export async function bootToAuthoredFlight({
   await milestone('main-menu-visible');
   log('[journey] main menu visible');
 
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await waitVisible(page, '[data-screen="newGame"]', 30_000, 'New Game');
   await milestone('new-game-visible');
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 30_000 });

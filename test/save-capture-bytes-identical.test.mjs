@@ -33,12 +33,19 @@ test('F5, an automatic checkpoint and quit send the same ordered bytes as the to
 for (const name of Object.keys(expected)) {
   test(`capture bytes agree across the live save lanes: ${name}`, () => {
     const want = expected[name], got = actual[name];
-    const keys = [...want.keys];
+    // The two doorless venue sections left the save; older files may still carry them.
+    const keys = want.keys.filter(key => !['orbitalGalleryLedger', 'kineticLeague'].includes(key));
     keys.splice(keys.indexOf('world') + 1, 0, 'drill');
+    // Pirate parley/disengage/rumour sections joined the v34 chain (9e40cc5ec6).
+    keys.splice(keys.indexOf('combat') + 1, 0, 'pirateParley', 'pirateDisengage');
+    keys.splice(keys.indexOf('encounterDirector') + 1, 0, 'pirateRumor');
     keys.splice(keys.indexOf('entropy'), 0, 'runIds', 'barkDirector');
     assert.deepEqual(got.keys, keys, 'envelope key order (the checksum order)');
     assert.equal(got.planSha256, got.sha256, 'the ordered readers match synchronous capture');
     assert.equal(got.stepsSha256, got.sha256, 'tool phase inspection returns the same bytes');
-    assert.deepEqual(got.yieldLabels.filter(label => label !== 'serialize:drill'), want.yieldLabels);
+    assert.deepEqual(
+      got.yieldLabels.filter(label => !['serialize:drill', 'serialize:pirateParley',
+        'serialize:pirateDisengage', 'serialize:pirateRumor'].includes(label)),
+      want.yieldLabels);
   });
 }

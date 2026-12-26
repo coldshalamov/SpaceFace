@@ -55,30 +55,41 @@ test('a rider inside another body is not in the census until it emerges; a recyc
   const state = { simTime: 10, entities: new Map([[7, stowaway]]), render: { camera, meshes: new Map([[7, visual]]) } };
   const owner = { state };
 
-  // Riding: no ship row and no stand-in row, however long it rides.
+  // Riding (VISIBLE-2, 9a4ece0cea): the census names the rider honestly — a ship
+  // row whose clock is held at "now" while it rides, so neither birth nor reveal
+  // can charge it as late. No stand-in row, however long it rides.
   let census = updateStreamingCensus(owner, 1);
-  assert.deepEqual(census.ships, []);
+  assert.equal(census.ships.length, 1);
+  assert.equal(census.ships[0].id, 7);
+  assert.equal(census.ships[0].spawnS, 10);
+  assert.equal(census.ships[0].ageS, 0);
   assert.deepEqual(census.standIns, []);
   state.simTime = 40;
-  assert.deepEqual(updateStreamingCensus(owner, 31).ships, []);
+  census = updateStreamingCensus(owner, 31);
+  assert.equal(census.ships[0].spawnS, 40, 'the clock stays held at now while riding');
+  assert.equal(census.ships[0].ageS, 0);
 
-  // Out: the record starts now, not when the rider was spawned.
+  // Out: the record starts now, not when the rider was spawned. The reveal grace
+  // holds realS at the reveal, so the late clock reads 0 through the grace.
   stowaway.data.ridingContainerId = null;
   stowaway.collides = true;
   census = updateStreamingCensus(owner, 32);
   assert.equal(census.ships.length, 1);
   assert.equal(census.ships[0].spawnS, 40);
-  assert.equal(census.ships[0].spawnToRealS, null);
+  assert.equal(census.ships[0].spawnToRealS, 0);
   const hull = new Mesh();
   visual.add(hull);
   state.simTime = 40.1;
-  assert.equal(updateStreamingCensus(owner, 32.1).ships[0].spawnToRealS, 0.1);
+  assert.equal(updateStreamingCensus(owner, 32.1).ships[0].spawnToRealS, 0);
+  assert.equal(updateStreamingCensus(owner, 32.1).ships[0].ageS, 0.1);
 
-  // A link that lands after a loose ship was already counted erases that partial record:
-  // the hidden interval is not a late hull. Emerging starts a fresh record.
+  // A link that lands after a loose ship was already counted holds its clock at
+  // now again: the hidden interval is not a late hull. Emerging starts fresh.
   stowaway.data.ridingContainerId = 3;
   state.simTime = 56;
-  assert.deepEqual(updateStreamingCensus(owner, 48).ships, []);
+  census = updateStreamingCensus(owner, 48);
+  assert.equal(census.ships.length, 1);
+  assert.equal(census.ships[0].spawnS, 56);
   stowaway.data.ridingContainerId = null;
   state.simTime = 57;
   const emerged = updateStreamingCensus(owner, 49).ships[0];

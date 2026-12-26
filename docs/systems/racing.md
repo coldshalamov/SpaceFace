@@ -38,7 +38,7 @@ lock the chase view while the course runs.
 - `src/data/racingLoadouts.js` (`RACING_DRIVES`, `applyRacingLoadout`), `racingCosmetics.js`
   (`RACING_COSMETICS`), `racingSetPieces.js` (`RACING_SET_PIECES`: anchors, crossing, shutter,
   debris wave per course), `racingCircuitLayouts.js` (`RACING_CIRCUIT_LAYOUTS`: corridor fields).
-- Procedural board races (mission type `race`, `RACE_MISSION_TYPE` in `src/data/missionsData.js`)
+- Procedural board races (mission type `race` in `MISSION_TYPES`, `src/data/missionsData.js`)
   come from `src/systems/missionBoardOps.js`, which only posts one where `raceCourseForSector`
   has a course. They have no `racingContractId` and take the legacy `_driveRace` path.
 
@@ -84,8 +84,8 @@ feeds the camera in `src/render/camera.js`; `racingCourseView.js` (gates, rings,
 wake, created lazily when a race is active), `racingGhostView.js`, `racingDraftView.js`.
 UI: `src/ui/racingHud.js` (`mountRacingHud`, the flight instrument and results),
 `racingLaunch.js` (`stageRacingLaunch`, `armRacingContract`), `racingControls.js`
-(`toggleSteeringView`), `racingCoach.js`, `racingMap.js`, `racingRecognition.js`, and the board
-`raceBoard.js`.
+(`toggleSteeringView`), `racingCoach.js`, `racingRecognition.js`, and the board
+`raceBoard.js`. The chart draws race gates as a layer in `src/ui/chart/chartLayers.js`.
 
 **Events.** Emitted: `race:armed`, `race:launchFailed`, `race:ended`, `race:restarted`,
 `race:takedown`, `race:rivalFinished`, `race:rivalAnchorUsed`, `race:setPieceWarning`,

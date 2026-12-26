@@ -5,6 +5,7 @@
 //   D3  computed font sizes below the grammar's 12px floor on the promoted surface
 //   D4  ship bands/verbs/gauge tier-2 wiring present on the shared stage
 // Read-only: boots the real route, opens F2, measures, writes a report. Changes nothing.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -140,7 +141,7 @@ try {
     const el = document.querySelector('[data-screen="mainMenu"]');
     return el && getComputedStyle(el).display !== 'none';
   }, null, { timeout: 15000 });
-  if (!(await clickButton(page, 'New Game'))) throw new Error('New Game missing');
+  await pressNewGame(page);
   await page.waitForFunction(() => {
     const el = document.querySelector('[data-screen="newGame"] .sf-ng-route');
     return el && getComputedStyle(el).display !== 'none';

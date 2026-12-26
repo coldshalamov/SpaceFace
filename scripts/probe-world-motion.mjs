@@ -77,7 +77,7 @@ try {
   if (await skip.isVisible().catch(() => false)) await skip.click();
   if (continueDir) await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 60000 });
   else {
-    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 60000 });
+    await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 60000 });
     await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top?.() === 'newGame', null, { timeout: 60000 });
     await page.locator('#sf-ng-seed').fill('47', { timeout: 30000 });
     await page.getByRole('button', { name: /^Launch$/ }).click({ timeout: 30000 });

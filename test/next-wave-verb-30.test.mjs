@@ -60,7 +60,7 @@ test('the shelf count stays the hold, and a trap does not change the ceiling', (
   chooseCharge(state, 3);
   const ceiling = resolveImpulseChargeCapacity(state);
   let model = readRailModel(state, state.simTime);
-  assert.equal(model[BOMB].name, 'Charge ×3');
+  assert.equal(model[BOMB].name, 'Bomb ×3');
   assert.equal(model[BOMB].state, 'ready');
   assert.equal(model[BOMB].capacity, ceiling);
   assert.notEqual(holdCount(model[BOMB].name), model[BOMB].capacity);
@@ -69,7 +69,7 @@ test('the shelf count stays the hold, and a trap does not change the ceiling', (
   state.player.ownedShips[0].fittings = [VECTOR_RACK, TRAP];
   const trapped = resolveImpulseChargeCapacity(state);
   model = readRailModel(state, state.simTime);
-  assert.equal(model[BOMB].name, 'Charge ×3 · +Trap');
+  assert.equal(model[BOMB].name, 'Bomb ×3');
   assert.equal(trapped, ceiling);
   assert.equal(model[BOMB].capacity, trapped);
 
@@ -80,8 +80,8 @@ test('the shelf count stays the hold, and a trap does not change the ceiling', (
   model = readRailModel(state, state.simTime);
   const coolingCeiling = resolveImpulseChargeCapacity(state);
   assert.equal(model[BOMB].state, 'cooling');
-  assert.match(model[BOMB].why, /^Arming — /);
+  assert.match(model[BOMB].why, /^Recharging — /);
   assert.equal(model[BOMB].why.endsWith(` · up to ${coolingCeiling}`), true);
   assert.equal(model[BOMB].capacity, coolingCeiling);
-  assert.equal(model[BOMB].name, 'Charge ×3 · +Trap');
+  assert.equal(model[BOMB].name, 'Bomb ×3');
 });

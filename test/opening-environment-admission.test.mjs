@@ -128,6 +128,16 @@ test('replay stages demand world lighting before their first draw', { timeout: 5
   const state = { mode: 'menu', ui: { stageRequest: null }, render: {} };
   const _bakeEnv = t.mock.fn(() => { state.render.envMap = new THREE.Texture(); });
   const present = () => presentUiStage({ render: { renderer, _bakeEnv }, state });
+  // Since da4cb4dd20 the stage set is drawn once it is whole (painted plate until the
+  // async build settles), so pump presents across microtask turns until the first draw.
+  const presentUntilDrawn = async () => {
+    renderer.lastScene = undefined;
+    for (let i = 0; i < 50 && !renderer.lastScene; i++) {
+      assert.equal(present(), true);
+      await new Promise(setImmediate);
+    }
+    assert.ok(renderer.lastScene, 'the stage drew');
+  };
 
   const overlay = { style: { display: 'flex' } };
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -147,7 +157,7 @@ test('replay stages demand world lighting before their first draw', { timeout: 5
   for (const [index, scene] of ['replay-theater'].entries()) {
     state.render.envMap = null;
     state.ui.stageRequest = { scene };
-    assert.equal(present(), true);
+    await presentUntilDrawn();
     assert.equal(_bakeEnv.mock.callCount(), index + 1);
     assert.ok(state.render.envMap?.isTexture);
     assert.strictEqual(renderer.lastScene.environment, state.render.envMap);
@@ -162,7 +172,7 @@ test('replay stages demand world lighting before their first draw', { timeout: 5
   const restored = new THREE.Texture();
   state.render.envMap = restored;
   assert.equal(resumeUiStageAfterContextRestore(renderer), true);
-  assert.equal(present(), true);
+  await presentUntilDrawn();
   assert.strictEqual(renderer.lastScene.environment, restored);
   assert.equal(_bakeEnv.mock.callCount(), 1, 'the restored world map satisfies the rebuilt stage');
   releaseUiStage('test-end');

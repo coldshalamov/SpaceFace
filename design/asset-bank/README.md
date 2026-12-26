@@ -15,8 +15,8 @@ needs the owning feature's visual, physical and performance evidence.
 The current increment delivers 156 exported candidates: 36 structure, 36 operations,
 36 cargo, 36 natural and 12 large pieces, each with three LODs and a sidecar. The 468 GLBs
 total 196,921,332 bytes. Their transformed cross-LOD bounds, byte/hash receipts and
-socket contracts pass the structural validator. See [the delivery checkpoint](DELIVERY.md);
-twelve dependency-locked recipes are available; all runtime acceptance remains separate work.
+socket contracts pass the structural validator. Twelve dependency-locked recipes are available;
+all runtime acceptance remains separate work.
 
 See [coverage and comparison](COVERAGE.md) for the commission and reuse decisions. Count distinct
 asset IDs with verified exports, not LOD files, palette variants or proposed composition recipes.

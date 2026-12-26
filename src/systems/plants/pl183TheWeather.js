@@ -91,8 +91,6 @@ export function createPl183TheWeather() {
       this._lastChange = null;       // { callsign, weather, passIndex, at, answered }
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,

@@ -169,7 +169,7 @@ test('a post between the two right lanes clips only the outside bolt and sibling
   guns._emitProjectileVolley(ship, mount, gun, 0, null, false, state, spec);
   const bolts = state.entityIndex.projectiles;
   assert.deepEqual(bolts.map(b => Math.round(b.pos.z - origin.z)), [-24, -8, 8]);
-  const roots = bolts.map(b => guns._attackLive.get(b.id).runtime);
+  const roots = bolts.map(b => guns._attackLive.get(b).runtime);
   assert.equal(new Set(roots.map(r => r.budget)).size, 1);
   assert.equal(new Set(roots.map(r => r.visitedTargets)).size, 3);
   assert.equal(new Set(roots.map(r => r.remaining)).size, 3);

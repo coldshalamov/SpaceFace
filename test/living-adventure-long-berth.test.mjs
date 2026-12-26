@@ -61,8 +61,11 @@ test('The Long Berth is a live, rendered wreck body the existing Massline can at
   assert.ok(resolvePlaceFileForEntity(tug), 'the existing packaged dead-hulk place art resolves');
   assert.equal(active.dressing.find((row) => row.id === tug.id).placeId, tugRecord.placeId);
 
-  assert.equal(active.dressing.length, 12, 'the authored placements and cluster stay unchanged');
-  assert.equal(entities.size, 1, 'only the tug joins the live entity population');
+  // 063303f814 [FND:SIM-FIVE-MINUTES-OF-NOTHING] added two more physical
+  // one-offs to Ceres (the slipped slurry tank and the short ore keg), so the
+  // tug's cluster now spawns alongside them: 14 dressing rows, 3 bodies.
+  assert.equal(active.dressing.length, 14, 'the authored placements and cluster stay unchanged');
+  assert.equal(entities.size, 3, 'the tug, the slipped tank and the short keg join the live population');
 });
 
 test('the tug keeps its durable identity and moved pose through sector rematerialization', () => {

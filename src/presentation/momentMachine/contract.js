@@ -6,19 +6,16 @@ export const MOMENT_SELECTION_SCHEMA = 'spaceface.momentSelection.v1';
 export const MOMENT_PLAN_SCHEMA = 'spaceface.momentShotPlan.v1';
 export const MOMENT_LEASE_SCHEMA = 'spaceface.momentCameraLease.v1';
 export const MOMENT_CAPTION_SCHEMA = 'spaceface.momentCaptions.v1';
-export const MOMENT_EXPORT_REQUEST_SCHEMA = 'spaceface.momentExportRequest.v1';
 
 export const TICK_RATE = 60;
 export const CLIP_MIN_S = 15;
 export const CLIP_MAX_S = 30;
 export const CLIP_TARGET_S = 22;
 export const PRE_ROLL_S = 14;
-export const POST_ROLL_S = 8;
 export const CLIP_MIN_TICKS = CLIP_MIN_S * TICK_RATE;
 export const CLIP_MAX_TICKS = CLIP_MAX_S * TICK_RATE;
 export const CLIP_TARGET_TICKS = CLIP_TARGET_S * TICK_RATE;
 export const PRE_ROLL_TICKS = PRE_ROLL_S * TICK_RATE;
-export const POST_ROLL_TICKS = POST_ROLL_S * TICK_RATE;
 
 export const SCORE_WEIGHTS = Object.freeze({
   payoff: 0.4,

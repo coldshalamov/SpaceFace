@@ -65,7 +65,9 @@ test('ordinary rounds contain at most one scheduled character; special rooms and
   assert.equal(SWARM_ROSTER.some(row => ironKrakenProfileFor(row.enemyId)), false);
   // Rule change (4757ab2081): rounds 1-30 are cast rounds that field the cast their name promises,
   // so the Kraken cameo lives past the 30-round course (first at 31); the Quiet Choir room is wave 60.
-  const expected = new Map([[31, 'colossus'], [37, 'heavy'], [43, 'heavy'], [49, 'heavy'], [55, 'colossus']]);
+  // 341f9e9e1f then made every fifth round past 30 a boss round, so wave 55 fields
+  // the Anvil champion room and the Kraken seat is filtered there (next Colossus: 79).
+  const expected = new Map([[31, 'colossus'], [37, 'heavy'], [43, 'heavy'], [49, 'heavy']]);
   for (let wave = 1; wave <= 160; wave++) {
     const plan = planFor(wave);
     assert.equal(plan.error, undefined, `wave ${wave}: ${JSON.stringify(plan.issues)}`);
@@ -107,7 +109,7 @@ test('wave 60 preserves the full Quiet Choir room while Colossus remains schedul
   assert.equal(boss.schedule.filter(row => row.characterScoreId).length, 0,
     'a due Kraken cannot add a second character fight to a champion room');
   assert.equal(boss.swarm.character, undefined);
-  for (const wave of [31, 55, 79]) {
+  for (const wave of [31, 79]) {
     const ordinary = planFor(wave);
     const rows = ordinary.schedule.filter(row => row.characterScoreId);
     assert.equal(ordinary.swarm.boss, false);
@@ -115,6 +117,13 @@ test('wave 60 preserves the full Quiet Choir room while Colossus remains schedul
     assert.equal(rows[0].count, 1);
     assert.equal(ironKrakenProfileFor(rows[0].enemyId).variant, 'colossus');
   }
+  // 341f9e9e1f: wave 55 is a boss round (every fifth past 30), so the Anvil
+  // champion room owns it and no Kraken seat is scheduled there.
+  const anvil = planFor(55);
+  assert.equal(anvil.swarm.boss, true);
+  assert.equal(anvil.swarm.bossId, 'the_anvil');
+  assert.equal(anvil.schedule.filter(row => row.characterScoreId).length, 0,
+    'a due Kraken cannot add a second character fight to a boss room');
 });
 
 function waveHarness(wave = 37, act = true) {

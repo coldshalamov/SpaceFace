@@ -124,11 +124,13 @@ test('cryo: a tank thrown into a hot quadrant cools a window of it, then is spen
   const room = survivalArena._cryoRoom;
   assert.ok(tank && room);
   const home = { x: tank.pos.x, z: tank.pos.z };
-  assert.equal(cryoZoneAt(room, home), 'cold', 'the docked tank is the authored cold pocket');
+  // The thermal map re-authored in 36fc8afd1a docks the tank on a warm lip: home reads
+  // 'insulated', and the pocket only asserts 'cold' where it overrides a hot zone (plume).
+  assert.equal(cryoZoneAt(room, home), 'insulated', 'the docked tank sits on the warm lip');
 
-  // Throw it into the hot east: the pocket rides the body; a point beside it still bakes.
-  tank.pos.x = room.at.x + 200;
-  tank.pos.z = room.at.z;
+  // Throw it into the hot plume: the pocket rides the body; a point beside it still bakes.
+  tank.pos.x = room.at.x + 690;
+  tank.pos.z = room.at.z + 380;
   tick(h, 1);
   assert.equal(cryoZoneAt(room, tank.pos), 'cold', 'the pocket followed the thrown tank');
   const beside = { x: tank.pos.x + 100, z: tank.pos.z };
@@ -145,7 +147,7 @@ test('cryo: a tank thrown into a hot quadrant cools a window of it, then is spen
   tank.pos.x = home.x;
   tank.pos.z = home.z;
   tick(h, 1);
-  assert.equal(cryoZoneAt(room, home), 'cold', 'a re-docked tank is the authored pocket again');
+  assert.equal(cryoZoneAt(room, home), 'insulated', 'a re-docked tank is back on the warm lip');
 });
 
 test('cryo: a dead prop body takes its pocket with it', () => {
@@ -153,9 +155,9 @@ test('cryo: a dead prop body takes its pocket with it', () => {
   installWave(h, { arenaId: CRYO_ARENA_ID });
   const tank = h.state.entityList.find((e) => e.data && e.data.roomToyId === 'coolant_tank');
   const room = survivalArena._cryoRoom;
-  // Displace the tank into the hot east, where only its pocket makes the spot cold.
-  tank.pos.x = room.at.x + 200;
-  tank.pos.z = room.at.z;
+  // Displace the tank into the hot plume, where only its pocket makes the spot cold.
+  tank.pos.x = room.at.x + 690;
+  tank.pos.z = room.at.z + 380;
   tick(h, 1);
   assert.equal(cryoZoneAt(room, tank.pos), 'cold', 'the thrown tank cools its landing');
   // Shoot it dead: the pocket dies with the body — the wreck cools nothing.

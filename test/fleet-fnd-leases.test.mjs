@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  packetChangesPaths, parsePacketChanges, pathsOverlap, readFoundationJobs, reservations,
+  packetChangesPaths, parsePacketChanges, pathsOverlap, reservations,
 } from '../plans/first-hour/fh2-status.mjs';
 
 test('parsePacketChanges reads a realistic fnd-packet Changes line and ignores its prose tail', () => {
@@ -48,8 +48,14 @@ test('a job whose packet Changes line names a file its row omits is held by a ru
 });
 
 test('real FND-GATE-17 packet adds packet paths omitted by its row files', () => {
-  const row = readFoundationJobs().find((j) => j.id === 'GATE-17');
-  assert.ok(row, 'GATE-17 row exists in the foundation jobs file');
+  // GATE-17's files as its row listed them. The row is finished, so the board no longer holds them.
+  const row = { id: 'GATE-17', serialOn: ['package.json'], files: [
+    'test/feel-bars-contract.test.mjs', 'test/feel-bars.test.mjs',
+    'test/mission-log-counterweight-abandon-copy.test.mjs', 'scripts/check-asteroid-motion.mjs',
+    'scripts/check-vision-assertions.mjs', 'scripts/check-perf-budget-contract.mjs',
+    'scripts/check-render-hotpath-contract.mjs', 'package.json',
+    'test/ (pure-text files on the testsReadingSource list)', 'design/overhaul/15_RED_TESTS.txt',
+  ] };
   const packetPaths = packetChangesPaths(row);
   assert.ok(packetPaths.includes('scripts/engine/ratchets.json'));
   assert.ok(packetPaths.includes('scripts/lib/m6PlatformMatrix.mjs'));

@@ -19,6 +19,7 @@ import { world } from '../src/systems/world.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function createMissionHarness(seed = 9301) {
   const state = createGameState(seed);
@@ -143,6 +144,14 @@ function bringLooseBoxToTail(h, mission) {
   return loose;
 }
 
+// A pilot swings a box around the solid berth instead of pushing it through the hull.
+function aroundBerth(from, to, berth, clear = 70) {
+  const ax = to.x - from.x, az = to.z - from.z;
+  const t = ((berth.x - from.x) * ax + (berth.z - from.z) * az) / (ax * ax + az * az || 1);
+  if (t <= 0 || t >= 1 || Math.hypot(from.x + ax * t - berth.x, from.z + az * t - berth.z) >= clear) return to;
+  return { x: berth.x, z: berth.z + (from.z >= berth.z ? clear : -clear) };
+}
+
 test('native freight movement closes three real couplers before the mission handoff', async () => {
   const sim = createSimulation({ seed: 9301, systems: [physics, factionMeridian, economyProto, missionsProto], updateOrder: [] });
   try {
@@ -207,7 +216,7 @@ test('native freight movement closes three real couplers before the mission hand
   }
 });
 
-test('accepted Spine Break survives the public Save and Continue owner', async () => {
+test('accepted Spine Break survives the public Save and Continue owner', async (t) => {
   const previousStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = {
@@ -255,7 +264,8 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
       const tail = live.filter(e => e.data.spineLoose !== true).sort((a, b) => b.data.spineIndex - a.data.spineIndex)[0];
       const loose = live.find(e => e.data.authoredLoose === true && e.data.spineLoose === true);
       if (tail && loose) {
-        const dx = tail.pos.x - loose.pos.x, dz = tail.pos.z - loose.pos.z;
+        const aim = aroundBerth(loose.pos, tail.pos, destination.pos);
+        const dx = aim.x - loose.pos.x, dz = aim.z - loose.pos.z;
         const d = Math.hypot(dx, dz) || 1, speed = Math.min(15, d * 0.3);
         writePhysicsControl(loose, { source: 'spine-fixture-tow',
           force: { x: (dx / d * speed - loose.vel.x) * loose.mass * 2, y: 0,
@@ -269,7 +279,9 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
     assert.equal(mission._escorteeArrived, false);
     const identities = spineBreakContainers(state, mission).map(e => e.data.spineBreakIdentity).sort();
     const saveOwner = registry.get('save');
-    assert.equal(await Promise.resolve(saveOwner.save('quick')), true);
+    // Campaign saves live in the campaign file store (f736857731).
+    saveOwner.helpers.saveFileStore = (await campaignStore(t)).store;
+    assert.equal(await saveOwner.saveAsync('quick'), true);
     assert.equal(await Promise.resolve(saveOwner.load('quick')), true);
     const continued = state.missions.active.find(row => row.id === mission.id);
     assert.equal(continued?.status, 'active');
@@ -395,8 +407,8 @@ test('the selected Spine Break operation is one physical mission cast across Sav
   const savedTugGeneration = missionSnapshot.active.find((row) => row.id === mission.id)
     ?.params?.spineBreakWorksite?.tugGeneration;
   assert.ok(savedTug, 'the reused mission tug rides the persistent-entity save lane');
-  assert.equal(Object.hasOwn(savedTug, 'occupantGeneration'), false,
-    'SaveSystem intentionally strips transient occupant generations from serialized entities');
+  assert.equal(savedTug.occupantGeneration, tug.occupantGeneration,
+    'the saved row records which life it captured; Continue must still issue a fresh one');
 
   const continued = createMissionHarness(9302);
   continued.state.world.currentSectorId = mission.destSectorId;

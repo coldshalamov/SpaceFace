@@ -1,5 +1,6 @@
 // Original authored-native alien mechanism. This is the primary asset, not a missing-GLB
 // fallback. The same mesh and choreography are used by visualFactory and the playable bench.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { RAVEL as C } from '../../data/ravel.js';
@@ -200,8 +201,6 @@ function finish(root,e){
  root.userData.visualLanguage='ravel-alien-gravity-loom';root.userData.authoredAssetState='authored';root.userData.authoredVisualRoot='authored-root';
  root.userData.disposeRavel=()=>disposeRavelVisual(root);root.userData.updateAuthoredMotion(e,0,{});return root;
 }
-export function disposeRavelVisual(root){
- if(!root||root.userData.ravelDisposed)return;root.userData.ravelDisposed=true;
- const gs=new Set(),ms=new Set();root.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);});
- gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());root.removeFromParent();
+export function disposeRavelVisual(root) {
+  disposeCharacterVisual(root, 'ravelDisposed');
 }

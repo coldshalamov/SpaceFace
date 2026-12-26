@@ -65,12 +65,6 @@ export function glyphSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths + '</svg>';
 }
 
-/** A `.sf-glyph` span wrapping the named icon. `size` = 'lg' for the larger variant. */
-export function glyph(name, opts = {}) {
-  const cls = 'sf-glyph' + (opts.size === 'lg' ? ' sf-glyph--lg' : '');
-  return el('span', cls, { html: glyphSvg(name), attrs: { 'aria-hidden': 'true' } });
-}
-
 // ---------------------------------------------------------------------------------------------------
 // Surfaces
 // ---------------------------------------------------------------------------------------------------
@@ -82,15 +76,6 @@ export function panel(opts = {}) {
   if (opts.hud) cls += ' sf-panel--hud';
   if (opts.raised) cls += ' sf-panel--raised';
   return el('div', cls, { children: opts.children });
-}
-
-/** Dense info card. opts: { label, value, body }. Reuses the existing .sf-card box + new __* hierarchy. */
-export function card(opts = {}) {
-  const kids = [];
-  if (opts.label != null) kids.push(el('div', 'sf-card__label', { text: opts.label }));
-  if (opts.value != null) kids.push(el('div', 'sf-card__value', { text: opts.value }));
-  if (opts.body != null) kids.push(el('div', 'sf-card__body', { text: opts.body }));
-  return el('div', 'sf-card', { children: kids });
 }
 
 const CHIP_TONES = new Set(['info', 'good', 'warn', 'danger', 'story', 'muted']);
@@ -108,31 +93,6 @@ export function chip(text, opts = {}) {
   const attrs = opts.interactive ? { type: 'button' } : {};
   const node = el(tag, cls, { children: kids, attrs });
   if (opts.interactive && typeof opts.onClick === 'function') node.addEventListener('click', opts.onClick);
-  return node;
-}
-
-/** Nav rail. items: [{ id, label, glyph?, help? }]. opts: { horizontal, activeId, onSelect(id) }.
- *  Items are real <button>s in a role="tablist"; the active item carries aria-current. */
-export function rail(items = [], opts = {}) {
-  const cls = 'sf-rail' + (opts.horizontal ? ' sf-rail--h' : '');
-  const node = el('div', cls, { attrs: { role: 'tablist' } });
-  for (const it of items) {
-    const kids = [];
-    if (it.glyph) kids.push(glyph(it.glyph));
-    kids.push(el('span', null, { text: it.label }));
-    const active = it.id === opts.activeId;
-    const btn = el('button', 'sf-rail__item', {
-      children: kids,
-      attrs: {
-        type: 'button', role: 'tab', 'data-id': it.id,
-        'aria-current': active ? 'true' : 'false',
-        ...(it.help ? { title: it.help, 'aria-label': it.label + ': ' + it.help } : {}),
-      },
-    });
-    if (active) btn.classList.add('active');
-    if (typeof opts.onSelect === 'function') btn.addEventListener('click', () => opts.onSelect(it.id));
-    node.appendChild(btn);
-  }
   return node;
 }
 

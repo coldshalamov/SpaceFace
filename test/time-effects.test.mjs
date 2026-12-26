@@ -875,6 +875,10 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
       },
       missions: {}, scenario: {},
       automation: {}, crafting: {}, sectorSim: {}, claims: {}, flight: {}, nav: {},
+      // Envelope prepare validates every registered section (runIds added by
+      // d895f56d6a LIFE-15; barkDirector/pirate sections accept null).
+      runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+      barkDirector: null, pirateParley: null, pirateDisengage: null, pirateRumor: null,
       settings: { route },
     };
   }
@@ -1143,7 +1147,7 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
   assert.match(
     main,
     // The worker wait owns the token before any ready callback can start the world.
-    /bus\.on\('game:new',[\s\S]*const startWhenSimLaneReady[\s\S]*runTransitionGuard\.claimNewGame\([\s\S]*startNewGameTransition\(token\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
+    /bus\.on\('game:new',[\s\S]*const startWhenSimLaneReady[\s\S]*runTransitionGuard\.claimNewGame\([\s\S]*startNewGameTransition\(token, null, replayToken\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startWhenSimLaneReady\)[\s\S]*startWhenSimLaneReady\(\)/,
     'the entire new-game token/start operation must serialize behind an active save restore',
   );
   assert((main.match(/runTransitionGuard\.isCurrent\(transitionToken\)/g) || []).length >= 7,

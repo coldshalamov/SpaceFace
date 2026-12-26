@@ -2,15 +2,7 @@
 // Not imported by combatLab.js, combatLabSetups.js, or any UI. Tests and the migration
 // helper are the only consumers. These must never appear on a player path.
 
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ADVENTURE_COMBAT_LAB_SHORTCUTS = freezeDeep([
   {

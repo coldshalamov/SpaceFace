@@ -65,9 +65,6 @@ export function createPl253WallDent() {
       });
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => { /* the dent persists; re-materialize on return */ this._dentId = null; });
-      on('save:loaded', () => { this._dentId = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

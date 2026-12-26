@@ -17,7 +17,6 @@
 //   game:new / game:newGame; destroy() unsubscribes.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { plantRoomBodies } from '../plantEntityViews.js';
 import { isBrokenDown } from './pl259SpareAndShare.js';
@@ -62,10 +61,6 @@ export function createPl355TheUnit() {
       on('cargo:jettisoned', (p = {}) => this._onJettison(p));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
-      this._pl355TowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'pl355', () => this._memory);
     },
 

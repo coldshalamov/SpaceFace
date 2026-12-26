@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hostileCourseText, publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
+import { resolveActionCodes } from '../src/data/inputBindingLabels.js';
 import { readTarget, fightBeat } from '../scripts/player-truth/driver.mjs';
 
 function radarCanvas() {
@@ -80,7 +81,8 @@ for (const releases of [true, false]) test(`visible-target fighter ${releases ? 
       querySelector: selector => attached && selector === '.orr-cluster__payload' ? payload : null };
     globalThis.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
     await fightBeat(page, 1);
-    assert.equal(order[0], 'Space', 'cut through the default public tether binding');
+    // e18edc6d6f moved Space to breakRoll; the Line's public binding resolves from the table.
+    assert.equal(order[0], resolveActionCodes(state, 'tether')[0], 'cut through the default public tether binding');
     assert.equal(fired, releases ? 1 : 0);
     assert.equal(held.size, 0);
   } finally {

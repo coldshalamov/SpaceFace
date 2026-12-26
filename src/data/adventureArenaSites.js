@@ -2,16 +2,7 @@
 // Pure frozen data. Coordinates are sector-local. No new atlas places: every site already exists.
 
 import { CINDER_SLUICE_LOCAL_POS, CINDER_SLUICE_SITE_ID } from './environmentalMachinery.js';
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ADVENTURE_ARENA_SITES = freezeDeep([
   {

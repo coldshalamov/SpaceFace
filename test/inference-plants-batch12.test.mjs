@@ -17,9 +17,10 @@ import { pl47HotContainer, PL47_DISTURBED_EVENT, PL47_TUNING as T47 } from '../s
 import { pl48RockShower, PL48_SHELTERED_EVENT, PL48_SENT_BACK_EVENT, PL48_TUNING as T48 } from '../src/systems/plants/pl48RockShower.js';
 import { pl49WeddingConvoy, PL49_UNDER_EVENT, PL49_BROKEN_EVENT, PL49_TUNING as T49 } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T50 } from '../src/systems/plants/pl50LostDrone.js';
-import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
+import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
@@ -44,10 +45,11 @@ function boot(plant, sectorId) {
         vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
         data: spec.data ? { ...spec.data } : {},
       };
-    state.entities.set(e.id, e);
-    state.entityList.push(e);
-    return e;
-  },
+      stampOccupantGeneration(state, e);
+      state.entities.set(e.id, e);
+      state.entityList.push(e);
+      return e;
+    },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -70,25 +72,42 @@ function latch(state, targetId) {
   state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
 }
 
-test('census 267 and all 15 batch-12 modules wired', async () => {
-  assert.ok(PLANT_COUNT >= 267, `census ${PLANT_COUNT}`);
+test('each chance encounter has one owner in the game', () => {
   for (const plant of [pl36EscapePod, pl37SlippingLoad, pl38TugOfWar, pl39HoldThis, pl40TailInRock,
     pl41GateRacer, pl42TolliverTow, pl43JunoHeavyLoad, pl44HeavyTrapPod, pl45LooseWasps,
     pl46WreckArgument, pl47HotContainer, pl48RockShower, pl49WeddingConvoy, pl50LostDrone]) {
-    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
+    const owners = plantsRuntime.children.filter(p => p.name === plant.name);
+    assert.ok(owners.length === 1 && owners[0] === plant, plant.name);
   }
+});
 
-  // Ledger: no OPEN rows in sections A–F plant tables; Section G rows remain for a future wave.
-  const ledger = (await import('node:fs')).readFileSync(new URL('../design/program/INFERENCE_PLANTS.md', import.meta.url), 'utf8');
-  const openRows = ledger.split('\n').filter((l) => l.includes('| OPEN |'));
-  const openIds = openRows.map((l) => (l.match(/\bPL-\d+/) || [])[0]);
-  for (let n = 36; n <= 50; n++) assert.ok(!openIds.includes(`PL-${n}`), `PL-${n} not open`);
+test('each lane spawns its actors once, starting exactly at the approach radius', () => {
+  for (const [plant, site, count] of [
+    [pl36EscapePod, T36, 2], [pl37SlippingLoad, T37, 2], [pl38TugOfWar, T38, 3],
+    [pl39HoldThis, T39, 2], [pl40TailInRock, T40, 2], [pl42TolliverTow, T42, 2],
+    [pl41GateRacer, T41, 1], [pl43JunoHeavyLoad, T43, 2], [pl44HeavyTrapPod, T44, 3],
+    [pl45LooseWasps, T45, 8], [pl47HotContainer, T47, 3], [pl48RockShower, T48, 6],
+    [pl49WeddingConvoy, T49, 3],
+    [pl50LostDrone, T50, 1],
+  ]) {
+    const { inst, player, state } = boot(plant, site.sectorId);
+    player.pos.z = site.anchor.z;
+    player.pos.x = site.anchor.x + site.activationRadiusWu + 1;
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, 1, plant.name);
+    player.pos.x--;
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, count + 1, plant.name);
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, count + 1, plant.name);
+    inst.destroy();
+  }
 });
 
 // ─── PL-36 ───
 test('PL-36: rescue, thing, both — and untouched it is lost', () => {
   const h = boot(pl36EscapePod, 'sector_vesta_forge');
-  h.player.pos.x = T36.spawnPos.x + 100; h.player.pos.z = T36.spawnPos.z;
+  h.player.pos.x = T36.anchor.x + 100; h.player.pos.z = T36.anchor.z;
   tick(h.inst, h.state, 0.2);
   const pod = h.state.entityList.find((e) => e.data.pl36Pod);
   const thing = h.state.entityList.find((e) => e.data.pl36Thing);
@@ -112,7 +131,7 @@ test('PL-36: rescue, thing, both — and untouched it is lost', () => {
 
   // Untouched: drifts into the hazard.
   const h2 = boot(pl36EscapePod, 'sector_vesta_forge');
-  h2.player.pos.x = T36.spawnPos.x + 100; h2.player.pos.z = T36.spawnPos.z;
+  h2.player.pos.x = T36.anchor.x + 100; h2.player.pos.z = T36.anchor.z;
   tick(h2.inst, h2.state, 0.2);
   h2.player.pos.x += 2000; h2.player.pos.z += 2000; // leave it
   tick(h2.inst, h2.state, 20);
@@ -151,6 +170,10 @@ test('PL-38: cut the rope free; or third rope hauled 200 WU pays custody', () =>
   assert.ok(crate, 'the contested crate');
   assert.equal(h.state.entityList.filter((e) => e.data.pl38Pirate).length, 2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl38Pirate)[0].team, 2);
+  // Unrelated tether cuts/breaks elsewhere in the sector must not snap the pirates' rope.
+  h.bus.emit('tether:cut', { targetId: 9999, ownerId: 1 });
+  h.bus.emit('tether:broken', { targetId: 9999, ownerId: 8888, actorId: 8888 });
+  assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 0, 'unrelated tether cuts ignored');
   h.bus.emit('tether:cut', { targetId: crate.id, ownerId: 1 });
   assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 1);
   h.inst.destroy();
@@ -168,6 +191,29 @@ test('PL-38: cut the rope free; or third rope hauled 200 WU pays custody', () =>
   assert.ok(Math.hypot(crate2.pos.x - T38.anchor.x, crate2.pos.z - T38.anchor.z) >= 200, 'hauled clear');
   assert.ok(h2.bus.find('economy:grantCredits').some((e) => e.payload.amount === 800));
   h2.inst.destroy();
+});
+
+test('PL-38: after a jump a recycled id is not the contested crate', () => {
+  const h = boot(pl38TugOfWar, 'sector_io_reach');
+  h.player.pos.x = T38.anchor.x + 100; h.player.pos.z = T38.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const crate = h.state.entityList.find((e) => e.data.pl38Crate);
+  const pirate = h.state.entityList.find((e) => e.data.pl38Pirate);
+  // The scene's bodies went with the sector; other bodies now hold their numbers.
+  crate.data = {};
+  pirate.data = {};
+  crate.vel = { x: 40, z: 0 };
+  const x = crate.pos.x;
+  latch(h.state, crate.id);
+  tick(h.inst, h.state, 0.2);
+  h.player.pos.x = crate.pos.x + 300;
+  tick(h.inst, h.state, 3);
+  h.bus.emit('tether:cut', { targetId: pirate.id, ownerId: 1 });
+  assert.equal(crate.pos.x, x, 'a stranger is not dragged');
+  assert.equal(h.bus.find(PL38_THIRD_ROPE_EVENT).length, 0);
+  assert.equal(h.bus.find('economy:grantCredits').length, 0, 'no payout for roping a stranger');
+  assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 0);
+  h.inst.destroy();
 });
 
 // ─── PL-39 ───
@@ -227,8 +273,10 @@ test('PL-40: rated yank cracks the wedge, haul separation frees the heavy tail',
   assert.ok(tail && rock, 'tail wedged in rock');
   assert.equal(tail.mass, 140, 'heavier than expected');
   assert.equal(tail.data.wedged, true);
-  // Rated yank cracks it loose.
-  h.bus.emit('tether:releaseRated', { targetId: tail.id, ownerId: 1, speed: 60 });
+  // Unrelated actor's sourceId does not crack the wedge; player's live sourceId does.
+  h.bus.emit('tether:releaseRated', { targetId: tail.id, sourceId: 999, playerSpeed: 60 });
+  assert.equal(tail.data.wedged, true, 'non-player sourceId ignored');
+  h.bus.emit('tether:releaseRated', { targetId: tail.id, sourceId: 1, playerSpeed: 60 });
   assert.equal(tail.data.wedged, false);
   // Haul separation.
   tail.pos.x = rock.pos.x + 100;
@@ -283,6 +331,12 @@ test('PL-42: complaining pilot; help the pilot free or push for Tolliver', () =>
   assert.ok(h.state.entityList.find((e) => e.data.pl42Tolliver), 'Tolliver');
   const towed = h.state.entityList.find((e) => e.data.pl42TowedShip);
   assert.ok(towed, 'towed ship');
+  // Unrelated tether cuts/breaks elsewhere in Charon must not part Tolliver's tow line.
+  h.bus.emit('tether:cut', { targetId: 9999, ownerId: 1 });
+  h.bus.emit('tether:broken', { targetId: 9999, ownerId: 8888, actorId: 8888 });
+  assert.equal(towed.data.towLineIntact, true, 'unrelated tether cuts leave tow intact');
+  h.bus.emit('tether:cut', { targetId: towed.id });
+  assert.equal(towed.data.towLineIntact, false, 'cutting the towed ship line parts the tow');
   tick(h.inst, h.state, 4);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Still in the seat here, Tolliver!'), 'pilot complains on open radio');
   // Pull the pilot free laterally.
@@ -443,7 +497,7 @@ test('PL-46: player wrecks draw the argument — salvor/scavenger/tow-away; Heli
 
 // ─── PL-47 ───
 test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', () => {
-  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
+  const lane = T47.anchor;
   const h = boot(pl47HotContainer, 'sector_vesta_forge');
   h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
   tick(h.inst, h.state, 0.2);
@@ -461,7 +515,7 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
   h.player.pos.x = hot.pos.x + 30; h.player.pos.z = hot.pos.z;
   h.bus.emit('physics:impact', { aId: 1, bId: hot.id, impulse: 900, preSolveClosingSpeed: 26 });
   assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 1);
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'thermal_flare'));
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'thermal.mark' && e.payload.pos), 'the vent cloud');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Now you know why the convoy kept back.'));
   const vent = lastImpulse(h.player);
   assert.ok(vent, 'the vent shoves you too');
@@ -473,7 +527,7 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
 });
 
 test('PL-47: latching the line to the hot container disturbs it (live actorId receipt)', () => {
-  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
+  const lane = T47.anchor;
   const h = boot(pl47HotContainer, 'sector_vesta_forge');
   h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
   tick(h.inst, h.state, 0.2);
@@ -521,6 +575,25 @@ test('PL-48: ride the lee or send the shower home', () => {
   h2.inst.destroy();
 });
 
+test('PL-48: a recycled rock id cannot steer, score or expire its new occupant', () => {
+  const h = boot(pl48RockShower, 'sector_pallas_drift');
+  Object.assign(h.player.pos, T48.anchor);
+  tick(h.inst, h.state, 1 / 60);
+  const rock = h.state.entityList.find((e) => e.data.pl48ShowerRock);
+  // A new body can occupy both the same id and the same pooled object.
+  stampOccupantGeneration(h.state, rock);
+  rock.data = { lastThrowerId: h.player.id };
+  rock.vel.x = 100;
+  const start = rock.pos.x;
+  tick(h.inst, h.state, 1 / 60);
+  assert.equal(rock.pos.x, start);
+  assert.equal(h.bus.find(PL48_SENT_BACK_EVENT).length, 0);
+  h.state.simTime += T48.rockMaxAge;
+  tick(h.inst, h.state, 1 / 60);
+  assert.equal(rock.alive, true);
+  h.inst.destroy();
+});
+
 // ─── PL-49 ───
 test('PL-49: Helios lazy-spawn guard; slow pass flashes gold, boosting through snaps the ribbon', () => {
   const h = boot(pl49WeddingConvoy, 'sector_helios_prime');
@@ -560,6 +633,32 @@ test('PL-49: Helios lazy-spawn guard; slow pass flashes gold, boosting through s
 });
 
 // ─── PL-50 ───
+test('PL-50: Vesta can finish a trip but never starts one or pays for a missing drone', () => {
+  const { inst, state, player, bus } = boot(pl50LostDrone, 'sector_vesta_forge');
+  Object.assign(player.pos, T50.anchor);
+  tick(inst, state, 0.2);
+  assert.equal(state.entities.size, 1);
+
+  state.world.currentSectorId = 'sector_ceres_belt';
+  tick(inst, state, 1 / 60);
+  const drone = state.entityList.find(e => e.data.pl50LostDrone);
+  assert.ok(drone);
+  const data = drone.data;
+  drone.data = null;
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 0);
+  drone.data = data;
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 1);
+  state.entities.delete(drone.id);
+  state.world.currentSectorId = 'sector_vesta_forge';
+  Object.assign(player.pos, T50.ownerDockPos);
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_HOME_EVENT).length, 0);
+  assert.equal(bus.find('economy:grantCredits').length, 0);
+  inst.destroy();
+});
+
 test('PL-50: the drone mirrors you; the Vesta handoff brings it home', () => {
   const h = boot(pl50LostDrone, 'sector_ceres_belt');
   h.player.pos.x = T50.anchor.x + 400; h.player.pos.z = T50.anchor.z;

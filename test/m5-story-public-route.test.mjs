@@ -230,7 +230,8 @@ test('resolved endings replace the stale B7 grind instruction with durable sandb
   const state = resolvedState('A');
   const action = recommendedActions(state, [], null)[0];
   assert.equal(action.title, endingDef('A').continuity.title);
-  assert.equal(action.label, 'ENDING A');
+  // 085e63dae0 (STRUCT-LAND-BELL): the chosen ending is named on the Log — letter and title.
+  assert.equal(action.label, `ENDING A · ${String(endingDef('A').title).toUpperCase()}`);
   assert.match(action.body, /Complete/);
   assert.equal(action.meta, '1/3 · WORLD CONTINUES');
   assert.doesNotMatch(action.body, /100,000/);

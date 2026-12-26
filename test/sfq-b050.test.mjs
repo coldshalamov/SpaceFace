@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { hintTextFor } from '../src/systems/survivalAnnounce.js';
 
-// SFQ-B050: Complete counter hints for all 35 roster entries and specialist class audit.
+// SFQ-B050: Complete counter hints for all 36 roster entries and specialist class audit.
+// (36 since cdf1ea6ce9 "[FND:PLAY-TUG-BARGE] Round four has a Tug" added load_tug.)
 
 const EXPECTED_SPECIALISTS = [
   'brood_queen',
@@ -16,6 +17,7 @@ const EXPECTED_SPECIALISTS = [
   'field_anchor_controller',
   'forge_regent',
   'kilnback',
+  'load_tug',
   'mine_layer_jackal',
   'mirrorjaw_foreman',
   'mothlight',
@@ -39,8 +41,8 @@ const EXPECTED_NEW_HINTS = {
   mothlight: 'Mothlight: Shoot the moth, not the lamps — they are decoys. Its six-petal iris is the real gun.',
 };
 
-test('SFQ-B050: every entry in the 35-ship roster has valid physicalClass, silhouette, and telegraph', () => {
-  assert.equal(ENEMY_TYPES.length, 35, 'roster must contain exactly 35 entries');
+test('SFQ-B050: every entry in the 36-ship roster has valid physicalClass, silhouette, and telegraph', () => {
+  assert.equal(ENEMY_TYPES.length, 36, 'roster must contain exactly 36 entries');
   const validClasses = new Set(['ammunition', 'terrain', 'specialist']);
   for (const def of ENEMY_TYPES) {
     assert.ok(validClasses.has(def.physicalClass), `${def.id} must declare valid physicalClass`);
@@ -52,7 +54,7 @@ test('SFQ-B050: every entry in the 35-ship roster has valid physicalClass, silho
   }
 });
 
-test('SFQ-B050: the specialist set contains exactly the 17 functional-identity entries', () => {
+test('SFQ-B050: the specialist set contains exactly the 18 functional-identity entries', () => {
   const specialists = ENEMY_TYPES.filter((d) => d.physicalClass === 'specialist').map((d) => d.id).sort();
   assert.deepEqual(specialists, EXPECTED_SPECIALISTS);
 });

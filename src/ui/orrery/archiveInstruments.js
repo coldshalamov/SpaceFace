@@ -10,6 +10,7 @@
 import { arcD, ticksD, polar } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { round2 } from '../../core/math.js';
+import { hash32 } from '../../core/rng.js';
 
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -19,10 +20,7 @@ const uid = (p) => `${p}-${(uidSeq += 1).toString(36)}`;
 
 /** A small, stable hash of a string (FNV-1a), for the per-entry scramble. */
 export function archiveHash(text) {
-  let h = 0x811c9dc5;
-  const s = String(text == null ? '' : text);
-  for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h >>> 0;
+  return hash32(String(text == null ? '' : text));
 }
 
 const CIPHER = 'ABCDEFHJKLMNPRSTUVWXYZ0123456789#%/<>';

@@ -21,16 +21,15 @@ coherent slice there; do not reactivate an entire wave or old prompt.
 
 | Family | Role |
 |---|---|
-| [`BP-01_WORLD_ALIVE.md`](BP-01_WORLD_ALIVE.md) through [`BP-13_PIRATE_ECOLOGY.md`](BP-13_PIRATE_ECOLOGY.md) | Current outcome/detail packets spanning world activity, combat, maps, economy, story, bases, flight, assets, fitting, UX, sectors, contracts, and pirate ecology. They define intent only when activated by the program. |
-| [`detail/`](detail/) | Deeper sector/station, traffic/pirate, combat, flight/mining, salvage/economy, comms/audio/onboarding, and story evidence ideas. Treat as a curated quarry, not 91 automatically committed tasks. |
-| [`DETAIL_PACKETS.md`](DETAIL_PACKETS.md), [`DETAIL_BRAINSTORM_R2.md`](DETAIL_BRAINSTORM_R2.md), [`DETAIL_DOCTRINE.md`](DETAIL_DOCTRINE.md) | Packet index, source quarry, and anti-flatness reasoning. Promote one deduplicated outcome at a time. |
-| [`FRONTEND_REBOOT_AUDIT.md`](FRONTEND_REBOOT_AUDIT.md), [`HUD_THREE_ANCHOR.md`](HUD_THREE_ANCHOR.md), [`ONE_VOICE_CLOSEOUT.md`](ONE_VOICE_CLOSEOUT.md) | Dated surface inventory and reconciliation receipts. They do not authorize deleting useful HUD/contact surfaces or replacing the protected station UI. Current flight-HUD execution is [`../HUD_FLIGHT_ATTENTION.md`](../HUD_FLIGHT_ATTENTION.md). |
-| [`MASSLINE_PHYSICS_IDENTITY.md`](MASSLINE_PHYSICS_IDENTITY.md), [`PROOF_RITUAL.md`](PROOF_RITUAL.md) | Behavioral intent and acceptance ritual references; translate legacy seams to the current V3/tactical architecture. |
-| [`COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md`](COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md) | Interaction/effect reference. It is not a standing station-screen redesign instruction. |
-| [`FRONTEND_DIRECTION_AND_MENU_ARCHITECTURE.md`](FRONTEND_DIRECTION_AND_MENU_ARCHITECTURE.md) | 2026-08-14 direction for **screens, menus, in-flight access, and progression** — measured diagnosis, screen map, and ranked work order. Its §0 explicitly cedes the flight HUD to [`../HUD_FLIGHT_ATTENTION.md`](../HUD_FLIGHT_ATTENTION.md) and is not a second HUD spec. Lookable prototype: repo-root `_uilab.html`. |
+| [`BP-04_ECONOMY_VISIBLE.md`](BP-04_ECONOMY_VISIBLE.md), [`BP-05_STORY_WIRE.md`](BP-05_STORY_WIRE.md), [`BP-08_VISUAL_ASSET_SPEC.md`](BP-08_VISUAL_ASSET_SPEC.md), [`BP-12_CAUSAL_ECONOMY.md`](BP-12_CAUSAL_ECONOMY.md), [`BP-13_PIRATE_ECOLOGY.md`](BP-13_PIRATE_ECOLOGY.md) | The outcome/detail packets still in the tree: economy, story, assets, causal economy and pirate ecology. They define intent only when activated by the program. |
+| [`detail/`](detail/) | [`A_sector_station.md`](detail/A_sector_station.md) and [`E_salvage_economy_contracts.md`](detail/E_salvage_economy_contracts.md): deeper sector/station and salvage/economy evidence ideas. Treat as a curated quarry, not automatically committed tasks. |
+| [`DETAIL_BRAINSTORM_R2.md`](DETAIL_BRAINSTORM_R2.md), [`DETAIL_DOCTRINE.md`](DETAIL_DOCTRINE.md) | Source quarry and anti-flatness reasoning. Promote one deduplicated outcome at a time. |
+| [`MASSLINE_PHYSICS_IDENTITY.md`](MASSLINE_PHYSICS_IDENTITY.md) | Behavioral intent reference; translate legacy seams to the current V3/tactical architecture. |
 | [`BP-08_VISUAL_ASSET_SPEC.md`](BP-08_VISUAL_ASSET_SPEC.md) | Visual coverage and identity input. Historical asset budgets and finish notes are neither ceilings nor acceptance proof. |
-| [`PROGRESS.md`](PROGRESS.md) | Historical/subordinate check-level ledger. It does not own current product status. |
-| [`_history/`](_history/) | Superseded execution lanes, prompts, baselines, handoffs, and status records. Never implement by default. |
+
+The other BP packets (01–03, 06, 07, 09–11), the other detail lanes, the packet index and the dated
+receipts, history and progress ledgers are no longer in the tree. [Retired documents](../../docs/RETIRED-DOCS.md)
+lists those retired on 2026-12-17; the rest are in git history. Current flight-HUD execution is [`../HUD_FLIGHT_ATTENTION.md`](../HUD_FLIGHT_ATTENTION.md).
 
 ## Safe use
 

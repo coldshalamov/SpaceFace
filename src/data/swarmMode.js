@@ -44,6 +44,7 @@ import { swarmCourseFor } from './swarmCourse.js';
 import { survivalEndlessTwistsFor } from './survivalWaves.js';
 
 import { SWARM_RULESET } from './swarmRuleset.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 export { SWARM_RULESET };
 export const SWARM_SCHEMA_VERSION = 2;
 
@@ -1165,15 +1166,6 @@ export function swarmWallPickFor(wave, excludeId) {
 //                       leans. The anchor's snare well bites only across its telegraphed
 //                       commit; its recovery leg is the counter-window, and the lean drags
 //                       the hull exactly then.
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
 
 export const SWARM_ACT_ID = 'mooring_line';
 /** LW-04 — the second three-round act, waves 32–34. Same contract, new questions. */

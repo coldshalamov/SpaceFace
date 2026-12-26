@@ -9,7 +9,7 @@ import { coverageGaps, sceneCatalog } from './lib/scenarios.mjs';
 import { witnessScenario } from './lib/witness.mjs';
 
 function parseArgs(argv) {
-  const out = { only: null, outDir: path.join(repoRoot, 'artifacts/scene-truth'), list: false, inventory: false, skipSim: false };
+  const out = { only: null, outDir: path.join(repoRoot, '.devshots/scene-truth'), list: false, inventory: false, skipSim: false };
   for (const arg of argv) {
     if (arg === '--list') out.list = true;
     else if (arg === '--inventory') out.inventory = true;

@@ -134,14 +134,15 @@ test('a saved standing offer survives repair with its original terms and identit
   } finally { h.sim.dispose(); }
 });
 
-test('the three standing Helios jobs stay available when a pilot spends several epochs away', () => {
+test('the standing Helios jobs a fresh hull can take stay available when a pilot spends several epochs away', () => {
   const h = boot();
   try {
     h.state.simTime = 1300;
     dockAtHelios(h);
     const desk = h.missionsSys.ensureBoard(STATION);
     const rows = desk.slots.filter(row => row.source === 'firstBoard');
-    assert.equal(rows.length, 3);
+    // b6ed99a7c3: a ticket needing a part this hull lacks is not posted, so a fresh pilot sees two.
+    assert.equal(rows.length, 2);
     for (const row of rows) {
       assert.equal(row.expiresAtEpoch, undefined, row.id);
       row.expiresAtEpoch = 1;

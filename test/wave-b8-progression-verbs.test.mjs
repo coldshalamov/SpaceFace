@@ -44,7 +44,7 @@ export const TEN_VERB_PROGRESSION_PURCHASES = Object.freeze([
   {
     hour: 4,
     techId: 'tech_kinetic_drivers',
-    itemId: 'wpn_concussion_cannon_s',
+    itemId: 'wpn_concussion_cannon_m',
     verbKey: 'control_gun',
     verbLabel: 'Concussion cannon impulse push / control gun',
     price: 3667,

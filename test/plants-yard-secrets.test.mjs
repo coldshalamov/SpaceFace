@@ -32,6 +32,13 @@ import { pl196MirrorRock, PL_196_MIRROR_EVENT, PL_196_CAUGHT_EVENT, mirrorRockPo
 const DAY = 240;              // shared tuning day length
 const NIGHT = 200;            // a simTime inside the night band (phase 200 >= 180)
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function createBus() {
   const handlers = new Map();
   const log = [];
@@ -484,6 +491,27 @@ test('PL-151 refusing by silence: the hail comes back weekly, polite', () => {
   mod.update(1, h.state);
   assert.equal(eventsOf(h.bus, PL_151_HAIL_EVENT).length, 2, 'polite weekly return');
   mod.destroy();
+});
+
+test('PL-151 buyer buoy anchors to state.claims.bodies when no first part is lying about', () => {
+  const h = harness({
+    state: {
+      simTime: 0,
+      world: { currentSectorId: 'sector_ceres_belt' },
+      claims: { bodies: [{ id: 'b1', sectorId: 'sector_ceres_belt', x: 500, z: -300 }] },
+    },
+  });
+  const mod = pl151NoPapers;
+  mod.init(h);
+  h.bus.emit('claim:moduleBuilt', { bodyId: 'b1', modId: 'works_smelter' });
+  advance(h.state, NO_PAPERS_TUNING.firstHailDelayS + 1, 1);
+  mod.update(1, h.state);
+  const buyer = h.helpers.spawned.find((e) => e.data.plantsPl151Buyer === true);
+  assert.ok(buyer, 'buyer buoy spawned');
+  assert.equal(buyer.pos.x, 500 + NO_PAPERS_TUNING.buyerOffsetWu);
+  assert.equal(buyer.pos.z, -300 - NO_PAPERS_TUNING.buyerOffsetWu * 0.5);
+  mod.destroy();
+  assertNoListeners(h.bus);
 });
 
 // ---------- PL-152 The tally ----------
@@ -1105,12 +1133,12 @@ test('PL-151 new game resets the session and keeps its listeners alive', () => {
   const plant = Object.create(pl151NoPapers);
   plant.init({ state, bus, helpers });
   try {
-    for (const event of ['game:new', 'game:newGame']) {
+    for (const round of [1, 2]) {
       bus.emit('claim:moduleBuilt', {});
       assert.equal(plant._modulesBuilt, 1);
-      bus.emit(event, {});
-      assert.equal(plant._modulesBuilt, 0, `${event} clears the old session`);
-      assert.equal(bus.count('claim:moduleBuilt'), 1, `${event} retains the listener`);
+      startOver(plant, { state, bus, helpers });
+      assert.equal(plant._modulesBuilt, 0, `restart ${round} clears the old session`);
+      assert.equal(bus.count('claim:moduleBuilt'), 1, `restart ${round} keeps one listener`);
     }
     bus.emit('claim:moduleBuilt', {});
     state.simTime = NO_PAPERS_TUNING.firstHailDelayS + 1;

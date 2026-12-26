@@ -45,35 +45,6 @@
    the gradient overrides.
    ============================================================================================ */
 
-/* The bar fills: re-declare the FULL gradient so both stops move (uiRoot.js bakes a hex dark stop). */
-.sf-cb-protanopia  .sf-bar--hull   .sf-bar__fill { background: linear-gradient(90deg, #b35200, var(--sf-hull)); }
-.sf-cb-protanopia  .sf-bar--shield .sf-bar__fill { background: linear-gradient(90deg, #1d6fa8, var(--sf-shield)); }
-.sf-cb-protanopia  .sf-bar--energy .sf-bar__fill { background: linear-gradient(90deg, #b8932a, var(--sf-energy)); }
-.sf-cb-protanopia  .sf-bar--heat   .sf-bar__fill { background: linear-gradient(90deg, #8a3d00, #f0e442); }
-.sf-cb-protanopia  .sf-bar--boost  .sf-bar__fill { background: linear-gradient(90deg, #006f78, #00b7c2); }
-
-.sf-cb-deuteranopia .sf-bar--hull   .sf-bar__fill { background: linear-gradient(90deg, #b34000, var(--sf-hull)); }
-.sf-cb-deuteranopia .sf-bar--shield .sf-bar__fill { background: linear-gradient(90deg, #1d6fa8, var(--sf-shield)); }
-.sf-cb-deuteranopia .sf-bar--energy .sf-bar__fill { background: linear-gradient(90deg, #b8932a, var(--sf-energy)); }
-.sf-cb-deuteranopia .sf-bar--heat   .sf-bar__fill { background: linear-gradient(90deg, #8a3300, #f0e442); }
-.sf-cb-deuteranopia .sf-bar--boost  .sf-bar__fill { background: linear-gradient(90deg, #0a6f7e, #26c6da); }
-
-.sf-cb-tritanopia  .sf-bar--hull   .sf-bar__fill { background: linear-gradient(90deg, #a8243f, var(--sf-hull)); }
-.sf-cb-tritanopia  .sf-bar--shield .sf-bar__fill { background: linear-gradient(90deg, #066077, var(--sf-shield)); }
-.sf-cb-tritanopia  .sf-bar--energy .sf-bar__fill { background: linear-gradient(90deg, #b8651a, var(--sf-energy)); }
-.sf-cb-tritanopia  .sf-bar--heat   .sf-bar__fill { background: linear-gradient(90deg, #a8521f, #ff9d2f); }
-.sf-cb-tritanopia  .sf-bar--boost  .sf-bar__fill { background: linear-gradient(90deg, #1a7e6e, #2dd4bf); }
-
-/* Badge / alert severities track the colorblind-safe vars (these ARE var-driven in ui.css:262-265). */
-:is(.sf-cb-protanopia, .sf-cb-deuteranopia, .sf-cb-tritanopia) .sf-badge--good {
-  background: rgba(0, 183, 194, .14); color: var(--sf-good); border-color: rgba(0, 183, 194, .35);
-}
-:is(.sf-cb-protanopia, .sf-cb-deuteranopia, .sf-cb-tritanopia) .sf-badge--warn {
-  color: var(--sf-warn); border-color: color-mix(in srgb, var(--sf-warn) 35%, transparent);
-}
-:is(.sf-cb-protanopia, .sf-cb-deuteranopia, .sf-cb-tritanopia) .sf-badge--danger {
-  color: var(--sf-danger); border-color: color-mix(in srgb, var(--sf-danger) 40%, transparent);
-}
 /* Alert strips (src/ui/alerts.js severities): drive the left border off the safe var. */
 :is(.sf-cb-protanopia, .sf-cb-deuteranopia, .sf-cb-tritanopia) .toast.warn { border-left-color: var(--sf-warn); }
 :is(.sf-cb-protanopia, .sf-cb-deuteranopia, .sf-cb-tritanopia) .toast.good { border-left-color: var(--sf-good); }
@@ -89,7 +60,6 @@ html.sf-high-contrast {
   --glass: rgba(2, 6, 12, .94); --glass-edge: #5fb8ff;
 }
 html.sf-high-contrast .panel,
-html.sf-high-contrast .sf-card,
 html.sf-high-contrast .toast {
   background: var(--panel);
   border: 2px solid var(--panel-edge);
@@ -110,10 +80,7 @@ html.sf-high-contrast [tabindex]:focus-visible {
   outline: 3px solid #ffe14d;
   outline-offset: 2px;
 }
-html.sf-high-contrast .sf-bar { border: 1px solid var(--panel-edge); }
-html.sf-high-contrast #hud,
-html.sf-high-contrast .sf-barrow__num,
-html.sf-high-contrast .sf-stat__v { text-shadow: 0 1px 2px #000, 0 0 1px #000; }
+html.sf-high-contrast #hud { text-shadow: 0 1px 2px #000, 0 0 1px #000; }
 
 /* Always give keyboard users a visible focus ring, even outside high-contrast (motor/keyboard a11y).
    The ring is the lamp's hot end where Deckplate is present — the same light as every other live
@@ -146,8 +113,6 @@ html.sf-reduce-motion *::after {
   transition-duration: .001ms !important;
   scroll-behavior: auto !important;
 }
-/* Kill the parallax/drift transforms that read as motion. */
-html.sf-reduce-motion .sf-fadein { animation: none !important; }
 
 /* ============================================================================================
    GAMEPLAY CAPTIONS — the HUD owns caption content; the accessibility profile owns whether and how

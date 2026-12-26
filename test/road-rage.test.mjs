@@ -88,6 +88,14 @@ function makeState(simTime = 0) {
   };
 }
 
+// 824b9b9bb7 ("traffic reactions lease job-owned hulls instead of overwriting
+// their movement") made stepRoadRage steer through requestTrafficReaction on a
+// host owner. These civilians carry no jobId, so a bare traffic-shaped host
+// takes the ambient direct-write path.
+function makeHost(state) {
+  return { state, helpers: {}, bus: { emit() {}, on() {} } };
+}
+
 test('isCivilianShip identifies neutral civilians and excludes player, lawful, and hostiles', () => {
   const civ = makeCivilian('civ_1');
   assert.equal(isCivilianShip(civ), true, 'team 2 hauler is civilian');
@@ -115,7 +123,7 @@ test('check 1: one shove -> nothing', () => {
   assert.equal(triggered, false, 'one shove does not trigger road rage');
 
   // Step road rage
-  const active = stepRoadRage(civ, state, player, 1 / 60, memory);
+  const active = stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state));
   assert.equal(active, false, 'civilian does not act on one shove');
   assert.equal(civ.data.intent.moveZ, 0, 'intent untouched');
 });
@@ -139,7 +147,7 @@ test('check 2: two shoves 10 s apart -> ram then flee', () => {
 
   // Step during ram phase (e.g. t = 11, 1 s into ram)
   state.simTime = 11;
-  const activeRam = stepRoadRage(civ, state, player, 1 / 60, memory);
+  const activeRam = stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state));
   assert.equal(activeRam, true, 'actively ramming');
   assert.equal(civ.data.intent.moveZ, 1, 'accelerating forward');
   assert.equal(civ.data.intent.boost, false, 'not boosting while clumsy ramming');
@@ -151,7 +159,7 @@ test('check 2: two shoves 10 s apart -> ram then flee', () => {
 
   // After 3 s of ramming (t = 13.1), ram expires and switches to flee
   state.simTime = 13.1;
-  const activeFlee = stepRoadRage(civ, state, player, 1 / 60, memory);
+  const activeFlee = stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state));
   assert.equal(activeFlee, true, 'actively fleeing');
   assert.equal(row.rageState, 'flee', 'switched to flee state');
   assert.equal(civ.data.intent.moveZ, 1, 'accelerating at top speed');
@@ -164,10 +172,10 @@ test('check 2: two shoves 10 s apart -> ram then flee', () => {
 
   // Flees for 15 seconds (from t = 13.1 to t = 28.1)
   state.simTime = 25; // 11.9 s into flee
-  assert.equal(stepRoadRage(civ, state, player, 1 / 60, memory), true, 'still fleeing');
+  assert.equal(stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state)), true, 'still fleeing');
 
   state.simTime = 28.2; // > 15 s after flee started
-  const finished = stepRoadRage(civ, state, player, 1 / 60, memory);
+  const finished = stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state));
   assert.equal(finished, false, 'flee finished after 15 s');
   assert.equal(row.rageState, null, 'rage state cleared; returns to normal');
 });
@@ -188,7 +196,7 @@ test('ram connects early with player -> transitions immediately to flee', () => 
   // 1 second into ram attempt, civ connects with player (moves to contact distance)
   state.simTime = 11;
   civ.pos.x = player.pos.x + 5; // close contact within radii
-  stepRoadRage(civ, state, player, 1 / 60, memory);
+  stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state));
 
   assert.equal(row.rageState, 'flee', 'connected ram transitions immediately to flee');
   assert.equal(row.ramConnected, true, 'marked as connected');
@@ -226,9 +234,9 @@ test('check 4: a third pair within 5 minutes -> nothing', () => {
 
   // Complete the ram and flee (t = 10 to t = 28)
   state.simTime = 13;
-  stepRoadRage(civ, state, player, 1 / 60, memory); // transitions to flee
+  stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state)); // transitions to flee
   state.simTime = 29;
-  stepRoadRage(civ, state, player, 1 / 60, memory); // rage ends
+  stepRoadRage(civ, state, player, 1 / 60, memory, null, makeHost(state)); // rage ends
   assert.equal(memory.get(civ.id).rageState, null, 'rage finished');
 
   // Pair 2 (or third pair) within 5 minutes:

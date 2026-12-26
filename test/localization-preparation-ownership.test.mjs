@@ -45,6 +45,7 @@ test('boot locale preparation honors actual state defaults and profile-over-URL 
 const languageRow = extract('../src/ui/screens/settings.js', node => node.type === 'CallExpression'
   && node.callee.name === 'rowSelect' && node.arguments[0]?.value === 'Language');
 const onHide = extract('../src/ui/screens/settings.js', node => node.type === 'ObjectMethod' && node.key.name === 'onHide');
+const cancelSettle = extract('../src/ui/screens/settings.js', node => node.type === 'ObjectMethod' && node.key.name === '_cancelSettle');
 const dispose = extract('../src/ui/screens/settings.js', node => node.type === 'ObjectMethod' && node.key.name === 'dispose');
 
 test('real Settings language action commits only the latest prepared live-screen choice and retries failures', async () => {
@@ -58,6 +59,7 @@ test('real Settings language action commits only the latest prepared live-screen
       setGameLocale: locale => commits.push(locale),
       rowSelect: (_label, _get, _choices, action) => action,
     };
+    owner._cancelSettle = runInNewContext(`({${cancelSettle}})`, context)._cancelSettle;
     const handler = runInNewContext(`(function(){return ${languageRow};})`, context).call(owner);
     const pending = handler('es-ES');
     assert.deepEqual(commits, [], 'preparation cannot change the visible locale');
@@ -87,6 +89,8 @@ test('real Settings language action commits only the latest prepared live-screen
 });
 
 const restoreAsync = extract('../src/save/saveSystem.js', node => node.type === 'ObjectMethod' && node.key.name === '_restoreAsync');
+const restoreStale = extract('../src/save/saveSystem.js', node => node.type === 'ObjectMethod' && node.key.name === '_restoreRequestStale');
+const stampedSuperseded = extract('../src/save/saveSystem.js', node => node.type === 'ObjectMethod' && node.key.name === '_stampedClaimSuperseded');
 test('async restore prepares the profile-selected locale and rechecks the existing restore sequence', async () => {
   const pending = deferred(), locales = [];
   let sessions = 0;
@@ -96,6 +100,8 @@ test('async restore prepares the profile-selected locale and rechecks the existi
     helpers: { prepareLocale(locale) { locales.push(locale); return pending.promise; } },
     _openRestoreSession() { sessions++; throw new Error('must not open stale restore'); },
   };
+  owner._restoreRequestStale = runInNewContext(`({${restoreStale}})`, {})._restoreRequestStale;
+  owner._stampedClaimSuperseded = runInNewContext(`({${stampedSuperseded}})`, {})._stampedClaimSuperseded;
   const method = runInNewContext(`({${restoreAsync}})`, {})._restoreAsync;
   const restore = method.call(owner, { settings: { locale: 'es-ES' } }, 'quick', { acceptSeq: 4 });
   assert.deepEqual(locales, ['fr-FR'], 'profile precedence matches the real settings restore');

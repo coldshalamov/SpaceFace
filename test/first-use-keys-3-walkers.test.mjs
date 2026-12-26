@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { core } from '../src/core/coreSystem.js';
+import { syncEntityListPositions } from '../src/core/entityQuery.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { combatTickEntitySource, createCombatKernel } from '../src/combat/kernel.js';
@@ -95,6 +96,30 @@ function fatBelt() {
 function trapMasterList(state) {
   const hits = [];
   const inner = state.entityList;
+  // 90605e6964's entity-query API only serves lanes from a FRESH index
+  // (entityIndexFresh: _sourceList/_sourceLength + byType/byTag/_indexedIds);
+  // a hand-built index without those stamps falls back to master-list walks.
+  // Populate the lanes core reconcile maintains (byType, tag sets, collidables)
+  // so no query has to build them by walking the list either.
+  const idx = state.entityIndex;
+  if (idx && !('_sourceList' in idx)) {
+    idx.byType = new Map();
+    for (const e of inner) {
+      if (!idx.byType.has(e.type)) idx.byType.set(e.type, new Set());
+      idx.byType.get(e.type).add(e);
+    }
+    idx.byTag = new Map([
+      ['catchNet', new Set(inner.filter((e) => e.data
+        && (e.data.outlawCatchNet === true || e.data.payloadType === OUTLAW_CATCH_NET_TYPE)))],
+      ['jettisonedPod', new Set(inner.filter((e) => e.data
+        && e.data.payloadType === JETTISONED_CARGO_PAYLOAD_TYPE))],
+    ]);
+    idx._indexedIds = new Set(inner.map((e) => e.id));
+    if (!Array.isArray(idx.collidables)) idx.collidables = inner.filter((e) => e.collides !== false);
+  }
+  // A master-list walk reads indices sequentially from 0; an ordered lane gather
+  // reads only its members' slots to validate them. Count only the scan signature.
+  let scanNext = -1;
   state.entityList = new Proxy(inner, {
     get(target, prop, receiver) {
       if (prop === Symbol.iterator) {
@@ -102,10 +127,23 @@ function trapMasterList(state) {
         const iter = target[Symbol.iterator];
         return typeof iter === 'function' ? iter.bind(target) : iter;
       }
-      if (typeof prop === 'string' && /^\d+$/.test(prop)) hits.push(`at:${prop}`);
+      if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+        const at = Number(prop);
+        if (at === 0) scanNext = 1;
+        else if (at === scanNext) { if (at === 1) hits.push('at:0'); hits.push(`at:${prop}`); scanNext = at + 1; }
+        else scanNext = -1;
+      }
       return Reflect.get(target, prop, receiver);
     },
   });
+  if (idx && !('_sourceList' in idx)) {
+    idx._sourceList = state.entityList;
+    idx._sourceLength = inner.length;
+    // Ordered gathers validate lane members against this position column,
+    // which core reconcile normally populates via syncEntityListPositions.
+    syncEntityListPositions(state.entityList);
+    hits.length = 0;
+  }
   return hits;
 }
 

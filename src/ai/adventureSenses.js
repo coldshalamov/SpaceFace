@@ -288,7 +288,7 @@ export function adventureSenseFor(state, entity) {
  * the living player so the machine moves even before a fire window opens, stamps transition
  * times, and announces every state change on the bus. Swarm/scripted/peaceful actors exempt.
  */
-export function updateAdventureSenses(state, bus = null, hostileForAI = standaloneHostility) {
+export function updateAdventureSenses(state, bus = null, hostileForAI = null) {
   if (!state || arenaActive(state.run)) return 0;
   // state.player is metadata (credits/tether/targetId) with no pos — the live ship entity
   // is state.entities.get(state.playerId).
@@ -344,12 +344,6 @@ export function updateAdventureSenses(state, bus = null, hostileForAI = standalo
   return advanced;
 }
 
-// Standalone drivers can supply an override. Importing tactical AI must not
-// silently change the hostility policy of another simulation.
-let standaloneHostility = null;
-export function bindAdventureSensesHostility(isHostileForAI) {
-  standaloneHostility = typeof isHostileForAI === 'function' ? isHostileForAI : null;
-}
 
 /** fh2-u-ghost-eavesdrop: a pack is the existing flight grouping — ships sharing
  *  data.ai.wingId (or squadId). Null for solo hulls, which own no pack order to spoof. */

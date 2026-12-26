@@ -2,6 +2,7 @@
 // voice floor owns radio, and the renderer invokes draw(). None of these adapters writes the sim.
 import { getPromptDeck } from '../../ui/promptDeck.js';
 import { createSalvageOutfitsReadModel, writeSalvageOutfitsReadModel } from './readModel.js';
+import { salvageOutfitsRadioId } from './catalog.js';
 
 
 function listen(bus, name, handler, off) {
@@ -9,13 +10,12 @@ function listen(bus, name, handler, off) {
   off.push(typeof remove === 'function' ? remove : () => bus.off?.(name, handler));
 }
 
-export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptDeck,
-  voice = null, radioEnabled = true } = {}) {
+export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptDeck } = {}) {
   if (!bus?.on || !bus?.emit) throw new TypeError('Salvage outfit presentation needs the event bus');
   const off = [], offers = new Map(), radios = new Map();
   const currentDeck = () => typeof deck === 'function' ? deck() : deck;
   const currentState = () => typeof state === 'function' ? state() : state;
-  let sequence = 0, destroyed = false;
+  let destroyed = false;
   const promptId = (p) => `salvage-outfits:${p.meetingId}:${p.offerId}`;
 
   function hide(payload) {
@@ -67,29 +67,14 @@ export function createSalvageOutfitsPresentation({ state, bus, deck = getPromptD
     return accepted;
   }
 
+  // voiceArbiter hears the same receipt in the producer's realm and queues the line itself. This
+  // side only remembers it, so the crew's audio starts when that line takes the floor.
   function radio(payload) {
-    if (destroyed || !radioEnabled || !payload?.text) return;
-    // Text enters the one-voice arbiter; audio waits for the same entry to actually take the floor.
-    // A bounded private map is presentation state, never a saved gameplay latch.
-    const id = `salvage-outfits:radio:${payload.id || ++sequence}`;
+    if (destroyed || !payload?.text || !payload.id) return;
+    const id = salvageOutfitsRadioId(payload.id);
     if (radios.has(id)) return;
     if (radios.size >= 24) radios.delete(radios.keys().next().value);
-    const record = { ...payload, played: false };
-    const sectorId = currentState()?.world?.currentSectorId;
-    radios.set(id, record);
-    const warning = payload.kind === 'warn' || payload.kind === 'warning';
-    const message = {
-      id, channel: warning ? 'alert' : 'bark', kind: 'encounter', ttl: warning ? 6 : 5,
-      text: `${payload.sender || (payload.crewId === 'latch' ? 'Latchkey' : 'Keel Union')}: ${payload.text}`,
-      resume: false,
-      valid: () => !destroyed && radios.get(id) === record
-        && (sectorId == null || currentState()?.world?.currentSectorId === sectorId),
-    };
-    // The worker owns voiceArbiter. Calling its installed port keeps valid() inside that
-    // realm instead of sending a callback through the flat event bridge. The event fallback
-    // supports the ordinary same-realm bus and the isolated presentation fixture.
-    if (typeof voice?.say === 'function') voice.say(message);
-    else bus.emit('voice:say', message);
+    radios.set(id, { ...payload, played: false });
   }
 
   function surfaced(payload) {

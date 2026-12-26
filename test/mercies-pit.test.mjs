@@ -41,6 +41,13 @@ const PLANT_EVENTS = [
 
 // ---- harness --------------------------------------------------------------------------------------------
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function swarmRun(overrides = {}) {
   return {
     kind: 'survival',
@@ -373,7 +380,7 @@ test('PL-322: a new game restarts the clock — the stale poll stamp cannot kill
   env.state.simTime = 1;
   env.state.tick = 60;
   env.state.run = swarmRun({ seed: 72, wave: 3 });
-  env.emit('game:newGame', { seed: 72 });
+  startOver(plant, env);
   assert.equal(plant._lastPollAt, 0, 'the poll stamps cleared with the session');
   env.emit('run:waveStarted', { wave: 3, tick: 60 });
 
@@ -1083,7 +1090,7 @@ test('PL-332: a new game clears the stale kill stamp — no false fed lap on the
   env.state.simTime = 1;
   env.state.tick = 60;
   env.state.run = swarmRun({ seed: 70, wave: 1 });
-  env.emit('game:newGame', { seed: 70 });
+  startOver(plant, env);
   assert.equal(plant._lastKillAt, null, 'the stale stamp cleared with the session');
   env.startRound(1); // the fresh run adopts its mascot
   assert.equal(env.ofPlant('pl332').length, 1);

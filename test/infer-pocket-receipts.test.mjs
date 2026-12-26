@@ -102,6 +102,12 @@ for (const sectorId of RECEIPT_SECTORS) {
     for (const slot of advertised) {
       const entity = bySlot.get(slot.id);
       assert.ok(entity, `${slot.id}: authored hull is live`);
+      if (slot.route.receiptType === 'freight:arrival') {
+        // A causal convoy can borrow an authored hauler for a while (8944ff9232). The promise is
+        // for its own lane run, so let it finish that duty and come home to the run.
+        const onLaneRun = () => state.npcJobs.byId[entity.data.jobId]?.job?.route?.at(-1)?.id?.startsWith('dest:');
+        for (let second = 0; second < 600 && !onLaneRun(); second++) ctx.sim.runTicks(60);
+      }
       assert.ok(entity.data.jobId, `${slot.id}: flying a real job`);
       if (slot.route.receiptType === 'mining:npcExtraction') spawnFieldRock(ctx, slot, sectorId);
       const entry = state.npcJobs.byId[entity.data.jobId];

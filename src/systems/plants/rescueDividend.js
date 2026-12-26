@@ -102,13 +102,9 @@ export const rescueDividendPlant = {
     const on = encounter.listen(this);
     on('sector:enter', (p) => this._onSectorEnter(p));
     on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
     on('massline:releaseValidated', (p) => this._onRelease(p));
     on('entity:killed', (p) => this._onKilled(p));
-    this._rescueDividendTowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
     attachTowWatch(this, 'rescueDividend', () => this._rescueTowMemory);
   },
 
@@ -218,13 +214,7 @@ export const rescueDividendPlant = {
   },
 
   // A disabled stranger on the ordinary route: seeded per sector entry.
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, RESCUE_DIVIDEND_TUNING.plId, 'spawn') % 100 >= RESCUE_DIVIDEND_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(RESCUE_DIVIDEND_TUNING, function () {
     if (this._crossedOff(this._now())) {
       this.bus.emit(RESCUE_DIVIDEND_EVENT, { kind: 'pool_refuses', t: this._now() });
       return;
@@ -236,7 +226,7 @@ export const rescueDividendPlant = {
     if (!stranger) return;
     this._capMemory();
     this._memory.set('rescue', { strangerId: stranger.id, delivered: false });
-  },
+  }),
 
   _spawnDisabledStranger(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

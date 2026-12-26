@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mining } from '../src/systems/mining.js';
+import { economy } from '../src/systems/economy.js';
 import { input } from '../src/systems/input.js';
 
 const SEED = 4242;
@@ -75,6 +76,11 @@ function boot() {
   bus.on('economy:chargeCredits', (p) => events.charges.push(p));
   bus.on('toast', (p) => events.toasts.push(p));
 
+  // db2cff143c: funded beam repair pays through economy's exact-payment chargeCredits
+  // contract (credits first, then scrap) — the sole credits writer must be live or the
+  // weld is acquired but never funded, so heal stays 0.
+  const eco = Object.create(economy);
+  eco.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
   mining.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
 
   function drive(seconds, step = 0.5) {
@@ -256,6 +262,7 @@ test('beam-tender route: a latched casualty keeps the beam on F and the weld run
   const bus = createBus();
   const starts = [];
   bus.on('mining:start', (p) => starts.push(p));
+  Object.create(economy).init({ state, bus, helpers: {}, registry: { get() { return null; } } });
   mining.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
 
   // The player latched the casualty with the rope (the latch lives in tetherGameplay/physics;

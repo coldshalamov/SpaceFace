@@ -103,13 +103,15 @@ test('asteroid pool disposes only pool-created resources and recreates without s
   assert.equal(fixture.leaf.visible, true);
   assert.equal(fixture.leaf.userData.asteroidInstanceAdopted, false);
   assert.equal(pool.byEntity.size, 0);
+  // 16fb57113b ("Pick and outline the presented rock through pool swaps...")
+  // removed the per-bucket entityIds list; records + byEntity (asserted empty
+  // above) are now the pool's identity state.
   assert.equal(pool.variants.every((entry) => (
     entry.mesh === null
       && entry.dynamicBufferOwner === null
       && entry.geometry === null
       && entry.material === null
       && entry.records.length === 0
-      && entry.entityIds.length === 0
   )), true);
   assert.equal(syncAsteroidInstancePool(pool), null, 'disposed pool cannot reuse stale arrays or handles');
   assert.equal(registerAsteroidBaseLeaf(pool, fixture.entity, fixture.root), false);

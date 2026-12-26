@@ -153,7 +153,7 @@ test('case 1: no RP before the pilot owns the path entry node', () => {
   assert.equal(state.player.researchPoints, 0, 'Industrial Mining does not open the bounty faucet');
 });
 
-test('case 2: once the entry node is owned, a settled contract pays its risk-scaled RP and says so', () => {
+test('case 2: once the entry node is owned, a settled contract pays its risk-scaled RP and keeps it off the receipt line', () => {
   const harness = boot();
   const { state, bus } = harness;
   state.player.researchedNodes = ['tech_combat_basics', 'tech_industrial_mining'];
@@ -167,7 +167,9 @@ test('case 2: once the entry node is owned, a settled contract pays its risk-sca
   assert.equal(bountyEvent[0].payload.dailyCount, 1);
   assert.equal(bountyEvent[0].payload.dailyCap, BOUNTY.dailyCap);
   assert.equal(lastReceipt(harness).researchPoints, bountyRp, 'the settlement receipt carries the RP');
-  assert.match(lastToast(bus), new RegExp(`\\+100 cr \\+${bountyRp} RP$`));
+  // Research points are a retired currency (cf4d16c55a): the pilot's line quotes only credits.
+  assert.match(lastToast(bus), /\+100 cr$/);
+  assert.doesNotMatch(lastToast(bus), /\bRP\b/);
   assert.doesNotMatch(lastToast(bus), /research_|research:|bounty_hunt/, 'no raw ids in player text');
 
   complete(harness, 'bounty_hunt', 1);

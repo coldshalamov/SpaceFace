@@ -19,12 +19,15 @@ function fixture() {
  s.onboarding={active:false,finished:true};s.settings.gameplay.tutorialHints=false;
  const owner=sim.registry.get('missions');owner.newGame();
  const b0=s.missions.active.find(m=>m.storyTag==='campaign47a:b0:recovery');assert.ok(b0);
+ // ad61020c66: the sample is a physical body; recovery is the latch, not a yield at its pos.
+ const sample=owner._resolveContract47aSampleSource(b0);assert.equal(sample?.data?.contract47aSample,true);
+ const latch=(target)=>{s.player.tether={active:true,targetId:target.id};sim.bus.emit('tether:latched',{targetId:target.id,sourceId:s.playerId});};
  s.missions.starterJobStep={starter_hitch:1};const posting=owner.ensureBoard(HOME).slots.find(m=>m.params?.starterJobId==='starter_hitch');assert.ok(owner.acceptMission(posting.id));
  const first=s.missions.active.find(m=>m.params?.starterJobId==='starter_hitch');
  const dock=()=>{s.ui.docked=true;s.ui.dockedStationId=HOME;s.player.flags={...s.player.flags,docked:true};};
  const paid=()=>{sim.bus.emit('mining:yield',{minerId:s.playerId,commodityId:'cmdty_ore_iron',qty:2,pos:{x:450,z:0}});assert.equal(first.status,'completed');owner.ensureBoard(HOME);dock();};
- const receive=()=>{sim.bus.emit('mining:yield',{minerId:s.playerId,commodityId:'cmdty_ore_iron',qty:1,pos:{...asteroid.pos}});assert.equal(b0.params.sampleRecovered,true);sim.bus.emit('dock:docked',{stationId:HOME});dock();assert.equal(s.story.beatIndex,1);owner.ensureBoard(HOME);};
- return {sim,s,owner,b0,first,asteroid,dock,paid,receive,close:()=>sim.dispose()};
+ const receive=()=>{latch(sample);assert.equal(b0.params.sampleRecovered,true);sim.bus.emit('dock:docked',{stationId:HOME});dock();assert.equal(s.story.beatIndex,1);owner.ensureBoard(HOME);};
+ return {sim,s,owner,b0,first,asteroid,sample,latch,dock,paid,receive,close:()=>sim.dispose()};
 }
 // Kessler speaks in short quotes; the instruction rides outside them.
 const short=r=>{for(const [,q] of r.text.matchAll(/“([^”]*)”/g))assert.ok(q.trim().split(/\s+/).length<=8,`spoken line over eight words: ${q}`);return r;};
@@ -49,15 +52,16 @@ test('paid local shift exposes existing 47-A with a real track intent, without r
 
 test('only actual source recovery and Helios settlement expose the next real preloaded alloy posting',()=>{
  const f=fixture();try{
- f.paid();const stale=reply(f).campaignHandoff;const credits=f.s.player.credits;
+ f.paid();const stale=reply(f).campaignHandoff;const credits=f.s.player.credits;const stipend=f.b0.reward_cr;
  assert.equal(f.b0.params.sampleRecovered,false);
  f.sim.bus.emit('mining:yield',{minerId:f.s.playerId,commodityId:'cmdty_ore_iron',qty:5,pos:{x:800,z:0}});
  assert.equal(f.b0.params.sampleRecovered,false);assert.equal(heliosCampaignStage(f.s,HOME).stage,'sample_outbound');
- f.sim.bus.emit('mining:yield',{minerId:f.s.playerId,commodityId:'cmdty_ore_iron',qty:1,pos:{...f.asteroid.pos}});
+ f.latch(f.asteroid);assert.equal(f.b0.params.sampleRecovered,false);
+ f.latch(f.sample);
  assert.equal(heliosCampaignStage(f.s,HOME).stage,'sample_return');assert.equal(heliosCampaignActionCurrent(f.s,HOME,stale),false);
  f.sim.bus.emit('dock:docked',{stationId:'station_coalition'});assert.equal(f.s.story.beatIndex,0);
  f.sim.bus.emit('dock:docked',{stationId:HOME});f.owner.ensureBoard(HOME);
- assert.equal(f.s.story.beatIndex,1);assert.equal(f.s.player.credits,credits+400,'existing B0 story stipend is separate from withheld freight payment');
+ assert.equal(f.s.story.beatIndex,1);assert.equal(f.s.player.credits,credits+stipend,'existing B0 story stipend is separate from withheld freight payment');
  const r=reply(f);assert.match(r.text,/holding the freight pay/);assert.match(r.text,/Take the job.*load 6 units/);
  assert.match(r.text,/crate on Scale 4/);assert.doesNotMatch(r.text,/weigh your own freight/i);
  assert.equal(r.missionOffer,f.s.missions.boards[HOME].slots.find(o=>o.storyTag==='campaign47a:b1:alloy_run'));
@@ -67,7 +71,7 @@ test('only actual source recovery and Helios settlement expose the next real pre
  const active=reply(f);assert.match(active.text,/Don’t sell.*Don’t dump/);assert.match(active.text,/your crate on Scale 4/);assert.doesNotMatch(active.text,/separate pod|own freight/);assert.equal(active.missionOffer,undefined);
  assert.equal(takeHeliosCampaignAction({state:f.s,bus:f.sim.bus},HOME,active.campaignHandoff),true);
  assert.equal(f.s.ui.trackedMissionId,active.campaignHandoff.missionId);
- assert.equal(f.s.player.credits,credits+400);
+ assert.equal(f.s.player.credits,credits+stipend);
  }finally{f.close();}
 });
 

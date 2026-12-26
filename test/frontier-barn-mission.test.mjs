@@ -11,6 +11,7 @@ import { ensureCampaign47aState, recordBeatStep } from '../src/story/campaign47a
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function makeHarness({ simTime = 0, seedOrdinary = false, terminalOrdinary = false } = {}) {
   const events = [];
@@ -152,7 +153,7 @@ test('native module movement raises the accepted Frontier job and pays through e
   }
 });
 
-test('accepted Book 4 Frontier attempt survives public Save and Continue', async () => {
+test('accepted Book 4 Frontier attempt survives public Save and Continue', async (t) => {
   const previousStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = {
@@ -163,6 +164,8 @@ test('accepted Book 4 Frontier attempt survives public Save and Continue', async
     get length() { return values.size; },
   };
   const sim = createSimulation({ seed: 47, systems: [world, physics, frontierHomesteads, economyProto, missionsProto, saveProto], updateOrder: [] });
+  // f736857731 (SAVE-S2): slot writes go through the campaign file store, not localStorage.
+  sim.registry.get('save').helpers.saveFileStore = (await campaignStore(t)).store;
   try {
     const { state, registry } = sim;
     state.mode = 'flight';
@@ -244,7 +247,7 @@ test('accepted Book 4 Frontier attempt survives public Save and Continue', async
   }
 });
 
-test('public Continue preserves completed independent and mission steads and their ownership', async () => {
+test('public Continue preserves completed independent and mission steads and their ownership', async (t) => {
   const previousStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = {
@@ -255,6 +258,7 @@ test('public Continue preserves completed independent and mission steads and the
     get length() { return values.size; },
   };
   const sim = createSimulation({ seed: 47, systems: [world, physics, frontierHomesteads, economyProto, missionsProto, saveProto], updateOrder: [] });
+  sim.registry.get('save').helpers.saveFileStore = (await campaignStore(t)).store;
   try {
     const { state, registry } = sim;
     state.mode = 'flight';

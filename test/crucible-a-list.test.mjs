@@ -24,12 +24,14 @@ import {
 } from '../src/systems/survivalUnlocks.js';
 import { normalizeCrucibleRuleset } from '../src/ui/crucibleLaunch.js';
 
+// Live door arenas. Cinder Sluice and Storm Lattice retired in 7f9e528e3b
+// ("Swarm's four retired rooms ... leave the code: their installers ... go");
+// a save naming them loads onto the Foundry with no law, so they no longer
+// install a room of their own here.
 const ARENAS = [
   'helios_core',
   'lagrange_crucible',
-  'cinder_sluice',
   'cryo_drift',
-  'storm_lattice',
 ];
 
 test('bank stone is a reflect surface and campaign rock is not stamped', () => {
@@ -117,7 +119,7 @@ test('Ricochet stream is 12-16 rounds per second and the shared autocannon stays
   assert.equal(cannon.rof, 4);
 });
 
-test('five door arenas and four champions each change the room', () => {
+test('the live door arenas and four champions each change the room', () => {
   const notes = ARENAS.map((arenaId) => planArenaInstall({
     arenaId, arenaPhase: 'loose_plate', wave: 1, seed: 4242, laneGate: 'front',
   }).note);

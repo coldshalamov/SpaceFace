@@ -41,10 +41,6 @@
   /* fascia-only aliases */
   --mf-line-1: rgba(148, 178, 205, .10);
   --mf-line-2: rgba(148, 178, 205, .18);
-  --mf-line-3: rgba(148, 178, 205, .32);
-  --mf-ink-3: #5a6b78;
-  --mf-stamp: #66778a;
-  --mf-worklight-dim: rgba(78, 195, 230, .08);
 }
 
 /* ---- 2. The plate ------------------------------------------------------------
@@ -209,38 +205,6 @@
 .screen.sf-menu .sf-foot button.sf-btn:active:not(:disabled) {
   translate: 0 1px;
 }
-
-/* Primary action (Continue / Resume / Launch): the one flat accent fill on the plate. */
-.screen.sf-menu button.sf-btn--primary {
-  background: var(--accent);
-  border-bottom-color: transparent;
-  border-radius: 3px;
-  color: var(--bg);
-  font-weight: 600;
-}
-.screen.sf-menu button.sf-btn--primary::before { background: color-mix(in srgb, var(--bg) 45%, transparent); }
-.screen.sf-menu button.sf-btn--primary:hover:not(:disabled),
-.screen.sf-menu button.sf-btn--primary:focus-visible {
-  background: color-mix(in srgb, var(--accent) 84%, white);
-  color: var(--bg);
-}
-.screen.sf-menu button.sf-btn--primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.screen.sf-menu button.sf-btn--primary:hover:not(:disabled)::before,
-.screen.sf-menu button.sf-btn--primary:focus-visible::before { background: color-mix(in srgb, var(--bg) 60%, transparent); width: 10px; }
-
-/* Destructive action: quiet red text + hairline. */
-.screen.sf-menu button.sf-btn--danger {
-  color: #e39892;
-  border-bottom-color: color-mix(in srgb, var(--danger) 25%, transparent);
-}
-.screen.sf-menu button.sf-btn--danger::before { background: color-mix(in srgb, var(--danger) 50%, transparent); }
-.screen.sf-menu button.sf-btn--danger:hover:not(:disabled),
-.screen.sf-menu button.sf-btn--danger:focus-visible {
-  color: #f0b6b1;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 8%, transparent), transparent 68%);
-  border-bottom-color: color-mix(in srgb, var(--danger) 45%, transparent);
-}
-.screen.sf-menu button.sf-btn--danger:focus-visible { outline-color: var(--danger); }
 
 /* ---- 5. Layout Primitives & Form Controls --------------------------------------
    Settings rows, sliders, dropdowns, and tab strips. */

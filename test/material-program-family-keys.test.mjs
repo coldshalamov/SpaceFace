@@ -37,7 +37,9 @@ function collectKeys(root) {
 const probe = runMaterialSharingContractProbe(THREE);
 assert.equal(probe.hullProgramFamilyShared, true, 'hull color variants share program-family name');
 assert.equal(probe.mechanicalProgramFamilyShared, true, 'mechanical color variants share program-family name');
-assert.equal(probe.maplessHullCanonicalized, true, 'mapless hull still canonicalizes into textured');
+// eabe6f56b2 (DRAW-12, keeping individual finishes): a mapless hull keeps its own
+// unmapped finish and program family instead of aliasing the textured hull instance.
+assert.equal(probe.maplessHullCanonicalized, false, 'mapless hull no longer canonicalizes into textured');
 assert.equal(probe.authoredHullRoleStamped, true, 'authored hulls stamp the shared hull role');
 assert.equal(probe.authoredPaintSharesProgramFamily, true, 'a new paint must not mint a program family');
 
@@ -46,6 +48,11 @@ const palette = { hull: '#657987' };
 const authored = texture => sharedMaterialFor(new THREE.MeshStandardMaterial({ map: texture }), {}, palette);
 const hull = authored(map);
 assert.equal(hull.userData.spacefaceMaterialAbiVersion, MATERIAL_ABI_VERSION);
+// The mapless sibling is a distinct finish in the unmapped family, not the textured instance.
+const maplessHull = sharedMaterialFor(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.18 }), {}, palette);
+assert.notEqual(maplessHull, hull, 'mapless hull does not alias the textured hull');
+assert.notEqual(maplessHull.userData.spacefaceProgramFamily, hull.userData.spacefaceProgramFamily,
+  'mapless hull stays in the unmapped program family');
 assert.equal(computeLoadoutFingerprint({}), computeLoadoutFingerprint({
   materialAbiVersion: hull.userData.spacefaceMaterialAbiVersion,
 }));

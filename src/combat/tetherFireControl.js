@@ -21,8 +21,6 @@ import { solveLeadSolution } from './leadAngle.js';
 // `projSpeed`), fixed-point iterated. With rotation rate 0 this degrades to the same math as
 // leadAngle.solveLeadSolution, the one aim solver, which is the slack-line fallback.
 
-const TWO_PI = Math.PI * 2;
-
 // Below this angular rate the circle is indistinguishable from a line within projectile flight
 // times, so the linear model is used instead. Shared by the solver and by the geometry gate below
 // so "the solver took the constrained branch" and "the caller believes this is an orbit" can never
@@ -46,13 +44,6 @@ export const RELEASE_PREDICTOR_SAMPLE_TICKS = 4;
 export const ASSIST_FORGIVENESS = 1.6;
 export const SOLUTION_TOL_MIN_RAD = 0.5 * Math.PI / 180;
 export const SOLUTION_TOL_MAX_RAD = 12 * Math.PI / 180;
-
-function wrapPi(a) {
-  a = a % TWO_PI;
-  if (a > Math.PI) a -= TWO_PI;
-  if (a < -Math.PI) a += TWO_PI;
-  return a;
-}
 
 /**
  * World velocity used by the shipped aim-true projectile path. The projectile's world vector

@@ -135,11 +135,12 @@ test('seed 4242: Scan past the tell radius names the range and puts the card bac
   assert.equal(live.phase, 'offer');
   assert.notEqual(live.data.toldTell, true);
   assert.equal(live.offerConsumed, false, 'a far scan does not burn the card');
-  const line = h.voice.find((row) => row.encounterId === live.id && /WU out/.test(row.text || ''));
+  // Distances read m since df01ea648d (plain units everywhere).
+  const line = h.voice.find((row) => row.encounterId === live.id && /m out/.test(row.text || ''));
   assert.ok(line, 'the refusal names the range');
   const hull = broadcaster(h, live);
   const range = Math.round(Math.hypot(h.player.pos.x - hull.pos.x, h.player.pos.z - hull.pos.z));
-  assert.ok(line.text.includes(`${range} WU out`), 'the refusal measures from the broadcasting hull');
+  assert.ok(line.text.includes(`${range} m out`), 'the refusal measures from the broadcasting hull');
   assert.ok(h.offered.length > offersBefore, 'the card is offered again');
   const card = h.offered.at(-1);
   assert.equal(card.encounterId, live.id);

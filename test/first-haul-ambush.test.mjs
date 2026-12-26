@@ -14,6 +14,7 @@ import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { planAuthoredEncounterItem } from '../src/data/encounters/planning.js';
 import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
+import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 const GEOMETRY = buildLaneGeometry(LANE_HELIOS_CERES);
 const DEAD = GEOMETRY.segments.find((segment) => segment.disrupted);
@@ -168,45 +169,6 @@ test('the authored plan is three or four light wasps at the lane anchor, never a
   }
 });
 
-function fakeDom() {
-  class FakeClassList {
-    constructor() { this.values = new Set(); }
-    add(...values) { values.forEach((value) => this.values.add(value)); }
-    remove(...values) { values.forEach((value) => this.values.delete(value)); }
-    toggle(value, force) {
-      if (force === undefined ? !this.values.has(value) : force) this.values.add(value);
-      else this.values.delete(value);
-    }
-    contains(value) { return this.values.has(value); }
-  }
-  class FakeElement {
-    constructor(document, tagName) {
-      this.ownerDocument = document;
-      this.tagName = String(tagName).toUpperCase();
-      this.children = [];
-      this.attributes = new Map();
-      this.classList = new FakeClassList();
-      this.className = '';
-      this.style = {};
-      this.textContent = '';
-      this.id = '';
-      this.innerHTML = '';
-    }
-    appendChild(child) { this.children.push(child); return child; }
-    setAttribute(name, value) { this.attributes.set(name, String(value)); }
-    getAttribute(name) { return this.attributes.get(name) ?? null; }
-    addEventListener() {}
-    removeEventListener() {}
-    querySelector() { return null; }
-    querySelectorAll() { return []; }
-  }
-  class FakeDocument {
-    constructor() { this.head = new FakeElement(this, 'head'); this.body = new FakeElement(this, 'body'); }
-    createElement(tagName) { return new FakeElement(this, tagName); }
-    getElementById() { return null; }
-  }
-  return new FakeDocument();
-}
 
 test('driving the last first-haul Wasp off with Massline clears the lane', () => {
   const state = laneState(DEAD.midpoint);
@@ -387,7 +349,7 @@ test('the first haul furnishes three throwable loose rocks in the lane shadow', 
 test('the ambush telegraph teaches the mass answer once and persists it in player hints', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
-  globalThis.document = fakeDom();
+  globalThis.document = new FakeDocument();
   globalThis.window = { innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} };
   const bus = makeBus();
   const state = {

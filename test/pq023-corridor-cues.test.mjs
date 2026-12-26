@@ -546,8 +546,6 @@ test('(a) flak executes an outward volume burst instead of the autocannon fallba
     `flak needs an outward fragment volume, got ${flak.streaks.length} streaks`);
   assert.ok(flak.streaks.length > autocannon.streaks.length * 4,
     'flak fragment volume must dwarf the autocannon incidence fan');
-  // Fails on purpose: the spark pool move (5c681c9450) dropped flak's all-round spark burst, so it
-  // now throws the same narrow fan as the autocannon.
   assert.ok(flak.cones[0][3] >= Math.PI * 1.9,
     `flak particle spread must cover a volume, got ${flak.cones[0][3]}`);
   assert.ok(flak.cones[0][3] > autocannon.cones[0][3] * 4,

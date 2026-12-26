@@ -17,7 +17,6 @@
 //   sector:exit / save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { plantRoomBodies } from '../plantEntityViews.js';
 
 export const PLANTS_SPARE_EVENT = 'plants:pl259:deed';
@@ -63,9 +62,6 @@ export function createPl259SpareAndShare() {
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy() {

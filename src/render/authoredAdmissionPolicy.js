@@ -36,8 +36,6 @@ export function closingVelocity(entity, state) {
 }
 
 export const AUTHORED_ASSET_PREFETCH_RADIUS = authoredPrefetchRadius();
-export const AUTHORED_ASSET_IMMEDIATE_RADIUS = authoredImmediateRadius();
-export const AUTHORED_ASSET_LOOKAHEAD_SECONDS = authoredLookaheadSeconds();
 export { isCriticalStartingHub };
 
 

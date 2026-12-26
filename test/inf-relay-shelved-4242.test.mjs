@@ -69,7 +69,8 @@ function boot({ manifested, present }) {
   };
   const bus = busHarness();
   const sys = Object.create(claimsBase);
-  const economy = { priceOf: () => PRICE };
+  // Since 3576c855aa relay freight settles at the whole-lot custody quote, not priceOf.
+  const economy = { priceOf: () => PRICE, quote: (_s, _g, _side, qty) => ({ ok: true, total: qty * PRICE }) };
   sys.init({
     state,
     bus,

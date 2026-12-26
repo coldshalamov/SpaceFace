@@ -6,6 +6,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat,
 // no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
@@ -22,59 +23,35 @@ export const J13_STRING_TUNING = Object.freeze({
   payoutCr: 5500,
 });
 
-export const heistWholeString = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_STRING_TUNING.sector]),
-  name: 'heistWholeString',
+const T = J13_STRING_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const heistWholeString = roadsideJob({
+  name: 'heistWholeString', site: T,
+  settled: world => world.wholeStringHeistDone === true,
+  reset() {
     this._stringId = null;
     this._slowNoted = false;
     this._pursuitRaised = false;
-    this._done = false;
   },
 
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== J13_STRING_TUNING.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const T = J13_STRING_TUNING;
-
-    if (!this._spawned) {
-      if (state.world.wholeStringHeistDone === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const string = this.helpers.spawnEntity({
-        type: 'prop', mass: 480, radius: 18,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
-        data: { heistStringLead: true, tetherable: true, nonHostile: true, scanLabel: 'COUPLED FREIGHT STRING', trackLocked: true },
-      });
-      if (string && string.id != null) this._stringId = string.id;
-      return;
-    }
-
-    if (this._done) return;
+  spawn() {
+    const string = this.helpers.spawnEntity({
+      type: 'prop', mass: 480, radius: 18,
+      pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+      data: { heistStringLead: true, tetherable: true, nonHostile: true, scanLabel: 'COUPLED FREIGHT STRING', trackLocked: true },
+    });
+    if (string && string.id != null) this._stringId = string.id;
+  },
+  step(dt, state, player, now) {
     const string = this._stringId != null && state.entities.get(this._stringId);
     if (!string || string.alive === false || !string.pos) return;
     if (!string.vel) string.vel = { x: 0, z: 0 };
 
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(string.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, string);
     if (!latched) {
       string.vel.x *= (1 - 0.4 * dt);
       string.vel.z *= (1 - 0.4 * dt);
-      string.pos.x += string.vel.x * dt;
-      string.pos.z += string.vel.z * dt;
+      drift(string, dt);
       return;
     }
 
@@ -90,8 +67,7 @@ export const heistWholeString = {
     const d = Math.hypot(dx, dz) || 1;
     string.vel.x = (dx / d) * 24 * pace;
     string.vel.z = (dz / d) * 24 * pace;
-    string.pos.x += string.vel.x * dt;
-    string.pos.z += string.vel.z * dt;
+    drift(string, dt);
 
     const offTrack = distXZDefaulted(string.pos, T.anchor);
     if (!this._pursuitRaised && offTrack >= T.trackBreakWu) {
@@ -114,15 +90,4 @@ export const heistWholeString = {
       }
     }
   },
-
-  destroy() {
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._stringId = null;
-    this._slowNoted = false;
-    this._pursuitRaised = false;
-    this._done = false;
-  },
-};
+});

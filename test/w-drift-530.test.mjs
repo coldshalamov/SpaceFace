@@ -14,7 +14,9 @@ function makeBus() {
 }
 
 function makeState() {
-  return { entities: new Map(), simTime: 0, tick: 0, player: null, playerId: 'player' };
+  // entityList mirrors the Map: since 41a46190be Drift reads rocks through
+  // queryTypes 'list' order, which walks state.entityList, not the Map.
+  return { entities: new Map(), entityList: [], simTime: 0, tick: 0, player: null, playerId: 'player' };
 }
 
 let seq = 0;
@@ -31,6 +33,7 @@ function spawn(state, spec) {
     data: spec.data || {},
   };
   state.entities.set(e.id, e);
+  state.entityList.push(e);
   return e;
 }
 

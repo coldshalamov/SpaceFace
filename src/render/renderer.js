@@ -20,6 +20,7 @@ import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLife
 import { assertCompleteAppearanceAdmission, captureFittedLife, createAppearanceHolds } from './appearanceAdmissionReceipt.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
 import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls } from './instanceLayer/sectorResidency.js';
+import { disposeDetachedObject, drainDisposal, releaseOwnedSurface, releaseVisualHook, releaseVisualSkins, walkDisposalSteps } from './disposeSubtree.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
@@ -166,7 +167,7 @@ import {
   buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory,
   hulkExemplarSpecsForShips, instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
   setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber,
-  upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile,
+  upgradeBareRockMaterials, wreckPackagedFile,
   wreckVisualExemplarSpecs,
 } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
@@ -214,7 +215,7 @@ import {
   reconcileFoundryFlightBoundaries, stageFoundryFlightBoundary, takeFoundryFlightBoundary,
   parkFoundryFlightBoundary, releaseClaimedFoundryFlightBoundary, releaseParkedFlightStockTextures,
   clearFoundryFlightBoundaries, clearStaleFlightStockReserve, hasMenuWarmFlightStock,
-  disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects, disposeDetachedObject,
+  disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects,
   residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
   PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool,
@@ -474,7 +475,6 @@ import {
   shadowCensusEpoch, isUnstagedCollectOverCover,
 } from './shadowAdmission.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
-import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
 import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
@@ -864,6 +864,19 @@ export async function driveCompileShadowDepthPipelines(depthOpts, yieldStep) {
 
 // Shared empty list for the on-glass pending diagnostics — the per-frame sync
 // publishes it instead of slicing an array that holds nothing.
+// Mesh identity survives id reuse. Only look up an entity when the caller has no root.
+// All five trackers index the live binding, so releasing it never walks the world.
+const MESH_MOTION_TRACKERS = [globalShipMicroMotion, globalAsteroidMotion,
+  globalInfrastructureMotion, globalForgeCrown, globalLawArenaDressing];
+const MOTION_TRACKERS = [...MESH_MOTION_TRACKERS, globalPickupMotion, globalOrdnanceMotion];
+
+function releaseMeshMotion(mesh, entityId) {
+  for (const tracker of MESH_MOTION_TRACKERS) {
+    if (mesh) tracker.releaseMesh(mesh);
+    else if (entityId != null) tracker.releaseEntityMesh(entityId);
+  }
+}
+
 const EMPTY_ON_GLASS_PENDING_IDS = Object.freeze([]);
 const _cullLocalXZ = { x: 0, z: 0 };
 const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
@@ -1069,7 +1082,7 @@ function rockDecodeAdmission(owner, scene) {
   }
   async function compilePools(shadowRoots, stagingName, commonOnly = false) {
     if (!active()) return;
-    // The common atlas replaces only the five variant materials. The family
+    // The common atlas replaces only the five variant materials. The rock leaf
     // warm builds the complete leaf group including keyed ores and details.
     const chunks = collectAsteroidInstancePoolRoots(owner._asteroidInstancePool)
       .filter(mesh => !commonOnly || mesh.userData.asteroidInstanceVariant != null);
@@ -1258,7 +1271,153 @@ function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue
   return true;
 }
 
-function resolveWorldPresentationEntity(state, id) {
+// Opening, Continue and Again use the same cast and the same check for a mounted hull.
+export function installOpeningCast(owner, cam, rendererGenerationIsActive) {
+  const { state, scene, renderer } = owner;
+  state.render.beginOpeningLoadingAdmission = () => {
+    // Select the queue on entry and when the exact pass rejoins. Swarm
+    // drains the entire arena, including off-camera props. Continue and
+    // F9 need the restored hulls while distant effects keep streaming.
+    const resume = state.run?.kind === 'survival'
+      ? resumeAuthoredUpgradeQueueAfterOpening : resumeAuthoredUpgradeQueueForLoadingHulls;
+    const load = getLoadSession(owner);
+    const existing = load.opening.loadingAdmission;
+    if (existing?.owns(state.entities?.get(state.playerId))) {
+      resume(scene);
+      load.opening.requestMeshes?.();
+      return load.opening.loadingMeshesReady;
+    }
+    // Again reuses ids. Retire the last picture and its roots before the
+    // opening queue treats any mounted id as already served.
+    state.render.combatActors?.retireFinishedWorld?.();
+    syncRepresentativeCombatActors(state, owner);
+    const world = state.world;
+    const renderState = state.render;
+    const generation = state.render.admissionRunGeneration;
+    const serial = world?.enterSerial;
+    const sector = world?.currentSectorId;
+    const nativeRenderer = renderState.renderer;
+    const context = state.contextRestoreSeq;
+    // The drain serves this load through a context restore; only the roster
+    // staging below is tied to the context it started on.
+    const serves = () => rendererGenerationIsActive() && state.mode === 'loading'
+      && state.render === renderState && state.world === world && world?.enterSerial === serial
+      && world?.currentSectorId === sector && renderState.renderer === nativeRenderer
+      && state.render.admissionRunGeneration === generation
+      && !load.aborted && getLoadSession(owner) === load && load.opening.loadingAdmission === cohort;
+    const active = () => serves() && state.contextRestoreSeq === context;
+    load.holds.deferMeshStreaming = false;
+    releaseOpeningGraphPublication(owner);
+    load.picture.prepared = false;
+    // A restore can change origin without a presentation between the
+    // mode edge and this camera census. Rebase before staging its roots.
+    if (owner._frameMembrane?.sync) tryPresentedCall(owner, 'frame-membrane', tailFrameMembraneSync);
+    cam.follow?.(0, undefined, undefined, owner._cameraClearanceAt);
+    cam.obj?.updateMatrixWorld?.(true);
+    const camera = openingSubmissionCamera(cam.obj);
+    const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    const cohort = createOpeningLoadingAdmission({
+      entities: state.entityList || [], isActive: active,
+      isRequired: (entity) => {
+        if (!entity || entity.alive === false || entity._noMesh) return false;
+        // The authored gate also owns runway payloads outside the opening camera.
+        // Schedule that same finite set before waiting for its pipeline status.
+        if (isInitialAuthoredCompositionEntity(entity, state)) return true;
+        if (!camera?.frustum || !entity.pos) return false;
+        const local = owner._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
+        sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);
+        sphere.radius = Math.max(1, entityVisualCullRadius(entity, owner._meshes.get(entity.id)));
+        return camera.frustum.intersectsSphere(sphere);
+      },
+    });
+    load.opening.loadingAdmission = cohort;
+    if (active()) {
+      owner._startOpeningMeshDrain?.(load, serves);
+      resume(scene);
+    }
+    const entities = cohort.entities();
+    const ready = stageOpeningMeshes(owner, entities, new Set(entities.map(e => e.id)),
+      enqueueMissingMeshBuildsSteps, () => {
+        if (!active()) throw new Error('opening mesh preparation was superseded');
+      }, yieldToBrowser).then(() => true);
+    owner._openingCastStage = 'staging';
+    ready.then(() => {
+      if (!active()) return;
+      owner._openingCastStage = 'staged';
+      load.opening.requestMeshes?.();
+    },
+      (error) => { if (getLoadSession(owner).opening.loadingAdmission === cohort) owner._openingCastStage = `failed: ${error?.message || error}`; });
+    load.opening.loadingMeshesReady = observePipelineAdmission(ready);
+    // Subject compiles/uploads overlap library loading. The post-visual readiness gate
+    // starts the broad sector cook once its composition prerequisites have committed.
+    return ready;
+  };
+  // A player bundle has no debug hook: a launch still staging after 25 s prints this beside its
+  // readiness verdict, so a stalled opening names which cast member lacks a root and why.
+  state.render.describeOpeningCast = () => {
+    const session = getLoadSession(owner);
+    const cohort = session.opening.loadingAdmission;
+    const cast = (cohort ? cohort.entities() : []).filter(e => e?.type === 'ship').slice(0, 8).map((entity) => {
+      const root = owner._meshes.get(entity.id);
+      const actor = representativeActorForId(state, entity.id);
+      return { id: entity.id, life: entity.occupantGeneration ?? null,
+        rootLife: root ? (root.userData?.presentationOccupantGeneration ?? 'unstamped') : null,
+        bound: !!root && entity.mesh === root, status: root?.userData?.authoredAssetState ?? null,
+        actor: actor ? (actor === entity ? 'self' : actor.mesh === root ? 'bound' : 'unbound') : null,
+        queued: owner._meshBuildQueuedIds.has(entity.id), error: entity._meshBuildLastError || null };
+    });
+    return { stage: owner._openingCastStage ?? null, keepGpu: session.keepGpu === true,
+      ownsPlayer: cohort ? cohort.owns(state.entities?.get(state.playerId)) : null,
+      actors: state.render.combatActors?.active === true,
+      builds: owner._meshBuildQueue.length - owner._meshBuildQueueHead,
+      reattach: !!owner._residentReattachIter, reconcile: !!owner._reconcileIter,
+      reconcileDirty: owner._meshReconcileDirty === true,
+      faults: Object.keys(owner._presentedFaults || {}), lanes: Object.keys(state.render.laneFaults || {}), cast };
+  };
+  state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
+    const cohort = getLoadSession(owner).opening.loadingAdmission;
+    if (!cohort) throw new Error('opening ship roster is unavailable');
+    // B2: expose the live fitted-root predicate on the cohort so recorded
+    // admission evidence can be revalidated against the CURRENT root at
+    // reconciliation time (root swap without occupant change included).
+    cohort.rootFor = (entity) => owner._meshes.get(entity.id);
+    cohort.isBound = (entity, root) => {
+      const current = resolveWorldPresentationEntity(state, entity.id);
+      return owner._meshes.get(entity.id) === root && current?.mesh === root
+        && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
+        && current.view?.root === root && root.parent === scene;
+    };
+    return admitRequiredOpeningShipMeshes(cohort, {
+      isActive, renderer, render: state.render,
+      showResident: root => syncResolvingMarker(root, state),
+      waitForBuilds: async ships => {
+        await getLoadSession(owner).opening.loadingMeshesReady;
+        const assertCurrent = () => {
+          if (!isActive() || getLoadSession(owner).opening.loadingAdmission !== cohort) {
+            throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+          }
+        };
+        assertCurrent();
+        // A handback during staging may have put a ship back on the streaming queue.
+        // Take only those builds into the same finite, sliced opening drain.
+        const pending = ships.filter(e => !owner._meshes.has(e.id) && owner._meshBuildQueuedIds.has(e.id));
+        if (pending.length) await stageOpeningMeshes(owner, pending, new Set(pending.map(e => e.id)),
+          enqueueMissingMeshBuildsSteps, assertCurrent, yieldToBrowser);
+      },
+      rootFor: cohort.rootFor, isBound: cohort.isBound,
+      admit: async (_entity, root, owns) => {
+        const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
+          isActive: owns, isResidencyOwnerActive: owns });
+        if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
+          publishPreparedAuthoredBoundary(root);
+        }
+        return result;
+      },
+    });
+  };
+}
+
+export function resolveWorldPresentationEntity(state, id) {
   const actor = representativeActorForId(state, id);
   if (actor) return actor;
   const structural = resolveStructuralPresentationEntity(state, id);
@@ -1765,38 +1924,33 @@ function departingMesh(entity, state) {
 // Both defer destruction so one large eviction never blocks the display.
 function* sweepResidentMeshes(owner, sweep, stats, keepResidentSet = false) {
   const { state } = owner;
-  owner._meshReleaseBatchBegin?.();
-  try {
-    for (const [id, mesh] of owner._meshes) {
-      yield;
-      sweep.refresh();
-      if (stats) stats.meshVisits++;
-      const entity = resolveWorldPresentationEntity(state, id);
-      const current = entity && entity.alive !== false && (stats !== null || presentationMeshMatchesEntity(entity, mesh, state));
-      const evict = current && !keepResidentSet && !sectorAdmissionActive(state)
-        && flightMeshEvictionDue(owner, entity, mesh,
-          entity.type === 'ship' || entity.type === 'wreck' ? sweep.hullRadius : sweep.radius, sweep);
-      if (current && !evict) {
-        if (stats && !departingMesh(entity, state)) queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, sweep.scan);
-        continue;
-      }
-      owner._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
-      if (evict) noteOnGlassResidencyEviction(state, entity);
-      owner._unbindPresentationMesh(id, mesh, true);
-      releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id);
-      owner.scene.remove(mesh);
-      if (!owner._despawnDisposeQueue) {
-        owner._despawnDisposeQueue = [];
-        owner._despawnDisposeHead = 0;
-      }
-      owner._despawnDisposeQueue.push(mesh);
-      owner._meshes.delete(id);
-      owner._meshesVersion++;
-      clearEntityMeshReference(entity, mesh);
-      if (stats) stats.evicted++;
+  for (const [id, mesh] of owner._meshes) {
+    yield;
+    sweep.refresh();
+    if (stats) stats.meshVisits++;
+    const entity = resolveWorldPresentationEntity(state, id);
+    const current = entity && entity.alive !== false && (stats !== null || presentationMeshMatchesEntity(entity, mesh, state));
+    const evict = current && !keepResidentSet && !sectorAdmissionActive(state)
+      && flightMeshEvictionDue(owner, entity, mesh,
+        entity.type === 'ship' || entity.type === 'wreck' ? sweep.hullRadius : sweep.radius, sweep);
+    if (current && !evict) {
+      if (stats && !departingMesh(entity, state)) queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, sweep.scan);
+      continue;
     }
-  } finally {
-    owner._meshReleaseBatchEnd?.();
+    owner._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
+    if (evict) noteOnGlassResidencyEviction(state, entity);
+    owner._unbindPresentationMesh(id, mesh, true);
+    releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id);
+    owner.scene.remove(mesh);
+    if (!owner._despawnDisposeQueue) {
+      owner._despawnDisposeQueue = [];
+      owner._despawnDisposeHead = 0;
+    }
+    owner._despawnDisposeQueue.push(mesh);
+    owner._meshes.delete(id);
+    owner._meshesVersion++;
+    clearEntityMeshReference(entity, mesh);
+    if (stats) stats.evicted++;
   }
 
   const list = [];
@@ -2164,38 +2318,33 @@ export function* reattachResidentGpuMeshesSteps(owner) {
     if (target && presentationMeshMatchesEntity(target, mesh, state)
         && !owner._meshes.has(target.id)) rekeys.push([id, mesh, target]);
   }
-  owner._meshReleaseBatchBegin?.();
-  try {
-    let rekeyed = 0;
-    for (const [oldId, mesh, entity] of rekeys) {
-      if ((++rekeyed % 64) === 0 || reattachNow() - reattachStrideAt >= 2) {
-        yield;
-        reattachStrideAt = reattachNow();
-      }
-      if (owner._meshes.get(oldId) !== mesh || owner._meshes.has(entity.id)) continue;
-      // The target was resolved before the stride yields — it could have died
-      // or bound elsewhere in the window; rekeying onto a corpse pins the mesh
-      // under a dead entity's id.
-      if (entity.alive === false || (entity.mesh && entity.mesh !== mesh)) continue;
-      if (typeof owner._unbindPresentationMesh === 'function') owner._unbindPresentationMesh(oldId, mesh);
-      owner._meshes.delete(oldId);
-      owner._meshes.set(entity.id, mesh);
-      owner._meshesVersion = (owner._meshesVersion | 0) + 1;
-      // The instance pool keys its adopted-leaf records by entity id too; carry the record onto
-      // the restored id or it strands under the dead key — unreleasable, pinning the kept tree,
-      // and missing the classified dirty check every frame.
-      rekeyAsteroidInstanceEntity(owner._asteroidInstancePool, oldId, entity.id);
-      entity.mesh = mesh;
-      if (entity.view) entity.view.root = mesh;
-      else entity.view = { root: mesh };
-      if (typeof owner._bindPresentationMesh === 'function') {
-        owner._bindPresentationMesh(entity, mesh);
-      }
-      reattachAuthoredReadmission(owner, entity, mesh, state);
-      attached += 1;
+  let rekeyed = 0;
+  for (const [oldId, mesh, entity] of rekeys) {
+    if ((++rekeyed % 64) === 0 || reattachNow() - reattachStrideAt >= 2) {
+      yield;
+      reattachStrideAt = reattachNow();
     }
-  } finally {
-    owner._meshReleaseBatchEnd?.();
+    if (owner._meshes.get(oldId) !== mesh || owner._meshes.has(entity.id)) continue;
+    // The target was resolved before the stride yields — it could have died
+    // or bound elsewhere in the window; rekeying onto a corpse pins the mesh
+    // under a dead entity's id.
+    if (entity.alive === false || (entity.mesh && entity.mesh !== mesh)) continue;
+    if (typeof owner._unbindPresentationMesh === 'function') owner._unbindPresentationMesh(oldId, mesh);
+    owner._meshes.delete(oldId);
+    owner._meshes.set(entity.id, mesh);
+    owner._meshesVersion = (owner._meshesVersion | 0) + 1;
+    // The instance pool keys its adopted-leaf records by entity id too; carry the record onto
+    // the restored id or it strands under the dead key — unreleasable, pinning the kept tree,
+    // and missing the classified dirty check every frame.
+    rekeyAsteroidInstanceEntity(owner._asteroidInstancePool, oldId, entity.id);
+    entity.mesh = mesh;
+    if (entity.view) entity.view.root = mesh;
+    else entity.view = { root: mesh };
+    if (typeof owner._bindPresentationMesh === 'function') {
+      owner._bindPresentationMesh(entity, mesh);
+    }
+    reattachAuthoredReadmission(owner, entity, mesh, state);
+    attached += 1;
   }
   return attached;
 }
@@ -2751,8 +2900,7 @@ function retainsPacketActorBinding(owner, world, slot, entity, mesh) {
     && data.spacefaceProgramKeyStamp === (data.authoredVisualRoot || '')
     && data.sfStableEntityKey === presentationBindingStableKey(owner.state, entity, data, true)
     && !needsPacketCargoMesh(entity, mesh)
-    && data[RESIDENCY_HELD] !== true && rebuildBridgeDrawable(mesh)
-    && !owner._meshReleasePending?.has(mesh);
+    && data[RESIDENCY_HELD] !== true && rebuildBridgeDrawable(mesh);
 }
 
 function releaseRebuildBridge(owner, id, slot) {
@@ -3188,9 +3336,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   drainWarmDisposeQueue(owner,
     Math.max(0, DESPAWN_DISPOSE_BUDGET_MS - (now() - liveLaneStarted)));
   drainSceneEnvRebindQueue(owner);
-  // Deferred identity releases from unbatched unbinds (entity:destroyed storms):
-  // one union walk per registry per frame instead of five walks per corpse.
-  owner?._flushMeshReleasePending?.();
   settleRebuildBridges(owner, frameDt);
   // The census answers "what does the player see and hit" independent of which residency lane
   // ran this frame — it must keep refreshing through holds and defer windows alike.
@@ -6241,7 +6386,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
   'isAuthoredPartLibraryUsable', 'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
-  'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
+  'startupGpuResidency', 'rockSurfaceLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
   'presentationFrame', 'snapshotFence', 'activityFrame', 'entityFrame', 'hlod', 'entityViewSync',
   'asteroidInstancePool', 'renderGraph', 'bloom', 'contextRecovery',
@@ -6385,23 +6530,18 @@ function disposeRendererMeshRoots(owner, scene, disposeGpu) {
   const meshes = owner && owner._meshes;
   if (!meshes || typeof meshes[Symbol.iterator] !== 'function') return;
   const state = owner.state;
-  owner._meshReleaseBatchBegin?.();
-  try {
-    for (const [id, mesh] of [...meshes]) {
-      if (!mesh) {
-        meshes.delete?.(id);
-        continue;
-      }
-      try { owner._unbindPresentationMesh?.(id, mesh, true); } catch (_) { /* best effort */ }
-      try { releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id); } catch (_) { /* best effort */ }
-      removeRendererRoot(scene, mesh);
-      if (disposeGpu) disposeRendererObject(mesh, `entity mesh ${id}`, true, state);
-      const entity = state?.entities?.get?.(id);
-      clearEntityMeshReference(entity, mesh);
+  for (const [id, mesh] of [...meshes]) {
+    if (!mesh) {
       meshes.delete?.(id);
+      continue;
     }
-  } finally {
-    owner._meshReleaseBatchEnd?.();
+    try { owner._unbindPresentationMesh?.(id, mesh, true); } catch (_) { /* best effort */ }
+    try { releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id); } catch (_) { /* best effort */ }
+    removeRendererRoot(scene, mesh);
+    if (disposeGpu) disposeRendererObject(mesh, `entity mesh ${id}`, true, state);
+    const entity = state?.entities?.get?.(id);
+    clearEntityMeshReference(entity, mesh);
+    meshes.delete?.(id);
   }
   meshes.clear?.();
 }
@@ -6705,7 +6845,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._frameMembrane = null;
   owner.authoredPartLibraryReady = null;
   owner.rockSurfaceLibraryReady = null;
-  owner.rockFamilyLibraryReady = null;
   owner.creatureSkinLibraryReady = null;
   owner.viewport = null;
   owner._postFrameOptions = null;
@@ -7559,7 +7698,6 @@ export const render = {
         contextRecovery.terminal = false;
         contextRecovery.lastError = null;
         pauseSimForContextLoss(state);
-        globalLawArenaDressing.invalidateStormPresentation();
         this._contextRestoreReceipt?.cancel?.();
         this._contextRestoreReceipt = null;
         publishContextLostState(this, true);
@@ -8116,9 +8254,6 @@ export const render = {
     // publishing the old flat/clay material and then changing identity a few frames later.
     this.rockSurfaceLibraryReady = preloadRockSurfaceLibrary(renderer);
     state.render.rockSurfaceLibraryReady = this.rockSurfaceLibraryReady;
-    // The generated surface families for metallic / crystalline / exotic rocks decode alongside. Never
-    // fatal: on failure those types keep the flat tinted material (rockFamilyLibrary.js resolves null).
-    this.rockFamilyLibraryReady = preloadRockFamilyLibrary(renderer);
     // LOOK-05A: triplanar sets for the UV-less authored rock bodies (never fatal; rocks keep their
     // substance colour). Retry a missing family once while the initiating renderer still owns the canvas.
     const rockMapContext = state.contextRestoreSeq;
@@ -8164,7 +8299,8 @@ export const render = {
       await warm.compile(live);
       await warm.compilePools(prewarm, 'SF_RockReskinShadowDepth', true);
     }).catch(() => {});
-    this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(scene)).catch(() => {});
+    Promise.allSettled([this.rockSurfaceLibraryReady, this.rockTriplanarLibraryReady])
+      .then(() => this._runRockLeafWarm(scene)).catch(() => {});
     this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
     this._sectorPaletteRig.palette = corePalette;
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
@@ -9156,153 +9292,7 @@ export const render = {
           },
         }) : promise
     );
-    state.render.beginOpeningLoadingAdmission = () => {
-      // Select the queue on entry and when the exact pass rejoins. Swarm
-      // drains the entire arena, including off-camera props. Continue and
-      // F9 need the restored hulls while distant effects keep streaming.
-      const resume = state.run?.kind === 'survival'
-        ? resumeAuthoredUpgradeQueueAfterOpening : resumeAuthoredUpgradeQueueForLoadingHulls;
-      const load = getLoadSession(this);
-      const existing = load.opening.loadingAdmission;
-      if (existing?.owns(state.entities?.get(state.playerId))) {
-        resume(scene);
-        load.opening.requestMeshes?.();
-        return load.opening.loadingMeshesReady;
-      }
-      // Again reuses ids. Retire the last picture and its roots before the
-      // opening queue treats any mounted id as already served.
-      state.render.combatActors?.retireFinishedWorld?.();
-      syncRepresentativeCombatActors(state, this);
-      const world = state.world;
-      const renderState = state.render;
-      const generation = state.render.admissionRunGeneration;
-      const serial = world?.enterSerial;
-      const sector = world?.currentSectorId;
-      const nativeRenderer = renderState.renderer;
-      const context = state.contextRestoreSeq;
-      // The drain serves this load through a context restore; only the roster
-      // staging below is tied to the context it started on.
-      const serves = () => rendererGenerationIsActive() && state.mode === 'loading'
-        && state.render === renderState && state.world === world && world?.enterSerial === serial
-        && world?.currentSectorId === sector && renderState.renderer === nativeRenderer
-        && state.render.admissionRunGeneration === generation
-        && !load.aborted && getLoadSession(this) === load && load.opening.loadingAdmission === cohort;
-      const active = () => serves() && state.contextRestoreSeq === context;
-      getLoadSession(this).holds.deferMeshStreaming = false;
-      releaseOpeningGraphPublication(this);
-      getLoadSession(this).picture.prepared = false;
-      // A restore can change origin without a presentation between the
-      // mode edge and this camera census. Rebase before staging its roots.
-      if (this._frameMembrane?.sync) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
-      cam.follow?.(0, undefined, undefined, this._cameraClearanceAt);
-      cam.obj?.updateMatrixWorld?.(true);
-      const camera = openingSubmissionCamera(cam.obj);
-      const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
-      const cohort = createOpeningLoadingAdmission({
-        entities: state.entityList || [], isActive: active,
-        isRequired: (entity) => {
-          if (!entity || entity.alive === false || entity._noMesh) return false;
-          // The authored gate also owns runway payloads outside the opening camera.
-          // Schedule that same finite set before waiting for its pipeline status.
-          if (isInitialAuthoredCompositionEntity(entity, state)) return true;
-          if (!camera?.frustum || !entity.pos) return false;
-          const local = this._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
-          sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);
-          sphere.radius = Math.max(1, entityVisualCullRadius(entity, this._meshes.get(entity.id)));
-          return camera.frustum.intersectsSphere(sphere);
-        },
-      });
-      load.opening.loadingAdmission = cohort;
-      if (active()) {
-        this._startOpeningMeshDrain?.(load, serves);
-        resume(scene);
-      }
-      const entities = cohort.entities();
-      const ready = stageOpeningMeshes(this, entities, new Set(entities.map(e => e.id)),
-        enqueueMissingMeshBuildsSteps, () => {
-          if (!active()) throw new Error('opening mesh preparation was superseded');
-        }, yieldToBrowser).then(() => true);
-      this._openingCastStage = 'staging';
-      ready.then(() => {
-        if (!active()) return;
-        this._openingCastStage = 'staged';
-        load.opening.requestMeshes?.();
-      },
-        (error) => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = `failed: ${error?.message || error}`; });
-      getLoadSession(this).opening.loadingMeshesReady = observePipelineAdmission(ready);
-      // Subject compiles/uploads overlap library loading. The post-visual readiness gate
-      // starts the broad sector cook once its composition prerequisites have committed.
-      return ready;
-    };
-    // A player bundle has no debug hook: a launch still staging after 25 s prints this beside its
-    // readiness verdict, so a stalled opening names which cast member lacks a root and why.
-    state.render.describeOpeningCast = () => {
-      const session = getLoadSession(this);
-      const cohort = session.opening.loadingAdmission;
-      const cast = (cohort ? cohort.entities() : []).filter(e => e?.type === 'ship').slice(0, 8).map((entity) => {
-        const root = this._meshes.get(entity.id);
-        const actor = representativeActorForId(state, entity.id);
-        return { id: entity.id, life: entity.occupantGeneration ?? null,
-          rootLife: root ? (root.userData?.presentationOccupantGeneration ?? 'unstamped') : null,
-          bound: !!root && entity.mesh === root, status: root?.userData?.authoredAssetState ?? null,
-          actor: actor ? (actor === entity ? 'self' : actor.mesh === root ? 'bound' : 'unbound') : null,
-          queued: this._meshBuildQueuedIds.has(entity.id), error: entity._meshBuildLastError || null };
-      });
-      return { stage: this._openingCastStage ?? null, keepGpu: session.keepGpu === true,
-        ownsPlayer: cohort ? cohort.owns(state.entities?.get(state.playerId)) : null,
-        actors: state.render.combatActors?.active === true,
-        builds: this._meshBuildQueue.length - this._meshBuildQueueHead,
-        reattach: !!this._residentReattachIter, reconcile: !!this._reconcileIter,
-        reconcileDirty: this._meshReconcileDirty === true,
-        faults: Object.keys(this._presentedFaults || {}), lanes: Object.keys(state.render.laneFaults || {}), cast };
-    };
-    state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
-      const cohort = getLoadSession(this).opening.loadingAdmission;
-      if (!cohort) throw new Error('opening ship roster is unavailable');
-      // B2: expose the live fitted-root predicate on the cohort so recorded
-      // admission evidence can be revalidated against the CURRENT root at
-      // reconciliation time (root swap without occupant change included).
-      cohort.rootFor = (entity) => this._meshes.get(entity.id);
-      cohort.isBound = (entity, root) => {
-        const current = resolveWorldPresentationEntity(state, entity.id);
-        return this._meshes.get(entity.id) === root && current?.mesh === root
-          && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
-          && current.view?.root === root && root.parent === scene;
-      };
-      return admitRequiredOpeningShipMeshes(cohort, {
-        isActive, renderer, render: state.render,
-        showResident: root => syncResolvingMarker(root, state),
-        waitForBuilds: async ships => {
-          await getLoadSession(this).opening.loadingMeshesReady;
-          const assertCurrent = () => {
-            if (!isActive() || getLoadSession(this).opening.loadingAdmission !== cohort) {
-              throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
-            }
-          };
-          assertCurrent();
-          // A handback during staging may have put a ship back on the streaming queue.
-          // Take only those builds into the same finite, sliced opening drain.
-          const pending = ships.filter(e => !this._meshes.has(e.id) && this._meshBuildQueuedIds.has(e.id));
-          if (pending.length) await stageOpeningMeshes(this, pending, new Set(pending.map(e => e.id)),
-            enqueueMissingMeshBuildsSteps, assertCurrent, yieldToBrowser);
-        },
-        rootFor: (entity) => this._meshes.get(entity.id),
-        isBound: (entity, root) => {
-          const current = resolveWorldPresentationEntity(state, entity.id);
-          return this._meshes.get(entity.id) === root && current?.mesh === root
-            && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
-            && current.view?.root === root && root.parent === scene;
-        },
-        admit: async (_entity, root, owns) => {
-          const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
-            isActive: owns, isResidencyOwnerActive: owns });
-          if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
-            publishPreparedAuthoredBoundary(root);
-          }
-          return result;
-        },
-      });
-    };
+    installOpeningCast(this, cam, rendererGenerationIsActive);
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {
       openingCohort = createOpeningAdmissionCohort();
@@ -10223,14 +10213,11 @@ export const render = {
       const capturedRecookStale = captureLiveSectorCookStale();
       const recookStale = () => capturedRecookStale() || ownerInactive();
       if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
-      // parkOnly: the caller does not hold the loading shell for this cook (software GL's
-      // fire-and-forget opening), so starting the whole-sector cook here would run it on into
-      // presented flight. Do only what must not leak into flight: park the bounded warm roots.
-      if (state.mode !== 'loading' || legOptions.parkOnly === true) {
+      if (state.mode !== 'loading') {
         // A late invocation must still leave no bounded warm root mounted into flight —
         // the early return below is what used to strand SF_OpeningSpeciesWarm on scene.
         this._settleAndParkUnclaimedOpeningWarm();
-        return { skipped: true, reason: state.mode !== 'loading' ? 'not-loading' : 'park-only' };
+        return { skipped: true, reason: 'not-loading' };
       }
       const recookSectorId = state.world && state.world.currentSectorId;
       if (recookSectorId && state.run?.kind === 'adventure') {
@@ -11265,54 +11252,40 @@ export const render = {
       // Intel during gpu-resources. Jump already dumps them before cook.
       let leftoverSliceStart = openingProviderNow();
       let leftoverSliceArmed = state.mode === 'flight';
-      this._meshReleaseBatchBegin?.();
-      try {
-        for (const [id, mesh] of this._meshes) {
-          const entity = resolveWorldPresentationEntity(state, id);
-          if (entity && isEntityRenderRelevant(entity, state)) continue;
-          this._unbindPresentationMesh(id, mesh, true);
-          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-          this.scene.remove(mesh);
-          // Row bookkeeping lands before the first teardown yield: a fat corpse
-          // suspended mid-dispose would otherwise stay addressable through
-          // _meshes, letting a same-id entity:destroyed push it onto the
-          // despawn queue for a second concurrent teardown (+double receiver
-          // debit) — and letting the post-yield delete kill an id-reissue row.
-          this._meshes.delete(id);
-          this._meshesVersion += 1;
-          clearEntityMeshReference(entity, mesh);
-          // A fat leftover corpse's GL teardown is the same brick class this
-          // loop already slices — drive its stepped twin under the same leg
-          // clock and settle the tally from the teardown's own measurement.
-          const leftoverMeasure = { receivers: 0 };
-          const leftoverDispose = disposeObjectSteps(mesh, leftoverMeasure, this.state);
-          let leftoverTorn = false;
-          for (;;) {
-            let leftoverDone = false;
-            try {
-              leftoverDone = leftoverDispose.next().done === true;
-            } catch (error) {
-              // Per-corpse catch (despawn-lane contract): a hook throw tears the
-              // subtree — flag for remount re-arm, settle via dirty recount (null),
-              // and keep the sweep alive instead of abandoning every corpse behind.
-              stormWarn('leftover-dispose-iterator-step-failed', '[render] leftover dispose iterator step failed', error);
-              if (mesh && mesh.userData) mesh.userData.sfDespawnPartialTeardown = true;
-              leftoverTorn = true;
-              leftoverDone = true;
-            }
-            if (leftoverDone) break;
-            if (openingProviderNow() - leftoverSliceStart >= 8
-                || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-              if (leftoverSliceArmed) {
-                notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
-              }
-              await yieldCookWork();
-              leftoverSliceStart = openingProviderNow();
-              leftoverSliceArmed = state.mode === 'flight';
-              if (cookStale()) return cookSuperseded;
-            }
+      for (const [id, mesh] of this._meshes) {
+        const entity = resolveWorldPresentationEntity(state, id);
+        if (entity && isEntityRenderRelevant(entity, state)) continue;
+        this._unbindPresentationMesh(id, mesh, true);
+        releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
+        this.scene.remove(mesh);
+        // Row bookkeeping lands before the first teardown yield: a fat corpse
+        // suspended mid-dispose would otherwise stay addressable through
+        // _meshes, letting a same-id entity:destroyed push it onto the
+        // despawn queue for a second concurrent teardown (+double receiver
+        // debit) — and letting the post-yield delete kill an id-reissue row.
+        this._meshes.delete(id);
+        this._meshesVersion += 1;
+        clearEntityMeshReference(entity, mesh);
+        // A fat leftover corpse's GL teardown is the same brick class this
+        // loop already slices — drive its stepped twin under the same leg
+        // clock and settle the tally from the teardown's own measurement.
+        const leftoverMeasure = { receivers: 0 };
+        const leftoverDispose = disposeObjectSteps(mesh, leftoverMeasure, this.state);
+        let leftoverTorn = false;
+        for (;;) {
+          let leftoverDone = false;
+          try {
+            leftoverDone = leftoverDispose.next().done === true;
+          } catch (error) {
+            // Per-corpse catch (despawn-lane contract): a hook throw tears the
+            // subtree — flag for remount re-arm, settle via dirty recount (null),
+            // and keep the sweep alive instead of abandoning every corpse behind.
+            stormWarn('leftover-dispose-iterator-step-failed', '[render] leftover dispose iterator step failed', error);
+            if (mesh && mesh.userData) mesh.userData.sfDespawnPartialTeardown = true;
+            leftoverTorn = true;
+            leftoverDone = true;
           }
-          noteShadowMeshRemoved(this, mesh, leftoverTorn ? null : leftoverMeasure.receivers);
+          if (leftoverDone) break;
           if (openingProviderNow() - leftoverSliceStart >= 8
               || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
             if (leftoverSliceArmed) {
@@ -11324,8 +11297,17 @@ export const render = {
             if (cookStale()) return cookSuperseded;
           }
         }
-      } finally {
-        this._meshReleaseBatchEnd?.();
+        noteShadowMeshRemoved(this, mesh, leftoverTorn ? null : leftoverMeasure.receivers);
+        if (openingProviderNow() - leftoverSliceStart >= 8
+            || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
+          if (leftoverSliceArmed) {
+            notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
+          }
+          await yieldCookWork();
+          leftoverSliceStart = openingProviderNow();
+          leftoverSliceArmed = state.mode === 'flight';
+          if (cookStale()) return cookSuperseded;
+        }
       }
       await enqueueOpening(firstFlightEntities);
       if (cookStale()) return cookSuperseded;
@@ -12643,12 +12625,6 @@ export const render = {
       if (p?.arenaId === FOUNDRY_ARENA_ID) clearFoundryArenaToys();
     });
     onBus('save:restoring', clearFoundryArenaToys);
-    onBus('survivalArena:stormWarning', (p) => globalLawArenaDressing.handleStormWarning(p, this.scene,
-      receipt => this.bus.emit('survivalArena:stormPresented', receipt), this._frameMembrane?.origin));
-    onBus('survivalArena:stormResolve', (p) => globalLawArenaDressing.handleStormResolve(p));
-    onBus('survivalArena:stormCancel', (p) => globalLawArenaDressing.handleStormEnd(p));
-    onBus('save:loaded', () => globalLawArenaDressing.resetStormPresentation());
-    onBus('game:started', () => globalLawArenaDressing.resetStormPresentation());
     onBus('run:wavePlanned', (p) => {
       this._kickWaveHullDecodeRunway(p);
       this._advanceFoundryRoster(p);
@@ -15898,7 +15874,7 @@ export const render = {
       if (!owned()) return;
       if (state.mode !== 'loading') return publish('shell-released');
       // Pre-lift program warm (perf/prelift-program-warm): the live cook's post-opening pass
-      // does not reliably reach these sections before the veil's drain cap, and the first
+      // does not reliably reach these sections before the veil lifts, and the first
       // wreck that publishes after lift then links the double-sided barge-family program in
       // flight (2.2-3.1 s on software GL). Keep the single pass under the live cook too, but
       // only for sections whose barge materials still have no linked program, so a cook that
@@ -16699,10 +16675,6 @@ export const render = {
       requestMeshReconcile(this);
       return false;
     }
-    // A mesh rebound inside the release window must not drain against its old
-    // owner's pending release — the registries resolve the pending entry
-    // through the side index and would clear the NEW owner's record.
-    if (this._meshReleasePending) this._meshReleasePending.delete(mesh);
     this._syncNemesisHullPresentation?.(entity, mesh);
     if (entity.id === this.state.playerId && this._livingHullPresentation) {
       this._livingHullPresentation.attach(mesh);
@@ -16713,7 +16685,10 @@ export const render = {
       );
     }
     if (!world) return false;
-    const handle = world.handleForEntityId(entity.id, this._presentationHandleScratch);
+    // A drawn actor can be built before any picture has given it a row: a Continue builds its hulls
+    // under the cover. An unbound hull counts as built and is never retried, so mint the row here.
+    const handle = world.handleForEntityId(entity.id, this._presentationHandleScratch)
+      || (actor === entity ? world.allocateEntity(entity) : null);
     if (!handle) return false;
     if (!mesh.userData) mesh.userData = {};
     const stableKey = presentationBindingStableKey(this.state, entity, mesh.userData, actor === entity);
@@ -16839,116 +16814,20 @@ export const render = {
     return true;
   },
 
-  // Mass-despawn sweeps call _unbindPresentationMesh per evicted row; the
-  // by-identity releases below would each pay a full registry walk per row.
-  // Inside a batch scope they accumulate dead roots instead and the outermost
-  // end releases every registry once — verdict-identical to N per-mesh calls.
-  _meshReleaseBatchBegin() {
-    this._meshReleaseBatchDepth = (this._meshReleaseBatchDepth | 0) + 1;
-  },
-
-  _meshReleaseBatchEnd() {
-    if ((this._meshReleaseBatchDepth | 0) <= 0) return;
-    this._meshReleaseBatchDepth -= 1;
-    if (this._meshReleaseBatchDepth > 0) return;
-    this._flushMeshReleasePending();
-  },
-
-  _flushMeshReleasePending() {
-    const pending = this._meshReleasePending;
-    if (!pending || pending.size === 0) return;
-    // Releases are idempotent and the Set dedupes, so a spent paced window
-    // defers the flush rather than stacking an un-metered walk inside a storm
-    // frame. The aging cap mirrors the sibling lanes' so a permanently-busy
-    // stretch still forces the pass; real spend debits the shared ledger so
-    // the sibling gates can see it.
-    const pacedSpent = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
-    if (pacedSpent
-        && ((this._meshReleaseLedgerSkips | 0) < DESPAWN_DISPOSE_LEDGER_MAX_SKIPS
-          || forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS)) {
-      this._meshReleaseLedgerSkips = Math.min(
-        (this._meshReleaseLedgerSkips | 0) + 1, DESPAWN_DISPOSE_LEDGER_MAX_SKIPS);
-      return;
-    }
-    this._meshReleaseLedgerSkips = 0;
-    const forcedRun = pacedSpent;
-    const flushNow = () => (typeof performance !== 'undefined'
-      && typeof performance.now === 'function') ? performance.now() : Date.now();
-    const flushStartedAt = flushNow();
-    const registries = [globalShipMicroMotion, globalAsteroidMotion,
-      globalInfrastructureMotion, globalForgeCrown, globalLawArenaDressing];
-    // The flush used to run all 5 O(pending) registries in one atomic span.
-    // Pace at registry granularity: past the 4 ms wall a resume cursor carries
-    // the remaining registries to the next call — the SAME Set stays pending,
-    // so rows added mid-flush are never dropped (and releases are idempotent,
-    // so a re-driven registry tolerates rows it already saw).
-    const flushStartSize = pending.size;
-    let rePend = false;
-    let i = this._meshReleaseRegistryIndex | 0;
-    for (; i < registries.length; i++) {
-      try {
-        registries[i].releaseMeshSet(pending);
-      } catch (releaseError) {
-        // A throwing registry loses only its own rows for this pass — re-pend
-        // the set so the next flush retries them instead of pinning dead
-        // meshes in that registry's motion records for the session's life.
-        rePend = true;
-        laneWarn(this, 'meshReleaseFlush',
-          '[render] mesh-release registry flush failed; rows re-pended', releaseError);
-      }
-      if (i + 1 < registries.length && flushNow() - flushStartedAt >= 4) {
-        this._meshReleaseRegistryIndex = i + 1;
-        this._meshReleasePending = pending;
-        const flushElapsed = flushNow() - flushStartedAt;
-        notePacedFrameSpend(flushElapsed);
-        return;
-      }
-    }
-    this._meshReleaseRegistryIndex = 0;
-    // Rows added while this flush was suspended only ever saw the registries
-    // that hadn't run yet — a grown set re-drives whole next pass instead of
-    // leaking those rows' releases on the already-run prefix.
-    if (rePend || pending.size > flushStartSize) {
-      this._meshReleasePending = pending;
-    } else {
-      this._meshReleasePending = null;
-    }
-    const flushElapsed = flushNow() - flushStartedAt;
-    notePacedFrameSpend(flushElapsed);
-  },
-
   _unbindPresentationMesh(entityId, mesh = null, disposeBound = false) {
     if (mesh) {
-      // The caller-match gate covers the release too: a stale caller id that
-      // mismatches the mark must not strip the live mark-owner's claims — a
-      // sole-consumer evictable texture would dispose mid-display. Leave the
-      // release to the owner's own unbind.
-      const marked = mesh.userData && mesh.userData.sfBoundEntityId != null;
-      const callerMatches = !marked || entityId == null
-        || mesh.userData.sfBoundEntityId === entityId;
-      if (callerMatches) {
-        this._crowdDraw?.release(mesh, entityId);
-        globalProjectileMotion.releaseMesh(mesh);
-        // Noted consumers were keyed under the mesh's own mark at sync time, so the
-        // release must pay the mark's owner — a caller id that mismatches the mark
-        // (a stranded rekeyed entry) would otherwise strip a different live
-        // binding's claims while the true ones leak.
-        const releaseId = marked ? mesh.userData.sfBoundEntityId : entityId;
-        // A live binding's unbind ends its drawn verdict (a rebind re-notes
-        // the new root right after; a mismatched stale caller never reaches
-        // this gate, so it cannot clear the mark owner's verdict).
-        detachRenderEntity(this._entityFrame, releaseId, mesh);
-        if (releaseId != null) noteBodyDrawn(releaseId, false);
-        releasePooledPresentationTextures(mesh, releaseId, this);
-        // A pooled mesh must not carry a stale residency hold into its next binding:
-        // drop the queue entry and release the hold before the mark is recycled.
-        this._residencyManager?.cancelRoot?.(mesh);
-      }
-      // The pooled-mark contract is the entity bound *right now*: a mesh leaving
-      // the presentation world keeps no owner, so entity resolvers can't hand
-      // its next incarnation the previous owner's id. Preserve a mismatched
-      // mark — it belongs to a different binding's lifecycle.
-      if (callerMatches && mesh.userData) {
+      // A delayed request for a previous occupant must not touch ANY part of
+      // the new binding, including its motion, depth staging or residency.
+      const markedId = mesh.userData?.sfBoundEntityId;
+      if (entityId != null && markedId != null && markedId !== entityId) return false;
+      entityId ??= markedId;
+      this._crowdDraw?.release(mesh, entityId);
+      globalProjectileMotion.releaseMesh(mesh);
+      detachRenderEntity(this._entityFrame, entityId, mesh);
+      if (entityId != null) noteBodyDrawn(entityId, false);
+      releasePooledPresentationTextures(mesh, entityId, this);
+      this._residencyManager?.cancelRoot?.(mesh);
+      if (mesh.userData) {
         delete mesh.userData.sfBoundEntityId;
         delete mesh.userData.presentationEntityId;
       }
@@ -16968,22 +16847,7 @@ export const render = {
     // its boundary — distance eviction, authored upgrade, recycled save-restore id — so the
     // record must release those references here or every unbound tree stays pinned by a
     // still-live record even after disposeObject ran.
-    if (entityId != null) {
-      globalShipMicroMotion.releaseEntityMesh(entityId);
-      globalAsteroidMotion.releaseEntityMesh(entityId);
-      globalInfrastructureMotion.releaseEntityMesh(entityId);
-      globalForgeCrown.releaseEntityMesh(entityId);
-      globalLawArenaDressing.releaseEntityMesh(entityId);
-    }
-    // A save restore reissues ids, so the record pinning this exact mesh can live under a
-    // recycled key the entity-id release above cannot reach — release by identity too.
-    // The identity pass is the straggler class: unbatched callers (entity:destroyed storms)
-    // defer it to the frame's flush in serviceRenderMeshResidency — one union walk per
-    // registry instead of five per corpse. Straggler keys name dead entities no live
-    // driver can address, so the ≤1-frame pin is unobservable.
-    if (mesh) {
-      (this._meshReleasePending || (this._meshReleasePending = new Set())).add(mesh);
-    }
+    releaseMeshMotion(mesh, entityId);
     // Depth-stage rows name this root too — a parked/withheld mesh unbound
     // here would leak its arm rows and the withheld subtree refs they pin
     // until the next queue (which may never come).
@@ -17119,15 +16983,7 @@ export const render = {
       }
     }
     if (state && state.playerId != null) active.add(state.playerId);
-    for (const registry of [
-      globalShipMicroMotion,
-      globalAsteroidMotion,
-      globalPickupMotion,
-      globalOrdnanceMotion,
-      globalInfrastructureMotion,
-      globalForgeCrown,
-      globalLawArenaDressing,
-    ]) {
+    for (const registry of MOTION_TRACKERS) {
       yield;
       registry.prune(active);
     }
@@ -17246,57 +17102,46 @@ export const render = {
     const released = typeof residency.releaseDetachedBoundaryOwnersSteps === 'function'
       ? yield* residency.releaseDetachedBoundaryOwnersSteps(releaseProbe)
       : residency.releaseDetachedBoundaryOwners(releaseProbe);
-    // Dead-root registry releases ride one batched pass per registry — the
-    // identity-vs-subtree verdicts are unchanged by flushing the set at the end.
-    const deadOwners = new Set();
-    try {
-      for (const owner of released) {
-        yield;
-        // A boundary re-attached between its census visit and this teardown turn
-        // is live again — disposing it would pop a mounted subtree out. The
-        // detached-generation residency release stays released (its bookkeeping
-        // is stale regardless); a remount re-registers through normal admission.
-        if (releaseProbe.isDetached(owner) !== true) continue;
-        // Sever the external pins that outlived the boundary before tree teardown: the living
-        // hull overlay stays parented to whatever hull it last attached to, and motion records
-        // can pin the tree through a recycled entity id.
-        try { this._livingHullPresentation?.detach?.(owner); } catch (_) { /* best effort */ }
-        this._releaseNemesisHullPresentation?.(owner);
-        deadOwners.add(owner);
-        // The depth-stage bookkeeping is teardown-blind — a parked/withheld
-        // owner would keep its arm rows (and the withheld mesh refs they name)
-        // pinned until an unrelated root re-queued the ceremony.
-        if (this._pendingDepthStageRoots) this._pendingDepthStageRoots.delete(owner);
-        if (this._parkedDepthStageRoots) this._parkedDepthStageRoots.delete(owner);
-        if (this._withheldDepthCasters) this._withheldDepthCasters.delete(owner);
-        if (this._deferredDepthStageRoots) this._deferredDepthStageRoots.delete(owner);
-        if (this._policyStepsParked) this._policyStepsParked.delete(owner);
-        if (this._policyRootFaults) this._policyRootFaults.delete(owner);
-        const covParkedOwner = this._coverageCollectParked && this._coverageCollectParked.get(owner);
-        if (covParkedOwner) {
-          if (covParkedOwner.iter && typeof covParkedOwner.iter.return === 'function') {
-            try { covParkedOwner.iter.return(); } catch (_) { /* sweep proceeds */ }
-          }
-          this._coverageCollectParked.delete(owner);
+    for (const owner of released) {
+      yield;
+      // A boundary re-attached between its census visit and this teardown turn
+      // is live again — disposing it would pop a mounted subtree out. The
+      // detached-generation residency release stays released (its bookkeeping
+      // is stale regardless); a remount re-registers through normal admission.
+      if (releaseProbe.isDetached(owner) !== true) continue;
+      // Sever the external pins that outlived the boundary before tree teardown: the living
+      // hull overlay stays parented to whatever hull it last attached to, and motion records
+      // can pin the tree through a recycled entity id.
+      try { this._livingHullPresentation?.detach?.(owner); } catch (_) { /* best effort */ }
+      this._releaseNemesisHullPresentation?.(owner);
+      releaseMeshMotion(owner);
+      // The depth-stage bookkeeping is teardown-blind — a parked/withheld
+      // owner would keep its arm rows (and the withheld mesh refs they name)
+      // pinned until an unrelated root re-queued the ceremony.
+      if (this._pendingDepthStageRoots) this._pendingDepthStageRoots.delete(owner);
+      if (this._parkedDepthStageRoots) this._parkedDepthStageRoots.delete(owner);
+      if (this._withheldDepthCasters) this._withheldDepthCasters.delete(owner);
+      if (this._deferredDepthStageRoots) this._deferredDepthStageRoots.delete(owner);
+      if (this._policyStepsParked) this._policyStepsParked.delete(owner);
+      if (this._policyRootFaults) this._policyRootFaults.delete(owner);
+      const covParkedOwner = this._coverageCollectParked && this._coverageCollectParked.get(owner);
+      if (covParkedOwner) {
+        if (covParkedOwner.iter && typeof covParkedOwner.iter.return === 'function') {
+          try { covParkedOwner.iter.return(); } catch (_) { /* sweep proceeds */ }
         }
-        if (owner.userData) {
-          owner.userData[STAGE_SELF_DIRTY_KEY] = false;
-          delete owner.userData.sfDepthUndrawableCycles;
-        }
-        try {
-          // A fat owner's whole-subtree teardown paces per-128-node inside this
-          // stepped walk — the generator twin holds the identical teardown
-          // grammar as disposeObject, hooks included.
-          if (!disposePreparedAuthoredBoundary(owner)) yield* disposeObjectSteps(owner, null, this.state);
-        } catch (_) {
-          try { yield* disposeObjectSteps(owner, null, this.state); } catch (_) { /* best effort */ }
-        }
+        this._coverageCollectParked.delete(owner);
       }
-    } finally {
-      if (deadOwners.size > 0) {
-        globalShipMicroMotion.releaseMeshSet(deadOwners);
-        globalAsteroidMotion.releaseMeshSet(deadOwners);
-        globalInfrastructureMotion.releaseMeshSet(deadOwners);
+      if (owner.userData) {
+        owner.userData[STAGE_SELF_DIRTY_KEY] = false;
+        delete owner.userData.sfDepthUndrawableCycles;
+      }
+      try {
+        // A fat owner's whole-subtree teardown paces per-128-node inside this
+        // stepped walk — the generator twin holds the identical teardown
+        // grammar as disposeObject, hooks included.
+        if (!disposePreparedAuthoredBoundary(owner)) yield* disposeObjectSteps(owner, null, this.state);
+      } catch (_) {
+        try { yield* disposeObjectSteps(owner, null, this.state); } catch (_) { /* best effort */ }
       }
     }
     if (released.length) {
@@ -20300,24 +20145,11 @@ export const render = {
     return syncAuthoredInstancePools(this.scene, options);
   },
 
-  // Family maps can also finish after a rock shipped with its procedural tint.
-  // Link the repaired meshes and the exact generated family before retiring
-  // the temporary leaf group. Its materials remain interned.
-  async _runRockFamilyDecodeRewarm(liveScene) {
+  // Link every rock leaf program and key the rock pools from a temporary group, once both
+  // rock map libraries have settled: built earlier it would warm the ':bare' common rock.
+  async _runRockLeafWarm(liveScene) {
     const warm = rockDecodeAdmission(this, liveScene);
     if (!warm.active() || typeof this.state.render?.compileObjectPipelines !== 'function') return;
-    const changed = [];
-    for (const roots of [this._meshes.values(), this._rosterPrewarmRoots || []]) {
-      for (const mesh of roots) {
-        try {
-          if (upgradeFamilylessRockMaterials(mesh) > 0) changed.push(mesh);
-        } catch (_) { /* a failed reskin must not strand the other families */ }
-        if (warm.pause.due()) await warm.pause(true);
-        if (!warm.active()) return;
-      }
-    }
-    await warm.compile(changed);
-    if (!warm.active()) return;
     const warmRoot = buildAsteroidLeafWarmGroup();
     warmRoot.visible = false;
     liveScene.add(warmRoot);
@@ -20331,7 +20163,7 @@ export const render = {
       try {
         warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources());
       } catch (_) { /* pool warm is best-effort */ }
-      await warm.compilePools([warmRoot], 'SF_RockFamilyShadowDepth');
+      await warm.compilePools([warmRoot], 'SF_RockLeafShadowDepth');
     } finally {
       if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
       if (warm.active()) this._noteShadowMeshRemoved?.(warmRoot);
@@ -21158,7 +20990,6 @@ export const render = {
     if (dead && (this._despawnDisposeHead | 0) < dead.length) return 2;
     if (this._meshReconcileDirty || this._seamDeferredDrain === true
         || this._sectorHandoffStreamHoldS > 0 || getLoadSession(this).keepGpu === true
-        || (this._meshReleasePending && this._meshReleasePending.size > 0)
         || holdFirstFlightStreaming(this.state)) return 2;
     for (let i = 0; i < RESIDENCY_SLICED_PASS_FIELDS.length; i++) {
       if (this[RESIDENCY_SLICED_PASS_FIELDS[i]]) return 1;
@@ -21361,6 +21192,30 @@ export const render = {
       this._bindPresentationMesh(player, mounted);
     }
     if (this._presentationWorld?.pendingMeshBindings?.size) this._bindPublishedPresentationMeshes();
+  },
+
+  // Loading hands its built hulls to the drawn actors that own them. No picture runs under the cover, so
+  // _bindPresentedRows never does, and a Continue's hull stayed unbound until the load gave up.
+  bindCoveredPacketHulls() {
+    const view = this.state.render?.combatActors;
+    if (view?.active !== true) return;
+    for (const actor of view.entities.values()) {
+      const mesh = this._meshes.get(actor.id), data = mesh?.userData;
+      if (!mesh || data?.fieldRockOrigin || !view.owns(actor.id, actor.occupantGeneration)) continue;
+      const entity = this.state.entities.get(actor.id);
+      const saved = entity !== actor && entity?.occupantGeneration === actor.occupantGeneration ? entity : null;
+      if (actor.mesh !== mesh || data?.combatActorEpoch !== view.epoch) {
+        // Only a hull made for this life: the actor's own, its saved ship's, or one stamped for it.
+        if (actor.mesh !== mesh && saved?.mesh !== mesh && !(data?.presentationEntityId === actor.id
+            && data.presentationOccupantGeneration === actor.occupantGeneration)) continue;
+        if (!this._bindPresentationMesh(actor, mesh)) continue;
+      }
+      // The pilot entity holds its hull too, as after a New Game: the rope hardware mounts from it.
+      if (saved && actor.isPlayer && saved.mesh !== mesh) {
+        saved.mesh = mesh;
+        (saved.view ??= { root: mesh }).root = mesh;
+      }
+    }
   },
 
   _posePresentedCamera(alpha, worldFrame, hold) {
@@ -22943,12 +22798,10 @@ export function applyFirstPlayablePaintRelease(owner) {
         foundryResident: !!owner._foundryEnvTexture,
         frozen: getLoadSession(owner).picture.envFrozen === true,
       };
-      // Backstop for the cook's parks: readiness gates can release flight without ever
-      // invoking prepareLiveSectorBeforeFlight — waitForOpeningGpuResources only calls it
-      // while mode is still 'loading', and the software-WebGL route does not await the
-      // opening prepare, so mode flips first and the whole post-opening block (warm claim,
-      // finish, both parks) is skipped. A mounted SF_OpeningSpeciesWarm then walks its
-      // ~13k hidden nodes through every frame's updateMatrixWorld. Idempotent by design.
+      // Backstop for the cook's parks: a route that reaches flight without the sector cook
+      // skips its whole post-opening block (warm claim, finish, both parks), and a mounted
+      // SF_OpeningSpeciesWarm then walks its ~13k hidden nodes through every frame's
+      // updateMatrixWorld. Idempotent by design.
       try { owner._parkBoundedWarmRoots?.(); } catch (_) { /* parking is best-effort */ }
       owner._warmCombatDropCarriers?.(yieldAfterPresent);
     }
@@ -23277,61 +23130,14 @@ export function disposeObjectNode(c, state = null) {
   // Release the vendored maintained shadow-caster registry entry: a flagged-but-torn-down
   // object would stay pinned by the registry Set otherwise.
   c.castShadow = false;
-  // A boundary torn down while its publication-deferred authored payload is still parked
-  // owns the preparedAuthoredRoots registration for that detached tree. Firing the installed
-  // disposer here unregisters those roots; skipping it leaves every context root — composed
-  // root, planNodes, renderPackageInstances — pinned by the scene for the session.
-  // Every hook is individually fenced — a deterministic thrower used to abort
-  // the remaining hooks and propagate through the traverse, leaking the whole
-  // subtree suffix (registration pins, residency holds, motion controllers).
-  // Registration/residency-bearing hooks warn through stormWarn so the leak
-  // class stays observable; per-node resource disposes stay silent (a bad
-  // resource is per-node noise, not a registration leak).
-  const disposePrepared = c.userData && c.userData.__disposePreparedAuthoredBoundary;
-  if (typeof disposePrepared === 'function') {
-    try { disposePrepared(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.preparedBoundary');
-      stormWarn('teardown:preparedBoundary', '[render] prepared-boundary dispose failed', error);
-    }
-  }
-  const disposePresentation = c.userData && c.userData.disposeWorldSitePresentation;
-  if (typeof disposePresentation === 'function') {
-    try { disposePresentation(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.sitePresentation');
-      stormWarn('teardown:sitePresentation', '[render] site presentation dispose failed', error);
-    }
-  }
-  const releaseResidency = c.userData && c.userData.releaseAuthoredAssetResidency;
-  if (typeof releaseResidency === 'function') {
-    try { releaseResidency('render-boundary-disposed'); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.residency', true);
-      stormWarn('teardown:residency', '[render] residency release failed', error);
-    }
-  }
-  // Whole-ship LOD boundaries retain demoted-level roots detached for instant swap-back, so
-  // this traversal never reaches them. The boundary's hook re-attaches each stale retained
-  // root into the dying tree; the children loop then applies the identical teardown grammar.
-  const disposeLodRetained = c.userData && c.userData.disposeWholeShipLodRetained;
-  if (typeof disposeLodRetained === 'function') {
-    try { disposeLodRetained(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.lodRetained');
-      stormWarn('teardown:lodRetained', '[render] LOD retained dispose failed', error);
-    }
-  }
-  // Authored-motion controllers register per entity id; releasing them here keeps a torn-down
-  // boundary from holding pivots (and events) for a ship that no longer exists.
-  const detachMotion = c.userData && c.userData.detachAuthoredMotion;
-  if (typeof detachMotion === 'function') {
-    try { detachMotion(state); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.authoredMotion');
-      stormWarn('teardown:authoredMotion', '[render] authored-motion detach failed', error);
-    }
-  }
+  const data = c.userData;
+  releaseVisualSkins(c, state);
+  releaseVisualHook(state, 'preparedBoundary', data?.__disposePreparedAuthoredBoundary);
+  releaseVisualHook(state, 'sitePresentation', data?.disposeWorldSitePresentation);
+  releaseVisualHook(state, 'residency', data?.releaseAuthoredAssetResidency, 'render-boundary-disposed', true);
+  // Attach retained levels before the walk reads this boundary’s children.
+  releaseVisualHook(state, 'lodRetained', data?.disposeWholeShipLodRetained);
+  releaseVisualHook(state, 'authoredMotion', data?.detachAuthoredMotion, state);
   // Instance-pool slots hold `slot.owner -> c`; THREE's `removed` event only reaches the
   // outermost detached root, so owner nodes nested under this tree never drain their pool
   // slots from the listener. Draining here releases the slot and lets the chunk retire.
@@ -23348,64 +23154,22 @@ export function disposeObjectNode(c, state = null) {
     if ((c.isBatchedMesh || c.isInstancedMesh) && typeof c.dispose === 'function'
         && !isBorrowedAsteroidInstanceResource(c)) c.dispose();
   } catch { /* per-node dispose — teardown continues */ }
-  const shared = !!(c.userData && (c.userData.sharedContactShadow || c.userData.sharedShieldGeo
-    || c.userData.spacefaceSharedAsset || c.userData.borrowedGeometryMaterial))
-    || isBorrowedAsteroidInstanceResource(c);
-  if (!c.isBatchedMesh && c.geometry && !shared) {
-    const geoShared = c.geometry.userData && c.geometry.userData.spacefaceSharedAsset;
-    if (!geoShared && typeof c.geometry.dispose === 'function') {
-      try { c.geometry.dispose(); } catch { /* per-node dispose — teardown continues */ }
-    }
-  }
-  if (c.material && !shared) {
-    const mm = Array.isArray(c.material) ? c.material : [c.material];
-    for (const material of mm) {
-      if (!material || typeof material.dispose !== 'function') continue;
-      if (material.userData && material.userData.spacefaceSharedAsset) continue;
-      try { material.dispose(); } catch { /* per-node dispose — teardown continues */ }
-    }
-  }
+  if (!isBorrowedAsteroidInstanceResource(c)) releaseOwnedSurface(c);
   return heldLight;
 }
 
 function disposeObject(obj, measure = null, state = null) {
-  if (!obj || typeof obj.traverse !== 'function') return;
-  // Strip the stashed lost-generation dispose listeners from the whole tree BEFORE any disposal
-  // callback runs. A parked tree carried callbacks the loss-time detach pass never visited, and
-  // firing them during teardown deletes dead handles through the lost managers — every one logs
-  // as `delete: object does not belong to this context` (the v6 Electron storm's residual).
-  // No-op until a context loss stashes the identities; an identity is only removed when the
-  // recorded provenance set holds it, so foreign listeners are never touched.
-  detachStashedStaleWebGlDisposeListeners([obj]);
-  let heldLight = false;
-  obj.traverse((c) => {
-    if (measure && c && c.receiveShadow === true) measure.receivers++;
-    if (disposeObjectNode(c, state)) heldLight = true;
-  });
-  // A torn-down subtree that carried a light changed the rendered light set —
-  // same-seq census memos minted before this teardown would serve the stale sig.
-  if (heldLight) noteShadowCensusLightMutation();
+  return drainDisposal(disposeObjectSteps(obj, measure, state));
 }
 
-// Stepped twin — identical pre-order (children pushed reversed), the same
-// per-node teardown grammar as disposeObject; yields per 128 visited so one
-// fat corpse's teardown paces across drains instead of landing atomically.
-// Re-attached LOD-retained roots still get visited: the hook mutates children
-// mid-callback and the stack reads them at push time, same as traverse.
 function* disposeObjectSteps(root, measure = null, state = null) {
   if (!root) return;
+  // Strip stale context callbacks before any disposal can reach an old GL manager.
   detachStashedStaleWebGlDisposeListeners([root]);
   let heldLight = false;
-  const stack = [root];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
+  yield* walkDisposalSteps(root, object => {
     if (measure && object.receiveShadow === true) measure.receivers++;
     if (disposeObjectNode(object, state)) heldLight = true;
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-  }
+  });
   if (heldLight) noteShadowCensusLightMutation();
 }

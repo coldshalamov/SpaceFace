@@ -11,6 +11,14 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+// Refits yield through the shared load pacer, which wakes on a timer when no frames arrive.
+// Holding that timer holds the yield.
+function holdLoadYields(onHeld) {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (wake, ms, ...rest) => (ms > 100 ? real(wake, ms, ...rest) : (onHeld(wake), 0));
+  return () => { globalThis.setTimeout = real; };
+}
+
 function fixture() {
   const sim = createSimulation({ seed: 4242, systems: [] }); const state = sim.state;
   state.mode = 'flight'; state.world.currentSectorId = 'sector_helios_prime';
@@ -127,8 +135,8 @@ test('superseded refits retain GPU ownership and retire each hidden candidate on
 });
 
 test('every paced motion-collection yield preserves the current root until an atomic reveal', async () => {
-  const t = fixture(); const previousScheduler = globalThis.scheduler; const gates = []; let activated = 0;
-  globalThis.scheduler = { yield() { const gate = deferred(); gates.push(gate); return gate.promise; } };
+  const t = fixture(); const gates = []; let activated = 0;
+  const release = holdLoadYields(wake => gates.push(wake));
   const build = t.owner.vf.build;
   t.owner.vf.build = (snapshot) => {
     const root = build(snapshot);
@@ -142,39 +150,41 @@ test('every paced motion-collection yield preserves the current root until an at
   try {
     const pending = t.owner.rebuildShipMesh(t.entity.id); await flush();
     assert.equal(gates.length, 1);
-    for (let i = 0; i < 2; i++) {
-      assert.equal(t.entity.mesh, t.initial); assert.equal(t.initial.visible, true);
+    // Continuations may share one pacer drain, so walk the holds rather than count them.
+    while (t.entity.mesh === t.initial && gates.length) {
+      assert.equal(t.initial.visible, true);
       assert.equal(t.candidates[0].visible, false); assert.equal(activated, 0);
-      gates[i].resolve(); await flush();
+      gates.shift()(); await flush();
     }
+    assert.equal(gates.length, 0, 'no yield remains once the new root is public');
     assert.equal((await pending).status, 'committed'); assert.equal(activated, 1);
     assert.equal(t.entity.mesh, t.candidates[0]); assert.equal(t.entity.mesh.visible, true);
-  } finally { globalThis.scheduler = previousScheduler; await t.close(); }
+  } finally { release(); await t.close(); }
 });
 
 test('stale composition, definition, life, generation or cancellation cannot publish after a paced yield', async () => {
   for (const change of ['composition', 'definition', 'life', 'generation', 'cancel']) {
-    const t = fixture(); const previousScheduler = globalThis.scheduler; const gate = deferred(); let yielded = false;
-    globalThis.scheduler = { yield() { yielded = true; return gate.promise; } };
+    const t = fixture(); let held = null;
+    const release = holdLoadYields(wake => { held = wake; });
     const build = t.owner.vf.build;
     t.owner.vf.build = snapshot => {
       const root = build(snapshot); for (let i = 0; i < 128; i++) root.add(new THREE.Object3D()); return root;
     };
     try {
-      const pending = t.owner.rebuildShipMesh(t.entity.id); await flush(); assert.equal(yielded, true);
+      const pending = t.owner.rebuildShipMesh(t.entity.id); await flush(); assert.ok(held, 'the refit yielded');
       assert.equal(t.entity.mesh, t.initial);
       if (change === 'composition') t.entity.data.fittings.push('Shield Booster S');
       if (change === 'definition') t.entity.data.defId = 'ship_kestrel';
       if (change === 'life') t.entity.occupantGeneration++;
       if (change === 'generation') t.state.render.admissionRunGeneration++;
       if (change === 'cancel') t.owner._appearanceReplacements.get(t.entity.id).cancel('test-cancel');
-      gate.resolve(); assert.equal((await pending).status, 'retained'); await flush();
+      held(); assert.equal((await pending).status, 'retained'); await flush();
       assert.equal(t.entity.mesh, t.initial); assert.equal(t.initial.parent, t.scene);
       assert.equal(t.candidates[0].parent, null); assert.equal(t.owner._appearanceGpuOwners.size, 0);
       if (change === 'composition' || change === 'definition') {
         assert.equal(t.initial.userData.appearanceReplacementFailure.retryable, false);
       }
-    } finally { globalThis.scheduler = previousScheduler; await t.close(); }
+    } finally { release(); await t.close(); }
   }
 });
 

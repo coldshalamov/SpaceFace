@@ -58,21 +58,16 @@ test('held unchanged surface uploads nothing on resubmission; one shifted corner
 
     const bytesAfterFirst = f.batch.owner.diagnostics.requestedUploadBytes;
 
-    // The commit latch is observable through the coordinator's dormant-replay
-    // latch: commitDynamicBufferOwner resets it, so an identical end() that
-    // skips the commit must leave it untouched.
-    f.batch.owner.replayDormantSequence = 7;
+    // fe42e761d7 dropped the dormant-replay pass (and its latch), so the commit skip
+    // is observable only through its effect: identical resubmission uploads nothing.
     f.submit([A, B], 2);
-    assert.equal(f.batch.owner.replayDormantSequence, 7, 'identical end() skips the commit');
     assert.deepEqual(f.renderFrame(), [], 'identical resubmission uploads nothing');
     assert.equal(f.batch.owner.diagnostics.requestedUploadBytes, bytesAfterFirst);
 
-    // A material generation change is not identical: it commits (resetting the
-    // latch) but still uploads no buffer ranges on its own.
-    f.batch.owner.replayDormantSequence = 7;
+    // A material generation change is not identical: end() commits the new version
+    // but still uploads no buffer ranges on its own.
     f.batch.material.needsUpdate = true;
     f.submit([A, B], 3);
-    assert.equal(f.batch.owner.replayDormantSequence, 0, 'material generation change commits');
     assert.deepEqual(f.renderFrame(), [], 'material generation alone uploads no ranges');
 
     f.submit([A, B2], 3);

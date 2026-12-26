@@ -66,7 +66,7 @@ test('B0 contract body exposes 12.4t mass and VALE / REF 44-C authorization', ()
   const h = harness();
   const mission = h.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
   assert.ok(mission);
-  assert.match(String(mission.summary || ''), /sealed sample/, 'the summary is one plain instruction; mass and codes live in the description');
+  assert.match(String(mission.summary || ''), /Rope the sample/, 'the summary is one plain instruction; mass and codes live in the description');
   assert.match(String(mission.description || ''), /REF 44-C/);
   assert.match(mission.title, /47-A/);
   assert.equal(mission.params.massAcceptT, 12.4);
@@ -87,16 +87,23 @@ test('B0 delivery: ticket pays on return, STABLE LOAD, THEY KNEW THE MASS', () =
   const mission = h.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
   assert.ok(mission);
 
-  h.bus.emit('mining:yield', {
-    commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos },
-  });
-  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], 1);
+  // B0 is a physical tow since ad61020c66: the sample is a tetherable body,
+  // recovered by latching the Rope on it, not by mining it into cargo.
+  const sample = {
+    id: 4, type: 'wreck', alive: true, pos: { ...h.asteroid.pos }, vel: { x: 0, z: 0 }, radius: 8,
+    data: { tetherable: true, missionTag: mission.id, contract47aSample: true, scanLabel: '47-A sample' },
+  };
+  h.state.entities.set(4, sample);
+  h.state.entityList.push(sample);
+  h.bus.emit('tether:latched', { targetId: sample.id, sourceId: 1 });
+  assert.equal(mission.params.sampleRecovered, true, 'latching the sample recovers it');
+  h.state.player.tether = { active: true, targetId: sample.id };
 
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
   assert.equal(h.state.story.flags.contract_47a_payment_withheld, true);
   assert.equal(h.state.story.flags.contract_47a_pending, true);
-  assert.ok(h.events.toasts.some((t) => /47-A settled at full pay/i.test(t.text)));
+  assert.ok(h.events.toasts.some((t) => /Paid in full/i.test(t.text)));
   assert.ok(
     h.events.hudPhase.some((p) => p.lie === 'stable_load'),
     'STABLE LOAD hud lie fires on B0 completion',

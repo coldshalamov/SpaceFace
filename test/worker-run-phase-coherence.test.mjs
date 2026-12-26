@@ -29,23 +29,13 @@ test('native arena phase identity reaches the first reply with its contemporaneo
     requestSandboxGame(bus, crucibleLaunchConfig(crucibleSetupFor({ starterId: 'ricochet_runner', ruleset: 'swarm', seed: 4242 }).value, 'swarm'));
     await send({ kind: 'mode', mode: 'loading' }, { kind: 'rpc', id: 'arena', op: 'newGameBoot', args: { opts } });
     const state = lane.host.state;
-    assert.equal(state.run.phase, 'draft');
-    assert.equal(domains.get('run').phase, 'draft', 'boot cannot leave its phase behind the native owner');
-    const machine = lane.host.registry.get('survivalRun');
-    await send({ kind: 'mode', mode: 'flight' }, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
-    machine.update(1 / 60, state);
-    assert.equal(state.run.phase, 'wave_intro');
-    await send();
-    assert.equal(domains.get('run').phase, 'wave_intro');
-    assert.equal(domains.get('run').wave, state.run.wave);
-    let nativeOpening;
-    lane.host.bus.on('run:waveStarted', payload => { nativeOpening = { wave: payload.wave, simTime: state.simTime }; });
-    lane.host.bus.emit('run:waveIntroComplete', { wave: state.run.wave });
-    machine.update(1 / 60, state);
-    const opening = await send();
+    // 8115fdd520 deleted the crucibleDraft opening screen and 4033da244b made _prepareOpening
+    // populate the real first round during loading (loadout -> arena_intro -> wave_intro ->
+    // active), so the first reply already carries the active phase; drafts now open between
+    // rounds (cleanup -> draft), not at boot.
     assert.equal(state.run.phase, 'active');
-    assert.deepEqual(nativeOpening, { wave: state.run.wave, simTime: opening.simTime });
-    assert.equal(domains.get('run').phase, 'active', 'first active body reply must have the active phase');
+    assert.equal(domains.get('run').phase, 'active', 'boot cannot leave its phase behind the native owner');
+    assert.equal(domains.get('run').wave, state.run.wave);
     assert.equal(domains.get('run').kind, state.run.kind);
     assert.equal(domains.get('run').ruleset, state.run.ruleset);
     for (let later = 0; later < 35; later++) { await send(); assert.equal(domains.get('run').phase, 'active'); }

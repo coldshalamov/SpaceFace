@@ -33,7 +33,10 @@ test('stock Line input can move and release the admitted stone during the first 
     const start = { ...rock.pos };
     const distance = Math.hypot(start.x - player.pos.x, start.z - player.pos.z);
     assert.ok(distance >= 80 && distance <= 95);
+    const brood = sim.registry.get('swarmArena')._brood;
+    const [charger, life] = brood.census().bank.slots[0];
     let attached = false, cut = false, dash = false, recovery = false;
+    let releasedAt, cutTick;
     bus.on('tether:attached', p => { if (p.targetId === rock.id) attached = true; });
     bus.on('tether:cut', p => { if (p.targetId === rock.id) cut = true; });
     state.input.aimWorld = { ...rock.pos };
@@ -44,23 +47,29 @@ test('stock Line input can move and release the admitted stone during the first 
     sim.step(1 / 60);
     state.input.actions.tetherFire = false;
     for (let i = 0; i < 180; i++) {
-      state.input.moveX = i > 60 ? 1 : 0;
+      // Pull the rock across the near side of the lane. Moving the other way
+      // kills this Charger on contact, so there is no recovery phase to observe.
+      state.input.moveX = i > 60 ? -1 : 0;
       state.input.moveZ = 0;
-      if (i === 170) state.input.actions.tetherCut = true;
-      if (i === 171) state.input.actions.tetherCut = false;
+      state.input.actions.tetherCut = dash && !cut;
       sim.step(1 / 60);
-      const phase = sim.registry.get('swarmArena')._brood.census().body.phase[0];
-      dash ||= phase === BROOD_PHASE_DASH;
-      recovery ||= phase === BROOD_PHASE_RECOVER;
+      const { body } = brood.census();
+      if (body.alive[charger] && body.serial[charger] === life) {
+        dash ||= body.phase[charger] === BROOD_PHASE_DASH;
+        recovery ||= dash && body.phase[charger] === BROOD_PHASE_RECOVER;
+      }
+      if (cut && !releasedAt) {
+        releasedAt = { ...rock.pos };
+        cutTick = i;
+      }
+      if (i === cutTick + 20) assert.ok(Math.hypot(rock.pos.x - releasedAt.x, rock.pos.z - releasedAt.z) > 1,
+        'the released rock retains useful motion');
     }
     assert.ok(attached, 'ordinary Line input acquired the real arena rock');
     assert.ok(dash && recovery, 'the selected Charger completed its first pass');
     assert.ok(cut, 'ordinary Line input released the rock');
     assert.ok(Math.hypot(rock.pos.x - start.x, rock.pos.z - start.z) > 5,
       'native forces moved the rock during the pass without fixture repositioning');
-    const releasedAt = { ...rock.pos };
-    for (let i = 0; i < 20; i++) sim.step(1 / 60);
-    assert.ok(Math.hypot(rock.pos.x - releasedAt.x, rock.pos.z - releasedAt.z) > 1,
-      'the released rock retains useful motion');
+    assert.ok(cutTick + 20 < 180, 'the pass includes twenty native steps after release');
   } finally { sim.dispose(); }
 });

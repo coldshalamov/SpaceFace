@@ -31,11 +31,6 @@ export function dist2(a, b) {
   return Math.hypot(dx, dz);
 }
 
-export function wrapDeg(delta) {
-  const raw = Math.abs(Number(delta) || 0) % 360;
-  return Math.min(raw, 360 - raw);
-}
-
 export function segmentHitsCircle(ax, az, bx, bz, cx, cz, radius) {
   const r = Number(radius) || 0;
   if (r <= 0) return false;

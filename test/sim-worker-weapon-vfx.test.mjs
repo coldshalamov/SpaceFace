@@ -16,12 +16,19 @@ import { FLIGHT_MODE, resolveWeaponRecipe, weaponDrawRecipe, listWeaponRecipes }
 import { projectileSkipsVisualFactoryMesh, WEAPON_DRAW_VARIANTS, weaponDrawKey } from '../src/data/vfxProfiles.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
+// Equipped recipes add per-weapon delivery facts (46bc6ab65d); the picture itself must still match
+// on both routes. A contact weapon fires no shot.
+const DELIVERY_FACTS = ['primitive', 'coneRange', 'halfAngle', 'delivery', 'drawKey'];
+const picture = (recipe) => Object.fromEntries(Object.entries(recipe).filter(([key]) => !DELIVERY_FACTS.includes(key)));
+
 test('worker mesh decisions match the presenter for every mount and custom fallback', () => {
-  assert.deepEqual(Object.keys(listWeaponRecipes()), WEAPON_DRAW_VARIANTS);
+  // Recipes are looked up by variant name, so the set must match; their order does not matter.
+  assert.deepEqual(Object.keys(listWeaponRecipes()).sort(), [...WEAPON_DRAW_VARIANTS].sort());
   for (const w of [...WEAPONS, { id: 'custom_mount' }, { id: 'custom_ray', continuous: true }]) {
     const projectile = { type: 'projectile', data: { ...w, weaponId: w.id } };
     const recipe = resolveWeaponRecipe(w.id, projectile.data);
-    assert.equal(weaponDrawRecipe(weaponDrawKey(w.id, projectile.data)), recipe, w.id);
+    if (recipe.delivery === 'contact') continue;
+    assert.deepEqual(picture(weaponDrawRecipe(weaponDrawKey(w.id, projectile.data))), picture(recipe), w.id);
     assert.equal(projectileSkipsVisualFactoryMesh(projectile), recipe.flight.mode === FLIGHT_MODE.ENERGY_CARD, w.id);
   }
 });
@@ -58,6 +65,7 @@ test('committed bolts carry the authored bank, disc and flame wakes across reuse
   const shot = { type: 'projectile', id: 44, ownerId: 2, team: 1, alive: true, flags: {},
     radius: 1, rot: 0, pos: {x: 0, y: 0, z: 0}, vel: {x: 120, y: 0, z: 0} };
   state.entityList = [shot];
+  state.entities.set(shot.id, shot);
   let tick = 40;
   for (const weaponId of ['wpn_bank_stream_m', 'wpn_disc_launcher_m', 'wpn_flamethrower_s', 'unknown_mount']) {
     state.tick = shot.occupantGeneration = ++tick;

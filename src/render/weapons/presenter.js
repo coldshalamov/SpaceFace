@@ -84,10 +84,14 @@ function clipScarSeat(anchor, point, nx, nz, ny = 0) {
   _scarRay.far *= 2;
   _scarHits.length = 0;
   anchor.updateWorldMatrix(true, true);
-  anchor.traverseVisible(part => {
+  const probe = part => {
     if (part.isMesh && !part.isInstancedMesh && part.material?.depthWrite !== false
       && part.material?.visible !== false) part.raycast(_scarRay, _scarHits);
-  });
+  };
+  anchor.traverseVisible(probe);
+  // Batching hides the source mesh, but its triangles still carry the rock's pose.
+  const body = anchor.userData.asteroidInstanceBody;
+  if (body && !body.visible && onVisiblePlate(body, anchor)) probe(body);
   let nearest = null;
   for (const hit of _scarHits) if (!nearest || hit.distance < nearest.distance) nearest = hit;
   if (nearest) point.copy(nearest.point);

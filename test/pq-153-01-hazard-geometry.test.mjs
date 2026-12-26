@@ -171,8 +171,13 @@ test('PQ-153.01 the six already carry distinct authored situations matching the 
   assert.equal(PLANET_SITE.sectorId, TETHYS);
 
   const weather = weatherVolumesForSector(VESTA);
+  // 42da5d1297 added the seasonal ion_storm/solar_wind/meteor_shower sheets to Vesta
+  // (and the Veil/Io Reach) on top of the authored storm lane + radiation belt.
   assert.deepEqual(weather.map((row) => `${row.role}:${row.hazardType}:${row.field.kind}`).sort(), [
+    'ion_storm:ion_storm:sheet',
+    'meteor_shower:meteor_shower:sheet',
     'radiation_belt:nebula:well',
+    'solar_wind:solar_wind:sheet',
     'storm:debris_current:sheet',
   ]);
   assert.ok(!weather.some((row) => row.hazardType === 'radiation'));

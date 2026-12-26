@@ -15,7 +15,7 @@
 //   (The patrol only sweeps and taps; the tug spawns as its own hull.)
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -33,6 +33,9 @@ export const MISTAKEN_TUNING = Object.freeze({
   waveOffS: 6,                // waving a lamp clears the mistake for this long afterwards
   towCooldownS: 90,           // after a tow, the same patrol will not re-sweep for this long
   towTugAheadWu: 26,          // the recovery tug clamps on this close
+  tugStayS: 12,               // it stands by this long, or until you wake, then pulls off
+  tugGoneWu: 700,             // pulled off and this far away (off the glass), it is gone
+  tugLeaveS: 60,              // and it is gone this long after pulling off regardless
   tugRadius: 7,
   tugHull: 60,
   memoryCap: 16,              // bounded per-patrol + player-stillness rows
@@ -66,30 +69,21 @@ export function playerPlayingDead(player, now, row, tuning = MISTAKEN_TUNING) {
   return Number.isFinite(row.stillSince) && row.stillSince >= 0 && now - row.stillSince >= tuning.stillForS;
 }
 
+const freshMistakenRow = (now) => ({
+    stillSince: -1,
+    phase: 'idle', // idle | sweeping | grace | towed
+    phaseAt: -Infinity,
+    tapsDone: 0,
+    lastAt: now,
+});
+const mistakenRowStale = (old, now) => now - old.lastAt > MISTAKEN_TUNING.towCooldownS * 2;
+
 /**
  * Memory-row builder (pure): per-patrol sweep bookkeeping, FIFO + stale eviction at the cap.
  */
 export function mistakenRowFor(memory, key, now, cap = MISTAKEN_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > MISTAKEN_TUNING.towCooldownS * 2) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      stillSince: -1,
-      phase: 'idle', // idle | sweeping | grace | towed
-      phaseAt: -Infinity,
-      tapsDone: 0,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshMistakenRow, mistakenRowStale);
 }
 
 export const mistakenOps = {
@@ -110,8 +104,10 @@ export const mistakenOps = {
    */
   _reactMistaken(e, rec, stations, state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return false;
-    if (!isMistakenPatrol(e, rec, state)) return false;
     if (!player || player.alive === false || !player.pos) return false;
+    // Before the patrol test: any traffic hull's turn tends the tug, so it outlives its patrol.
+    if (this._mistakenTug) this._mistakenTendTug(state, player);
+    if (!isMistakenPatrol(e, rec, state)) return false;
 
     const now = finite(state.simTime, 0);
     const memory = this._mistakenMemoryMap();
@@ -206,21 +202,54 @@ export const mistakenOps = {
     }
   },
 
+  // The recovery tug is this plant's own hull: nothing else will ever fly it or take it away.
+  // Not reset by _initMistaken, so a tug still in the world is never orphaned; a tug that a load
+  // or New Game swept away fails the identity check and is forgotten.
+  _mistakenTendTug(state, player) {
+    const row = this._mistakenTug;
+    const tug = row.tug;
+    if (tug.alive === false || state.entities?.get(tug.id) !== tug) { this._mistakenTug = null; return; }
+    const now = finite(state.simTime, 0);
+    const dx = finite(tug.pos.x) - finite(player.pos.x);
+    const dz = finite(tug.pos.z) - finite(player.pos.z);
+    if (row.leftAt == null) {
+      const woke = Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) > MISTAKEN_TUNING.stillSpeedWu * 2
+        || player.data?.lampsOn === true || player.data?.lampsFlashing === true;
+      if (!woke && now - row.bornAt < MISTAKEN_TUNING.tugStayS) return;
+      row.leftAt = now;
+    }
+    if (Math.hypot(dx, dz) > MISTAKEN_TUNING.tugGoneWu || now - row.leftAt >= MISTAKEN_TUNING.tugLeaveS) {
+      this.helpers?.removeEntity?.(tug.id);
+      this._mistakenTug = null;
+      return;
+    }
+    // Turn before thrusting, so pulling off never drives the hull into the one it was beside.
+    const aim = Math.atan2(dz, dx);
+    this._routeIntent?.(tug, 0, Math.cos(aim - finite(tug.rot)) > 0.85 ? 1 : 0, false, aim, false);
+  },
+
   _mistakenSpawnTug(patrol, state, player, now) {
+    // One recovery tug at a time: a second mistake while it is still about sends no second hull.
+    if (this._mistakenTug && state.entities?.get(this._mistakenTug.tug.id) === this._mistakenTug.tug) return;
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
+    const ahead = MISTAKEN_TUNING.towTugAheadWu, heading = finite(player.rot);
     const tug = typeof spawnEntity === 'function'
       ? spawnEntity({
         type: 'ship',
         pos: {
-          x: finite(player.pos.x) + finite(player.vel && player.vel.x) * 0.2,
-          z: finite(player.pos.z) + finite(player.vel && player.vel.z) * 0.2,
+          x: finite(player.pos.x) + Math.cos(heading) * ahead,
+          z: finite(player.pos.z) + Math.sin(heading) * ahead,
         },
         vel: { x: 0, z: 0 },
+        rot: heading, // nose away from you, the way it will leave
         radius: MISTAKEN_TUNING.tugRadius,
         hull: MISTAKEN_TUNING.tugHull,
         hullMax: MISTAKEN_TUNING.tugHull,
-        team: 1,
+        // A civilian recovery hull: it is after a "wreck", not after anybody. As team 1 with no ai it
+        // read as a pirate, and every worker nearby fled it and never went back to work.
+        team: 2,
         data: {
+          ai: { passive: true, roe: 'hold_fire' },
           trafficRole: 'tug',
           plantsWreckTug: true,
           towTargetId: player.id,
@@ -229,6 +258,7 @@ export const mistakenOps = {
         },
       })
       : null;
+    if (tug) this._mistakenTug = { tug, bornAt: now, leftAt: null };
 
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit(PLANTS_MISTAKEN_TOW_EVENT, {

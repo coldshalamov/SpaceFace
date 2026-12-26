@@ -358,8 +358,8 @@ const DOOR_SEAT_SAMPLES = 96;
 export function findFoundryDoorArrival(state, hall, proposed, radius, options = {}) {
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
-  // The nearest door is the one nearest where he will be: nothing catches a ship at boost from behind.
-  const from = pilot ? foundryHallAhead(hall, pilot, pilotCourse(state, player), FOUNDRY_DOOR_LEAD_S) : hall.at;
+  // The nearest door is the one nearest where he will be, by his real course: the hall's walls turn a push early.
+  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));

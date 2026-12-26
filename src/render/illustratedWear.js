@@ -13,6 +13,7 @@
 // +u is the nose (hull +x), v runs across the beam. u,v both span the hull's own bounds, so the
 // "edge" bands are the real flanks and nose of the hull, whatever its aspect.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three';
+import { hash32 } from '../core/rng.js';
 
 export const WEAR_SHEET = 1024;
 export const WEAR_CLASSES = Object.freeze(['hitch', 'raider-light', 'raider-medium', 'raider-heavy']);
@@ -47,9 +48,7 @@ export function wearBandWeight(u, v) {
 }
 
 function hashString(text) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-  return h >>> 0;
+  return hash32(text);
 }
 // Zero-seed mulberry variant: identical draw arithmetic to the canonical
 // core/rng.js mulberry32, but seed 0 is kept instead of mapped to 1, so the

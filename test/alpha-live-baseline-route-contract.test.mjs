@@ -128,7 +128,7 @@ for (const label of ['Set Waypoint', 'Fly to berth']) assert.match(label, waypoi
 assert.doesNotMatch('Set Waypoint preview', waypoint.name);
 
 for (const required of [
-  /getByRole\(['"]button['"],\s*\{\s*name:\s*['"]New Game['"],\s*exact:\s*true\s*\}\)/,
+  /\[data-action="newGame"\]/,
   /getByRole\(['"]button['"],\s*\{\s*name:\s*['"]Launch['"],\s*exact:\s*true\s*\}\)/,
   /await press\(['"]KeyW['"]\)/,
   /await press\(['"]Shift['"]\)/,

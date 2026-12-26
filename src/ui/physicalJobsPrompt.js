@@ -53,6 +53,7 @@ export function createPhysicalJobsPrompt(ctx) {
   const on = (type, fn) => { const off = bus.on(type, fn); if (typeof off === 'function') offs.push(off); };
   // A roadside job's one spoken step. Every other choice just takes the card down.
   const jobSteps = {
+    payDebt: () => bus.emit('jobs13:borrowed:payDebt', {}),
     claimSeat: () => bus.emit('jobs13:vanesHull:claimSeat', {}),
     useSiding: () => bus.emit('jobs13:freeLunch:useSiding', {}),
     hireTug: () => bus.emit('jobs13:fiveMinutesLate:hireTug', {}),

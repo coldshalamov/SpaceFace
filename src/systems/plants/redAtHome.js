@@ -16,7 +16,7 @@
 // Wanted state is read from the one live seam: `isPlayerWanted(state)` (src/systems/heat.js)
 // reads state.player.heat. Nothing else writes a wanted flag.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 import { isPlayerWanted } from '../heat.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -48,26 +48,19 @@ export function dockedDark(player) {
   return data.lampsOn !== true && data.lampsFlashing !== true;
 }
 
+const freshRedAtHomeRow = (now) => ({
+    homeStationId: null,
+    lastLineAt: -Infinity,
+    redUntil: -Infinity,
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): home-station row, FIFO + stale eviction at the cap.
  */
 export function redAtHomeRowFor(memory, key, now, cap = RED_AT_HOME_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      homeStationId: null,
-      lastLineAt: -Infinity,
-      redUntil: -Infinity,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshRedAtHomeRow);
 }
 
 export const redAtHomeOps = {

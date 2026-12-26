@@ -160,14 +160,16 @@ test('the B2 story waypoint remains at Tethys for Cinder marks and later the Reg
   const cinder = initial.owner._storyWaypointForBeat(STORY_BEATS[2]);
   assert.equal(cinder.stationId, TETHYS_STATION);
   assert.equal(cinder.label, 'Tethys board — Cinder marks');
-  assert.match(cinder.reason, /accept Cinder marks.*before flying to Charon/i);
+  // dae1460b96 rewrote the line: "Take the Cinder job at Tethys before you fly to Charon."
+  assert.match(cinder.reason, /Take the Cinder job at Tethys before you fly to Charon/i);
 
   const afterNest = setup();
   const writBoard = afterNest.owner._storyWaypointForBeat(STORY_BEATS[2]);
   assert.equal(writBoard.stationId, TETHYS_STATION,
     'the authored route returns to the Tethys board before Elroy; it does not jump directly from Ceres');
   assert.equal(writBoard.label, 'Tethys board — Registry Writ');
-  assert.match(writBoard.reason, /read the next writ.*scan before choosing/i);
+  // dae1460b96: "Take the writ at Tethys. Scan the ship before you do anything to it."
+  assert.match(writBoard.reason, /Take the writ at Tethys\. Scan the ship before/i);
 });
 
 test('the dispatched B2 Elroy target owns HUD and Mission Log map focus before and after scan', () => {

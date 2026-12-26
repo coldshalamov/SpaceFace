@@ -73,7 +73,6 @@ export const pl96SomethingBig = {
     leviathan.data.passedCloseBeneath = true;
     if (this.bus) {
       this.bus.emit(PL96_CLOSE_EVENT, { t: now, dist });
-      this.bus.emit('vfx:burst', { kind: 'deep_shadow', x: player.pos.x, z: player.pos.z });
       this.bus.emit('audio:sfx', { name: 'deep_hum' });
       this.bus.emit('toast', { text: 'Something enormous glides right beneath your keel.', kind: 'info', ttl: 5 });
     }

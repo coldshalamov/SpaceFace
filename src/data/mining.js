@@ -14,17 +14,12 @@
 // there, and the codex ore table (src/ui/screens/help.js) renders THIS table — so the help screen
 // told new players prices the game does not honour. See PHYSICAL_PLAY_GRAMMAR §9.5.5.
 import { COMMODITIES , COMMODITY_BY_ID } from './commodities.js';
+import { hash32 } from '../core/rng.js';
 
 const TAU = Math.PI * 2;
 
 function fallbackHash32(...args) {
-  let h = 0x811c9dc5;
-  const str = args.join('|');
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
+  return hash32(args.join('|'));
 }
 
 function fallbackMulberry32(seed) {

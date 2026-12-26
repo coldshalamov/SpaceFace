@@ -51,7 +51,6 @@ import {
   sectorDisplayName,
 } from '../data/pilotCallsigns.js';
 import { ensureMoralMemory, rememberMoralDebt, revealMoralDebt } from './moralMemory.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { barkFor } from '../data/barks.js';
 import { pirateDoctrineForEntity, reachCultureDoctrineById } from '../data/pirateDoctrines.js';
 import { planetStatesForSector } from '../data/planetStates.js';
@@ -138,19 +137,9 @@ export const aceMemory = {
       this._planetChallengeResolved(p);
     });
     this._listen('sector:enter', (p) => {
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains the same two schedulers under its slice clock in listener order.
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
       this._scheduleCultureIntro(p);
       this._schedulePlanetChallenges(p);
     });
-    // Census arm: ace challenge scheduling lands inside the sector cook deterministically.
-    // The chunked steps ride the slice clock; the emit listener drains them inline.
-    this._cookProvider = (sector) => this._sectorEnterSteps({
-      sectorId: (sector && sector.id) || sectorOf(this.state),
-    });
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
     this._listen('save:loaded', () => {
       this._rearmCultureIntroAfterLoad();
       this._rearmPlanetChallengesAfterLoad();
@@ -622,13 +611,6 @@ export const aceMemory = {
     // lean > 0 favors side B: B's captains warm to the player, A's captains mark the debt.
     this._helpedFaction(lean > 0 ? b : a, 1);
     this._crossedFaction(lean > 0 ? a : b, 1);
-  },
-
-  *_sectorEnterSteps(p) {
-    if (!this._subs || !this._subs.length) return;
-    this._scheduleCultureIntro(p);
-    yield;
-    this._schedulePlanetChallenges(p);
   },
 
   _scheduleCultureIntro(payload, options = {}) {
@@ -2474,13 +2456,9 @@ function seedOf(state) {
 }
 
 function nowOf(state, payload) {
-  // The emit stamps enterSimTime (its own clock) — prefer it so a deferred-cook
-  // delivery and a direct emit delivery stamp identical dueAts. Provider-driven
-  // calls carry no payload; the drain pins the same clock on render._deferredEnterClock.
+  // The emit stamps enterSimTime (its own clock): prefer it over the live clock.
   if (payload && Number.isFinite(payload.enterSimTime)) return Number(payload.enterSimTime);
   if (payload && Number.isFinite(payload.t)) return Number(payload.t);
-  const deferredClock = state && state.render && state.render._deferredEnterClock;
-  if (Number.isFinite(deferredClock)) return deferredClock;
   return state && Number.isFinite(state.simTime) ? state.simTime : 0;
 }
 

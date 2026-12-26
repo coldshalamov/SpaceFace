@@ -4,7 +4,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { reactiveMatter } from '../src/systems/reactiveMatter.js';
 import { spectrum } from '../src/systems/spectrum/index.js';
 import { SPECTRUM_PLACEMENTS } from '../src/data/spectrum/placements.js';
-import { orbitalGallery } from '../src/gallery/orbital/system.js';
 
 const SECTOR = 'sector_helios_prime';
 
@@ -77,22 +76,4 @@ test('canonical New Game clears survey completion, scan deduplication and saved-
   sim.runTicks(1);
   assert.equal(state.spectrum.caseId, firstCase, 'completed cases belong to the previous run');
   assert.equal(results.some((row) => row.primary?.id === 'old-result'), false);
-});
-
-test('canonical New Game delegates gallery teardown and publishes the fresh local ledger', (t) => {
-  const { sim, state, owner } = fixture(orbitalGallery);
-  t.after(() => sim.dispose());
-  state.orbitalGalleryLedger.attempts.old = 3;
-  state.orbitalGalleryLedger.best.old = { won: true, total: 20 };
-  state.orbitalGallery = { source: 'live', phase: 'settled' };
-  state.physicsVenuePublic = { kind: 'gallery', active: true, ledger: state.orbitalGalleryLedger };
-  const subscriptions = owner._unsubs.slice();
-
-  owner.newGame();
-  assert.equal(state.orbitalGallery, undefined);
-  assert.deepEqual(Object.keys(state.orbitalGalleryLedger.attempts), []);
-  assert.deepEqual(Object.keys(state.orbitalGalleryLedger.best), []);
-  assert.equal(state.physicsVenuePublic.active, false);
-  assert.equal(state.physicsVenuePublic.ledger, state.orbitalGalleryLedger);
-  assert.deepEqual(owner._unsubs, subscriptions, 'retained runtime subscriptions stay wired');
 });

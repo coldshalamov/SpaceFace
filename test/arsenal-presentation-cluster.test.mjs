@@ -206,7 +206,7 @@ test('a press on a socket is passed to the flight canvas, once, unchanged', () =
     const css = findAll(t.doc.head, (n) => n.id === 'sf-orrery-cluster-style')[0]?.textContent || '';
     assert.match(css, /\.orr-cluster__keytag, \.orr-cluster__count \{ pointer-events:none; \}/);
     const visorCss = findAll(t.doc.head, (n) => n.id === 'sf-visor-instruments')[0]?.textContent || '';
-    assert.match(visorCss, /\.orr-cluster__key\[data-power="bomb"\] \{ flex-grow:1\.25; \}/,
-      'the ordnance tile always has the row share that prints Detonate, so arming moves no key');
+    assert.match(visorCss, /\.orr-cluster__key\[data-power="bomb"\] \{ width:clamp\(52px,4vw,68px\); \}/,
+      'the ordnance tile always has the width that prints Detonate, so arming moves no key');
   } finally { view?.mounted.dispose(); t.restore(); }
 });

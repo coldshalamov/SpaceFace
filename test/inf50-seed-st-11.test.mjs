@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import {
   distanceUnitSpeech,
+  objectiveMarkerAria,
   objectiveTravelReadout,
 } from '../src/ui/hud.js';
 
@@ -28,5 +29,7 @@ test('seed 4242 distance readout spells meters and kilometers for speech', () =>
   assert.equal(distanceUnitSpeech('ROUTE PENDING'), '');
 
   assert.match(HUD_SRC, /applyDistanceSpeech\(arrowLabel, travel\.distanceText\)/);
-  assert.match(HUD_SRC, /setAttr\(arrow, 'aria-label', `Current objective:/);
+  // f9f9631e65: the arrow's accessible name comes from the shared objectiveMarkerAria reading.
+  const aria = objectiveMarkerAria(travelState, 'Reach the berth', travel);
+  assert.match(aria, /^Current objective: REACH THE BERTH, 500 m/);
 });

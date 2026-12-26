@@ -6,7 +6,6 @@ import { createNodeProductionSystemLookup } from '../src/runtime/nodeSystemFacto
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { varianceAdjustmentBerth, varianceAdjustmentBerthPosition } from '../src/systems/varianceAdjustmentBerth.js';
-import { drainDeferredEnterMaterializers } from '../src/core/sectorEnterDefer.js';
 import { VARIANCE_ADJUSTMENT_BERTH as VA } from '../src/data/varianceAdjustmentBerth.js';
 import { SLATE_COLUMN } from '../src/data/slate.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -109,33 +108,19 @@ test('main and worker registries initialize the event-only owner without a clock
   assert.equal(lookup.get('varianceAdjustmentBerth'), varianceAdjustmentBerth);
 });
 
-test('ring-hub fixture: deferred Forge entry waits for the cook provider and teardown removes its queue entry', () => {
+test('ring-hub fixture: Forge entry places the berth inside sector:enter and teardown unsubscribes', () => {
   const h = runtime();
   h.sim.spawn(ringHubFixtureStationSpec());
   h.state.world.enterSerial = 23;
-  h.state.render.sectorEnterCookWillRun = () => true;
   enterForge(h.bus, { enterEpoch: 23 });
-  assert.equal(actors(h.state).length, 0, 'the emitter does not scan an unfinished deferred cohort');
-  const queue = h.state.render.deferredEnterMaterializers;
-  assert.equal(queue.length, 1);
-  assert.ok(h.helpers.sectorCookProviders.includes(h.owner._cookProvider));
-  drainDeferredEnterMaterializers(h.state, { id: VA.sectorId });
-  assert.equal(actors(h.state).filter((entity) => entity.alive !== false).length, 1,
-    'the real sector-enter queue drives the bounded reconciliation after materialization');
-  assert.equal(queue.length, 0);
+  assert.equal(actors(h.state).filter((entity) => entity.alive !== false).length, 1);
   h.owner.destroy();
   h.sim.dispose();
 
   const tornDown = runtime();
   tornDown.sim.spawn(ringHubFixtureStationSpec());
-  tornDown.state.world.enterSerial = 24;
-  tornDown.state.render.sectorEnterCookWillRun = () => true;
-  enterForge(tornDown.bus, { enterEpoch: 24 });
-  const pendingQueue = tornDown.state.render.deferredEnterMaterializers;
-  assert.equal(pendingQueue.length, 1);
   tornDown.owner.destroy();
-  assert.equal(pendingQueue.length, 0, 'destroy drops this owner’s queued provider');
-  assert.equal(tornDown.helpers.sectorCookProviders.includes(tornDown.owner._cookProvider), false);
+  enterForge(tornDown.bus);
   assert.equal(actors(tornDown.state).length, 0);
   tornDown.sim.dispose();
 });

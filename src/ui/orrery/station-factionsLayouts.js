@@ -14,8 +14,6 @@ const STYLE_ID = 'sf-orrery-station-factions';
 const T = 'html body #screens > .sx-berth.orr-station';
 // a desktop window, not the phone composition (mobileScreenLayouts.js owns data-sf-mobile)
 const D = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station';
-// the same warm bone the station tabs' grammar is drawn with (stationTabsLayouts.js)
-const BONE = '236 230 216';
 // one class deeper than stationTabsLayouts.js selectors, so same-property overrides win ties
 const ROW = `${T} .sx-fac__rows .sx-fac-row`;
 

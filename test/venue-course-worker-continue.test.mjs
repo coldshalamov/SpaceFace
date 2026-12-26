@@ -13,6 +13,8 @@ import { laneRpc } from '../src/core/simLaneCommands.js';
 import { resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { VX_FREE_DRIVE_POI, VX_FREE_DRIVE_SECTOR_ID } from '../src/data/vxFreeDriveRing.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
+import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 
@@ -20,6 +22,8 @@ function browserWorker() {
   const entry = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url).href;
   return new Worker(new URL(`data:text/javascript,${encodeURIComponent(`
     import { parentPort } from 'node:worker_threads';
+    // Load Undici before Rapier temporarily replaces Function during boot (the save port needs it).
+    void globalThis.MessageEvent;
     const pending = [];
     globalThis.self = globalThis;
     globalThis.postMessage = (message, transfer) => {
@@ -35,6 +39,10 @@ function browserWorker() {
 
 test('captured public venue course survives tracked-mission Continue and reaches main in the restore reply', async (t) => {
   installRealmFs({ readFileSync, resolve });
+  // Saves live in campaign folders on disk: the first realm writes through the
+  // store, the flight worker through the save-writer port the page hands it.
+  const disk = await campaignStore(t);
+  const { host: saveHost } = saveWriterHarness(t, { transport: disk.request });
   const source = createSimHost();
   let json, expected, native, savedSeed;
   try {
@@ -54,6 +62,7 @@ test('captured public venue course survives tracked-mission Continue and reaches
     action.coursePayload.autopilot = false;
     assert.equal(emitGalaxyMapPrimaryAction(bus, action), true);
     const saver = registry.get('save');
+    saver.helpers.saveFileStore = disk.store;
     const envelope = saver.serialize('venue-course');
     expected = structuredClone(envelope.data.nav);
     savedSeed = envelope.data.meta.seed;
@@ -99,7 +108,13 @@ test('captured public venue course survives tracked-mission Continue and reaches
     });
     lane = createSimLaneRuntime({ state, registry: {}, bus,
       flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local', helpers: { scenarioContract },
-      channelFactory: () => ({ post: message => worker.postMessage(message),
+      channelFactory: () => ({
+        post(message) {
+          if (message.kind !== 'init') return worker.postMessage(message);
+          const link = saveHost.connect({ kind: 'campaigns' });
+          t.after(() => link.close());
+          return worker.postMessage({ ...message, savePort: link.port }, [link.port]);
+        },
         onMessage: handler => { receive = handler; }, terminate() {} }),
     });
     await lane.readyPromise;

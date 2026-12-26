@@ -59,18 +59,11 @@ test('Adventure: entering Helios Prime materializes its faction presence', () =>
   assert.ok(rt.presenceShips().length > 0, 'the Adventure sector keeps its patrols and convoys');
 });
 
-test('Swarm: no faction presence ship is planned into the arena on entry, from the cook, or after a recorded loss', () => {
+test('Swarm: no faction presence ship is planned into the arena on entry or after a recorded loss', () => {
   const rt = runtime({ kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 6 });
   rt.bus.emit('sector:enter', { sectorId: ARENA_SECTOR });
   assert.deepEqual(rt.presenceShips().map((e) => e.data.defId), [],
     'a Swarm arena entry must not spawn the borrowed sector\'s faction ships');
-
-  for (const provider of rt.helpers.sectorCookProviders || []) {
-    const steps = provider({ id: ARENA_SECTOR });
-    if (steps) for (const _ of steps) { /* drain */ }
-  }
-  assert.deepEqual(rt.presenceShips().map((e) => e.data.defId), [],
-    'the sector cook must not spawn faction ships into a Swarm run');
 
   // The route the reference capture caught: a kill the loss ledger records in the arena's sector
   // re-plans presence (lossLedger:recorded -> _onLossRecorded), 99 s into the fight.

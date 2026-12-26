@@ -28,7 +28,9 @@ test('Swarm drops are merged dark-metal cartridges with only the lens emissive',
   // The shell spans both clamp tips, while the raised lens stays in its recess.
   const xAt = i => attributes.position.getX(index.getX(i));
   const shellX = Array.from({ length: groups[0].count }, (_, i) => xAt(i));
-  assert.ok(Math.min(...shellX) < -0.77 && Math.max(...shellX) > 0.77);
+  // Clamp tips are authored at ±(0.61 + 0.16/2) = ±0.69 (visualFactory swarmDropCartridgeGeometry);
+  // the earlier ±0.77 bound added the full clamp width and was never true of the geometry.
+  assert.ok(Math.min(...shellX) < -0.68 && Math.max(...shellX) > 0.68);
   for (let i = groups[1].start; i < index.count; i++) {
     assert.ok(Math.abs(xAt(i)) < 0.421 && attributes.position.getY(index.getX(i)) > 0.17);
   }

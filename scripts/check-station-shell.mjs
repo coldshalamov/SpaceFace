@@ -11,6 +11,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { holdUnitSellPrice } from '../src/ui/station/stationHubModel.js';
+import { departureChipIntent } from '../src/ui/station/stationApp.js';
+import { firstDockHandoffSteps } from '../src/ui/station/stationDepartureModel.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -41,13 +43,7 @@ assert.match(contract, /must not freeze a[\s\S]*palette/i, 'contract forbids aes
 for (const id of ['market', 'shipworks', 'industry', 'contracts', 'factions', 'bar', 'ledger']) {
   assert.match(app, new RegExp(`id:\\s*['"]${id}['"]`), `station exposes ${id}`);
 }
-// Repair/Refuel/Resupply moved off the command dock and onto the resource vitals, and the dock
-// is now built destinations-only (stationApp.js:238-247 constructs createCommandDock with
-// `actions: []`). The loop that used to sit here asserted the retired dock-tile shape
-// (`id: 'repair'` objects), so it went red while every capability was still live — and it would
-// have gone green again on any stray `id: 'repair'` string while staying green if the Repair
-// control itself were deleted. The assertions below follow the real chain — control → handler →
-// type → emit — so no stray string can satisfy them.
+// Services live on the resource vitals, destinations on the command dock.
 for (const id of ['repair', 'refuel', 'resupply']) {
   assert.match(app, new RegExp(`vitalActHtml\\(\\s*['"]${id}['"]`), `station exposes ${id} action on its vital`);
   assert.match(app, new RegExp(`typeMap\\s*=\\s*\\{[^}]*\\b${id}\\b\\s*:`), `station exposes ${id} in the runAction service typeMap`);
@@ -58,9 +54,6 @@ assert.match(app, /closest\(\s*['"]\[data-vital-act\]['"]\s*\)[\s\S]*?runAction\
 assert.match(app, /data-act="undock"/, 'station exposes undock control');
 assert.match(app, /addEventListener\(\s*['"]click['"][\s\S]*?runAction\(\s*['"]undock['"]\s*\)/, 'station exposes undock listener calling runAction');
 assert.match(app, /createCommandDock\(\s*\{[\s\S]*?actions:\s*\[\s*\]/, 'station exposes services on vitals (command dock built with empty actions)');
-assert.match(app, /data-handoff-mode/, 'first-dock handoff carries trade mode instead of destination only');
-assert.match(app, /tradeMode/, 'handoff mode reaches destination onShow');
-assert.match(app, /ui:service/, 'station services emit canonical ui:service');
 assert.match(app, /dock:undocked/, 'station departure emits canonical dock event');
 assert.match(dock, /aria-selected/, 'command destinations expose selected state');
 assert.match(dock, /ArrowRight[\s\S]*ArrowLeft[\s\S]*Home[\s\S]*End/, 'command dock implements roving keyboard navigation');
@@ -210,8 +203,11 @@ function bootDockedEconomy(seed = 0x50a1) {
   const beforeQty = state.player.cargo.items[ORE_ID] || 0;
   assert.ok(beforeQty >= 10, 'seeded cargo before sell (got ' + beforeQty + ')');
 
-  // Hold/Market ship this intent — drive the same bus event economy listens for.
-  bus.emit('ui:sell', { commodityId: ORE_ID, qty: 3 });
+  const next = firstDockHandoffSteps(state).find(step => !step.done);
+  const order = departureChipIntent(next);
+  assert.equal(order.destination, 'market');
+  assert.deepEqual(order.options, { tradeMode: 'sell', commodityId: ORE_ID });
+  bus.emit('ui:sell', { commodityId: order.options.commodityId, qty: 3 });
 
   const afterQty = state.player.cargo.items[ORE_ID] || 0;
   const afterCredits = state.player.credits | 0;

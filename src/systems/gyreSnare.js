@@ -285,6 +285,8 @@ export const gyreSnare = {
       on('save:loaded', () => this._drop('save_loaded'));
       on('game:newGame', () => this._drop('new_game'));
       on('sector:exit', () => this._drop('sector_exit'));
+      // The sim stands still while docked, so the lash lets go here or it throws on the way out.
+      on('dock:docked', () => this._drop('player_docked'));
       // Round end sheds stuck mass with the run (the carry is freed alive by the
       // drop; transferred tonnes restore — no orphan colliders past the run).
       on('run:ended', () => { this._drop('run_ended'); this._detachAccretion(); });

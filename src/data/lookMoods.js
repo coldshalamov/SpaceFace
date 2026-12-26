@@ -17,11 +17,7 @@
 //  - Moods differ in COLOUR RELATIONSHIPS (which two hues fight) and DARKNESS, never in
 //    material physics: a hull is the same substance in every sector.
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 // The house look. "Arcade daylight": clean warm-white sun, electric cyan edge light,
 // ultramarine shadows, saturated paint under a clear coat.

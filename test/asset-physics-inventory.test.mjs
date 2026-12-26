@@ -67,7 +67,7 @@ test('release inventory groups authored LODs and keeps decorative physics unknow
   const pilot = {
     key: 'test-beacon', assetId: 'sf.render.test-beacon', runtimeAssetId: 'SF_TEST_BEACON',
     kind: 'place', slot: 'place', sourceUrl: base.release, sourceSha256: 'release-hash',
-    expectedContentHash: 'expected-content', metadataUrl: 'package.json',
+    hash: 'expected-content', expectedContentHash: 'expected-content', metadataUrl: 'package.json',
   };
   const sourceMetadataByPath = new Map([base, lod1].map((row) => [row.source, {
     glbJsonPresent: true,

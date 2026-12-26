@@ -98,10 +98,12 @@ test('SFQ-I013: with deployed >= BOMB_DRIFT.maxActive, rail why and ordnance tip
 
   assert.equal(bay.deployed, BOMB_DRIFT.maxActive);
   assert.equal(bay.why, expectedWhy);
-  assert.equal(rail[BOMB_SLOT_INDEX].why, expectedWhy);
-  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — set off a bomb you placed/);
-  assert.equal(rail[BOMB_SLOT_INDEX].state, 'locked');
-  assert.equal(ord[BOMB_SLOT_INDEX].state, 'locked');
+  // Since f10cd0fe03 (HUD-POWER-BAR) the rail tile flips to its Detonate affordance
+  // whenever the pilot has live bombs out; the bay-full refusal stays in the bay model.
+  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Charge armed — press again to detonate');
+  assert.match(ord[BOMB_SLOT_INDEX].tip, /^Detonate —/);
+  assert.equal(rail[BOMB_SLOT_INDEX].state, 'armed');
+  assert.equal(ord[BOMB_SLOT_INDEX].state, 'armed');
 });
 
 test('SFQ-I013: when both player bay and world active caps are reached, bay full takes precedence', () => {
@@ -114,8 +116,10 @@ test('SFQ-I013: when both player bay and world active caps are reached, bay full
   const rail = readRailModel(state, state.simTime);
   const ord = readOrdnanceModel(state);
 
-  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Bay is full — set off a bomb you placed');
-  assert.match(ord[BOMB_SLOT_INDEX].tip, /Bay is full — set off a bomb you placed/);
+  // Bay precedence survives in the bay model even at both caps (see above).
+  assert.equal(readBombBayModel(state, state.simTime).why, 'Bay is full — set off a bomb you placed');
+  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Charge armed — press again to detonate');
+  assert.match(ord[BOMB_SLOT_INDEX].tip, /^Detonate —/);
 });
 
 test('SFQ-I013: quiet/negative branch when neither cap is reached', () => {
@@ -131,9 +135,10 @@ test('SFQ-I013: quiet/negative branch when neither cap is reached', () => {
 
   assert.equal(bay.deployed, 2);
   assert.equal(bay.why, 'Ready');
-  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Ready');
-  assert.equal(rail[BOMB_SLOT_INDEX].state, 'ready');
-  assert.equal(ord[BOMB_SLOT_INDEX].state, 'ready');
+  // Live bombs out: the tile reads Detonate/armed, not Ready (f10cd0fe03).
+  assert.equal(rail[BOMB_SLOT_INDEX].why, 'Charge armed — press again to detonate');
+  assert.equal(rail[BOMB_SLOT_INDEX].state, 'armed');
+  assert.equal(ord[BOMB_SLOT_INDEX].state, 'armed');
   assert.doesNotMatch(rail[BOMB_SLOT_INDEX].why, /full/i);
   assert.doesNotMatch(ord[BOMB_SLOT_INDEX].tip, /full/i);
 });

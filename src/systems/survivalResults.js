@@ -13,6 +13,7 @@ import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag } from '../combat/killCausality.js';
 import { liveSurvivalRun } from '../core/runState.js';
+import { RESULTS_DEATH_DELAY_S, RESULTS_DEATH_DELAY_TICKS } from '../data/killBeat.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
 import { isSwarmRankCardId, swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID,
   SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_TRAITS } from '../data/swarmRanks.js';
@@ -513,9 +514,7 @@ export function stuntRoundRows(combo, options = {}) {
   return rows;
 }
 
-/** How long after a Swarm death the Run Over plate opens, on the world clock (the explosion plays first). */
-export const RESULTS_DEATH_DELAY_S = 0.6;
-const RESULTS_DEATH_DELAY_TICKS = 240; // 4 s of ticks: the plate can never be held by a stalled clock
+export { RESULTS_DEATH_DELAY_S };
 // T12: tick-retry backoff for a failed results save, counted in update() calls (deterministic).
 const SETTLE_RETRY_BASE_TICKS = 60;
 const SETTLE_RETRY_MAX_TICKS = 3600;

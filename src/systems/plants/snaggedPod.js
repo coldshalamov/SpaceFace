@@ -14,7 +14,7 @@
 //   pod and classifies player bumps — it never steers a hull.
 // - Cooldowns per pod key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -59,24 +59,15 @@ export function isSnaggedHostEligible(entity, rec = null, state = null) {
   return loaded;
 }
 
+const freshSnaggedRow = (now) => ({ hostId: null, phase: 'hung', lastBumpAt: -Infinity, lastAt: now });
+const snaggedRowStale = (old) => old.phase !== 'hung';
+
 /**
  * Memory-row builder (pure): snagged-pod bookkeeping keyed by pod id, FIFO + stale eviction.
  */
 export function snaggedRowFor(memory, podId, now, cap = SNAGGED_TUNING.memoryCap) {
   if (!memory || !podId) return null;
-  let row = memory.get(podId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || old.phase !== 'hung') memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { hostId: null, phase: 'hung', lastBumpAt: -Infinity, lastAt: now };
-    memory.set(podId, row);
-  }
-  return row;
+  return cappedRow(memory, podId, now, cap, freshSnaggedRow, snaggedRowStale);
 }
 
 /**
@@ -112,8 +103,6 @@ export const snaggedPodPlant = {
         this.bus.on('pickup:collected', (p) => this._onSnaggedPickup(p)),
         this.bus.on('entity:destroyed', (p) => this._onSnaggedDestroyed(p)),
         this.bus.on('sector:exit', () => this._snaggedReset()),
-        this.bus.on('save:loaded', () => this._snaggedReset()),
-        this.bus.on('game:newGame', () => this._snaggedReset()),
       ];
     }
   },
@@ -122,15 +111,6 @@ export const snaggedPodPlant = {
     this._snaggedMemory = new Map();
     this._snaggedHostCooldown = new Map();
     this._snaggedNextSpawnAt = 0;
-  },
-
-  _snaggedEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _snaggedSpawnPod(host, now) {
@@ -207,15 +187,15 @@ export const snaggedPodPlant = {
   _onSnaggedImpact(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.causalActorId !== this.state.playerId) return;
-    const pod = this._snaggedEntityById(payload.aId) && payload.aId != null && this._snaggedMemory.has(payload.aId)
-      ? this._snaggedEntityById(payload.aId)
-      : this._snaggedEntityById(payload.bId);
+    const pod = rosterEntity(this.state, payload.aId) && payload.aId != null && this._snaggedMemory.has(payload.aId)
+      ? rosterEntity(this.state, payload.aId)
+      : rosterEntity(this.state, payload.bId);
     if (!pod || pod.alive === false || pod.data?.snaggedPod !== true
       || !plantOwnsBody(this.state, pod)) return;
     const row = this._snaggedMemory.get(pod.id);
     if (!row || row.phase !== 'hung') return;
     if (pod.data.snaggedTo != null && pod.data.snaggedTo !== row.hostId) return;
-    const host = this._snaggedEntityById(row.hostId);
+    const host = rosterEntity(this.state, row.hostId);
     if (!host || host.alive === false || !plantOwnsBody(this.state, host)) return;
 
     const now = finite(this.state.simTime, 0);

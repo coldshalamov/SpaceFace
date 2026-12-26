@@ -35,14 +35,6 @@ function cleanInt(value) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-/**
- * Live jobs through the one reader (trackedJob.js): status 'active' or unset — an installed
- * 47-A counts as the player's job here exactly as it does on the pause brief and Jobs door.
- */
-export function activeMissions(state) {
-  return activeJobs(state);
-}
-
 /** The tracked mission when it is still live, else the first live one, else null. */
 export function trackedMission(state) {
   return nextJob(state);

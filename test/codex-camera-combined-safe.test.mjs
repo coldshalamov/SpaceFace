@@ -255,7 +255,10 @@ function runLineFight({
     maxLineAnchorAbsNdc = Math.max(maxLineAnchorAbsNdc, Math.abs(rockNdc.x), Math.abs(rockNdc.y));
 
     const diag = cam.zoomDiagnostics();
-    maxContextFloor = Math.max(maxContextFloor, diag.contextMinZoom);
+    // 53b7aa9c6c deleted the legacy contextMinZoom diagnostic with the old chase composition.
+    // Through the lane/framing seam the live containment floor is the framing fit zoom
+    // (groupFitZoom stands down while a Line subject owns the frame).
+    maxContextFloor = Math.max(maxContextFloor, diag.framing.fitZoom);
     minZoom = Math.min(minZoom, diag.dynamicZoom);
     maxZoom = Math.max(maxZoom, diag.dynamicZoom);
     const forwardX = cos;
@@ -304,7 +307,7 @@ test('Adventure north Line + max aim lead: hull stays inside the picture through
   // the scenario has stopped reproducing the defect and the containment assertion below is empty.
   assert.ok(
     run.maxContextFloor > 1,
-    `the north-line reproduction must run with a live containment floor (max contextMinZoom ${run.maxContextFloor})`,
+    `the north-line reproduction must run with a live containment floor (max fitZoom ${run.maxContextFloor})`,
   );
 
   // Pre-fix: player NDC y -0.974, hull corner 1.14 (the hull was clipped off the bottom edge).
@@ -361,7 +364,7 @@ test('Adventure north Line keeps the hull in view at the close chase distance to
 
   assert.ok(
     run.maxContextFloor > 1,
-    `the Close-chase reproduction must run with a live containment floor (max contextMinZoom ${run.maxContextFloor})`,
+    `the Close-chase reproduction must run with a live containment floor (max fitZoom ${run.maxContextFloor})`,
   );
   assert.ok(
     run.maxPlayerAbsNdcX <= 0.70 + 1e-6 && run.maxPlayerAbsNdcY <= 0.70 + 1e-6,

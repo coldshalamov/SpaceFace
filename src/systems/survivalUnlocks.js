@@ -11,8 +11,7 @@
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import {
-  SURVIVAL_FIRST_EIGHT_UNLOCKS, SURVIVAL_POWER_AXES, SURVIVAL_STARTER_BY_ID,
-  SURVIVAL_UNLOCK_CATALOG, SWARM_HULL_UNLOCKS, ZERO_POWER,
+  SURVIVAL_FIRST_EIGHT_UNLOCKS, SURVIVAL_POWER_AXES, SURVIVAL_UNLOCK_CATALOG, SWARM_HULL_UNLOCKS, ZERO_POWER,
 } from '../data/survivalUnlocks.js';
 import { SURVIVAL_PHYSICS_VERBS } from '../data/survivalMutators.js';
 
@@ -252,10 +251,6 @@ export function starterUnlockEntry(starterId, catalog = SURVIVAL_UNLOCK_CATALOG)
     if (Array.isArray(starters) && starters.includes(starterId)) return entry;
   }
   return null;
-}
-
-export function starterDef(starterId) {
-  return SURVIVAL_STARTER_BY_ID[starterId] || null;
 }
 
 /**

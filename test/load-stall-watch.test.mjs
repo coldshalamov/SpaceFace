@@ -12,7 +12,7 @@ import {
 import { enqueueBoundaryUpgrade, waitForAuthoredUpgradeQueueIdle } from '../src/render/partsLibrary.js';
 import * as pipelineReadiness from '../src/render/pipelineReadiness.js';
 import { retryPendingExactTouch } from '../src/render/residencyManager.js';
-import { createLoadingPresenter, createRevealAdmission, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 
 const { LOAD_STALL_MS, createLoadStallWatch } = pipelineReadiness;
 // The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
@@ -77,81 +77,8 @@ test('LOAD_STALL_MS is the one wall constant: 90 s of watched time with no progr
   assert.equal(LOAD_STALL_MS, 90000);
 });
 
-// LOAD-5: every readiness timer that gives up reports one row to the one load report. The reveal
-// drain cap (the Swarm 500 ms and the 3 s cap are one stage) is the live timer a fake clock drives
-// end to end, and the row is read the way a probe reads it, from the live session.
-test('Swarm waits for idle time but reports only actual unfinished GPU work', () => {
-  setLoadTimeoutThrows(true);
-  try {
-    for (const work of [0, 1]) {
-      let t = 0;
-      const reveal = createRevealAdmission({
-        drainCapMs: 500, now: () => t, readPending: () => work + 1, settleTerm: () => 1,
-      });
-      assert.equal(reveal.settled(), false);
-      t = 500;
-      if (work) assert.throws(() => reveal.settled(), /1 (?:of its work )?unit/);
-      else assert.equal(reveal.settled(), true);
-    }
-  } finally { setLoadTimeoutThrows(false); }
-});
-
-test('a wedged stage throws with its name when the loud mode is on (test/dev)', () => {
-  setLoadTimeoutThrows(true);
-  try {
-    let t = 0;
-    const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-    assert.equal(reveal.settled(), false, 'work is still draining at the first poll');
-    t = 3000;
-    assert.throws(() => reveal.settled(), (error) => {
-      assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
-      assert.equal(error.stage, 'reveal-drain');
-      assert.match(error.message, /reveal-drain/);
-      assert.match(error.message, /4 of its work units still pending/);
-      return true;
-    });
-  } finally { setLoadTimeoutThrows(false); }
-});
-
-test('a wedged stage records one timedOutStages row and the release load continues', () => {
-  const state = { mode: 'loading', render: {} };
-  replaceLoadSession(null, state, { generation: 11 });
-  const session = getLoadSession(state.render);
-  const before = session.report.timedOutStages.length;
-  let t = 0;
-  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-  assert.equal(reveal.settled(), false);
-  t = 3000;
-  assert.equal(reveal.settled(), true, 'the veil still lifts: release keeps today\'s continuation');
-  assert.deepEqual(session.report.timedOutStages.slice(before), [
-    { stage: 'reveal-drain', ms: 3000, pending: 4 },
-  ]);
-});
-
-test('a reveal drain writes one row per admission and none when nothing is pending', () => {
-  const before = loadReport.timedOutStages.length;
-  let t = 0;
-  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-  assert.equal(reveal.settled(), false);
-  t = 3000;
-  assert.equal(reveal.settled(), true);
-  assert.equal(reveal.settled(), true);
-  assert.equal(reveal.settled(), true);
-  assert.deepEqual(loadReport.timedOutStages.slice(before), [
-    { stage: 'reveal-drain', ms: 3000, pending: 4 },
-  ], 'repeated polls after the cap do not add another row');
-
-  const beforeQuiet = loadReport.timedOutStages.length;
-  let quietT = 0;
-  const quiet = createRevealAdmission({ drainCapMs: 3000, now: () => quietT, readPending: () => 0 });
-  assert.equal(quiet.settled(), false);
-  quietT = 3000;
-  assert.equal(quiet.settled(), true);
-  assert.equal(quiet.settled(), true);
-  assert.equal(loadReport.timedOutStages.length, beforeQuiet,
-    'a cap that finds nothing pending writes no row');
-});
-
+// LOAD-5: every readiness timer that gives up reports one row to the one load report, and the row
+// is read the way a probe reads it, from the live session.
 test('the authored upgrade queue reports once on timeout, skips an idle snapshot, and defers when the caller owns it', async () => {
   const previousRaf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = () => 1;

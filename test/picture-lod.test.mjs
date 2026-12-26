@@ -28,7 +28,8 @@ import {
 } from '../src/render/wholeShipLodPolicy.js';
 
 function stubRoot(level) {
-  return { userData: { lod: createLodStateSafe() }, visible: level === 'lod0', parent: null };
+  // Real THREE nodes always carry children[]; installVisualBounds (7ec18d762f) walks them.
+  return { userData: { lod: createLodStateSafe() }, visible: level === 'lod0', parent: null, children: [] };
 }
 function createLodStateSafe() {
   // Generic per-root resolver (visualFactory attachLodState); the controller seeds it on swap.

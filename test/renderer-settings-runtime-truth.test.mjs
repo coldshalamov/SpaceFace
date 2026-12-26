@@ -355,8 +355,12 @@ test('static: settings:changed shadows path must rebind key light + ensure shado
     'shadow setting must publish the derived value to _shadowSettingOn');
   const directDirtyWrite = /_shadowReceiversDirty\s*=\s*true/.test(handler);
   const dirtyHelperCall = /this\._markShadowReceiversDirty\s*\(\s*\)/.test(handler);
+  // STRUCT-20 split the renderer methods: the helper now lives in rendererShadows.js.
+  const shadowsSource = readFileSync(join(ROOT, 'src', 'render', 'rendererShadows.js'), 'utf8');
   const dirtyHelper = dirtyHelperCall
-    ? extractFunctionBody(rendererSource, '_markShadowReceiversDirty')
+    ? (/_markShadowReceiversDirty\s*\([^)]*\)\s*\{/.test(rendererSource)
+      ? extractFunctionBody(rendererSource, '_markShadowReceiversDirty')
+      : extractFunctionBody(shadowsSource, '_markShadowReceiversDirty'))
     : '';
   const helperWritesBothDirtyFlags = dirtyHelperCall
     && /this\._shadowReceiversDirty\s*=\s*true/.test(dirtyHelper)

@@ -6,6 +6,15 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { ship, worldPoint, closest, harness } from './helpers/weaponHarness.mjs';
 
+// Persistent scars seat on a real mesh plate (clipScarSeat raycast, 2c303c5c8d);
+// the harness hull group alone carries a pose but no drawable plate.
+function plateHull(body) {
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(30, 4, 10), new THREE.MeshStandardMaterial());
+  plate.name = 'plate';
+  body.hull.add(plate);
+  return plate;
+}
+
 test('a scorch stays on the real hull through yaw and bank', () => {
   const body = ship(7, 20, -5);
   const h = harness([body]);
@@ -77,11 +86,17 @@ test('LOD swap and refit keep the same mark on the replacement hull', () => {
 
 test('a completed flash expires without erasing the persistent scar', () => {
   const body = ship(7, 20, -5);
+  plateHull(body);
   const h = harness([body]);
   try {
     h.hit(7, 31, -5);
     h.presenter.retainHullMark(7, 31, 0.35, -5, 1, 0, 0, 'weapon:1:starboard beam');
-    h.step(5);
+    // Enemy hull scorches carry a 24s minimum life since 95b8c96ed6; step frames
+    // until the flash actually expires instead of assuming a 5-unit lifetime.
+    for (let i = 0; i < 2000; i++) {
+      h.step();
+      if (!h.presenter.scorches.slots.some((s) => s.alive && s.targetId === 7 && !s.persistent)) break;
+    }
     const flash = h.presenter.scorches.slots.find((s) => s.targetId === 7 && !s.persistent && s.alive);
     const scar = h.presenter.scorches.slots.find((s) => s.persistent && s.alive);
     assert.equal(flash, undefined);
@@ -97,6 +112,7 @@ test('a completed flash expires without erasing the persistent scar', () => {
 
 test('a pooled replacement does not inherit transient marks, and dispose keeps the scar', () => {
   const a = ship(7, 20, -5);
+  plateHull(a);
   const b = ship(8, 200, 40);
   const h = harness([a, b]);
   try {
@@ -163,18 +179,20 @@ test('an unattached mark does not stick to a bystander hull', () => {
   try {
     h.hit(99, 5, 5);
     h.step();
-    const slot = h.presenter.scorches.slots.find((s) => s.alive && s.targetId === 99);
+    // Impact flashes are swept discharge surfaces, not scorch cards (0212af9392):
+    // a hit with no target mesh lands as an unattached world-locked surface.
+    const slot = h.presenter.discharges.slots.find((s) => s.alive && s.targetId === 99);
+    assert.ok(slot, 'the unattached hit still answers as a surface');
     assert.equal(slot.attached, false);
-    const before = { x: slot.localX, y: slot.localY, z: slot.localZ };
+    assert.equal(
+      h.presenter.scorches.slots.some((s) => s.alive && s.targetId === 7), false,
+      'no scorch sticks to the bystander');
+    const before = { x: slot.x, y: slot.y, z: slot.z };
     bystander.mesh.rotation.y = 1.2;
     bystander.hull.rotation.x = 0.8;
     h.step();
-    assert.deepEqual({ x: slot.localX, y: slot.localY, z: slot.localZ }, before);
-    const parked = new THREE.Vector3(before.x, before.y, before.z);
-    assert.ok(closest(h.presenter.scorches, parked) < 1e-3);
-    const stuck = worldPoint(bystander.hull, slot);
-    assert.ok(stuck.distanceTo(parked) > 1);
-    assert.ok(closest(h.presenter.scorches, stuck) > 1, 'the bystander does not inherit the mark');
+    assert.deepEqual({ x: slot.x, y: slot.y, z: slot.z }, before,
+      'the unattached surface stays parked in world space');
   } finally {
     h.presenter.dispose();
   }

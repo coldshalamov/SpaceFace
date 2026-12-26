@@ -444,12 +444,14 @@ test('R007 trace: adopted leaf updates its world matrix only when stale; detach 
 
   crowd.contextLost(); // device replacement: carriers retire, actors/ranges survive
   a.leaf.position.x = 20;
-  syncBoth(); // restages + resubmits: adopted is still false inside drawable, so no leaf walk yet
-  assert.equal(crowd.stats.instances, 2, 'carrier restaged after context loss');
+  syncBoth(); // first post-loss sync: adopted is still false inside drawable, so no leaf walk yet; restage lands on the presented-defer sync (live frame order: presented pass, then crowd sync)
   deferAdoptedLeaf();
-  assert.equal(calls, 2, 'post-restore deferral pays no walk itself');
+  // After the loss the leaf is a visible direct leaf again, so the presented pass
+  // itself pays the one updateMatrixWorld walk here instead of deferring it.
+  assert.equal(calls, 3, 'post-restore deferral pays the one leaf walk itself');
   syncBoth();
-  assert.equal(calls, 3, 'post-restore stale leaf pays its one guarded update');
+  assert.equal(crowd.stats.instances, 2, 'carrier restaged after context loss');
+  assert.equal(calls, 3, 'restaged sync pays no second walk');
   assert.equal(a.leaf.matrixWorld.elements[12], 30);
 });
 

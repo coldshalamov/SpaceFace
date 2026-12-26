@@ -94,6 +94,18 @@ test('the same stimulus lands differently: cocky keeps the load, ordinary hauler
       _violenceThreatScratch: {},
       _spillHaulerCargoFromViolence: () => null,
       _pickFleeStation: () => null,
+      // Since 7de301404f idle pilots skip the alarm search unless a recent hit is
+      // stamped; the stubbed _nearbyViolence stands in for that recorded hit.
+      _lastCivilianAlarmAt: 1002,
+      // Since f22886af47 intent goes through the pilot port; stand in for its writes.
+      _routeIntent(e, moveX, moveZ, boost, aimAngle, brake) {
+        const intent = (e.data.intent ??= {});
+        intent.moveX = moveX; intent.moveZ = moveZ; intent.boost = boost;
+        intent.fire = false; intent.aimAngle = aimAngle;
+        if (brake !== undefined) intent.brake = brake;
+        return intent;
+      },
+      _currentRouteIntent: () => null,
       _dumpCalls: 0,
     };
   }

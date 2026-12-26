@@ -303,6 +303,26 @@ test('Ending A confirmation and owner intents apply once after Continue', () => 
   assert.equal(next.reps.filter((row) => row.reason === 'endgame_clean_uniform').length, 2);
 });
 
+test('47-A says Kessler paid only when the ticket settles, not when a dock closes the beat', () => {
+  const { owner, state, bus, player, escort, sample } = contest();
+  const grants = [], lines = [];
+  bus.on('economy:grantCredits', p => grants.push(p));
+  bus.on('comms:popup', p => lines.push(p));
+  player.rot = escort.rot = Math.PI;
+  state.simTime = 24;
+  owner.update(1 / 60, state);
+  const dock = () => bus.emit('dock:docked', createDockIntent(state, { stationId: 'station_helios' }, player));
+  const paid = () => lines.filter(p => p.id === 'b0_47a_payment');
+  state.player.tether.active = false; // tug won, then the sample is left behind
+  dock();
+  assert.equal(grants.length, 0);
+  assert.equal(paid().length, 0);
+  state.player.tether = { active: true, targetId: sample.id };
+  dock();
+  assert.deepEqual(grants.map(g => g.amount), [STORY_BEATS[0].reward.credits]);
+  assert.equal(paid().length, 1);
+});
+
 for (const lost of [false, true]) {
   test('47-A ' + (lost ? 'stolen report' : 'intact sample') + ' settles once through Continue', () => {
     const { owner, state, bus, player, escort, mission } = contest();

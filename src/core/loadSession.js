@@ -48,8 +48,8 @@ export function collectPlayerTowBodies(state, ids, rows) {
  * whether the required picture is attached, receipted and submitted.
  */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
-  'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
-  'authoredGpuAdmission', 'requiredShipMeshes', 'openingGpuResidency', 'liveScenePresent', 'postOpeningPipelines',
+  'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission',
+  'authoredGpuAdmission', 'requiredShipMeshes', 'openingGpuResidency', 'postOpeningPipelines',
 ]);
 
 // ---- Boot stage ledger: every launch names and times the waits a player sits through ----
@@ -71,12 +71,10 @@ export const BOOT_STEP_TABLE = Object.freeze({
   'shadow-warm': { kind: 'compile', label: 'Warming the lights' },
   'shader-compile': { kind: 'compile', label: 'Compiling shaders' },
   openingSubmission: { kind: 'compute', label: 'Setting the stage' },
-  liveSceneCook: { kind: 'compile', label: 'Warming the lights' },
   authoredGpuAdmission: { kind: 'decode', label: 'Loading ships' },
   requiredShipMeshes: { kind: 'decode', label: 'Building ships' },
   'required-meshes': { kind: 'decode', label: 'Building ships' },
   openingGpuResidency: { kind: 'upload', label: 'Loading ships' },
-  liveScenePresent: { kind: 'draw', label: 'Almost there' },
   postOpeningPipelines: { kind: 'compile', label: 'Compiling shaders' },
   plan: { kind: 'compute', label: 'Getting the ship ready' },
   sim: { kind: 'compute', label: 'Getting the ship ready' },
@@ -1299,8 +1297,8 @@ function createOpening() {
 function createPromises() {
   return {
     pipelinePrecompile: null, exactPipelineWarmup: null, openingSubmission: null,
-    postOpeningPipelines: null, liveSceneCook: null, authoredGpuAdmission: null,
-    requiredShipMeshes: null, openingGpuResidency: null, liveScenePresent: null, openingLiveSector: null,
+    postOpeningPipelines: null, authoredGpuAdmission: null,
+    requiredShipMeshes: null, openingGpuResidency: null, openingLiveSector: null,
   };
 }
 
@@ -1470,6 +1468,8 @@ export class LoadSession {
   // A refused draw or a missing restored pilot still owes the submission.
   serviceFrame(state, render, ui = null) {
     if (this.aborted || state.render?.loadSession !== this || !render || render._contextLost) return;
+    // Still loading: nothing draws, so hulls built under the cover are handed to their actors here.
+    if (state.mode === 'loading') { render.bindCoveredPacketHulls?.(); return; }
     if (state.mode !== 'flight' || !this.veil.holdsSim) return;
     if (this.veil.openingSubmitted && Number.isFinite(this.paint.firstPlayableFrameAt)
         && state.render.contextRecovery?.awaitingWorldSubmit == null) return;

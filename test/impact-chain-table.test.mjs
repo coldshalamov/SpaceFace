@@ -161,7 +161,8 @@ test('a Swarm impact at the near edge of a hull clears both nearby scores throug
     assert.ok(word?.text);
     const top = p => Number(/translate\(\d+px, (-?\d+)px/.exec(p.node.style.transform)[1]);
     assert.ok(Math.abs(top(scores[0]) - top(scores[1])) >= 26);
-    assert.ok(scores.every(score => top(score) + 26 + 8 <= top(word)), `scores clear the stencil on tick ${tick}`);
+    // Score line height is 20px since 19a3831c89 (was 26); clearance gap is 8px.
+    assert.ok(scores.every(score => top(score) + 20 + 8 <= top(word)), `scores clear the stencil on tick ${tick}`);
   }
 });
 
@@ -188,7 +189,8 @@ test('a Swarm wipe and its rising scores clear the round, gauges, pilot and each
   for (const tick of [64, 73, 89, 105]) {
     step(tick);
     const shown = visible();
-    assert.deepEqual(shown.map(p => p.text), ['+100', '+100', '+100', 'SWARM WIPE']);
+    // Five kills in the window read '5 DOWN' since 19a3831c89 (was SWARM WIPE).
+    assert.deepEqual(shown.map(p => p.text), ['+100', '+100', '+100', '5 DOWN']);
     const occupied = [...panels, { left: 466, top: 364, right: 510, bottom: 408 }];
     for (const p of shown) {
       const [, x, y] = /translate\((-?\d+)px, (-?\d+)px/.exec(p.node.style.transform).map(Number);

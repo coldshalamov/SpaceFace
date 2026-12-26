@@ -136,19 +136,3 @@ export function createShipbreakingYardRenderer({ scene, readView = state => stat
   };
 }
 
-/** Registry-shaped adapter. The runtime writes the read model; this renderer only consumes it. */
-export function createShipbreakingYardRenderSystem() {
-  return {
-    name: 'shipbreakingYardRender',
-    init(context) { this._driver?.dispose(); this._ctx = context; this._driver = null; },
-    update(_dt, state) {
-      if (!this._driver && state?.render?.scene) this._driver = createShipbreakingYardRenderer({
-        readView: s => s.shipbreakingYardView || this._ctx?.registry?.get?.('shipbreakingYard')?.readModel?.() });
-      this._driver?.update(state);
-    },
-    newGame() { this._driver?.reset(); },
-    destroy() { this._driver?.dispose(); this._driver = null; this._ctx = null; },
-  };
-}
-export const shipbreakingYardRender = createShipbreakingYardRenderSystem();
-export default shipbreakingYardRender;

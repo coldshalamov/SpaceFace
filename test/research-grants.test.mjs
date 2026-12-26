@@ -140,14 +140,20 @@ test('researchFirsts survives a JSON save round-trip and stays bounded', () => {
   assert.equal(state.player.researchFirsts['anomaly:fill_0'], undefined, 'oldest evicted');
 });
 
-test('B0 story reward pays the field-sample RP through the sole writer', () => {
+// dcf748b4ce ("Remove retired Research Points from mission 0") deleted the B0
+// field-sample RP: cold_start now pays no RP at all. The sole-writer grant path
+// in _advanceStory stays for any beat that still carries rp.
+test('B0 story reward pays no RP (retired) and still advances the beat', () => {
   const { state, bus, missionSystem } = boot();
   const beat = STORY_BEATS[0];
-  assert.ok(beat.reward.rp > 0, 'cold_start reward carries the field-sample RP');
+  assert.equal(beat.reward.rp, undefined, 'cold_start reward carries no RP');
+  const rpBefore = state.player.researchPoints;
   missionSystem._advanceStory(beat);
-  assert.equal(state.player.researchPoints, beat.reward.rp);
+  assert.equal(state.player.researchPoints, rpBefore, 'no RP is granted for mission 0');
+  assert.equal(state.story.beatIndex, beat.next, 'the beat still advances');
+  assert.equal(state.story.flags[`beat_${beat.beat}_done`], true);
   const granted = rpEvents(bus).find((entry) => entry.payload.source === `story:${beat.id}`);
-  assert.ok(granted, 'story RP emits research:pointsChanged with a story source');
+  assert.equal(granted, undefined, 'no story RP event fires for mission 0');
 });
 
 test('an honored contract clause pays fieldwork RP at settlement', () => {

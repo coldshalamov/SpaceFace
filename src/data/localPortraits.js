@@ -10,6 +10,7 @@
 // Provenance for every face: assets/portraits/locals/manifest.json.
 import { PORTRAIT_ASSET_ROOT } from './portraits.js';
 import { SECTORS } from './sectors.js';
+import { hash32 } from '../core/rng.js';
 
 export const LOCAL_PORTRAIT_ROOT = `${PORTRAIT_ASSET_ROOT}locals/`;
 
@@ -107,12 +108,7 @@ for (const sector of SECTORS) {
 }
 
 function fnvHash(text) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h;
+  return hash32(text);
 }
 
 /**

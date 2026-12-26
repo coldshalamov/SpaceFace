@@ -10,27 +10,20 @@
 //
 // Pure functions only: no bus, no module-level mutable state. Memory bounds via TOW_WATCH_TUNING.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow } from '../plantSupport.js';
 export const TOW_WATCH_TUNING = Object.freeze({
   memoryCap: 4,          // bounded latch rows (one live view per plant host)
   staleS: 240,           // an event-driven latch older than this is stale without confirmation
 });
+
+const freshTowRow = (now) => ({ targetId: null, latchedAt: -Infinity, lastAt: now });
 
 /**
  * Memory-row builder (pure): the single tow-latch row, FIFO + stale eviction at the cap.
  */
 export function towRowFor(memory, now, cap = TOW_WATCH_TUNING.memoryCap) {
   if (!memory) return null;
-  let row = memory.get('tow');
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { targetId: null, latchedAt: -Infinity, lastAt: now };
-    memory.set('tow', row);
-  }
-  return row;
+  return cappedRow(memory, 'tow', now, cap, freshTowRow);
 }
 
 /** tether:snapCatch receipt: latch the tow view onto this target. */
@@ -77,19 +70,24 @@ export function towTargetIdOf(state, memory, now) {
 
 /**
  * Install the two real tow-event listeners on a plant host (`this` carries bus/state plus a
- * `<prefix>Memory` Map factory). Idempotent via a `_<prefix>TowInstalled` flag.
+ * `<prefix>Memory` Map factory). Once per unsubscribe list: a host that released its listeners
+ * gets them again, and one that only reset its memory keeps the pair it has.
  */
 export function attachTowWatch(host, prefix, memoryMapFn) {
-  if (!host || !host.bus || typeof host.bus.on !== 'function') return false;
+  if (!host || !host.bus || typeof host.bus.on !== 'function') return [];
   const flag = `_${prefix}TowInstalled`;
-  if (host[flag]) return false;
-  host[flag] = true;
-  host.bus.on('tether:snapCatch', (p) => {
-    if (!host.state || (host.state.mode && host.state.mode !== 'flight')) return;
-    towLatch(memoryMapFn.call(host), p, finite(host.state.simTime, 0));
-  });
-  host.bus.on('massline:releaseValidated', (p) => {
-    towRelease(memoryMapFn.call(host), p && p.entityId);
-  });
-  return true;
+  const list = host._unsubs || host.bus;
+  if (host[flag] === list) return [];
+  host[flag] = list;
+  const offs = [
+    host.bus.on('tether:snapCatch', (p) => {
+      if (!host.state || (host.state.mode && host.state.mode !== 'flight')) return;
+      towLatch(memoryMapFn.call(host), p, finite(host.state.simTime, 0));
+    }),
+    host.bus.on('massline:releaseValidated', (p) => {
+      towRelease(memoryMapFn.call(host), p && p.entityId);
+    }),
+  ].filter((off) => typeof off === 'function');
+  host._unsubs?.push(...offs);
+  return offs;
 }

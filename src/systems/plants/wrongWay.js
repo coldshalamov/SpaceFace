@@ -14,7 +14,7 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -79,32 +79,23 @@ export function predictHeadOn(player, hauler, tuning = WRONG_WAY_TUNING) {
   return { dist, closing, relSpeed, dotNorm: dot };
 }
 
+const freshWrongWayRow = (now) => ({
+    count: 0,
+    windowStartAt: -Infinity,
+    tugEntityId: null,
+    tugHeldUntil: -Infinity,
+    withFlowSince: -1,
+    tugStandDownAt: -Infinity,
+    lastAt: now,
+});
+const wrongWayRowStale = (old, now) => now - old.lastAt > WRONG_WAY_TUNING.tugWindowS * 4;
+
 /**
  * Memory-row builder (pure): the player's wrong-way window ledger, FIFO + stale eviction.
  */
 export function wrongWayRowFor(memory, key, now, cap = WRONG_WAY_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > WRONG_WAY_TUNING.tugWindowS * 4) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      count: 0,
-      windowStartAt: -Infinity,
-      tugEntityId: null,
-      tugHeldUntil: -Infinity,
-      withFlowSince: -1,
-      tugStandDownAt: -Infinity,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshWrongWayRow, wrongWayRowStale);
 }
 
 export const wrongWayOps = {
@@ -289,7 +280,7 @@ export const wrongWayOps = {
   },
 
   _standDownTug(row, now, reason) {
-    const tug = row.tugEntityId != null ? this._entityById(row.tugEntityId) : null;
+    const tug = row.tugEntityId != null ? rosterEntity(this.state, row.tugEntityId) : null;
     const own = tug && tug.alive !== false && plantOwnsBody(this.state, tug)
       && tug.data && tug.data.plantsWrongWayTug === true ? tug : null;
     if (own) own.data.holdingNoseOn = false;
@@ -304,12 +295,4 @@ export const wrongWayOps = {
     row.withFlowSince = -1;
   },
 
-  _entityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
 };

@@ -51,5 +51,3 @@ export function injectDeckplatePaint(scope = globalThis) {
   }
 }
 
-/** Exported for tests and for a surface that wants to know what it may animate. */
-export const DECKPLATE_TYPED_PROPERTIES = TYPED;

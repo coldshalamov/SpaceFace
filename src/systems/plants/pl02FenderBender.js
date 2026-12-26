@@ -27,7 +27,6 @@ export const pl02FenderBender = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
-    on('game:newGame', () => this._bumps.clear());
   },
 
   update(dt, state) {

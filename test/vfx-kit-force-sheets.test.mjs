@@ -26,6 +26,7 @@ import {
   emitPullPower,
   emitPullReleaseAfterglow,
   emitShovePower,
+  sustainShovePower,
   sustainEnergisedTrails,
   sustainLiveCharges,
   sustainPinAnchor,
@@ -46,7 +47,9 @@ test('a power lifecycle reset retires old sheets and keeps a cast received befor
   }, state);
   const { root, material, transient } = fx.sheets;
   const { geometry } = transient;
-  const anchors = () => Array.from({ length: geometry.instanceCount }, (_, i) => transient.attrs[0].getX(i));
+  // FX-30 (178656e576): a repulsor cast publishes through the sustained slice
+  // (sustainShovePower), not the transient ring the old three-beat reader used.
+  const anchors = () => Array.from({ length: fx.sheets.geometry.instanceCount }, (_, i) => fx.sheets.attrs[0].getX(i));
 
   cast('old', 200);
   fx.update(0, state);
@@ -339,6 +342,8 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
 
   // 1. Shove
   emitShovePower(fx, 0, 0, 170, 's1', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 101 });
+  // FX-30 (178656e576): emit registers the echo; sustainShovePower writes the fronts.
+  sustainShovePower(fx, state);
   assert.equal(fx.stats.sheets, 3, 'Shove emits three separated thin pressure-front ridges');
   // 2. Pull + release afterglow
   emitPullPower(fx, 90, 20, 190, 'w1', state, { seed: 202 });
@@ -435,6 +440,7 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   // Radial Shove uses three thin separated pressure-front segments; no closed circumference.
   const fxShove = makeMockFx(scene);
   emitShovePower(fxShove, 0, 0, 170, 's2', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 707 });
+  sustainShovePower(fxShove, state);
   let shoveBowWalls = 0;
   let shovePlumes = 0;
   const [, sB, , sD] = fxShove.sheets.arrays;

@@ -493,6 +493,7 @@ async function auditRoute(archetypeId, branchId, seed, startEpoch) {
   const expectedStageCount = definition.commonStages.length + branch.stages.length;
   const stageRows = [];
   let branchChoiceCount = 0;
+  let travelLineCount = 0;
 
   for (let stageIndex = 0; stageIndex < expectedStageCount; stageIndex += 1) {
     const offers = offersForChain(state, chainId, stageIndex);
@@ -531,6 +532,12 @@ async function auditRoute(archetypeId, branchId, seed, startEpoch) {
     assert.ok(receipt, `${archetypeId}/${branchId}/${offer.cause.stageId}: canonical completion receipt`);
     const elapsedS = Math.round((state.simTime - stageStartS) * 1000) / 1000;
     const objectiveElapsedS = Math.round((state.simTime - objectiveStartS) * 1000) / 1000;
+    // The witness's travel line reaches the player as one comms popup. Count only that line.
+    travelLineCount += bus.log.slice(acceptEventStart).filter((entry) => (
+      entry.name === 'comms:popup' && offer.cause.travelText
+      && entry.payload.text === offer.cause.travelText
+      && entry.payload.sender === (offer.cause.witnessName || 'Witness')
+    )).length;
     stageRows.push({
       stageIndex,
       stageId: offer.cause.stageId,
@@ -565,7 +572,7 @@ async function auditRoute(archetypeId, branchId, seed, startEpoch) {
     deadlineBreaches: stageRows.filter((stage) => stage.objectiveElapsedS > stage.deadlineS).length,
     branchChoiceCount,
     terminalReceiptCount,
-    travelLineCount: bus.log.filter((entry) => entry.name === 'mission:setPieceTravelLine').length,
+    travelLineCount,
     combatKillCount: bus.log.filter((entry) => entry.name === 'entity:killed'
       && entry.payload && entry.payload.killerId === state.playerId).length,
     modeledDistanceU: stageRows.reduce((sum, stage) => sum + stage.distanceU, 0),

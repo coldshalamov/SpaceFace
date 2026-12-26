@@ -27,9 +27,11 @@ import { ActionVfx } from '../src/render/actionVfx.js';
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { audio } from '../src/audio/audioSystem.js';
 
-// Owner rule: no ring arcs. Layout is two lane rails, eight acquisition ticks, then chevrons.
-const LANE_TICK_QUADS = 10;
-const CHEVRON_FIRST_QUAD = LANE_TICK_QUADS; // each chevron is two quads, tip->back arms
+// Owner rule: no ring arcs. ADV-BERTH-1 (6f7381bac5) retired the rails/ticks/inbound
+// chevrons: the berthed pad is one settle diamond (4 quads); only the release beat adds
+// its three outgoing arrows (6 quads) ahead of the diamond.
+const DIAMOND_QUADS = 4;
+const CHEVRON_FIRST_QUAD = 0; // release arrows lead the layout, each two quads, tip->back arms
 
 const berthed = {
   phase: 'berthed',
@@ -51,20 +53,19 @@ function chevronTipAndBack(geometry, quadIndex, berth, axis) {
   };
 }
 
-test('undock runs the cradle backwards: chevron apex flips outbound and the beat fades in 0.28 s', () => {
+test('undock runs the cradle backwards: release arrows point outbound and the beat fades in 0.28 s', () => {
   const cradle = createDockingCradle();
   const scratch = createDockingCradleGeometry();
   const axis = { x: 1, z: 0 };
   const opts = { y: 0.35, reducedMotion: false, gain: 1 };
 
-  // Settle the corridor into berthed so the pad is fully drawn with inbound chevrons.
+  // Settle the corridor into berthed: ADV-BERTH-1 draws the settle diamond only — no
+  // inbound chevrons ride the docked pad any more.
   for (let i = 0; i < 8; i++) updateDockingCradle(cradle, 0.1, berthed, proxy);
   assert.equal(cradle.phase, 'berthed');
   assert.ok(cradle.visible01 > 0.99);
   writeDockingCradleGeometry(scratch, cradle, opts);
-  const inbound = chevronTipAndBack(scratch, CHEVRON_FIRST_QUAD, berthed.berth, axis);
-  assert.ok(inbound.tipProj < inbound.backProj,
-    'docked chevrons point INBOUND: the apex sits berth-side of the trailing edge');
+  assert.equal(scratch.indexCount, DIAMOND_QUADS * 6, 'the docked pad is the settle diamond alone');
 
   // dock:undocked -> vfx._releaseDockingCradle -> releaseDockingCradle.
   releaseDockingCradle(cradle);
@@ -98,7 +99,7 @@ test('release never pops back in without a new undock, and reset clears a beat i
   assert.ok(cradle.visible01 <= 0.004, 'a cleared beat leaves no ghost pad');
 });
 
-test('release lane ticks draw with the reversed beat as the envelope fades', () => {
+test('release arrows draw with the reversed beat as the envelope fades', () => {
   const cradle = createDockingCradle();
   for (let i = 0; i < 8; i++) updateDockingCradle(cradle, 0.1, berthed, proxy);
   releaseDockingCradle(cradle);
@@ -106,7 +107,7 @@ test('release lane ticks draw with the reversed beat as the envelope fades', () 
   updateDockingCradle(cradle, DOCKING_CRADLE_FADE_S / 2, { phase: 'none' }, null);
   writeDockingCradleGeometry(scratch, cradle, { y: 0.35, reducedMotion: false, gain: 1 });
   const p = scratch.positions;
-  assert.ok(scratch.indexCount >= CHEVRON_FIRST_QUAD * 6, 'lane ticks still dress the release beat');
+  assert.ok(scratch.indexCount >= (DIAMOND_QUADS + 6) * 6, 'release arrows still dress the beat');
   assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[2]), 'the lane geometry stays finite while it fades');
 });
 

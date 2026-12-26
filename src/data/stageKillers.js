@@ -2,11 +2,7 @@
 // killers. Pure data: positions, radii, cadences, the dry once-per-kill room lines and the
 // 2.5x room-kill bounty multiplier. The runtime is src/systems/stageKillers.js.
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const STAGE_KILLER_BOUNTY_MULT = 2.5;
 export const STAGE_KILLER_BASE_BOUNTY_CR = 450;

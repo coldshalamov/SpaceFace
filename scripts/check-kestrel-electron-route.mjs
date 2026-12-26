@@ -20,7 +20,7 @@ try {
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 90_000 });
   assert.equal(new URL(page.url()).search, '', 'Electron must use the canonical root without query flags');
 
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 30_000 });
   try {
     const readiness = await page.waitForFunction(() => {

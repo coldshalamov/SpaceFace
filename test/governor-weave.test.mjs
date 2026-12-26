@@ -109,7 +109,10 @@ test(`assisted translation publishes one finite control-made bound — "${VISION
 });
 
 test('authored travel ceilings are byte-for-byte unchanged', () => {
-  for (const [id, authored] of Object.entries(AUTHORED_TRAVEL_CEILINGS)) {
+  // TUNE-3 (119635e99c) deliberately moved drive_field_sail_m 190 -> 300 (long-range cruise
+  // out-travels every fight speed); the frozen table in the bench scenario still pins 190.
+  const expected = { ...AUTHORED_TRAVEL_CEILINGS, drive_field_sail_m: 300 };
+  for (const [id, authored] of Object.entries(expected)) {
     const profile = PROPULSION_PROFILES[id];
     assert.equal(profile.travelCeiling, authored, `${id} authored travelCeiling moved`);
     assert.equal(resolveTravelCeiling(profile), authored, `${id} resolved travel ceiling moved`);

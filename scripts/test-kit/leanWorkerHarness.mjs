@@ -19,7 +19,9 @@ function errorText(error) {
  * `init` is the lane's init directive (it carries the renderTable and eventRing descriptors).
  * `host` is createSimHost()'s internal host object (its `pendingEvents` stamps event boundaries).
  */
-export function createLeanWorkerHarness({ init, host }) {
+/** `journalOf`, when given, returns the host's presentation journal: rows then carry its life
+ *  generation beside the body's occupant token, as the real worker writes them. */
+export function createLeanWorkerHarness({ init, host, journalOf = null }) {
   let writer = null;
   let producer = null;
   let initError = null;
@@ -55,7 +57,7 @@ export function createLeanWorkerHarness({ init, host }) {
     lastPublishedSimTime = state.simTime;
     if (writer) {
       try {
-        writer.writeTick(state, state.tick, state.simTime, Date.now());
+        writer.writeTick(state, state.tick, state.simTime, Date.now(), journalOf?.() ?? null);
       } catch (_) { /* the picture feed never breaks a test step */ }
     }
     if (host && Array.isArray(host.pendingEvents)) publisher?.boundaries.push(host.pendingEvents.length, state.tick);

@@ -54,7 +54,8 @@ test('occupation switch: the delivered haul closes the arc out loud, once', () =
   t.sw.jobComplete({ jobId: `job:${scavengerWorldRecordId(7, 'field_a')}` });
   assert.equal(t.toasts.length, 2, 'the depot receipt speaks');
   assert.equal(t.toasts[1].kind, 'good');
-  assert.ok(t.toasts[1].text.includes('5u'), `the line names the hauled quantity: ${t.toasts[1].text}`);
+  // Plain-units law (df01ea648d): player lines spell quantities out, no bare "u" suffix.
+  assert.ok(t.toasts[1].text.includes('5 units'), `the line names the hauled quantity: ${t.toasts[1].text}`);
 
   t.sw.jobComplete({ jobId: `job:${scavengerWorldRecordId(7, 'field_a')}` });
   assert.equal(t.toasts.length, 2, 'a duplicate completion stays quiet');
@@ -83,7 +84,7 @@ test('occupation switch: a killed hauler is mourned once, and a stranger death i
   t.sw.killed({ id: 77 });
   assert.equal(t.toasts.length, 2, 'the loss speaks once');
   assert.equal(t.toasts[1].kind, 'warn');
-  assert.ok(t.toasts[1].text.includes('4u'), `the line names what burned: ${t.toasts[1].text}`);
+  assert.ok(t.toasts[1].text.includes('4 units'), `the line names what burned: ${t.toasts[1].text}`);
 
   t.sw.killed({ id: 77 });
   assert.equal(t.toasts.length, 2, 'a second report on the same hull stays quiet');

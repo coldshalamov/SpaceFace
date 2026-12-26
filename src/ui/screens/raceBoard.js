@@ -65,8 +65,9 @@ export async function runContract(ctx, contractId, level, fit, confirmLaunch = c
     if(staged?.reason==='time_trial_only')ctx.bus.emit('toast',{text:'Select Time trial to fly this circuit.',kind:'info',ttl:4});
     return false;
   }
+  const career=readRacingCareer(storageOf());
   ctx.bus.emit('game:new',{seed:racingSeedFor(contractId),racingSession:true,starter:fit.starter,racingDrive:fit.drive,
-    racingLivery:readRacingCareer(storageOf()).liveryId||'factory'});
+    racingLivery:career.liveryId||'factory',racingCareer:{cups:career.cups}});
   return true;
 }
 

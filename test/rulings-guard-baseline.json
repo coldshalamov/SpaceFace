@@ -2,21 +2,6 @@
   "schema": "spaceface.rulingsGuardBaseline.v1",
   "note": "Per-file counts of ratcheted patterns on master. Counts may only go down. Re-record with --write-baseline after a receipted reduction, never to pass.",
   "guards": {
-    "no-ambient-randomness": {
-      "src/systems/telemetry.js": 1
-    },
-    "no-wall-clock-in-sim": {
-      "src/core/perfRuntime.js": 2,
-      "src/core/physics.js": 1,
-      "src/core/presentationRunner.js": 2,
-      "src/core/renderUpdatePhase.js": 1,
-      "src/core/runtimeWitness.js": 3,
-      "src/systems/automation.js": 1,
-      "src/systems/flightV3.js": 1,
-      "src/systems/gamepad.js": 2,
-      "src/systems/telemetry.js": 6,
-      "src/systems/touch.js": 2
-    },
     "no-linear-damping": {
       "src/systems/automation.js": 2
     },

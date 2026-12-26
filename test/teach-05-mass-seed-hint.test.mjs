@@ -2,47 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { onboarding } from '../src/systems/onboarding.js';
+import { FakeDocument } from './helpers/fake-element-document.mjs';
 
 // TEACH-05 — deploying a mass seed for the first time speaks its warning-then-collapse
 // rule once; later deploys stay silent; the profile flag is pinned. The lesson belongs
 // at the deploy (never at the collapse) and a foreign owner's deploy cannot teach it.
 
-class FakeClassList {
-  constructor() { this.values = new Set(); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  toggle(value, force) {
-    if (force === undefined ? !this.values.has(value) : force) this.values.add(value);
-    else this.values.delete(value);
-  }
-  contains(value) { return this.values.has(value); }
-}
-class FakeElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.children = [];
-    this.attributes = new Map();
-    this.classList = new FakeClassList();
-    this.className = '';
-    this.style = {};
-    this.textContent = '';
-    this.id = '';
-    this.innerHTML = '';
-  }
-  appendChild(child) { this.children.push(child); return child; }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  addEventListener() {}
-  removeEventListener() {}
-  querySelector() { return null; }
-  querySelectorAll() { return []; }
-}
-class FakeDocument {
-  constructor() { this.head = new FakeElement(this, 'head'); this.body = new FakeElement(this, 'body'); }
-  createElement(tagName) { return new FakeElement(this, tagName); }
-  getElementById() { return null; }
-}
 
 function drive() {
   const previousDocument = globalThis.document;
@@ -93,8 +58,11 @@ test('TEACH-05: the first deploy speaks the warning-then-collapse rule once per 
     const shown = h.hints();
     assert.equal(shown.length, 1, 'the first deploy earns exactly one hint');
     assert.equal(shown[0].payload.verbId, 'massSeedDeploy');
-    assert.match(shown[0].payload.text, /warns.*folds|warns.*collapse/i,
-      'the line names the warning-then-collapse rule');
+    // 30d5932ba0: the planted-Pin line says swing-on-it / slips-before-breaks.
+    assert.match(shown[0].payload.text, /swing on it with the Line/i,
+      'the line names swinging on the planted Pin');
+    assert.match(shown[0].payload.text, /slips before it breaks/i,
+      'the line names the slip-before-break rule');
     h.deploy();
     h.deploy();
     assert.equal(h.hints().length, 1, 'later deploys stay silent');

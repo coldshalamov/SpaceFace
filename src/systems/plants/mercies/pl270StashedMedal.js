@@ -64,9 +64,11 @@ export function medalSpec(pos, sold = false) {
     vel: { x: 0, z: 0 },
     radius: 3,
     mass: 4,
-    physicsBody: { mass: 4 },
     hull: 1,
     hullMax: 1,
+    collides: false,
+    // Ghost body: no hull contact in the way of the scoop, and the Rope can still take it.
+    physicsBody: { mass: 4, material: 'massline_sensor' },
     flags: { persistent: true },
     data: {
       parentType: 'story_prop',
@@ -112,19 +114,10 @@ export function createPl270StashedMedal() {
       this._nextLuckAt = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnMedal());
-      on('save:loaded', () => this._despawnMedal());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnMedal();
-      this._aboard = false;
-      this._carriedAnnounced = false;
-      this._nextLuckAt = -Infinity;
-    },
-
-    _hardReset() {
       this._despawnMedal();
       this._aboard = false;
       this._carriedAnnounced = false;

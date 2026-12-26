@@ -19,7 +19,7 @@ entries. Tiers by role; a script belongs to exactly one tier by its prefix.
 `agent-checkpoint` (NOW protocol), `agent-loop` (fast plan/sim/ui proof batches), `inference:*`
 (only under an owner INFERENCE instruction), `campaign:*`, `factory:*`.
 
-## Tier 2 — validation gates (`check:*`, ~570 scripts)
+## Tier 2 — validation gates (`check:*`, ~590 scripts)
 
 Contract checks. Grouped by second segment — pick by domain, never run the flat list.
 
@@ -28,8 +28,8 @@ Contract checks. Grouped by second segment — pick by domain, never run the fla
 - **Baseline**: `check:baseline`, `check:alpha:baseline:*`, `check:ci:report`.
 - **Economy/missions**: `check:economy:*`, `check:professional-*`, `check:contracts`, career/
   `m1`/`m2`/`m3`/`m4`/`m5`/`m6` milestone families.
-- **World/content**: `check:station-*`, `check:sector-*`, `check:traffic`, `check:living-*`,
-  `check:named-captains`, `check:encounter-*`, `check:flavor-*`, `check:faction-*`.
+- **World/content**: `check:station-*`, `check:sector-*`, `check:traffic`,
+  `check:encounter-*`, `check:flavor-*`, `check:faction-*`.
 - **Rope/combat**: `check:massline:*` (largest family), `check:massline2:*`, `check:tether-*`,
   `check:combat-*`, `check:crucible:*`.
 - **UI/render**: `check:ui:*`, `check:map-*`, `check:thruster:*`, `check:vfx`,
@@ -39,7 +39,7 @@ Contract checks. Grouped by second segment — pick by domain, never run the fla
 - **Ceremony/one-offs**: named feature checks (`check:sg02:dash-collision`, etc.) — run the one
   the task names.
 
-## Tier 3 — diagnostics (`probe:*`, `perf:*`, `bench:*`, `capture:*`, `report:*`, `audit:*`)
+## Tier 3 — diagnostics (`probe:*`, `perf:*`, `bench:*`, `capture:*`, `audit:*`)
 
 Measurement and capture tools. Output goes to ignored devshot/report paths; a number is not
 acceptance. Never reuse a capture across acceptance cells.

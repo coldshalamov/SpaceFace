@@ -11,9 +11,10 @@ test('seed 4242 names the first wanted mark once, including how it clears', () =
   const state = createGameState(4242);
   assert.equal(state.meta.seed, 4242);
   const line = noteFirstWantedMark(state, true);
-  assert.match(line, /WANTED/);
-  assert.match(line, /time/);
-  assert.match(line, /distance/);
+  // 24fc4c1adc rewrote the first-use lines in the shorter voice; same facts, new words.
+  assert.match(line, /Wanted\./);
+  assert.match(line, /clear of the search/);
+  assert.match(line, /blows over/);
   assert.doesNotMatch(line, /surrender/i);
   assert.equal(state.player.hints.firstWanted, true);
   assert.equal(noteFirstWantedMark(state, true), '');
@@ -29,11 +30,9 @@ test('heat below the mark, a repeat rise, and hints off do not spend a second li
   assert.equal(noteFirstWantedMark(quiet, true), '');
   assert.notEqual(quiet.player.hints.firstWanted, true);
 
-  const heat = HUD_SRC.slice(HUD_SRC.indexOf("on('heat:changed'"), HUD_SRC.indexOf("on('weapons:vent'"));
+  const heat = HUD_SRC.slice(HUD_SRC.indexOf('function syncWantedAlert'), HUD_SRC.indexOf("on('heat:changed'"));
   assert.match(heat, /v >= 0\.15/);
-  const rising = heat.slice(heat.indexOf('if (wanted && !wantedActive)'), heat.indexOf('} else if (wanted && wantedActive)'));
-  const refresh = heat.slice(heat.indexOf('} else if (wanted && wantedActive)'), heat.indexOf('} else if (!wanted && wantedActive)'));
-  assert.match(rising, /noteFirstWantedMark\(state, true\)/);
-  assert.doesNotMatch(refresh, /noteFirstWantedMark/);
+  assert.equal(heat.match(/noteFirstWantedMark\(state, true\)/g)?.length, 1,
+    'only the rising edge teaches the first wanted mark');
   assert.doesNotMatch(heat, /surrender/i);
 });

@@ -252,7 +252,9 @@ test('deliver-first: sheared-clamp delivery pays the taken entry, later host dra
   w.state.tick += 20;
   clamp.createdTick = w.state.tick - 20;
   w.physics.loadTelemetry({ tension: 5000, impulse: 0, yank: 0 });
-  for (let i = 0; i < 24 && clamp.state !== 'broken'; i++) {
+  // Every break announces itself for 0.6s (36 ticks) first (2cfba106ea), so a
+  // sustained overload needs more than the old 24-tick loop to shear the clamp.
+  for (let i = 0; i < 48 && clamp.state !== 'broken'; i++) {
     w.state.tick += 1;
     w.attachments.updateTelemetryAndBreak();
   }

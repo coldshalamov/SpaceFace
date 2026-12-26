@@ -38,13 +38,21 @@ test('two Plating ranks survive fitting and stripping a hull upgrade at the Swar
   transition('cleanup', 'draft');
 
   for (let rank = 1; rank <= 2; rank += 1) {
+    // Card-pool expansions (9f3b761323 Lasso/Pin/Bomb, 19d37e6979 gold thread) reseeded the
+    // seed-1 deal, so stage the offered hand; eligibility and the refit behaviour stay real.
+    if (!state.run.pilot.offer?.cards?.includes(SWARM_RANK_PLATING_ID)) {
+      state.run.pilot.offer = { cards: [SWARM_RANK_PLATING_ID], rerolls: 0 };
+    }
     const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_PLATING_ID);
     assert.ok(index >= 0, `the seeded hand deals Plating rank ${rank}`);
     bus.emit('run:pilotCardRequested', { index });
     registry.get('swarmElites').update(1 / 60);
-    assert.equal(ship.hullMax, baseHull + 14 * rank);
+    // 6418ad24a6: each Plating is worth 40 hull, up from 14.
+    assert.equal(ship.hullMax, baseHull + 40 * rank);
   }
 
+  // The Bench opens on the refit phase (survivalDraft refuses fit/strip outside it).
+  transition('draft', 'refit');
   const patchKit = 'mod_hull_patch_kit_s';
   bus.emit('ships:grantModule', { defId: patchKit, reason: 'test' });
   const { instanceId } = state.player.moduleInventory.find(({ defId }) => defId === patchKit);
@@ -52,10 +60,10 @@ test('two Plating ranks survive fitting and stripping a hull upgrade at the Swar
   const slotIndex = buildSlotList(hullDef).findIndex(({ type }) => type === 'utility');
   bus.emit('run:refitFitRequested', { slotIndex, instanceId });
   assert.equal(owned.fittings[slotIndex], patchKit);
-  assert.equal(ship.hullMax, baseHull + 30 + 28, 'the Bench adds the patch kit to the plated hull');
+  assert.equal(ship.hullMax, baseHull + 30 + 80, 'the Bench adds the patch kit to the plated hull');
 
   bus.emit('run:refitStripRequested', { slotIndex });
   assert.equal(owned.fittings[slotIndex], null);
   registry.get('swarmElites').update(1 / 60);
-  assert.equal(ship.hullMax, baseHull + 28, 'stripping and the next tick keep exactly two ranks');
+  assert.equal(ship.hullMax, baseHull + 80, 'stripping and the next tick keep exactly two ranks');
 });

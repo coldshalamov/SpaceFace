@@ -3,6 +3,7 @@ import test from 'node:test';
 import { installDom } from './helpers/mini-dom.mjs';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 
 test('a real saved adventure reaches the title chooser, and the door never starts flight', async (t) => {
@@ -15,7 +16,14 @@ test('a real saved adventure reaches the title chooser, and the door never start
   sim.state.playerId = sim.spawn({ type: 'ship', hull: 100, radius: 8, pos: { x: 0, z: 0 } }).id;
   sim.state.meta.playtimeS = 1;
   const saveSystem = sim.registry.get('save');
-  assert.equal(saveSystem.save('quick'), true);
+  // f736857731 (SAVE-S2): slot cards read through the campaign-storage lane, so
+  // wire the disk store the other save tests use before saving/listing.
+  const disk = await campaignStore(t);
+  saveSystem.helpers.saveFileStore = disk.store;
+  // saveAsync's promise is exposed so tests can await the campaign-lane write.
+  assert.equal(await saveSystem.saveAsync('quick'), true);
+  const cards = await saveSystem.listSlots();
+  assert.ok(Object.keys(cards).some((k) => k.endsWith(':quick')), 'the quick slot lands in the campaign store');
   const dom = installDom();
   const create = dom.document.createElement;
   dom.document.createElement = tag => {
@@ -39,6 +47,9 @@ test('a real saved adventure reaches the title chooser, and the door never start
   const root = dom.document.createElement('div'); dom.document.body.appendChild(root);
   mainMenuScreen.mount(root, ctx); mainMenuScreen.onShow(ctx);
   root.querySelector('[data-action="newGame"]').click();
+  // f736857731 (SAVE-S2): the door waits for the campaign read (refs.read) before
+  // picking, so the chooser opens on a later microtask, not synchronously.
+  for (let i = 0; i < 20 && !chooser; i++) await new Promise((resolve) => setTimeout(resolve, 0));
   assert.ok(chooser, 'the Adventure door opens the chooser');
   assert.deepEqual(chooser.choices.map(c => c.value), ['continue', 'newGame', 'load']);
   assert.match(chooser.choices[0].label, /^Continue — .*quick/i);

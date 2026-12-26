@@ -1,4 +1,3 @@
-import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -11,66 +10,7 @@ import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
 import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
 import { openingAdmissionSubjects, resolveTouchDrawableSession } from '../src/render/runtime/openingAdmissionPlanning.js';
-import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
-import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
-import { getLoadSession } from '../src/core/loadSession.js';
-
-test('cookLiveSceneGpu compiles and uploads the live scene subjects', async () => {
-  const calls = [];
-  const scene = { name: 'live-sector' };
-  const camera = { name: 'flight-cam' };
-  const state = {
-    mode: 'loading',
-    render: {
-      renderer: {
-        compileAsync: async (subject, cam) => {
-          calls.push(['compile', subject.name, cam.name]);
-        },
-      },
-      scene,
-      camera,
-    },
-  };
-  const result = await cookLiveSceneGpu(state, {
-    prepareResidency: async (_renderer, subject) => {
-      calls.push(['buffers', subject.name]);
-      return { skipped: false, textures: 2 };
-    },
-  });
-  assert.equal(result.liveScene, true);
-  assert.equal(result.programs.method, 'compileAsync');
-  assert.deepEqual(calls, [
-    ['compile', 'live-sector', 'flight-cam'],
-    ['buffers', 'live-sector'],
-  ]);
-});
-
-test('loading cook uses the live scene programs and buffers, not a dummy catalog', async () => {
-  const cooked = [];
-  const state = {
-    mode: 'loading',
-    render: {
-      cookLiveSceneGpu: async () => {
-        cooked.push('live');
-        return { skipped: false, liveScene: true };
-      },
-    },
-  };
-  const result = await cookLiveSceneGpu(state);
-  assert.deepEqual(cooked, ['live']);
-  assert.equal(result.liveScene, true);
-  assert.equal(state.render.liveSceneCook.liveScene, true);
-});
-
-test('flight mode refuses a live-scene cook so dummy mid-flight prewarm stays dead', async () => {
-  const result = await cookLiveSceneGpu({
-    mode: 'flight',
-    render: { scene: {}, renderer: {}, camera: {} },
-  });
-  assert.equal(result.skipped, true);
-  assert.equal(result.reason, 'not-loading');
-});
 
 test('standard materials pick up the live PMREM so compile and first bloom share the env key', () => {
   const envMap = { isTexture: true, mapping: 306 };
@@ -202,74 +142,6 @@ test('pending ordinary roots are held off the live glass; protected roots still 
   assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true, onLiveGlass: false }), false);
   assert.equal(shouldSubmitEntityMesh({ isPlayer: true, pipelinesPending: true }), true);
   assert.equal(shouldSubmitEntityMesh({ isPlayer: true, hidden: true }), true);
-});
-
-test('GPU residency recooks the live scene with a real present after maps land', async () => {
-  const timeline = [];
-  const state = {
-    mode: 'loading',
-    render: {
-      prepareOpeningGpuResources: async () => {
-        timeline.push('gpu');
-        return { skipped: false };
-      },
-      cookLiveSceneGpu: async (options) => {
-        timeline.push(['present-cook', options.present, options.skipBuffers]);
-        return { skipped: false, liveScene: true, present: { skipped: false } };
-      },
-    },
-  };
-  assert.equal(await waitForOpeningGpuResources(state), true);
-  assert.deepEqual(timeline, ['gpu', ['present-cook', true, true]]);
-  assert.equal(typeof getLoadSession(state).promises.liveScenePresent?.then, 'function');
-});
-
-test('GPU residency prefers a live-sector upgrade drain before the present cook', async () => {
-  const timeline = [];
-  const state = {
-    mode: 'loading',
-    render: {
-      prepareOpeningGpuResources: async () => {
-        timeline.push('gpu');
-        return { skipped: false };
-      },
-      prepareLiveSectorBeforeFlight: async () => {
-        timeline.push('live-sector');
-        return { skipped: false };
-      },
-    },
-  };
-  assert.equal(await waitForOpeningGpuResources(state), true);
-  assert.deepEqual(timeline, ['gpu', 'live-sector']);
-});
-
-test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live sector', async () => {
-  const timeline = [];
-  const state = {
-    mode: 'loading',
-    world: { currentSectorId: 'sector_helios_prime' },
-    render: stageLoadSession({
-      admissionRunGeneration: 4,
-      'census.requiredPackageAdmission': {
-        status: 'accepted',
-        ready: true,
-        packageId: 'ship_kestrel',
-        reason: '',
-        generation: 4,
-      },
-      sessionLiveSectorCookedId: 'sector_helios_prime',
-      prepareOpeningGpuResources: async () => {
-        timeline.push('gpu');
-        return { skipped: false };
-      },
-      prepareLiveSectorBeforeFlight: async () => {
-        timeline.push('live-sector');
-        return { skipped: false };
-      },
-    }),
-  };
-  assert.equal(await waitForOpeningGpuResources(state), true);
-  assert.deepEqual(timeline, ['live-sector']);
 });
 
 test('individual exact-target touches reuse only the current cook drawable census on both routes', () => {

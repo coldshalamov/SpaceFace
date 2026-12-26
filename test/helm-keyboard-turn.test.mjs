@@ -145,6 +145,8 @@ test('live host, keyboard only (the mouse never moves): D and A turn the hull, W
 
 test('live host, controller (twin-stick): the right stick brings the nose round to its aim', async (t) => {
   const { host, s, p } = await liveHost(t);
+  // 908c6e116d: independent aim is the default; nose-follows-right-stick is the Linked ('twinstick') scheme.
+  s.settings.controls.gamepad.scheme = 'twinstick';
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
   let ms = 1000;
   const pad = (axes) => wire({ type: 'gamepadFrame', promptDevice: 'gamepad',

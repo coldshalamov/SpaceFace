@@ -568,7 +568,9 @@ await check('B3: the Foreman yard feud closes the book; the audit never gates it
   killEntity(h, capital);
   assert.equal(foreman.status, 'completed');
   assert.ok(shove() > before, 'same yard ballast moves faster after settling the Foreman');
-  assert.equal(state.player.pilot.fitted.conjurer_strong_mind, 1);
+  // Rank 2: the furnace (infested) step already fitted one grip (73f638a271);
+  // the Foreman fits the second. Cap is SWARM_RANK_MIND_MAX (3).
+  assert.equal(state.player.pilot.fitted.conjurer_strong_mind, 2);
   assert.equal(state.story.flags.foreman_settled, true);
   assert.ok(isBeatStepsComplete(state, 3));
   assert.equal(state.story.beatIndex, 4, 'the yard list closes Bigger Boat');

@@ -152,7 +152,7 @@ test('authored station and place commits merge static plates before freeze', asy
   // non-shared geometry whose later disposal corrupts the shared set (PQ-193.12), so it freezes only.
   assert.match(source, /freezeStaticChildMatrices\(stationed\)/);
   assert.doesNotMatch(source, /optimizeStaticBatchesForRoot\(stationed\)/);
-  // The authored place root merges inside buildPlacePropRoot via the static batch collector before
+  // The authored place root merges inside buildPlacePropRootSteps via the static batch collector before
   // LOD/material binding; the commit freezes it. Re-batching at commit would orphan LOD bindings.
   const builder = source.match(/function\* buildPlacePropRootSteps[\s\S]*?yield\* staticBatches\.flushSteps\(\);/);
   assert.ok(builder, 'buildPlacePropRoot flushes the static batch collector on the authored root');

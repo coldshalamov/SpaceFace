@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CombatDoctrineRuntime, CombatDoctrineId } from '../src/ai/combatDoctrine.js';
+import { CombatDoctrineRuntime, CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../src/ai/combatDoctrine.js';
 import { applyNpcBombMirror, NPC_BOMB_PAYLOAD_ID } from '../src/ai/npcBombMirror.js';
 import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
@@ -92,7 +92,9 @@ test('the wake telegraph still precedes the drop line', () => {
   assert.equal(cue.phase, 'wake_cue');
   assert.equal(cue.telegraph.kind, 'wake_mines');
   assert.equal(cue.allowedActionId, null);
-  const drop = run(31);
+  // 5ce67ccf04 unified the doctrine telegraph floor to 36 ticks (was 30): the drop
+  // line starts only once the wake cue has run the full floor from tick 1.
+  const drop = run(1 + DOCTRINE_TELEGRAPH_TICKS);
   assert.equal(drop.phase, 'mine_drop');
   assert.equal(drop.allowedActionId, 'action_drop_bomb');
   // The jackal's wake doctrine lives on its enemy row (spawn stamps ai.combatDoctrineId

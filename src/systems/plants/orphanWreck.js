@@ -18,7 +18,7 @@
 // payoff fires only when the player has actually tethered the wreck (latched at arrival or
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -58,24 +58,15 @@ export function isOrphanFiler(entity, rec = null, state = null) {
   return reactionHull(entity, state) && !entity.data?.orphanWreck;
 }
 
+const freshOrphanRow = (now) => ({ lastFileAt: -Infinity, files: 0, lastAt: now });
+const orphanRowStale = (old, now) => now - old.lastAt > ORPHAN_TUNING.hullFileCooldownS * 8;
+
 /**
  * Memory-row builder (pure): per-hull filing bookkeeping, FIFO + stale eviction at the cap.
  */
 export function orphanRowFor(memory, hullId, now, cap = ORPHAN_TUNING.memoryCap) {
   if (!memory || !hullId) return null;
-  let row = memory.get(hullId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > ORPHAN_TUNING.hullFileCooldownS * 8) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastFileAt: -Infinity, files: 0, lastAt: now };
-    memory.set(hullId, row);
-  }
-  return row;
+  return cappedRow(memory, hullId, now, cap, freshOrphanRow, orphanRowStale);
 }
 
 /**
@@ -92,10 +83,6 @@ export const orphanWreckOps = {
       this._orphanInstalled = true;
       this.bus.on('sector:enter', () => this._orphanOnSectorEnter());
       this.bus.on('sector:exit', () => this._orphanReset());
-      // New game: simTime restarts near zero, so a stale enter-stamp would gate the spawn
-      // for the previous session's length. Clear with the rest of the row.
-      this.bus.on('game:newGame', () => { this._orphanSectorEnteredAt = -1; this._orphanRow = null; });
-      this.bus.on('save:loaded', () => this._orphanReset());
     }
     attachTowWatch(this, 'orphan', () => this._orphanTowMemory);
   },
@@ -113,15 +100,6 @@ export const orphanWreckOps = {
   _orphanTowMemoryMap() {
     if (!(this._orphanTowMemory instanceof Map)) this._orphanTowMemory = new Map();
     return this._orphanTowMemory;
-  },
-
-  _orphanEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _orphanSpawnWreck(state, now) {
@@ -176,7 +154,7 @@ export const orphanWreckOps = {
       }
       return;
     }
-    const wreck = this._orphanEntityById(this._orphanRow.wreckId);
+    const wreck = rosterEntity(this.state, this._orphanRow.wreckId);
     if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
       || wreck.data?.orphanWreck !== true) {
       this._orphanRow = null;
@@ -258,7 +236,7 @@ export const orphanWreckOps = {
     const row = this._orphanRow;
     if (!row) return false;
     if (!isOrphanFiler(e, rec, state)) return false;
-    const wreck = this._orphanEntityById(row.wreckId);
+    const wreck = rosterEntity(this.state, row.wreckId);
     if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
       || wreck.data?.orphanWreck !== true || !wreck.pos) return false;
 

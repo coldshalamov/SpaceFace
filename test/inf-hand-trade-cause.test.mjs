@@ -21,13 +21,13 @@ function state({ qty = 33, side = 'buy', seenAt = 500, now = 600, sequence = 7 }
 
 test('a big recent hand trade is named as the cause, in the trade\'s own direction', () => {
   const line = handTradeLine(state(), STATION, GOOD);
-  assert.match(line, /lifted this board: 33u of lot bought/);
+  assert.match(line, /lifted this board: 33 units of lot bought/);
   assert.match(line, /receipt #7/);
 });
 
 test('a big sell presses the board', () => {
   const line = handTradeLine(state({ side: 'sell' }), STATION, GOOD);
-  assert.match(line, /pressed this board: 33u of lot sold/);
+  assert.match(line, /pressed this board: 33 units of lot sold/);
 });
 
 test('a small lot claims nothing', () => {

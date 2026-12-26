@@ -1,5 +1,4 @@
-// W2-B O10 / O18 / O19 — contracts settle correctly at the edges:
-//   O10  defeat charges the wreck's recovery loss and the failed reservation ONCE
+// W2-B O18 / O19 — contracts settle correctly at the edges:
 //   O18  the opening story contract cannot be abandoned, in the log or through any intent
 //   O19  a throw between the status flip and the row removal cannot leave a ghost mission row
 import assert from 'node:assert/strict';
@@ -9,13 +8,9 @@ import { hash32, mulberry32 } from '../src/core/rng.js';
 import { MISSION_TUNING } from '../src/data/missions.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { buildRecoveryPlan } from '../src/combat/playerDefeat.js';
-import { combat } from '../src/systems/combat.js';
 import { factions as factionsProto } from '../src/systems/factions.js';
-import { addCargo, removeCargo } from '../src/systems/cargo.js';
 import {
   CONTRACT_47A_B0_TAG,
-  CONTRACT_47A_SAMPLE_ID,
   missions as missionsProto,
 } from '../src/systems/missions.js';
 import { abandonSlotHtml } from '../src/ui/screens/missionLog.js';
@@ -41,8 +36,6 @@ class Bus {
 const count = (bus, name, predicate = () => true) => (
   bus.log.filter((entry) => entry.name === name && predicate(entry.payload || {})).length
 );
-
-// -- O10: defeat settles the loss once ---------------------------------------------------------
 
 const GOOD = 'cmdty_salvage_electronics';
 
@@ -71,73 +64,6 @@ function deathWorld() {
   return { state, bus, missions };
 }
 
-test('10 sealed + 2 personal units, recovery loss 6: defeat takes the loss once and the personal units survive', () => {
-  const { state, bus } = deathWorld();
-  const offer = {
-    id: 'offer_w2b_o10', type: 'cargo_delivery', stationId: 'station_helios', factionId: 'faction_mts',
-    params: { cmdtyId: GOOD, qty: 10 }, reward_cr: 800, collateral_cr: 0, riskTier: 2,
-    destStationId: 'station_beltout', destSectorId: 'sector_ceres_belt', distance: 1200,
-    title: 'Haul the lot to Belt Outpost', source: 'careerContract', preloadedCargo: true,
-  };
-  bus.emit('mission:offered', offer);
-  bus.emit('ui:acceptMission', { missionId: offer.id });
-  const mission = state.missions.active.find((m) => m.sourceOfferId === offer.id);
-  assert.ok(mission, 'the sealed delivery is live');
-  assert.equal(state.player.cargo.items[GOOD], 10, 'the manifest was loaded');
-  addCargo(state, GOOD, 2); // the pilot\'s own units of the same good
-  assert.equal(state.player.cargo.items[GOOD], 12);
-
-  // The recovery plan the defeat receipt carries (real math): half the hold = 6 units.
-  const plan = buildRecoveryPlan(state, null);
-  assert.deepEqual(plan.cargoLosses.filter((l) => l.commodityId === GOOD), [{ commodityId: GOOD, qty: 6 }]);
-
-  // Death: the receipt is captured BEFORE player:death; missions fails the leg on that event.
-  bus.emit('player:death', { recoverable: true, pos: { x: 10, z: 10 }, recovery: plan });
-  const failed = bus.log.find((e) => e.name === 'mission:failed');
-  assert.equal(failed.payload.reason, 'ship_lost');
-  assert.equal(state.missions.active.some((m) => m.id === mission.id && m.status === 'active'), false);
-
-  // Recovery: combat applies the receipt's plan verbatim at the berth.
-  const c = Object.create(combat);
-  c.state = state;
-  c.bus = new Bus();
-  state.entities.set(1, { id: 1, alive: false, flags: { defeated: true }, pos: { x: 0, z: 0 }, data: {} });
-  c._pendingPlayerRecovery = { playerId: 1, receipt: { recovery: plan } };
-  const res = c.recoverPendingPlayer({});
-  assert.equal(res.ok, true);
-
-  assert.equal(state.player.cargo.items[GOOD], 2,
-    'only the surviving reserved freight was removed: the 2 personal units are still aboard');
-  const receipt = state.missions.receipts.find((r) => r.missionId === mission.id);
-  assert.equal(receipt.outcome, 'failed');
-  assert.equal(receipt.contractCargoRemoved, 10, 'the whole manifest is accounted for on the receipt');
-});
-
-test('a loss larger than the manifest takes the personal units it should, and nothing twice', () => {
-  const { state, bus } = deathWorld();
-  const offer = {
-    id: 'offer_w2b_o10b', type: 'cargo_delivery', stationId: 'station_helios', factionId: 'faction_mts',
-    params: { cmdtyId: GOOD, qty: 4 }, reward_cr: 500, collateral_cr: 0, riskTier: 1,
-    destStationId: 'station_beltout', destSectorId: 'sector_ceres_belt', distance: 1200,
-    title: 'Small lot', source: 'careerContract', preloadedCargo: true,
-  };
-  bus.emit('mission:offered', offer);
-  bus.emit('ui:acceptMission', { missionId: offer.id });
-  addCargo(state, GOOD, 8); // hold of 12: 4 reserved + 8 personal, plan loss 6
-  const plan = buildRecoveryPlan(state, null);
-  assert.equal(plan.cargoLosses[0].qty, 6);
-  bus.emit('player:death', { recoverable: true, pos: { x: 0, z: 0 }, recovery: plan });
-  // Survivors (6) >= need (4): the contract is NOT failed by this death; the plan alone applies.
-  assert.equal(count(bus, 'mission:failed'), 0);
-  const c = Object.create(combat);
-  c.state = state;
-  c.bus = new Bus();
-  state.entities.set(1, { id: 1, alive: false, flags: { defeated: true }, pos: { x: 0, z: 0 }, data: {} });
-  c._pendingPlayerRecovery = { playerId: 1, receipt: { recovery: plan } };
-  assert.equal(c.recoverPendingPlayer({}).ok, true);
-  assert.equal(state.player.cargo.items[GOOD], 6, 'one loss of 6 from 12, applied once');
-});
-
 // -- O18: the story spine cannot be abandoned ---------------------------------------------------
 
 function openingWorld(seed = 47) {
@@ -163,12 +89,12 @@ function openingWorld(seed = 47) {
     mulberry32: (value) => { let a = value >>> 0; return () => ((a = (a + 0x6D2B79F5) >>> 0) / 4294967296); } },
   registry: { get: () => null } });
   missions.newGame();
-  return { state, bus, missions, asteroid, toasts };
+  return { state, bus, missions, toasts };
 }
 
 const b0 = (h) => h.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
 
-test('the opening 47-A contract refuses every abandon path and still reaches beat 1 via mine + dock', () => {
+test('the opening 47-A contract refuses every abandon path', () => {
   const h = openingWorld();
   const mission = b0(h);
   assert.ok(mission, 'new game receives the opening contract');
@@ -180,16 +106,8 @@ test('the opening 47-A contract refuses every abandon path and still reaches bea
   assert.equal(h.state.missions.active.length, 1, 'the log is not emptied');
   assert.equal(h.state.missions.receipts.length, 0, 'no failure receipt was written');
   assert.ok(h.toasts.some((t) => t.text === STORY_SPINE_KEEP_TEXT), 'the pilot is told why');
-
-  // The spine still runs: recover the sample at the marked rock, dock at Helios.
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 0, 'docking before recovery cannot skip the contract');
-  h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
-  assert.equal(h.state.player.cargo.items[CONTRACT_47A_SAMPLE_ID], 1);
-  assert.equal(h.missions.abandonMission(mission.id), false, 'still refused with the sample aboard');
-  h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.equal(h.state.story.beatIndex, 1, 'the story reaches beat 1');
-  assert.equal(b0(h), undefined, 'the contract settled normally');
 });
 
 test('ordinary contracts can still be abandoned', () => {

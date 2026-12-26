@@ -276,6 +276,9 @@ async function makeLatchFixture(t, { alternativeRock = true } = {}) {
   f.pointed.body = marked;
   assert.equal(await f.worker.host.registry.get('physics').prepareBackend(f.state), true);
   Object.assign(f.aim, { x: marked.pos.x, z: marked.pos.z });
+  // The page's hover mark names the body under the pointer; the lane carries that pick with the cursor.
+  f.mainState.render.linePointerAcquisition = { aim: { active: true, screenX: 700, screenY: 340,
+    pickId: marked.id, pickGeneration: marked.occupantGeneration } };
   f.dom.windowTarget.dispatch('mousemove', { clientX: 700, clientY: 340, movementX: 20, movementY: -10 });
   for (let i = 0; i < 18 && !f.mainState.masslineAcquisition?.selected; i++) await f.tick();
   const preview = sentLineReceipt(f.state);

@@ -14,8 +14,7 @@ folder, this folder wins.
 
 | Doc | What it decides |
 |---|---|
-| [09 Creative direction](09_CREATIVE_DIRECTION.md) | Theme, the Town Recipe, the Road Cast, the Stranger Test |
-| [10 The game](10_THE_GAME.md) | The verdict, decisions D1–D10, the bar for "finished", the build order |
+| 09 Creative direction, 10 The game (retired 2026-12-17) | The theme, the Town Recipe, the Road Cast, the Stranger Test, the verdict, decisions D1–D10 and the bar for "finished" are kept in [Ideas kept](../../docs/IDEAS-KEPT.md); [the game in one place](../overhaul/01_THE_GAME.md) carries the verdict and the bar |
 | [11 The Armory](11_THE_ARMORY.md) | Ships as ways to move, gun families and Kick, power bends, Line heads, mods, builds |
 | [12 Swarm: the Pit](12_SWARM_THE_PIT.md) | The floor, drops, traffic, fifteen enemies, thirty named rounds, bosses, Madame Kiln |
 | [13 Jobs and heists](13_JOBS_AND_HEISTS.md) | The five towns' jobs, heists, street life; the yard |

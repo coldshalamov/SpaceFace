@@ -119,13 +119,6 @@ export function selectionIsRecycled(state, entity) {
   return g !== 0 && g !== m.gen;
 }
 
-/** The selection's memory says the numeric id now names a different occupant. */
-export function selectionRetired(state) {
-  if (!state || selectionIdOf(state) == null) return false;
-  const m = ensureBound(state);
-  return m.stale === true;
-}
-
 /**
  * Sensor truth for the player as observer: true when the target is cloak-hidden from the player.
  * This is the one cloak perception gate (systems/cloak.js); targeting reads it, never copies it.

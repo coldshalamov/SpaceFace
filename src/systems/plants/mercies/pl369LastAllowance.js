@@ -108,20 +108,10 @@ export function createPl369LastAllowance() {
       this._regularScratch = [];
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnDepot());
-      on('save:loaded', () => this._despawnDepot());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnDepot();
-      this._lastAskAt = -Infinity;
-      this._monthStartAt = null;
-      this._wordlessAsks = 0;
-      this._lastCellAt = -Infinity;
-    },
-
-    _hardReset() {
       this._despawnDepot();
       this._lastAskAt = -Infinity;
       this._monthStartAt = null;

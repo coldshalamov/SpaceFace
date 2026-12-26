@@ -326,7 +326,7 @@ test('PL-116 the cooldown ledger stays bounded: FIFO evict at cooldownCap, newes
 test('PL-117 Magpie reads hold items on open radio; empty hold: "Nothing. Bold."', () => {
   const state = makeState({
     world: { currentSectorId: MAGPIE_TUNING.sectorId },
-    player: { cargo: { items: [{ commodityId: 'cmdty_ore_iron', qty: 2 }] } },
+    player: { cargo: { items: { cmdty_ore_iron: 2 } } },
   });
   fixtureStation(state, 'station_rhea_cinder', { x: -640, z: 520 });
   makePlayer(state, { x: -640, z: 100 }, { x: 30, z: 0 });
@@ -345,7 +345,7 @@ test('PL-117 Magpie reads hold items on open radio; empty hold: "Nothing. Bold."
   assert.equal(commsOf(rec).length, 1, 'once per approach');
 
   // empty hold gets the exact row line
-  state.player.cargo.items = [];
+  state.player.cargo.items = {};
   bus.emit('sector:exit', { sectorId: MAGPIE_TUNING.sectorId });
   magpieReadsPlant.update(1);
   assert.equal(commsOf(rec, 'Nothing. Bold.').length, 1, 'exact empty-hold line');
@@ -677,10 +677,18 @@ test('PL-139 the shelf: left on the inhale, kept flush on the exhale, road if to
   assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'kept').length, 1);
   assert.equal(item.data.swarmFloorPad.label, 'THE SHELF — KEPT');
 
-  // take it back on the exhale, on the Line
-  bus.emit('pickup:collected', { id: 'pl1' });
+  // take it back on the exhale via live pickup:collected (pickupId) and tether:snapCatch (targetId)
+  bus.emit('pickup:collected', { pickupId: 'pl1' });
   assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'takenBack').length, 1);
   assert.equal(item.data.swarmFloorPad, undefined, 'pad cleared when taken');
+
+  const itemSnap = fixtureEntity(state, 'plSnap', 'payload', { x: -700, z: 140 }, { commodityId: 'cmdty_ore_iron' });
+  state.simTime = 30; // next inhale (30 % 20 === 10 -> inhale)
+  sweep(theShelfPlant, state, 1, 1);
+  sweep(theShelfPlant, state, 12, 1); // exhale edge (43 % 20 === 3 -> exhale)
+  bus.emit('tether:snapCatch', { targetId: 'plSnap' });
+  assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'takenBack').length, 2, 'tether:snapCatch targetId takes item back');
+  assert.equal(itemSnap.data.swarmFloorPad, undefined, 'pad cleared on snapCatch');
   theShelfPlant.destroy();
 
   // leave it too long: part of the road
@@ -1033,15 +1041,16 @@ test('PL-168 Ruth\u2019s knock: bump first and something knocks back; skip it an
   assert.ok(wr1.data.plants168KnockedAt > 0);
   assert.ok(eventsOf(rec, 'audio:cue').some((e) => e.payload && e.payload.id === 'confirm'));
 
-  // Line the knocked wreck: it comes away clean
-  bus.emit('massline:throw', { aimTargetId: 'wr1' });
+  // Line the knocked wreck via live massline:throw payloadId even beyond player-proximity fallback
+  state.entities.get('p1').pos = { x: 260, z: 0 };
+  bus.emit('massline:throw', { payloadId: 'wr1' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'cleanLine').length, 1);
 
-  // skip the knock: the growth holds your line one beat too long
-  bus.emit('massline:throw', { aimTargetId: 'wr2' });
+  // skip the knock: the growth holds your line one beat too long (also via live payloadId)
+  bus.emit('massline:throw', { payloadId: 'wr2' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'heldBeat').length, 1);
   assert.equal(wr2.data.plants168HeldOnce, true);
-  bus.emit('massline:throw', { aimTargetId: 'wr2' });
+  bus.emit('massline:throw', { payloadId: 'wr2' });
   assert.equal(eventsOf(rec, PLANTS_RUTHS_KNOCK_EVENT, 'heldBeat').length, 1, 'held once, remembered');
   ruthsKnockPlant.destroy();
 });
@@ -1072,11 +1081,16 @@ test('PL-169 the old trail: follow it through and the out-trail shows; plough be
   const lamp = rec.spawns.find((s) => s.data && s.data.storyPropKind === 'old_trail_lamp');
   assert.equal(lamp.data.lampsFlashing, true, 'the lamp finds the follower');
 
-  // plough your own line beside it: both trails stay
-  bus.emit('massline:throw', { pos: { x: line.pts[0].x + 30, z: line.pts[0].z } });
-  assert.equal(rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line').length, 1);
+  // plough your own line beside it via live massline:throw payloadId (no pos on payload; player far away)
+  player.pos = { x: 5000, z: 5000 };
+  const thrown1 = fixtureEntity(state, 'th1', 'asteroid', { x: line.pts[0].x + 30, z: line.pts[0].z });
+  const thrown2 = fixtureEntity(state, 'th2', 'asteroid', { x: line.pts[1].x + 30, z: line.pts[1].z });
+  bus.emit('massline:throw', { payloadId: thrown1.id });
+  const own1 = rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line');
+  assert.equal(own1.length, 1);
+  assert.deepEqual(own1[0].pos, thrown1.pos, 'marker placed at thrown body position, not far player');
   assert.equal(eventsOf(rec, PLANTS_OLD_TRAIL_EVENT, 'bothTrails').length, 0);
-  bus.emit('massline:throw', { pos: { x: line.pts[1].x + 30, z: line.pts[1].z } });
+  bus.emit('massline:throw', { payloadId: thrown2.id });
   assert.equal(rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line').length, 2);
   assert.equal(eventsOf(rec, PLANTS_OLD_TRAIL_EVENT, 'bothTrails').length, 1);
   assert.ok(commsOf(rec, 'Both trails stay.').length >= 1);

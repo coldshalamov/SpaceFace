@@ -173,12 +173,6 @@ let deadlineDecodeDepth = 0;
 let visibleDecodeDepth = 0;
 let recoveryDecodeDepth = 0;
 
-export function deadlineDecodeActive() {
-  // A visible decode is on the tightest clock the system models — everything deadline-scoped
-  // applies to it as well.
-  return deadlineDecodeDepth > 0 || visibleDecodeDepth > 0;
-}
-
 /** The class any worker-decode post made right now should carry. */
 export function activeDecodeClass() {
   if (recoveryDecodeDepth > 0) return 'recovery';

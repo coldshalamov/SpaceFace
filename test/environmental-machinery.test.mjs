@@ -159,6 +159,7 @@ test('runtime registers warning before force, exits during calm, and publishes h
   const manifest = worldSiteManifestById(CINDER_SLUICE_SITE_ID);
   const record = createWorldSiteRecord(manifest, { tick: 0 });
   const events = [];
+  let reefChecks = 0;
   const fields = {
     byId: Object.create(null),
     registerEnvironmental(spec) { this.byId[spec.id] = { ...spec }; return this.byId[spec.id]; },
@@ -172,7 +173,10 @@ test('runtime registers warning before force, exits during calm, and publishes h
       delete this.byId[id];
       return had;
     },
-    hasExternal(id) { return !!this.byId[id]; },
+    hasExternal(id) {
+      if (id === PALLAS_REEF_FIELD.id) reefChecks++;
+      return !!this.byId[id];
+    },
     get live() { return this.byId[CINDER_SLUICE_FIELD.id] || null; },
   };
   const state = {
@@ -194,6 +198,7 @@ test('runtime registers warning before force, exits during calm, and publishes h
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
     assert.equal(fields.live.strength, 0, 'warning geometry exists before force');
+    assert.equal(reefChecks, 1, 'entry reconciles other sectors');
     assert.equal(fields.live.tag, undefined, 'fields owns the environmental presentation tag');
     assert.equal(events.filter((entry) => entry.name === 'hazard:enter').length, 1);
 
@@ -201,12 +206,16 @@ test('runtime registers warning before force, exits during calm, and publishes h
     state.tick = 180;
     system.update(1 / 60, state);
     assert.equal(fields.live.strength, CINDER_SLUICE_FIELD.strength, 'surge uses authored force');
+    assert.equal(reefChecks, 1, 'a continuing visit only services local machinery');
     assert.equal(events.filter((entry) => entry.name === 'hazard:enter').length, 1,
       'warning to surge does not duplicate hazard entry');
 
     state.simTime = 10;
     state.tick = 600;
+    fields._kernel = {};
+    fields.byId[PALLAS_REEF_FIELD.id] = { ...PALLAS_REEF_FIELD };
     system.update(1 / 60, state);
+    assert.equal(fields.byId[PALLAS_REEF_FIELD.id], undefined, 'a rebuilt field owner reconciles again');
     assert.equal(fields.live, null, 'calm window unregisters the current');
     assert.equal(events.filter((entry) => entry.name === 'hazard:exit').length, 1);
   } finally {

@@ -31,8 +31,14 @@ async function fixture() {
     if (key === 'kestrel') rootNode.addChild(document.createNode('MOTION_Pivot'));
     document.createScene().setExtras({ spacefaceAsset: { assetId: key } }).addChild(rootNode);
     const bytes = Buffer.from(await new NodeIO().writeBinary(document));
+    // ca20e678d8 ("Keep hull fittings... consistent from the Rig to flight
+    // [FND:CONTENT-1]") cross-validates ship packages against the real ship
+    // catalogue by source basename; fixture sources must not collide with a
+    // real package basename (kestrel.glb) or the triangle fixture is (rightly)
+    // rejected for missing sockets. The provenance behaviour under test is
+    // unchanged by the fixture filename.
     const pilot = { key, assetId: `sf.render.${key}`, runtimeAssetId: key, kind: 'ship', slot: 'body',
-      releaseAssetId: key, sourceUrl: `sources/${key}.glb`, releaseSha256: hash(bytes), releaseBytes: bytes.length,
+      releaseAssetId: key, sourceUrl: `sources/${key}-fixture.glb`, releaseSha256: hash(bytes), releaseBytes: bytes.length,
       rootNode: 'Root', dynamicNameIncludes: [], outputDir: `packages/${key}`, metadataUrl: `packages/${key}/render-package.json` };
     manifest.pilots.push(pilot);
     release.assets.push({ id: key, release: pilot.sourceUrl, releaseSha256: pilot.releaseSha256, releaseBytes: bytes.length });

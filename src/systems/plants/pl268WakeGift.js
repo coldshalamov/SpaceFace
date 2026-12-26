@@ -27,7 +27,7 @@ export const PLANTS_WAKE_WASH_EVENT = 'plants:pl268:wash';
 
 export const WAKE_TUNING = Object.freeze({
   plId: 'pl268',
-  superMass: 300,            // a superhauler by mass
+  superMass: 200,            // a heavy hauler by mass (ship_atlas heavy_hauler = 200)
   wakeRangeWu: 140,          // the wake you can ride
   wakeAlignDot: 0.6,         // behind the heading
   rideSpeedWu: 30,
@@ -54,7 +54,8 @@ export function isRidingWake(e, player, t = WAKE_TUNING) {
   const h = headingOf(e);
   const hx = Math.cos(h);
   const hz = Math.sin(h);
-  const dot = (dx * hx + dz * hz) / d;
+  // Behind the hauler: the vector from hauler to player points opposite its forward heading.
+  const dot = -(dx * hx + dz * hz) / d;
   if (dot < t.wakeAlignDot) return false;
   const speed = Math.hypot(finite(player.vel.x), finite(player.vel.z));
   return speed >= t.rideSpeedWu;
@@ -67,12 +68,12 @@ export const wakeOps = {
     this._wakeRun = null;            // { haulerId, until, lastAt }
     this._wakeBoostAt = -Infinity;
     const bus = this.bus;
-    if (!bus || typeof bus.on !== 'function') return;
+    if (!bus || typeof bus.on !== 'function' || this._wakeListening === (this._unsubs ||= [])) return;
+    this._wakeListening = this._unsubs;
     const on = (event, fn) => {
       const off = bus.on(event, fn);
-      if (typeof off === 'function') this._wakeUnsubs.push(off);
+      if (typeof off === 'function') this._unsubs.push(off);
     };
-    this._wakeUnsubs = this._wakeUnsubs || [];
     on('ship:boostStart', (p = {}) => {
       const state = this.state;
       if (!state || (state.mode && state.mode !== 'flight')) return;
@@ -80,9 +81,6 @@ export const wakeOps = {
       this._wakeBoostAt = finite(state.simTime, 0);
     });
     on('sector:exit', () => this._resetWake());
-    on('save:loaded', () => this._resetWake());
-    on('game:new', () => this._resetWake());
-    on('game:newGame', () => this._resetWake());
   },
 
   _resetWake() {
@@ -139,15 +137,17 @@ export const wakeOps = {
       row = { startedAt: now, held: 0, day, lastAt: now };
       memory.set(e.id, row);
     }
+    // Traffic calls this every few ticks, not every tick: count the sim time that really passed.
+    const gap = Math.min(0.5, Math.max(0, now - row.lastAt));
     row.lastAt = now;
 
-    if (!isRidingWake(e, player)) { row.held = Math.max(0, row.held - 0.5); return false; }
+    if (!isRidingWake(e, player)) { row.held = Math.max(0, row.held - gap * 30); return false; }
 
     // Honk for more: boosting hard inside the wake after the farewell earns the wash.
     const boosted = now - this._wakeBoostAt <= 4;
     if (row.done && boosted) return this._startWash(e, player, now, 'honked');
 
-    row.held += 1 / 60;
+    row.held += gap;
     if (row.held < WAKE_TUNING.rideHoldS) return false;
 
     // The gate: a real station within reach of the hauler.
@@ -170,6 +170,7 @@ export const wakeOps = {
       row.done = false; // a new day: the farewell can be earned again
     }
     row.done = true;
+    row.held = 0; // the wash is for riding it again, not for still being there
     this._wakeDayDone = day;
     // The helmsman flashes lamps twice in farewell at the gate.
     const ed = e.data || (e.data = {});
@@ -182,6 +183,10 @@ export const wakeOps = {
   },
 
   _startWash(e, player, now, why) {
+    // One wash per provocation: the next needs another whole ride, or another honk.
+    const row = this._wakeMemory?.get(e.id);
+    if (row) row.held = 0;
+    this._wakeBoostAt = -Infinity;
     this._wakeRun = { haulerId: e.id, until: now + WAKE_TUNING.washBeatS, lastAt: now };
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('audio:cue', { id: 'warning', position: null, gain: 0.45, rate: 0.8 });

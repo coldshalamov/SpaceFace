@@ -148,9 +148,12 @@ function padRig() {
   return { gp: createGamepad({ bus: null, state }), state };
 }
 
+// e18edc6d6f ("[FND:PLAY-BREAK-ROLL] Space (RB on a pad) rolls the ship... (moves
+// replays)") deliberately moved boost off RB (index 5, now breakRoll) onto the
+// L3 stick click (index 10). These edge pins follow the boost binding.
 test('x38 gamepad: disconnect clears held boost with no stuck edge after', () => {
   const { gp, state } = padRig();
-  gp.tick(1 / 60, state, null, snapPads([padFrame('pad-a', [5])])); // RB = boost
+  gp.tick(1 / 60, state, null, snapPads([padFrame('pad-a', [10])])); // L3 = boost
   assert.equal(gp.actions.boost.held, true);
   assert.equal(gp.actions.boost.pressed, true);
 
@@ -171,17 +174,17 @@ test('x38 gamepad: a takeover pad fires only its fresh edge, inherited holds sta
   gp.tick(1 / 60, state, null, snapPads([a, null]));
   gp.tick(1 / 60, state, null, snapPads([a, bQuiet])); // pad-b seen, sampled neutral
 
-  // Pad-b takes over with A (0) freshly pressed and RB (5) already held down.
-  gp.tick(1 / 60, state, null, snapPads([a, padFrame('pad-b', [0, 5])]));
+  // Pad-b takes over with A (0) freshly pressed and L3 (10) already held down.
+  gp.tick(1 / 60, state, null, snapPads([a, padFrame('pad-b', [0, 10])]));
   assert.equal(gp.actions.pull.pressed, true, 'the deliberate fresh edge fires once');
-  assert.equal(gp.actions.boost.held, false, 'the inherited held RB does not ride the swap');
+  assert.equal(gp.actions.boost.held, false, 'the inherited held L3 does not ride the swap');
   assert.equal(gp.actions.boost.pressed, false);
 
   gp.tick(1 / 60, state, null, snapPads([a, padFrame('pad-b', [0])]));
   assert.equal(gp.actions.boost.released, false, 'releasing an inherited hold is not a release edge');
 
-  gp.tick(1 / 60, state, null, snapPads([a, padFrame('pad-b', [5])]));
-  assert.equal(gp.actions.boost.pressed, true, 'a fresh RB press after release fires normally');
+  gp.tick(1 / 60, state, null, snapPads([a, padFrame('pad-b', [10])]));
+  assert.equal(gp.actions.boost.pressed, true, 'a fresh L3 press after release fires normally');
   gp.destroy();
 });
 

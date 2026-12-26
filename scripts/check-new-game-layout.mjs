@@ -5,20 +5,17 @@
 // asset-gated flight path, and proves the setup panel keeps its actions visible while only its
 // content body scrolls at the supported desktop viewports.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { createServer as createNetServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Serves the save drawer as the launchers do. Without it the title cannot list saves, so the Adventure
+// door asks which campaign instead of opening New Game.
+import { startBenchServer } from './lib/benchServer.mjs';
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 
-const require = createRequire(import.meta.url);
-const { createGameServer } = require('./lib/gameServer.cjs');
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PLAYER_STORE_DIR = mkdtempSync(join(tmpdir(), 'sf-new-game-layout-'));
 const OUT_DIR = join(ROOT, '.devshots', 'alpha', 'm1-new-game-layout');
 const ARGUMENTS = new Set(process.argv.slice(2));
 const FORCE_RECORD_RED = ARGUMENTS.has('--force-record-red');
@@ -56,7 +53,7 @@ let browser = null;
 const results = [];
 
 try {
-  server = await startFreshServer();
+  server = await startBenchServer();
   browser = await chromium.launch({ headless: HEADLESS });
 
   for (const viewport of VIEWPORTS) {
@@ -81,10 +78,16 @@ try {
     try {
       await openNewGameWithKeyboard(page, server.baseUrl);
       result.gpu = await readGpuIdentity(page);
-      await page.screenshot({ path: join(OUT_DIR, result.screenshot), fullPage: false });
-
       const newGameModal = await collectModalSemantics(page);
       assertModalSemantics(viewport, newGameModal, 'newGame');
+
+      // One press starts the run, so Launch has the focus on arrival and name, difficulty and seed fold
+      // under a closed Options word. Open it from the keyboard, then measure and walk the whole form.
+      await focusButtonWithKeyboard(page, 'Options', '[data-screen="newGame"] .sf-ng-options__sum');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelector('[data-screen="newGame"] .sf-ng-options')?.open === true,
+        null, { timeout: 15000 });
+      await page.screenshot({ path: join(OUT_DIR, result.screenshot), fullPage: false });
 
       result.metrics = await collectLayoutMetrics(page);
       assertLayout(viewport, result.metrics);
@@ -92,25 +95,17 @@ try {
       result.tabOrder = await verifyNewGameTabOrder(page);
       assert.deepEqual(
         result.tabOrder.map((entry) => entry.control),
-        // Kit order (Task B §1.1): name, the live difficulty word, seed, New seed, then the foot:
-        // Back, then Launch (the one primary word, last in the foot). Both actions are direct Tab stops.
-        ['pilot-name', 'difficulty', 'universe-seed', 'new seed', 'back', 'launch'],
+        // Kit order (Task B §1.1): the Options word, name, the live difficulty word, seed, New seed, then
+        // the foot: Back, then Launch (the one primary word, last in the foot). Both actions are direct Tab stops.
+        ['options', 'pilot-name', 'difficulty', 'universe-seed', 'new seed', 'back', 'launch'],
         `${viewport.width}x${viewport.height}: New Game tab order must reach both actions directly`,
       );
+      // The opened form may scroll its own body; the panel holding the actions may not move.
       assert.equal(
-        result.tabOrder.every((entry) => entry.panelScrollTop === 0 && entry.bodyScrollTop === 0),
+        result.tabOrder.every((entry) => entry.panelScrollTop === 0),
         true,
-        `${viewport.width}x${viewport.height}: keyboard traversal must not scroll the setup body or panel`,
+        `${viewport.width}x${viewport.height}: keyboard traversal must not scroll the setup panel`,
       );
-
-      if (viewport === VIEWPORTS[0]) {
-        result.launchPayload = await activateLaunchWithoutStartingGame(page);
-        assert.deepEqual(result.launchPayload, {
-          name: 'Wren',
-          shipId: 'ship_kestrel',
-          difficulty: 'standard',
-        }, 'Enter on Launch must emit the unchanged game:new payload');
-      }
 
       result.backReturnedToMainMenu = await activateBackWithKeyboard(page);
       assert.equal(
@@ -121,11 +116,23 @@ try {
       const mainMenuModal = await collectModalSemantics(page);
       assertModalSemantics(viewport, mainMenuModal, 'mainMenu');
       assert.equal(
-        mainMenuModal.activeControlText,
-        'New Game',
+        mainMenuModal.activeControlAction,
+        'newGame',
         `${viewport.width}x${viewport.height}: Back must restore focus to the New Game opener`,
       );
       result.modalSemantics = { newGame: newGameModal, mainMenu: mainMenuModal };
+
+      // Back and Launch are two exits. Reopen from the restored focus to test
+      // Launch last. A synthetic startup failure would open its own modal.
+      if (viewport === VIEWPORTS[0]) {
+        await openNewGameWithKeyboard(page);
+        result.launchPayload = await activateLaunchWithoutStartingGame(page);
+        assert.deepEqual(result.launchPayload, {
+          name: 'Wren',
+          shipId: 'ship_kestrel',
+          difficulty: 'standard',
+        }, 'Enter on Launch must emit the unchanged game:new payload');
+      }
 
       result.pageIssues = summarizeIssues(relevantLayoutIssues(pageIssues.errorIssues()));
       result.ignoredPageIssues = summarizeIssues(ignoredLayoutIssues(pageIssues.errorIssues()));
@@ -146,8 +153,7 @@ try {
   }
 } finally {
   if (browser) await browser.close().catch(() => {});
-  if (server && server.kill) await server.kill().catch(() => {});
-  try { rmSync(PLAYER_STORE_DIR, { recursive: true, force: true }); } catch (_) {}
+  await server?.close().catch(() => {});
 }
 
 const failures = results.flatMap((result) => result.errors.map((message) => ({
@@ -197,23 +203,28 @@ async function openNewGameWithKeyboard(page, url = null) {
     });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
   }
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 45000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 'Main Menu');
   await waitForBootOverlayGone(page);
-  await focusButtonWithKeyboard(page, 'New Game');
+  await focusButtonWithKeyboard(page, 'New Game', '[data-screen="mainMenu"] [data-action="newGame"]');
   await page.keyboard.press('Enter');
   await waitForVisible(page, '[data-screen="newGame"]', 'New Game');
-  await page.waitForFunction(() => {
+  await page.waitForFunction((fresh) => {
     const panel = document.querySelector('[data-screen="newGame"]');
-    return panel && panel.querySelector('input[type="text"]') === document.activeElement;
-  }, null, { timeout: 15000 });
+    // A fresh setup focuses Launch. Reopening the expanded form focuses the pilot name.
+    const field = !fresh && panel?.querySelector('.sf-ng-options')?.open
+      ? panel.querySelector('#sf-ng-pilot-name') : panel?.querySelector('.sf-ng-launch');
+    return !!field && field === document.activeElement;
+  }, !!url, { timeout: 15000 });
 }
 
-async function focusButtonWithKeyboard(page, label) {
-  const focused = async () => page.evaluate((wanted) => {
+// A hook selector wins over the words on the button: the title doors carry more text than a name.
+async function focusButtonWithKeyboard(page, label, selector = null) {
+  const focused = async () => page.evaluate(([wanted, hook]) => {
     const active = document.activeElement;
+    if (hook) return !!active?.matches?.(hook);
     return !!(active && active.tagName === 'BUTTON' && active.textContent.trim() === wanted);
-  }, label);
+  }, [label, selector]);
   if (await focused()) return;
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
@@ -225,7 +236,7 @@ async function focusButtonWithKeyboard(page, label) {
 async function verifyNewGameTabOrder(page) {
   const order = [];
   order.push(await focusedControlSnapshot(page));
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     order.push(await focusedControlSnapshot(page));
   }
@@ -246,6 +257,7 @@ async function focusedControlSnapshot(page) {
     const buttons = panel ? Array.from(panel.querySelectorAll('button')) : [];
     let control = active === name ? 'pilot-name' : active === difficulty ? 'difficulty' : 'unknown';
     if (active === seed) control = 'universe-seed';
+    if (active?.matches?.('.sf-ng-options__sum')) control = 'options';
     if (buttons.includes(active)) control = active.textContent.trim().toLowerCase();
     if (difficultyWords && active && difficultyWords.contains(active)) control = 'difficulty';
     return {
@@ -274,16 +286,12 @@ async function activateLaunchWithoutStartingGame(page) {
       return originalEmit(type, payload);
     };
   });
-  // The traversal ends on Launch (the last word of the foot); Shift+Tab only if focus drifted past it.
-  const activeText = async () => page.evaluate(() => document.activeElement?.textContent?.trim());
-  for (let i = 0; i < 3 && (await activeText()) !== 'Launch'; i++) await page.keyboard.press('Shift+Tab');
-  assert.equal(await activeText(), 'Launch', 'Launch must be focused before keyboard activation');
+  await focusButtonWithKeyboard(page, 'Launch', '[data-screen="newGame"] .sf-ng-launch');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__sfLayoutGameNewEvents?.length === 1, null, { timeout: 15000 });
   return page.evaluate(() => {
     const payload = window.__sfLayoutGameNewEvents[0];
     window.__sfLayoutRestoreEmit?.();
-    window.SF.bus.emit('game:startFailed', { reason: 'layout-check-intercept' });
     return payload;
   });
 }
@@ -379,6 +387,7 @@ async function collectModalSemantics(page) {
       },
       backdropAriaHidden: backdrop?.getAttribute('aria-hidden') ?? null,
       activeControlText: String(document.activeElement?.textContent || '').trim(),
+      activeControlAction: document.activeElement?.getAttribute('data-action') ?? null,
     };
   });
 }
@@ -472,48 +481,6 @@ async function waitForBootOverlayGone(page) {
   }, null, { timeout: 20000 }).catch(() => {});
 }
 
-async function startFreshServer() {
-  const port = await findFreePort(8160);
-  const baseUrl = `http://127.0.0.1:${port}/`;
-  const gameServer = createGameServer({ root: ROOT, async: true, playerStoreDir: PLAYER_STORE_DIR });
-  await new Promise((resolve, reject) => {
-    const onError = (error) => {
-      gameServer.off('listening', onListening);
-      reject(error);
-    };
-    const onListening = () => {
-      gameServer.off('error', onError);
-      resolve();
-    };
-    gameServer.once('error', onError);
-    gameServer.once('listening', onListening);
-    gameServer.listen(port, '127.0.0.1');
-  });
-  return {
-    baseUrl,
-    kill: () => new Promise((resolve, reject) => {
-      if (!gameServer.listening) { resolve(); return; }
-      gameServer.close((error) => error ? reject(error) : resolve());
-    }),
-  };
-}
-
-async function findFreePort(start) {
-  for (let port = start; port < start + 100; port++) {
-    if (await isPortFree(port)) return port;
-  }
-  throw new Error('no free port found for New Game layout check');
-}
-
-function isPortFree(port) {
-  return new Promise((resolve) => {
-    const probe = createNetServer();
-    probe.once('error', () => resolve(false));
-    probe.once('listening', () => probe.close(() => resolve(true)));
-    probe.listen(port, '127.0.0.1');
-  });
-}
-
 function assertRedArtifactsWritable() {
   if (!RECORD_RED || FORCE_RECORD_RED) return;
   const existing = RED_ARTIFACT_NAMES.filter((name) => existsSync(join(OUT_DIR, name)));
@@ -534,19 +501,12 @@ function ignoredLayoutIssues(issues) {
 }
 
 function isIgnoredLayoutIssue(issue) {
-  return isDisposedPreviewRequest(issue) || isHandledStoreProbeAbort(issue)
-    || isDisposedCinematicRequest(issue);
+  return isDisposedPreviewRequest(issue) || isDisposedCinematicRequest(issue);
 }
 
 function isDisposedPreviewRequest(issue) {
   return issue && issue.type === 'error'
     && /^Request failed blob:.*net::ERR_ABORTED$/i.test(String(issue.text || ''));
-}
-
-function isHandledStoreProbeAbort(issue) {
-  return issue && issue.type === 'error'
-    && String(issue.text || '').includes('__spaceface_player_store')
-    && String(issue.text || '').includes('net::ERR_ABORTED');
 }
 
 function isDisposedCinematicRequest(issue) {

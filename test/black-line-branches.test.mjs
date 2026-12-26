@@ -17,7 +17,7 @@ test('winning the physical tug retains the sample and settles full pay at Helios
   h.bus.emit('dock:docked', createDockIntent(h.state, { stationId: 'station_helios' }, h.player));
   assert.equal(h.mission.status, 'completed');
   assert.equal(h.state.story.beatIndex, 1);
-  assert.equal(credits.find(p => p.reason === 'story:cold_start')?.amount, STORY_BEATS[0].reward.credits);
+  assert.equal(credits.find(p => p.reason === `mission:${h.mission.id}`)?.amount, STORY_BEATS[0].reward.credits);
 });
 
 test('losing the physical tug takes the sample and settles 60 percent while opening the lead', () => {
@@ -34,7 +34,7 @@ test('losing the physical tug takes the sample and settles 60 percent while open
   h.bus.emit('dock:docked', createDockIntent(h.state, { stationId: 'station_helios' }, h.player));
   assert.equal(h.mission.status, 'completed');
   assert.equal(h.state.story.beatIndex, 1);
-  assert.equal(credits.find(p => p.reason === 'story:cold_start')?.amount, Math.round(STORY_BEATS[0].reward.credits * 0.6));
+  assert.equal(credits.find(p => p.reason === `mission:${h.mission.id}`)?.amount, Math.round(STORY_BEATS[0].reward.credits * 0.6));
 });
 
 
@@ -54,6 +54,6 @@ test('docking with the sample during a live tug wins and releases the black ship
   assert.equal(h.state.story.flags.contract_47a_tug_outcome, 'won');
   assert.equal(h.mission.status, 'completed');
   assert.equal(h.state.story.beatIndex, 1);
-  assert.equal(credits.find(p => p.reason === 'story:cold_start')?.amount, STORY_BEATS[0].reward.credits);
+  assert.equal(credits.find(p => p.reason === `mission:${h.mission.id}`)?.amount, STORY_BEATS[0].reward.credits);
   assert.equal(h.state.entities.has(h.escort.id), false);
 });

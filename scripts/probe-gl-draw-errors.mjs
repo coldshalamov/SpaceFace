@@ -17,6 +17,7 @@
 //   ... --route=swarm --seconds=20
 //
 // Exit codes: 0 no refused draw, 1 a refused draw was witnessed, 2 the probe itself failed.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -265,9 +266,8 @@ try {
   if (ROUTE === 'swarm') {
     if (!(await clickButton(page, 'Swarm'))) throw new Error('no Swarm door');
     await page.waitForTimeout(500);
-  } else if (!(await clickButton(page, 'New Game'))) {
-    throw new Error('no New Game button');
   } else {
+    await pressNewGame(page);
     await page.waitForTimeout(400);
   }
   if (!(await clickButton(page, 'Launch'))) throw new Error('no Launch button');

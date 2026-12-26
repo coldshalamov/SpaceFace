@@ -68,7 +68,8 @@ test('successful player extraction gets the shared face, holding the same finite
 });
 
 test('selection, empty aim, denied work and another cutter do not reserve a face', () => {
-  for (const mutate of [f => {}, f => { f.beam(); f.s.input.worldObjectTargetId = null; },
+  // e70e112d5c deleted the pointer-pick mining branch: a held beam no longer needs a world-object target.
+  for (const mutate of [f => {},
     f => { f.beam(); f.rock.data.siteAnchored = true; },
     f => { f.beam(); f.s.player.beamMode = 'repair'; },
     f => { f.sim.registry.get('mining').applyMining(f.rock.id, 18, DT, f.worker.id); },
@@ -210,7 +211,8 @@ test('native first ticket pays once from the pilot’s shared-face cut, without 
     assert.equal(mission.status,'completed');assert.equal(s.missions.starterJobStep.starter_hitch,2);
     assert.equal(awards.filter(e=>e.amount===560).length,1,JSON.stringify(awards));
     assert.equal(awards.length,1);assert.ok(cuts.every(e=>e.sourceEntityId===h.player.id));
-    const quantity=yields.reduce((n,e)=>n+e.qty,0);assert.ok(quantity>0&&quantity<=30,JSON.stringify(yields));
+    // X-07 vent bonuses are minted by design and flagged; the face itself still yields at most yieldU.
+    const quantity=yields.filter(e=>!e.ventBonus).reduce((n,e)=>n+e.qty,0);assert.ok(quantity>0&&quantity<=30,JSON.stringify(yields));
     assert.equal(heliosSharedCutRead(s,worker),null);assert.equal(worker.data.minerShiftActive,false);
     assert.equal(worker.data.minerShiftBeamS,undefined,'no NPC extraction was spent or replayed');
     console.log('SHARED_CUT_TICKET_NATIVE',JSON.stringify({frames,quantity,starterStep:s.missions.starterJobStep.starter_hitch,

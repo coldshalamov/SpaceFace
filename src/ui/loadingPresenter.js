@@ -9,7 +9,7 @@ import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
 import { playLaunchWave } from './launchWave.js';
-import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
+import { bootLedger, getLoadSession, watchOpeningHandles } from '../core/loadSession.js';
 import { mountPlace } from './placeBackdrop.js';
 import { reducedMotion } from './orrery/motion.js';
 import {
@@ -41,11 +41,10 @@ const RESTORE_DESTINATION = 'Continue';
 const ADVENTURE_EMBARKS = ['name', 'shipId', 'starter', 'difficulty'];
 // Launch marks that are NOT the Adventure world. `crucibleLaunch` is the one
 // `gameNewOptionsForSandboxConfig` writes for a survival/sparring launch (the setup nests at
-// `crucibleSetup.survivalSetup`); racing and physics ride top-level booleans of their own.
+// `crucibleSetup.survivalSetup`); racing rides a top-level boolean of its own.
 const SPECIALIZED_ROUTES = Object.freeze({
   crucibleLaunch: 'Crucible',
   racingSession: 'Circuits',
-  physicsVenueSession: 'Physics challenges',
 });
 // Route keys stay internal; the player reads the mode's own name (design/overhaul/08_INTERFACE.md §5:
 // "Crucible" never reaches a player-facing string — the mode is "Swarm" everywhere the player sees it).
@@ -81,22 +80,14 @@ export function swarmSceneLine(ruleset, arenaId, startWave = 1) {
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
 // UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
 export const PCT_STALL_MS = 1500;
-export const ADMISSION_QUIET_MS = 400;
-export const ADMISSION_DRAIN_CAP_MS = 3000;
-export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
-// Needle settle before the shell starts its fade.
-export const REVEAL_FINISH_MS = 200;
 // Outlasts the .22 s fade on #boot-overlay[data-dissolve] (styles/intro.css).
 const DISSOLVE_MS = 260;
 
 // LAUNCH-4: a resident lift. A later Again often presents a picture that compiled no shader
-// program and admitted nothing: the finished picture then sat under the veil 0.6-0.7 s on fixed
-// timers (the 1200 ms settle floor, the 400 ms quiet window or the Swarm 500 ms drain, the 200 ms
-// needle). The census is renderer.info.programs (three.js's live program list; ids only grow), taken
-// when the launch's veil rises. Same census and no pending admissions at first draw = resident: the
-// veil lifts once the settle's idle periods have run (garbage still collects behind it) and the
-// pre-roll's smooth frames are in. Any program created, or any admission pending, on any poll
-// before the lift latches back to today's timing; first launches always create programs.
+// program. The census is renderer.info.programs (three.js's live program list; ids only grow),
+// taken when the launch's veil rises. Same census at first draw = resident: the veil-settle term
+// skips its 1200 ms floor, while the idle periods still run (garbage collects behind the veil) and
+// the pre-roll's smooth frames must be in. First launches always create programs.
 export function programCensus(renderer) {
   const programs = renderer && renderer.info && renderer.info.programs;
   if (!Array.isArray(programs)) return null;
@@ -110,78 +101,6 @@ export function programCensus(renderer) {
 
 export function sameProgramCensus(before, after) {
   return !!before && !!after && before.count === after.count && before.maxId === after.maxId;
-}
-
-/** The admission gauge with its drain cap and quiet window. The presenter does NOT reveal on it: the
- *  active LoadSession's first-picture requirement is the only "work is done" answer (LOAD-16), and no
- *  clock promotes pending work to ready. Kept as a pure helper for the gate tests.
- *  Off the resident path it is: drain cap since the first poll, then pending
- *  admissions quiet for ADMISSION_QUIET_MS. `readPending` returns pendingPipelineAdmissions() (or
- *  null when there is no gauge); `settleTerm` the veil-readiness share of it. */
-export function createRevealAdmission({
-  drainCapMs = ADMISSION_DRAIN_CAP_MS,
-  now = () => Date.now(),
-  baseline = null,
-  census = () => null,
-  readPending = () => null,
-  // Named hard gates (the Foundry hall's flight-rig compile, the title dwell's hand-over): while any
-  // is open the drain cap does not apply and the reveal waits with no clock: it opens when the gate's
-  // work finishes, and a gate that fails ends the launch (GATE_FAILED), never the veil.
-  readHardPending = () => 0,
-  settleTerm = () => null,
-  onResident = () => {},
-} = {}) {
-  let firstSeenAt = null;
-  let quietSince = null;
-  let drainReported = false;
-  let residency = baseline ? 'unknown' : 'no';
-  const evaluate = (total) => {
-    if (residency === 'no') return;
-    const term = Number(settleTerm());
-    const admissions = Number.isFinite(term) ? total - term : NaN;
-    let sameCensus = false;
-    try { sameCensus = sameProgramCensus(baseline, census()); } catch (_) { sameCensus = false; }
-    const next = admissions === 0 && sameCensus ? 'resident' : 'no';
-    if (next === residency) return;
-    residency = next;
-    onResident(next === 'resident');
-  };
-  return {
-    settled() {
-      const t = now();
-      // The drain has its own short cap past the first draw: smooth-from-the-first-second must
-      // not cost a long load. Whatever is still pending then links after the lift.
-      if (firstSeenAt === null) firstSeenAt = t;
-      let hard = 0;
-      try { hard = Number(readHardPending()) || 0; } catch (_) { hard = 0; }
-      if (hard > 0) { quietSince = null; return false; }
-      let pending = null;
-      try { pending = readPending(); } catch (_) { pending = null; }
-      // The drain cap opens the veil with admissions still running (the Swarm 500 ms cap and the
-      // 3 s cap are one stage): report the units it gave up waiting for once per admission, and
-      // only when work is still pending, then lift as today.
-      if (t - firstSeenAt >= drainCapMs) {
-        // The optional idle allowance can outlast the short Swarm drain.
-        // Only outstanding GPU work is a failed admission at the deadline.
-        const unfinished = pending - (settleTerm() === 1 ? 1 : 0);
-        if (!drainReported && unfinished > 0) {
-          drainReported = true;
-          noteLoadTimerExpired('reveal-drain', unfinished, drainCapMs);
-        }
-        return true;
-      }
-      const total = pending;
-      if (total === null) return true;
-      evaluate(total);
-      if (total > 0) { quietSince = null; return false; }
-      if (residency === 'resident') return true;
-      if (quietSince === null) quietSince = t;
-      return t - quietSince >= ADMISSION_QUIET_MS;
-    },
-    resident: () => residency === 'resident',
-    /** The needle's finish before the shell fades; a resident lift has nothing left to finish. */
-    finishMs: () => (residency === 'resident' ? 0 : REVEAL_FINISH_MS),
-  };
 }
 
 /** One presenter for browser/Electron, boot/New Game/Continue; rendering never authorizes flight. */
@@ -1094,6 +1013,31 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let foregroundGauge = null;
   let realStallWatch = null;
   let stallWanted = false;
+  // Every wait between the counted work and the lift, for the log. The stage on the failure screen is
+  // only the last one a loader named, not what was still open. `revealProbe` is the lift's own answer.
+  let revealProbe = null;
+  const logStallWaits = (launch) => {
+    try {
+      const view = requirementWatch?.requirement?.snapshot?.();
+      const restore = state.render.continueAdmission;
+      console.warn('[boot] stall waits ' + JSON.stringify({
+        mode: state.mode, stage: activeStage?.id ?? null, finishStep: launch.opening.finishStep ?? null,
+        gates: [...launch.veil.hardGates.values()].map((gate) => `${gate.name}${gate.fatal ? '!' : ''}@${gate.generation}`),
+        compiling: state.render.pendingPipelineAdmissions?.() ?? null,
+        verdict: view?.kind ?? null, units: view ? `${view.completedUnits}/${view.requiredUnits}` : null,
+        attached: view?.attached ?? null, receipts: view?.receiptsReady ?? null, submitted: !!view?.submitted,
+        refused: launch.picture.preSubmitValidation?.reason ?? null,
+      }));
+      console.warn('[boot] stall reveal ' + JSON.stringify({
+        openingSubmitted: launch.veil.openingSubmitted, holdsSim: launch.veil.holdsSim, armed: !!launch.veil.reveal,
+        worldFrames: state.render.worldSubmittedFrames, paintedAt: launch.paint.firstPlayableFrameAt ?? null,
+        restore: restore ? { admission: restore.admission, submitted: restore.submittedFrame,
+          uncovered: restore.uncoveredFrame, picture: !!restore.picture } : null,
+        run: state.render.admissionRunGeneration, releasing: !!pendingRelease,
+        poll: revealProbe ? revealProbe() : 'never started',
+      }));
+    } catch (error) { console.warn('[boot] stall waits could not be read', error?.message); }
+  };
   const buildStallWatch = (mod) => {
     if (realStallWatch || disposed) return;
     foregroundGauge = mod.createLoadForegroundGauge();
@@ -1107,6 +1051,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       progress: stallProgressMark,
       onStall: () => {
         const launch = state?.render && getLoadSession(state.render);
+        if (launch) logStallWaits(launch);
         const actor = launch?.opening?.currentActor;
         if (actor) console.warn('[boot] Flight preparation stalled', actor.type, actor.id, actor.leg);
         const waiting = launch?.veil.work.pending();
@@ -1399,7 +1344,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       if (revealPollTimer === null) revealPollTimer = setTimeout(() => poll('timer'), 200);
     };
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
+    const polls = { raf: 0, timer: 0 };
     const poll = (source, frameTime) => {
+      polls[source] += 1;
       const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (!current()) return;
@@ -1485,6 +1432,13 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       }
     };
     const pollFrame = (time) => poll('raf', time);
+    revealProbe = () => ({
+      superseded: launchId !== session, visible: visible(), sameRender: renderOwner() === render,
+      sameLoad: getLoadSession(render) === owner, aborted: owner.aborted,
+      sameRun: render.admissionRunGeneration === revealGeneration, polls, exactAdventureOpening,
+      windowFrame: windowFrameNow(), windowBaseline, firstDraw: firstDrawSubmitted(),
+      requirement: requirementReady(), fatalGates: pendingFatalGates(), preroll: preroll.snapshot(clockNow()),
+    });
     waitAgain();
   }
   // Escape on the pane is Back to menu. It listens on the window so it answers before the title's own Escape.

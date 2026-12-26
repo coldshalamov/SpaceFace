@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  createHud,
   contactDisplayBand,
   contactDisplayLimit,
   contactOverflowSummary,
@@ -17,22 +18,19 @@ import {
 import { HUD_RATES } from '../src/ui/hudRates.js';
 import { SCROLL_EXTENT_CSS } from '../src/ui/orrery/scrollExtent.js';
 
+import { makeEntity } from '../src/core/entity.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { installDom } from '../test/helpers/hud-fake-dom.mjs';
+
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const checks = [
   // ---- §1: Persistent flight information remains reachable ---------------
   {
     path: 'src/ui/hud.js',
-    label: 'Flight HUD keeps the contact roster, target detail and in-world target status reachable',
-    needs: [
-      'sf-overview',
-      'createTargetPanel(ctx)',
-      'sf-target-arcs',
-      // f0480ee6f moved the destination painter from hudAttention's formatDestinationLine to
-      // flightDestinationSurface (one destination line: where, then the readings); the call site
-      // now passes the temporary-circuit flag as a third argument.
-      'flightDestinationSurface(state, command, temporaryCircuit)',
-    ],
+    label: 'Flight HUD keeps the contact roster and target detail reachable',
+    needs: ['sf-overview', 'createTargetPanel(ctx)'],
     forbids: [
       'SHIP CONDITION',
     ],
@@ -59,8 +57,7 @@ const checks = [
   },
 
   // ---- §3: Target Panel v2 ------------------------------------------------
-  // J07 condensed the 8-line card to a threat badge + range bar; hp moved to the in-world
-  // target arcs (asserted separately below). The segmented sf-bar--* classes are gone by design.
+  // Health is painted by the shared marker canvas. Check its live inputs below.
   {
     path: 'src/ui/targetPanel.js',
     label: 'Target panel v2 — threat badge, range bar, distance, closing speed, gimmick tag',
@@ -118,21 +115,6 @@ const checks = [
     ],
   },
 
-  // ---- §3: Target status mirrored in-world --------------------------------
-  {
-    path: 'src/ui/hud.js',
-    label: 'Target status overlay — shield, armor and hull layers use the real hp fractions and clear on death',
-    needs: [
-      'sf-arc-shield',
-      'sf-arc-armor',
-      'sf-arc-hull',
-      'tgt.shield / tgt.shieldMax',
-      'tgt.armorHp / tgt.armorMax',
-      'tgt.hull / tgt.hullMax',
-      'if (!tgt || !tgt.alive || !tgtAnchor)',
-    ],
-  },
-
   // ---- §4: Radar honesty --------------------------------------------------
   {
     path: 'src/ui/chart/chartMinimap.js',
@@ -165,20 +147,6 @@ const checks = [
       'drawWaypointPin',
       'waypointMapLabel',
       'waypointClickTarget',
-    ],
-  },
-
-  // ---- §3 HP-fraction accuracy (source contract) --------------------------
-  {
-    path: 'src/ui/hud.js',
-    label: 'Target arc hp-fraction accuracy — correct division formula for each layer',
-    needs: [
-      'tgt.shieldMax',
-      'tgt.armorMax',
-      'tgt.hullMax',
-      'tgt.shield / tgt.shieldMax',
-      'tgt.armorHp / tgt.armorMax',
-      'tgt.hull / tgt.hullMax',
     ],
   },
 
@@ -215,6 +183,63 @@ const checks = [
     ],
   },
 ];
+
+// Drive the same frames as flight. The HUD owns the samples, markerCanvas owns their paint.
+{
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.player.targetId = 2;
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.nav.waypoint = { label: 'Test Beacon', pos: { x: 450, z: 40 } };
+  const player = makeEntity({ id: 1, type: 'ship', team: 1 });
+  const target = makeEntity({ id: 2, type: 'ship', team: 3, pos: { x: 100, z: 40 }, radius: 14 });
+  Object.assign(target, { shield: 40, shieldMax: 80, armorHp: 10, armorMax: 40, hull: 90, hullMax: 120 });
+  for (const entity of [player, target]) {
+    state.entityList.push(entity);
+    state.entities.set(entity.id, entity);
+  }
+  const dom = installDom({ countWrites: true, advanceClock: true });
+  let hud;
+  try {
+    const worldToScreen = (p, out = {}) => Object.assign(out, { x: 640 + p.x, y: 360 + p.z, onScreen: true });
+    hud = createHud({ state, bus: createBus(), helpers: { worldToScreen } });
+    function frame() {
+      state.simTime += .05;
+      state.tick++;
+      dom.advanceTime(50);
+      hud.frame(.05);
+      return hud.getWorldMarkerState().source.targetBars;
+    }
+    const bars = frame();
+    assert.ok(bars.visible && bars.width > 0, 'the live selection has a target status marker');
+    assert.deepEqual([bars.shield, bars.armor, bars.hull], [bars.width / 2, bars.width / 4, bars.width * .75]);
+    const x = bars.x;
+    dom.resetWrites();
+    target.pos.x += 25;
+    target.shield = 0;
+    assert.ok(frame() === bars && bars.x === x + 25 && bars.shield === 0, 'the retained marker follows the hit ship');
+    player.vel.x = 40;
+    frame();
+    const heading = hud.getWorldMarkerState().source.proTick.rotateDeg;
+    player.vel.x = 0;
+    player.vel.z = 40;
+    frame();
+    const tick = hud.getWorldMarkerState().source.proTick;
+    assert.ok(tick.opacity > 0 && tick.rotateDeg !== heading, 'the prograde mark turns with the flight vector');
+    assert.deepEqual(dom.writes.filter(w => w.kind === 'style' && /^(left|top)$/.test(w.detail))
+      .map(w => [w.el.className, w.detail]), [], 'moving flight markers must not trigger layout');
+    target.alive = false;
+    assert.equal(frame().visible, false, 'a dead target loses its bars immediately');
+    const tracker = dom.hudRoot.querySelector('.sf-mission-tracker');
+    assert.notEqual(tracker.style.display, 'none');
+    assert.match(tracker.textContent, /Test Beacon/i, 'the active destination reaches the flight tracker');
+  } finally {
+    hud?.destroy();
+    dom.restore();
+  }
+  console.log('ok   mounted HUD — destination, moving target, damage layers and death');
+}
 
 // Exercise the roster contract through exported behavior rather than pinning its implementation
 // spelling or a particular visual composition.

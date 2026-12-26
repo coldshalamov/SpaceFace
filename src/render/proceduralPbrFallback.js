@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hash32 } from '../core/rng.js';
 
 const SIZE = 128;
 const VARIANT_COUNT = 4;
@@ -29,13 +30,7 @@ let recentField = null;
 let fieldReleaseScheduled = false;
 
 function hashToken(token) {
-  let hash = 2166136261;
-  const text = String(token || 'surface');
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  return hash32(String(token || 'surface'));
 }
 
 function clampByte(value) {

@@ -156,6 +156,10 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   const purse = state.run.credits;
   assert.ok(purse > 0);
   const attacker = enemies()[0];
+  // 765e08551b (Easy Swarm calm opening): a round's pack cannot hurt the pilot until the
+  // pilot's first act of that round. The held trigger is that act — note it so the bank
+  // loop exercises real hits instead of the swarm_waiting_for_player refusal.
+  noteSwarmPilotAction(state);
   for (let i = 0; i < 100 && pilot.alive && pilot.hull > 0; i++) {
     const hit = sim.helpers.routeCombatDamage({ attackerId: attacker.id, targetId: pilot.id, origin: { kind: 'weapon' },
       packet: scalarHitToDamagePacket({ damage: gun.dmg, damageType: 'kinetic' }) });

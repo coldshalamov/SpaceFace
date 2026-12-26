@@ -9,6 +9,9 @@ import {
   createRunState,
   liveSwarmRun,
   liveSwarmRunUntilEnded,
+  validateRunDelta,
+  validateRunState,
+  validateRunStateForTick,
 } from '../src/core/runState.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { isSwarmRuleset } from '../src/systems/survivalSwarm.js';
@@ -82,4 +85,22 @@ test('a corrupted envelope is refused on the very next read', () => {
   assert.equal(liveSwarmRun({ tick: 41, run }), null, 'an unknown key is refused');
   delete run.strayKey;
   assert.equal(liveSwarmRun({ tick: 41, run }), run);
+});
+
+test('live reads and commits agree on optional, reordered and inherited run fields', () => {
+  const check = (run, ok) => {
+    assert.equal(validateRunState(run).ok, ok);
+    assert.equal(validateRunDelta(run, []).ok, ok);
+    assert.equal(validateRunStateForTick(run, 41).ok, ok);
+  };
+  const run = swarmRun();
+  check(run, true);
+  run.retireToken = undefined;
+  check(run, false); // an explicit invalid token cannot ride a same-tick memo
+  delete run.retireToken;
+  check(run, true);
+  check(Object.fromEntries(Object.entries(run).reverse()), true);
+  const inherited = Object.assign(Object.create({ telemetry: {} }), swarmRun());
+  delete inherited.telemetry;
+  check(inherited, false);
 });

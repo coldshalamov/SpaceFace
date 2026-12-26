@@ -34,6 +34,7 @@
 // (0 under freeze — the room holds its pose); motionReduce slows every mover and kills sweeps;
 // flashReduce caps emissive pulses to a steady glow.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
@@ -590,7 +591,7 @@ function buildBankPlate(toy, sink) {
 }
 
 /**
- * Cryo quadrant frame: the thermal map is world-axis-aligned through `at` (cryoQuadrantKey),
+ * Cryo quadrant frame: the thermal map is world-axis-aligned through `at`,
  * so the room's law is drawn as two crossing rails plus a corner post per quadrant tinted by
  * the phase's thermal map, and the insulated island as a squat drum skirt at the centre.
  */
@@ -629,7 +630,7 @@ function buildCryoRoomFrame(roomSpec, sink) {
   const keys = ['nw', 'ne', 'sw', 'se'];
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    // cryoQuadrantKey puts nw/ne at +z. That is player north — the top of the flight view.
+    // nw/ne sit at +z. That is player north — the top of the flight view.
     const sx = key === 'ne' || key === 'se' ? 1 : -1;
     const sz = key === 'nw' || key === 'ne' ? 1 : -1;
     const post = new THREE.Group();
@@ -1143,126 +1144,11 @@ const AFFIX_MARKS = Object.freeze({
 export function createLawArenaDressing() {
   // The two layers share one entity visit but can appear and retire independently.
   const records = new Map();
-  // Mesh → record side index: boundMesh is already the boundary root identity,
-  // so releases probe the index instead of scanning every record per batch.
-  const boundIndex = new Map();
-  const affixBoundIndex = new Map();
+  const boundIndex = createMotionMeshBindings('boundMesh', detach);
+  const affixBoundIndex = createMotionMeshBindings('boundMesh', detach);
   const room = {
     root: null, parts: [], clones: [], installedAtSim: 0, arenaId: null,
   };
-  let stormCue = null;
-  let stormLatestGeneration = 0;
-  let stormLatestSerial = 0;
-
-  function clearStormCue() {
-    if (!stormCue) return;
-    if (stormCue.root.parent) stormCue.root.parent.remove(stormCue.root);
-    for (const material of stormCue.materials) material.dispose();
-    stormCue = null;
-  }
-
-  function sameStorm(payload) {
-    return stormCue && payload && payload.wave === stormCue.wave
-      && payload.roomGeneration === stormCue.roomGeneration && payload.serial === stormCue.serial;
-  }
-
-  function validStormSegment(s) {
-    return Number.isFinite(s?.ax) && Number.isFinite(s.az) && Number.isFinite(s.bx) && Number.isFinite(s.bz);
-  }
-
-  function poseStormWire(wire, { ax, az, bx, bz }, height, width) {
-    wire.scale.set(Math.max(1, Math.hypot(bx - ax, bz - az)), height, width);
-    wire.position.set((ax + bx) / 2, 43, (az + bz) / 2);
-    wire.rotation.y = -Math.atan2(bz - az, bx - ax);
-  }
-
-  // Geometry comes from the simulation's committed walk, never the decorative orbit wires.
-  function handleStormWarning(payload, scene, onPresented, frameOrigin) {
-    if (!payload || !scene || !Number.isSafeInteger(payload.wave)
-      || !Number.isSafeInteger(payload.roomGeneration) || payload.roomGeneration < 1
-      || !Number.isSafeInteger(payload.serial) || payload.serial < 1
-      || !Number.isFinite(payload.expiresAtSim) || !Number.isFinite(payload.atSim)
-      || payload.expiresAtSim <= payload.atSim || !Array.isArray(payload.segments)
-      || !Array.isArray(payload.nodes) || payload.segments.length < 1 || payload.segments.length > 8
-      || payload.nodes.length < 1 || payload.nodes.length > 9) return false;
-    if (payload.roomGeneration < stormLatestGeneration
-      || (payload.roomGeneration === stormLatestGeneration && payload.serial <= stormLatestSerial)) return false;
-    if (!payload.segments.every(validStormSegment)
-      || !payload.nodes.every(n => Number.isFinite(n?.x) && Number.isFinite(n.z)
-        && Number.isFinite(n.radius) && n.radius > 0 && n.radius <= 100)) return false;
-    clearStormCue();
-    stormLatestGeneration = payload.roomGeneration;
-    stormLatestSerial = payload.serial;
-    const shared = sharedAssets(), materials = [];
-    const warning = cloneEmissive(shared.amberMat, materials);
-    warning.emissiveIntensity = 1.15;
-    const root = new THREE.Group();
-    const wires = [], rings = [];
-    root.name = 'storm_discharge_warning';
-    for (const segment of payload.segments) {
-      const wire = mesh(shared.boxGeo, warning, 'storm_discharge_warning_segment');
-      poseStormWire(wire, segment, 1.5, 2.5);
-      root.add(wire);
-      wires.push(wire);
-    }
-    for (const node of payload.nodes) {
-      const ring = mesh(shared.curbPadGeo, warning, 'storm_discharge_warning_node');
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(node.x, 43, node.z);
-      ring.scale.setScalar(node.radius);
-      root.add(ring);
-      rings.push(ring);
-    }
-    placeInRenderFrame(root, frameOrigin);
-    scene.add(root);
-    stormCue = { root, materials, wave: payload.wave, roomGeneration: payload.roomGeneration,
-      serial: payload.serial, expiresAtSim: payload.expiresAtSim, onPresented, presented: false, wires, rings };
-    return true;
-  }
-
-  function handleStormEnd(payload) {
-    if (!sameStorm(payload)) return false;
-    clearStormCue();
-    return true;
-  }
-
-  function handleStormResolve(payload) {
-    if (!sameStorm(payload)) return false;
-    if (!Number.isFinite(payload.atSim) || !Array.isArray(payload.segments) || !Array.isArray(payload.nodes)
-      || payload.segments.length > stormCue.wires.length || payload.nodes.length > stormCue.rings.length
-      || !payload.segments.every(validStormSegment)
-      || !payload.nodes.every(n => Number.isFinite(n?.x) && Number.isFinite(n.z))) {
-      clearStormCue(); return false;
-    }
-    if (!payload.nodes.length) { clearStormCue(); return true; }
-    for (let i = 0; i < stormCue.wires.length; i++) {
-      const wire = stormCue.wires[i], segment = payload.segments[i];
-      wire.visible = !!segment;
-      if (segment) poseStormWire(wire, segment, 2, 3.5);
-    }
-    for (let i = 0; i < stormCue.rings.length; i++) {
-      const ring = stormCue.rings[i], node = payload.nodes[i];
-      ring.visible = !!node;
-      if (node) ring.position.set(node.x, 43, node.z);
-    }
-    stormCue.root.name = 'storm_discharge_arc';
-    stormCue.expiresAtSim = payload.atSim + 0.3;
-    return true;
-  }
-
-  function resetStormPresentation() {
-    clearStormCue();
-    stormLatestGeneration = 0;
-    stormLatestSerial = 0;
-  }
-
-  function invalidateStormPresentation() {
-    if (!stormCue) return;
-    const { wave, roomGeneration, serial, onPresented } = stormCue;
-    clearStormCue();
-    if (typeof onPresented === 'function') onPresented({ wave, roomGeneration, serial, available: false });
-  }
-
   function releaseRoom() {
     if (room.root && room.root.parent) room.root.parent.remove(room.root);
     for (const mat of room.clones) mat.dispose();
@@ -1273,7 +1159,6 @@ export function createLawArenaDressing() {
   }
 
   function handleInstall(payload, scene, frameOrigin) {
-    clearStormCue();
     releaseRoom();
     if (!payload || !scene) return;
     const arenaId = payload.arenaId;
@@ -1361,20 +1246,10 @@ export function createLawArenaDressing() {
   }
 
   function handleReleased() {
-    clearStormCue();
     releaseRoom();
   }
 
   function updateRoom(simTime, frameDt, options, frameOrigin) {
-    if (stormCue) {
-      placeInRenderFrame(stormCue.root, frameOrigin);
-      if (Number.isFinite(simTime) && simTime >= stormCue.expiresAtSim) clearStormCue();
-      else if (!stormCue.presented) {
-        stormCue.presented = true;
-        if (typeof stormCue.onPresented === 'function') stormCue.onPresented({ wave: stormCue.wave,
-          roomGeneration: stormCue.roomGeneration, serial: stormCue.serial });
-      }
-    }
     if (!room.root) return;
     placeInRenderFrame(room.root, frameOrigin);
     const dt = Math.max(0, frameDt || 0); // the WorldFrame dt
@@ -1382,7 +1257,6 @@ export function createLawArenaDressing() {
     const calmFlash = !!(options && options.reducedFlash);
     const simNow = Number.isFinite(simTime) ? simTime : 0;
     // A held world still admits a rebase or a changed accessibility setting.
-    // The warning above has its own presentation receipt and expiry.
     if (dt === 0 && room.lastTime === simNow && room.reduced === reduced && room.calmFlash === calmFlash) return;
     room.lastTime = simNow;
     room.reduced = reduced;
@@ -1396,22 +1270,17 @@ export function createLawArenaDressing() {
 
   // Keep both layers on the currently displayed hull. Authored admission
   // can replace the parent without changing the mesh at the view boundary.
-  function detach(rec, index) {
-    if (!rec) return;
+  function detach(rec) {
     rec.group?.removeFromParent();
-    if (rec.boundMesh && index.get(rec.boundMesh) === rec) index.delete(rec.boundMesh);
-    rec.boundMesh = rec.boundParent = null;
+    rec.boundParent = null;
   }
 
   function mount(rec, index, boundary, parent, rebuilt = false) {
     if (rec.boundMesh !== boundary || rec.boundParent !== parent) {
-      detach(rec, index);
+      index.release(rec);
       parent.add(rec.group);
       recordMountedRootForUnreadyScan(rec.group);
-      const displaced = index.get(boundary);
-      if (displaced) displaced.boundMesh = displaced.boundParent = null;
-      index.set(boundary, rec);
-      rec.boundMesh = boundary;
+      index.bind(rec, boundary);
       rec.boundParent = parent;
     } else if (!rebuilt) return;
     // Recompose after a re-seat too, so even an immediate world read is fresh.
@@ -1420,7 +1289,7 @@ export function createLawArenaDressing() {
 
   function disposeLayer(rec, index) {
     if (!rec) return;
-    detach(rec, index);
+    index.release(rec);
     for (const mat of rec.clones) mat.dispose();
     rec.clones.length = 0;
     rec.group = null;
@@ -1523,7 +1392,10 @@ export function createLawArenaDressing() {
     const kind = bossDressingKindFor(data, options?.arenaId);
     let entry = records.size ? records.get(id) : null;
     if (!first && !second && !kind) {
-      if (entry) disposeEntry(id, entry);
+      if (entry) {
+        disposeEntry(entry);
+        records.delete(id);
+      }
       return;
     }
     if (!entry) {
@@ -1560,7 +1432,7 @@ export function createLawArenaDressing() {
         const t = advance(rec, alive, dt, invScale);
         tickMarks(rec, entity, t, simTime, dt, reduced, calmFlash);
         if (rec.phase === 'release' && t >= 1) {
-          detach(rec, affixBoundIndex);
+          affixBoundIndex.release(rec);
           rec.phase = 'done';
         }
       }
@@ -1588,7 +1460,7 @@ export function createLawArenaDressing() {
     const t = advance(rec, alive, dt, invScale);
     tickBoss(rec, t, simTime, dt, reduced, calmFlash);
     if (rec.phase === 'release' && t >= 1) {
-      detach(rec, boundIndex);
+      boundIndex.release(rec);
       rec.phase = 'done';
     }
   }
@@ -1596,32 +1468,22 @@ export function createLawArenaDressing() {
   function releaseEntityMesh(entityId) {
     const entry = records.get(entityId);
     if (!entry) return;
-    detach(entry.boss, boundIndex);
-    detach(entry.affix, affixBoundIndex);
+    boundIndex.release(entry.boss);
+    affixBoundIndex.release(entry.affix);
   }
 
   function releaseMesh(boundary) {
-    if (!boundary) return;
-    detach(boundIndex.get(boundary), boundIndex);
-    detach(affixBoundIndex.get(boundary), affixBoundIndex);
+    boundIndex.releaseMesh(boundary);
+    affixBoundIndex.releaseMesh(boundary);
   }
 
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const boundary of meshes) releaseMesh(boundary);
-  }
-
-  function disposeEntry(id, entry) {
+  function disposeEntry(entry) {
     disposeLayer(entry.boss, boundIndex);
     disposeLayer(entry.affix, affixBoundIndex);
-    records.delete(id);
   }
 
   function prune(activeEntityIds) {
-    if (!records.size || typeof activeEntityIds?.has !== 'function') return;
-    for (const id of records.keys()) {
-      if (!activeEntityIds.has(id)) disposeEntry(id, records.get(id));
-    }
+    pruneMotionRecords(records, activeEntityIds, disposeEntry);
   }
 
   function peekRoom() {
@@ -1639,9 +1501,8 @@ export function createLawArenaDressing() {
   }
 
   return {
-    handleInstall, handleReleased, handleStormWarning, handleStormResolve, handleStormEnd,
-    resetStormPresentation, invalidateStormPresentation, updateRoom,
-    updateBossDressing, releaseEntityMesh, releaseMesh, releaseMeshSet, prune,
+    handleInstall, handleReleased, updateRoom,
+    updateBossDressing, releaseEntityMesh, releaseMesh, prune,
     peekRoom, peekBoss, peekAffix,
   };
 }

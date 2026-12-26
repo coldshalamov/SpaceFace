@@ -98,12 +98,14 @@ test('claim with no room for bonus cargo stays open; claiming Choir-Tender start
     t.bus.emit('salvage:completed', { wreckId: tenderEntity(t).id, loot: {} });
     assert.equal(t.state.player.uniqueWrecks.bearings[TENDER].phase, 'decision');
 
-    // Fill the hold: the 50-medical claim (40 volume) cannot be paid.
-    t.state.player.cargo.usedVolume = 39;
+    // Fill every hold slot (the slot bag is the admission cap now): the 50-medical claim cannot be paid.
+    const hold = t.state.player.cargo;
+    hold.slots = Array.from({ length: hold.slotCount }, () => ({ commodityId: 'cmdty_scrap_metal', qty: 20 }));
     t.bus.emit('uniqueWreck:choose', { wreckId: TENDER, choiceId: 'claim_hardware', source: 'test' });
     assert.equal(t.state.player.uniqueWrecks.bearings[TENDER].phase, 'decision', 'choice stays open');
     assert.ok(t.events.some((e) => e.name === 'uniqueWreck:choiceBlocked' && e.payload.reason === 'cargo_full'));
 
+    t.state.player.cargo.slots = [];
     t.state.player.cargo.usedVolume = 0;
     t.bus.emit('uniqueWreck:choose', { wreckId: TENDER, choiceId: 'claim_hardware', source: 'test' });
     assert.equal(t.state.player.uniqueWrecks.bearings[TENDER].phase, 'salvaged');

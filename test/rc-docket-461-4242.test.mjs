@@ -3,7 +3,7 @@
 //
 // Contract under test (build-map row 461, controller amendment §8):
 //   * `quoteImpoundBill` scales the restitution half of the bill off the catalog price of the hull
-//     actually flown — Mule 35,000 → 1,200 cr, Ironback 130,000 → 3,100 cr, unknown/absent hull →
+//     actually flown — Mule 35,000 → 1,200 cr, Ironback 92,000 → 2,340 cr, unknown/absent hull →
 //     the 1,200 cr floor, insured modules → the 500 cr deductible alone. A parked expensive hull
 //     never reprices the active one, and a posted/open bill is never repriced.
 //   * Impound labor stays physical: off the yard pad the debt does not move, standing on the pad
@@ -63,8 +63,8 @@ test('RC-461: restitution follows the catalog price of the hull in the pound', (
 
   assert.equal(quoteImpoundBill(hullPlayer({ defId: 'ship_mule' })), 1_200,
     'Mule (catalog 35,000) owes the 500 deductible plus the 700 floor');
-  assert.equal(quoteImpoundBill(hullPlayer({ defId: 'ship_ironback' })), 3_100,
-    'Ironback (catalog 130,000) owes the 500 deductible plus 2,600 restitution');
+  assert.equal(quoteImpoundBill(hullPlayer({ defId: 'ship_ironback' })), 2_340,
+    'Ironback (catalog 92,000) owes the 500 deductible plus 1,840 restitution');
 
   // Missing, unknown, zero-priced, and invalid-index hulls all use the flat floor — the yard
   // never guesses at another owned hull.
@@ -87,7 +87,7 @@ test('RC-461: restitution follows the catalog price of the hull in the pound', (
   const parked = hullPlayer({ ships: [{ defId: 'ship_ironback' }, { defId: 'ship_mule' }], index: 1 });
   assert.equal(quoteImpoundBill(parked), 1_200, 'the inactive Ironback does not price the active Mule');
   parked.activeShipIndex = 0;
-  assert.equal(quoteImpoundBill(parked), 3_100, 'the active Ironback prices its own bill');
+  assert.equal(quoteImpoundBill(parked), 2_340, 'the active Ironback prices its own bill');
 
   // Insured modules keep the existing exemption: deductible only, whatever the hull.
   assert.equal(quoteImpoundBill(hullPlayer({ defId: 'ship_ironback', insuredModules: true })), 500);
@@ -180,7 +180,7 @@ test('RC-461: the posted impound bill prices the flown hull, and yard labor is p
   assert.equal(t.state.player.wantedTier, WANTED_TIER.IMPOUND, 'the fixture actually reaches the impound band');
   const bill = impoundBillFor(t.state);
   assert.ok(bill && bill.status === 'open', 'the yard posted a bill');
-  assert.equal(bill.owedCr, 3_100, 'an Ironback in the pound posts the hull-scaled bill, not the flat floor');
+  assert.equal(bill.owedCr, 2_340, 'an Ironback in the pound posts the hull-scaled bill, not the flat floor');
   assert.equal(bill.owedCr, quoteImpoundBill(t.state.player), 'the posted bill is the live quote for this hull');
   assert.equal(bill.remainingCr, bill.owedCr, 'nothing is pre-worked');
 
@@ -192,7 +192,7 @@ test('RC-461: the posted impound bill prices the flown hull, and yard labor is p
   t.player.pos.z = yard.pos.z;
   runTicks(t, Math.round(2 / SIM_DT));
   assert.equal(bill.workS, 0, 'time away from the yard does not work the bill');
-  assert.equal(bill.remainingCr, 3_100);
+  assert.equal(bill.remainingCr, 2_340);
   assert.equal(bill.status, 'open');
 
   // On the pad: 120 fixed ticks is two seconds of shift, and the debt accrues exactly.
@@ -280,7 +280,7 @@ test('RC-461: a saved partial bill round-trips unchanged and a later hull change
   assert.equal(restored.status, 'open');
 
   // The live quote for the new hull is different — but the posted obligation is not repriced.
-  assert.equal(quoteImpoundBill(state.player), 3_100, 'an Ironback hull quotes the scaled bill');
+  assert.equal(quoteImpoundBill(state.player), 2_340, 'an Ironback hull quotes the scaled bill');
   const reopened = openImpoundBill(state, { yard: restored.yard, work: restored.work });
   assert.equal(reopened.owedCr, snapshot.owedCr, 're-posting an open bill keeps its posted amount');
   assert.equal(reopened.remainingCr, snapshot.remainingCr, 'and its exact partial progress');

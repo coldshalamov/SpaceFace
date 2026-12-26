@@ -142,8 +142,9 @@ test('the fine counter voices each answer with its own line and a re-assessment 
   h.state.simTime += BARK_SPEAKER_GAP_S + 1;
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: true, choice: 'pay' });
   const [offer, paid] = lines();
-  assert.ok(offer && /answer it/.test(offer), 'the offer asks for an answer');
-  assert.ok(paid && /cleared/.test(paid) && !/answer it/.test(paid), 'a paid fine is voiced as settled');
+  // 24fc4c1adc rewrote the law-step bark corpus ("Pay it" replaced "answer it…").
+  assert.ok(offer && /fine on your head/.test(offer), 'the offer names the fine');
+  assert.ok(paid && /cleared/.test(paid) && !/fine on your head/.test(paid), 'a paid fine is voiced as settled');
   h.state.simTime += 1200;
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: false, offer: true });
   assert.equal(lines().length, 3, 'a new assessment at the same dock speaks');

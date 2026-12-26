@@ -13,11 +13,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, sustainedFireOn } from './helpers/lawAssaultScenario.mjs';
 
+// f5a06207f0 (OUTLAW-HOUR) + bc60494e27 (one law ladder): in this 0.98 sector a first
+// priced offence only draws the hail/fine rung, and the dispatch countdown runs only
+// while heat holds the intercept tier. Seed two prior priced offences (the assault
+// prices the third, full rung) and keep firing every half second so heat stays hot
+// through dispatch and any arrival-crowded retries.
+function seededBoot() {
+  const h = boot();
+  h.state.player.heatOffenceCount = 2;
+  return h;
+}
+function assaultFor(h, ticks) {
+  for (let left = ticks; left > 0; left -= 60) {
+    sustainedFireOn(h.bus, h.player.id, h.station.id);
+    h.sim.runTicks(Math.min(60, left));
+  }
+}
+
 test('reserves arrive on separate hulls: no two overlap at the first dispatch', async () => {
-  const { sim, state, bus, station, player, log } = boot();
+  const h = seededBoot();
+  const { sim, state, log } = h;
   await sim.registry.get('physics').prepareBackend(state);
-  sustainedFireOn(bus, player.id, station.id);
-  sim.runTicks(120);
+  assaultFor(h, 60 * 12); // heat climbs to intercept ~9 s in; the delay lands the dispatch ~10.3 s
   assert.equal(log.dispatches.length, 1, 'the response launches');
   const arrivals = log.dispatches[0].arrivals;
   assert.equal(arrivals.length, 3);
@@ -31,53 +48,55 @@ test('reserves arrive on separate hulls: no two overlap at the first dispatch', 
 });
 
 test('a crowded arrival frame defers, releases its reservations, and retries once the frame clears', async () => {
-  const { sim, state, bus, station, player, log } = boot();
+  const h = seededBoot();
+  const { sim, state, bus, station, player, log } = h;
   await sim.registry.get('physics').prepareBackend(state);
   const blocker = sim.spawn({ type: 'ship', team: 2, pos: { x: player.pos.x + 500, z: player.pos.z }, radius: 700, hull: 100, hullMax: 100, mass: 1e6, data: { ai: { passive: true, lawful: false } } });
-  sustainedFireOn(bus, player.id, station.id);
-  sim.runTicks(120); // the first dispatch attempt is ~1.3 s after the first round; retries follow every 0.5 s
+  assaultFor(h, 60 * 11); // first dispatch attempt ~10.3 s in (heat-bought delay); retries follow every 0.25 s
   const incident = Object.values(state.lawSecurity.incidents)[0];
   assert.ok(incident);
   assert.equal(incident.spawnBudgetDeferred, 'arrival_crowded');
   assert.equal(log.dispatches.length, 0);
   assert.equal(state.spawnBudget.used, 0, 'unlaunched reservations must be released');
   blocker.alive = false;
-  sim.runTicks(30);
+  assaultFor(h, 60);
   assert.equal(log.dispatches.length, 1, 'the incident must retry instead of abandoning the response');
   assert.equal(log.dispatches[0].responders.length, 3);
   assert.equal(state.spawnBudget.used, 3, 'only actual launched responders retain slots');
 });
 
 test('a frame that never clears still gets its response after the bounded retries', async () => {
-  const { sim, state, bus, station, player, log } = boot();
+  const h = seededBoot();
+  const { sim, state, player, log } = h;
   await sim.registry.get('physics').prepareBackend(state);
   sim.spawn({ type: 'ship', team: 2, pos: { x: player.pos.x + 500, z: player.pos.z }, radius: 700, hull: 100, hullMax: 100, mass: 1e6, data: { ai: { passive: true, lawful: false } } });
-  sustainedFireOn(bus, player.id, station.id);
-  sim.runTicks(60);
+  assaultFor(h, 60);
   assert.equal(log.dispatches.length, 0, 'still deferring early in the retry window');
-  sim.runTicks(60 * 6);
+  assaultFor(h, 60 * 14); // bounded retries exhaust and launch ~15 s in
   const incident = Object.values(state.lawSecurity.incidents)[0];
   assert.ok(incident.arrivalCrowdedTries >= 8, `the retries were spent (${incident.arrivalCrowdedTries})`);
   assert.equal(log.dispatches.length, 1, 'crime is never left unanswered by a permanently parked crowd');
   assert.equal(log.dispatches[0].responders.length, 3);
-  assert.equal(state.spawnBudget.used, 3);
+  // The incident's own reservation holds exactly its three launched responders;
+  // other law claimants (wanted warrant/sweep) may legitimately hold slots by now.
+  const own = state.spawnBudget.reservations.get(`law:${log.dispatches[0].incidentId}`);
+  assert.equal(own?.count, 3);
+  assert.equal(own?.ids.size, 3);
 });
 
 test('a field rock on the authored arrival slot moves the launch instead of starting a patrol inside it', async () => {
   // Baseline: where do the three reserves arrive with open space?
-  const open = boot();
+  const open = seededBoot();
   await open.sim.registry.get('physics').prepareBackend(open.state);
-  sustainedFireOn(open.bus, open.player.id, open.station.id);
-  open.sim.runTicks(120);
+  assaultFor(open, 60 * 12);
   assert.equal(open.log.dispatches.length, 1);
   const authored = open.log.dispatches[0].arrivals.map((row) => ({ ...row.pos }));
 
   // Same world, but a 40 WU rock sits exactly on the first reserve's authored slot.
-  const rocky = boot();
+  const rocky = seededBoot();
   await rocky.sim.registry.get('physics').prepareBackend(rocky.state);
   rocky.sim.spawn({ type: 'asteroid', team: 0, pos: { x: authored[0].x, z: authored[0].z }, radius: 40, hull: 1e6, hullMax: 1e6, mass: 1e6, data: {} });
-  sustainedFireOn(rocky.bus, rocky.player.id, rocky.station.id);
-  rocky.sim.runTicks(120);
+  assaultFor(rocky, 60 * 12);
   assert.equal(rocky.log.dispatches.length, 1, 'the response still launches');
   const arrivals = rocky.log.dispatches[0].arrivals;
   for (const arrival of arrivals) {
@@ -87,17 +106,15 @@ test('a field rock on the authored arrival slot moves the launch instead of star
 });
 
 test('a tow payload on the authored arrival slot moves the launch too', async () => {
-  const open = boot();
+  const open = seededBoot();
   await open.sim.registry.get('physics').prepareBackend(open.state);
-  sustainedFireOn(open.bus, open.player.id, open.station.id);
-  open.sim.runTicks(120);
+  assaultFor(open, 60 * 12);
   const authored = open.log.dispatches[0].arrivals.map((row) => ({ ...row.pos }));
 
-  const loaded = boot();
+  const loaded = seededBoot();
   await loaded.sim.registry.get('physics').prepareBackend(loaded.state);
   loaded.sim.spawn({ type: 'payload', team: 0, pos: { x: authored[0].x, z: authored[0].z }, radius: 30, hull: 1e6, hullMax: 1e6, mass: 1e6, data: {} });
-  sustainedFireOn(loaded.bus, loaded.player.id, loaded.station.id);
-  loaded.sim.runTicks(120);
+  assaultFor(loaded, 60 * 12);
   assert.equal(loaded.log.dispatches.length, 1, 'the response still launches');
   for (const arrival of loaded.log.dispatches[0].arrivals) {
     assert.ok(Math.hypot(arrival.pos.x - authored[0].x, arrival.pos.z - authored[0].z) >= 30 + arrival.radius,

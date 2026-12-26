@@ -124,6 +124,9 @@ test('solid kit props move at insertion only in a temporary circuit; campaign an
 // against a no-arranger materialization of the same seed: an overlap that does
 // not exist at authored poses is a stack the membrane itself made, while an
 // authored overlap the session preserves is the author's own geometry.
+// Row numbers depend on how many rows were laid before, which the arranger changes, so a lattice
+// cell (authored to touch its neighbours) is named by the lattice and cell it is.
+const solidKey = (row) => (row.data?.opticStructureId ? `${row.data.opticStructureId}:${row.data.opticCell}` : row.id);
 const sectorSolids = (state, sectorId) => {
   const out = [];
   for (const e of state.entityList || []) {
@@ -137,7 +140,7 @@ const sectorSolids = (state, sectorId) => {
   for (const row of state.world.asteroidField?.rocks || []) {
     if (!row || row.alive === false || !row.pos || row.liveEntityId != null) continue;
     if (row.homeSectorId !== sectorId) continue;
-    out.push({ id: row.id, pos: row.pos, radius: row.radius, data: row.data });
+    out.push({ id: solidKey(row), pos: row.pos, radius: row.radius, data: row.data });
   }
   for (const row of state.world.dressing?.rows || []) {
     if (!row || row.alive === false || row.collides !== true || !row.pos) continue;

@@ -33,6 +33,7 @@ import {
   useAchievementClock,
 } from '../src/systems/achievements.js';
 import { CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_RULESET } from '../src/ui/crucibleLaunch.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
 const ADVENTURE_SEED = 47;
 const CRUCIBLE_SEED = 33003;
@@ -112,6 +113,8 @@ function runToActive(bus) {
 }
 
 function cohortKill(crucible, bus) {
+  // f4ec456de4: quiet swarm score stays zero until the pilot acts; a kill run has acted.
+  noteSwarmPilotAction(crucible.state);
   const id = crucible.state.nextEntityId++;
   const entity = { id, alive: true, type: 'ship', team: 1, pos: { x: 5, z: 5 }, data: { level: 1, runCohort: 'survival' } };
   crucible.state.entities.set(id, entity);
@@ -141,9 +144,15 @@ test('achievements unlock in one session through the real mission and Crucible s
     assert.ok(contract, 'New Game hands the player Contract 47-A');
 
     // Adventure: recover the sample at the marked rock, then dock at Helios to deliver it.
+    // ad61020c66/5c5db013b7: B0 settles by TOWING the sample body to Helios on the Line
+    // (missions.js dock handler requires the live tether mirror on the sample body, or
+    // legacy sample cargo in the hold) — mining yield alone no longer settles it.
     const oreRelease = { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...adventure.asteroid.pos } };
     const dockIntent = { stationId: 'station_helios' };
     bus.emit('mining:yield', oreRelease);
+    adventure.asteroid.data = { ...adventure.asteroid.data, contract47aSample: true, missionTag: contract.id };
+    bus.emit('tether:latched', { sourceId: 1, targetId: adventure.asteroid.id });
+    adventure.state.player.tether = { active: true, targetId: adventure.asteroid.id };
     bus.emit('dock:docked', dockIntent);
     const completed = bus.emitted.filter((e) => e.event === 'mission:completed');
     assert.equal(completed.length, 1, 'the missions system settled Contract 47-A itself');
@@ -151,7 +160,8 @@ test('achievements unlock in one session through the real mission and Crucible s
     // The missions system subscribed before the ledger (as the registry does before src/main.js
     // installs it), so on the one dock it settles the contract first and "Signed and Delivered"
     // lands a moment before "Berth Assigned" — both from that single dock.
-    assert.deepEqual(unlocks, ['rock_has_a_price', 'signed_and_delivered', 'berth_assigned']);
+    // The latch is a real first contact, so 'made_contact' lands between the yield and the dock.
+    assert.deepEqual(unlocks, ['rock_has_a_price', 'made_contact', 'signed_and_delivered', 'berth_assigned']);
 
     // Crucible run 1: a defeat on wave 4. Play time passes between the dock and the arena.
     adventure.state.simTime = 900;
@@ -162,13 +172,17 @@ test('achievements unlock in one session through the real mission and Crucible s
     cohortKill(crucible, bus);
     bus.emit('run:awardRequested', { credits: 40, xp: 260, score: 900 });
     bus.emit('player:death', { attacker: 'Reaver Corsair', cause: 'Destroyed by Reaver Corsair', recoverable: true });
+    // 7a93d1319c: a Swarm death holds the Run Over plate RESULTS_DEATH_DELAY_S (0.6 s)
+    // of world time; advance the crucible clock and tick the results owner to open it.
+    crucible.state.simTime = (crucible.state.simTime || 0) + 1;
+    survivalResults.update();
     let results = bus.emitted.filter((e) => e.event === 'run:resultsReady');
     assert.equal(results.length, 1);
     assert.equal(results[0].payload.outcome, 'defeat');
     // Run 1 establishes the record for this challenge, so it earns the personal-best achievement
     // immediately — there is nothing earlier to beat, and that first run is the moment that must
     // pay. (It used not to: the comparison was against a profile that already included this run.)
-    assert.deepEqual(unlocks.slice(3), ['into_the_crucible', 'better_than_last_time']);
+    assert.deepEqual(unlocks.slice(4), ['into_the_crucible', 'better_than_last_time']);
 
     // Crucible run 2: "run again" goes through New Game, which resets the run and forgets the last
     // result; then today's daily reaches the wave-10 bench, beats the score, and extracts.
@@ -185,7 +199,7 @@ test('achievements unlock in one session through the real mission and Crucible s
     results = bus.emitted.filter((e) => e.event === 'run:resultsReady');
     assert.equal(results.length, 2);
     assert.equal(results[1].payload.outcome, 'extracted');
-    assert.deepEqual(unlocks.slice(5).sort(), ['same_seed_same_day', 'tenth_wave', 'walked_out']);
+    assert.deepEqual(unlocks.slice(6).sort(), ['same_seed_same_day', 'tenth_wave', 'walked_out']);
 
     const profile = loadCrucibleMeta();
     assert.equal(profile.records.lifetime.runs, 2, 'both runs settled into survivalRecords');
@@ -193,7 +207,7 @@ test('achievements unlock in one session through the real mission and Crucible s
     assert.ok(profile.daily.byDate[DAILY], 'the daily board holds today');
 
     const snap = ledger.snapshot();
-    assert.equal(snap.unlockedCount, 8);
+    assert.equal(snap.unlockedCount, 9);
     assert.equal(new Set(unlocks).size, unlocks.length, 'no achievement unlocked twice');
     ledger.dispose();
 
@@ -206,7 +220,7 @@ test('achievements unlock in one session through the real mission and Crucible s
     bus2.emit('dock:docked', dockIntent);
     bus2.emit('run:resultsReady', results[1].payload);
     assert.deepEqual(again, [], 'reload plus replay unlocks nothing');
-    assert.equal(Object.keys(loadAchievementBag(storage).unlocked).length, 8, 'the eight unlocks are persisted');
+    assert.equal(Object.keys(loadAchievementBag(storage).unlocked).length, 9, 'the nine unlocks are persisted');
     reloaded.dispose();
 
     console.log(`PQ-033.03 session seeds: adventure=${ADVENTURE_SEED} crucible=${CRUCIBLE_SEED} daily=${DAILY}`);

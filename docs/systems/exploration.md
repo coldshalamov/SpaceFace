@@ -124,9 +124,9 @@ Clue book (`scanClues.js`): `CLUE_SUBJECT_CAP` 24, `CLUE_HISTORY_CAP` 4,
 
 Spectrum (`data/spectrum/constants.js`): `TOW_RANGE_WU` 390, `PAYOFF_RADIUS_WU` 150,
 `BRAKE_HOLD_WU_S` 8, `MIN_BASELINE_WU` 350, `MIN_BEARING_DELTA_DEG` 8,
-`REQUIRED_PINGS` 3, `SCANNER_GATE_PINGS` 6, `SAMPLE_CAP` 8, `TRACK_CAP` 8, `LOG_CAP` 24,
-`SIGMA_WU` 48, `JAM_REJECT` 0.5, `BEARING_SPLIT_DEG` 14, `SURVEY_SPEED_WU_S` 4000,
-`DRIFT_SPEED_WU_S` 7, `MANEUVER_SPEED_WU_S` 34, `DWELL_SPEED_WU_S` 8.
+`REQUIRED_PINGS` 3, `SCANNER_GATE_PINGS` 6, `SAMPLE_CAP` 8, `LOG_CAP` 24,
+`SIGMA_WU` 48, `JAM_REJECT` 0.5,
+`DRIFT_SPEED_WU_S` 7, `MANEUVER_SPEED_WU_S` 34, `DWELL_SPEED_WU_S` 8. Same-tone bearings within 14 degrees group together (`systems/spectrum/model.js`).
 Motion is a kinematic tone in WU/s, not radio Doppler; occlusion is an XZ disk;
 multipath is a 2D mirror; false signals fail a geometry or motion check, never a dice
 roll. Uncertainty is a shrinking region, not noise on the ray. Picture reserve is at

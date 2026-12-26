@@ -4,6 +4,7 @@
 // The probe boots the canonical root route, launches a normal new game, then uses window.SF only
 // to arrange deterministic actors and inventory. Outcomes are driven by the shipped input,
 // system, event, HUD, and Rapier paths: no latch/throw/kill/loot/cloak events are synthesized.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -102,9 +103,7 @@ try {
   await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus && window.SF.registry && window.SF.helpers), null, { timeout: 90_000 });
 
   await page.waitForSelector('[data-screen="mainMenu"]', { state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some((button) =>
-    /new game/i.test((button.textContent || '').trim()) && !button.disabled), null, { timeout: 30_000 });
-  await clickNamedButton(page, 'New Game');
+  await pressNewGame(page, { timeout: 30_000 });
   await page.waitForSelector('[data-screen="newGame"]', { timeout: 20_000 });
   // Explicit deterministic seed (broker/manifest); never blank → Date.now ^ Math.random.
   await page.fill('#sf-ng-seed', String(FIXED_SEED));

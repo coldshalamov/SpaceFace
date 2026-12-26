@@ -684,7 +684,7 @@ async function bootSeededFlight(targetPage, rootUrl, { navigateInitialRoot = tru
   }
   const isNewGameVisible = await targetPage.locator('[data-screen="newGame"]:visible').isVisible().catch(() => false);
   if (!isNewGameVisible) {
-    const newGameButton = targetPage.getByRole('button', { name: 'New Game', exact: true });
+    const newGameButton = targetPage.locator('[data-screen="mainMenu"] [data-action="newGame"]');
     if (await newGameButton.isVisible().catch(() => false)) {
       await newGameButton.click({ timeout: 20_000 });
     } else {

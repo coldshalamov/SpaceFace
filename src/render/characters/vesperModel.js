@@ -1,5 +1,6 @@
 // Authored SV-3 geometry and choreography. This IS the production asset, not a placeholder.
 // Manufacture, negative space and rigid-joint animation; no textures, downloads or sim writes.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { VESPER as C } from '../../data/vesper.js';
@@ -259,8 +260,5 @@ export function buildVesperBellVisual(entity) {
   return root;
 }
 export function disposeVesperVisual(root) {
-  if(!root||root.userData.vesperDisposed)return;root.userData.vesperDisposed=true;
-  const geometries=new Set(),mats=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);
-    if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);});
-  geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());root.removeFromParent();
+  disposeCharacterVisual(root, 'vesperDisposed');
 }

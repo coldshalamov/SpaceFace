@@ -38,7 +38,7 @@ test('Kessler presents the real original-lot recovery posting and follows a part
   const before = JSON.stringify(state);
   const reply = kesslerFreightReply(state, STATION, choice.id);
   assert.equal(reply.missionOffer, original, 'the desk surfaces the owner\'s board object');
-  assert.match(reply.text, /5u Iron Ore remain unreturned/);
+  assert.match(reply.text, /5 units Iron Ore remain unreturned/);
   assert.match(reply.text, /1 survivor still awaiting resolution/);
   assert.equal(JSON.stringify(state), before, 'asking writes no state');
 
@@ -46,12 +46,12 @@ test('Kessler presents the real original-lot recovery posting and follows a part
   state.missions.active = [mission];
   assert.match(kesslerFreightReply(state, STATION, choice.id).text, /recovery ticket is open/);
   bus.emit('cargo:delivered', { missionId: mission.id, stationId: STATION, commodityId: c.commodityId, qty: 2 });
-  assert.match(kesslerFreightReply(state, STATION, choice.id).text, /3u Iron Ore remain unreturned/);
+  assert.match(kesslerFreightReply(state, STATION, choice.id).text, /3 units Iron Ore remain unreturned/);
   state.missions.active = [];
   const remaining = kesslerFreightReply(state, STATION, choice.id);
   assert.equal(remaining.missionOffer, original, 'the existing posting remains work, with its original terms');
-  assert.match(remaining.text, /posted for 5u Iron Ore/);
-  assert.match(remaining.text, /current outstanding amount is 3u/);
+  assert.match(remaining.text, /posted for 5 units Iron Ore/);
+  assert.match(remaining.text, /current outstanding amount is 3 units/);
   offers.length = 0; bus.emit('dock:docked', { stationId: STATION });
   state.missions.boards[STATION].slots = [offers[0]];
   assert.equal(kesslerFreightReply(state, STATION, choice.id).missionOffer, offers[0]);

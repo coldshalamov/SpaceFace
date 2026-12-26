@@ -395,6 +395,13 @@ export const pilotTreeScreen = {
     this._sky?.setActive?.(true);
     if (this._els?.back) this._els.back.textContent = menuBackLabel(this._root);
     if (ctx) this._ctx = ctx;
+    // The button shows whatever the purse holds; a short purse is refused on this receipt.
+    this._offRefused?.();
+    this._offRefused = this._ctx?.bus?.on?.('pilot:respecRejected', (p) => {
+      if (p?.reason !== 'insufficient_credits') return;
+      this._ctx.bus.emit('toast', { kind: 'warn', ttl: 4,
+        text: `Respec costs ${Number(p.fee).toLocaleString()} cr · you have ${Number(p.credits).toLocaleString()}` });
+    });
     const view = this._view();
     if (!this._selectedId || !view.nodes.some((n) => n.id === this._selectedId)) this._selectedId = this._defaultId(view);
     this._sig = '';
@@ -416,7 +423,12 @@ export const pilotTreeScreen = {
     if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focus)); else focus();
   },
 
-  onHide() { this._sky?.setActive?.(false); cue('close'); },
+  onHide() {
+    this._offRefused?.();
+    this._offRefused = null;
+    this._sky?.setActive?.(false);
+    cue('close');
+  },
 
   dispose() {
     if (this._fontLoadHandler && typeof document !== 'undefined' && document.fonts) {

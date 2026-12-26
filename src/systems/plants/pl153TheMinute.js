@@ -62,9 +62,6 @@ export function createPl153TheMinute() {
         this._tap2At = null;
       });
       on('sector:exit', () => { this._minuteOpenAt = null; this._tap2At = null; });
-      on('save:loaded', () => { this._session = null; this._minuteOpenAt = null; this._tap2At = null; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

@@ -32,7 +32,13 @@ test('every canonical weapon declares a finite provenance-bearing impulse identi
     // identity is the pull (mineWellPull) plus the same provenance law — never a fake blast
     // momentum (65111ed04; same law as scripts/check-impulse-authority.mjs).
     const isGravityWell = weapon.deployKind === 'gravity_well';
-    if (isGravityWell) {
+    // wpn_hull_accretion (3822eb7e57) is a provenance-only id for stuck-rubble rams —
+    // "Not a gun" by design, dmg 0 and impulse 0; honesty is its provenance tag.
+    const isProvenanceOnly = weapon.id === 'wpn_hull_accretion';
+    if (isProvenanceOnly) {
+      assert.equal(weapon.impulsePerHit, 0, `${weapon.id} declares no gun impulse`);
+      assert.equal(weapon.dmg, 0, `${weapon.id} is not a gun`);
+    } else if (isGravityWell) {
       assert.ok(Number.isFinite(weapon.mineWellPull) && weapon.mineWellPull > 0,
         `${weapon.id} must declare a positive mineWellPull`);
     } else {
@@ -1099,9 +1105,11 @@ test('collision consequence runtime keeps weapon-attributed terrain SCRAPES helm
       causalActorId: attacker.id,
     });
     assert.equal(routed.length, 2);
-    assert.equal(routed[1].packet.source.weaponId, 'wpn_railgun_m',
-      'fresh impulse provenance remains authoritative over an incidental plated contact');
-    assert.equal(routed[1].packet.source.impulseProvenance, 'railgun_penetrator');
+    // b9bc3bd631: the pilot's own shot no longer outranks his ram — he set the ship up
+    // and then drove into it, and that is the ram. (A third party's shot still would.)
+    assert.equal(routed[1].packet.source.weaponId, 'mod_ram_plate',
+      "the pilot's own plated contact owns the blow over his own earlier shot");
+    assert.equal(routed[1].packet.source.impulseProvenance, 'ram_plate');
     attacker.data.derived.ramDamageDealtMult = 0;
 
     impulse.clearImpulseProvenance(target);
@@ -1321,8 +1329,11 @@ test('only an exact solid Massline receipt suppresses its matching craft baselin
     bus.emit('physics:impact', { ...contact, tick: state.tick });
     impactObserver.update(1 / 60, state);
     bus.flush();
+    // 58c9e1c515: a whipped hull bowls the hull it strikes under the thrown-rock crumple
+    // law (craft baseline carrying the Massline causal stamp), not a whip packet; the
+    // thrown hull's own side is suppressed to the bounded recoil packet only.
     assert.deepEqual(routed.map((entry) => [entry.targetId, entry.attackerId, entry.packet.source.kind]), [
-      [struck.id, player.id, 'massline_whip'],
+      [struck.id, player.id, 'collision_craft'],
       [thrown.id, player.id, 'massline_whip_recoil'],
     ], 'the first exact solid receipt leaves only the established victim-plus-recoil packets');
     assert.equal(whipReceipts.at(-1)?.rating, 'solid');
@@ -1335,11 +1346,15 @@ test('only an exact solid Massline receipt suppresses its matching craft baselin
     bus.emit('physics:impact', { ...contact, tick: state.tick });
     impactObserver.update(1 / 60, state);
     bus.flush();
-    assert.deepEqual(new Set(routed.map((entry) => entry.packet.source.kind)), new Set(['collision_craft']));
+    // 1006749359: SG-02 native contacts replaced the once-per-victim neighbour scan, so a
+    // fresh solid contact on a later tick is a new legitimate whip receipt (chain hits carry
+    // momentum and credit) — the bowled victim reads the craft law, the club pays recoil.
+    assert.deepEqual(new Set(routed.map((entry) => entry.packet.source.kind)),
+      new Set(['collision_craft', 'massline_whip_recoil']));
     assert.deepEqual(new Set(routed.map((entry) => entry.targetId)), new Set([thrown.id, struck.id]),
-      'a repeat contact after the consequence cooldown returns both ordinary craft baselines');
-    assert.equal(whipReceipts.length, 1,
-      'Massline one-per-victim ownership does not leak from the first contact into the repeat');
+      'a repeat solid contact returns the bowled victim baseline plus the club recoil');
+    assert.equal(whipReceipts.length, 2,
+      'each fresh solid contact earns its own Massline receipt; only same-tick re-emits are warned off');
 
     routed.length = 0;
     state.tick += 30;
@@ -1370,10 +1385,13 @@ test('only an exact solid Massline receipt suppresses its matching craft baselin
     });
     impactObserver.update(1 / 60, state);
     bus.flush();
-    assert.deepEqual(new Set(routed.map((entry) => entry.packet.source.kind)), new Set(['collision_craft']));
+    // Same 1006749359 law: a glance warns only same-tick re-emits — a later energetic
+    // contact on the same victim is a fresh receipt (bowled baseline plus club recoil).
+    assert.deepEqual(new Set(routed.map((entry) => entry.packet.source.kind)),
+      new Set(['collision_craft', 'massline_whip_recoil']));
     assert.deepEqual(new Set(routed.map((entry) => entry.targetId)), new Set([thrown.id, glanced.id]));
-    assert.equal(whipReceipts.filter((entry) => entry.victimId === glanced.id).length, 1,
-      'a glance marks the victim for the run, so later speed alone cannot claim Massline ownership');
+    assert.equal(whipReceipts.filter((entry) => entry.victimId === glanced.id).length, 2,
+      'a later energetic contact re-claims Massline ownership for its own receipt');
   } finally {
     offWhipReceipt();
     offWhipCombat();

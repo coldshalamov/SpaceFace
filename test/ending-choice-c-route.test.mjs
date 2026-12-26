@@ -110,7 +110,14 @@ test('Choice C current action starts a held unfiled charge and confirms through 
   assert.ok(h.state.fuel.current < fuelBefore, 'confirmed drive charge spends normal drive fuel');
   assert.ok(h.events.some((event) => event.name === 'jump:start' && event.payload.unfiled === true));
 
-  h.world.enterSector = (sectorId) => { h.state.world.currentSectorId = sectorId; };
+  // 398cffbec9 suppresses arrivals from a superseded jump: the announce only
+  // fires when the deferred enter record completes with an entered bag, so the
+  // stub hands back an already-done record like a finished real entry (a bare
+  // undefined reads as "nothing entered"; a pending record parks the tunnel).
+  h.world.enterSector = (sectorId) => {
+    h.state.world.currentSectorId = sectorId;
+    return { done: true, result: h.state.world.activeSector || {} };
+  };
   h.world._interdictChance = () => 0;
   h.state.rng = () => 1;
   h.world._tickJumping(2, h.state);

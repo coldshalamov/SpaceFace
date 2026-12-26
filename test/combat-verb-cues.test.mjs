@@ -528,7 +528,10 @@ test('the Rope hums under its breath until the swing is fast enough to break a s
   };
   const full = gainAt(HAUL.breakSpeed + 1);
   assert.ok(Math.abs(gainAt(HAUL.breakSpeed - 1) / full - 0.6) < 0.01);
-  for (const still of [{ run: null }, { fixedBody: true }, { data: { boss: {} } }]) {
+  // 1058a44d07 [FND:SIM-HAUL-ADVENTURE]: breaking ships with the Rope works outside Swarm too,
+  // so the hum ducking no longer gates on a Swarm run — a run-less swing still ducks to 0.6.
+  assert.ok(Math.abs(gainAt(HAUL.breakSpeed - 1, { run: null }) / full - 0.6) < 0.01);
+  for (const still of [{ fixedBody: true }, { data: { boss: {} } }]) {
     assert.ok(Math.abs(gainAt(HAUL.breakSpeed - 1, still) / full - 1) < 0.01, JSON.stringify(still));
   }
 });

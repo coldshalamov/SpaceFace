@@ -5,7 +5,7 @@ import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
 import { pallasSeamTarget, pallasSeamMeasurement, stepPallasSeamCut, forgetPallasSeamLife } from './pallasSeamWork.js';
 import { pallasSeamRole, pallasSeamRecordRole } from '../data/pallasSeamWork.js';
 import { heliosClaimAwaitingWitness } from './heliosClaimOpening.js';
-import { installHeliosCuttingCourtesy, stepHeliosCuttingCourtesy } from './heliosCuttingCourtesy.js';
+import { heliosCutterReturnPace, installHeliosCuttingCourtesy, stepHeliosCuttingCourtesy } from './heliosCuttingCourtesy.js';
 import { installHeliosSharedCut, stepHeliosSharedCut } from './heliosSharedCut.js';
 import { orchardTowIntercept } from './orchardTowIntercept.js';
 import { effectiveTetherPolicy } from '../combat/attachments.js';
@@ -92,6 +92,7 @@ import { normalizeRoe, RulesOfEngagement } from '../ai/doctrine.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
+import { computeAutopilotGuidance } from './flightV3.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -245,6 +246,9 @@ const HELIOS_STARTER_FIELD_ID = 'f_helios_starter';
 const HELIOS_STARTER_MINER_SHIFT_S = 6;
 const HELIOS_SEAM_MINER_SLOT_ID = 'helios_seam_miner';
 const HELIOS_STARTER_ROCK_MAX_DRIFT = 20;
+// A face still moving this fast this far from its mark has been knocked loose: work another one.
+const HELIOS_STARTER_ROCK_CHASE_DRIFT = 4;
+const HELIOS_STARTER_ROCK_CHASE_WU = 48;
 // A miner's lot changes hands only across a shared berth: the receiving hull must load within
 // this of where the lot was set down (a station's berth spread, not a sector).
 const LOT_HANDOFF_RANGE = 260;
@@ -815,6 +819,10 @@ function heliosFaceBinding(entry) {
     && b.identityKey.startsWith(`${HELIOS_STARTER_SECTOR_ID}:f_helios_starter:`) ? b : null;
 }
 
+function starterRockDrift(rock) {
+  return rock?.vel ? Math.hypot(rock.vel.x || 0, rock.vel.z || 0) : 0;
+}
+
 function starterRockMineable(rock) {
   if (!rock || rock.alive === false || rock.type !== 'asteroid' || !rock.pos || !rock.data) return false;
   if (rock.data.fieldId !== HELIOS_STARTER_FIELD_ID || !(rock.data.oreHP > 0)) return false;
@@ -994,7 +1002,7 @@ function isOwnedCargoBody(target) {
     || d.lotId || d.lotSource || d.custody || d.reservedBy);
 }
 
-function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
+function isTowableCargoTarget(target, ownerRecordId = null, tractor = false, hiredMissionId = null) {
   if (!target || target.alive === false || (target.type !== 'payload' && target.type !== 'wreck')) return false;
   const data = target.data;
   if (!data || data.npcTowedByJobId != null || !allowsMasslineBody(target)) return false;
@@ -1006,7 +1014,7 @@ function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
   if ((data.worldSiteId != null || data.worldObjectId != null)
     && !(tractor && mass > 0 && target.physicsBody?.dynamic === true)) return false;
   if (!data.salvagePool && !(data.towable === true && data.cargoManifest)) return false;
-  if (isOwnedCargoBody(target)) return false;
+  if (isOwnedCargoBody(target) && !(hiredMissionId != null && data.missionId === hiredMissionId)) return false; // only the pilot's own hire moves contract cargo
   return finiteSalvageQuantity(data.salvagePool) > 0
     || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
 }
@@ -1438,7 +1446,6 @@ export const npcJobsRuntime = {
   _rebindProspectorSource(entry) {
     const data = entry.job?.payload?.prospectorField;
     const record = this.state.world?.resourceBodies?.byId?.[data?.sourceRecordId];
-    // A missing/retired, terminal, or different resource record is not the booked seam.
     if (!record || record.outcome !== 'active' || record.recordId !== data.sourceRecordId
         || record.sectorId !== data.sectorId || record.fieldId !== data.fieldId
         || record.slotId !== data.sourceSlotId || record.identityKey !== data.sourceIdentityKey
@@ -1453,8 +1460,7 @@ export const npcJobsRuntime = {
           && (rock.homeSectorId || d.homeSectorId || d.sectorId) === record.sectorId
           && (d.sourceSeed ?? d.seed ?? null) === (record.sourceSeed ?? null)) candidate = rock;
     });
-    // The world may still be materializing the exact source. Neither absence nor an ambiguous
-    // duplicate authorizes substitution, a fresh observation, or a completion.
+    // Wait for one exact materialized source. Never substitute a similar rock.
     if (matches === 1 && !candidate) return { lost: true };
     if (matches !== 1) return { blocked: true };
     const rock = promoteAsteroidFieldRock(this.state, candidate.id, this.helpers, 'npc-prospect');
@@ -2943,7 +2949,7 @@ export const npcJobsRuntime = {
 
   _occupationalLinePlan(entry, entity) {
     const job = entry?.job;
-    if (!job) return null;
+    if (!job || job.payload?.pallasWorkShift) return null; // the Sker pair fly their passage; a net on a passer dragged the escort off
     if (job.kind === NPC_JOB_KIND.SALVOR) return SALVOR_LINE;
     const role = occupationalRole(entity, entry);
     if (role === 'tug' && job.kind === NPC_JOB_KIND.HAULER) return TUG_LINE;
@@ -3451,7 +3457,7 @@ export const npcJobsRuntime = {
     if (orchardClaim && (orchardTarget !== target || feeCr !== orchardQuote?.feeCr
       || destPos !== orchardQuote?.destination || deliverW !== orchardQuote?.deliverW
       || !(state.player?.credits >= feeCr))) return { granted:false, reason:'orchard_quote_expired' };
-    if (!orchardTarget && !isTowableCargoTarget(target) && !isTowlineCleanupTarget(state, target)) return { granted: false, reason: 'not_towable' };
+    if (!orchardTarget && !isTowableCargoTarget(target, null, false, missionId) && !isTowlineCleanupTarget(state, target)) return { granted: false, reason: 'not_towable' };
     // Reserve the original at lease admission, before a later tick creates its physical line.
     // Two available workers cannot both promise the same load while still approaching it.
     if (Object.values(this._byId()).some(other => other !== entry && other?.towAssist?.targetId === targetEntityId)) {
@@ -4286,6 +4292,7 @@ export const npcJobsRuntime = {
     let best = null;
     forEachFieldRock(this.state, (rock) => {
       if (!starterRockMineable(rock) || heliosClaimAwaitingWitness(this.state, rock)) return;
+      if (starterRockDrift(rock) > HELIOS_STARTER_ROCK_CHASE_DRIFT) return;
       const dx = rock.pos.x - ax;
       const dz = rock.pos.z - az;
       const d2 = dx * dx + dz * dz;
@@ -4307,6 +4314,9 @@ export const npcJobsRuntime = {
     const binding = !field.authored && heliosFaceBinding(entry);
     if (!field.authored && entry.job.payload?.heliosWorkFace
       && (!binding || heliosFaceKey(rock) !== binding.identityKey)) return null;
+    const mark = field.waypoint.pos;
+    if (mark && rock?.pos && starterRockDrift(rock) > HELIOS_STARTER_ROCK_CHASE_DRIFT
+      && Math.hypot(rock.pos.x - mark.x, rock.pos.z - mark.z) > HELIOS_STARTER_ROCK_CHASE_WU) return null;
     return starterRockMineable(rock) && !heliosClaimAwaitingWitness(this.state, rock) ? rock : null;
   },
 
@@ -4627,7 +4637,6 @@ export const npcJobsRuntime = {
       const cinderglassTarget = cinderglassJobTrafficTarget(this.state, entry, entity);
       const physicalTarget = cinderglassTarget || salvorTarget || tallyTarget || (!claimedBeforeAdvance && ((prospecting && this._prospectorWorkTarget(entry, entity)) || pallasSeamTarget(this, entry, entity)
         || this._ceresTenderPhysicalTarget(entry, entity) || this._livingAdventureWorkTarget(entry, entity)));
-      // A terminal or unprovable source cannot be replaced by a similar rock.
       if (prospecting && physicalTarget?.lost && !claimedBeforeAdvance && !entry.towAssist) {
         this.release(jobId);
         if (this.state.entities?.get(entity.id) === entity && entity.alive !== false) {
@@ -4718,10 +4727,10 @@ export const npcJobsRuntime = {
       // job; `releaseControl` completes the handback.
       if (entry.job.phase === NPC_JOB_PHASE.COMPLETE && !claimed) { this.release(jobId); continue; }
 
-      if (cinderglassTarget?.held) this._driveLivingAdventureWorker(entry, entity, cinderglassTarget);
-      else if (!claimed) this._drive(entry, entity);
-      // The finite paired passage owns the same movement channel as seam work. Do not let
-      // an ambient errand overwrite its authenticated hold/formation after _drive.
+      if (cinderglassTarget?.held && (!claimed || entry.control.holder === 'cinderglassJob')) {
+        this._driveLivingAdventureWorker(entry, entity, cinderglassTarget, entry.control?.claimId);
+      } else if (!claimed) this._drive(entry, entity);
+      // Ambient errands must not overwrite a work hold or formation after _drive.
       if (!claimed && (entry.errand || entry.nearMissSwerve)
         && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
         && !cinderglassTarget && !entry.job.payload?.salvageIntakeWait && !isScrapSweeperJob(entry, entity) && !prospecting
@@ -5171,13 +5180,14 @@ export const npcJobsRuntime = {
     return { pos: waypoint.pos, reach: 12 };
   },
 
-  _driveLivingAdventureWorker(entry, entity, target) {
+  _driveLivingAdventureWorker(entry, entity, target, claimId) {
     const pos = target.workPose?.pos || entity.pos, vel = target.workPose?.vel || entity.vel;
     const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
     const distance = Math.hypot(dx, dz), close = distance <= target.reach;
     const aim = distance > 0.01 ? Math.atan2(dz, dx) : entity.rot || 0;
     const profile = resolvePropulsionProfile(entity, this.state);
-    const planningSpeed = Math.min(isTallyPassageJob(entry.job) || target.cinderglassPhysical ? target.navigationSpeed || 40 : 40, entry.job.speed || 35);
+    const cutter = !!entry.worldRecordId && entry.worldRecordId === this._heliosStarterMinerRecordId;
+    const planningSpeed = heliosCutterReturnPace(cutter, entry.job, distance, Math.min(isTallyPassageJob(entry.job) || target.cinderglassPhysical ? target.navigationSpeed || 40 : 40, entry.job.speed || 35));
     if (isTallyPassageJob(entry.job) || target.cinderglassPhysical === true) {
       // A count mark needs lateral-drift cancellation, not a heading-only orbit.
       const stopRadius = target.stopRadius ?? target.reach * 0.5;
@@ -5188,7 +5198,7 @@ export const npcJobsRuntime = {
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
       this._writeIntent(entity, clampNumber(side / Math.max(1, profile.strafeAccel), -1, 1),
         clampNumber(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
-        false, distance > stopRadius ? aim : entity.rot || 0, false);
+        false, distance > stopRadius ? aim : entity.rot || 0, false, claimId);
       return;
     }
 
@@ -5210,11 +5220,12 @@ export const npcJobsRuntime = {
       return;
     }
     const decel = Math.max(1, profile.reverseAccel || 0, (profile.mainAccel || 0) * 0.72);
-    // Desired velocity = target drift + a closing term for the remaining gap. Aiming straight at
-    // a moving target's current position spirals into a co-moving orbit: the cutter chased a
-    // drifting belt rock at a constant offset for the rest of the shift without ever arriving.
-    const ux = distance > 0.01 ? dx / distance : 0;
-    const uz = distance > 0.01 ? dz / distance : 0;
+    // Match target drift while closing. A prospector may need to pass its own yard on departure.
+    const course = entry.job.payload?.prospectorField && target.rock && !close
+      ? computeAutopilotGuidance(this.state, entity, { ...target.pos, entity: target.rock },
+        distance, target.reach, entry._prospectorTarget) : null;
+    const ux = course?.x ?? (distance > 0.01 ? dx / distance : 0);
+    const uz = course?.z ?? (distance > 0.01 ? dz / distance : 0);
     const tvx = target.vel?.x || 0, tvz = target.vel?.z || 0;
     const closing = Math.min(planningSpeed, Math.sqrt(2 * decel * Math.max(0, distance - target.reach)));
     const dvx = tvx + ux * closing;
@@ -5223,7 +5234,8 @@ export const npcJobsRuntime = {
     const chaseAim = dSpeed > 0.01 ? Math.atan2(dvz, dvx) : entity.rot || 0;
     const approach = ((vel?.x || 0) - tvx) * ux + ((vel?.z || 0) - tvz) * uz;
     const targetStill = tvx * tvx + tvz * tvz <= 0.25;
-    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85
+    // A cutter or salvor flung off by a panic brakes; the speed governor alone coasts it 1,600 WU on.
+    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85 || ((cutter || target.salvorPhysical) && approach < -planningSpeed)
       || (close ? targetStill
         : approach > 0 && approach * approach >= 2 * decel * (distance - target.reach));
     const throttle = Math.max((profile.assist?.deadInput || 0.025) + 0.001,
@@ -5308,13 +5320,12 @@ export const npcJobsRuntime = {
             + (rhThreat.pos.z - entity.pos.z) * (rhThreat.pos.z - entity.pos.z)
             <= FLEE_RADIUS * FLEE_RADIUS;
         if (!threatNear) {
-          const dx = rh.x - entity.pos.x;
-          const dz = rh.z - entity.pos.z;
-          if (dx * dx + dz * dz > ROUTE_HOLD_ARRIVE_WU * ROUTE_HOLD_ARRIVE_WU) {
-            this._writeIntent(entity, 0, 1, false, Math.atan2(dz, dx), false);
-          } else {
-            this._writeIntent(entity, 0, 0, false, entity.rot || 0, true);
-          }
+          // Falling back is a trip, not a bolt: working cruise, braking in time to stop at the mark.
+          const dx = rh.x - entity.pos.x, dz = rh.z - entity.pos.z, far = Math.hypot(dx, dz), gap = far - ROUTE_HOLD_ARRIVE_WU;
+          const profile = resolvePropulsionProfile(entity, this.state), decel = Math.max(1, profile.reverseAccel || 0);
+          const closing = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / Math.max(1, far);
+          const brake = gap <= 0 || (closing > 0 && closing * closing >= 2 * decel * gap);
+          this._writeIntent(entity, 0, brake ? 0 : routeThrottle(profile, Math.max(35, entry.job.speed || 0)), false, gap > 0 ? Math.atan2(dz, dx) : entity.rot || 0, brake);
           return;
         }
       }

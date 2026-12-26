@@ -46,7 +46,7 @@ function boot(sectorId) {
   state.meta.seed = 21;
   state.world.currentSectorId = sectorId;
   const bus = createBus();
-  const helpers = { sectorCookProviders: [] };
+  const helpers = {};
   core.init({ state, bus, helpers, registry: null });
   const player = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, radius: 8, mass: 12, hull: 100, hullMax: 100, collides: true });
   state.playerId = player.id;

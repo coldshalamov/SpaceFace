@@ -2136,6 +2136,7 @@ export function pirateParleyDemandForHandoff(record) {
     demandAt: record.demandAt,
     deadlineAt: record.deadlineAt,
     demand: { ...record.demand },
+    text: record.said?.find(line => line.situation === 'demand-cargo')?.text,
     tithe: record.tithe ? { ...record.tithe } : null,
     choice: record.choice || null,
     escapeRadius: 1200,

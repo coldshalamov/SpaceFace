@@ -80,8 +80,6 @@ export function createPl128TheSurge() {
       this._lastShift = null;      // null, not -1: shiftIndex 0 must start the surge
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,

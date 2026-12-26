@@ -40,10 +40,13 @@ test('actual Choir archetype factory, late acceptance and native escort', {timeo
     // Test pilot trails the escorted hull on its own live heading — master's column motion
     // curves, so a fixed scene-axis offset can never match speed. Same input packet as controls.
     // Positions, velocities, native bodies and NPC intent are never written by this pilot.
-    const lh=last.rot||0,lux=Math.cos(lh),luz=Math.sin(lh);
-    const vx=last.vel.x+(last.pos.x-140*lux-p.pos.x)*.7;
-    const vz=last.vel.z+(last.pos.z-140*luz-p.pos.z)*.7;
-    const ax=(vx-p.vel.x)*.2,az=(vz-p.vel.z)*.2;
+    // Gentler gains + velocity-direction wake point: the native-flight repairs (00dfe2348e) made
+    // the old .7/.2 pilot oscillate at relSpeed >> 8, so the 8s matched-drift hold never formed.
+    const lspd=Math.hypot(last.vel.x,last.vel.z);
+    const lh=lspd>1?Math.atan2(last.vel.z,last.vel.x):(last.rot||0),lux=Math.cos(lh),luz=Math.sin(lh);
+    const vx=last.vel.x+(last.pos.x-140*lux-p.pos.x)*.45;
+    const vz=last.vel.z+(last.pos.z-140*luz-p.pos.z)*.45;
+    const ax=(vx-p.vel.x)*.08,az=(vz-p.vel.z)*.08;
     const cx=Math.cos(p.rot),sz=Math.sin(p.rot);
     writeRealPathInput(h.state,{moveZ:ax*cx+az*sz,moveX:-ax*sz+az*cx,turnIntent:0});
     // Production encounterDirector samples scripts once per accumulated second.

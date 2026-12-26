@@ -129,9 +129,6 @@ export function refreshFlightAfterBounce(projectile, returnTo) {
   return true;
 }
 
-// X05: one lane read per reserve. The lane array is live (never copied):
-// retirement only flips `alive` in place, so the two aimed passes below walk
-// the same array in the same order as before.
 const poolStats = { laneReads: 0, hostileCounts: 0 };
 
 /** Diagnostic counters for lane reads / hostile counts (never persisted). */
@@ -157,37 +154,39 @@ function playerOf(state) {
 // A friendly projectile is never sacrificed to make room for hostile fire.
 function isHostileProjectile(state, projectile, player) {
   if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
-  const holder = player === undefined ? playerOf(state) : player;
   if (state.playerId != null && (projectile.ownerId === state.playerId || projectile.data?.ownerId === state.playerId)) return false;
-  return !holder || holder.team == null || projectile.team !== holder.team;
+  return player?.team == null || projectile.team !== player.team;
 }
 
-function countHostileProjectiles(state, list, player) {
+// Start with the largest possible overflow. Each friendly or spent row
+// lowers it by one. With zero seats this gives the pool's exact count.
+function hostileOverflow(state, list, player, seats = 0) {
+  let excess = list.length - seats;
+  if (excess <= 0) return 0;
   poolStats.hostileCounts += 1;
-  let live = 0;
-  for (const e of list) if (isHostileProjectile(state, e, player)) live++;
-  return live;
+  for (const e of list) {
+    if (!isHostileProjectile(state, e, player) && --excess === 0) return 0;
+  }
+  return excess;
 }
 
 const registeredStates = new WeakSet();
 function registerProjectilePool(state) {
   if (registeredStates.has(state)) return;
   registerPool('bolts', {
-    count: () => countHostileProjectiles(state, liveProjectiles(state), playerOf(state)),
+    count: () => hostileOverflow(state, liveProjectiles(state), playerOf(state)),
     evictOldest: (n) => retireHostile(state, n),
   }, state);
   registeredStates.add(state);
 }
 
-function retireHostile(state, count, list = null, player = undefined) {
-  const lane = list || liveProjectiles(state);
-  const holder = player === undefined ? playerOf(state) : player;
+function retireHostile(state, count, lane = liveProjectiles(state), player = playerOf(state)) {
   let retired = 0;
   // Unguided fire yields before shots with an explicit target; lane order is oldest first.
   for (const aimed of [false, true]) {
     for (const e of lane) {
       if (retired >= count) return retired;
-      if (!isHostileProjectile(state, e, holder) || (e.data?.targetId != null) !== aimed) continue;
+      if (!isHostileProjectile(state, e, player) || (e.data?.targetId != null) !== aimed) continue;
       e.alive = false;
       retired++;
     }
@@ -200,13 +199,11 @@ export function reserveProjectileCapacity(state, incoming = 1, source = null) {
   const need = Math.max(0, incoming | 0);
   if (!state || !need) return 0;
   registerProjectilePool(state);
-  const player = state.entities && state.entities.get(state.playerId);
+  const player = playerOf(state);
   if (source && ((state.playerId != null && (source.id === state.playerId || source.ownerId === state.playerId
     || source.data?.ownerId === state.playerId))
     || (player && player.team != null && source.team === player.team))) return 0;
   const list = liveProjectiles(state);
-  if (list.length + need <= PROJECTILE_LIVE_CAP) return 0;
-  const holder = playerOf(state);
-  const live = countHostileProjectiles(state, list, holder);
-  return retireHostile(state, Math.max(0, live + need - PROJECTILE_LIVE_CAP), list, holder);
+  const excess = hostileOverflow(state, list, player, PROJECTILE_LIVE_CAP - need);
+  return excess ? retireHostile(state, excess, list, player) : 0;
 }

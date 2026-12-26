@@ -55,11 +55,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   "Rope's away.": L('Cabo suelto.', 'Câble parti.', 'Seil weg.', 'Cabo solto.'),
   "Rope's gone.": L('Cabo roto.', 'Câble cassé.', 'Seil gerissen.', 'Cabo partido.'),
   'Ropes singing.': L('Dos cabos cantando.', 'Deux câbles qui chantent.', 'Zwei Seile singen.', 'Dois cabos cantando.'),
-  'Rope strain.': L('Tensión del cabo.', 'Tension du câble.', 'Seil unter Zug.', 'Tensão do cabo.'),
-  'Rope reel.': L('Recogida del cabo.', 'Enroulement du câble.', 'Seil-Aufzug.', 'Recolhimento do cabo.'),
-  'Rope release.': L('Suelta del cabo.', 'Relâche du câble.', 'Seil-Lösung.', 'Soltura do cabo.'),
-  'Rope break.': L('Rotura del cabo.', 'Rupture du câble.', 'Seil-Bruch.', 'Ruptura do cabo.'),
-  'Twin bridle chord.': L('Cuerda de brida doble.', 'Corde de bride double.', 'Doppelleinen-Akkord.', 'Corda dupla de brida.'),
 
   // Ambient fauna and machine captions (the authored recipe sentences).
   'A drifter sings.': L('Una errante canta.', 'Un errant chante.', 'Ein Drifter singt.', 'Um errante canta.'),
@@ -87,7 +82,39 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'Dockside voices mingle.': L('Voces del muelle se mezclan.', 'Des voix du quai se mêlent.', 'Dockstimmen mischen sich.', 'Vozes do cais se misturam.'),
   'The market desk chimes.': L('Suena el mostrador del mercado.', 'Le comptoir du marché tinte.', 'Die Markttheke klingelt.', 'O balcão do mercado toca.'),
   'The berth hums.': L('El atraque zumba.', 'Le poste bourdonne.', 'Der Liegeplatz summt.', 'O berço zune.'),
+  'A berth takes them in.': L('Un atraque los acoge.', 'Un poste les accueille.', 'Ein Liegeplatz nimmt sie auf.', 'Um berço os acolhe.'),
   'The shift bell rings.': L('La campana del turno suena.', 'La cloche de quart sonne.', 'Die Schichtglocke läutet.', 'O sino do turno toca.'),
+
+  // Wrecks, posts, horns, damage and warnings.
+  'Hot wreck metal ticks as it cools.': L('El metal caliente del pecio chasquea al enfriarse.', 'Le métal brûlant de l’épave cliquette en refroidissant.', 'Heißes Wrackmetall tickt beim Abkühlen.', 'O metal quente do destroço estala ao esfriar.'),
+  'A burning wreck groans as it settles.': L('Un pecio en llamas cruje al asentarse.', 'Une épave en feu gémit en se tassant.', 'Ein brennendes Wrack ächzt, während es sich setzt.', 'Um destroço em chamas range ao se acomodar.'),
+  'The star lets go of everything.': L('La estrella lo suelta todo.', 'L’étoile lâche tout.', 'Der Stern lässt alles los.', 'A estrela solta tudo.'),
+  'The post throws you.': L('El poste te lanza.', 'La borne te propulse.', 'Der Pfosten schleudert dich.', 'O poste arremessa você.'),
+  'The post goes dark.': L('El poste se apaga.', 'La borne s’éteint.', 'Der Pfosten wird dunkel.', 'O poste se apaga.'),
+  'A post lights up.': L('Un poste se enciende.', 'Une borne s’allume.', 'Ein Pfosten leuchtet auf.', 'Um poste se acende.'),
+  'Work wakes nearby.': L('El trabajo despierta cerca.', 'Le travail s’éveille tout près.', 'In der Nähe erwacht die Arbeit.', 'O trabalho desperta por perto.'),
+  'Mission accepted.': L('Misión aceptada.', 'Mission acceptée.', 'Mission angenommen.', 'Missão aceita.'),
+  'Drive winding up.': L('La propulsión toma impulso.', 'La propulsion monte en régime.', 'Der Antrieb fährt hoch.', 'A propulsão está acelerando.'),
+  'A pilot honks.': L('Un piloto toca la bocina.', 'Un pilote klaxonne.', 'Ein Pilot hupt.', 'Um piloto buzina.'),
+  'A pilot honks twice.': L('Un piloto toca la bocina dos veces.', 'Un pilote klaxonne deux fois.', 'Ein Pilot hupt zweimal.', 'Um piloto buzina duas vezes.'),
+  'A pilot leans on the horn.': L('Un piloto se pega a la bocina.', 'Un pilote s’acharne sur le klaxon.', 'Ein Pilot hupt anhaltend.', 'Um piloto não larga a buzina.'),
+  'A hauler blasts its horn.': L('Un transportista hace sonar la bocina.', 'Un convoyeur fait hurler son klaxon.', 'Ein Frachtfahrer lässt sein Horn dröhnen.', 'Um transportador dispara a buzina.'),
+  'A hauler blasts twice.': L('Un transportista toca dos veces.', 'Un convoyeur klaxonne deux fois.', 'Ein Frachtfahrer hupt zweimal.', 'Um transportador buzina duas vezes.'),
+  'A hauler leans on its horn.': L('Un transportista se pega a la bocina.', 'Un convoyeur s’acharne sur son klaxon.', 'Ein Frachtfahrer hupt anhaltend.', 'Um transportador não larga a buzina.'),
+  'A subsystem burns out.': L('Un subsistema se quema.', 'Un sous-système grille.', 'Ein Teilsystem brennt durch.', 'Um subsistema queima.'),
+  'A drive subsystem goes down.': L('Cae un subsistema de propulsión.', 'Un sous-système de propulsion lâche.', 'Ein Antriebsteilsystem fällt aus.', 'Um subsistema de propulsão cai.'),
+  'A sensor subsystem goes dark.': L('Se apaga un subsistema de sensores.', 'Un sous-système de capteurs s’éteint.', 'Ein Sensorteilsystem erlischt.', 'Um subsistema de sensores se apaga.'),
+  'A weapon subsystem fails.': L('Falla un subsistema de armas.', 'Un sous-système d’armement tombe en panne.', 'Ein Waffenteilsystem versagt.', 'Um subsistema de armas falha.'),
+  'A hull breaches.': L('Un casco se perfora.', 'Une coque cède.', 'Ein Rumpf bricht auf.', 'Um casco se rompe.'),
+  'A round slips past.': L('Un disparo pasa rozando.', 'Un tir passe tout près.', 'Ein Schuss zischt vorbei.', 'Um disparo passa raspando.'),
+  'A hostile lines up a shot.': L('Un hostil te apunta.', 'Un hostile ajuste son tir.', 'Ein Feind legt an.', 'Um hostil prepara o tiro.'),
+  'The chain is about to break.': L('La cadena está a punto de romperse.', 'La chaîne va se rompre.', 'Die Kette reißt gleich.', 'A cadeia está prestes a quebrar.'),
+  'You are being pulled over.': L('Te están dando el alto.', 'On t’ordonne de t’arrêter.', 'Du wirst angehalten.', 'Mandaram você encostar.'),
+  'The rock is about to fracture.': L('La roca está a punto de fracturarse.', 'Le rocher va se fracturer.', 'Der Felsen bricht gleich.', 'A rocha está prestes a se partir.'),
+  'The drill is running hot.': L('El taladro se está calentando.', 'La foreuse chauffe.', 'Der Bohrer läuft heiß.', 'A broca está superaquecendo.'),
+  'Gas vents from the seam.': L('Sale gas del filón.', 'Du gaz s’échappe du filon.', 'Gas entweicht aus der Erzader.', 'Gás escapa do filão.'),
+  'A jump gate hums.': L('Una puerta de salto zumba.', 'Une porte de saut bourdonne.', 'Ein Sprungtor summt.', 'Um portão de salto zune.'),
+  'A wormhole throat moans.': L('La garganta de un agujero de gusano gime.', 'La gorge d’un trou de ver gémit.', 'Der Schlund eines Wurmlochs stöhnt.', 'A garganta de um buraco de minhoca geme.'),
 
   // Refusals, fuel, and machine states.
   'No ammunition.': L('Sin munición.', 'Sans munitions.', 'Keine Munition.', 'Sem munição.'),
@@ -109,7 +136,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   // The line and the winch.
   'The rope lets go.': L('El cabo suelta.', 'Le câble lâche.', 'Das Seil lässt los.', 'O cabo solta.'),
   'The rope snaps.': L('El cabo se rompe.', 'Le câble casse.', 'Das Seil reißt.', 'O cabo arrebenta.'),
-  'The rope is straining.': L('El cabo está en tensión.', 'Le câble est en tension.', 'Das Seil spannt sich.', 'O cabo está sob tensão.'),
   'The winch reels in.': L('El cabrestante recoge.', 'Le treuil enroule.', 'Die Winde spult ein.', 'O guincho recolhe.'),
   'The cable cracks.': L('El cable cruje.', 'Le câble craque.', 'Das Kabel knackt.', 'O cabo estala.'),
   'The rope cuts free.': L('El cabo se corta.', 'Le câble se coupe.', 'Das Seil wird durchtrennt.', 'O cabo é cortado.'),
@@ -139,7 +165,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   'The warrant clears.': L('La orden se limpia.', 'Le mandat se dissipe.', 'Der Haftbefehl klingt ab.', 'O mandado é limpo.'),
   'Shields down.': L('Escudos caídos.', 'Boucliers à plat.', 'Schilde unten.', 'Escudos caídos.'),
   'Shields blow out.': L('Los escudos estallan.', 'Les boucliers sautent.', 'Schilde fliegen raus.', 'Os escudos estouram.'),
-  'The reactor runs away.': L('El reactor se desboca.', 'Le réacteur s’emballe.', 'Der Reaktor läuft davon.', 'O reator descontrola-se.'),
 
   // Dock and station.
   'The latch locks.': L('El enganche cierra.', 'Le loquet verrouille.', 'Die Verankerung sperrt.', 'O engate trava.'),
@@ -159,7 +184,6 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
 
   // Receipts and mission state.
   'Credits received.': L('Créditos recibidos.', 'Crédits reçus.', 'Credits erhalten.', 'Créditos recebidos.'),
-  'The job is yours.': L('El trabajo es tuyo.', 'Le boulot est à toi.', 'Der Job gehört dir.', 'O trabalho é teu.'),
   'Contract complete.': L('Contrato completado.', 'Contrat terminé.', 'Vertrag erfüllt.', 'Contrato concluído.'),
   'Cruise engaged.': L('Crucero activado.', 'Croisière enclenchée.', 'Reiseflug eingelegt.', 'Cruzeiro engatado.'),
 

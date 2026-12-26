@@ -22,8 +22,6 @@ export const PRESENT_INPUT_EDGE_CAP = 32;
 export const VISIBILITY_OFF_GLASS_PRESENTS = 8;
 
 const ARRIVAL_TYPES = new Set(['ship', 'station', 'asteroid', 'wreck', 'payload', 'beacon']);
-const _archetypeCounts = new Map();
-const _batchPick = { archetype: null, rows: 0, draws: 0 };
 
 export function shouldDeferPipelineAutoFlush({
   postOpeningReleased = false,
@@ -324,40 +322,4 @@ export function noteArrivalRosterMiss(renderState, ids, entityId, present, origi
   if (ids.has(entityId)) return current;
   renderState.arrivalRosterMiss = current + 1;
   return renderState.arrivalRosterMiss;
-}
-
-/**
- * The non-player archetype with the most visible rows. Draws is 1 when that
- * archetype collapses to one batch, else 0. Does not hide meshes.
- */
-export function selectNonPlayerArchetype(snapshot, playerEntityId, out = _batchPick) {
-  out.archetype = null;
-  out.rows = 0;
-  out.draws = 0;
-  if (!snapshot || !snapshot.columns || !snapshot.columns.archetype) return out;
-  const archetype = snapshot.columns.archetype;
-  const flags = snapshot.columns.flags;
-  const entityId = snapshot.columns.entityId;
-  const count = snapshot.count | 0;
-  _archetypeCounts.clear();
-  let playerArchetype = null;
-  const playerId = playerEntityId == null ? null : (playerEntityId >>> 0);
-  for (let i = 0; i < count; i++) {
-    if (flags && (flags[i] & 1) === 0) continue;
-    const arch = archetype[i];
-    if (playerId != null && entityId && entityId[i] === playerId) {
-      playerArchetype = arch;
-      continue;
-    }
-    _archetypeCounts.set(arch, (_archetypeCounts.get(arch) || 0) + 1);
-  }
-  for (const [arch, rows] of _archetypeCounts) {
-    if (playerArchetype != null && arch === playerArchetype) continue;
-    if (rows > out.rows) {
-      out.archetype = arch;
-      out.rows = rows;
-      out.draws = 1;
-    }
-  }
-  return out;
 }

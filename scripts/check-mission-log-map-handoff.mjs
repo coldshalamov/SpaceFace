@@ -140,7 +140,7 @@ assert.match(source, /export function missionMapAction/, 'mission map handoff po
 assert.match(source, /export function tradeRouteMapAction/, 'trade route map handoff policy must stay directly testable');
 assert.match(source, /data-act="openMap"/, 'active mission cards must render map handoff buttons');
 assert.match(source, /data-rec-act="openMap"/, 'tracked recommendation must render a map handoff button');
-assert.match(source, /aria-label="' \+ escapeHtml\(isTracked \? 'Tracking ' \+ titleText : 'Track navigation for ' \+ titleText\)/,
+assert.match(source, /data-act="track"[^\n]+aria-label="[^\n]+retry \? 'Try again · ' \+ titleText : isTracked \? 'Tracking ' \+ titleText : 'Track navigation for ' \+ titleText/,
   'Mission Log track buttons must expose the concrete mission tracking action to assistive tech');
 assert.match(source, /class="[^"]*sf-mlog-btn-map" type="button"[\s\S]*aria-label="' \+ escapeHtml\(mapAction\.title\)/,
   'Mission Log map handoff buttons must expose the concrete map destination to assistive tech');

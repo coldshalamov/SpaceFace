@@ -37,7 +37,6 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // player does it (the real P keydown through pause's own window listener, tools/ui-bench.js),
   // so the clean frame — HUD hidden, photo bar up — is in the photograph.
   { id: 'pause-photo', screen: 'pause', backdrop: 'world', photo: true },
-  { id: 'physicsVenues', screen: 'physicsVenues', backdrop: 'space' },
   { id: 'raceBoard', screen: 'raceBoard', backdrop: 'space' },
   { id: 'settings', screen: 'settings', backdrop: 'title' },
   // The GAMEPLAY tab, scrolled to the Line release-assist row and its marked default. Production

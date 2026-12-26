@@ -2523,13 +2523,13 @@ export const scanner = {
       || !this.registry?.get?.('physics')?.readOrchardPodReady?.(pod))return;
     this._orchardTowGuidance=null;
     if(state.nav?.waypoint!==g.waypoint){
-      this.bus.emit('ui:toast',{text:'Orchard tow complete. The released pod is ready for pickup.',duration:5});
+      this.bus.emit('toast',{text:'Orchard tow complete. Pod ready.',ttl:5});
       return;
     }
     this.bus.emit('ui:setCourse',{pos:{x:pod.pos.x,z:pod.pos.z},targetEntityId:pod.id,
       label:'ORCHARD POD PICKUP',reason:'Tow complete. Fly close to collect this pod.',
       waypointKind:'local',arrivalRadius:24,autopilot:false});
-    this.bus.emit('ui:toast',{text:'Orchard tow complete. Follow the pickup marker and fly close to collect.',duration:5});
+    this.bus.emit('toast',{text:'Orchard tow complete. Pod marked.',ttl:5});
   },
 
   _requestContactHeaveTo(target, availability, { wanted = false, ai = null } = {}) {

@@ -260,13 +260,13 @@ test('native occlusion pauses without DOM blur and native focus resumes without 
   lane.close();
 });
 
-// The 1 Hz flight recorder beats on its own interval clock, not from the frame loop. Hand the
-// runner a window whose setInterval the test drives, one beat per ~1 s of frames.
+// aea1906a90 ("Diagnostics read one frame history: no private timers...") moved the
+// 1 Hz flight recorder off its own setInterval onto the frame ring: captureWitness
+// now rides each presented frame and observe() gates itself to ~1 s of harness time
+// (h.frame advances nowMs by 17 ms). Driving frames is the whole clock.
 function installWitnessClock(t) {
-  const clock = { beat: null, frames: 0 };
-  globalThis.window = { setInterval(fn) { clock.beat = fn; return 1; }, clearInterval() { clock.beat = null; } };
-  t.after(() => { delete globalThis.window; });
-  clock.frame = (h) => { h.frame(); if (++clock.frames % 59 === 0) clock.beat?.(); };
+  const clock = { frames: 0 };
+  clock.frame = (h) => { h.frame(); clock.frames += 1; };
   return clock;
 }
 
@@ -277,7 +277,6 @@ test('a silent pose hold records the actual pause owner while world submissions 
   });
   const clock = installWitnessClock(t);
   const h = await createHarness({ state });
-  assert.equal(typeof clock.beat, 'function', 'the witness runs on its own clock');
   const reports = [];
   const original = console.info;
   console.info = (prefix, payload) => { if (prefix === '[world-motion-hold]') reports.push(JSON.parse(payload)); };

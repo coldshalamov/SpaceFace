@@ -232,8 +232,14 @@ test('Daily overrides a checkpoint and Retry keeps the original board date acros
     const owner = await flyAndLose(original, 170);
     assert.equal(loadCrucibleMeta(storage).daily.byDate[DATE_A].attempts, 1);
     now = `${DATE_B}T00:00:01.000Z`;
+    // ac32548855/0ece156284: the Run Over plate's Again press is claimed only when
+    // 'crucibleResults' tops the screen stack (runOverPlateIsTop) — the live screen
+    // manager sets that; this direct mount must seat the same precondition.
+    state.ui = { ...(state.ui || {}), screenStack: ['crucibleResults'] };
     const result = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
-    click(result, b => b.textContent === 'Play again');
+    // 364b47acd5 Run Over redesign: the label is a nested span (sf-runover__again-word),
+    // so match descendant text, not the button's own textContent.
+    click(result, b => textLines(b).join(' ').includes('Play again'));
     await flyAndLose(launchRequest(result), 230);
     const board = loadCrucibleMeta(storage).daily.byDate;
     assert.equal(board[DATE_A].attempts, 2);

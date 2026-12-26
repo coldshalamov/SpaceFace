@@ -103,15 +103,13 @@ export function createPl178SlingshotHour() {
       this._carried = new Map(); // entityId -> 'thrown' (jettisoned pods the stream took)
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset({ removeEntities: false }));
-      on('game:newGame', () => this._reset({ removeEntities: false }));
     },
 
     destroy: encounter.destroyAndReset,
 
-    _reset(opts) {
+    _reset() {
       const rm = this.helpers && this.helpers.removeEntity;
-      if (opts?.removeEntities !== false && typeof rm === 'function') {
+      if (typeof rm === 'function') {
         for (const id of this._pods || []) rm(id);
         if (this._carried && typeof this._carried.keys === 'function') for (const id of this._carried.keys()) rm(id);
       }

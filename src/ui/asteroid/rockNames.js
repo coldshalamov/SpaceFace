@@ -3,6 +3,8 @@
 // no randomness or save key ever enters the picture. The id stays the canonical key
 // everywhere else; this is only how the site HUD speaks the rock.
 
+import { hash32 } from '../../core/rng.js';
+
 const FIRST = [
   'Grey', 'Iron', 'Hollow', 'Quiet', 'Sour', 'Old', 'Cold', 'Broken', 'Lucky', 'Red',
   'Pale', 'Bitter', 'Dry', 'Blind', 'Salt', 'Dull', 'Hard', 'Slow', 'Dead', 'Low',
@@ -20,12 +22,7 @@ const SECOND = [
 ];
 
 function fnv1a(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
+  return hash32(str);
 }
 
 export function rockName(asteroidId) {

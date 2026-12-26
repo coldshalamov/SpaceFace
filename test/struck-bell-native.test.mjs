@@ -45,17 +45,23 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
   d._onChoose({encounterId:live.id,choiceId:'a'});
   h.state.player.targetId=stone.id;
   const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
-  if(POPULATED){key('ControlLeft',true);key('Space',true);h.step(1);key('Space',false);key('ControlLeft',false);h.step(2);}
-  else {h.state.input.tetherMode='nearest';h.state.input.aimWorld={...stone.pos};h.state.input.actions.tetherFire=true;h.step(1);h.state.input.actions.tetherFire=false;h.step(2);}
+  // The Line is one button since R17 (6bd2728b19): no Ctrl-nearest modifier, the
+  // latch picks what the projected cursor names — supply the cursor projection
+  // at the stone (the service-input probe's recipe), then tap KeyF.
+  const input=h.runtime.getSystem('input');
+  input.ingestLaneDomEvent({type:'cursorProjection',x:stone.pos.x,z:stone.pos.z});
+  h.step(2);
+  if(POPULATED){key('Digit0',true);key('KeyF',true);h.step(1);key('KeyF',false);key('Digit0',false);h.step(2);}
+  else {h.state.input.aimWorld={...stone.pos};h.state.input.actions.tetherFire=true;h.step(1);h.state.input.actions.tetherFire=false;h.step(2);}
   console.log('LATCH',JSON.stringify({anchor:live.anchor,player:h.player.pos,stone:stone.pos,bell:bell.pos,tether:h.state.player.tether,denial:tetherGameplay._lastLatchDenial,events}));
   assert.ok(events.some(e=>e.name==='tether:latched'&&e.p.targetId===stone.id),'actual player latch');
   let cut=false;
   for(let i=0;i<30*60;i++){
    const x=h.player.pos.x-live.anchor.x;
-   if(POPULATED){key('KeyW',!cut);key('KeyQ',cut&&h.player.pos.z>live.anchor.z-100);key('Digit0',cut&&h.player.pos.z<=live.anchor.z-100);}
+   if(POPULATED){key('KeyW',!cut);key('Comma',cut&&h.player.pos.z>live.anchor.z-100);key('KeyX',cut&&h.player.pos.z<=live.anchor.z-100);}
    else {h.state.input.moveZ=cut?0:1;h.state.input.moveX=cut?1:0;h.state.input.turnIntent=0;h.state.input.actions.brake=cut;}
-   if(!cut&&x>(POPULATED ? 10 : 35)){if(POPULATED)key('Space',true);else h.state.input.actions.massline={cut:true};cut=true;}
-   h.step(1);if(POPULATED)key('Space',false);else h.state.input.actions.massline=null;
+   if(!cut&&x>(POPULATED ? 10 : 35)){input.ingestLaneDomEvent({type:'cursorProjection',x:bell.pos.x+200,z:bell.pos.z});if(POPULATED)key('KeyF',true);else h.state.input.actions.massline={cut:true};cut=true;}
+   h.step(1);if(POPULATED)key('KeyF',false);else h.state.input.actions.massline=null;
    if(i%30===0)samples.push({t:h.state.simTime,p:{x:h.player.pos.x-live.anchor.x,z:h.player.pos.z-live.anchor.z},s:{x:stone.pos.x-live.anchor.x,z:stone.pos.z-live.anchor.z},v:{...stone.vel},cut});
    if(!h.state.encounterDirector.live[live.id])break;
   }

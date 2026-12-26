@@ -25,7 +25,6 @@ import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
-import { hash32 } from '../../core/rng.js';
 
 export const OWN_FAULT_EVENT = 'plants:ownFault';
 export const OWN_FAULT_TRADE_EVENT = 'plants:ownFaultTrade';
@@ -124,13 +123,7 @@ export const ownFaultPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl109', 'spawn') % 100 >= OWN_FAULT_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(OWN_FAULT_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const hotshot = this._spawnHotshot({ x: base.x + 260, z: base.z - 140 });
@@ -154,7 +147,7 @@ export const ownFaultPlant = {
       towStartAt: null,
       traded: false,
     });
-  },
+  }),
 
   // The clip is a real physics receipt: player <-> hotshot with real impulse.
   _onImpact(p) {

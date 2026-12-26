@@ -607,7 +607,7 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
   // c3bf02118d moved this residency block into openingGpuResources.js unchanged in intent.
   const openingGpuSource = await readFile(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
   assert.match(openingGpuSource,
-    /plan\.pooledResourceSubjects[\s\S]*?const openingResidencyLeaves = openingAdmissionSubjects\([\s\S]*?plan\.residencySubjects[\s\S]*?: pools,[\s\S]*?const openingResidencySubjects = collectOpeningResidencySubjects\(\{[\s\S]*?residencySubjects:\s*openingResidencyLeaves,[\s\S]*?textureRefs:\s*plan\.textureRefs[\s\S]*?\}\);[\s\S]*?const residency = prepareStartupGpuResidency\(renderer,\s*openingResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?includeGeometry:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+    /plan\.pooledResourceSubjects[\s\S]*?const openingResidencyLeaves = openingAdmissionSubjects\([\s\S]*?plan\.residencySubjects[\s\S]*?pools\.filter\([\s\S]*?spacefaceOpeningImmediateFirstUse === true\),[\s\S]*?const openingResidencySubjects = collectOpeningResidencySubjects\(\{[\s\S]*?residencySubjects:\s*openingResidencyLeaves,[\s\S]*?textureRefs:\s*plan\.textureRefs[\s\S]*?\}\);[\s\S]*?const residency = prepareStartupGpuResidency\(renderer,\s*openingResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?includeGeometry:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'opening residency must include current-plan pools and texture refs before required uploads');
   // e4d04cba4e retired the picture seal (Swarm single loading path): the opening
   // residency guard is now assertOpeningActive in openingGpuResources.js.

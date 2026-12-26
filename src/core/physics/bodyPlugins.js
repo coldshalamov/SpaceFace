@@ -60,6 +60,7 @@ export function registerBodyPlugins(owner, options, createRecord) {
     remove: ordered(plugins, 'remove'),
     dispose: ordered(plugins, 'dispose'),
     exportReady: orchardBodyPlugin.exportReady,
+    exportRecordReady: orchardBodyPlugin.exportRecordReady,
     validateRestore: ordered(plugins, 'validateRestore'),
     prepareRestore: ordered(plugins, 'prepareRestore'),
     rebind: ordered(plugins, 'rebind'),

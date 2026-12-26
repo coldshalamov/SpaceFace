@@ -119,9 +119,10 @@ test('save/reload path reports hash equivalence', () => {
     'raw serialized hashes remain available beside semantic equivalence');
   assert.ok(receipt.saveReload.rawDivergentPaths.length > 0,
     'raw allocator differences are retained as evidence');
-  assert.ok(receipt.saveReload.rawDivergentPaths.every((path) => (
-    path.startsWith('$.entities.freeIds.') || path === '$.entities.nextOccupantGeneration'
-  )), `unexpected raw save drift: ${receipt.saveReload.rawDivergentPaths.join(', ')}`);
+  // Lifetime numbers, ids for re-minted bodies, first-load fills and seconds-long ecology alarms.
+  const loadRewrites = /^\$\.(entities\.(freeIds|nextEntityId|nextOccupantGeneration|player\.occupantGeneration|persistent\.\d+\.(occupantGeneration|flags\.persistent))|settings\.controls\.oneSetOfKeysVersion|worldNews|world\.alienEcology\.sites\.\w+\.(signals|fleeWave))(\.|$)/;
+  assert.deepEqual(receipt.saveReload.rawDivergentPaths.filter((path) => !loadRewrites.test(path)), [],
+    'unexpected raw save drift');
 });
 
 test('save/reload semantic comparison rejects allocator corruption and durable cargo/stat drift', () => {

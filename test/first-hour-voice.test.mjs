@@ -248,6 +248,8 @@ section('§4c cold cue: the instructor waits for the worker buffer, then key/bod
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => new Promise((resolve) => setTimeout(() => resolve(pcm), 30)),
     requestBedPcm: () => Promise.resolve(null),
+    // 3101b4d198 [FND:FX-SCORE-SHEET]: the shared client also serves band requests.
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {
@@ -281,6 +283,7 @@ section('§4d worker failure: the register sample fallback speaks, within the bo
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => Promise.resolve(null),
     requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {
@@ -298,6 +301,7 @@ section('§4d worker failure: the register sample fallback speaks, within the bo
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => new Promise(() => {}),
     requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {
@@ -321,6 +325,7 @@ section('§4e cold bark: a newly heard contact line waits for the worker buffer,
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => new Promise((resolve) => setTimeout(() => resolve(pcm), 30)),
     requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {
@@ -355,6 +360,7 @@ section('§4f cold bark worker failure: the register sample fallback speaks, wit
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => Promise.resolve(null),
     requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {
@@ -372,6 +378,7 @@ section('§4f cold bark worker failure: the register sample fallback speaks, wit
   configureSharedAudioPcmWorkerClient({
     requestBarkPcm: () => new Promise(() => {}),
     requestBedPcm: () => Promise.resolve(null),
+    requestBandPcm: () => Promise.resolve(null),
     dispose() {},
   });
   try {

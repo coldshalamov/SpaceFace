@@ -26,7 +26,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const STILL_EVEN_EVENT = 'plants:stillEven';
 export const STILL_EVEN_SYNC_EVENT = 'plants:stillEvenSync';
@@ -152,20 +151,14 @@ export const stillEvenPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl110', 'spawn') % 100 >= STILL_EVEN_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(STILL_EVEN_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const juno = this._spawnJuno({ x: base.x - 260, z: base.z + 160 });
     if (!juno) return;
     this._capMemory();
     this._memory.set('enc', { junoId: juno.id, passes: this._junoRow().passes, lastPassAt: null, greeted: false, greetedAt: null, synced: false });
-  },
+  }),
 
   // The shove bites: a real impact ends the meeting on the spot. Juno departs on a leased
   // intent, the lamp-sync payoff the player was earning is lost, and her one open-radio
@@ -231,15 +224,5 @@ export const stillEvenPlant = {
       for (const [k, v] of keep) this._memory.set(k, v);
     }
     if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
-  },
-
-  // Cross-game hygiene: a save load or a new game is a new world — her ledger dies with it.
-  _resetAll(reason) {
-    for (const id of [...(this._owned ? this._owned.keys() : [])]) {
-      releaseTrafficReaction(this, this._entity(id));
-    }
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason, t: this._now() });
   },
 };

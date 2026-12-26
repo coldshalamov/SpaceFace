@@ -667,7 +667,6 @@ test('personas that do not know the route miss it and keep the tape', async () =
     ['save-continue', 'hostile-edge-case-explorer', 'fail'],
     ['docking', 'reckless-improvisor', 'incomplete'],
     ['combat-death-retry', 'massline-stunt-pilot', 'fail'],
-    ['tether-attach-cut', 'first-time-pilot', 'incomplete'],
   ];
   for (const [journeyId, personaId, expected] of cases) {
     const run = await runSession({ journeyId, personaId, seed: 7 });

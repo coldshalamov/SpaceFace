@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
-import { stampOccupantGeneration } from '../src/core/entity.js';
+import { stampOccupantGeneration, occupantLifeOf } from '../src/core/entity.js';
 import { physics } from '../src/core/physics.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
@@ -307,7 +307,15 @@ for (const cold of [false, true]) for (const damaged of [false, true]) test(`act
         assert.equal(entity.hull, saved.hull);
         assert.deepEqual({ x: entity.pos.x, z: entity.pos.z }, saved.pos);
         if (saved.physicsBody?.anchorRecoil) assert.deepEqual(entity.physicsBody.anchorRecoil.rest, saved.physicsBody.anchorRecoil.rest);
-        if (saved.activity) assert.deepEqual(entity.activity, saved.activity);
+        if (saved.activity) {
+          // Restored stamps adopt the new occupant life by design
+          // (activityRuntime.js discardStaleActivityStamp, c68a1c351a): every
+          // other field survives verbatim, life names the current occupant.
+          const { life: _savedLife, ...savedActivityRest } = saved.activity;
+          const { life: _liveLife, ...liveActivityRest } = entity.activity || {};
+          assert.deepEqual(liveActivityRest, savedActivityRest);
+          assert.equal(entity.activity?.life, occupantLifeOf(entity));
+        }
         assert(native._sg02.records.get(entity.id)?.body.isEnabled());
         assert.equal(state.world.sectorContents.sector_vesta_forge.stations.find(row => row.stationId === entity.data.stationId)?.id, entity.id);
       }

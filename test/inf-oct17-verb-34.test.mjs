@@ -209,14 +209,18 @@ test('seed 4242: a charge thrown at the wreck you are towing sticks, then detona
   assert.equal(h.events.released.at(-1) && h.events.released.at(-1).targetId, h.wreck.id);
 });
 
-test('a charge thrown at a wreck you are not towing does not stick', () => {
+test('a charge thrown at a wreck you are not towing sticks (390f31d50e: plates stick to wrecks)', () => {
   const h = open([wreck()]);
   throwAt(h, h.wreck.pos);
-  for (let i = 0; i < 40; i += 1) step(h);
-  const stuck = liveCharges(h).find((charge) => charge.data && charge.data.hostId != null);
-  assert.equal(stuck, undefined, 'a loose wreck is not a plate surface');
-  assert.equal(h.events.stuck.length, 0);
-  assert.equal(h.state.player.tether.active, false);
+  let stuck = null;
+  for (let i = 0; i < 40; i += 1) {
+    step(h);
+    stuck = liveCharges(h).find((charge) => charge.data && charge.data.hostId === h.wreck.id) || null;
+    if (stuck) break;
+  }
+  assert.ok(stuck, 'a loose wreck takes a plate since SIM-BOMB-WORTH-A-KEY');
+  assert.equal(h.events.stuck.length, 1);
+  assert.equal(h.state.player.tether.active, false, 'sticking alone does not latch the tow');
 });
 
 test('detonating a plate on some other body does not drop the tow line', () => {
@@ -247,6 +251,9 @@ test('detonating a plate on some other body does not drop the tow line', () => {
   assert.ok(stuck, 'a plate still sticks to a rock it actually hits');
   h.events.released.length = 0;
   h.impulses.length = 0;
+  // The harness merges actions persistently; the real input is edge-triggered. Since
+  // dce4030045 a fresh Rope press while latched means "let go", so clear the latch press.
+  h.state.input.actions.tetherFire = false;
   step(h, { chargeDetonate: true });
   const kick = h.impulses.find((row) => row.entityId === rock.id);
   assert.ok(kick, 'the rock takes the blast');

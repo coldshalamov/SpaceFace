@@ -122,7 +122,6 @@ async function mountUi(t) {
     './nemesisComms.js': ['mountNemesisComms'], './wingmanRadial.js': ['createWingmanRadial'],
     './capitalBossOverlayMount.js': ['mountCapitalBossOverlay'],
     './kit/index.js': ['bindSound', 'bindTemperature'],
-    './physicsVenues.js': ['installPhysicsVenueHooks', 'mountPhysicsVenueHud'],
   };
   const rootUrl = new URL('../src/ui/uiRoot.js?window-title-wiring', import.meta.url).href;
   const doorsUrl = new URL('../src/ui/uiDoors.js', import.meta.url).href;

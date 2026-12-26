@@ -1435,8 +1435,8 @@ test('indexed actor lookups keep the same eligible body after an unrelated death
   state.run = { kind: 'survival', ruleset: 'swarm', seed: 9, arenaId: 'helios_core', phase: 'active', wave: 2 };
   state.playerId = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6 }).id;
   const unrelated = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 }, radius: 6 });
-  const first = sim.spawn({ type: 'debris', pos: { x: 300, z: 0 }, radius: 3, data: { kind: 'barrel' } });
-  const second = sim.spawn({ type: 'debris', pos: { x: -300, z: 0 }, radius: 3, data: { barrel: true } });
+  const first = sim.spawn({ type: 'debris', pos: { x: 300, z: 0 }, radius: 3, data: { volatileBarrel: true } });
+  const second = sim.spawn({ type: 'debris', pos: { x: -300, z: 0 }, radius: 3, data: { volatileBarrel: true } });
   const pulled = [];
   bus.on(PLANTS_BAD_MAGNET_EVENT, p => { if (p.kind === 'barrel_pulled') pulled.push(p.barrelId); });
   const drop = id => bus.emit('swarm:dropCollected', { id, dropId: 'magnet', name: 'Magnet', wave: 2 });

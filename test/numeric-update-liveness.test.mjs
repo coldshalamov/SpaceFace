@@ -114,18 +114,23 @@ test('specialist counterplay resolves a corrupted committed bearing without wedg
     `committed pass must resolve, got ${JSON.stringify(msg.result)}`);
 });
 
-test('economy.update rejects a corrupted huge accumulator instead of hanging', async () => {
+// 6fddfd284f ("economy: prices are stored curves, not a simulation ... the
+// five-second market pass that hitched flight is deleted") deliberately removed
+// economy's consumePeriodicClock wiring: update now sweeps at most once and
+// resets the accumulator, and econTick ignores the legacy _eventAccumulator.
+// No loop remains to hang; the worker timeout is the liveness proof.
+test('economy.update survives a corrupted huge accumulator in one sweep instead of hanging', async () => {
   const msg = await runOp('econUpdateHuge');
   assert.equal(msg.error, undefined);
-  assert.equal(msg.result.threw, 'RangeError', `expected RangeError, got ${JSON.stringify(msg.result)}`);
-  assert.equal(msg.result.accumulator, 1e30, 'corrupt time must not be dropped silently');
+  assert.equal(msg.result.threw, null, `one bounded sweep must not throw, got ${JSON.stringify(msg.result)}`);
+  assert.equal(msg.result.accumulator, 0, 'the sweep resets the accumulator after one pass');
 });
 
-test('economy.econTick rejects a corrupted huge event accumulator instead of hanging', async () => {
+test('economy.econTick survives a corrupted huge legacy event accumulator instead of hanging', async () => {
   const msg = await runOp('econTickHuge');
   assert.equal(msg.error, undefined);
-  assert.equal(msg.result.threw, 'RangeError', `expected RangeError, got ${JSON.stringify(msg.result)}`);
-  assert.equal(msg.result.eventAccumulator, 1e30);
+  assert.equal(msg.result.threw, null, `econTick must not throw, got ${JSON.stringify(msg.result)}`);
+  assert.equal(msg.result.eventAccumulator, 1e30, 'the legacy field is untouched (nothing loops over it)');
 });
 
 for (const field of ['upkeepAccum', 'raidAccum']) {
@@ -237,114 +242,102 @@ test('normalizePeriodicAccumulator repairs only impossible imported clocks', () 
   assert.throws(() => normalizePeriodicAccumulator(1, NaN), RangeError);
 });
 
-test('economy.update consumes at most four due ticks and carries the remainder backlog', () => {
+test('economy.update sweeps at most once per update and resets the accumulator', () => {
   const econ = makeEconHost();
-  let ticks = 0;
-  econ.econTick = () => { ticks++; };
+  let sweeps = 0;
+  econ.marketSweep = () => { sweeps++; };
   const clock = econ.state.economy.econClock;
   clock.accumulator = 25;
   econ.update(0.5, econ.state);
-  assert.equal(ticks, 4, 'a 25.5s backlog runs exactly four ticks');
-  assert.equal(clock.accumulator, 5.5, 'the fifth due period stays queued as backlog');
-  assert.equal(econ._eventAccumulator, 0.5, 'event accumulation still lands at the original site');
+  assert.equal(sweeps, 1, 'a 25.5s backlog runs exactly one sweep since 6fddfd284f');
+  assert.equal(clock.accumulator, 0, 'the sweep consumes the whole accumulator');
   econ.update(0, econ.state);
-  assert.equal(ticks, 5, 'the deferred period is paid on the next update');
-  assert.equal(clock.accumulator, 0.5);
+  assert.equal(sweeps, 1, 'no deferred backlog is paid on the next update');
+  assert.equal(clock.accumulator, 0);
   econ.update(0.5, econ.state);
-  assert.equal(ticks, 5);
-  assert.equal(clock.accumulator, 1);
+  assert.equal(sweeps, 1);
+  assert.equal(clock.accumulator, 0.5);
 });
 
-test('economy real econTick rolls at most four due event periods and defers the rest', () => {
+test('economy real econTick sweeps exactly once per call regardless of any legacy backlog', () => {
   const econ = makeEconHost();
   econ.ensureMarket('station_test');
-  let rolls = 0;
-  const realRoll = econ.rollSpontaneousEvent;
-  econ.rollSpontaneousEvent = (state) => { rolls++; return realRoll.call(econ, state); };
+  const clock = econ.state.economy.econClock;
+  const before = clock.ticksElapsed;
   econ._eventAccumulator = 90.5 + 4 * 90;
   econ.econTick(5, econ.state);
-  assert.equal(rolls, 4, 'a 450.5s event backlog rolls four times this tick');
-  assert.equal(econ._eventAccumulator, 90.5, 'the remainder stays queued');
+  assert.equal(clock.ticksElapsed, before + 1, 'one econTick is one market sweep since 6fddfd284f');
   econ.econTick(5, econ.state);
-  assert.equal(rolls, 5, 'the deferred fifth interval rolls next tick');
-  assert.ok(econ._eventAccumulator < 1);
+  assert.equal(clock.ticksElapsed, before + 2, 'the next call sweeps once more (no deferred rolls)');
 });
 
-test('economy spontaneous rolls keep identical seeded ordering across identical runs', () => {
+test('economy scheduled event edges keep identical seeded ordering across identical runs', () => {
   const run = () => {
     const econ = makeEconHost();
-    econ.ensureMarket('station_test');
-    econ._eventAccumulator = 181;
+    econ.ensureMarket('station_helios');
+    const receipts = [];
+    econ.bus.on('economy:eventStarted', (p) => receipts.push(['start', p.eventId, p.stationId]));
+    econ.bus.on('economy:eventEnded', (p) => receipts.push(['end', p.eventId, p.stationId]));
+    const clock = econ.state.economy.econClock;
+    clock.lastSweepT = 0;
+    econ.state.simTime = 5000;
     econ.econTick(5, econ.state);
-    econ.econTick(5, econ.state);
-    return JSON.parse(JSON.stringify(econ.state.economy.econEvents));
+    return receipts;
   };
   const first = run();
   const second = run();
-  assert.ok(first.length >= 1, 'due event intervals still roll real events');
-  assert.deepEqual(first, second, 'seeded event ordering is deterministic through the bounded loop');
+  assert.ok(first.length >= 1, 'crossed event edges still emit real receipts');
+  assert.deepEqual(first, second, 'seeded event-edge ordering is deterministic');
 });
 
-test('economy.deserialize repairs impossible clocks, preserves valid metadata, and never mutates the payload', () => {
+// Since 6fddfd284f deserialize spreads econClock verbatim (no normalize/warn):
+// an impossible accumulator cannot hang update, which sweeps once and resets.
+test('economy.deserialize preserves clock metadata verbatim and never mutates the payload', () => {
   const econ = makeEconHost();
   const data = {
     econClock: { accumulator: 1e30, lastTickT: 700, ticksElapsed: 41 },
     eventAccumulator: 1e30,
     rngSeed: 77,
   };
-  withCapturedWarns((warnings) => {
-    econ.deserialize(data);
-    assert.ok(warnings.some((w) => w.includes('econClock.accumulator')),
-      `repair warns with the field name, got ${JSON.stringify(warnings)}`);
-    assert.ok(warnings.some((w) => w.includes('eventAccumulator')),
-      `repair warns with the field name, got ${JSON.stringify(warnings)}`);
-  });
+  econ.deserialize(data);
   const clock = econ.state.economy.econClock;
-  assert.equal(clock.accumulator, 1e30 % 5);
+  assert.equal(clock.accumulator, 1e30, 'the accumulator is preserved verbatim (update resets it in one sweep)');
   assert.equal(clock.lastTickT, 700, 'other clock metadata survives');
   assert.equal(clock.ticksElapsed, 41);
-  assert.equal(econ._eventAccumulator, 1e30 % 90);
+  assert.equal(econ.state.economy.rngSeed, 77);
   assert.equal(data.econClock.accumulator, 1e30, 'the raw save payload is not mutated');
   assert.notEqual(clock, data.econClock, 'restored clock must not alias the save payload');
 });
 
-test('economy.deserialize repairs a deep-frozen impossible clock without throwing or mutating it', () => {
+test('economy.deserialize accepts a deep-frozen impossible clock without throwing or mutating it', () => {
   const econ = makeEconHost();
   const data = Object.freeze({
     econClock: Object.freeze({ accumulator: 1e30, lastTickT: 700, ticksElapsed: 41 }),
     eventAccumulator: 1e30,
     rngSeed: 77,
   });
-  withCapturedWarns(() => {
-    econ.deserialize(data);
-  });
+  econ.deserialize(data);
   const clock = econ.state.economy.econClock;
-  assert.equal(clock.accumulator, 1e30 % 5);
-  assert.equal(clock.lastTickT, 700, 'valid clock metadata survives the frozen repair');
+  assert.equal(clock.accumulator, 1e30);
+  assert.equal(clock.lastTickT, 700, 'valid clock metadata survives the frozen restore');
   assert.equal(clock.ticksElapsed, 41);
-  assert.equal(econ._eventAccumulator, 1e30 % 90);
   assert.equal(data.econClock.accumulator, 1e30, 'the frozen payload is untouched');
 });
 
 test('economy.deserialize preserves a valid long backlog and repeated restore never replays it', () => {
   const econ = makeEconHost();
-  let ticks = 0;
-  econ.econTick = () => { ticks++; };
-  withCapturedWarns((warnings) => {
-    econ.deserialize({ econClock: { accumulator: 23.25, lastTickT: 9, ticksElapsed: 3 }, eventAccumulator: 91, rngSeed: 77 });
-    assert.equal(warnings.length, 0, `valid clocks restore without warnings, got ${JSON.stringify(warnings)}`);
-  });
+  let sweeps = 0;
+  econ.marketSweep = () => { sweeps++; };
+  econ.deserialize({ econClock: { accumulator: 23.25, lastTickT: 9, ticksElapsed: 3 }, eventAccumulator: 91, rngSeed: 77 });
   const clock = econ.state.economy.econClock;
   assert.equal(clock.accumulator, 23.25, 'a valid backlog survives the restore');
   econ.update(0.5, econ.state);
-  assert.equal(ticks, 4);
-  assert.equal(clock.accumulator, 3.75);
-  withCapturedWarns(() => {
-    econ.deserialize({ econClock: { accumulator: 0, lastTickT: 9, ticksElapsed: 3 }, eventAccumulator: 0, rngSeed: 77 });
-  });
+  assert.equal(sweeps, 1, 'the restored backlog pays out in the single sweep update');
+  assert.equal(clock.accumulator, 0);
+  econ.deserialize({ econClock: { accumulator: 0, lastTickT: 9, ticksElapsed: 3 }, eventAccumulator: 0, rngSeed: 77 });
   assert.equal(econ.state.economy.econClock.accumulator, 0);
   econ.update(0.5, econ.state);
-  assert.equal(ticks, 4, 'a later restore must not replay the first payload backlog');
+  assert.equal(sweeps, 1, 'a later restore must not replay the first payload backlog');
   assert.equal(econ.state.economy.econClock.accumulator, 0.5);
 });
 

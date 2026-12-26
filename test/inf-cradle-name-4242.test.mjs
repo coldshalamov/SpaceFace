@@ -31,7 +31,7 @@ test('the cradle names Stellarite Ore when the core is delivered, seed 4242', ()
   const toast = log.find((event) => event.name === 'toast');
   assert.equal(
     toast.payload.text,
-    'Cradle took the core — 4u Stellarite Ore to the bay (100% integrity).',
+    'Cradle took the core — 4 units Stellarite Ore to the bay (100% integrity).',
   );
   assert.doesNotMatch(toast.payload.text, /einsteinium|cmdty_/);
 });

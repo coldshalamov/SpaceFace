@@ -111,9 +111,16 @@ test('crucibleLaunch game:started receipt never starts the Adventure tutorial', 
 test('an ordinary Adventure new game still stages and starts the rescue tutorial', async () => {
   const h = boot('loading');
   await scenePrepared(h, {});
-  assert.equal(rescueCast(h).length, 6);
+  // 5c5db013b7 ([FND:PLAY-ONE-OPENER]) folded the old six-body rescue rail into the
+  // five-beat opening; the staged cast is now rock + derelict + asteroid.
+  assert.equal(rescueCast(h).length, 3);
   h.state.mode = 'flight';
   h.bus.emit('game:started', { newGamePlus: null });
   assert.equal(h.state.onboarding.active, true);
-  assert.equal(h.seen.rescueStarted, 1);
+  // 5c5db013b7 deleted the rescue rail and its rescue:started emit with it; the opening
+  // cast roles are the current staged-and-started evidence.
+  assert.deepEqual(
+    rescueCast(h).map((e) => e.data.rescueRole).sort(),
+    ['asteroid', 'derelict', 'rock'],
+  );
 });

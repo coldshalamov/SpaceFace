@@ -10,6 +10,13 @@ const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
 const DT = 1 / 60;
 
+// What the moment host does to a moment on New Game and on a load: tear it down and boot it again
+// (test/plants-restart-owner drives the real paths).
+function startOver(plant, ctx) {
+  plant.destroy();
+  plant.init(ctx);
+}
+
 function harness(t, sectorId = HELIOS, plant = worldEventsPlant) {
   const state = {
     tick: 0, simTime: 0, mode: 'flight', playerId: 1, run: null,
@@ -173,8 +180,9 @@ test('Mill residents hear grinds outside their shift; only the live row receives
     [CERES, 'ceres_long_change:2', 'mill:ground', 2], [CERES, null, 'mill:ground', 2],
   ]);
   assert.equal(inst.kit.residents.size, 1);
-  for (const reset of ['save:loaded', 'game:new', 'sector:exit']) {
-    bus.emit(reset, { sectorId: CERES });
+  for (const reset of ['a restart', 'sector:exit']) {
+    if (reset === 'sector:exit') bus.emit(reset, { sectorId: CERES });
+    else { const stagers = inst.stagers; startOver(inst, { state, bus, helpers }); inst.stagers = stagers; }
     assert.equal(state.entityList.length, 1, reset);
     const orphan = helpers.spawnEntity({ type: 'wreck', data: { worldEvent: 'resident:ceres_long_change' } });
     at(1452);
@@ -231,13 +239,14 @@ test('each announcement cue resolves to a playable audio recipe', () => {
 });
 
 test('loading an earlier save re-announces the occurrence it rolled back', t => {
-  const { at, inst, bus, messages } = harness(t);
+  const { at, inst, state, bus, helpers, messages } = harness(t);
   inst.stagers = {};
   at(1300);
   assert.equal(messages.length, 1);
   at(1310);
   assert.equal(messages.length, 1);
-  bus.emit('save:loaded', {});
+  startOver(inst, { state, bus, helpers });
+  inst.stagers = {};
   at(1301);
   assert.equal(messages.length, 2);
   assert.equal(messages[1].text, messages[0].text);
@@ -249,7 +258,7 @@ test('the scrap bell pays once per occurrence across a save taken after the pay'
   const VESTA = 'sector_vesta_forge';
   const row = WORLD_EVENTS.find(r => r.id === 'vesta_scrap_bell');
   const start = row.firstDay * WORLD_EVENT_DAY_S + row.offsetS; // 2200, key ...:3
-  const { at, inst, state, bus, messages } = harness(t, VESTA);
+  const { at, inst, state, bus, helpers, messages } = harness(t, VESTA);
   assert.equal(inst.stagers, WORLD_EVENT_STAGERS);
   const pays = [];
   bus.on('economy:grantCredits', p => pays.push(p.amount));
@@ -270,7 +279,7 @@ test('the scrap bell pays once per occurrence across a save taken after the pay'
   // A save taken now carries the flag whole; loading it re-stages the occurrence
   // in the restored world but must not pay a second time.
   const savedFlags = JSON.parse(JSON.stringify(state.story.flags));
-  bus.emit('save:loaded', {});
+  startOver(inst, { state, bus, helpers });
   state.story.flags = savedFlags; // what saveSystem restores from the save
   at(start);
   hitFreighter();
@@ -279,9 +288,9 @@ test('the scrap bell pays once per occurrence across a save taken after the pay'
     'flavour history reset with the world, so the hint line speaks again');
 
   // A fresh game starts with empty flags and a cleared spoken history: the bell
-  // pays and speaks again, through the game:newGame alias seam.
+  // pays and speaks again, once the host has started the moment over.
   state.story.flags = {};
-  bus.emit('game:newGame', {});
+  startOver(inst, { state, bus, helpers });
   at(start);
   hitFreighter();
   assert.deepEqual(pays, [250, 250], 'a new game pays its own occurrence once');

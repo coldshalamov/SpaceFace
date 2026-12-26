@@ -222,7 +222,10 @@ test('a return finds the collar taken, a scan opens it, and the contracts remain
 
   const posted = worldAt(inside.x, inside.z);
   const blob = serializeAlienEcologyState(first.state);
+  // 68c44e1479 made offers retry on close-band entry only (offerArmed latch):
+  // a pre-offer save has neither the emission ledger nor the latch set.
   blob.sites[dock.siteId].offersEmitted = {};
+  blob.sites[dock.siteId].offerArmed = false;
   deserializeAlienEcologyState(posted.state, blob);
   tickAlienEcology(posted.world, 0.5);
   assert.equal(stageOf(posted.state), 'held');

@@ -378,6 +378,13 @@ test('Helios start-sector traffic always includes the tanker and inspection cutt
     radius: 34, hull: 1000, hullMax: 1000,
     data: { stationId: 'station_helios_yard', name: 'Helios Yard' },
   });
+  // c1b4057996 replaced the tanker fixture with _ensureHeliosStationTraffic,
+  // which needs the coalition station (sectorAnchors station_coalition).
+  sim.spawn({
+    type: 'station', team: 2, pos: { x: -920, z: 1080 }, vel: { x: 0, z: 0 },
+    radius: 34, hull: 1000, hullMax: 1000,
+    data: { stationId: 'station_coalition', name: 'Coalition Station' },
+  });
   bus.emit('sector:enter', {
     sectorId: 'sector_helios_prime',
     sector: { id: 'sector_helios_prime', security: 0.95, trafficPerMin: 18, factionId: 'faction_helios' },
@@ -484,7 +491,9 @@ test('restored Ceres/Tethys landmarks do not wear the toy yard kit', () => {
   const ceres = spawnSector('sector_ceres_belt');
   assert.ok(ceres.includes('place_debris_chunk'), 'Ceres survey cache must wear debris again');
   assert.equal(ceres.filter((id) => id === 'place_sensor_mast').length, 0);
-  assert.equal(ceres.filter((id) => id === 'place_slurry_tank').length, 0);
+  // 063303f814 authored oneoff_ceres_slipped_tank on the Ceres road: exactly one
+  // slurry tank, and it is that tow load — poi_survey above still wears debris.
+  assert.equal(ceres.filter((id) => id === 'place_slurry_tank').length, 1);
   const tethys = spawnSector('sector_tethys_junction');
   assert.equal(tethys.filter((id) => id === 'place_transponder_gate').length, 0);
   assert.equal(tethys.filter((id) => id === 'place_interdiction_buoy').length, 0);

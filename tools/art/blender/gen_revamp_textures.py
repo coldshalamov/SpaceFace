@@ -7,8 +7,6 @@ import os
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-
 ROOT = Path(__file__).resolve().parents[3]
 TEX_ROOT = ROOT / 'assets' / 'ships' / 'parts' / 'textures'
 
@@ -147,6 +145,9 @@ def main() -> None:
     )
     ap.add_argument('part_ids', nargs='+')
     args = ap.parse_args()
+    # Pillow loads only for a real replay, so the block above and --help answer without it.
+    global Image, ImageDraw, ImageFilter
+    from PIL import Image, ImageDraw, ImageFilter
     for pid in args.part_ids:
         trim, wear = generate(pid)
         print(f'{pid}: {trim} {wear}')

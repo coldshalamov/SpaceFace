@@ -6,7 +6,7 @@ import { openingFlight } from './helpers/opening-flight.mjs';
 for (const path of ['guns', 'withdraw']) {
   test('the first raider can be left behind by ' + path + ' before the hint closes', t => {
     const { ob, tick, pilot, state, bus } = openingFlight(t);
-    const targetId = ob.rescue.ids.rock;
+    const targetId = ob.openingCast.rock; // rescue rail folded into five beats (5c5db013b7)
     bus.emit('tether:latched', { targetId, ownerId: pilot.id });
     bus.emit('massline:throw', { payloadId: targetId });
     tick(6);

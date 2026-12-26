@@ -227,3 +227,43 @@ test('a local mission fact written in place drops the retain on the next tick', 
   assert.ok(wreck.activity.pins.includes('MISSION_CRITICAL'), 'an in-place job claim must pin the wreck');
   assert.equal(wreck.activity.simTier, 'S0_EXACT');
 });
+
+// The every-tick recheck asks a body's `data` only for keys it carries. A key missing from that
+// list would leave a settled body deaf to the fact, so write each one in place, far off the glass.
+test('every body fact written in place on a settled far body still takes effect on the next tick', () => {
+  const pinned = (body) => body.activity.pins.includes('MISSION_CRITICAL');
+  const cases = [
+    ...['missionPinned', 'missionId', 'missionTag', 'activityActorSlotId', 'transitCritical', 'predationRole',
+      'freightCustodyPersistence', 'freightCustody', 'activityObjectSlotId', 'jobId']
+      .map((key) => ({ name: key, write: (b) => { b.data[key] = key === 'transitCritical' ? true : 'live'; }, check: pinned })),
+    { name: 'tethered', write: (b) => { b.data.tethered = true; }, check: (b) => b.activity.pins.includes('TETHER_OR_ATTACHMENT_COMPONENT') },
+    { name: 'escort', write: (b) => { b.data.escort = true; }, check: (b) => b.activity.pins.includes('ESCORT_OR_FOLLOW_RELATION') },
+    { name: 'itinerary', write: (b) => { b.data.itinerary = { kind: 'drift' }; }, check: (b) => b.activity.simTier === 'S2_ABSTRACT' },
+    { name: 'foundryHallPiece', write: (b) => { b.data.foundryHallPiece = true; }, check: (b) => b.activity.simTier === 'S1_NEAR' },
+    { name: 'nextEventAtT', write: (b) => { b.data.nextEventAtT = 0; }, check: (b, rt) => rt.wakeCandidates.includes(b) },
+    { name: 'ai', write: (b) => { b.data.ai = { nextEventAtT: 0 }; }, check: (b, rt) => rt.wakeCandidates.includes(b) },
+    { name: 'worldRecordId', write: (b, s) => { s.world.records.byId.rec = { nextEventAtT: 0 }; b.data.worldRecordId = 'rec'; },
+      check: (b, rt) => rt.wakeCandidates.includes(b) },
+    ...[
+      ['namedAceId', (b) => { b.data.namedAceId = 'ace'; }],
+      ['aceMemory', (b) => { b.data.aceMemory = { aceId: 'ace' }; }],
+      ['homeSectorId', (b) => { Object.assign(b.data, { homeSectorId: 'sector_test', persistenceOwner: 'palletJack' }); }],
+      ['factionPresence', (b) => { b.data.factionPresence = { source: 'depth-program-k1' }; b.ai = { passive: false, combatant: true }; }],
+    ].map(([name, write]) => ({ name, craft: true, write, check: pinned })),
+  ];
+  for (const { name, craft, write, check } of cases) {
+    const state = makeWorld(11);
+    const body = { id: 901, type: craft ? 'ship' : 'wreck', alive: true, pos: { x: 6000, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 8, data: {}, flags: {} };
+    state.entityList.push(body);
+    state.entities.set(body.id, body);
+    let rt;
+    for (let i = 0; i < 5; i++) { rt = ensureActivityClassified(state); mutateQuiet(state); }
+    rt = ensureActivityClassified(state);
+    assert.ok(!check(body, rt), `${name}: already true before the write`);
+    mutateQuiet(state);
+    write(body, state);
+    rt = ensureActivityClassified(state);
+    assert.ok(check(body, rt), `${name}: the in-place write was missed`);
+  }
+});

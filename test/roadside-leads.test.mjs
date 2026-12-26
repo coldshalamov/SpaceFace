@@ -66,6 +66,7 @@ test('a job left behind waits at its mark again, once', () => {
 
   // A load: the old bodies are gone and a stranger now holds one of their ids.
   const stale = hulls()[0].id;
+  bus.emit('save:restoring', {}); // the old world is still here
   state.entities.clear();
   state.entities.set(player.id, player);
   const stranger = { id: stale, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };

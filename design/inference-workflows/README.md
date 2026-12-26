@@ -44,7 +44,7 @@ For an ordinary INFERENCE unit, read only:
 1. root `AGENTS.md`;
 2. `design/program/INFERENCE_LANES.md` and `design/program/INFERENCE_GOAL.txt`;
 3. `02_CREATIVE_CONVERGENCE_LOOP.md` (CONSIDER — required thinking, no documents);
-4. when the ask is undesigned moments, `design/program/INFERENCE_INTENTIONAL_FUN.md`;
+4. when the ask is undesigned moments, `design/program/INFERENCE_INTENTIONAL_FUN_GOAL.txt`;
 5. the selected workflow file (its "One production unit" list is the depth bar);
 6. the live owner and focused checks.
 

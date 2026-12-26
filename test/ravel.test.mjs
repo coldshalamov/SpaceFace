@@ -170,11 +170,9 @@ test('bounded servo writes no pose and rejects invalid steps',()=>{
  const dv=boundedServo(e,O,1/60);assert.ok(Math.hypot(dv.x,dv.z)<=C.returnAcceleration/60+1e-8);assert.deepEqual(e.vel,before);
  assert.equal(boundedServo(e,O,Infinity),null);
 });
-test('lifecycle removes cook providers, queued callbacks and only its own entities',()=>{
- const f=fixture();f.state.render.sectorEnterCookWillRun=()=>true;f.bus.emit('sector:enter',{});
- assert.equal(f.state.render.deferredEnterMaterializers.length,1);f.system.destroy();
- assert.equal(f.helpers.sectorCookProviders.length,0);assert.equal(f.state.render.deferredEnterMaterializers.length,0);
- assert.equal(f.player.alive,true);f.destroy();
+test('lifecycle unsubscribes and removes only its own entities',()=>{
+ const f=fixture();f.system.destroy();f.bus.emit('sector:enter',{});
+ assert.equal(partsOf(f).length,0);assert.equal(f.player.alive,true);f.destroy();
 });
 test('real Rapier cast moves counterweights; fixed core stays fixed',async()=>{
  const f=fixture();const owner=await f.enablePhysics();active(f);ticks(f,150);

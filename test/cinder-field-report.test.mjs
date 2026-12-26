@@ -251,7 +251,7 @@ test('rendered opening and pending evidence do not direct the pilot to a nonexis
  for(const pending of [false,true]){const h=fixture();h.state.player.tether.active=false;h.m.completedTargetSlots=pending?[0,1,2]:[];h.m.objectiveProgress=pending?3:0;h.m.params.cinderMarkedWrecks=[];
   const screen={_recommendEl:{innerHTML:''}};missionLogScreen._renderRecommendations.call(screen,h.state,[h.m],h.m.id);const text=screen._recommendEl.innerHTML;
   assert.doesNotMatch(text,/Tow the original hull|reattach the Line to the recorded hull|Keep the original hull on the Line/);
-  assert.match(text,pending?/Aftermath evidence is pending/:/Clear the remaining marked Wasps/);
+  assert.match(text,pending?/Waiting for a fix on the wreck/:/Finish the Wasps off Ashfall/);
  }
 });
 test('tracking unrelated work keeps its command without stealing it for the Cinder report',()=>{

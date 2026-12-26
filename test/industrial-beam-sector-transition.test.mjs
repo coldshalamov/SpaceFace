@@ -5,12 +5,11 @@ import { world } from '../src/systems/world.js';
 import { weapons } from '../src/systems/weapons.js';
 import { spawnPayloadEntity } from '../src/combat/industrialBeam.js';
 import { makeEvidenceSpindleSpec, spawn47aScenarioCast } from '../src/data/scenarios/47aLiveScene.js';
-import { drainDeferredEnterMaterializers } from '../src/core/sectorEnterDefer.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
 
-function harness({ sliced = false, deferred = false } = {}) {
+function harness({ sliced = false, armed = false } = {}) {
   const sim = createSimulation({ seed: 4242, systems: [world, weapons] });
   const { state, bus } = sim;
   const owner = sim.registry.get('world');
@@ -22,9 +21,9 @@ function harness({ sliced = false, deferred = false } = {}) {
     weaponOwner.init({ state, bus, helpers: sim.helpers });
     bus.setEmitSliceBudget('sector:enter', 1);
   }
-  state.render.sectorEnterCookWillRun = () => deferred;
+  state.render.sectorEnterCookWillRun = () => armed;
   state.render.armSectorShellAdmission = serial => {
-    assert.ok(deferred);
+    assert.ok(armed);
     assert.equal(serial, state.world.enterSerial);
   };
   const spawned = [];
@@ -38,14 +37,13 @@ function harness({ sliced = false, deferred = false } = {}) {
   };
   return { sim, state, bus, owner, spawned, settle() {
     bus.flushSlicedEmits();
-    drainDeferredEnterMaterializers(state, state.world.sectors[state.world.currentSectorId]);
     bus.flush();
   } };
 }
 
-for (const sliced of [false, true]) for (const deferred of [false, true]) {
-  test(`fresh 47-A payloads survive ${sliced ? 'sliced' : 'inline'} enter / ${deferred ? 'deferred' : 'direct'} weapons materialization`, () => {
-    const h = harness({ sliced, deferred });
+for (const sliced of [false, true]) for (const armed of [false, true]) {
+  test(`fresh 47-A payloads survive ${sliced ? 'sliced' : 'inline'} enter with the arrival hold ${armed ? 'armed' : 'idle'}`, () => {
+    const h = harness({ sliced, armed });
     try {
       h.state.mode = 'loading';
       h.state.world.currentSectorId = null;
@@ -66,7 +64,7 @@ for (const sliced of [false, true]) for (const deferred of [false, true]) {
 
 for (const continuous of [false, true]) {
   test(`${continuous ? 'continuous residency' : 'hard jump'} removes departure payload before destination materializes`, () => {
-    const h = harness({ sliced: true, deferred: true });
+    const h = harness({ sliced: true, armed: true });
     try {
       h.state.mode = 'flight';
       h.state.world.currentSectorId = CERES;

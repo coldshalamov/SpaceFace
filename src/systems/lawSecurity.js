@@ -1790,9 +1790,11 @@ export const lawSecurity = {
       victimAnchor: null,
     };
     // OUTLAW-HOUR ladder: the heat owner's priced-offence count shapes the response in
-    // >=0.9 sectors (first offence hail+fine, second one patrol, third full).
-    const policy = authorityResponsePolicy(effectiveLawSecurity(state),
-      state.player ? state.player.heatOffenceCount : null);
+    // >=0.9 sectors (first offence hail+fine, second one patrol, third full). The count is the
+    // PILOT's record: it never thins the answer to somebody else attacking.
+    const playerAttacker = !!attacker && attacker.id === state.playerId;
+    const offenceCount = playerAttacker && state.player ? state.player.heatOffenceCount : null;
+    const policy = authorityResponsePolicy(effectiveLawSecurity(state), offenceCount);
     const patrolResponse = scaleBySector(currentSectorId(state), 'patrolResponse', 1);
     incident.security = policy.security;
     incident.dispatchDelayS = policy.dispatchDelayS * patrolResponse;
@@ -1801,10 +1803,10 @@ export const lawSecurity = {
     // every tick in _updateIncident, and the dispatch delay only starts counting when heat
     // reaches the intercept tier. NPC-attacker incidents keep the standing timer — NPCs carry
     // no heat ledger.
-    incident.playerLadder = attacker && attacker.id === state.playerId ? true : undefined;
+    incident.playerLadder = playerAttacker ? true : undefined;
     if (incident.playerLadder) {
       incident.responseTier = lawResponseTierFor(state.player && state.player.heat,
-        { security: policy.security, offenceCount: state.player ? state.player.heatOffenceCount : null });
+        { security: policy.security, offenceCount });
       incident.dispatchAt = null;
     } else {
       incident.dispatchAt = incident.startedAt + incident.dispatchDelayS;
@@ -2754,7 +2756,9 @@ export const lawSecurity = {
       }
     }
 
-    const holdTargetId = anchor.wreckEntityId != null ? anchor.wreckEntityId : anchor.podEntityId;
+    // Fly to the body the standoff is measured from: a survivor pod while one is out, else the wreck.
+    const pod = anchor.podEntityId != null ? entityById(state, anchor.podEntityId) : null;
+    const holdTargetId = pod && pod.alive !== false ? pod.id : anchor.wreckEntityId;
     const holdTarget = holdTargetId != null ? entityById(state, holdTargetId) : null;
     const holdTargetSpeed = holdTarget && holdTarget.vel
       ? Math.hypot(Number(holdTarget.vel.x) || 0, Number(holdTarget.vel.z) || 0)
@@ -3241,7 +3245,10 @@ export const lawSecurity = {
     const harmEvents = collisionKill ? this._recentHarmCount(payload.id, SUSTAINED_HARM_WINDOW_S) : 0;
     const sustainedAssault = collisionKill && harmEvents >= SUSTAINED_HARM_MIN_EVENTS;
     const victim = entityById(state, payload.id);
-    const victimType = payload.type || (victim && victim.type);
+    // A station part is station property; a hard ram breaks one inside the forgiven passes.
+    const brokenPart = (collisionKill && victim?.data?.stationPartId) || null;
+    const victimType = brokenPart ? 'station' : payload.type || (victim && victim.type);
+    const victimClass = brokenPart ? 'station' : payload.victimClass || null;
     if (!LAW_KILL_ADJUDICATION_TYPES.has(victimType)) return;
     // Contracted and run-scoped victims are legal work — their reward owner already priced them.
     if (victim && (missionOwnsReward(victim) || runOwnsReward(victim))) return;
@@ -3280,7 +3287,8 @@ export const lawSecurity = {
     const civilians = civilianKillWitnessesNear(state, pos, state.playerId, witnesses, payload.id, payload.impactorId);
     const witnessStableIds = directWitnessIds(state, [witnesses, civilians]);
     const eyes = witnessStableIds.length > 0;
-    const victimStableId = victimStableIdOf(victim, payload);
+    // A rebuilt part breaks again, and the berth's id would read as the same old case.
+    const victimStableId = brokenPart ? `${victim.data.stationId}:${brokenPart}:${state.tick | 0}` : victimStableIdOf(victim, payload);
     const victimFactionId = (victim && victim.factionId) || payload.factionId || null;
     // Lawful-network victims still charge as lawful_kill when someone saw the act. Collision
     // deaths of ordinary victims charge as reckless_kill — the witnessed outcome is materially
@@ -3313,7 +3321,7 @@ export const lawSecurity = {
         ...(savedHull ? { savedHull, pirate: true, sectorId: currentSectorId(state) } : {}),
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         factionId: victimFactionId,
         witnessed,
         witnessCount: witnessed ? witnessStableIds.length : 0,
@@ -3346,7 +3354,7 @@ export const lawSecurity = {
           outcome: 'lawful',
           victimEntityId: payload.id,
           victimStableId,
-          victimClass: payload.victimClass || null,
+          victimClass,
           stationId: jurisdiction ? jurisdiction.stationId : null,
           witnessCount: witnessStableIds.length,
         });
@@ -3374,7 +3382,7 @@ export const lawSecurity = {
       this._recordUnreportedKill({
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         victimFactionId,
         kind: chargeKind,
         killCause: causality.cause,
@@ -3393,7 +3401,7 @@ export const lawSecurity = {
         outcome: 'no_charge',
         victimEntityId: payload.id,
         victimStableId,
-        victimClass: payload.victimClass || null,
+        victimClass,
         killCause: causality.cause,
       });
       publishTruth('unwitnessed');
@@ -3420,7 +3428,7 @@ export const lawSecurity = {
         outcome: discovered ? 'discovered' : 'charged',
         victimEntityId: payload.id,
         victimStableId: existing.victimStableId || victimStableId,
-        victimClass: existing.victimClass || payload.victimClass || null,
+        victimClass: existing.victimClass || victimClass,
         factionId: existing.factionId || victimFactionId,
         witnessed: discovered ? false : storedIds.length > 0,
         witnessCount: discovered ? 0 : storedIds.length,
@@ -3465,7 +3473,7 @@ export const lawSecurity = {
         clearlyHostile,
         pos,
         causalTick: Number.isInteger(state.tick) && state.tick >= 0 ? state.tick : 0,
-        payloadVictimClass: payload.victimClass || null,
+        payloadVictimClass: victimClass,
         payloadVictimEntityId: payload.id,
       });
       if (queued === 'queued' || queued === 'duplicate') {
@@ -3479,7 +3487,7 @@ export const lawSecurity = {
         this._recordUnreportedKill({
           victimEntityId: payload.id,
           victimStableId,
-          victimClass: payload.victimClass || null,
+          victimClass,
           victimFactionId,
           kind: chargeKind,
           killCause: causality.cause,
@@ -3511,7 +3519,7 @@ export const lawSecurity = {
       payloadStableId: victimStableId,
       victimEntityId: payload.id,
       victimStableId,
-      victimClass: payload.victimClass || null,
+      victimClass,
       killCause: causality.cause,
       sustainedAssault: sustainedAssault === true,
       harmEvents: collisionKill ? harmEvents : null,
@@ -3793,7 +3801,6 @@ export const lawSecurity = {
     const own = ensureState(this.state);
     if (own.hullPapers && own.hullPapers.id === papers.id) return;
     own.hullPapers = papers;
-    this._emit('law:hullPapers', { id: papers.id, line: papers.line });
   },
 
   // The owned hull is the durable copy. Law re-reads it on a sale and on Continue
@@ -4049,16 +4056,13 @@ export const lawSecurity = {
     this._say('bark', 'PATROL: submission acknowledged — manifest read proceeds.',
       `law:customsSubmit:${factionId}:${state.tick | 0}`, factionId);
     const papers = ensureState(state).hullPapers;
-    if (papers && papers.line) {
-      this._say('bark', papers.line, `law:hullPapers:${state.tick | 0}`, factionId);
-    }
     // No incidentId: the direct-receipt lane paints this row on the law card for RECEIPT_TTL_S.
     this._recordReceipt({
       cause: 'customs_scan', outcome: 'customs_complied',
       attackerId: null, targetId: state.playerId,
       patrolId: (payload && payload.patrolId) || null,
       stationId: (payload && payload.stationId) || null,
-      text: 'Compliance recorded — the scan proceeds on your submission.',
+      text: papers?.line || 'Compliance recorded — the scan proceeds on your submission.',
     });
     // AL-STORY-1 — an ordinary submission at the issuing station can also file a physically
     // earned weight slip (the bonus path; clean-hold docking files it earlier on dock:docked).
@@ -4449,16 +4453,14 @@ export const lawSecurity = {
       stationId: weir.stationId || null,
       factionId: 'faction_scn',
     });
+    const scan = this._economy()?.runScan?.({
+      stationId: weir.stationId || null,
+      factionId: 'faction_scn',
+      source: 'customs_weir',
+    });
+    // A slipped read ends in no clear, waived or seizure notice: its own id lets the page say it.
     this._say('alert', weir.readText || 'CUSTOMS WEIR: manifest read — transit logged.',
-      `law:weir-read:${weir.id}`, 'faction_scn');
-    const economySystem = this._economy();
-    if (economySystem && typeof economySystem.runScan === 'function') {
-      economySystem.runScan({
-        stationId: weir.stationId || null,
-        factionId: 'faction_scn',
-        source: 'customs_weir',
-      });
-    }
+      `law:weir-${scan?.evaded ? 'evaded' : 'read'}:${weir.id}`, 'faction_scn');
   },
 
   _dwellWeirPods(step, state, weir) {

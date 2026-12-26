@@ -1,6 +1,6 @@
 // ORRERY instruments: Arc Gauge, Orbit Ring, the Hand, Scale (design/frontend/ORRERY.md §4).
 // Each returns { el, ...setters, dispose }. All geometry is SVG light (core + bloom strokes).
-import { svg, arcD, ticksD, polar, lightPath } from './svg.js';
+import { svg, arcD, polar } from './svg.js';
 import { createSpring } from './motion.js';
 
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
@@ -80,57 +80,6 @@ export function arcGauge({
       if (headDot) headDot.setAttribute('fill', `var(--dp-${nextTone === 'threat' ? 'danger' : nextTone === 'hand' ? 'hand' : 'phos'})`);
     },
     dispose() { spring.stop(); clearTimeout(ghostTimer); },
-  };
-}
-
-/** Orbit Ring — a tick scale on a ring, optionally drifting (compositor rotation). */
-export function orbitRing({ cx, cy, r, count = 72, major = 6, len = 3, majorLen = 8, tone = 'faint', drift = 0, from = 0, to = 360, width = 1, inward = true } = {}) {
-  const outer = svg('g', { class: 'orr-orbit' });
-  // A turn measured in tens of minutes is ornament, not data in motion — below ~0.3°/s the eye
-  // can't see the sweep move, while an SVG transform animation still costs a style recalc every
-  // frame. orr-drift--still parks the rotor; the ring reads identically.
-  const still = drift && Math.abs(drift) >= 1200;
-  const inner = svg('g', drift ? { class: `orr-drift${still ? ' orr-drift--still' : ''}${drift < 0 ? ' orr-drift--rev' : ''}`, style: `transform-origin:${cx}px ${cy}px; --orr-drift-s:${Math.abs(drift)}s` } : {});
-  inner.appendChild(svg('path', { d: ticksD(cx, cy, r, count, { len, major, majorLen, from, to, inward }), class: `orr-core orr-${tone}`, 'stroke-width': width, 'stroke-linecap': 'butt' }));
-  outer.appendChild(inner);
-  return { el: outer, rotor: inner };
-}
-
-/** A plain ring of light (full circle or arc). */
-export function ring({ cx, cy, r, from = 0, to = 360, tone = 'faint', width = 1, bloom = 0, dash = null, draw = false, delay = 0 } = {}) {
-  const g = lightPath(arcD(cx, cy, r, from, to), { tone, width, bloom, draw, delay });
-  if (dash) for (const p of g.querySelectorAll('path')) p.setAttribute('stroke-dasharray', dash);
-  return g;
-}
-
-/**
- * The Hand — the one amber arm (ORRERY's signature). It pivots at (cx, cy), reaches from r0 to r1,
- * and swings to a bearing with a spring that overshoots a little and settles, like a needle.
- */
-export function hand({ cx, cy, r0, r1, width = 1.6, pip = 5 } = {}) {
-  const g = svg('g', { class: 'orr-handarm' });
-  const arm = lightPath(`M ${cx} ${cy - r0} L ${cx} ${cy - r1}`, { tone: 'hand', width, bloom: 6 });
-  g.appendChild(arm);
-  // the pip: a small open chevron at the tip, pointing outward
-  g.appendChild(svg('path', {
-    d: `M ${cx - pip} ${cy - r1 + pip * 1.2} L ${cx} ${cy - r1 - pip * 0.4} L ${cx + pip} ${cy - r1 + pip * 1.2}`,
-    class: 'orr-core orr-hand', 'stroke-width': width, 'stroke-linejoin': 'miter', fill: 'none',
-  }));
-  let deg = 0;
-  const apply = (v) => { deg = v; g.setAttribute('transform', `rotate(${v.toFixed(2)} ${cx} ${cy})`); };
-  const spring = createSpring({ value: 0, preset: 'swing', onUpdate: apply });
-  apply(0);
-  return {
-    el: g,
-    pointTo(bearing, { instant = false } = {}) {
-      // take the short way round
-      let target = Number(bearing) || 0;
-      while (target - deg > 180) target -= 360;
-      while (target - deg < -180) target += 360;
-      spring.set(target, { instant });
-    },
-    get bearing() { return deg; },
-    dispose() { spring.stop(); },
   };
 }
 

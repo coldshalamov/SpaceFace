@@ -65,8 +65,6 @@ export async function runNewGameStartTransition(options = {}) {
     enterFlight,
     reportProgress,
     yieldForPresentation,
-    readPackageAdmission,
-    awaitSettledPackageAdmission,
   } = options;
   requireTransitionDependencies({ guard, prepareRun, waitForLibrary, waitForVisuals, enterFlight });
 
@@ -133,35 +131,13 @@ export async function runNewGameStartTransition(options = {}) {
     if (typeof waitForGpuResources === 'function' || typeof waitForWarmup === 'function') {
       publishProgress(reportStage, current, 'gpu-resources', 0.9, 'Preparing the opening route');
       if (!current()) return stale();
-      let gpuReady = typeof waitForGpuResources === 'function'
+      const gpuReady = typeof waitForGpuResources === 'function'
         ? await waitForGpuResources()
         : true;
       if (!current()) return stale();
-      let admission = typeof readPackageAdmission === 'function' ? readPackageAdmission() : null;
-      if (gpuReady !== true && admission && admission.status === 'pending') {
-        const detail = admission.packageId
-          ? `Still preparing ${admission.packageId}`
-          : 'The opening package is still preparing';
-        publishProgress(reportStage, current, 'gpu-resources', 0.9, 'Preparing the opening route', detail);
-        if (!current()) return stale();
-        if (typeof awaitSettledPackageAdmission === 'function') {
-          admission = await awaitSettledPackageAdmission();
-        }
-        if (!current()) return stale();
-        gpuReady = !!(admission && (
-          (admission.status === 'accepted' && admission.ready === true)
-          || admission.continueOpening === true
-        ));
-      }
-      if (!current()) return stale();
       if (gpuReady !== true) {
-        const packageId = admission && admission.packageId;
-        const reason = admission && typeof admission.reason === 'string' ? admission.reason : '';
-        let detail = 'Required opening package was not accepted.';
-        if (packageId && reason) detail = `Required package ${packageId} was not accepted: ${reason}`;
-        else if (packageId) detail = `Required package ${packageId} was not accepted.`;
-        else if (reason) detail = reason;
-        throw new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'gpu-resources', detail);
+        throw new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'gpu-resources',
+          'Required opening package was not accepted.');
       }
     }
     if (!current()) return stale();
@@ -209,12 +185,10 @@ export async function runNewGameStartTransition(options = {}) {
   }
 }
 
-function publishProgress(reportProgress, current, id, progress, label, detail) {
+function publishProgress(reportProgress, current, id, progress, label) {
   if (typeof reportProgress !== 'function' || !current()) return;
   try {
-    const stage = { id, progress, label };
-    if (typeof detail === 'string' && detail) stage.detail = detail;
-    reportProgress(stage);
+    reportProgress({ id, progress, label });
   }
   catch (error) { console.warn('[startup] loading progress reporter failed', error); }
 }

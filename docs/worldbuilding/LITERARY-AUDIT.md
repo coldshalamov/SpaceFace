@@ -1,6 +1,6 @@
 # SPACEFACE — LITERARY AUDIT
 
-*A synthesis of eight readings — le Carré, McCarthy, Ritchie, Leonard, Bacigalupi, plus a corn auditor, a humor auditor, and a prose surgeon — each given the whole corpus and told to find the greatness and the failure at the level of craft. The raw reports live in `_critiques/`. This is the verdict.*
+*A synthesis of eight readings — le Carré, McCarthy, Ritchie, Leonard, Bacigalupi, plus a corn auditor, a humor auditor, and a prose surgeon — each given the whole corpus and told to find the greatness and the failure at the level of craft. This is the verdict.*
 
 ---
 

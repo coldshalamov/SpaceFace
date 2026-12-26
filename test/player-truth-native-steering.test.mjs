@@ -60,7 +60,7 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
     };
     const held = new Set();
     let cursorX = 500, cursorY = 300;
-    let nativeShots = 0;
+    let nativeShots = 0, thrustPresses = 0;
     const wantedHeading = player.rot + Math.PI / 2;
     const degrees = Math.round((wantedHeading - Math.PI / 2) * 180 / Math.PI + 360) % 360;
     const refreshRadar = () => publishHostileCourse(radar, {
@@ -72,7 +72,11 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
       evaluate: async (fn, arg) => observe(fn, arg),
       waitForTimeout: async () => { await send(3); refreshRadar(); },
       keyboard: {
-        down: async code => { held.add(code); await send(0, { kind: 'domEvent', d: { type: 'keydown', code, pressed: true, blocked: false } }); },
+        down: async code => {
+          held.add(code);
+          if (code === 'KeyW') thrustPresses++;
+          await send(0, { kind: 'domEvent', d: { type: 'keydown', code, pressed: true, blocked: false } });
+        },
         up: async code => { held.delete(code); await send(0, { kind: 'domEvent', d: { type: 'keyup', code, pressed: false } }); },
         press: async (code, { delay = 0 } = {}) => {
           held.add(code);
@@ -110,16 +114,18 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
     assert.equal(held.size, 0);
     assert.equal(nativeShots, 0, 'radar pursuit does not shoot an unseen world coordinate');
 
-    // Reacquisition is an actual native ship on the public gameplay canvas. Keep it visible
-    // but beyond the fighter's 400 WU standoff so the ordinary selected-target branch must
-    // use public forward thrust instead of only selecting and firing in place.
-    const targetStart = { x: player.pos.x + 820, z: player.pos.z + 200 };
+    // Reacquire on the radar approach, still far enough off-axis to require a
+    // turn in the other direction. An absolute +X spawn put the target behind
+    // the pilot after the search boost and tested a braking reversal instead.
+    const thrustAtPick = thrustPresses;
+    const course = wantedHeading - 0.65;
+    const targetStart = { x: player.pos.x + 850 * Math.cos(course), z: player.pos.z + 850 * Math.sin(course) };
     const reply = await send(0, { kind: 'spawn', token: 'visible-hostile', spec: {
       type: 'ship', team: 3, pos: { x: targetStart.x, y: 0, z: targetStart.z },
       hull: 100, hullMax: 100, radius: 8, data: { runRole: 'enemy' },
     } });
-    const enemy = state.entityList.find(entity => entity.id !== player.id
-      && entity.data?.runRole === 'enemy' && entity.pos.x === targetStart.x);
+    const spawn = reply.spawnAcks.find(ack => ack.token === 'visible-hostile');
+    const enemy = spawn?.ok && state.entities.get(spawn.id);
     assert.ok(enemy, JSON.stringify(reply.spawnAcks));
     visibleEntities.push(enemy);
     const reachable = await observe(readTarget);
@@ -129,6 +135,7 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
     const toTarget = { x: enemy.pos.x - playerStart.x, z: enemy.pos.z - playerStart.z };
     const toTargetLength = Math.hypot(toTarget.x, toTarget.z);
     const attackError = Math.abs(reachable.rel);
+    assert.ok(attackError > 0.3, 'reacquisition must exercise native yaw');
     const attackHeading = Math.atan2(enemy.pos.z - player.pos.z, enemy.pos.x - player.pos.x);
     await fightBeat(page, 1);
     // Check native yaw and physical forward progress against the observed heading. The contact
@@ -138,6 +145,7 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
         after: wrappedAngle(attackHeading - player.rot), rot: player.rot, angVel: player.angVel, nativeShots })}`);
     const playerDelta = { x: player.pos.x - playerStart.x, z: player.pos.z - playerStart.z };
     const forwardProgress = (playerDelta.x * toTarget.x + playerDelta.z * toTarget.z) / toTargetLength;
+    assert.ok(thrustPresses > thrustAtPick, 'a new thrust press closes on the visible target after radar pursuit');
     assert.ok(forwardProgress > 1,
       `public thrust must move toward a visible target outside weapon standoff: ${JSON.stringify({ forwardProgress, playerDelta, held: [...held] })}`);
     assert.ok(nativeShots > 0, 'the same public beat reaches the real native weapon owner');

@@ -5,6 +5,8 @@
 // boundary lands, and what key/mode/colour the current place and faction put on the harmony.
 // It owns no AudioContext and never writes sim state; wall/audio time comes from the caller.
 
+import { hash32 } from '../core/rng.js';
+
 export const SCORE_DIRECTOR_SCHEMA = 'spaceface.scoreDirector.v1';
 
 export const ARRIVAL_S = 12;
@@ -87,12 +89,6 @@ export const FACTION_SCORE_COLOUR = Object.freeze({
   faction_helix: colour('faction_helix', [0, 7, 2, 7], 1, 'bell', 'Helix — clinical fifth-check', 7),
   faction_verge_layers: colour('faction_verge_layers', [6, 4, 6, 0], 0, 'tone', 'Verge-Layer — high flicker', 10),
 });
-
-function hash32(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
 
 const MODE_NAMES = Object.freeze(Object.keys(MODES));
 const UNKNOWN_COLOURS = Object.freeze(['glass', 'grit', 'signal', 'drift', 'cold', 'choir']);

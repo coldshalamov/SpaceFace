@@ -1,5 +1,5 @@
 <!-- FENCED REFERENCE: not canon -->
-> **Fenced reference.** Per [RECONCILIATION_STATUS_2026-07-27.md](RECONCILIATION_STATUS_2026-07-27.md) this recovery-branch draft is retained for provenance only; committed canon and [design/overhaul/00_RULINGS.md](../../design/overhaul/00_RULINGS.md) outrank it.
+> **Fenced reference.** Per [RECONCILIATION_STATUS_2026-07-27.md](../RECONCILIATION_STATUS_2026-07-27.md) this recovery-branch draft is retained for provenance only; committed canon and [design/overhaul/00_RULINGS.md](../../../design/overhaul/00_RULINGS.md) outrank it.
 
 # SPACEFACE — MEDIA PIPELINE (images ↔ video, systematic)
 
@@ -8,6 +8,9 @@ and remember nothing. So: images are generated first and condition everything; e
 setup with its own keyframes; cuts happen in the edit, not in the generation; all text is
 composited in post. This document binds `ART-PROMPTS.md` (images), `VIDEO-CLIPS.md` (shot specs),
 and `THE-STORYLINE.md` (voice) into one executable flow.*
+
+> `VIDEO-CLIPS.md` is not in the repo. Its shot list, clip order and string table have to be written
+> before this flow can run; `CUTSCENE-SCRIPTS.md` holds the scene scripts.
 
 *Law carried over: Vethari always off-frame. No Witness face. No Vale person. No Elroy body.
 Protected dialogue exact. End on the number. No score.*
@@ -257,8 +260,8 @@ the beat, it ships. If they can't, the scene fails no matter how good it looks.
 - Masters: ProRes/H.264 1080p24 per scene (`SC-07.mp4`); game builds: **WebM VP9 1080p24**,
   clips both as scene assemblies and as individual `VC-*` files (engine may re-cut for branching).
 - Manifest: `media/manifest.json` — `{ id, scene, trigger (V-07 → B4), files, duration, textless:
-  bool }`. Triggers match the CLIP ORDER table in `VIDEO-CLIPS.md`; the cinematic fence
-  (`src/ui/cinematicInputFence.js`) gates input during playback.
+  bool }`. Triggers match the CLIP ORDER table in `VIDEO-CLIPS.md`. Nothing fences input during
+  clip playback today; the player that shows these clips must do it (`src/ui/screenManager.js` does this for stack screens).
 - Textless masters kept for localization (all text is post, so localization is a TX swap).
 
 ## 10. Work order (what to build first)

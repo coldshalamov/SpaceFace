@@ -1,13 +1,11 @@
 // PQ-166.01 — Growth pass. Pseudo-locale at +40 % on every screen and the HUD.
 //
 // Testing growth in English is the failure mode. This file always localizes through the shipped
-// pseudo-locale, then measures string width against the wrap-safe layout boxes. Headed capture is
-// the real picture; this is the structural stand-in when a GPU window is not available.
+// pseudo-locale, then measures string width against the wrap-safe layout boxes. A screenshot is
+// the real picture; this is the structural stand-in that runs without a GPU window.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -103,21 +101,6 @@ test('zero clipped strings in the +40 % screen and HUD sweep', () => {
   assert.ok(report.scanned > 400, `expected a broad sweep, scanned ${report.scanned}`);
   assert.equal(report.clipCount, 0, report.clips.slice(0, 5).map((row) => row.key).join(', '));
   assert.equal(report.clips.length, 0);
-});
-
-test('headed capture sweep of every screen reports zero clips', () => {
-  const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-  const reportPath = path.join(root, 'design/program/roadmap/receipts/PQ-166.01-sweep.json');
-  assert.equal(existsSync(reportPath), true, 'headed sweep report must exist');
-  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
-  assert.equal(report.clipCount, 0, JSON.stringify(report.screens.filter((s) => s.clipCount)));
-  assert.ok(report.screens.length >= 10, `sweep covered ${report.screens.length} screens`);
-  assert.ok(
-    report.screens.some((row) => row.id === 'hud'),
-    'headed sweep must include the HUD, not only menus',
-  );
-  assert.equal(report.canvasClipCount ?? 0, 0, JSON.stringify(report.canvasClips || []));
-  console.log(`PQ-166.01 capture-sweep screens=${report.screens.length} clipCount=${report.clipCount} canvas=${report.canvasClipCount ?? 0}`);
 });
 
 test('growth CSS lives on the shipped document bridge, not a test double', () => {

@@ -107,6 +107,6 @@ test('the PA reads the live side-event seam by the key the director stamps', () 
   const src = readFileSync(new URL('../src/systems/stationSideEventDirector.js', import.meta.url), 'utf8');
   assert.match(src, /this\.bus\.emit\('station:sideEvent', \{[\s\S]{0,200}stationId: stationKey\(station\)/);
   const director = readFileSync(new URL('../src/systems/barkDirector.js', import.meta.url), 'utf8');
-  assert.match(director, /this\.bus\.on\('station:sideEvent', this\._onStationSideEvent\)/);
-  assert.match(director, /this\.bus\.off\('station:sideEvent', this\._onStationSideEvent\)/);
+  // 8fc2b922ff: the bark director keeps one subscription table; attach/detach go through it.
+  assert.match(director, /this\._subscribe\('station:sideEvent', this\._onStationSideEvent\)/);
 });

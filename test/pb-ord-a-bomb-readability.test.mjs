@@ -153,7 +153,8 @@ test('repeated static-bomb hits obey the ionized stacking limit and refresh one 
     t.advanceOneTick();
     const second = t.runtime.statuses.status_ionized;
     assert.equal(second.stacks, 2, 'refresh stacking never accumulates past the payload stacks');
-    assert.equal(second.expiresTick, Math.max(firstExpiry, t.state.tick + 90),
+    // Ionized duration is 24 ticks since 638dd0df0a (was 90); refresh re-arms that window.
+    assert.equal(second.expiresTick, Math.max(firstExpiry, t.state.tick + 24),
       'expiry refreshes to the payload window, it does not accumulate');
     // Two centre blasts also wreck the power plant (the authored centre hit): its 0.2 regen
     // behaviour composes with the ionized multiplier — the hardware half of denied-vs-recovering.

@@ -9,6 +9,9 @@ import {spawnBudget} from '../src/systems/spawnBudget.js';
 import {missions} from '../src/systems/missions.js';
 import {economyContracts} from '../src/systems/economyContracts.js';
 import {save} from '../src/save/saveSystem.js';
+import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {createSaveFileHost} from '../scripts/lib/saveFileHost.cjs';
+import {createSaveFileStore} from '../src/save/store/saveFileStore.js';
 import {SECTORS} from '../src/data/sectors.js';
 import {FENCES,FENCE_BY_ID,fenceRowOf,fenceTipRoll,fenceAmbushChance,fenceDealShape} from '../src/data/fences.js';
 import {fenceBarContact,fenceBarReply} from '../src/ui/station/fenceContact.js';
@@ -17,13 +20,15 @@ const NYX=FENCE_BY_ID.get('fence_hesper_quill');
 function boot(seed=4242){
  const storage=new Map();globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  const sim=createSimulation({seed,systems:[missions,economyContracts,encounterDirector,lawSecurity,spawnBudget,save]});const {state,bus}=sim;
+ // Campaign file store since f736857731 (localStorage slots are gone): isolated temp-dir store.
+ const saveRoot=mkdtempSync(join(tmpdir(),'spaceface-nyx-'));sim.registry.get('save').helpers.saveFileStore=createSaveFileStore(createSaveFileHost(saveRoot).request);
  state.mode='flight';state.world.currentSectorId='sector_nyx_march';state.player.heat=.8;state.player.credits=20000;state.onboarding={active:false,finished:true};
  state.playerId=sim.spawn({type:'ship',team:0,pos:{x:0,z:0},hull:200,hullMax:200,radius:8}).id;
  const lines=[],tips=[],waves=[];sim.helpers.voice={say:p=>{lines.push(p);return true;}};bus.on('law:fenceTip',p=>tips.push(p));bus.on('warrant:waveSpawned',p=>waves.push(p));
  const epoch=n=>{state.simTime=n*600+5;state.tick++;};
  const dock=f=>{state.world.currentSectorId=SECTORS.find(s=>s.stations.some(x=>x.id===f.stationId)).id;bus.emit('dock:docked',{stationId:f.stationId});};
- const reload=async()=>{const s=sim.registry.get('save');assert.equal(s.save('quick'),true);assert.equal(await s.load('latest'),true);};
- return {sim,state,bus,lines,tips,waves,epoch,dock,reload,close(){sim.dispose();delete globalThis.localStorage;}};
+ const reload=async()=>{const s=sim.registry.get('save');assert.equal(await s.saveAsync('quick'),true);assert.equal(await s.load('latest'),true);};
+ return {sim,state,bus,lines,tips,waves,epoch,dock,reload,close(){sim.dispose();rmSync(saveRoot,{recursive:true,force:true});delete globalThis.localStorage;}};
 }
 for(const seed of [4242,8008])test(`Nyx's first meeting keeps its no-sell promise at hot eligible epochs (${seed})`,()=>{
  const t=boot(seed);try{let eligible=0;for(let e=0;e<40;e++){t.epoch(e);if(fenceTipRoll(seed,NYX.id,e,0))eligible++;t.dock(NYX);t.dock(NYX);}assert.ok(eligible>0);assert.equal(t.tips.length,0);assert.equal(fenceRowOf(t.state,NYX.id).met,true);assert.equal(fenceRowOf(t.state,NYX.id).trust,0);assert.ok(t.lines.some(p=>p.text.includes(NYX.lines.first)));}finally{t.close();}

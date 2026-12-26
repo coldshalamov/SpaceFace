@@ -58,15 +58,14 @@ for (const replacement of ['ledger', 'source-data']) {
   test(`loading Continue refuses ${replacement} replacement before the body-record rebuild`, async () => {
     const h = await ready();
     const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._syncRecord;
-    let changed = false, completion, refusedPod = null;
+    let changed = false, refusedPod = null;
     try {
       const state = h.sim.state, saves = h.sim.registry.get('save');
       const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-loading-tampered')));
       delete envelope.checksum;
-      h.sim.helpers.finalizeLoadedGame = () => {
-        completion = h.facade.prepareBackend(state);
-        return completion;
-      };
+      let finalizerCalls = 0;
+      h.sim.helpers.finalizeLoadedGame = () => { finalizerCalls++; };
+      const priorMode = state.mode;
       prototype._syncRecord = function (entity, ...args) {
         const result = adopt.call(this, entity, ...args);
         // Keep the pod the refused load builds, so we can prove it is gone afterwards.
@@ -80,10 +79,10 @@ for (const replacement of ['ledger', 'source-data']) {
       };
       assert.equal(saves.loadEnvelope(envelope), false, 'a refused Continue reports the refusal and rolls back');
       assert.equal(changed, true);
-      // The refused Continue rolls back to the untouched flight it left: the finalizer admits that
-      // accepted rollback world, never the rejected native inputs.
-      assert.equal(await completion, true, 'the visual finalizer admits only the rolled-back world');
-      assert.equal(state.mode, 'loading', 'the stubbed finalizer leaves the mode flip to the caller');
+      // The refused Continue rolls back to the untouched flight it left. A rollback is never
+      // admitted through the visual finalizer; the save owner hands the mode back itself.
+      assert.equal(finalizerCalls, 0, 'neither the refused world nor the rollback is admitted');
+      assert.equal(state.mode, priorMode, 'the player is back in the flight they left, not held on a load');
       assert.equal(h.facade._nativeRestorePending, false);
       assert.equal(await h.facade.prepareBackend(state), true);
       const pod = state.entityList.find(e => e.data?.orchardKind === 'pod');

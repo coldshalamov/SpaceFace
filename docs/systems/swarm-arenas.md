@@ -15,7 +15,7 @@ Each room throws its own mass: slag and ore in the Foundry, ice in the Cryo Grav
 - **Room list.** The Swarm door launches three rooms (`SWARM_LADDER_ARENA_ORDER` in `src/data/swarmLadder.js`): `helios_core`, `lagrange_crucible`, `cryo_drift`. `COMBAT_LAB_ARENAS` in `src/data/combatLabSetups.js` still carries the retired room ids as spawn rows; `survivalArenaById` and `survivalArenaSpawn` in `src/data/survivalArenas.js` read it, and `swarmRoomFor` folds a retired id onto the Foundry.
 - **Laws.** `ARENA_LAWS` in `src/data/survivalArenas.js` gives each law room its `law`, `verb`, `line` and `signatureTrick` (`bank_job`, `slingshot_golf`, `ore_shotgun`). `arenaLawBountyFor` pays a bounty when that trick lands in its room.
 - **Law arenas.** `LAW_ARENA_IDS` in `src/systems/survivalArena.js` lists the two non-Foundry law rooms.
-- **Chosen and remembered.** The door picks the room and stores it in `localStorage` under `SWARM_DOOR_PICK_KEY` (`src/data/swarmDoorRound.js`). `lastSwarmDoorPick` and `rememberSwarmDoorPick` in `src/ui/crucibleLaunch.js` read and write it; an unknown or retired-room id falls back to the Foundry (`CRUCIBLE_ARENA_ID`). The room rides on the run as `run.arenaId`, written by `runSession`. A Circuit run changes `run.arenaId` between stages (`survivalRun`).
+- **Chosen and remembered.** The door picks the room and stores it in the page profile file (`profile/page-prefs.sfs`) under `SWARM_DOOR_PICK_KEY` (`src/data/swarmDoorRound.js`). `lastSwarmDoorPick` and `rememberSwarmDoorPick` in `src/ui/crucibleLaunch.js` read and write it; an unknown or retired-room id falls back to the Foundry (`CRUCIBLE_ARENA_ID`). The room rides on the run as `run.arenaId`, written by `runSession`. A Circuit run changes `run.arenaId` between stages (`survivalRun`).
 
 ### Who builds the room
 
@@ -35,7 +35,7 @@ Each room throws its own mass: slag and ore in the Foundry, ice in the Cryo Grav
 
 ### Saving
 
-The room is not saved state. `run.arenaId` rides the run; the door's pick lives in `localStorage`; geometry is rebuilt from data and the run seed.
+The room is not saved state. `run.arenaId` rides the run; the door's pick lives in the page profile file; geometry is rebuilt from data and the run seed.
 
 ## 3. Rules and numbers in force
 

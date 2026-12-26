@@ -314,6 +314,8 @@ export function makeEntity(spec = {}, transforms = null) {
   Object.defineProperty(e, '_collisionProxyResolve', HIDDEN_SLOT);
   Object.defineProperty(e, 'activity', HIDDEN_SLOT);
   Object.defineProperty(e, 'occupantGeneration', HIDDEN_SLOT);
+  // Sent to the page to move one moored skiff; never part of the body a save walks.
+  Object.defineProperty(e, 'secondRinseMotionFrame', UNSET_HIDDEN_SLOT);
   return e;
 }
 
@@ -325,6 +327,9 @@ const MAX_HP_ACCESSOR = Object.freeze({
 });
 const HIDDEN_SLOT = Object.freeze({
   value: null, writable: true, configurable: true, enumerable: false,
+});
+const UNSET_HIDDEN_SLOT = Object.freeze({
+  value: undefined, writable: true, configurable: true, enumerable: false,
 });
 
 function stableEntityFields(spec, pos, vel, prevPos) {
@@ -369,7 +374,7 @@ function stableEntityFields(spec, pos, vel, prevPos) {
     _sfNpcFieldData: undefined, _sfNpcFieldAi: undefined,
     _sfNpcFieldRole: undefined, _sfNpcFieldRoleCached: undefined,
     _noMesh: undefined, _invulnUntil: undefined, _breakRoll: undefined,
-    name: undefined, heat: undefined, secondRinseMotionFrame: undefined,
+    name: undefined, heat: undefined,
   };
 }
 

@@ -36,7 +36,7 @@ test('a disabled bank is not a ready shot, and the other bank on the hull still 
   };
   const state = { meta: { seed: 4242 }, combat: { entities: { maw: runtime } }, simTime: 0 };
   weapons._serviceShip.call({
-    _byId: new Map(),
+    _byId: new Map([['dead', {}], ['live', {}]]),
     _mountRoleOpen() { return true; },
     _serviceProjectileWeapon(entity, mount) { committed.push(mount.defId); return 0; },
     _serviceBeam() { return 0; },

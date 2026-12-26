@@ -6,7 +6,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { mountPhysicsVenueHud } from '../src/ui/physicsVenues.js';
 import { mountSpectrumOverlay } from '../src/render/spectrum/overlay.js';
 import { mountTowjawPresentation } from '../src/features/towjaw/presentation.js';
 import { createSectorLawPresenter } from '../src/ui/sectorLawPresenter.js';
@@ -182,36 +181,6 @@ function flightState(extra = {}) {
     ...extra,
   };
 }
-
-test('physics venue HUD: wantsFrame sleeps dormant, lives through the one hide pass', () => {
-  const dom = installDom();
-  try {
-    const state = flightState();
-    const screens = { isOpen: () => false };
-    const hud = mountPhysicsVenueHud({ root: dom.uiRoot, state, bus: createBus(), screens });
-    assert.ok(hud && typeof hud.wantsFrame === 'function');
-    assert.equal(hud.wantsFrame(), false, 'no venue: the presenter is dormant');
-    state.physicsVenuePublic = { active: true, title: 'CAN SHOT', remainingSeconds: 30 };
-    assert.equal(hud.wantsFrame(), true, 'a live venue wakes the presenter');
-    hud.frame();
-    const panel = dom.uiRoot.children.find((el) => el.id === 'physics-venue-instrument');
-    assert.equal(panel.hidden, false);
-    state.physicsVenuePublic = { active: false };
-    assert.equal(hud.wantsFrame(), true, 'still shown: one more frame owes the hide pass');
-    hud.frame();
-    assert.equal(panel.hidden, true);
-    assert.equal(hud.wantsFrame(), false, 'retired surfaces sleep again');
-    // A screen opening over a live venue is the same contract.
-    state.physicsVenuePublic = { active: true, title: 'CAN SHOT' };
-    hud.frame();
-    screens.isOpen = () => true;
-    assert.equal(hud.wantsFrame(), true);
-    hud.frame();
-    assert.equal(panel.hidden, true);
-    assert.equal(hud.wantsFrame(), false);
-    hud.dispose();
-  } finally { dom.restore(); }
-});
 
 test('spectrum overlay: wantsFrame tracks liveness, and the paint pass never lands twice in a row', () => {
   const dom = installDom();

@@ -88,7 +88,10 @@ test('(a) save:loaded clears a live explosion, the save_restore sweep spawns non
   advanceExplosion(system);
   const before = destructionCensus(system);
   const lightsBefore = system.inspect().activeLights;
-  assert.ok(lightsBefore > 0, 'precondition: a real explosion lights the scene');
+  // ae4a84d220 (FX-41) deleted the legacy inert/mineral beats: an asteroid death is
+  // owned by the explosion-rupture pool and requests no event light, so the live
+  // precondition is the rupture census, not activeLights.
+  assert.ok(before > 0, 'precondition: a real explosion is live in the rupture pool');
 
   // The restore sweep kills every entity with reason:'save_restore' — none of it is spectacle.
   for (let i = 0; i < 24; i++) {

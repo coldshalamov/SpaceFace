@@ -8,6 +8,7 @@ import { createLineage, lineageMetrics } from '../src/combat/attackLineage.js';
 import { resolvePayload } from '../src/combat/attackPayload.js';
 import { createSurfaceContactReceipt } from '../src/core/surfaceContact.js';
 import { createSimulation } from '../src/core/sim.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
 import { physics } from '../src/core/physics.js';
 import { armAttackContinue, resolveLiveAttackHit, retireContinuingProjectile } from '../src/combat/attackHit.js';
 import { combat } from '../src/systems/combat.js';
@@ -64,7 +65,7 @@ test('only the projectile named by the physics hit can spend its Forked Core lin
   assert.deepEqual(contacts.map(hit => hit.projectileId), [ordinary.id]);
   assert.equal(contacts[0].causalTags, undefined);
   assert.equal(lineageMetrics(runtime).childCount, 0);
-  assert.ok(owner._attackLive.has(forked.id));
+  assert.ok(owner._attackLive.has(forked));
 
   const hullBefore = target.hull;
   // Scripted damage can author a hit packet without a projectile body.
@@ -83,13 +84,13 @@ test('only the projectile named by the physics hit can spend its Forked Core lin
   assert.deepEqual(contacts[2].causalTags, ['SPLIT']);
   assert.equal(children.length, 2);
   assert.equal(lineageMetrics(runtime).childCount, 2);
-  assert.equal(owner._attackLive.has(forked.id), false);
+  assert.equal(owner._attackLive.has(forked), false);
 
   assert.deepEqual(contacts.slice(3).map(hit => hit.projectileId), children.map(child => child.id));
   assert.ok(children.every(child => !child.alive));
   assert.equal(lineageMetrics(runtime).childCount, 2, 'children cannot inherit another split');
   registry.get('core').lifetimeSweep(1 / 60, state);
-  assert.equal(owner._attackLive.size, 0, 'the consumed parent and child hits retire their records');
+  assert.ok(children.every(child => !owner._attackLive.has(child)), 'the consumed children retire their records');
 });
 
 test('a recycled projectile id cannot inherit an attack while its former death receipt is queued', (t) => {
@@ -105,17 +106,31 @@ test('a recycled projectile id cannot inherit an attack while its former death r
   assert.deepEqual(contacts.map(hit => hit.projectileId), [replacement.id]);
   assert.equal(lineageMetrics(runtime).childCount, 0);
   bus.flush();
-  assert.equal(owner._attackLive.size, 0);
+  assert.equal(owner._attackLive.has(old), false);
+  assert.equal(owner._attackLive.has(replacement), false);
 
   const { projectile: retiring } = launch(true);
   assert.ok(helpers.removeEntity(retiring.id, { immediate: true }));
   const { projectile: expiring, runtime: newRuntime } = launch(true);
   assert.equal(expiring.id, retiring.id);
   bus.flush();
-  assert.equal(owner._attackLive.get(expiring.id)?.runtime, newRuntime);
+  assert.equal(owner._attackLive.get(expiring)?.runtime, newRuntime);
   expiring.ttl = 0;
   registry.get('core').lifetimeSweep(1 / 60, state);
-  assert.equal(owner._attackLive.size, 0, 'natural expiry releases the corresponding attack');
+  assert.equal(owner._attackLive.has(expiring), false, 'natural expiry releases the corresponding attack');
+});
+
+test('restamping the same object cannot carry its old attack to a new life', t => {
+  const { state, bus, player, target, launch, contacts } = forkedPulseFixture(t);
+  const { projectile, runtime } = launch(true);
+  stampOccupantGeneration(state, projectile);
+  bus.emit('projectile:hit', createImpactHit({
+    projectileId: projectile.id, ownerId: player.id, targetId: target.id,
+    damage: 3, damageType: 'kinetic', pos: { x: 0, z: 0 },
+  }));
+  assert.equal(contacts[0].projectileId, projectile.id);
+  assert.equal(contacts[0].causalTags, undefined);
+  assert.equal(lineageMetrics(runtime).childCount, 0);
 });
 
 function plateReceipt(overrides = {}) {

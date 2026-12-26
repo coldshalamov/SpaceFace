@@ -1,11 +1,12 @@
 // SFQ-I047 — entity:killed has two bark listeners. One death speaks once.
-// A later, different death still speaks after the normal ambient gap.
+// A later, different death still speaks after the speaker gap.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
-import { barkDirector, AMBIENT_BASE_GAP_S } from '../src/systems/barkDirector.js';
+import { barkDirector } from '../src/systems/barkDirector.js';
+import { BARK_SPEAKER_GAP_S } from '../src/data/barkPolicy.js';
 
 const SEED = 4242;
 
@@ -78,7 +79,8 @@ test('one kill receipt barks once; a later distinct kill still barks', () => {
   assert.equal(first.length, 1);
   assert.match(first[0].text, /Mira Bluepack/);
 
-  h.state.simTime += AMBIENT_BASE_GAP_S;
+  // CX-061 (6981c21c21): one speaker may not hold the radio twice inside BARK_SPEAKER_GAP_S.
+  h.state.simTime += BARK_SPEAKER_GAP_S;
   h.state.tick += 1;
   const mio = h.add({
     id: 41,

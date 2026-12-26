@@ -445,7 +445,7 @@ if (isMain) {
       { timeout: 30_000 },
     );
 
-    const newGame = page.getByRole('button', { name: 'New Game', exact: true });
+    const newGame = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
     await newGame.click({ timeout: 30_000 });
     const launch = page.getByRole('button', { name: 'Launch', exact: true });
     await launch.click({ timeout: 30_000 });

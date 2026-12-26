@@ -215,6 +215,9 @@ test('only hulls that can spill a manifest body open chains; custody pods close 
       targetHostileToPlayer: false, ...extra,
     });
     // Manifest bodies mint on the deferred spawn lane — drain where the step sweep would.
+    // The spawn ledger (54d28cbcd4) budgets deferred jobs per tick, so advance one
+    // tick first or later kills starve at tick 0's exhausted ledger.
+    state.tick += 1;
     sim.helpers.drainEntitySpawnJobs();
   };
   const manifestFor = (manifestId, role) => ({

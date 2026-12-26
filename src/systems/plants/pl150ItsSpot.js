@@ -69,8 +69,6 @@ export function createPl150ItsSpot() {
       on('claim:moduleBuilt', (p = {}) => this._onModuleBuilt(p));
       on('sector:exit', () => { /* the plinth persists in its sector record */ });
       on('save:loaded', () => this._resync());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -112,12 +110,17 @@ export function createPl150ItsSpot() {
       if (!pos) return;
       this._spot = { x: pos.x, z: pos.z };
       this._builtAt = this._now();
+      encounter.keep(this, 'plantsPl150Spot', { ...this._spot, at: this._builtAt });
     },
 
     _resync() {
       // The spot is a physical fact of the rock; a re-entered sector re-materializes it.
       if (this._plinthId != null) this.helpers?.removeEntity?.(this._plinthId);
       this._plinthId = null;
+      this._claim = encounter.claimedRock(this);
+      const spot = encounter.kept(this, 'plantsPl150Spot');
+      this._spot = spot ? { x: spot.x, z: spot.z } : null;
+      this._builtAt = spot ? spot.at : null;
     },
 
     update(dt, state) {

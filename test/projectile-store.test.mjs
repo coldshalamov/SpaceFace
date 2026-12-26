@@ -162,11 +162,10 @@ test('spawned split bolts retain column damage, team and owner through the real 
   } finally { sim.dispose(); }
 });
 
-test('shared volley pierce budget stays in live slots when a sibling retires', () => {
+test('a sibling can spend the volley’s remaining pierce after the first shot retires', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state } = sim; state.mode = 'flight';
-    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
     const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
     const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
@@ -178,24 +177,27 @@ test('shared volley pierce budget stays in live slots when a sibling retires', (
     const first = launch(), sibling = launch();
     const before = runtime.remaining.pierces;
     assert.ok(before > 0);
-    assert.equal(projectileStore.pierceLeft[first._slot], before);
-    assert.equal(projectileStore.pierceLeft[sibling._slot], before);
     sibling.prevPos.set(-18, 0, 40); sibling.pos.set(8, 0, 40);
     first.prevPos.set(-18, 0, 0); first.pos.set(8, 0, 0);
     sim.registry.get('physics').sweepProjectiles(1 / 60, state);
     assert.equal(runtime.remaining.pierces, before - 1);
-    assert.equal(projectileStore.pierceLeft[sibling._slot], before - 1);
     sim.helpers.removeEntity(first.id, { immediate: true });
     assert.equal(runtime.remaining.pierces, before - 1);
+    const second = sim.spawn({ type: 'ship', team: 1, pos: { x: 30, z: 40 }, radius: 3, hull: 800, hullMax: 800, collides: true });
+    sibling.prevPos.copy(sibling.pos);
+    sibling.pos.x = 38;
+    sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+    assert.ok(second.hull < 800);
+    assert.equal(runtime.remaining.pierces, before - 2);
+    assert.equal(sibling.alive, true);
   } finally { sim.dispose(); }
 });
 
 
-test('a live hull ricochet spends its column bounce budget on the sweep', () => {
+test('a live hull ricochet spends its bounce budget on the sweep', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state } = sim; state.mode = 'flight';
-    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
     const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
     const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: true };
@@ -203,11 +205,11 @@ test('a live hull ricochet spends its column bounce budget on the sweep', () => 
     assert.equal(compiled.ok, true);
     const runtime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
     sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec: compiled.spec, liveRuntime: runtime });
-    const shot = state.entityIndex.projectiles.at(-1), slot = shot._slot;
-    assert.equal(projectileStore.bounceLeft[slot], 1);
+    const shot = state.entityIndex.projectiles.at(-1);
+    assert.equal(runtime.remaining.bounces, 1);
     shot.prevPos.set(-18, 0, 0); shot.pos.set(8, 0, 0);
     sim.registry.get('physics').sweepProjectiles(1 / 60, state);
-    assert.equal(projectileStore.bounceLeft[slot], 0);
+    assert.equal(runtime.remaining.bounces, 0);
     assert.equal(shot.alive, true);
     assert.ok(shot.vel.x < 0);
   } finally { sim.dispose(); }
@@ -235,7 +237,6 @@ test('a pierce-2 bolt hits two ships then dies on the third', () => {
       assert.ok(targets[i].hull < 800);
       assert.equal(shot.alive, i < 2);
       assert.equal(runtime.remaining.pierces, Math.max(0, 1 - i));
-      if (i < 2) assert.equal(projectileStore.pierceLeft[slot], 1 - i);
     }
   } finally { sim.dispose(); }
 });
@@ -350,8 +351,8 @@ test('interleaved hosts with identical ids and slots keep damage, bank budgets a
     assert.notEqual(a.store, b.store);
     const generationA = a.store.generation[slot], generationB = b.store.generation[slot];
     assert.equal(generationA, generationB);
-    assert.equal(a.store.bounceLeft[slot], 1);
-    assert.equal(b.store.bounceLeft[slot], 1);
+    assert.equal(bankA.runtime.remaining.bounces, 1);
+    assert.equal(bankB.runtime.remaining.bounces, 1);
     const hitsA = [], hitsB = [];
     a.sim.bus.on('projectile:hit', p => { if (p.projectileId === bankA.shot.id) hitsA.push(p); });
     b.sim.bus.on('projectile:hit', p => { if (p.projectileId === bankB.shot.id) hitsB.push(p); });
@@ -362,10 +363,8 @@ test('interleaved hosts with identical ids and slots keep damage, bank budgets a
     assert.equal(hitsA[0].targetId, a.target.id);
     assert.equal(hitsA[0].damage, a.store.damage[slot]);
     assert.equal(bankA.runtime.remaining.bounces, 0);
-    assert.equal(a.store.bounceLeft[slot], 0);
     assert.ok(a.target.hull < 800);
     const hurtA = a.target.hull;
-    assert.equal(b.store.bounceLeft[slot], 1);
     assert.equal(bankB.runtime.remaining.bounces, 1);
     assert.deepEqual([bankB.shot.pos.x, bankB.shot.pos.z, bankB.shot.vel.x, bankB.shot.vel.z], untouchedB);
     assert.equal(b.target.hull, 800);
@@ -376,7 +375,6 @@ test('interleaved hosts with identical ids and slots keep damage, bank budgets a
     assert.equal(hitsB[0].targetId, b.target.id);
     assert.equal(hitsB[0].damage, b.store.damage[slot]);
     assert.equal(bankB.runtime.remaining.bounces, 0);
-    assert.equal(b.store.bounceLeft[slot], 0);
     assert.ok(b.target.hull < 800);
     assert.equal(a.target.hull, hurtA);
 

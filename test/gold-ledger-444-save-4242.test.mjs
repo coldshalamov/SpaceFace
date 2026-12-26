@@ -36,9 +36,8 @@ function bootState() {
   state.player.cargo = { items: {}, capVolume: 40, capMass: 40, usedMass: 0 };
   // The restore needs a live player entity, not just the profile — the same fixture the
   // model-truth round trip builds.
-  const player = makeShipEntitySpec({
-    id: state.nextEntityId++, defId: 'ship_kestrel', pos: { x: 0, z: 0 }, team: 0,
-  });
+  const player = { ...makeShipEntitySpec('ship_kestrel', { pos: { x: 0, z: 0 }, team: 0 }),
+    id: state.nextEntityId++ };
   player.type = 'ship'; player.alive = true;
   player.pos = vec(0, 0); player.prevPos = vec(0, 0); player.vel = vec(0, 0);
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: player.data.fittings }];

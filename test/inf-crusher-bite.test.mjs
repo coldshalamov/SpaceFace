@@ -117,7 +117,10 @@ test('the Foundry ram uses its translated throat and waits twelve sim seconds to
   assert.equal(toy.radius, 60);
   assert.equal(toy.strength, 240);
   assert.equal(toys(1).some(row => row.id === 'foundry_crusher'), false);
-  assert.equal(toys(10).filter(row => row.kind === 'crusher').length, 2);
+  // Since 497d50affb all twenty shop jaws ride the hall clock: wave 10 adds the crusher's own jaw.
+  assert.equal(toys(10).filter(row => row.kind === 'crusher' && row.shop).length, 20);
+  assert.equal(toys(10).some(row => row.id === 'foundry_crusher'), true);
+  assert.equal(toys(10).filter(row => row.kind === 'crusher').length, 22);
   assert.equal(crusherPhase(toys(2).find(row => row.ram), 19).phase, 'warning');
   assert.deepEqual([11.99, 12, 13.49, 13.5, 14.49, 14.5, 19]
     .map(time => crusherPhase(toy, time).phase),

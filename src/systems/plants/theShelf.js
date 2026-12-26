@@ -14,7 +14,7 @@
 // - "Part of the road" converts a kept body to a dressing row via insertDressingRow —
 //   the world's own dressing table contract (session-scope), never a src/data edit.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { BOLUS_SECTOR_ID, BOLUS_WALL_X, bolusIrisOpen } from '../../data/theBolus.js';
 import { insertDressingRow } from '../../world/dressingTable.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -43,30 +43,19 @@ export function shelfEdgeVerdict(cycles, roadCycles = SHELF_TUNING.roadCycles) {
   return cycles + 1 >= roadCycles ? 'road' : 'kept';
 }
 
-export const theShelfPlant = {
-  modes: ['flight'],
+export const theShelfPlant = sectorScene(SHELF_TUNING, {
   name: 'plants139',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  start(on) {
     this._ledger = new Map();     // entityId -> { leftAt, keptAt, cycles }
     this._wasExhale = false;
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('pickup:collected', (p) => this._onTakenBack(p));
     on('tether:snapCatch', (p) => this._onTakenBack(p));
     on('sector:exit', () => { this._ledger = new Map(); this._wasExhale = false; });
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== SHELF_TUNING.sectorId) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz — the breath is slow
-    this._accum = 0;
+  turn(dt, s) {
+    if (!sceneDue(this, dt, 1)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const exhale = bolusIrisOpen(now);
 
@@ -75,18 +64,9 @@ export const theShelfPlant = {
     this._wasExhale = exhale;
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._ledger = new Map();
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _watchShelf(now) {
     const s = this.state;
@@ -160,23 +140,28 @@ export const theShelfPlant = {
 
   _onTakenBack(p) {
     const s = this.state;
-    if (!s || !p || p.id == null) return;
-    const rec = this._ledger.get(p.id);
+    if (!s || !p) return;
+    const id = p.pickupId != null ? p.pickupId : (p.targetId != null ? p.targetId : p.id);
+    if (id == null) return;
+    const rec = this._ledger.get(id);
     if (!rec) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const onExhale = bolusIrisOpen(now);
-    this._ledger.delete(p.id);
-    const e = s.entities && s.entities.get(p.id);
+    this._ledger.delete(id);
+    const e = s.entities && s.entities.get(id);
+    // Ids are recycled: after a load this one may name a body that was never left here.
+    if (e && (rec.body !== e || rec.life !== e.occupantGeneration)) return;
     if (e && e.data && e.data.swarmFloorPad && e.data.swarmFloorPad.label === 'THE SHELF — KEPT') {
       delete e.data.swarmFloorPad;
     }
-    if (onExhale) {
+    // Another hull scooping a shelved item ends its stay, but it is not the pilot taking it back.
+    if (onExhale && (p.collectorId == null || p.collectorId === s.playerId)) {
       this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.6, rate: 1.0 });
-      this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'takenBack', entityId: p.id, t: now });
+      this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'takenBack', entityId: id, t: now });
     }
   },
 
   _now() {
     return Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
   },
-};
+});

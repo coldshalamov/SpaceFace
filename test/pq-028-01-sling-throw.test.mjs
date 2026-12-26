@@ -8,6 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { SIM_TIER } from '../src/world/activityClassification.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { combat } from '../src/systems/combat.js';
 import {
@@ -230,4 +232,25 @@ test('PQ-028.01 thrown light exits the Ceres sling at ≥ 3× cruise and slams t
   } finally {
     host.dispose();
   }
+});
+
+test('a ship physics is not stepping saves up no throw from the sling; it is thrown once when it wakes', () => {
+  const lanes = Object.assign(Object.create(travelLanes), {
+    _slingThrownIds: new Set(), _throwDirScratch: { x: 0, z: 0 },
+  });
+  const barge = {
+    id: 903, type: 'ship', alive: true, mass: 18, occupantGeneration: 1,
+    pos: { ...CERES_SLING_RING.globalPos }, vel: { x: 0, z: 0 },
+    activity: { simTier: SIM_TIER.S3_DORMANT },
+  };
+  for (let i = 0; i < 600; i++) lanes._flingSlingBody(barge, 1 / 60, 195);
+  assert.equal(consumePhysicsCommand(barge), null, 'ten seconds unstepped queue nothing');
+  assert.equal(lanes._slingThrownIds.has(barge.id), false, 'its catch-up throw is still owed');
+
+  delete barge.activity;
+  lanes._flingSlingBody(barge, 1 / 60, 195);
+  const { impulses } = consumePhysicsCommand(barge);
+  assert.equal(impulses.length, 1);
+  const speed = Math.hypot(impulses[0].x, impulses[0].z) / barge.mass;
+  assert.ok(speed > 0 && speed <= 195 * 3 + 1e-6, `one throw, never a stack: ${speed}`);
 });

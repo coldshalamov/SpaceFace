@@ -20,7 +20,7 @@ const BRAKE_MAX_TICKS = 12;
 const BRAKE_RECOVERY_TICKS = 12;
 const STARTER_DRIVE_ID = 'drive_reaction_m';
 const PRECISION_BRAKE_STOP_MAX_TICKS = 600;
-export const PQ017_PRECISION_BRAKE_KEY = 'Digit0';
+export const PQ017_PRECISION_BRAKE_KEY = 'KeyX';
 
 // A loaded callback can observe up to MAX_CATCHUP_STEPS fixed ticks at once. The physical brake
 // contract already permits twelve ticks before release; add only the remainder of one catch-up

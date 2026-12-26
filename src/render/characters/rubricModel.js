@@ -12,6 +12,7 @@
 // strike drawn through it and a bolted truth plate beside it. Any other hull gets the truth plate
 // and a cause line under it. Cause is a SHAPE, never colour alone: one line, two lines (the hand
 // is known) or a broken line (cause unlogged). Colour only reinforces it.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { requestRubricSkins, rubricSkinRow } from '../rubricSkinLibrary.js';
@@ -484,15 +485,5 @@ function finish(root, e, kind, language) {
 }
 
 export function disposeRubricVisual(root) {
-  if (!root || root.userData.rubricDisposed) return;
-  root.userData.rubricDisposed = true;
-  root.userData.disposeSkins?.();
-  const gs = new Set(), ms = new Set();
-  root.traverse(o => {
-    if (o.geometry) gs.add(o.geometry);
-    if (o.material) for (const mat of Array.isArray(o.material) ? o.material : [o.material]) ms.add(mat);
-  });
-  gs.forEach(g => g.dispose());
-  ms.forEach(mat => mat.dispose());
-  root.removeFromParent();
+  disposeCharacterVisual(root, 'rubricDisposed');
 }

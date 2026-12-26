@@ -9,8 +9,8 @@
 //
 // Two kinds of guard:
 //   ban      — the pattern must not appear anywhere in the guarded roots. Zero on master today.
-//   ratchet  — the pattern appears on master in named places (a drone hover, wall-clock offline
-//              progress, a handful of legacy velocity writes). Those are baselined per file in
+//   ratchet  — the pattern appears on master in named places (a drone hover, a handful of
+//              legacy velocity writes). Those are baselined per file in
 //              test/rulings-guard-baseline.json and may only go DOWN. A new file, or a file whose
 //              count grows, is a violation. `--write-baseline` re-records the counts after a
 //              deliberate, receipted reduction; it is never run to make the check pass.
@@ -39,6 +39,7 @@ const PHYSICS_OWNER = Object.freeze([
   'src/core/physicsAuthority.js',
 ]);
 
+// Dice and wall clocks are check:arch's (its rawClockReads row); they are not repeated here.
 const SIM_ROOTS = Object.freeze(['src/systems', 'src/core', 'src/combat', 'src/ai']);
 const NON_OWNER_ROOTS = Object.freeze(['src/systems', 'src/combat', 'src/ai']);
 
@@ -47,20 +48,6 @@ const NON_OWNER_ROOTS = Object.freeze(['src/systems', 'src/combat', 'src/ai']);
  * literals blanked, so a comment that says "never Math.random" is not a finding.
  */
 export const GUARDS = Object.freeze([
-  {
-    id: 'no-ambient-randomness',
-    kind: 'ratchet',
-    ruling: 'Random or procedural content is neither wanted nor banned. What is banned is anything agents cannot test: every bench uses fixed seeds. Sim uses state.rng.',
-    roots: SIM_ROOTS,
-    pattern: /\bMath\.random\s*\(/,
-  },
-  {
-    id: 'no-wall-clock-in-sim',
-    kind: 'ratchet',
-    ruling: 'Sim uses state.simTime rather than ambient randomness or wall time (ARCHITECTURE.md); a result without a seed is an anecdote.',
-    roots: SIM_ROOTS,
-    pattern: /\b(?:Date\.now|performance\.now)\s*\(/,
-  },
   {
     id: 'no-linear-damping',
     kind: 'ratchet',

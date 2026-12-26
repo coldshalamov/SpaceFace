@@ -46,8 +46,8 @@ test('real cumulative spill 3 -> 7 retains the exact posting with truthful poste
   const before = JSON.stringify(r.state);
   const reply = kesslerFreightReply(r.state, STATION, r.choice.id);
   assert.equal(reply.missionOffer, r.offer);
-  assert.match(reply.text, /posted for 3u Iron Ore/);
-  assert.match(reply.text, /current outstanding amount is 7u/);
+  assert.match(reply.text, /posted for 3 units Iron Ore/);
+  assert.match(reply.text, /current outstanding amount is 7 units/);
   assert.match(reply.text, /partial returns are accepted/);
   assert.equal(JSON.stringify(r.state), before);
   assert.deepEqual(r.transactions, []);
@@ -68,7 +68,7 @@ test('real cumulative spill 3 -> 7 retains the exact posting with truthful poste
   r.bus.emit('cargo:delivered', { missionId: mission.id, stationId: STATION,
     commodityId: 'cmdty_ore_iron', qty: 2 });
   assert.equal(r.row.lines[0].returnedQty, 2);
-  assert.match(kesslerFreightReply(r.state, STATION, r.choice.id).text, /5u Iron Ore remain unreturned/);
+  assert.match(kesslerFreightReply(r.state, STATION, r.choice.id).text, /5 units Iron Ore remain unreturned/);
   r.state.missions.active = [];
   r.state.missions.receipts = [{ source: 'custodyRecovery', sourceOfferId: r.offer.id, outcome: 'completed' }];
   assert.equal(kesslerFreightReply(r.state, STATION, r.choice.id).missionOffer, undefined,

@@ -635,9 +635,9 @@ test('guidance resolves the real authored slow berth and refreshes a vanished de
     assert.ok(anchor); assert.notDeepEqual({ x: anchor.x, z: anchor.z }, { x: station.pos.x, z: station.pos.z });
     h.sim.bus.on('lastShift:offer', p => offers.push(p)); h.sim.bus.on('ui:setCourse', p => courses.push(p));
     h.system.beginRecovery();
-    assert.ok(h.system.readout().recoveryGuidance.includes(`${Math.round(Math.hypot(anchor.x - h.player.pos.x, anchor.z - h.player.pos.z))} WU`));
+    assert.ok(h.system.readout().recoveryGuidance.includes(`${Math.round(Math.hypot(anchor.x - h.player.pos.x, anchor.z - h.player.pos.z))} m`));
     assert.match(h.system.readout().recoveryGuidance, /bearing [0-9]+°/);
-    assert.ok(h.system.readout().recoveryGuidance.includes(`${anchor.speedGate} WU/s`));
+    assert.ok(h.system.readout().recoveryGuidance.includes(`${anchor.speedGate} m/s`));
     h.state.simTime = 1; h.system.update(0.25, h.state);
     const before = offers.length; station.alive = false;
     h.state.simTime = 2; h.system.update(0.25, h.state);
@@ -673,7 +673,7 @@ test('approach cue gives the real site bearing and range from opposite approache
       h.player.pos.set(LAST_SHIFT_POS.x + dx, 0, LAST_SHIFT_POS.z + dz); h.player.rot = rot;
       h.state.simTime = 1; h.system.update(0.25, h.state);
       assert.equal(toasts.length, 1);
-      assert.ok(toasts[0].includes(`bearing ${bearing}°, 900 WU`), toasts[0]);
+      assert.ok(toasts[0].includes(`bearing ${bearing}°, 900 m`), toasts[0]);
       assert.ok(toasts[0].split(/\s+/).length <= 35, 'arrival cue stays a short receipt');
       assert.doesNotMatch(toasts[0], /pirate|deliberate|cargo release|lateral load/i);
       assert.deepEqual(h.system.readout().clueIds, []); assert.deepEqual(courses, []);

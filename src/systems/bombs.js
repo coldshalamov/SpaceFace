@@ -46,6 +46,7 @@ import {
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const BOMB_TYPE = 'bomb';
 export const BOMB_SHOVE_CAP = 8;
@@ -494,13 +495,6 @@ function prepFingerprint(state) {
     dock: prepDockIdentity(state),
     hull: prepHullIdentity(state),
   });
-}
-function freezeDeep(value) {
-  if (value && typeof value === 'object') {
-    for (const k of Object.keys(value)) freezeDeep(value[k]);
-    Object.freeze(value);
-  }
-  return value;
 }
 
 /**

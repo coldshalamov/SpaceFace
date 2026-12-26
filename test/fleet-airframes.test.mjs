@@ -83,8 +83,9 @@ test('first-hour mounted hardware, ribbon and plasma sit on their own hull', asy
   assert.equal(wasp.point('Utility_Dorsal').y, 1.12);
   assert.equal(wasp.point('Trail_Port').z, -4.3);
   const mule = await assemble({ defId: 'ship_mule' });
-  assert.equal(mule.point('Utility_Dorsal').y, 1.08);
-  assert.deepEqual(mule.point('Trail_Starboard').toArray(), [-5.71, -0.35, 2.25]);
+  // 77f75888eb [FND:FX-MULE-RIGHT-OF-WAY] remodelled the Mule; its dorsal socket sits at 1.16.
+  assert.equal(mule.point('Utility_Dorsal').y, 1.16);
+  assert.deepEqual(mule.point('Trail_Starboard').toArray(), [-6.2, 0.42, 2.25]);
   const hornet = await assemble({ defId: 'ship_hornet' });
   assert.equal(hornet.point('Weapon_Front'), undefined);
   assert.deepEqual(hornet.plumes, [-0.5, 0.5]);

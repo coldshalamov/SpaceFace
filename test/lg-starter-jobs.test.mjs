@@ -68,7 +68,13 @@ test('Pelican recovery waypoint names and follows the original buoy before deliv
     assert.deepEqual(resolveWaypointPresentationPosition(h.state, waypoint), { x: buoy.pos.x, z: buoy.pos.z });
     buoy.alive = false;
     const destination = h.missionsSys._missionWaypoint(mission);
-    assert.equal(destination.stationId, mission.destStationId, 'delivery destination remains available without a live target');
+    // Superseded by 549e828611 (starterBuoyRouteFocus): a lost buoy keeps its
+    // tracked label with stationId null until the original is held again;
+    // station_helios appears only on the held delivery leg (see
+    // test/starter-buoy-route.test.mjs).
+    assert.equal(destination.stationId, null, 'a lost buoy does not fall back to the delivery station');
+    assert.equal(destination.label, '44-C loose lane buoy');
+    assert.match(destination.reason, /Lost sight of 44-C loose lane buoy\. Keep tracking it\./);
   } finally { h.sim.dispose(); }
 });
 

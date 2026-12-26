@@ -134,13 +134,14 @@ test('main-thread pad samples fly and turn the real worker ship, with neutral an
   assert.equal(f.registry.get('input').gamepad, f.ctx.gamepad, 'UI facade exposes the main controller');
   const effects = [];
   f.pad.vibrationActuator = { playEffect(_type, frame) { effects.push(frame); } };
-  f.button(5, true);
+  // PLAY-BREAK-ROLL (e18edc6d6f): boost is L3 (button 10) now; RB is the break roll.
+  f.button(10, true);
   await f.tick();
   await f.tick(); // lean: the pad edge reaches the worker in the batch after the step
   f.ctx.gamepad.tick(1 / 60);
   assert.ok(effects.length > 0, 'the browser actuator receives the worker-produced haptic frame');
   assert.equal(effects.at(-1).strongMagnitude, f.gamepad.haptics.strong, 'haptics use authoritative momentum rather than missing facade velocity');
-  f.button(5, false);
+  f.button(10, false);
   await f.tick();
   // CONTROLLER-1: auto-target is LB + D-pad up (D-pad up alone is interact).
   f.button(4, true);
@@ -193,7 +194,7 @@ test('worker prompt vocabulary follows transported pad, touch, and keyboard devi
   setPromptDevice('gamepad');
   await f.tick();
   setPromptDevice('kbm');
-  assert.equal(verbBindingLabel(f.state, 'brake'), 'L3', 'worker names the controller binding');
+  assert.equal(verbBindingLabel(f.state, 'brake'), 'D-Pad Right', 'worker names the controller binding');
   setPromptDevice('touch');
   await f.tick();
   setPromptDevice('kbm');

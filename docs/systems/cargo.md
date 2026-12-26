@@ -15,7 +15,7 @@ space. The crate collides, can be roped and towed, and can be picked up again af
 Dumping sealed contract freight asks one confirmation question first.
 
 A loaded ship flies worse. Past the hull's design mass the ship keeps less of its acceleration,
-and the HUD shows a "-N% thrust" note. Docking too fast spills one or two crates at the berth.
+and the market shows the "-N% thrust" a load will cost before you buy it. Docking too fast spills one or two crates at the berth.
 Kill loot goes to a separate salvage bay (the bag's Salvage tab) that is cashed in at the dock, not
 into the trade hold. The bag has three tabs: Cargo, Gear, Salvage.
 
@@ -50,7 +50,7 @@ throw speed of volatile goods. Reservations for sealed contract freight live in
 
 **Events it listens to** (all via `subscribe` in `cargo.init`): `pickup:collected` (player only;
 kinds `ore` and `cargo`; writes `acceptedAmount` and `rejectedAmount` back on the payload; kill loot
-goes to the bay through `addSalvage` when `combatFlag('salvageBay')` is on),
+goes to the bay through `addSalvage`),
 `cargo:persistentAdded`, `cargo:splitStack`, `cargo:mergeStacks`, `cargo:moveStack`,
 `cargo:sortBag`, `cargo:jettisonStack`, `drill:break`, `dock:docked` (hot-dock spill and salvage
 cash-in), `save:loaded`, `game:new`, `game:newGame`, and its own `cargo:changed`.
@@ -90,8 +90,8 @@ than a fraction of its governed cruise speed, and emits `cargo:hotDockSpill` plu
 
 **UI.** `src/ui/cargoBag.js` (`createCargoBag`, `bagModel`, `BAG_TABS`) is mounted from
 `src/ui/hud.js` and opened by `ui:toggleCargo`. It only emits intents and re-renders on
-`cargo:changed`, `cargo:massSettled` and `cargo:jettisoned`. The HUD handling note is
-`cargoHandlingNote` and `cargoMassLine` in `src/ui/hud.js`.
+`cargo:changed`, `cargo:massSettled` and `cargo:jettisoned`. The thrust forecast for a load is
+`loadHandlingForecast` in `src/ui/market/tradeLogic.js`.
 
 **Save.** `_serializeCargo` and `_restoreCargo` in `src/save/saveSystem.js`. Saved: `items`,
 `capVolume`, `capMass`, `slots`, `slotCount`, `richLots`, `moisture` and `salvageBay` (`items`,
@@ -170,6 +170,6 @@ bag ruling and the code follows it).
   `src/systems/cargo.js`; crate body, mass and cap in `spawnJettisonedCargoPod` in
   `src/systems/lootShards.js`.
 - Hot-dock spill: `HOT_DOCK_*` and `_spillHotArrival` in `src/systems/cargo.js`.
-- The bag panel and its gestures: `src/ui/cargoBag.js`; the HUD thrust note: `cargoHandlingNote` in
-  `src/ui/hud.js`.
+- The bag panel and its gestures: `src/ui/cargoBag.js`; the market's thrust forecast:
+  `loadHandlingForecast` in `src/ui/market/tradeLogic.js`.
 - What is saved: `_serializeCargo` and `_restoreCargo` in `src/save/saveSystem.js`.

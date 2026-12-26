@@ -58,7 +58,7 @@ import {
 } from '../src/runtime/authoritativeSystemManifest.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { SPECIAL500_ALL } from '../src/data/special500/index.js';
-import { SPECTACLE_LEGS, SPECTACLE_TEMPLATE_IDS, validateSpectacleLegs } from '../src/data/special500/spectacleLegs.js';
+import { SPECTACLE_LEGS, SPECTACLE_TEMPLATE_IDS } from '../src/data/special500/spectacleLegs.js';
 import { special500Director } from '../src/systems/special500Director.js';
 import { special500Spectacle } from '../src/systems/special500Spectacle.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
@@ -118,46 +118,75 @@ function spectaclesFor(bus, id) {
   return bus.of('special500:spectacle').filter((e) => e.payload && e.payload.id === id);
 }
 
+/** Numeric bounds per template param; everything here must stay owner-clamp-compatible. */
+const PARAM_BOUNDS = Object.freeze({
+  lightFlash: Object.freeze({ offsetWu: [-2000, 2000], magnitude: [0.1, 6] }),
+  echoRing: Object.freeze({ radiusWu: [1.5, 160], lifeS: [0.15, 4] }),
+  lampCascade: Object.freeze({ count: [2, 6], lengthWu: [4, 400], stepS: [0.2, 4] }),
+  bellVoice: Object.freeze({ gain: [0.05, 1], rate: [0.5, 2] }),
+});
+
+// Keep catalog and recipe validation out of the simulation worker's module graph.
 test('the spectacle registry validates clean against the live catalog', () => {
-  assert.deepEqual(validateSpectacleLegs(SPECIAL500_ALL), []);
-  // The two pilot rows exist and name known templates only.
   assert.ok(SPECTACLE_LEGS['SP1-101'], 'The Scheduled Ghost has a row');
   assert.ok(SPECTACLE_LEGS['SP3-127'], 'The Echo Wreck has a row');
-  for (const row of Object.values(SPECTACLE_LEGS)) {
-    for (const step of row.steps) {
-      assert.ok(SPECTACLE_TEMPLATE_IDS.includes(step.template), `template ${step.template} is documented`);
-    }
-  }
-  // Anchors are real authored places: zone anchors resolve in their sector's zone data,
-  // station anchors in the sector's authored station rows, POI anchors in the sector's
-  // authored poi rows (all static data, checked here so a typo'd id can never pass
-  // validation silently).
+  const problems = [];
+  const byId = new Map(SPECIAL500_ALL.map(entry => [entry.id, entry]));
+  const recipeIds = new Set(RECIPES.map(recipe => recipe.id).filter(Boolean));
   for (const [id, row] of Object.entries(SPECTACLE_LEGS)) {
-    const a = row.anchor;
-    if (a.zoneId) {
-      const zone = zonesForSector(a.sectorId).find((z) => z.id === a.zoneId);
-      assert.ok(zone, `${id} anchor zone ${a.zoneId} resolves in ${a.sectorId}`);
-    } else if (a.stationId) {
-      const sector = SECTORS.find((s) => s.id === a.sectorId);
-      const station = sector && (sector.stations || []).find((st) => st.id === a.stationId);
-      assert.ok(station, `${id} anchor station ${a.stationId} resolves in ${a.sectorId}`);
-    } else if (a.poiId) {
-      const sector = SECTORS.find((s) => s.id === a.sectorId);
-      const poi = sector && (sector.pois || []).find((p) => p.id === a.poiId);
-      assert.ok(poi, `${id} anchor poi ${a.poiId} resolves in ${a.sectorId}`);
-    } else {
-      assert.fail(`${id} anchor names neither a zone, a station, nor a poi`);
+    const entry = byId.get(id);
+    if (!entry) { problems.push(`${id}: row has no catalog entry`); continue; }
+    if (entry.dormant) problems.push(`${id}: row on a dormant entry`);
+    if (entry.channel !== 'spectacle') problems.push(`${id}: catalog channel is ${entry.channel}, not spectacle`);
+    if (entry.sectors && entry.sectors.length && !entry.sectors.includes(row.anchor && row.anchor.sectorId)) {
+      problems.push(`${id}: anchor sector ${row.anchor && row.anchor.sectorId} outside the entry's sectors`);
     }
-  }
-  // Every bellVoice step voices a recipe the audio owner actually ships.
-  const recipeIds = new Set(RECIPES.map((r) => r.id));
-  for (const [id, row] of Object.entries(SPECTACLE_LEGS)) {
+    const anchor = row.anchor || {};
+    const sector = SECTORS.find(s => s.id === anchor.sectorId);
+    if (anchor.zoneId) {
+      assert.ok(zonesForSector(anchor.sectorId).some(z => z.id === anchor.zoneId), `${id} unknown zone ${anchor.zoneId}`);
+    } else if (anchor.stationId) {
+      assert.ok(sector?.stations?.some(st => st.id === anchor.stationId), `${id} unknown station ${anchor.stationId}`);
+    } else if (anchor.poiId) {
+      assert.ok(sector?.pois?.some(p => p.id === anchor.poiId), `${id} unknown POI ${anchor.poiId}`);
+    } else assert.fail(`${id} anchor names neither a zone, a station, nor a POI`);
+    if (!Number.isFinite(row.bearingRad)) problems.push(`${id}: bearingRad not finite`);
+    if (!(Number.isFinite(row.loopS) && row.loopS >= 0)) problems.push(`${id}: loopS must be >= 0`);
+    if (!(Number.isFinite(row.spanS) && row.spanS > 0)) problems.push(`${id}: spanS must be > 0`);
+    if (!Array.isArray(row.steps) || !row.steps.length) { problems.push(`${id}: no steps`); continue; }
     for (const step of row.steps) {
+      const at = `${id}@${step && step.atS}`;
+      if (!Number.isFinite(step.atS) || step.atS < 0) { problems.push(`${at}: atS out of range`); continue; }
+      if (step.atS > row.spanS) problems.push(`${at}: step outside the lit window`);
+      if (row.loopS > 0 && row.loopS <= row.spanS) problems.push(`${id}: loopS must exceed the lit window (the dark half is the remainder)`);
+      if (!SPECTACLE_TEMPLATE_IDS.includes(step.template)) { problems.push(`${at}: unknown template ${step.template}`); continue; }
+      const p = step.params || {};
+      if (step.template === 'trafficAdvisory') {
+        const text = String(p.text || '');
+        if (!text.trim() || text.length > 400) problems.push(`${at}: advisory text 1..400 chars`);
+        if (p.source != null && !String(p.source).trim()) problems.push(`${at}: empty advisory source`);
+      } else {
+        for (const [key, [lo, hi]] of Object.entries(PARAM_BOUNDS[step.template] || {})) {
+          const v = p[key];
+          if (!Number.isFinite(v) || v < lo || v > hi) problems.push(`${at}: ${key} ${v} outside ${lo}..${hi}`);
+        }
+        if (step.template === 'lampCascade' && !(Number.isInteger(p.count) && p.count >= 2)) {
+          problems.push(`${at}: cascade count must be an integer >= 2`);
+        }
+      }
+      if (step.template === 'echoRing' && !/^#[0-9a-fA-F]{6}$/.test(String(p.color || ''))) {
+        problems.push(`${at}: echoRing needs a #rrggbb colour`);
+      }
       if (step.template === 'bellVoice') {
-        assert.ok(recipeIds.has(step.params.recipe), `${id} bellVoice recipe ${step.params.recipe} is live`);
+        if (!recipeIds.has(p.recipe)) problems.push(`${at}: bellVoice recipe ${p.recipe} is not a live audio recipe`);
+        if (p.duck != null && p.duck !== true) problems.push(`${at}: bellVoice duck must be true or omitted`);
+        if (p.duckSeconds != null && (!Number.isFinite(p.duckSeconds) || p.duckSeconds < 0 || p.duckSeconds > 600)) {
+          problems.push(`${at}: bellVoice duckSeconds 0..600`);
+        }
       }
     }
   }
+  assert.deepEqual(problems, []);
 });
 
 test('the manifest registers the spectacle system once on the calendar clock beside the director', () => {

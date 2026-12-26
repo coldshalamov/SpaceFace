@@ -133,7 +133,8 @@ test('facility framing honors the camera floor and ceiling without changing reta
     // This shared approach seam also handles the six-WU capsule before its accepted frozen views.
     { role: 'cargo_capsule', radius: 6, zooms: [45, 45, 66] },
     { role: 'floor-boundary', radius: 15, zooms: [45, 82.5, 165] },
-    { role: 'ceiling-boundary', radius: 110, zooms: [330, 330, 330] },
+    // 89f620b52b raised the camera ceiling to 720 WU: 110 × [3.0, 5.5, 11.0] clamped at 720.
+    { role: 'ceiling-boundary', radius: 110, zooms: [330, 605, 720] },
   ];
   for (const fixture of cases) {
     for (const [index, framing] of FRAMINGS.entries()) {
@@ -153,7 +154,7 @@ test('facility framing honors the camera floor and ceiling without changing reta
             window: { SF: { state, bus: { emit(event, { level }) {
               assert.equal(event, 'camera:zoom');
               requested.push(level);
-              state.camera.zoom = Math.min(330, Math.max(45, level));
+              state.camera.zoom = Math.min(720, Math.max(45, level)); // CAMERA_ZOOM_MAX (89f620b52b)
             } } } },
             setTimeout: (resolve) => resolve(),
             requestAnimationFrame: (resolve) => resolve(),

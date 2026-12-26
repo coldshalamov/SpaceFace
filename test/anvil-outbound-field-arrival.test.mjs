@@ -101,7 +101,8 @@ test('field capacity admission governs the collector compensation', t => {
       const accepted = fieldOwner.readAcceptedFieldAcceleration(collector, {});
       assert.equal(!!accepted, admitted);
       if (admitted) {
-        assert.equal(accepted.ax, impulses.reduce((n, p) => n + p.x, 0) / (55 * SIM_DT));
+        // Collector mass is the Mule's fitted mass (33 since c2fd2b609b [SHIP-TRIAD-1], was 55).
+        assert.equal(accepted.ax, impulses.reduce((n, p) => n + p.x, 0) / (collector.mass * SIM_DT));
         assert.equal(accepted.tick, state.tick);
         collector.rot = Math.PI;
         owner._stepAnvilWork(SIM_DT, state);

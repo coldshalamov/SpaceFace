@@ -31,7 +31,6 @@ function fixture({ sector = 'sector_triton_wake', runKind = 'adventure' } = {}) 
       state.entityList.push(e); state.entities.set(e.id, e); return e;
     },
     removeEntity(id) { const e = state.entities.get(id); if (e) e.alive = false; },
-    sectorCookProviders: [],
   };
   const sys = createQuill();
   sys.init({ state, bus, helpers });
@@ -183,13 +182,11 @@ test('pure rules: copyable gate, page index, drift-home', () => {
   assert.equal(quillDriftHome({ pos: { ...QUILL.post }, vel: { x: 0, z: 0 } }), null);
 });
 
-test('destroy + re-init: provider and the drone hull clean', () => {
-  const { state, helpers, sys } = fixture();
-  assert.equal(helpers.sectorCookProviders.length, 1);
+test('destroy + re-init: listeners and the drone hull clean', () => {
+  const { state, bus, helpers, sys } = fixture();
   sys.destroy();
-  assert.equal(helpers.sectorCookProviders.length, 0);
+  bus.emit('sector:enter', {});
   assert.equal(state.entityList.filter((e) => e.alive && e.data?.quill).length, 0);
   sys.init({ state, bus: createBus(), helpers });
-  assert.equal(helpers.sectorCookProviders.length, 1);
   assert.ok(robot(state));
 });

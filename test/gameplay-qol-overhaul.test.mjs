@@ -19,7 +19,8 @@ test('2. Cargo Capacity Expansion: baseline holds scaled across classes', () => 
 
   assert.ok(starter.cargo >= 250, `Starter ship cargo expected >= 250, got ${starter.cargo}`);
   assert.ok(miner.cargo >= 600, `Miner ship cargo expected >= 600, got ${miner.cargo}`);
-  assert.ok(hauler.cargo >= 1500, `Hauler ship cargo expected >= 1500, got ${hauler.cargo}`);
+  // 86877f7594 SHIP-TRIAD-1 recast the Mule from freighter (1500) to juggernaut (800).
+  assert.ok(hauler.cargo >= 800, `Mule ship cargo expected >= 800, got ${hauler.cargo}`);
   assert.ok(fighter.cargo >= 100, `Fighter ship cargo expected >= 100, got ${fighter.cargo}`);
 });
 

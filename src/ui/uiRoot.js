@@ -15,6 +15,7 @@ import { installUiFeel } from './uiFeel.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, swarmRunRank } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import { RESULTS_DEATH_DELAY_S, RESULTS_DEATH_DELAY_TICKS } from '../data/killBeat.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { pullAfterLayout } from './hudAvoidRects.js';
@@ -41,7 +42,6 @@ import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
 import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';
 import { mountRacingHud } from './racingHud.js';
-import { installPhysicsVenueHooks, mountPhysicsVenueHud } from './physicsVenues.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
 import { mountAgentFeedback } from './agentFeedback.js';
 // PORT-PRO-FIVE TOWJAW: the fight's warning geometry overlay. In the worker lane the
@@ -58,9 +58,9 @@ import { resolveWorldPresentationEntity } from '../world/presentationSources.js'
 import { laneInputWrite, laneSetComponentSelection, laneTargetWritePending } from '../core/simLaneCommands.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
-import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
+import { concealedFromPlayer, selectionIsRecycled } from '../combat/targetIdentity.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
-import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
+import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError, skippedSaveText } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { createUiDoors } from './uiDoors.js';
 import { installStationExitGate } from './station/stationHubModel.js';
@@ -329,12 +329,11 @@ const SCREEN_MODULES = [
   { path: './screens/raceBoard.js', load: () => import('./screens/raceBoard.js'), name: 'raceBoardScreen' },
 ];
 
-// The dev-only surfaces (the Combat Lab harness and its physics-challenge board) register in a dev
+// The dev-only surface (the Combat Lab harness) registers in a dev
 // build only: a player boot never fetches, registers or prewarms them. Literal dynamic imports so
 // esbuild can rewrite them to bundled chunks (see the comment above SCREEN_MODULES).
 if (SF_DEV) SCREEN_MODULES.push(
   { path: './screens/sandbox.js', load: () => import('./screens/sandbox.js'), name: 'sandboxScreen' },
-  { path: './screens/physicsVenues.js', load: () => import('./screens/physicsVenues.js'), name: 'physicsVenuesScreen' },
 );
 
 // The station hub is requested only after a committed dock or Continue-docked restore. Keep its
@@ -612,6 +611,27 @@ export function wireRunResultsPlate(owner) {
   owner.bus.on('game:started', () => { owner._crucibleResultsShown = false; });
 }
 
+/** A lost ship's report waits for the blast, as Run Over does; frame() opens it when due. */
+export function wireDeathReport(owner) {
+  owner.bus.on('game:over', () => {
+    // A Crucible death ends a scored run; its results surface opens from run:resultsReady, and an
+    // offer to continue from the recovery dock would be nonsense in an arena.
+    if (owner._survivalRunLive() || owner._gameOverShown) return;
+    owner._gameOverShown = true;
+    owner._deathReportDue = {
+      simTime: owner.state.simTime + RESULTS_DEATH_DELAY_S, tick: owner.state.tick + RESULTS_DEATH_DELAY_TICKS,
+    };
+  });
+}
+
+export function openDueDeathReport(owner) {
+  const due = owner._deathReportDue;
+  if (!due || !(owner.state.simTime >= due.simTime || owner.state.tick >= due.tick)) return;
+  owner._deathReportDue = null;
+  // A new game or a dismissal drops the latch, and with it the report that was owed.
+  if (owner._gameOverShown) owner._pushScreenWhenRegistered('gameOver', 60);
+}
+
 function clearDockedUiState(state) {
   // The departing screen reads the page mirror before the next worker reply.
   if (state.ui) {
@@ -626,6 +646,7 @@ export function wireMenuExit(owner) {
   owner.bus.on('game:exitToMenu', () => {
     invalidateDockedStationPresentation(owner);
     owner._cancelPendingScreenRetry();
+    owner._deathReportDue = null;
     clearDockedUiState(owner.state);
     // The hangar reads the resume slot and earned hulls on mount.
     owner.screenManager?.releaseScreen?.('crucible');
@@ -839,10 +860,9 @@ export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible, r
   });
   bus.on('save:loaded', ({ slot, visualGatePending, recovered, skippedNewer } = {}) => {
     if (recovered) return;
-    // INF-091: when Continue resolves past a dead newer slot, the receipt says so out loud.
-    const skip = skippedNewer && skippedNewer.slot
-      ? `. Newest save (${saveSlotLabel(skippedNewer.slot)}) was damaged — loaded the newest playable instead.`
-      : '';
+    // INF-091: when Continue passes over a save it cannot open, the receipt says so out loud.
+    const skipped = skippedSaveText(skippedNewer);
+    const skip = skipped ? `. ${skipped} — loaded the newest playable instead.` : '';
     bus.emit('toast', {
       text: (visualGatePending ? 'Restoring ' : 'Loaded ') + saveSlotLabel(slot) + skip,
       kind: visualGatePending ? 'info' : 'good',
@@ -1140,10 +1160,6 @@ export const ui = {
     if (SF_DEV) {
       installSandboxGameStartedHook(this.bus, () => this.ctx);
     }
-    // The physics-venue hooks serve the Combat Lab's challenge board: dev surfaces only. A player
-    // boot installs nothing (the Practice room needs no hook of this kind).
-    this._physicsVenueHooks?.();
-    this._physicsVenueHooks = SF_DEV ? installPhysicsVenueHooks(this.bus, () => this.ctx) : null;
     if (typeof this._racingArmOff === 'function') {
       try { this._racingArmOff(); } catch (_) { /* previous init */ }
     }
@@ -1230,9 +1246,6 @@ export const ui = {
         state: this.state,
         screens: this.screenManager,
       });
-      // The venue HUD plate ("Challenges") exists only inside a Combat Lab session — a dev surface —
-      // so a player boot mounts nothing here (same pattern as agentFeedback below).
-      this.physicsVenueHud = SF_DEV ? mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager }) : null;
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
       this.agentFeedback = DEV_SEAMS_OPEN ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
@@ -1752,16 +1765,8 @@ export const ui = {
     // Ironman permadeath: combat.kill() emits game:over instead of respawning. Open the game-over
     // screen over the wreck. The screen loads via dynamic import (registerScreens path), so retry
     // briefly until the 'gameOver' screen is registered, then push it (idempotent — only push once).
-    this.bus.on('game:over', () => {
-      boardingFence.sync({ phase: 'cancelled' });
-      // A Crucible death is the end of a scored run, not a ship loss with a recovery berth. The
-      // run's own results surface opens from run:resultsReady below; the after-action screen with
-      // its "continue from the recovery dock" offer would be nonsense in an arena.
-      if (this._survivalRunLive()) return;
-      if (this._gameOverShown) return;
-      this._gameOverShown = true;
-      this._pushScreenWhenRegistered('gameOver', 60);
-    });
+    this.bus.on('game:over', () => boardingFence.sync({ phase: 'cancelled' }));
+    wireDeathReport(this);
     // Reset the one-shot gate when a new game starts or a save loads (a loaded save is alive again).
     // CRUCIBLE (PQ-133 CRU-018): results open for BOTH endings — a death (run:ended) and a
     // victory (a terminal phase transition, which emits no run:ended).
@@ -1790,6 +1795,7 @@ export const ui = {
       // closeAll does not emit game:over:dismissed, so the one-shot latch must reset here — a stale
       // 'already shown' would otherwise swallow the next death's after-action surface.
       this._gameOverShown = false;
+      this._deathReportDue = null;
       // Same release as game:started — the Load screen's stage hull is the other Launch-path leak.
       this.screenManager.releaseScreen('newGame');
       this.screenManager.releaseScreen('saveLoad');
@@ -2230,6 +2236,7 @@ export const ui = {
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
+      openDueDeathReport(this);
       this.doors?.sync();
       reconcileDockedStationPresentation(this);
       const modalOpen = !!(this.screenManager && this.screenManager.isOpen && this.screenManager.isOpen());
@@ -2300,7 +2307,6 @@ export const ui = {
       // live condition holds OR its surface is still shown and owed the one hide pass that
       // retires it. Mounts without the API (tests, adapters) still frame as before.
       const presenterWants = (presenter) => typeof presenter?.wantsFrame !== 'function' || presenter.wantsFrame(st);
-      if (this.physicsVenueHud && presenterWants(this.physicsVenueHud)) this.physicsVenueHud.frame(st);
       if (this.spectrumOverlay && presenterWants(this.spectrumOverlay)) this.spectrumOverlay.frame(st);
       if (this.physicalJobsPrompt && presenterWants(this.physicalJobsPrompt)) this.physicalJobsPrompt.frame();
       this.blackFlagPrompt?.frame();
@@ -2422,8 +2428,6 @@ export const ui = {
   disposeHudOverlays() {
     if (this.racingHud && typeof this.racingHud.dispose === 'function') { try { this.racingHud.dispose(); } catch (_) {} }
     this.racingHud = null;
-    this.physicsVenueHud?.dispose?.();
-    this.physicsVenueHud = null;
     this.spectrumOverlay?.dispose?.();
     this.spectrumOverlay = null;
     this.agentFeedback?.dispose?.();

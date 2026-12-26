@@ -7,6 +7,7 @@ import { save } from '../src/save/saveSystem.js';
 import { runSession } from '../src/systems/runSession.js';
 import { economy } from '../src/systems/economy.js';
 import { adventureRespecQuote } from '../src/data/pilotTree.js';
+import { pilotTreeScreen } from '../src/ui/screens/pilotTree.js';
 import { tetherReachScale } from '../src/combat/attachments.js';
 import { telekinesisMaxBoxes } from '../src/data/telekinesis.js';
 
@@ -35,6 +36,19 @@ test('a v29 pilot gets back the paid tree pick once, keeps Long Reel and never p
   const rejected = [];
   bus.on('pilot:respecced', p => receipts.push(p));
   bus.on('pilot:respecRejected', p => rejected.push(p.reason));
+  // With the fee out of reach the open pilot screen says why nothing happened.
+  const toasts = [];
+  bus.on('toast', p => toasts.push(p.text));
+  const screen = Object.create(pilotTreeScreen);
+  screen.onShow({ bus, state });
+  state.player.credits = 100;
+  bus.emit('pilot:respecRequested', {});
+  assert.deepEqual(toasts, [`Respec costs ${quote.fee.toLocaleString()} cr · you have 100`]);
+  screen.onHide();
+  bus.emit('pilot:respecRequested', {});
+  assert.equal(toasts.length, 1, 'a closed screen stays quiet');
+  assert.deepEqual(rejected.splice(0), ['insufficient_credits', 'insufficient_credits']);
+  state.player.credits = 5000;
   bus.emit('pilot:respecRequested', {});
   bus.emit('pilot:respecRequested', {});
   assert.deepEqual(receipts, [{ fee: quote.fee, refunded: 1, retainedRanks: before.fitted }]);

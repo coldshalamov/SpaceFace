@@ -19,7 +19,7 @@
 // the pile lands on them — a real impulse through the physics authority
 // (queuePhysicsImpulse, src/core/physicsAuthority.js) plus the deny beat.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -76,33 +76,26 @@ export function yankPull(podPos, stackPos, stackRadius) {
   return { x: dx / d, z: dz / d, dist: d };
 }
 
+const freshOneYankRow = (now) => ({
+    podIds: [],
+    stackX: 0,
+    stackZ: 0,
+    stationId: null,
+    droppedAt: -Infinity,
+    landAt: -Infinity,
+    landed: false,
+    yanked: false,
+    playerTried: false,
+    landedOnPlayer: false,
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the single active drop row, FIFO + stale eviction at the cap.
  */
 export function oneYankRowFor(memory, key, now, cap = ONE_YANK_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      podIds: [],
-      stackX: 0,
-      stackZ: 0,
-      stationId: null,
-      droppedAt: -Infinity,
-      landAt: -Infinity,
-      landed: false,
-      yanked: false,
-      playerTried: false,
-      landedOnPlayer: false,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshOneYankRow);
 }
 
 export const oneYankOps = {
@@ -115,7 +108,6 @@ export const oneYankOps = {
       this._oneYankInstalled = true;
       this.bus.on('physics:impact', (p) => this._onOneYankImpact(p));
       this.bus.on('sector:exit', () => this._oneYankReset());
-      this.bus.on('save:loaded', () => this._oneYankReset());
     }
   },
 
@@ -129,15 +121,6 @@ export const oneYankOps = {
   _oneYankMemoryMap() {
     if (!(this._oneYankMemory instanceof Map)) this._oneYankMemory = new Map();
     return this._oneYankMemory;
-  },
-
-  _oneYankEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
   },
 
   _oneYankDrop(state, now) {
@@ -261,7 +244,7 @@ export const oneYankOps = {
     // All down and stacked: the lane applauds (checked every tick — pods settle by physics).
     let stackedEarly = 0;
     for (const podId of row.podIds) {
-      const pod = this._oneYankEntityById(podId);
+      const pod = rosterEntity(this.state, podId);
       if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
         || !(pod.data && pod.data.oneYankFalling)) continue;
       const sd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);
@@ -312,7 +295,7 @@ export const oneYankOps = {
 
     // One practiced yank: pods within reach of the stack point snap toward it.
     for (const podId of row.podIds) {
-      const pod = this._oneYankEntityById(podId);
+      const pod = rosterEntity(this.state, podId);
       if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
         || !(pod.data && pod.data.oneYankFalling)) continue;
       const pd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);

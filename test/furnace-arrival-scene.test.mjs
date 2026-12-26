@@ -165,7 +165,10 @@ test('gantry appears only with the receiving leg and only once; sector exit remo
   assert.equal(gantries(f).length, 1);
   const g = gantries(f)[0];
   assert.equal(g.type, 'fx');
-  assert.equal(Math.hypot(g.pos.x - furnaceMouthGlobal().x, g.pos.z - furnaceMouthGlobal().z) < 1, true);
+  // 9b3b0f1930: gantry stands 30 WU west of the mouth, clear of the release lane.
+  assert.equal(Math.hypot(g.pos.x - furnaceMouthGlobal().x, g.pos.z - furnaceMouthGlobal().z), 30);
+  assert.equal(g.pos.x, furnaceMouthGlobal().x - 30);
+  assert.equal(g.pos.z, furnaceMouthGlobal().z);
   assert.equal(g.data.tetherable, false);
   assert.equal(g.data.masslineTetherable, false);
   assert.equal(g.data.combatProfileId, 'combat_profile_tether_anchor');

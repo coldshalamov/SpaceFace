@@ -1,4 +1,4 @@
-// plants-activation — the sector activation lists in plantsRuntime (lean-sim D1).
+// plants-activation â€” the sector activation lists in plantsRuntime (lean-sim D1).
 //
 // A plant may declare `sectors: [...]` only when its update() opens with a pure mode/sector
 // guard. The runtime then walks, per tick, the door list narrowed to the live sector. Two
@@ -159,7 +159,7 @@ function probeState(sectorId) {
 const GUARD_READS = new Set(['mode', 'run', 'world']);
 
 test('every sectors declaration equals its plant\'s own opening guard', () => {
-  const { rt, emits, helperCalls } = bootRuntime();
+  const { rt, bus, emits, helperCalls } = bootRuntime();
   try {
     const flight = rt._plantsByDoor.flight;
     const declared = declaredOf(flight);
@@ -174,7 +174,12 @@ test('every sectors declaration equals its plant\'s own opening guard', () => {
         const emitsBefore = emits.length;
         const helpersBefore = helperCalls.length;
         let threw = null;
+        // The live host passes the same world at init and update. Some scenes
+        // read the bound one, including when resolving a station or landmark.
+        const bound = plant.state;
+        if (bound) plant.state = probe.state;
         try { plant.update(DT, probe.state); } catch (err) { threw = err; }
+        finally { if (bound) plant.state = bound; }
         const outside = [...probe.reads].filter((k) => !GUARD_READS.has(k));
         const worldOutside = [...probe.worldReads].filter((k) => k !== 'currentSectorId');
         if (plant.sectors.includes(sectorId)) {
@@ -182,6 +187,8 @@ test('every sectors declaration equals its plant\'s own opening guard', () => {
             || emits.length > emitsBefore || helperCalls.length > helpersBefore
             || JSON.stringify(plantFields(plant)) !== JSON.stringify(before);
           assert.ok(went, `${plant.name}: its guard admits declared sector ${sectorId}`);
+          // Leave as the real host does before testing a different sector.
+          bus.emit('sector:exit', { sectorId });
         } else {
           assert.equal(threw, null, `${plant.name}: off-sector call ${String(sectorId)} returns cleanly`);
           assert.deepEqual(outside, [], `${plant.name}: off-sector ${String(sectorId)} reads only the guard`);
@@ -365,7 +372,7 @@ test('Ansel\'s dish and Colm\'s winch leave with their sector on sector:exit, ar
     run();
     assert.equal(calls.dish, 0, 'out of Helios the dish plant is not called');
     assert.ok(calls.ropes > 0, 'the Well calls the winch plant');
-    assert.equal(kind('colm_winch').length, 1, 'Deep Colm’s winch is in the Well');
+    assert.equal(kind('colm_winch').length, 1, 'Deep Colmâ€™s winch is in the Well');
     assert.equal(kind('colm_catch').length, 1, 'his catch is in the Well');
 
     travel('sector_ceres_belt');

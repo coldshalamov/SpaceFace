@@ -13,7 +13,7 @@ import { worldNowFor } from '../worldFrame.js';
 import { motionReducedFromSettings } from '../vfxAccessibility.js';
 import { finite } from '../../core/math.js';
 
-const STATIONS=6,JOBS=8,TAU=Math.PI*2;
+const STATIONS=6,JOBS=8;
 const JOB_PROFILES=[CERES_JOB_ACTION_VFX_PROFILES.oreCut,CERES_JOB_ACTION_VFX_PROFILES.transfer,
   CERES_JOB_ACTION_VFX_PROFILES.survey,CERES_JOB_ACTION_VFX_PROFILES.salvage,
   CERES_JOB_ACTION_VFX_PROFILES.escort,CERES_JOB_ACTION_VFX_PROFILES.patrol];

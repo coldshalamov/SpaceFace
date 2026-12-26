@@ -33,7 +33,7 @@ test('NXI-033: a loaded cell still owns the socket, and an unknown dry socket st
   const loaded = bayState([{ id: FRAG.id, count: 2 }], FRAG.id);
   const loadedModel = readBombBayModel(loaded, 0);
   assert.equal(loadedModel.name, FRAG.shortName);
-  assert.ok(loadedModel.description.includes('×2 loaded'), loadedModel.description);
+  assert.equal(loadedModel.stock, 2, 'the loaded count rides the stock field (f10cd0fe03)');
   assert.equal(loadedModel.badge, 'BAY');
 
   const sibling = bayState([
@@ -42,10 +42,10 @@ test('NXI-033: a loaded cell still owns the socket, and an unknown dry socket st
   ]);
   const siblingModel = readBombBayModel(sibling, 0);
   assert.equal(siblingModel.name, CONCUSSION.shortName);
-  assert.ok(siblingModel.description.includes('×1 loaded'), siblingModel.description);
+  assert.equal(siblingModel.stock, 1, 'the loaded sibling count rides the stock field');
 
   const unknown = bayState([{ id: 'not_a_bomb', count: 0 }]);
   const unknownModel = readBombBayModel(unknown, 0);
-  assert.equal(unknownModel.name, 'Bay');
+  assert.equal(unknownModel.name, 'Bomb');
   assert.equal(unknownModel.badge, 'RACK EMPTY');
 });

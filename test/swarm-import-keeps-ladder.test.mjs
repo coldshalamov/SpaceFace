@@ -348,6 +348,13 @@ function richProfile() {
   profile.runsStarted = 4;
   profile.verbsDone = { ...profile.verbsDone, rope: 3 };
   profile.toolsSeen = { tk: 1 };
+  // 7fbd762164 (pilotDeeds) and 87685fb9ef (kilnSeen): the cast's memory bags join the profile;
+  // the merge maxes their counters upward like verbsDone/toolsSeen.
+  profile.pilotDeeds = { ...profile.pilotDeeds, relics: 2, claims: 1 };
+  profile.kilnSeen = {
+    deeds: { ...profile.kilnSeen.deeds, relics: 1 },
+    used: { ...profile.kilnSeen.used, claims: 3 },
+  };
   return profile;
 }
 
@@ -359,8 +366,8 @@ test('every key of emptyCrucibleProfile survives an import in both directions', 
   // null on purpose, so a merge never resurrects a cleared run).
   const RICH_KEYS = [
     'bestLines', 'cabinet', 'challenges', 'championsBroken', 'crossover', 'daily', 'ghosts',
-    'hangar', 'history', 'lastAdventureDeath', 'ladder', 'lineMeta', 'records', 'resume',
-    'runsStarted', 'schemaVersion', 'toolsSeen', 'unlocks', 'verbsDone',
+    'hangar', 'history', 'kilnSeen', 'lastAdventureDeath', 'ladder', 'lineMeta', 'pilotDeeds',
+    'records', 'resume', 'runsStarted', 'schemaVersion', 'toolsSeen', 'unlocks', 'verbsDone',
   ];
   assert.deepEqual(
     Object.keys(bare).sort(), [...RICH_KEYS].sort(),

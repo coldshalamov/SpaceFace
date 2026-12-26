@@ -1,0 +1,114 @@
+# Does a drawing change alter the look, or cost more? The owner's laptop rarely has the free memory local
+# stills need, so GitHub answers, on software graphics, in one runner, from two commit ids on master:
+# stills of "before", "before" against itself (noise control), "after" against them, and both title doors
+# on each. The verdict is in the run's summary; the pictures are in its artifact. The judging rules are
+# at the top of scripts/ci/drawing-proof.mjs.
+#
+# By hand:  gh workflow run drawing-proof.yml -f before=<commit> -f after=<commit>
+# The same commit twice is the check of the check: it must come out PROVEN.
+name: drawing proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      before:
+        description: Commit on master to compare from
+        required: true
+      after:
+        description: Commit on master to judge
+        required: true
+  push:
+    branches: [master]
+    paths:
+      - 'src/render/**'
+      - 'src/presentation/**'
+      - 'src/features/**'
+      - 'src/ui/asteroid/**'
+      - 'src/data/*[Pp]alette*.js'
+      - 'src/data/*[Vv]isual*.js'
+      - 'src/data/*Looks.js'
+      - 'src/data/lookMoods.js'
+      - 'src/data/environmentMaterials.js'
+      - 'src/data/materialRoleBands.js'
+      - 'vendor/**'
+      - 'package-lock.json'
+      - 'assets/**'
+      - '!assets/audio/**'
+      - '!assets/animation-references/**'
+      - '!assets/concept/**'
+      - '!assets/reference/**'
+      - '!assets/incubator/**'
+      - '!assets/store/**'
+      - '!assets/**/*.md'
+      - '!src/**/*.md'
+
+# No concurrency group on purpose: GitHub drops a queued run when a newer one joins its group, and the
+# pushes in that range would never be judged.
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find the two commits
+        id: commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || inputs.before }}
+          AFTER: ${{ github.event_name == 'push' && github.sha || inputs.after }}
+        run: |
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            echo "::warning::no earlier commit to compare with"
+            exit 0
+          fi
+          before=$(gh api "repos/$GITHUB_REPOSITORY/commits/$BEFORE" --jq .sha)
+          after=$(gh api "repos/$GITHUB_REPOSITORY/commits/$AFTER" --jq .sha)
+          git fetch --no-tags --depth=1 origin "$before" "$after"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Judge the change
+        if: steps.commits.outputs.before != ''
+        timeout-minutes: 50
+        env:
+          BEFORE: ${{ steps.commits.outputs.before }}
+          AFTER: ${{ steps.commits.outputs.after }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          cp scripts/ci/drawing-proof.mjs scripts/ci/title-to-flight.mjs scripts/engine/world-stills.mjs "$RUNNER_TEMP/tools/"
+          node "$RUNNER_TEMP/tools/drawing-proof.mjs" --before="$BEFORE" --after="$AFTER" \
+            --tools="$RUNNER_TEMP/tools" --out="$RUNNER_TEMP/drawing-proof"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drawing-proof
+          path: ${{ runner.temp }}/drawing-proof/
+          if-no-files-found: ignore
+          retention-days: 7

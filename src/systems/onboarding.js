@@ -54,6 +54,7 @@ import { SHIP_BY_ID } from '../data/ships.js';
 import { substanceFor } from '../core/physicsAuthority.js';
 import { towClassMassFor } from './shipCapabilities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { EGRESS } from '../data/aiBehaviours.js';
 import { berthAnchorFor } from '../data/collisionProxyManifests.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSelectableHostile, selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
@@ -196,9 +197,7 @@ import { isPlayerWanted } from './heat.js';
 import { lawfulPatrolOnGlass } from './lawSecurity.js';
 import {
   ActivityKind,
-  RulesOfEngagement,
   normalizeActivity,
-  setEntityDoctrine,
 } from '../ai/doctrine.js';
 
 const FIT_FEEL_DEFS = new Map();
@@ -391,6 +390,8 @@ const V1_BEAT_KEYS = Object.freeze([
   'focus', 'burst', 'disengage', 'seam', 'dock', 'choice',
 ]);
 
+const DOCK_SAMPLE_ERRAND = 'Bring the 47-A sample to Helios Station.';
+
 // SEED-ST-04 — the taught verbs print their key. Each rail line that teaches a control names
 // that control's LIVE bound key once, resolved when the line is spoken or bound to the
 // objective, never at table-authoring time (a rebind is honored on the next beat; touch
@@ -398,10 +399,14 @@ const V1_BEAT_KEYS = Object.freeze([
 const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // Beat lines, keyed by beat.key; followups, keyed by the firedFollowups id (beat.key + ':' + fu.on).
   // A string value appends that action's key; a function composes the whole line (SEED-ST-05).
-  // Dock at Helios Station. — names the key that flies the approach to the berth.
+  // Dock at Helios Station. — names the key that flies the approach to the berth. With the 47-A
+  // sample aboard that berth is its delivery, so the line names the errand.
   dock: (state, line) => {
+    const aboard = state?.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
+      && m.params?.sampleRecovered === true && m.params.blackLineTug?.phase !== 'lost');
+    const said = aboard ? DOCK_SAMPLE_ERRAND : line;
     const key = verbBindingLabel(state, 'dock');
-    return key ? `${line} Press ${key} to fly to Helios Station.` : line;
+    return key ? `${said} Press ${key} to fly ${aboard ? 'there' : 'to Helios Station'}.` : said;
   },
   rope: (state, line) => latchTaughtLine(state, line),
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
@@ -577,8 +582,6 @@ export const onboarding = {
     this._rangePromptEl = null;
 
     const bus = this.bus;
-    this._unsubs.push(bus.on('orbital-gallery:started', () => this._teardown()));
-    this._unsubs.push(bus.on('kinetic-league:started', () => this._teardown()));
     // The first-run splash is the sole opening line. B0 waits until it is physically removed.
     this._unsubs.push(bus.on('ui:firstRunSplash:active', () => { this._firstRunSplashPending = true; }));
     this._unsubs.push(bus.on('ui:firstRunSplash:done', () => {
@@ -877,7 +880,9 @@ export const onboarding = {
       if ((p && p.used | 0) > 0) this._showHint('firstSalvageBay', firstUseLine('firstSalvageBay'), {});
     }));
     this._unsubs.push(bus.on('salvage:bayCashedIn', (p) => {
-      if ((p && p.credits | 0) > 0) this._showHint('firstSalvageCashIn', firstUseLine('firstSalvageCashIn'), {});
+      // The arrival raises this one, so a flight tip's window must not queue it: it would be
+      // dropped as stale at this berth and the pilot would leave without hearing it.
+      if ((p && p.credits | 0) > 0) this._showHint('firstSalvageCashIn', firstUseLine('firstSalvageCashIn'), {}, { atBerth: true });
     }));
 
     // X-07: the vent pays a named lesson once each — a clean cut teaches the release, and a
@@ -1259,7 +1264,7 @@ export const onboarding = {
 
   // state.player.hints. If the flag is already true (hint was shown before, even in a prior save),
   // this is a no-op. Respects the tutorialHints setting.
-  _showHint(key, text, payload, { fromQueue = false } = {}) {
+  _showHint(key, text, payload, { fromQueue = false, atBerth = false } = {}) {
     const st = this.state;
     if (isRacingCorridorSession(st)) return;
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return;
@@ -1271,8 +1276,8 @@ export const onboarding = {
     // for its full display window. Preserve FIFO order so same-tick event bursts cannot
     // mark several hints seen while the HUD only has room to show the last one.
     if (!fromQueue && (this._tutorialRailOwnsVoice()
-      || (this._deferredHints && this._deferredHints.size > 0)
-      || now < this._firstUseHintUntilS)) {
+      || (!atBerth && ((this._deferredHints && this._deferredHints.size > 0)
+        || now < this._firstUseHintUntilS)))) {
       if (!this._deferredHints) this._deferredHints = new Map();
       if (this._deferredHints.size < 12 && !this._deferredHints.has(key)) {
         this._deferredHints.set(key, { text, payload, queuedAtS: now, dockEpoch: this._dockEpoch || 0 });
@@ -3747,40 +3752,7 @@ export const onboarding = {
     const beat = ob && BEATS[ob.currentBeat];
     if (!raid || !ob || !beat || beat.key !== 'raider') return;
     if (payload.targetId !== raid.ids.raider) return;
-    // X-02: the wing holds its fire until the tow actually starts — the first latch on the
-    // raider is the trigger it answers for. Re-latching an armed wing stays quiet.
-    const wing = this._raidActor('wing');
-    if (wing && this._adoptRaidWingExit(raid, wing)) return this._onBeatEvent('raid:latched', payload);
-    if (wing && wing.data && wing.data.ai && !raid.wingDone
-      && wing.data.ai.roe !== 'weapons_free') {
-      // The wing's lesson target is the pilot holding the tow — pin it through the sanctioned
-      // flag and hand it an AUTHORITATIVE ASSIGNMENT: the 'onboarding_raid:' ATTACK_RUN outranks
-      // the squad's advisory vote, so the shared squadId with the passive raider can no longer
-      // vote the offender non-hostile and starve the FOCUS objective (X-02 acquisition fix).
-      wing.data.ai.forcePlayerTarget = true;
-      const player = this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(this.state.playerId)
-        : null;
-      const raider = this._raidActor('raider');
-      setEntityDoctrine(wing, {
-        activity: {
-          kind: ActivityKind.ATTACK_RUN,
-          reason: 'onboarding_raid:claim_jumper',
-          anchor: (player && player.pos) || (raider && raider.pos) || wing.pos,
-          leashRadius: 2200,
-          startedTick: this.state.tick | 0,
-          targetId: this.state.playerId,
-        },
-        roe: RulesOfEngagement.WEAPONS_FREE,
-      });
-      wing.data.combat = { ...(wing.data.combat || {}), targetId: this.state.playerId };
-      this.bus.emit('comms:popup', {
-        sender: "Claim Jumper's Wing",
-        text: 'Hands off his boat.',
-        category: 'hostile',
-        ttl: 5,
-      });
-    }
+    // Roping the raider is the whole lesson: the beat ends on this latch and _beatDone sends the wing off.
     this._onBeatEvent('raid:latched', payload);
   },
 
@@ -3936,10 +3908,16 @@ export const onboarding = {
       // it: once the wing is running it is no longer hunting the pilot.
       wing.data.ai.forcePlayerTarget = false;
       wing.data.ai.huntPlayer = false;
+      // A running hull that has lost sight of the pilot flies to its order's anchor, so the anchor
+      // lies far past the exit range, straight away from the pilot: the wing is then still flying
+      // while the exit fades it out. A near or own-seat anchor left it parked in reach for good.
+      const pilot = this.state.entities?.get?.(this.state.playerId)?.pos || wing.pos;
+      const dx = wing.pos.x - pilot.x, dz = wing.pos.z - pilot.z;
+      const reach = EGRESS.distanceWu * 5 / (Math.hypot(dx, dz) || 1);
       wing.data.ai.activity = normalizeActivity({
         kind: ActivityKind.DISENGAGE,
         reason: 'onboarding_raid:withdrawn',
-        anchor: wing.pos,
+        anchor: { x: pilot.x + dx * reach, z: pilot.z + dz * reach },
         leashRadius: 0,
         startedTick: this.state.tick | 0,
         targetId: null,
@@ -4208,6 +4186,12 @@ export const onboarding = {
     const st = this.state;
     const ob = st.onboarding;
     if (!ob || !ob.active || ob.finished || !st.nav) return;
+    // The dock line is kept from the way in. Once the black ship has the sample, stop asking for it.
+    if (BEATS[ob.currentBeat]?.key === 'dock' && ob.beatAction?.startsWith(DOCK_SAMPLE_ERRAND)
+      && st.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
+        && m.params?.blackLineTug?.phase === 'lost')) {
+      ob.beatAction = taughtVerbLine(st, 'dock', BEATS[ob.currentBeat].line);
+    }
     // Entry/recovery stamps are automatic. Do not let them replace a player-selected local course
     // while its own autopilot/ribbon is still active; explicit map course actions can retarget it.
     if (hasPlayerSelectedNavWaypoint(st) || trackedOpeningTicket(st)) {

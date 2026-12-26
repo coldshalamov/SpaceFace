@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { voiceArbiter } from '../src/ui/voiceArbiter.js';
 import { createBus } from '../src/core/eventBus.js';
 import { dockDenyBanner, dockDenyRemedyLine, resolveDockDeny } from '../src/ui/dockDenyBanner.js';
 
@@ -17,12 +18,13 @@ function harness({ data, factionId = 'faction_quiet', rep = 0, debt = 0, conditi
     economy: conditions ? { stationConditions: conditions } : {},
   };
   const bus = createBus();
-  const voice = [];
+  const arbiter = { ...voiceArbiter };
+  arbiter.init({ bus, state });
   const denied = [];
   bus.on('dock:denied', (p) => denied.push(p));
   const banner = Object.assign({}, dockDenyBanner);
-  banner.init({ bus, state, helpers: { voice: { say: (l) => voice.push(l) } } });
-  return { state, bus, voice, denied, banner, stationId };
+  banner.init({ bus, state });
+  return { state, bus, get voice() { return arbiter.queue.pending; }, denied, banner, stationId };
 }
 
 test('hostile standing names the live floor and where the player stands', () => {

@@ -1393,10 +1393,10 @@ export const encounterDirector = {
 
     const ceresActivityAmbush = isCeresActivityAmbushItem(item);
     const preyInReach = ceresActivityAmbush && this._ceresAmbushPreyInReach();
-    // Authored teach-day items carry a timed promise (A1: under attack inside three minutes):
-    // the tutorial rail, the nominal spacing gap, and a tension-recovery breather are exactly
-    // what would push them past the freight they were written to meet. The opening raid's
-    // 60 s readiness hold is the wait; a 21 s gate defer walks that hold off the barge.
+    // Authored teach-day items carry a timed promise (A1: under attack inside three minutes): the
+    // tutorial rail, spacing and a recovery breather would push them past the freight they were
+    // written to meet. One with a readiness seam (the opening raid, whose barge is in reach for about
+    // 20 s) skips session rhythm and policy spacing too: a hold steps 21 s and walks past the barge.
     const authoredGuarantee = isAuthoredGuaranteeItem(item);
     const pacingReason = encounterPacingBlockReason(dir, state, shape, now);
     // The authored Throughline crossing is still a normal paced ambush when only the player is in
@@ -1406,8 +1406,8 @@ export const encounterDirector = {
     // the pirates are springing on the hauler's transit, not on the player's combat readiness —
     // deferring them past the hauler's crossing silently spends the authored encounter.
     if (pacingReason
-      && !(authoredGuarantee && (pacingReason === 'tutorial' || pacingReason === 'pacing_gap'
-        || pacingReason === 'tension_recovery'))
+      && !(authoredGuarantee && (pacingReason === 'tutorial' || pacingReason === 'pacing_gap' || pacingReason === 'tension_recovery'
+        || (ENCOUNTER_FIRE_READY.has(shape.id) && (pacingReason === 'rhythm' || pacingReason === 'tension_spacing'))))
       && !(preyInReach && (pacingReason === 'pacing_gap' || pacingReason === 'pressure'
         || pacingReason === 'tension_recovery' || pacingReason === 'rhythm'))
       // Row 497: a cadence backstop item exists because the contact clock hit its ceiling —
@@ -2160,11 +2160,8 @@ export const encounterDirector = {
   spawnShips(live, ships) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function' || !ships || !ships.length) return [];
-    // Terrain lee (WF-02): a squad whose plan declares `terrain: 'lee'` takes its stand behind the
-    // best rock near its anchor instead of floating in open space. The batch the script actually
-    // spawns is shifted rigidly (formation preserved), once per encounter — later batches (claim
-    // victims) already anchor on the shifted lead ship.terrainAnchors furnishes big rocks on the
-    // telegraph event, which fires before script.fire, so the furnished monoliths are visible here.
+    // The telegraph supplied cover. Shift the first formation together,
+    // then let later spawns use the shifted lead as their anchor.
     if (live && live.plan && live.plan.terrain === 'lee'
       && !(live.data && live.data.terrainLee)) {
       const p = this.player();
@@ -2190,10 +2187,7 @@ export const encounterDirector = {
     try {
       for (let i = 0; i < ships.length && spawned.length < grant; i++) {
         const sh = ships[i];
-        // Most encounters materialize an enemy archetype. A self-registered encounter may instead
-        // provide a complete ship spec when its identity is the mechanic (H8 mirrors the player's
-        // current hull). The spec still passes through the same budget, doctrine, causality, and
-        // live-id ownership below; it only avoids briefly spawning the wrong hull identity.
+        // A custom hull (e.g. H8's mirror) still needs the same budget, doctrine and identity.
         const spec = sh.entitySpec && sh.entitySpec.type === 'ship'
           ? sh.entitySpec
           : makeEnemySpawnSpec(sh.archetype, sh.level, sh.pos, {
@@ -2201,6 +2195,13 @@ export const encounterDirector = {
               startedTick: this.state.tick,
             });
         if (sh.team != null) spec.team = sh.team;
+        // Facing +X on a westbound leg makes the Wasps turn through each other at launch.
+        if (live.shapeId === 'scene_pilgrim_lamp_walk') {
+          const axis = live.data?.sceneAxis;
+          if (Number.isFinite(axis?.ux) && Number.isFinite(axis?.uz) && (axis.ux || axis.uz)) {
+            spec.rot = Math.atan2(axis.uz, axis.ux);
+          }
+        }
         if (sh.hullFrac != null) spec.hull = Math.max(1, Math.round(spec.hullMax * sh.hullFrac));
         spec.data = spec.data || {};
         spec.data.ai = spec.data.ai || {};
@@ -2276,14 +2277,11 @@ export const encounterDirector = {
           applyNestBroodSpawnSpec(spec, live, slot);
           if (sh.nestSavedActor) applyNestSavedSpawnSpec(spec, sh.nestSavedActor);
         }
-        // R11 shared admission: a script seat that is already occupied or sits on a live
-        // body's 2 s path relocates along the bounded deterministic walk instead of being
-        // born inside a collider. Clear seats — nearly all of them — keep the script's
-        // formation geometry exactly.
+        // Preserve clear seats. Relocate only bodies facing a collision within two seconds.
         const clearSeat = findClearSpawnPoint(this.state, {
           x: spec.pos.x, z: spec.pos.z,
           radius: Number.isFinite(spec.radius) ? spec.radius : 10,
-          vel: spec.vel || null,
+          vel: spec.vel || null, clearance: sh.clearance,
           rng: this.stream(live, 'spawn-clearance'),
           attempts: 24,
         });

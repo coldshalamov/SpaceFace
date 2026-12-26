@@ -357,13 +357,14 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
       renderPostMs: { p50: 1, p95: 1, max: 1 }, workerStepsMs: { p50: 3, p95: 3, max: 3 },
       callbackMs: { p50: 0, p95: 0, max: 0 },
       idleOrGpuWaitMs: { p50: 20, p95: 30, max: 45 },
-      renderPrepareMs: { p50: 2, p95: 2, max: 2 }, renderDrawMs: { p50: 4, p95: 4, max: 4 },
+      // MEASURE-SPLIT-1 (f3b0de713c): the recorded draw interval includes post, so draw reports 4-1=3.
+      renderPrepareMs: { p50: 2, p95: 2, max: 2 }, renderDrawMs: { p50: 3, p95: 3, max: 3 },
       vfxMs: { p50: 1, p95: 1, max: 1 }, feelMs: { p50: 0.5, p95: 0.5, max: 0.5 },
       uiMs: { p50: 1.5, p95: 1.5, max: 1.5 }, applyMs: { p50: null, p95: null, max: null },
       drawCalls: { p50: 80, p95: 80, max: 80 }, programSwitches: { p50: 1, p95: 1, max: 1 },
       materialSwitches: { p50: 1, p95: 1, max: 1 },
     });
-    assert.equal(report.worst[0].renderDrawMs, 4);
+    assert.equal(report.worst[0].renderDrawMs, 3);
     assert.equal(report.worst[0].programSwitches, 1);
     assert.equal(proof.presetId, 'medium');
     assert.equal(proof.frameCap, 60);
@@ -471,6 +472,9 @@ test('the proof uses fixed storage across 600 frames in a quiet process', () => 
     drive(warm, 2400);
     warm.destroy();
     const recorder = ensureHitchRecorder({ frameTruth }, opts);
+    // Twice: the first pass frees dead buffers (the imported source text among them) on a
+    // background thread, and only the next pass is sure to have finished counting that.
+    global.gc();
     global.gc();
     const before = process.memoryUsage();
     drive(recorder, 600);

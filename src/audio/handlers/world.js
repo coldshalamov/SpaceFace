@@ -141,8 +141,22 @@ export const worldHandlers = {
     });
   },
 
-  // A fractional gap can refuse a whole unit before exact fill. Remember that footprint
-  // until a cargo change frees enough room; refusal receipts and cue aliases share one latch.
+  _holdCommodityDef(commodityId) {
+    const registry = this.state?.content?.commodities;
+    return (Array.isArray(registry) ? registry.find(c => c.id === commodityId)
+      : registry?.[commodityId]) || COMMODITY_BY_ID.get(commodityId);
+  },
+
+  // "Hold full" means nothing more stacks: every slot claimed and every stack at its cap.
+  // Opening the last slot is not full yet. A refused ore latches separately below.
+  _holdIsPacked(cargo) {
+    if (!pickupHoldIsFull(cargo)) return false;
+    return !(cargo.slots || []).some(
+      (s) => s.qty < unitsPerSlotForDef(this._holdCommodityDef(s.commodityId)));
+  },
+
+  // A hold can refuse an ore before every stack is packed. Remember which one until a cargo
+  // change makes room for it; refusal receipts and cue aliases share one latch.
   _onPickupHoldChanged(refusal = null) {
     if (!this.rt) return;
     const cargo = this.state?.player?.cargo;
@@ -152,22 +166,17 @@ export const worldHandlers = {
     const valid = !slotted && cargo && Number.isFinite(cargo.capVolume) && cargo.capVolume > 0
       && Number.isFinite(cargo.usedVolume);
     const free = valid ? cargo.capVolume - cargo.usedVolume : Infinity;
-    const defFor = (commodityId) => {
-      const registry = this.state.content?.commodities;
-      return (Array.isArray(registry) ? registry.find(c => c.id === commodityId)
-        : registry?.[commodityId]) || COMMODITY_BY_ID.get(commodityId);
-    };
     let unit = this.rt._pickupHoldRefusedUnit || 0;
     let refusedId = this.rt._pickupHoldRefusedCommodity || null;
     if (slotted) {
       if (unit > 0 && refusedId
-          && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusedId, unitsPerSlotForDef(defFor(refusedId))) >= 1) {
+          && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusedId, unitsPerSlotForDef(this._holdCommodityDef(refusedId))) >= 1) {
         unit = 0;
         refusedId = null;
       } else if (!refusedId) unit = 0;
     } else if (free >= unit) unit = 0;
     if (refusal?.commodityId && (slotted || valid)) {
-      const def = defFor(refusal.commodityId);
+      const def = this._holdCommodityDef(refusal.commodityId);
       if (slotted) {
         if (unit === 0
             && slotUnitsFit(cargo.slots || [], cargo.slotCount, refusal.commodityId, unitsPerSlotForDef(def)) < 1) {
@@ -181,7 +190,7 @@ export const worldHandlers = {
     }
     this.rt._pickupHoldRefusedUnit = unit;
     this.rt._pickupHoldRefusedCommodity = refusedId;
-    const full = pickupHoldIsFull(cargo) || unit > 0;
+    const full = this._holdIsPacked(cargo) || unit > 0;
     const crossed = full && !this.rt._pickupHoldFull;
     this.rt._pickupHoldFull = full;
     if (crossed && !this._mineOwnsEar()) this.play('sfx_mining_cargo_full', { gain: 0.3 });

@@ -120,9 +120,11 @@ test('a staged slot holds its beat while an unstaged neighbor mourns the same co
 });
 
 test('a staged slot does not bolt when a mass kill panics the pack around it', () => {
-  // Wave 15 fields the wake_eel (mass 120 — above the authored panic threshold) and is
-  // bank-eligible, so one room can stage the beat AND the mass kill.
-  const h = fixture(15);
+  // Wave 16 fields the wake_eel (mass 120 — above the authored panic threshold) and is
+  // bank-eligible, so one room can stage the beat AND the mass kill. (Wave 15 held
+  // this seat until ca74e15f33 made champions every fifth round — 5, 10, 15… — and
+  // boss waves are bank-ineligible by design.)
+  const h = fixture(16);
   const staged = bankSlots(h);
   const held = staged[2][0];
   const victim = h.bodies.alive.findIndex((alive, i) => alive === 1

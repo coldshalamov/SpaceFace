@@ -60,9 +60,6 @@ export function createPl359EscortsGift() {
       const on = encounter.listenIfPresent(this);
       on('sector:enter', (p = {}) => this._onSectorEnter(p));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyContext,

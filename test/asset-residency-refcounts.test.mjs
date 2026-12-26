@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
+import { installCspSafePlaywrightPolling, installFrameKeepalive } from '../scripts/lib/playwrightCspPolling.mjs';
+import { pressNewGame } from '../scripts/lib/titleRoute.mjs';
 
 import {
   createAssetResidencyRegistry,
@@ -449,8 +453,11 @@ test('headless real release-GLB traversal plateaus through live sector events an
   // Thirty live sector cycles each decode a real release GLB; on a software rasterizer a
   // first-touch decode runs ~20 s, so the honest floor is several minutes, not two.
   timeout: 600_000,
-}, async () => {
-  const server = createGameServer({ root: ROOT, async: true, devDiagnostics: false });
+}, async (t) => {
+  const store = mkdtempSync(join(tmpdir(), 'sf-asset-residency-'));
+  t.after(() => rmSync(store, { recursive: true, force: true }));
+  const server = createGameServer({ root: ROOT, async: true, devDiagnostics: false,
+    extraRoutes: [createSaveFileHost(store).route] });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -469,26 +476,23 @@ test('headless real release-GLB traversal plateaus through live sector events an
       args: ['--no-sandbox', '--disable-extensions'],
     });
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    installCspSafePlaywrightPolling(page);
+    await installFrameKeepalive(page);
+    await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
     const pageMessages = [];
     page.on('console', (message) => pageMessages.push(`${message.type()}: ${message.text()}`));
     await page.goto(`http://127.0.0.1:${address.port}/?debug=flight`, { waitUntil: 'domcontentloaded' });
-    // The title state and renderer now come up from the small first chunk, then the authored library
-    // preload starts behind it; on a loaded software-GL machine that took 15-25 s, so 20 s was a coin flip.
-    await page.waitForFunction(() => !!(
-      window.SF
-      && window.SF.state
-      && window.SF.state.render
-      && window.SF.state.render.renderer
-      && window.SF.state.render.authoredPartLibraryReady
-    ), null, { timeout: 60_000 });
-    await page.evaluate(() => window.SF.state.render.authoredPartLibraryReady);
-    // The title shows from its small first chunk; the game graph streams in behind it and the game
-    // (world, sectors, sim lane) boots when that stream ends. The traversal drives live sector events,
-    // so wait for the booted world, not just the title's renderer.
+    // The title can warm a renderer indefinitely without admitting a world. Start a real
+    // Adventure before sampling the renderer, sectors and leases that belong to that run.
+    await pressNewGame(page);
+    await page.locator('.sf-ng-launch').click({ timeout: 60_000 });
     await page.waitForFunction(() => {
-      const world = window.SF && window.SF.state && window.SF.state.world;
-      return !!(world && world.sectors && Object.keys(world.sectors).length >= 2);
+      const state = window.SF?.state;
+      return state?.mode === 'flight' && state.entities?.get(state.playerId)?.alive
+        && state.render?.renderer && !!state.render.authoredPartLibraryReady
+        && Object.keys(state.world?.sectors ?? {}).length >= 2;
     }, null, { timeout: 120_000 });
+    await page.evaluate(() => window.SF.state.render.authoredPartLibraryReady);
 
     const proof = await page.evaluate(async () => {
       const loader = await import('/src/render/assetLoader.js');

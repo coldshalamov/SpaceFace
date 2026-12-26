@@ -18,7 +18,7 @@ import {
   disposeAssetResidency,
   getAssetResidency,
 } from './residencyManager.js';
-import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
+import { activeDecodeClass, DECODE_CLASS_RANK, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
 import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';
@@ -882,7 +882,7 @@ export async function loadAuthoredPart(url, options = {}) {
 
   const cacheKey = authoredPartCacheKey(url, slot);
   // A deadline caller joining an in-flight ambient task still sits on the player's
-  // deadline: its remaining fetch/meshopt/KTX2 posts read deadlineDecodeActive() at post
+  // deadline: its remaining fetch/meshopt/KTX2 posts read activeDecodeClass() at post
   // time, so refcount the join for the rest of the task's settle — the same idiom the
   // serial lane already uses, bounded to the joined task's tail.
   // Only an unsettled join re-grades — a cached task that already resolved has no

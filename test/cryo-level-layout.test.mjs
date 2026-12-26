@@ -60,7 +60,12 @@ test('Cryo Graveyard passes the space audit at the origin and translated run anc
   }
   const local = CRYO_SPACE_LEVEL({ at: ANCHORS[1] });
   assert.deepEqual(local.start, CRYO_START, 'authored coordinates remain local before spaceLevelFor translates');
-  assert.deepEqual(local.corridors[0].box, { x: 0, z: -940, hx: 260, hz: 152 });
+  // The corridor's behaviour-bearing shape is its a/b segment + halfWidth (the renderer
+  // and spaceLevelFor translator read those); a dead `box` mirror was dropped from the
+  // authored level, so pin the segment the consumers actually use.
+  assert.deepEqual(local.corridors[0], {
+    id: 'cathedral-corridor', a: { x: -300, z: -940 }, b: { x: 300, z: -940 }, halfWidth: 110,
+  });
 });
 
 test('the warm launch lip has full helm, and all three 650 WU channels preserve cold coast velocity', () => {

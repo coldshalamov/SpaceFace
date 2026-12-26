@@ -3,7 +3,7 @@
 // computed const exported from devMode.js; esbuild's `define` folds the module's own uses of
 // __SPACEFACE_DEV__ but cannot inline an imported binding at call sites, so dev-gated
 // branches keep surviving into build/web — above all uiRoot.js's dev screen registrations,
-// whose dynamic imports keep the sandbox/physicsVenues chunks shipping. This transform
+// whose dynamic imports keep the sandbox chunk shipping. This transform
 // rewrites the module so SF_DEV is a real literal `false` in the source; esbuild then
 // inlines the constant across modules (bundle + minify) and dead-code eliminates every
 // dev-gated branch, dynamic imports included. Only the bundled player build applies it:

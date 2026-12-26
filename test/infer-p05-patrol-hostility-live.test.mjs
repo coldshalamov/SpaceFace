@@ -88,16 +88,22 @@ test('a patrol fires at a wanted player, then stops firing and stops closing onc
   const POST_HOLD_RADIUS_WU = 18;
   sim.runTicks(60 * 12);
   const samples = [];
+  const postSamples = [];
   for (let i = 0; i < 6; i++) {
     sim.runTicks(60);
     samples.push(distance());
+    postSamples.push(Math.hypot(patrol.pos.x - PATROL_POST_WU, patrol.pos.z));
   }
   const nearest = Math.min(...samples);
   const farthest = Math.max(...samples);
   assert.ok(nearest >= PATROL_POST_WU - POST_HOLD_RADIUS_WU,
     `it station-keeps at its post, never dives on the player (${nearest.toFixed(1)}–${farthest.toFixed(1)} WU)`);
-  assert.ok(farthest <= PATROL_POST_WU + POST_HOLD_RADIUS_WU,
-    `it remains on the post (${nearest.toFixed(1)}–${farthest.toFixed(1)} WU)`);
+  // Remaining on the post is measured from the post, not from the player: the
+  // unpiloted player hull drifts under the patrol's fire during the engage, so
+  // player distance grows even while the patrol station-keeps at (140, 0).
+  const farthestFromPost = Math.max(...postSamples);
+  assert.ok(farthestFromPost <= POST_HOLD_RADIUS_WU,
+    `it remains on the post (${farthestFromPost.toFixed(1)} WU from the spawn post)`);
   assert.equal(counts.fires, firesAtLapse, 'still no round once the warrant has lapsed');
   assert.equal(patrol.data.ai.roe, 'lawful_wanted_only');
 });

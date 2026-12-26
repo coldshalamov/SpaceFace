@@ -70,46 +70,51 @@ test('D5: ionization lasts exactly 24 ticks and both existing readers honor the 
   assert.equal(rt.statuses[ID], undefined);
 });
 
-test('D5: 1000 seeded live shot attempts misfire within five percentage points and draw once each', (t) => {
+// Wave B (5fb64eb12f): the ionized shot-swallow is gone from player guns; NPC mounts keep
+// the misfire law, so the seeded statistics live on the NPC shooter.
+test('D5: 1000 seeded live NPC shot attempts misfire within five percentage points and draw once each', (t) => {
   const w = firingWorld();
+  const npc = w.spawn({ team: 1, pos: { x: 70, z: 20 },
+    data: { weapons: [{ defId: GUN, slotIndex: 0, heatMax: 1e9 }], intent: { fire: true, aimAngle: 0 } } });
   const before = w.state.rng.getState();
   const expectedRng = mulberry32FromContinuation(before);
   let expectedMisfires = 0;
   for (let i = 0; i < 1000; i++) if (expectedRng() < 0.5) expectedMisfires++;
   let fired = 0;
-  w.bus.on('combat:fire', (event) => { if (event.ownerId === w.ship.id) fired++; });
+  w.bus.on('combat:fire', (event) => { if (event.ownerId === npc.id) fired++; });
   for (let tick = 0; tick < 6000; tick++) {
-    if (tick % 18 === 0) w.shock();
-    w.tick();
+    if (tick % 18 === 0) w.shock(npc);
+    w.tick(false);
   }
   const misfires = 1000 - fired;
   assert.equal(misfires, expectedMisfires, 'the exact seeded sequence decides the outcome');
   assert.ok(misfires >= 450 && misfires <= 550, `${misfires}/1000 misfires`);
   t.diagnostic(`${misfires}/1000 seeded attempts misfired (${misfires / 10} percent)`);
   assert.equal(w.state.rng.getState().draws - before.draws, 1000);
-  assert.ok(Math.abs(w.ship.cap - (10000 - 1000 * WEAPONS.find((row) => row.id === GUN).energyCost)) < 1e-6,
+  assert.ok(Math.abs(npc.cap - (10000 - 1000 * WEAPONS.find((row) => row.id === GUN).energyCost)) < 1e-6,
     'failed emissions still pay the normal shot cost');
 });
 
-test('D5: a misfire pays cadence and resources; idle and cooldown ticks draw nothing; 0.5 fires', () => {
+test('D5: player guns never swallow ionized shots; idle and cooldown ticks draw nothing', () => {
   const w = firingWorld(), def = WEAPONS.find((row) => row.id === GUN);
   w.shock();
-  let draws = 0, value = 0.499;
-  w.state.rng = () => { draws++; return value; };
+  let draws = 0;
+  w.state.rng = () => { draws++; return 0.25; };
   const fired = [];
   w.bus.on('combat:fire', (event) => fired.push(event.tick));
   w.tick(false);
   assert.equal(draws, 0);
-  const cap = w.ship.cap;
   w.tick();
-  assert.equal(draws, 1); assert.equal(fired.length, 0);
-  assert.equal(w.ship.cap, cap - def.energyCost);
+  assert.equal(draws, 0, 'player guns never swallow shots (Wave B, 5fb64eb12f), so no roll is drawn');
+  assert.deepEqual(fired, [1]);
+  // Since 5fb64eb12f ordinary player shots are free: the gun pays cadence (cooldown below),
+  // not capacitor. The NPC case above still pins the capacitor charge.
   for (let i = 0; i < 5; i++) w.tick();
-  assert.equal(draws, 1, 'no per-tick retries during the spent cooldown');
-  value = 0.5;
+  assert.equal(draws, 0, 'no per-tick retries during the spent cooldown');
+  assert.equal(fired.length, 1);
   w.tick();
-  assert.equal(draws, 2);
-  assert.deepEqual(fired, [7]);
+  assert.equal(draws, 0);
+  assert.deepEqual(fired, [1, 7]);
   const clean = firingWorld();
   clean.state.rng = () => { throw new Error('an un-ionized zero-spread weapon must not draw'); };
   clean.tick();
@@ -136,17 +141,13 @@ test('D5: NPC weapon attempts use the same shock gate and retain their cooldown'
   assert.deepEqual(fired, [6]);
 });
 
-test('D5: a twin beam rolls once per paid battery tick and emits no rays on a misfire', () => {
+test('D5: a player twin beam never rolls for ionization and emits both rays', () => {
   const w = firingWorld({ weaponId: 'wpn_incinerator_m' });
   w.shock();
-  let value = 0.25, draws = 0;
-  w.state.rng = () => { draws++; return value; };
+  let draws = 0;
+  w.state.rng = () => { draws++; return 0.25; };
   w.tick();
-  assert.equal(draws, 1);
-  assert.equal(w.state.combat.beams.length, 0);
-  value = 0.75;
-  w.tick();
-  assert.equal(draws, 2);
+  assert.equal(draws, 0, 'player beams are exempt from the ionized shot-swallow (5fb64eb12f)');
   assert.equal(w.state.combat.beams.length, 2, 'one successful battery attempt feeds both real apertures');
 });
 

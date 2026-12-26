@@ -14,7 +14,7 @@
 //   watches (one line of voice), so this plant steers nobody.
 // - Cooldowns per line key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -85,29 +85,22 @@ export function passageAt(anchor, pos, tuning = SWING_LINE_TUNING) {
   return d <= tuning.passageRadiusWu;
 }
 
+const freshSwingLineRow = (now) => ({
+    anchorIds: [],
+    builderId: null,
+    nextAnchor: 0,
+    runStartAt: -Infinity,
+    noddedAt: -Infinity,
+    cutIds: [],
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the line's run bookkeeping, FIFO + stale eviction at the cap.
  */
 export function swingLineRowFor(memory, key, now, cap = SWING_LINE_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      anchorIds: [],
-      builderId: null,
-      nextAnchor: 0,
-      runStartAt: -Infinity,
-      noddedAt: -Infinity,
-      cutIds: [],
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshSwingLineRow);
 }
 
 /**
@@ -129,7 +122,6 @@ export const someonesCoursePlant = {
         this.bus.on('entity:destroyed', (p) => this._onSwingAnchorDestroyed(p)),
         this.bus.on('sector:enter', () => this._swingReset()),
         this.bus.on('sector:exit', () => this._swingReset()),
-        this.bus.on('save:loaded', () => this._swingReset()),
       ];
     }
   },
@@ -140,17 +132,8 @@ export const someonesCoursePlant = {
     this._swingPlantAt = 0;
   },
 
-  _swingEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   _swingPlayer() {
-    return this._swingEntityById(this.state && this.state.playerId);
+    return rosterEntity(this.state, this.state && this.state.playerId);
   },
 
   // A line planted on an earlier visit comes down before this one goes up.
@@ -250,7 +233,7 @@ export const someonesCoursePlant = {
     row.cutIds.push(payload.id);
 
     // Cut one anchor loose: the builder collects the pieces — and your description.
-    const builder = this._swingEntityById(row.builderId);
+    const builder = rosterEntity(this.state, row.builderId);
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (builder && builder.pos && typeof spawnEntity === 'function') {
       for (let i = 0; i < SWING_LINE_TUNING.debrisPerAnchor; i += 1) {
@@ -311,7 +294,7 @@ export const someonesCoursePlant = {
 
     // Run it clean: each anchor passed in order, inside the timer.
     if (row.noddedAt < 0 && row.nextAnchor < row.anchorIds.length) {
-      const expected = this._swingEntityById(row.anchorIds[row.nextAnchor]);
+      const expected = rosterEntity(this.state, row.anchorIds[row.nextAnchor]);
       if (expected && expected.pos && passageAt(expected.pos, player.pos)) {
         if (row.runStartAt < 0) row.runStartAt = now;
         row.nextAnchor += 1;
@@ -324,8 +307,8 @@ export const someonesCoursePlant = {
             this.bus.emit(PLANTS_SWING_LINE_NOD_EVENT, { builderId: row.builderId, t: now });
             this.bus.emit('audio:cue', {
               id: 'confirm',
-              position: this._swingEntityById(row.builderId)?.pos
-                ? { x: this._swingEntityById(row.builderId).pos.x, z: this._swingEntityById(row.builderId).pos.z }
+              position: rosterEntity(this.state, row.builderId)?.pos
+                ? { x: rosterEntity(this.state, row.builderId).pos.x, z: rosterEntity(this.state, row.builderId).pos.z }
                 : null,
               gain: 0.6,
               rate: 0.9,

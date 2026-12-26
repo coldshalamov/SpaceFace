@@ -195,6 +195,7 @@ async function loadMain({ env = {}, isPackaged = false, isolatedEvidence = false
   const app = emitter({
     isPackaged,
     commandLine: { appendSwitch(name) { switches.push(name); } },
+    disableHardwareAcceleration() { switches.push('disable-hardware-acceleration'); },
     getVersion() { return '0.1.0'; },
     getPath(name) { return paths[name] || path.join(tmpRoot, `.electron-${name}`); },
     setPath(name, value) { paths[name] = value; },
@@ -290,7 +291,8 @@ async function loadMain({ env = {}, isPackaged = false, isolatedEvidence = false
 }
 
 test('main.cjs answers both Steam channels and validates the renderer payload', async () => {
-  const loaded = await loadMain({ env: { SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0' } });
+  // The updater starts once the window of a packaged build is showing.
+  const loaded = await loadMain({ env: { SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0' }, isPackaged: true });
   try {
     const unlock = loaded.ipcHandlers.get(steamworks.ACHIEVEMENT_UNLOCK_CHANNEL);
     const status = loaded.ipcHandlers.get(steamworks.STEAM_STATUS_CHANNEL);
@@ -350,6 +352,8 @@ test('preload exposes unlockAchievement and steamStatus on the allowlisted bridg
   const shell = exposed.spacefaceShell;
   assert.deepEqual(Object.keys(shell).sort(), [
     'buildInfo',
+    'crashNote',
+    'crashNoteStatus',
     'getWindowMode',
     'listHitchReports',
     'onPrepareQuit',

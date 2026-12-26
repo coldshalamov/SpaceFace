@@ -139,7 +139,6 @@ function boot(opts = {}) {
     parleyStarted: [],
     parleyDemand: [],
     parleyResolved: [],
-    parleyVoice: [],
     toasts: [],
   };
   bus.on('law:incidentReceipt', (p) => log.receipts.push(clone(p)));
@@ -152,7 +151,6 @@ function boot(opts = {}) {
   bus.on('pirateParley:started', (p) => log.parleyStarted.push(clone(p)));
   bus.on('pirateParley:demand', (p) => log.parleyDemand.push(clone(p)));
   bus.on('pirateParley:resolved', (p) => log.parleyResolved.push(clone(p)));
-  bus.on('pirateParley:voice', (p) => log.parleyVoice.push(clone(p)));
   bus.on('toast', (p) => log.toasts.push(clone(p)));
 
   return { sim, state, bus, player, station, log, seed, sectorId };
@@ -380,7 +378,8 @@ test('2. ambient pirate in low-security space with valuable cargo enters one tol
 
     stepSeconds(t.sim, 0.15);
     assert.ok(t.log.parleyStarted.length >= 1, 'parley started after stamp');
-    assert.equal(t.log.parleyVoice[0]?.situation, 'scan', 'first voice is scan');
+    const said = t.state.pirateParley.squads[ea.data.ai.squadId].said;
+    assert.equal(said[0]?.situation, 'scan', 'first voice is scan');
     for (const e of [entity(t.state, a), entity(t.state, b)]) {
       assert.equal(e.data.ai.passive, true, 'scan phase holds fire (passive)');
       assert.equal(isHostileToPlayer(e, 0, t.state), false, 'scan phase is not scanner-hostile');
@@ -389,19 +388,13 @@ test('2. ambient pirate in low-security space with valuable cargo enters one tol
     stepSeconds(t.sim, 2.2);
     assert.ok(t.log.parleyDemand.length >= 1, 'demand phase reached');
     assert.deepEqual(
-      t.log.parleyVoice.map((v) => v.situation).slice(0, 2),
+      said.map((v) => v.situation).slice(0, 2),
       ['scan', 'demand-cargo'],
       'scan then demand before any hostility flip',
     );
-    const demandVoice = t.log.parleyVoice.find((v) => v.situation === 'demand-cargo');
-    assert.ok(demandVoice, 'demand-cargo voice emitted');
-    assert.match(
-      demandVoice.text,
-      /Brake to yield|Clear 1200 to run/i,
-      'demand tells player how to comply (brake) and escape (clear 1200)',
-    );
-    const demandToast = t.log.toasts.find((toast) => /Brake to yield|Clear 1200/i.test(String(toast.text || '')));
-    assert.ok(demandToast || demandVoice.text, 'compliance/escape instruction is player-facing');
+    const { text } = t.log.parleyDemand[0];
+    assert.match(text, /hold brake to pay.*clear 1\.2 km to run/i);
+    assert.equal(t.log.toasts.some(toast => toast.text === text), false, 'the deck alone gives the demand');
 
     for (const e of [entity(t.state, a), entity(t.state, b)]) {
       assert.equal(isHostileToPlayer(e, 0, t.state), false, 'demand phase still non-hostile');

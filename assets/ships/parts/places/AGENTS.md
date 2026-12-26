@@ -11,4 +11,4 @@ registering a place is in `src/data/PLACE_REGISTRATION.md`; hero candidates are 
 - Author with `node scripts/author-place-archetype.mjs <place_id> [--blender=path/to/blender.exe]`, then
   `node scripts/promote-place-archetype.mjs <place_id>`. Register as `archetypeGlb` or `landmarkGlb` in
   `assets/ships/parts/parts_manifest.json`; a hero over the part profile declares `budgetClass: "landmark"`.
-- Checks: `check:atlas-integrity`, `check:parts-manifest`, `check:asset-reachability`.
+- Checks: `check:atlas-integrity`, `node scripts/check-parts-manifest.mjs`, `check:asset-reachability`.

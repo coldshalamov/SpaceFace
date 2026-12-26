@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureFittedRank } from '../src/data/pilotAdventure.js';
@@ -25,7 +25,9 @@ function clear(h) {
 }
 
 test('a packed hold sends the raid reward to the berth across death and Continue, exactly once', async t => {
-  const h = checkpointFlight(t, [economy, runSession]);
+  // f736857731 (SAVE-S2) routes slot writes through the campaign file store;
+  // a bare checkpointFlight now fails every write with 'Campaign storage unavailable'.
+  const h = await campaignFlight(t, [economy, runSession]);
   const { sim, state, save } = h;
   const initial = state.player.credits;
   assert.ok(addCargo(state, 'cmdty_food', 10000) > 0);
@@ -58,7 +60,7 @@ test('a packed hold sends the raid reward to the berth across death and Continue
 });
 
 test('pre-stamp saves keep an installed rank and a paid purse after the receipt ages out', async t => {
-  const h = checkpointFlight(t, [economy, runSession]);
+  const h = await campaignFlight(t, [economy, runSession]);
   const { sim, state, save } = h;
   clear(h);
   assert.equal(rank(state), 1);

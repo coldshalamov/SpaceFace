@@ -27,7 +27,6 @@ import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { addCryoIcePrecompile } from './cryoIce.js';
 import { addLagrangeWellPrecompile } from './lagrangeWell.js';
 
-const TAU = Math.PI * 2;
 const PLANET_SURFACES = Object.freeze({
   ice: 'assets/ships/release/surfaces/planet-detail/arena-ice.webp',
   scorched: 'assets/ships/release/surfaces/planet-detail/arena-scorched.webp',

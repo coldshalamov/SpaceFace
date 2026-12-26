@@ -232,25 +232,6 @@ export const worldEventsPlant = {
     this._unsubs = [];
     const on = lifecycle.listen(this);
     on('sector:exit', () => this._leave());
-    // A loaded save replaces the world: its clock may sit before an announcement this
-    // session already spoke, so the spoken history goes with the old world.
-    on('save:loaded', () => {
-      this._leave();
-      this._spoke.clear();
-      this.kit?.resetSpoken();
-    });
-    on('game:new', () => {
-      this._leave();
-      this._spoke.clear();
-      this.kit?.resetSpoken();
-    });
-    // Same world replacement, other spelling: peers subscribe this alias too, so a
-    // fresh run never inherits stale spoken keys whose occurrence keys repeat.
-    on('game:newGame', () => {
-      this._leave();
-      this._spoke.clear();
-      this.kit?.resetSpoken();
-    });
     on('physics:impact', p => this._live?.stager?.onImpact?.(this.kit, this._live.occ, p));
     on('mill:ground', p => {
       // A resident watch can respond even outside its own change of shift.

@@ -4,6 +4,7 @@
 // Boots the normal player URL, launches a real run, opens the Station Bar through
 // the screen manager, and verifies Bar offers share the Mission Board readiness
 // language/chips/button state.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -65,7 +66,7 @@ try {
   // serial shader-compilation backlog here, so this wait gets the boot-adjacent budget, not the
   // warm-UI one (30 s proved short under shard contention).
   await waitForVisible(page, '[data-screen="mainMenu"]', HEAVY_TIMEOUT_MS, 'main menu');
-  await clickButton(page, 'New Game');
+  await pressNewGame(page);
   await waitForVisible(page, '[data-screen="newGame"]', UI_TIMEOUT_MS, 'new game');
   await page.evaluate(() => {
     window.__sfBarLaunch = { started: false, failure: null };

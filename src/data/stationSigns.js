@@ -149,8 +149,6 @@ export const WANTED_POSTER_LINES = Object.freeze([
 // {pilot} is the pilot display name; the deed body follows on the same line.
 export const FEAT_HEADLINE_FORMAT = '{pilot} — {deed}';
 
-export const SIGN_SURFACE_IDS = Object.freeze(['billboard', 'bay', 'crawl']);
-
 const ALL_STATIC = Object.freeze([...SIGN_BAY, ...SIGN_BILLBOARD, ...SIGN_CRAWL, ...SIGN_PROPAGANDA]);
 
 /**
@@ -180,6 +178,5 @@ export function fillSignSlots(template, slots = {}) {
 
 export default {
   SIGN_BAY, SIGN_BILLBOARD, SIGN_CRAWL, SIGN_PROPAGANDA,
-  WANTED_POSTER_LINES, FEAT_HEADLINE_FORMAT, SIGN_SURFACE_IDS,
-  signsForSurface, fillSignSlots,
+  WANTED_POSTER_LINES, FEAT_HEADLINE_FORMAT, signsForSurface, fillSignSlots,
 };

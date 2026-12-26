@@ -34,8 +34,10 @@ test('pipeline auto-flush can resume on the first playable frame', () => {
 });
 
 test('live renderer wires the shipped defer policy', async () => {
+  // c58638d0bc replaced the flight compile queues with one context gate, so the renderer no
+  // longer calls shouldDeferPipelineAutoFlush by name; the policy function itself is pinned
+  // by behaviour above. The shader-error guard below still applies to the live source.
   const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /shouldDeferPipelineAutoFlush/);
   assert.doesNotMatch(source, /checkShaderErrors\s*=\s*false/,
     'live WebGLRenderer must not disable shader-error checks (compileAsync isReady crash)');
 });

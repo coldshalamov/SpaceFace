@@ -282,7 +282,7 @@ function ensureBountyTarget(ctx, mission) {
 }
 
 function fightDurationS(weapon, contact, mission) {
-  const archetype = (contact && contact.data && (contact.data.typeId || contact.data.defId))
+  const archetype = (contact && contact.data && contact.data.lootTableId)
     || (mission && mission.storyTarget && mission.storyTarget.archetype)
     || 'wasp_swarmer';
   const enemy = ENEMY_BY_ID.get(archetype);
@@ -296,7 +296,7 @@ function fightDurationS(weapon, contact, mission) {
 }
 
 function enemyReturnDps(contact, mission) {
-  const archetype = (contact && contact.data && (contact.data.typeId || contact.data.defId))
+  const archetype = (contact && contact.data && contact.data.lootTableId)
     || (mission && mission.storyTarget && mission.storyTarget.archetype)
     || 'wasp_swarmer';
   const spawn = makeEnemySpawnSpec(archetype, 1, { x: 0, z: 0 });
@@ -1084,23 +1084,23 @@ export function runHunterPublicRoute(options = {}) {
       }
     }
 
-    let homeReached = currentSectorId === HOME_SECTOR_ID;
-    if (!homeReached) {
-      const legHome = travelTimeS(currentSectorId, HOME_SECTOR_ID) + DOCK_OVERHEAD_S;
-      if (ctx.state.simTime + legHome <= horizonS) {
-        const moveHome = tryTravel(ctx, {
-          fromSectorId: currentSectorId,
-          toSectorId: HOME_SECTOR_ID,
-          travelS: legHome,
-          reason: `gate_toll:hunter_board:${boardLoop}:home`,
-          seed,
-          costs,
-          budget,
-        });
-        if (moveHome.ok) {
-          currentSectorId = HOME_SECTOR_ID;
-          homeReached = true;
-        }
+    // Even a local bounty ends in space. Budget the approach before
+    // docking for repairs or taking another writ at the home station.
+    let homeReached = false;
+    const legHome = travelTimeS(currentSectorId, HOME_SECTOR_ID) + DOCK_OVERHEAD_S;
+    if (ctx.state.simTime + legHome <= horizonS) {
+      const moveHome = tryTravel(ctx, {
+        fromSectorId: currentSectorId,
+        toSectorId: HOME_SECTOR_ID,
+        travelS: legHome,
+        reason: `gate_toll:hunter_board:${boardLoop}:home`,
+        seed,
+        costs,
+        budget,
+      });
+      if (moveHome.ok) {
+        currentSectorId = HOME_SECTOR_ID;
+        homeReached = true;
       }
     }
     let repairInfo = { spent: 0, readiness: damageInfo.readiness };

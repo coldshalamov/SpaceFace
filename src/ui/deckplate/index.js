@@ -9,11 +9,11 @@
 
 import { injectDeckplatePaint } from './paint.js';
 export { withScreenTransition } from './transition.js';
-export { dpMark, setDpMark, hasDpMark, DP_MARK_NAMES } from './marks.js';
+export { dpMark } from './marks.js';
 export { attachAttentionLamp } from './attend.js';
-export { injectDeckplatePaint, DECKPLATE_TYPED_PROPERTIES } from './paint.js';
-export { DP_MOTION, replayDpAnimation, dpReducedMotion } from './motion.js';
-export { dpIcon, hasDpIcon, DP_ICON_NAMES } from './icons.js';
+export { injectDeckplatePaint } from './paint.js';
+export { dpReducedMotion } from './motion.js';
+export { dpIcon } from './icons.js';
 
 const STYLE_ID = 'sf-deckplate-style';
 

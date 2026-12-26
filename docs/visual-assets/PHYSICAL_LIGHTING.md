@@ -2,7 +2,7 @@
 
 NOCTURNE now owns world-local lighting. Start with the
 [architecture](NOCTURNE_ARCHITECTURE.md), [asset-authoring guide](NOCTURNE_AUTHORING.md),
-[coverage inventory](nocturne/content-coverage.md), and [validation report](nocturne/VALIDATION.md).
+[coverage inventory](nocturne/content-coverage.md), and validation records ([content](nocturne/content-validation.md), [atmosphere](nocturne/atmosphere-validation.md)).
 Those documents supersede the initial two-fixture/six-event-light implementation described in
 this PR's earlier commits.
 

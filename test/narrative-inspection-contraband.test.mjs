@@ -29,7 +29,7 @@ for (const [commodityId, expected] of [
     state.world.enterSerial = 1;
     const inspections = [];
     bus.on('comms:popup', line => {
-      if (line.text.startsWith('RANDOM INSPECTION IN PROGRESS')) inspections.push(line);
+      if (line.id === 'trap_trap_inspection') inspections.push(line);
     });
     bus.emit('sector:enter', {
       sectorId, sector, entryPoint: { x: 0, z: 0 }, firstVisit: true,

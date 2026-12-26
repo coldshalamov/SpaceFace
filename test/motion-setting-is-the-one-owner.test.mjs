@@ -24,7 +24,8 @@ test('no module or stylesheet reads the OS reduced-motion flag except the one Mo
   for (const f of files) {
     if (f.split(String.fromCharCode(92)).join('/') === 'src/ui/accessibility.js') continue;
     const text = readFileSync(f, 'utf8');
-    if (/matchMedia\(\s*['"`]\(prefers-reduced-motion/.test(text) || /@media\s*\(\s*prefers-reduced-motion/.test(text)) bad.push(f);
+    // `matchMedia?.(` is the same read; without the `?.` here two screens slipped past this check.
+    if (/matchMedia\s*(?:\?\.)?\s*\(\s*['"`]\(prefers-reduced-motion/.test(text) || /@media[^{]*prefers-reduced-motion/.test(text)) bad.push(f);
   }
   assert.deepEqual(bad, [], 'read the Motion setting (html.sf-reduce-motion), never the OS media query');
 });

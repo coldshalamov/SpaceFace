@@ -1,11 +1,8 @@
 // NOCTURNE authoring data. These are scene-linear lighting values, not simulation state.
 // Hex colours are sRGB input converted once by THREE.Color. Distances are world units.
 // Point/spot intensities use Three's inverse-square convention (candela-like game units).
-function freeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freeze(child);
-  return Object.freeze(value);
-}
+
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
 // Existing visualFactory asteroid definitions with authored bright mineral/ice emission.
 export const NOCTURNE_LUMINOUS_ASTEROID_TYPES = freeze(['ast_metallic', 'ast_icy', 'ast_crystalline', 'ast_rare_exotic']);

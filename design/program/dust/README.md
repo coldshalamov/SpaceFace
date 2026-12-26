@@ -26,7 +26,7 @@ never duplicates them.
   P1d, `src/systems/encounterDirector.js`, `src/systems/telemetry.js`,
   `src/observability/sessionReport*.js`
 - `src/data/modules.js` / pricing data touched under P2, `src/ui/station/dust/*.js` (new files)
-- `src/ui/screens/starmap.js` and its focused test
+- `src/ui/screens/starmap.js` and its focused test (the Star Map screen was deleted as unreachable on 2026-12-06)
 - `src/ui/icons/**` (new), icon hook points limited to named files
 - `src/ai/combatDoctrine.js` variant rows + `src/data/enemies.js` archetype fields under P6
 - `scripts/dust-*.mjs`, `test/dust-*.test.mjs`, and the focused tests of files listed above
@@ -134,7 +134,7 @@ pass/fail/timeout report without touching the check chain.
 | P1c Exposure telemetry | **DONE** | counters in `telemetry.js` + `sessionReport` exposure section + `scripts/dust-exposure-digest.mjs`; test green |
 | P1d Community voice | **DONE** | `communityPersonality.js` (8 cards, grounded ids), 8 vignette rewrites (text-only, verbs intact); checks: encounter-shapes 354 ok, one-voice ok, index regen byte-identical; test 7/7 |
 | P2 Wallet + ending meter | **DONE** | early-rung fittings in `modules.js`; `src/ui/station/dust/endingMeter.js` + ledger hook (read-only); tests green |
-| P4 Starmap wayfinding | **DONE** | route preview via shipped planner, reachability ring (incl. wormhole), GOAL reticle, Engage Route CTA, CLOSE demoted, honest legend; 7/7 tests + ui-bench shot/walk |
+| P4 Starmap wayfinding | **DONE** (screen since deleted 2026-12-06) | route preview via shipped planner, reachability ring (incl. wormhole), GOAL reticle, Engage Route CTA, CLOSE demoted, honest legend; 7/7 tests + ui-bench shot/walk |
 | P5 Icon language | **DONE** (look sign-off) | `src/ui/icons/` (~47 glyphs) + market/contracts/tab hooks; test 7/7; captures: rows/tabs/board SHIPS. Follow-ups: ledger↔missions glyph twins, escort chevron ≈ dispatch affordance |
 | P6 AI brain spread | **DONE in scope** | `ENEMY_MIND_ARCHETYPES` (brood/grinder/specter/bulwark) + 4-of-6 samey enemies split + nest_carrier/furnace_maw broadside act variants; `test/dust-ai-spread.test.mjs` 10/10 (pairwise verb divergence TV≥0.15; determinism); ~350 focused gate tests green; kilnback/pallet_jack not split yet (decision log) |
 | P7 Suite discovery | **DONE** | `scripts/dust-suite-discover.mjs` + `SUITE_DISCOVERY_REPORT.md`: 4,248/4,957 unrouted (85.7%); 15-file sample 15/15 pass, ~3 h full serial estimate |

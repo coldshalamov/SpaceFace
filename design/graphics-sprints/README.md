@@ -1,5 +1,5 @@
 <!-- LIFETIME: STABLE -->
-<!-- Front door for this folder. EXPANSION_PROGRAM.md and TOP10_ROI_ASSET_PLAN.md are research context only. Craft and acceptance belong to docs/visual-assets/. -->
+<!-- Front door for this folder. Craft and acceptance belong to docs/visual-assets/. -->
 # Graphics Program — Start Here
 
 > **Manual sprint kit — explicit activation required.** The files in this folder coordinate named
@@ -21,35 +21,21 @@ authorize quality cuts, arbitrary asset budgets, or process metrics as substitut
    and its material-truth preflight before modeling, not only after a plastic/clay/primitive defect
    is reported.
 3. History and reference only; the plan is plans/first-hour/README.md. `build_map.md` and the old program queue do not dispatch work.
-4. [`design/program/EXPANSION_PROGRAM.md`](../program/EXPANSION_PROGRAM.md) and
-   [`TOP10_ROI_ASSET_PLAN.md`](TOP10_ROI_ASSET_PLAN.md) supply **research context and a measured
-   ranking only**. Historical Top-50 and revamp plans do not dispatch work.
-5. [`design/revamp/BP-08_VISUAL_ASSET_SPEC.md`](../revamp/BP-08_VISUAL_ASSET_SPEC.md) supplies missing
+4. [`design/revamp/BP-08_VISUAL_ASSET_SPEC.md`](../revamp/BP-08_VISUAL_ASSET_SPEC.md) supplies missing
    asset inventory and faction/role silhouette intent.
-6. [`QUALITY_RITUAL.md`](QUALITY_RITUAL.md) is a **historical evidence template**, not current routing
-   or acceptance authority. An admitted packet may reuse its critique prompts; iteration counts and
-   self-scores do not prove quality.
-7. [`00_ORCHESTRATION.md`](00_ORCHESTRATION.md) is a historical concurrency example. Its lanes become
-   relevant only when an admitted packet explicitly reactivates that topology.
-8. [`ASSET_PRODUCTION_LEDGER.md`](ASSET_PRODUCTION_LEDGER.md) records durable PQ-022/PQ-023 family
-   subdivision and craft evidence. It cannot dispatch, prioritize, or claim completion.
-9. [`VISUAL_ITERATION_PROTOCOL.md`](VISUAL_ITERATION_PROTOCOL.md) defines outcome-based scrutiny,
-   valid full-subject/game-camera evidence, story-grounded art briefs, defect escalation and
-   independent review. Iteration counts never grant or withhold acceptance.
 
 The canonical G0–G7 craft and acceptance contract lives at
 [`docs/visual-assets/`](../../docs/visual-assets/README.md)
 (`VISUAL_ASSET_PRODUCTION_STANDARD.md`). Install source was PR #89
-(`agent/visual-asset-production-standard` @ `09258529`). The production ledger tracks
-family packets and evidence against that standard; it does not replace it.
+(`agent/visual-asset-production-standard` @ `09258529`).
 
-`GOAL_FULL_PROFESSIONAL_GRAPHICS_REVAMP.md` is historical correction/evidence from the first revamp. It
-documents why geometry-only claims were rejected, but it is not an active acceptance contract or current
-status ledger. Handoffs are session evidence, not whole-program status.
-
-Whole-program progress and remaining work live only in `design/program/`. Do not infer current completion
+Whole-program progress and remaining work live only in [`plans/first-hour/`](../../plans/first-hour/README.md). Do not infer current completion
 from dated counts in this folder; verify the current manifest, runtime maps, checks, and player-route
 captures.
+
+The sprint kit this folder was built around — the orchestration example, the thread briefs A–C and E,
+the quality ritual, the iteration protocol, the production ledger, the handoff template, the
+integration gate and the goal prompts — is no longer in the tree; the pages are in git history.
 
 ## Quality doctrine
 
@@ -72,15 +58,11 @@ captures.
 | Document | Role |
 |---|---|
 | [`docs/visual-assets/`](../../docs/visual-assets/README.md) | **Canonical** craft states, G0–G7 gates, acceptance (not this folder) |
+| `LONG_TERM_GRAPHICS_OVERHAUL.md` | Durable architecture and evidence reference; its old build order and acceptance language is non-authoritative |
+| `MODERN_PARITY_LOOP.md`, `MODERN_PARITY_REFERENCES.json`, `REFERENCE_VALIDITY.json` | Measurement harness and its references, not a new authority |
 | `TOP50_WONDER_BUILD_PLAN.md` | Historical ranking and slice-exit research; no dispatch authority |
-| `FULL_GRAPHICS_REVAMP_GOAL.md` | Historical coverage/outcome reference |
-| `CLI_ASSET_FOUNDRY_EXECUTION_PLAN.md` | Historical CLI-pipeline research |
-| `QUALITY_RITUAL.md` | Historical evidence/critique template |
-| `00_ORCHESTRATION.md` | Historical concurrent-lane scaffold |
-| `THREAD_A_...` through `THREAD_E_...` | Historical lane briefs |
-| `BLENDER_EXCLUSIVE_LOCK.md` | Historical authoring-coordination notes; live process/path evidence controls |
-| `HANDOFF_TEMPLATE.md` | Historical handoff template |
-| `INTEGRATION_GATE.md` | Export/build/runtime integration checks |
-| `GOAL_PROMPTS.md` | Copyable lane prompts; subordinate to this README |
-| `ASSET_PRODUCTION_LEDGER.md` | Complete manifest-family routing, G0–G7 audit fields, VA/VP packets and controller prompt |
-| `VISUAL_ITERATION_PROTOCOL.md` | Non-gameable iteration, camera/framing validity, narrative dossier and stage defect checklists |
+| `VISUAL_ASSET_CATALOG.md`, `VISUAL_ASSET_CATALOG.json` | Read-only 2026-08 census and production routing, with the hull-triage appendix; not program state or visual acceptance |
+| `HULL_TRIAGE_2026-08-24.md` | Dated hull triage record (PQ-136.03) |
+| `CAMERA_VISIBLE_BUBBLE.md` | The R1 visible gameplay bubble and its framing scale |
+| `RESEARCH_work_signatures.md` | Craft findings on ambient NPC ships that read as doing a job |
+| `THREAD_D_PRESENTATION_CODE.md` | The one lane brief still here (VFX, feel, maps); a manual sprint lane, active only while explicitly activated |

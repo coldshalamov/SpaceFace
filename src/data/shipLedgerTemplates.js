@@ -2,12 +2,7 @@
 // this file owns voice variety only. Every source type carries at least four deterministic
 // variants so repeated cargo runs or wreck discoveries do not produce a stuttering log.
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  Object.freeze(value);
-  for (const child of Object.values(value)) deepFreeze(child);
-  return value;
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 const variants = (type, lines) => lines.map((text, index) => ({
   id: `${type}.${String(index + 1).padStart(2, '0')}`,

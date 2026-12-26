@@ -122,7 +122,7 @@ test('UI, Help, diagnostics and the worker see one stable sample, including anal
   lane.runner.prepareWithoutAdvance();
   pad.axes[0] = 0.8;
   pad.buttons[7].value = 0.7;
-  pad.buttons[5].pressed = true;
+  pad.buttons[10].pressed = true; // L3, the boost click
   ui.tick(1 / 60);
   assert.equal(ctx.gamepad.actions.fire.pressed, true);
   assert.equal(ctx.gamepad.actions.boost.pressed, true);
@@ -130,17 +130,17 @@ test('UI, Help, diagnostics and the worker see one stable sample, including anal
   // A live browser object can change while controls are being dispatched.
   pad.axes[0] = 0;
   pad.buttons[7].value = 0;
-  pad.buttons[5].pressed = false;
+  pad.buttons[10].pressed = false;
   lane.runner.prepareWithoutAdvance();
   const press = frames().at(-1);
   assert.equal(press.edge, true);
   assert.equal(press.frame.pads[0].buttons[7].value, 0.7);
   assert.equal(press.frame.pads[0].axes[0], 0.8);
-  assert.equal(press.frame.pads[0].buttons[5].pressed, true);
+  assert.equal(press.frame.pads[0].buttons[10].pressed, true);
   assert.doesNotThrow(() => structuredClone(press.frame));
   assert.deepEqual(lane.runner.getDiagnostics().gamepadIds, ['pilot']);
   assert.equal(reads(), 2);
-  assert.deepEqual(events, [['r1', true], ['r2', true], ['right', true]]);
+  assert.deepEqual(events, [['r2', true], ['l3', true], ['right', true]]);
   ui.tick(1 / 60);
   lane.runner.prepareWithoutAdvance();
   assert.equal(frames().at(-1).frame.pads[0].buttons[7].value, 0);
@@ -464,15 +464,15 @@ test('a blur whose focus event never arrives does not leave the title or the gam
   ui.tick(1 / 60);
   focused = false;
   win.dispatchEvent(new Event('blur'));
-  pad.buttons[5].pressed = true;
+  pad.buttons[10].pressed = true;
   ui.tick(1 / 60);
   assert.equal(ctx.gamepad.actions.boost.held, false, 'an unfocused window stays deaf');
   focused = true;
   ui.tick(1 / 60);
   assert.equal(ctx.gamepad.actions.boost.held, false, 'a button held through the gap stays released');
-  pad.buttons[5].pressed = false;
+  pad.buttons[10].pressed = false;
   ui.tick(1 / 60);
-  pad.buttons[5].pressed = true;
+  pad.buttons[10].pressed = true;
   ui.tick(1 / 60);
   assert.equal(ctx.gamepad.actions.boost.pressed, true);
 });

@@ -594,7 +594,11 @@ function withBossArmorPlates(system) {
         exposedArcHalfDeg: plate.arcHalfDeg,
       });
       bus.emit('audio:sfx', { id: 'boss_plate_tear', pos: boss.pos && { x: boss.pos.x, z: boss.pos.z } });
-      bus.emit('vfx:burst', { kind: 'armor_plate_tear', pos: outcome.spawnSpec.pos });
+      const at = outcome.spawnSpec.pos;
+      if (at) {
+        bus.emit('presentation:vfxCue', { id: 'capital.plateTear', lane: 'capital', pos: { x: at.x, z: at.z },
+          color: '#ffb35c', particles: 14, lights: 1, magnitude: 3 });
+      }
       bus.emit('toast', { text: 'Armor plate ripped off — weak spot exposed!', kind: 'good', ttl: 2.6 });
     }
   }

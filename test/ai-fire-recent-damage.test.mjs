@@ -166,16 +166,21 @@ test('defensive pilots share one trace read but only the hit pilot retaliates, f
   appendCombatTrace(state.combat, state.tick, 'damage.routed', { targetId: mate.id, actorId: target.id });
   let firstReads = 0;
   trace.events = new Proxy(trace.events, { get(events, key) {
-    if (key === '0') firstReads++;
+    if (typeof key === 'string' && /^\d+$/.test(key)) firstReads++;
     return events[key];
   } });
   state.world.asteroidField = { get rocks() { assert.fail('a kinetic shot read the prism field'); } };
   applyAIFiringIntent(decision, state);
   assert.equal(shooter.data.intent.fire, false);
+  const readsAfterFirst = firstReads;
   const retaliate = firingDecision(mate.id, target.id);
   applyAIFiringIntent(retaliate, state);
   assert.equal(mate.data.intent.fire, true);
-  assert.equal(firstReads, 1, 'the next pilot reused the same receipts');
+  // 5291acd49b ("share indexed combat receipts") validates the ordered ring by
+  // reading its first/last seq on every call, so the second pilot may touch up
+  // to 2 receipts for that check — but a re-walk of the trace would read all 8.
+  assert.ok(firstReads - readsAfterFirst <= 2,
+    `the next pilot reused the same receipts (${firstReads - readsAfterFirst} further reads)`);
   state.tick += 180;
   applyAIFiringIntent(retaliate, state);
   assert.equal(mate.data.intent.fire, true);

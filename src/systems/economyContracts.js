@@ -40,7 +40,7 @@ import { economyLiveEvents } from '../economy/marketModel.js';
 import { isPlayerWanted, heatLevelFor, wantedTierFor, HEAT_ESCAPE_FENCE_PAY_MULT } from './heat.js'; // READ-ONLY heat reads (C11)
 import {
   DENIABLE_PAY_SCALE, DENIABLE_CAUSE_TAG, DENIABLE_AMBUSH_CLAUSE, OUTLAW_FRIENDLY_PERSONALITIES,
-  ECON_CONTRACT_TEMPLATES, selectEconContract, fillCause, SCARCITY_PAY_SCALE, BLOCKADE_PAY_SCALE, BLOCKADE_RELIEF_CMDTYS,
+  ECON_CONTRACT_TEMPLATES, selectEconContract, fillCause, BLOCKADE_PAY_SCALE, BLOCKADE_RELIEF_CMDTYS,
   FIRST_TRADE_CONTRACT_STATION_ID,
   buildFirstTradeOffer,
   starvedOfferProse,
@@ -131,7 +131,6 @@ const FUEL_CMDTY = 'cmdty_fuel_cells';
 
 const DENIABLE_MIN_REP = -1000; // below any reachable standing: a deniable job asks for none
 const FENCE_CLEAN_CLAUSE = 'Clean paper, short pay. I do not set up my own carriers.'; // mercy fence's card
-const round = Math.round;
 
 /** True while the staged first-hour tutorial owns the voice channel (spec2/00 one-voice). */
 export function isOnboardingActive(state) {

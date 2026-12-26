@@ -85,7 +85,6 @@ export function createPl371LaneTithe() {
       on('npcjobs:unload', (p = {}) => this._onUnload(p));
       on('economy:chargeCredits', (p = {}) => this._onBilling(p));
       on('save:loaded', () => this._resyncFromFlags());
-      on('game:newGame', () => this._hardReset());
       this._resyncFromFlags();
     },
 
@@ -101,12 +100,11 @@ export function createPl371LaneTithe() {
       this._quietAt = null;
     },
 
-    _hardReset() { this._resetSession(); },
-
     _flags: encounter.storyFlags,
     _now: encounter.simulationTime,
 
     _resyncFromFlags() {
+      this._claim = encounter.claimedRock(this);
       // Live pods do not survive a load; the billing verdict does.
       this._podIds = [];
       this._billedAt = this._flags()?.[PL_371_BILLED_FLAG] === true ? this._now() : null;

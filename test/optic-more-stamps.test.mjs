@@ -25,6 +25,7 @@ import {
   ASHFALL_PICKET_REDOUBT_ID,
   CERES_PRISM_GALLERY_ID,
   IO_BOLTHOLE_ID,
+  OPTIC_SCATTER_ANCHOR_CLEARANCE,
   OPTIC_STRUCTURES,
   PALLAS_AMBUSH_KNOT_ID,
   SKER_GATEMOUTH_WICK_ID,
@@ -174,7 +175,7 @@ test('both new stamps compile to legal lattices and stand clear of belts and ber
     }
 
     // Placement: no cell sits inside a rock disc, and the lattice keeps clear
-    // of the sector's stations, gates (player entry points), and POI anchors.
+    // of the sector's stations. Gates are held for every stamp in the next test.
     const anchor = SECTOR_ANCHORS[spec.sectorId] || {};
     const extent = structureExtent(bodies);
     for (const field of anchor.fields || []) {
@@ -186,9 +187,40 @@ test('both new stamps compile to legal lattices and stand clear of belts and ber
       const gap = Math.hypot(spec.origin.x - station.pos.x, spec.origin.z - station.pos.z);
       assert.ok(gap >= 800, `${id} crowds ${station.id} berth (${gap.toFixed(0)})`);
     }
-    for (const gate of anchor.gates || []) {
-      const gap = Math.hypot(spec.origin.x - gate.pos.x, spec.origin.z - gate.pos.z);
-      assert.ok(gap >= extent + 800, `${id} crowds the ${gate.to} gate spawn (${gap.toFixed(0)})`);
+  }
+});
+
+// Gates stand close to their stations and a ship comes out of the gate it arrived by, so every
+// stamp is held to what a pilot meets there: rock no nearer a gate than a seeded lattice may
+// grow, and nothing on the straight run in from where the ship comes out.
+const GATE_ARRIVAL_WU = 240; // world.js: how far inside its gate a jumping ship comes out
+const ARRIVAL_RUN_CLEAR_WU = 100;
+
+function distanceToSegment(p, a, b) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+}
+
+test('every stamp leaves each gate, and the run out of it, open', () => {
+  for (const spec of OPTIC_STRUCTURES) {
+    const bodies = compileOpticStructure(spec).map((body) => (
+      { x: spec.origin.x + body.x, z: spec.origin.z + body.z, radius: body.radius }
+    ));
+    const gates = SECTOR_ANCHORS[spec.sectorId].gates;
+    assert.ok(gates.length > 0, `${spec.sectorId} has no gate to check ${spec.id} against`);
+    for (const gate of gates) {
+      const inward = 1 - GATE_ARRIVAL_WU / Math.hypot(gate.pos.x, gate.pos.z);
+      const arrival = { x: gate.pos.x * inward, z: gate.pos.z * inward };
+      for (const body of bodies) {
+        const edge = Math.hypot(body.x - gate.pos.x, body.z - gate.pos.z) - body.radius;
+        assert.ok(edge >= OPTIC_SCATTER_ANCHOR_CLEARANCE,
+          `${spec.id} crowds the ${gate.to} gate (${edge.toFixed(0)})`);
+        const run = distanceToSegment(body, arrival, { x: 0, z: 0 }) - body.radius;
+        assert.ok(run >= ARRIVAL_RUN_CLEAR_WU,
+          `${spec.id} sits on the run in from the ${gate.to} gate (${run.toFixed(0)})`);
+      }
     }
   }
 });

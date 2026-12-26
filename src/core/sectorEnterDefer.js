@@ -1,39 +1,10 @@
-// Emit-first sector:enter materializers used to run their whole spawn cohort
-// synchronously inside the emit (30+ listener bodies on a live enter — the
-// in-flight-hitches family). A cook-covered materializer instead defers its
-// body to this per-enter FIFO, which the renderer's deterministic census
-// (runArrivalMaterialization) drains in listener-registration order under
-// its own slice clock. Spawn order is identical either way — FIFO position
-// preserves the emit ordering the inline drain produced — and the cook's
-// provider pass re-runs covered systems as cheap dedupe-skips after.
+// Sim systems spawn inline inside their sector:enter listener; none defers. What the sim uses
+// here is deferredEnterNow / deferredEnterTick, which read sim time and tick unless a drain has
+// pinned an enter's own clock.
 //
-// The deferral can only ever apply where a drain owner will run. For hard
-// enters that is the cook: sectorEnterCookWillRun is published by the renderer
-// and encodes the same conditions its own sector:enter listener uses to reach
-// runArrivalMaterialization (live GPU, non-loading, non-continuous, not
-// session-recook-keep). For continuous enters the drain owner is the
-// handoff-hold's exempt collect beat — sectorEnterSeamDeferWillRun mirrors the
-// listener branch that arms _sectorHandoffStreamHoldS, and the beat drives the
-// same FIFO in bounded slices across the presented blend instead of inside the
-// emit tail. Headless runs, software GPU, loading enters, and noTeleport-only
-// enters (no hold arm) all take the unchanged inline path, so tests and the
-// sim keep byte-identical behavior.
-//
-// Entries stamped with an epoch that no longer matches the world's serial at
-// drain time belong to a superseded enter and are dropped — the new enter's
-// own emit re-enqueues its cohort, matching today's supersession semantics.
-//
-// drainDeferredEnterMaterializers is the safety valve: a cook that returns
-// before reaching the splice (mode left 'flight' between emit and render's
-// listener, no shell armed) would otherwise strand a whole cohort — the
-// epoch guard can never match again. Draining the live-epoch entries inline
-// restores exactly the pre-deferral emit-path behavior for that enter.
-//
-// dropDeadDeferredEnterEntries is the supersession clear: it drops ONLY the
-// dead-epoch seam leftovers and leaves the new enter's live cohort queued for
-// the census splice. Draining inline here would run the fresh cohort against
-// the departing sector arg inside the emit — then the census splice would find
-// the queue empty and run every registered provider a second time anyway.
+// The queue producer below has no runtime caller, and the drains are only reached from the page
+// renderer, so the queue stays empty in every shipped runtime. They go with the page's provider
+// loops (design/program/engine/TARGET.md, slice 6). Do not register new work here.
 import {
   notePacedFrameSpend,
   pacedFrameSpend,
@@ -189,26 +160,6 @@ export function drainDeferredEnterSlice(state, sector, budgetMs, holdEpoch) {
   if (steps > 0) notePacedFrameSpend(now() - startedAt);
   return steps;
 }
-// True while the deferred-enter queue holds this provider live under the
-// world's current epoch — queued-not-yet-driven or suspended mid-stream on a
-// held iterator. Inline sweeps that share the provider's mutable state must
-// defer to the slice clock: a second driver on the same array would race the
-// held iterator's indexes.
-export function deferredEnterProviderInFlight(state, provider) {
-  const render = state && state.render;
-  const queue = render && Array.isArray(render.deferredEnterMaterializers)
-    ? render.deferredEnterMaterializers : null;
-  if (!queue || !queue.length || typeof provider !== 'function') return false;
-  const liveEpoch = state.world && Number.isFinite(state.world.enterSerial)
-    ? state.world.enterSerial : null;
-  for (const entry of queue) {
-    if (!entry || entry.provider !== provider || entry.done) continue;
-    if (entry.epoch != null && liveEpoch != null && entry.epoch !== liveEpoch) continue;
-    return true;
-  }
-  return false;
-}
-
 // All producers append here. Drains can shift, clear or splice the FIFO, so
 // rebuild once on their next append. The index never owns or drains an entry.
 const providerIndex = new WeakMap();

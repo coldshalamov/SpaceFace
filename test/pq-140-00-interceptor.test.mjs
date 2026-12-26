@@ -374,10 +374,11 @@ test('PQ-140.00 capital target crossing pass clears mass clearance without stall
   // Interceptor must maintain committed flight and not stall or brake outside capital
   assert.equal(req.brake, false, 'interceptor must not emergency brake against capital crossing pass');
   assert.ok(req.forceLocal.forward > 0, 'interceptor must maintain forward momentum');
-  // Trajectory destination must clear the capital target clearance envelope (radius 45 + capitalTargetClearance 60 = > 105 WU)
-  const finalWaypt = req.trajectory.at(-1);
-  assert.ok(finalWaypt, 'trajectory must exist');
-  assert.ok(finalWaypt.z >= 75, `crossing path must maintain clearance past capital, got z=${finalWaypt.z}`);
+  // Steering-goal destination must clear the capital target clearance envelope (radius 45 + capitalTargetClearance 60 = > 105 WU)
+  // dc288a386/f10b1bfd replaced the trajectory array with the frozen steering goal (goal.pointZ).
+  const finalWaypt = req.goal;
+  assert.ok(finalWaypt, 'steering goal must exist');
+  assert.ok(finalWaypt.pointZ >= 75, `crossing path must maintain clearance past capital, got z=${finalWaypt.pointZ}`);
 });
 
 test('PQ-140.00 dynamic moving target with high closing speed (opposite direction)', () => {

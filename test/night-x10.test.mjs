@@ -15,7 +15,7 @@ import {
   isModeAvailable,
 } from '../src/systems/survivalUnlocks.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
-import { survivalDraft, CRUCIBLE_PURCHASE_SPEND_REASON } from '../src/systems/survivalDraft.js';
+import { survivalDraft, CRUCIBLE_PURCHASE_SPEND_REASON, SWARM_SERVICE_OFFER_KIND } from '../src/systems/survivalDraft.js';
 import { buildRecoveryPlan } from '../src/combat/playerDefeat.js';
 import { swarmBankEligible } from '../src/systems/swarmBank.js';
 
@@ -227,21 +227,28 @@ test('one purchase transaction reads the armory shelf once', () => {
   }
 });
 
+// f8fe38aaf0 ("Take the hand straight to the Bench... [FND:STRUCT-SWARM-ONE-BENCH]")
+// deleted the stock-module purchase path (_fitStockOffer and the armory tests):
+// the Bench now sells hulls and services only, and a module-kind pending can no
+// longer arise from currentOffers(). The duplicate-receipt guard it pinned —
+// _onSpent clears _pendingPurchase before resolving, so a replayed receipt
+// refunds nothing — still protects refused hull/service purchases.
 test('a duplicated spend receipt refunds once, not twice', () => {
   const emitted = [];
   survivalDraft.state = {
     run: { phase: 'draft' },
     player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [null] }], activeShipIndex: 0 },
     playerId: 1,
-    entities: new Map([[1, { id: 1, hull: 5, hullMax: 10 }]]),
+    entities: new Map([[1, { id: 1, hull: 10, hullMax: 10, armorHp: 0, armorMax: 0 }]]),
   };
   survivalDraft.bus = { emit: (event, payload) => emitted.push({ event, payload }), on: () => () => {} };
   survivalDraft.registry = { get: () => null };
   survivalDraft._preparationPending = null;
   survivalDraft._trials = new Map();
   survivalDraft._wave = 3;
-  // No ships owner answers, so the fit refuses and the wallet is refunded — once.
-  survivalDraft._pendingPurchase = { id: 'offer_x', price: 25, defId: 'wpn_x', kind: 'module' };
+  // A hull_patch on an already-sound hull refuses after the charge, so the
+  // wallet is refunded — once, however many times the receipt is replayed.
+  survivalDraft._pendingPurchase = { id: 'offer_x', price: 25, kind: SWARM_SERVICE_OFFER_KIND, service: 'hull_patch' };
   const receipt = { reason: CRUCIBLE_PURCHASE_SPEND_REASON, credits: 25 };
   survivalDraft._onSpent(receipt);
   survivalDraft._onSpent(receipt);

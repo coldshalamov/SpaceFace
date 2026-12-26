@@ -3,7 +3,7 @@
 This implementation extends the existing lighting PR, preserves SpaceFace's Look and physical
 materials, and gives local lighting one renderer-owned allocation system. It is a substantial
 runtime implementation, with a deliberately bounded forward renderer. It is **not a claim of
-completed target-hardware acceptance**. See [validation](nocturne/VALIDATION.md), the
+completed target-hardware acceptance**. See [content validation](nocturne/content-validation.md), [atmosphere validation](nocturne/atmosphere-validation.md), the
 [authoring guide](NOCTURNE_AUTHORING.md), and the [coverage inventory](nocturne/content-coverage.md).
 
 ## Ownership and frame order

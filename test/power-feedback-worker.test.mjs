@@ -78,8 +78,8 @@ test('Shove follows the Swarm packet once at the visible hull, across a stale st
   assert.equal(fx.sparks.emitted - before, 2);
   const [position, velocity, size] = fx.sparks.attrs;
   for (const i of [before, before + 1]) {
-    assert.equal(position.getX(i), 40);
-    assert.ok(Math.abs(position.getZ(i)) > actor.radius);
+    assert.ok(position.getX(i) < 40, 'pressure enters on the trailing face');
+    assert.ok(Math.abs(Math.hypot(position.getX(i) - 40, position.getZ(i)) - actor.radius) < 1e-4, 'on the drawn hull');
     assert.ok(velocity.getX(i) > 0 && velocity.getZ(i) === 0, 'pressure points outwards despite lateral drift');
     assert.ok(size.getX(i) >= 3.5);
   }
@@ -98,7 +98,9 @@ test('Pull grips a packet-only target on accepted contact, independently of velo
   const [position, velocity, , color] = fx.sparks.attrs;
   let streaks = 0;
   for (let i = 0; i < fx.sparks.highWater; i++) if (color.getW(i) === SPARK_SHAPE.STREAK) {
-    assert.equal(position.getX(i), 40); assert.ok(velocity.getX(i) < 0);
+    // Tension leaves the leading face of the hull (178656e576).
+    assert.ok(position.getX(i) < 40); assert.ok(velocity.getX(i) < 0);
+    assert.ok(Math.abs(Math.hypot(position.getX(i) - 40, position.getZ(i)) - 9) < 1e-4);
     streaks++;
   }
   assert.equal(streaks, 2);
@@ -205,7 +207,8 @@ test('A delayed stake does not replay its four-second hold as flight or bind a r
   assert.ok(fx.sparks.attrs[0].getW(12) < 0.02);
   deliver('massSeed:staked', { targetId: 2, pos: actor.pos, endAt: 4.98 });
   step(61);
-  assert.equal(fx.sheets.sustainedCursor, 2);
+  assert.deepEqual(sustainedKinds(fx),
+    [SHEET_KIND.CLAMP_VANE, SHEET_KIND.CLAMP_VANE, SHEET_KIND.TENSION_CABLE], 'anchor, first jaw and cable');
   actor.occupantGeneration++; step(62);
   assert.equal(fx.sheets.sustainedCursor, 0);
   assert.equal(fx.activeStakes.size, 0);
@@ -214,11 +217,12 @@ test('A delayed stake does not replay its four-second hold as flight or bind a r
 test('Plow keeps packet-only cargo arcs and its launch wake until the receipt expires', t => {
   const { state, fx, actor, deliver, step } = fixture(t);
   actor.type = 'asteroid';
-  state.fields.active.push({ id: 'cone', kind: 'cone', ownerId: 1, center: { x: 10, z: 0 }, radius: 220 });
-  state.fields.plow = { held: [{ id: actor.id }] };
+  state.fields.active.push({ id: 'cone', kind: 'cone', ownerId: 1, center: { x: 10, z: 0 }, radius: 220,
+    dir: { x: 1, z: 0 }, halfAngleRad: 0.6 });
+  state.fields.plow = { held: [{ id: actor.id, generation: actor.occupantGeneration, f: 40, l: 0 }] };
   step(61);
   assert.equal(fx.stats.plowArcSegments, 8);
-  deliver('fields:plowLaunched', { count: 1, ids: [actor.id], dir: { x: 1, z: 0 }, energisedUntil: 4 });
+  deliver('fields:plowLaunched', { count: 1, ids: [actor.id], dir: { x: 1, z: 0 }, speed: 180, energisedUntil: 4 });
   state.fields.active.length = 0;
   state.fields.plow.held.length = 0;
   step(62);

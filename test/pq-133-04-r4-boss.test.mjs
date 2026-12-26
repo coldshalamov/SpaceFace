@@ -300,11 +300,13 @@ test('identity regression: zero bounty, no loot, and the authored row is otherwi
   assert.equal(def.loot, null, 'no authored loot');
   assert.deepEqual(def.directionalArmor, { frontArcDeg: 150, frontMult: 0.25, rearArcDeg: 150, rearMult: 1.6 });
   assert.deepEqual(def.prowSurface, { arcDeg: 150, material: 'plate' });
-  assert.equal(def.combatDoctrineId, 'brawler_commit');
+  // 137a5564a6 split the samey heavyweights: the Foreman declares interceptor_flyby
+  // (its mass-420 flight profile still flies the committed-ram passes).
+  assert.equal(def.combatDoctrineId, 'interceptor_flyby');
   const h = boot();
   const { boss } = spawnBoss(h);
   assert.equal(boss.data.bountyCr, 0);
   assert.equal(boss.data.loot, null);
   assert.equal(boss.data.lootTableId, BOSS);
-  assert.equal(boss.data.ai.combatDoctrineId, 'brawler_commit');
+  assert.equal(boss.data.ai.combatDoctrineId, 'interceptor_flyby');
 });

@@ -300,9 +300,10 @@ assert.doesNotMatch(launcher, /require\(['"]electron['"]\)/,
 assert.match(launcher, /installed\s*===\s*declared/,
   'the launcher must refresh stale Electron package metadata before runtime provisioning');
 assert.equal(packageJson.scripts.electron, 'node scripts/launch.mjs --build=dev --shell=desktop');
-// engines floor+cap (0da33a7e9da): Node 22.12+ required, 25 excluded — the deploy chain's
-// runtime window; the pin tracks the declared range rather than the bare floor.
-assert.equal(packageJson.engines.node, '>=22.12.0 <25');
+// engines floor+cap: Node 22.13+ required (f423252fdd, "require the Node the lint tool
+// needs"), 25 excluded — the deploy chain's runtime window; the pin tracks the declared
+// range rather than the bare floor.
+assert.equal(packageJson.engines.node, '>=22.13.0 <25');
 assert.match(main, /existing-instance/);
 assert.match(main, /port-conflict/);
 assert.match(main, /navigation-failed/);

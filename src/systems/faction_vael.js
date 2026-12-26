@@ -7,7 +7,7 @@
 //     and transferable by throwing it (LOG: `LIEN TRANSFERRED: <name> NOW OWES THE VAEL.`)
 //   · Page Nine (E-18): mid-job the addendum activates and the clamp lands
 //   · script-etched hull text (scan line; page 9 readable at close range)
-//   · Override Head: while the Line holds a ship you fire its thrusters
+//   · Override Head: its thrust lives with the other Line heads (combat/lineHeadBehaviors.js)
 //
 // THE LEDGER — the paper layer grown around those bones (same system, same book):
 //   · THE BOOK — the player's contract standing: clauses honored vs stains broken.
@@ -62,7 +62,6 @@ import {
   entityIndexFresh, queryTagged, queryTypes,
   registerEntityTag, syncEntityTags,
 } from '../core/entityQuery.js';
-import { LINE_HEAD_TAG } from './lineHeads.js';
 import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_vael';
@@ -399,7 +398,6 @@ const anchorForRows = [];
 const tenderRows = [];
 const anchorRows = [];
 const transferRows = [];
-const headRows = [];
 const sweepRows = [];
 const censusRows = [];
 const TRANSFER_TYPES = Object.freeze(['ship', 'machine']);
@@ -980,25 +978,6 @@ export const vaelLiens = {
     }
     this.helpers.removeEntity(anchor.id, { reason: 'vael_lien_released' });
     return true;
-  },
-
-  /** Override Head: while the Line holds a ship you fire ITS thrusters. */
-  _overrideHead(state, dt) {
-    const rows = queryTagged(state, LINE_HEAD_TAG, headRows);
-    for (let i = 0; i < rows.length; i++) {
-      const holder = rows[i];
-      if (!holder || holder.alive === false || holder.data?.lineHeadId !== VAEL_OVERRIDE_HEAD.id) continue;
-      const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
-      const target = tether && tether.active ? state.entities.get(tether.targetId) : null;
-      if (!target || target.alive === false) continue;
-      const aim = holder.id === state.playerId
-        ? Number(state.input?.aimAngle) || 0
-        : Number(holder.rot) || 0;
-      target.vel.x += Math.cos(aim) * VAEL_OVERRIDE_HEAD.thrustAccel * dt;
-      target.vel.z += Math.sin(aim) * VAEL_OVERRIDE_HEAD.thrustAccel * dt;
-      this.bus.emit('vael:overrideThrust', { holderId: holder.id, targetId: target.id, aim, tick: state.tick });
-    }
-    rows.length = 0;
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2163,7 +2142,6 @@ export const vaelLiens = {
     const visit = this._visit(state, v);
     if ((scans?.telegraph ?? dt) > 0) this._telegraphTenders(state, v);
     this._tickAnchors(state, dt, v);
-    this._overrideHead(state, dt);
     // The bucket census is a fast index (rows re-prove ownership): refresh at 20 Hz.
     if ((scans?.scan ?? dt) > 0 || !this._scanCache || this._scanState !== state) {
       this._scanCache = this._scan(state);

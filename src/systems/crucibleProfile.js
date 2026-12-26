@@ -4,6 +4,7 @@
 
 import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32 } from '../core/rng.js';
+import { wallNowIso } from '../core/wallNow.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
 import { normalizeMutators } from '../data/survivalMutators.js';
@@ -62,7 +63,7 @@ function resetProfileStorage() {
 function nowIso() {
   if (injectedNow) return injectedNow();
   try {
-    return new Date().toISOString();
+    return wallNowIso();
   } catch {
     return '1970-01-01T00:00:00.000Z';
   }

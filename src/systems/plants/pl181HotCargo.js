@@ -74,8 +74,6 @@ export function createPl181HotCargo() {
       const on = encounter.listenIfPresent(this);
       on('dock:docked', (p = {}) => this._onDocked(p));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyAndReset,

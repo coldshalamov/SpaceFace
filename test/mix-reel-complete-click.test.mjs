@@ -61,7 +61,7 @@ const strainAt = (bus, state, tick) => {
 test('pure seat law: travel floor, silence gap and a live line are all required', () => {
   const voice = resolveReelCompleteClick({ armed: true, travelWU: 60, lastReelTick: 100, nowTick: 130, lineActive: true });
   assert.equal(voice.recipeId, 'sfx_hitch_latch', 'the existing hitch latch, never a generic confirm');
-  assert.equal(voice.caption, 'Line seated.');
+  assert.equal(voice.caption, 'Rope seated.');
   assert.equal(voice.play, true);
   assert.equal(resolveReelCompleteClick({ armed: false, travelWU: 60, lastReelTick: 100, nowTick: 130, lineActive: true }), null, 'pay-out / cleared bout never seats');
   assert.equal(resolveReelCompleteClick({ armed: true, travelWU: MASSLINE_REEL_SEAT_MIN_TRAVEL_WU - 1, lastReelTick: 100, nowTick: 130, lineActive: true }), null, 'a tap on the winch is not a completed reel');

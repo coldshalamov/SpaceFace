@@ -4,13 +4,6 @@
 // consumed 24–48px per control, and installed six listeners on every painted key.
 // Existing fh-* classes remain the fallback outside the scoped Orbital station skin.
 
-export function fhUrl(rel) {
-  // This module sits four directories under the server root (src/ui/station/screens/),
-  // one deeper than the src/ui/screens/ helpers it mirrors — it needs four `..` hops.
-  try { return new URL('../../../../assets/ui/kit/assets/' + rel, import.meta.url).href; }
-  catch { return '/assets/ui/kit/assets/' + rel; }
-}
-
 /** Explicit caller-provided layout/semantic colour only; never an inline cascade lock. */
 export function pin(node, props) {
   if (!node?.style) return node;

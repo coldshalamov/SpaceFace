@@ -72,7 +72,7 @@ test('ring size factor: big rings turn slower (centrifuge gravity), clamped', ()
   assert.equal(resolveRingSizeFactor(-3), 1);
 });
 
-test('dock pulse: the berthed station eases its ring and thumps, others ignore it', () => {
+test('dock pulse: the berthed station eases its ring, others ignore it', () => {
   const tracker = createInfrastructureMotionTracker();
   const bus = createFakeBus();
   tracker.bindEvents(bus);
@@ -97,8 +97,9 @@ test('dock pulse: the berthed station eases its ring and thumps, others ignore i
   const pulsedStep = mesh.userData.ring1.rotation.z - before;
   assert.ok(pulsedStep < plainStep * 0.5, `ring eases mid-hold: ${pulsedStep} vs ${plainStep}`);
 
-  // Contact thump lands on the berthed station only.
-  assert.ok(mesh.scale.x > 2, `berthed station thumps: ${mesh.scale.x}`);
+  // 8cb1ba0b63 [FND:FX-48] keeps dock feedback on the rings: scaling the station
+  // root would move fixed berth markers, so the hull scale stays at its base.
+  assert.equal(mesh.scale.x, 2, 'berthed station hull scale untouched');
   tracker.updateStationMotion(neighbor, other, 10.4, 0.1);
   assert.equal(other.scale.x, 2, 'neighbor station untouched');
   tracker.unbindEvents();
@@ -126,7 +127,7 @@ test('dock pulse: undock reuses the last berth and surges the ring', () => {
   plain.updateStationMotion(station, plainMesh, 21.6, 0.1);
   const plainStep = plainMesh.userData.ring1.rotation.z - plainBefore;
   assert.ok(surgeStep > plainStep * 1.2, `release surges the ring: ${surgeStep} vs ${plainStep}`);
-  assert.ok(mesh.scale.x < 2, `release dips the hull: ${mesh.scale.x}`);
+  assert.equal(mesh.scale.x, 2, 'release leaves hull scale untouched (FX-48 rings-only feedback)');
   tracker.unbindEvents();
 });
 

@@ -313,7 +313,7 @@ test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { t
   }
 });
 
-test('SWING-01: a crate swung on the Line breaks small ships in Swarm and only knocks them about outside it', { timeout: 600000 }, async () => {
+test('SWING-01: a crate swung on the Line breaks small ships in Swarm and outside it', { timeout: 600000 }, async () => {
   for (const seed of SEEDS.slice(0, 4)) {
     const swarm = await runCase(seed, 'held', { crate: true, swarm: true });
     const adventure = await runCase(seed, 'held', { crate: true });
@@ -324,7 +324,10 @@ test('SWING-01: a crate swung on the Line breaks small ships in Swarm and only k
     assert.ok(swarm.brokenByHaul >= 2, `Swarm: one swing breaks at least two (${swarm.brokenByHaul})`);
     assert.equal(swarm.kills, swarm.brokenByHaul);
     assert.ok(adventure.contacts > 0 && adventure.damage > 0, 'Adventure: the same swing lands');
-    assert.equal(adventure.kills, 0, 'and kills nothing');
-    assert.equal(adventure.brokenByHaul, 0);
+    // 1058a44d07 ([FND:SIM-HAUL-ADVENTURE]): the haul break — breakage, sticking wrecks and all —
+    // runs outside Swarm too; only the Swarm words/credit differ. The old "knocks them about
+    // outside it" expectation (4800b86d55's Swarm-only gate) is retired.
+    assert.ok(adventure.brokenByHaul >= 2, `Adventure: one swing breaks at least two (${adventure.brokenByHaul})`);
+    assert.equal(adventure.kills, adventure.brokenByHaul);
   }
 });

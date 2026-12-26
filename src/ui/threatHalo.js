@@ -924,12 +924,16 @@ export function createThreatHalo(root, bus) {
     // S11: the last few hostiles receive their hunt order. Pulse each named off-screen arrow
     // once — the pilot learns the tail is burning in before it re-enters the frame. The class
     // is removed by applySlots after the window; reduced-motion CSS holds it steady instead.
-    huntUnsub = bus.on('swarm:hunt', (payload) => {
+    // The last three are named on their own order, ahead of the slower hunt call.
+    const pulseHunters = (payload) => {
       const ids = payload && Array.isArray(payload.ids) ? payload.ids : [];
       if (!ids.length) return;
       const until = performance.now() + 900;
       for (const id of ids) huntPulseUntil.set(String(id), until);
-    }, { committedPresentation: true });
+    };
+    const offHunt = bus.on('swarm:hunt', pulseHunters, { committedPresentation: true });
+    const offLastThree = bus.on('swarm:lastThree', pulseHunters, { committedPresentation: true });
+    huntUnsub = () => { offHunt?.(); offLastThree?.(); };
     bossTelegraphUnsub = bus.on('capitalBoss:telegraph', (payload) => {
       const fightId = payload && payload.fightId;
       if (fightId == null) return;

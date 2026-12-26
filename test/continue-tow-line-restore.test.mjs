@@ -33,6 +33,12 @@ async function towShardAndSave() {
   try {
     const s = host.state;
     const p = s.entities.get(s.playerId);
+    // The opening now starts at Helios' berth approach (5c5db013b7 / 68f9e49ffe), where the
+    // staged tableau rock sits ~58 u from the hull and every bearing corridor is blocked.
+    // This test needs the open space the old spawn had, so stand the ship off in empty space.
+    if (p.pos && Number.isFinite(p.pos.x)) { p.pos.x = 4000; p.pos.z = 3000; }
+    if (p.vel) { p.vel.x = 0; p.vel.z = 0; }
+    await host.step(2);
     const sector = s.world.currentSectorId;
     const clear = (a, from, to) => !s.entityList.some((e) => {
       if (!e || !e.alive || e.id === p.id || !e.pos || e.type === 'projectile' || e.type === 'fx') return false;
@@ -227,6 +233,16 @@ test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F pr
     assert.ok(left < -1, `A yaws it left (${left.toFixed(2)} rad in 20 ticks)`);
     await host.step(30);
 
+    // One F tap releases the saved line. (The along-the-nose W check below runs after the tap:
+    // on the line the rope swings the hull round the shard. W on the line has its own test.)
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(3);
+    assert.equal(s.player.tether.active, false, 'one F tap lets go');
+    assert.equal(playerLines(s).length, 0, 'no line is left on the ship');
+    await host.step(30);
+
     // W thrusts along the nose the pilot just set.
     const x0 = ship.pos.x, z0 = ship.pos.z, heading = ship.rot;
     const forwardBefore = ship.vel.x * Math.cos(heading) + ship.vel.z * Math.sin(heading);
@@ -236,15 +252,27 @@ test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F pr
     assert.ok(Math.hypot(dx, dz) > 20, `W flies the restored hull (${Math.hypot(dx, dz).toFixed(1)} u in 60 ticks)`);
     assert.ok(forwardAfter > forwardBefore + 5,
       `W adds forward speed (${forwardBefore.toFixed(1)} -> ${forwardAfter.toFixed(1)} u/s)`);
-    assert.ok(Math.abs(wrapA(Math.atan2(dz, dx) - heading)) < 0.35, 'it flies along the nose the keys set');
+    assert.ok(Math.abs(wrapA(Math.atan2(dz, dx) - heading)) < 0.35, `it flies along the nose the keys set (off by ${Math.abs(wrapA(Math.atan2(dz, dx) - heading)).toFixed(2)} rad, heading ${heading.toFixed(2)}, disp ${dx.toFixed(1)},${dz.toFixed(1)}, vel now ${ship.vel.x.toFixed(1)},${ship.vel.z.toFixed(1)})`);
+  } finally { host.dispose(); }
+});
 
-    // One F tap releases the saved line.
-    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
-      tetherAttachment: captureDisplayedLineIdentity(s) }));
-    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
-    await host.step(3);
-    assert.equal(s.player.tether.active, false, 'one F tap lets go');
-    assert.equal(playerLines(s).length, 0, 'no line is left on the ship');
+// The pilot's first push happens with the reloaded line still on. Direction is not judged: the rope
+// swings the hull round the shard, so "along the nose" is checked after release in the test above.
+test('Continue mid-tow: W drives the hull while the saved line is still on', async (t) => {
+  const { envelope } = await towShardAndSave();
+  const host = await continueSave(t, envelope);
+  try {
+    const s = host.state;
+    const ship = s.entities.get(s.playerId);
+    const x0 = ship.pos.x, z0 = ship.pos.z, heading = ship.rot;
+    const forward = () => ship.vel.x * Math.cos(heading) + ship.vel.z * Math.sin(heading);
+    const before = forward();
+    await holdKey(host, 'KeyW', 60);
+    const moved = Math.hypot(ship.pos.x - x0, ship.pos.z - z0);
+    assert.equal(s.player.tether.active, true, 'the line stayed on through the push');
+    assert.ok(moved > 20, `W flies the restored hull on its line (${moved.toFixed(1)} u in 60 ticks)`);
+    assert.ok(forward() > before + 5,
+      `W adds forward speed on the line (${before.toFixed(1)} -> ${forward().toFixed(1)} u/s)`);
   } finally { host.dispose(); }
 });
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // check-wave15-flight-boot.mjs — Wave 1.5 verification plan step 2+6.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -67,11 +68,7 @@ try {
   // The menu needs a few more seconds after SF exists before its buttons are enabled. Asserting the
   // click without waiting for the button turned the second failure mode into "New Game button",
   // which reads like the button is missing rather than not ready yet.
-  await page.waitForFunction(() => {
-    const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
-    return [...document.querySelectorAll('button')].some((b) => !b.disabled && norm(b.textContent).includes('New Game'));
-  }, null, { timeout: EVAL_TIMEOUT_MS });
-  assert.equal(await clickButton(page, 'New Game'), true, 'New Game button');
+  await pressNewGame(page, { timeout: EVAL_TIMEOUT_MS });
   await waitForVisible(page, '[data-screen="newGame"]', 10000, 'new game screen');
   assert.equal(await clickButton(page, 'Launch'), true, 'Launch button');
 

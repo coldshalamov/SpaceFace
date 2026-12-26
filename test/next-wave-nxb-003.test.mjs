@@ -24,7 +24,10 @@ function flightState() {
     settings: {
       gameplay: { controlScheme: 'pilot', powerFire: 'press' },
       controls: {
-        bindings: {},
+        // G18-02 (b931aac851) moved the beacon off KeyU to the context wheel, and
+        // e18edc6d6f gave Space to break-roll: bind the sampled verbs explicitly
+        // so this file tests sampled-edge semantics, not the default layout.
+        bindings: { deployBeacon: ['KeyU'], tether: ['Space', 'KeyF'] },
         gamepad: { enabled: false },
         touch: { enabled: false },
       },
@@ -73,13 +76,15 @@ function countTrue(samples, field) {
 }
 
 test('one press schedule counts the same verbs at 30, 60 and 120 Hz catch-up', () => {
+  // KeyR's old charge-detonate letter left with the wheel move (G18-02); Digit4
+  // (the Bomb power, still a default seat) is the second sampled verb here.
   const events = [
     ['KeyU', true],
-    ['KeyR', true],
+    ['Digit4', true],
     ['KeyU', false],
-    ['KeyR', false],
+    ['Digit4', false],
     ['KeyU', true],
-    ['KeyR', true],
+    ['Digit4', true],
   ];
   const rates = [1 / 30, 1 / 60, 1 / 120];
   const totals = [];
@@ -97,11 +102,11 @@ test('one press schedule counts the same verbs at 30, 60 and 120 Hz catch-up', (
     }
     const collapsedCount = {
       beacon: countTrue(collapsedSteps, 'beacon'),
-      detonate: countTrue(collapsedSteps, 'detonate'),
+      bomb: countTrue(collapsedSteps, 'bomb'),
     };
     const splitCount = {
       beacon: countTrue(splitSteps, 'beacon'),
-      detonate: countTrue(splitSteps, 'detonate'),
+      bomb: countTrue(splitSteps, 'bomb'),
     };
     assert.deepEqual(collapsedCount, splitCount);
     totals.push(collapsedCount);
@@ -111,7 +116,7 @@ test('one press schedule counts the same verbs at 30, 60 and 120 Hz catch-up', (
   assert.deepEqual(totals[0], totals[1]);
   assert.deepEqual(totals[1], totals[2]);
   assert.equal(totals[0].beacon, 2);
-  assert.equal(totals[0].detonate, 2);
+  assert.equal(totals[0].bomb, 2);
 });
 
 test('a second catch-up step does not repeat one press, and a second press is not lost', () => {
@@ -211,13 +216,17 @@ test('a tap sampled as a screen opens does not fire on the way out', () => {
   host.owner.destroy();
 });
 
-test('releasing a tether alias does not drop a different key that is still held', () => {
+test('a tether alias tap while the other alias is held does not toggle the line', () => {
+  // 766443bdeb (owner ruling 2026-12-13): the Rope is a plain toggle — a press on a
+  // free line latches, a press on an attached line lets go that same tick, and a
+  // release by itself never cuts. Alias taps while the verb is held are no-ops.
   const tick = LINE_TICK_S;
   const host = boot();
-  host.player.tether.active = true;
   key(host.owner, 'Space', true);
   const started = step(host.owner, host.state, tick);
+  assert.equal(started.latch, true, 'a press on a free line latches');
   assert.equal(started.cut, false);
+  host.player.tether.active = true;
   key(host.owner, 'KeyF', true);
   key(host.owner, 'KeyF', false);
   const alias = step(host.owner, host.state, tick);
@@ -225,8 +234,12 @@ test('releasing a tether alias does not drop a different key that is still held'
   assert.equal(alias.latch, false);
   key(host.owner, 'Space', false);
   const letGo = step(host.owner, host.state, tick);
-  assert.equal(letGo.cut, true, 'letting go of the key that is actually held still cuts');
+  assert.equal(letGo.cut, false, 'a bare release never cuts under the toggle grammar');
   assert.equal(letGo.latch, false);
+  key(host.owner, 'KeyF', true);
+  const again = step(host.owner, host.state, tick);
+  assert.equal(again.cut, true, 'a fresh press on the attached line lets go at once');
+  assert.equal(again.latch, false);
   host.owner.destroy();
 });
 
@@ -266,22 +279,22 @@ test('a direct key-map harness still gets one rising edge', () => {
   host.owner.destroy();
 });
 
-test('tether release is consumed before the next latch and never shares its command', () => {
+test('a same-gap tether release is consumed before the next latch, one command per step', () => {
+  // Toggle grammar (766443bdeb): the release sampled in the same gap as the next
+  // press spends its own step with no command; the press latches on the next one.
   const tick = LINE_TICK_S;
   const host = boot();
-  host.player.tether.active = true;
   key(host.owner, 'Space', true);
   const held = step(host.owner, host.state, tick);
+  assert.equal(held.latch, true);
   assert.equal(held.cut, false);
-  assert.equal(held.latch, false);
   key(host.owner, 'Space', false);
   key(host.owner, 'Space', true);
   const released = step(host.owner, host.state, tick);
-  assert.equal(released.cut, true);
-  assert.equal(released.latch, false);
-  host.player.tether.active = false;
+  assert.equal(released.latch, false, 'the consumed release shares no command with the queued press');
+  assert.equal(released.cut, false);
   const again = step(host.owner, host.state, tick);
-  assert.equal(again.latch, true);
+  assert.equal(again.latch, true, 'the press sampled behind the release still latches');
   assert.equal(again.cut, false);
   const quiet = step(host.owner, host.state, tick);
   assert.equal(quiet.latch, false);
@@ -295,8 +308,8 @@ test('reversed wall-clock stamps do not reorder sampled verbs', () => {
     const pairs = [
       ['KeyU', true],
       ['KeyU', false],
-      ['KeyR', true],
-      ['KeyR', false],
+      ['Digit4', true],
+      ['Digit4', false],
       ['KeyU', true],
       ['Digit4', true],
     ];
@@ -315,11 +328,10 @@ test('reversed wall-clock stamps do not reorder sampled verbs', () => {
   const reversed = play([900, 10, 5, 800, 1, 400]);
   assert.deepEqual(reversed, forward);
   assert.equal(forward.filter((sample) => sample.beacon).length, 2);
-  assert.equal(forward.filter((sample) => sample.detonate).length, 1);
-  assert.equal(forward.filter((sample) => sample.bomb).length, 1);
+  assert.equal(forward.filter((sample) => sample.bomb).length, 2);
   const bombSteps = forward.map((sample) => sample.bomb);
   assert.deepEqual(bombSteps, reversed.map((sample) => sample.bomb));
-  assert.equal(bombSteps.filter(Boolean).length, 1);
+  assert.equal(bombSteps.filter(Boolean).length, 2);
 });
 
 function installDom() {

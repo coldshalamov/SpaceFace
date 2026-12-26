@@ -1,4 +1,7 @@
 import { NPC_JOB_PHASE } from './npcJobs.js';
+import { bodyReadCurrent } from './jobBodyPose.js';
+import { avoidObstacle } from '../characters/ruckusRules.js';
+import { RUCKUS } from '../data/ruckus.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
@@ -275,8 +278,10 @@ export const trafficRoleOps = {
     }
     // A working hull that scrapes a rock, a crate or its neighbour has had an accident, not an attack. Read
     // as violence, one scrape at Helios made the whole harbour bolt at full burn into the next hull.
-    const accident = p.origin?.kind === 'collision'
-      && (!attacker || attacker.type !== 'ship' || isWorkingHull(attacker));
+    // Nobody runs from a hull that hurt itself: a ship with no traffic job that clipped a rock was
+    // recorded as its own attacker, and the workers round it bolted from a friend.
+    const accident = (attacker != null && attacker === victim) || (p.origin?.kind === 'collision'
+      && (!attacker || attacker.type !== 'ship' || isWorkingHull(attacker)));
     if (!accident) this._recordViolence(x, z, attackerId, victimId, Number.isFinite(state && state.simTime) ? state.simTime : 0, attacker, victim);
     // The spill names what landed: a whip-flung mass reads as the mass, not as gunfire.
     const cause = p.origin && typeof p.origin.kind === 'string' ? p.origin.kind : 'combat_damage';
@@ -807,7 +812,9 @@ export const trafficRoleOps = {
     if (jobId) {
       if (jobs && typeof jobs.interrupt === 'function') {
         const threat = this._violenceThreatScratch;
-        threat.entityId = hit.attackerId != null ? hit.attackerId : hit.victimId;
+        // Only an attacker is something to run from. With none, the hurt hull stood in as the threat:
+        // workers bolted from a friend flung past them, and a struck worker fled from itself.
+        threat.entityId = hit.attackerId;
         threat.x = hx;
         threat.z = hz;
         threat.untilSimT = untilSimT;
@@ -1065,9 +1072,13 @@ export const trafficRoleOps = {
     const current = entity.data.cargoManifest || rec.manifest;
     const loaded = current?.totalQty > 0;
     rec.carrying = loaded;
-    const steer = (target, reach) => {
-      const dx = target.pos.x - entity.pos.x, dz = target.pos.z - entity.pos.z;
-      const distance = Math.hypot(dx, dz);
+    const steer = (target, reach, around = false) => {
+      const distance = Math.hypot(target.pos.x - entity.pos.x, target.pos.z - entity.pos.z);
+      // The long loaded haul goes round a hull parked across it; pushing straight wedged the barge.
+      const goal = around ? avoidObstacle(entity, target.pos, indexedShipLikeScan(state),
+        (entity.radius || 0) - RUCKUS.radius) : target.pos;
+      const dx = goal.x - entity.pos.x, dz = goal.z - entity.pos.z;
+      const span = Math.max(1, Math.hypot(dx, dz));
       const close = distance <= reach;
       const aim = Math.atan2(dz, dx);
       const propulsion = resolvePropulsionProfile(entity, state);
@@ -1088,19 +1099,24 @@ export const trafficRoleOps = {
         const decel = Math.max(1, propulsion.rcsReverseAccel);
         const speed = close ? 0 : Math.min(TRAFFIC_ROLES.ore_carrier.speed,
           Math.sqrt(2 * decel * Math.max(0, distance - reach * 0.6)));
-        const vx = leadX + dx / Math.max(1, distance) * speed - (entity.vel?.x || 0);
-        const vz = leadZ + dz / Math.max(1, distance) * speed - (entity.vel?.z || 0);
+        const vx = leadX + dx / span * speed - (entity.vel?.x || 0);
+        const vz = leadZ + dz / span * speed - (entity.vel?.z || 0);
         const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
         const forward = vx * c + vz * s;
         const side = -vx * s + vz * c;
-        const throttle = Math.max(-1, Math.min(1, forward /
-          Math.max(1, forward < 0 ? propulsion.rcsReverseAccel : propulsion.rcsForwardAccel)));
+        // Forward throttle also asks the drive's governor for that fraction of combat speed, so a
+        // bare correction settles short of the asked speed (19 of 22). Ask for the speed too.
+        const wanted = (leadX + dx / span * speed) * c + (leadZ + dz / span * speed) * s;
+        const correction = forward / Math.max(1, forward < 0 ? propulsion.rcsReverseAccel : propulsion.rcsForwardAccel);
+        const throttle = Math.max(-1, Math.min(1, forward > 0
+          ? Math.max(correction, wanted / Math.max(1, propulsion.combatSpeed || entity.maxSpeed || 100))
+          : correction));
         const strafe = Math.max(-1, Math.min(1, side / Math.max(1, propulsion.rcsStrafeAccel)));
         this._routeIntent(entity, strafe, throttle, false, aim, false);
         return close;
       }
       const brakeAccel = Math.max(1, propulsion.reverseAccel || 0, (propulsion.mainAccel || 0) * 0.72);
-      const closing = Math.max(0, ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / Math.max(1, distance));
+      const closing = Math.max(0, ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / span);
       const brake = close || Math.cos(aim - (entity.rot || 0)) < 0.85
         || closing * closing / (2 * brakeAccel) >= distance - reach;
       const speed = Math.min(TRAFFIC_ROLES.ore_carrier.speed,
@@ -1114,7 +1130,7 @@ export const trafficRoleOps = {
       const tally = this._heliosTallyPoint();
       if (tally && rec.tallyManifestId !== current.manifestId) {
         rec.targetId = refinery.id;
-        const at = steer({ pos: tally }, HELIOS_TALLY_REACH);
+        const at = steer({ pos: tally }, HELIOS_TALLY_REACH, true);
         const drift = Math.hypot(entity.vel?.x || 0, entity.vel?.z || 0);
         if (!at || drift > HELIOS_TALLY_STILL) {
           rec.tallyHoldSince = null;
@@ -1135,7 +1151,7 @@ export const trafficRoleOps = {
         return;
       }
       rec.targetId = refinery.id;
-      if (steer(refinery, (refinery.radius || 0) + DOCK_RANGE)
+      if (steer(refinery, (refinery.radius || 0) + DOCK_RANGE, true)
         && this._emitArrival(entity, rec, refinery, { manifest: current })) {
         this._setTrafficManifest(entity, rec,
           this._buildMinerManifest(entity, rec.dockSeq, null, 0, 'ore_carrier'));
@@ -2720,10 +2736,11 @@ export const trafficRoleOps = {
     if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred
       || !physicsBodyNativeReady(entity) || record?.entity !== entity || !record.body
       || !Number.isInteger(owner?._simTick) || this.state.tick - owner._simTick < 0
-      || this.state.tick - owner._simTick > 2
-      || (record.spec.dynamic !== false && record._postStepReadTick !== owner.tick)) return null;
+      || this.state.tick - owner._simTick > 2) return null;
     try {
       if (record.body.isEnabled() === false) return null;
+      // A wreck at rest sleeps; it must still be cuttable.
+      if (record.spec.dynamic !== false && !bodyReadCurrent(record, owner.tick)) return null;
       const pos = record.body.translation(), vel = record.body.linvel();
       const rotation = record.body.rotation(), angular = record.body.angvel();
       const origin = owner._frameOrigin || { x: 0, z: 0 };

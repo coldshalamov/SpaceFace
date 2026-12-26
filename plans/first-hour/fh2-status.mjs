@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Assignments combine related changes. The landing gate checks tags, reverts, deletes and ratchets.
 // The job list is plans/first-hour/fh2-jobs.json (tracked; the lanes and seat feeders read it).
+// A finished row is one line holding only what these programs read; fullRowAt names the commit with all of it.
 //
 //   node plans/first-hour/fh2-status.mjs              # counts by lane and risk, then the open jobs by wave
 //   node plans/first-hour/fh2-status.mjs --open       # open jobs only, one line each (id, lane, seat, risk, wave)
@@ -36,6 +37,13 @@ export function readFoundationJobs() {
 
 export function landingChecker(jobs) {
   return foundationLandingChecker(jobs, { root: REPO });
+}
+
+// The board as text, with trimmed finished rows left on one line each.
+function boardText(plan) {
+  const rows = [];
+  return JSON.stringify(plan, (key, v) => (v?.fullRowAt ? `@row${rows.push(v) - 1}` : v), 2)
+    .replace(/"@row(\d+)"/g, (_, i) => JSON.stringify(rows[i])) + '\n';
 }
 
 // Shared files and replay recordings both reserve a slot for one writer.
@@ -374,6 +382,8 @@ function pathCovered(p, files) {
 //   ratchet-invalid          ratchets is not an array of check-arch row ids
 export function lintJobs(jobs, readBrief, options = {}) {
   const findings = [];
+  // A trimmed finished row carries no brief to check. One that has reopened is checked like any other.
+  const trimmed = (j) => Boolean(j.fullRowAt) && !options.isOpen?.(j);
   const ids = new Set(jobs.map((j) => j.id));
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const push = (rule, job, detail) => findings.push({ rule, job: job.id, detail });
@@ -421,6 +431,7 @@ export function lintJobs(jobs, readBrief, options = {}) {
       if (!ids.has(d)) push('depends-unknown', j, `dependsOn "${d}" is not a job in fh2-jobs.json`);
     }
     if (j.supersededBy && !ids.has(j.supersededBy)) push('successor-unknown', j, j.supersededBy);
+    if (trimmed(j)) continue;
     if (j.domain) {
       // Foundation briefs are inline. The dispatcher renders their files and design at HEAD.
       if (!j.design?.trim() || !j.check?.trim() || !j.files?.length) {
@@ -445,6 +456,7 @@ export function lintJobs(jobs, readBrief, options = {}) {
 
   const prJobs = new Map();
   for (const j of jobs) {
+    if (trimmed(j)) continue;
     const nums = new Set();
     for (const m of `${j.id} ${j.title || ''}`.matchAll(/\bpr[-\s]?(\d{3,})\b/gi)) nums.add(m[1]);
     for (const n of nums) {
@@ -688,8 +700,8 @@ async function main() {
   const jobs = Array.isArray(plan) ? plan : plan.briefs;
 
   if (argv.has('--tier')) {
-    for (const j of jobs) j.risk = j.riskOverride || tier(j);
-    writeFileSync(jobsPath, JSON.stringify(plan, null, 2) + '\n');
+    for (const j of jobs) if (!j.fullRowAt) j.risk = j.riskOverride || tier(j);
+    writeFileSync(jobsPath, boardText(plan));
     console.log(`risk tiers written: ${[1, 2, 3].map((n) => `tier ${n}: ${jobs.filter((j) => j.risk === n).length}`).join(', ')}`);
     process.exit(0);
   }
@@ -867,7 +879,7 @@ async function main() {
     if (detail?.domain) {
       group = { ...detail, scope: group.scope, pending: selectParts(group, id),
         risk: detail.riskOverride || detail.risk || tier(detail),
-        dependsOn: detail.dependsOn.filter(d => outstanding.some(p => p.id === d)) };
+        dependsOn: (detail.dependsOn || []).filter(d => outstanding.some(p => p.id === d)) };
     }
     console.log(group.id, '·', group.scope, '· tier', group.risk, '·', group.pending.length, 'remaining');
     console.log(group.title);
@@ -877,6 +889,10 @@ async function main() {
       console.log(detail.id, state.text, detail.brief || detail.title);
       if (detail.supersededBy) console.log('Superseded by', detail.supersededBy);
       for (const entry of state.surviving || []) console.log(' surviving:', entry);
+      if (detail.fullRowAt) {
+        console.log(`Trimmed row. Full brief: git show ${detail.fullRowAt}:plans/first-hour/fh2-jobs.json`);
+        return;
+      }
       console.log(detail.design || briefReaderFor(jobsPath)(detail.brief)?.trim() || 'Missing brief');
       if (detail.supersededBy) return;
       if (detail.domain) {

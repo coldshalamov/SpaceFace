@@ -1,8 +1,7 @@
-// X-02 v4 — live-fire integration. Boots the real production runtime (node-safe lane, seed
-// 4242 — the stranger/replay harness pattern) and drives the opening rail to the raid beat:
-// the Claim Jumper's wing must actually fire and land rounds on the player once armed, never
-// damage a bystander (onboarding_wing_ward), never file an npc_piracy/hostile_fire case for
-// its lesson shots, and exit on its designed terms (<=30% hull or the beat completing).
+// X-02 — live integration. Boots the real production runtime (node-safe lane, seed 4242 — the
+// stranger/replay harness pattern) and drives the opening rail to the raid beat. Roping the raider
+// is the whole lesson (a2516702c7), so on that latch the Claim Jumper's wing says its piece and
+// leaves: it never fires, never touches anyone, opens no law case, flies off the field and is gone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -10,18 +9,18 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { EGRESS } from '../src/data/aiBehaviours.js';
 import { createStrangerPilot, createServices } from '../scripts/lib/bench/playthroughPilots.mjs';
 
 const DT = 1 / 60;
 const CAP_TICKS = 60 * 220;
-const OBSERVE_TICKS = 60 * 90;
+const OBSERVE_TICKS = 60 * 90; // a parked wing drifts home at about a minute
+const FOLLOW_TICKS = 60 * 20;
+const FOLLOW_GAP = 600; // wu, inside the range at which a runner counts as gone
 const STUB_LEDGER = {
   recordTrade() {}, recordCreditsNoSale() {}, recordDecision() {}, recordNote() {}, sampleVerbs() {},
 };
 
-// Acquisition fixed on board row 560: the latch now hands the wing an authoritative
-// 'onboarding_raid:' ATTACK_RUN (doctrine.js AUTHORITATIVE_ASSIGNMENT_PREFIXES) that outranks
-// the squad vote the passive raider was poisoning, and flee swaps it for DISENGAGE.
 // The node-safe production lane is headless by contract. Several onboarding test files install a
 // partial `globalThis.document` stub at module scope and never remove it; under
 // `--test-isolation=none` that stub outlives them and flips DOM-aware systems (onboarding's panel,
@@ -39,7 +38,7 @@ function withHeadlessGlobals() {
   };
 }
 
-test('X-02 v4: the wing fires, hits only the player, opens no law case, and exits on its own terms', { timeout: 600000 }, async (t) => {
+test('X-02: the latch on the raider sends the wing away without a shot or a law case', { timeout: 600000 }, async (t) => {
   t.after(withHeadlessGlobals());
   const runtime = await createAuthoritativeRuntime({
     profileId: 'production', nodeSafeOnly: true, seed: 4242,
@@ -73,8 +72,7 @@ test('X-02 v4: the wing fires, hits only the player, opens no law case, and exit
   const pilot = createStrangerPilot({ state, bus, ledger: STUB_LEDGER, services });
 
   const wingFires = [];
-  const playerHits = [];
-  const stray = [];
+  const wingHits = [];
   const incidents = [];
   const wingId = () => (state.onboarding?.raid?.ids?.wing) ?? null;
   bus.on('combat:fire', (p) => {
@@ -82,12 +80,8 @@ test('X-02 v4: the wing fires, hits only the player, opens no law case, and exit
   });
   bus.on('combat:damage', (p) => {
     if (!p) return;
-    const wid = wingId();
     const attacker = p.attackerId ?? p.ownerId ?? p.actorId;
-    if (attacker === wid) {
-      if (p.targetId === state.playerId) playerHits.push({ tick: state.tick, amount: p.amount });
-      else stray.push({ tick: state.tick, targetId: p.targetId });
-    }
+    if (attacker === wingId()) wingHits.push({ tick: state.tick, targetId: p.targetId });
   });
   for (const ev of ['law:incidentOpened', 'law:incidentReceipt', 'law:dispatch']) {
     bus.on(ev, (p) => incidents.push({ ev, cause: p && p.cause, attackerId: p && (p.attackerId ?? p.subjectId), targetId: p && p.targetId }));
@@ -115,12 +109,9 @@ test('X-02 v4: the wing fires, hits only the player, opens no law case, and exit
     const raid = state.onboarding?.raid;
     const raiderId = raid?.ids?.raider;
     if (raid && raid.active && wingId() != null && raiderId != null && raidLatchTick < 0) {
-      // The arming trigger is the first latch on the raider: park the player beside it and
-      // stage the beat's documented signal — the 'tether:latched' emit the tether system makes
-      // on a real latch. No kernel attachment is staged: its reel physics drags the crippled
-      // hulk into the parked hull and kills it inside the wing's response window — a staging
-      // artifact, not the lesson (a real tow reels the raider along behind the ship). Everything
-      // downstream (wing arming, live fire, wards, law) is the production path.
+      // Park the player beside the raider and stage the 'tether:latched' emit the tether system
+      // makes on a real latch. No kernel attachment: its reel physics drags the crippled hulk
+      // into the parked hull. Everything downstream is the production path.
       const raider = state.entities.get(raiderId);
       if (raider && raider.alive !== false && raider.pos) {
         p.pos.x = raider.pos.x + 60; p.pos.z = raider.pos.z + 20;
@@ -128,52 +119,46 @@ test('X-02 v4: the wing fires, hits only the player, opens no law case, and exit
         raidLatchTick = state.tick;
       }
     }
-    if (state.tick % 1800 === 0) {
-      const ob = state.onboarding || {};
-      console.log(`  [t=${Math.round(state.simTime)}s] beat=${ob.currentBeat} raid=${ob.raid ? `active=${ob.raid.active} wing=${ob.raid.ids?.wing} done=${ob.raid.wingDone}` : 'none'} raidLatch=${raidLatchTick}`);
-    }
   }
-  console.log(`  [end] raid=${JSON.stringify(state.onboarding?.raid && { active: state.onboarding.raid.active, ids: state.onboarding.raid.ids, wingDone: state.onboarding.raid.wingDone })} fires=${wingFires.length} hits=${playerHits.length}`);
-  { const w = state.entities.get(wingId()); const pl = state.entities.get(state.playerId);
-    if (w) console.log(`  [wing] roe=${w.data?.ai?.roe} passive=${w.data?.ai?.passive} targetId=${w.data?.ai?.targetId ?? w.combat?.targetId ?? null} forceFlee=${w.data?.ai?.forceFlee} hull=${w.hull} weapons=${JSON.stringify(w.data?.weapons?.map(x => x && x.defId))} distToPlayer=${pl && w.pos && pl.pos ? Math.round(Math.hypot(w.pos.x - pl.pos.x, w.pos.z - pl.pos.z)) : '?'}`); }
   assert.ok(wingId() != null, 'the raid wing spawned');
-  assert.ok(raidLatchTick >= 0, 'the player latched the raider (the arming beat)');
+  assert.ok(raidLatchTick >= 0, 'the player latched the raider');
 
-  // Observe the armed window. The player holds position rather than flying the pilot: the
-  // pilot completing the whip mid-window would race the wing's response window, and parked
-  // geometry is the deterministic read on the wing's own behavior. When the towed raider dies
-  // (the lesson landing, or the staged kernel line reeling it into the parked hull), the wing's
-  // squad morale legitimately scatters — it flees the shock, then re-presses its still-
-  // authoritative ATTACK_RUN once the stamp expires. Once the fire evidence is in, the beat is
-  // closed on the wing's own designed terms: hull dropped to the scripted <=30% flee threshold,
-  // so _stepRaidWing writes the honest 'onboarding_raid:withdrawn' DISENGAGE.
-  for (let i = 0; i < OBSERVE_TICKS; i++) {
+  const wing = state.entities.get(wingId());
+  const player = state.entities.get(state.playerId);
+  assert.equal(state.onboarding.beatDoneAt.raider != null, true, 'the latch ends the lesson');
+  assert.equal(state.onboarding.raid.wingDone, true, 'the same latch releases the wing');
+  assert.equal(wing.data.ai.roe, 'hold_fire');
+  assert.equal(wing.data.ai.activity.reason, 'onboarding_raid:withdrawn');
+
+  const exits = [];
+  bus.on('ai:egressExit', (p) => exits.push(p.entityId));
+  const present = () => wing.alive !== false && state.entities.get(wing.id) === wing;
+  const gap = () => Math.hypot(wing.pos.x - player.pos.x, wing.pos.z - player.pos.z);
+  let lastGap = gap();
+  // The pilot shadows it for a while, then gives up and sits there: it must still get away.
+  const spot = { x: player.pos.x, z: player.pos.z };
+  const follow = () => {
+    const d = Math.hypot(wing.pos.x - spot.x, wing.pos.z - spot.z);
+    if (d <= FOLLOW_GAP) return;
+    spot.x = wing.pos.x - (wing.pos.x - spot.x) * FOLLOW_GAP / d;
+    spot.z = wing.pos.z - (wing.pos.z - spot.z) * FOLLOW_GAP / d;
+  };
+  for (let i = 0; i < OBSERVE_TICKS && present(); i++) {
+    if (i < FOLLOW_TICKS) follow();
+    player.pos.x = spot.x; player.pos.z = spot.z;
     runtime.runTicks(1, DT);
-    const p = state.entities.get(state.playerId);
-    if (!p || p.alive === false) break;
-    const raid = state.onboarding?.raid;
-    if (raid && (raid.wingDone || !raid.active)) break;
-    const w = wingId() != null ? state.entities.get(wingId()) : null;
-    if (w && wingFires.length >= 1 && playerHits.length >= 1 && !raid.wingDone) {
-      w.hull = Math.min(w.hull, Math.floor((w.hullMax || 60) * 0.2));
-    }
+    if (present()) lastGap = gap();
   }
 
-  const player = state.entities.get(state.playerId);
-  assert.ok(player && player.alive !== false, 'the stranger survives the live-fire lesson');
-  assert.ok(wingFires.length >= 1, 'the wing fired at least one live shot');
-  assert.ok(playerHits.length >= 1, 'a wing round landed on the player');
-  assert.equal(stray.length, 0, `no wing packet touched a non-player: ${JSON.stringify(stray.slice(0, 4))}`);
-  const wid = wingId();
+  assert.ok(player.alive !== false, 'the stranger survives the lesson');
+  assert.ok(!present(), `the wing is gone, not parked ${Math.round(lastGap)} wu from the pilot`);
+  assert.ok(exits.includes(wing.id), 'it left by the flee exit');
+  assert.ok(lastGap >= EGRESS.distanceWu, `it was out of the fight when it went (${Math.round(lastGap)} wu)`);
+  assert.equal(wingFires.length, 0, 'the wing never fires');
+  assert.equal(wingHits.length, 0, `the wing touched nobody: ${JSON.stringify(wingHits.slice(0, 4))}`);
   const lawAgainstWing = incidents.filter((r) =>
     (r.cause === 'npc_piracy' || r.cause === 'hostile_fire')
-    && (r.attackerId === wid || r.targetId === wid || r.targetId === state.playerId));
+    && (r.attackerId === wing.id || r.targetId === wing.id || r.targetId === state.playerId));
   assert.equal(lawAgainstWing.length, 0,
-    `no npc_piracy/hostile_fire for the wing's lesson: ${JSON.stringify(lawAgainstWing.slice(0, 4))}`);
-  const raid = state.onboarding?.raid;
-  const wing = wid != null ? state.entities.get(wid) : null;
-  const fledOrDone = !!(raid && (raid.wingDone || !raid.active))
-    || !!(wing && wing.data && wing.data.ai && wing.data.ai.forceFlee);
-  assert.ok(fledOrDone || (wing && wing.hull / (wing.hullMax || 1) <= 0.3) || !wing,
-    'the wing exits on its designed terms (beat done, forceFlee, or ≤30% hull)');
+    `no npc_piracy/hostile_fire for the wing: ${JSON.stringify(lawAgainstWing.slice(0, 4))}`);
 });

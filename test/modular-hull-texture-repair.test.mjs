@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { repairHull } from '../tools/art/repair_modular_hull_texture_roles.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,18 +53,14 @@ test('modular hull finalizer dry-run removes hard texture findings without chang
   }
 });
 
-test('an external already-finalized input with different bytes remains a publication candidate', () => {
+test('an external already-finalized input with different bytes remains a publication candidate', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'spaceface-finalized-input-'));
   try {
     const input = join(temp, 'hull_fighter.glb');
-    const bytes = readFileSync(resolve(ROOT, 'assets/ships/parts/hulls/hull_fighter.glb'));
-    const marker = Buffer.from(
-      'SpaceFace tools/art/generate_ship_parts_library.py - procedural ship parts library v3',
-    );
-    const markerOffset = bytes.indexOf(marker);
-    assert.ok(markerOffset >= 0, 'fixture must carry prior-generator provenance');
-    bytes[markerOffset] = 's'.charCodeAt(0);
-    writeFileSync(input, bytes);
+    // The catalog file can have been optimized after finalization. Use the actual
+    // finalizer's bytes and provenance for the external candidate.
+    const finalized = await repairHull('hull_fighter', { force: true });
+    writeFileSync(input, finalized.output);
 
     const stdout = execFileSync(
       process.execPath,
@@ -83,6 +80,8 @@ test('an external already-finalized input with different bytes remains a publica
     assert.equal(report.repaired, 0);
     assert.equal(report.alreadyRepaired, 1);
     assert.equal(report.hulls[0].publishSource, true);
+    assert.equal(report.hulls[0].sourceSha256Before, finalized.sourceSha256After);
+    assert.equal(report.hulls[0].sourceSha256After, finalized.sourceSha256After);
     assert.notEqual(
       report.hulls[0].sourceSha256Before,
       report.hulls[0].targetSha256Before,

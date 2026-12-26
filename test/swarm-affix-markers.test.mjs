@@ -172,12 +172,19 @@ test('mesh release, entity release and prune all drop the mark', () => {
   assert.equal(markRoot(mesh1), null, 'releaseMesh detaches the mark from the boundary');
   assert.ok(dressing.peekAffix('m-1'), 'the record survives — a rebind can re-seat it');
 
-  // releaseMeshSet — the mass-despawn sweep path.
-  const e2 = eliteEntity('m-2', { swarmAffix: 'hasted' });
+  // A pooled hull can change occupants before the old id is pruned.
   const mesh2 = hullMesh();
+  drive(dressing, e1, mesh2, 3);
+  const previous = markRoot(mesh2);
+  const e2 = eliteEntity('m-2', { swarmAffix: 'hasted' });
   drive(dressing, e2, mesh2, 3);
-  dressing.releaseMeshSet(new Set([mesh2]));
-  assert.equal(markRoot(mesh2), null, 'releaseMeshSet detaches too');
+  assert.equal(previous.parent, null, 'rebinding immediately removes the previous mark');
+  const current = markRoot(mesh2);
+  assert.ok(current && current !== previous);
+  dressing.releaseEntityMesh('m-1');
+  assert.equal(markRoot(mesh2), current, 'a stale release leaves the new mark alone');
+  dressing.releaseMesh(mesh2);
+  assert.equal(markRoot(mesh2), null);
 
   // releaseEntityMesh — the id-based unbind.
   const e3 = eliteEntity('m-3', { swarmAffix: 'splitter' });

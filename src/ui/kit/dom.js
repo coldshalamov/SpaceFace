@@ -180,51 +180,10 @@ export function rows(items, { cols, onPick, ariaLabel = 'Items' } = {}) {
   return list;
 }
 
-/** A row-selectable grid retains native table geometry and keyboard sorting buttons. */
-export function table({ head, body, onPick, onSort, ariaLabel = 'Register' }) {
-  const wrap = el('div', 'k-table-wrap');
-  const grid = el('table', 'k-table'); grid.setAttribute('role', 'grid'); grid.setAttribute('aria-label', ariaLabel);
-  const thead = el('thead'); const header = el('tr');
-  for (const [index, column] of head.entries()) {
-    const th = el('th', `k-caps${column.num ? ' k-num' : ''}`, column.label); th.scope = 'col';
-    if (onSort) {
-      // Sorting is a header click (§6.3): the header itself carries aria-sort; no button element.
-      th.tabIndex = 0;
-      const sort = () => {
-        const direction = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
-        for (const other of header.children) other.removeAttribute('aria-sort');
-        th.setAttribute('aria-sort', direction); cue('confirm'); onSort(index, direction, tbody);
-      };
-      th.addEventListener('click', sort);
-      th.addEventListener('keydown', (event) => {
-        if (!['Enter', ' '].includes(event.key) || event.repeat) return;
-        event.preventDefault(); sort();
-      });
-    }
-    header.append(th);
-  }
-  thead.append(header); const tbody = el('tbody');
-  for (const item of body) {
-    if (item.cells.length !== head.length) throw new RangeError('Kit table row has the wrong cell count');
-    const row = el('tr'); row.dataset.id = String(item.id); row.setAttribute('aria-selected', String(item.selected === true));
-    item.cells.forEach((text, index) => row.append(el('td', head[index].num ? 'k-num' : index === 0 ? 'k-name' : '', text)));
-    selectable(row, () => { choose(tbody, row); cue('confirm'); onPick?.(item.id, row); });
-    tbody.append(row);
-  }
-  grid.append(thead, tbody); wrap.append(grid);
-  roving(tbody, () => [...tbody.rows]);
-  return wrap;
-}
-
 export function hero(number, word, { size = 'num', signal = false } = {}) {
   if (!['num', 'title', 'hero'].includes(size)) throw new RangeError('Invalid hero size');
   const block = el('div', 'k-hero' + (size === 'num' ? '' : ` k-hero--${size}`) + (signal ? ' k-hero--signal' : ''));
   block.append(el('div', 'k-hero__n', number));
   if (word) block.append(el('div', 'k-hero__w', word));
   return block;
-}
-export function title(text, sub) {
-  const header = el('header', 'k-title'); header.append(el('h1', 'k-display k-t-title', text));
-  if (sub) header.append(el('p', 'k-t-emph k-62', sub));
-  return header;
 }

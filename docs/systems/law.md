@@ -68,7 +68,7 @@ Witnesses and verdicts (`src/systems/lawSecurity.js`):
 
 - Witness radius 450 (`LAW_INCIDENT_WITNESS_RADIUS`, also used for kills), `LAW_INCIDENT_RESPONDER_MARGIN` 1000, `LAW_INCIDENT_WITNESS_CAP` 8. Stations, asteroids, planets, wrecks and debris occlude witnesses; the victim cannot testify.
 - A kill of a clearly hostile, non-lawful victim is free. A lawful-network victim is always `lawful_kill` if seen. A collision kill is `reckless_kill` unless 3 or more player harm events hit the victim in 10 s (`SUSTAINED_HARM_MIN_EVENTS`, `SUSTAINED_HARM_WINDOW_S`), which makes it `unlawful_kill`. One ram counts once per 0.75 s (`COLLISION_PASS_GAP_S`); a single chip opens no incident. Inert bodies (`INERT_IMPACTOR_TYPES`) never count as aggressors.
-- In the opening, the pilot's collision harm is an accident (`openingCollisionGrace`); gunfire never is.
+- In the opening, the pilot's contact harm (a ram or a thrown mass) is an accident (`openingContactGrace`, `src/onboarding/openingQuiet.js`); gunfire never is.
 - Civilian-only witnesses queue a report; it files when a surviving carrier reaches a lawful berth within `WITNESS_REPORT_BERTH_WU` 60. Cap `WITNESS_REPORT_CAP` 16. Unseen kills sit in `unreportedKills` (cap 24) and convict on a wreck scan.
 - `LAW_DOCK_FINE_BASE_CR` 150 plus `LAW_DOCK_FINE_PER_LEVEL_CR` 100 per heat level, for the scan and bounty tiers only. Surrender: stay still `LAW_SURRENDER_HOLD_S` 4 s at speed at most `LAW_SURRENDER_MAX_SPEED` 0.75.
 - Sponsor fee: 3000 + 1500 x heat level credits.

@@ -265,7 +265,11 @@ test('helm-assist regression: cursor-derived turnIntentFromAim never triggers a 
     turnIntentFromAim: true,
   });
   for (let i = 0; i < 6; i++) step(h);
-  assert.equal(h.state.masslineAcquisition?.selected?.targetId, closeShip.id,
+  // Pointer-first F (994dcc8fb1, dce4030045): an active cursor in open space previews
+  // no-target instead of intent-ranking; the missed-press catch (31219b4f33) is what
+  // takes the nearest surface on the press. Either way the slew must never preview
+  // the turn-side massive anchor.
+  assert.notEqual(h.state.masslineAcquisition?.selected?.targetId, sideAnchor.id,
     'helm-assist cursor slew must not trigger a manual turn-side anchor hijack');
 
   // Contrast: genuine manual yaw (turnIntentFromAim=false, no cursor) STILL invokes the orbit anchor.

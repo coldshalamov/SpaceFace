@@ -467,7 +467,7 @@ test('Electron normal route proves authored release identities without an artifi
     'the terminal assertion must reject every ship that fails the shared release predicate');
   assert.match(electronSource, /report\.mode === 'flight'/,
     'the proof remains a real playable-route handoff, not an isolated asset viewer');
-  assert.match(electronSource, /getByRole\('button', \{ name: 'New Game', exact: true \}\)/,
+  assert.match(electronSource, /\[data-action="newGame"\]/,
     'the diagnostic must click the New Game control rather than the identically named heading');
   assert.match(electronSource, /getByRole\('button', \{ name: 'Launch', exact: true \}\)/,
     'the diagnostic must bind Launch to its exact button role');
@@ -681,7 +681,7 @@ function coverageInputFixture({ blocked = false, unsafe = false } = {}) {
     events.push(method);
     if (method === 'Input.dispatchMouseEvent') {
       assert.deepEqual(parameters, { type: 'mouseWheel', x: 720, y: 450, deltaX: 0, deltaY: 120 });
-      if (!blocked) state.camera.zoom += Math.max(16, Math.round(state.camera.zoom * 0.08));
+      if (!blocked) state.camera.zoom += state.camera.zoom * (1.15 - 1);
       return {};
     }
     assert.equal(method, 'Runtime.evaluate');
@@ -698,7 +698,7 @@ test('coverage actor retains untouched default safety and screenshot before five
   const f = coverageInputFixture();
   const result = await establishAuthoredShipCoverageView(f.cdp, f);
   assert.equal(result.defaultView.view.requestedZoom, 144);
-  assert.equal(result.requestedCoverageView.view.requestedZoom, 225);
+  assert.ok(Math.abs(result.requestedCoverageView.view.requestedZoom - 289.635435) < 1e-6);
   assert.equal(result.acknowledgedWheelInputs, 5);
   assert.equal(result.defaultViewIsThreeShipAcceptance, false);
   assert.equal(result.coverage, 'expanded-public-wheel-ship-coverage');

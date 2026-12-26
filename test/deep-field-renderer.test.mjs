@@ -132,7 +132,15 @@ test('factory upgrade is idempotent, keeps camera matrix references, and retires
   assert.equal(f.layerGeometry.getAttribute('position').count, 3);
   assert.equal(f.disposed, 1);
   assert.equal(f.layerMaterial.vertexShader, DEEP_FIELD_VERTEX);
-  assert.equal(f.layerMaterial.fragmentShader, DEEP_FIELD_FRAGMENT);
+  // 8cb1ba0b63 [FND:FX-48] injects the travel-edge glow into the factory material:
+  // exactly the base fragment plus its uniform and edge term, nothing else.
+  assert.equal(f.layerMaterial.fragmentShader, DEEP_FIELD_FRAGMENT
+    .replace('void main()', 'uniform float uTravelEdge;\nvoid main()')
+    .replace('gl_FragColor =', `
+        vec2 edge = abs(vSkyUv * 2.0 - 1.0);
+        color += vec3(0.18, 0.62, 0.9) * uTravelEdge * smoothstep(0.88, 1.0, max(edge.x, edge.y));
+        gl_FragColor =`));
+  assert.deepEqual(f.layerMaterial.uniforms.uTravelEdge, { value: 0 });
   assert.equal(f.layerMaterial.uniforms.uSkyCameraWorld.value, f.camera.matrixWorld);
   assert.equal(f.layerMaterial.uniforms.uSkyProjectionInverse.value, f.camera.projectionMatrixInverse);
   assert.equal(f.layerMaterial.depthTest, true);

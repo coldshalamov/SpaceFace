@@ -29,7 +29,7 @@ weight (Line Class, still its name on screen) and by rope heads bought or earned
 **Attachment authority.** `createAttachmentService` in `src/combat/attachments.js` owns attach, reel, cut,
 break decisions, `effectiveTetherPolicy`, `tetherReachScale`, and `automaticMasslineBreakAllowed`. It
 calls `stepMassline` and `scaleMasslineDefForClass` from `src/core/constraints/masslineController.js`
-(winch, heat, integrity, overload; no second solver). It emits `tether:attached`, `tether:broken`,
+(winch, overload; no second solver). It emits `tether:attached`, `tether:broken`,
 `tether:nearBreak`, `tether:rebound`, `tether:reel`. Attachments are saved with the combat kernel
 (`serializeAttachments` in `src/combat/persistence.js`).
 
@@ -95,7 +95,7 @@ hush, clamp, seal, sympathy).
 **Presentation (reads only).** `src/render/masslinePresentation.js` (tumble body language, cable profile,
 neon scale, `resolveMasslineFeelPunch` consumed by `src/render/feel.js`), `masslineCableSurface.js`,
 `masslineReleaseArc.js`, `masslineSwingTrace.js`, `lineHardware.js`, `lineVisualProfile.js`,
-`src/audio/masslineInstrument.js`, HUD `src/ui/masslineHud.js`, `src/ui/masslineCadenceReadout.js`,
+`src/audio/masslineInstrument.js`, HUD `src/ui/masslineHud.js`,
 rail tile `src/ui/powerRail.js` (slot 6, power `line`).
 
 **Flags.** The `massline2Flag` branches and the legacy 47-A profile are gone (2026-12-13): the shipped
@@ -113,8 +113,7 @@ profile (`src/runtime/runtimeProfiles.js`).
 - Tonnage counts the held body's mass once per line end, not mass times distance. The two tutorial bodies
   (`lineLessonBody`) count zero. `head_multi_latch` fits the twin bridle, whose law is the two-line
   latch.
-- Mass never refuses or snaps the line: `lineProgression.update` forces `overClass` false and cools old
-  `winchHeat` at `WINCH_HEAT_DECAY_PER_S` 0.22.
+- Mass never refuses or snaps the line: `lineProgression.update` forces `overClass` false.
 - `tether_standard`: `maxLength` 390, `minLength` 18, `reelRate` 69, spring `K 140, zeta 0.95,
   captureS 0.35, maxStretchRatio 1.44`, `automaticBreakPolicy: 'extreme_load_only'` (ordinary play
   cannot auto-break it; a pilot cut and subsystem or destruction cuts remain).
@@ -161,18 +160,14 @@ profile (`src/runtime/runtimeProfiles.js`).
 - The class and its progress show as a thin line on the Rope's HUD element; today only the 4 s
   level-up plate exists. (CX-046-line-class; the 10-class doubling curve and its technique table were
   voided by LEAD-ANSWERS and are dropped.)
-- Delete the legacy tap-to-cut path and count fields. Job `gameplay.del-tether-legacy`.
 
 Dropped: CX-046's 1-10 class ladder with a doubling curve and its technique-per-class table
 (contradicted by LEAD-ANSWERS; the code ladder wins), and mass x distance as the tonnage unit.
 
 ## 5. Traps
 
-- Dead overclass code remains: `LINE_OVERCLASS_*` constants in `tetherGameplay.js`, and
-  `isOverLineClass` / `entityOverLineClass` in `src/data/lineProgression.js`. They do not gate anything;
-  keep them unwired (R12).
-- `masslineController.js` has its own private copy of the class multiplier table. Change both or import
-  one (`LINE_CLASS_BUDGET_MULT` in `lineProgression.js`).
+- Dead overclass code remains: `isOverLineClass` / `entityOverLineClass` in
+  `src/data/lineProgression.js`. They do not gate anything; keep them unwired (R12).
 - Changing the tonnage unit or thresholds needs a save migration: `normalizeLineProgression` only clamps
   and recomputes the class.
 - `tether.load` is display. Never feed it back into physics or break decisions; use `tether.strain`
@@ -183,8 +178,6 @@ Dropped: CX-046's 1-10 class ladder with a doubling curve and its technique-per-
   momentum only.
 - Observer systems write only their own subtree and run after `tetherGameplay` in the update order
   (`src/runtime/authoritativeSystemManifest.js`); moving them earlier makes them read last tick's tether.
-- The tap-to-cut path (`TAP_CUT_DELAY_S` 0.22, `_pendingCut`) still exists beside the R17 press grammar
-  in input; check both when changing how a press resolves.
 - `state.massline2.throw` is outside the save schema. Anything that must survive a load goes in the
   attachment or `lineProgression`.
 - Save restore remaps the tether mirror's target id (`src/save/saveSystem.js`); a stale mirror with no live

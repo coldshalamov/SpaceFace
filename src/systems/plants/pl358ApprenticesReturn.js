@@ -65,10 +65,6 @@ export function createPl358ApprenticesReturn() {
       on('physics:impact', (p = {}) => this._onImpact(p || {}));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._hardReset());
-      on('game:newGame', () => this._hardReset());
-      this._pl358TowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
       attachTowWatch(this, 'pl358', () => this._memory);
     },
 
@@ -90,13 +86,6 @@ export function createPl358ApprenticesReturn() {
     },
 
     /** game:new / game:newGame: a fresh universe — the decency ledger cannot cross simTime=0. */
-    _hardReset() {
-      this._reset();
-      this._decentAt = null;
-      this._journeymanUntil = -Infinity;
-      this._tow = null;
-      this._lastShoveAt = -Infinity;
-    },
 
     _now: encounter.simulationTime,
 

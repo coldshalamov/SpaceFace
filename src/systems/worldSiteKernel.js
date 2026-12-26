@@ -7,6 +7,7 @@ import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.
 // No registry slot, bus access, ambient randomness, physics writes, or cross-domain state writes.
 
 import { validateWorldSiteAssetBinding, worldSiteAssetBinding } from '../data/worldSiteAssetBindings.js';
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const WORLD_SITE_RECORD_SCHEMA_VERSION = 3;
 
@@ -1211,12 +1212,6 @@ function boundedPlainArray(value, limit) {
   if (!Array.isArray(value)) return [];
   const out = value.filter((entry) => isPlainObject(entry) && nonJsonPaths(entry).length === 0).slice(-limit);
   return clonePlain(out);
-}
-
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
 }
 
 function proxyRadius(proxy) {

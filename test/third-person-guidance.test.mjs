@@ -68,7 +68,7 @@ test('bearing follows camera turn lag, while overhead retains fixed world orient
   assert.equal(objectiveBearingGlyph(f.state, { pos: point.pos }), '←');
 });
 
-test('screen projection reuses only the adjacent point in the same scratch and resets each pass', () => {
+test('screen projection memo projects each point once per pass, copies scalars into any scratch, and resets each pass', () => {
   let calls = 0;
   const projector = (w, out) => {
     calls++;
@@ -85,19 +85,21 @@ test('screen projection reuses only the adjacent point in the same scratch and r
   assert.equal(out.x, 2);
   memo.project({ x: 1, y: 0, z: 10 }, out);
   assert.equal(calls, 1, 'adjacent labels share the projection');
+  // bad4de0358 (FX-18): two readers of one point project once per pass; scalars are
+  // copied out of the memo's own scratch into whichever scratch the caller lends.
   const other = {};
   assert.equal(memo.project({ x: 1, y: 0, z: 10 }, other), other);
-  assert.equal(other.y, 20, 'a fresh scratch receives the result');
-  assert.equal(calls, 2);
+  assert.equal(other.y, 20, 'a fresh scratch receives the copied result');
+  assert.equal(calls, 1, 'a fresh scratch still shares the one projection');
   memo.project({ x: 2, y: 0, z: 20 }, out);
   assert.equal(out.x, 4);
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
   memo.project({ x: 1, y: 0, z: 10 }, out);
-  assert.equal(out.x, 2);
-  assert.equal(calls, 4, 'returning to the first point must refresh the shared scratch');
+  assert.equal(out.x, 2, 'returning to the first point re-copies its cached scalars');
+  assert.equal(calls, 2, 'returning to the first point reuses its entry this pass');
   memo.begin(projector);
   memo.project({ x: 1, y: 0, z: 10 }, out);
-  assert.equal(calls, 5, 'begin drops every entry');
+  assert.equal(calls, 3, 'begin drops every entry');
 });
 
 test('screen projection memo never matches a non-finite point', () => {

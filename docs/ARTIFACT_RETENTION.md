@@ -9,7 +9,7 @@ because it is large or machine-generated.
 | Path | Class | Keep in Git? | Use for decisions? | Rule |
 |---|---|---:|---:|---|
 | `src/`, `styles/`, `electron/`, `scripts/`, `tools/`, `test/` | implementation | yes | yes | Product and verification source. |
-| `design/program/` | INFERENCE board + program banks | yes | yes, within each bank | Status lives on [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md); this folder holds the chore boards and the open program banks (see its `README.md`). |
+| `design/program/` | INFERENCE board + program banks | yes | yes, within each bank | Status lives on the [first-hour plan](../plans/first-hour/README.md); this folder holds the chore boards and the open program banks (see its `README.md`). |
 | `design/**` active suites | specification | yes | yes, within scope | Resolve ownership through [`design/AGENTS.md`](../design/AGENTS.md) and `docs/POLICY_MANIFEST.md`. |
 | `docs/EVENT_ROUTING.md`, `docs/SYSTEM_REGISTRY.md` | generated navigation | yes | yes, after regeneration | Rebuild with `npm run build:indexes`; do not hand-maintain counts. |
 | `docs/worldbuilding/sheets/` | discovery index | yes | no, by itself | Locate prose and runtime records; prose owns voice, runtime code owns implementation truth. |

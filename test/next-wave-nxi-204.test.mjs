@@ -14,10 +14,13 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { ActionVfx } from '../src/render/actionVfx.js';
+import { ENEMY_HULL_SCORCH_MIN_LIFE_S } from '../src/render/weapons/contactMarks.js';
 
 function ship(id, x, z) {
   const hull = new THREE.Group();
   hull.name = 'hull';
+  // A scar seats on a real hull plate (2c303c5c8d); a bare group has no surface to mark.
+  hull.add(new THREE.Mesh(new THREE.BoxGeometry(22, 2, 8), new THREE.MeshStandardMaterial()));
   const mesh = new THREE.Group();
   mesh.name = `ship-${id}`;
   mesh.add(hull);
@@ -71,8 +74,11 @@ test('a completed flash expires while the persistent scar stays on the record as
     assert.ok(flash, 'the hit flash is transient');
     assert.equal(scar.persistent, true);
 
-    // The flash completes and disappears; the scar is not erased with it.
-    h.step(6);
+    // The flash completes and disappears; the scar is not erased with it. An enemy hull keeps its
+    // fresh scorch for a fight's length before it goes (95b8c96ed6).
+    h.step(ENEMY_HULL_SCORCH_MIN_LIFE_S - 1);
+    assert.equal(flash.alive, 1, 'the scorch is still readable late in the fight');
+    h.step(2);
     assert.equal(flash.alive, 0, 'the completed flash disappears');
     assert.equal(scar.alive, 1, 'the persistent scar survives the flash expiry');
 

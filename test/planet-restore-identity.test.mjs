@@ -50,6 +50,16 @@ test('ordinary traffic refresh pairs a replacement collector ID with its actual 
 });
 test('real save/load does not retire foreign convoy or cargo that reused old site IDs',t=>{
  const sim=createSimulation({seed:424213,systems:[world,npcJobsRuntime,traffic,fields,planetRuntime,save]});t.after(()=>{sim.dispose();});const s=sim.state;s.mode='flight';const player=sim.spawn({type:'ship',team:0,hull:100,hullMax:100,pos:{x:0,z:0},radius:6,flags:{persistent:true}});s.playerId=player.id;sim.registry.get('world').enterSector(PLANET_SITE.sectorId);sim.step();const oldPlanet=s.entities.get(s.planet.entityId),oldWitness=s.entities.get(s.planet.witnessId);assert(oldPlanet&&oldWitness);
+ const oldGenerations={planet:occupantGenerationOf(oldPlanet),witness:occupantGenerationOf(oldWitness)};
  const saver=sim.registry.get('save'),envelope=saver.serialize('planet-lifetime');assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(envelope)),'planet-lifetime'),true);
- const foreignPlanet=s.entities.get(oldPlanet.id),foreignWitness=s.entities.get(oldWitness.id);assert(foreignPlanet&&foreignWitness);assert.notEqual(foreignPlanet,oldPlanet);assert.notEqual(foreignWitness,oldWitness);assert.notEqual(foreignPlanet.type,'planet');assert.equal(foreignPlanet.alive,true);assert.equal(foreignWitness.alive,true);assert.notEqual(occupantGenerationOf(foreignPlanet),occupantGenerationOf(oldPlanet));assert.notEqual(occupantGenerationOf(foreignWitness),occupantGenerationOf(oldWitness));
+ // Load unwinds the old site ownership itself (no entity keeps the old stamps at the old IDs),
+ // then the site respawns on later ticks as fresh lives; foreign-ID safety is pinned above.
+ assert.equal(s.planet.active,false);assert.equal(s.planet.entityId,null);assert.equal(s.planet.witnessId,null);
+ for(let i=0;i<600&&!s.planet.active;i++)sim.step();
+ assert.equal(s.planet.active,true);
+ const newPlanet=s.entities.get(s.planet.entityId),newWitness=s.entities.get(s.planet.witnessId);
+ assert(newPlanet&&newWitness);assert.notEqual(newPlanet,oldPlanet);assert.notEqual(newWitness,oldWitness);
+ assert.equal(newPlanet.type,'planet');assert.equal(newPlanet.alive,true);assert.equal(newWitness.alive,true);
+ assert.notEqual(occupantGenerationOf(newPlanet),oldGenerations.planet);assert.notEqual(occupantGenerationOf(newWitness),oldGenerations.witness);
+ assert.equal(s.planet.entityGeneration,occupantGenerationOf(newPlanet));assert.equal(s.planet.witnessGeneration,occupantGenerationOf(newWitness));
 });

@@ -1,5 +1,6 @@
 // Original, articulated hard-surface character art. This is the authored asset, not a fallback.
 // No external media, textures, fetch, timers, random calls, billboards, or sim mutations.
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { BRACKET as C } from '../../data/bracket.js';
@@ -272,9 +273,5 @@ export function buildBracketVisual(entity) {
   return root;
 }
 export function disposeBracketVisual(root) {
-  if(!root||root.userData.bracketDisposed)return;
-  root.userData.bracketDisposed=true;
-  const geometries=new Set(),materials=new Set();
-  root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);});
-  for(const g of geometries)g.dispose();for(const m of materials)m.dispose();root.removeFromParent();
+  disposeCharacterVisual(root, 'bracketDisposed');
 }

@@ -7,10 +7,9 @@ This folder is what the headless fleet runner and the worker lanes use. History 
 |---|---|
 | [`packets/`](./packets/) | The packet directory: `node scripts/fleet/run.mjs <PACKET-ID> <backend>` reads `packets/<PACKET-ID>.md`. Everything here was landed and lives in git history; write a new brief as a new packet file. (Doc 16 was retired to git history, CLEANUP-1 I1.) The still-owed PRI tails (08b/c, 10b…o, 11b…f, 14b) live as `build_map.md` chunk C / reservoir rows, not as packets. |
 | [`graphics-asset-review/`](./graphics-asset-review/) | The **live asset-review campaign ledger** (`node scripts/fleet/asset-review.mjs summary`) — the visual asset agent's workspace; coordinate, do not reorganize. |
-| [`drafts/`](./drafts/) | Live specs (asset findings for Codex, MOB, G10 recon, G16 one glass). |
-| [`QUALITY.md`](./QUALITY.md) | The whole-game stability routes (QUAL-01…09) with their latest measurements. |
 | [`FINISH-LINE.md`](./FINISH-LINE.md) | The first-hour acceptance matrix (boot→title, PLAY→first hostile, clipped strings, what-next). |
 | [`PROTOCOL.md`](./PROTOCOL.md) | Worker rules (single checkout, exact paths, receipt format). |
+| [`ZCODE_SWARM.md`](./ZCODE_SWARM.md) | Runbook for launching several ZCode agents on the `plans/first-hour` job list. |
 | [`README.md`](./README.md) | This file. |
 
 ## Running workers headless

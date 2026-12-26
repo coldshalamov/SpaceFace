@@ -1088,11 +1088,10 @@ export const pauseScreen = {
     mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: 'P', keys: 'P' });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
-    // TITLE-02: practice and test modes (Physics challenges, Circuits, Sandbox) are not on a player's
+    // TITLE-02: practice and test modes (Circuits, Sandbox) are not on a player's
     // pause menu; the one dev predicate (devSurfacesOpen, devMode.js — the same ?titleLab=1 ask that
     // shows them on the title) shows them here, and SF_DEV keeps the rows out of a player build.
     const labOpen = SF_DEV && devSurfacesOpen();
-    if (labOpen && !inRun) mk('Physics challenges', () => nav(ctx, 'pushScreen', 'physicsVenues'), { icon: 'utility' });
     // MOB-02: the phone flight HUD dropped its "View & circuits" chip; the board (routes, best times, chase/overhead)
     // is reached from here instead, so the phone loses no verb.
     if (labOpen && isPhoneLayout() && !inRun) mk('Circuits', () => nav(ctx, 'pushScreen', 'raceBoard'), { icon: 'utility' });
@@ -1134,7 +1133,7 @@ export const pauseScreen = {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      ctx.bus.emit('ui:toast', { text: 'Session note saved.', kind: 'info' });
+      ctx.bus.emit('toast', { text: 'Session note saved.', kind: 'info' });
     }, { icon: 'ledger' });
     // Main Menu discards the current session entirely — confirm with the live run context first.
     this._retireAtMount = inRun;
@@ -1148,7 +1147,7 @@ export const pauseScreen = {
       const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
       if (pauseSurvivalRunActive(ctx && ctx.state)) {
-        if (token == null) { ctx.bus?.emit?.('ui:toast', { text: 'Run is still preparing. Try again shortly.', kind: 'info' }); return; }
+        if (token == null) { ctx.bus?.emit?.('toast', { text: 'Run is still preparing. Try again shortly.', kind: 'info' }); return; }
         const generation = ctx.helpers?.workerReadGeneration?.();
         const ok = await confirm({
           title: 'End this run?',

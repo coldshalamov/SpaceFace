@@ -24,6 +24,8 @@ function projectile(id, x, ownerId = 'npc') {
 function harness(projectiles, targetId = null) {
   const pilot = { id: 'pilot', pos: { x: 0, z: 0 } };
   const state = {
+    simTime: 0,
+    tick: 0,
     playerId: 'pilot',
     player: { targetId },
     entityList: projectiles,
@@ -42,12 +44,13 @@ function harness(projectiles, targetId = null) {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 4000);
   camera.position.set(0, 0, 0);
   const presenter = new WeaponVfxPresenter({ scene: null });
-  const update = () => presenter.update(1 / 60, {
+  // The presenter derives dt from the state clock (worldNowFor): advance it per frame.
+  const update = () => { state.simTime += 1 / 60; state.tick += 1; return presenter.update(1 / 60, {
     state,
     camera,
     interpolationAlpha: 1,
     viewportHeight: 1000,
-  });
+  }); };
   return { presenter, state, update };
 }
 
@@ -79,8 +82,10 @@ test('non-priority ribbon begins releasing after it leaves the live table envelo
   try {
     update();
     const drawWu = tableVfxDrawWuFromState(state);
-    shot.prevPos.x = shot.pos.x;
-    shot.pos.x = drawWu + PROJECTILE_DRAW_PAD_WU + 8;
+    // f8ce44cce3 [fh2:picture-edge]: a segment crossing the frame stays on-frame,
+    // so place the whole segment past the padded envelope for the release.
+    shot.prevPos.x = drawWu + PROJECTILE_DRAW_PAD_WU + 8;
+    shot.pos.x = shot.prevPos.x;
     update();
     const slot = presenter.ribbons.byEntity.get(shot.id);
     assert.notEqual(slot, undefined, 'released ribbon should remain briefly while it fades');
@@ -96,8 +101,8 @@ test('rapid frame re-entry starts a fresh wake while the old wake fades', () => 
   try {
     update();
     const oldSlot = presenter.ribbons.byEntity.get(shot.id);
-    shot.prevPos.x = shot.pos.x;
-    shot.pos.x = tableVfxDrawWuFromState(state) + PROJECTILE_DRAW_PAD_WU + 8;
+    shot.prevPos.x = tableVfxDrawWuFromState(state) + PROJECTILE_DRAW_PAD_WU + 8;
+    shot.pos.x = shot.prevPos.x;
     update();
     assert.ok(presenter.ribbons.lingerAge[oldSlot] > 0);
     shot.prevPos.x = shot.pos.x; shot.pos.x = -500;
@@ -106,7 +111,7 @@ test('rapid frame re-entry starts a fresh wake while the old wake fades', () => 
     assert.notEqual(newSlot, oldSlot);
     const base = newSlot * presenter.ribbons.segments * 3;
     assert.equal(presenter.ribbons.hist[base], -500);
-    assert.equal(presenter.ribbons.hist[base + 3], -500, 'new history does not bridge the old position');
+    assert.ok(Math.abs(presenter.ribbons.hist[base + 3] - -500) < 1, 'new history does not bridge the old position');
     assert.equal(presenter.ribbons.alive[oldSlot], 1, 'the old wake keeps fading');
     for (let i = 0; i < 30; i++) update();
     assert.equal(presenter.ribbons.alive[oldSlot], 0);

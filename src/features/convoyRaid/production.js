@@ -7,5 +7,3 @@ export function createConvoyRaidProductionSystem() {
   return createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec });
 }
 
-export const convoyRaid = createConvoyRaidProductionSystem();
-export default convoyRaid;

@@ -342,7 +342,7 @@ export const save = {
       // The press is stamped here, when the player makes it. A deferred restore carries this
       // stamp, so a newer press made while it waits for its paint supersedes it.
       const pressSeq = this._noteLoadPress();
-      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt, pressSeq });
+      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt, continued: p?.continued === true, pressSeq });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       if (typeof defer === 'function' && defer(load, p) === true) return;
       return load();
@@ -373,7 +373,7 @@ export const save = {
       // New Game owns the screen from its press: no failed load may hand a displaced mode back over it.
       this._restoreModeBeforeLoading = null;
       this._retainTemporaryCampaignState();
-      this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
+      this._ephemeralRacing = opts?.racingSession === true;
       this._retainTemporaryCampaignState();
       this._epochOpenedByNew = true;
       this._beginRunEpoch('game:new');
@@ -384,7 +384,7 @@ export const save = {
       // alias, with all campaign bags replaced, may release the discarded arcade state.
       if (held && this.state.player !== held.player && this.state.economy !== held.economy
         && this.state.world !== held.world) this._temporaryCampaignState = null;
-      this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
+      this._ephemeralRacing = opts?.racingSession === true;
       this._retainTemporaryCampaignState(opts?.crucibleLaunch === true);
       this._currentFile = null;
       this._campaignId = this._campaignSaveSuppressed() ? null : crypto.randomUUID();
@@ -401,10 +401,8 @@ export const save = {
       this._erasedPlayer = null;
       this._epochOpenedByNew = false;
       this._ephemeralRacing = false;
-      this.state.physicsVenueSession = false;
     });
     bus.on('save:restoring', () => {
-      this.state.physicsVenueSession = false;
       configureRacingCorridorSession(this.state, false);
     });
     bus.on('race:launchFailed', () => {
@@ -1699,17 +1697,15 @@ export const save = {
       this._loggedTemporarySave = true;
       console.info('[save] Adventure slots protected during temporary flight');
     }
-    return !!temporary || this._ephemeralRacing === true || this.state?.physicsVenue?.active === true;
+    return !!temporary || this._ephemeralRacing === true;
   },
 
   _retainTemporaryCampaignState(force = false) {
     const state = this.state;
     const run = state?.run;
     const temporaryRun = run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab');
-    // Dedicated circuit/venue launches replace the campaign. An in-Adventure court
-    // keeps its dynamic physicsVenue.active guard and becomes saveable on normal leave.
-    if (!state || (!force && !temporaryRun && this._ephemeralRacing !== true
-      && state.physicsVenueSession !== true)) return;
+    // Dedicated circuit launches replace the campaign.
+    if (!state || (!force && !temporaryRun && this._ephemeralRacing !== true)) return;
     this._temporaryCampaignState = { player: state.player, economy: state.economy, world: state.world };
   },
 
@@ -2143,11 +2139,12 @@ export const save = {
         // settles handled without publishing its stale receipt over it. With no
         // press since entry the sequence still matches and the receipt publishes.
         if (this._successorLoadPressed(pressSeq, true)) return true;
-        // A future campaign is deliberately excluded from Continue. Keep the
-        // same explanation the player gets when opening its card directly.
-        const unavailable = Object.values(cards).some(card => card.reason === 'newer_version');
+        // A future or damaged campaign is excluded from Continue. Say which it is,
+        // rather than telling the player no save exists.
+        const reasons = new Set(Object.values(cards).map(card => card.reason));
         this._handBackDisplacedMode();
-        this.bus.emit('save:error', { slot: 'latest', reason: unavailable ? 'newer_version' : 'no_save' });
+        this.bus.emit('save:error', { slot: 'latest', reason: reasons.has('newer_version') ? 'newer_version'
+          : reasons.has('damaged') ? 'damaged' : 'no_save' });
         return false;
       }
       const address = slotAddress(slot, this._campaignId);
@@ -2174,8 +2171,10 @@ export const save = {
           reason = 'save_changed';
         } else {
           if (this._successorLoadPressed(pressSeq, true)) return true;
-          const skipped = latest && Object.values(cards).filter(row => row.reason
-            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
+          // A damaged file has no date to compare, so name one from the campaign being continued.
+          const skipped = (latest || options?.continued) && (Object.values(cards).filter(row => row.reason
+            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0]
+            || Object.values(cards).find(row => row.reason === 'damaged' && row.campaignId === address.campaignId));
           this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
           const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
             ...request, campaignId: address.campaignId, recovered: prepared.recovery,
@@ -3497,8 +3496,6 @@ export const save = {
       yield 'deserialized-world';
       restore('reactiveMatter');
       restore('spectrum');
-      restore('orbitalGalleryLedger');
-      restore('kineticLeague');
       restore('mercyService');
       restore('wreckCourt');
       yield 'deserialized-physical-play';
@@ -4465,7 +4462,7 @@ export const save = {
         ? !(entityIdRemap instanceof Map) || !entityIdRemap.has(String(tether.targetId))
           || entityIdRemap.get(String(tether.targetId)) === mappedTarget
         : savedTarget != null && String(tether.targetId) === String(savedTarget));
-      if (saved?.id === id && saved.ownerRef?.kind === 'player' && mirrorMatches
+      if (saved && saved.id === id && saved.ownerRef?.kind === 'player' && mirrorMatches
           && attachment?.id === id && attachment.state === 'active' && attachment.ownerId === state.playerId
           && attachment.targetId === mappedTarget && player && target && player !== target
           && player.alive !== false && target.alive !== false
@@ -4615,6 +4612,7 @@ export const save = {
     const pendingSuperseded = this._pendingRunTransitionSuperseded;
     this._takePendingRunTransition();
     if (pendingSuperseded) pendingSuperseded();
+    this._autosavePending = null; // its retry timer checks this and stops
     this._cancelSaveRequests();
     this._cancelCeresAttachmentRestore();
     this._cancelCeresEntityReferenceRestore();
@@ -5143,8 +5141,11 @@ export const save = {
 
   async exportSlotAsync(slot) {
     const card = (await this.listSlots())[slot];
-    const result = await this._readCampaign(slot, { op: 'export', backup: card?.integrity === 'recovery' });
+    const backup = card?.integrity === 'recovery';
+    const result = await this._readCampaign(slot, { op: 'export', backup });
     if (!result.ok) return null;
+    // The card already shows the backup, so say the file that left is the older copy.
+    if (backup) this.bus.emit('save:exportRecovery', { slot, source: 'previous_generation', recoveredSavedAt: card.savedAt || null });
     return this._attachProfileToExport(result.text);
   },
 
@@ -5201,8 +5202,9 @@ export const save = {
     const merged = {};
     try {
       if (profile.achievements != null) {
-        const bag = saveAchievementBag(parseAchievementBag(profile.achievements), this._profile);
-        if (bag) merged.achievements = Object.keys(bag.unlocked || {}).length;
+        const incoming = parseAchievementBag(profile.achievements);
+        // The notice says what the file brought, not what the profile now holds.
+        if (saveAchievementBag(incoming, this._profile)) merged.achievements = Object.keys(incoming.unlocked).length;
       }
     } catch (err) { /* the bag forfeits; the world load continues */ }
     try {
@@ -5226,7 +5228,9 @@ export const save = {
     const campaignId = crypto.randomUUID();
     const ok = await this.loadEnvelopeFromString(jsonStr, name, { requireCommit: true, campaignId });
     if (!ok || this._campaignId !== campaignId) return false;
-    return this.saveAsync(name);
+    // The worker's import RPC awaits this write inside its step, so the write cannot wait for the step to end.
+    const stepOpen = this._saveStepOpen; this._saveStepOpen = false;
+    try { return this.saveAsync(name); } finally { this._saveStepOpen = stepOpen; }
   },
 
   /** Import from a File (FileReader → importString). Calls cb(ok) when done. */

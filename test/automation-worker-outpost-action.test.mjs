@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS } from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -12,7 +13,9 @@ import { fakeDom } from './helpers/fake-dom.mjs';
 
 for (const existingCount of [0, 100]) test(`outpost build and decommission publish while paused (${existingCount} existing)`, async () => {
   const oldDocument = globalThis.document;
-  const host = createSimHost();
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: state => stepHook.fn?.(state) });
+  let leanH = null;
   const main = createGameState(4242);
   const bus = createBus();
   let lane, deliver, commandsDone = Promise.resolve();
@@ -28,13 +31,15 @@ for (const existingCount of [0, 100]) test(`outpost build and decommission publi
     for (;;) {
       const current = commandsDone;
       await current;
-      if (current === commandsDone) return;
+      if (current === commandsDone) { if (lane) pumpLane(lane); return; }
     }
   };
   const tick = async () => {
     await drain();
-    const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++serial, steps: 0, commands: [] }));
-    deliver(structuredClone({ kind: 'clockTick', ...reply }));
+    serial++;
+    const reply = await asWorker(() => host.tick({ kind: 'tick', steps: 0, commands: [] }));
+    leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+    pumpLane(lane);
     await drain();
   };
   let screen;
@@ -46,19 +51,24 @@ for (const existingCount of [0, 100]) test(`outpost build and decommission publi
         onMessage(fn) { deliver = fn; },
         terminate() {},
         post(message) {
+          if (message.kind === 'init') { leanH = createLeanWorkerHarness({ init: message, host: host.host }); stepHook.fn = leanH.onStep; }
           if (message.kind === 'init') asWorker(() => host.init({ ...structuredClone(message),
             profile: 'production', seed: 4242, scenarioContract: contract }))
-            .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply })))
+            .then((reply) => deliver(structuredClone({ kind: 'ready', seq: message.seq, ...reply, leanTransport: leanH.ready })))
             .catch((error) => deliver({ kind: 'error', seq: message.seq, message: String(error) }));
           if (message.kind === 'clockCommand') commandsDone = commandsDone.then(async () => {
             const reply = await asWorker(() => host.tick({ ...structuredClone(message), kind: 'tick' }));
-            deliver(structuredClone({ kind: 'clockTick', ...reply, commandSequence: message.commandSequence }));
+            reply.commandSequence = message.commandSequence;
+            leanH.publish(reply, { deliver: m => deliver(structuredClone(m)) });
+            pumpLane(lane);
           });
         },
       }),
     });
     await lane.readyPromise;
+    pumpLane(lane);
     const state = host.host.state;
+    serial = state.tick;
     state.mode = 'flight';
     state.player.credits = 100000;
     state.player.researchedNodes = ['tech_outpost_charter'];

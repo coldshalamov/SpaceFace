@@ -45,6 +45,7 @@ function ctxFor(volume, input) {
     _frameMembrane: null,
     _productionRcsFirings: [],
     _rcsSocketObjects: () => null,
+    _presentedRowFor: () => null,
     _writeRetroSocketPose: () => false,
     _rcsScaleFor: () => SCALE,
     _toLocalXZ(x, z, out) {

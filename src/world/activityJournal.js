@@ -21,11 +21,9 @@ function newActivityOwner() {
     sectorId: undefined,
     listRef: null,
     roster: null,
+    // Iteration order is simulation order. A replacement goes to the end
+    // of the live map and is visited there even during a sweep.
     records: new Map(),
-    // The same records in the map's own order, walked by index. A departed record is unlisted at
-    // once and leaves the array when the pass ends; one admitted mid-walk is reached later in it.
-    order: [],
-    unlisted: 0,
     owners: new Map(),
     // Ordered producer journal: every membership/life cause keyed by the actual
     // body reference plus its occupant life, drained in append order at the next
@@ -35,14 +33,10 @@ function newActivityOwner() {
     // Set when a producer cause could not be keyed by body+id at append time
     // (see journalOwnerLife): the next drain treats the tick as uncovered.
     journalUncoveredPending: false,
-    // Monotonic admission stamp retained for diagnostics; walk and
-    // candidate order follow the record map (seeded in tier+id order), never
-    // this seq, so evaluation order matches the pre-journal owner exactly.
-    nextSeq: 0, passNo: 0, seedVisits: 0, reseeds: 0,
-    // Plain bound bullets the owner never records: the store lane owns their
-    // flight, so classifying them would only re-evaluate every moving row.
-    // Single ownership path: a body is in records XOR shotOnly, never both.
-    shotOnly: new Set(),
+    passNo: 0, seedVisits: 0, reseeds: 0,
+    // The projectile store owns ordinary gunfire. Count its live rows while
+    // reading threats and retain only possible releases until the journal drains.
+    boundShots: 0, unclaimed: [],
     facts: new ActivityFactLedger(),
     collisionPrev: new Set(), collisionNext: new Set(), forceParts: new Set(),
     touched: new Set(), candidates: [],
@@ -60,7 +54,7 @@ function newActivityOwner() {
     // entityList, projectiles, Gyre hulls), affected bodies, physical interests,
     // damage maps and fact comparison (ActivityFactLedger.markChanged) in owner
     // passes and seed, removeActive indexOf searches (charged at full list
-    // length), the shotOnly sweep, the occupancy pre-retire, the producer settled-bit
+    // length), unclaimed row checks, the occupancy pre-retire, the producer settled-bit
     // examination, the discovery candidate scan, lane compaction, plus every
     // sweep visit recordVisits counts. A clean journal pass can therefore show
     // small recordVisits while totalVisits includes its roster pin scan.
@@ -71,7 +65,7 @@ function newActivityOwner() {
     // presentation/lean lanes. journalEntries = appended producer entries
     // after consecutive-duplicate collapse; fullReconciles = passes whose
     // discovery ran because a journal cause was uncovered, occupancy/roster
-    // accounting mismatched, or a live shotOnly eviction needed rediscovery.
+    // accounting mismatched, or a released shot needed rediscovery.
     stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0, journalEntries: 0, fullReconciles: 0, recordVisits: 0, quiet: 0, totalVisits: 0 },
   };
 }
@@ -107,7 +101,7 @@ function journalOwnerLife(owner, entity, cause) {
   return true;
 }
 
-// Only the drain validates occupant life and transfers bullets to/from the shot lane.
+// The drain validates occupant life before changing any activity record.
 // A death is observable before deferred removal. Unreported flips retire at the next boundary.
 export function noteActivityEntitySpawned(state, entity) {
   return journalOwnerLife(activityOwnerForEvent(state), entity, 'spawn');

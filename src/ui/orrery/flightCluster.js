@@ -274,7 +274,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     k.addEventListener('click', () => {
       revealWait(socket);
       onActivateSocket?.({ id, power, slot });
-      if (!reducedMotion() && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      if (!reducedMotion()) {
         ic.animate?.([{ transform: 'scale(.88)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
       }
     });

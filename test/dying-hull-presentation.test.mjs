@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { dyingFuseS } from '../src/combat/lifecycle.js';
+import { KILL_HOLD_S } from '../src/render/feel.js';
 
 const DT = 1 / 60;
 
@@ -74,7 +75,12 @@ function schedule(system) {
 test('the kill explodes once on its own event; the dying hull window and rupture add no second explosion', () => {
   const { system, state, bus, wreck, queued } = makeHarness();
   schedule(system);
-  assert.equal(queued.length, 1, 'small hull: the explosion starts on the kill frame');
+  // bc15703227 holds a craft kill's last drawn hull for KILL_HOLD_S, then one breakup.
+  assert.equal(queued.length, 0, 'small hull: the drawn hull holds on the kill frame');
+  state.simTime = 1 + KILL_HOLD_S - 0.005; system.update(DT);
+  assert.equal(queued.length, 0, 'small hull: nothing explodes before the hold ends');
+  state.simTime = 1 + KILL_HOLD_S; system.update(DT);
+  assert.equal(queued.length, 1, 'small hull: the explosion starts when the hold ends');
   bus.emit('dyingHull:begin', {
     wreckId: wreck.id, victimId: KILL.id, markerId: 'm', killedAt: 1, ruptureAt: 2.0, windowS: 1.0, tier: 'medium',
     mass: 16, radius: 12, cause: 'gun', pos: { x: 100, z: 40 }, vel: { x: 60, z: 0 }, direction: { x: 1, z: 0 },

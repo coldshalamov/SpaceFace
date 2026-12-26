@@ -39,8 +39,13 @@ function fixture() {
       admit: (_entity, root) => root.userData.requestAuthoredUpgrade(),
     }),
     prepareOpeningFirstPicture: async () => true,
-    captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true } }),
-    drainOpeningSubmissionPlan: async () => ({ ok: true }),
+    // A captured plan always lists its draw leaves; this stub draws none of its own. The real
+    // drain reports the shadow pass, and publication refuses a picture missing it (7db21137d5).
+    captureOpeningSubmissionPlan: () => ({ complete: true, drawLeaves: [], firstPlayablePipelineSet: { complete: true } }),
+    drainOpeningSubmissionPlan: async (_plan, { originatingRequirement }) => {
+      originatingRequirement.completeUnit('shadow', { contextEpoch: state.contextRestoreSeq });
+      return { ok: true };
+    },
     prepareOpeningGpuResources: async () => ({ skipped: false }),
   });
   return { state, ships, pending };

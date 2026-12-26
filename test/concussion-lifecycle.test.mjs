@@ -20,10 +20,11 @@ import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { weapons } from '../src/systems/weapons.js';
+import { actions } from '../src/systems/actions.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { ships, fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { HITSTUN_CHAIN_LAW, HITSTUN_IMPULSE_EVENT } from '../src/combat/impulseKernel.js';
+import { HITSTUN_CHAIN_LAW, HITSTUN_IMPULSE_EVENT, resolveHitstunLaw } from '../src/combat/impulseKernel.js';
 import { isRecovering, readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import {
   LIFECYCLE,
@@ -53,8 +54,10 @@ async function harness() {
   const sim = createSimulation({
     seed: 4242,
     runtimeConfig: { profileId: 'production' },
-    systems: [ships, combat, weapons, tumbleStates, physics],
-    updateOrder: [physics, tumbleStates, weapons, combat],
+    // 0765a57b7b budgeted roster admission into the kernel prePhysics walk, which the actions
+    // system owns each tick (production slot 480) — without it deferred NPCs never admit.
+    systems: [ships, combat, weapons, tumbleStates, physics, actions],
+    updateOrder: [physics, tumbleStates, actions, weapons, combat],
     helpers: {},
   });
   const { state, bus } = sim;
@@ -226,12 +229,22 @@ test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a h
   assert.ok(untils.length > 0, 'the chain really tumbled the hull');
   // Diminishing extension: each chained hit pushes the window out by less than the one before it.
   const distinct = [...new Set(untils.map((u) => Math.round(u * 1000)))].map((u) => u / 1000);
-  assert.ok(distinct.length >= 4, `several hits really extended the window (${distinct.join(', ')})`);
+  // With the actions-owned prePhysics walk advancing statuses (production assembly), later
+  // hits in the first window are too decayed to outrun it; the other two window ends are the
+  // brief re-entries that follow once that window has closed.
+  assert.ok(distinct.length >= 3, `the barrage opened and re-opened the window (${distinct.join(', ')})`);
   const steps = distinct.slice(1).map((u, i) => u - distinct[i]);
-  assert.ok(steps[0] > steps[2], `extension shrinks along the chain (${steps.map((x) => x.toFixed(3)).join(', ')})`);
+  assert.ok(steps.every((x) => x > 0), `every extension pushed the window out (${steps.map((x) => x.toFixed(3)).join(', ')})`);
+  // The diminishing itself lives in the law: each chained hit keeps 0.65^n of its duration.
+  const lawAt = (chainCount) => resolveHitstunLaw({ deltaV: graze, victimCruise: shove(h, victim, 1), attackerMass: 18, victimMass: victim.mass, shove: true, chainCount }).durationS;
+  assert.ok(lawAt(1) > lawAt(2) && lawAt(2) > lawAt(3), `chained durations decay (${lawAt(1)}, ${lawAt(2)}, ${lawAt(3)})`);
   assert.ok(steps[0] < distinct[0] - startedAt, 'a chained hit adds less than a fresh first hit would');
   const finalUntil = Math.max(...untils);
   assert.ok(finalUntil - startedAt <= HITSTUN_CHAIN_LAW.maxChainDurationS + 1e-6);
+  // The decay must bite in the live system, not only in the law: twenty hits stay far short of
+  // the ceiling an undecayed barrage would reach.
+  assert.ok(finalUntil - startedAt < HITSTUN_CHAIN_LAW.maxChainDurationS / 2,
+    `a graze barrage held the helm for ${finalUntil - startedAt} s`);
   // After the barrage stops the hull is free: it is not stuck in a permanent tumble.
   for (let i = 0; i < 600; i++) h.step(1);
   assert.equal(lifecycleOf(h.state, victim), LIFECYCLE.ALIVE);

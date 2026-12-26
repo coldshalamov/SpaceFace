@@ -173,7 +173,7 @@ function latchKeyViaInput(h) {
     stagePlayerAtKey(h);
     h.state.input.tetherMode = 'nearest';
     h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
-    h.host.step(2);
+    h.host.step(1);
     h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
     h.host.step(2);
     const line = kernelLineOn(h, h.w.keyId);
@@ -426,7 +426,7 @@ test('the turned gun really shoots its crew down and off the post — real proje
       return (Number(crew.hull) || 0) + (Number(crew.shield) || 0) < vitalAtFlip[id] - 0.5;
     });
     assert.ok(fellBelow, 'a crew hull really lost shield/hull under the gun');
-    assert.ok(maxPostDist >= COUNTERSIGN.fleeWu || h.w.crewIds.every((id) => !h.ent(id) || h.ent(id).alive === false),
+    assert.ok(maxPostDist >= COUNTERSIGN.fleeWu || h.w.crewIds.every((id) => h.w.crewKiller[id] === h.w.gunId),
       `the crew ended driven off or destroyed (max post distance ${Math.round(maxPostDist)}wu)`);
 
     assert.ok(h.w.crewIds.every((id) => h.w.crewKiller[id] === h.w.gunId),

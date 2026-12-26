@@ -44,7 +44,6 @@
 // Every roll is hash32 over stable keys — no ambient randomness, no wall time.
 import { QUILL } from '../data/quill.js';
 import { quillCopyable, quillNextSecret, quillSecretAt, quillDriftHome } from '../characters/quillRules.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
@@ -397,12 +396,8 @@ export function createQuill() {
         // The errand resolves on the PAGE's home sector, never on the drone's —
         // run it before the adventure gate decides whether the rim is even live.
         this._resolveErrand(p);
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       on('save:loaded', () => {
         this._announced = false; this._deskHinted = false; this._sync();
       });
@@ -415,18 +410,6 @@ export function createQuill() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._deskHinted = false;
       this._removeOwned();
     },

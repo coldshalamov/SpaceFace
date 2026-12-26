@@ -52,9 +52,10 @@ test('half and cooling: fill rises as the recharge runs, from the one sim field'
   assert.deepEqual(telekinesisFill(stateWith({})), { fill: 1, remainingS: 0 });
 });
 
-test('pad prints the LB + X chord; phone prints the touch key', () => {
+test('pad prints LB alone; phone prints the touch key', () => {
   const pad = readOrdnanceModel(stateWith({ device: 'gamepad' }), null, {})[String(TK_SLOT_INDEX)];
-  assert.match(pad.key, /LB\s*\+\s*X/);
+  // e6af90fd7d (PLAY-PAD-TELEKINESIS): LB alone opens the box on a pad; LB + X is the Plow.
+  assert.equal(pad.key, 'LB');
   const phone = readOrdnanceModel(stateWith({ device: 'touch' }), null, {})[String(TK_SLOT_INDEX)];
   assert.equal(phone.key, 'TAP');
 });

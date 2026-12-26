@@ -2257,11 +2257,6 @@ function energiseByContact(state, target, other, playerDeliberateRam = false, pr
   if (od && od.energisedBy != null) td.energisedBy = od.energisedBy;
 }
 
-function isRestingBody(entity) {
-  const v = entity && entity.vel;
-  return !v || Math.hypot(Number(v.x) || 0, Number(v.z) || 0) < 8;
-}
-
 function explicitContactProvenance(payload, tick) {
   if (!payload || payload.causalActorId == null) return null;
   const actorId = payload.causalActorId;

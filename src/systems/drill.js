@@ -34,6 +34,7 @@ import { recordFieldExtraction, fieldMemoryReadout } from './fieldDepletion.js';
 import { asteroidHasDrillProgress } from '../world/resourceBodyRecords.js';
 import { prospectorDrillCoolingMult, prospectorRoverSpeedScale } from '../data/pilotWork.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { MODULES } from '../data/modules.js';
 
 function updateCableTrail(d, col, row) {
   if (!d.cableTrail) d.cableTrail = [];
@@ -1505,6 +1506,9 @@ export const drill = {
     // player who bites and walks away is never handed a dead drill when they come back.
     const boreDebtBefore = Math.max(0, Number(d.boreDebt) || 0);
     d.boreDebt = Math.max(0, boreDebtBefore - dt);
+    // That paid-for time is bit time, not rest: heat and charge only come back after it. Otherwise
+    // a tapped key cooled the rig while its bite was still cutting, and out-mined a held one.
+    const restDt = Math.max(0, dt - boreDebtBefore);
     if (d.remainderHold > 0) d.remainderHold = Math.max(0, d.remainderHold - dt);
 
     // Advance visual move window so presentation can lerp for the full step duration.
@@ -1533,7 +1537,7 @@ export const drill = {
         d.avatar.drillTarget = null;
       }
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt, this.state);
+      recoverRig(d, restDt, this.state);
       return;
     }
 
@@ -1548,7 +1552,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = null;
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt, this.state);
+      recoverRig(d, restDt, this.state);
       return;
     }
 
@@ -1573,7 +1577,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = { col: nc, row: nr };
       d.avatar.drillBlocked = true;
-      recoverRig(d, dt, this.state);
+      recoverRig(d, restDt, this.state);
       if (d.moveCooldown <= 0) {
         this.bus.emit('drill:warn', {
           text: 'Machine housing ahead — dismantle it from the build console to reclaim the cell.',
@@ -1589,7 +1593,7 @@ export const drill = {
       d.avatar.isDrilling = false;
       d.avatar.drillTarget = null;
       d.avatar.drillBlocked = false;
-      recoverRig(d, dt, this.state);
+      recoverRig(d, restDt, this.state);
       if (d.moveCooldown <= 0) {
         // A straight held run down open tunnel shortens its own beat; a tap or a turn restarts it.
         const straight = !impulse && d.cruiseDx === dx && d.cruiseDy === dy;
@@ -1608,7 +1612,7 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt, this.state);
+        recoverRig(d, restDt, this.state);
         if (!alreadyBlocked) {
           this.bus.emit('drill:warn', {
             text: 'Gas ahead. Press again to cut the pocket.',
@@ -1628,7 +1632,7 @@ export const drill = {
         d.avatar.drillBlocked = false;
         const heatBlocked = d.overheated;
         const energyBlocked = d.energyDepleted;
-        recoverRig(d, dt, this.state);
+        recoverRig(d, restDt, this.state);
         if (d.moveCooldown <= 0) {
           const parts = [];
           if (heatBlocked) parts.push(drillHeatLimitCopy());
@@ -1650,10 +1654,10 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt, this.state);
+        recoverRig(d, restDt, this.state);
         if (d.moveCooldown <= 0) {
-          const names = { 2: 'Drill MK2', 3: 'Drill MK3', 4: 'Industrial Drill' };
-          const need = names[req] || 'a better drill';
+          // Name the head the shipyard sells, so the pilot can find it.
+          const need = MODULES.find((m) => m.slotType === 'mining' && m.tier === req)?.name || 'a better drill';
           this.bus.emit('drill:warn', {
             text: `Upgrade required! Need ${need}.`,
             reason: 'tier',
@@ -1673,7 +1677,7 @@ export const drill = {
         d.avatar.isDrilling = false;
         d.avatar.drillTarget = { col: nc, row: nr };
         d.avatar.drillBlocked = true;
-        recoverRig(d, dt, this.state);
+        recoverRig(d, restDt, this.state);
         if (!(d.remainderHold > 0) || d.remainderAt?.col !== nc || d.remainderAt?.row !== nr) {
           const rockEnt = drillSessionTarget(this.state, d);
           const units = veinUnits(target);
@@ -1684,15 +1688,13 @@ export const drill = {
       }
 
       // Active drilling
-      const wasBitingThisCell = !!d.avatar.drillTarget
-        && d.avatar.drillTarget.col === nc && d.avatar.drillTarget.row === nr;
       d.avatar.isDrilling = true;
       d.avatar.drillTarget = { col: nc, row: nr };
       d.avatar.drillBlocked = false;
       d.boreHold = BORE_BITE_HOLD_S;
-      // Lookahead belongs to the cell that was bitten; aim somewhere else and it is forfeit.
-      if (!wasBitingThisCell) d.boreDebt = 0;
-      const paidAhead = wasBitingThisCell ? boreDebtBefore : 0;
+      // Time a bite paid for stays owed wherever the bit goes next. Wiping it on a new cell made
+      // the bite that finished each cell free, so tapping through a column out-mined holding.
+      const paidAhead = boreDebtBefore;
 
       // A fresh press against rock is a BITE: one lump of bore work delivered at once, so a tap is
       // a crack you can see instead of a 1/60 s nibble. It costs a full cruise beat and pre-pays
@@ -1711,7 +1713,7 @@ export const drill = {
       const liveDt = biteDt > 0 ? 0 : Math.max(0, dt - paidAhead);
       const workDt = Math.min(liveDt + biteDt, telemetry.remainingS, energyS, heatS);
       if (biteDt > 0 && workDt > 0) {
-        d.boreDebt = Math.max(0, workDt - dt);
+        d.boreDebt += Math.max(0, workDt - dt);
         d.boreBites++;
       }
       target.hp = workDt >= telemetry.remainingS ? 0 : target.hp - telemetry.effectiveDps * workDt;

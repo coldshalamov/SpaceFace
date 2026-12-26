@@ -218,8 +218,8 @@ function checkMarketCargoUnitFormatting() {
   assert.equal(formatCargoUnits(Number.NaN), '0', 'cargo formatter should fail closed for invalid values');
   assert.match(TRADE_LOGIC_SOURCE, /export function formatCargoUnits/,
     'pure market logic must keep the shared cargo-unit formatter');
-  assert.match(STATION_MARKET_SOURCE, /rowKV\('Hold free', fmt\(free\) \+ ' u'\)/,
-    'the live Station Market must show remaining hold capacity in cargo units');
+  assert.match(STATION_MARKET_SOURCE, /rowKV\('Open slots', fmt\(free\)\)/,
+    'the live Station Market must show remaining hold capacity in slots');
   assert.doesNotMatch(STATION_MARKET_SOURCE, /fmtCr\([^)]*\) \+ ' u/,
     'the live Station Market must not render cargo units through the credit formatter');
 }

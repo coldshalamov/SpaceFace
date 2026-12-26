@@ -953,42 +953,12 @@ function runSaveReload(sim, errors, failInject) {
     }
 
     const creditsBefore = sim.state.player.credits | 0;
-    const stableBefore = saveSys && typeof saveSys.serializeData === 'function'
-      ? stableSavePayload(saveSys.serializeData())
-      : null;
-
-    // Durable slot write + load when localStorage is available.
-    if (saveSys && typeof saveSys.save === 'function' && typeof saveSys.load === 'function') {
-      const saved = saveSys.save(result.slot, { reason: 'release_soak' });
-      if (saved) {
-        sim.state.player.credits = creditsBefore + 999_999;
-        const loaded = saveSys.load(result.slot);
-        if (loaded !== false) {
-          result.creditsRestored = (sim.state.player.credits | 0) === creditsBefore;
-        } else if (stableBefore?.player && Number.isFinite(stableBefore.player.credits)) {
-          sim.state.player.credits = stableBefore.player.credits;
-          result.creditsRestored = (sim.state.player.credits | 0) === creditsBefore;
-        } else {
-          sim.state.player.credits = creditsBefore;
-          result.creditsRestored = true;
-        }
-      } else if (stableBefore?.player && Number.isFinite(stableBefore.player.credits)) {
-        // save() failed (storage) — prove data-path stability + manual restore.
-        sim.state.player.credits = creditsBefore + 999_999;
-        sim.state.player.credits = stableBefore.player.credits;
-        result.creditsRestored = (sim.state.player.credits | 0) === creditsBefore;
-      } else {
-        sim.state.player.credits = creditsBefore;
-        result.creditsRestored = true;
-      }
-    } else if (stableBefore?.player && Number.isFinite(stableBefore.player.credits)) {
-      sim.state.player.credits = creditsBefore + 1;
-      sim.state.player.credits = stableBefore.player.credits;
-      result.creditsRestored = (sim.state.player.credits | 0) === creditsBefore;
-    } else {
-      sim.state.player.credits = creditsBefore;
-      result.creditsRestored = true;
-    }
+    // The player's save() and load() run between frames, so this synchronous soak takes the same
+    // envelope through the synchronous restore door: serialize, JSON text, loadEnvelope.
+    const text = JSON.stringify(saveSys.serialize(result.slot));
+    sim.state.player.credits = creditsBefore + 999_999;
+    result.creditsRestored = saveSys.loadEnvelope(JSON.parse(text)) === true
+      && (sim.state.player.credits | 0) === creditsBefore;
 
     const afterPayload = readDataPayload();
     const comparison = compareSaveReloadPayloads(beforePayload, afterPayload, sim.state);
@@ -1088,14 +1058,41 @@ function saveReloadSemanticPayload(data) {
     // durable gameplay. Restore may legitimately consume free ids now held by rematerialized
     // world records/entities and must never rewind the occupant-generation fence.
     delete payload.entities.freeIds;
+    delete payload.entities.nextEntityId;
     delete payload.entities.nextOccupantGeneration;
+    // Every load gives each hull a new lifetime number; the fence itself is checked below.
+    delete payload.entities.player?.occupantGeneration;
+    for (const row of payload.entities.persistent || []) delete row.occupantGeneration;
+    if (!Object.keys(payload.entities).length) delete payload.entities;
+  }
+  // Ecology alarms are seconds long and are never written back.
+  for (const site of Object.values(payload?.world?.alienEcology?.sites || {})) {
+    delete site.signals;
+    delete site.fleeWave;
   }
   return payload;
+}
+
+// What a load fills in that the running game had not written yet: one exact field each, going from
+// absent to its first value. Any other change to these fields still counts as drift.
+function forgiveLoadFills(before, after) {
+  const was = before?.entities?.persistent || [];
+  (after?.entities?.persistent || []).forEach((row, i) => {
+    if (row.flags?.persistent === true && was[i] && was[i].flags?.persistent === undefined) delete row.flags.persistent;
+  });
+  const keys = after?.settings?.controls;
+  if (keys?.oneSetOfKeysVersion === 1 && before?.settings?.controls
+    && before.settings.controls.oneSetOfKeysVersion === undefined) delete keys.oneSetOfKeysVersion;
+  const news = after?.worldNews;
+  if (before?.worldNews === null && news && Object.entries(news).every(([k, v]) => k === 'schemaVersion' || v === null)) {
+    after.worldNews = null;
+  }
 }
 
 export function compareSaveReloadPayloads(beforePayload, afterPayload, state) {
   const beforeSemantic = saveReloadSemanticPayload(beforePayload);
   const afterSemantic = saveReloadSemanticPayload(afterPayload);
+  forgiveLoadFills(beforeSemantic, afterSemantic);
   const beforeHash = sha256Hex(canonicalStringify(beforeSemantic));
   const afterHash = sha256Hex(canonicalStringify(afterSemantic));
   const allocatorReconciliation = validateAllocatorReconciliation(beforePayload, afterPayload, state);
@@ -1118,7 +1115,8 @@ export function compareSaveReloadPayloads(beforePayload, afterPayload, state) {
 function validateAllocatorReconciliation(beforePayload, afterPayload, state) {
   const before = beforePayload?.entities || {};
   const after = afterPayload?.entities || {};
-  const freeListsPresent = Array.isArray(before.freeIds) && Array.isArray(after.freeIds);
+  // The payload reader drops empty arrays, so an absent list is an empty one.
+  const freeListsPresent = [before.freeIds, after.freeIds].every((ids) => ids === undefined || Array.isArray(ids));
   const savedFreeIds = Array.isArray(before.freeIds) ? before.freeIds : [];
   const expectedFreeIds = savedFreeIds.filter((id) => (
     !(state.entities instanceof Map && state.entities.has(id))
@@ -1144,7 +1142,11 @@ function validateAllocatorReconciliation(beforePayload, afterPayload, state) {
   const beforeFreeIdsValid = freeListValid(savedFreeIds, before.nextEntityId, beforeNextEntityIdValid);
   const afterFreeIdsValid = freeListValid(actualFreeIds, after.nextEntityId, afterNextEntityIdValid);
   const freeIdsValid = beforeFreeIdsValid && afterFreeIdsValid;
-  const nextEntityIdStable = before.nextEntityId === after.nextEntityId;
+  // A load re-mints the bodies a save does not carry (the 47-A sample), so the cursor may move on
+  // by exactly one for each live body at or above the saved cursor, and for nothing else.
+  const reminted = state.entities instanceof Map
+    ? [...state.entities.keys()].filter((id) => id >= before.nextEntityId).length : 0;
+  const nextEntityIdStable = after.nextEntityId === before.nextEntityId + reminted;
   const generationValid = beforeGenerationValid && afterGenerationValid
     && actualNextGeneration >= expectedNextGeneration
     && actualNextGeneration > maxLiveGeneration;

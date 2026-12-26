@@ -304,13 +304,9 @@ html.sf-reduce-motion .sf-prompt,
 html.sf-reduce-motion .sf-prompt__choice,
 html.sf-reduce-motion .sf-prompt-chip { transition: none !important; transform: none !important; }
 
-@media (prefers-reduced-motion: reduce) {
-  .sf-prompt[data-enter] { animation:none !important; }
-  .sf-prompt, .sf-prompt-chip, .sf-prompt__choice, .sf-prompt__choice b,
-  .sf-prompt__choice::before, .sf-prompt__choice::after { transition:none !important; }
-}
+html.sf-reduce-motion .sf-prompt[data-enter] { animation:none !important; }
 html.sf-reduce-motion .sf-prompt__choice :is(b,span),
-html.sf-reduce-motion .sf-prompt__choice::before, html.sf-reduce-motion .sf-prompt__choice::after { transition:none; }
+html.sf-reduce-motion .sf-prompt__choice::before, html.sf-reduce-motion .sf-prompt__choice::after { transition:none !important; }
 
 @media (forced-colors: active) {
   #sf-prompt-deck .sf-prompt,

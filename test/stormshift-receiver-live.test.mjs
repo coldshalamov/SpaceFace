@@ -6,6 +6,7 @@ import { world } from '../src/systems/world.js';
 import { traffic } from '../src/systems/traffic.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { anvilWorkerRecordId } from '../src/systems/anvilWork.js';
+import { SIM_TIER } from '../src/world/activityClassification.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { STORMSHIFT_RECEIVER_COLLISION as COLLISION } from '../src/data/stormshiftReceiverCollision.js';
 import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
@@ -91,25 +92,29 @@ test('actual production Continue and ordinary residency return preserve the same
     assert.equal(await f.physics.prepareBackend(f.state), true); f.step();
     receiver = f.actor('receiver'); assert.ok(receiver); assertBody(receiver);
     assert.equal(receiver.data.worldRecordId, recordId); assert.deepEqual(receiver.data.cargoManifest, cargo);
-    const watched = structuredClone(receiver);
+    const restored = receiver;
     f.world.relocatePlayerInSector({ x: receiver.pos.x + 18000, z: receiver.pos.z + 18000, heading: 0 }, { reason: 'receiver-cradle-residency' });
-    // shouldVirtualizeFarActor (farActorTable.js) deliberately keeps a shift worker that is actively
-    // working resident and physical at any distance. Residency is observed on the ordinary idle craft,
-    // so berth the receiver first; the cradle and cargo must survive the shelf and return unchanged.
-    receiver.data.itinerary.phase = 'berthed'; f.step();
-    // Match the existing production route's distant-residency observation, past
-    // the normal two-second activity grace; never force the actor into a shelf.
-    f.step(600); assert.equal(f.actor('receiver'), undefined);
+    // Berthing releases the active shift's exact simulation pin. The restored
+    // persistent tender keeps its roster identity even outside native range.
+    receiver.data.itinerary.phase = 'berthed';
+    f.step(601);
+    const distant = f.actor('receiver');
+    assert.ok(distant === restored, 'Continue keeps the original persistent carrier');
+    assert.equal(distant.flags.persistent, true);
+    assert.equal(distant.activity.pinnedExact, false);
+    assert.ok([SIM_TIER.S2_ABSTRACT, SIM_TIER.S3_DORMANT, SIM_TIER.S4_AGGREGATE].includes(distant.activity.simTier),
+      'the idle carrier must actually leave near simulation');
+    assert.equal(f.physics._sg02.records.has(distant.id), false, 'distant carrier releases its native body');
+    assert.deepEqual(distant.data.cargoManifest, cargo);
     const retained = f.state.world.records.byId[recordId];
     assert.equal(retained.trafficRole, 'stormshift_receiver'); assert.deepEqual(retained.cargoManifest, cargo);
-    relocateAnvilObserver(f, retained || watched, 'receiver-cradle-residency-return');
-    for (let i = 0; i < 120 && !f.actor('receiver'); i++) f.step();
-    receiver = f.actor('receiver'); assert.ok(receiver); assertBody(receiver);
+    relocateAnvilObserver(f, distant, 'receiver-cradle-residency-return');
+    for (let i = 0; i < 120 && !f.physics._sg02.records.has(distant.id); i++) f.step();
+    receiver = f.actor('receiver');
+    assert.ok(receiver === restored, 'return must not swap in a replacement');
+    assertBody(receiver);
     assert.equal(receiver.data.worldRecordId, recordId); assert.deepEqual(receiver.data.cargoManifest, cargo);
-    // World promotion precedes near-physics admission. Observe that same public
-    // boundary instead of assuming an entity-list appearance already owns Rapier.
-    for (let i = 0; i < 120 && !f.physics._sg02.records.has(receiver.id); i++) f.step();
-    assert.ok(f.physics._sg02.records.has(receiver.id), 'promoted original receives its native body');
+    assert.ok(f.physics._sg02.records.has(receiver.id), 'original receives its native body again');
     assert.equal(f.physics._sg02.records.get(receiver.id).colliders.length, 27);
   } finally { f.close(); }
 });

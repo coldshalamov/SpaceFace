@@ -132,21 +132,10 @@ export function createPl269KindnessLocker() {
       this._visitedThisPass = false;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnProps());
-      on('save:loaded', () => this._despawnProps());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
       encounter.unsubscribeSafely(this);
-      this._despawnProps();
-      this._stock = KINDNESS_LOCKER_TUNING.stockMax;
-      this._visits = 0;
-      this._takeTimes = [];
-      this._lastVisitAt = -Infinity;
-      this._restockAt = null;
-    },
-
-    _hardReset() {
       this._despawnProps();
       this._stock = KINDNESS_LOCKER_TUNING.stockMax;
       this._visits = 0;

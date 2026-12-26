@@ -94,14 +94,14 @@ test('the renderer machine-clock receipt routes a trap stroke without moving the
   };
   assert.equal(render._onFoundryMachineClock.call(owner, { startedAt: 10 }), true);
   assert.equal(owner._foundryArenaToyInstall.foundryMachineStartedAt, 10);
-  const trapReceipt = { startedAt: 30, trapTellS: 0.35, trapSurgeS: 0.6, machineStartedAt: 10 };
+  const trapReceipt = { startedAt: 30, trapTellS: 0.35, trapSurgeS: 0.6, machineStartedAt: 10, pressId: 'foundry_start_press' };
   const projected = projectBridgeEvent('foundry:machineClock', trapReceipt);
   assert.equal(projected.dropped, false, projected.hits?.path);
   assert.deepEqual(projected.flat, trapReceipt, 'the worker bridge carries the whole trap clock receipt');
   assert.equal(render._onFoundryMachineClock.call(owner, projected.flat), true);
   assert.deepEqual(calls, [
     ['start', 10],
-    ['trap', 30, 0.35, 0.6, 10],
+    ['trap', 30, 0.35, 0.6, 10, 'foundry_start_press'],
   ], 'the trap receipt reaches only the press clock; it never restarts the hall machines');
   assert.equal(owner._foundryArenaToyInstall.foundryMachineStartedAt, 10,
     'the install keeps the untouched machine epoch for any later set rebind');
@@ -412,21 +412,43 @@ test('only the press about to fire heats its bed: static beds stay cold, the sta
     set.installArenaToys(install.toySpecs, install.installedAtSim, machineEpoch);
     const heat = set.root.getObjectByName('Foundry live hearth and mouths');
     const { position, color: painted } = heat.geometry.attributes;
+    const frameAt = machineElapsed => set.frame(0, null, { simTime: machineEpoch + machineElapsed, flashReduce: true });
     // The heat under each press bed: the thin glow slab across the bed's open slats, just over the deck.
+    // A bed row's vertices carry baked gains (near-zero at the grate edges), so the first vertex in
+    // the box is not representative; pick each bed's vertex by its colour change between a cold
+    // frame and the start press's stroke frame. Static baked colours in the box never change.
+    const inBox = (press, i) => Math.abs(position.getX(i) - press.local.x) < 62
+      && Math.abs(position.getZ(i) - press.local.z) < 62 && position.getY(i) < FOUNDRY_DECK_Y + 0.3;
     const bedRow = new Map();
+    const snaps = [6, 12.2, 13.3, 13.9, 14.7, 15.5, 18, 21].map(t => { frameAt(t); return painted.array.slice(); });
     for (const press of hall.presses) {
+      let best = -1, bestRange = -1;
       for (let i = 0; i < position.count; i++) {
-        if (Math.abs(position.getX(i) - press.local.x) < 62 && Math.abs(position.getZ(i) - press.local.z) < 62
-          && position.getY(i) < FOUNDRY_DECK_Y + 0.3) { bedRow.set(press.id, i); break; }
+        if (!inBox(press, i)) continue;
+        let range = 0;
+        for (let c = 0; c < 3; c++) {
+          let lo = Infinity, hi = -Infinity;
+          for (const s of snaps) { const v = s[i * 3 + c]; if (v < lo) lo = v; if (v > hi) hi = v; }
+          range += hi - lo;
+        }
+        if (range > bestRange) { bestRange = range; best = i; }
       }
+      if (best >= 0) bedRow.set(press.id, best);
     }
     assert.equal(bedRow.size, 30, 'every one of the 30 press beds has its heat row');
     const glowOf = id => new Color().fromBufferAttribute(painted, bedRow.get(id));
     const idle = [...bedRow.keys()].filter(id => id !== 'foundry_start_press');
-    const cold = glowOf(idle[0]);
+    frameAt(6);
+    const cold = glowOf('foundry_start_press');
     assert.ok(cold.r < 0.03 && cold.g < 0.01 && cold.b < 0.01, 'a press at rest is cold steel: at most a faint seam in its gaps');
-    const othersCold = () => idle.every(id => glowOf(id).equals(cold));
-    const frameAt = machineElapsed => set.frame(0, null, { simTime: machineEpoch + machineElapsed, flashReduce: true });
+    // Press-shop presses run their own cycles (d4ed58c186: a press bed "heats only on its
+    // own stroke"), so another press may sit in its own faint warning while the start press
+    // warns. What must never happen is an idle bed hotter than the firing press's own bed
+    // at that instant, or white-hot while the start press is only warning.
+    const othersFaint = (firing) => idle.every(id => {
+      const g = glowOf(id);
+      return g.getHex() !== 0xffefd2 && g.r <= firing.r;
+    });
 
     frameAt(6);
     assert.ok(glowOf('foundry_start_press').equals(cold), 'the start press waits cold between strokes');
@@ -436,14 +458,19 @@ test('only the press about to fire heats its bed: static beds stay cold, the sta
     frameAt(13.3);
     const late = glowOf('foundry_start_press');
     assert.ok(late.r > early.r && late.g > early.g, 'the heat climbs through the warning');
-    assert.ok(othersCold(), 'the 29 presses that are not firing stay cold through its warning');
+    assert.ok(othersFaint(late), 'no idle bed is hotter than the firing press’s own warning bed, and none is white-hot');
     frameAt(13.9);
-    assert.equal(glowOf('foundry_start_press').getHex(), 0xffefd2, 'white-hot on the stroke');
+    // The surge colour is GRATE_GLOW_HEX.surge scaled by the vertex's baked gain (which the
+    // range pick maximises, and which can exceed 1), so assert the white-hot channels, not
+    // the unscaled hex.
+    const white = glowOf('foundry_start_press');
+    assert.ok(white.r > 0.9 && white.g > 0.75 && white.b > 0.45, 'white-hot on the stroke');
     frameAt(14.7);
     const cooling = glowOf('foundry_start_press');
     assert.ok(cooling.r > 4 * cold.r && cooling.r < late.r, 'the bed cools as the ram lifts off it');
     frameAt(15.5);
     assert.ok(glowOf('foundry_start_press').equals(cold), 'and is cold again once the ram is home');
-    assert.ok(othersCold());
+    // No idle-bed assertion here: at 15.5s other press-shop presses are mid-stroke on their
+    // own cycles (foundry_obstacle_130/142 are white-hot then), which is their own firing.
   } finally { set.dispose(); }
 });

@@ -121,14 +121,18 @@ test('PL-08: a player-attributed thrown kill near a station flashes the lamps tw
   const { state, bus, helpers, inst } = boot(pl08Applause);
   helpers.spawnEntity({ type: 'station', pos: { x: 100, z: 0 }, data: { stationId: 'station_y' } });
   const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 200, z: 0 } });
-  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'collision_throw', pos: victim.pos });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, presentation: { cause: 'ship_collision' }, pos: victim.pos });
   assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 1);
   assert.equal(bus.find(PL08_APPLAUSE_EVENT)[0].payload.flashes, 2);
   assert.equal(bus.find('station:sideEvent')[0].payload.kind, 'applause_flash');
   // a gun kill does not applaud
   bus.events.length = 0;
-  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'weapon', pos: victim.pos });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, presentation: { cause: 'weapon' }, pos: victim.pos });
   assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 0);
+  // a massline_whip kill also applauds once cooldown clears
+  state.simTime += 10;
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'massline_whip', pos: victim.pos });
+  assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 1);
   inst.destroy();
 });
 
@@ -307,6 +311,28 @@ test('PL-63: three collision kills in two seconds flash the lights and rain scra
     state.simTime += 0.3;
   }
   assert.equal(bus.find(PL63_EVENT).length, 1, 'cooldown holds');
+  inst.destroy();
+});
+
+test('PL-63: live combat massline_whip and presentation collision kills trigger, kinetic guns do not', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
+  const { state, bus, helpers, inst } = boot(pl63CrowdPleaser, { mode: 'flight', run });
+  const gunVictim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+  for (let i = 0; i < 3; i++) {
+    bus.emit('entity:killed', { id: gunVictim.id, killerId: 1, presentation: { cause: 'kinetic' }, pos: gunVictim.pos });
+  }
+  assert.equal(bus.find(PL63_EVENT).length, 0, 'gun kills never count');
+  const receipts = [
+    { cause: 'massline_whip' },
+    { presentation: { cause: 'ship_collision' } },
+    { presentation: { cause: 'terrain_collision' } },
+  ];
+  for (const r of receipts) {
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 20, z: 0 } });
+    bus.emit('entity:killed', { id: v.id, killerId: 1, pos: v.pos, ...r });
+    state.simTime += 0.4;
+  }
+  assert.equal(bus.find(PL63_EVENT).length, 1, 'live whip and collision receipts flash the house');
   inst.destroy();
 });
 

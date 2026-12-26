@@ -477,28 +477,34 @@ test('assist is bounded by maxAccel across the whole capture lane', () => {
     const mag = Math.hypot(assist.x, assist.z);
     assert.ok(mag <= MAX_ACCEL + EPS, `along ${along}: |a| ${mag} exceeds maxAccel ${MAX_ACCEL}`);
   }
-  // Far edge of the lane at rest: the raw PD demand (0.9 × 43.2 = 38.9) must clamp to exactly max.
-  const clamped = computeCaptureAssist(HELIOS, station, framePos(108, 0), { x: 0, z: 0 }, 0);
-  assert.ok(Math.abs(Math.hypot(clamped.x, clamped.z) - MAX_ACCEL) < EPS, 'clamped to the bound');
+  // Far edge of the lane at rest: FRAME-QA-4 (62b699aba2) replaced the raw PD spring with a
+  // velocity servo — closing speed capped at 2.4 wu/s, demand = 2.4 × kd, well under maxAccel.
+  // The bound is still enforced by the clamp; the servo demand simply never reaches it here.
+  const farEdge = computeCaptureAssist(HELIOS, station, framePos(108, 0), { x: 0, z: 0 }, 0);
+  assert.ok(Math.abs(Math.hypot(farEdge.x, farEdge.z) - 2.4 * HELIOS.docking.assist.kd) < EPS,
+    'servo demand at the lane edge is the capped closing speed times kd');
 });
 
 test('assist force → 0 at the berth and points at the berth elsewhere', () => {
   const station = heliosStation();
   const berth = resolveBerthWorld(station, HELIOS);
+  // Parked on the mark the servo owes nothing (FRAME-QA-4): null, not a zero vector.
   const atBerth = computeCaptureAssist(HELIOS, station, { x: berth.x, z: berth.z }, { x: 0, z: 0 }, 0);
-  assert.equal(atBerth.x, 0);
-  assert.equal(atBerth.z, 0);
-  assert.equal(atBerth.phase, 'berthed');
+  assert.equal(atBerth, null, 'no residual tug on the berth');
 
-  // Magnitude grows with berth distance (PD proportional term, below the clamp).
+  // Magnitude grows with berth distance until the 2.4 wu/s closing-speed cap saturates it.
   const d2 = computeCaptureAssist(HELIOS, station, { x: berth.x + 2, z: berth.z }, { x: 0, z: 0 }, 0);
   const d10 = computeCaptureAssist(HELIOS, station, { x: berth.x + 10, z: berth.z }, { x: 0, z: 0 }, 0);
   const d20 = computeCaptureAssist(HELIOS, station, { x: berth.x + 20, z: berth.z }, { x: 0, z: 0 }, 0);
-  assert.ok(Math.abs(Math.hypot(d2.x, d2.z) - 1.8) < EPS, 'kp × 2 wu');
+  const kd = HELIOS.docking.assist.kd;
+  assert.ok(Math.abs(Math.hypot(d2.x, d2.z) - HELIOS.docking.assist.kp * 2 * kd) < EPS,
+    'kp × distance × kd at 2 wu');
   const m2 = Math.hypot(d2.x, d2.z);
   const m10 = Math.hypot(d10.x, d10.z);
   const m20 = Math.hypot(d20.x, d20.z);
-  assert.ok(m2 < m10 && m10 < m20, 'assist grows monotonically with berth distance below the clamp');
+  assert.ok(m2 < m10, 'assist grows with berth distance below the closing-speed cap');
+  assert.ok(Math.abs(m10 - 2.4 * kd) < EPS && Math.abs(m20 - 2.4 * kd) < EPS,
+    'assist saturates at the capped closing speed beyond it');
 
   // Direction: the assist vector points toward the berth (positive projection on the error).
   const from = framePos(100, 5);

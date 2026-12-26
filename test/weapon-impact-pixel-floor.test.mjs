@@ -36,13 +36,16 @@ function fixture(t, { x = 0, z = 0, attached = true } = {}) {
   });
   const hit = () => {
     scene.updateMatrixWorld(true);
+    // aa1bd9ef48 (FX-38B) retired the presenter's shield surface ring; the retained
+    // swept contact surface is now the hull-hit route. Pixel-floor calibration is
+    // exercised through that surviving route.
     presenter.handleHit({
       weaponId: 'wpn_pulse_laser_s', targetId: 1,
       pos: { x: x + 10, z: z + 5 },
       normal: { x: -1, z: 0 }, approach: { x: 1, z: 0 },
-    }, true);
+    }, false);
     const slot = presenter.discharges.slots.find((entry) => entry.alive);
-    assert.ok(slot, 'normal shield hit creates its retained contact surface');
+    assert.ok(slot, 'normal hull hit creates its retained contact surface');
     return slot;
   };
   return { scene, target, camera, presenter, hit, point: new THREE.Vector3(x + 10, 0.35, z + 5) };
@@ -95,9 +98,13 @@ test('unattached impact already in scene space keeps correct calibration and pos
   const f = fixture(t, { x: -1900, z: -2200, attached: false });
   const slot = f.hit();
   assert.equal(slot.attached, false);
-  close(slot.pxw, worldSizeForPixels(f.camera.position.distanceTo(f.point), 1, f.camera.fov, 720),
-    'unattached pixel floor uses the scene contact directly');
-  closePoint(slot, f.point, 'unattached pose remains in scene space');
+  // Hull route (aa1bd9ef48): an unattached capture seats the surface 0.4 wu off
+  // the skin along the normal (presenter.js hull branch), so the calibrated
+  // contact is f.point shifted by normal*0.4, not f.point itself.
+  const point = new THREE.Vector3(f.point.x - 0.4, f.point.y, f.point.z);
+  close(slot.pxw, worldSizeForPixels(f.camera.position.distanceTo(point), 1, f.camera.fov, 720),
+    'unattached pixel floor uses the captured scene contact directly');
+  closePoint(slot, point, 'unattached pose remains in scene space');
   f.presenter.discharges.update(0, f.presenter._dischargePoseResolver, f.presenter._a11y());
-  closePoint(slot, f.point, 'unattached contact does not undergo an anchor transform');
+  closePoint(slot, point, 'unattached contact does not undergo an anchor transform');
 });

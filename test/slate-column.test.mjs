@@ -5,7 +5,6 @@ import { SLATE_COLUMN } from '../src/data/slate.js';
 import { slateWeldSpike, slateColumnInRange, slateColumnLine } from '../src/characters/slateRules.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { drainDeferredEnterMaterializers } from '../src/core/sectorEnterDefer.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, getDeclaredSystemClock } from '../src/runtime/authoritativeSystemManifest.js';
@@ -78,32 +77,16 @@ test('an immediate Vesta sector entry materializes the galactic pillar', () => {
   assert.deepEqual(xz(f.beacon()[0].pos), POS);
 });
 
-test('a deferred Vesta sector entry materializes at the global point after the cook drain', () => {
-  const f = fixture({ sector: 'sector_helios_prime' });
-  f.state.render = { sectorEnterCookWillRun: () => true, deferredEnterMaterializers: [] };
-  f.state.world.currentSectorId = SLATE_COLUMN.sectorId;
-  f.bus.emit('sector:enter', { sectorId: SLATE_COLUMN.sectorId, enterEpoch: 0 });
-  assert.equal(f.beacon().length, 0, 'the deferred provider does not materialize inside sector:enter');
-  assert.equal(f.state.render.deferredEnterMaterializers.length, 1);
-  drainDeferredEnterMaterializers(f.state, { id: SLATE_COLUMN.sectorId });
-  assert.equal(f.state.render.deferredEnterMaterializers.length, 0);
-  assert.equal(f.beacon().length, 1);
-  assert.deepEqual(xz(f.beacon()[0].pos), POS);
-});
-
-test('destroy removes a queued sector-entry provider without touching unrelated beacons', () => {
+test('destroy unsubscribes without touching unrelated beacons', () => {
   let unrelated;
   const f = fixture({ sector: 'sector_helios_prime', beforeInit: ({ helpers }) => {
     unrelated = helpers.spawnEntity({ type: 'beacon', pos: { ...LOCAL_POS }, data: { otherStoryBeacon: true } });
   } });
-  f.state.render = { sectorEnterCookWillRun: () => true, deferredEnterMaterializers: [] };
   f.state.world.currentSectorId = SLATE_COLUMN.sectorId;
-  f.bus.emit('sector:enter', { sectorId: SLATE_COLUMN.sectorId, enterEpoch: 0 });
-  assert.equal(f.state.render.deferredEnterMaterializers.length, 1);
   const unrelatedPos = unrelated.pos;
   f.system.destroy();
-  assert.equal(f.state.render.deferredEnterMaterializers.length, 0, 'destroy removes only this provider from the deferred queue');
-  assert.equal(f.helpers.sectorCookProviders.length, 0);
+  f.bus.emit('sector:enter', { sectorId: SLATE_COLUMN.sectorId, enterEpoch: 0 });
+  assert.equal(f.beacon().length, 0, 'a destroyed column mounts nothing on entry');
   assert.equal(unrelated.alive, true);
   assert.strictEqual(unrelated.pos, unrelatedPos);
   assert.deepEqual(xz(unrelated.pos), LOCAL_POS);

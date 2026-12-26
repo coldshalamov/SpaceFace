@@ -137,15 +137,6 @@ function occupancyField(kind, center, extra = {}) {
   };
 }
 
-export function cryoQuadrantKey(at, pos) {
-  const dx = finite(pos && pos.x) - finite(at && at.x);
-  const dz = finite(pos && pos.z) - finite(at && at.z);
-  if (dx >= 0 && dz >= 0) return 'ne';
-  if (dx < 0 && dz >= 0) return 'nw';
-  if (dx < 0 && dz < 0) return 'sw';
-  return 'se';
-}
-
 function nearProp(pos, spots, radius) {
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i];

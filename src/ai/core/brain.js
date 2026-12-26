@@ -106,8 +106,6 @@ export const WOUNDED_FALLBACK_TICKS = 150;
 const APPROACH_PHASE_NAME = 'ingress';
 const RECOVER_PHASE_NAME = 'extend';
 
-const NEAR_WU = 900;
-const MID_WU = 1800;
 const NEIGHBOR_WU = 170;
 // The query reaches past the lookahead far enough to catch a big station whose skin is already
 // close.
@@ -124,6 +122,8 @@ const HOLD_CLEARANCE = 6;
 const LOOSE_RADIUS_WU = 20; // no bigger than this and it is something to throw, not a wall
 const LOOSE_BRUSH_WU = 4; // a pack ship brushes past one this close, shoving it,
 const LOOSE_TOUCH_SPEED = 28; // at a pace that does not crumple it
+const LOOSE_LYING_SPEED = 45; // slower than this it is lying on the floor, not flying at anyone,
+const LOOSE_SHOVE_MASS = 20; // and no heavier than this (a spilled crate, a wreck) a hull shoves through
 // A small Swarm ship flying back to the pilot looks this far ahead, so it threads loose rocks
 // instead of milling behind them.
 const RETURN_LOOK_WU = 90;
@@ -2084,12 +2084,14 @@ export class AICoreBrain {
       if (gl > 1e-3) { goalX = gx / gl; goalZ = gz / gl; }
       // Arrival: settle onto the slot rather than overshooting it, matching the player's drift.
       if (gl < 90) speed = Math.max(cruise * 0.35, cruise * (gl / 90));
-      if (rec.phase === PACK_PHASE.STRIKE) aim = true; // gun_hold fires from its seat
+      // gun_hold fires from its seat. A swarm wasp keeps its nose on the pilot through its first approach:
+      // flying it tail-first it could not come round before the strike, and every opening shot went wide.
+      if (rec.phase === PACK_PHASE.STRIKE || (arch.doctrineId === 'swarm_pack' && rec.cycle === 0)) aim = true;
     }
     if (huntingApproach && pairs && !arch.useDoctrine && dist > SPRINT_FROM_WU) {
-      // From well outside the picture it flies to where he will be: nothing catches a ship at boost from behind.
+      // Well outside the picture it flies to where he will be; in a hall the walls turn him first, so to where he is.
       // Unless a wall stands between: pressing on it would only hold the pack back until he has flown past.
-      const ip = intercept(ex, ez, px, pz, pvx, pvz, huntSpeed);
+      const lead = ctx.roomClosed?.() ? 0 : 1, ip = intercept(ex, ez, px, pz, pvx * lead, pvz * lead, huntSpeed);
       if (!ctx.levelRoute?.(ex, ez, ip.x, ip.z, this.routePoint, e, searching)) {
         const gx = ip.x - ex, gz = ip.z - ez, gl = Math.sqrt(gx * gx + gz * gz) || 1;
         goalX = gx / gl; goalZ = gz / gl;
@@ -2461,12 +2463,18 @@ export class AICoreBrain {
       const type = arch.pairs && r <= LOOSE_RADIUS_WU && body.type;
       const loose = type === 'prop' || type === 'asteroid';
       const brush = loose && !useVelocity && !body.data?.foundryHallBox && !body.data?.levelSolidBox;
+      // A light crate or a wreck lying still is no wall to a pack ship: it closes no direction and asks
+      // for no brake, or a few of them in a row hold the whole pack off a pilot behind them. Rocks stay
+      // something to fly round: a pack that ploughs them heaps cover round the pilot it came to shoot.
+      const lying = ((brush && type === 'prop') || (type === 'wreck' && !useVelocity)) && lyingStill(body);
       const extra = brush ? -LOOSE_BRUSH_WU : loose || type === 'wreck' ? HOLD_CLEARANCE : berth;
       const velocity = useVelocity && body.vel;
       const vx = velocity ? velocity.x : 0, vz = velocity ? velocity.z : 0;
-      const t = writeSweptCircleDanger(this.danger, ox, oz, d2, skin + extra, reach,
-        evx - (vx || 0), evz - (vz || 0), arch.danger.hazard);
-      if (t < ttc) ttc = t;
+      if (!lying) {
+        const t = writeSweptCircleDanger(this.danger, ox, oz, d2, skin + extra, reach,
+          evx - (vx || 0), evz - (vz || 0), arch.danger.hazard);
+        if (t < ttc) ttc = t;
+      }
       const watch = SURFACE_WATCH_WU + skin;
       if (type === 'wreck' || d2 > watch * watch) continue;
       const nd = Math.sqrt(d2) || 1;
@@ -2617,6 +2625,13 @@ function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
   const x = ip.x + laneX - ex, z = ip.z + laneZ - ez;
   const len = Math.sqrt(x * x + z * z) || 1;
   rec.strikeX = x / len; rec.strikeZ = z / len;
+}
+
+// Something a hull can shove, and not on its way anywhere. A fixed or heavy one is a wall however small.
+function lyingStill(b) {
+  if (!isDynamicPhysicsBodyEntity(b) || !((b.physicsBody?.mass ?? b.mass) <= LOOSE_SHOVE_MASS)) return false;
+  const v = b.vel;
+  return !v || v.x * v.x + v.z * v.z < LOOSE_LYING_SPEED * LOOSE_LYING_SPEED;
 }
 
 function hazardRadius(b, box, pilot) {

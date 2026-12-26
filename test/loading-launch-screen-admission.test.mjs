@@ -6,7 +6,7 @@ import { shouldFreezeFlightSubmit, shouldSkipFullTickSystems, canvasIsProtectedD
 import { getLoadSession } from '../src/core/loadSession.js';
 
 test('loading cooks real opening actors while its public launcher stays modal', () => {
-  const state = { mode: 'loading', ui: { screenStack: ['physicsVenues'] }, render: {} };
+  const state = { mode: 'loading', ui: { screenStack: ['raceBoard'] }, render: {} };
   const calls = [];
   const accepted = runRenderUpdatePhase({ state, presentationFrame: { worldFrame: beginWorldFrame({ wallDt: 1 / 60, free: true }) },
     render: { prepareFrame() { calls.push('admit-opening-actors'); return true; },
@@ -19,7 +19,7 @@ test('loading cooks real opening actors while its public launcher stays modal', 
 });
 
 test('ordinary modal flight and sector-shell cooking retain their existing freeze', () => {
-  const state = { mode: 'flight', ui: { screenStack: ['physicsVenues'] }, render: {} };
+  const state = { mode: 'flight', ui: { screenStack: ['raceBoard'] }, render: {} };
   assert.equal(shouldFreezeFlightSubmit(state), true);
   assert.equal(shouldSkipFullTickSystems(state), true);
   state.mode = 'loading'; getLoadSession(state.render).holds.sectorShellAdmission = true;

@@ -6,6 +6,7 @@ import scenario47a from '../src/data/scenarios/47a.scenario.json' with { type: '
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SIM_DT } from '../src/core/clock.js';
+import { PACE_CROWD } from '../src/data/paceCrowd.js';
 import { createRenderTable, createRenderTableReader } from '../src/core/renderTable.js';
 import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
 import {
@@ -209,11 +210,11 @@ test('ready and tick own their columns while live births, visuals and retirement
 });
 
 // Drive the worker's own handlers at controlled wake times. Only the world
-// step is synthetic so the same three ships stay in range across both runs.
+// step is synthetic so the same hostile roster crosses both crowd thresholds.
 test('worker-local pace and deadlines follow committed flight', async t => {
   const previousSelf = globalThis.self;
   const previousPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance');
-  const table = createRenderTable({ capacity: 8 });
+  const table = createRenderTable({ capacity: PACE_CROWD.from + 1 });
   const reader = createRenderTableReader(table);
   const posts = [];
   globalThis.self = { postMessage: msg => posts.push(msg) };
@@ -253,8 +254,13 @@ test('worker-local pace and deadlines follow committed flight', async t => {
     const origin = performance.timeOrigin;
     let now = 1000, scans = 0;
     Object.defineProperty(globalThis, 'performance', { configurable: true, value: { timeOrigin: origin, now: () => now } });
-    const ships = [1, 2, 3, 4].map(id => ({ id, type: 'ship', alive: true, team: id === 1 ? 0 : 1,
-      pos: { x: (id - 1) * 300, z: 0 }, data: { encounter: true } }));
+    const ships = Array.from({ length: PACE_CROWD.from + 1 }, (_, i) => ({
+      id: i + 1, type: 'ship', alive: true, team: i ? 1 : 0,
+      pos: { x: i ? PACE_CROWD.rangeWU : 0, z: 0 }, data: { encounter: true },
+    }));
+    const setInRange = count => {
+      for (let i = 1; i < ships.length; i++) ships[i].pos.x = PACE_CROWD.rangeWU + (i > count ? 1 : 0);
+    };
     state.mode = 'flight';
     state.playerId = 1;
     for (const ship of ships) state.entities.set(ship.id, ship);
@@ -295,11 +301,13 @@ test('worker-local pace and deadlines follow committed flight', async t => {
       }
       assert.fail(`no settled ${target} tick within 500 ms`);
     };
-    await settle(0.88);
-    ships[3].pos.x = 901;
+    await settle(PACE_CROWD.scale);
+    setInRange(PACE_CROWD.until);
+    await settle(PACE_CROWD.scale);
+    setInRange(PACE_CROWD.until - 1);
     await settle(1);
-    ships[3].pos.x = 900;
-    await settle(0.88);
+    setInRange(PACE_CROWD.from);
+    await settle(PACE_CROWD.scale);
 
     effects.set(TELEKINESIS_TIME_SOURCE, { scale: TELEKINESIS_SCALE,
       easeMs: TELEKINESIS_EASE_IN_MS, releaseEaseMs: TELEKINESIS_EASE_OUT_MS });
@@ -317,8 +325,8 @@ test('worker-local pace and deadlines follow committed flight', async t => {
     assert.equal((await wake(56)).tick, before + 2);
     effects.clear(TELEKINESIS_TIME_SOURCE);
     await send({ kind: 'clockCommand', commands: [] });
-    await settle(0.88);
-    ships[3].pos.x = 901;
+    await settle(PACE_CROWD.scale);
+    setInRange(PACE_CROWD.until - 1);
     await settle(1);
 
     // A frozen keepalive step in the middle of a turn still consumes its

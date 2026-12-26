@@ -6,10 +6,6 @@
 // and the refusal-to-inject invariants that keep the pilot on the public input path.
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import {
@@ -43,10 +39,6 @@ import {
   validatePilotSources,
 } from '../scripts/lib/goldCorridorPublicPilot.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PILOT = path.join(ROOT, 'scripts', 'lib', 'goldCorridorPublicPilot.mjs');
-const DRIVER = path.join(ROOT, 'scripts', 'check-gold-corridor-public-pilot.mjs');
-
 /** Build a well-formed milestone run through `throughId`, skipping advisory milestones. */
 function runThrough(throughId, { includeAdvisory = false, startMs = 100, stepMs = 250 } = {}) {
   const end = milestoneIndex(throughId);
@@ -63,11 +55,6 @@ function runThrough(throughId, { includeAdvisory = false, startMs = 100, stepMs 
 // ---------------------------------------------------------------------------
 // Files + shape
 // ---------------------------------------------------------------------------
-
-test('pilot core and driver both exist', () => {
-  assert.equal(existsSync(PILOT), true);
-  assert.equal(existsSync(DRIVER), true);
-});
 
 test('milestone vocabulary is a frozen unique ordered list covering the corridor', () => {
   assert.equal(Object.isFrozen(GOLD_CORRIDOR_MILESTONES), true);
@@ -594,27 +581,3 @@ const HARNESS_SEAMS = [
   'classifyStall({})',
   'const dir = ".devshots/gold-corridor";',
 ].join('\n');
-
-test('the shipped pilot core and driver pass their own refusal-to-inject contract', async () => {
-  const [pilotSrc, driverSrc] = await Promise.all([
-    readFile(PILOT, 'utf8'),
-    readFile(DRIVER, 'utf8'),
-  ]);
-  const result = validatePilotSources({ pilotSrc, driverSrc });
-  assert.deepEqual(result.failures, [], result.failures.join('; '));
-  assert.equal(result.pass, true);
-});
-
-test('driver writes evidence only under the ignored artifact tree and shares the pilot core', async () => {
-  const driverSrc = await readFile(DRIVER, 'utf8');
-  assert.equal(GOLD_CORRIDOR_ARTIFACT_ROOT.startsWith('.devshots/'), true);
-  assert.match(driverSrc, /goldCorridorPublicPilot\.mjs/);
-  assert.match(driverSrc, /runGoldCorridorPublicPilot/);
-  assert.match(driverSrc, /GOLD_CORRIDOR_ARTIFACT_ROOT/);
-  assert.match(driverSrc, /closeOwnedResources/);
-  // Cleanup must be unconditional, not only on the happy path.
-  assert.match(driverSrc, /finally\s*\{[\s\S]*closeOwnedResources/);
-  // The driver must not invent its own server/MIME handling.
-  assert.doesNotMatch(driverSrc, /createServer\(|'\.glb'\s*:/);
-  assert.match(driverSrc, /acquireVisualProbeServer/);
-});

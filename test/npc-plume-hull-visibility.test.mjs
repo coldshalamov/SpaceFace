@@ -48,7 +48,12 @@ for (const mode of ['hidden', 'ancestor-hidden', 'detached', 'other-scene', 'mis
       for (let i = 0; i < 30; i++) h.system._updateEnergyPlume(1 / 60);
       const plume = h.fleet.familyPlume('engine_ion_small');
       const activeDraws = plume.layerBatches.filter(b => b.mesh.visible && b.mesh.count > 0).length;
-      if (mode === 'visible-procedural') {
+      // 232b72c518 ([FND:FX-8] share presented propulsion sockets) moved the fleet
+      // writer onto the presented-sockets table, which is built from the live
+      // entity scan: in 'replaced' mode the live entity is the copy (same presented
+      // mesh), so writing its plume is correct. The candidate-object overflow
+      // admission below keeps the identity check and still refuses the stale object.
+      if (mode === 'visible-procedural' || mode === 'replaced') {
         assert.ok(plume.pool.activeCount > 0); assert.ok(activeDraws > 0);
       } else {
         assert.equal(plume.pool.activeCount, 0, `${mode} hull must not write live plume slots`);

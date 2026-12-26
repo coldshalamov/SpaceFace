@@ -12,10 +12,12 @@ import {
 } from '../src/ui/chart/chartScreen.js';
 
 function overviewMarkers(state, localModel) {
-  return chartScreen._overviewMarkersForState.call({
+  // Inherit the real screen (_activeLevel/_layers, added by 4d9814848c) instead of a bare stub.
+  const host = Object.assign(Object.create(chartScreen), {
     _localModelForState: () => localModel,
     _claimsSystem: () => null,
-  }, state);
+  });
+  return host._overviewMarkersForState(state);
 }
 
 function stationState(stations, entities = []) {

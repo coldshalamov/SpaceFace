@@ -57,12 +57,12 @@ export const pl07Witness = {
     this._pending = null; // { busId, reportAtS }
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    on('crime:recorded', (p) => this._onCrime(p));
-    on('law:offense', (p) => this._onCrime(p));
-    on('law:crimeWitnessed', (p) => this._onCrime(p));
     on('heat:changed', (p) => this._onHeat(p));
     on('dock:docked', () => this._settleFine());
-    on('sector:exit', () => { this._pending = null; });
+    // An open report belongs to the game and the sector it was witnessed in.
+    for (const name of ['sector:exit']) {
+      on(name, () => { this._pending = null; });
+    }
   },
 
   _findBus(state) {
@@ -79,19 +79,12 @@ export const pl07Witness = {
     return best;
   },
 
-  _onCrime(p) {
-    const s = this.state;
-    if (!s || s.mode !== 'flight') return;
-    if (s.run && s.run.kind === 'survival') return;
-    if (this._pending) return; // one open report at a time
-    this._witnessNow();
-  },
-
   _onHeat(p) {
     const s = this.state;
     if (!s || s.mode !== 'flight') return;
     if (s.run && s.run.kind === 'survival') return;
-    if (!p || !(Number(p.delta) > 0 || Number(p.to) > Number(p.from || 0))) return;
+    // Every crime that counts raises heat; the heat system names the pair value / previousValue.
+    if (!p || !(Number(p.value) > Number(p.previousValue))) return;
     if (s.ui && (s.ui.docked === true || s.ui.dockedStationId != null)) return;
     if (this._pending) return;
     this._witnessNow();
@@ -113,7 +106,8 @@ export const pl07Witness = {
     if (!state || !this._pending) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const bus = state.entities && state.entities.get(this._pending.busId);
-    if (!bus || bus.alive === false) {
+    // Ids are recycled: a retired bus's id may now name another body.
+    if (!isBennysBus(bus)) {
       // No bus, no story — the window closes itself.
       this._pending = null;
       this.bus.emit(PL07_STOPPED_EVENT, { reason: 'bus_gone', t: now });

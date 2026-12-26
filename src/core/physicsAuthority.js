@@ -145,7 +145,7 @@ function inputsForLife(entity) {
 // The sleeping owner subscribes to the same inbox that takes the command.
 function newInputs(entity, wake = null) {
   const slot = { life: entity.occupantGeneration, command: null, pending: false, wake,
-    control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
+    control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false, held: null };
   COMMANDS.set(entity, slot);
   return slot;
 }
@@ -273,10 +273,47 @@ export function cancelOwnedPhysicsControl(entity, receipt) {
   return true;
 }
 
+// Nothing drains the inbox of a body physics is not stepping (partition 0: too far to simulate), so a
+// system that pushes every tick would save the whole absence up and land it at once on waking. There a
+// new push takes the place of the unsent one from the same source instead: a steady pull is worth one
+// tick and a steer its latest correction, while a one-off that nothing repeats still waits for the body.
+// Pushes that name no source share one place, and the stronger of them keeps it.
+function notStepped(entity) {
+  return entity._physicsPartition === 0;
+}
+
+function pushSource(evidence) {
+  if (!evidence) return '';
+  const from = evidence.provenance;
+  const name = evidence.kind ?? evidence.tag ?? evidence.source ?? evidence.reason ?? evidence.cause
+    ?? (typeof from === 'string' ? from : from?.tag)
+    ?? (typeof evidence.externalEffect === 'string' ? evidence.externalEffect : '');
+  const actor = evidence.actorId ?? from?.actorId ?? evidence.sourceId ?? '';
+  return name === '' && actor === '' ? '' : `${name}|${actor}`;
+}
+
+function lengthSq(v) {
+  return v.x * v.x + v.y * v.y + v.z * v.z;
+}
+
+function holdUnsent(slot, lane, rows, vector, evidence) {
+  const source = pushSource(evidence);
+  const launch = !!evidence?.launch;
+  const key = `${lane}|${launch}|${source}`;
+  const held = slot.held ??= new Map();
+  const prior = held.get(key);
+  const at = prior ? rows.indexOf(prior) : -1;
+  if (at >= 0 && !source && !launch && lengthSq(vector) < lengthSq(prior)) return;
+  if (at >= 0) rows[at] = vector;
+  else rows.push(vector);
+  held.set(key, vector);
+}
+
 /** Queue a world-space linear impulse. The physics owner applies it on its next tick.
  * With `evidence.launch` the vector is the velocity (WU/s) to leave at: the owner sizes the push from
  * the mass it really solves with, so a status that lightens the body never multiplies the speed.
  * The optional receipt takes the admitted vector before the fixed-body recoil gate.
+ * A body physics is not stepping holds one unsent push per source rather than their sum.
  * `launch.shove` caps the speed the charging body can hand the pilot it runs into. */
 export function queuePhysicsImpulse(entity, impulse, evidence = null, receipt = null) {
   if (!entity || typeof entity !== 'object') return false;
@@ -299,10 +336,18 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null, receipt = 
       // Restored and rebound springs enter through the owner's binding pass.
       if (body.anchorRecoil.settled !== false) anchoredImpulseRevision++;
     }
-    previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
+    const dvx = prepared.x / body.mass, dvz = prepared.z / body.mass;
+    if (!notStepped(entity)) {
+      previous.x += dvx; previous.z += dvz;
+    } else if (dvx * dvx + dvz * dvz > previous.x * previous.x + previous.z * previous.z) {
+      previous.x = dvx; previous.z = dvz;
+    }
     return true;
   }
-  commandFor(entity).command.impulses.push(pooledVector3(prepared, evidence, true));
+  const slot = commandFor(entity);
+  const vector = pooledVector3(prepared, evidence, true);
+  if (notStepped(entity)) holdUnsent(slot, 'push', slot.command.impulses, vector, evidence);
+  else slot.command.impulses.push(vector);
   return true;
 }
 
@@ -310,7 +355,10 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null, receipt = 
 export function queuePhysicsTorqueImpulse(entity, impulse, evidence = null) {
   if (!entity || typeof entity !== 'object') return false;
   if (evidence?.externalEffect && (entity.isPlayer === true || evidence.isPlayerTarget)) return false;
-  commandFor(entity).command.torqueImpulses.push(pooledVector3(impulse, evidence));
+  const slot = commandFor(entity);
+  const vector = pooledVector3(impulse, evidence);
+  if (notStepped(entity)) holdUnsent(slot, 'turn', slot.command.torqueImpulses, vector, evidence);
+  else slot.command.torqueImpulses.push(vector);
   return true;
 }
 
@@ -871,6 +919,7 @@ function commandFor(entity) {
   const slot = inputsForWrite(entity);
   if (slot.pending) return slot;
   slot.pending = true;
+  slot.held = null;
   const command = slot.command;
   if (!command) {
     slot.command = { schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION, control: null,

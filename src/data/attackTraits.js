@@ -7,6 +7,7 @@
 // name the existing combatDefs catalog; this file does not own status or field behavior.
 
 import { SWARM_RANK_SHOT_MAX, SWARM_SHOT_LANE_WU } from './swarmRanks.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const ATTACK_TRAIT_SCHEMA_VERSION = 1;
 
@@ -61,16 +62,6 @@ const TARGET_SET = new Set(ATTACK_STACK_TARGETS);
 const EMITTER_SET = new Set(ATTACK_EMITTER_KINDS);
 const TRAJECTORY_SET = new Set(ATTACK_TRAJECTORY_KINDS);
 const FORBID_SET = new Set(ATTACK_FORBID_TAGS);
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
-}
 
 function isPlainObject(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);

@@ -85,9 +85,6 @@ export function createPl104Inventory() {
       this._chalkedThisSession = false;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._leave());
-      on('save:loaded', () => this._leave());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -112,9 +109,9 @@ export function createPl104Inventory() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
-      const now = this._now();
       const t = INVENTORY_TUNING;
       if (s.world?.currentSectorId !== t.sectorId) return;
+      const now = this._now();
       // Keep the gap standing in its sector.
       if (this._gapId == null && typeof this.helpers?.spawnEntity === 'function') {
         const ent = this.helpers.spawnEntity(gapMarkerSpec(s.world.currentSectorId, t));

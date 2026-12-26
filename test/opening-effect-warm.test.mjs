@@ -142,7 +142,11 @@ test('late first-link exemplars: stand-in + marker share the live materials; pha
   const { createPhaseBlinkWarmSubject } = await import('../src/render/phaseBlinkPresentation.js');
   const standIn = createOpeningStandInWarmSubject();
   assert.equal(standIn.name, 'SF_OpeningStandInWarm');
-  assert.equal(standIn.children.length, 2);
+  // Since 50ac564081 ("instanced stand-ins/props/debris") the subject also warms the
+  // one-row instanced stand-in form a waiting ship really draws, beside mesh + marker.
+  assert.equal(standIn.children.length, 3);
+  assert.equal(standIn.children[1].isInstancedMesh, true, 'the instanced stand-in form is warmed');
+  assert.equal(standIn.children[2].name, 'AuthoredResolvingMarker_OpeningWarm');
   for (const mesh of standIn.children) assert.ok(mesh.material.isMeshStandardMaterial);
   assert.equal(standIn.children[0].material.userData.authoredResolvingMarker, true);
   // The stand-in material is the cached shared one: a second exemplar reuses it.

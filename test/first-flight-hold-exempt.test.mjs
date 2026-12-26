@@ -58,6 +58,12 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
     _sectorHandoffStreamHoldS: 0,
     _meshReconcileDirty: true,
     'holds.deferMeshStreaming': false,
+    // 4c4cfbce11 removed the implicit +20 s stamp: production sector-enter now
+    // stamps firstFlightResidencyUntil explicitly, so the fixture does the same.
+    'holds.firstFlightResidencyUntil': 20,
+    // 8e574707d8 staged the reconcile sweep: fixture owners without the staged twin
+    // keep the atomic reconcileMeshes call, which clears the dirty flag it consumed.
+    reconcileMeshes() { this._meshReconcileDirty = false; },
     _drainProtectedFirstFlightBuilds() { drained += 1; return 0; },
   });
   // The exempt collect is sliced across beats now — one call can spend its slice on the

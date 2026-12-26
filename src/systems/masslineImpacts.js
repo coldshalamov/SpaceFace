@@ -29,9 +29,10 @@ import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
-import { stampAssistChain } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, signedHitSide, stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { hasRelic } from '../data/relics.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
@@ -48,6 +49,7 @@ const SWEEP_ENDPOINT_MARGIN = 0.08;  // line fraction — keep endpoint body hit
 // preserving the swept-contact contract without returning to an all-entity scan.
 const SWEEP_VICTIM_TRAVEL_PAD = 32;  // wu — 1,920 wu/s at the production 60 Hz fixed step
 const SWEEP_LOG_CAP = 12;
+const FILAMENT_STUN_S = 0.8;         // s — helm lost to any hostile crossing the live wire
 
 // Solid bodies a whipped mass can meaningfully hit — same set as masslineThreats' collidables.
 const COLLIDABLE_TYPES = new Set(['asteroid', 'ship', 'station', 'drone', 'wreck']);
@@ -280,7 +282,9 @@ export const masslineImpacts = {
     if (!tether || (tether.phase !== 'loaded' && tether.phase !== 'overload')) return;
     const attachment = activeAttachment(state, tether.attachmentId);
     if (!attachment || attachment.targetId !== mass.id) return;
-    if (!attachment.tetherPolicy || attachment.tetherPolicy.headId !== 'monofilament_sweep') return;
+    const cutter = attachment.tetherPolicy?.headId === 'monofilament_sweep';
+    const filament = hasRelic(state, 'mod_resonant_massline_m');
+    if (!cutter && !filament) return;
 
     const player = getEntity(state, state.playerId);
     if (!player || !player.alive || !player.pos || !player.vel) return;
@@ -316,12 +320,38 @@ export const masslineImpacts = {
 
     for (const e of candidates) {
       if (!e || !e.alive || !e.pos || !e.vel || !Number.isFinite(e.radius) || !_sameOccupant(state, e)) continue;
-      if (e.id === player.id || e.id === mass.id || warned.has(e.id)) continue;
+      if (e.id === player.id || e.id === mass.id || (!filament && warned.has(e.id))) continue;
       if (!SWEEP_DAMAGEABLE_TYPES.has(e.type)) continue;
       if (!isHostileToPlayer(e, playerTeam, state)) continue;
 
-      const contact = lineSweepContact(player, mass, e, dt);
+      const contact = lineSweepContact(player, mass, e, dt, filament);
       if (!contact) continue;
+      if (filament && contact.crossed) {
+        // The Filament owns no stun clock: publish the crossing with its stated length and let
+        // tumbleStates apply the limits every other stun obeys (a hull heavier than yours shakes
+        // it off sooner, repeats chain and decay, continuous helm loss is capped).
+        publishHitstunImpulse(this.bus, {
+          source: 'filament',
+          victimId: e.id,
+          attackerId: player.id,
+          attackerMass: bodyMassT(player),
+          victimMass: bodyMassT(e),
+          stunS: FILAMENT_STUN_S,
+          deltaV: contact.transverseSpeed,
+          dirX: contact.dirX,
+          dirZ: contact.dirZ,
+          hitSide: signedHitSide(e, { dirX: contact.dirX, dirZ: contact.dirZ }, { pos: contact.pos }, e.id),
+          provenance: Object.freeze({
+            schemaVersion: 1,
+            kind: 'massline',
+            source: 'filament',
+            tag: 'filament_stun',
+            victimId: e.id,
+          }),
+          tick: state.tick,
+        });
+      }
+      if (!cutter || warned.has(e.id) || contact.transverseSpeed < WHIP_IMPACT_MIN_SPEED) continue;
       const reducedMass = twoBodyReducedMass(player, mass);
       if (!(reducedMass > 0)) continue;
 
@@ -527,7 +557,7 @@ function activeAttachment(state, attachmentId) {
 // Test a victim point/body against the moving line during this fixed step. The current segment
 // supplies the nearest interior point. Signed perpendicular motion is rewound one dt so a fast
 // crossing cannot tunnel from one side of a narrow filament to the other between samples.
-function lineSweepContact(owner, target, victim, dt) {
+function lineSweepContact(owner, target, victim, dt, filament = false) {
   const ax = finiteOr(owner.pos.x, 0);
   const az = finiteOr(owner.pos.z, 0);
   const dx = finiteOr(target.pos.x, 0) - ax;
@@ -550,7 +580,7 @@ function lineSweepContact(owner, target, victim, dt) {
   const signedTransverseSpeed = (finiteOr(victim.vel.x, 0) - lineVx) * nx
     + (finiteOr(victim.vel.z, 0) - lineVz) * nz;
   const transverseSpeed = Math.abs(signedTransverseSpeed);
-  if (transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
+  if (!filament && transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
 
   const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   const previousSignedDistance = signedDistance - signedTransverseSpeed * step;
@@ -558,9 +588,13 @@ function lineSweepContact(owner, target, victim, dt) {
   if (Math.min(signedDistance, previousSignedDistance) > radius
     || Math.max(signedDistance, previousSignedDistance) < -radius) return null;
 
+  const sign = signedTransverseSpeed < 0 ? -1 : 1;
   return {
     transverseSpeed,
+    crossed: previousSignedDistance !== 0 && previousSignedDistance * signedDistance <= 0,
     pos: { x: ax + dx * t, z: az + dz * t },
+    dirX: nx * sign,
+    dirZ: nz * sign,
   };
 }
 

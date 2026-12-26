@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-// Render packages embed their KTX2 maps in the GLB binary chunk. The 2026-11-29 graphics
-// review replaced the external `_shared/images/<sha>.ktx2` references with byte-identical
-// embedded images, so surface identity is the image bytes, not a file URI.
+// Render packages carry their KTX2 maps either embedded in the GLB binary chunk or as
+// external `_shared/images/<sha>.ktx2` references (the December asset bank re-exported
+// them that way), so surface identity is the image bytes either way, not the carrier.
 export function readRenderPackage(key) {
   const bytes = readFileSync(new URL(`../../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
   const jsonLength = bytes.readUInt32LE(12);
@@ -25,10 +25,17 @@ export function baseColorImageIndex(gltf, name) {
 
 export function imageHash(pkg, imageIndex) {
   const image = pkg.gltf.images?.[imageIndex];
-  if (!image || !Number.isInteger(image.bufferView)) return null;
-  const view = pkg.gltf.bufferViews[image.bufferView];
-  const start = pkg.binStart + (view.byteOffset || 0);
-  return createHash('sha1').update(pkg.bytes.subarray(start, start + view.byteLength)).digest('hex');
+  if (!image) return null;
+  if (Number.isInteger(image.bufferView)) {
+    const view = pkg.gltf.bufferViews[image.bufferView];
+    const start = pkg.binStart + (view.byteOffset || 0);
+    return createHash('sha1').update(pkg.bytes.subarray(start, start + view.byteLength)).digest('hex');
+  }
+  if (typeof image.uri === 'string' && image.uri) {
+    const packageDir = new URL(`../../assets/ships/release/render-packages/${pkg.key}/`, import.meta.url);
+    return createHash('sha1').update(readFileSync(new URL(image.uri, packageDir))).digest('hex');
+  }
+  return null;
 }
 
 export function baseColorHash(pkg, name) {

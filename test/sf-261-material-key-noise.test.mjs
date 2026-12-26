@@ -78,7 +78,22 @@ test('uuid strings in owned renderer seams feed per-object dedupe, never program
     assert.match(expr, /geometry\.uuid|geom\.uuid/,
       `uuid key "${expr}" dedupes geometry-bearing objects, not material contracts`);
   }
-  // And the compile-issue key itself is the deliberate full-cpck seam, not a uuid.
-  const planning = await readFile(new URL('../src/render/runtime/openingAdmissionPlanning.js', import.meta.url), 'utf8');
-  assert.match(planning, /key \+= `\|cpck:\$\{cpck\}`/, 'the honest full-string dedupe stays');
+  // Behavioural form of the old source-text pin (`key += `|cpck:${cpck}`` in the
+  // planning file, since refactored into openingProgramSubjectKey): the compile-issue
+  // key must still split on differing custom program cache keys and hold on equal ones.
+  const alpha = new THREE.MeshStandardMaterial({ color: 0x336699 });
+  alpha.customProgramCacheKey = () => 'patchAlpha';
+  const beta = new THREE.MeshStandardMaterial({ color: 0x336699 });
+  beta.customProgramCacheKey = () => 'patchBeta';
+  const alphaTwin = new THREE.MeshStandardMaterial({ color: 0x336699 });
+  alphaTwin.customProgramCacheKey = () => 'patchAlpha';
+  for (const mat of [alpha, beta, alphaTwin]) canonicalizeInstalledSurfaceProgramKey(mat);
+  const keyAlpha = openingCompileIssueKey(mesh(alpha));
+  assert.ok(keyAlpha, 'alpha material keys');
+  assert.notEqual(openingCompileIssueKey(mesh(beta)), keyAlpha,
+    'a different custom program cache key mints a different compile-issue key');
+  assert.equal(openingCompileIssueKey(mesh(alphaTwin)), keyAlpha,
+    'the same custom program cache key reuses the compile-issue key');
+  // (the planning-file read that fed the old source-text pin is gone)
+  // end of the uuid-seam census
 });

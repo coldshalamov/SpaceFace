@@ -85,7 +85,6 @@ import { createSingleFlightEntry } from './core/singleFlightEntry.js';
 import { requiresRuckusWarmForNewGame, warmRuckusModel } from './render/characters/ruckusModel.js';
 import {
   raceDeadline,
-  settleRequiredPackageAdmission,
   waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint,
 } from './render/pipelineReadiness.js';
@@ -521,10 +520,9 @@ async function bootBody(handoff = null) {
       // listener on game:loadingProgress that starts a new-game transition would otherwise take the
       // generation first and the save restore would proceed under a token it no longer owns.
       const token = runTransitionGuard.begin('load');
-      // Continue runs the same admission-generation machinery as game:new — without a fresh
-      // generation here, a New Game attempt that ended 'pending'/'rejected' stamps a record
-      // whose generation never advances, and waitForOpeningGpuResources' owned-run bareStamp
-      // short-circuits to false → the save throws unreachable until another New Game.
+      // Continue runs the same admission-generation machinery as game:new: without a fresh
+      // generation here, the record of a New Game attempt that ended 'rejected' still owns
+      // this generation and this load's acceptance is never remembered.
       if (state.render) {
         state.render.admissionRunGeneration = token.generation;
         state.render.continueRestoreLoadingGeneration = token.generation;
@@ -841,7 +839,7 @@ async function bootBody(handoff = null) {
     // it is interactive, a station/docked screen, or pause; never loading, never flight).
     const dwellRunner = getTitleDwellRunner();
     // Whatever the title had not finished when Play was pressed finishes behind the veil: each
-    // handed-over item becomes a hard gate the reveal waits on, exempt from the drain caps.
+    // handed-over item becomes a hard gate the reveal waits on.
     // A click at any moment of boot is legal, but no admission gate may wait on a dead lane:
     // when the sim lane fails, every pending hard gate rejects at once and the veil shows the
     // existing load-error screen with the reason instead of hanging behind the dead source.
@@ -1391,8 +1389,6 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         }
       },
     ),
-    readPackageAdmission: () => (state.render && getLoadSession(state.render).census.requiredPackageAdmission) || null,
-    awaitSettledPackageAdmission: () => settleRequiredPackageAdmission(state),
     reportProgress: (stage) => {
       enteringFlight = stage?.id === 'entering-flight';
       bootMark(`stage:${stage && stage.id || 'unknown'}`, stage && stage.label);

@@ -61,7 +61,7 @@ function rocks(state) {
   return [...state.entities.values()].filter((entity) => entity && entity.data && entity.data.physicalRole === 'throw_mass');
 }
 
-test('seed 4242: the Foreman fight fields its lane wreckage once and does not field a second hull', () => {
+test('seed 4242: the round-20 capital fight fields its gantry ballast once and does not field a second hull', () => {
   const h = boot();
   const plan = planWave({ seed: SEED, arenaId: 'helios_core', wave: 20, ruleset: SWARM_RULESET });
   h.bus.emit('run:wavePlanned', { wave: 20, plan });
@@ -71,14 +71,16 @@ test('seed 4242: the Foreman fight fields its lane wreckage once and does not fi
   survivalWave.update(DT);
   h.capSys.update(DT);
 
-  const encounter = requireCapitalBossEncounter('capital_boss_foreman');
+  // Since 15ac70e8a2 ("one ordinal boss walk"), seed 4242 round 20 fields the Crane
+  // score (capital_boss_crane, enemyId yardmaster), not the Foreman.
+  const encounter = requireCapitalBossEncounter('capital_boss_crane');
   const fight = h.state.capitalBossEncounters.fights['swarm:w20'];
   assert.ok(fight, 'the swarm fight started');
   const boss = h.state.entities.get(fight.bossId);
   assert.ok(boss, 'the wave hull is the boss');
   const mass = rocks(h.state);
   assert.equal(mass.length, 3, 'the authored ballast count is on the field');
-  assert.ok(mass.every((rock) => rock.data.scanLabel === 'LANE WRECKAGE'));
+  assert.ok(mass.every((rock) => rock.data.scanLabel === 'GANTRY BALLAST'));
   assert.ok(mass.every((rock) => rock.type === 'asteroid' && rock.collides === true && rock.data.tetherable === true));
   assert.equal(mass.filter((rock) => rock.data.physicalRole === 'capital_hull').length, 0);
   const pose = { pos: { x: boss.pos.x, z: boss.pos.z }, rot: boss.rot || 0 };
@@ -86,19 +88,23 @@ test('seed 4242: the Foreman fight fields its lane wreckage once and does not fi
     const expected = capitalBossBallastPosition(encounter, pose, i);
     const rock = mass.find((row) => row.data.capitalBossActorKey === `swarm:w20/throw_mass/${i}`);
     assert.ok(rock, `slot ${i} was issued`);
-    assert.ok(Math.abs(rock.pos.x - expected.x) < 0.001 && Math.abs(rock.pos.z - expected.z) < 0.001);
+    // PRI-11c (706c32f63e): a ballast offset that is not clear steps to the nearest
+    // clear seat inside findSwarmLocalSeat's bounded disc (reach 160) instead of
+    // landing inside a solid or the pilot — exact authored offsets are not promised.
+    const seatedDelta = Math.hypot(rock.pos.x - expected.x, rock.pos.z - expected.z);
+    assert.ok(seatedDelta <= 160, `slot ${i} seated ${seatedDelta.toFixed(1)} WU from its authored offset`);
   }
 
   const before = mass.length;
   h.bus.emit('capitalBoss:start', {
-    encounterId: 'capital_boss_foreman',
+    encounterId: 'capital_boss_crane',
     fightId: 'swarm:w20',
     bossId: fight.bossId,
     targetId: h.state.playerId,
   });
   mass[0].alive = false;
   h.bus.emit('capitalBoss:start', {
-    encounterId: 'capital_boss_foreman',
+    encounterId: 'capital_boss_crane',
     fightId: 'swarm:w20',
     bossId: fight.bossId,
     targetId: h.state.playerId,

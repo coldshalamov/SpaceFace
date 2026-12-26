@@ -22,8 +22,6 @@ export const OPERATING_STATE = Object.freeze({
   STALLED: 'stalled',
 });
 
-export const THROUGHPUT_SETTLEMENT_SOURCES = Object.freeze(['drone:program']);
-
 /** A whole counted amount for a sentence: "1 unit", "12 units" — never a bare "1u". */
 function countedUnits(n) {
   const v = Math.max(0, Math.round(Number(n) || 0));
@@ -77,10 +75,6 @@ const LIMIT_COPY = Object.freeze({
     helps: false,
   },
 });
-
-export function isThroughputSettledSource(source) {
-  return THROUGHPUT_SETTLEMENT_SOURCES.includes(String(source || ''));
-}
 
 export function isFuelStranded(group) {
   if (!group || typeof group !== 'object') return false;

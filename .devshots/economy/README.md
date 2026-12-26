@@ -7,10 +7,9 @@
 
 ```bash
 node --test test/economy-professional-anti-exploit.test.mjs
-node scripts/check-economy-professional-depth.mjs
 ```
 
-Machine-readable outcomes from the current check: `pass` | `fail` (RED). The professional
+Outcomes from the suite: `pass` | `fail` (RED). The professional
 economy suite currently has no skipped cases.
 
 ---

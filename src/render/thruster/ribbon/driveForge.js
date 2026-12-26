@@ -298,5 +298,4 @@ export class DriveForge {
   }
 }
 
-export const __testables = { buildForgeGeometry, RINGS, SEGS };
 export default DriveForge;

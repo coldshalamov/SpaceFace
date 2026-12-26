@@ -34,7 +34,7 @@ function stateFor(player = null) {
   };
 }
 
-test('flight batches admit resolved cargo once, then discover an inbound rock before the next poll', t => {
+test('flight batches admit resolved cargo once, then discover an inbound rock before the next poll', async t => {
   const state = createGameState(47);
   const bus = createBus();
   const helpers = {};
@@ -71,22 +71,27 @@ test('flight batches admit resolved cargo once, then discover an inbound rock be
   assert.equal(owner._admitSpawnedBody(rock), false, 'a different mounted occupant needs repair');
   owner._meshes.clear();
 
-  // Hold the drain to inspect admission between frames.
-  const tasks = [];
-  setBackgroundIntake(run => { tasks.push(run); return true; });
-  t.after(() => setBackgroundIntake(null));
+  // ff51d26491 (TIME-17): flight maintenance no longer posts through the background
+  // intake; _maintainPresentedWorld arms the after-present dispatcher, whose queue
+  // wakes on a timer when no frame pump is running. Flush real turns instead of
+  // capturing intake tasks.
   load.holds.deferMeshStreaming = true;
   const { slot } = world.allocateEntity(rock);
   const draw = () => owner._maintainPresentedWorld(1 / 60);
+  const flush = async () => {
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setTimeout(resolve, 60));
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+  };
   draw();
-  tasks.shift()();
+  await flush();
   assert.deepEqual(owner._meshBuildQueue, [pod.id]);
   rock.pos.x = 90;
   world.refreshVisibleEntity(slot, rock);
   draw();
   draw();
+  await flush();
   assert.deepEqual(owner._meshBuildQueue, [pod.id, rock.id]);
-  assert.equal(tasks.length, 1);
   assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
 });
 
@@ -252,9 +257,13 @@ test('a newly built runway asteroid uses the urgent pipeline lane', async () => 
       'the runway asteroid is admitted by the mesh-build drain');
     assert.equal(calls.length, 0,
       'the runway pipeline link remains post-present work');
-    assert.equal(typeof frames[0], 'function');
-    frames.shift()(0);
-    await new Promise((resolve) => setImmediate(resolve));
+    // The post-present yield now resumes on a promise turn (yieldAfterPresent),
+    // not a registered RAF callback; drain queued frames if any, then flush turns.
+    while (frames.length) frames.shift()(0);
+    for (let i = 0; i < 10 && calls.length === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      while (frames.length) frames.shift()(0);
+    }
     assert.equal(calls.length, 1);
     assert.equal(calls[0].options?.urgent, true,
       'a readable runway asteroid must not wait behind ambient pipeline admissions');

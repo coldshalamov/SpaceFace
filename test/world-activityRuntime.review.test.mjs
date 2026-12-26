@@ -4,6 +4,28 @@ import test from 'node:test';
 import { buildStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../src/core/spatialQuery.js';
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 
+test('crossing the view boundary keeps fixed colliders and preserves dynamic re-admission order', () => {
+  const player = ship(99, 0);
+  const wall = { ...rock(1, 160), type: 'station' };
+  const anchor = rock(2, 20);
+  const neighbor = { ...ship(3, 160), isPlayer: false };
+  const escort = { ...ship(4, 20), isPlayer: false };
+  const state = makeState([player, wall, anchor, neighbor, escort]);
+  const first = ensureActivityClassified(state);
+  const { physicsStaticVersion, physicsDynamicsVersion } = first;
+  assert.ok(first.glassIds.has(wall.id) && first.glassIds.has(neighbor.id));
+
+  player.pos.x = 160 - first.glassHalfX - 30;
+  state.tick++;
+  state.simTime += 1 / 60;
+  const next = ensureActivityClassified(state);
+  assert.ok(next.runwayIds.has(wall.id) && next.runwayIds.has(neighbor.id));
+  assert.equal(next.physicsStaticVersion, physicsStaticVersion);
+  assert.equal(next.physicsDynamicsVersion, physicsDynamicsVersion + 2);
+  assert.deepEqual(next.physicsStatics.map(e => e.id), [1, 2]);
+  assert.deepEqual(next.physicsDynamics.map(e => e.id), [99, 4, 3]);
+});
+
 test('a static body-spec revision invalidates activity and physics in the same tick', () => {
   const player = ship(99, 0);
   const anchor = rock(1, 40);

@@ -9,6 +9,7 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { HAUL } from '../src/data/haul.js';
 import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
 // Just too slow for a wall to knock a ship off the haul.
@@ -203,7 +204,13 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
     const ships = state.haul.ships.map(ship => state.entities.get(ship.id)), speeds = new Map();
     const note = () => speeds.set(state.tick, new Map(ships.filter(e => e.alive !== false).map(e => [e, speed(e)])));
+    // One can still smash itself on the hall across the very tick of a stop: the pilot's kill, not the room's doing.
+    const smashed = new Set();
+    h.bus.on('entity:killed', p => { if (p.killerId === h.player.id) smashed.add(state.entities.get(p.id)); });
+    // Let go where the hall leaves them room until the stop: after the card, down its length; before it,
+    // outward from the pilot.
     const out = v => {
+      if (stop === 'run:waveStarted') return h.push(crate, v, 0);
       const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
       h.push(crate, v * x / d, v * z / d);
     };
@@ -214,18 +221,19 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     h.nextRound(() => {
       note();
       if (heard['haul:launched'].length > 0) { if (state.haulFlying) out(200); return; }
-      // Held still through the break, and let go outward from the pilot.
+      // Held still through the break, and then let go.
       if (!ready()) { h.push(crate, 0, 0); return; }
       out(200);
       h.step();
       h.fire();
     }, () => stop === 'run:waveStarted' || (state.tick >= heard['haul:burst'][0]?.tick + 8 && apart())
-      || state.tick >= heard['haul:burst'][0]?.tick + 40);
+      // Or soon all the same, before the pieces have had time to pile into a wall or a wreck.
+      || state.tick >= heard['haul:burst'][0]?.tick + 16);
     h.step();
     note();
     const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
     assert.ok(heard['haul:burst'].length === 1 && heard['haul:burst'][0].tick < tick, `${name}: it bursts first`);
-    const moving = [...before.keys()].filter(e => before.get(e) > 6);
+    const moving = [...before.keys()].filter(e => before.get(e) > 6 && !(smashed.has(e) && !after.has(e)));
     t.diagnostic(`${name}: ${moving.map(e => `${before.get(e).toFixed(0)} to ${after.get(e)?.toFixed(0)}`).join(', ')}`);
     assert.ok(moving.length > 3, `${name}: ${moving.length} of them are flying, more than the few the room lets a pilot's rocks keep`);
     for (const e of moving) assert.ok(after.get(e) > 0.8 * before.get(e), `${name}: ${before.get(e)} to ${after.get(e)}`);
@@ -352,4 +360,14 @@ test('the crane\'s billet goes with its round, on the Rope or not', async t => {
   h.bus.emit('run:waveCleared', { wave: 11 });
   h.step(2);
   assert.deepEqual([billet.alive, billets().length, state.player.tether.active], [false, 0, false]);
+});
+
+test('round one stands with every shop jaw live and the spilled crate on the floor', async t => {
+  const h = await boot(t);
+  const { toyIds } = h.runtime.getSystem('survivalArena').diagnostics();
+  assert.equal(FOUNDRY_SHOP_PRESS_IDS.length, 20);
+  // A jaw the room does not carry still clamps on screen and crushes nothing.
+  assert.deepEqual(toyIds.filter(id => id.startsWith('foundry_shop_press_ram_')).sort(),
+    FOUNDRY_SHOP_PRESS_IDS.map(id => 'foundry_shop_press_ram_' + id).sort());
+  assert.ok(h.crate, 'the crate the first lesson ropes');
 });

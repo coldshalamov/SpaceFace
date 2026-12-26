@@ -26,7 +26,7 @@ Do not broadly read or search:
 ```text
 .campaign/  .devshots/  build/  dist/  terminals/  agent-tools/
 advisor-artifacts/  scratch/  .tmp*/  .grok-scratch/  .zcode/  .serena/
-design/production/  docs/verification/
+design/production/
 assets/**/evidence/  assets/**/revamp-evidence/  assets/**/source/reference/
 ```
 
@@ -44,7 +44,6 @@ rg -n --hidden `
   --glob '!build/**' --glob '!dist/**' --glob '!terminals/**' `
   --glob '!agent-tools/**' --glob '!advisor-artifacts/**' `
   --glob '!scratch/**' --glob '!.tmp*/**' --glob '!.zcode/**' --glob '!.serena/**' `
-  --glob '!design/_ARCHIVE/**' --glob '!design/revamp/_history/**' `
   --glob '!design/production/**' --glob '!design/graphics-sprints/**' `
   --glob '!assets/**/evidence/**' --glob '!assets/**/revamp-evidence/**' `
   --glob '!assets/**/source/reference/**' `

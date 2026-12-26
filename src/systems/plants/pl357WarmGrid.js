@@ -15,7 +15,6 @@
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 export const PLANTS_GRID_EVENT = 'plants:pl357:grid';
 export const PLANTS_METERED_EVENT = 'plants:pl357:metered';
 
@@ -42,9 +41,6 @@ export function createPl357WarmGrid() {
       const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:new', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy: encounter.destroyContext,

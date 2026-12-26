@@ -7,6 +7,7 @@ import { MOTHLIGHT as C, MOTH_ENEMY as E, mothlightAllowsFire, mothlightStock,
   mothlightActiveLampIds, mothlightPointPose } from '../src/data/mothlight.js';
 import { mothlightPhysicalBody, mothlightLampSocket } from '../src/data/mothlightBody.js';
 import { mothlight, mothlightPresentation } from '../src/systems/mothlight.js';
+import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { scanner } from '../src/systems/scanner.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
@@ -20,10 +21,12 @@ import { mothlightPrompt } from '../src/ui/mothlightPrompt.js';
 import { setPromptDeck, routeDigit } from '../src/ui/promptDeck.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { updateAdventureSenses } from '../src/ai/adventureSenses.js';
+import { isHostileForAI } from '../src/ai/hostility.js';
 
 function fixture(native = null) {
   const sim = createSimulation({ seed: 810, systems: [
-    { name: 'physics', init() { this._sg02 = native; } }, mothlight, weapons, scanner, combat, lootShards, aftermathWrecks] });
+    { name: 'physics', init() { this._sg02 = native; } }, mothlight, actions, weapons, scanner, combat, lootShards, aftermathWrecks] });
   const s = sim.state, helpers = sim.registry.ctx.helpers;
   s.mode = 'flight'; s.tick = 120; s.simTime = 2; s.world.currentSectorId = C.sectorId;
   s.input.actions = {};
@@ -47,7 +50,13 @@ function fixture(native = null) {
   const shots = [], drops = [], credits = []; sim.bus.on('combat:fire', p => { if (p.ownerId === tender.id) shots.push(p); });
   sim.bus.on('loot:drop', p => drops.push(p)); sim.bus.on('economy:grantCredits', p => credits.push(p));
   native?.syncFromEntities(s.entityList); native?.step(1 / 60, s.tick);
-  const tick = () => { s.tick++; s.simTime = s.tick / 60; owner.update(1 / 60, s);
+  const tick = () => { s.tick++; s.simTime = s.tick / 60;
+    // 32f23cb2bd put the adventure-senses gate in authorizeAIEngagement;
+    // production drives it from tacticalAI each tick, so the fixture does.
+    updateAdventureSenses(s, sim.bus, isHostileForAI); owner.update(1 / 60, s);
+    // 0765a57b7b: weapons gate NPC fire on canStartCombatAction, which only
+    // clears deferred bursts when the actions system advances the kernel.
+    sim.registry.get('actions')?.update?.(1 / 60, s);
     sim.registry.get('weapons').update(1 / 60, s);
     if (native) { native.syncFromEntities(s.entityList); native.step(1 / 60, s.tick); }
   };
@@ -67,7 +76,8 @@ test('one true gun earns a full iris warning; missed fire cannot become a delaye
     h.until(() => h.row.phase === 'true_charge'); const start = h.s.tick, due = h.row.nextAttackTick;
     assert.equal(due - start, C.chargeTicks); assert.equal(h.shots.length, 0);
     h.until(() => h.s.tick === due - 1); assert.equal(h.shots.length, 0); assert.equal(mothlightAllowsFire(h.s, h.tender), false);
-    h.tick(); assert.equal(h.shots.length, 1); assert.equal(h.row.phase, 'reload');
+    h.tick();
+    assert.equal(h.shots.length, 1); assert.equal(h.row.phase, 'reload');
     assert.equal(mothlightAllowsFire(h.s, h.tender), false); const accepted = h.row.acceptedAttack.receiptId;
     h.owner._acceptedFire(h.shots[0]); assert.equal(h.row.acceptedAttack.receiptId, accepted);
     h.until(() => h.row.phase === 'true_charge'); const missed = h.row.nextAttackTick;

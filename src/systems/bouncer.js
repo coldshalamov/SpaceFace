@@ -27,10 +27,10 @@
 // once-ever announce, the banned receipt, and the records mirror.
 import { BOUNCER } from '../data/bouncer.js';
 import { bouncerInRing, bouncerStrikeDecision, bouncerEjectImpulse, bouncerCanEject, bouncerDriftHome } from '../characters/bouncerRules.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { finiteXZ } from '../core/math.js';
+import { hash32 as coreHash32 } from '../core/rng.js';
 
 // ── The ladder's numbers ────────────────────────────────────────────────────────
 // These live in the adapter, not the data file: BOUNCER is the stable authored surface
@@ -87,10 +87,7 @@ function offenderRowObject(row) {
 /** FNV-1a — deterministic jitter for spawn bearings/patrol posts. No rng draw, no salt:
  *  the same offender key always walks the same muscle geometry. */
 function hash32(str) {
-  let h = 0x811c9dc5;
-  const s = String(str);
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return h >>> 0;
+  return coreHash32(String(str));
 }
 
 /** Stable identity for the station's records: the player is 'player', an authored
@@ -203,14 +200,10 @@ export function createBouncer() {
       const on = (event, fn) => {
         const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('sector:enter', (p) => {
+      on('sector:enter', () => {
         this._clearVisit();
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
         this._sync();
       });
-      this._cookProvider = () => { this._sync(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
       // A restored visit is a fresh visit: the door ledger is in-memory only, so a save
       // carried mid-offense must not reload straight into the throw (docket/gateThreeWeir
       // drop their transient state on the same seam). The rap sheet is the opposite —
@@ -225,18 +218,6 @@ export function createBouncer() {
     destroy() {
       for (const off of this._unsubs || []) off();
       this._unsubs = [];
-      const providers = this.helpers?.sectorCookProviders;
-      if (Array.isArray(providers)) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const queue = this.state?.render?.deferredEnterMaterializers;
-      if (Array.isArray(queue)) {
-        for (let i = queue.length - 1; i >= 0; i--) {
-          if (queue[i] && queue[i].provider === this._cookProvider) queue.splice(i, 1);
-        }
-      }
-      this._cookProvider = null;
       this._removeOwned();
     },
     /** Per-visit transient state — strikes, throw cooldowns, muscle shove clocks, and

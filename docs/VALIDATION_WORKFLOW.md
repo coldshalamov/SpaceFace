@@ -86,6 +86,10 @@ with `if: ${{ !cancelled() }}` and fails unless every group succeeded, so a fail
 rather than skipped. Each job uploads its `scratch/check-ci-report/` tree as an artifact even on
 failure, so a red run can be read instead of guessed at.
 
+Whether the game starts at all is answered apart from the matrix, by `.github/workflows/boot.yml`:
+every push to master takes both title doors to flight, and a saved Adventure back through Continue, in
+headless Chromium. Read it with `gh run list --workflow=boot.yml`.
+
 ### Running one group locally
 
 ```powershell

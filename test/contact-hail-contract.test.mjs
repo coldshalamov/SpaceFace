@@ -473,6 +473,7 @@ test('an active toll pirate hands off the exact existing parley demand surface',
     demandAt: 6,
     deadlineAt: 18,
     demand: { kind: 'credits', amount: 900, commodityId: null, qty: 0, percent: 0 },
+    said: [{ situation: 'demand-cargo', text: 'You paid last time — half today.' }],
     tithe: { commodityId: 'cmdty_ore_common', qty: 3, percent: 20 },
     choice: null,
     resolved: false,
@@ -482,6 +483,7 @@ test('an active toll pirate hands off the exact existing parley demand surface',
   assert.equal(emitted(bus, 'contactHail:offer').length, 0, 'toll does not duplicate the parley UI');
   const [demand] = emitted(bus, 'pirateParley:demand');
   assert.deepEqual(demand.demand, state.pirateParley.squads['sq-9'].demand);
+  assert.equal(demand.text, state.pirateParley.squads['sq-9'].said[0].text);
   assert.deepEqual(demand.tithe, state.pirateParley.squads['sq-9'].tithe);
   assert.equal(demand.squadId, 'sq-9');
   assert.equal(demand.hailerId, pirate.id);

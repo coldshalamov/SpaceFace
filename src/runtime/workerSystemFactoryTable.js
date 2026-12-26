@@ -201,8 +201,6 @@ function createLookup(options) {
     flight && ['latchNine', options.latchNine],
     ['aiPorts', aiPorts],
     ['reactiveMatter', reactiveMatter],
-    flight && ['orbitalGallery', options.orbitalGallery],
-    flight && ['kineticLeague', options.kineticLeague()],
     ['tumbleStates', tumbleStates],
     ['collisionConsequences', collisionConsequences],
     ['stuntGrammar', stuntGrammar],

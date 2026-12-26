@@ -32,7 +32,10 @@ function fixture({ sector = BOUNCER.sectorId, kind = 'adventure', seed = 42 } = 
   };
   let id = 10;
   const helpers = {
-    spawnEntity(spec) { const e = makeEntity({ ...spec, id: ++id }); state.entities.set(e.id, e); state.entityList.push(e); return e; },
+    // makeEntity declares occupantGeneration as a null hidden slot (d690a74a91);
+    // the real spawn path stamps it after construction (coreSystem.js), so the
+    // fixture stamps a spec-supplied generation the same way.
+    spawnEntity(spec) { const e = makeEntity({ ...spec, id: ++id }); if (spec.occupantGeneration != null) e.occupantGeneration = spec.occupantGeneration; state.entities.set(e.id, e); state.entityList.push(e); return e; },
     removeEntity(rid) { const e = state.entities.get(rid); if (e) e.alive = false; },
   };
   const player = helpers.spawnEntity({ type: 'ship', pos: { ...OUTSIDE }, vel: { x: 0, z: 0 }, radius: 4, mass: 20, hull: 50, hullMax: 50, isPlayer: true });

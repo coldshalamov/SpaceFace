@@ -66,7 +66,7 @@ function declaredTokens() {
   const declaration = /(--[\w-]+)\s*:\s*([^;\n\x60]+)/g;
   const values = new Map();
   for (const file of files) {
-    for (const [, name, value] of readFileSync(`${ROOT}/${file}`, 'utf8').matchAll(declaration)) {
+    for (const [, name, value] of stripped(file).matchAll(declaration)) {
       if (!values.has(name)) values.set(name, value.trim());
     }
   }

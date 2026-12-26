@@ -144,7 +144,7 @@ test('planet limb: drag slows bodies, re-entry heat accumulates, the streak cue 
   assert.ok(speedAfter < speedBefore, `atmospheric drag (${speedBefore} -> ${speedAfter})`);
   assert.ok(body.data.reentryHeat > 0, 're-entry heat accumulates');
   assert.equal(body.data.reentryStreaked, true, 'streak cue threshold crossed');
-  const streaks = bus.find('vfx:burst').filter((v) => v.payload.kind === 'reentry_streak');
+  const streaks = bus.find('presentation:vfxCue').filter((v) => v.payload.id === 'thermal.mark');
   assert.equal(streaks.length, 1, 'the streak cue fires exactly once');
   assert.equal(body.alive, true, 'slow drift in the outer band does not burn up');
 });

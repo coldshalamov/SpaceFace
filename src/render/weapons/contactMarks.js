@@ -286,7 +286,8 @@ const inversePart = new THREE.Matrix4();
 
 export function onVisiblePlate(part, anchor) {
   for (let node = part; node; node = node.parent) {
-    if (!node.visible) return false;
+    if (!node.visible && !(node === part && anchor.userData.asteroidInstanceBody === part
+      && part.userData.asteroidInstanceAdopted)) return false;
     if (node === anchor) return true;
   }
   return false;

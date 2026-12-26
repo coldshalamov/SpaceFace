@@ -30,7 +30,6 @@ import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReacti
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { hash32 } from '../../core/rng.js';
 
-
 export const SILENT_MECHANICS_EVENT = 'plants:silentMechanics';
 
 export const SILENT_MECHANICS_TUNING = Object.freeze({
@@ -89,11 +88,7 @@ export const silentMechanicsPlant = {
     const on = encounter.listen(this);
     on('sector:enter', () => this._reset('sector_enter'));
     on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
-    this._silentMechanicsTowInstalled = false; // re-arm per init: the flag is host-lifetime, the bus is not
     attachTowWatch(this, 'silentMechanics', () => this._tugTowMemory);
   },
 

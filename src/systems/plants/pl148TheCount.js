@@ -78,8 +78,6 @@ export function createPl148TheCount() {
       on('claim:defenseStarted', (p = {}) => this._onRaidStarted(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => this._reset());
-      on('save:loaded', () => this._reset());
-      on('game:newGame', () => this._reset());
     },
 
     destroy() {

@@ -29,7 +29,6 @@ import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const FIRST_LIGHT_EVENT = 'plants:firstLight';
 export const FIRST_LIGHT_GOSSIP_EVENT = 'plants:firstLightGossip';
@@ -148,13 +147,7 @@ export const firstLightPlant = {
 
   // ---- internals ----
 
-  _onSectorEnter(p) {
-    this._reset('sector_enter');
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, FIRST_LIGHT_TUNING.plId, 'spawn') % 100 >= FIRST_LIGHT_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(FIRST_LIGHT_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const rookie = this._spawnRookie({ x: base.x + 260, z: base.z - 160 });
@@ -170,7 +163,7 @@ export const firstLightPlant = {
       shots: 0,
       windowUntil: null,
     });
-  },
+  }),
 
   _spawnRookie(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;

@@ -721,7 +721,7 @@ test('the level anchors the set at its centre; round plates stand on foundations
   assert.equal(scene.children.length, 0);
 });
 
-test('steady Foundry frames keep settled world matrices and refresh each one after a rebase', t => {
+test('Foundry rebases visible pieces once and hidden pieces on their first visible frame', t => {
   const scene = new THREE.Scene();
   scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
   const set = createFoundrySet(scene);
@@ -733,11 +733,14 @@ test('steady Foundry frames keep settled world matrices and refresh each one aft
   } };
   set.anchorHall({ x: 800, z: -1200 });
   set.frame(1 / 60, membrane);
-  updatePresentedSceneMatrices(scene);
-
   const frozen = set.root.children.filter(child => !child.matrixAutoUpdate && child.matrixWorldAutoUpdate);
   assert.ok(frozen.length > 1, 'the deck contains multiple settled draw owners');
+  const hidden = frozen.filter(child => !child.visible);
+  assert.ok(hidden.length && hidden.length < frozen.length);
+  for (const child of hidden) child.visible = true;
+  updatePresentedSceneMatrices(scene);
   const oldPositions = frozen.map(child => new THREE.Vector3().setFromMatrixPosition(child.matrixWorld));
+  for (const child of hidden) child.visible = false;
   const writes = frozen.map(child => t.mock.method(child.matrixWorld, 'multiplyMatrices'));
   const rootCompose = t.mock.method(set.root, 'updateMatrix');
   set.frame(1 / 60, membrane);
@@ -750,8 +753,13 @@ test('steady Foundry frames keep settled world matrices and refresh each one aft
   set.frame(1 / 60, membrane);
   updatePresentedSceneMatrices(scene);
   assert.equal(rootCompose.mock.callCount(), 1);
-  assert.ok(writes.every(write => write.mock.callCount() === 1));
+  for (const child of hidden) {
+    assert.equal(writes[frozen.indexOf(child)].mock.callCount(), 0, child.name);
+    child.visible = true;
+  }
+  updatePresentedSceneMatrices(scene);
   for (let i = 0; i < frozen.length; i++) {
+    assert.equal(writes[i].mock.callCount(), 1, `${frozen[i].name} must follow the rebase once`);
     const rebased = new THREE.Vector3().setFromMatrixPosition(frozen[i].matrixWorld);
     assert.deepEqual(rebased, oldPositions[i].sub(new THREE.Vector3(origin.x, 0, origin.z)));
   }

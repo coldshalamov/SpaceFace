@@ -432,6 +432,11 @@ function makeEconomyStub(priceTable = {}) {
     priceOf(stationId, goodId) {
       return this.prices[goodId] != null ? this.prices[goodId] : 50;
     },
+    // 3576c855aa prices a convoy leg through economy.quote (whole-lot, own custody);
+    // without it _settleConvoySale rightly refuses to fabricate a price and returns the freight.
+    quote(stationId, goodId, side, qty) {
+      return { ok: true, total: qty * this.priceOf(stationId, goodId) };
+    },
   };
 }
 

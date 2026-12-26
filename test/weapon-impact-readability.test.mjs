@@ -247,7 +247,10 @@ for (const attached of [true, false]) {
     assert.deepEqual(compositions.map(args => args[7]), [
       impactSeverityForAmount(hit.hullDamage + hit.armorDamage, resolveImpactPresentationProfile(hit.weaponId, hit)),
     ]);
-    assert.equal(fans.length, 0);
+    // bc15703227: a split whose solid remainder lands throws sparks once from the real
+    // contact point (damageLayer's settled split wins as 'hull'); the solid itself is
+    // still composed exactly once above, with no sprite bloom.
+    assert.equal(fans.length, 1);
     assert.equal(sprites.length, 0, 'no duplicate vent or shield centre bloom');
     assert.equal(w.system._weaponPresenter.scorches.live, 0);
   });
@@ -339,7 +342,11 @@ test('two simultaneous bolts on one plate retain separate fans without a body bl
   assert.equal(sprites.length, 0);
   const marks = w.system._weaponPresenter.scorches.slots.filter(s => s.alive);
   assert.ok(marks.length > 0);
-  assert.ok(fans.every(([x,z]) => Math.abs(x - target.pos.x - marks[0].localX) < 1e-4 && z === 0));
+  // bc15703227 seats the spark fan on the receipt's real contact point (the collision
+  // surface at target.pos.x - radius), while the scorch mark clips to the drawn plate
+  // fragment — this fixture's plate is half the collision circle, so the seats differ.
+  assert.ok(fans.every(([x,z]) => Math.abs(x - (target.pos.x - target.radius)) < 1e-4 && z === 0),
+    `fans seat on the real contact point, got ${JSON.stringify(fans)}`);
   const mesh = w.meshes.get(target.id);
   mesh.rotation.y = -Math.PI / 2;
   const presenter = w.system._weaponPresenter;

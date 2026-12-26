@@ -24,7 +24,7 @@ import { gullDronePlant, GULL_DRONE_TUNING, gullPosAt, giftLabelFor } from '../s
 import { nightBellPlant, NIGHT_BELL_TUNING, bellPointFor, PALLET_LABEL } from '../src/systems/plants/nightBell.js';
 import { farePoolPlant, FARE_POOL_TUNING, poolPointFor, skifferPointFor } from '../src/systems/plants/farePool.js';
 import { overtimeMugPlant, OVERTIME_MUG_TUNING, linePointFor, MUG_LABEL, POURED_LINE } from '../src/systems/plants/overtimeMug.js';
-import { chalkSeatPlant, CHALK_SEAT_TUNING, seatsFor, SERVED_LINE as SEAT_SERVED_LINE } from '../src/systems/plants/chalkSeat.js';
+import { chalkSeatPlant, CHALK_SEAT_TUNING, seatsFor, marketRingRadiusFor, SERVED_LINE as SEAT_SERVED_LINE } from '../src/systems/plants/chalkSeat.js';
 import { lanternLoanPlant, LANTERN_LOAN_TUNING, hookPointFor as lanternHookPointFor } from '../src/systems/plants/lanternLoan.js';
 import { coveredWindowPlant, COVERED_WINDOW_TUNING, berthPointFor } from '../src/systems/plants/coveredWindow.js';
 import { goodWordPlant, GOOD_WORD_TUNING, dockLayoutFor, WORD_LINE, FILLED_LINE, FAVOR_LINES } from '../src/systems/plants/goodWord.js';
@@ -917,7 +917,7 @@ test('PL-285 positive: tow the skiffer in and the pool marks you covered \u2014 
   assert.equal(eventsOf(h.bus, 'plants:pl285:rescue').length, 1, 'towed in, prepaid');
   assert.equal(Math.hypot(player.vel.x, player.vel.z), 0,
     'R23: the prepaid tow arrives and speaks — it never shoves the hull (no invisible force)');
-  h.bus.emit('entity:killed', { id: 'p1' });
+  h.bus.emit('player:death', { recoverable: true });
   assert.equal(eventsOf(h.bus, 'plants:pl285:rescueDue').length, 1,
     'the death/respawn owner receives the prepaid-tow receipt');
   h.plant.destroy();
@@ -939,6 +939,16 @@ test('PL-285 bite: drop the line away from the pool and it forgets your hull, po
   advanceWith(h, 1);
   assert.equal(ownedOf(h, 'plantsPl285Skiffer').filter((e) => h.state.entities.get(e.id)).length, 0,
     'the pool sends no skiffer your way again');
+  h.plant.destroy();
+  assertNoListeners(h.bus);
+});
+
+test('PL-285 load: a saved game the pool has forgotten gets no skiffer', () => {
+  const h = harnessFor(farePoolPlant, FARE_POOL_TUNING);
+  h.state.story.flags.plantsPl285Forgot = true; // the loaded save's story arrives after init
+  h.bus.emit('save:loaded', {});
+  advanceWith(h, 1);
+  assert.equal(ownedOf(h, 'plantsPl285Skiffer').length, 0);
   h.plant.destroy();
   assertNoListeners(h.bus);
 });
@@ -1003,8 +1013,13 @@ test('PL-286 bite: pour it out twice and the drones remember who does not drink'
 test('PL-287 positive: sit anywhere else and the vendors serve your line first', () => {
   const h = harnessFor(chalkSeatPlant, CHALK_SEAT_TUNING);
   advanceWith(h, 1);
-  const seats = seatsFor(h.state.entities.get(CHALK_SEAT_TUNING.stationId).pos);
+  const station = h.state.entities.get(CHALK_SEAT_TUNING.stationId);
+  const seats = seatsFor(station.pos, CHALK_SEAT_TUNING, marketRingRadiusFor(station, CHALK_SEAT_TUNING));
   const reserved = ownedOf(h, 'plantsPl287Seat')[CHALK_SEAT_TUNING.reservedIndex];
+  assert.equal(reserved.collides, false, 'seat marker does not block parking');
+  assert.equal(reserved.physicsBody, false, 'seat marker opts out of Rapier solid contact');
+  assert.ok(Math.hypot(reserved.pos.x - station.pos.x, reserved.pos.z - station.pos.z) > 100,
+    'market seats sit on the docking ring clear of the station collider');
   assert.equal(reserved.data.swarmFloorPad.label, 'RESERVED', 'one seat chalked, every day');
   teleportPlayer(h, seats[1].x, seats[1].z);
   advanceWith(h, CHALK_SEAT_TUNING.sitNeedS + 1);
@@ -1019,7 +1034,8 @@ test('PL-287 positive: sit anywhere else and the vendors serve your line first',
 test('PL-287 bite: sit in the chalked seat \u2014 full price for a month, and the chalk does not fade', () => {
   const h = harnessFor(chalkSeatPlant, CHALK_SEAT_TUNING);
   advanceWith(h, 1);
-  const seats = seatsFor(h.state.entities.get(CHALK_SEAT_TUNING.stationId).pos);
+  const station = h.state.entities.get(CHALK_SEAT_TUNING.stationId);
+  const seats = seatsFor(station.pos, CHALK_SEAT_TUNING, marketRingRadiusFor(station, CHALK_SEAT_TUNING));
   teleportPlayer(h, seats[CHALK_SEAT_TUNING.reservedIndex].x, seats[CHALK_SEAT_TUNING.reservedIndex].z);
   advanceWith(h, CHALK_SEAT_TUNING.sitNeedS + 1);
   assert.equal(eventsOf(h.bus, 'plants:pl287:sat').length, 1);

@@ -50,12 +50,6 @@ export const TETHER_CONTROL_OUTMASS_RATIO = 1.25;
 const COLLIDABLE_TYPES = new Set(['asteroid', 'ship', 'station', 'drone']);
 const COLLIDABLE_TYPE_LIST = Object.freeze([...COLLIDABLE_TYPES]);
 
-const FALLBACK = Object.freeze({
-  active: false,
-  threats: Object.freeze([]),
-  latest: null,
-});
-
 export const masslineThreats = {
   id: 'masslineThreats',
   name: 'masslineThreats',
@@ -317,4 +311,3 @@ function writeInactive(runtime) {
   runtime.sweepCommit = null;
 }
 
-export { FALLBACK };

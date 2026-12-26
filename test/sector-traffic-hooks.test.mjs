@@ -92,3 +92,18 @@ test('rematerialized carrier with the durable tag wins over a lower-key clean ca
   assert.equal(recFor(claim.state, rematClaim).claimTravelRoute.hookId, 'claim_remat');
   assert.equal(recFor(claim.state, cleanClaim).claimTravelRoute, undefined);
 });
+
+test('a working carrier is not claimed while Continue has its job id stripped', () => {
+  // npcJobs restores the job ledger, then re-links data.jobId after these hooks have run.
+  const working = ship(20, 'traffic:a', 'hauler');
+  const idle = ship(21, 'traffic:b', 'hauler');
+  const { state, system } = harness({ ships: [working, idle],
+    worldHooks: [worldHook('hook_restore')], claimHooks: [claimHook('claim_restore')] });
+  state.npcJobs = { byId: { 'job:traffic:a': { entityId: null, worldRecordId: 'traffic:a' } } };
+
+  assert.equal(system._applyWorldSiteTrafficHooks(SECTOR), 1);
+  assert.equal(recFor(state, idle).worldSiteRoute.hookId, 'hook_restore');
+  assert.equal(system._applyClaimTravelHooks(SECTOR), 0, 'the only free carrier is already taken');
+  assert.equal(working.data.worldSiteTrafficHookId, undefined);
+  assert.equal(working.data.claimTravelTrafficHookId, undefined);
+});

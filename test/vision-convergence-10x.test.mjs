@@ -18,7 +18,6 @@ import { MODULES } from '../src/data/modules.js';
 import { TEAM_FALLBACK_PALETTES } from '../src/data/palettes.js';
 import { SECTOR_VISUAL_PROFILES } from '../src/data/sectorVisualProfiles.js';
 import { createRibbonTrail } from '../src/render/engineTrailSurfaces.js';
-import { DEFAULT_BLOOM_STRENGTH } from '../src/render/post/postPresentation.js';
 import { KESTREL_HERO_COLORS } from '../src/render/ships/kestrelHero.js';
 import {
   VL_ALPHA_MAX,
@@ -232,9 +231,8 @@ test('U4: authorized predation relation is a real engagement carve-out', () => {
 // ── U5 WANTED ────────────────────────────────────────────────────────────────
 test('U5: clean generic-ship kill heat crosses WANTED threshold (headline crime)', () => {
   // Kill pricing is law-adjudicated (ee6c1e27f): heat stays the sole writer but prices only a
-  // validated crime receipt, and a kill validates only when eyes saw it. An unwitnessed murder
-  // stays a pending case the wreck can later testify to. The harness therefore needs the
-  // adjudicator registered plus a protected civilian in sight of the kill — the witnessed path.
+  // validated crime receipt. A lawful unit in sight radios it at once; a civilian witness has to
+  // run the testimony to a berth first. The harness needs the adjudicator plus a patrol.
   const sim = createSimulation({ seed: 47, systems: [heat, lawSecurity] });
   const { state } = sim;
   state.mode = 'flight';
@@ -254,12 +252,11 @@ test('U5: clean generic-ship kill heat crosses WANTED threshold (headline crime)
     data: { shipClass: 'ship', factionId: 'faction_mts' },
   });
 
-  // The eye: a second protected civilian 80 WU off the kill, inside the 450 WU kill-witness
-  // radius. Her presence is what turns a pending case into a charged unlawful_kill receipt.
+  // The eye: a patrol 80 WU off the kill, inside the 450 WU kill-witness radius.
   sim.spawn({
     type: 'ship', team: 2, pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 },
     radius: 10, mass: 80, hull: 100, hullMax: 100,
-    data: { shipClass: 'hauler', factionId: 'faction_mts', role: 'hauler' },
+    data: { shipClass: 'patrol', factionId: 'faction_scn', role: 'patrol', ai: { lawful: true } },
   });
 
   sim.bus.emit('entity:killed', {
@@ -362,9 +359,7 @@ test('U7: curtain-convoy freeflight incident materializes and opens predation te
 });
 
 // ── U8 bloom + saturated identity ────────────────────────────────────────────
-test('U8: bloom default and sector posts no longer universally suppress; hulls are saturated', () => {
-  assert.ok(DEFAULT_BLOOM_STRENGTH >= 0.5,
-    `DEFAULT_BLOOM_STRENGTH should be energetic (got ${DEFAULT_BLOOM_STRENGTH})`);
+test('U8: sector posts no longer universally suppress bloom; hulls are saturated', () => {
   for (const [id, profile] of Object.entries(SECTOR_VISUAL_PROFILES)) {
     const scale = profile.post?.bloomStrengthScale;
     const bias = profile.post?.bloomThresholdBias;
@@ -616,13 +611,12 @@ test('portfolio composition: continuous freeflight situation exercises ≥5 unit
       vel: { x: 0, z: 0 }, hull: 1, hullMax: 100, radius: 8, mass: 50,
       data: { shipClass: 'ship', factionId: 'faction_mts' },
     });
-    // Witness adjudication (ee6c1e27f): a kill only prices heat when eyes saw it — the second
-    // civilian hauler 60 WU off the kill is that eye, inside the 450 WU kill-witness radius.
+    // A patrol 60 WU off the kill is the eye that radios it at once.
     sim.spawn({
       type: 'ship', team: 2,
       pos: { x: civilian.pos.x + 60, z: civilian.pos.z },
       vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, radius: 8, mass: 50,
-      data: { shipClass: 'hauler', factionId: 'faction_mts', role: 'hauler' },
+      data: { shipClass: 'patrol', factionId: 'faction_scn', role: 'patrol', ai: { lawful: true } },
     });
     bus.emit('entity:killed', {
       id: civilian.id,

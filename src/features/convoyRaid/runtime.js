@@ -106,11 +106,9 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
 
     _owner(name) { return this._registry?.get?.(name) || null; },
     _emit(name, payload) { this._bus?.emit?.(name, payload); },
-    _say(text, key = 'status') {
-      const record = storeOf(this._state).active;
+    _say(text) {
       if (this._helpers.voice?.say) this._helpers.voice.say({ channel: 'info', text, kind: 'encounter', factionId: SWITCHBACK.factionId });
       else this._emit('toast', { text, kind: 'info', ttl: 5 });
-      this._emit('convoyRaid:cue', { runId: record?.id || null, key, text, simTime: this._state.simTime || 0 });
     },
 
     /** Public entry validates geography; a repeated proximity tick cannot repeatedly offer it. */
@@ -384,7 +382,7 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
           case 'escortOrder': this._escortOrder(record, effect); break;
           case 'spawnRaiders': this._spawnRaiders(record, effect); break;
           case 'crime': this._reportCrime(record, effect); break;
-          case 'message': this._say(effect.text, effect.key); break;
+          case 'message': this._say(effect.text); break;
           case 'settlement': this._settle(record, effect); break;
         }
       }
@@ -482,7 +480,7 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
       record.effects.crime = { reportId: `${record.id}:freight_theft`, accepted: receipt?.accepted === true,
         receiptId: receipt?.incidentReceiptId || null, reason: receipt?.reason || (law ? 'denied' : 'law_unavailable') };
       this._say(receipt?.accepted ? 'Freight theft witnessed. Local law has the report.'
-        : 'Freight crew hostile; no validated law report. Global WANTED status is unchanged by this report.', 'law');
+        : 'Freight crew hostile; no validated law report. Global WANTED status is unchanged by this report.');
     },
 
     _settle(record, effect) {
@@ -511,7 +509,7 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
           anchor: point(e), leashRadius: 350, startedTick: this._state.tick || 0 }, roe: RulesOfEngagement.HOLD_FIRE });
         e.data.despawnAt = (this._state.simTime || 0) + 45;
       }
-      this._say(SWITCHBACK_RECEIPTS[effect.outcome] || 'The freight contract is closed.', 'settled');
+      this._say(SWITCHBACK_RECEIPTS[effect.outcome] || 'The freight contract is closed.');
       this._emit('convoyRaid:settled', receipt);
     },
 

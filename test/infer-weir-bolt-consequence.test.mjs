@@ -12,6 +12,7 @@ import { heat } from '../src/systems/heat.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { isPlayerWanted } from '../src/systems/heat.js';
 import { lawResponseBarkFor } from '../src/data/barks.js';
+import { BARK_SPEAKER_GAP_S } from '../src/data/barkPolicy.js';
 import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function makeState({ heatValue = 0, simTime = 1000 } = {}) {
@@ -73,8 +74,12 @@ test('repeat runners tip over into the hunt the machinery already owns', () => {
 });
 
 test('the gate filing reads back once in the lawful register, per kind', () => {
-  const { bus, said } = bootBarks(makeState());
+  const state = makeState();
+  const { bus, said } = bootBarks(state);
   bus.emit('law:response', weirRow('speed_run'));
+  // CX-061 (6981c21c21): one speaker cannot hold the radio twice inside the speaker gap —
+  // the radio clock is state.simTime, even though the filing bucket reads payload.t.
+  state.simTime += BARK_SPEAKER_GAP_S;
   bus.emit('law:response', weirRow('read_bolt', 1001));
   assert.equal(said.length, 2, 'one filing line per kind');
   assert.ok(said.every((s) => s.channel === 'bark' && s.factionId === 'faction_scn'));
@@ -83,12 +88,14 @@ test('the gate filing reads back once in the lawful register, per kind', () => {
 });
 
 test('a repeat run inside the bucket does not restate the filing; a later one speaks', () => {
-  const { bus, said } = bootBarks(makeState());
-  bus.emit('law:response', weirRow('speed_run', 1000));
-  bus.emit('law:response', weirRow('speed_run', 1100));
-  bus.emit('law:response', weirRow('speed_run', 1199));
+  const state = makeState();
+  const { bus, said } = bootBarks(state);
+  const fileAt = (t) => { state.simTime = t; bus.emit('law:response', weirRow('speed_run', t)); };
+  fileAt(1000);
+  fileAt(1100);
+  fileAt(1199);
   assert.equal(said.length, 1, 'ten minutes of runs file once');
-  bus.emit('law:response', weirRow('speed_run', 1800));
+  fileAt(1800);
   assert.equal(said.length, 2, 'a later window files again');
 });
 

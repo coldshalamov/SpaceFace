@@ -208,7 +208,6 @@ import {
 } from './npcJobSignatureVfx.js';
 import {
   CERES_JOB_ACTION_RECEIPT_EVENT,
-  CERES_JOB_ACTION_VFX_ADMISSION_PRIORITY,
   createCeresJobActionVfxController,
 } from './ceresJobActionVfx.js';
 import {
@@ -229,7 +228,6 @@ import {
   FLEET_SOCKETS_PER_SHIP,
 } from './thruster/systems/familyFleet.js';
 import { PlasmaStreamSystem } from './thruster/systems/plasmaStream.js';
-import { VolumetricPlumeSystem } from './thruster/systems/volumetricPlume.js';
 import {
   PLAYER_PLASMA_STREAM_RECIPE,
   PLAYER_RETRO_VOLUME_RECIPE,
@@ -1029,12 +1027,7 @@ const _veinPatternScratch = {
 };
 
 function hashVfxId(id) {
-  const s = String(id || '');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return h;
+  return hash32(String(id || ''));
 }
 const _arcadeStructuralCullPos = { x: 0, z: 0 };
 // Resident default options for _composeImpact, so a contact allocates nothing.
@@ -4624,7 +4617,7 @@ export const vfx = {
   },
 
   _spawnPresentationSprite(p, pos, style, radius, admissionPriority) {
-    const reduced = !!(p && p.flashReduced);
+    const reduced = !!(p && p.flashReduced) || this._isReduced();
     // No rings around things (owner 2026-11-23): downgrade any SPR_RING/SPR_FRESNEL presentation
     // request to a compact flash or puff so impacts, shields, and breaks never paint circles.
     const rawKind = reduced ? SPR_PUFF : style.spriteKind;
@@ -4828,6 +4821,10 @@ export const vfx = {
       }
       // well — cool inward cyan sink pulse
       return presentationStyle('#a6f0ff', '#39d0ff', SPR_FLASH, { radial: true, lightPeak: 2.8, lightDistance: 150, speed0: 40, speedJitter: 46, life0: 0.32, size0: 1.6, size1: 0.2, drag: 1.1 });
+    }
+    // Set pieces and room hazards name their own ink; an unnamed cue stays violet.
+    if (p && typeof p.color === 'string' && p.color) {
+      return presentationStyle(p.color, p.color, SPR_FLASH, { radial: true, lightPeak: 3.2, lightDistance: 150, speed0: 18, speedJitter: 32 });
     }
     return presentationStyle('#ffffff', '#b060ff', SPR_RING, { radial: true, lightPeak: 3.2, lightDistance: 150, speed0: 18, speedJitter: 32 });
   },
@@ -6377,7 +6374,7 @@ export const vfx = {
 
   _onCeresJobActionReceipt(receipt) {
     this._wakeVfx('ceresJobActions', 'stationOperation');
-    if (!this._ceresJobActionVfx?.accept(receipt, this.state, this.helpers)) return false;
+    if (!this._ceresJobActionVfx?.accept(receipt, this.state)) return false;
     for (const slot of this._ceresJobActionVfx.slots) {
       if (slot.alive && slot.receiptId === receipt.receiptId) {
         this._getStationOperationVfx().acceptJob(slot, receipt, this.state);
@@ -11956,8 +11953,7 @@ export const vfx = {
   // ── PQ-013 planetary skim presentation ─────────────────────────────────────────────────────
   // Bands scroll on the planet entity's visual (userData.planetVisual.timeMats, cosmetic _t
   // family); the Sheath is a bounded pool of 5 bow-shock slots (player + 4 tracked ships), each a
-  // thin ionization cone (skim read) + a two-layer plasma volume (commit/breakup read) — the
-  // spike-proven construction (scripts/spike-pq013-planetary-sheath.mjs, REPORT.md Phase 1).
+  // thin ionization cone (skim read) + a two-layer plasma volume (commit/breakup read).
   // Accessibility: REDUCED_FLASH scales opacity ×0.3 / size ×0.68 and caps uBoost (no white-hot
   // peak — bible §7.4 names exactly these profile constants); REDUCED_MOTION freezes the scroll
   // clock (bands hold as a long-exposure static field) while pose/coverage stay truthful.
@@ -15028,32 +15024,6 @@ const VFX_SALVO_SECTIONS = [
         plume.group.userData.engineProfileId = pack.profileId;
         group.add(plume.group);
       }
-    },
-  },
-  {
-    label: 'plasma-volume',
-    build(group, ctx) {
-      // Warm the raymarch program too. It is by far the most expensive shader in the thruster path, it
-      // is what draws the player's own exhaust, and it would otherwise compile on the first tap of the
-      // throttle. The main drive and the retro jets share one program, so a single staging draw covers
-      // both; only uniform values differ between them.
-      const stagingVolume = new VolumetricPlumeSystem(THREE, {
-        name: 'SF_Precompile_Plasma_Volume',
-        maxNozzles: 1,
-        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-      });
-      stagingVolume.attach(group);
-      stagingVolume.setCameraPosition(0, 6, 12);
-      stagingVolume.update(1 / 60, [{ x: -22, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
-        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-        drive: 1,
-        boost: 0.5,
-        lengthWU: PLAYER_PLASMA_STREAM_RECIPE.jet.lengthWU,
-        exitRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU,
-        tailRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU
-          * PLAYER_PLASMA_STREAM_RECIPE.volume.tailFlare,
-      });
-      stagingVolume.group.userData.precompileStaging = true;
     },
   },
   {

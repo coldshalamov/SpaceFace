@@ -62,9 +62,6 @@ export function createPl126KeepingIt() {
       this._returned = false;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._wearing = false; });
-      on('save:loaded', () => { this._wearing = false; });
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,

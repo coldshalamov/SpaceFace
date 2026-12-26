@@ -71,9 +71,10 @@ test('the live owner is wired: the up path consults the transition and the shell
   const shell = readFileSync(
     new URL('../src/render/weapons/shieldShell.js', import.meta.url), 'utf8');
   assert.match(shell, /FAILURE AND RE-KNIT/, 'the sweep rides the shell lattice, no new shader');
-  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  // 7695598e5e moved the pooled-lane call out of renderer.js into entityViewMotion.
+  const motion = readFileSync(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
   assert.match(
-    renderer,
+    motion,
     /updateEntityShieldBubblePresentation/,
     'the pooled and fallback lanes share the per-entity presentation owner',
   );

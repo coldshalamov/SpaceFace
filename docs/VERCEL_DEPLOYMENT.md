@@ -2,7 +2,7 @@
 
 > Scope: the `spaceface-play-demo` project (team `robin-gattis-projects`) that serves the web
 > build of the game. Read this before touching `vercel.json`, `scripts/build-bundle.mjs`,
-> `src/render/renderPackageManifest.js`, `assets/ships/render-packages/pilots.json`, or anything
+> `src/render/assetIndex.json`, `assets/ships/render-packages/pilots.json`, or anything
 > under `assets/ships/release/`.
 
 ## Deploy policy (changed 2026-10-19)
@@ -45,8 +45,8 @@ trees + **a fail-closed manifest gate** + byte-exact build receipt + atomic publ
 verifies, for every one of ~350 pilot render packages:
 
 - `render-package.json` `contentHash` equals its computed hash (the package is not stale),
-- the package hash equals `expectedContentHash` in `src/render/renderPackageManifest.js`
-  (the generated "shipping manifest"),
+- the package hash equals its row in `src/render/assetIndex.json`
+  (the generated shipping index, built by `scripts/build-asset-index.mjs`),
 - `pilot.sourceSha256` and `metadata.provenance.sourceGlb` bind the actual release GLB bytes,
 - `render.glb` bytes match the package's render claims,
 - the sealed `metadata.runtime` table deep-equals a fresh build from `render.glb`.
@@ -64,16 +64,18 @@ verifies, for every one of ~350 pilot render packages:
 Every master push then died ~3 minutes into the Vercel build with
 `render-package.json content hash does not match the shipping manifest` — the gate failing
 closed, exactly as designed. Fixed by `9af9d23` (manifest re-pinned; towline packages recompiled).
+The manifest that failed then has since been replaced by `src/render/assetIndex.json`; the same
+failure now reads `content hash does not match the shipping index`.
 
 **The rule: release inputs and generated release outputs land in the same commit.** After
 touching `assets/ships/release/parts/**` GLBs, `render-packages/**`, `release_manifest.json`,
 or `pilots.json`, the commit must also contain every generated surface that binds them —
-the compiled `render-package.json`/`render.glb`, `src/render/renderPackageManifest.js`, and
+the compiled `render-package.json`/`render.glb`, `src/render/assetIndex.json`, and
 census/model-truth rows where applicable. The authoring flow is `assets/ships/AGENTS.md` step 4:
 
 ```bash
 node scripts/refresh-render-package-pilots.mjs --only=<key>
-node scripts/build-render-package-pilots.mjs --only=<key>   # recompiles package + manifest
+node scripts/build-render-package-pilots.mjs --only=<key>   # recompiles package + asset index
 ```
 
 **Before pushing anything under `assets/ships/release/` run the fast gate:**
@@ -88,9 +90,9 @@ npm run check:release-manifest-pins -- --only=<key>   # one package family
 actually broke production.
 
 **Dirty-tree trap (this repo specifically):** the working tree often holds other lanes'
-uncommitted package recompiles. `renderPackageManifest.js` must pin what is **committed**, not
-what is on disk — a manifest regenerated against uncommitted packages breaks the build for every
-pilot it pins early. If you regenerate the manifest, land the matching packages in the same
+uncommitted package recompiles. `src/render/assetIndex.json` must match what is **committed**, not
+what is on disk — an index regenerated against uncommitted packages breaks the build for every
+row it names early. If you regenerate the index, land the matching packages in the same
 commit, or pin only the committed package hashes.
 
 ## Diagnosing a failed deployment

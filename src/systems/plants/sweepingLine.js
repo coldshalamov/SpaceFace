@@ -15,7 +15,7 @@
 //   a leased beat, aborted when refused. Pod nudges are physical pushes on spilled pods.
 // - Cooldowns per spill key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { SECTOR_BY_ID } from '../../data/sectors.js';
 import { findClearSpawnPoint, spawnClearanceRadius } from '../spawnClearance.js';
@@ -82,31 +82,24 @@ export function sweepNudge(podPos, pilePos, pileRadius) {
   return { x: dx / d, z: dz / d, dist: d };
 }
 
+const freshSweepRow = (now) => ({
+    sweeperId: null,
+    podIds: [],
+    pileX: 0,
+    pileZ: 0,
+    startedAt: -Infinity,
+    joined: false,
+    strayed: false,
+    done: false,
+    lastAt: now,
+});
+
 /**
  * Memory-row builder (pure): the single active sweep row (or null).
  */
 export function sweepRowFor(memory, key, now, cap = SWEEP_TUNING.memoryCap) {
   if (!memory || !key) return null;
-  let row = memory.get(key);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = {
-      sweeperId: null,
-      podIds: [],
-      pileX: 0,
-      pileZ: 0,
-      startedAt: -Infinity,
-      joined: false,
-      strayed: false,
-      done: false,
-      lastAt: now,
-    };
-    memory.set(key, row);
-  }
-  return row;
+  return cappedRow(memory, key, now, cap, freshSweepRow);
 }
 
 export const sweepingLineOps = {
@@ -117,9 +110,6 @@ export const sweepingLineOps = {
       this.bus.on('freight:cargoSpilled', (p) => this._onSweepSpill(p));
       this.bus.on('physics:impact', (p) => this._onSweepImpact(p));
       this.bus.on('sector:exit', () => this._sweepReset());
-      // Restore clears the outgoing hulls. Drop the old job IDs before a saved
-      // ship can reclaim one, or sector cleanup will dismiss that ship on Continue.
-      this.bus.on('save:restoring', () => this._sweepMemory.clear());
     }
   },
 
@@ -146,19 +136,10 @@ export const sweepingLineOps = {
     return this._sweepMemory;
   },
 
-  _sweepEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   /** freight:cargoSpilled receipt: the sweeper arrives and starts the pile. */
   _onSweepSpill(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
-    const spilled = this._sweepEntityById(payload.entityId);
+    const spilled = rosterEntity(this.state, payload.entityId);
     const pos = payload.pos || spilled?.pos || null;
     if (!pos) return;
     const arrival = sweepArrival(this.state, pos);
@@ -225,7 +206,7 @@ export const sweepingLineOps = {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     if (payload.causalActorId !== this.state.playerId) return;
     const now = finite(this.state.simTime, 0);
-    const player = this._sweepEntityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
     for (const row of this._sweepMemoryMap().values()) {
       if (row.done || !Array.isArray(row.podIds)) continue;
       const podHit = row.podIds.includes(payload.aId) ? payload.aId
@@ -238,7 +219,7 @@ export const sweepingLineOps = {
         row.lastAt = now;
       } else {
         // Dragging a spill pod away from the pile zone = sweeping it your own way.
-        const pod = this._sweepEntityById(podHit);
+        const pod = rosterEntity(this.state, podHit);
         if (pod && pod.pos) {
           const pd = Math.hypot(finite(pod.pos.x) - row.pileX, finite(pod.pos.z) - row.pileZ);
           if (pd > SWEEP_TUNING.strayRadiusWu && !row.strayed) {
@@ -267,7 +248,7 @@ export const sweepingLineOps = {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     for (const row of this._sweepMemoryMap().values()) {
       if (row.done || row.sweeperId == null) continue;
-      const sweeper = this._sweepEntityById(row.sweeperId);
+      const sweeper = rosterEntity(this.state, row.sweeperId);
       if (!sweeper || sweeper.alive === false) {
         row.sweeperId = null;
         row.done = true;
@@ -310,7 +291,7 @@ export const sweepingLineOps = {
     const rate = SWEEP_TUNING.nudgePerTickWu * (row.joined ? 2 : 1);
     let piled = 0;
     for (const podId of row.podIds) {
-      const pod = this._sweepEntityById(podId);
+      const pod = rosterEntity(this.state, podId);
       if (!pod || pod.alive === false || !pod.pos) continue;
       const pd = Math.hypot(finite(pod.pos.x) - row.pileX, finite(pod.pos.z) - row.pileZ);
       if (pd <= SWEEP_TUNING.pileRadiusWu) { piled += 1; continue; }

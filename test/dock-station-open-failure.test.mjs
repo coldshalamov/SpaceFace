@@ -47,7 +47,8 @@ test('a station push that settles false releases the dock once, with a plain toa
   assert.equal(undocks[0].source, 'station-open-failed');
   assert.equal(undocks[0].committed, true);
   assert.equal(toasts.length, 1);
-  assert.match(toasts[0].text, /Dock again to retry/);
+  // 61c9892236 ("offer Try again") replaced the "Dock again to retry" wording.
+  assert.match(toasts[0].text, /The station did not open\. Try again\./);
 });
 
 test('a station that opens releases nothing', () => {

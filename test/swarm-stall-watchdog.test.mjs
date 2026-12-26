@@ -112,13 +112,20 @@ function killId(h, id) {
   return true;
 }
 
+/** Leave a round break the way the player does: the cards, then (on a floor round) the start pad. */
+function passBreak(h) {
+  const phase = h.state.run.phase;
+  if (phase === 'draft') {
+    h.bus.emit('run:draftResolved', {});
+    h.bus.emit('run:breathEndRequested', {});
+  } else if (phase === 'refit') h.bus.emit('run:refitClosed', {});
+}
+
 /** Drive the run to the next wave's `active` exactly the way the player does: clear, shop, launch. */
 function driveToWave(h, wave) {
   let guard = 0;
   while (!(h.state.run.phase === 'active' && h.state.run.wave === wave) && guard++ < 60 * 240) {
-    const phase = h.state.run.phase;
-    if (phase === 'draft') h.bus.emit('run:draftResolved', {});
-    else if (phase === 'refit') h.bus.emit('run:refitClosed', {});
+    passBreak(h);
     tick(h, 1);
   }
 }
@@ -167,21 +174,19 @@ test('a healthy quota wave rides its breaths and never trips the stall watchdog'
   const telegraphs = [];
   h.bus.on('swarm:stallReleased', (p) => releases.push(p));
   h.bus.on('swarm:pressureTelegraph', (p) => telegraphs.push(p));
-  // Round 1 fields exactly its authored ten (no stream, so no breath); round 2 is the first
-  // streaming round, reached the way the player does.
+  // Round 1 fields exactly its authored ten and round 2 comes in packs that skip the reservoir
+  // (a5cd5c4779), so round 3 is the first that rides breaths, reached the way the player does.
   let cleared = null;
-  h.bus.on('run:waveCleared', (p) => { if (cleared == null && p && p.wave === 2) cleared = p; });
+  h.bus.on('run:waveCleared', (p) => { if (cleared == null && p && p.wave === 3) cleared = p; });
 
   beginSwarm(h, 4242);
   assert.equal(h.state.run.phase, 'active');
   for (let i = 0; i < 24000 && !cleared; i++) {
-    const phase = h.state.run.phase;
-    if (phase === 'draft') h.bus.emit('run:draftResolved', {});
-    else if (phase === 'refit') h.bus.emit('run:refitClosed', {});
-    else if (i % 5 === 0 && phase === 'active') killOne(h);
+    passBreak(h);
+    if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);
     tick(h, 1);
   }
-  assert.ok(cleared, 'round 2 cleared on its quota');
+  assert.ok(cleared, 'round 3 cleared on its quota');
   assert.ok(telegraphs.length >= 1, 'the run earned at least one real breathing hold');
   assert.equal(releases.length, 0, 'working breaths never reach the watchdog window');
   teardown(h);
@@ -315,16 +320,20 @@ test('a clamp-refused batch is owed on a short retry — the quota is met withou
   // lands. Wait out that breath: the batch is still owed, never dropped, and the watchdog
   // window (9 s) is never reached — but pin the hold to ONE breath (4 s), so a regression
   // that stretches the hold toward the watchdog is caught here, not shipped.
+  // The count-5 batch is the owed batch this regression is about. A separate 1-body
+  // schedule entry (the round's later beats) may still be pending after it lands —
+  // judge delivery by the count-5 entry, not by an empty pending list.
+  const owedBatch = () => survivalWave._pending.find((x) => x.entry && x.entry.count === 5);
   let heldTicks = 0;
   for (; heldTicks < SWARM_SPAWN_RETRY_TICKS + SWARM_BREATH_TICKS + 60
-    && survivalWave._pending.length > 0; heldTicks++) tick(h, 1);
-  assert.equal(survivalWave._pending.length, 0, 'the owed batch delivered on its retry');
+    && owedBatch(); heldTicks++) tick(h, 1);
+  assert.equal(owedBatch(), undefined, 'the owed batch delivered on its retry');
   assert.ok(heldTicks <= SWARM_SPAWN_RETRY_TICKS + SWARM_BREATH_TICKS,
     `the breath held the retry only its own four seconds (${heldTicks} ticks waited)`
       + ' — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
-  assert.equal(survivalWave._admittedTotal, 11,
-    'both opening groups are in the room now, plus the one-body patch the smaller budget\'s '
-    + 'pressure target admits — approved round budgets in swarmCourseCast.js (director 2026-11-20)');
+  assert.equal(survivalWave._admittedTotal, 10,
+    'both opening groups are in the room now (5 + the delivered 5) — approved round '
+    + 'budgets in swarmCourseCast.js (director 2026-11-20)');
 
   for (let i = 0; i < 12000 && !cleared; i++) {
     if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);
@@ -413,7 +422,7 @@ test('a hold carried across the wave boundary expires — the next opening is no
   teardown(h);
 });
 
-test('after the boundary expiry a fresh wave-2 deficit still earns a real breath', () => {
+test('after the boundary expiry a fresh round-4 deficit still earns a real breath', () => {
   const h = boot(8008);
   const releases = [];
   const spends = [];
@@ -422,14 +431,15 @@ test('after the boundary expiry a fresh wave-2 deficit still earns a real breath
   h.bus.on('swarm:pressureSpend', (p) => spends.push(p));
   h.bus.on('swarm:pressureTelegraph', (p) => telegraphs.push(p));
   let cleared = null;
-  h.bus.on('run:waveCleared', (p) => { if (cleared == null && p && p.wave === 1) cleared = p; });
+  h.bus.on('run:waveCleared', (p) => { if (cleared == null && p && p.wave === 3) cleared = p; });
 
   beginSwarm(h, 8008);
-  for (let i = 0; i < 12000 && !cleared; i++) {
+  for (let i = 0; i < 24000 && !cleared; i++) {
+    passBreak(h);
     if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);
     tick(h, 1);
   }
-  assert.ok(cleared, 'wave 1 cleared on its quota');
+  assert.ok(cleared, 'round 3 cleared on its quota');
   Object.assign(resetSwarmPressureState(), {
     holding: true,
     holdTicks: 0,
@@ -437,24 +447,24 @@ test('after the boundary expiry a fresh wave-2 deficit still earns a real breath
     killsSinceReinforce: 0,
     telegraphed: true,
   });
-  driveToWave(h, 2);
+  driveToWave(h, 4); // round 3 is too small to raise a second breath
   assert.equal(h.state.run.phase, 'active');
 
-  // The carried debt is not cancelled: the new wave's first real deficit pays it through the
+  // The carried debt is not cancelled: the new round's first real deficit pays it through the
   // ordinary spend, count and all.
-  for (let i = 0; i < 4000 && !spends.some((p) => p && p.wave === 2); i++) {
+  for (let i = 0; i < 4000 && !spends.some((p) => p && p.wave === 4); i++) {
     if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);
     tick(h, 1);
   }
-  assert.ok(spends.some((p) => p && p.wave === 2), 'the carried debt paid out on the first deficit');
+  assert.ok(spends.some((p) => p && p.wave === 4), 'the carried debt paid out on the first deficit');
 
   // And the breath law still works: three quick kills under target re-raise a hold that the
   // wave itself announces, holds on, and releases through the same door — no watchdog.
-  for (let i = 0; i < 4000 && !telegraphs.some((p) => p && p.wave === 2); i++) {
+  for (let i = 0; i < 4000 && !telegraphs.some((p) => p && p.wave === 4); i++) {
     if (i % 5 === 0 && h.state.run.phase === 'active') killOne(h);
     tick(h, 1);
   }
-  assert.ok(telegraphs.some((p) => p && p.wave === 2), 'a fresh wave-2 deficit earned a real breath');
+  assert.ok(telegraphs.some((p) => p && p.wave === 4), 'a fresh round-4 deficit earned a real breath');
   assert.equal(swarmPressureIsHolding(), true, 'the fresh breath is holding');
 
   const heldHostiles = liveHostiles(h).length;
@@ -466,7 +476,7 @@ test('after the boundary expiry a fresh wave-2 deficit still earns a real breath
     tick(h, 1);
   }
   assert.equal(swarmPressureIsHolding(), false, 'the breath released through the ordinary spend');
-  assert.ok(spends.filter((p) => p && p.wave === 2).length >= 2, 'debt spend plus breath spend');
+  assert.ok(spends.filter((p) => p && p.wave === 4).length >= 2, 'debt spend plus breath spend');
   assert.equal(releases.length, 0, 'no starvation ever reached the watchdog');
   teardown(h);
 });

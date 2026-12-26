@@ -248,7 +248,7 @@ function liveRock(id, pos, overrides = {}) {
 
 // ── §1 blocked Wasp, then the 30 WU sidestep ───────────────────────────────────────────────────
 
-test('AL-HF-08 §1: the targeted Wasp shows its blocked Line until a 30 WU sidestep clears it', () => {
+test('AL-HF-08 §1: the pointed Wasp is taken past the dead-centre rock; the geometry query still notes the rock until a 30 WU sidestep clears it', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
   const rock = dormantRock(h); // (45,0), visual radius 12 — dead on the line to the wasp
@@ -260,7 +260,10 @@ test('AL-HF-08 §1: the targeted Wasp shows its blocked Line until a 30 WU sides
 
   step(h, { cursor: true, aim: wasp.pos });
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id);
-  assert.equal(h.state.masslineAcquisition?.selected?.status, 'blocked');
+  // dce4030045 ("F takes what you point at"): a pointer pick is a named request, so a
+  // loose rock on the line no longer refuses it in the preview or on the press. The
+  // direct geometry query above still reports the rock on the segment.
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready');
 
   // Move ONLY the player sideways. Aim precisely at the Wasp and press.
   h.p.pos.x = 0;
@@ -373,26 +376,26 @@ test('preview obstruction keeps the whole candidate batch for an injected provid
     if (request.obstacles) remoteRockIncluded = remoteRockIncluded || request.obstacles.includes(remoteRock);
     return isMasslineObstructed(request);
   };
-  step(h, { cursor: true, aim: wasp.pos });
+  // The ranked (no-pointer) preview is the path that collects one obstacle batch;
+  // the pointer path validates its single named pick with no batch.
+  step(h, { cursor: false, aim: wasp.pos });
   step(h, { cursor: true, aim: wasp.pos, latch: true });
   assert.equal(remoteRockIncluded, true);
   assert.equal(h.events.denied.length, 0, 'a rock off the line never denies the press');
 });
 
-test('AL-HF-08 §3: a precise Wasp pick refuses while the foreground rock blocks the Line', () => {
+test('AL-HF-08 §3: a precise Wasp pick takes the Wasp past the foreground rock (dce4030045)', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
   dormantRock(h);
   step(h, { cursor: true, aim: wasp.pos });
   assert.equal(h.state.masslineAcquisition?.selected?.targetId, wasp.id);
-  assert.equal(h.state.masslineAcquisition?.selected?.status, 'blocked');
+  assert.equal(h.state.masslineAcquisition?.selected?.status, 'ready',
+    'a pointer pick is named: loose rock on the line does not refuse it');
   step(h, { cursor: true, aim: wasp.pos, latch: true });
-  assert.deepEqual(h.events.denied.at(-1), { targetId: wasp.id, reason: 'blocked' });
-
-  h.p.pos.z = 30;
-  step(h, { cursor: true, aim: wasp.pos, latch: true });
+  assert.equal(h.events.denied.length, 0, `no blocked denial for the pointed Wasp: ${JSON.stringify(h.events.denied)}`);
   assert.equal(h.events.latched.at(-1)?.targetId, wasp.id,
-    'after the sidestep and a precise Wasp aim, Wasp acquisition succeeds');
+    'the precise Wasp aim latches the Wasp past the foreground rock');
 });
 
 // A Shift-Tab pick in a rock pile is usually behind another rock. The pick is a named request: the rock
@@ -631,7 +634,7 @@ test('AL-HF-08 §5: segment-vs-disc boundaries, exclusions and collider-radius r
 
 // ── §6 fresh press validation against a rock that arrived after publication ───────────────────
 
-test('AL-HF-08 §6: a rock entering the line after the preview publishes blocks the press', () => {
+test('AL-HF-08 §6: a rock entering the line after the preview publishes does not refuse a pointer-pick press (dce4030045)', () => {
   const wasp = hostileShip(2);
   const h = buildHarness({ contacts: [wasp] });
 
@@ -642,10 +645,12 @@ test('AL-HF-08 §6: a rock entering the line after the preview publishes blocks 
   dormantRock(h); // arrives between publication and the press
 
   step(h, { cursor: false, aim: wasp.pos, latch: true });
-  assert.equal(h.physics.creates.filter((entry) => entry.targetId === wasp.id).length, 0,
-    'zero Wasp attachments are created');
-  assert.equal(h.events.denied.at(-1)?.reason, 'blocked',
-    'the fresh single-target revalidation denies the latch as blocked');
+  // The published pick was a pointer pick, so the fresh revalidation is named:
+  // loose rock that arrived after publication does not refuse it (dce4030045).
+  assert.equal(h.physics.creates.filter((entry) => entry.targetId === wasp.id).length, 1,
+    'the Wasp attachment is created past the late-arriving rock');
+  assert.equal(h.events.denied.length, 0,
+    `no blocked denial on the fresh revalidation: ${JSON.stringify(h.events.denied)}`);
 });
 
 // ── §7 an existing line is never severed by obstruction ──────────────────────────────────────
@@ -847,7 +852,8 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
     });
 
     const rockRadius = 10 + Math.round(rng() * 4); // 10..14
-    // The pointer keeps naming the Wasp. The first press is denied until the sidestep.
+    // The pointer keeps naming the Wasp. Since dce4030045 the first press takes it
+    // past the rock; the sidestep then only clears the direct geometry query.
     dormantRock(h, {
       pos: { x: 40 + Math.round(rng() * 10), z: 0 },
       radius: rockRadius,
@@ -894,10 +900,10 @@ test('AL-HF-08 §9: the seed-4242 obstruction sequence replays identically', () 
   const first = runOnce();
   const second = runOnce();
   assert.deepEqual(second, first, 'both runs produce the same receipts, attachments and events');
-  assert.deepEqual(first.receipts[0].selected, { targetId: 2, status: 'blocked', reason: 'blocked' });
-  assert.deepEqual(first.denied[0], { targetId: 2, reason: 'blocked' });
-  assert.equal(first.latched.length, 1, 'nothing latches until the sidestep opens the Wasp');
-  assert.equal(first.latched.at(-1)?.targetId, 2, 'and ends on a real Wasp latch after the sidestep');
+  assert.deepEqual(first.receipts[0].selected, { targetId: 2, status: 'ready', reason: null });
+  assert.equal(first.denied.length, 0, 'the pointed Wasp is never refused by the loose rock');
+  assert.equal(first.latched.length, 1, 'the first press latches the Wasp past the rock');
+  assert.equal(first.latched.at(-1)?.targetId, 2, 'on a real Wasp latch');
   assert.ok(first.attachments.some((entry) => entry.state === 'broken'),
     'the scripted cut is part of the replayed stream');
 });

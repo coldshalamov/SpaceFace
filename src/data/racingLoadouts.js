@@ -21,7 +21,9 @@ export function applyRacingLoadout(state, ships, opts) {
   const owned = state.player?.ownedShips?.[state.player.activeShipIndex || 0];
   if (!owned || owned.defId !== fit.starter.shipId) return false;
   owned.fittings = ships.fittingsFromDefaults(owned.defId, fit.modules);
-  const cosmetic = racingCosmeticFor(opts.racingLivery, readRacingCareer());
+  const career = opts.racingCareer && typeof opts.racingCareer === 'object'
+    ? opts.racingCareer : readRacingCareer();
+  const cosmetic = racingCosmeticFor(opts.racingLivery, career);
   if (cosmetic.appearance) ships.setShipAppearance?.({ appearance: cosmetic.appearance });
   return true;
 }

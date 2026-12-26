@@ -547,13 +547,20 @@ test('formation rejects stale, terminal, malformed, or replaced authority with o
           pair.runtime._writeIntent = originalWrite;
         }
         assert.equal(writes, 1, `${label} falls through without a neutral prewrite`);
-        assert.deepEqual({
-          moveX: pair.escort.data.intent.moveX,
-          moveZ: pair.escort.data.intent.moveZ,
-          boost: pair.escort.data.intent.boost,
-          brake: pair.escort.data.intent.brake,
-        }, { moveX: 0, moveZ: 0, boost: false, brake: false },
-        `${label} retains the pre-existing stationary HOLD controller`);
+        if (label === 'missing exact source job marker') {
+          // f22886af47 (SIM-25): the job producer is admitted only under the exact
+          // source job, so a markerless hull receives no intent write at all.
+          assert.equal(pair.escort.data.intent, null,
+            `${label} is refused by the one-pilot route instead of receiving a HOLD intent`);
+        } else {
+          assert.deepEqual({
+            moveX: pair.escort.data.intent.moveX,
+            moveZ: pair.escort.data.intent.moveZ,
+            boost: pair.escort.data.intent.boost,
+            brake: pair.escort.data.intent.brake,
+          }, { moveX: 0, moveZ: 0, boost: false, brake: false },
+          `${label} retains the pre-existing stationary HOLD controller`);
+        }
       } finally {
         sim.dispose();
       }
@@ -612,6 +619,9 @@ test('FLEE and an external control lease outrank formation, then formation resum
     });
     pair.escortEntry.job.phase = NPC_JOB_PHASE.FLEE;
     pair.escortEntry.threatId = threat.id;
+    // e2b5567580: FLEE turns first and only boosts when aligned away from the threat
+    // (threat is west of the escort, so face east before expecting the escape burn).
+    pair.escort.rot = Math.atan2(pair.escort.pos.z - threat.pos.z, pair.escort.pos.x - threat.pos.x);
     pair.runtime._drive(pair.escortEntry, pair.escort);
     assert.equal(pair.escort.data.intent.boost, true);
     assert.equal(pair.escort.data.intent.moveZ, 1, 'existing FLEE branch remains first');
@@ -620,6 +630,7 @@ test('FLEE and an external control lease outrank formation, then formation resum
     sim.state.entities.delete(threat.id);
     pair.escortEntry.job.phase = NPC_JOB_PHASE.HOLD;
     pair.escortEntry.threatId = null;
+    pair.escort.rot = -Math.PI / 2; // back to the formation heading for the resume below
     const claim = sim.helpers.npcJobs.claimControl(jobId(ESCORT_ROW.slot), {
       claimId: 'lawSecurity:test:formation',
       holder: 'lawSecurity',

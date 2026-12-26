@@ -713,6 +713,3 @@ export class ChartView {
   }
 }
 
-export function createChartView(options = {}) {
-  return new ChartView(options);
-}

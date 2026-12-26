@@ -127,7 +127,9 @@ const CORE_SECTOR_ZONES = {
       center: { x: 500, z: -700 }, radius: 850 },
     { id: 'zone_ceres_refinery', name: 'Ceres Refinery Approach', type: 'refinery_approach', factionId: 'faction_dmc',
       reason: 'Ore in, alloys out — a light Collective watch keeps the refinery lane open.',
-      center: { x: -1100, z: 620 }, radius: 720, presence: P.patrol([1, 2]) },
+      center: { x: -1100, z: 620 }, radius: 720,
+      // The watch loiters clear of the refinery tender's run between its berth and the dead hull.
+      presence: { ...P.patrol([1, 2]), keepClear: { from: { x: -1220, z: 635 }, to: { x: -1010, z: 545 }, radius: 150 } } },
     { id: 'zone_ceres_ambush', name: 'Belt-Shadow Ambush', type: 'ambush_lane', factionId: 'faction_reach',
       reason: 'Crimson Reach skiffs lurk in the asteroid shadow, waiting for loaded ore haulers.',
       center: { x: -400, z: -2400 }, radius: 640,
@@ -405,6 +407,17 @@ export function zoneThreat(zone) {
   return zoneTypeMeta(zone.type).threat || 0;
 }
 
+/** Push a rolled spawn point straight out of a zone's kept-clear run. No draw, so later spawns stay put. */
+function outsideRun(point, run) {
+  if (!run) return point;
+  const dx = run.to.x - run.from.x, dz = run.to.z - run.from.z;
+  const t = Math.max(0, Math.min(1, ((point.x - run.from.x) * dx + (point.z - run.from.z) * dz) / (dx * dx + dz * dz)));
+  const nx = run.from.x + dx * t, nz = run.from.z + dz * t;
+  const off = Math.hypot(point.x - nx, point.z - nz);
+  if (off >= run.radius || off === 0) return point;
+  return { x: nx + (point.x - nx) / off * run.radius, z: nz + (point.z - nz) / off * run.radius };
+}
+
 /**
  * Plan zone-anchored hostile/patrol spawns for a sector, distributed across a spawn budget so total
  * ship count (and therefore perf) matches the legacy ring spawner — the ships are RELOCATED onto
@@ -463,7 +476,7 @@ export function planZoneSpawns(sectorId, budget, enemyLevel, rng) {
       const level = Math.round(lvLo + (lvHi - lvLo) * (0.4 + rng() * 0.6));
       const ang = rng() * Math.PI * 2;
       const r = Math.sqrt(rng()) * clusterR;
-      const pos = { x: spawnCenter.x + Math.cos(ang) * r, z: spawnCenter.z + Math.sin(ang) * r };
+      const pos = outsideRun({ x: spawnCenter.x + Math.cos(ang) * r, z: spawnCenter.z + Math.sin(ang) * r }, p.keepClear);
       out.push({
         archetypeId, level, pos, factionId,
         squadId: zone.id,                     // one squad per zone → coherent formation on the zone

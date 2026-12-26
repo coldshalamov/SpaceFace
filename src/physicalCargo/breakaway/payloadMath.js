@@ -14,10 +14,6 @@ export function positive(value, name) {
   return value;
 }
 
-export function clamp(value, lo, hi) {
-  return Math.min(hi, Math.max(lo, value));
-}
-
 /**
  * For compound-body splitting ONLY. With two pre-existing constrained bodies, removing the
  * constraint already preserves their velocities: do NOT also apply this as an impulse.

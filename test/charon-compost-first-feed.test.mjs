@@ -49,6 +49,14 @@ function fixture(outcome = 'delivered') {
       const e = makeEntity({ ...spec, id: next++ }); stampOccupantGeneration(state, e);
       state.entities.set(e.id, e); state.entityList.push(e); return e;
     },
+    // 7e088f2812 moved fracture shards onto the batch spawner ("keep fracture
+    // groups whole"): construct every body, publish the group, then settle.
+    // Mirrors the production spawnEntityBatch in coreSystem.js.
+    spawnEntityBatch(specs, settle) {
+      const bodies = specs.map(spec => helpers.spawnEntity(spec));
+      if (typeof settle === 'function') settle(bodies);
+      return bodies;
+    },
     removeEntity(id, opts) {
       // Core defers the sweep until after kill listeners retire bound wrecks.
       const e = state.entities.get(id); if (!e) return false;
@@ -474,7 +482,9 @@ test('the Rookside shell hears a loaded Line or a thrown decoy, only garden inta
   pod.vel = { x: 48, z: 0 };
   tickAlienEcology(world, 1 / 60);
   assert.equal(hearing().length, 0);
-  assert.match(h.read().reason, /48 m outside/);
+  // 4051a93264 renamed WU to m in player-facing text: the shell-speed guidance
+  // now reads "48 m/s" (the original assertion matched the speed, not the gap).
+  assert.match(h.read().reason, /48 m\/s/);
   pod.vel.x = 70;
   tickAlienEcology(world, 1 / 60);
   assert.equal(hearing().length, 2);

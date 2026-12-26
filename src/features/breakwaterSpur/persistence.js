@@ -10,7 +10,7 @@
 import { copyJsonTree as cloneSaveTree } from '../../core/jsonTree.js';
 import { finite } from '../../core/math.js';
 import {
-  BREAKWATER_ROW_VERSION, BREAKWATER_SAVE_SECTION, BREAKWATER_PHASE,
+  BREAKWATER_ROW_VERSION, BREAKWATER_PHASE,
   BREAKWATER_CHARTER, BREAKWATER_STOCK, BREAKWATER_BOUNDS,
   breakwaterRecordId,
 } from './definition.js';

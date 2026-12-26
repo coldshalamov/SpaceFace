@@ -21,9 +21,10 @@
 //   cone  fieldContainsPoint dir reads: x=1 z=1 (one invocation, inside radius)
 //   sheet fieldContainsPoint dir reads: x=2 z=2 (along + lateral lines)
 //   well  dir reads: x=0 z=0 (radial analytic path, contains never called)
-// After P06 the spatial query runs once: pos-gets = 3 (union appendCandidate)
-// + 6 (per-field gather reads, kept fresh so same-tick movement between fields
-// keeps before semantics) + 1 (pin) = 10. Narrow/resolve counts are unchanged.
+// After P06 the spatial query runs once: pos-gets = 1 (union appendCandidate,
+// which holds body.pos in a local since 76cab765b2) + 6 (per-field gather reads,
+// kept fresh so same-tick movement between fields keeps before semantics)
+// + 1 (pin) = 8. Narrow/resolve counts are unchanged.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -207,8 +208,8 @@ test('P06 (a) overlapping cone+sheet+well: one union broadphase, narrow per kind
   const counters = installCounters(t.bolt, [t.cone, t.sheet, t.well]);
   buildStepSpatialQuery(t.state); // publish grid at the arranged roster, then count clean
   directMembership(t, () => counters.reset());
-  // Fused: 3 union-append + 6 gather + 1 pin = 10 pos reads (before code: 16).
-  assert.equal(counters.pos, 10, 'bolt pos reads: one union broadphase instead of three');
+  // Fused: 1 union-append + 6 gather + 1 pin = 8 pos reads (one append per field query would be 10).
+  assert.equal(counters.pos, 8, 'bolt pos reads: one union broadphase instead of three');
   assert.equal(counters.gen, 3, 'one slot resolve per narrow-passing (bolt, field) pair');
   assert.deepEqual(counters.dir.p06_cone, { x: 1, z: 1 }, 'cone fallback invoked once');
   assert.deepEqual(counters.dir.p06_sheet, { x: 2, z: 2 }, 'sheet fallback invoked once');
@@ -338,10 +339,9 @@ test('P06 (d) skipped step and reset release scratch: no stale membership', () =
   // grid (its binned cell no longer contains its pose, and the small roster
   // stays under the rebuild threshold), and gatherLayer visits exception
   // rows on every query, distance-rejecting them in appendCandidate after
-  // reading !pos + pos.x + pos.z -- exactly 3 pos reads for the single
-  // union query. Before P06 the same counted pass issued one broadphase
-  // query per field (3 queries), so the exception row cost 3 reads x 3
-  // fields = 9. The exact 3 still pins a leak: consuming leftover union
+  // one read of body.pos -- exactly 1 pos read for the single union query.
+  // One broadphase query per field (3 queries) would cost 3. The exact 1
+  // still pins a leak: consuming leftover union
   // scratch would add gatherUnionField's per-field pos reads (2 x 3 = 6)
   // on top of the exception check, and an admitted stale row would trip
   // the row/gen assertions below.
@@ -351,7 +351,7 @@ test('P06 (d) skipped step and reset release scratch: no stale membership', () =
   buildStepSpatialQuery(t.state);
   directMembership(t, () => counters.reset());
   assert.equal(boltRow(t, t.bolt.id), undefined);
-  assert.equal(counters.pos, 3, 'one union-query exception check of the relocated bolt (before: 9, one per field)');
+  assert.equal(counters.pos, 1, 'one union-query exception check of the relocated bolt (not one per field)');
   assert.equal(counters.gen, 0, 'no slot resolve without a narrow pass');
   t.sim.dispose();
 });

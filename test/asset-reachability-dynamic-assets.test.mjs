@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { FLIPBOOK_SHEETS, flipbookSheetPath } from '../src/render/combat/flipbookSprites.js';
+import { WORLD_SITE_ASSET_BINDINGS } from '../src/data/worldSiteAssetBindings.js';
 
 test('packaging parity gate owns the dynamic asset reachability contract', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -31,12 +32,16 @@ test('asset reachability reports every dynamic runtime media registry', () => {
   assert.equal(report.pass, true, JSON.stringify(report.issues));
   assert.ok(report.dynamicRegistries.modelTruthRuntime.includes(
     'assets/ships/release/parts/places/place_ceres_section_cradle.glb'));
-  assert.equal(report.references.find(({ path }) => path.endsWith('/place_ceres_second_measure.glb'))?.packageMetadata,
-    'assets/ships/release/render-packages/ceres-second-measure/render-package.json');
+  // World-site pins are generated from the release manifest (ASSET-BIND-2): the
+  // literal GLB path left src, so the binding pins carry source/release paths now.
+  assert.equal(WORLD_SITE_ASSET_BINDINGS.place_ceres_second_measure.release.path,
+    'assets/ships/release/parts/places/place_ceres_second_measure.glb');
+  assert.equal(WORLD_SITE_ASSET_BINDINGS.place_ceres_second_measure.source.path,
+    'assets/ships/parts/places/place_ceres_second_measure.glb');
   assert.equal(report.references.find(({ path }) => path.endsWith('/tile.arena.cryo-drift@2x.webp'))?.physicallyBundled, true);
   assert.ok(!report.dynamicRegistries.modelTruthRuntime.includes(
     'assets/ships/parts/parts_manifest.json'));
-  assert.equal(report.dynamicRegistries.portraits.length, 47);
+  assert.equal(report.dynamicRegistries.portraits.length, 52);
   assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_concord_docket_officer.jpg'));
   assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_provost_march.jpg'));
   assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_wex.jpg'));

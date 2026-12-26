@@ -26,7 +26,7 @@ import {
   survivalRun,
 } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
-import { SWARM_BREATH_TICKS, SWARM_CLEAR_KILLS, SWARM_REINFORCE_SURGE_MAX, SWARM_RULESET, bindSwarmPressureContext, resetSwarmPressureState, swarmPressureAt } from '../src/data/swarmMode.js';
+import { SWARM_BREATH_TICKS, SWARM_CLEAR_KILLS, SWARM_REINFORCE_SURGE_MAX, SWARM_RULESET, bindSwarmPressureContext, resetSwarmPressureState, swarmPressureAt, swarmReinforceCount } from '../src/data/swarmMode.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { DT, liveHostiles, killOne } from './helpers/swarmHostiles.mjs';
 
@@ -174,11 +174,18 @@ function teardown(h) {
 // SF-063 — burst kills through the real chain.
 // -------------------------------------------------------------------------------------------
 
-test('SF-063: three kills in one step buy the breath — no refill inside it, telegraphed group after', () => {
+// DEMO-SWARM-BUDGET-1 (15dc667f49): round 1 owes exactly its 10-body cast — the whole quota
+// is the opening room, so no replacement group is ever owed there and no breath can be bought
+// or telegraphed in wave 1. The reservoir's telegraph/spend contract itself is pinned by the
+// unit case below (and fight-10-swarm-surge-telegraph); these integration cases pin what a
+// burst does to the live wave-1 room and quota under the approved budgets.
+test('SF-063: three kills in one step buy the breath — no refill inside it, quota already served', () => {
   const h = boot(4242);
   const seen = beginSwarm(h, 4242);
   const room = fillRoom(h, seen);
   assert.ok(room.alive >= 6, `wave opened with a swarm (${room.alive})`);
+  assert.ok(h.state.run.spawnedThreat >= h.state.run.threatBudget,
+    'fixture: round 1 quota already served by the opening room (no replacement owed)');
 
   const killed = killMany(h, SWARM_CLEAR_KILLS);
   assert.equal(killed, SWARM_CLEAR_KILLS, 'fixture: the burst landed');
@@ -189,7 +196,7 @@ test('SF-063: three kills in one step buy the breath — no refill inside it, te
     watch.peak <= afterClear + 1,
     `the room stayed thinner through the breath (peak ${watch.peak} vs ${afterClear})`,
   );
-  assert.ok(seen.telegraphs.length >= 1, 'the replacement group was telegraphed');
+  assert.equal(seen.telegraphs.length, 0, 'no replacement group exists to telegraph in round 1');
   assert.ok(liveHostiles(h).length > 0, 'the board was never left empty');
   // Quota conservation: everything admitted this wave is inside the plan's finite quota.
   const quota = seen.plan && Number.isInteger(seen.plan.killTarget) ? seen.plan.killTarget : null;
@@ -208,16 +215,15 @@ test('SF-063: a replacement group materializing in the same step as a 3-kill bur
   const room = fillRoom(h, seen);
   const target = room.target;
 
-  // Open a 1-body hole so the stream owes exactly one arrival, then run one step in which that
-  // replacement materializes — and land the 3-kill burst inside the SAME step, the way combat
-  // kills and end-of-step destroy censuses share a tick with survivalWave's dispatch.
+  // Round 1's quota is already served by the opening room (15dc667f49), so a 1-body hole
+  // owes no arrival at all — the stream has nothing left to flood with, same-step or not.
   killMany(h, 1);
-  tick(h, 1);
+  tick(h, SWARM_BREATH_TICKS);
   const arrivalsDuringStep = seen.materialized
     .filter((m) => m.reinforcement === true)
     .reduce((sum, m) => sum + (Number.isInteger(m.admitted) ? m.admitted : 0), 0);
-  assert.ok(arrivalsDuringStep >= 1, 'fixture: a replacement request was served');
-  assert.ok(liveHostiles(h).length <= target, 'the arrival was hole-clamped, not a flood');
+  assert.equal(arrivalsDuringStep, 0, 'fixture: no replacement was owed or served in round 1');
+  assert.ok(liveHostiles(h).length <= target, 'the room never exceeded its target');
 
   // The burst, same step as any remaining stream work, then the honest questions:
   const afterClear = liveHostiles(h).length;
@@ -227,7 +233,7 @@ test('SF-063: a replacement group materializing in the same step as a 3-kill bur
     watch.peak <= Math.max(afterClear, liveHostiles(h).length) + 1,
     `no replacement flood cancelled the earned space (peak ${watch.peak})`,
   );
-  assert.ok(seen.telegraphs.length >= 1, 'the substantial clear still bought its telegraph');
+  assert.equal(seen.telegraphs.length, 0, 'no replacement group exists to telegraph in round 1');
   const quota = seen.plan && Number.isInteger(seen.plan.killTarget) ? seen.plan.killTarget : null;
   if (quota != null) {
     assert.ok(
@@ -254,8 +260,31 @@ test('SF-063: a large same-step burst (5) spends at most the surge ceiling and n
   if (quota != null) {
     assert.ok(admittedForWave(seen, h.state.run.wave) <= quota, 'finite quota held');
   }
-  assert.ok(seen.telegraphs.length >= 1, 'the large clear was earned and telegraphed');
+  assert.equal(seen.telegraphs.length, 0, 'round 1 owes no replacement group to telegraph');
+  assert.ok(h.state.run.spawnedThreat >= h.state.run.threatBudget, 'round 1 quota stayed served');
   teardown(h);
+});
+
+test('SF-063 reservoir: a substantial deficit telegraphs once, holds the breath, then spends', () => {
+  resetSwarmPressureState();
+  let holds = 0;
+  let spends = 0;
+  bindSwarmPressureContext({
+    getAlive: () => 7,
+    onHoldStart: () => { holds += 1; },
+    onSpend: () => { spends += 1; },
+  });
+  try {
+    assert.equal(swarmReinforceCount(SWARM_CLEAR_KILLS), 0, 'the clear buys air, not bodies');
+    assert.equal(holds, 1, 'the replacement group was telegraphed');
+    for (let i = 0; i < SWARM_BREATH_TICKS - 1; i++) assert.equal(swarmReinforceCount(SWARM_CLEAR_KILLS), 0);
+    assert.ok(swarmReinforceCount(SWARM_CLEAR_KILLS) >= 1, 'the telegraphed group spends after the breath');
+    assert.equal(holds, 1, 'telegraphed exactly once');
+    assert.equal(spends, 1, 'spent exactly once');
+  } finally {
+    bindSwarmPressureContext(null);
+    resetSwarmPressureState();
+  }
 });
 
 test('SF-063: a single kill is a patch, not a breath — no telegraph for a 1-body hole', () => {

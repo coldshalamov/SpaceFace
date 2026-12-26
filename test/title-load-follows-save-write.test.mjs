@@ -70,6 +70,7 @@ test('an accepted campaign save updates a mounted title after the writing simula
 
   const { ctx, root, reads, settled } = mountTitle(t);
   const load = root.querySelector('[data-action="load"]');
+  const adventure = root.querySelector('[data-action="newGame"]');
   await settled();
   assert.equal(load.disabled, true);
   const { promise, resolve } = Promise.withResolvers();
@@ -93,6 +94,7 @@ test('an accepted campaign save updates a mounted title after the writing simula
   assert.equal(load.disabled, false, 'Load is available even at one second of play');
   assert.equal(mainMenuScreen._latestSave.slot, 'late:quick');
   assert.match(root.querySelector('.sf-menu-save-summary').textContent, /Helios Belt/);
+  assert.match(adventure.title, /Quick.*Helios Belt/, 'Adventure exposes the displayed slot on the visible door');
 
   await host.profile().write('racing', { kind: 'profile', campaignId: null, savedAt, schema: 1,
     generation: 1, gameVersion: 'test', playtime: 0, card: {} }, new Uint8Array([1]));
@@ -105,6 +107,7 @@ test('an accepted campaign save updates a mounted title after the writing simula
   mainMenuScreen.onShow(ctx);
   await settled();
   assert.equal(load.disabled, true, 'returning reads headers again after deletion');
+  assert.equal(adventure.title, '', 'a deleted save no longer appears in the Adventure tooltip');
 });
 
 test('a released campaign listener ignores subsequent writer receipts', () => {

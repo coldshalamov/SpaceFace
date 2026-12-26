@@ -1,5 +1,5 @@
 import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN } from '../../../src/render/camera.js';
-import { qualityTierForPreset, QUALITY_PRESETS } from '../../../src/render/adaptiveQuality.js';
+import { qualityTierForPreset, QUALITY_PRESETS } from '../../../src/core/videoSettingsDefaults.js';
 import { burstForParticleQuality } from './constants.mjs';
 
 /**

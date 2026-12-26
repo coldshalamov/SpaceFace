@@ -84,6 +84,17 @@ function boot({ hintsOn = true } = {}) {
 }
 
 const fitFelt = (felt) => felt.filter((p) => String(p.verbId).startsWith('fitFelt:'));
+
+// f02310a2e9 put first-use lines behind the one-at-a-time display window: a line
+// raised at undock speaks on the next drain tick after the current hint's window,
+// not synchronously. Fly a few seconds the way the real update loop would.
+function flySeconds(t, seconds) {
+  const ob = t.sim.registry.get('onboarding');
+  for (let s = 0; s < seconds; s += 1) {
+    t.state.simTime += 1;
+    ob.update(1, t.state);
+  }
+}
 const swingIdx = (t) => t.state.player.ownedShips[0].fittings.indexOf('mod_drill_amp');
 
 function railOnChoice(t) {
@@ -116,6 +127,7 @@ test('starter-progression: Swing Drive bought at the B5 berth speaks once at the
     assert.equal(t.shipsSys.buyModule({ defId: 'mod_swing_drive_s', fitSlotIndex: slot }), true);
     t.undock();
     assert.equal(t.state.onboarding.finished, true, 'leaving B5 without a job retires the rail');
+    flySeconds(t, 30);
     const shown = fitFelt(t.felt);
     assert.equal(shown.length, 1, 'one felt line, no second voice');
     const key = resolveActionLabel(t.state, 'boost', { empty: 'BOOST' });
@@ -140,6 +152,7 @@ test('starter-progression: a Swing Drive removed before departure is never annou
     assert.ok(inv, 'the unfitted drive sits in inventory');
     t.shipsSys.fitModule({ slotIndex: slot, instanceId: inv.instanceId });
     t.undock();
+    flySeconds(t, 30);
     assert.deepEqual(fitFelt(t.felt).map((p) => p.verbId), ['fitFelt:swingDrive'],
       'refitting it later earns the line it was owed');
   } finally { t.restore(); }

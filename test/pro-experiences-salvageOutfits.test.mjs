@@ -50,6 +50,8 @@ const encounter = await import('../src/data/encounters/8204-pro-salvage-outfits.
 const { routeDigit } = await import('../src/ui/promptDeck.js');
 const { createSalvageOutfitsPhysical } = await import('../src/features/salvageOutfits/physical.js');
 const { createSalvageOutfitsPresentation } = await import('../src/features/salvageOutfits/presentation.js');
+const { voiceArbiter } = await import('../src/ui/voiceArbiter.js');
+const { SYSTEM_DECLARATIONS } = await import('../src/sim/schedule.js');
 const { getSalvageOutfitsReadModel, salvageOutfitEntity } = await import('../src/features/salvageOutfits/readModel.js');
 const { freshSalvageOutfits, makeSalvageMeeting, normalizeSalvageOutfits,
   captureSalvageOutfits, restoreSalvageOutfits } = await import('../src/features/salvageOutfits/persistence.js');
@@ -220,22 +222,33 @@ test('prompt-deck adapter routes refuse/cancel and rejects stale callbacks witho
   assert.equal(view.inspect().offers, 0, 'destroy unsubscribes the adapter');
 });
 
-test('contextual radio reaches the existing voice floor once and only sounds after surfacing', () => {
-  const bus = createBus(), speech = [], audio = [];
-  const view = createSalvageOutfitsPresentation({ state: { mode: 'flight' }, bus, deck: null });
-  bus.on('voice:say', p => speech.push(p));
-  bus.on('barkDirector:voice', p => audio.push(p));
+test('crew radio takes the voice floor in the simulation and only then sounds on the page', () => {
+  // Production splits these: the arbiter runs with the producer, the adapter runs on the page,
+  // and only flat copies of events cross between them.
+  const laneOf = id => SYSTEM_DECLARATIONS.find(row => row.id === id).lane;
+  assert.equal(laneOf('voiceArbiter'), laneOf('salvageOutfits'));
+  assert.equal(laneOf('salvageOutfitsPrompt'), 'presentation');
+  const sim = createBus(), page = createBus(), surfaced = [], audio = [];
+  for (const name of ['salvageOutfits:radio', 'voice:surface']) {
+    sim.on(name, p => page.emit(name, structuredClone(p)));
+  }
+  const state = { mode: 'flight', simTime: 0, settings: {}, player: {}, story: {}, ui: {},
+    world: { currentSectorId: SECTOR }, entities: new Map() };
+  const arbiter = Object.create(voiceArbiter);
+  arbiter.init({ state, bus: sim, helpers: {} });
+  const view = createSalvageOutfitsPresentation({ state, bus: page, deck: null });
+  page.on('voice:surface', p => surfaced.push(p));
+  page.on('barkDirector:voice', p => audio.push(p));
   try {
-    const line = { id: 'keel:claim:1', crewId: 'keel', text: 'Winch on the core. Mind the line.' };
-    bus.emit('salvageOutfits:radio', line);
-    bus.emit('salvageOutfits:radio', line);
-    assert.equal(speech.length, 1);
+    const line = { id: 'keel:claim:1', crewId: 'keel', sender: 'Keel Union', text: 'Winch on the core.' };
+    sim.emit('salvageOutfits:radio', line);
+    sim.emit('salvageOutfits:radio', line);
     assert.equal(audio.length, 0, 'queued speech has not taken the voice floor');
-    bus.emit('voice:surface', { id: speech[0].id });
-    bus.emit('voice:surface', { id: speech[0].id });
+    for (let i = 0; i < 3; i++) { state.simTime += 0.5; arbiter.update(0.5, state); }
+    assert.deepEqual(surfaced.map(p => p.text), ['Keel Union: Winch on the core.']);
     assert.equal(audio.length, 1);
     assert.equal(audio[0].factionId, 'faction_pitborn');
-  } finally { view.destroy(); }
+  } finally { view.destroy(); arbiter.destroy(); }
 });
 
 test('discovery materializes two different crews and one finite pool with readable pre-tow targets', async () => {

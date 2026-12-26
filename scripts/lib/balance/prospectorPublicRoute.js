@@ -18,7 +18,7 @@ import { ASTEROIDS } from '../../../src/data/mining.js';
 import { MODULES } from '../../../src/data/modules.js';
 import { MISSION_TUNING } from '../../../src/data/missions.js';
 import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
-import { SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { SECTOR_BY_ID, STATION_SECTOR_BY_ID } from '../../../src/data/sectors.js';
 import { SHIPS } from '../../../src/data/ships.js';
 import {
   CAREER_ORIGIN_CONTRACTS,
@@ -545,6 +545,18 @@ function mineOneRock(ctx, {
     cycleS,
     field: fieldMemoryReadout(ctx.state, fieldId),
   };
+}
+
+// The pilot can afford the next hull before the hold fills. Estimate with
+// whole-lot quotes, then let the normal sale, repair and ship writers settle.
+function canFundHullWithHold(ctx, price) {
+  let projected = ctx.state.player.credits;
+  for (const [id, qty] of Object.entries(ctx.state.player.cargo.items || {})) {
+    if (id === 'cmdty_munitions' || !(qty > 0)) continue;
+    const quote = ctx.econ.quote(HOME_STATION_ID, id, 'sell', qty);
+    if (quote.ok) projected += quote.total;
+  }
+  return projected >= price;
 }
 
 function sellAllOre(ctx, stationId, receipt, budget, costs) {
@@ -1376,7 +1388,9 @@ export function runProspectorPublicRoute(options = {}) {
     const slotsUsed = Array.isArray(held.slots) ? Math.min(held.slots.length, held.slotCount || 0) : 0;
     const timeToSell = slotFitFor(ctx.state, rock.oreId) < 1
       || (held.slotCount > 0 && slotsUsed >= Math.ceil(held.slotCount * 0.85))
-      || rock.reason === 'hold_full';
+      || rock.reason === 'hold_full'
+      || (!upgraded && midShip && ctx.state.simTime >= PROSPECTOR_ROUTE_PACING.minPelicanPurchaseS
+        && canFundHullWithHold(ctx, midShip.price));
     if (!timeToSell) continue;
 
     freestyleLoops += 1;

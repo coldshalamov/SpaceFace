@@ -18,6 +18,7 @@
 // game's own sector-enter path rather than flying there, and records that in the receipt. Travel is
 // not evidence state — no page can be minted by arriving.
 
+import { pressNewGame } from './titleRoute.mjs';
 import { CATHEDRAL_ROUTE } from '../../test/pq021-cathedral-route-harness.mjs';
 import { WRECK_CATHEDRAL_EVIDENCE_PAGE_IDS } from '../../src/data/wreckCathedralEvidenceCatalog.js';
 
@@ -75,7 +76,7 @@ export async function bootToFlight(page, baseUrl) {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx,
     null, { timeout: 15_000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 15_000, 'main menu');
-  if (!(await clickButtonByText(page, 'New Game'))) fail('main menu did not expose New Game');
+  await pressNewGame(page);
   await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10_000, 'new-game rail');
   if (!(await clickButtonByText(page, 'Launch'))) fail('new game did not expose Launch');
   await page.waitForFunction(() => {

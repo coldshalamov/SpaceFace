@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -28,7 +28,7 @@ import {
 } from '../../../src/ai/counterplay/observe.js';
 import { runCounterplayScenario, ARENA_SYSTEM_NAMES } from '../run.mjs';
 import { demonstrationScene, HELD_OUT_SEEDS } from '../scenes.mjs';
-import { runDemonstrations, runTournament, summarizeReceipts } from '../tournament.mjs';
+import { runDemonstrations, runTournament } from '../tournament.mjs';
 
 const SHIP_DOCTRINE_IDS = new Set(Object.values(CombatDoctrineId));
 const STRONG = [
@@ -241,14 +241,6 @@ test('held-out arena separates counters and stays on the real physics', async ()
     terrains: ['open', 'cover'],
     ticks: 80,
   });
-  mkdirSync(new URL('../results/', import.meta.url), { recursive: true });
-  writeFileSync(new URL('../results/held-out.json', import.meta.url), JSON.stringify({
-    seeds: HELD_OUT_SEEDS,
-    demonstrations: demos,
-    tournamentSummary: summarizeReceipts(matrix),
-    tournamentRuns: matrix.length,
-  }, null, 2));
-
   const grouped = new Map();
   for (const receipt of demos) {
     const slot = grouped.get(receipt.doctrineId) || { resists: [], counter: [] };

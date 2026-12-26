@@ -169,12 +169,6 @@ test('the tables stay honest: base, late and the ten-clock all clean', () => {
     assert.equal(swarmNewcomerFor(band.fromWave), null,
       `wave ${band.fromWave} shares its slam with a ship debut — the brood card must show`);
   }
-  // C01-03: the deep course runs the old ≡0-mod-10 clock — champions hold the decade marks
-  // and every band-3 gate (61/67/75) sits on a real non-champion round. No gate lands on
-  // a champion row; the Tendril's round is 80 on this clock.
-  assert.deepEqual(BAND3.filter((b) => isSwarmBossWave(b.fromWave)).map((b) => b.id),
-    [],
-    'a band-3 gate landed on a champion row');
   // The band's own cadence: at least 6 and at most 8 waves between consecutive gates,
   // measured from the deep band's last gate (undertow, 55).
   const gates = [55, ...BAND3.map((b) => b.fromWave)];
@@ -222,6 +216,9 @@ test('each debut wave deals the brood slam card with the authored counter', () =
     assert.equal(card.name, fam.name);
     assert.equal(card.counter, fam.counter, `${band.id} counter line did not ride the card verbatim`);
     assert.equal(card.brood, true, 'the brood lane marks its own card');
+    // 341f9e9e1f put a champion on every fifth round, so a gate may share one (75 does): the
+    // slam then deals the champion's card and the debut card together.
+    assert.equal(!!slams[0].payload.boss, isSwarmBossWave(band.fromWave), `wave ${band.fromWave} champion card`);
   }
 });
 

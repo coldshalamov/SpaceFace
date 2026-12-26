@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { shelfUnitsAt } from '../../src/economy/marketModel.js';
 import { createSimulation } from '../../src/core/sim.js';
 import { createBus } from '../../src/core/eventBus.js';
 import { applyFrameOrigin, snapFrameOrigin } from '../../src/core/coordinates.js';
@@ -30,8 +31,10 @@ export async function salvorNativeFixture({ drifting = false, withSave = false, 
   const bus = createBus();
   let observedState = null;
   const intakeBefore = new WeakMap();
+  // The shelf a trade settles against. The entry's `stock` field is stamped at the last quote and
+  // lags while the shelf heals.
   const stockSnapshot = () => Object.fromEntries(Object.keys(SALVOR_POOL).map(id =>
-    [id, observedState?.economy?.markets?.[FORGE_ID]?.[id]?.stock]));
+    [id, shelfUnitsAt(observedState?.economy?.markets?.[FORGE_ID]?.[id], id, observedState?.simTime || 0)]));
   // Register before the economy owner. This observer sees the live market immediately before
   // intake, not its initial stock: ordinary production/recovery continues throughout the haul.
   bus.on('salvage:npcUnload', payload => intakeBefore.set(payload, stockSnapshot()));

@@ -7,7 +7,6 @@
 
 import { finite } from '../core/math.js';
 import { Masks } from '../core/entity.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { wrapAngle } from '../core/rng.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
@@ -308,16 +307,8 @@ export const heistFacilities = {
       if (enterEpoch != null && this.state && this.state.world
           && this.state.world.enterSerial != null
           && enterEpoch !== this.state.world.enterSerial) return;
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census drains
-      // the same materializeForSector call under its slice clock in listener order.
-      if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
       this.materializeForSector(sectorId);
     });
-    // Census arm: facility materialization lands inside the sector cook deterministically.
-    this._cookProvider = (sector) => this._materializeForSectorSteps((sector && sector.id)
-      || (this.state && this.state.world && this.state.world.currentSectorId));
-    (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-      .push(this._cookProvider);
     this.bus.on('sector:exit', ({ sectorId } = {}) => this._dematerializeSector(sectorId));
     this.bus.on('entity:destroyed', ({ id } = {}) => this._onEntityDestroyed(id));
     this.bus.on('physics:impact', (impact = {}) => this._onPhysicsImpact(impact));
@@ -451,8 +442,6 @@ export const heistFacilities = {
   },
 
   materializeForSector(sectorId) {
-    // Sync lane (emit listener, heist mission paths): drain the chunked steps
-    // inline — the census drive holds the same generator across its slices.
     const steps = this._materializeForSectorSteps(sectorId);
     for (;;) { const s = steps.next(); if (s.done) return s.value; }
   },

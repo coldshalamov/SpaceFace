@@ -146,13 +146,15 @@ test('swarm: LB+R3 and LB+L3 push the same select edges inside a run', () => {
   assert.deepEqual(selectKindsFor('swarm', 'l3'), ['shiftTab'], 'LB+L3 picks the next object in a run');
 });
 
-test('an LB chord never toggles the Plow; a plain LB tap toggles on release', () => {
-  // LB+R3 and LB+L3 each claim the bumper for the chord. The deferred Plow edge must die on
-  // the release, and no tick may toggle the clearing wedge.
+test('an LB chord fires neither the Plow nor telekinesis; LB+X toggles the Plow, plain LB casts telekinesis on release', () => {
+  // e6af90fd7d moved the Plow from plain LB to LB+X and gave LB alone to telekinesis
+  // (deferred solo: fires on release unless a chord spent the bumper). LB+R3 and LB+L3
+  // each claim the bumper for the chord: neither the Plow nor telekinesis may fire.
   for (const [button, kind] of [['r3', 'tab'], ['l3', 'shiftTab']]) {
     withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
-      assert.equal(gp.actions.rig.held, true, `${button}: LB holds the Plow`);
-      assert.equal(gp.actions.rig.pressed, false, `${button}: the Plow edge waits for the release`);
+      assert.equal(gp.actions.rig.held, false, `${button}: plain LB no longer holds the Plow`);
+      assert.equal(gp.actions.telekinesis.held, true, `${button}: LB holds telekinesis, deferred`);
+      assert.equal(gp.actions.telekinesis.pressed, false, `${button}: the telekinesis edge waits for the release`);
       assert.notEqual(state.input.actions.toggleClearingCone, true,
         `${button}: the LB press does not toggle the Plow`);
 
@@ -161,13 +163,16 @@ test('an LB chord never toggles the Plow; a plain LB tap toggles on release', ()
       assert.deepEqual((state.input.selectEdges || []).map((edge) => edge.kind), [kind],
         `${button}: the chord fires its select edge`);
       assert.equal(gp.actions.rig.pressed, false, `${button}: the chord does not arm the Plow`);
+      assert.equal(gp.actions.telekinesis.pressed, false, `${button}: the chord does not cast telekinesis`);
       assert.notEqual(state.input.actions.toggleClearingCone, true,
         `${button}: the chord never toggles the Plow`);
 
       press(pad, BTN[button], false);
       press(pad, BTN.l1, false);
       state.tick += 1; host.update(1 / 60, state);
-      assert.equal(gp.actions.rig.held, false, `${button}: the deferred Plow hold ends`);
+      assert.equal(gp.actions.telekinesis.held, false, `${button}: the deferred telekinesis hold ends`);
+      assert.equal(gp.actions.telekinesis.pressed, false,
+        `${button}: releasing LB after a chord never casts telekinesis`);
       assert.equal(gp.actions.rig.pressed, false,
         `${button}: releasing LB after a chord never fires the Plow`);
       assert.notEqual(state.input.actions.toggleClearingCone, true,
@@ -175,15 +180,23 @@ test('an LB chord never toggles the Plow; a plain LB tap toggles on release', ()
     });
   }
 
-  // A plain LB tap still owns the Plow — it fires on the release, exactly once.
+  // A plain LB tap casts telekinesis on release — and never the Plow.
   withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
-    assert.equal(gp.actions.rig.pressed, false, 'a plain LB press still waits');
+    assert.equal(gp.actions.telekinesis.pressed, false, 'a plain LB press still waits');
     assert.notEqual(state.input.actions.toggleClearingCone, true,
-      'a plain LB press does not toggle yet');
+      'a plain LB press does not toggle the Plow');
     press(pad, BTN.l1, false);
     state.tick += 1; host.update(1 / 60, state);
-    assert.equal(gp.actions.rig.pressed, true, 'a plain LB tap fires the Plow on release');
+    assert.equal(gp.actions.telekinesis.pressed, true, 'a plain LB tap casts telekinesis on release');
+    assert.equal(gp.actions.rig.pressed, false, 'a plain LB tap never fires the Plow');
+    assert.notEqual(state.input.actions.toggleClearingCone, true,
+      'the clearing wedge does not toggle on a plain LB tap');
+  });
+
+  // The Plow's seat is LB+X now: the chord toggles it.
+  withPad((pad) => { press(pad, BTN.l1); press(pad, BTN.action); }, (state, gp) => {
+    assert.equal(gp.actions.rig.pressed, true, 'LB+X presses the Plow');
     assert.equal(state.input.actions.toggleClearingCone, true,
-      'the clearing wedge toggles on the release');
+      'the clearing wedge toggles on LB+X');
   });
 });

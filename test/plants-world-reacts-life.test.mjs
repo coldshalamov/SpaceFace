@@ -23,6 +23,7 @@ import { hash32 } from '../src/core/rng.js';
 import {
   makeShip, makePlayer, makeStation, makeBeacon, makeCargo, makeState, makeHost,
 } from './helpers/plantsWorldFixtures.mjs';
+import { boot as bootLaw } from './helpers/lawAssaultScenario.mjs';
 
 import {
   PLANTS_FAR_BERTH_CUT_EVENT,
@@ -89,11 +90,8 @@ import {
 
 import {
   PLANTS_WITNESS_CHALK_EVENT,
-  PLANTS_WITNESS_CORRECTED_EVENT,
-  PLANTS_WITNESS_FADED_EVENT,
-  WITNESS_CHALK_LINE,
+  witnessChalkLine,
   witnessOps,
-  wrongDescriptionFor,
 } from '../src/systems/plants/witness.js';
 
 import {
@@ -102,13 +100,6 @@ import {
   WAKE_TUNING,
   yourWakePlant,
 } from '../src/systems/plants/yourWake.js';
-
-import {
-  PLANTS_SEEN_EVENT,
-  markOf,
-  SEEN_TUNING,
-  seenOps,
-} from '../src/systems/plants/seen.js';
 
 import {
   PLANTS_TWO_NAMES_EVENT,
@@ -211,6 +202,15 @@ import {
 // ---------------------------------------------------------------------------
 // PL-121 Your berth
 // ---------------------------------------------------------------------------
+
+// New Game as the hosts do it: traffic sets a mixin up again, and the moment host tears a moment
+// down and boots it (test/plants-restart-owner drives the real paths).
+function newGame(host) {
+  if (host._initOrphanWreck) return host._initOrphanWreck();
+  const ctx = { bus: host.bus, state: host.state, helpers: host.helpers };
+  host.destroy();
+  host.init(ctx);
+}
 
 test('PL-121 dock in the same berth five times running and the dockhand chalks your tag', () => {
   const bus = createBus();
@@ -568,61 +568,25 @@ test('PL-145 never yield and the strings close ranks — every crossing becomes 
 // PL-174 The witness
 // ---------------------------------------------------------------------------
 
-test('PL-174 a civilian saw it: the board chalks wrong colour, wrong tag, until the witness docks', () => {
+test('PL-174 a civilian saw it: the board chalks your hull in the wrong colour; other offenders are not chalked', () => {
   const bus = createBus();
   const chalkEvents = [];
-  const correctedEvents = [];
   bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalkEvents.push(p));
-  bus.on(PLANTS_WITNESS_CORRECTED_EVENT, (p) => correctedEvents.push(p));
   const station = makeStation('st1', { x: 0, z: 0 });
   const witness = makeShip('w1', { x: 50, z: 0, vx: 10, data: { trafficRole: 'courier' } });
-  const player = makePlayer({ data: { colour: 'crimson', tag: 'p1' } });
+  const player = makePlayer();
   const state = makeState({ simTime: 10, entities: new Map([['p1', player], ['w1', witness]]), stations: [station] });
-  const { host, popups } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
-
-  bus.emit('law:incidentOpened', { attackerId: 'p1', victimId: 'v1', victimAnchor: { x: 60, z: 0 } });
-  assert.equal(chalkEvents.length, 1, 'your description goes chalked');
-  assert.ok(popups.some((p) => p.text === WITNESS_CHALK_LINE));
-  const wrong = wrongDescriptionFor('w1', player);
-  assert.equal(station.data.berthBoard.tag, wrong.tag);
-  assert.notEqual(station.data.berthBoard.tag, 'p1', 'wrong tag');
-  assert.notEqual(station.data.berthBoard.colour, 'crimson', 'wrong colour');
-  assert.equal(station.data.berthBoard.corrected, false);
-
-  // It holds until the witness docks and corrects it.
-  bus.emit('dock:range', { stationId: 'st1', shipId: 'w1', inRange: true });
-  assert.equal(correctedEvents.length, 1, 'the witness docks and corrects it');
-  assert.equal(station.data.berthBoard.corrected, true);
-  assert.equal(station.data.berthBoard.tag, 'p1');
-  assert.equal(station.data.berthBoard.colour, 'crimson');
-});
-
-test('PL-174 be gone before they dock and the chalk fades uncorrected; other offenders are not chalked', () => {
-  const bus = createBus();
-  const chalkEvents = [];
-  const fadedEvents = [];
-  const correctedEvents = [];
-  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalkEvents.push(p));
-  bus.on(PLANTS_WITNESS_FADED_EVENT, (p) => fadedEvents.push(p));
-  bus.on(PLANTS_WITNESS_CORRECTED_EVENT, (p) => correctedEvents.push(p));
-  const station = makeStation('st1', { x: 0, z: 0 });
-  const witness = makeShip('w1', { x: 50, z: 0, vx: 10, data: { trafficRole: 'courier' } });
-  const player = makePlayer({ data: { colour: 'crimson', tag: 'p1' } });
-  const state = makeState({ simTime: 10, entities: new Map([['p1', player], ['w1', witness]]), stations: [station] });
-  const { host } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
+  const { popups } = makeHost(bus, state, witnessOps, (h) => h._initWitness());
 
   // Someone else's incident: no chalk about you.
   bus.emit('law:incidentOpened', { attackerId: 'npc2', victimId: 'v1', victimAnchor: { x: 60, z: 0 } });
   assert.equal(chalkEvents.length, 0);
+  assert.equal(popups.length, 0);
 
   bus.emit('law:incidentOpened', { attackerId: 'p1', victimId: 'v2', victimAnchor: { x: 60, z: 0 } });
-  assert.equal(chalkEvents.length, 1);
-
-  // Be gone before they dock: the chalk fades.
-  bus.emit('sector:exit', { sectorId: 's1' });
-  assert.equal(fadedEvents.length, 1, 'the wrong chalk never corrected');
-  bus.emit('dock:range', { stationId: 'st1', shipId: 'w1', inRange: true });
-  assert.equal(correctedEvents.length, 0, 'nothing left to correct');
+  assert.equal(chalkEvents.length, 1, 'your description goes chalked');
+  assert.equal(chalkEvents[0].stationId, 'st1');
+  assert.ok(popups.some((p) => p.text === witnessChalkLine(chalkEvents[0].colour)), 'the board says the colour');
 });
 
 // ---------------------------------------------------------------------------
@@ -679,48 +643,6 @@ test('PL-194 slow down past work and nothing scatters; a scattered crew cools do
   yourWakePlant.update();
   assert.equal(state.entities.get('ore').vel.x, pushed, 'per-crew scatter cooldown');
   yourWakePlant.destroy();
-});
-
-// ---------------------------------------------------------------------------
-// PL-227 Seen
-// ---------------------------------------------------------------------------
-
-test('PL-227 marks are honest-inert until a runtime mark store exists: nobody points yet', () => {
-  const bus = createBus();
-  const seenEvents = [];
-  bus.on(PLANTS_SEEN_EVENT, (p) => seenEvents.push(p));
-  const strangeTown = makeStation('townB', { x: 0, z: 0 });
-  const player = makePlayer({});
-  const state = makeState({ simTime: 0, entities: new Map([['p1', player]]), stations: [strangeTown] });
-  const { host, voices, cues } = makeHost(bus, state, seenOps, (h) => h._initSeen());
-
-  // markOf() is deliberately inert — no runtime mark store exists to read. The whole beat
-  // is one swap away from working; until then the row stays silent.
-  assert.equal(markOf().present, false);
-  bus.emit('dock:range', { stationId: 'townB', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'nothing to point at yet');
-  assert.equal(voices.length, 0);
-  assert.equal(cues.filter((c) => c.id === 'confirm').length, 0);
-  assert.equal(host._seenMemoryMap().size <= SEEN_TUNING.memoryCap, true, 'rows stay bounded');
-});
-
-test('PL-227 no mark, no pointing; its own town already knows', () => {
-  const bus = createBus();
-  const seenEvents = [];
-  bus.on(PLANTS_SEEN_EVENT, (p) => seenEvents.push(p));
-  const townA = makeStation('townA', { x: 0, z: 0 });
-  const plain = makePlayer({});
-  const marked = makePlayer({ data: { mark: 'vane', markOrigin: 'townA' } });
-  const state = makeState({ simTime: 0, entities: new Map([['p1', plain]]), stations: [townA] });
-  const { host, voices } = makeHost(bus, state, seenOps, (h) => h._initSeen());
-
-  bus.emit('dock:range', { stationId: 'townA', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'no mark, no story');
-  assert.equal(voices.length, 0);
-
-  state.entities.set('p1', marked);
-  bus.emit('dock:range', { stationId: 'townA', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'its own town has seen it before');
 });
 
 // ---------------------------------------------------------------------------
@@ -1222,7 +1144,7 @@ test('PL-198 a new game clears the stale session row and sector stamp; the wreck
   // and a stale stamp would gate the spawn until the old clock caught up.
   state.entities.delete(oldWreckId);
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   assert.equal(host._orphanRow, null, 'the stale row dropped with the session');
   assert.equal(host._orphanSectorEnteredAt, -1, 'the stale sector stamp dropped with the session');
 
@@ -1279,7 +1201,7 @@ test('PL-165 a new game drops the run\u2019s stale ids and day receipts; the fir
   // New game: the boot clears entities and rewinds the clock, then emits the boundary.
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._skiffId, null, 'the stale skiff id dropped');
   assert.deepEqual(host._plateIds, [], 'the stale plate ids dropped');
@@ -1326,7 +1248,7 @@ test('PL-166 a new game drops the tow\u2019s stale ids, nod stamp and receipts; 
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._ownedIds.size, 0, 'the stale ownership ledger dropped');
   assert.equal(host._towId, null, 'the stale tow id dropped');
@@ -1377,7 +1299,7 @@ test('PL-142 a new game drops Lark\u2019s stale ids and attempt stamp; rapid sho
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._larkId, null, 'the stale Lark id dropped');
   assert.equal(host._answererId, null, 'the stale answerer id dropped');
@@ -1436,7 +1358,7 @@ test('PL-118 a new game drops the built line and the pass ledger; the buoy line 
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.equal(host._propsBuilt, false, 'the built flag dropped — the line respawns');
@@ -1490,7 +1412,7 @@ test('PL-167 a new game drops the mouths and the cross stamp; threading is avail
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._portId, null, 'the stale port mouth id dropped');
   assert.equal(host._starId, null, 'the stale starboard mouth id dropped');
@@ -1544,7 +1466,7 @@ test('PL-170 a new game drops the window row; the row respawns and Wick\u2019s l
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.deepEqual(host._windowIds, [], 'the stale row dropped');
@@ -1604,7 +1526,7 @@ test('PL-120 a new game drops the lamp ledger and the arc; Senna hangs a fresh r
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.equal(host._ownedIds.size, 0, 'the stale lamp ledger dropped');
@@ -1647,7 +1569,7 @@ test('PL-141 a new game drops the stale rock ids and beam stamps; a fresh crossi
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   assert.equal(host._sabineId, null, 'the stale Sabine id dropped');
   assert.equal(host._markId, null, 'the stale mark id dropped');
@@ -1710,7 +1632,7 @@ test('PL-138 a new game drops the winch ids, the quiet gate and the hail memory;
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const cuesAtBoundary = cues.length;
   assert.equal(host._colmId, null, 'the stale winch id dropped');
@@ -1765,7 +1687,7 @@ test('PL-169 a new game drops the trail, the rest lamp and the progress flags; t
 
   state.entities.clear();
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   const atBoundary = removed.length;
   const atSpawns = spawns.length;
   assert.deepEqual(host._markerIds, [], 'the stale trail dropped');
@@ -1808,7 +1730,7 @@ test('PL-140 a new game clears the cooldown ledger; collect keys judge on the fr
 
   // New game: simTime back near zero — `now - last` would go negative and block.
   state.simTime = 1;
-  bus.emit('game:newGame', { seed: 7 });
+  newGame(host);
   assert.equal(host._cooldowns.size, 0, 'the stale cooldown ledger dropped');
 
   // The fresh run pays on its first collect — no negative-delta gate stays stuck.
@@ -1839,47 +1761,86 @@ test('PL-329 wave cleanup leaves the new occupant of a retired seat id alone', t
   assert.equal(replacement.alive, true);
 });
 
-test('PL-174 route change and id reuse keep the next witness in stable Map order', t => {
+test('PL-174 two civilians at the same distance: the earlier in Map order is the witness', t => {
   const sim = createSimulation({ systems: [] });
   t.after(() => sim.dispose());
   const { state, helpers } = sim;
   const bus = createBus();
   const chalk = [];
-  const faded = [];
   bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
-  bus.on(PLANTS_WITNESS_FADED_EVENT, (p) => faded.push(p));
   state.mode = 'flight';
-  state.simTime = 10;
-  if (state.world) state.world.currentSectorId = 'sector_route_a';
   const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, hull: 100, data: {} });
   state.playerId = player.id;
-  const station = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_route' } });
+  sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_tie' } });
   const filler = sim.spawn({ type: 'asteroid', pos: { x: 900, z: 900 }, hull: 100 });
   const w1 = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
-  const w2 = sim.spawn({ type: 'ship', pos: { x: -40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  sim.spawn({ type: 'ship', pos: { x: -40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
   const host = { bus, state, helpers, ...witnessOps };
   host._initWitness();
 
   // Removing the unrelated filler swap-pops state.entityList; Map order still puts w1 first.
   helpers.removeEntity(filler.id, { immediate: true });
   bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
-  assert.equal(chalk.length, 1);
-  assert.equal(chalk[0].witnessId, w1.id, 'the earlier Map-order witness wins the tie');
-  assert.equal(chalk[0].stationId, 'st_route');
+  assert.deepEqual(chalk.map((c) => c.witnessId), [w1.id]);
+});
 
-  // Route change fades the chalk; a fresh occupant reuses w1's id on the next route.
-  bus.emit('sector:exit', { sectorId: 'sector_route_a' });
-  assert.equal(faded.length, 1, 'the route change fades the old chalk');
-  if (state.world) state.world.currentSectorId = 'sector_route_b';
-  state.simTime += 5;
-  helpers.removeEntity(w1.id, { immediate: true });
-  const nextWitness = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
-  assert.equal(nextWitness.id, w1.id, 'fixture exercises id reuse');
-  assert.notEqual(nextWitness, w1);
-  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 1000, victimAnchor: { x: 0, z: 0 } });
-  assert.equal(chalk.length, 2);
-  assert.equal(chalk[1].witnessId, nextWitness.id, 'the live occupant behind the reused id is the next witness');
-  assert.equal(chalk[1].stationId, 'st_route');
+// One real hit on a courier beside the station, so the law opens its own incident.
+function hitCourierByStation(t, { bystander }) {
+  const { sim, state, bus, station, player } = bootLaw();
+  t.after(() => sim.dispose());
+  const opened = [];
+  const chalk = [];
+  bus.on('law:incidentOpened', (p) => opened.push(p));
+  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
+  const courier = (dx) => sim.spawn({
+    type: 'ship', team: 2, factionId: 'faction_scn', hull: 500, radius: 10, mass: 60,
+    pos: { x: station.pos.x + dx, z: station.pos.z + 60 }, data: { trafficRole: 'courier' },
+  });
+  const victim = courier(220);
+  const seen = bystander ? courier(320) : null;
+  const host = { bus, state, helpers: sim.helpers, ...witnessOps };
+  host._initWitness();
+
+  bus.emit('combat:damage', { attackerId: player.id, targetId: victim.id, applied: 8, amount: 8, kind: 'energy' });
+  return { opened, chalk, seen };
+}
+
+test('PL-174 the incident the law really opens is chalked by a bystander: it carries no anchor yet', t => {
+  const { opened, chalk, seen } = hitCourierByStation(t, { bystander: true });
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].victimAnchor, null);
+  assert.deepEqual(chalk.map((c) => c.witnessId), [seen.id], 'not the nearer hull that was hit');
+});
+
+test('PL-174 the one you hit is not their own witness: with nobody else there, nothing is chalked', t => {
+  const { opened, chalk } = hitCourierByStation(t, { bystander: false });
+  assert.equal(opened.length, 1, 'the law still opened its case');
+  assert.deepEqual(chalk, []);
+});
+
+test('PL-174 a crowded floor does not hide the civilian who saw it', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  const bus = createBus();
+  const chalk = [];
+  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
+  state.mode = 'flight';
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, hull: 100, data: {} });
+  state.playerId = player.id;
+  sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_crowd' } });
+  // A real sector: rocks, a distant bystander and far traffic all come before the nearest civilian.
+  sim.spawn({ type: 'ship', pos: { x: 250, z: 0 }, hull: 100, data: { trafficRole: 'hauler' } });
+  for (let i = 0; i < 70; i += 1) {
+    sim.spawn({ type: 'asteroid', pos: { x: 900, z: 900 }, hull: 100 });
+    sim.spawn({ type: 'ship', pos: { x: 2000 + i, z: 2000 }, hull: 100, data: { trafficRole: 'hauler' } });
+  }
+  const seen = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  const host = { bus, state, helpers, ...witnessOps };
+  host._initWitness();
+
+  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
+  assert.deepEqual(chalk.map((c) => c.witnessId), [seen.id], 'the nearest civilian is the witness');
 });
 
 test('PL-194 an unrelated removal does not clear an active crew cooldown', () => {

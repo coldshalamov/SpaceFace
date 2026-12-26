@@ -42,7 +42,6 @@ function fixture({ sector = YARD.sectorId, runKind = 'adventure', playerPos = nu
   };
   let nextId = 900;
   const helpers = {
-    sectorCookProviders: [],
     spawnEntity(spec) {
       const e = {
         ...spec,

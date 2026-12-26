@@ -38,6 +38,7 @@ import {
   FRONTIER_FRAME,
   FRONTIER_BARN_RAISING,
 } from '../src/data/factions/free.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 
 const SEED = 9091;
 
@@ -609,6 +610,9 @@ test('a recycled joint id releases the weld instead of riding the impostor', () 
   const { sim, state, player } = boot();
   try {
     player.data = { ...(player.data || {}), lineHeadId: 'head_weld' };
+    // 792c4f8ccb: weld holders are read from the frontierLive tag lane; the
+    // production stamp in ships.js syncs tags (ships.js:1329), so do the same.
+    syncEntityTags(state, player);
     const joint = sim.spawn({
       type: 'asteroid', team: 0, pos: { x: 200, z: 0 }, radius: 40, mass: 900,
       hull: 300, hullMax: 300, collides: true, data: { material: 'rock' },
@@ -927,6 +931,7 @@ test('hostile primitive entity data cannot sink the tick or the kill wire', () =
     // The weld arc: a held body with a primitive bag — the weldT/weldedTo writes
     // threw the moment a Weld Head touched it to a joint.
     player.data = { ...(player.data || {}), lineHeadId: 'head_weld' };
+    syncEntityTags(state, player); // 792c4f8ccb tag lane, as in ships.js:1329
     const joint = sim.spawn({
       type: 'asteroid', team: 0, pos: { x: 2000, z: -2000 }, radius: 40, mass: 900,
       hull: 300, hullMax: 300, collides: true, data: { material: 'rock' },

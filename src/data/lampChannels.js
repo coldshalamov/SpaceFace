@@ -23,11 +23,7 @@
 //
 // Cosmetic only: nothing here reads or writes simulation state, and phase never touches state.rng.
 
-function deepFreeze(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) deepFreeze(child);
-  return Object.freeze(value);
-}
+import { deepFreeze } from '../core/deepFreeze.js';
 
 export const LAMP_BUS_VERSION = 'spaceface-lamp-bus-v1';
 

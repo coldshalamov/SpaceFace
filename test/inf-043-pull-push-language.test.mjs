@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
+import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 
 // INF-043 — pull and push distinguishable without reading. Since the 2026-11-20 VFX rebuild the
-// powers are drawn by the VFX kit, and the verb is carried by MOTION, never tint: Pull's motes are
-// born at the field's true reach and fall inward on an inward field term; Shove's sparks leave the
-// hull and run out to the true reach. Neither draws a ring (no rings around things, owner
-// 2026-11-23). The legacy folded-cloth strips for both are gone (they were the "blurry blanket").
+// powers are drawn by the VFX kit, and the verb is carried by MOTION, never tint: Pull's currents
+// run in from the field's true reach; Shove's front runs out to it. Neither draws a ring (no rings
+// around things, owner 2026-11-23). The legacy folded-cloth strips for both are gone (they were the
+// "blurry blanket").
 
 const RADIUS = 190;
 const host = () => ({ foundryDeck: true, toLocal: (x, z, out) => { out.x = x; out.z = z; return out; } });
@@ -20,40 +21,37 @@ const cast = (kind) => {
   fx.onFieldDeployed({ ...field, fieldId: kind }, state);
   state.fields.active.push(field); state.simTime += 1 / 60; state.tick++;
   fx.update(1 / 60, state);
+  fx.run = (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60) { state.simTime += 1 / 60; state.tick++; fx.update(1 / 60, state); }
+  };
   return fx;
 };
-const CX = 30, CZ = -25;
-const sparks = (fx) => {
-  const [A, V, , , , F] = fx.sparks.attrs;
-  const out = [];
-  for (let i = 0; i < fx.sparks.highWater; i++) {
-    out.push({ x: A.getX(i), z: A.getZ(i), vx: V.getX(i), vz: V.getZ(i), accel: F.getZ(i) });
-  }
-  return out;
+// Since 06e4238cdd the verbs are carried by sheets, and matter is shed only by something the field
+// actually catches, so an empty cast is read from the sheets alone.
+const sheets = (fx) => {
+  const [, B, , D] = fx.sheets.arrays;
+  return Array.from({ length: fx.sheets.sustainedCursor }, (_, i) => ({ reach: B[i * 4 + 1], kind: D[i * 4 + 3] }));
 };
 
-test('INF-043: Pull drains from the true reach with inward motes and draws no ring (no rings around things, owner 2026-11-23)', () => {
-  const fx = cast('well');
+test('INF-043: Pull is a current drawn from the true reach and Shove a front thrown out to it, with no ring (owner 2026-11-23)', () => {
+  const pull = cast('well'), shove = cast('repulsor');
   try {
-    assert.equal(fx.shells.highWater, 0, 'no contracting rings (no rings around things, owner 2026-11-23)');
-    const inward = sparks(fx).filter((p) => p.accel > 0);
-    assert.equal(inward.length, 16, 'one cadence admits sixteen inward debris motes');
-    const rim = inward.filter((p) => Math.hypot(p.x - CX, p.z - CZ) >= RADIUS * 0.8);
-    assert.ok(rim.length > 0, 'debris starts near the live footprint edge');
-    assert.ok(inward.every((p) => Math.hypot(p.x - CX, p.z - CZ) <= RADIUS + 1e-6), 'and never past it');
-  } finally { fx.dispose(); }
-});
-
-test('INF-043: Shove deck sparks move outward across the true reach, with no ring (no rings around things, owner 2026-11-23)', () => {
-  const fx = cast('repulsor');
-  try {
-    assert.equal(fx.shells.highWater, 0, 'no expanding rings (no rings around things, owner 2026-11-23)');
-    const moving = sparks(fx).filter((p) => Math.hypot(p.vx, p.vz) > 1);
-    const outward = moving.filter((p) => (p.x - CX) * p.vx + (p.z - CZ) * p.vz > 0);
-    assert.ok(outward.length > 40, `the front reads as matter running outward (${outward.length})`);
-    assert.ok(outward.length > moving.length * 0.8, 'almost everything that moves, moves out');
-    assert.equal(sparks(fx).filter((p) => p.accel > 0).length, 0, 'nothing is drawn inward');
-  } finally { fx.dispose(); }
+    for (const fx of [pull, shove]) {
+      assert.equal(fx.shells.highWater, 0, 'no contracting or expanding rings');
+      assert.equal(fx.sparks.highWater, 0, 'nothing is shed before something is caught');
+    }
+    const intake = sheets(pull).filter((s) => s.kind === SHEET_KIND.ACCRETION);
+    assert.ok(intake.length > 0, 'Pull is drawn as inward currents');
+    assert.equal(Math.max(...intake.map((s) => s.reach)), RADIUS, 'the longest current starts at the live edge');
+    assert.equal(sheets(pull).some((s) => s.kind === SHEET_KIND.BOW_WALL), false);
+    const front = () => sheets(shove).filter((s) => s.kind === SHEET_KIND.BOW_WALL);
+    assert.ok(front().length > 0, 'Shove is drawn as an outward front');
+    const early = front()[0].reach;
+    assert.ok(early < RADIUS, 'it starts inside the field');
+    shove.run(1);
+    assert.ok(front().length > 0 && front().every((s) => s.reach === RADIUS), 'and it runs out to the live edge');
+    assert.equal(sheets(shove).some((s) => s.kind === SHEET_KIND.ACCRETION), false);
+  } finally { pull.dispose(); shove.dispose(); }
 });
 
 test('INF-043: the folded-cloth presenter draws no strips for Pull or Shove any more', () => {

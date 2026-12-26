@@ -174,7 +174,7 @@ pointed at enemies. A new owner, currency, menu, item tier or simulation system 
 
 See `PLANS.md`. Phase A (feel and glass) → Phase B (character and spectacle) → Phase C (loop
 and structure) → Phase D (showpiece and rehearsal). Plans touching disjoint files may run in
-parallel. Before editing, run `git status --short`, read `design/program/NOW.md`, and preserve
+parallel. Before editing, run `git status --short`, read the root `AGENTS.md`, and preserve
 concurrent work.
 
 ## 8. The game at large — what Swarm teaches Adventure

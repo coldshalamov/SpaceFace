@@ -1,14 +1,8 @@
 import { FRONTIER_ANCHORS } from './frontierRegions/index.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+import { deepFreeze as freeze } from '../core/deepFreeze.js';
 
 const STREAM = 'player-industrial-beam';
-function freeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
 
 const definitions = [
   { key: 'nyx_unwritten_bridge', sectorId: 'sector_nyx_march', name: 'The Unwritten Bridge', poiId: 'poi_nyx_wreck',

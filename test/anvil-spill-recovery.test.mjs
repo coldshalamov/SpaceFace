@@ -103,7 +103,7 @@ test('Hail exposes an explicit finite return choice and truthful response, not a
   assert.ok(offer.actions.find(a=>a.id==='return_gas'));assert.match(offer.lines.join(' '),/No payment/);
   assert.equal(t.owner.bindAnvilSpillReturnQuote(t.receiver,offer.anvilReturnQuote),true);
   const result=t.owner.returnAnvilSpill(t.receiver,offer.anvilReturnQuote);
-  const response=createContactHailResponse(t.s,offer,'return_gas',{anvilReturn:result});assert.match(response.lines.join(' '),/3u BACK ABOARD FOR TETHYS/);
+  const response=createContactHailResponse(t.s,offer,'return_gas',{anvilReturn:result});assert.match(response.lines.join(' '),/3 units BACK ABOARD FOR TETHYS/);
  }finally{t.close();}
 });
 test('Continue preserves original receipt and payload through actual save owner; old quote cannot return',async()=>{
@@ -350,5 +350,5 @@ test('native rendezvous normal Hail cooperation and gentle Massline intake prese
  assert.equal(report.ok,true);assert.ok(report.podTravel>12);assert.ok(report.preChoice.relativeSpeed<=8);
  assert.equal(report.receiver.cargo,12);assert.equal(report.pod.amount,0);assert.equal(report.receipt.returnedQty,3);
  assert.ok(report.receipt.rendezvousRemainingS>0&&report.receipt.rendezvousRemainingS<30);
- assert.match(report.response.lines.join(' '),/3u BACK ABOARD FOR TETHYS/);
+ assert.match(report.response.lines.join(' '),/3 units BACK ABOARD FOR TETHYS/);
 });

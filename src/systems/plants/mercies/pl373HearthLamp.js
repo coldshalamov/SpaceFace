@@ -91,7 +91,6 @@ export function createPl373HearthLamp() {
       on('claim:moduleBuilt', (p = {}) => this._onModuleBuilt(p));
       on('sector:exit', () => this._warmed.clear());
       on('save:loaded', () => this._onSaveLoaded());
-      on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
@@ -106,9 +105,7 @@ export function createPl373HearthLamp() {
     },
 
     _onSaveLoaded() {
-      // The claim is a session fact (pl370 resync pattern): a save that predates it
-      // must not leave update() gating on stale claim coordinates or warmed ids.
-      this._claim = null;
+      this._claim = encounter.claimedRock(this);
       this._warmed?.clear();
     },
 

@@ -175,5 +175,14 @@ test('debris source checkpoint binds complete semantic PBR material roles', () =
   }
   assert.equal(factorOnly.has('Material_Emissive_Amber'), true);
   assert.equal((json.images || []).length, 6);
-  assert.equal((json.textures || []).length, 24);
+  // d3da4017e9 republished places with texture entries shared across materials
+  // (one texture per packed image) instead of per-material duplicates, so the
+  // count is exporter bookkeeping. The behaviour is coverage: every packed
+  // image is reachable from a texture slot, and no slot points outside them.
+  const textureSources = new Set((json.textures || []).map((texture) => texture.source));
+  assert.equal(textureSources.size, (json.images || []).length);
+  for (const source of textureSources) {
+    assert.ok(Number.isInteger(source) && source >= 0 && source < json.images.length,
+      `texture source ${source} is not a packed image`);
+  }
 });

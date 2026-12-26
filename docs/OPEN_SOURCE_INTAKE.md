@@ -19,7 +19,7 @@ This is the list. A campaign that needs one of these uses that one. It does not 
 | Rapier `@dimforge/rapier3d-compat` | The physics. Stay on it | Jolt, Havok, PhysX, or a second world |
 | Vendored Three r186, including `BatchedMesh` | Same-material hulls that should share a draw, once the probe says draws are the cost | Replacing the renderer, or a React/three stack |
 | Three's existing fflate 0.8.2 (MIT) | Synchronous gzip when an exit-save exceeds browser storage; the existing gzip decoder loads it | Normal saves that fit, or a second save format |
-| `src/render/bloom.js` | The picture's glow. It is a purpose-built pyramid with one color-managed composite | `UnrealBloomPass` or `pmndrs/postprocessing`. The name "Unreal" on Three's example pass is a bloom recipe, and this game already has its own |
+| `src/render/post/spaceRenderGraph.js` | The picture's glow. It is a purpose-built pyramid with one color-managed composite | `UnrealBloomPass` or `pmndrs/postprocessing`. The name "Unreal" on Three's example pass is a bloom recipe, and this game already has its own |
 
 ### In the tree (retrieved 2026-09-22)
 

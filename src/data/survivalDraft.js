@@ -31,6 +31,7 @@ import { SWARM_RULESET } from './swarmMode.js';
 import { WEAPON_BY_ID } from './weapons.js';
 import { buildSlotList, fits, swarmRigShelf, SWARM_OPENING_GUN_LINES } from './rigShelves.js';
 import { outfitBudgetForFittings } from '../systems/shipSpec.js';
+import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const SURVIVAL_DRAFT_CHOICES = 3;
 
@@ -63,16 +64,6 @@ export function swarmSellPrice(defId) {
 /** A fitting as the player reads it: its authored name, never its id. */
 export function fittingName(defId) {
   return FITTING_BY_ID.get(defId)?.name || null;
-}
-
-function freezeDeep(value) {
-  if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) {
-    for (const item of value) freezeDeep(item);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key]);
-  }
-  return Object.freeze(value);
 }
 
 export const DRAFT_CARD_KIND_VERB = 'verb';

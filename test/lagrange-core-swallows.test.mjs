@@ -144,12 +144,14 @@ test('a hazard totem is never consumed and never pays', (t) => {
 });
 
 test('a hull in the shelf lip takes the reentry burn from the furnace toy', (t) => {
-  const { state, room, install, rewards } = boot();
+  const { state, pilot, room, install, rewards } = boot();
   t.after(() => rewards.destroy());
   const furnace = install.toys.find(toy => toy.effect === 'reentry_burn');
   assert.ok(furnace, 'the shelf furnace is installed');
   const mid = (furnace.innerRadius + furnace.outerRadius) / 2;
   const body = reaver(state, 11, { x: furnace.sourceCenter.x - mid, y: 0, z: furnace.sourceCenter.z }, { x: 0, z: 0 });
+  // R11 (e1c590442a): a survival hull only burns in room fire the pilot put it in.
+  recordImpulseProvenance(body, { actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900 });
   run(room, state, 0.1);
   const runtime = state.combat?.entities?.[String(body.id)];
   assert.ok(runtime, 'the hull is a combatant now');

@@ -98,6 +98,7 @@ test('thrown rocks feed it, it pays more and pulls harder, and the last one thro
   h.step(60);
   assert.equal(seen['lagrange:starBurst'].length, 1);
   assert.equal(lagrangeStarFill(state), 0, 'small and quiet again');
+  assert.equal(h.pull(), calm, 'the pull is back to its calm strength while the round is still active');
   let fastest = 0;
   for (let i = 0; i < 60; i++) { h.step(); for (const body of foes) fastest = Math.max(fastest, Math.hypot(body.vel.x, body.vel.z)); }
   assert.ok(fastest > 380, `thrown at ${fastest}`);
@@ -106,7 +107,6 @@ test('thrown rocks feed it, it pays more and pulls harder, and the last one thro
   assert.ok(his.length >= 4, `${his.length} of 12 died of it, and they are his`);
   assert.ok(his.some(p => p.presentation.cause !== 'generic'), 'on the wrecks, the walls and each other');
   assert.equal(h.pilot.alive !== false, true);
-  assert.equal(h.pull(), calm);
 });
 
 test('a full star never holds the pilot: he flies out from its very middle', async t => {
@@ -239,8 +239,11 @@ test('round one opens with two of them riding round the star until the pilot com
     h.step();
     for (const body of pair) assert.ok(h.out(body) > 350 && h.out(body) < 750, `${h.out(body)}: where a throw goes round`);
   }
-  h.place(700, 260);
-  h.step(2);
+  // The orbit breaks when the pilot comes within OPENING_ORBIT_NEAR (380) of a rider:
+  // place him beside one wherever its arc has taken it, not at a fixed point it may have left.
+  Object.assign(h.pilot.pos, { x: pair[0].pos.x + 60, z: pair[0].pos.z });
+  h.pilot.vel.x = h.pilot.vel.z = 0;
+  h.step(10);
   assert.ok(pair.some(body => body.data.starOrbit === false), 'and then they fight');
 });
 

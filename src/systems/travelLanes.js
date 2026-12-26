@@ -63,6 +63,7 @@ import { finite } from '../core/math.js';
 import { resolveTravelCeiling } from '../core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { entityNeedsPhysics } from '../world/activityAdmission.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
@@ -928,6 +929,9 @@ export const travelLanes = {
 
   _boostSlingBody(entity, dt, cruise, ring = CERES_SLING_RING, crossed = false) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
+    // An unstepped ship is not on the ride. Its one catch-up is as big as a throw, and it would still be
+    // waiting when the ship woke somewhere else.
+    if (!entityNeedsPhysics(entity)) return false;
     if (!crossed && !pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) < SLING_ALIGN_DOT_MIN) return false;
     const target = Math.max(0, finite(cruise, 0)) * SLING_EXIT_MULT;
@@ -984,6 +988,8 @@ export const travelLanes = {
    */
   _flingSlingBody(entity, dt, cruise, ring = CERES_SLING_RING) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
+    // Same as the boost, and the ship's one throw of this sojourn is not spent on a hull that cannot take it.
+    if (!entityNeedsPhysics(entity)) return false;
     if (!pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) >= SLING_ALIGN_DOT_MIN) return false;
     const target = Math.max(0, finite(cruise, 0)) * SLING_THROW_EXIT_MULT;

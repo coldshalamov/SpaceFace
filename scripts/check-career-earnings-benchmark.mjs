@@ -451,6 +451,12 @@ function unresolvedTech(defs, state) {
 
 // ---- HAULER -------------------------------------------------------------------------------
 function runHauler() {
+  // Each freight contract needs acceptance, loading, unloading and settlement.
+  const handlingS = 8;
+  function handleFreight() {
+    advanceEconomy(ctx, handlingS);
+    t += handlingS;
+  }
   const seed = SEED_HAULER;
   const adapters = [
     'createSimulation(economy,cargo,missions)',
@@ -670,7 +676,7 @@ function runHauler() {
       const tollToDest = buySectorId !== destSectorId
         ? routeToll(seed, buySectorId, destSectorId, dayIndex).amount : 0;
       const tollSum = tollToBoard + tollToBuy + tollToDest;
-      const estS = legToBoardS + legToBuyS + legToDestS + DOCK_OVERHEAD_S + 4 * 8;
+      const estS = legToBoardS + legToBuyS + legToDestS + DOCK_OVERHEAD_S + 4 * handlingS;
       // Only bulk_trade has a sell leg to price — a delivery serve settles on the
       // manifest, never the market. Quoting a sell for cargo_delivery would also
       // lazily warm every screened offer's destination market, multiplying the
@@ -770,6 +776,9 @@ function runHauler() {
       currentSectorId = plan.boardSectorId;
       currentStationId = plan.hit.stationId;
     }
+    // Each accepted route visits the board, even when already at its station.
+    advanceEconomy(ctx, DOCK_OVERHEAD_S);
+    t += DOCK_OVERHEAD_S;
     ctx.bus.emit('dock:docked', { stationId: plan.hit.stationId });
     ctx.bus.emit('dock:undocked', { stationId: plan.hit.stationId });
 
@@ -794,6 +803,7 @@ function runHauler() {
       return true;
     }
     plan.inst = inst;
+    handleFreight();
     // Sealed manifest enters the hold through missions.addCargo at accept — count it
     // so inventory conservation sees the units _deliverCargo will consume.
     if (plan.preloaded) cargoCreated += plan.qty;
@@ -816,9 +826,9 @@ function runHauler() {
       }
       cargoCreated += buyRes.qty;
       receipt.purchaseSpend += buyRes.total;
-      advanceEconomy(ctx, 8);
-      t += 8;
     }
+    // A sealed manifest still takes time to load.
+    handleFreight();
 
     // Leg 3: to the destination dock.
     if (t + plan.legToDestS > HORIZON_S) { abandon('dest_leg_over_horizon'); return true; }
@@ -827,6 +837,7 @@ function runHauler() {
     currentSectorId = plan.destSectorId;
     currentStationId = plan.destStationId;
 
+    handleFreight();
     // Settle through the type's live completion seam.
     const settleBeforeCr = ctx.state.player.credits | 0;
     const settleBeforeDone = ctx.state.player.stats?.missionsDone || 0;
@@ -868,8 +879,7 @@ function runHauler() {
       buyTotal: round(plan.buyTotal), sellTotal: round(sellTotal), bonusCr: round(bonus),
       t: r1(t), creditsAfter: ctx.state.player.credits | 0,
     });
-    advanceEconomy(ctx, 8);
-    t += 8;
+    handleFreight();
     return true;
   }
 
@@ -1165,25 +1175,14 @@ function runHunter() {
     let ammoThis = 0;
     if (weapon.damageType === 'kinetic' || weapon.damageType === 'explosive') {
       const shots = Math.ceil(fightS * (weapon.rof || 1));
-      const spent = Math.min(shots, ctx.state.player.cargo.items.cmdty_munitions || 0);
-      if (spent > 0) {
-        removeCargo(ctx.state, 'cmdty_munitions', spent);
-        ammoThis = spent;
-        ammoConsumed += spent;
-      } else {
-        // must purchase munitions to fire kinetic — no free ammo
-        const bought = ensureAmmo(Math.max(8, shots));
-        if (bought > 0) {
-          const use = Math.min(shots, ctx.state.player.cargo.items.cmdty_munitions || 0);
-          removeCargo(ctx.state, 'cmdty_munitions', use);
-          ammoThis = use;
-          ammoConsumed += use;
-        } else if ((weapon.damageType === 'kinetic' || weapon.damageType === 'explosive') && upgraded) {
-          // cannot complete mid kinetic fight without ammo
-          receipt.loops.push({ loop: loops, fail: 'no_ammo', t: r1(t) });
-          break;
-        }
+      const held = ctx.state.player.cargo.items.cmdty_munitions || 0;
+      if (held < shots && ensureAmmo(shots - held) < shots - held) {
+        receipt.loops.push({ loop: loops, fail: 'no_ammo', t: r1(t) });
+        break;
       }
+      removeCargo(ctx.state, 'cmdty_munitions', shots);
+      ammoThis = shots;
+      ammoConsumed += shots;
     }
 
     advanceEconomy(ctx, fightS);
@@ -1264,7 +1263,7 @@ function runHunter() {
     });
 
     // Practical Hunter step: the unlocked S utility rack is a real paid Hitch upgrade before the
-    // research-gated Wasp path. Preserve enough capital for the next outbound toll + repair sink;
+    // Wasp path. Preserve enough capital for the next outbound toll + repair sink;
     // the purchase itself goes through ships, which emits the economy-owned credit charge.
     if (!chargeRackPurchased && chargeRack && chargeRackSlotIndex >= 0 && ctx.ships) {
       const operatingReserve = tollOut + repairCr;
@@ -1308,7 +1307,8 @@ function runHunter() {
     // Mid upgrade: Wasp + autocannon when affordable (ship + weapon prices from live data).
     if (!upgraded && midShip && midWpn) {
       const need = midShip.price + midWpn.price;
-      if ((ctx.state.player.credits | 0) >= need) {
+      // Keep the same working capital as the Hauler for tolls, damage and ammunition.
+      if ((ctx.state.player.credits | 0) >= need + NEW_GAME.credits) {
         const techGates = unresolvedTech([midShip, midWpn], ctx.state);
         if (techGates.length) {
           receipt.equipment.upgradeBlockedBy = {
@@ -1322,10 +1322,10 @@ function runHunter() {
           ctx.econ.chargeCredits(midWpn.price, 'outfitting:wpn_autocannon_s');
           receipt.purchaseSpend += midShip.price + midWpn.price;
           setHull(ctx.state, midShip.id);
-          ensureAmmo(40);
+          receipt.equipment.currentShipId = midShip.id;
           upgraded = true;
           receipt.equipment.upgradedAtLoop = loops;
-          receipt.equipment.upgradeCost = need;
+          receipt.equipment.upgradeCost = (receipt.equipment.upgradeCost || 0) + need;
         }
       }
     }
@@ -1340,6 +1340,10 @@ function runHunter() {
   receipt.elapsedS = r1(t);
   receipt.marketExhaustion = false;
   receipt.equipment.activePhase = upgraded ? 'mid' : 'starter';
+  const currentHull = upgraded ? midShip : starter;
+  receipt.shipId = currentHull.id;
+  receipt.shipName = currentHull.name;
+  receipt.cargoCapacity = currentHull.cargo;
   receipt.equipment.plannedMidLoadout = assessLoadoutViability('hunter', 'mid');
   receipt.loadoutViability = assessLoadoutViability('hunter', receipt.equipment.activePhase);
   finalizeReceipt(receipt, ctx);
@@ -1808,9 +1812,11 @@ function assertCareer(receipt, bands) {
     if (receipt.career === 'hunter') {
       const blocked = receipt.equipment && receipt.equipment.upgradeBlockedBy;
       const plannedGates = receipt.equipment.plannedMidLoadout.researchGates || [];
-      if (receipt.equipment.upgradedAtLoop != null
-        || !plannedGates.some((gate) => gate.techId === 'tech_combat_basics')
-        || (blocked && blocked.kind !== 'research')) {
+      const upgraded = receipt.equipment.activePhase === 'mid';
+      // The live loadout determines which research gates a new pilot faces.
+      if ((upgraded && plannedGates.length)
+        || (blocked && (blocked.kind !== 'research' || !plannedGates.length
+          || !plannedGates.every((gate) => blocked.gates.some((g) => g.techId === gate.techId))))) {
         fails.push('hunter_bypassed_or_failed_to_report_research_gate');
       }
       const ammo = receipt.equipment.plannedMidLoadout.ammoReserve;

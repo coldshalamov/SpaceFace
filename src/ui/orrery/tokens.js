@@ -98,7 +98,7 @@ export const ORRERY_CSS = `${MENU_PRINT_CSS}
 
 /* Drift: the outer tick rings turn slowly, on the compositor. */
 .orr-drift { transform-box:view-box; animation:orr-drift var(--orr-drift-s, 900s) linear infinite; }
-/* Sub-perceptible drift (a full turn in ≥20 min) is parked by orbitRing — the ornament stays
+/* Sub-perceptible drift (a full turn in ≥20 min) is parked by this class — the ornament stays
    drawn, the per-frame recalc it caused does not. */
 .orr-drift--still { animation-play-state:paused; }
 .orr-drift--rev { animation-direction:reverse; }

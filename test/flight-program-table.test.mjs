@@ -768,9 +768,6 @@ test('the current picture is touched before pool leaves and never reads the prev
   const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').some(part => part.startsWith('sf-body-surface-')));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
-  const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
-  assert.ok(wormhole?.material.uniforms.uL1, 'the exact Adventure target warms the late background lens');
-  assert.equal(scene.getObjectByName(wormhole.name), undefined);
   assert.deepEqual(seen.map(mesh => mesh.id), [picture.id],
     'future crowd finishes compile on the live target without synthetic uploads or touches');
   assert.equal(receipt.result.touched, 1);
@@ -1644,4 +1641,121 @@ test('every Swarm hull, its wreck, starter and Foundry rock carrier is already i
   cover('rock', rocks);
   assert.equal(missing.length, 0, 'links left for mid-round: ' + missing.slice(0, 12).join('; '));
   assert.ok(flightProgramFactory.declaredPrograms().length <= FLIGHT_PROGRAM_BUDGET);
+});
+
+test('emergent combat effects, gate discs and spent crystal chips are already in the declared table', async t => {
+  const { createBakeFoundryLighting, createHeadlessContext, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const { makeFoundryBodyLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { createEmergentPrimitivePools } = await import('../src/render/forceLanguage/emergentPrimitivePools.js');
+  const { EmergentPayloadPresentation } = await import('../src/render/forceLanguage/emergentPayloadPresentation.js');
+  const { makeProbeEntity } = await import('../src/render/precompile.js');
+  const { opticCellPoolResources } = await import('../src/render/opticCellPresentation.js');
+  const draws = [];
+  const take = (label, root, wanted = () => true) => root.traverse(node => {
+    if ((node.isMesh || node.isPoints) && wanted(node)) draws.push([label + ' ' + (node.name || node.material.name), node]);
+  });
+  const pools = createEmergentPrimitivePools();
+  t.after(() => pools.dispose());
+  take('emergent', pools.group);
+  const payloads = new EmergentPayloadPresentation(new THREE.Scene(), { toLocal: (x, z, out) => out });
+  t.after(() => payloads.dispose());
+  take('payload', payloads.group);
+  withCanvasDocument(() => {
+    const factory = createVisualFactory(), gate = makeProbeEntity({ kind: 'gate' }, 0);
+    for (const isWormhole of [false, true]) {
+      take('gate', factory.build({ ...gate, data: { ...gate.data, isWormhole } }),
+        node => /^Gate(Lens|Portal)/.test(node.material.name));
+    }
+  });
+  assert.equal(draws.filter(([label]) => label.startsWith('gate ')).length, 4, 'each gate kind draws a lens and a portal');
+  const chip = opticCellPoolResources().find(r => r.key === 'o:facet:dead');
+  const disposers = [];
+  t.after(() => disposers.forEach(dispose => dispose()));
+  const hallLight = await createBakeFoundryLighting(disposers);
+  draws.push(['spent chip', new THREE.Mesh(chip.geometry, chip.material)],
+    ['spent chip pooled', new THREE.InstancedMesh(chip.geometry, chip.material, 1)],
+    ['spent chip in the hall', new THREE.Mesh(chip.geometry, makeFoundryBodyLightMaterial(chip.material, hallLight))]);
+
+  const profile = resolveFlightCapabilityProfile('desktop');
+  const { canvas, gl } = createHeadlessContext(profile);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Count driver links, not the cached program list: a released program would hide a new one.
+  let links = 0, unresolved = 0;
+  const link = gl.linkProgram;
+  gl.linkProgram = program => { links++; return link(program); };
+  renderer.spacefaceProgramFactory = { ...flightProgramFactory, bind(p, existing, sourceKey) {
+    if (!existing) {
+      const hit = flightProgramLookup(p, sourceKey);
+      if (!hit || hit.missing) unresolved++;
+    }
+    return flightProgramFactory.bind(p, existing, sourceKey);
+  } };
+  renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+  const { scene, camera } = lightingScene(THREE, profile);
+  renderer.setRenderTarget(new THREE.WebGLRenderTarget(4, 4));
+  const missing = [];
+  for (const [label, draw] of draws) {
+    draw.visible = true;
+    scene.add(draw);
+    const linked = links, before = unresolved;
+    renderer.compile(scene, camera);
+    if (links !== linked || unresolved !== before) missing.push(label);
+    scene.remove(draw);
+  }
+  assert.deepEqual(missing, [], 'links left for mid-fight: run node scripts/engine/world-stills.mjs programs --bake');
+});
+
+test('instanced shadow casters need no depth program of their own', async t => {
+  // The renderer switches instancing with a uniform, so the plain casters' depth programs serve instanced
+  // ones too: the bake has no instanced depth row, and loading needs no instanced stand-in to add one.
+  const { createCaptureRenderer, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const profile = resolveFlightCapabilityProfile('desktop');
+  const { renderer, state } = createCaptureRenderer(THREE, profile, flightProgramFactory);
+  t.after(() => renderer.dispose());
+  renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+  const declared = new Set(renderer.info.programs);
+  const drawDirect = renderer.renderBufferDirect;
+  // Draw one caster through Three's real shadow pass and report the program its depth used.
+  const shadowDraw = caster => {
+    const { scene, camera } = lightingScene(THREE, profile);
+    caster.position.set(0, 0, -5);
+    caster.castShadow = true;
+    caster.frustumCulled = false;
+    scene.add(caster);
+    const depth = [];
+    renderer.renderBufferDirect = (...args) => {
+      const [, , , material, object] = args;
+      const links = state.links;
+      drawDirect.apply(renderer, args);
+      if (object === caster && material.isMeshDepthMaterial) {
+        depth.push({ links: state.links - links, program: renderer.properties.get(material).currentProgram });
+      }
+    };
+    renderer.render(scene, camera);
+    assert.equal(depth.length, 1, 'the shadow pass drew the caster once');
+    return depth[0];
+  };
+  const geometry = new THREE.BoxGeometry(), map = new THREE.Texture();
+  for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+    for (const cutout of [{}, { map, alphaTest: 0.5 }]) {
+      for (const tinted of [false, true]) {
+        const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ side, ...cutout }), 1);
+        mesh.setMatrixAt(0, new THREE.Matrix4());
+        if (tinted) mesh.setColorAt(0, new THREE.Color());
+        const label = `instanced side=${side} cutout=${!!cutout.map} tinted=${tinted}`;
+        const { links, program } = shadowDraw(mesh);
+        assert.equal(links, 0, `${label} links its shadow mid-fight`);
+        assert.ok(declared.has(program), `${label} draws its shadow with a table program`);
+        assert.equal(program.spacefaceCanonicalVertexFeatures, true, `${label} takes instancing from a uniform`);
+      }
+    }
+  }
+  // Control: a morphing caster is in no table row. If this does not link, the checks above prove nothing.
+  const morphing = new THREE.BoxGeometry();
+  morphing.morphAttributes.position = [morphing.attributes.position.clone()];
+  assert.equal(shadowDraw(new THREE.Mesh(morphing, new THREE.MeshStandardMaterial())).links, 1);
 });

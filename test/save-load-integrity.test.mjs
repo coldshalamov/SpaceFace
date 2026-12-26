@@ -56,6 +56,10 @@ function envelopeData(overrides = {}) {
     missions: { boards: {}, active: [], completedLog: [], nextId: 1, story: { beatIndex: 0 } },
     automation: {},
     crafting: { queues: {} },
+    // Required sections at the current version (v33+ runIds, d895f56d6a): a
+    // current-version envelope without them is malformed and refuses load.
+    runIds: { claim: 1, lineage: 1, module: '1', rock: 1 },
+    barkDirector: null,
     settings: {},
     ...overrides.data,
   };

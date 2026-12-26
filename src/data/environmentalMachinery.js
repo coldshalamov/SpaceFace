@@ -828,21 +828,23 @@ export function foundryEscapementTurn(elapsedS) {
   return (beat + 1 - (1 - snap) ** 3) * (Math.PI * 2 / e.teeth);
 }
 
+// Group once in authored order. Unknown or unloaded sectors share the empty slice.
+const NO_HAZARDS = Object.freeze([]);
+function groupBySector(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const group = groups.get(row.sectorId);
+    if (group) group.push(row);
+    else groups.set(row.sectorId, [row]);
+  }
+  for (const group of groups.values()) Object.freeze(group);
+  return groups;
+}
+
+const MACHINES_BY_SECTOR = groupBySector(ALL_KILL_MACHINES);
 export function killMachinesForSector(sectorId) {
-  const rule = SECTOR_LAW_MACHINES.find(machine => machine.sectorId === sectorId);
-  if (rule) return [rule];
   if (sectorId === KILL_MACHINE_SECTOR_ID) return KILL_MACHINES;
-  if (sectorId === STARTER_FIELD_SECTOR_ID) return Object.freeze([STARTER_FIELD_MACHINE]);
-  if (sectorId === SKER_SCRAP_BALER_SECTOR_ID) return Object.freeze([SKER_SCRAP_BALER]);
-  if (sectorId === RIFT_FISSURE_SECTOR_ID) return Object.freeze([RIFT_FISSURE_CRACKER]);
-  if (sectorId === VESTA_SHEAR_SECTOR_ID) return Object.freeze([VESTA_SHEAR_JAWS]);
-  if (sectorId === TETHYS_WEIGH_SECTOR_ID) return Object.freeze([TETHYS_WEIGH_CLAMP]);
-  if (sectorId === VEIL_COLD_SECTOR_ID) return Object.freeze([VEIL_COLD_DRAW]);
-  if (sectorId === CHARON_SWEEP_SECTOR_ID) return Object.freeze([CHARON_TAILINGS_SWEEP]);
-  if (sectorId === IO_BELL_SECTOR_ID) return Object.freeze([IO_BELL_RINGER]);
-  if (sectorId === ASHFALL_SCARECROW_SECTOR_ID) return Object.freeze([ASHFALL_CLAIM_SCARECROW]);
-  if (sectorId === HYPERION_YARD_SECTOR_ID) return Object.freeze([HYPERION_YARD_WINCH]);
-  return Object.freeze([]);
+  return MACHINES_BY_SECTOR.get(sectorId) ?? NO_HAZARDS;
 }
 
 export function killMachineFieldCenter(machine, field) {
@@ -1239,12 +1241,6 @@ export const WEATHER_VOLUMES = Object.freeze([
   }),
 ]);
 
-export const WEATHER_SECTOR_IDS = Object.freeze(new Set([
-  VEIL_WEATHER_SECTOR_ID,
-  VESTA_WEATHER_SECTOR_ID,
-  IO_REACH_WEATHER_SECTOR_ID,
-]));
-
 export const SEASONAL_WEATHER_VOLUMES = Object.freeze([
   [VEIL_WEATHER_SECTOR_ID, { x: -1250, z: 800 }],
   [VESTA_WEATHER_SECTOR_ID, { x: 1450, z: -800 }],
@@ -1258,16 +1254,10 @@ export const SEASONAL_WEATHER_VOLUMES = Object.freeze([
 })));
 export const ALL_WEATHER_VOLUMES = Object.freeze([...WEATHER_VOLUMES, ...SEASONAL_WEATHER_VOLUMES]);
 
-// WEATHER_VOLUMES is frozen at module load, so per-sector slices are memoized: the tick loop
-// queries this every frame and every caller only iterates or maps (never mutates) the result.
-const WEATHER_VOLUMES_BY_SECTOR = new Map();
+const WEATHER_VOLUMES_BY_SECTOR = groupBySector(ALL_WEATHER_VOLUMES);
+export const WEATHER_SECTOR_IDS = Object.freeze(new Set(WEATHER_VOLUMES_BY_SECTOR.keys()));
 export function weatherVolumesForSector(sectorId) {
-  let rows = WEATHER_VOLUMES_BY_SECTOR.get(sectorId);
-  if (!rows) {
-    rows = Object.freeze(ALL_WEATHER_VOLUMES.filter((volume) => volume.sectorId === sectorId));
-    WEATHER_VOLUMES_BY_SECTOR.set(sectorId, rows);
-  }
-  return rows;
+  return WEATHER_VOLUMES_BY_SECTOR.get(sectorId) ?? NO_HAZARDS;
 }
 
 export function weatherPhase(volume, simTime, out = null) {

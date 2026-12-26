@@ -8,8 +8,6 @@
 //
 // Run:
 //   node test/first-hour-voice-priority.test.mjs
-// Adjacent:
-//   npm run check:one-voice
 
 import assert from 'node:assert/strict';
 

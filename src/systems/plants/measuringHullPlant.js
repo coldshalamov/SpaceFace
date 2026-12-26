@@ -22,7 +22,6 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
-import { hash32 } from '../../core/rng.js';
 
 export const MEASURING_HULL_EVENT = 'plants:measuringHull';
 
@@ -147,13 +146,7 @@ export const measuringHullPlant = {
     return ent;
   },
 
-  _onSectorEnter(p) {
-    this._resetSector();
-    if (!this._flight()) return;
-    const s = this.state;
-    const sectorId = (p && p.sectorId) || (s.world && s.world.currentSectorId) || 's1';
-    const seed = (s.meta && s.meta.seed) != null ? s.meta.seed : 1;
-    if (hash32(seed, sectorId, 'pl206', 'spawn') % 100 >= MEASURING_HULL_TUNING.spawnChancePct) return;
+  _onSectorEnter: encounter.chanceOnArrival(MEASURING_HULL_TUNING, function () {
     const player = this._player();
     const base = player && player.pos ? player.pos : { x: 0, z: 0 };
     const hull = this._spawnHull({ x: base.x - MEASURING_HULL_TUNING.paceOffsetWu * 1.5, z: base.z - 40 });
@@ -165,7 +158,7 @@ export const measuringHullPlant = {
       breakAt: null,
       resolved: false,
     });
-  },
+  }),
 
   _bolt(enc, hull, now) {
     if (enc.resolved) return;
@@ -225,13 +218,5 @@ export const measuringHullPlant = {
     if (this._memory) this._memory.clear();
     if (bolt) this._memory.set('bolt', bolt);
     if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason: 'sector_exit', t: this._now() });
-  },
-
-  // Cross-game hygiene: a save load or a new game is a new world — the bolt stamp dies with
-  // it (the world's hulls are rebuilt; there is nothing left to release).
-  _resetAll(reason) {
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-    if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason, t: this._now() });
   },
 };

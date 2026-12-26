@@ -100,6 +100,7 @@ test('PL-21: lazy spawn only near the crescent; lamps light on rhythm; the dark 
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL21_DARK_LIT_EVENT).length, 1);
   assert.equal(dark.data.lit, true);
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl21.lampLit' && e.payload.lights > 0), 'dark lamp flare routes through presentation:vfxCue');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Last crescent lamp lit.'));
   h.inst.destroy();
 });
@@ -120,6 +121,7 @@ test('PL-22: beat the line and they escort; lose and PL-211 feeds the band', asy
   h.player.pos.x = T22.anchor.x + T22.sprintLengthWu + 10;
   tick(h.inst, h.state, 0.1);
   assert.equal(h.bus.find(PL22_PLAYER_WON_EVENT).length, 1, 'player won');
+  assert.ok(h.bus.find(PL22_PLAYER_WON_EVENT)[0].payload.raceS > 0, 'reports elapsed time from joining the line');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'The Slipway kids fall in on your wing.'));
   assert.equal(h.bus.find(PL22_KID_WON_EVENT).length, 0);
   h.inst.destroy();
@@ -167,6 +169,7 @@ test('PL-23: wait your turn for the patch; jump it and get honked out', () => {
   h2.player.pos.x = shutter.x - 100;
   tick(h2.inst, h2.state, 0.2);
   assert.equal(h2.bus.find(PL23_HONKED_EVENT).length, 1, 'honked out');
+  assert.ok(h2.bus.find('audio:cue').some((e) => e.payload.id === 'world.foghorn'), 'honk chorus routes through live audio:cue');
   // Honked out of the lane: shoved back and to the side on the live impulse seam.
   const honk = lastImpulse(h2.player);
   assert.ok(honk && Math.abs(honk.x + 60) < 1e-6 && Math.abs(honk.z - 40) < 1e-6, 'shoved back 60 and aside 40');
@@ -265,7 +268,7 @@ test('PL-27: feeding a rejected plate to the furnace grows the next pour', () =>
   assert.equal(h.bus.find(PL27_MELTED_EVENT).length, 1);
   assert.equal(h.state.world.pl27NextPourBonus, 1);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Plate hits the furnace — the next pour runs bigger.'));
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'furnace_flare'));
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl27.furnaceFlare' && e.payload.particles > 0 && e.payload.lights > 0), 'furnace flare routes through live presentation:vfxCue');
   // A second plate stacks the bonus.
   plates[1].pos.x = T27.furnacePos.x; plates[1].pos.z = T27.furnacePos.z;
   tick(h.inst, h.state, 0.2);
@@ -368,6 +371,21 @@ test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () =>
   h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, preSolveClosingSpeed: 30 });
   assert.equal(h3.bus.find(PL30_SHOVED_BACK_EVENT).length, 1, 'no second shove from a stranger');
   h3.inst.destroy();
+
+  // Sker (faction_reach) standing on the live state.factions table passes cleanly at >= 25.
+  const h4 = boot(pl30TheDoorToll, 'sector_sker_haven');
+  h4.player.pos.x = berth.x + 300; h4.player.pos.z = berth.z;
+  tick(h4.inst, h4.state, 0.2);
+  const door4 = h4.state.entityList.find((e) => e.data.pl30TheDoor);
+  h4.player.pos.x = door4.pos.x + 100; h4.player.pos.z = door4.pos.z;
+  h4.state.factions = { faction_reach: { rep: 10 } };
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT).length, 0, 'low Reach rep does not pass');
+  h4.state.factions.faction_reach.rep = 25;
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT).length, 1, 'live faction_reach rep >= 25 passes');
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT)[0].payload.method, 'vane_mark');
+  h4.inst.destroy();
 });
 
 // ─── PL-31 ───
@@ -432,6 +450,25 @@ test('PL-32: a player-thrown bag in the chute scores by distance and tracks the 
   });
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL32_SCORED_EVENT).length, 1, 'no attribution, no score');
+  // Live massline:releaseValidated carries the real releasePosition from where the bag left your hand.
+  const farBag = h.helpers.spawnEntity({
+    type: 'debris', mass: 6, radius: 4,
+    pos: { x: T32.chutePos.x - 420, z: T32.chutePos.z }, vel: { x: 0, z: 0 },
+    data: { pl32Mailbag: true, tetherable: true },
+  });
+  h.bus.emit('massline:releaseValidated', {
+    entityId: farBag.id,
+    releasePosition: { x: T32.chutePos.x - 420, z: T32.chutePos.z },
+  });
+  farBag.data.lastThrowerId = 1;
+  farBag.data.thrownByPlayerUntil = h.state.simTime + 4;
+  farBag.pos.x = T32.chutePos.x + 5;
+  farBag.pos.z = T32.chutePos.z;
+  tick(h.inst, h.state, 0.2);
+  const scores = h.bus.find(PL32_SCORED_EVENT);
+  assert.equal(scores.length, 2, 'far throw scored');
+  assert.equal(scores[1].payload.distanceWu, 420, 'scored from real massline:releaseValidated releasePosition');
+  assert.equal(h.state.world.pl32BestDistanceWu, 420, 'new personal best recorded');
   h.inst.destroy();
 });
 
@@ -467,6 +504,19 @@ test('PL-33: dim your lamps for the nod; boost past and be remembered', () => {
   assert.equal(h2.bus.find(PL33_RESPECTED_EVENT).length, 0);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === "Rib Street remembers who didn't dim."));
   h2.inst.destroy();
+
+  // Live massline2 cloak counts as lamps dimmed even while gliding faster than dimSpeedWuS.
+  const h3 = boot(pl33FuneralTow, 'sector_pallas_drift');
+  h3.player.pos.x = T33.anchor.x - 200; h3.player.pos.z = T33.anchor.z;
+  tick(h3.inst, h3.state, 0.2);
+  const tow3 = h3.state.entityList.find((e) => e.data.pl33FuneralTow);
+  h3.state.massline2 = { cloak: { active: true } };
+  h3.player.vel.x = 30; h3.player.vel.z = 0; // above dimSpeedWuS (15), below disrespectSpeedWuS (65)
+  h3.player.pos.x = tow3.pos.x + 40; h3.player.pos.z = tow3.pos.z + 40;
+  tick(h3.inst, h3.state, 3.2);
+  assert.equal(h3.bus.find(PL33_RESPECTED_EVENT).length, 1, 'massline2 cloak earns respect');
+  assert.equal(h3.state.world.pl33Respected, true);
+  h3.inst.destroy();
 });
 
 // ─── PL-34 ───

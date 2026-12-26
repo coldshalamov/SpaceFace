@@ -60,7 +60,7 @@ test('acceptance gates on a broker claim before loading Playwright or launching 
 test('the shared actor route uses only visible fixed-seed controls and native Playwright input', () => {
   for (const token of [
     "[data-screen=\"mainMenu\"]",
-    "getByRole('button', { name: 'New Game'",
+    '[data-action="newGame"]',
     "page.fill('#sf-ng-seed', String(fixedSeed))",
     "getByRole('button', { name: 'Launch'",
     "page.keyboard.press('KeyJ')",

@@ -181,7 +181,10 @@ test('SHIFT-15: with no known refuel berth the bare FUEL LOW fallback stands', (
 
 test('SHIFT-58: a contact docked at the player berth drops its distance suffix', () => {
   const berthmate = ship('berthmate', 1, 300, 'Berth Mate');
-  const fx = mountFixture({ contacts: [berthmate], targetId: 'berthmate' });
+  // 8a985e58d4: the target panel owns the locked subject, so the roster row is
+  // exercised via a pinned overview with no lock instead of a locked target.
+  const fx = mountFixture({ contacts: [berthmate] });
+  fx.state.settings.ui.overviewOpen = true;
   try {
     fx.step(24);
     const row = rowByName(fx, 'Berth Mate');
@@ -212,7 +215,8 @@ test('SHIFT-58: a contact docked at the player berth drops its distance suffix',
 
 test('SHIFT-58: docked elsewhere, or player not docked, keeps the distance', () => {
   const berthmate = ship('berthmate', 1, 300, 'Berth Mate');
-  const fx = mountFixture({ contacts: [berthmate], targetId: 'berthmate' });
+  const fx = mountFixture({ contacts: [berthmate] });
+  fx.state.settings.ui.overviewOpen = true;
   try {
     fx.step(24);
     const row = rowByName(fx, 'Berth Mate');

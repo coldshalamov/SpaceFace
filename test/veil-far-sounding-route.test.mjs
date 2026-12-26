@@ -10,6 +10,7 @@ import {SECTORS} from '../src/data/sectors.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 import {zonesForSector} from '../src/data/sectorZones.js';
 import {planPoiBehaviors} from '../src/systems/livingPoiBehaviors.js';
+import {campaignStore} from './helpers/campaignStore.mjs';
 const SID='sector_veil_nebula', PID='poi_veil_far_sounding';
 const sector=SECTORS.find(s=>s.id===SID),lab=sector.pois.find(p=>p.id===PID);
 const global=(p)=>sectorLocalToGlobalForSector(p,SID);
@@ -66,12 +67,12 @@ test('partial progress resets under existing owner serialization; resolved and g
  }finally{h.sim.dispose()}
 });
 
-test('actual Save/Continue retains accepted causal mission and resolved sounding, without reposting on return',async()=>{
- const storage=new Map();const prior=globalThis.localStorage;globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+test('actual Save/Continue retains accepted causal mission and resolved sounding, without reposting on return',async(t)=>{
+ const disk=await campaignStore(t);
  const h=boot();try{finish(h);assert.equal(h.offers.length,1);const owner=h.sim.registry.get('missions');assert.equal(owner.acceptMission(h.offers[0].id),true);const id=h.state.missions.active[0].id;
- const saver=h.sim.registry.get('save');assert.equal(saver.save('quick'),true);h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};const loaded=await saver.load('quick');assert.ok(loaded);assert.ok(h.state.missions.active.some(m=>m.id===id));
+ const saver=h.sim.registry.get('save');saver.helpers.saveFileStore=disk.store;assert.ok(await saver.save('quick'));h.state.missions.active=[];h.state.livingPoiBehaviors.aftermath={};const loaded=await saver.load('quick');assert.ok(loaded);assert.ok(h.state.missions.active.some(m=>m.id===id));
  h.state.world.currentSectorId=SID;h.own.planSector(SID);assert.equal(h.row().status,'aftermath');h.bus.emit('sector:exit',{sectorId:SID});h.own.planSector('sector_triton_wake');h.state.world.currentSectorId=SID;h.own.planSector(SID);assert.equal(h.row().status,'aftermath');const n=h.offers.length;h.pulse(-200);assert.equal(h.offers.length,n);
- }finally{h.sim.dispose();globalThis.localStorage=prior}
+ }finally{h.sim.dispose()}
 });
 
 test('earned sounding lead reaches a real neighboring target and settles through scanner and economy owners',()=>{
@@ -122,11 +123,11 @@ test('sounding departure latch is transient across deserialize and New Game',()=
 
 test('exact radial boundaries and actionable guidance preserve sound rather than triangulate',()=>{
  const h=boot();try {
- const r=h.row();assert.equal(r.contract.verb,'sound');assert.match(r.contract.objective,/<105 WU/);assert.match(r.contract.objective,/210–300 WU/);assert.equal(h.state.world.poiReadouts[r.zoneId].objective,r.contract.objective);
+ const r=h.row();assert.equal(r.contract.verb,'sound');assert.match(r.contract.objective,/<105 m/);assert.match(r.contract.objective,/210–300 m/);assert.equal(h.state.world.poiReadouts[r.zoneId].objective,r.contract.objective);
  const text=[];h.bus.on('toast',p=>text.push(p.text));
  h.pulse(104.99);assert.equal(r.progress,1);h.pulse(-104.99);assert.equal(r.progress,1);
  h.pulse(105);assert.equal(r.progress,2);h.pulse(209.99);assert.equal(r.progress,2);
- assert.ok(text.some(t=>t.includes('Next: far 210–300 WU')));h.pulse(210);assert.equal(r.status,'resolved');
+ assert.ok(text.some(t=>t.includes('Next: far 210–300 m')));h.pulse(210);assert.equal(r.status,'resolved');
  assert.equal(h.state.livingPoiBehaviors.aftermath[r.behaviorId].kind,'charted_sounding');
  }finally {h.sim.dispose()}
  const edge=boot();try {edge.pulse(300);assert.equal(edge.row().progress,1);edge.pulse(300.01);assert.equal(edge.row().progress,1);edge.pulse(150);edge.pulse(45);assert.equal(edge.row().status,'resolved');}finally{edge.sim.dispose()}
@@ -137,10 +138,10 @@ test('ordinary owner tick teaches first approach through voice and preserves gen
  const h=boot();try {
  const spoken=[];h.own.helpers.voice={say:p=>{spoken.push(p);return true}};
  h.state.livingPoiBehaviors.currentZoneId='zone_veil_anomaly';h.player.pos=global({x:lab.pos.x+301,z:lab.pos.z});h.sim.step(1/60);assert.equal(spoken.length,0);
- h.player.pos=global(lab.pos);h.sim.step(1/60);assert.equal(spoken.length,1);assert.match(spoken[0].text,/close <105 WU.*middle 105–<210 WU.*far 210–300 WU/);
+ h.player.pos=global(lab.pos);h.sim.step(1/60);assert.equal(spoken.length,1);assert.match(spoken[0].text,/close <105 m.*middle 105–<210 m.*far 210–300 m/);
  assert.equal(h.row().progress,0);assert.equal(h.offers.length,0);assert.equal(h.state.livingPoiBehaviors.currentZoneId,'zone_veil_anomaly');
  for(let i=0;i<20;i++)h.sim.step(1/60);assert.equal(spoken.length,1);
- h.pulse(45);assert.equal(h.row().progress,1);assert.match(spoken.at(-1).text,/Next: middle 105–<210 WU; far 210–300 WU/);
+ h.pulse(45);assert.equal(h.row().progress,1);assert.match(spoken.at(-1).text,/Next: middle 105–<210 m; far 210–300 m/);
  const n=spoken.length;h.scan._pulse(h.state,h.player,h.state.simTime);assert.equal(spoken.length,n,'same-time duplicate is quiet');
  h.pulse(-45);assert.equal(h.row().progress,1);assert.equal(spoken.length,n+1,'ordinary repeat scan recovers missing ranges');
  h.state.simTime=0;h.scan._pulse(h.state,h.player,0);assert.equal(spoken.length,n+2,'clock reset does not suppress forever');
@@ -176,7 +177,7 @@ test('tutorial deferral produces one readout then waits quietly until one releas
  h.state.onboarding={active:true,finished:false};const spoken=[],readouts=[];
  h.own.helpers.voice={say:p=>{spoken.push(p);return true}};h.bus.on('poi:behaviorReadout',p=>readouts.push(p));
  for(let i=0;i<20;i++)h.sim.step(1/60);assert.equal(readouts.length,1);assert.equal(spoken.length,0);assert.equal(h.row().progress,0);assert.equal(h.offers.length,0);
- h.state.onboarding={active:false,finished:true};h.sim.step(1/60);assert.equal(spoken.length,1);assert.match(spoken[0].text,/close <105 WU/);assert.equal(readouts.length,2);
+ h.state.onboarding={active:false,finished:true};h.sim.step(1/60);assert.equal(spoken.length,1);assert.match(spoken[0].text,/close <105 m/);assert.equal(readouts.length,2);
  for(let i=0;i<20;i++)h.sim.step(1/60);assert.equal(spoken.length,1);assert.equal(readouts.length,2);assert.equal(h.row().progress,0);assert.equal(h.offers.length,0);
  }finally{h.sim.dispose()}
 });

@@ -71,14 +71,15 @@ function legacyItems(records) {
 /** What one legacy reply carried, in the order main applied it (the lean record order). */
 function expectedItems(reply) {
   const items = [];
-  const destroyedLast = new Map();
   const pack = reply.pack;
-  for (let i = 0; i < (pack?.count || 0); i++) {
-    if (pack.kinds[i] === 1) destroyedLast.set(pack.scalars[i * 18 + 2], false);
-    if (pack.kinds[i] === 2) destroyedLast.set(pack.scalars[i * 18 + 2], true);
+  // Clocked turns collect lifecycle facts directly. Explicit ticks retain the full journal.
+  const dead = pack?.leanFacts?.dead ?? new Set();
+  for (let i = 0; !pack?.leanFacts && i < (pack?.count || 0); i++) {
+    if (pack.kinds[i] === 1) dead.delete(pack.scalars[i * 18 + 2]);
+    if (pack.kinds[i] === 2) dead.add(pack.scalars[i * 18 + 2]);
   }
   for (const info of reply.spawnInfos || []) {
-    if (destroyedLast.get(info.entityId) === true) continue;
+    if (dead.has(info.entityId)) continue;
     items.push({ k: 'spawn', info });
   }
   for (const row of reply.entityVitals || []) items.push({ k: 'vitals', row });
@@ -93,6 +94,10 @@ function stripControl(items) {
 /** Every VISUAL record of a reply's pack, in journal order: [id, generation, visualRevision, tick, type]. */
 function packVisuals(reply) {
   const pack = reply?.pack;
+  if (pack?.leanFacts) {
+    const v = pack.leanFacts.visual;
+    return v ? v.ids.map((id, i) => [id, v.generations[i], v.visualRevisions[i], v.ticks[i], v.types[i]]) : [];
+  }
   const out = [];
   for (let i = 0; i < (pack?.count || 0); i++) {
     if (pack.kinds[i] !== 4) continue;

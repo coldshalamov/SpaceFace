@@ -1,6 +1,8 @@
 <!-- HISTORY-2026-11-20 -->
 > **History, not instructions (2026-11-20).** This file no longer assigns, orders or blocks any work.
 > Read it for facts about what was built or planned. History and reference only; the plan is plans/first-hour/README.md.
+> Of the numbered documents it lists, only `01_BUILD_PROGRAM.md` and `04_GAMEPLAY_OBSERVATORY.md` are
+> still in the tree; the rest, including `DECISIONS.md` and `reviews/`, were removed on 2026-11-27.
 
 # SpaceFace Production System
 

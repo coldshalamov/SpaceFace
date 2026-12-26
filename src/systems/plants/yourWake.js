@@ -13,7 +13,7 @@
 //  is at hand (lamps + voice), so this plant steers nobody.
 // - Cooldowns per crew key. All session state lives on `this`, never module-level.
 
-import { finite } from '../plantSupport.js';
+import { finite, cappedRow, rosterEntity } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
@@ -64,24 +64,15 @@ export function wakePush(player, tuning = WAKE_TUNING) {
   return { x: finite(player.vel.x) / speed, z: finite(player.vel.z) / speed, speed };
 }
 
+const freshWakeRow = (now) => ({ lastScatterAt: -Infinity, scatters: 0, lastAt: now });
+const wakeRowStale = (old, now) => now - old.lastAt > WAKE_TUNING.crewCooldownS * 6;
+
 /**
  * Memory-row builder (pure): per-crew scatter bookkeeping, FIFO + stale eviction at the cap.
  */
 export function wakeRowFor(memory, crewId, now, cap = WAKE_TUNING.memoryCap) {
   if (!memory || !crewId) return null;
-  let row = memory.get(crewId);
-  if (row && !(now >= row.lastAt)) row = null;
-  if (!row) {
-    if (memory.size >= cap) {
-      for (const [id, old] of memory) {
-        if (!(now >= old.lastAt) || now - old.lastAt > WAKE_TUNING.crewCooldownS * 6) memory.delete(id);
-      }
-      while (memory.size >= cap) memory.delete(memory.keys().next().value);
-    }
-    row = { lastScatterAt: -Infinity, scatters: 0, lastAt: now };
-    memory.set(crewId, row);
-  }
-  return row;
+  return cappedRow(memory, crewId, now, cap, freshWakeRow, wakeRowStale);
 }
 
 /**
@@ -102,8 +93,6 @@ export const yourWakePlant = {
     if (this.bus && typeof this.bus.on === 'function') {
       this._wakeOff = [
         this.bus.on('sector:exit', () => this._wakeReset()),
-        this.bus.on('save:loaded', () => this._wakeReset()),
-        this.bus.on('game:newGame', () => this._wakeReset()),
       ];
     }
   },
@@ -114,19 +103,10 @@ export const yourWakePlant = {
     this._wakeCursor = 0;
   },
 
-  _wakeEntityById(id) {
-    if (id == null) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities) return null;
-    if (typeof entities.get === 'function') return entities.get(id) || null;
-    if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
-    return null;
-  },
-
   update() {
     if (!this.state || (this.state.mode && this.state.mode !== 'flight')) return;
     const now = finite(this.state.simTime, 0);
-    const player = this._wakeEntityById(this.state.playerId);
+    const player = rosterEntity(this.state, this.state.playerId);
     if (!player || player.alive === false || !player.pos) return;
 
     const push = wakePush(player);

@@ -34,7 +34,10 @@ import {anvilReceiverFixture,relocateAnvilObserver,receiverContactDepth} from '.
 test('constructed native gate approach clears the real rim and resumes real harvest',async()=>{
   const f=await anvilReceiverFixture();try {
     const e=f.actor('collector'),c=e.data.itinerary.center;
-    const fixed=f.state.entityList.find(x=>x.data?.isGate&&Math.hypot(x.pos.x-c.x,x.pos.z-c.z)<1100);
+    // 0289e5032d ([FND:SIM-GATES-COME-CLOSER]) moved the Dione gate from ~961wu to
+    // ~1273wu from the orchard centre; take the nearest real gate either way.
+    const fixed=f.state.entityList.filter(x=>x.data?.isGate).sort((a,b)=>Math.hypot(a.pos.x-c.x,a.pos.z-c.z)-Math.hypot(b.pos.x-c.x,b.pos.z-c.z))[0];
+    assert.ok(fixed&&Math.hypot(fixed.pos.x-c.x,fixed.pos.z-c.z)<1400);
     assert.ok(fixed,'actual authored gate, not an entity-id fixture');
     const a=Math.atan2(fixed.pos.z-c.z,fixed.pos.x-c.x)+.65;
     // Construct initial approach once. After this arrangement only production intents
@@ -82,6 +85,7 @@ test('native near-home radial exit reaches existing service point without striki
    berthed=e.data.itinerary.phase==='berthed';
   }
   assert.equal(berthed,true,'physical service arrival, not radial target stuck behind yield');
-  assert.equal(e.hull,200);assert.equal(receiver.hull,200);assert.equal(e.data.cargoManifest.totalQty,0,'empty constructed worker was not granted cargo');
+  // c2fd2b609b (SHIP-TRIAD-1): the Mule collector hull is 560, not the old 200.
+  assert.equal(e.hull,e.hullMax);assert.equal(receiver.hull,receiver.hullMax);assert.equal(e.data.cargoManifest.totalQty,0,'empty constructed worker was not granted cargo');
  }finally{f.close();}
 });

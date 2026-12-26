@@ -439,7 +439,7 @@ async function bootPublicRouteAndDock(page, evidence) {
   log('authoredPartLibraryReady promise ready reason=' + libraryReady.reason);
   await assertNoStartFailed(page, 'pre_launch');
 
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 30_000 });
   await page.waitForFunction(() => {
     if (window.__SF_START_FAILED__) return true;

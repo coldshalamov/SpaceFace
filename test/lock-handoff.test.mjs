@@ -142,6 +142,19 @@ test('a still pointer: the first Tab after the hand-off moves on to the next hos
   assert.equal(s.player.targetId, 13, 'the next press keeps walking the frozen list');
 });
 
+test('a lock the pilot pressed for is kept when a later fresh Tab ranks it top again', () => {
+  const a = ship(11, 140, 60);
+  const b = ship(12, 200, 80);
+  const aim = { x: 150, z: 40 };
+  const s = world([a, b], { aim, lock: null, kind: null });
+  s.input.selectEdges = [{ kind: 'tab', x: aim.x, z: aim.z }];
+  tickSelection(s);
+  assert.equal(s.player.targetId, 11);
+  s.tick += 600; s.simTime += 10; // the walk window is long closed
+  tickSelection(s);
+  assert.equal(s.player.targetId, 11, 'still the pilot\'s lock, top of the order');
+});
+
 test('a cold Tab with nothing locked still picks the hostile nearest the pointer', () => {
   const a = ship(11, 140, 60);
   const b = ship(12, 200, 80);

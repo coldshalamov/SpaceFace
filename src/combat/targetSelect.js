@@ -504,8 +504,9 @@ function applyEdge(state, memo, edge, onHostileLock, onNoneInReach) {
     const pointer = Number.isFinite(edge.x) && Number.isFinite(edge.z) ? edge : null;
     const cycle = state.player.selectCycle;
     const now = simNow(state);
-    // A fresh Tab takes the top threat even if a hand-off already selected it. Shift-Tab
-    // steps past the current object when the pointer would pick that same body again.
+    // A fresh Tab takes the top threat and Shift-Tab the body by the pointer, but neither press
+    // may leave a lock where it was: Tab after a hand-off (or any lock the pilot did not press
+    // for) and Shift-Tab on its own pick step one on.
     const walking = liveCycle(cycle, want, now);
     // A cone edge (the pad flick) is a fresh directional pick, never a cycle walk, and it keeps
     // its pick even when that body is already locked — flicking at it again means that one.
@@ -521,7 +522,8 @@ function applyEdge(state, memo, edge, onHostileLock, onNoneInReach) {
       onNoneInReach?.(want);
       return;
     }
-    if (kind === 'shiftTab' && !walking && coneDeg == null && pick.id === state.player.targetId) {
+    if (!walking && coneDeg == null && pick.id === state.player.targetId
+      && (kind === 'shiftTab' || !selectionMadeByPlayerEdge(state))) {
       // This fresh cycle already contains every eligible body in frozen order.
       const fresh = pick.cycle;
       fresh.index = (fresh.index + 1) % fresh.ids.length;

@@ -74,8 +74,6 @@ export function createPl199TheJug() {
       this._steerSince = null;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetJug());
-      on('save:loaded', () => this._resetJug());
-      on('game:newGame', () => this._resetJug());
     },
 
     destroy() {

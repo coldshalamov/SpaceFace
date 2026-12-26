@@ -3,10 +3,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  render,
   clearPooledTransientMarks,
   noteSharedTextureConsumer,
   releaseSharedTextureConsumer,
 } from '../src/render/renderer.js';
+
+test('a stale unbind leaves the new occupant and its pending presentation intact', () => {
+  const mesh = { userData: { sfBoundEntityId: 8, presentationEntityId: 8 } };
+  const owner = {
+    _pendingDepthStageRoots: new Set([mesh]),
+    _livingHullPresentation: { detach: () => assert.fail('detached the new hull') },
+    _residencyManager: { cancelRoot: () => assert.fail('cancelled the new owner') },
+  };
+  assert.equal(render._unbindPresentationMesh.call(owner, 7, mesh, true), false);
+  assert.equal(owner._pendingDepthStageRoots.has(mesh), true);
+  assert.equal(mesh.userData.sfBoundEntityId, 8);
+  assert.equal(mesh.userData.presentationEntityId, 8);
+});
 
 test('rebinding the same entity keeps transient marks and a new entity clears them', () => {
   const mesh = { userData: {} };

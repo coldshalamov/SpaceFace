@@ -179,7 +179,9 @@ test('PQ-006 profile snapshots retain release assist across fresh runtime initia
   withLocalStorage((storage) => {
     const first = createGameState(47);
     const firstBus = makeBus();
-    save.init({ state: first, bus: firstBus, helpers: {}, registry: { get: () => null } });
+    // cdcb81d3ba moved the profile behind the player port: save.init reads
+    // helpers.playerProfile, not localStorage directly.
+    save.init({ state: first, bus: firstBus, helpers: { playerProfile: storage }, registry: { get: () => null } });
     first.settings.gameplay.masslineReleaseAssist = 'off';
     assert.equal(save._writeProfileSettings(), true);
     const written = JSON.parse(storage.getItem(PROFILE_SETTINGS_KEY));
@@ -188,7 +190,7 @@ test('PQ-006 profile snapshots retain release assist across fresh runtime initia
     written.settings.gameplay.masslineReleaseAssist = 'snap';
     storage.setItem(PROFILE_SETTINGS_KEY, JSON.stringify(written));
     const fresh = createGameState(48);
-    save.init({ state: fresh, bus: makeBus(), helpers: {}, registry: { get: () => null } });
+    save.init({ state: fresh, bus: makeBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
     assert.equal(fresh.settings.gameplay.masslineReleaseAssist, 'snap');
   });
 });
@@ -200,7 +202,7 @@ test('PQ-006 corrupt release-assist profile values fail closed to Snap', () => {
       settings: { gameplay: { masslineReleaseAssist: 'destination-autopilot' } },
     }));
     const state = createGameState(49);
-    save.init({ state, bus: makeBus(), helpers: {}, registry: { get: () => null } });
+    save.init({ state, bus: makeBus(), helpers: { playerProfile: storage }, registry: { get: () => null } });
     assert.equal(state.settings.gameplay.masslineReleaseAssist, 'snap');
   });
 });

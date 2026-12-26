@@ -79,7 +79,10 @@ test('Hunter and Prospector author three physical mission-owned contracts with s
       assert.equal(a.markerId, `origin:${careerId}:${CAREER_ORIGIN_CONTRACTS[careerId][i].id}`);
       assert.ok(a.destSectorId, `${careerId} contract ${i} needs a physical destination`);
       assert.equal(a.brief, a.description, `${careerId} contract ${i} carries its authored chart line`);
-      assert.ok(a.brief.length <= 90, `${careerId} contract ${i} chart line stays compact`);
+      // The yard writ carries the live-tow terms (dead/alive prices, hold-fire,
+      // tow, no-pay rule) from 85391942a16, so its chart line runs longer by design.
+      const compactLimit = CAREER_ORIGIN_CONTRACTS[careerId][i].id === 'yard_writ' ? 170 : 90;
+      assert.ok(a.brief.length <= compactLimit, `${careerId} contract ${i} chart line stays compact`);
       if (careerId === 'hunter') assert.ok(a.storyTarget && a.storyTarget.name, 'hunter writ needs a named quarry');
     }
   }

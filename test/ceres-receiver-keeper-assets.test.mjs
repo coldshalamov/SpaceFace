@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {dequantize} from '@gltf-transform/functions';
@@ -26,7 +27,7 @@ function ray(origin,direction,tri){
 async function triangles(file){
  await MeshoptDecoder.ready;
  const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
- const doc=await io.readBinary(new Uint8Array(readFileSync(new URL('../'+file,import.meta.url))));
+ const doc=await io.read(fileURLToPath(new URL('../'+file,import.meta.url)));
  await doc.transform(dequantize());
  const tiers=[[],[],[]];
  for(const node of doc.getRoot().listNodes()){
@@ -73,7 +74,7 @@ test('one keeper visibility group remains unpooled and independent at all pipeli
  await MeshoptDecoder.ready;
  const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
  for(const [stage,file]of Object.entries(stages)){
-  const doc=await io.readBinary(new Uint8Array(readFileSync(new URL('../'+file,import.meta.url))));
+  const doc=await io.read(fileURLToPath(new URL('../'+file,import.meta.url)));
   const nodes=doc.getRoot().listNodes(),keepers=nodes.filter(n=>n.getName().includes('HOOK_CERES_DEPTH_KEEPER'));
   assert.equal(keepers.length,9,`${stage}: three shared finishes at each of three LODs`);
   for(const lod of [0,1,2]){

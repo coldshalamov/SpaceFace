@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
-import { CombatDoctrineId, CombatDoctrineRuntime, applyCombatDoctrineToSelection } from '../src/ai/combatDoctrine.js';
+import { CombatDoctrineId, CombatDoctrineRuntime, DOCTRINE_TELEGRAPH_TICKS, applyCombatDoctrineToSelection } from '../src/ai/combatDoctrine.js';
 import { ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
 
+// 5ce67ccf04 unified the doctrine telegraph floor to 36 ticks; step by the
+// doctrine's own constant instead of a hardcoded beat.
 const EXTEND_LIVENESS_BOUND_TICKS = 180;
 const REFORM_DWELL_TICKS = 45;
 
@@ -18,7 +20,7 @@ test('interceptor completes repeated telegraphed strike cycles when an imperfect
   assert.equal(doctrine.phase, 'ingress');
   doctrine = update(runtime, ++tick, 210);
   assert.equal(doctrine.phase, 'engine_flare');
-  doctrine = update(runtime, tick += 30, 160);
+  doctrine = update(runtime, tick += DOCTRINE_TELEGRAPH_TICKS, 160);
   assert.equal(doctrine.phase, 'strike');
   strikeReceipts.push(effectiveStrike(doctrine));
 
@@ -37,7 +39,7 @@ test('interceptor completes repeated telegraphed strike cycles when an imperfect
 
   doctrine = update(runtime, ++tick, 210);
   assert.equal(doctrine.phase, 'engine_flare');
-  doctrine = update(runtime, tick += 30, 160);
+  doctrine = update(runtime, tick += DOCTRINE_TELEGRAPH_TICKS, 160);
   assert.equal(doctrine.phase, 'strike');
   strikeReceipts.push(effectiveStrike(doctrine));
   doctrine = update(runtime, tick += 24, 40, { selfX: 160, selfVx: 70, targetX: 120 });
@@ -50,7 +52,7 @@ test('interceptor completes repeated telegraphed strike cycles when an imperfect
   assert.equal(doctrine.phase, 'ingress');
   assert.equal(doctrine.cycle, 2);
   doctrine = update(runtime, ++tick, 210);
-  doctrine = update(runtime, tick += 30, 160);
+  doctrine = update(runtime, tick += DOCTRINE_TELEGRAPH_TICKS, 160);
   strikeReceipts.push(effectiveStrike(doctrine));
 
   assert.deepEqual(strikeReceipts.map((receipt) => receipt.cycle), [0, 1, 2]);
@@ -61,7 +63,7 @@ test('interceptor completes repeated telegraphed strike cycles when an imperfect
 
 test('a target that keeps separation outside the telegraph envelope still escapes every strike', () => {
   const runtime = new CombatDoctrineRuntime({ seed: 0x47a });
-  for (let tick = 0; tick <= 12 * 60; tick += 30) {
+  for (let tick = 0; tick <= 12 * 60; tick += DOCTRINE_TELEGRAPH_TICKS) {
     const distance = 900 + tick * 2;
     const doctrine = update(runtime, tick, distance, { targetVx: 120 });
     assert.equal(doctrine.phase, 'ingress');

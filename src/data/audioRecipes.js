@@ -8,6 +8,7 @@
 // Amounts are not interchangeable across curves.
 
 import { ARRIVAL_SAMPLE_SHARE } from './sectorArrivalCues.js';
+import { resolveSectorBed } from '../audio/themeMatrix.js';
 import { MORROW_AUDIO_RECIPES } from './morrow.js';
 import { VESPER_AUDIO_RECIPES } from './vesper.js';
 import { BRACKET_AUDIO_RECIPES } from './bracket.js';
@@ -3535,11 +3536,9 @@ export const RECIPES = [
   },
 
   // Frontier sectors — same class grammar, built not hand-copied: each voice is rooted on the
-  // sector's own RUNTIME bed root. resolveSectorBed (src/audio/themeMatrix.js) derives an unknown
-  // sector's bed tone from a deterministic FNV hash of the sector id; this inline derivation
-  // mirrors it (audioRecipes.js stays import-free), so arrival chord and bed share a root and the
-  // focused test asserts the match against resolveSectorBed itself. Palette class per sector:
-  // fringe nods thinly, belts clang, anomalies swell detuned, the one frontier core door opens.
+  // sector's own bed tone, asked of resolveSectorBed, so the arrival chord and the composed bed
+  // that follows are in one key. Palette class per sector: fringe nods thinly, belts clang,
+  // anomalies swell detuned, the one frontier core door opens. The id hash only varies the wave.
   ...[
     ['sector_nyx_march', 'fringe'], ['sector_hyperion_cut', 'belt'], ['sector_kepler_scar', 'fringe'],
     ['sector_orcus_shadow', 'anomaly'], ['sector_rhea_cinder', 'belt'], ['sector_haumea_rift', 'fringe'],
@@ -3550,7 +3549,7 @@ export const RECIPES = [
   ].map(([sectorId, paletteClass]) => {
     let h = 0x811c9dc5;
     for (let i = 0; i < sectorId.length; i++) h = Math.imul(h ^ sectorId.charCodeAt(i), 0x01000193) >>> 0;
-    const root = 48 + (h % 80);
+    const root = resolveSectorBed(sectorId).hzA;
     const id = `sfx_arrival_${sectorId.slice('sector_'.length)}`;
     if (paletteClass === 'fringe') {
       return {

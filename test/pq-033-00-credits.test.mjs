@@ -37,7 +37,7 @@ test('title Credits action pushes the leftover credits screen', () => {
 
   const menuSrc = readFileSync(join(REPO, 'src', 'ui', 'screens', 'mainMenu.js'), 'utf8');
   assert.match(menuSrc, /dataset\.action = 'credits'/);
-  assert.match(menuSrc, /case 'credits':\s*pushWhenReady\(ctx, 'credits', 'Credits'\)/);
+  assert.match(menuSrc, /case 'credits':.*pushWhenReady\(ctx, 'credits', 'Credits'\)/);
 
   console.log('PQ-033.00 title: Credits -> credits');
 });

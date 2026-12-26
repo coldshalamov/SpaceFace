@@ -384,8 +384,11 @@ test('ore rocks are unchanged — the same beam still extracts', () => {
   const env = bootMining([rock]);
   try {
     env.state.input.fireGroup = 2;
+    // Mining 2.0 seam yield (landed in 9b3b0f1930, the owner's working game): ore accrues
+    // fractionally at the off-seam rate, so the first whole unit lands after ~200-400
+    // ticks at this seed — well past the old 180-tick window, well before the rock fractures.
     let guard = 0;
-    while (env.events.yield.length === 0 && guard++ < 180) holdTicks(env, 1);
+    while (env.events.yield.length === 0 && guard++ < 600) holdTicks(env, 1);
 
     assert.ok(env.events.yield.length > 0, 'ore still arrives from an ordinary rock');
     assert.equal(env.events.start.length, 1);

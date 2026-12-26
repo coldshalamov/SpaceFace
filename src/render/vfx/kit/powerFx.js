@@ -48,6 +48,7 @@ const _powerDrawn = { pos: {} };
 import { enemyJobFor, enemyTellJobFor, enemyTellKey, ENEMY_TELLS } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
+import { hash32 } from '../../../core/rng.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
 const TELL_COLORS = Object.freeze({
@@ -73,10 +74,7 @@ export function shoveFrontDelay(d, R) {
 
 // Deterministic cosmetic stream (no Math.random, no sim RNG).
 function hashString(text) {
-  let h = 2166136261;
-  const s = String(text);
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return hash32(String(text));
 }
 function unit(seed, i) {
   let n = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;

@@ -104,21 +104,18 @@ export function createAnselsDish() {
       // anywhere else drops what a chunked enter's drain ticks (still in Helios) set back out.
       on('sector:exit', () => this._drop());
       on('sector:enter', (p) => { if (p?.sectorId !== ANSELS_DISH_TUNING.sectorId) this._drop(); });
-      on('save:loaded', () => this._drop({ removeEntities: false }));
-      on('game:new', () => this._resetSession({ removeEntities: false }));
-      on('game:newGame', () => this._resetSession({ removeEntities: false }));
     },
 
     destroy: encounter.destroySession,
 
-    _resetSession(opts) {
-      this._drop(opts);
+    _resetSession() {
+      this._drop();
       this._thanksNight = -1;
     },
 
-    _drop(opts) {
+    _drop() {
       const rm = this.helpers?.removeEntity;
-      if (opts?.removeEntities !== false && typeof rm === 'function') {
+      if (typeof rm === 'function') {
         // Only bodies that still carry this plant's stamp: an id from a replaced entity
         // table may already belong to someone else.
         for (const [id, stamp] of [[this._sillId, 'plantsPl273Sill'], [this._bellId, 'plantsPl273Bell'], [this._dishId, 'plantsPl273Dish']]) {

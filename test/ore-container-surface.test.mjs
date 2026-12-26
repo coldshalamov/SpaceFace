@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
 import {
   baseColorImageIndex, imageHash, normalImageIndex, primitiveCount, readRenderPackage,
 } from './fixtures/render-package-surface.mjs';
@@ -14,8 +15,14 @@ test('ore container gives its mapped surfaces UVs and keeps its five packed prim
   // bytes, so the authored normal must carry real image data.
   const normalIndex = normalImageIndex(gltf, 'Material_Hull');
   assert.notEqual(normalIndex, null, 'the hull carries the authored steel relief');
-  assert.ok(container.gltf.bufferViews[gltf.images[normalIndex].bufferView].byteLength > 1000,
-    'the hull normal is a real relief map, not a constant 1-pixel map');
+  // 3cb987de46 (December asset bank): maps ship as external _shared/images KTX2, not GLB
+  // bufferViews — measure the carrier the package actually uses.
+  const normalImage = gltf.images[normalIndex];
+  const normalBytes = normalImage.bufferView != null
+    ? gltf.bufferViews[normalImage.bufferView].byteLength
+    : statSync(new URL(normalImage.uri,
+      new URL('../assets/ships/release/render-packages/ore-bulk-container/', import.meta.url))).size;
+  assert.ok(normalBytes > 1000, 'the hull normal is a real relief map, not a constant 1-pixel map');
   const baseIndex = baseColorImageIndex(gltf, 'Material_Hull');
   assert.ok(imageHash(container, baseIndex));
   let count = 0;

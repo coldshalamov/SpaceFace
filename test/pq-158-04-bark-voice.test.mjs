@@ -242,7 +242,7 @@ test(`seed ${MEASURE_SEED}: delivered WAVs byte-match a fresh render — a stale
     const rel = deliveredBarkWavRelPath(index, row.registerId);
     const fresh = encodeWavPcm16(renderBarkUtterancePcm(row, { sampleRate: THEME_SAMPLE_RATE, seconds: DELIVERED_WAV_SECONDS }), THEME_SAMPLE_RATE);
     const onDisk = readFileSync(path.join(ROOT, rel));
-    assert.deepEqual(onDisk, fresh, `${rel} is stale — regenerate via generate-bark-voice.mjs --all (sample ${i + 1}/${sampled.length})`);
+    assert.ok(onDisk.equals(fresh), `${rel} is stale — regenerate via generate-bark-voice.mjs --all (sample ${i + 1}/${sampled.length})`);
   }
   console.log(`[pq-158.04 delivered-drift] seed=${MEASURE_SEED} sampled=${sampled.length}/${pipeline.length} byte-identical`);
 });

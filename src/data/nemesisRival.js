@@ -1,12 +1,7 @@
 // One authored character; no runtime state or procedural imitation of a person.
 // Hardware comes from SpaceFace's existing enemy catalogue. No stacked HP multipliers.
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
+
+import { freezeAll as freeze } from '../core/deepFreeze.js';
 
 export const NEMESIS_RIVAL = freeze({
   id: 'ace_sile_orra', name: 'Sile Orra', crew: 'The Revision',

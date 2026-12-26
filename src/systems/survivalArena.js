@@ -267,11 +267,18 @@ function finalizeInstall(out) {
 function acceptedToys(install) {
   const toys = listArenaToys(install);
   const out = [];
-  for (let i = 0; i < toys.length && out.length < ARENA_TOY_MAX; i++) {
+  let budgeted = 0;
+  for (let i = 0; i < toys.length; i++) {
     const toy = toys[i];
     if (!toy || typeof toy !== 'object') continue;
     if (toy.hazardType === 'radiation') continue;
     if (!ARENA_TOY_HAZARDS.includes(toy.hazardType)) continue;
+    // The hall's shop jaws are fixed machinery, all twenty of them live. Counting them against
+    // the loose-toy budget silently dropped fourteen jaws and round one's spilled crate.
+    if (!toy.shop) {
+      if (budgeted >= ARENA_TOY_MAX) continue;
+      budgeted++;
+    }
     out.push(toy);
   }
   return out;

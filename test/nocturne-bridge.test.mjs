@@ -232,7 +232,10 @@ test('retained runtime handles release old world references and dispose only onc
     h.runtime.dispose({ disposeGpu: true });
     assert.equal(pointDisposals, disposeGpu ? 2 : 0, 'a later dispose cannot enter a retired GPU generation');
     assert.equal(mapDisposals, 0, 'the local cone allocates no shadow map before its first enabled depth pass');
-    for (const key of ['scene', 'state', 'renderer', 'gpu', 'bloom', 'graph', 'shadowLight', 'atmosphere']) {
+    // 4ef57a32f2 ("Flight renders through the post graph...") deleted the old
+    // this.bloom field outright (attachPost now takes the post graph); 'graph'
+    // below is its successor reference.
+    for (const key of ['scene', 'state', 'renderer', 'gpu', 'graph', 'shadowLight', 'atmosphere']) {
       assert.equal(h.runtime[key], null, `retired ${key} reference`);
     }
     assert.equal(h.runtime._options.meshes, null);

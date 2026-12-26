@@ -170,14 +170,16 @@ test('player can mine the exact clast for one real bonus and pays the hot-cut he
   const released = mining.applyMining(asteroid.id, 10, 1, player.id);
   assert.equal(released, 16, 'the 8u rock plus the finite 8u opportunity enters the normal ore path');
   assert.equal(state.player.cargo.items.cmdty_ore_iron, 16);
-  assert.equal(state.player.cargo.richLots.length, 1);
-  assert.equal(state.player.cargo.richLots[0].qty, 8);
+  // Ordinary cuts also stamp a purity lot into the same ledger (8ca820e154); exactly one of them is the rich lot.
+  const richLots = state.player.cargo.richLots.filter((lot) => lot.richOpportunityId);
+  assert.equal(richLots.length, 1);
+  assert.equal(richLots[0].qty, 8);
   const worked = richSeamOpportunityForEntity(state, asteroid);
   assert.equal(worked.state, 'worked');
   assert.equal(worked.claimedByKind, 'player');
   assert.equal(worked.resolution, 'exploit');
-  assert.equal(state.player.cargo.richLots[0].richOpportunityId, worked.opportunityId);
-  assert.equal(state.player.cargo.richLots[0].resolution, 'exploit');
+  assert.equal(richLots[0].richOpportunityId, worked.opportunityId);
+  assert.equal(richLots[0].resolution, 'exploit');
   assert.equal(state.fieldDepletion.fields[FIELD_ID].extractedU, 16,
     'field memory records the authored 8u rock plus the 8u rich bonus');
 

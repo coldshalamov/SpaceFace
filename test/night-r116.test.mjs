@@ -11,7 +11,14 @@ import { ENCOUNTERS } from '../src/data/encounters.js';
 import { hash32 } from '../src/core/rng.js';
 import { LIVED_SECTOR_OVERLAYS, livedOverlayFor } from '../src/data/livedSectorOverlays.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { pickLivedVignette, tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
+import { __setStrangersForTest, pickLivedVignette, tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
+
+// 163250ceca ("...a rolled scene no longer takes their place"): a stranger within
+// STRANGER_HOLD_R (2200) of the player now holds the zone scan. The Ceres
+// stranger 'dark_cones' sits ~1947 from this rig's derelict-zone spot, so the
+// ordinary route never fired. This file pins worldAlreadyFighting/pick seams,
+// not the stranger lane (test/stranger-lane.test.mjs, test/rc-vignettes-459-4242.test.mjs).
+__setStrangersForTest([]);
 
 const SCAN_S = 6;
 const SECTOR_ID = 'sector_ceres_belt';

@@ -152,8 +152,6 @@ export const SUBTERRANEAN_ANOMALIES = Object.freeze([
   }),
 ]);
 
-export const SUBTERRANEAN_ANOMALY_BY_ID = new Map(SUBTERRANEAN_ANOMALIES.map((a) => [a.id, a]));
-
 // ---------------------------------------------------------------------------
 // 3. Twelve Orbital Belt Megastructures (Tiers 1-4)
 // ---------------------------------------------------------------------------

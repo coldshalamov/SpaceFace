@@ -41,7 +41,6 @@ import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-flight-radials';
-const F = 'html body #sf-commsfan';
 const W = 'html body .sf-wradial';
 // The wingman's own compensations apply exactly where its .8 scale tier applies, and nowhere the
 // phone tier (scale .72 + its own type compensation) does.
@@ -96,9 +95,6 @@ ${W}:has(.sf-wradial__wedge:is(:hover, :focus-visible)) .sf-wradial__hub:hover .
 /* ── reduced motion: every added state arrives instantly ────────────────────────────────────── */
 html.sf-reduce-motion body .sf-wradial__hub,
 html.sf-reduce-motion body .sf-wradial__face { transition:none; }
-@media (prefers-reduced-motion: reduce) {
-  ${W} .sf-wradial__hub, ${W} .sf-wradial__face { transition:none; }
-}
 `;
 
 const RADIAL_OWNS_FRAME_SEL = '#sf-commsfan.is-open, .sf-drawer--haildeck.is-open, .sf-wradial:not([hidden]), #sf-context-wheel:not([hidden])';

@@ -264,22 +264,6 @@ export function reconcileStores(prevStores, components) {
   return byKey;
 }
 
-/**
- * Exact storage pressure of one lane network — the A10 over-capacity diagnostics contract.
- * `overCapacity` is the amount that must drain before intake resumes; `intakeRoom` is what
- * roomFor()-style intake gating sees. Both are exact, never clamped views of each other.
- */
-export function storePressure(component, store, storeBonusByMachineId, balance = SITE_BALANCE) {
-  const capacity = laneCapacity(component, storeBonusByMachineId, balance);
-  const stored = storeTotal(store);
-  return {
-    capacity,
-    stored,
-    overCapacity: Math.max(0, stored - capacity),
-    intakeRoom: Math.max(0, capacity - stored),
-  };
-}
-
 /** Seeded-stochastic courier loss chance for a route (brief §6: probabilities, not fixed tolls). */
 export function podLossChance(dangerIndex, balance = SITE_BALANCE) {
   const danger = Math.max(0, Math.min(1, Number(dangerIndex) || 0));

@@ -29,7 +29,9 @@ function stick(t, mass = 16) {
   state.playerId = player.id;
   const host = ship(0, 0, mass);
   const splash = ship(0, 48);
-  const downstream = ship(95, 0);
+  // Past the plate's 130-WU blast radius (widened 84 -> 130 by SIM-BOMB-WORTH-A-KEY,
+  // 390f31d50e) so only the launched host, never the splash, can reach it.
+  const downstream = ship(180, 0);
   const blasts = [], damage = [];
   bus.on('charge:detonated', event => blasts.push(event));
   bus.on('combat:damage', e => damage.push({ attacker: e.attackerId, target: e.targetId, kind: e.origin?.kind }));

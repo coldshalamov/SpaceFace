@@ -1,63 +1,109 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { makeEntity } from '../src/core/entity.js';
+import { ensureEntityIndex } from '../src/core/entityIndex.js';
+import { createFlightMinimap, resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
+import { semanticColor } from '../src/ui/accessibility.js';
+import { installDom } from '../test/helpers/hud-fake-dom.mjs';
 import { performance } from 'node:perf_hooks';
 import {
   buildStepSpatialQuery, flushStepSpatialCounters, hasStepSpatialQuery,
   queryStepCandidates, stepSpatialCellSize, STEP_MASK,
 } from '../src/core/spatialQuery.js';
 
-// The flight minimap (src/ui/chart/chartMinimap.js) is the HUD's one scope on every device.
-const radarSource = readFileSync('src/ui/chart/chartMinimap.js', 'utf8');
-const coreSource = readFileSync('src/core/coreSystem.js', 'utf8');
-
-const requiredRadarFeatures = [
-  ['DPI-scaled canvas', 'devicePixelRatio'],
-  ['tactical/survey range toggle', 'setSurvey(!survey)'],
-  ['single active-objective key', 'sf-radar-objective-key'],
-  ['station and gate marks', "type === 'station'"],
-  ['asteroid marks', 'rocks,'],
-  ['colorblind stance colours', 'semanticColor(stance, colorblindMode)'],
-  ['lead marker', 'simLeadAim'],
-  ['objective waypoint marker', 'state.nav'],
-  ['objective waypoint label', 'waypointLabel'],
-  ['objective rim notch', 'drawObjectiveRimNotch'],
-  ['off-range hostile rim pins', 'offRangeHostiles'],
-  ['course hits on the scope', 'findCourse'],
-  ['spatial asteroid pass', 'nearbyAsteroidCandidates'],
-  ['live asteroid admission', 'isLiveAsteroidCandidate'],
-  ['indexed contact buckets', 'indexedContacts'],
-  ['radar contact index consumption', 'index.radarContacts'],
-  ['census reuse inside 200 ms of game time', 'CENSUS_REUSE_S'],
-];
-
-for (const [label, snippet] of requiredRadarFeatures) {
-  assert.ok(radarSource.includes(snippet), `minimap quality/perf feature missing: ${label}`);
+// The page uses the retained contact index. The simulation's grid is checked separately below.
+function checkFlightScope() {
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.playerId = 1;
+  const player = makeEntity({ id: 1, type: 'ship', team: 1 });
+  const pirate = makeEntity({ id: 2, type: 'ship', team: 3, pos: { x: 0, z: 180 },
+    data: { ai: { forcePlayerTarget: true } } });
+  const rock = makeEntity({ id: 3, type: 'asteroid', pos: { x: 125, z: 50 }, radius: 16 });
+  for (const e of [player, pirate, rock]) {
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+  }
+  const index = ensureEntityIndex(state);
+  assert.ok(index.radarContacts.includes(pirate) && index.radarAsteroids.includes(rock),
+    'the core index must publish live contacts and rocks');
+  const visits = { radarContacts: 0, radarAsteroids: 0 };
+  for (const key of Object.keys(visits)) {
+    index[key] = new Proxy(index[key], { get(rows, prop) {
+      if (typeof prop === 'string' && /^\d+$/.test(prop)) visits[key]++;
+      return rows[prop];
+    } });
+  }
+  state.nav.waypoint = { label: 'Test Beacon', pos: { x: 450, z: 40 } };
+  const fix = resolveMinimapObjective(state);
+  assert.equal(fix.waypointPos.x, 450);
+  assert.equal(fix.waypointPos.z, 40);
+  const dom = installDom();
+  const originalInterval = globalThis.setInterval;
+  let map;
+  try {
+    dom.doc.layout = 'flight';
+    window.devicePixelRatio = 2;
+    Object.freeze(state.settings.video);
+    state.settings.accessibility.colorblindMode = 'protanopia';
+    const ink = new Set();
+    let strokes = 0;
+    const make = dom.doc.createElement.bind(dom.doc);
+    dom.doc.createElement = (tag) => {
+      const el = make(tag);
+      if (tag === 'canvas') {
+        const ctx = el.getContext('2d');
+        ctx.stroke = () => { ink.add(ctx.strokeStyle); strokes++; };
+        ctx.fill = () => ink.add(ctx.fillStyle);
+        el.getContext = () => ctx;
+      }
+      return el;
+    };
+    globalThis.requestAnimationFrame = globalThis.setInterval = () => assert.fail('the HUD schedules scope draws');
+    map = createFlightMinimap({ state, bus: createBus() });
+    const canvas = map.el.querySelector('.sf-flight-chart');
+    const dial = map.el.querySelector('.sf-radar');
+    map.draw(true);
+    assert.ok(canvas.width > map.getStats().width, 'the scope uses a high-DPI backing store');
+    assert.match(canvas.getAttribute('aria-label'), /Objective TEST BEACON/);
+    assert.ok(ink.has(semanticColor('hostile', 'protanopia')), 'the hostile mark uses the active accessibility palette');
+    assert.equal(map.el.querySelectorAll('.sf-radar-objective-key').length, 1);
+    assert.ok(visits.radarContacts > 0 && visits.radarAsteroids > 0, 'a draw must read both retained buckets');
+    const first = { ...visits };
+    state.simTime += .1;
+    map.draw(true);
+    assert.equal(visits.radarContacts, first.radarContacts, 'reuse the contact census within 200 ms');
+    assert.ok(visits.radarAsteroids > first.radarAsteroids, 'live rocks still update on a cached census');
+    state.simTime += .11;
+    state.nav.waypoint = null;
+    map.draw(true);
+    assert.ok(visits.radarContacts > first.radarContacts, 'refresh the census after 200 ms');
+    assert.doesNotMatch(canvas.getAttribute('aria-label'), /TEST BEACON/);
+    // With every other mark frozen, only a lead belonging to this selection adds a cross.
+    state.player.targetId = pirate.id;
+    const lead = state.player.aimLead = { valid: true, targetId: pirate.id, dx: 70, dz: 20 };
+    map.draw(true);
+    strokes = 0;
+    map.draw(true);
+    const withLead = strokes;
+    lead.targetId = rock.id;
+    strokes = 0;
+    map.draw(true);
+    assert.ok(strokes < withLead, 'a stale intercept must lose its lead cross');
+    assert.equal(dial.getAttribute('aria-pressed'), 'false');
+    dial.click();
+    assert.equal(dial.getAttribute('aria-pressed'), 'true', 'the scope changes range in place');
+    return { draws: map.getStats().drawCalls, ...visits };
+  } finally {
+    map?.destroy();
+    globalThis.setInterval = originalInterval;
+    dom.restore();
+  }
 }
 
-const forbiddenQualityShortcuts = [
-  // settings.video.motionReduce is an accessibility read, not a render-scale edit.
-  ['render-scale edits', /settings\.video\.(?!motionReduce\b)|renderScale|pixelRatioCap/],
-  ['bloom disable', /bloom\s*=\s*false|bloom:\s*false/],
-  ['particle-quality downgrade', /particleQuality\s*=\s*['"]low|particleQuality:\s*['"]low/],
-  ['radar-rate throttle below HUD contract', /radarTick\s*=|setInterval|requestAnimationFrame/],
-];
-
-for (const [label, pattern] of forbiddenQualityShortcuts) {
-  assert.ok(!pattern.test(radarSource), `quality-reduction shortcut detected in chartMinimap.js: ${label}`);
-}
-
-assert.match(
-  radarSource,
-  /function\s+contactsFor[\s\S]*index\.radarContacts/,
-  'minimap contacts should come from the core entity index when available',
-);
-assert.match(
-  radarSource,
-  /function\s+asteroidsFor[\s\S]*index\.radarAsteroids/,
-  'minimap asteroid contacts should come from the core entity index when available',
-);
-assert.match(coreSource, /radarContacts:\s*\[\]/, 'core entity index should expose radarContacts');
-assert.match(coreSource, /radarAsteroids:\s*\[\]/, 'core entity index should expose radarAsteroids');
+const flightScope = checkFlightScope();
 
 const FIELD_SIDE = 60;
 const SPACING = 520;
@@ -141,8 +187,7 @@ const summary = {
   denseAdaptivePath,
   fullScanMs: Number(fullScanMs.toFixed(3)),
   spatialScanMs: Number(spatialScanMs.toFixed(3)),
-  qualityFeatureChecks: requiredRadarFeatures.length,
-  qualityShortcutChecks: forbiddenQualityShortcuts.length,
+  flightScope,
 };
 
 console.log(JSON.stringify(summary, null, 2));

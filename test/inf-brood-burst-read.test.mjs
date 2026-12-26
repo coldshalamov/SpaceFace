@@ -40,10 +40,16 @@ test('the burst wears the family\'s own voice — vent is the body colour, flash
   const hue = broodBurstHue('lantern_cyst', null);
   assert.deepEqual(hue.ventRgb, cyst.bodyColor.map((v) => Math.max(0, Math.min(1, v))),
     'the vent keeps the family\'s body colour');
+  // 0fcb41cb7f saturated the family hues (hot pink [1.00, 0.10, 0.55] for the cyst):
+  // a channel already at gamut top cannot burn hotter, so the core law is per-channel
+  // never-cooler plus a strictly hotter total push toward white-hot.
   for (let i = 0; i < 3; i++) {
-    assert.ok(hue.flashRgb[i] > hue.ventRgb[i], 'the core burns hotter than the vent');
+    assert.ok(hue.flashRgb[i] >= hue.ventRgb[i], 'the core never burns cooler than the vent');
     assert.ok(hue.flashRgb[i] <= 1, 'the flash never leaves the gamut');
   }
+  const flashSum = hue.flashRgb.reduce((a, b) => a + b, 0);
+  const ventSum = hue.ventRgb.reduce((a, b) => a + b, 0);
+  assert.ok(flashSum > ventSum, 'the core burns hotter than the vent overall');
   // Every live family the engine can name on the receipt resolves — none falls back.
   for (const def of [...SWARM_BROOD_FAMILIES, ...SWARM_BROOD_LATE_FAMILIES, ...SWARM_MACHINE_FAMILIES]) {
     const h = broodBurstHue(def.id, null);

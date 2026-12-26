@@ -10,7 +10,6 @@ import {
   BODY_SPECIALIZATION_BY_ID,
   CLAIMABLE_BODY_SITES,
 } from '../../data/claimableBodies.js';
-import { TECH_NODES } from '../../data/tech.js';
 import { claimModuleUnlockStatus } from '../../data/claimableBodies.js';
 import { builderClaimCostScale } from '../../data/pilotWork.js';
 import { relayDispatchReadiness } from '../../systems/claimsReadModel.js';
@@ -32,17 +31,12 @@ import { syncScrollExtent } from '../orrery/scrollExtent.js';
 
 import { injectBaseLayout } from '../orrery/baseLayouts.js';
 
-const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 const BASE_BUILD_PRIORITY = ['mod_depot', 'mod_refinery', 'mod_sensor_post', 'mod_throughline_sling', 'mod_defense', 'mod_teleporter'];
 
 function pretty(id) { return (id || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
 // a status word reads in sentence case ("Active"), never in capitals
 function sentenceCase(text) { return text ? text.charAt(0).toUpperCase() + text.slice(1) : text; }
 function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
-function techName(id) {
-  const node = TECH_BY_ID.get(id);
-  return (node && node.name) || String(id || 'required tech').replace(/^tech_/, '').replace(/_/g, ' ');
-}
 
 /** Describe the irreversible credit/material commitment before invoking the claims owner. */
 export function describeBaseInvestmentConfirm(item, player = {}, body = {}, options = {}) {

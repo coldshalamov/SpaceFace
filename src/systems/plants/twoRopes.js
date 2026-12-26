@@ -37,7 +37,6 @@ export const TWO_ROPES_TUNING = Object.freeze({
   memoryCap: 4,            // active hauls
 });
 
-
 /** Pure: does a throw inside `delayS` of the groan, within `rangeWu` of the catch, add a rope? */
 export function addsSecondRope(sinceGroanS, distToCatchWu, tuning = TWO_ROPES_TUNING) {
   return sinceGroanS >= 0 && sinceGroanS <= tuning.holdWindowS && distToCatchWu <= tuning.assistRangeWu;
@@ -77,7 +76,6 @@ export const twoRopesPlant = {
     // game:newGame: _cleanup drops the stale _colmId/_catchId (its removals no-op — the
     // old entities are already gone) so _ensureProps respawns; the Well's quiet gate and
     // the hailed-first memory are the prior session's and drop with it.
-    on('game:newGame', () => { this._cleanup(); this._quietUntil = 0; this._hailedFirst = false; });
   },
 
   update(dt, state) {

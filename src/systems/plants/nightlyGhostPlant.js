@@ -14,7 +14,7 @@
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
-import { isSwarmRuleset } from '../survivalSwarm.js';
+import { liveSwarmRunInProgress } from '../../core/runState.js';
 
 export const PLANTS_NIGHTLY_GHOST_EVENT = 'plants:nightlyGhost';
 
@@ -66,10 +66,7 @@ export const nightlyGhostPlant = {
   // ---- internals ----
 
   _liveRun() {
-    const run = this.state && this.state.run;
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return null;
-    if (run.phase === 'inactive' || run.phase === 'ended') return null;
-    return run;
+    return liveSwarmRunInProgress(this.state);
   },
 
   _now: encounter.numericTime,

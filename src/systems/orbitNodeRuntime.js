@@ -196,14 +196,7 @@ function assignOrbitFieldTeam(world, nodes, host) {
   for (let i = 0; i < nodes.length; i++) {
     const field = kernel.get(nodes[i].id);
     if (!field) continue;
-    kernel.register({
-      ...field,
-      team: host && host.team != null ? host.team : null,
-      filters: {
-        ...(field.filters || {}),
-        excludeSourceTeam: !!(host && host.team != null),
-      },
-    });
+    kernel.register({ ...field, team: host && host.team != null ? host.team : null });
   }
 }
 

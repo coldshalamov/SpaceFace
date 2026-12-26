@@ -68,8 +68,14 @@ function compose(library, decalId, factionId) {
   const owner = new THREE.Group();
   owner.userData.kind = 'ship';
   scene.add(owner);
-  const entity = { id: 'identity-fixture', type: 'ship', alive: true, radius: 12, team: 0,
-    isPlayer: true, factionId, data: { defId: 'ship_kestrel', appearance: { decalId } } };
+  // decalId null = a faction-flown Hitch (no appearance record, not the
+  // player's). 5504bb9b12: no paint choice hides the player's own mark, so
+  // the bare case is ownership, not the decal id.
+  const entity = decalId === null
+    ? { id: 'identity-fixture', type: 'ship', alive: true, radius: 12, team: 0,
+        isPlayer: false, factionId, data: { defId: 'ship_kestrel' } }
+    : { id: 'identity-fixture', type: 'ship', alive: true, radius: 12, team: 0,
+        isPlayer: true, factionId, data: { defId: 'ship_kestrel', appearance: { decalId } } };
   return buildComposedShip(entity, library, scene, owner, { requiredWholeShip: true });
 }
 
@@ -83,11 +89,12 @@ function staticIndexCount(root) {
 
 test('the Kestrel package keeps its personal lettering per instance and per cached template', () => {
   const { library, hull, mark } = fixture(true);
-  const bare = compose(library, 'none', 'fixture-package-mark');
-  const bareHit = compose(library, 'none', 'fixture-package-mark');
+  const bare = compose(library, null, 'fixture-package-mark');
+  const bareHit = compose(library, null, 'fixture-package-mark');
   const personal = compose(library, 'borrowed_time', 'fixture-package-mark');
   const personalHit = compose(library, 'borrowed_time', 'fixture-package-mark');
-  for (const result of [bare, bareHit, personal, personalHit]) assert.ok(result);
+  const playerNone = compose(library, 'none', 'fixture-package-mark');
+  for (const result of [bare, bareHit, personal, personalHit, playerNone]) assert.ok(result);
   assert.equal(bareHit.fromFlightTemplateCache, true);
   assert.equal(personalHit.fromFlightTemplateCache, true);
   for (const result of [bare, bareHit]) {
@@ -100,9 +107,11 @@ test('the Kestrel package keeps its personal lettering per instance and per cach
   for (const result of [personal, personalHit]) {
     assert.equal(result.root.getObjectByName('LOD0_Armor_ivory').visible, true);
   }
+  assert.equal(playerNone.root.getObjectByName('LOD0_Armor_ivory').visible, true,
+    'the player mark stays under a none decal (5504bb9b12)');
   assert.equal(mark.visible, true, 'the shared source is unchanged');
   assert.equal(hull.visible, true);
-  for (const result of [bare, bareHit, personal, personalHit]) {
+  for (const result of [bare, bareHit, personal, personalHit, playerNone]) {
     result.releaseFlightTemplate?.('identity-test');
     for (const instance of result.renderPackageInstances || []) instance.dispose?.();
   }
@@ -110,7 +119,7 @@ test('the Kestrel package keeps its personal lettering per instance and per cach
 
 test('the ordinary GLB composition omits the same mark before static batching', () => {
   const { library, mark } = fixture(false);
-  const bare = compose(library, 'none', 'fixture-raw-bare-mark');
+  const bare = compose(library, null, 'fixture-raw-bare-mark');
   const personal = compose(library, 'borrowed_time', 'fixture-raw-personal-mark');
   assert.ok(bare && personal);
   assert.equal(staticIndexCount(personal.root) - staticIndexCount(bare.root), mark.geometry.index.count,

@@ -3,6 +3,7 @@
  * This deliberately supports only the validated rigid, texture-free GLB subset emitted by
  * tools/ruckus/pack-model.mjs. Unsupported assets fail loudly at build/test time.
  */
+import { disposeCharacterVisual } from '../disposeSubtree.js';
 import * as THREE from 'three';
 import { RUCKUS_MESH_KEYS, RUCKUS_MESH_ASSETS } from './ruckusMeshData.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
@@ -236,11 +237,7 @@ function populateRuckusVisual(root, entity, part) {
   root.userData.updateAuthoredMotion(entity, 0);
 }
 export function disposeRuckusVisual(root) {
-  if (!root || root.userData.ruckusDisposed) return;
-  root.userData.ruckusDisposed = true;
-  const materials = new Set(), geometries = new Set();
-  root.traverse(o => { if (o.geometry && !o.geometry.userData.spacefaceSharedAsset) geometries.add(o.geometry); if (o.material) materials.add(o.material); });
-  for (const g of geometries) g.dispose(); for (const m of materials) m.dispose(); root.removeFromParent();
+  disposeCharacterVisual(root, 'ruckusDisposed');
 }
 // Demand warm: the four authored GLBs stay off standalone Crucible's initial request path.
 // New Adventure and local Continue can await this promise up front. It resolves after the

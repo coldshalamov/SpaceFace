@@ -67,7 +67,7 @@ test('watchOpeningHandles opens a span while the handle runs and never duplicate
 test('watchOpeningHandles closes the span when the handle rejects', async () => {
   let rejectHandle;
   const pending = new Promise((resolve, reject) => { rejectHandle = reject; });
-  const session = { promises: { liveScenePresent: pending } };
+  const session = { promises: { authoredGpuAdmission: pending } };
   const ledger = createBootLedger(() => 5);
   watchOpeningHandles(session, ledger);
   rejectHandle(new Error('admission failed'));

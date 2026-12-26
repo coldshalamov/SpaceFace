@@ -271,6 +271,21 @@ export function racingCorridorSceneryShift(state, sectorId, pos, radius = 0, sea
   return { x: moved.x - pos.x, z: moved.z - pos.z };
 }
 
+/** A temporary circuit keeps its line clear: a loose solid one-off that blocks the hull path moves
+ * just off it, on the side it already sits. Any other keeps its seat (rope lines are tuned around
+ * where they stand, and a long move drops it into them). */
+export function racingOneOffSeat(state, sectorId, pos, oneOff) {
+  const session = sessions.get(state);
+  const plan = session?.plans.get(sectorId);
+  if (!oneOff.physicalBody || !plan || registeredSectors.get(state.world?.sectors?.[sectorId]) !== session) return pos;
+  const reach = oneOff.radius + plan.layout.hullRadiusWU;
+  const near = plan.keepouts.map(({ a, b }) => closestOnSegment(pos, a, b))
+    .reduce((best, p) => (p.distance < best.distance ? p : best));
+  if (near.distance >= reach || !near.distance) return pos;
+  const out = (reach + 8) / near.distance;
+  return { x: near.x + (pos.x - near.x) * out, z: near.z + (pos.z - near.z) * out };
+}
+
 /** Solid table props also use this membrane; kit/aftermath rows bypass the field arranger. */
 export function racingDressingSpec(state, spec) {
   if (spec?.collides !== true || !finitePoint(spec.pos)) return spec;
@@ -355,6 +370,11 @@ function nativeRacingStatics(sector, plan) {
   if (sector.id === APERTURE_SECTOR_ID && finitePoint(APERTURE_PLUG.pos)
     && Number.isFinite(APERTURE_PLUG.radius)) {
     marks.push({ pos: APERTURE_PLUG.pos, radius: APERTURE_PLUG.radius });
+  }
+  // Gates are spawned after the fields, so a banked rock would otherwise land in a ring.
+  for (const gate of sector.gates || []) {
+    if (!gate || !finitePoint(gate.pos)) continue;
+    marks.push({ pos: { x: gate.pos.x + plan.origin.x, z: gate.pos.z + plan.origin.z }, radius: 70 });
   }
   for (const oneOff of WORLD_ONE_OFFS) {
     if (!oneOff || oneOff.sectorId !== sector.id || !oneOff.physicalBody) continue;
