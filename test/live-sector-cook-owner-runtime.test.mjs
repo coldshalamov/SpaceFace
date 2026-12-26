@@ -35,7 +35,7 @@ import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectS
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
 import { registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
-import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, publishRequirementReadiness, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
@@ -55,7 +55,6 @@ import { createLoadRequirement, getLoadRequirement, getLoadSession, watchOpening
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 globalThis.getLoadRequirement = getLoadRequirement;
-globalThis.publishRequirementReadiness = publishRequirementReadiness;
 // Production free variables the extracted renderer slices now reference (the
 // evaluate() proxy falls back to globals): vesta framing (renderer.js import),
 // the one-clock reader, representative-actor sync, the authored-upgrade resume,
@@ -520,7 +519,10 @@ function loadingFixture() {
   const begin = state.render.beginOpeningLoadingAdmission;
   state.render.prepareOpeningFirstPicture = async () => true;
   state.render.captureOpeningSubmissionPlan = () => ({ complete: true, firstPlayablePipelineSet: { complete: true } });
-  state.render.drainOpeningSubmissionPlan = async () => ({ ok: true });
+  state.render.drainOpeningSubmissionPlan = async (plan, { originatingRequirement }) => {
+    originatingRequirement.completeUnit('shadow', { contextEpoch: state.contextRestoreSeq ?? null });
+    return { ok: true };
+  };
   state.render.prepareOpeningGpuResources = async () => ({ skipped: false });
   return { state, owner, cook, calls, begin };
 }
@@ -1292,7 +1294,6 @@ test('actual restore plus keep-GPU preserves replacement hold from old pipeline'
   holdArrivalRequirement(f);
   f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
   f.values.reattachResidentGpuMeshes = () => {};
-  f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
   getLoadSession(f.state).holds.firstFlightResidencyUntil = null;
   getLoadSession(f.state.render).holds.sectorShellAdmissionSerial = 8;
   assert.equal((await evaluate(preflightCode, f.owner, f.values)()).reason, 'session-recook-keep-gpu');
@@ -1381,7 +1382,6 @@ function mobilePreflightFixture() {
   const f = preflightFixture();
   f.values.survivalRunHoldsArena = () => false;
   f.values.isMobileRenderContext = () => true;
-  f.values.prepareMobileOpeningFirstPicture = prepareMobileOpeningFirstPicture;
   f.values.isFirstFlightCookEntity = isFirstFlightCookEntity;
   f.values.isInitialAuthoredCompositionEntity = isInitialAuthoredCompositionEntity;
   f.values.collectFirstFlightEffectRoots = collectFirstFlightEffectRoots;
@@ -1390,12 +1390,13 @@ function mobilePreflightFixture() {
   // ledger observers directly (watchOpeningHandles), so no mark is owed here any more.
   const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [{ id: 'player' }] };
   Object.assign(f.state.render, {
-    prepareOpeningFirstPicture: async () => true,
+    prepareOpeningFirstPicture: async () => { f.marks.push('seal'); return true; },
     *captureOpeningSubmissionPlanSteps() { getLoadSession(f.state.render).picture.plan = plan; return plan; },
     // Mirror the real drain contract: completing a leaf stamps its unit.
     drainOpeningSubmissionPlan: async (candidate) => {
       assert.equal(candidate, plan);
       const requirement = getLoadSession(f.state.render).requirement;
+      requirement?.completeUnit('shadow', { contextEpoch: f.state.contextRestoreSeq ?? null });
       for (const leaf of plan.drawLeaves) {
         requirement?.completeUnit(`leaf:${leaf.id}`, { contextEpoch: f.state.contextRestoreSeq ?? null });
       }
@@ -1403,29 +1404,36 @@ function mobilePreflightFixture() {
     },
     prepareOpeningGpuResources: async () => ({ skipped: false, openingSubmissionPlan: plan }),
   });
-  return { ...f, plan, preflight: evaluate(preflightCode, f.owner, f.values) };
+  const stage = evaluate(preflightCode, f.owner, f.values);
+  let staged;
+  f.state.render.prepareLiveSectorBeforeFlight = async options => (staged = await stage(options));
+  async function preflight() {
+    await waitForOpeningFirstPicture(f.state);
+    return staged;
+  }
+  return { ...f, plan, preflight };
 }
 
 test('mobile preflight admits the exact picture and cleans up its publication guards once', async () => {
   const f = mobilePreflightFixture();
   const result = await f.preflight();
   assert.equal(result.mobileFirstPicture, true);
-  assert.equal(result.plan, f.plan);
+  assert.equal(getLoadSession(f.state).picture.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'seal']);
 });
 
 test('ordinary desktop preflight admits required picture resources without a future-roster cook', async () => {
   const f = mobilePreflightFixture();
   f.values.isMobileRenderContext = () => false;
   f.values.waitForOpeningCompositionSettled = () => { throw new Error('broad composition cook ran'); };
-  const result = await evaluate(preflightCode, f.owner, f.values)();
-  assert.equal(result.exactFirstPicture, true);
+  const result = await f.preflight();
+  assert.equal(getLoadSession(f.state).picture.ready, true);
   assert.equal(result.mobileFirstPicture, false);
-  assert.equal(result.plan, f.plan);
+  assert.equal(getLoadSession(f.state).picture.plan, f.plan);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'ceres');
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'seal']);
 });
 
 test('finite opening waits for its real player plasma admission and rests it before the picture seal', async () => {
@@ -1446,10 +1454,10 @@ test('finite opening waits for its real player plasma admission and rests it bef
   f.state.render.prepareOpeningFirstPicture = async () => {
     assert.equal(released, 1); picture = true; return true;
   };
-  const run = evaluate(preflightCode, f.owner, f.values)();
+  const run = f.preflight();
   await nextTurn(); assert.equal(picture, false);
   gate.resolve({ ok: true });
-  assert.equal((await run).exactFirstPicture, true);
+  assert.equal((await run).skipped, false);
   assert.equal(picture, true); assert.equal(released, 1);
 });
 
@@ -1479,9 +1487,9 @@ test('ordinary desktop preflight refuses incomplete required GPU admission', asy
   f.values.isMobileRenderContext = () => false;
   f.values.waitForOpeningCompositionSettled = () => { throw new Error('broad composition cook ran'); };
   f.state.render.prepareOpeningGpuResources = async () => ({ skipped: false, partial: true });
-  await assert.rejects(evaluate(preflightCode, f.owner, f.values)(), /GPU resources were not admitted/);
+  await assert.rejects(f.preflight(), /GPU resources were not admitted/);
   assert.equal(f.state.render.sessionLiveSectorCookedId, undefined);
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'seal']);
 });
 
 function spindlePreflightFixture() {
@@ -1526,8 +1534,8 @@ test('finite preflight preserves the on-table spindle exception without a future
   const f = spindlePreflightFixture();
   assert.equal(isInitialAuthoredCompositionEntity(f.spindle, f.state), false);
   assert.equal(isFirstFlightCookEntity(f.spindle, f.state), true);
-  const result = await evaluate(preflightCode, f.owner, f.values)();
-  assert.equal(result.exactFirstPicture, true);
+  const result = await f.preflight();
+  assert.equal(getLoadSession(f.state).picture.ready, true);
   // The spindle's GPU admission completes before the picture seal publishes (hold/freeze):
   // the deleted pending-count watch that used to mark this ordering point is gone (LOAD-16).
   assert.ok(f.marks.indexOf('admit-spindle') >= 0
@@ -1554,7 +1562,7 @@ test('New Adventure and Continue both stage the near ring and leave far traffic 
     const admitted = [];
     f.values.admitSubjectPipelines = async subject => admitted.push(subject);
     const result = await evaluate(preflightCode, f.owner, f.values)();
-    assert.equal(result.exactFirstPicture, true);
+    assert.equal(result.skipped, false);
     assert.deepEqual(admitted, [root]);
   }
 });
@@ -1642,18 +1650,21 @@ test('mobile preflight rejects a required admission failure and restores the cur
   await assert.rejects(f.preflight(), (failure) => failure === error);
   assert.equal(f.state.render.sessionLiveSectorCookedId, undefined);
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
-  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'freeze']);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold', 'seal']);
 });
 
 test('superseded mobile preflight preserves the replacement publication guards', async () => {
   const f = mobilePreflightFixture();
   const pending = deferred();
-  f.state.render.prepareOpeningFirstPicture = () => pending.promise;
+  const entered = deferred();
+  f.state.render.prepareOpeningFirstPicture = () => { entered.resolve(); return pending.promise; };
   const run = f.preflight();
+  await entered.promise;
   f.state.world.enterSerial = 8;
   pending.resolve(true);
-  assert.equal((await run).reason, 'sector-superseded');
-  assert.deepEqual(f.marks, ['discard-speculative-warm']);
+  await assert.rejects(run, /superseded/);
+  assert.deepEqual(f.marks, ['discard-speculative-warm', 'hold']);
+  assert.notEqual(getLoadSession(f.state).picture.ready, true);
 });
 
 test('preflight same-sector cancellation returns cleanly without stale finalizer writes', async () => {
@@ -1925,7 +1936,6 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
       calls.push('geometry-refill');
     };
     f.values.assertPackageGeometryRefillReady = () => {};
-    f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
     f.values.rehearseScene = (rendererArg, target, sceneArg, cameraArg) => {
       try { rendererArg.setRenderTarget(target); rendererArg.render(sceneArg, cameraArg); }
       finally { rendererArg.setRenderTarget(null); }
@@ -1941,6 +1951,8 @@ test('keep-GPU rehearsal skips a resident census and rescans geometry only after
         : pending === 'geometry' ? ['census', 'geometry-refill'] : [];
       // a0a443f9a6 (PLAY-FRAME): rehearsal renders to the graph target via
       // rehearseScene and no longer finishes the GL context afterwards.
+      assert.deepEqual(calls, payloadWork);
+      receipt.rehearse();
       assert.deepEqual(calls, [...payloadWork, 'rehearsal']);
     } finally {
       texture.dispose();

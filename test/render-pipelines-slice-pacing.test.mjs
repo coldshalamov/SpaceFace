@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import '../scripts/test-kit/register.mjs';
 const THREE = await import('three');
 const {
-  createSlicedYield, OPENING_CENSUS_SLICE_MS, prepareFlightPrograms, prepareMobileOpeningFirstPicture,
+  createSlicedYield, OPENING_CENSUS_SLICE_MS, prepareFlightPrograms, admitOpeningPicture,
 } = await import('../src/render/pipelineReadiness.js');
 const { flightBindings } = await import('../src/render/programTable.js');
 
@@ -196,7 +196,7 @@ test('the opening plan capture shares one presented frame across cheap census le
     async drainOpeningSubmissionPlan() { order.push('admit'); return { materials: 0 }; },
     async prepareOpeningGpuResources() { order.push('resources'); return { skipped: false, textures: 0 }; },
   };
-  const admitted = await prepareMobileOpeningFirstPicture(render, {
+  const admitted = await admitOpeningPicture(render, {
     yieldToMain: async () => { seen.waitsAfter.push(seen.legs); },
   });
 
@@ -218,7 +218,7 @@ test('the opening plan capture still checks its owner before every census leg', 
     async drainOpeningSubmissionPlan() { throw new Error('a retired owner must not reach admission'); },
     async prepareOpeningGpuResources() { throw new Error('a retired owner must not reach residency'); },
   };
-  await assert.rejects(prepareMobileOpeningFirstPicture(render, {
+  await assert.rejects(admitOpeningPicture(render, {
     isActive: () => active, yieldToMain: async () => {},
   }), /superseded/);
   assert.equal(legs, 7,
