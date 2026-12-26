@@ -5,6 +5,7 @@
 // a train strike. "Blue band. Cold to the touch. That's mine."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
 
@@ -26,17 +27,12 @@ export const J13_WRONG_TUNING = Object.freeze({
   carryDurationS: 8,
 });
 
-export const jobWrongAddress = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_WRONG_TUNING.sector]),
-  name: 'jobWrongAddress',
+const T = J13_WRONG_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const jobWrongAddress = roadsideJob({
+  name: 'jobWrongAddress', site: T,
+  settled: world => world.tethysClinicLight === 'green',
+  reset() {
     this._crateId = null;
     this._paddleId = null;
     this._trainIds = [];
@@ -44,9 +40,7 @@ export const jobWrongAddress = {
     this._switched = false;
     this._switchAt = null;
     this._damaged = false;
-    this._done = false;
   },
-
   _clinicLight(state, light) {
     state.world.tethysClinicLight = light;
   },
@@ -62,47 +56,31 @@ export const jobWrongAddress = {
       this.bus.emit('toast', { text: 'Clinic light turns green — Ilse\'s crate arrived intact.', kind: 'good', ttl: 4 });
     }
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== J13_WRONG_TUNING.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const T = J13_WRONG_TUNING;
-
-    if (!this._spawned) {
-      if (state.world.tethysClinicLight === 'green') return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const crate = this.helpers.spawnEntity({
-        type: 'prop', mass: 60, radius: 8,
-        pos: { ...T.crateDock }, vel: { x: 0, z: 0 },
-        data: { jobBlueCrate: true, tetherable: true, nonHostile: true, scanLabel: 'BLUE-BAND CRATE', fragile: true },
+  spawn() {
+    const crate = this.helpers.spawnEntity({
+      type: 'prop', mass: 60, radius: 8,
+      pos: { ...T.crateDock }, vel: { x: 0, z: 0 },
+      data: { jobBlueCrate: true, tetherable: true, nonHostile: true, scanLabel: 'BLUE-BAND CRATE', fragile: true },
+    });
+    if (crate && crate.id != null) this._crateId = crate.id;
+    const paddle = this.helpers.spawnEntity({
+      type: 'prop', mass: 40, radius: 6,
+      pos: { ...T.paddle }, vel: { x: 0, z: 0 },
+      data: { jobSwitchPaddle: true, nonHostile: true, scanLabel: 'TRACK SWITCH' },
+    });
+    if (paddle && paddle.id != null) this._paddleId = paddle.id;
+    // The Noon Train: three live strings crossing between dock and clinic, deterministic.
+    for (let i = 0; i < 3; i += 1) {
+      const car = this.helpers.spawnEntity({
+        type: 'ship', team: 0, mass: 260, radius: 12,
+        pos: { x: T.crateDock.x + 160 + i * 220, z: T.trainTrackZ[i] },
+        vel: { x: -T.trainSpeedWuS, z: 0 },
+        data: { jobNoonTrain: true, nonHostile: true, scanLabel: 'NOON TRAIN STRING' },
       });
-      if (crate && crate.id != null) this._crateId = crate.id;
-      const paddle = this.helpers.spawnEntity({
-        type: 'prop', mass: 40, radius: 6,
-        pos: { ...T.paddle }, vel: { x: 0, z: 0 },
-        data: { jobSwitchPaddle: true, nonHostile: true, scanLabel: 'TRACK SWITCH' },
-      });
-      if (paddle && paddle.id != null) this._paddleId = paddle.id;
-      // The Noon Train: three live strings crossing between dock and clinic, deterministic.
-      for (let i = 0; i < 3; i += 1) {
-        const car = this.helpers.spawnEntity({
-          type: 'ship', team: 0, mass: 260, radius: 12,
-          pos: { x: T.crateDock.x + 160 + i * 220, z: T.trainTrackZ[i] },
-          vel: { x: -T.trainSpeedWuS, z: 0 },
-          data: { jobNoonTrain: true, nonHostile: true, scanLabel: 'NOON TRAIN STRING' },
-        });
-        if (car && car.id != null) this._trainIds.push(car.id);
-      }
-      return;
+      if (car && car.id != null) this._trainIds.push(car.id);
     }
-
-    if (this._done) return;
+  },
+  step(dt, state, player, now) {
     const crate = this._crateId != null && state.entities.get(this._crateId);
     if (!crate || crate.alive === false || !crate.pos) return;
     if (!crate.vel) crate.vel = { x: 0, z: 0 };
@@ -164,17 +142,14 @@ export const jobWrongAddress = {
 
     // Way 2: rope it across the live tracks yourself.
     if (!this._switched) {
-      const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-        && Object.values(state.combat.attachments.byId).some((att) => att
-          && String(att.targetId) === String(crate.id) && String(att.ownerId) === String(state.playerId));
+      const latched = playerAttached(state, crate);
       if (latched) {
         const dx = player.pos.x - crate.pos.x;
         const dz = player.pos.z - crate.pos.z;
         const d = Math.hypot(dx, dz) || 1;
         crate.vel.x = (dx / d) * 26;
         crate.vel.z = (dz / d) * 26;
-        crate.pos.x += crate.vel.x * dt;
-        crate.pos.z += crate.vel.z * dt;
+        drift(crate, dt);
       }
       if (distXZDefaulted(crate.pos, T.clinic) <= T.clinicRadiusWu) {
         if (!this._damaged) {
@@ -191,19 +166,4 @@ export const jobWrongAddress = {
       }
     }
   },
-
-  destroy() {
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._crateId = null;
-    this._paddleId = null;
-    this._trainIds = [];
-    this._hailed = false;
-    this._switched = false;
-    this._switchAt = null;
-    this._damaged = false;
-    this._done = false;
-  },
-};
+});

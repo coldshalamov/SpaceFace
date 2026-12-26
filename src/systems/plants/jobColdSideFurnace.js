@@ -4,6 +4,7 @@
 // way the trench seals and Vesta pours faster for everyone.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
 
@@ -27,70 +28,45 @@ function speed(e) {
   return Math.hypot(e.vel ? e.vel.x || 0 : 0, e.vel ? e.vel.z || 0 : 0);
 }
 
-export const jobColdSideFurnace = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_TRENCH_TUNING.sector]),
-  name: 'jobColdSideFurnace',
+const T = J13_TRENCH_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const jobColdSideFurnace = roadsideJob({
+  name: 'jobColdSideFurnace', site: T,
+  settled: world => world.vestaTrenchFixed === true,
+  reset() {
     this._patchId = null;
     this._haulerId = null;
     this._holdS = 0;
     this._pinned = false;
     this._haulerWavedOff = false;
-    this._done = false;
-    this._unsubs = [];
-    const on = (ev, fn) => {
-      if (!this.bus || typeof this.bus.on !== 'function') return;
-      this._unsubs.push(this.bus.on(ev, fn));
-    };
+  },
+  bind(on) {
     on('massSeed:staked', (p) => {
       if (!this._done && this._patchId != null && p && String(p.targetId) === String(this._patchId)) {
         this._pinned = true;
       }
     });
   },
-
   _crackPos() {
-    const T = J13_TRENCH_TUNING;
     return { x: T.anchor.x + T.crackOffset.x, z: T.anchor.z + T.crackOffset.z };
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    const T = J13_TRENCH_TUNING;
-    if ((state.world && state.world.currentSectorId) !== T.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
+  spawn() {
     const crack = this._crackPos();
-
-    if (!this._spawned) {
-      if (state.world.vestaTrenchFixed === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const patch = this.helpers.spawnEntity({
-        type: 'prop', mass: 140, radius: 10,
-        pos: { x: T.anchor.x - 120, z: T.anchor.z + 80 }, vel: { x: 0, z: 0 },
-        data: { jobTrenchPatch: true, tetherable: true, nonHostile: true, scanLabel: 'PATCH PLATE' },
-      });
-      if (patch && patch.id != null) this._patchId = patch.id;
-      const hauler = this.helpers.spawnEntity({
-        type: 'ship', team: 0, mass: 220, radius: 12,
-        pos: { x: crack.x + 420, z: crack.z - 260 }, vel: { x: -22, z: 14 },
-        data: { jobTrenchHauler: true, nonHostile: true, scanLabel: 'APPROACHING HAULER' },
-      });
-      if (hauler && hauler.id != null) this._haulerId = hauler.id;
-      return;
-    }
-
-    if (this._done) return;
+    const patch = this.helpers.spawnEntity({
+      type: 'prop', mass: 140, radius: 10,
+      pos: { x: T.anchor.x - 120, z: T.anchor.z + 80 }, vel: { x: 0, z: 0 },
+      data: { jobTrenchPatch: true, tetherable: true, nonHostile: true, scanLabel: 'PATCH PLATE' },
+    });
+    if (patch && patch.id != null) this._patchId = patch.id;
+    const hauler = this.helpers.spawnEntity({
+      type: 'ship', team: 0, mass: 220, radius: 12,
+      pos: { x: crack.x + 420, z: crack.z - 260 }, vel: { x: -22, z: 14 },
+      data: { jobTrenchHauler: true, nonHostile: true, scanLabel: 'APPROACHING HAULER' },
+    });
+    if (hauler && hauler.id != null) this._haulerId = hauler.id;
+  },
+  step(dt, state, player) {
+    const crack = this._crackPos();
     const patch = this._patchId != null && state.entities.get(this._patchId);
     // Ids are recycled: once the plate is retired its id may name a body this job must not move.
     if (!patch || patch.alive === false || !patch.pos || patch.data?.jobTrenchPatch !== true) return;
@@ -101,8 +77,7 @@ export const jobColdSideFurnace = {
     const hauler = this._haulerId != null && state.entities.get(this._haulerId);
     if (hauler && hauler.alive !== false && hauler.pos && hauler.vel) {
       if (!this._haulerWavedOff) {
-        hauler.pos.x += hauler.vel.x * dt;
-        hauler.pos.z += hauler.vel.z * dt;
+        drift(hauler, dt);
         if (distXZDefaulted(player.pos, hauler.pos) <= T.haulerBumpWu && speed(player) >= T.haulerBumpMinSpeedWuS) {
           this._haulerWavedOff = true;
           hauler.vel.x = -hauler.vel.x * 1.4;
@@ -113,15 +88,12 @@ export const jobColdSideFurnace = {
           }
         }
       } else {
-        hauler.pos.x += hauler.vel.x * dt;
-        hauler.pos.z += hauler.vel.z * dt;
+        drift(hauler, dt);
       }
     }
 
     // Carrying the patch: latched, it follows the rope. Pinned, it sets itself.
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(patch.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, patch);
     if (this._pinned) {
       // Pinned: the patch seats itself flush on the crack and holds hands-free.
       const dx = crack.x - patch.pos.x;
@@ -139,13 +111,11 @@ export const jobColdSideFurnace = {
       const d = Math.hypot(dx, dz) || 1;
       patch.vel.x = (dx / d) * 26;
       patch.vel.z = (dz / d) * 26;
-      patch.pos.x += patch.vel.x * dt;
-      patch.pos.z += patch.vel.z * dt;
+      drift(patch, dt);
     } else {
       patch.vel.x *= (1 - 0.4 * dt);
       patch.vel.z *= (1 - 0.4 * dt);
-      patch.pos.x += patch.vel.x * dt;
-      patch.pos.z += patch.vel.z * dt;
+      drift(patch, dt);
     }
 
     // Flush contact accumulates the hold; drifting off bleeds it back.
@@ -167,21 +137,4 @@ export const jobColdSideFurnace = {
       }
     }
   },
-
-  destroy() {
-    if (Array.isArray(this._unsubs)) {
-      for (const off of this._unsubs) { try { if (typeof off === 'function') off(); } catch (_) {} }
-    }
-    this._unsubs = [];
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._patchId = null;
-    this._haulerId = null;
-    this._holdS = 0;
-    this._pinned = false;
-    this._haulerWavedOff = false;
-    this._done = false;
-  },
-};
+});

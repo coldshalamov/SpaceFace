@@ -1,9 +1,10 @@
 // Chance encounters start on approach and keep running when the pilot flies away.
 // plantRuntime owns the clock and restarts. Each encounter supplies fresh spawn
 // specs in arrival order, then decides what the pilot's actions mean.
+import { distXZDefaulted } from '../core/math.js';
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { beginEncounter, kept, listenIfPresent, unsubscribe } from './plantSupport.js';
+import { beginEncounter, kept, listenIfPresent, unsubscribe, unsubscribeSafely } from './plantSupport.js';
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
   const anchor = Object.freeze(sectorLocalToGlobalForSector({ x, z }, sectorId));
@@ -108,6 +109,40 @@ export function laneEncounter({ name, site, destination, needsVelocity, receipt,
           : spawnActor(this, spec);
       }
       enter?.call(this, scene, now);
+    },
+  };
+}
+
+// Roadside jobs share an approach and a saved world outcome. Keep spawn calls
+// sequential: some actors depend on an earlier spawn, and the host records each
+// body for cleanup on departure. Offers can listen even before the first turn.
+export function roadsideJob({ name, site, settled, reset, bind, close, spawn, step, ...actions }) {
+  return {
+    name, modes: ['flight'], sectors: Object.freeze([site.sector]),
+    ...actions,
+    init(ctx) {
+      // beginEncounter calls destroy, which also resets the job's local fields.
+      beginEncounter(this, ctx, { nullableBus: true });
+      if (bind) bind.call(this, listenIfPresent(this));
+    },
+    destroy() {
+      close?.call(this);
+      unsubscribeSafely(this);
+      this.state = this.bus = this.helpers = null;
+      this._spawned = this._done = false;
+      reset.call(this);
+    },
+    update(dt, state) {
+      if (state?.mode !== 'flight' || state.run?.kind === 'survival') return;
+      if (state.world?.currentSectorId !== site.sector || this._done) return;
+      const player = state.entities?.get(state.playerId);
+      if (!player?.pos) return;
+      const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+      if (this._spawned) return step.call(this, dt, state, player, now);
+      if (settled(state.world) || distXZDefaulted(player.pos, site.anchor) > site.activationRadiusWu) return;
+      if (typeof this.helpers?.spawnEntity !== 'function') return;
+      this._spawned = true;
+      spawn.call(this, now);
     },
   };
 }

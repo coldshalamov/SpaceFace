@@ -3,6 +3,7 @@
 // line at full pace, on a Weight-thread cache that reads 12.4 heavier than its volume.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
@@ -20,49 +21,27 @@ export const J13_NINTH_TUNING = Object.freeze({
   relicTowClearWu: 220,
 });
 
-export const heistNinthMouthDoor = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_NINTH_TUNING.sector]),
-  name: 'heistNinthMouthDoor',
+const T = J13_NINTH_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const heistNinthMouthDoor = roadsideJob({
+  name: 'heistNinthMouthDoor', site: T,
+  settled: world => world.ninthMouthDoorOpened === true,
+  reset() {
     this._doorId = null;
     this._relicId = null;
     this._slowNoted = false;
     this._opened = false;
-    this._done = false;
   },
 
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    const T = J13_NINTH_TUNING;
-    if ((state.world && state.world.currentSectorId) !== T.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-
-    if (!this._spawned) {
-      if (state.world.ninthMouthDoorOpened === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const door = this.helpers.spawnEntity({
-        type: 'prop', mass: 620, radius: 22,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
-        data: { heistNinthDoor: true, tetherable: true, nonHostile: true, scanLabel: 'NINTH MOUTH DOOR', sealed: true },
-      });
-      if (door && door.id != null) this._doorId = door.id;
-      return;
-    }
-
-    if (this._done) return;
-
+  spawn() {
+    const door = this.helpers.spawnEntity({
+      type: 'prop', mass: 620, radius: 22,
+      pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+      data: { heistNinthDoor: true, tetherable: true, nonHostile: true, scanLabel: 'NINTH MOUTH DOOR', sealed: true },
+    });
+    if (door && door.id != null) this._doorId = door.id;
+  },
+  step(dt, state, player, now) {
     // Once open, the relic sits in the dark behind the door frame.
     if (this._opened) {
       const relic = this._relicId != null && state.entities.get(this._relicId);
@@ -81,8 +60,7 @@ export const heistNinthMouthDoor = {
         relic.vel.x *= (1 - 0.4 * dt);
         relic.vel.z *= (1 - 0.4 * dt);
       }
-      relic.pos.x += relic.vel.x * dt;
-      relic.pos.z += relic.vel.z * dt;
+      drift(relic, dt);
       const recovered = distXZDefaulted(player.pos, relic.pos) <= T.relicCollectWu
         || distXZDefaulted(relic.pos, T.anchor) >= T.relicTowClearWu;
       if (recovered) {
@@ -101,9 +79,7 @@ export const heistNinthMouthDoor = {
     if (!door || door.alive === false || !door.pos) return;
     if (!door.vel) door.vel = { x: 0, z: 0 };
 
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(door.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, door);
     if (!latched) return;
 
     const pace = heavyHaulPace(state, T.wantsLineClass);
@@ -118,8 +94,7 @@ export const heistNinthMouthDoor = {
     const d = Math.hypot(dx, dz) || 1;
     door.vel.x = (dx / d) * 20 * pace;
     door.vel.z = (dz / d) * 20 * pace;
-    door.pos.x += door.vel.x * dt;
-    door.pos.z += door.vel.z * dt;
+    drift(door, dt);
 
     if (!this._opened && distXZDefaulted(door.pos, T.anchor) >= T.slideWu) {
       this._opened = true;
@@ -140,16 +115,4 @@ export const heistNinthMouthDoor = {
       }
     }
   },
-
-  destroy() {
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._doorId = null;
-    this._relicId = null;
-    this._slowNoted = false;
-    this._opened = false;
-    this._done = false;
-  },
-};
+});

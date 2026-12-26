@@ -4,6 +4,7 @@
 // underneath; or do nothing and hear the crack carry across the belt.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { distXZDefaulted } from '../../core/math.js';
 
@@ -28,24 +29,16 @@ function speed(e) {
   return Math.hypot(e.vel ? e.vel.x || 0 : 0, e.vel ? e.vel.z || 0 : 0);
 }
 
-export const jobBellLoad = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_BELL_TUNING.sector]),
-  name: 'jobBellLoad',
+const T = J13_BELL_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const jobBellLoad = roadsideJob({
+  name: 'jobBellLoad', site: T,
+  settled: world => world.ceresBellTrue === true || world.ceresBellCracked === true,
+  reset() {
     this._loadId = null;
     this._bellId = null;
-    this._done = false;
   },
-
   _bellPos() {
-    const T = J13_BELL_TUNING;
     return { x: T.anchor.x + T.bellOffset.x, z: T.anchor.z + T.bellOffset.z };
   },
 
@@ -59,42 +52,28 @@ export const jobBellLoad = {
       if (toast) this.bus.emit('toast', { text: toast, kind: outcome === 'cracked' ? 'warn' : 'good', ttl: 4 });
     }
   },
-
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    const T = J13_BELL_TUNING;
-    if ((state.world && state.world.currentSectorId) !== T.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
+  spawn() {
     const bellPos = this._bellPos();
-
-    if (!this._spawned) {
-      if (state.world.ceresBellTrue === true || state.world.ceresBellCracked === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const bell = this.helpers.spawnEntity({
-        type: 'prop', mass: 500, radius: 20,
-        pos: { ...bellPos }, vel: { x: 0, z: 0 },
-        data: { jobCeresBell: true, nonHostile: true, scanLabel: 'CERES BELL' },
-      });
-      if (bell && bell.id != null) this._bellId = bell.id;
-      // The runaway load, already moving at the Bell.
-      const dx = bellPos.x - T.anchor.x;
-      const dz = bellPos.z - T.anchor.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const load = this.helpers.spawnEntity({
-        type: 'prop', mass: 180, radius: 11,
-        pos: { x: T.anchor.x, z: T.anchor.z },
-        vel: { x: (dx / d) * T.loadSpeedWuS, z: (dz / d) * T.loadSpeedWuS },
-        data: { jobBellLoad: true, tetherable: true, nonHostile: true, scanLabel: 'RUNAWAY LOAD' },
-      });
-      if (load && load.id != null) this._loadId = load.id;
-      return;
-    }
-
-    if (this._done) return;
+    const bell = this.helpers.spawnEntity({
+      type: 'prop', mass: 500, radius: 20,
+      pos: { ...bellPos }, vel: { x: 0, z: 0 },
+      data: { jobCeresBell: true, nonHostile: true, scanLabel: 'CERES BELL' },
+    });
+    if (bell && bell.id != null) this._bellId = bell.id;
+    // The runaway load, already moving at the Bell.
+    const dx = bellPos.x - T.anchor.x;
+    const dz = bellPos.z - T.anchor.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const load = this.helpers.spawnEntity({
+      type: 'prop', mass: 180, radius: 11,
+      pos: { x: T.anchor.x, z: T.anchor.z },
+      vel: { x: (dx / d) * T.loadSpeedWuS, z: (dz / d) * T.loadSpeedWuS },
+      data: { jobBellLoad: true, tetherable: true, nonHostile: true, scanLabel: 'RUNAWAY LOAD' },
+    });
+    if (load && load.id != null) this._loadId = load.id;
+  },
+  step(dt, state, player) {
+    const bellPos = this._bellPos();
     const load = this._loadId != null && state.entities.get(this._loadId);
     if (!load || load.alive === false || !load.pos) return;
     if (!load.vel) load.vel = { x: 0, z: 0 };
@@ -108,9 +87,7 @@ export const jobBellLoad = {
     }
 
     // The load drifts on; a latch lets the player slow and carry it clear.
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(load.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, load);
     if (latched) {
       const dx = player.pos.x - load.pos.x;
       const dz = player.pos.z - load.pos.z;
@@ -118,8 +95,7 @@ export const jobBellLoad = {
       load.vel.x = (dx / d) * 24;
       load.vel.z = (dz / d) * 24;
     }
-    load.pos.x += load.vel.x * dt;
-    load.pos.z += load.vel.z * dt;
+    drift(load, dt);
 
     // Untouched: the load slams the Bell and cracks it.
     if (distXZDefaulted(load.pos, bellPos) <= T.crackWu) {
@@ -139,14 +115,4 @@ export const jobBellLoad = {
       this._settle(state, 'caught', T.caughtPayCr, 'Runaway load caught — the Ceres Bell rings true.');
     }
   },
-
-  destroy() {
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._loadId = null;
-    this._bellId = null;
-    this._done = false;
-  },
-};
+});

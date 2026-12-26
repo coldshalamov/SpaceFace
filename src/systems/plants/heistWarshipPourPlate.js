@@ -3,6 +3,7 @@
 // it out with the yard on you; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
+import { roadsideJob, drift, playerAttached } from '../plantLane.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { distXZDefaulted } from '../../core/math.js';
@@ -18,59 +19,35 @@ export const J13_WARSHIP_TUNING = Object.freeze({
   payoutCr: 9500,
 });
 
-export const heistWarshipPourPlate = {
-  modes: ['flight'],
-  sectors: Object.freeze([J13_WARSHIP_TUNING.sector]),
-  name: 'heistWarshipPourPlate',
+const T = J13_WARSHIP_TUNING;
 
-  init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._spawned = false;
+export const heistWarshipPourPlate = roadsideJob({
+  name: 'heistWarshipPourPlate', site: T,
+  settled: world => world.warshipPlateFitted === true,
+  reset() {
     this._plateId = null;
     this._slowNoted = false;
     this._alarmRaised = false;
-    this._done = false;
   },
 
-  update(dt, state) {
-    if (!state || state.mode !== 'flight') return;
-    if (state.run && state.run.kind === 'survival') return;
-    const T = J13_WARSHIP_TUNING;
-    if ((state.world && state.world.currentSectorId) !== T.sector) return;
-    const player = state.entities && state.entities.get(state.playerId);
-    if (!player || !player.pos) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-
-    if (!this._spawned) {
-      if (state.world.warshipPlateFitted === true) return;
-      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
-      if (typeof this.helpers?.spawnEntity !== 'function') return;
-      this._spawned = true;
-      const plate = this.helpers.spawnEntity({
-        type: 'prop', mass: 740, radius: 24,
-        pos: { ...T.anchor }, vel: { x: 0, z: 0 },
-        data: { heistWarshipPlate: true, tetherable: true, nonHostile: true, scanLabel: 'WARSHIP POUR PLATE', glowing: true },
-      });
-      if (plate && plate.id != null) this._plateId = plate.id;
-      return;
-    }
-
-    if (this._done) return;
+  spawn() {
+    const plate = this.helpers.spawnEntity({
+      type: 'prop', mass: 740, radius: 24,
+      pos: { ...T.anchor }, vel: { x: 0, z: 0 },
+      data: { heistWarshipPlate: true, tetherable: true, nonHostile: true, scanLabel: 'WARSHIP POUR PLATE', glowing: true },
+    });
+    if (plate && plate.id != null) this._plateId = plate.id;
+  },
+  step(dt, state, player, now) {
     const plate = this._plateId != null && state.entities.get(this._plateId);
     if (!plate || plate.alive === false || !plate.pos) return;
     if (!plate.vel) plate.vel = { x: 0, z: 0 };
 
-    const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
-      && Object.values(state.combat.attachments.byId).some((att) => att
-        && String(att.targetId) === String(plate.id) && String(att.ownerId) === String(state.playerId));
+    const latched = playerAttached(state, plate);
     if (!latched) {
       plate.vel.x *= (1 - 0.4 * dt);
       plate.vel.z *= (1 - 0.4 * dt);
-      plate.pos.x += plate.vel.x * dt;
-      plate.pos.z += plate.vel.z * dt;
+      drift(plate, dt);
       return;
     }
 
@@ -86,8 +63,7 @@ export const heistWarshipPourPlate = {
     const d = Math.hypot(dx, dz) || 1;
     plate.vel.x = (dx / d) * 22 * pace;
     plate.vel.z = (dz / d) * 22 * pace;
-    plate.pos.x += plate.vel.x * dt;
-    plate.pos.z += plate.vel.z * dt;
+    drift(plate, dt);
 
     if (!this._alarmRaised && distXZDefaulted(plate.pos, T.anchor) >= 60) {
       this._alarmRaised = true;
@@ -108,15 +84,4 @@ export const heistWarshipPourPlate = {
       }
     }
   },
-
-  destroy() {
-    this.state = null;
-    this.bus = null;
-    this.helpers = null;
-    this._spawned = false;
-    this._plateId = null;
-    this._slowNoted = false;
-    this._alarmRaised = false;
-    this._done = false;
-  },
-};
+});
