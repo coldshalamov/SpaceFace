@@ -2418,7 +2418,7 @@ export class SpaceBackground {
         uPaintedSkySat: { value: this._paintedSkyArt?.saturation ?? 1 },
         uSkyBase: { value: this.skyBase || l0.tex },
         uSkyBaseStrength: { value: this._skyBaseStrength || 0 },
-        uOrbitView: { value: 0 },
+        uOrbitView: { value: new THREE.Vector2() },
         uSkyBaseOffset: { value: new THREE.Vector2() },
         uSkyBaseScale: { value: new THREE.Vector2(0.88, 0.88) },
         uRepeat0: { value: new THREE.Vector2(this.quadSize / l0.tile, this.quadSize / l0.tile) },
@@ -3768,8 +3768,8 @@ export class SpaceBackground {
       // parallax and aspect differ. Same unwrapped, clamped treatment — the backdrop can never
       // fold its edge into the frame.
       if (un.uSkyBaseOffset && un.uSkyBaseScale) {
-        const bearing = baseArt?.plate === 'sky-helios-sunward-limb' ? 1 : baseArt?.plate === 'sky-sedna-vigil' ? -1 : 0;
-        if (un.uOrbitView) un.uOrbitView.value = bearing * (this.state?.camera?.viewMix || 0);
+        const image = this.deepSkyBases?.activeId ?? baseArt?.plate;
+        un.uOrbitView?.value.set(image === 'sky-helios-sunward-limb' ? 1 : image === 'sky-sedna-vigil' ? -1 : 0, this.state?.camera?.viewMix || 0);
         const baseParallax = baseArt?.parallax || 0.002;
         const baseImage = this.skyBase?.image;
         const baseAspect = baseImage?.height ? baseImage.width / baseImage.height : 16 / 9;

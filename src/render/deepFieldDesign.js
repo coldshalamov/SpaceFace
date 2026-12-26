@@ -73,33 +73,49 @@ export const DEEP_FIELD_VERTEX = /* glsl */`
 // Both sky projections use the same residency blend. Once the sector plate
 // covers the background, none of the procedural layers can contribute.
 export const SKY_BASE_GLSL = /* glsl */`
-  uniform float uOrbitView;
+  // x identifies the resident image. y moves continuously from the
+  // overhead composition to the chase projection. The top 528 of the
+  // 941 Helios rows are sunward. The lower 413 face the broken shipyard.
+  uniform vec2 uOrbitView;
+  vec3 skyFront(vec2 uv) {
+    vec3 image = texture2D(uSkyBase, uv).rgb;
+    if (uOrbitView.x <= 0.0) return image;
+    return mix(vec3(0.00056,0.00105,0.00335), image, smoothstep(0.445,0.501,uv.y));
+  }
   vec3 composeSkyBase(vec2 screenUv, vec3 ray) {
     if (uSkyBaseStrength <= 0.0) return sampleProceduralSky();
     vec2 baseUv = (screenUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
     vec3 base;
-    if (uOrbitView != 0.0) {
+    if (uOrbitView.x != 0.0 && uOrbitView.y > 0.0) {
       // One landmark along the approach to each sector. The sign selects
       // the local bearing (+Z in Helios, +X in Sedna). Rotation and travel
       // expose the surrounding dust. Never a second sun or a clamped edge.
-      bool vigil = uOrbitView < 0.0;
+      bool vigil = uOrbitView.x < 0.0;
       vec3 sky = normalize(vigil ? vec3(-ray.z, ray.y, ray.x) : ray);
       float facing = dot(sky.yz, vec2(-0.36, 0.933));
       vec2 tangent = vec2(-sky.x, dot(sky.yz, vec2(0.933, 0.36)));
       vec2 plate = tangent * vec2(0.388, 0.69) / max(0.00001, facing) + 0.5 + uSkyBaseOffset;
       vec2 skirt = smoothstep(vec2(0.405), vec2(0.50), abs(plate - 0.5));
       float show = step(0.00001, facing) * (1.0 - max(skirt.x, skirt.y));
-      // Project a section of the same painting below the skyline onto the
-      // opposite hemisphere. No companion texture or additional sky pass.
-      vec2 dust = vec2(0.33 * sky.x + 0.13 * sky.y, 0.14 * sky.y - 0.052 * sky.z);
-      dust = vigil ? vec2(0.36, 0.38) + dust * vec2(0.94, 0.83) : vec2(0.62, 0.39) + dust;
       vec3 night = vec3(0.0008, 0.0018, 0.0045);
-      if (show < 1.0) night += texture2D(uSkyBase, dust).rgb * (vigil ? 0.95 : 1.48);
-      base = show > 0.0 ? mix(night, texture2D(uSkyBase, plate).rgb, show) : night;
-      // Only the camera transition needs two samples. The overhead
-      // composition stays legible at every zoom, including tall displays.
-      if (abs(uOrbitView) < 1.0) base = mix(texture2D(uSkyBase, baseUv).rgb, base, abs(uOrbitView));
-    } else base = texture2D(uSkyBase, baseUv).rgb;
+      if (show < 1.0) {
+        if (vigil) {
+          vec2 dust = vec2(0.33 * sky.x + 0.13 * sky.y, 0.14 * sky.y - 0.052 * sky.z);
+          night += texture2D(uSkyBase, vec2(0.36,0.38) + dust * vec2(0.94,0.83)).rgb * 0.95;
+        } else {
+          // An offset stereographic projection keeps the far wreck still
+          // through a full turn. Its flanks recede into unlit dust and
+          // the border fades out before any mip can sample the other plate.
+          float rear = dot(sky.xz, vec2(0.4,-0.916515));
+          vec2 p = vec2(dot(sky.xz, vec2(0.916515,0.4)), sky.y) / max(0.1,1.0+rear);
+          vec2 uv = vec2(0.5,0.212) + p * vec2(0.749,1.331);
+          vec2 weight = 1.0 - smoothstep(vec2(0.375,0.163), vec2(0.496,0.209), abs(uv - vec2(0.5,0.212)));
+          if (rear > -0.5) night += texture2D(uSkyBase, uv).rgb * (0.91 * weight.x * weight.y);
+        }
+      }
+      base = show > 0.0 ? mix(night, skyFront(plate), show) : night;
+      if (uOrbitView.y < 1.0) base = mix(skyFront(baseUv), base, uOrbitView.y);
+    } else base = skyFront(baseUv);
     if (uSkyBaseStrength >= 1.0) return base;
     return mix(sampleProceduralSky(), base, uSkyBaseStrength);
   }

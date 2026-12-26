@@ -144,10 +144,12 @@ void main() {
     light = mix(vTint.rgb, vec3(1.0), heart * heat) * body * (1.0 + 0.35 * heat) + vTint.rgb * glow * (1.0 - body) * 0.3;
     cover = max(body * 0.85, edge * ink * mix(1.0, along, vTail));
   } else if (vShape < 1.5) {
-    // The exact point. White, in a firm dark ring, in its own light.
+    // The pilot has a single white pip. When awake, carry its glint
+    // into the knife edge. The front vertex stays on the input pixel.
     float r = length(vQ);
-    float body = 1.0 - smoothstep(2.4 - aa, 2.4 + aa, r);
-    float edge = 1.0 - smoothstep(4.0 - aa, 4.0 + aa, r);
+    float pip = vHeat > 0.0 ? 1.36 : 2.4;
+    float body = 1.0 - smoothstep(pip - aa, pip + aa, r);
+    float edge = 1.0 - smoothstep(pip + 1.6 - aa, pip + 1.6 + aa, r);
     light = mix(vTint.rgb, vec3(1.0), 0.9 - 0.35 * smoothstep(0.8, 2.4, r)) * body * 1.25
       + vTint.rgb * exp(-r * r * 0.035) * 0.34 * (1.0 - edge * 0.7);
     cover = edge * 0.85;
@@ -157,23 +159,25 @@ void main() {
       float s = vWide / 34.0;
       vec2 p = vQ / s;
       float x = p.x, y = abs(p.y);
-      float lens = max(y - 0.33 * x, y + 0.63 * (x - 22.5));
+      float lens = max(y - 0.345 * x, y + 0.63 * (x - 23.5));
       float bow = x - 17.0;
-      float barb = abs(y - (0.28 * x + 0.035 * bow * bow)) + 0.027 * bow * bow - 1.85;
-      float fork = abs(y - 2.15) + 0.038 * (x - 22.0) * (x - 22.0) - 1.38;
+      float barb = abs(y - (0.37 * x + 0.029 * bow * bow)) + 0.017 * bow * bow - 1.95;
+      float fork = abs(y - 2.55) + 0.028 * (x - 23.0) * (x - 23.0) - 1.55;
       float shell = min(barb, fork);
       float d = min(lens, shell) * s;
-      float rim = 1.0 - smoothstep(0.3 - aa, 0.3 + aa, abs(d));
+      float rim = 1.0 - smoothstep(0.12, 0.50 + aa, abs(d));
       float facet = smoothstep(-0.4, 0.4, p.y);
-      float spine = 1.0 - smoothstep(0.0, 0.9, y);
-      float eye = 1.0 - smoothstep(1.0, 2.7, y + abs(x - 15.0) * 0.7);
-      vec3 glass = vTint.rgb * (0.25 + 0.45 * facet + 0.32 * spine);
-      glass += vec3(0.65, 0.92, 1.0) * eye * vHeat;
-      vec3 steel = vec3(0.014, 0.026, 0.075) + vTint.rgb * (0.08 + 0.18 * facet);
+      float spine = 1.0 - smoothstep(0.06, 0.44 + aa, y * s);
+      float gem = y + abs(x - 15.5) * 0.70;
+      float eye = 1.0 - smoothstep(0.92, 2.48, gem);
+      float prism = 1.0 - smoothstep(0.0, 0.55 + aa, abs(gem - 4.42) * s);
+      vec3 glass = mix(vec3(0.006,0.045,0.18), vTint.rgb * 0.61, facet);
+      glass += vec3(0.66,0.93,1.0) * (prism * 0.78 + eye * (0.83 + vHeat) + spine * 0.52);
+      vec3 steel = vec3(0.004,0.012,0.045) + vec3(0.075,0.14,0.32) * facet;
       vec3 cut = mix(steel, glass, smoothstep(0.0, 0.8, shell - lens));
-      cut = mix(cut, mix(vTint.rgb, vec3(1.0), 0.48), rim * (0.62 + 0.28 * facet));
-      light += cut * (1.0 - smoothstep(-aa, aa, d)) * (1.0 - edge);
-      cover = max(cover, (1.0 - smoothstep(1.2 - aa, 1.2 + aa, d)) * 0.92);
+      cut = mix(cut, mix(vTint.rgb, vec3(1.0), 0.32 + 0.38 * facet), rim);
+      light += cut * (1.0 - smoothstep(0.1-aa, 0.1+aa, d)) * (1.0 - body);
+      cover = max(cover, (1.0 - smoothstep(1.18-aa, 1.18+aa, d)) * 0.98);
     }
   } else if (vShape == 4.0) {
     // The angular period is exactly two of the crystal bays in arcX/arcY.
@@ -189,18 +193,22 @@ void main() {
     float lip = abs(r - 0.892);
     float d = min(inner, lip);
     float resolved = 1.0 - smoothstep(0.022, 0.056, dr);
-    float wire = min(abs(r - 0.657), abs(r - 0.856));
-    float cut = abs(abs(r - 0.765) + cell * 0.42 - 0.085);
+    float wire = min(abs(r - 0.657), abs(r - 0.845));
+    float cut = abs(abs(r - 0.756) + cell * 0.38 - 0.097);
     float pulse = max(0.0, 0.5 + 0.5 * cos(a * 4.0 - vHeat));
     float radial = 1.0 - smoothstep(0.008, 0.012 + 1.9 * dr, cell);
     float vein = min(1.0, radial + 0.6 * (1.0 - smoothstep(0.0, dr, cut)))
       * smoothstep(0.54, 0.65, r) * (1.0 - smoothstep(0.83, 0.89, r));
     float core = 1.0 - smoothstep(0.0, 1.12 * dr, d);
     float lace = (1.0 - smoothstep(0.0, 0.87 * dr, wire)) * (0.28 + 0.42 * pulse);
-    float jewel = 1.0 - smoothstep(0.002, 0.01 + dr, cell * 0.43 + abs(r - 0.89));
+    float jewel = 1.0 - smoothstep(0.006, 0.024 + dr, cell * 0.44 + abs(r - 0.892));
+    // A fine toothed track runs inside the moving facets. On a small or
+    // foreshortened lock the teeth merge back into the continuous wire.
+    float ticks = 1.0 - smoothstep(0.04, 0.22, abs(fract(a * 13.926 + 0.5) - 0.5));
+    float teeth = ticks * (1.0 - smoothstep(0.011, 0.022 + dr, abs(r - 0.566)));
     float glow = 1.0 - smoothstep(0.0, 0.032 + dr, d);
-    float fine = core + resolved * (lace + 0.5 * vein);
-    light = vTint.rgb * (0.84 * fine + 0.23 * glow) + vec3(1.0, 0.79, 0.74) * (0.32 * core + jewel * (0.55 + pulse));
+    float fine = core + resolved * (lace + 0.84 * vein + teeth * 0.96);
+    light = vTint.rgb * (0.87 * fine + 0.22 * glow) + vec3(1.0, 0.78, 0.73) * (0.42 * core + jewel * (0.9 + pulse) + 0.32 * teeth * resolved);
     cover = min(0.78, 0.40 * fine + 0.33 * glow);
   } else {
     // Hard glyphs: a lit line in a dark under-stroke, so they read on a light shaft and on tan decking alike.
@@ -899,7 +907,7 @@ export function createLivingPointer() {
       const tip = bloom > 0.22;
       const glint = F.reduced || F.calm ? 0.78 : 0.80 + 0.20 * Math.sin(F.t * 3.8);
       put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, tip ? glint : 0,
-        CYAN[0], CYAN[1], CYAN[2], F.fade, AFT_X, AFT_Y, 0, tip ? 34 * scale * bloom : 13);
+        CYAN[0], CYAN[1], CYAN[2], F.fade, AFT_X, AFT_Y, 0, tip ? Math.max(26, 39 * scale) * bloom : 13);
     }
     geometry.instanceCount = used;
     mesh.visible = used > 0;

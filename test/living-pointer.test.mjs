@@ -164,6 +164,27 @@ test('left alone, a few pass round your own hull; in a crowd or at rest settings
   p.dispose();
 });
 
+test('locking in a crowd keeps a sharp live tip on the input pixel as the filaments trail', () => {
+  const { p, F, run } = rig();
+  try {
+    Object.assign(F.mark, { on: true, id: 44, x: 35, z: -55, radius: 20, klass: 'hostile' });
+    F.crowd = true;
+    run(1.2);
+    for (const x of [0.5, -0.625, 0.875]) {
+      F.core.nx = x;
+      F.core.ny = -x / 2;
+      run(STEP);
+      const { aAt, aRun, aGlass } = p.geometry.attributes;
+      const tip = p.geometry.instanceCount - 1;
+      assert.equal(aAt.getW(tip), 1);
+      assert.equal(aGlass.getX(tip), x);
+      assert.equal(aGlass.getY(tip), -x / 2);
+      assert.equal(aGlass.getZ(tip), 0);
+      assert.ok(aRun.getW(tip) >= 26 && aRun.getW(tip) < 35);
+    }
+  } finally { p.dispose(); }
+});
+
 test('in a crowd it draws in and dims', () => {
   const size = (crowd, reduced = false) => {
     const { p, F, run } = rig(); F.crowd = crowd; F.reduced = reduced; run(2);
