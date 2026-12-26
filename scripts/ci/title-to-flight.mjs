@@ -6,7 +6,7 @@
 // push by .github/workflows/boot.yml and, for its timings, by .github/workflows/drawing-proof.yml.
 // On the laptop:
 //   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm|continue]
-// TITLE_TO_FLIGHT_REPORT=<file> also writes what each door cost as JSON.
+// TITLE_TO_FLIGHT_REPORT=<file> writes timings. TITLE_TO_FLIGHT_OVERLAY pins a create-source-baseline manifest.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -221,13 +221,14 @@ try {
   for (const mode of modes) {
     const startedAt = Date.now();
     // An empty, throwaway save drawer and a context per mode: a fresh profile, as a first-time player has.
-    const server = await startBenchServer();
+    const server = await startBenchServer({ sourceOverlay: process.env.TITLE_TO_FLIGHT_OVERLAY });
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
     const pageErrors = [];
     const consoleLines = []; // errors, and the game's own warnings
     // Chromium's console line for a missing file does not name it; these do.
     const badRequests = new Set();
+    let cancelled = 0;
     // The game's own files that did not arrive. Its save and diagnostic routes are not files, and a
     // request the page itself called off (ERR_ABORTED) was not refused by anyone.
     const missingFiles = new Set();
@@ -235,8 +236,8 @@ try {
     let requests = 0;
     const ownFile = (url) => url.startsWith(server.baseUrl) && !new URL(url).pathname.startsWith('/__spaceface');
     const bad = (url, why) => {
-      badRequests.add(`${why} ${url}`);
-      if (why !== 'net::ERR_ABORTED' && ownFile(url)) missingFiles.add(`${why} ${url}`);
+      if (why === 'net::ERR_ABORTED') { cancelled++; return; }
+      (ownFile(url) ? missingFiles : badRequests).add(`${why} ${url}`);
     };
     context.on('request', (request) => { if (ownFile(request.url())) requests++; });
     context.on('response', (response) => { if (response.status() >= 400) bad(response.url(), String(response.status())); });
@@ -290,6 +291,7 @@ try {
       console.error(`  load held: ${JSON.stringify(held)}`);
       await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
     } finally {
+      if (cancelled) console.log(`  ${mode} cancelled ${cancelled} requests during navigation`);
       for (const line of badRequests) console.log(`  bad request (${mode}): ${line}`);
       await context.close().catch(() => {});
       // A save may still be landing as the drawer is removed; that is not a failed boot.
