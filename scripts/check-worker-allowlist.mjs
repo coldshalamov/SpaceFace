@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // I1 (design/program/engine/INVARIANTS.md): three kinds of thread, each on an allowlist.
-// The sim worker, the main thread, and asset-class workers. UI code owns no workers.
+// The sim worker, the main thread, and asset-class workers (including opt-in capture).
 // Scans git-tracked src/**/*.{js,mjs} (comments stripped) for `new Worker(` / `new x.Worker(` /
 // `new WorkerImpl(` and fails on any site that is not listed here, or any listed site that is gone.
 import { execFileSync } from 'node:child_process';
@@ -12,10 +12,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** file -> how many `new Worker` sites it may hold. */
 export const ALLOWED = Object.freeze({
-  'src/core/simLaneMain.js': 1, // the sim worker
+  'src/runtime/simWorkerChannel.js': 1,
+  'src/audio/audioPcmWorkerClient.js': 1,
   'src/render/assetLoader.js': 1,
   'src/render/glbPrepass.js': 1,
-  'src/save/saveSystem.js': 1,
+  'src/save/pageSaveHost.js': 1,
   'src/ui/screens/footageVideoCodec.js': 1, // opt-in Capture encoder
 });
 
@@ -34,15 +35,14 @@ export function countSites(source) {
   return (stripComments(source).match(SITE) || []).length;
 }
 
-/** @param {Record<string,string>} files path -> source */
+/** @param {Iterable<[string,string]> | Record<string,string>} files path/source pairs or a fixture */
 export function checkWorkerSites(files, allowed = ALLOWED, pending = PENDING_DELETION) {
   const problems = [];
-  const seen = new Map();
-  for (const [path, source] of Object.entries(files)) {
+  const seen = new Set();
+  for (const [path, source] of files[Symbol.iterator] ? files : Object.entries(files)) {
     const n = countSites(source);
-    if (n) seen.set(path, n);
-  }
-  for (const [path, n] of seen) {
+    if (!n) continue;
+    seen.add(path);
     const cap = (allowed[path] || 0) + (pending[path] || 0);
     if (n > cap) problems.push(`${path}: ${n} worker site(s), ${cap} allowed (I1 allowlist)`);
   }
@@ -50,19 +50,18 @@ export function checkWorkerSites(files, allowed = ALLOWED, pending = PENDING_DEL
     if (!seen.has(path)) problems.push(`${path}: stale PENDING_DELETION entry (the worker site is gone; remove it)`);
   }
   for (const path of Object.keys(allowed)) {
-    if (!seen.has(path) && path in files) problems.push(`${path}: stale ALLOWED entry (no worker site left; remove it)`);
+    if (!seen.has(path)) problems.push(`${path}: stale ALLOWED entry (no worker site left; remove it)`);
   }
   return problems;
 }
 
-export function readTrackedSources(root = ROOT) {
+export function* readTrackedSources(root = ROOT) {
   const list = execFileSync('git', ['ls-files', '-z', '--', 'src'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const files = {};
   for (const path of list.split('\0')) {
     if (!/^src\/.*\.m?js$/.test(path)) continue;
-    try { files[path] = readFileSync(resolve(root, path), 'utf8'); } catch { /* deleted in the working tree */ }
+    try { yield [path, readFileSync(resolve(root, path), 'utf8')]; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  return files;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

@@ -21,7 +21,12 @@ test('a worker mentioned only in a comment does not count', () => {
 
 test('a second site in an allowlisted file fails', () => {
   const file = Object.keys(ALLOWED)[0];
-  assert.equal(checkWorkerSites({ [file]: 'new Worker(a); new Worker(b);' }, ALLOWED, {}).length, 1);
+  assert.equal(checkWorkerSites({ [file]: 'new Worker(a); new Worker(b);' }, { [file]: 1 }, {}).length, 1);
+});
+
+test('deleting a worker file also requires deleting its allowance', () => {
+  const problems = checkWorkerSites({}, { 'src/removed.js': 1 });
+  assert.match(problems[0], /removed\.js: stale ALLOWED/);
 });
 
 test('a stale pending-deletion entry fails', () => {

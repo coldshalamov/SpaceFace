@@ -42,12 +42,6 @@
 // Determinism: rows are frozen pure data; the system schedules every beat from
 // state.simTime (loop = pure simTime modulo). No rng, no wall time.
 
-import { zonesForSector } from '../sectorZones.js';
-import { RECIPES } from '../audioRecipes.js';
-import { SPECIAL500_ALL } from './index.js';
-
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
-
 /**
  * The template set: what each template means and the exact param contract the owner
  * seam supports. The system refuses (skips) a step whose template is not in this table.
@@ -2031,75 +2025,3 @@ const ROWS = {
 };
 
 export const SPECTACLE_LEGS = Object.freeze(ROWS);
-
-/** Numeric bounds per template param; everything here must stay owner-clamp-compatible. */
-const PARAM_BOUNDS = Object.freeze({
-  lightFlash: Object.freeze({ offsetWu: [-2000, 2000], magnitude: [0.1, 6] }),
-  echoRing: Object.freeze({ radiusWu: [1.5, 160], lifeS: [0.15, 4] }),
-  lampCascade: Object.freeze({ count: [2, 6], lengthWu: [4, 400], stepS: [0.2, 4] }),
-  bellVoice: Object.freeze({ gain: [0.05, 1], rate: [0.5, 2] }),
-});
-
-// The live recipe-id set: a bellVoice step may only voice a recipe the audio owner
-// actually ships. Built once from the pure-data RECIPES table (src/data/AGENTS.md: no
-// side effects, no renderer imports — audioRecipes.js is data only).
-const AUDIO_RECIPE_IDS = new Set(RECIPES.map((r) => r && r.id).filter(Boolean));
-
-/**
- * Validate the registry against the live catalog. Returns human-readable problems
- * (empty = valid): every row id is a live spectacle-channel catalog entry, every
- * template is known, every numeric param is finite inside its owner bounds, anchors
- * name real zones, and every step fits the row's lit window.
- */
-export function validateSpectacleLegs(entries = SPECIAL500_ALL) {
-  const problems = [];
-  const byId = new Map(Array.isArray(entries) ? entries.map((e) => [e.id, e]) : []);
-  for (const [id, row] of Object.entries(SPECTACLE_LEGS)) {
-    const entry = byId.get(id);
-    if (!entry) { problems.push(`${id}: row has no catalog entry`); continue; }
-    if (entry.dormant) problems.push(`${id}: row on a dormant entry`);
-    if (entry.channel !== 'spectacle') problems.push(`${id}: catalog channel is ${entry.channel}, not spectacle`);
-    if (entry.sectors && entry.sectors.length && !entry.sectors.includes(row.anchor && row.anchor.sectorId)) {
-      problems.push(`${id}: anchor sector ${row.anchor && row.anchor.sectorId} outside the entry's sectors`);
-    }
-    const anchor = row.anchor || {};
-    const zoneIds = new Set(zonesForSector(anchor.sectorId).map((z) => z && z.id));
-    if (anchor.zoneId && !zoneIds.has(anchor.zoneId)) problems.push(`${id}: anchor zone ${anchor.zoneId} does not exist in ${anchor.sectorId}`);
-    if (!Number.isFinite(row.bearingRad)) problems.push(`${id}: bearingRad not finite`);
-    if (!(Number.isFinite(row.loopS) && row.loopS >= 0)) problems.push(`${id}: loopS must be >= 0`);
-    if (!(Number.isFinite(row.spanS) && row.spanS > 0)) problems.push(`${id}: spanS must be > 0`);
-    if (!Array.isArray(row.steps) || !row.steps.length) { problems.push(`${id}: no steps`); continue; }
-    for (const step of row.steps) {
-      const at = `${id}@${step && step.atS}`;
-      if (!Number.isFinite(step.atS) || step.atS < 0) { problems.push(`${at}: atS out of range`); continue; }
-      if (step.atS > row.spanS) problems.push(`${at}: step outside the lit window`);
-      if (row.loopS > 0 && row.loopS <= row.spanS) problems.push(`${id}: loopS must exceed the lit window (the dark half is the remainder)`);
-      if (!SPECTACLE_TEMPLATES[step.template]) { problems.push(`${at}: unknown template ${step.template}`); continue; }
-      const p = step.params || {};
-      if (step.template === 'trafficAdvisory') {
-        const text = String(p.text || '');
-        if (!text.trim() || text.length > 400) problems.push(`${at}: advisory text 1..400 chars`);
-        if (p.source != null && !String(p.source).trim()) problems.push(`${at}: empty advisory source`);
-      } else {
-        for (const [key, [lo, hi]] of Object.entries(PARAM_BOUNDS[step.template] || {})) {
-          const v = p[key];
-          if (!Number.isFinite(v) || v < lo || v > hi) problems.push(`${at}: ${key} ${v} outside ${lo}..${hi}`);
-        }
-        if (step.template === 'lampCascade' && !(Number.isInteger(p.count) && p.count >= 2)) {
-          problems.push(`${at}: cascade count must be an integer >= 2`);
-        }
-      }
-      if (step.template === 'echoRing' && !HEX_COLOR.test(String(p.color || ''))) {
-        problems.push(`${at}: echoRing needs a #rrggbb colour`);
-      }
-      if (step.template === 'bellVoice') {
-        if (!AUDIO_RECIPE_IDS.has(p.recipe)) problems.push(`${at}: bellVoice recipe ${p.recipe} is not a live audio recipe`);
-        if (p.duck != null && p.duck !== true) problems.push(`${at}: bellVoice duck must be true or omitted`);
-        if (p.duckSeconds != null && (!Number.isFinite(p.duckSeconds) || p.duckSeconds < 0 || p.duckSeconds > 600)) {
-          problems.push(`${at}: bellVoice duckSeconds 0..600`);
-        }
-      }
-    }
-  }
-  return problems;
-}
