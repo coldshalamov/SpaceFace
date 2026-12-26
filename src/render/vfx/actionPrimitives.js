@@ -288,6 +288,25 @@ export class ActionPrimitiveComposer {
     const family=s.recipe.primitive||actionPrimitiveForVerb(verb);
     const cutoff=s.recipe.continuous?clamp((progress-.50)*2.2)-.1:clamp((progress-.62)*2.9)-.1;
     const feed=clamp(age/(.10+s.seed*.07));
+    if(s.event==='optic:contact'){
+      // The projectiles carry the long flight. Leave a thin hot caustic
+      // where each child actually escaped; the family cap can yield fewer
+      // than eight exits. Never invent a fan on a dead crystal or mirror.
+      const flashGain=(flash?.51:1)*smooth(age/.022)*(1-smooth((progress-.13)/.87));
+      if(s.splitRays>0){
+        const width=clamp(r*.031,.14,.53),travel=reduced?.17:smooth(progress);
+        for(let i=0;i<s.splitRays;i++){
+          const reach=(i%2?1.66:2.0)+.76*travel;
+          this._piece(2,s.x,s.z,TAU*i/s.splitRays,r*(.49+.65*travel),r*reach,
+            width,width*.78,.045,0,0,seed+i,flashGain,.77+.23*travel,travel*.68-.15,2.24);
+        }
+      }else{
+        const mirror=s.kind==='reflect',span=mirror?3.1:1.35;
+        this._piece(5,s.x,s.z,a,-span,span,.21,.22,.055,0,0,seed,
+          flashGain*(mirror?1:.68),1,cutoff,mirror?1.6:.78);
+      }
+      return;
+    }
     if(s.event==='pickup:collected'){
       // The physical drop already flew the approach. Only show the last magnetic
       // pull into the hull. Tracking back to the spent drop would trail a cable

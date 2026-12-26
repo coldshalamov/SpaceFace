@@ -10,6 +10,7 @@ import { presentedAlpha } from './presentedFrameRecord.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorld } from '../data/modelTruth.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
+import { OPTIC_RAY_COUNT } from '../combat/opticField.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
 import { worldNowFor } from './worldFrame.js';
 import { accessFlags } from './phaseBlinkLifecycle.js';
@@ -145,7 +146,7 @@ export class ActionVfx {
     this.slots=Array.from({length:32},()=>({alive:false,event:null,kind:null,id:null,sourceId:null,attached:false,born:0,last:0,
       x:0,y:0,z:0,sx:0,sz:0,radius:1,angle:0,angleOffset:0,seed:0,recipe:null,particlePulse:-1,
       tx:0,tz:0,ox:0,oz:0,target:null,source:null,targetGeneration:null,sourceGeneration:null,
-      socket:null,sourceSocket:null,hasSource:false,
+      socket:null,sourceSocket:null,hasSource:false,splitRays:0,
       provenance:'none',sourceProvenance:'none',cmEffect:null,cmUntil:0,cmClosingAt:-1,committedLane:null}));
   }
   emit(name,p={},state={}){
@@ -168,7 +169,10 @@ export class ActionVfx {
       &&sourceCandidate?.occupantGeneration!==p.sourceGeneration?null:sourceCandidate;
     const well=field(state,p.wellId??p.fieldId);
     const contact=valid(p.contactPoint)?p.contactPoint:valid(p.pos)?p.pos:valid(p.position)?p.position:null;
-    let pos=contact??target?.pos??well?.center??source?.pos;
+    // A diamond emits from its own centre along the world's optic headings.
+    // The incoming contact is on the near face, one whole radius away.
+    const split=name==='optic:contact'&&p.kind==='prism'&&Number.isInteger(p.rays)&&p.rays>0;
+    let pos=split&&valid(target?.pos)?target.pos:(contact??target?.pos??well?.center??source?.pos);
     if(!valid(pos))return false;
     const now=finite(worldNowFor(state));
     let slot=null;
@@ -186,6 +190,7 @@ export class ActionVfx {
     const sustained=slot.alive&&recipe.continuous;
     if(!slot.alive)this.live++;
     slot.alive=true;slot.event=name;slot.kind=p.kind??null;slot.id=id;slot.sourceId=sourceId;slot.recipe=recipe;
+    slot.splitRays=split?Math.min(OPTIC_RAY_COUNT,p.rays):0;
     slot.cmEffect=name==='countermeasure:deployed'&&p.durationS>0?p.countermeasureEffect:null;
     slot.cmUntil=slot.cmEffect?now+Math.min(30,p.durationS):0;
     slot.cmClosingAt=-1;

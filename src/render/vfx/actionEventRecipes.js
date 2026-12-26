@@ -103,7 +103,10 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
   'cloak:faded': veil.fade,
   'weapons:momentumSinkPlanted': {verb:'catch',primitive:'capture',color:0xff9d48,life:.55,continuous:false},
   'weapons:momentumSinkReleased': {verb:'fling',primitive:'pressure',color:0xfff0bf,life:.4,continuous:false},
-  'optic:contact': {verb:'disrupt',primitive:'induction',color:0xbbdbff,life:.5},
+  'optic:contact': {verb:'disrupt',primitive:'induction',color:0x8aaed3,life:.26,variants:{
+    prism:{primitive:'connection',color:0x37caff,life:.35},
+    reflect:{color:0xbdeaff,life:.19},
+  }},
   'optic:rekindled': {verb:'harvest',primitive:'deposition',color:0xecf4ff,life:1},
   'beacon:deployed': {verb:'command',primitive:'induction',color:0x80ead8,life:1.1},
   // A warded shot's sheet lies on the aimed hull, along the hit that was absorbed.

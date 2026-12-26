@@ -62,6 +62,27 @@ test('six action families use different geometric constructions and the cook ret
   }finally{out.dispose();warm.geometry.dispose();warm.material.dispose();warm.dispose();}
 });
 
+test('prism flash follows just the admitted world-space ray headings; a spent hit has no outgoing burst', t=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  t.after(()=>out.dispose());
+  for (const n of [8,3,0]) {
+    out.clear();
+    assert.ok(out.emit('optic:contact',{...payload,pos:{x:14,z:30},kind:n?'prism':'absorb',rays:n},s));
+    s.simTime+=.09;
+    out.update(s);
+    assert.equal(out.batch.count,n||1);
+    const [base,path,shape]=out.batch.attributes;
+    for(let i=0;i<out.batch.count;i++) {
+      assert.equal(base.getX(i),n?20:14,'fire at the centre; absorb on the struck face');
+      if (n) assert.ok(Math.abs(base.getW(i)-Math.PI*2*i/n)<1e-5);
+      assert.ok(shape.getX(i)<.54 && path.getZ(i)>path.getY(i));
+    }
+    assert.equal(out.particles.live,0);
+    s.simTime+=.4;out.update(s);
+    assert.equal(out.batch.count,0);
+  }
+});
+
 test('only confirmed player-tool receipts infer a player source; unrelated world actions never borrow it',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   try{
