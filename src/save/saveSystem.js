@@ -5933,8 +5933,10 @@ function worldCaptureLinks() {
     carrier(entity) {
       let copy = carriers.get(entity.id);
       if (!copy) {
-        // The activity stamp is non-enumerable and plainEntity saves it explicitly.
-        copy = { ...entity, activity: entity.activity, data: { ...entity.data } };
+        // Both stamps are non-enumerable. The tactical restore bridge needs the
+        // original life even when the world record is first assigned on save.
+        copy = { ...entity, activity: entity.activity, occupantGeneration: entity.occupantGeneration,
+          data: { ...entity.data } };
         carriers.set(entity.id, copy);
       }
       return copy;

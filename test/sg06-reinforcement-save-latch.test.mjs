@@ -154,6 +154,9 @@ test('Continue keeps the living Vael wing and gives the next arrivals a distinct
   await host.step(1);
   assert.equal(state.aiEncounter.owner.pendingReinforcements.length, 2);
   const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('vael')));
+  const carrier = envelope.data.entities.persistent.find(row => row.id === survivor.id);
+  assert.equal(carrier.occupantGeneration, survivor.occupantGeneration,
+    'assigning a world record on save must keep the life used by tactical memory');
   assert.ok((await host.reload(envelope)).ok);
   assert.deepEqual(wing().map(e => e.data.ai.squadId), [first]);
   assert.equal(wing()[0].hull, survivor.hull);
