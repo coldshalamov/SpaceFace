@@ -44,7 +44,10 @@ const ENGINE_FILE_BY_DRIVE_ID = Object.freeze({
 });
 
 function normalizePartUrl(url) {
-  return String(url || '').replace(/\\/g, '/').split(/[?#]/, 1)[0];
+  const path = String(url || '');
+  const end = path.search(/[?#]/);
+  const file = end < 0 ? path : path.slice(0, end);
+  return file.includes('\\') ? file.replaceAll('\\', '/') : file;
 }
 
 // A passive part earns a socket at 15% of the hull's budget. Modules with a
