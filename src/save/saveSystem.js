@@ -24,6 +24,7 @@ import { configureRacingCorridorSession } from '../world/racingCorridor.js';
 // The simulation owns capture and restore. Adventure storage is exclusively SFS.
 // Replay and import still use the versioned JSON envelope inside that file.
 import { fnv1a } from './checksum.js';
+import { restoredTacticalBindings } from './tacticalBindings.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { DEFAULT_CONFIG as CHRONICLER_CONFIG, MAX_RETAINED_FACTS } from '../chronicler/schema.js';
 import {
@@ -3929,22 +3930,7 @@ export const save = {
         tensionDirector: data.tensionDirector || null,
         tacticalAI: restore('tacticalAI'),
         patrolPursuits: data.lawSecurity?.patrolPursuits,
-        // Fresh canonical spawns receive fresh life tokens. Receipt the exact save-id bridge;
-        // tactical memory must never infer that an arbitrary same-id occupant is the saved actor.
-        tacticalAIEntityBindings: (() => {
-          const savedRows = [data.entities?.player, ...(data.entities?.persistent || []),
-            ...(data.entities?.ceresWorkfleetRefs || []).map((row) => ({ ...row, id: row.saveEntityId }))];
-          const savedById = new Map(savedRows.filter(Boolean).map((row) => [row.id, row]));
-          return (Array.isArray(data.tacticalAI?.bindings) ? data.tacticalAI.bindings : []).flatMap((binding) => {
-            if (!binding || !['number', 'string'].includes(typeof binding.id)) return [];
-            const saved = savedById.get(binding.id);
-            if (!saved || saved.occupantGeneration == null || saved.occupantGeneration !== binding.generation) return [];
-            const id = entityIdRemap.get(String(saved.id));
-            const entity = id == null ? null : this.state.entities.get(id);
-            return entity ? [{ saveId: saved.id, savedGeneration: saved.occupantGeneration,
-              entityId: entity.id, generation: entity.occupantGeneration ?? null }] : [];
-          });
-        })(),
+        tacticalAIEntityBindings: restoredTacticalBindings(this.state, data, entityIdRemap),
       });
       // Time-aware drain: a fixed batch of 12 listeners could stack several heavy reconciles
       // into one over-frame slice. Drain small batches and hand a yield back whenever a slice's
