@@ -4,7 +4,7 @@ import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { graphDocumentInput, products, shaderText } from '../scripts/fresh.mjs';
+import { eventSurfaceInput, graphDocumentInput, products, shaderText } from '../scripts/fresh.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -85,4 +85,12 @@ test('title hint regeneration leaves the graph fresh but an import map change in
   assert.notEqual(hint, html);
   assert.equal(graphDocumentInput(hint), graphDocumentInput(html));
   assert.notEqual(graphDocumentInput(map), graphDocumentInput(html));
+});
+
+test('regenerating wave imports leaves event discovery fresh but editing the loader invalidates it', () => {
+  const source = '// <generated:waves>\nimport("./first.js");\n// </generated:waves>\non("game:new", launch);'
+  const next = source.replace('// <generated:waves>', '$&\nimport("./another.js");');
+  assert.notEqual(next, source);
+  assert.equal(eventSurfaceInput(next), eventSurfaceInput(source));
+  assert.notEqual(eventSurfaceInput(source.replace('game:new', 'game:changed')), eventSurfaceInput(source));
 });
