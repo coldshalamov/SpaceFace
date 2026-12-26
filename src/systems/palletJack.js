@@ -299,7 +299,11 @@ export const palletJack = {
     const r = this._row.incident, a = this._find('actor'), c = this._find('cargo'); if (!r || !a) return;
     let flightPoint = r.routeEndpoint, flightVelocity = { x: 0, z: 0 }, faceAngle = a.rot;
     if (['approach', 'target', 'grab', 'acquiring'].includes(r.phase) && c) {
-      faceAngle = r.phase === 'approach' ? Math.atan2(c.pos.z - a.pos.z, c.pos.x - a.pos.x) : r.grabAngle;
+      // Run down a fast load from behind. Chasing the changing line of sight
+      // turns the fork sideways across the drift and leaves the tug orbiting.
+      faceAngle = r.phase !== 'approach' ? r.grabAngle
+        : Math.hypot(c.vel.x, c.vel.z) > C.grabSpeed ? Math.atan2(c.vel.z, c.vel.x)
+          : Math.atan2(c.pos.z - a.pos.z, c.pos.x - a.pos.x);
       const cradle = palletJackCradleSocket();
       const elapsed = Math.max(0, this.state.tick - (r.grabStartTick ?? this.state.tick)) / 60;
       const drift = r.grabVelocity || { x: 0, z: 0 };
