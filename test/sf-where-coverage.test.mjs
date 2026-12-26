@@ -3,7 +3,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pageToWorker, scanEvents } from '../scripts/build-code-index.mjs';
-import { locate, memberLines, summarizeLocation } from '../scripts/lib/locate.mjs';
+import { focusedTestArgs, locate, memberLines, summarizeLocation } from '../scripts/lib/locate.mjs';
+
+test('focused tests discover art tool imports and preserve explicit ownership', async () => {
+  const file = 'tools/art/lib/derivedOrmMap.mjs';
+  const spec = 'test/derived-orm-map.test.mjs';
+  const inferred = await focusedTestArgs([file.replaceAll('/', '\\')]);
+  assert.equal(inferred[0], `--own=${file},${spec}`);
+  assert.equal(inferred.at(-1), spec);
+  assert.deepEqual(await focusedTestArgs([file, spec]), inferred);
+});
 
 test('where finds class and object members, not calls that take a callback', async () => {
   const source = [

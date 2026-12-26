@@ -130,7 +130,7 @@ export async function locate(query) {
 }
 
 const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
-const sourceOrFixture = path => /^src\/.+\.js$|^test\/helpers\/.+\.m?js$/.test(path);
+const sourceOrFixture = path => /^src\/.+\.js$|^(?:test\/helpers|tools\/art)\/.+\.m?js$/.test(path);
 const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
 
 // A short answer should lead with the requested owner, its tests and the
@@ -209,7 +209,7 @@ export async function focusedTestArgs(args) {
   const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
   for (const arg of args) {
     const file = sourceFor(posix.normalize(arg.replaceAll('\\', '/')));
-    if (!/^(src|scripts|test)\/[^,]+$/.test(file) || !existsSync(join(root, file))) {
+    if (!/^(?:src|scripts|test|tools\/art)\/[^,]+$/.test(file) || !existsSync(join(root, file))) {
       throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
     }
     files.add(file);
