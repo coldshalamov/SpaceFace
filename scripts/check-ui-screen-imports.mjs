@@ -99,7 +99,7 @@ const uiRootSrc = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const controlPromptsSrc = readFileSync(new URL('../src/ui/controlPrompts.js', import.meta.url), 'utf8');
 const onboardingSrc = readFileSync(new URL('../src/systems/onboarding.js', import.meta.url), 'utf8');
-const onboardingHudAttentionImport = /import\s*\{(?=[^}]*\bfirstUseLine\b)(?=[^}]*\bresolveFirstUseEntityId\b)[^}]*\}\s*from\s*['"]\.\.\/ui\/hudAttention\.js['"]/.test(onboardingSrc);
+const onboardingFirstUseImport = /import\s*\{(?=[^}]*\bfirstUseLine\b)(?=[^}]*\bresolveFirstUseEntityId\b)[^}]*\}\s*from\s*['"]\.\.\/onboarding\/firstUse\.js['"]/.test(onboardingSrc);
 const mainMenuSrc = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const newGameSrc = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
 const gameOverSrc = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
@@ -205,7 +205,7 @@ if (unexpectedOwners.length) {
 async function padSheetDocumentsMissionLogRoute() {
   const { gamepadControlRows } = await import('../src/ui/screens/help.js');
   return gamepadControlRows(null)
-    .some(row => row[0] === 'Open mission log' && row[2] === 'Start / Options → Pause → Mission Log');
+    .some(row => row[0] === 'Open mission log' && row[2] === 'Start / Options → More → Mission Log');
 }
 
 if (!/'k-display k-t-title',\s*'Help'\)/.test(helpSrc)) {
@@ -215,7 +215,8 @@ if (!/'k-display k-t-title',\s*'Help'\)/.test(helpSrc)) {
   console.log('ok   helpScreen - kit title is Help');
   ok++;
 }
-if (!helpSrc.includes("import { BINDINGS } from '../bindings.js'")
+const readsBindings = source => /import\s*\{[^}]*\bBINDINGS\b[^}]*\}\s*from\s*['"]\.\.?\/bindings\.js['"]/.test(source);
+if (!readsBindings(helpSrc)
   || !helpSrc.includes('BINDINGS.dock.label')
   || !helpSrc.includes('BINDINGS.localmap.label')
   || !helpSrc.includes('BINDINGS.starmap.label')
@@ -264,7 +265,7 @@ if (!bindingsSrc.includes("cargo: { key: 'i', code: 'KeyI', label: 'I' }")
   || !helpSrc.includes('BINDINGS.comms.label')
   || !controlPromptsSrc.includes('BINDINGS.cargo.label')
   || !controlPromptsSrc.includes('BINDINGS.comms.label')
-  || !commsSrc.includes("import { BINDINGS } from './bindings.js'")
+  || !readsBindings(commsSrc)
   || !commsSrc.includes('BINDINGS.comms.label')) {
   console.log('FAIL cargo/comms binding - cargo and comms keys must read src/ui/bindings.js across input, Help, HUD prompt, and backlog button');
   fail++;
@@ -338,7 +339,7 @@ if (!/el\('h1',\s*'k-display k-t-title',\s*'Codex'\)/.test(codexSrc)) {
   ok++;
 }
 if (!missionLogSrc.includes("const activeMissions = active.filter((m) => m && m.status === 'active');")
-  || !/if \(!activeMissions\.length\) \{[\s\S]*this\._listEl\.innerHTML = '<div class="sf-mlog-empty">[\s\S]*if \(this\._compVisible\) this\._renderCompleted\(\);[\s\S]*return;[\s\S]*\}[\s\S]*for \(const m of activeMissions\)/.test(missionLogSrc)) {
+  || !/if \(!activeMissions\.length\) \{(?:(?!return;)[\s\S])*this\._renderCompleted\(\);(?:(?!for \(const m of activeMissions\))[\s\S])*?return;/.test(missionLogSrc)) {
   console.log('FAIL missionLogScreen - completed ledger must refresh even when no active missions remain');
   fail++;
 } else {
@@ -349,9 +350,9 @@ if (!missionLogSrc.includes("const activeMissions = active.filter((m) => m && m.
 // still shows (the star map moved to the orrery cluster and alerts, so its label check lives there).
 if (!/import\s*{[^}]*\bBINDINGS\b[^}]*}\s*from\s*'\.\/bindings\.js'/.test(hudSrc)
   || !hudSrc.includes('BINDINGS.missionLog.label')
-  || !alertsSrc.includes("import { BINDINGS, promptLabel } from './bindings.js'")
+  || !readsBindings(alertsSrc)
   || !alertsSrc.includes('BINDINGS.starmap.label')
-  || !controlPromptsSrc.includes("import { BINDINGS } from './bindings.js'")
+  || !readsBindings(controlPromptsSrc)
   || !controlPromptsSrc.includes('BINDINGS.localmap.label')
   || !controlPromptsSrc.includes('BINDINGS.starmap.label')
   || !controlPromptsSrc.includes('BINDINGS.codex.label')
@@ -366,12 +367,13 @@ if (!/import\s*{[^}]*\bBINDINGS\b[^}]*}\s*from\s*'\.\/bindings\.js'/.test(hudSrc
   ok++;
 }
 const stationKbmPrompt = controlPrompt('station', 'kbm');
-if (!onboardingHudAttentionImport
+if (!onboardingFirstUseImport
   || !onboardingSrc.includes("firstUseLine('firstStation'")
   || !onboardingSrc.includes('_dockControlInRange')
   || onboardingSrc.includes('el.textContent = controlPrompt(mode, modality)')
   || !stationKbmPrompt.includes(`${BINDINGS.dock.label} dock`)
-  || !stationKbmPrompt.includes(`${BINDINGS.dock.label}/Esc undock`)) {
+  || !stationKbmPrompt.includes(`${BINDINGS.dock.label} undocks`)
+  || !controlPrompt('firstStation', 'kbm').includes(`${BINDINGS.dock.label} or Escape undocks`)) {
   console.log('FAIL station control prompt - near-dock mode must render the binding-backed dock/undock route');
   fail++;
 } else {
@@ -385,12 +387,12 @@ if (!onboardingHudAttentionImport
     refundCr: 18400,
     cargoLost: true,
     cargoLostQty: 3,
-    invulnS: 8,
+    locale: 'en-US',
   });
   if (!hudSrc.includes('respawnToastText(payload || {})')
     || !hudSrc.includes("kind: payload && payload.cargoLost ? 'warn' : 'good'")
-    || text !== 'Back at Helios Station. Insurance paid 18,400 cr. Lost 3 cargo. Shields back in 8 seconds.') {
-    console.log('FAIL flight HUD - respawn toast must name station, insurance refund, cargo loss, and shield grace');
+    || text !== 'Back at Helios Station. Insurance paid 18,400 cr. Lost 3 cargo.') {
+    console.log('FAIL flight HUD - respawn toast must name station, insurance refund and cargo loss');
     fail++;
   } else {
     console.log('ok   flight HUD - respawn toast explains recovery consequences');
@@ -399,10 +401,10 @@ if (!onboardingHudAttentionImport
 }
 if (!helpSrc.includes("['Recover from losses'")
   || !helpSrc.includes('Services → Hull Insurance → launch')
-  || !helpSrc.includes('normal death returns to a station with cargo loss and 3s shields')
-  || !helpSrc.includes('Ironman is final: Run Over shows loss cause and sortie stats')
-  || !helpSrc.includes('Saves avoid death/respawn limbo')
-  || !helpSrc.includes('Save/F5 before quitting')) {
+  || !helpSrc.includes('normal death puts you back beside a station, repaired, with your cargo lost')
+  || !helpSrc.includes('Ironman is final: Run over shows the cause and your sortie stats')
+  || !helpSrc.includes('Saves avoid death limbo')
+  || !helpSrc.includes('Save before quitting')) {
   console.log('FAIL helpScreen - loops tab must teach normal recovery, Ironman finality, and save timing');
   fail++;
 } else {
