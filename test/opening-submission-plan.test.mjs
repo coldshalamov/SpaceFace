@@ -1082,7 +1082,14 @@ test('portrait opening includes the whole rigid hull group that Three submits at
   lamp.position.x = 4;
   hidden.visible = false;
   masked.layers.set(1);
-  ship.add(hull, lamp, hidden, masked);
+  const off = new THREE.MeshBasicMaterial();
+  off.visible = false;
+  const dark = mesh('material off', off);
+  const grouped = mesh('group off', [off, new THREE.MeshBasicMaterial()]);
+  grouped.geometry.clearGroups();
+  grouped.geometry.addGroup(0, 3, 0);
+  dark.position.x = grouped.position.x = 4;
+  ship.add(hull, lamp, hidden, masked, dark, grouped);
   ship.position.set(0, 0, -10);
   scene.add(ship);
   freezeStaticChildMatrices(ship);
@@ -1098,6 +1105,8 @@ test('portrait opening includes the whole rigid hull group that Three submits at
   const plan = createOpeningSubmissionPlan({ frame, scene, camera: view, candidates: [{ root: ship, role: 'player' }] });
   assert.deepEqual(plan.drawLeaves.map(row => row.name), ['hull', 'starboard lamp']);
   assert.ok(plan.resourceIdentitySets.geometryBufferIds.includes('uuid:' + lamp.geometry.uuid));
+  grouped.geometry.addGroup(3, 3, 1);
+  assert.deepEqual(frame.visible(scene, view).map(row => row.name), ['hull', 'starboard lamp', 'group off']);
   ship.position.x = 40;
   scene.updateMatrixWorld(true);
   assert.equal(frame.visible(scene, view).length, 0);

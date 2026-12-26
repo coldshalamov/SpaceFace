@@ -306,6 +306,10 @@ function leafContribution(object, frustum, options = {}) {
     // of the portrait view while the hull still draws it. Shadow depth
     // continues to cull individual casters.
     if (!options.shadowPass && object.parent?.sfRigidGroup && frustum.intersectsSphere) {
+      // Group coverage skips only frustum tests. A hidden material, or an
+      // array with no visible group, still submits no colour draw.
+      const material = object.material;
+      if (Array.isArray(material) ? submittedMaterialEntries(object).next().done : material?.visible === false) return false;
       let group = object.parent;
       while (group.parent?.sfRigidGroup) group = group.parent;
       const { world, sphere } = group.sfRigidGroup;
