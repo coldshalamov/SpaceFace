@@ -9073,10 +9073,11 @@ export const render = {
           };
         }
         if (ownerSnapshot && typeof console !== 'undefined') {
+          // The warm group's retirement, not the synthetic spec's alive
+          // flag, ends its ownership. The upload still rejects below.
           const retiredAuthoredBoundary = ownerSnapshot.ownerType === 'authored-boundary'
-            && ownerSnapshot.entityAlive === false
-            && ownerSnapshot.entityIsCurrent === false
-            && ownerSnapshot.entityStillRequired === false;
+            && ownerSnapshot.entityIsCurrent === false && ownerSnapshot.entityStillRequired === false
+            && (ownerSnapshot.entityAlive === false || admissionOptions.ownerKey?.stockMounted?.() === false);
           const supersededAuthoredBoundaryAfterContextLoss = ownerSnapshot.ownerType === 'authored-boundary'
             && ownerSnapshot.entityAlive === true
             && ownerSnapshot.entityIsCurrent === true
@@ -9133,14 +9134,8 @@ export const render = {
       }
     };
     const gpuResidencyAdmissions = createGpuResidencyAdmissionTracker((subject, admissionOptions = {}) => {
-      // A per-item yield to the next present cost one frame per texture and per geometry batch:
-      // a 20-map hull waited ~20 presents (~0.4 s) hidden behind the pending latch before it
-      // could publish — that wait IS the late-hull problem. Slice the yields like the cook
-      // lanes do so several small uploads share one frame gap; the latch still holds the
-      // subject until residency settles, and real yields still land between presents.
-      // unSliced is the on-glass deadline lane: while the frame's paced wallet
-      // is fresh its uploads still land in this one turn (an invisible on-screen
-      // object is worse than one bounded burst) — the ledger gate below bounds it.
+      // Keep the latch through residency. Small uploads share one slice and
+      // on-glass work can spend the current frame's remaining upload budget.
       const menuSliced = admissionOptions.menuSliced === true;
       const unSliced = !menuSliced && admissionOptions.unSliced === true;
       const yieldSlice = createSlicedYield(async () => {
@@ -9329,7 +9324,7 @@ export const render = {
       const device = currentResidencyContextGeneration();
       const caller = admissionOptions;
       const gpuPass = captureGpuResidencyPass(renderer);
-      const life = gpuPass.life(subject, caller.actor);
+      const life = gpuPass.life(subject, caller.actor, caller.isActive?.ownerKey?.stockMounted);
       const current = () => gpuPass.current() && life.current();
       const ownsPackage = (...args) => current()
         && (typeof caller.isActive !== 'function' || !!caller.isActive(...args));
@@ -9859,21 +9854,18 @@ export const render = {
       };
     };
     this._liveGeometryAdmissions = createLiveGeometryAdmissionQueue({
-      // Latched roots are deadline work: skip the ambient compile queue's quiet
-      // window and first-flight auto-flush hold via the explicit lane. The
-      // compile still lands present-sliced, just without the coalescing wait.
-      // skipSharedBatch keeps the program-readiness wait on this lane's own
-      // poll — joining a foreign batch parks the root on someone else's drain.
+      // Pin upload and link to one occupant, fit, attachment and target.
+      captureOwner: (_entity, root) => {
+        const pass = captureGpuResidencyPass(renderer);
+        const life = pass.life(root);
+        return () => pass.current() && life.current();
+      },
       compile: (root, options = {}) => {
         const urgent = options && options.urgent === true;
-        return state.render.compileObjectPipelines(root, urgent
-          ? {
-            urgent: true,
-            joinOutstanding: true,
-            debugBy: 'live-geometry-urgent',
-            skipSharedBatch: true,
-          }
-          : { explicit: true, skipSharedBatch: true });
+        return state.render.compileObjectPipelines(root, {
+          isActive: options.isActive, skipSharedBatch: true,
+          ...(urgent ? { urgent: true, joinOutstanding: true, debugBy: 'live-geometry-urgent' } : { explicit: true }),
+        });
       },
       prepare: (root, options) => state.render.prepareAuthoredGpuResidency(root, options),
       yieldToMain: createAmbientAdmissionYield(yieldToNextPresent),

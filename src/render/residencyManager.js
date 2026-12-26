@@ -1944,7 +1944,7 @@ const newStatsResult = () => ({
   drainStage: 'idle',
 });
 
-export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain, isActive, isUrgent, onReady, onError, priorityOf, priorityContext }) {
+export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain, isActive, captureOwner, isUrgent, onReady, onError, priorityOf, priorityContext }) {
   const pending = [];
   // Stats memo: the pending ids/types arrays are queue-membership data, so a
   // per-frame stats() call can serve the last build until the queue mutates.
@@ -2058,35 +2058,37 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain
     return best;
   };
 
+  // The program link can outlive an urgent upload. Only a typed cancellation
+  // of that retired owner is expected. A real driver failure still reports.
+  const reportLink = (entry, error) => {
+    if (isOwnerInactiveCancellation(error) && !entry.active()) {
+      if (admissions.get(entry.root) === entry.completion) admissions.delete(entry.root);
+      return;
+    }
+    try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
+  };
   const runEntry = async (entry) => {
     const active = entry.active;
     drainStage = `yield:${entry.entity && entry.entity.id}`;
     await yieldToMain();
     if (!active()) return false;
     drainStage = `compile:${entry.entity && entry.entity.id}`;
-    // Off-glass roots wait out the program link before showing — that is the
-    // hitch contract. But the link can take seconds: if the root crosses onto
-    // the glass mid-wait, invisibility becomes the worse defect, so the poll
-    // bails to residency within a yield (~one present) of going on-glass and
-    // the link floats on without gating the latch. A dead entry bails too —
-    // it must not hold the lane hostage for a link nobody needs.
+    // A root entering view can reveal its resident geometry while the link finishes.
     let compileSettled = false;
     let compileError = null;
-    // `finished` marks entry exit so a compile rejection that lands later is
-    // still reported exactly once; the awaited path reports through the retry
-    // catch instead, so the handler must not also report it.
+    // Late link failures and awaited failures report once between them.
     let finished = false;
     let compileReported = false;
     const reportCompileError = (error) => {
       if (compileReported) return;
       compileReported = true;
-      try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
+      reportLink(entry, error);
     };
     // A camera move during the initial yield can put this root on the glass.
     // Pass the live verdict explicitly: dormant rocks have no live entity row
     // for the compile port's own deadline check.
     const compilePromise = Promise.resolve().then(() =>
-      compile(entry.root, entryUrgent(entry) ? { urgent: true } : undefined));
+      compile(entry.root, { urgent: entryUrgent(entry), isActive: active }));
     compilePromise.then(() => { compileSettled = true; }, (error) => {
       compileSettled = true;
       compileError = error;
@@ -2131,8 +2133,8 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain
     const startedAt = nowMsRetry();
     // The queue has already classified this entry as urgent. Preserve that classification at the
     // renderer boundary; dropping it would send the root through the explicit ambient lane.
-    void Promise.resolve().then(() => compile(entry.root, { urgent: true })).catch((error) => {
-      try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
+    void Promise.resolve().then(() => compile(entry.root, { urgent: true, isActive: entry.active })).catch((error) => {
+      reportLink(entry, error);
     });
     const result = await prepare(entry.root, { isActive: entry.active, unSliced: true });
     if (!entry.active() || result?.skipped === true) return false;
@@ -2142,9 +2144,6 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain
     return true;
   };
 
-  // A pause or opening admission hold may interrupt an admission; the next live frame re-enqueues
-  // the still-pending root. Genuine upload errors stay in the map past the retry budget: retrying
-  // a failed upload every frame is a loop, not a recovery.
   const settle = async (entry, run) => {
     try {
       const ready = await run(entry);
@@ -2152,6 +2151,11 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain
       else admittedCount++;
       entry.resolve(ready);
     } catch (error) {
+      if (isOwnerInactiveCancellation(error) && !entry.active()) {
+        admissions.delete(entry.root);
+        skippedCount++;
+        return entry.resolve(false);
+      }
       const retries = (retryCounts.get(entry.root) || 0) + 1;
       retryCounts.set(entry.root, retries);
       if (retries < MAX_ADMISSION_RETRIES) {
@@ -2220,12 +2224,13 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain
       let resolve;
       const completion = new Promise((res) => { resolve = res; });
       pendingSeq++;
+      const current = captureOwner?.(entity, root);
       pending.push({
         entity,
         root,
         sequence: ++sequence,
-        active: () => isActive(entity, root),
-        resolve,
+        active: () => isActive(entity, root) && (!current || current()),
+        completion, resolve,
       });
       admissions.set(root, completion);
       drain();
@@ -6229,7 +6234,7 @@ import {
 } from './openingSubmissionPlan.js';
 import { openingCompileIssueKey, openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { residencyDevice } from './contextResourceLifecycle.js';
-import { captureFittedLife } from './appearanceAdmissionReceipt.js';
+import { captureFittedLife, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 /**
  * A touch can require fresh GPU uploads after its package's CPU mirrors were released.
  * Refill only the pending mirrors. Texture decode may refill the same package's geometry,
@@ -9068,7 +9073,7 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
     noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
     noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },
-    life: (root, actor) => captureFittedLife(state, root, resolveEntity, actor),
+    life: (root, actor, stockMounted) => captureFittedLife(state, root, resolveEntity, actor, stockMounted),
     linked: layout => !!layout?.row.linked && gpu.live,
     noteLinked(layout) { if (layout && current()) gpu.noteLinked(layout); },
     noteUploaded(draw) {
