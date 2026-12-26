@@ -1,6 +1,6 @@
 import { launchVisualBrowser, openVisualFlight } from './lib/visualProbeFlight.mjs';
 import { withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
-import { bindShipMeshIdentityObserver } from './lib/shipMeshIdentityDiagnostics.mjs';
+import { createShipMeshIdentityObserver } from './lib/shipMeshIdentityDiagnostics.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -113,6 +113,12 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
   }
 }
 
+// Playwright serializes a callback rather than its lexical imports. Both functions below are
+// repository-controlled source, never page/user strings. Compile the closure on the Node side.
+export function bindShipMeshIdentityObserver(sample) {
+  return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()}; return (${sample.toString()})(options);`);
+}
+
 export async function sampleVisualStability(page, options) {
   return page.evaluate(bindShipMeshIdentityObserver(async ({
     frames,
@@ -170,11 +176,10 @@ export async function sampleVisualStability(page, options) {
 
     // Load the same modules as the running game. A second copy of the draw registry
     // would report every occupant as unsubmitted.
-    const moduleUrl = name => new URL('./src/render/' + name + '.js', window.location.href).href;
     const [THREE, { isOnLiveCameraView, entityVisualCullRadius, isEntityAuthoredUpgradeRelevant,
       isEntityRenderRelevant, resolveWorldPresentationEntity }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
-      await Promise.all([import('three'), import(moduleUrl('renderer')),
-        import(moduleUrl('entityMeshVisibility')), import(moduleUrl('frameCoordinates'))]);
+      await Promise.all([import('three'), import('../src/render/renderer.js'),
+        import('../src/render/entityMeshVisibility.js'), import('../src/render/frameCoordinates.js')]);
     const frustum = new THREE.Frustum();
     const viewProjection = new THREE.Matrix4();
     const geometryRadii = new WeakMap();
