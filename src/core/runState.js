@@ -25,17 +25,6 @@ export const RUN_PHASES = Object.freeze([
 
 const PHASE_SET = new Set(RUN_PHASES);
 const KIND_SET = new Set(RUN_KINDS);
-const INTEGER_KEYS = Object.freeze([
-  'wave', 'block', 'act', 'xp', 'level', 'score', 'credits',
-  'threatBudget', 'spawnedThreat', 'resolvedThreat',
-]);
-const ARRAY_KEYS = Object.freeze([
-  'modifiers', 'draftHistory', 'shopHistory', 'arenaMutators',
-]);
-const NULLABLE_STRING_KEYS = Object.freeze([
-  'arenaId', 'ruleset', 'wavePlanId', 'buildCode',
-]);
-const BOOLEAN_KEYS = Object.freeze(['practice']);
 const JSON_DEPTH_CAP = 24;
 
 // Adjacency from §27.4, plus abort-to-ended from every non-terminal phase and
@@ -241,155 +230,162 @@ export function runLaunchDark(run, id, now, longest) {
   return left > 0 && left <= longest ? left : 0;
 }
 
-// Validation runs on every active wave. The schema is static, while each
-// caller's run and its nested history still need to be validated in full.
-const REQUIRED_RUN_KEYS = Object.keys(createRunState());
-const REQUIRED_RUN_KEY_SET = new Set(REQUIRED_RUN_KEYS);
-const REQUIRED_MANDATORY_COUNT = REQUIRED_RUN_KEYS.length - (REQUIRED_RUN_KEY_SET.has('retireToken') ? 1 : 0);
-// OVH-01a: the pilot record is optional (absent on adventure/inactive envelopes and on runs
-// begun before the tree existed) but never unknown.
-const OPTIONAL_RUN_KEY_SET = new Set(['pilot']);
-const PILOT_KEY_SET = new Set(['points', 'nodes', 'banked', 'offer']);
+// Full validation, committed forks and live reads have one schema. A valid
+// read never builds a diagnostic list. Only the deep JSON walk is tick-cached.
+const RUN_KEYS = [...Object.keys(createRunState()), 'pilot'];
+const PILOT_KEYS = new Set(Object.keys(createPilotProgress()));
 const VALID_RUN_RESULT = Object.freeze({ ok: true, issues: Object.freeze([]) });
+const RUN_STATE_TICK_CACHE = new WeakMap();
 
-function isRunStateShallowValid(run) {
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
-  if (run.schemaVersion !== RUN_STATE_SCHEMA_VERSION) return false;
-  if (!KIND_SET.has(run.kind)) return false;
-  if (!PHASE_SET.has(run.phase)) return false;
-  if (!Number.isInteger(run.seed)) return false;
-  const rt = run.retireToken;
-  if (rt !== undefined && rt !== null && (!Number.isSafeInteger(rt) || rt < 1)) return false;
-  if (!Number.isInteger(run.wave) || !Number.isInteger(run.block) || !Number.isInteger(run.act)
-    || !Number.isInteger(run.xp) || !Number.isInteger(run.level) || !Number.isInteger(run.score)
-    || !Number.isInteger(run.credits) || !Number.isInteger(run.threatBudget)
-    || !Number.isInteger(run.spawnedThreat) || !Number.isInteger(run.resolvedThreat)) return false;
-  if (!Array.isArray(run.modifiers) || !Array.isArray(run.draftHistory)
-    || !Array.isArray(run.shopHistory) || !Array.isArray(run.arenaMutators)) return false;
-  if ((run.arenaId !== null && typeof run.arenaId !== 'string')
-    || (run.ruleset !== null && typeof run.ruleset !== 'string')
-    || (run.wavePlanId !== null && typeof run.wavePlanId !== 'string')
-    || (run.buildCode !== null && typeof run.buildCode !== 'string')) return false;
-  if (typeof run.practice !== 'boolean') return false;
-  const result = run.result;
-  if (result !== null && (typeof result !== 'object' || Array.isArray(result))) return false;
-  const style = run.style;
-  if (!style || typeof style !== 'object' || Array.isArray(style)
-    || typeof style.multiplier !== 'number' || !Number.isFinite(style.multiplier)
-    || !Array.isArray(style.recentCauses)) return false;
-  const telemetry = run.telemetry;
-  if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) return false;
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 
-  let mandatorySeen = 0;
-  for (const key in run) {
-    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
-    if (REQUIRED_RUN_KEY_SET.has(key)) {
-      if (key !== 'retireToken') mandatorySeen++;
-    } else if (!OPTIONAL_RUN_KEY_SET.has(key)) {
-      return false;
+function pilotIssues(pilot) {
+  if (!isRecord(pilot)) return ['pilot: expected object'];
+  let issues;
+  for (const key in pilot) {
+    if (Object.hasOwn(pilot, key) && !PILOT_KEYS.has(key)) (issues ??= []).push(`pilot.${key}: unknown`);
+  }
+  if (!isRecord(pilot.points)) (issues ??= []).push('pilot.points: expected object');
+  else for (const branch in pilot.points) {
+    if (!Object.hasOwn(pilot.points, branch)) continue;
+    const value = pilot.points[branch];
+    if (!branch) (issues ??= []).push('pilot.points: expected branch keys');
+    if (!Number.isInteger(value) || value < 0) {
+      (issues ??= []).push(`pilot.points.${branch}: expected non-negative integer`);
     }
   }
-  if (mandatorySeen !== REQUIRED_MANDATORY_COUNT) return false;
-
-  if (Object.prototype.hasOwnProperty.call(run, 'pilot')) {
-    const pilot = run.pilot;
-    if (!pilot || typeof pilot !== 'object' || Array.isArray(pilot)) return false;
-    for (const key in pilot) {
-      if (!Object.prototype.hasOwnProperty.call(pilot, key)) continue;
-      if (!PILOT_KEY_SET.has(key)) return false;
-    }
-    const pts = pilot.points;
-    if (!pts || typeof pts !== 'object' || Array.isArray(pts)) return false;
-    for (const branch in pts) {
-      if (!Object.prototype.hasOwnProperty.call(pts, branch)) continue;
-      const val = pts[branch];
-      if (!branch || !Number.isInteger(val) || val < 0) return false;
-    }
-    const nodes = pilot.nodes;
-    if (!Array.isArray(nodes)) return false;
-    for (let i = 0; i < nodes.length; i++) {
-      if (typeof nodes[i] !== 'string' || !nodes[i]) return false;
-    }
-    if (!Number.isInteger(pilot.banked) || pilot.banked < 0) return false;
-    const offer = pilot.offer;
-    if (offer !== null) {
-      if (typeof offer !== 'object' || Array.isArray(offer)) return false;
-      if (!Array.isArray(offer.cards) || offer.cards.length > 3) return false;
-      for (let i = 0; i < offer.cards.length; i++) {
-        if (typeof offer.cards[i] !== 'string' || !offer.cards[i]) return false;
-      }
-      if (!Number.isInteger(offer.rerolls) || offer.rerolls < 0) return false;
+  if (!Array.isArray(pilot.nodes)) (issues ??= []).push('pilot.nodes: expected array');
+  else if (!stringIds(pilot.nodes)) (issues ??= []).push('pilot.nodes: expected string ids');
+  if (!Number.isInteger(pilot.banked) || pilot.banked < 0) {
+    (issues ??= []).push('pilot.banked: expected non-negative integer');
+  }
+  const offer = pilot.offer;
+  if (offer === null) return issues;
+  if (!isRecord(offer)) (issues ??= []).push('pilot.offer: expected object or null');
+  else {
+    if (!Array.isArray(offer.cards) || offer.cards.length > 3) {
+      (issues ??= []).push('pilot.offer.cards: expected at most three ids');
+    } else if (!stringIds(offer.cards)) (issues ??= []).push('pilot.offer.cards: expected string ids');
+    if (!Number.isInteger(offer.rerolls) || offer.rerolls < 0) {
+      (issues ??= []).push('pilot.offer.rerolls: expected non-negative integer');
     }
   }
+  return issues;
+}
+
+function stringIds(values) {
+  for (let i = 0; i < values.length; i++) if (typeof values[i] !== 'string' || !values[i]) return false;
   return true;
 }
 
-export function validateRunState(run) {
-  try {
-    return validateRunStateInner(run);
-  } catch {
-    return { ok: false, issues: ['(root): invalid'] };
-  }
+// createRunState and its spread copies enumerate the same keys in order,
+// optionally followed by pilot. Reordered or older runs use explicit checks.
+function hasDefaultKeys(run) {
+  let i = 0;
+  for (const key in run) if (key !== RUN_KEYS[i++]) return false;
+  // Own keys enumerate before inherited ones. Checking the last key rules
+  // out a prototype supplying a missing suffix of the expected shape.
+  return i >= RUN_KEYS.length - 1 && Object.hasOwn(run, RUN_KEYS[i - 1]);
 }
 
-// Delta validation for the fork-commit paths (runSession's award/spend/setThreat/recordModifier
-// and pilot seam): every commit still pays the whole schema pass over the envelope (cheap and
-// zero-allocation), but the deep non-JSON walk visits only the sub-records that path copied.
-// The shared records were validated when they were committed, and those paths never mutate them
-// in place (histories are replaced, or extended through a new array). A copied key that the
-// fork did not create (`undefined`, e.g. an absent optional pilot) is skipped.
-export function validateRunDelta(run, copiedKeys) {
-  try {
-    const result = validateRunStateInner(run, { skipNonJson: true });
-    if (!result.ok) return result;
-    const issues = [];
-    const keys = Array.isArray(copiedKeys) ? copiedKeys : [];
-    for (const key of keys) {
-      if (run[key] === undefined) continue;
-      collectNonJsonIssues(run[key], issues, [key], [run]);
+function keyIssues(run) {
+  let issues;
+  for (const key of RUN_KEYS) {
+    if (key !== 'retireToken' && key !== 'pilot' && !Object.hasOwn(run, key)) {
+      (issues ??= []).push(`${key}: missing`);
     }
+  }
+  for (const key of Object.keys(run)) {
+    if (!RUN_KEYS.includes(key)) (issues ??= []).push(`${key}: unknown`);
+  }
+  return issues;
+}
+
+function runIssues(run) {
+  let issues = hasDefaultKeys(run) ? undefined : keyIssues(run);
+  if (run.schemaVersion !== RUN_STATE_SCHEMA_VERSION) {
+    (issues ??= []).push(`schemaVersion: expected ${RUN_STATE_SCHEMA_VERSION}`);
+  }
+  if (!KIND_SET.has(run.kind)) (issues ??= []).push('kind: unknown');
+  if (!PHASE_SET.has(run.phase)) (issues ??= []).push('phase: unknown');
+  if (!Number.isInteger(run.seed)) (issues ??= []).push('seed: non-integer');
+  const token = run.retireToken;
+  if (token !== null && Object.hasOwn(run, 'retireToken') && (!Number.isSafeInteger(token) || token < 1)) {
+    (issues ??= []).push('retireToken: expected positive integer or null');
+  }
+  if (!Number.isInteger(run.wave)) (issues ??= []).push('wave: non-integer');
+  if (!Number.isInteger(run.block)) (issues ??= []).push('block: non-integer');
+  if (!Number.isInteger(run.act)) (issues ??= []).push('act: non-integer');
+  if (!Number.isInteger(run.xp)) (issues ??= []).push('xp: non-integer');
+  if (!Number.isInteger(run.level)) (issues ??= []).push('level: non-integer');
+  if (!Number.isInteger(run.score)) (issues ??= []).push('score: non-integer');
+  if (!Number.isInteger(run.credits)) (issues ??= []).push('credits: non-integer');
+  if (!Number.isInteger(run.threatBudget)) (issues ??= []).push('threatBudget: non-integer');
+  if (!Number.isInteger(run.spawnedThreat)) (issues ??= []).push('spawnedThreat: non-integer');
+  if (!Number.isInteger(run.resolvedThreat)) (issues ??= []).push('resolvedThreat: non-integer');
+  if (!Array.isArray(run.modifiers)) (issues ??= []).push('modifiers: expected array');
+  if (!Array.isArray(run.draftHistory)) (issues ??= []).push('draftHistory: expected array');
+  if (!Array.isArray(run.shopHistory)) (issues ??= []).push('shopHistory: expected array');
+  if (!Array.isArray(run.arenaMutators)) (issues ??= []).push('arenaMutators: expected array');
+  if (run.arenaId !== null && typeof run.arenaId !== 'string') (issues ??= []).push('arenaId: expected string');
+  if (run.ruleset !== null && typeof run.ruleset !== 'string') (issues ??= []).push('ruleset: expected string');
+  if (run.wavePlanId !== null && typeof run.wavePlanId !== 'string') (issues ??= []).push('wavePlanId: expected string');
+  if (run.buildCode !== null && typeof run.buildCode !== 'string') (issues ??= []).push('buildCode: expected string');
+  if (typeof run.practice !== 'boolean') (issues ??= []).push('practice: expected boolean');
+  if (run.result !== null && !isRecord(run.result)) (issues ??= []).push('result: expected object');
+  const style = run.style;
+  if (!isRecord(style)) (issues ??= []).push('style: expected object');
+  else {
+    if (!Number.isFinite(style.multiplier)) (issues ??= []).push('style.multiplier: expected number');
+    if (!Array.isArray(style.recentCauses)) (issues ??= []).push('style.recentCauses: expected array');
+  }
+  if (!isRecord(run.telemetry)) (issues ??= []).push('telemetry: expected object');
+  if (Object.hasOwn(run, 'pilot')) {
+    const pilot = pilotIssues(run.pilot);
+    if (pilot) (issues ??= []).push(...pilot);
+  }
+  return issues;
+}
+
+export function validateRunState(run) {
+  return validateRun(run, null, null);
+}
+
+// Forks replace only their named copies. The unchanged records share the
+// preceding commit's JSON validation, never its mutable envelope checks.
+export function validateRunDelta(run, copiedKeys) {
+  return validateRun(run, Array.isArray(copiedKeys) ? copiedKeys : [], null);
+}
+
+export function validateRunStateForTick(run, tick) {
+  return validateRun(run, null, Number.isFinite(tick) ? tick : null);
+}
+
+function validateRun(run, copiedKeys, tick) {
+  try {
+    if (!isRecord(run)) return { ok: false, issues: ['(root): expected object'] };
+    const schema = runIssues(run);
+    if (schema && (copiedKeys || tick !== null)) return { ok: false, issues: schema };
+    if (tick !== null) {
+      const cached = RUN_STATE_TICK_CACHE.get(run);
+      if (cached?.tick === tick) {
+        return cached.issues.length ? { ok: false, issues: cached.issues.slice() } : VALID_RUN_RESULT;
+      }
+    }
+    const issues = schema || [];
+    if (copiedKeys) {
+      for (const key of copiedKeys) {
+        if (run[key] !== undefined) collectNonJsonIssues(run[key], issues, [key], [run]);
+      }
+    } else collectNonJsonIssues(run, issues, [], []);
+    if (tick !== null) RUN_STATE_TICK_CACHE.set(run, { tick, issues: issues.length ? issues.slice() : issues });
+    else if (!copiedKeys) return { ok: issues.length === 0, issues };
     return issues.length ? { ok: false, issues } : VALID_RUN_RESULT;
   } catch {
     return { ok: false, issues: ['(root): invalid'] };
   }
-}
-
-// Per-tick read-path validation. The live-run gates (liveSwarmRun on projectile,
-// propulsion and attrition paths) paid the full schema + non-JSON walk every
-// query — dozens of times per tick over the same run object. The schema/type
-// pass runs zero-allocation on every call, so a write that corrupts the run inside
-// a tick is seen by the next reader; only the deep non-JSON walk is memoized
-// per (run object, tick). The cache keys on object identity, so a freshly
-// committed run never sees a predecessor's verdict, and writer-side calls (a
-// candidate `next` before commit) keep validateRunState unchanged. Callers
-// without a finite tick fall through to the full check.
-const RUN_STATE_TICK_CACHE = new WeakMap();
-export function validateRunStateForTick(run, tick) {
-  if (!run || typeof run !== 'object' || !Number.isFinite(tick)) return validateRunState(run);
-  const t = tick | 0;
-  let shallowOk = false;
-  try {
-    shallowOk = isRunStateShallowValid(run);
-  } catch {
-    shallowOk = false;
-  }
-  if (!shallowOk) {
-    try {
-      return validateRunStateInner(run, { skipNonJson: true });
-    } catch {
-      return { ok: false, issues: ['(root): invalid'] };
-    }
-  }
-  const cached = RUN_STATE_TICK_CACHE.get(run);
-  let deepIssues;
-  if (cached && cached.tick === t) {
-    deepIssues = cached.deepIssues;
-  } else {
-    deepIssues = [];
-    collectNonJsonIssues(run, deepIssues, [], [], true);
-    RUN_STATE_TICK_CACHE.set(run, { tick: t, deepIssues });
-  }
-  return deepIssues.length ? { ok: false, issues: deepIssues.slice() } : VALID_RUN_RESULT;
 }
 
 // The one Swarm run gate: a live (non-inactive) survival run on the Swarm ruleset
@@ -406,25 +402,11 @@ export function isSwarmRun(run) {
 }
 
 export function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (run.ruleset !== SWARM_RULESET_ID) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
+  return isSwarmRun(state?.run) ? liveSurvivalRun(state) : null;
 }
 
 export function liveSwarmRunUntilEnded(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive' || run.phase === 'ended') return null;
-  if (run.ruleset !== SWARM_RULESET_ID) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
+  return state?.run?.phase === 'ended' ? null : liveSwarmRun(state);
 }
 
 // The one gate for a Swarm run content may still fire in: survival kind, Swarm ruleset, and a
@@ -439,145 +421,15 @@ export function liveSwarmRunInProgress(state) {
   return run;
 }
 
-// The one live-survival-run gate, ruleset-agnostic: a non-inactive survival run whose
-// envelope passes the per-tick validator. Every Survival system (announce, arena, draft,
-// results, run, wave, aftermath, combatOutcome) reads this, so a change to the envelope
-// is made once. validateRunStateForTick already caches its deep walk per (run, tick) and
-// still re-checks the cheap fields on every call, so a write that corrupts the run is
-// seen by the next reader in the same tick (DEMO-TESTHEALTH-2).
+// The schema runs on every read. Only the deep JSON traversal is shared.
 export function isLiveSurvivalRun(state) {
-  if (!state) return false;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
-  if (run.kind !== 'survival') return false;
-  if (run.phase === 'inactive') return false;
-  return validateRunStateForTick(run, state.tick).ok === true;
+  return liveSurvivalRun(state) !== null;
 }
 
 export function liveSurvivalRun(state) {
-  return isLiveSurvivalRun(state) ? state.run : null;
-}
-
-function validateRunStateInner(run, opts = {}) {
-  const issues = [];
-  if (!run || typeof run !== 'object' || Array.isArray(run)) {
-    return { ok: false, issues: ['(root): expected object'] };
-  }
-  for (const key of REQUIRED_RUN_KEYS) {
-    if (key !== 'retireToken' && !Object.prototype.hasOwnProperty.call(run, key)) {
-      issues.push(`${key}: missing`);
-    }
-  }
-  for (const key of Object.keys(run)) {
-    if (!REQUIRED_RUN_KEY_SET.has(key) && !OPTIONAL_RUN_KEY_SET.has(key)) issues.push(`${key}: unknown`);
-  }
-
-  if (Object.prototype.hasOwnProperty.call(run, 'schemaVersion')
-    && run.schemaVersion !== RUN_STATE_SCHEMA_VERSION) {
-    issues.push(`schemaVersion: expected ${RUN_STATE_SCHEMA_VERSION}`);
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'kind') && !KIND_SET.has(run.kind)) {
-    issues.push('kind: unknown');
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'phase') && !PHASE_SET.has(run.phase)) {
-    issues.push('phase: unknown');
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'seed') && !Number.isInteger(run.seed)) {
-    issues.push('seed: non-integer');
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'retireToken')
-    && run.retireToken !== null && (!Number.isSafeInteger(run.retireToken) || run.retireToken < 1)) {
-    issues.push('retireToken: expected positive integer or null');
-  }
-  for (const key of INTEGER_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
-    if (!Number.isInteger(run[key])) issues.push(`${key}: non-integer`);
-  }
-  for (const key of ARRAY_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
-    if (!Array.isArray(run[key])) issues.push(`${key}: expected array`);
-  }
-  for (const key of NULLABLE_STRING_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
-    const value = run[key];
-    if (value !== null && typeof value !== 'string') issues.push(`${key}: expected string`);
-  }
-  for (const key of BOOLEAN_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(run, key)) continue;
-    if (typeof run[key] !== 'boolean') issues.push(`${key}: expected boolean`);
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'result')) {
-    const value = run.result;
-    if (value !== null && (typeof value !== 'object' || Array.isArray(value))) {
-      issues.push('result: expected object');
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'style')) {
-    const style = run.style;
-    if (!style || typeof style !== 'object' || Array.isArray(style)) {
-      issues.push('style: expected object');
-    } else {
-      if (typeof style.multiplier !== 'number' || !Number.isFinite(style.multiplier)) {
-        issues.push('style.multiplier: expected number');
-      }
-      if (!Array.isArray(style.recentCauses)) {
-        issues.push('style.recentCauses: expected array');
-      }
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'telemetry')) {
-    const telemetry = run.telemetry;
-    if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) {
-      issues.push('telemetry: expected object');
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(run, 'pilot')) {
-    const pilot = run.pilot;
-    if (!pilot || typeof pilot !== 'object' || Array.isArray(pilot)) {
-      issues.push('pilot: expected object');
-    } else {
-      for (const key of Object.keys(pilot)) {
-        if (!PILOT_KEY_SET.has(key)) issues.push(`pilot.${key}: unknown`);
-      }
-      if (!pilot.points || typeof pilot.points !== 'object' || Array.isArray(pilot.points)) {
-        issues.push('pilot.points: expected object');
-      } else {
-        for (const [branch, value] of Object.entries(pilot.points)) {
-          if (!branch) issues.push('pilot.points: expected branch keys');
-          if (!Number.isInteger(value) || value < 0) {
-            issues.push(`pilot.points.${branch}: expected non-negative integer`);
-          }
-        }
-      }
-      if (!Array.isArray(pilot.nodes)) {
-        issues.push('pilot.nodes: expected array');
-      } else {
-        for (const id of pilot.nodes) {
-          if (typeof id !== 'string' || !id) { issues.push('pilot.nodes: expected string ids'); break; }
-        }
-      }
-      if (!Number.isInteger(pilot.banked) || pilot.banked < 0) {
-        issues.push('pilot.banked: expected non-negative integer');
-      }
-      if (pilot.offer !== null && typeof pilot.offer === 'object' && !Array.isArray(pilot.offer)) {
-        if (!Array.isArray(pilot.offer.cards) || pilot.offer.cards.length > 3) {
-          issues.push('pilot.offer.cards: expected at most three ids');
-        } else {
-          for (const id of pilot.offer.cards) {
-            if (typeof id !== 'string' || !id) { issues.push('pilot.offer.cards: expected string ids'); break; }
-          }
-        }
-        if (!Number.isInteger(pilot.offer.rerolls) || pilot.offer.rerolls < 0) {
-          issues.push('pilot.offer.rerolls: expected non-negative integer');
-        }
-      } else if (pilot.offer !== null) {
-        issues.push('pilot.offer: expected object or null');
-      }
-    }
-  }
-
-  if (!opts || opts.skipNonJson !== true) collectNonJsonIssues(run, issues, [], []);
-  return { ok: issues.length === 0, issues };
+  const run = state?.run;
+  if (run?.kind !== 'survival' || run.phase === 'inactive') return null;
+  return validateRunStateForTick(run, state.tick).ok ? run : null;
 }
 
 export function canTransition(fromPhase, toPhase) {
@@ -669,11 +521,12 @@ function isJsonScalar(value) {
   return value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
 }
 
-function collectNonJsonIssues(value, issues, path, ancestors, fastEnum = false) {
+// The ancestry belongs to one validation and is discarded if a getter
+// throws. Reusing the two stacks keeps sibling references legal.
+function collectNonJsonIssues(value, issues, path, ancestors) {
   if (value === null) return;
-  const type = typeof value;
-  if (type !== 'object') {
-    issues.push(`${nonJsonPath(path)}: ${value === undefined ? 'undefined' : `non-json ${type}`}`);
+  if (typeof value !== 'object') {
+    issues.push(`${nonJsonPath(path)}: ${value === undefined ? 'undefined' : `non-json ${typeof value}`}`);
     return;
   }
   if (ancestors.includes(value)) {
@@ -684,51 +537,30 @@ function collectNonJsonIssues(value, issues, path, ancestors, fastEnum = false) 
     issues.push(`${nonJsonPath(path)}: too deep`);
     return;
   }
-  // The depth cap keeps this scan short. Reusing the ancestry stack avoids
-  // constructing a WeakSet each time an active-wave reader validates the run.
   ancestors.push(value);
-  try {
-    if (value instanceof Map || value instanceof Set) {
-      issues.push(`${nonJsonPath(path)}: ${value.constructor.name}`);
-      return;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const child = value[i];
+      if (isJsonScalar(child)) continue;
+      path.push(i);
+      collectNonJsonIssues(child, issues, path, ancestors);
+      path.pop();
     }
-    if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        const child = value[i];
-        if (isJsonScalar(child)) continue;
-        path.push(i);
-        collectNonJsonIssues(child, issues, path, ancestors, fastEnum);
-        path.pop();
-      }
-      return;
-    }
+  } else {
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
-      issues.push(`${nonJsonPath(path)}: non-json object`);
-      return;
+      const type = value instanceof Map || value instanceof Set ? value.constructor.name : 'non-json object';
+      issues.push(`${nonJsonPath(path)}: ${type}`);
+    } else for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue;
+      const child = value[key];
+      if (isJsonScalar(child)) continue;
+      path.push(key);
+      collectNonJsonIssues(child, issues, path, ancestors);
+      path.pop();
     }
-    if (fastEnum) {
-      for (const key in value) {
-        if (!Object.hasOwn(value, key)) continue;
-        const child = value[key];
-        if (isJsonScalar(child)) continue;
-        path.push(key);
-        collectNonJsonIssues(child, issues, path, ancestors, true);
-        path.pop();
-      }
-    } else {
-      for (const key of Object.keys(value)) {
-        const child = value[key];
-        if (isJsonScalar(child)) continue;
-        path.push(key);
-        collectNonJsonIssues(child, issues, path, ancestors, false);
-        path.pop();
-      }
-    }
-  } finally {
-    // Siblings may share an object. Only the current ancestry can form a cycle.
-    ancestors.pop();
   }
+  ancestors.pop();
 }
 
 function valuesEqual(a, b) {
