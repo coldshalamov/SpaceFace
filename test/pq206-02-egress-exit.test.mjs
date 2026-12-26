@@ -122,6 +122,25 @@ test('mission-owned bodies never egress: their exits belong to the contract', ()
   }
 });
 
+test('a live scenario keeps its bound tug through a retreat and releases it at resolution', () => {
+  const actorId = 'official_recovery_tug';
+  const retreat = { team: 2, pos: { x: 815, z: 95 }, ai: { fsm: 'flee' }, data: { scenarioActorId: actorId } };
+  const tug = ship(315, retreat);
+  const stale = ship(614, retreat);
+  const state = makeState({ entities: [tug, stale], playerPos: { x: 711, z: -1009 }, tick: 16230, simTime: 270.5 });
+  state.scenario = {
+    active: { activeBeatId: 'recovery_tug' },
+    actorBindings: { [actorId]: { status: 'bound', entityId: tug.id } },
+  };
+  stepEgressExits(state, state.entityList);
+  assert.equal(tug.data.despawnAt, undefined, 'the receiver is needed for a live handoff');
+  assert.equal(stale.data.despawnAt, state.simTime + EGRESS_FADE_S, 'an old actor label cannot pin a different ship');
+  state.scenario.resolution = { branchId: 'surrender_evidence' };
+  state.tick += EGRESS_SCAN_TICKS;
+  stepEgressExits(state, state.entityList);
+  assert.equal(tug.data.despawnAt, state.simTime + EGRESS_FADE_S);
+});
+
 test('a stamp placed before pinning releases once the contract owns the body', () => {
   const mark = ship(33, { pos: { x: 1500, z: 0 }, ai: { forceFlee: true } });
   const state = makeState({ entities: [mark] });
