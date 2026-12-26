@@ -7,11 +7,13 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
+import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { computeFlightTelemetry } from '../src/core/flight/flightTelemetry.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
-import { resolveActuatorScale, resolveRcsFirings } from '../src/render/rcsJets.js';
+import { resolveActuatorScale } from '../src/render/rcsJets.js';
+import { allocateThrusters, buildCommandedWrench, resolveHullThrusterLayout, THRUSTER_DEADBAND } from '../src/render/thruster/thrusterAllocator.js';
 import { resolveAccessibilityPresentation } from '../src/render/thruster/systems/accessibility.js';
 import { KESTREL_MAIN_PLUME_RECIPE } from '../src/render/thruster/recipes/kestrelRecipes.js';
 
@@ -134,11 +136,11 @@ function harness(actuators, entity = shipAt()) {
 }
 
 function expectedFirings(actuators, entity) {
-  return resolveRcsFirings(
-    actuators,
-    { x: entity.pos.x, z: entity.pos.z, rot: entity.rot, radius: entity.radius },
-    resolveActuatorScale(PROPULSION_PROFILES.drive_reaction_m),
-  );
+  const scale = resolveActuatorScale(PROPULSION_PROFILES.drive_reaction_m);
+  const wrench = buildCommandedWrench(actuators, scale, { rot: entity.rot });
+  const pose = { x: entity.pos.x, z: entity.pos.z, rot: entity.rot, radius: entity.radius };
+  const { firings, litCount } = allocateThrusters(resolveHullThrusterLayout(entity), wrench, pose);
+  return firings.slice(0, litCount);
 }
 
 function assertProductionBinding(input, bodyOverrides = {}) {
@@ -154,8 +156,8 @@ function assertProductionBinding(input, bodyOverrides = {}) {
   });
   // Impulse pool carries the discrete lateral/yaw pops; sustained reverse rides the continuous
   // retro volume instead, so a held brake does not render as a line of discrete pops.
-  const impulseExpected = expected.filter((f) => f.role !== 'reverse-left' && f.role !== 'reverse-right');
-  const retroExpected = expected.filter((f) => f.role === 'reverse-left' || f.role === 'reverse-right');
+  const impulseExpected = expected.filter(f => f.role.startsWith('rcs-') && f.intensity > THRUSTER_DEADBAND);
+  const retroExpected = expected.filter(f => f.role.startsWith('retro-') && f.activation > THRUSTER_DEADBAND);
   assert.equal(h.fires.length, impulseExpected.length,
     'production impulse pool must receive every resolved lateral/yaw nozzle');
   for (let i = 0; i < impulseExpected.length; i++) {
@@ -235,7 +237,8 @@ pass('assist and counter-torque RCS remain visible without corresponding input k
   const entity = shipAt();
   const actuators = actuatorsFrom({ turn: 0 }, { angVel: 2.4 });
   const h = harness(actuators, entity);
-  assert.equal(h.ctx._energyPlumeRelevant(), true,
+  h.ctx._buildPresentedSockets(DT);
+  assert.equal(h.ctx._energyWakeActive(), true,
     'coasting assist RCS must wake the production energy subsystem even with the main drive idle');
   const npc = { ...entity, id: 2 };
   assert.equal(h.ctx._actuatorsFor(npc), null,
@@ -287,79 +290,46 @@ pass('assist and counter-torque RCS remain visible without corresponding input k
   pass('authored promotion invalidates empty propulsion socket caches');
 }
 
-{
-  const entity = shipAt({ pos: { x: 14, z: -8 } });
+// The current hull allocator has independent bow and stern corner nozzles.
+// Check both transforms and both strengths, including a blended yaw on a rebased hull.
+for (const rot of [0, Math.PI / 2]) {
+  const entity = shipAt({ pos: { x: 14, z: -8 }, rot });
   const root = new THREE.Group();
   root.position.set(entity.pos.x, 0, entity.pos.z);
-  root.userData.authoredAssetState = 'authored';
-  root.userData.authoredCompositionId = 'ship_kestrel_borrowed_time_v3';
-  const port = new THREE.Object3D();
-  port.name = 'SOCKET_RCS_Port';
-  port.position.set(1.6, 0.45, -6.6);
-  port.userData = { spacefaceSocket: true, forward: [0, 0, -1] };
-  const starboard = new THREE.Object3D();
-  starboard.name = 'SOCKET_RCS_Starboard';
-  starboard.position.set(1.6, 0.45, 6.6);
-  starboard.userData = { spacefaceSocket: true, forward: [0, 0, 1] };
-  root.add(port, starboard);
-  root.updateMatrixWorld(true);
-  entity.view = { root };
-
-  const actuators = actuatorsFrom({ strafe: 1 });
-  const h = harness(actuators, entity);
-  h.ctx._updateProductionRcs(entity, DT, {
-    reducedMotion: false,
-    reducedFlash: false,
-    lowQuality: false,
-    qualityTier: 'high',
-  });
-  assert.equal(h.fires.length, 1,
-    'one authored side nozzle must not receive duplicate bow and stern translation impulses');
-  assert.deepEqual(h.fires[0].origin, [15.6, 0.45, -14.6]);
-  assert.deepEqual(h.fires[0].axis, [0, 0, -1]);
-  pass('production RCS fires from the authored nozzle transform and direction');
-}
-
-{
-  const entity = shipAt({ pos: { x: 5, z: 7 }, rot: Math.PI / 2 });
-  const root = new THREE.Group();
-  root.position.set(entity.pos.x, 0, entity.pos.z);
-  root.rotation.y = -entity.rot;
-  root.userData.authoredAssetState = 'authored';
-  root.userData.authoredCompositionId = 'ship_kestrel_borrowed_time_v3';
-  for (const [name, z, forwardZ] of [
-    ['SOCKET_RCS_Port', -6.6, -1],
-    ['SOCKET_RCS_Starboard', 6.6, 1],
-  ]) {
-    const socket = new THREE.Object3D();
-    socket.name = name;
-    socket.position.set(1.6, 0.45, z);
-    socket.userData = { spacefaceSocket: true, forward: [0, 0, forwardZ] };
-    root.add(socket);
+  root.rotation.y = -rot;
+  for (const [end, x] of [['Bow', 1.6], ['Stern', -2.4]]) {
+    for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
+      const socket = new THREE.Object3D();
+      socket.name = `SOCKET_RCS_${end}_${side}`;
+      socket.position.set(x, 0.45, sign * 6.6);
+      socket.userData = { spacefaceSocket: true, forward: [0, 0, sign] };
+      root.add(socket);
+    }
   }
   root.updateMatrixWorld(true);
   entity.view = { root };
   const scale = resolveActuatorScale(PROPULSION_PROFILES.drive_reaction_m);
-  const blended = {
-    lateral: scale.strafe * 0.8,
-    yaw: scale.yaw * 0.2,
-    reverse: 0,
-  };
-  const h = harness(blended, entity);
+  const actuators = rot ? { lateral: scale.strafe * 0.8, yaw: scale.yaw * 0.2, reverse: 0 }
+    : actuatorsFrom({ strafe: 1 });
+  const h = harness(actuators, entity);
   h.ctx._frameMembrane = { toGlobal(value, out) { out.x = value.x + 100; out.z = value.z - 50; return out; } };
   h.ctx._toLocalXZ = (x, z, out) => { out.x = x - 100; out.z = z + 50; return out; };
   h.ctx._updateProductionRcs(entity, DT, {
-    reducedMotion: false,
-    reducedFlash: false,
-    lowQuality: false,
-    qualityTier: 'high',
+    reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high',
   });
-  assert.equal(h.fires.length, 1,
-    'an unequal same-side blend must keep only the stronger authored-nozzle impulse');
-  assert.ok(Math.abs(h.fires[0].strength - 1) < 1e-9);
-  assert.ok(Math.abs(h.fires[0].axis[0] - 1) < 1e-9 && Math.abs(h.fires[0].axis[2]) < 1e-9,
-    'the starboard/port socket exhaust must rotate with the authored root');
-  pass('authored RCS survives rotation and floating-origin conversion without duplicate weaker jets');
+  const jets = expectedFirings(actuators, entity).filter(f => f.role.startsWith('rcs-'));
+  assert.equal(jets.length, 2);
+  assert.equal(h.fires.length, 2, 'one impulse per active corner');
+  assert.notDeepEqual(h.fires[0].origin, h.fires[1].origin, 'no duplicate impulse on the same nozzle');
+  for (const [i, jet] of jets.entries()) {
+    const socket = root.getObjectByName(jet.role.includes('bow') ? 'SOCKET_RCS_Bow_Port' : 'SOCKET_RCS_Stern_Port');
+    const expected = socket.getWorldPosition(new THREE.Vector3());
+    assert.ok(expected.distanceTo(new THREE.Vector3(...h.fires[i].origin)) < 1e-9);
+    assert.ok(Math.abs(h.fires[i].strength - jet.intensity) < 1e-9);
+    assert.ok(Math.abs(h.fires[i].axis[0] - Math.sin(rot)) < 1e-9);
+    assert.ok(Math.abs(h.fires[i].axis[2] + Math.cos(rot)) < 1e-9);
+  }
+  pass('authored corner impulses match hull pose, floating origin and allocated force at yaw ' + rot);
 }
 
 {
@@ -392,11 +362,8 @@ pass('assist and counter-torque RCS remain visible without corresponding input k
     'sustained reverse demand stays off the discrete impulse pool');
   assert.equal(h.retroUpdates.length, 1, 'the retro volume receives the held brake demand');
   const sock = h.retroUpdates[0].sockets;
-  const retroExpected = resolveRcsFirings(
-    braking,
-    { x: entity.pos.x, z: entity.pos.z, rot: entity.rot, radius: entity.radius },
-    resolveActuatorScale(PROPULSION_PROFILES.drive_reaction_m),
-  ).filter((f) => f.role === 'reverse-left' || f.role === 'reverse-right');
+  const retroExpected = expectedFirings(braking, entity).filter(f => f.role.startsWith('retro-'));
+  assert.equal(retroExpected.length, 2);
   assert.equal(sock.length, retroExpected.length, 'reverse remains a balanced geometric retro pair');
   for (let i = 0; i < retroExpected.length; i++) {
     assert.ok(Math.abs(sock[i].ax - (-retroExpected[i].dirX)) < 1e-9
@@ -408,39 +375,26 @@ pass('assist and counter-torque RCS remain visible without corresponding input k
 
 {
   const entity = shipAt();
-  const h = harness(actuatorsFrom({ turn: 1 }), entity);
-  h.ctx.state.settings.video.engineTrails = false;
-  assert.equal(h.ctx._productionThrusterEnabled(), true,
-    'the trail preference must not erase compact propulsion feedback');
-  assert.equal(h.ctx._extendedEngineTrailsEnabled(), false);
-  assert.equal(h.ctx._energyPlumeRelevant(), true,
-    'compact RCS feedback must still wake the production subsystem');
-  h.ctx.state.settings.video.particleQuality = 'high';
-  h.ctx.state.settings.accessibility = {};
-  h.ctx._productionThrusterA11y = {
-    reducedMotion: false,
-    reducedFlash: false,
-    lowQuality: false,
-    qualityTier: 'high',
+  const ctx = Object.create(vfx);
+  const state = {
+    playerId: entity.id, entityList: [entity], entities: new Map([[entity.id, entity]]),
+    player: {}, input: { moveZ: 1, turnIntent: 1 },
+    flightRuntime: { telemetry: { actuators: actuatorsFrom({ turn: 1, throttle: 1 }) } },
+    settings: { video: { engineTrails: false, particleQuality: 'high' }, accessibility: {} },
+    render: { scene: new THREE.Scene() },
   };
-  h.ctx._productionThrusterOpts = { boost: 0, a11y: h.ctx._productionThrusterA11y };
-  h.ctx._productionPlumeSockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
-  h.ctx._productionPlumeSocketView = h.ctx._productionPlumeSockets;
-  h.ctx._writeProductionPlumeSockets = () => 1;
-  let capturedA11y = null;
-  h.ctx._energy.plumeSystem = {
-    update(dt, drive, sockets, opts) {
-      capturedA11y = { ...opts.a11y };
-      return { drive, boostBlend: opts.boost };
-    },
-    reset() {},
-  };
-  h.ctx._updateEnergyPlume(DT);
-  assert.equal(capturedA11y.lowQuality, true);
-  assert.equal(capturedA11y.qualityTier, 'low');
-  const presentation = resolveAccessibilityPresentation(KESTREL_MAIN_PLUME_RECIPE, capturedA11y);
-  assert.deepEqual(presentation.roles, ['core', 'inner'],
-    'compact preference must retain a bright directional two-layer silhouette');
+  ctx.init({ state, bus: createBus(), helpers: {} });
+  try {
+    assert.equal(ctx._productionThrusterEnabled(), true);
+    assert.equal(ctx._extendedEngineTrailsEnabled(), false);
+    ctx.update(DT);
+    assert.equal(ctx.inspect().subsystems.lastFrame.energy, 1, 'compact RCS must still wake production');
+    assert.equal(ctx._productionThrusterA11y.lowQuality, true);
+    assert.equal(ctx._productionThrusterA11y.qualityTier, 'low');
+    const presentation = resolveAccessibilityPresentation(KESTREL_MAIN_PLUME_RECIPE, ctx._productionThrusterA11y);
+    assert.deepEqual(presentation.roles, ['core', 'inner']);
+    assert.ok(ctx._energy.plasmaStream.group.visible, 'the compact hero stream must be visible');
+  } finally { ctx.destroy(); }
   pass('disabling extended trails preserves compact main-drive and RCS readability');
 }
 

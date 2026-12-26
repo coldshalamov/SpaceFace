@@ -12,7 +12,7 @@ import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProf
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { render } from '../src/render/renderer.js';
 import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame, endRenderEntityFrame } from '../src/render/renderEntityFrame.js';
-import { createUnreadyDrawableGuard, prepareMobileOpeningFirstPicture, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
+import { createUnreadyDrawableGuard, admitOpeningPicture, retireScenePipelineReadinessPrograms } from '../src/render/pipelineReadiness.js';
 
 import {
   derivePilotSemanticManifest,
@@ -2931,7 +2931,7 @@ test('an opening captures its plan only after every in-flight pool promotion has
       async drainOpeningSubmissionPlan() { return { materials: 1 }; },
       async prepareOpeningGpuResources() { return { skipped: false, openingSubmissionPlan: plan }; },
     };
-    const result = await prepareMobileOpeningFirstPicture(render, {
+    const result = await admitOpeningPicture(render, {
       yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 0)),
     });
     assert.equal(result.plan, plan);

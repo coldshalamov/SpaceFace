@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
 import { exerciseControls, flightResponse, observeBoost } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
@@ -65,7 +67,7 @@ test('the real stock controls require movement, boost expenditure, braking and r
 
 test('stability counts only distinct submissions and rejects a missing final ship', async t => {
   const render = { worldSubmittedFrames: 1 };
-  globalThis.window = { SF: { state: { render, entityList: [] } } };
+  globalThis.window = { location: new URL('../', import.meta.url), SF: { state: { render, entityList: [] } } };
   let callbacks = 0;
   globalThis.requestAnimationFrame = fn => setImmediate(() => {
     if (++callbacks % 2 === 0) render.worldSubmittedFrames++;
@@ -78,6 +80,149 @@ test('stability counts only distinct submissions and rejects a missing final shi
   assert.equal(callbacks, 4);
   assert.equal(result.inspectedFrameCount, 2);
   assert.equal(result.failures[0].reason, 'player-ship-missing-from-final-visual-snapshot');
+});
+
+// Exercise the serialized browser callback against real Three objects and the production
+// submission ledger. The 90 degree camera sees x = [-100,100] at the flight plane.
+function stabilityScene(t) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(90, 1, 1, 1000);
+  camera.position.z = 100;
+  camera.updateMatrixWorld();
+  const origin = { x: 4096, z: -3200 };
+  const render = { scene, camera, meshes: new Map(), worldSubmittedFrames: 1 };
+  const state = { render, mode: 'flight', world: { frameOrigin: origin }, playerId: 1,
+    entityList: [], entities: new Map() };
+  const world = { meshRefs: [], radii: [], handleForEntityId: id => ({ slot: id }) };
+  const SF = { state, registry: { get: () => ({ _presentationWorld: world }) } };
+  globalThis.window = { location: new URL('../', import.meta.url), SF, innerWidth: 800, innerHeight: 800 };
+  t.after(() => {
+    for (const id of state.entities.keys()) noteBodyDrawn(id, false);
+    delete globalThis.window;
+    delete globalThis.requestAnimationFrame;
+  });
+  function ship(id, x, life = 1) {
+    const root = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(2), new THREE.MeshBasicMaterial());
+    body.userData.spacefacePartUrl = 'ships/wholeships/test.glb';
+    root.add(body);
+    root.position.x = x;
+    root.userData.authoredAssetState = 'authored';
+    root.userData.lod = { level: 'lod0' };
+    render.meshes.get(id)?.removeFromParent();
+    scene.add(root);
+    root.updateMatrixWorld();
+    render.meshes.set(id, root);
+    world.meshRefs[id] = root;
+    const entity = { id, type: 'ship', alive: true, data: { defId: 'mule' }, radius: 2,
+      pos: { x: origin.x + x, z: origin.z }, mesh: root, occupantGeneration: life };
+    state.entities.set(id, entity);
+    state.entityList = [...state.entities.values()];
+    noteBodyDrawn(id, true, life);
+    return entity;
+  }
+  const player = ship(1, 0);
+  function sample(update) {
+    globalThis.requestAnimationFrame = fn => setImmediate(() => {
+      update?.(render.worldSubmittedFrames);
+      render.worldSubmittedFrames++;
+      fn();
+    });
+    return sampleVisualStability({ evaluate: (fn, args) => fn(args) }, {
+      frames: 3, warmupFrames: 0, minInspectedFrames: 3, sampleMs: 1000,
+      resolveMs: 500, resolveFrameCap: 5, pendingGraceFrames: 1,
+      playerLodSettleFrames: 0, playerReadableScreenRadiusPx: 80,
+      authoredBodyProof: { minSurfaceCount: 1, minRadiusRatio: 0.2, minDiagonalRatio: 0.5 },
+    });
+  }
+  return { player, ship, sample, world, render };
+}
+
+test('the camera catches an overlapping hidden hull, excludes the departed one and never updates the scene', async t => {
+  const { player, ship, sample, world } = stabilityScene(t);
+  const root = player.mesh;
+  const body = root.children[0];
+  const mutated = () => assert.fail('observation must leave the presented frame alone');
+  root.updateWorldMatrix = body.updateWorldMatrix = body.geometry.computeBoundingSphere = mutated;
+  root.userData.authoredResolvingMarker = true; // a committed boundary can retain this flag
+  const departed = ship(303, 120);
+  const edge = ship(304, 105);
+  departed.mesh.position.x = 0; // a frozen hidden pose, left behind after a rebase
+  departed.mesh.updateMatrixWorld();
+  world.radii[304] = 5;
+  for (const entity of [departed, edge]) {
+    entity.mesh.visible = false;
+    noteBodyDrawn(entity.id, false);
+  }
+  const result = await sample();
+  assert.deepEqual(result.failures.map(f => [f.ship.id, f.reason]),
+    Array(3).fill([304, 'visible-ship-root-hidden']));
+  const edgeRow = result.failures[0].ship;
+  assert.equal(edgeRow.centerNdc[0], 1.05);
+  assert.equal(edgeRow.depth, 100);
+  assert.equal(edgeRow.viewRadius, 5);
+  assert.equal(edgeRow.submitted, false);
+  assert.equal(result.finalShips[0].visibleAuthoredBodySurfaceCount, 1);
+  assert.equal(result.finalShips[0].submitted, true);
+  assert.equal(body.geometry.boundingSphere, null);
+});
+
+test('offscreen admission is reported without holding the sample, visible placeholders and missing mounts must resolve', async t => {
+  const { ship, sample, render } = stabilityScene(t);
+  const pending = ship(276, 125, 36);
+  const root = pending.mesh;
+  root.userData.authoredAssetState = 'compiling-pipelines';
+  root.userData.authoredPreparePhase = 'renderer-compile-chain';
+  root.children[0].name = 'AuthoredResolvingMarkerHull';
+  const offscreen = await sample();
+  assert.equal(offscreen.ok, true);
+  assert.equal(offscreen.sampledFrameCount, 3);
+  assert.equal(offscreen.offscreenPending[0].frames, 3);
+  assert.equal(offscreen.offscreenPending[0].authoredPreparePhase, 'renderer-compile-chain');
+  root.position.x = 15;
+  root.updateMatrixWorld();
+  const missing = ship(730, -15);
+  render.meshes.delete(missing.id); // stale entity.mesh is no longer bound
+  noteBodyDrawn(missing.id, false);
+  const visible = await sample();
+  assert.equal(visible.sampledFrameCount, 5);
+  assert.deepEqual(visible.failures.map(f => [f.reason, f.ship.id]),
+    [['ship-never-resolved-past-window', 276], ['ship-never-resolved-past-window', 730]]);
+  const [standIn, unmounted] = visible.failures;
+  assert.equal(standIn.ship.visibleStandInCount, 1);
+  assert.equal(standIn.ship.visibleRenderableCount, 0);
+  assert.equal(standIn.ship.visibleAuthoredSurfaceCount, 0);
+  assert.equal(unmounted.ship.centerNdc[0], -0.15);
+  assert.equal(unmounted.detail.meshlessRelevantFrames, 5);
+});
+
+test('a previous occupant, a transparent hull and an invisible marker cannot supply current pixels', async t => {
+  const { ship, sample } = stabilityScene(t);
+  const stale = ship(303, 12, 8);
+  noteBodyDrawn(stale.id, true, 7);
+  const root = ship(304, 15).mesh;
+  const body = root.children[0];
+  const marker = body.clone();
+  marker.name = 'AuthoredResolvingMarker';
+  marker.visible = false;
+  root.add(marker);
+  body.material.transparent = true;
+  body.material.opacity = 0;
+  const result = await sample();
+  assert.deepEqual(result.failures.slice(0, 2).map(f => f.reason),
+    ['visible-ship-occupant-not-submitted', 'visible-ship-has-no-renderable-meshes']);
+  for (const failure of result.failures) {
+    assert.equal(failure.ship.visibleRenderableCount, 0);
+    assert.equal(failure.ship.visibleStandInCount, 0);
+  }
+});
+
+test('only a swap during one continuous occupant lifetime counts as a visual root change', async t => {
+  const { ship, sample } = stabilityScene(t);
+  ship(7, 10, 1);
+  const result = await sample(() => ship(7, 10, 2));
+  assert.deepEqual(result.trackedShips.filter(s => s.id === 7).map(s => s.generation), [1, 2]);
+  assert.deepEqual(result.failures.map(f => [f.reason, f.frame]), [['mesh-root-changed', 2]]);
 });
 
 test('throttle redirects a capped strafe and rejects unpowered drift', () => {

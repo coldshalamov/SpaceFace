@@ -47608,7 +47608,7 @@
           4.100452
         ]
       },
-      "bytes": 218144,
+      "bytes": 216548,
       "collider": {
         "coverageWu": 0.044942,
         "gapWu": 0.044942,
@@ -47971,7 +47971,7 @@
           "legacyQueryPrimitiveCount": 30,
           "nativePartCount": 17,
           "sourceGlbPath": "assets/ships/release/render-packages/last-shift-fairlead/render.glb",
-          "sourceGlbSha256": "7c78ce58748ef914dd5b66bc6aaf99319dd1a502f8e61ff622d259e64f7344ed"
+          "sourceGlbSha256": "23fa173be03478402bd5e2a3ddfafe26993082222119dd879301c454097317a9"
         },
         "stickWu": null,
         "throatSealed": false,
@@ -48071,7 +48071,7 @@
       "proposedSkin": null,
       "reasons": [],
       "shell": {
-        "boundaryEdges": 511,
+        "boundaryEdges": 512,
         "inwardFaceFraction": 0.273,
         "silhouetteRadius": 26.020185,
         "sliceY": 0
@@ -48090,7 +48090,7 @@
       "source": "glb",
       "status": "green",
       "tasteBudget": null,
-      "triangles": 9271,
+      "triangles": 9175,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/render-packages/last-shift-fairlead/render.glb",
       "worldSize": [

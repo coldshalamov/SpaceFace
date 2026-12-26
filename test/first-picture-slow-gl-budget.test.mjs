@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareMobileOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { admitOpeningPicture } from '../src/render/pipelineReadiness.js';
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -17,7 +17,7 @@ test('mobile first picture survives a program-linking drain slower than any cloc
     },
     async prepareOpeningGpuResources() { return { skipped: false }; },
   };
-  const result = await prepareMobileOpeningFirstPicture(render, { yieldToMain: async () => {} });
+  const result = await admitOpeningPicture(render, { yieldToMain: async () => {} });
   assert.equal(result.plan, plan);
   assert.equal(programs.length, 5);
 });
