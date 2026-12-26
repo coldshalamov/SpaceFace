@@ -13,7 +13,7 @@ const LONG_TIMEOUT_MS = 420000;
 const CAMPAIGN_CHECKS = new Set(['check-sim-long-compare', 'check-47a-tactics', 'check-47a-live-branch']);
 const VISUAL_CHECKS = new Set(['probe-flight-visual', 'probe-ship-visual-stability']);
 const COMMAND_TIMEOUT_OVERRIDES_MS = {
-  // Each campaign command simulates two or four full 36,120-tick routes.
+  // Each campaign command simulates up to two full 36,120-tick routes.
   ...Object.fromEntries([...CAMPAIGN_CHECKS].map(id => [id, 40 * 60_000])),
   'probe-flight-visual': 1050000,
   // D224: the probe's serial-route budgets grew (resolve 360 s + flight-ready 180 s + nav/boot
@@ -131,6 +131,7 @@ async function runCli() {
 
   let selected = commands;
   if (group) selected = selectGroup(selected, group, scripts);
+  if (group === 'campaign') selected = await campaignFlights(selected);
   if (shard) selected = selectShard(selected, shard);
 
   const selectionLabel = [
@@ -423,6 +424,21 @@ export function classifyCommandGroup(def = {}, scripts = {}) {
 /** Commands that belong to no group. A non-empty result is a defect, not a warning. */
 export function findUnclassifiedCommands(commands = [], scripts = {}) {
   return commands.filter((def) => classifyCommandGroup(def, scripts) === null);
+}
+
+// A handoff's uninterrupted flight satisfies both sets of assertions. Run
+// it once, then repeat with a real save. Each pilot has its own runner.
+export async function campaignFlights(commands) {
+  const tactics = commands.find(c => c.id === 'check-47a-tactics');
+  const live = commands.find(c => c.id === 'check-47a-live-branch');
+  if (!tactics || !live) return commands;
+  const { TACTICS_47A } = await import('./lib/check-47a-common.mjs');
+  return [
+    ...commands.filter(c => c !== tactics && c !== live),
+    ...TACTICS_47A.map(({ id, predicateId }) => cmd('check-47a-' + id,
+      'node scripts/check-47a-tactics.mjs --case ' + id + (predicateId ? ' --reload' : ''),
+      predicateId ? live.timeoutMs : tactics.timeoutMs)),
+  ];
 }
 
 /** The commands in one named group, in matrix order. An empty group is legal, not an error. */
