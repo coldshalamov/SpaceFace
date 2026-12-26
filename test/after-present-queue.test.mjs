@@ -233,3 +233,17 @@ test('repeated visible mesh sweeps share one upload and retired bindings cannot 
   assert.equal(await late, null);
   assert.equal(starts, 1);
 });
+
+test('a reserved decode gets through a slow frame full of mesh work without starving it', async t => {
+  const { frame } = host(t);
+  const order = [];
+  const controller = new AbortController();
+  const meshes = Array.from({ length: 128 }, (_, i) => afterPresent({
+    priority: 2, signal: controller.signal, run: () => order.push(i),
+  }));
+  const parse = scheduleGltfParse(() => order.push('parse'), {}, null, 'ambient');
+  for (let i = 0; i < 2; i++) await frame({ cost: 14, elapsed: 500 });
+  assert.deepEqual(order.slice().sort(), [0, 'parse']);
+  controller.abort();
+  await Promise.all([parse, ...meshes]);
+});

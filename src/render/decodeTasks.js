@@ -239,12 +239,16 @@ export async function withRecoveryDecodeClass(fn) {
 const parseKeys = new WeakMap();
 const compileKeys = new WeakMap();
 
+// A running decode holds a shared slot and reserved bytes. Let it release
+// those ahead of per-mesh requests (priorities 1 and 2) on the priority
+// turn. The alternating FIFO turn still services the oldest mesh.
+const decodePriority = lane => 3 + (DECODE_CLASS_RANK[lane] || 0);
+
 function scheduleDecodeStart(keys, token, run, decodeClass, isCurrent) {
   const key = token ? {} : null;
   if (key) keys.set(token, key);
-  const priority = DECODE_CLASS_RANK[decodeClass] || 0;
-  return afterPresent({ run, isCurrent, key, priority, estimateMs: 2,
-    maxWaitMs: priority ? 48 : 160 });
+  return afterPresent({ run, isCurrent, key, priority: decodePriority(decodeClass), estimateMs: 2,
+    maxWaitMs: DECODE_CLASS_RANK[decodeClass] ? 48 : 160 });
 }
 
 export function scheduleGltfParse(fn, token = null, isLive = null, decodeClass = activeDecodeClass()) {
@@ -252,7 +256,7 @@ export function scheduleGltfParse(fn, token = null, isLive = null, decodeClass =
 }
 
 export function regradeGltfParse(token, decodeClass) {
-  return promoteAfterPresent(parseKeys.get(token), DECODE_CLASS_RANK[decodeClass] || 0);
+  return promoteAfterPresent(parseKeys.get(token), decodePriority(decodeClass));
 }
 
 export function scheduleGltfCompile(fn, decodeClass, token) {
@@ -260,7 +264,7 @@ export function scheduleGltfCompile(fn, decodeClass, token) {
 }
 
 export function regradeGltfCompile(token, decodeClass) {
-  return promoteAfterPresent(compileKeys.get(token), DECODE_CLASS_RANK[decodeClass] || 0);
+  return promoteAfterPresent(compileKeys.get(token), decodePriority(decodeClass));
 }
 
 let shared = null;
