@@ -119,7 +119,6 @@ import {
 import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
-import { fitPressureTank } from './salvageFittings.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
 import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { applyFractureStripe } from './illustratedLivery.js';
@@ -4238,11 +4237,13 @@ export function wreckPackagedFile(e) {
   if (partId && Object.hasOwn(WRECK_PART_FILES, partId)) return WRECK_PART_FILES[partId];
   const hulkFile = hulkPackagedFileForEntity(e);
   if (hulkFile) return hulkFile;
-  const identity = interactionProfileForEntity(e);
   const data = e && e.data || {};
-  if (identity.hazardous) return 'places/place_aftermath_aft_engine_section.glb';
+  // The stranded bridge is where the opening rock lands. Keep its
+  // silhouette when a Continue or different traffic gives it a new id.
+  if (data.rescueRole === 'derelict') return WRECK_PART_FILES.place_aftermath_aft_cockpit_section;
+  if (interactionProfileForEntity(e).hazardous) return WRECK_PART_FILES.place_aftermath_aft_engine_section;
   if (data.wreckClass === 'military' || data.parentType === 'military') {
-    return 'places/place_aftermath_wreck_corvette_turret.glb';
+    return WRECK_PART_FILES.place_aftermath_wreck_corvette_turret;
   }
   return WRECK_PACKAGED_FILES[hashId(e && e.id) % WRECK_PACKAGED_FILES.length];
 }
@@ -5299,7 +5300,6 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
             };
           }
         }
-        if (relativeFile === 'places/place_aftermath_aft_pressure_tank.glb') fitPressureTank(packaged);
         if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };

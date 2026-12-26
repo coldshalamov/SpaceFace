@@ -20,8 +20,8 @@ function from(p) {
   return p.isVector3 ? p : new Vector3(...p);
 }
 
-export function yard(lod) {
-  const sections = Array.from({ length: 8 }, surface);
+export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, faceMap } = {}) {
+  const sections = Array.from({ length: slots }, surface);
   const close = lod === 0, mid = lod !== 2;
   // Give every broad panel a proper coordinate frame. Top and bottom
   // never share normals with the plate edge. The two small signal maps
@@ -35,7 +35,8 @@ export function yard(lod) {
     }
     const flip = outward && n.dot(outward) < 0;
     if (flip) n.negate();
-    const [x, y, width, height] = uv || ((m === WHITE || m === AMBER)
+    const [x, y, width, height] = faceMap ? faceMap(m,t.length(),bitangent.length(),a,uv)
+      : uv || ((m === WHITE || m === AMBER)
       ? [.025, .04, .95, .21]
       : m===RUST ? [.025,.02,.95,.36]
       : [0, 0, Math.max(.14, t.length() / metres[m]), Math.max(.09, bitangent.length() / metres[m])]);
@@ -43,7 +44,7 @@ export function yard(lod) {
     if (width < 0) t.negate();
     const hand = (flip ? -1 : 1) * Math.sign(width * height);
     for (const p of [a, b, c, d]) {
-      bucket.p.push(p.x + CENTER_X, p.y, p.z + CENTER_Z);
+      bucket.p.push(p.x + originX, p.y, p.z + originZ);
       bucket.n.push(n.x, n.y, n.z);
       bucket.t.push(t.x, t.y, t.z, hand);
     }
@@ -53,7 +54,7 @@ export function yard(lod) {
   }
   // Sculta cuts the windows through the load-bearing frames. Project in
   // the dominant plane so even hole reveals have a useable texel basis.
-  function facet(m, a, b, c) {
+  function facet(m, a, b, c, project) {
     const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
     if (!normal.lengthSq()) throw new Error('Degenerate frame in material '+m);
     const reference = Math.abs(normal.y) < .84 ? Y : Z;
@@ -61,8 +62,9 @@ export function yard(lod) {
     const down = tangent.clone().cross(normal);
     const bucket = sections[m], base = bucket.p.length / 3;
     for(const p of [a,b,c]) {
-      bucket.p.push(p.x+CENTER_X, p.y, p.z+CENTER_Z);
-      bucket.uv.push(tangent.dot(p)/metres[m],down.dot(p)/metres[m]);
+      bucket.p.push(p.x+originX, p.y, p.z+originZ);
+      if (project) bucket.uv.push(...project(p,tangent,down));
+      else bucket.uv.push(tangent.dot(p)/metres[m],down.dot(p)/metres[m]);
       bucket.n.push(normal.x,normal.y,normal.z);
       bucket.t.push(tangent.x,tangent.y,tangent.z,-1);
     }

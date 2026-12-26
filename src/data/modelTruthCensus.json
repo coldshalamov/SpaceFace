@@ -1,7 +1,7 @@
 {
   "counts": {
-    "green": 44,
-    "red": 260,
+    "green": 50,
+    "red": 254,
     "rows": 304
   },
   "generatedBy": "scripts/model-truth-census.mjs",
@@ -112958,56 +112958,56 @@
       "bounds": {
         "center": [
           0,
-          -0.000002,
-          -0.00008
+          0,
+          0
         ],
         "max": [
-          5.542346,
-          7.385777,
-          7.481421
+          5.542402,
+          7.385683,
+          7.481581
         ],
         "min": [
-          -5.542346,
-          -7.385781,
-          -7.48158
+          -5.542402,
+          -7.385683,
+          -7.481581
         ],
         "size": [
-          11.084692,
-          14.771558,
-          14.963001
+          11.084804,
+          14.771367,
+          14.963161
         ]
       },
-      "bytes": 311212,
+      "bytes": 342696,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_aftermath_aft_cargo_module",
         "kind": "proxy",
         "outline": [
-          1.492342,
-          2.303654,
-          2.791724,
-          4.096936,
-          7.698113,
-          7.501826,
-          5.936678,
-          6.028828,
-          8.824845,
-          7.002235,
-          5.947243,
-          5.42404,
-          5.513953,
-          5.856452,
-          7.377686,
-          8.905608,
-          5.999189,
-          5.901912,
-          7.651321,
-          7.515799,
-          7.796891,
-          2.304537,
-          2.268287,
-          1.464451
+          5.263216,
+          5.998108,
+          6.198605,
+          8.013688,
+          7.10281,
+          7.612808,
+          7.591599,
+          7.055524,
+          7.935048,
+          6.270171,
+          5.89263,
+          5.142688,
+          4.263472,
+          6.03523,
+          6.676414,
+          8.521188,
+          7.117682,
+          7.591599,
+          7.612808,
+          7.355695,
+          8.144665,
+          6.987853,
+          4.174733,
+          5.269727
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -113018,7 +113018,7 @@
       "drawOffset": [
         0,
         0,
-        0.00008
+        0
       ],
       "drawScale": 1,
       "family": "wreck",
@@ -113047,117 +113047,21 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_bare",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_ceramic.ore",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_ceramic.ore2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_dark.ore",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_hazard",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_frame",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_scorch",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_torn",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 38,
-      "nodes": 40,
+      "meshes": 1,
+      "nodes": 3,
       "note": null,
       "opening": null,
       "pivot": [
         0,
-        -0.000002,
-        -0.00008
+        0,
+        0
       ],
       "proposedSkin": {
         "adopted": true,
@@ -113170,8 +113074,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.160161,
-            "bz": -0.021086,
+            "bx": -0.627487,
+            "bz": -0.08261,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.05625
@@ -113179,8 +113083,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.24294,
-            "bz": -0.100629,
+            "bx": -0.669594,
+            "bz": -0.277355,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.05625
@@ -113188,8 +113092,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.257019,
-            "bz": -0.197218,
+            "bx": -0.594877,
+            "bz": -0.456465,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.05625
@@ -113197,8 +113101,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.296538,
-            "bz": -0.386456,
+            "bx": -0.594584,
+            "bz": -0.774877,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.05625
@@ -113206,8 +113110,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.358675,
-            "bz": -0.865919,
+            "bx": -0.330199,
+            "bz": -0.797171,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.05625
@@ -113215,8 +113119,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.119135,
-            "bz": -0.90492,
+            "bx": -0.120946,
+            "bz": -0.918674,
             "id": "arm-5",
             "kind": "capsule",
             "r": 0.05625
@@ -113224,8 +113128,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.093598,
-            "bz": -0.71095,
+            "bx": 0.1206,
+            "bz": -0.916045,
             "id": "arm-6",
             "kind": "capsule",
             "r": 0.05625
@@ -113233,8 +113137,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.278825,
-            "bz": -0.673142,
+            "bx": 0.327937,
+            "bz": -0.79171,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.05625
@@ -113242,8 +113146,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.656309,
-            "bz": -0.855319,
+            "bx": 0.5886,
+            "bz": -0.767078,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.05625
@@ -113251,8 +113155,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.674572,
-            "bz": -0.517617,
+            "bx": 0.601974,
+            "bz": -0.461911,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.05625
@@ -113260,8 +113164,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.66372,
-            "bz": -0.274922,
+            "bx": 0.657413,
+            "bz": -0.272309,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.05625
@@ -113269,8 +113173,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.647418,
-            "bz": -0.085234,
+            "bx": 0.61255,
+            "bz": -0.080644,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.05625
@@ -113278,8 +113182,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.658561,
-            "bz": 0.086701,
+            "bx": 0.503589,
+            "bz": 0.066299,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.05625
@@ -113287,8 +113191,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.653235,
-            "bz": 0.270579,
+            "bx": 0.673881,
+            "bz": 0.279131,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.05625
@@ -113296,8 +113200,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.711805,
-            "bz": 0.546187,
+            "bx": 0.642261,
+            "bz": 0.492824,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.05625
@@ -113305,8 +113209,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.662455,
-            "bz": 0.863328,
+            "bx": 0.633202,
+            "bz": 0.825205,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.05625
@@ -113314,8 +113218,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.277407,
-            "bz": 0.669719,
+            "bx": 0.33091,
+            "bz": 0.798888,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.05625
@@ -113323,8 +113227,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.093031,
-            "bz": 0.706641,
+            "bx": 0.1206,
+            "bz": 0.916045,
             "id": "arm-17",
             "kind": "capsule",
             "r": 0.05625
@@ -113332,8 +113236,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.121574,
-            "bz": 0.923447,
+            "bx": -0.120946,
+            "bz": 0.918674,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.05625
@@ -113341,8 +113245,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.349954,
-            "bz": 0.844865,
+            "bx": -0.342296,
+            "bz": 0.826375,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.05625
@@ -113350,8 +113254,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.578087,
-            "bz": 0.753377,
+            "bx": -0.604551,
+            "bz": 0.787866,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.05625
@@ -113359,8 +113263,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.208705,
-            "bz": 0.160145,
+            "bx": -0.673146,
+            "bz": 0.516523,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.05625
@@ -113368,8 +113272,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.238856,
-            "bz": 0.098937,
+            "bx": -0.459022,
+            "bz": 0.190133,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.05625
@@ -113377,23 +113281,21 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.156704,
-            "bz": 0.02063,
+            "bx": -0.628294,
+            "bz": 0.082717,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.05625
           }
         ],
-        "silhouetteRadius": 8.905608,
+        "silhouetteRadius": 8.521188,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 61,
-        "inwardFaceFraction": 0.33375,
-        "silhouetteRadius": 8.905608,
+        "boundaryEdges": 240,
+        "inwardFaceFraction": 0.31958,
+        "silhouetteRadius": 8.521188,
         "sliceY": 0
       },
       "sockets": [
@@ -113408,41 +113310,41 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 5836,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 2860,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb",
       "worldSize": [
-        11.084692,
-        14.771558,
-        14.963001
+        11.084804,
+        14.771367,
+        14.963161
       ]
     },
     {
       "bounds": {
         "center": [
-          0.000017,
-          -0.000183,
+          0,
+          0,
           0
         ],
         "max": [
-          6.247921,
-          10.50001,
-          7.814154
+          6.248024,
+          10.499999,
+          7.814355
         ],
         "min": [
-          -6.247887,
-          -10.500377,
-          -7.814154
+          -6.248024,
+          -10.499999,
+          -7.814355
         ],
         "size": [
-          12.495808,
-          21.000387,
-          15.628307
+          12.496047,
+          20.999998,
+          15.62871
         ]
       },
-      "bytes": 211860,
+      "bytes": 319932,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -113450,29 +113352,29 @@
         "kind": "proxy",
         "outline": [
           0,
-          6.513088,
-          7.65903,
-          8.210773,
-          7.175083,
-          6.902827,
-          5.016111,
-          7.763495,
-          7.333789,
-          7.758239,
-          6.613769,
           0,
-          5.963169,
-          6.613769,
-          8.786246,
-          7.333789,
-          7.763495,
-          5.016111,
-          6.902827,
-          7.175083,
-          8.60674,
-          8.325012,
-          6.513088,
-          5.708111
+          8.076592,
+          8.825829,
+          0,
+          4.456235,
+          4.456235,
+          0,
+          8.825829,
+          8.076592,
+          0,
+          0,
+          0,
+          0,
+          0,
+          9.485883,
+          0,
+          0,
+          0,
+          0,
+          9.485883,
+          0,
+          0,
+          0
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -113481,7 +113383,7 @@
         "worstSize": null
       },
       "drawOffset": [
-        -0.000017,
+        0,
         0,
         0
       ],
@@ -113512,84 +113414,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glass",
-          "role": "glass"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glow_amber",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glow_warm",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_frame",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_scorch",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 28,
-      "nodes": 31,
+      "meshes": 1,
+      "nodes": 4,
       "note": null,
       "opening": null,
       "pivot": [
-        0.000017,
-        -0.000183,
+        0,
+        0,
         0
       ],
       "proposedSkin": {
@@ -113598,31 +113436,22 @@
         "cellWu": 2,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 22,
+        "primitiveCount": 8,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.53023,
-            "bz": -0.219629,
-            "id": "arm-1",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.537968,
-            "bz": -0.412797,
+            "bx": -0.524506,
+            "bz": -0.402468,
             "id": "arm-2",
             "kind": "capsule",
-            "r": 0.040909
+            "r": 0.095837
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.443332,
-            "bz": -0.577761,
+            "bx": -0.47737,
+            "bz": -0.622121,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.040909
@@ -113630,44 +113459,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.242659,
-            "bz": -0.585831,
-            "id": "arm-4",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.079536,
-            "bz": -0.604135,
+            "bx": -0.048942,
+            "bz": -0.371754,
             "id": "arm-5",
             "kind": "capsule",
-            "r": 0.040909
+            "r": 0.052878
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.057148,
-            "bz": -0.434083,
+            "bx": 0.048942,
+            "bz": -0.371754,
             "id": "arm-6",
             "kind": "capsule",
-            "r": 0.040909
+            "r": 0.052878
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.263129,
-            "bz": -0.635251,
-            "id": "arm-7",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.394798,
-            "bz": -0.51451,
+            "bx": 0.47737,
+            "bz": -0.622121,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.040909
@@ -113675,53 +113486,17 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.545123,
-            "bz": -0.418288,
+            "bx": 0.524506,
+            "bz": -0.402468,
             "id": "arm-9",
             "kind": "capsule",
-            "r": 0.040909
+            "r": 0.095837
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.538686,
-            "bz": -0.223131,
-            "id": "arm-10",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.489848,
-            "bz": 0.06449,
-            "id": "arm-12",
-            "kind": "capsule",
-            "r": 0.070759
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.538686,
-            "bz": 0.223131,
-            "id": "arm-13",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.619266,
-            "bz": 0.47518,
-            "id": "arm-14",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.394798,
-            "bz": 0.51451,
+            "bx": 0.513899,
+            "bz": 0.669726,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.040909
@@ -113729,86 +113504,21 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.263129,
-            "bz": 0.635251,
-            "id": "arm-16",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.057148,
-            "bz": 0.434083,
-            "id": "arm-17",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.079536,
-            "bz": 0.604135,
-            "id": "arm-18",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.242659,
-            "bz": 0.585831,
-            "id": "arm-19",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.465245,
-            "bz": 0.60632,
+            "bx": -0.513899,
+            "bz": 0.669726,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.586,
-            "bz": 0.449654,
-            "id": "arm-21",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.53023,
-            "bz": 0.219629,
-            "id": "arm-22",
-            "kind": "capsule",
-            "r": 0.040909
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -0.46986,
-            "bz": 0.061858,
-            "id": "arm-23",
-            "kind": "capsule",
-            "r": 0.067733
           }
         ],
-        "silhouetteRadius": 8.786246,
+        "silhouetteRadius": 9.485883,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 198,
-        "inwardFaceFraction": 0.14825,
-        "silhouetteRadius": 8.786246,
+        "boundaryEdges": 212,
+        "inwardFaceFraction": 0.405839,
+        "silhouetteRadius": 9.485883,
         "sliceY": 0
       },
       "sockets": [
@@ -113831,15 +113541,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 4956,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 2740,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb",
       "worldSize": [
-        12.495808,
-        21.000387,
-        15.628307
+        12.496047,
+        20.999998,
+        15.62871
       ]
     },
     {
@@ -114082,57 +113792,57 @@
     {
       "bounds": {
         "center": [
-          -0.000042,
-          0.000016,
+          0,
+          0,
           0
         ],
         "max": [
-          9.594566,
-          7.426569,
+          9.594638,
+          7.425916,
           12.5
         ],
         "min": [
-          -9.594651,
-          -7.426537,
+          -9.594638,
+          -7.425916,
           -12.5
         ],
         "size": [
-          19.189217,
-          14.853106,
+          19.189276,
+          14.851832,
           25
         ]
       },
-      "bytes": 327388,
+      "bytes": 316732,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_aftermath_aft_engine_section",
         "kind": "proxy",
         "outline": [
-          9.915851,
-          10.880699,
-          12.516143,
-          13.180389,
-          13.382633,
-          12.624338,
-          12.062984,
-          12.106145,
-          12.454479,
-          0,
-          0,
-          0,
-          0,
-          0,
-          11.143881,
-          13.322332,
-          12.409923,
-          12.062984,
-          12.624338,
-          13.382633,
-          13.180389,
-          12.516143,
-          10.880699,
-          9.915851
+          9.707985,
+          10.113676,
+          8.692635,
+          11.206715,
+          11.268177,
+          11.441365,
+          11.369718,
+          13.984889,
+          9.339608,
+          8.612487,
+          8.328563,
+          7.722183,
+          9.213817,
+          9.619823,
+          9.737487,
+          14.405452,
+          14.405603,
+          12.044927,
+          12.08764,
+          13.457092,
+          10.364356,
+          10.04507,
+          10.010851,
+          9.567836
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -114141,7 +113851,7 @@
         "worstSize": null
       },
       "drawOffset": [
-        0.000042,
+        0,
         0,
         0
       ],
@@ -114172,108 +113882,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glow_drive",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glow_green",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_glow_red",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_hazard",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_frame",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_scorch",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_ore_barge_wk_torn",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 44,
-      "nodes": 47,
+      "meshes": 1,
+      "nodes": 4,
       "note": null,
       "opening": null,
       "pivot": [
-        -0.000042,
-        0.000016,
+        0,
+        0,
         0
       ],
       "proposedSkin": {
@@ -114282,31 +113904,31 @@
         "cellWu": 2,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 19,
+        "primitiveCount": 24,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.67659,
-            "bz": -0.089075,
+            "bx": -0.725126,
+            "bz": -0.095465,
             "id": "arm-0",
             "kind": "capsule",
-            "r": 0.09956
+            "r": 0.034615
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.690101,
-            "bz": -0.285849,
+            "bx": -0.704542,
+            "bz": -0.291831,
             "id": "arm-1",
             "kind": "capsule",
-            "r": 0.109247
+            "r": 0.034615
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.751619,
-            "bz": -0.576738,
+            "bx": -0.518282,
+            "bz": -0.397691,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.034615
@@ -114314,8 +113936,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.607843,
-            "bz": -0.792157,
+            "bx": -0.51542,
+            "bz": -0.671709,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.034615
@@ -114323,8 +113945,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.38806,
-            "bz": -0.936859,
+            "bx": -0.325816,
+            "bz": -0.786589,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.034615
@@ -114332,8 +113954,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.124746,
-            "bz": -0.947542,
+            "bx": -0.112869,
+            "bz": -0.857323,
             "id": "arm-5",
             "kind": "capsule",
             "r": 0.034615
@@ -114341,8 +113963,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.11911,
-            "bz": -0.90473,
+            "bx": 0.112149,
+            "bz": -0.851858,
             "id": "arm-6",
             "kind": "capsule",
             "r": 0.034615
@@ -114350,8 +113972,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.350483,
-            "bz": -0.846142,
+            "bx": 0.405788,
+            "bz": -0.97966,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.034615
@@ -114359,8 +113981,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.57385,
-            "bz": -0.747856,
+            "bx": 0.427988,
+            "bz": -0.557764,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.034615
@@ -114368,8 +113990,53 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.667874,
-            "bz": 0.512478,
+            "bx": 0.51339,
+            "bz": -0.393938,
+            "id": "arm-9",
+            "kind": "capsule",
+            "r": 0.034615
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.577678,
+            "bz": -0.239282,
+            "id": "arm-10",
+            "kind": "capsule",
+            "r": 0.034615
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.573679,
+            "bz": -0.075526,
+            "id": "arm-11",
+            "kind": "capsule",
+            "r": 0.034615
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.687439,
+            "bz": 0.090503,
+            "id": "arm-12",
+            "kind": "capsule",
+            "r": 0.034615
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.669445,
+            "bz": 0.277293,
+            "id": "arm-13",
+            "kind": "capsule",
+            "r": 0.034615
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.582046,
+            "bz": 0.44662,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.034615
@@ -114377,8 +114044,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.61449,
-            "bz": 0.800819,
+            "bx": 0.66521,
+            "bz": 0.866919,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.034615
@@ -114386,8 +114053,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.359426,
-            "bz": 0.867731,
+            "bx": 0.418173,
+            "bz": 1.009559,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.034615
@@ -114395,8 +114062,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.11911,
-            "bz": 0.90473,
+            "bx": 0.118929,
+            "bz": 0.903353,
             "id": "arm-17",
             "kind": "capsule",
             "r": 0.034615
@@ -114404,8 +114071,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.124746,
-            "bz": 0.947542,
+            "bx": -0.119358,
+            "bz": 0.906611,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.034615
@@ -114413,8 +114080,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.38806,
-            "bz": 0.936859,
+            "bx": -0.390252,
+            "bz": 0.94215,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.034615
@@ -114422,8 +114089,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.607843,
-            "bz": 0.792157,
+            "bx": -0.475974,
+            "bz": 0.620302,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.034615
@@ -114431,41 +114098,39 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.679383,
-            "bz": 0.521309,
+            "bx": -0.600817,
+            "bz": 0.461023,
             "id": "arm-21",
             "kind": "capsule",
-            "r": 0.125668
+            "r": 0.034615
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.690101,
-            "bz": 0.285849,
+            "bx": -0.697234,
+            "bz": 0.288804,
             "id": "arm-22",
             "kind": "capsule",
-            "r": 0.109247
+            "r": 0.034615
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.67659,
-            "bz": 0.089075,
+            "bx": -0.714438,
+            "bz": 0.094058,
             "id": "arm-23",
             "kind": "capsule",
-            "r": 0.09956
+            "r": 0.034615
           }
         ],
-        "silhouetteRadius": 13.382633,
+        "silhouetteRadius": 14.405603,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 310,
-        "inwardFaceFraction": 0.0185,
-        "silhouetteRadius": 13.382633,
+        "boundaryEdges": 240,
+        "inwardFaceFraction": 0.389752,
+        "silhouetteRadius": 14.405603,
         "sliceY": 0
       },
       "sockets": [
@@ -114488,71 +114153,71 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 9838,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 2576,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_engine_section.glb",
       "worldSize": [
-        19.189217,
-        14.853106,
+        19.189276,
+        14.851832,
         25
       ]
     },
     {
       "bounds": {
         "center": [
-          0.000002,
-          0.000143,
-          -0.000072
+          0,
+          0,
+          0
         ],
         "max": [
           8.5,
-          6.398978,
-          5.681179
+          6.398801,
+          5.68154
         ],
         "min": [
-          -8.499997,
-          -6.398692,
-          -5.681323
+          -8.5,
+          -6.398801,
+          -5.68154
         ],
         "size": [
-          16.999997,
-          12.79767,
-          11.362502
+          17.000001,
+          12.797602,
+          11.363079
         ]
       },
-      "bytes": 152904,
+      "bytes": 289028,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_aftermath_aft_pressure_tank",
         "kind": "proxy",
         "outline": [
+          8.571439,
+          8.4573,
+          8.177376,
+          5.926773,
+          5.125557,
           0,
-          9.31756,
-          7.620813,
-          0,
-          0,
-          0,
-          0,
-          6.461521,
-          6.58672,
-          0,
-          9.303956,
-          8.158591,
-          0,
-          8.030498,
-          0,
-          5.153405,
-          6.154808,
+          4.906572,
+          4.931418,
+          5.561854,
+          9.561676,
           0,
           0,
           0,
           0,
-          7.64083,
-          9.329824,
-          0
+          9.097426,
+          5.157929,
+          4.06933,
+          4.479633,
+          0,
+          4.661226,
+          5.197491,
+          7.952253,
+          8.307689,
+          8.521275
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -114561,9 +114226,9 @@
         "worstSize": null
       },
       "drawOffset": [
-        -0.000002,
         0,
-        0.000072
+        0,
+        0
       ],
       "drawScale": 1,
       "family": "wreck",
@@ -114592,45 +114257,21 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_massline_express_liner_ceramic",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_massline_express_liner_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_massline_express_liner_wk_scorch",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_massline_express_liner_wk_torn",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 10,
-      "nodes": 12,
+      "meshes": 1,
+      "nodes": 3,
       "note": null,
       "opening": null,
       "pivot": [
-        0.000002,
-        0.000143,
-        -0.000072
+        0,
+        0,
+        0
       ],
       "proposedSkin": {
         "adopted": true,
@@ -114638,118 +114279,179 @@
         "cellWu": 2,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 11,
+        "primitiveCount": 18,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.935947,
-            "bz": -0.387682,
+            "bx": -0.848527,
+            "bz": -0.111711,
+            "id": "arm-0",
+            "kind": "capsule",
+            "r": 0.124311
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.780514,
+            "bz": -0.323299,
             "id": "arm-1",
             "kind": "capsule",
-            "r": 0.05
+            "r": 0.122655
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.606131,
-            "bz": -0.4651,
+            "bx": -0.703209,
+            "bz": -0.539591,
             "id": "arm-2",
             "kind": "capsule",
-            "r": 0.110524
+            "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.249515,
-            "bz": -0.602382,
+            "bx": -0.38736,
+            "bz": -0.504817,
+            "id": "arm-3",
+            "kind": "capsule",
+            "r": 0.05
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.209437,
+            "bz": -0.505625,
+            "id": "arm-4",
+            "kind": "capsule",
+            "r": 0.05
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.065497,
+            "bz": -0.4975,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.07116
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.201182,
+            "bz": -0.485696,
             "id": "arm-7",
             "kind": "capsule",
-            "r": 0.093711
+            "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.404284,
-            "bz": -0.526873,
+            "bx": 0.362677,
+            "bz": -0.472649,
             "id": "arm-8",
             "kind": "capsule",
-            "r": 0.095527
+            "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.934551,
-            "bz": -0.387104,
-            "id": "arm-10",
+            "bx": 0.825235,
+            "bz": -0.633225,
+            "id": "arm-9",
             "kind": "capsule",
             "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.808984,
-            "bz": -0.106505,
-            "id": "arm-11",
-            "kind": "capsule",
-            "r": 0.118323
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 0.803826,
-            "bz": 0.332956,
-            "id": "arm-13",
+            "bx": 0.784311,
+            "bz": 0.601823,
+            "id": "arm-14",
             "kind": "capsule",
             "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.319989,
-            "bz": 0.417017,
+            "bx": 0.335355,
+            "bz": 0.437043,
             "id": "arm-15",
             "kind": "capsule",
-            "r": 0.074739
+            "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.238176,
-            "bz": 0.575007,
+            "bx": 0.164525,
+            "bz": 0.397199,
             "id": "arm-16",
             "kind": "capsule",
-            "r": 0.089263
+            "r": 0.05
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.607665,
-            "bz": 0.466278,
-            "id": "arm-21",
+            "bx": 0.060113,
+            "bz": 0.456607,
+            "id": "arm-17",
             "kind": "capsule",
-            "r": 0.110814
+            "r": 0.064968
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.937206,
-            "bz": 0.388204,
-            "id": "arm-22",
+            "bx": -0.189693,
+            "bz": 0.457959,
+            "id": "arm-19",
             "kind": "capsule",
             "r": 0.05
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.338031,
+            "bz": 0.440531,
+            "id": "arm-20",
+            "kind": "capsule",
+            "r": 0.05
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.683364,
+            "bz": 0.524364,
+            "id": "arm-21",
+            "kind": "capsule",
+            "r": 0.05
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.767161,
+            "bz": 0.317768,
+            "id": "arm-22",
+            "kind": "capsule",
+            "r": 0.120486
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.843722,
+            "bz": 0.111078,
+            "id": "arm-23",
+            "kind": "capsule",
+            "r": 0.123583
           }
         ],
-        "silhouetteRadius": 9.329824,
+        "silhouetteRadius": 9.561676,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 0,
-        "inwardFaceFraction": 0.166667,
-        "silhouetteRadius": 9.329824,
+        "boundaryEdges": 372,
+        "inwardFaceFraction": 0.269622,
+        "silhouetteRadius": 9.561676,
         "sliceY": 0
       },
       "sockets": [
@@ -114764,15 +114466,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 1464,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 1376,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb",
       "worldSize": [
-        16.999997,
-        12.79767,
-        11.362502
+        17.000001,
+        12.797602,
+        11.363079
       ]
     },
     {
@@ -115030,56 +114732,56 @@
       "bounds": {
         "center": [
           0,
-          -0.000001,
+          0,
           0
         ],
         "max": [
           14,
-          3.500352,
-          2.663409
+          3.500534,
+          2.662679
         ],
         "min": [
           -14,
-          -3.500354,
-          -2.663409
+          -3.500534,
+          -2.662679
         ],
         "size": [
-          28.000001,
-          7.000706,
-          5.326818
+          28,
+          7.001068,
+          5.325358
         ]
       },
-      "bytes": 210192,
+      "bytes": 306200,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_aftermath_aft_weapon_spar",
         "kind": "proxy",
         "outline": [
-          14.004651,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          2.53454,
-          5.037023,
-          6.062342,
-          14.014974,
-          14.014974,
-          6.062342,
-          5.037023,
-          2.53454,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          13.785923
+          12.44068,
+          6.534995,
+          3.70272,
+          2.567335,
+          1.876451,
+          1.935949,
+          1.983223,
+          2.599503,
+          2.47307,
+          4.335503,
+          9.87191,
+          13.34479,
+          14.051313,
+          9.87191,
+          4.335503,
+          2.47307,
+          2.599503,
+          1.983223,
+          1.935949,
+          1.605015,
+          2.567335,
+          3.70272,
+          6.534995,
+          14.188562
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -115119,76 +114821,20 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint.upper",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint2",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_frame",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_torn",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 17,
-      "nodes": 19,
+      "meshes": 1,
+      "nodes": 3,
       "note": null,
       "opening": null,
       "pivot": [
         0,
-        -0.000001,
+        0,
         0
       ],
       "proposedSkin": {
@@ -115197,13 +114843,13 @@
         "cellWu": 2,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 10,
+        "primitiveCount": 24,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.977611,
-            "bz": -0.128705,
+            "bx": -0.866854,
+            "bz": -0.114124,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.032143
@@ -115211,8 +114857,71 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.101513,
-            "bz": -0.132294,
+            "bx": -0.418055,
+            "bz": -0.173164,
+            "id": "arm-1",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.198492,
+            "bz": -0.152309,
+            "id": "arm-2",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.102939,
+            "bz": -0.134152,
+            "id": "arm-3",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.045825,
+            "bz": -0.110631,
+            "id": "arm-4",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.016185,
+            "bz": -0.122936,
+            "id": "arm-5",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.016626,
+            "bz": -0.126283,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.065589,
+            "bz": -0.158347,
+            "id": "arm-7",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.09884,
+            "bz": -0.128811,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.032143
@@ -115220,26 +114929,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.262348,
-            "bz": -0.201307,
+            "bx": 0.234351,
+            "bz": -0.179824,
             "id": "arm-9",
             "kind": "capsule",
-            "r": 0.046962
+            "r": 0.032143
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.364342,
-            "bz": -0.150915,
+            "bx": 0.638263,
+            "bz": -0.264377,
             "id": "arm-10",
             "kind": "capsule",
-            "r": 0.056521
+            "r": 0.032143
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.978342,
-            "bz": -0.128801,
+            "bx": 0.930881,
+            "bz": -0.122553,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.032143
@@ -115247,8 +114956,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.978342,
-            "bz": 0.128801,
+            "bx": 0.980915,
+            "bz": 0.12914,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.032143
@@ -115256,26 +114965,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.364342,
-            "bz": 0.150915,
+            "bx": 0.638263,
+            "bz": 0.264377,
             "id": "arm-13",
             "kind": "capsule",
-            "r": 0.056521
+            "r": 0.032143
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.262348,
-            "bz": 0.201307,
+            "bx": 0.234351,
+            "bz": 0.179824,
             "id": "arm-14",
             "kind": "capsule",
-            "r": 0.046962
+            "r": 0.032143
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.101513,
-            "bz": 0.132294,
+            "bx": 0.09884,
+            "bz": 0.128811,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.032143
@@ -115283,23 +114992,84 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.962121,
-            "bz": 0.126666,
+            "bx": 0.065589,
+            "bz": 0.158347,
+            "id": "arm-16",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.016626,
+            "bz": 0.126283,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.016185,
+            "bz": 0.122936,
+            "id": "arm-18",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.038405,
+            "bz": 0.092719,
+            "id": "arm-19",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.102939,
+            "bz": 0.134152,
+            "id": "arm-20",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.198492,
+            "bz": 0.152309,
+            "id": "arm-21",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.418055,
+            "bz": 0.173164,
+            "id": "arm-22",
+            "kind": "capsule",
+            "r": 0.032143
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.990635,
+            "bz": 0.13042,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.032143
           }
         ],
-        "silhouetteRadius": 14.014974,
+        "silhouetteRadius": 14.188562,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 88,
-        "inwardFaceFraction": 0.28825,
-        "silhouetteRadius": 14.014974,
+        "boundaryEdges": 272,
+        "inwardFaceFraction": 0.438368,
+        "silhouetteRadius": 14.188562,
         "sliceY": 0
       },
       "sockets": [
@@ -115314,15 +115084,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 4848,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 2304,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb",
       "worldSize": [
-        28.000001,
-        7.000706,
-        5.326818
+        28,
+        7.001068,
+        5.325358
       ]
     },
     {
@@ -120964,56 +120734,56 @@
       "bounds": {
         "center": [
           0,
-          -0.000022,
-          0.000007
+          0,
+          0
         ],
         "max": [
           8,
-          3.274574,
-          3.652238
+          3.274758,
+          3.651722
         ],
         "min": [
-          -7.999999,
-          -3.274617,
-          -3.652223
+          -8,
+          -3.274758,
+          -3.651722
         ],
         "size": [
           15.999999,
-          6.549191,
-          7.304461
+          6.549516,
+          7.303445
         ]
       },
-      "bytes": 201832,
+      "bytes": 311296,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:place_aftermath_wreck_corvette_turret",
         "kind": "proxy",
         "outline": [
-          8.158747,
-          7.793242,
-          6.020169,
-          3.865343,
-          1.908527,
-          1.301173,
-          0,
-          0,
-          0,
-          0,
-          2.186051,
-          8.066542,
-          8.082645,
-          2.22706,
-          2.244345,
-          0,
-          0,
-          0,
-          1.418979,
-          2.67782,
-          3.952086,
-          5.982629,
-          7.833868,
-          8.183086
+          8.259478,
+          7.771955,
+          5.787553,
+          3.835879,
+          3.662099,
+          3.157546,
+          2.908482,
+          1.229074,
+          1.290744,
+          1.864448,
+          5.296063,
+          4.810038,
+          8.136019,
+          2.992324,
+          2.274544,
+          2.234759,
+          1.806188,
+          1.897418,
+          2.582088,
+          2.911143,
+          4.742405,
+          6.519678,
+          8.432637,
+          8.24198
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -121024,7 +120794,7 @@
       "drawOffset": [
         0,
         0,
-        -0.000007
+        0
       ],
       "drawScale": 1,
       "family": "wreck",
@@ -121053,61 +120823,21 @@
           "additive": false,
           "alphaMode": "OPAQUE",
           "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_dark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_gunmetal",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_paint.upper",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_stripe",
-          "role": "decal"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": true,
-          "name": "Forge_bastion_wk_torn",
+          "doubleSided": false,
+          "name": "Flotsam_13_Orphans",
           "role": "opaqueHull"
         }
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 17,
-      "nodes": 19,
+      "meshes": 1,
+      "nodes": 3,
       "note": null,
       "opening": null,
       "pivot": [
         0,
-        -0.000022,
-        0.000007
+        0,
+        0
       ],
       "proposedSkin": {
         "adopted": true,
@@ -121115,13 +120845,13 @@
         "cellWu": 2,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 17,
+        "primitiveCount": 24,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.986332,
-            "bz": -0.129853,
+            "bx": -0.998816,
+            "bz": -0.131497,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.05625
@@ -121129,8 +120859,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.876905,
-            "bz": -0.363226,
+            "bx": -0.874447,
+            "bz": -0.362208,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.05625
@@ -121138,8 +120868,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.577181,
-            "bz": -0.442887,
+            "bx": -0.554113,
+            "bz": -0.425186,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.05625
@@ -121147,17 +120877,17 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.274766,
-            "bz": -0.358081,
+            "bx": -0.276673,
+            "bz": -0.360567,
             "id": "arm-3",
             "kind": "capsule",
-            "r": 0.063066
+            "r": 0.05625
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.081728,
-            "bz": -0.197309,
+            "bx": -0.165611,
+            "bz": -0.39982,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.05625
@@ -121165,8 +120895,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.017966,
-            "bz": -0.136469,
+            "bx": -0.048255,
+            "bz": -0.36653,
             "id": "arm-5",
             "kind": "capsule",
             "r": 0.05625
@@ -121174,8 +120904,44 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.229359,
-            "bz": -0.095004,
+            "bx": 0.044191,
+            "bz": -0.335664,
+            "id": "arm-6",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.049226,
+            "bz": -0.118843,
+            "id": "arm-7",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.083,
+            "bz": -0.108168,
+            "id": "arm-8",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.165062,
+            "bz": -0.126656,
+            "id": "arm-9",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.588519,
+            "bz": -0.243772,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.05625
@@ -121183,8 +120949,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.974905,
-            "bz": -0.128349,
+            "bx": 0.571325,
+            "bz": -0.075216,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.05625
@@ -121192,8 +120958,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.976901,
-            "bz": 0.128611,
+            "bx": 0.983516,
+            "bz": 0.129482,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.05625
@@ -121201,8 +120967,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.234095,
-            "bz": 0.096965,
+            "bx": 0.322471,
+            "bz": 0.133572,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.05625
@@ -121210,8 +120976,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.202736,
-            "bz": 0.155565,
+            "bx": 0.205731,
+            "bz": 0.157863,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.05625
@@ -121219,8 +120985,35 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.019889,
-            "bz": 0.151069,
+            "bx": 0.154835,
+            "bz": 0.201785,
+            "id": "arm-15",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.076833,
+            "bz": 0.185491,
+            "id": "arm-16",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.027695,
+            "bz": 0.210362,
+            "id": "arm-17",
+            "kind": "capsule",
+            "r": 0.05625
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": -0.038866,
+            "bz": 0.295214,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.05625
@@ -121228,8 +121021,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.118528,
-            "bz": 0.286151,
+            "bx": -0.129689,
+            "bz": 0.313096,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.05625
@@ -121237,26 +121030,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.280505,
-            "bz": 0.365561,
+            "bx": -0.345655,
+            "bz": 0.450467,
             "id": "arm-20",
             "kind": "capsule",
-            "r": 0.064481
+            "r": 0.05625
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.551416,
-            "bz": 0.423117,
+            "bx": -0.626717,
+            "bz": 0.480897,
             "id": "arm-21",
             "kind": "capsule",
-            "r": 0.084034
+            "r": 0.05625
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.881597,
-            "bz": 0.365169,
+            "bx": -0.950746,
+            "bz": 0.393812,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.05625
@@ -121264,23 +121057,21 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.989349,
-            "bz": 0.13025,
+            "bx": -0.996647,
+            "bz": 0.131211,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.05625
           }
         ],
-        "silhouetteRadius": 8.183086,
+        "silhouetteRadius": 8.432637,
         "toleranceWu": 2
       },
-      "reasons": [
-        "legacy-texture-role"
-      ],
+      "reasons": [],
       "shell": {
-        "boundaryEdges": 88,
-        "inwardFaceFraction": 0.2235,
-        "silhouetteRadius": 8.183086,
+        "boundaryEdges": 560,
+        "inwardFaceFraction": 0.462036,
+        "silhouetteRadius": 8.432637,
         "sliceY": 0
       },
       "sockets": [
@@ -121295,15 +121086,15 @@
       ],
       "solid": true,
       "source": "glb",
-      "status": "red",
-      "tasteBudget": "legacy-texture-role",
-      "triangles": 4220,
+      "status": "green",
+      "tasteBudget": null,
+      "triangles": 2476,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb",
       "worldSize": [
         15.999999,
-        6.549191,
-        7.304461
+        6.549516,
+        7.303445
       ]
     },
     {

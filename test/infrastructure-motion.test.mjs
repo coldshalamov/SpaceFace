@@ -154,6 +154,30 @@ test('renderer reduced-motion option reaches gates, stations and wrecks', () => 
   assert.notEqual(wreckMesh.children[0].rotation.x, x);
 });
 
+test('a late bridge takes its own list and roll without moving the shell, hidden marker or solver', () => {
+  const tracker = createInfrastructureMotionTracker();
+  const mesh = createMockWreckMesh();
+  const old = mesh.children[0];
+  let matrices = 0;
+  const hull = { rotation: { x: 0, y: 0, z: 0 }, matrixAutoUpdate: false, updateMatrix() { matrices++; } };
+  mesh.userData = { hull };
+  mesh.children.push(hull);
+  const wreck = { id: 534, type: 'wreck', pos: { x: 10, z: 20 }, rot: .64, data: { rescueRole: 'derelict' } };
+  tracker.updateWreckMotion(wreck, mesh, 1, .016);
+  const open = { ...hull.rotation };
+  tracker.updateWreckMotion(wreck, mesh, 4, .016);
+  assert.notEqual(hull.rotation.z, open.z);
+  assert.ok(hull.rotation.z < -.3);
+  assert.equal(matrices, 2);
+  assert.equal(old.rotation.z, 0);
+  tracker.updateWreckMotion(wreck, mesh, 7, .016, { reducedMotion: true });
+  const still = { ...hull.rotation };
+  tracker.updateWreckMotion(wreck, mesh, 12, .016, { reducedMotion: true });
+  assert.deepEqual(hull.rotation, still);
+  assert.equal(wreck.rot, .64);
+  assert.deepEqual(wreck.pos, { x: 10, z: 20 });
+});
+
 test('a floor-bound wreck keeps the solver attitude: neither drift nor the arc jolt writes its rotation', () => {
   const tracker = createInfrastructureMotionTracker();
   const mesh = createMockWreckMesh();

@@ -675,6 +675,20 @@ export function createInfrastructureMotionTracker() {
       }
     }
 
+    // A cold arrival retains the hidden stand-in as its first child.
+    // Animate the mounted hull, just as on a cache hit. A parked entity
+    // can have a precomputed local matrix and never update it on its own.
+    const body = mesh.userData?.hull || mesh.children?.[0] || mesh;
+    if (entity.data?.rescueRole === 'derelict' && body !== mesh && !boundHulk && !free) {
+      const phase = reducedMotion ? 0 : simTime;
+      const weight = rec.driftShare;
+      body.rotation.x = (-.26 + .18 * Math.sin(phase * .14)) * weight;
+      body.rotation.y = (.47 - .08 * Math.sin(phase * .071)) * weight;
+      body.rotation.z = (-.58 + .29 * Math.sin(phase * .113 - .62)) * weight;
+      if (body.matrixAutoUpdate === false) body.updateMatrix();
+      return;
+    }
+
     // Slow zero-G dead drift: a bounded wobble riding the entity's real yaw. Wrecks now carry an
     // elongated capsule collider aligned with the spine, so the visual may only oscillate around
     // the sim-authored heading — an accumulating tumble would swing the drawn hulk through space
@@ -684,8 +698,6 @@ export function createInfrastructureMotionTracker() {
       rec.driftRotY += rec.driftRate * animDt;
       rec.driftRotZ += rec.driftRate * 0.5 * animDt;
 
-      // Apply to first child or mesh root
-      const body = (mesh.children && mesh.children[0]) || mesh;
       body.rotation.x = Math.sin(rec.driftRotX) * 0.16 * rec.driftShare;
       body.rotation.y = Math.sin(rec.driftRotY) * 0.10 * rec.driftShare;
       body.rotation.z = Math.cos(rec.driftRotZ) * 0.12 * rec.driftShare;
@@ -704,12 +716,12 @@ export function createInfrastructureMotionTracker() {
     if (rec.arcIntensity > 0) {
       rec.arcIntensity = Math.max(0, rec.arcIntensity - animDt * 6.0);
       if (drifts) {
-        const body = (mesh.children && mesh.children[0]) || mesh;
         const jolt = rec.arcIntensity * rec.arcIntensity * 0.028 * rec.driftShare;
         body.rotation.y += Math.sin(simTime * 71.0 + rec.phase) * jolt;
         body.rotation.z += Math.cos(simTime * 83.0 + rec.phase * 1.7) * jolt;
       }
     }
+    if (drifts && body.matrixAutoUpdate === false) body.updateMatrix();
   }
 
   /** FB-076 — the live articulation record for a station, or null when no work is armed. */

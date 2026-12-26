@@ -441,10 +441,10 @@
       "was": "A whole corvette turret, torn from the deck ring.",
       "reads": "Gun house with both barrels still on it — firepower drifting loose is the detail that says the fight was violent, not slow.",
       "file": "assets/incubator/wreck_aftermath_pack/source/wreck_corvette_turret.glb",
-      "sha256": "fd4d03e849f3c33a6a9a4acb65c89ac99a8954cb2ee2f3506122e4d82fbe5ebc",
-      "bytes": 374008,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 4220,
+      "sha256": "04303b3582229364640ed6c74c908a3f887e7c29cd77e012b7fa12f2bec155f1",
+      "bytes": 1471756,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 2476,
       "sizeM": [
         16,
         7.3,
@@ -490,7 +490,9 @@
           7.3,
           6.55
         ]
-      }
+      },
+      "previousSha256": "fd4d03e849f3",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "deb_corvette_armor_belt",
@@ -851,10 +853,10 @@
       "was": "An ore barge drive block and radiator farm, cut off the hull.",
       "reads": "Bells + fins — the silhouette of \"engine\" at debris scale.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_engine_section.glb",
-      "sha256": "e4eae28d9a66d633b6f3b341eeb9995e9f7dff6916738c48f395ce484447260a",
-      "bytes": 638144,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 9838,
+      "sha256": "44c94df60bc9e7944fae6c2b41065a7a431a9390ef37c42f616b5b1d1473e177",
+      "bytes": 1482020,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 2576,
       "sizeM": [
         19.19,
         25,
@@ -887,7 +889,9 @@
           25,
           14.85
         ]
-      }
+      },
+      "previousSha256": "e4eae28d9a66",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_weapon_spar",
@@ -897,10 +901,10 @@
       "was": "A corvette turret still bolted to a snapped mounting spar.",
       "reads": "A gun that came off with a piece of the ship — the break reads two ways at once.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_weapon_spar.glb",
-      "sha256": "0d023332fca8b062bd041eee9fbc299948bf5b081a78d9849f93e6a15c198e74",
-      "bytes": 396228,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 4848,
+      "sha256": "bbeb7395a8bf131598db253a0c0d9038a0c40c85f472ee422282073534dd3763",
+      "bytes": 1454164,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 2304,
       "sizeM": [
         28,
         5.33,
@@ -932,7 +936,9 @@
           5.33,
           7
         ]
-      }
+      },
+      "previousSha256": "0d023332fca8",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_cargo_module",
@@ -942,10 +948,10 @@
       "was": "One hopper section of an ore barge, ore still in the well.",
       "reads": "A hold with its cargo — salvage crews read this as \"worth boarding\".",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_cargo_module.glb",
-      "sha256": "f672111a10eea73c0666f7a92072b3080db86534bb95c5f4c8881b8724e4e48e",
-      "bytes": 533416,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 5836,
+      "sha256": "18c65ae6071436678609f21b84aff543615ba7af18fe81cc288c1bbe6598b514",
+      "bytes": 1578124,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 2860,
       "sizeM": [
         11.08,
         14.96,
@@ -977,7 +983,9 @@
           14.96,
           14.77
         ]
-      }
+      },
+      "previousSha256": "f672111a10ee",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_cockpit_section",
@@ -987,10 +995,10 @@
       "was": "The command tower of an ore barge, torn off at its deck.",
       "reads": "Bridge glazing and dead flood lamps on a broken footing — the room the crew watched it happen from.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_cockpit_section.glb",
-      "sha256": "36e6110750df7c93940595c2a22139cecdc243014620db34e8abe739fec2d0cc",
-      "bytes": 402884,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 4956,
+      "sha256": "6a1e3613e8bfb9fff66fec007bfc23f47ec1763e294dd404258dd5e3605d6c5c",
+      "bytes": 1498792,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 2740,
       "sizeM": [
         12.5,
         15.63,
@@ -1023,7 +1031,9 @@
           15.63,
           21
         ]
-      }
+      },
+      "previousSha256": "36e6110750df",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_radiator_panel",
@@ -1078,10 +1088,10 @@
       "was": "A ship-stores pressure tank, blown at a weld seam.",
       "reads": "The petals fold OUT — internal pressure did this, nobody shot it.",
       "file": "assets/incubator/wreck_aftermath_pack/source/aft_pressure_tank.glb",
-      "sha256": "376e5b98388ee847135bd08fe3d0462d8663167934e69dc15c70163a273e9580",
-      "bytes": 261576,
-      "generator": "Khronos glTF Blender I/O v5.1.20",
-      "tris": 1464,
+      "sha256": "a1aafeaa924fb28d92ddeec4106eb65bde8c5f3be9fc3ce7c91f43ddb114cd39",
+      "bytes": 1359544,
+      "generator": "glTF-Transform v4.5.0",
+      "tris": 1376,
       "sizeM": [
         17,
         11.36,
@@ -1113,7 +1123,9 @@
           11.36,
           12.8
         ]
-      }
+      },
+      "previousSha256": "376e5b98388e",
+      "sourceChangeNote": "Rebuilt in tools/art/aftermath/build.mjs with one shared, distressed PBR surface. Original frame, envelope and salvage sockets."
     },
     {
       "id": "aft_armor_slab",

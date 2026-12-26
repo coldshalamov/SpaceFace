@@ -53,158 +53,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cb7e6bfc585f35fb50e2c847ae745a071960c1b6d4f79b9921c8c26968f6921c",
+  "contentHash": "d5ae6fd36d3b4e2377416eb4b9dd202257e74f341ca4a5ec1cbdf8ce7504bae4",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          -0.96682584573509,
-          -0.16018270506509424,
-          3.6517298239669445
+          7.999999523162842,
+          3.2747579456216074,
+          3.651722552200282
         ],
         "min": [
-          -7.164036084586447,
-          -3.274779522503016,
-          -3.6517152804336193
+          -7.999999523162842,
+          -3.2747579456216074,
+          -3.651722552200282
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64934a6b65479e1caca367a04dcf9aedfd610aad054f3de29101aba36e8ab4a4",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.0",
-      "indexCount": 216,
+      "geometryHash": "98a58d1564e1beafa35739a7d1d4d9d15146b304214a50829c933e1c91789278",
+      "id": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture.primitive.0",
+      "indexCount": 7428,
       "indexed": true,
-      "materialHash": "a0b9525a2334f9c031ad55fd0646183c63e2899a199e5c84a2d07d6294452789",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
+      "meshName": "Section_13",
+      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture",
       "primitiveIndex": 0,
-      "vertexCount": 144
-    },
-    {
-      "bounds": {
-        "max": [
-          7.663075675467247,
-          3.2747363687401987,
-          3.2591397414679104
-        ],
-        "min": [
-          -7.326150397260177,
-          -0.3711266299899484,
-          -3.140957536286866
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "99c22686dc6d52b86632f8d9618511d172caf85a00cdf573fae0ae1fb2f9ae03",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.1",
-      "indexCount": 4488,
-      "indexed": true,
-      "materialHash": "2a85e9ff514d3991263809dc1fc3503b0883dc4e10219c245756fb647ea521a6",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "primitiveIndex": 1,
-      "vertexCount": 1540
-    },
-    {
-      "bounds": {
-        "max": [
-          8,
-          1.9170290000977055,
-          3.252303595752753
-        ],
-        "min": [
-          -7.31931425154502,
-          -0.3965180283605327,
-          -3.1341213905717087
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "a00d790174691aebd5356b42be2190dc1e8614d1a7c591203455c74282fadefc",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.2",
-      "indexCount": 4416,
-      "indexed": true,
-      "materialHash": "0a3083fab34e89419b4b9aa5a2f228c8ad7b14e46fed0e5a1ff4d33278b4b70f",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "primitiveIndex": 2,
-      "vertexCount": 1360
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.5918144236464604,
-          2.693663982951827,
-          2.7767031724268088
-        ],
-        "min": [
-          -7.998045861835639,
-          0.5664019252316256,
-          -2.6575443750007417
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "6357b9e71e8ed52c8a6da07c5c497b422d2b3dc5afd8c5780d8f856e5e318963",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.3",
-      "indexCount": 1299,
-      "indexed": true,
-      "materialHash": "a74dd4b143963f79a060f17a3f39a90317a038bf97dfa49ab12c8587df6825fd",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "primitiveIndex": 3,
-      "vertexCount": 441
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.5898612391564154,
-          1.5371346167839637,
-          2.779632949161876
-        ],
-        "min": [
-          -7.999999046325684,
-          0.5751912554368278,
-          -2.660474151735809
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fc3e6e249d9279768651b74778a0a1e055a5390aeb0f550ff26c8c3f73dbd7c4",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.4",
-      "indexCount": 837,
-      "indexed": true,
-      "materialHash": "413bc5886588f6b46a4ecc0464398cdf9cc4773739979e2ceb997ed3ee5d2643",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "primitiveIndex": 4,
-      "vertexCount": 279
-    },
-    {
-      "bounds": {
-        "max": [
-          -4.7535622758097285,
-          2.7190553813224114,
-          2.8050243475324605
-        ],
-        "min": [
-          -5.52018718815237,
-          0.5292914199207717,
-          -2.6858655501063935
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "cd53930721789183b07950c17da84c777604393ce210070231be51dcee8ebff6",
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0.primitive.5",
-      "indexCount": 1284,
-      "indexed": true,
-      "materialHash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-wreck-corvette-turret.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "primitiveIndex": 5,
-      "vertexCount": 454
+      "vertexCount": 4952
     }
   ],
   "hlods": [],
@@ -212,192 +87,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0a3083fab34e89419b4b9aa5a2f228c8ad7b14e46fed0e5a1ff4d33278b4b70f",
-      "id": "material:0a3083fab34e89419b4b9aa5",
-      "name": "Forge_bastion_dark",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "2a85e9ff514d3991263809dc1fc3503b0883dc4e10219c245756fb647ea521a6",
-      "id": "material:2a85e9ff514d3991263809dc",
-      "name": "Forge_bastion_gunmetal",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "37885cdf4e6b5e498b4175dd3403cc250771377d1407b98b140610f10cb6b576",
-      "id": "material:37885cdf4e6b5e498b4175dd",
-      "name": "Forge_bastion_stripe",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "413bc5886588f6b46a4ecc0464398cdf9cc4773739979e2ceb997ed3ee5d2643",
-      "id": "material:413bc5886588f6b46a4ecc04",
-      "name": "Forge_bastion_paint",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a0b9525a2334f9c031ad55fd0646183c63e2899a199e5c84a2d07d6294452789",
-      "id": "material:a0b9525a2334f9c031ad55fd",
-      "name": "Forge_bastion_wk_torn",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "a74dd4b143963f79a060f17a3f39a90317a038bf97dfa49ab12c8587df6825fd",
-      "id": "material:a74dd4b143963f79a060f17a",
-      "name": "Forge_bastion_paint.upper",
-      "pipelineKey": "opaque:double",
-      "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -455,839 +176,6 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-      "localTransform": [
-        7.999999523162842,
-        0,
-        0,
-        0,
-        0,
-        7.999999523162842,
-        0,
-        0,
-        0,
-        0,
-        7.999999523162842,
-        0,
-        4.76837158203125e-7,
-        -0.000021576881408691406,
-        0.000007271766662597656,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear0",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        7.999999523162842,
-        0,
-        0,
-        0,
-        0,
-        7.999999523162842,
-        0,
-        0,
-        0,
-        0,
-        7.999999523162842,
-        0,
-        4.76837158203125e-7,
-        -0.000021576881408691406,
-        0.000007271766662597656,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear1",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear2",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear3",
-      "nodePath": [
-        0,
-        4
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear4",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "trBase_tear5",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretabarrel-0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretABarrel-0.22",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretabarrel0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretABarrel0.22",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretabrake-0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretABrake-0.22",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretabrake0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretABrake0.22",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretahouse",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretAHouse",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretamantlet",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretAMantlet",
-      "nodePath": [
-        0,
-        12
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretarace",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretARace",
-      "nodePath": [
-        0,
-        13
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretaring",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretARing",
-      "nodePath": [
-        0,
-        14
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretasight",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretASight",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretasleeve-0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretASleeve-0.22",
-      "nodePath": [
-        0,
-        16
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-wreck-corvette-turret.node.turretasleeve0-22",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TurretASleeve0.22",
-      "nodePath": [
-        0,
-        17
-      ],
-      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
       "id": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
       "localTransform": [
         1,
@@ -1334,82 +222,119 @@
         0,
         1
       ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture",
+      "localTransform": [
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
+      "nodeName": "wreck_corvette_turret_rupture",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-corvette-turret.body",
+      "worldTransform": [
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        7.999999523162842,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
     }
   ],
   "provenance": {
     "semantics": {
-      "sha256": "867df02322f72c4ed3f2a6caa9afaaf689c8d19568f6f98f4f83decef976a8eb"
+      "sha256": "f9bbaef8952d05a7f28de3d356a6119b873d861f891cc333158cff1b5ba7ffd1"
     },
     "sourceGlb": {
-      "bytes": 201832,
-      "sha256": "a019bbdd23efba3733b6f574935804a6490dba1eb5d86798c4bc1b630c36db4a",
+      "bytes": 311296,
+      "sha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
       "uri": "place_aftermath_wreck_corvette_turret.glb"
     },
     "sourceManifest": {
-      "bytes": 15983,
-      "sha256": "571a1119ab55fc246dc91447cd454e599a82aa13c89d1053fcadad641b5682c5",
+      "bytes": 5536,
+      "sha256": "62149265b15c5d21b6e032d8ecae0cadbfcef7f2eaae96564863c0270af4f19a",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-corvette-turret.json"
     }
   },
   "render": {
-    "bytes": 78196,
+    "bytes": 60148,
     "resources": [
       {
-        "bytes": 29332,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 10835,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 5381,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 22990,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
-      },
-      {
-        "bytes": 13407,
-        "mimeType": "image/ktx2",
-        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
-      },
-      {
-        "bytes": 21717,
-        "mimeType": "image/ktx2",
-        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
-        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "a4d4291a120deb9bca5ffc6a942c81ab48a36ddc7bab278fc912ecabbca3c9ec",
+    "sha256": "45463d3fc98fee237009853ba78009a418597f95e5bf123fae0ca4f2db342f78",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        4.76837158203125e-7,
-        -0.000021576881408691406,
-        0.000007271766662597656
+        0,
+        0,
+        0
       ],
       "max": [
-        8,
-        3.2747363687401987,
-        3.6517298239669445
+        7.999999523162842,
+        3.2747579456216074,
+        3.651722552200282
       ],
       "min": [
-        -7.999999046325684,
-        -3.274779522503016,
-        -3.6517152804336193
+        -7.999999523162842,
+        -3.2747579456216074,
+        -3.651722552200282
       ],
       "size": [
         15.999999046325684,
@@ -1460,43 +385,16 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 1,
-      "hull": 2,
-      "mechanical": 3
+      "mechanical": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 4,
+        "planIndex": 3,
         "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 7,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 8,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 9,
-        "role": "accent"
       }
     ],
-    "nodeCount": 26,
+    "nodeCount": 4,
     "primitives": [
       {
         "canopy": false,
@@ -1513,148 +411,13 @@
           0,
           7.999999523162842,
           0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
+          0,
+          0,
+          0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
-          1
-        ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1_1",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
-          1
-        ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1_2",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
-          1
-        ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1_3",
-        "planIndex": 7,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
-          1
-        ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1_4",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          0,
-          0,
-          0,
-          7.999999523162842,
-          0,
-          4.76837158203125e-7,
-          -0.000021576881408691406,
-          0.000007271766662597656,
-          1
-        ],
-        "name": "rendersfrenderaftermath-wreck-corvette-turretflight-static-lane1_5",
-        "planIndex": 9,
+        "name": "wreck_corvette_turret_rupture",
+        "planIndex": 3,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1665,43 +428,27 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb"
   },
-  "runtimeHash": "7b499d249b69ae550612157ce309dacb7786aee54be8ecd30715b83dd2b71642",
+  "runtimeHash": "eb5af89d61e928078fb998ffc7e446832ec33ef252fed6340f2d7724192c1457",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          8,
-          3.2747363687401987,
-          3.6517298239669445
+          7.999999523162842,
+          3.2747579456216074,
+          3.651722552200282
         ],
         "min": [
-          -7.999999046325684,
-          -3.274779522503016,
-          -3.6517152804336193
+          -7.999999523162842,
+          -3.2747579456216074,
+          -3.651722552200282
         ]
       },
       "id": "sf.render.aftermath-wreck-corvette-turret.body",
       "nodeIds": [
         "sf.render.aftermath-wreck-corvette-turret.node.socket-salvage-weapon",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear0",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear1",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear2",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear3",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear4",
-        "sf.render.aftermath-wreck-corvette-turret.node.trbase-tear5",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretabarrel-0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretabarrel0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretabrake-0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretabrake0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretahouse",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretamantlet",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretarace",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretaring",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretasight",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretasleeve-0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.turretasleeve0-22",
-        "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret"
+        "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret",
+        "sf.render.aftermath-wreck-corvette-turret.node.wreck-corvette-turret-rupture"
       ]
     }
   ]

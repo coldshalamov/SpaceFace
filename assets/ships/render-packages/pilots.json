@@ -82,19 +82,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_aft_cargo_module",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb",
-      "releaseSha256": "b6df77638d8943cb6b31ea2e316019d4c201dea95d0f20443f21ccacaca6d74f",
-      "releaseBytes": 311212,
+      "releaseSha256": "4771e65832a094611140573f5c4d6ecdcc21c2ae516073e7fed9d9d60bffa904",
+      "releaseBytes": 342696,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-aft-cargo-module",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-cargo-module/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -105,19 +103,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_aft_cockpit_section",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb",
-      "releaseSha256": "32f36c764537d0e52833e3d3328875086ab76d771d0b774ce38810cb0fc7478f",
-      "releaseBytes": 211860,
+      "releaseSha256": "1ed04bcd7aabc138dd7cb5f32493fae35b13869bdbbb3e943843cdce28ca7d39",
+      "releaseBytes": 319932,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-aft-cockpit-section",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-cockpit-section/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -151,19 +147,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_aft_engine_section",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_engine_section.glb",
-      "releaseSha256": "dbcf64fa6791f972ff03495dc27b78f04236a688cc502cf8fb8c5f30137993ce",
-      "releaseBytes": 327388,
+      "releaseSha256": "0cf52e6eb412238991f3c5da6c02c349b9f9ac0f6e6936981cd9d85f2e23f174",
+      "releaseBytes": 316732,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-aft-engine-section",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-engine-section/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -174,19 +168,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_aft_pressure_tank",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb",
-      "releaseSha256": "9c2026c4dcc47ad4924eb2276194938d8ae48bc2cd85e4ba78a23348b9665aa7",
-      "releaseBytes": 152904,
+      "releaseSha256": "69852bf30f6c23302561b9997c60b7230990bfc87e8b9424772fd20ee602fb3a",
+      "releaseBytes": 289028,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-aft-pressure-tank",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-pressure-tank/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -220,19 +212,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_aft_weapon_spar",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb",
-      "releaseSha256": "8e6705900237ae20e026e0b879cf4f3469c5d36e101269d51549ebb5afe58023",
-      "releaseBytes": 210192,
+      "releaseSha256": "21a13758c7a3821aeaba16479b7f1696a2c3c5518112e4cc5fa72725b85b79ce",
+      "releaseBytes": 306200,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-aft-weapon-spar",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-weapon-spar/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {
@@ -686,19 +676,17 @@
       "slot": "place",
       "releaseAssetId": "place_aftermath_wreck_corvette_turret",
       "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_turret.glb",
-      "releaseSha256": "a019bbdd23efba3733b6f574935804a6490dba1eb5d86798c4bc1b630c36db4a",
-      "releaseBytes": 201832,
+      "releaseSha256": "f4bf612607a84eddfdbf9677000af39670dbaf6f8703cc8e3587f78b192be271",
+      "releaseBytes": 311296,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/aftermath-wreck-corvette-turret",
       "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-corvette-turret/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+        "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41"
       ]
     },
     {

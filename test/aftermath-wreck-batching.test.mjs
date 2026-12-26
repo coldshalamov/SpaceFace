@@ -10,6 +10,15 @@ import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js'
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
+test('the stranded bridge remains the same physical target across opening id changes', async () => {
+  const { wreckPackagedFile } = await import('../src/render/visualFactory.js');
+  for (const id of [2, 334, 501, 749]) {
+    const data = { parentType: 'ship', rescue: true, rescueRole: 'derelict', kind: 'derelict' };
+    assert.equal(wreckPackagedFile({ type: 'wreck', id, data }),
+      'places/place_aftermath_aft_cockpit_section.glb');
+  }
+});
+
 async function shippedCargo(t) {
   const asset = lookupAsset('assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb');
   const metadata = JSON.parse(readFileSync(new URL('../' + asset.metadataUrl, import.meta.url)));
@@ -51,7 +60,13 @@ test('ledger wrecks draw each visible cargo surface once without a journal slot'
     // The authored group arrives after the first bind. Its graft invalidates
     // the actor even though the next journal sample will not include this id.
     crowd.bind(mesh, state.world, id, null, 'wreck', state.run);
-    mesh.add(cargo.renderPackage.createFlightInstance().root);
+    // Two joined hoppers keep the partial culling case. Each whole
+    // hopper now has one continuous surface, even with ore in the well.
+    for (const x of [-15, 15]) {
+      const hopper = cargo.renderPackage.createFlightInstance().root;
+      hopper.position.x = x;
+      mesh.add(hopper);
+    }
     mesh.userData.authoredAssetState = 'authored';
     mesh.userData.authoredVisualRoot = cargo.assetId;
     const parts = [];
@@ -71,9 +86,9 @@ test('ledger wrecks draw each visible cargo surface once without a journal slot'
   admit();
   await admission;
   const initial = draw();
-  assert.equal(count, 13);
+  assert.equal(count, 2, 'one material per loaded hopper');
   assert.equal(initial.instances, 3 * count);
-  assert.ok(initial.drawCalls > 0 && initial.drawCalls <= count);
+  assert.equal(initial.drawCalls, 1, 'all six loaded hoppers share the same material and buffers');
   assert.ok(records.every(r => r.parts.every(part => part.layers.mask === 0)));
   assert.equal(draw(records).instances, 3 * count, 'view re-entry must not double-submit');
 

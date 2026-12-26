@@ -27,13 +27,24 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function sourceHasIdentity(json) {
+// A Forge export can already name the part it was built for. Verify that
+// authoring identity against the pinned source bytes and the donor, while
+// keeping the release stamp out of every source, including scene roots.
+function assertSourceIdentity(json, asset, hash) {
   const scene = (json.scenes || [])[json.scene ?? 0];
-  return Boolean(
-    json.asset?.extras?.spacefaceAsset
-    || scene?.extras?.spacefaceAsset
-    || (scene?.nodes || []).some((index) => json.nodes?.[index]?.extras?.spacefaceAsset),
-  );
+  const owners = [json.asset, scene, ...(scene?.nodes || []).map(i => json.nodes?.[i])];
+  for (const owner of owners) {
+    const c = owner?.extras?.spacefaceAsset;
+    if (!c) continue;
+    assert.equal(hash, asset.expectedSourceSha256, asset.source);
+    assert.equal(c.identitySource, 'tools/blender/forge', asset.source);
+    assert.equal(c.textureCompression, 'PNG-source', asset.source);
+    assert.equal(c.assetId, asset.id, asset.source);
+    assert.equal(c.partId, asset.donorId, asset.source);
+    assert.equal(c.sourceIdentity, undefined, asset.source);
+    assert.equal(c.claims, undefined, asset.source);
+    assert.equal(c.wiringStatus, undefined, asset.source);
+  }
 }
 
 function assertReleaseContract(contract, asset, sourceHash, label) {
@@ -117,11 +128,7 @@ test('all 75 release bodies pass the identity, manifest, compression, and headle
     const sourceJson = readGlbJson(sourceBytes);
     const releaseJson = readGlbJson(releaseBytes);
     const sourceHash = sha256(sourceBytes);
-    assert.equal(
-      sourceHasIdentity(sourceJson),
-      false,
-      `${asset.source} was stamped instead of remaining immutable source`,
-    );
+    assertSourceIdentity(sourceJson, asset, sourceHash);
 
     const row = manifestRows.get(asset.id);
     assert.ok(row, `release manifest missing ${asset.id}`);

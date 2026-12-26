@@ -53,108 +53,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0aef25bc87f7b5352135e20fb6fe81094c2bd93038263d85cb4bbd6fdf745f97",
+  "contentHash": "4a2064c78860d841484f43aa0a03623017f32d041c0323ccd373cb39191278ca",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          3.8031716635896102,
-          4.604622155006824,
-          5.681466395029759
-        ],
-        "min": [
-          -8.49999713897705,
-          -6.3986567329595685,
-          -5.4045634174541926
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "962dccdc1a7090600ca4aa6640af8445caa184b8fdcab6f39fce83877e701095",
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody.primitive.0",
-      "indexCount": 3036,
-      "indexed": true,
-      "materialHash": "6209108c9e61a392bb5d186d759f7f2d8da2c3eff23f37f259ff6d6bb2701345",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-pressure-tank.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-      "primitiveIndex": 0,
-      "vertexCount": 967
-    },
-    {
-      "bounds": {
-        "max": [
-          3.8031716635896102,
-          4.604622155006824,
-          5.677315878439536
-        ],
-        "min": [
-          1.4941874029915279,
-          -6.395543845516902,
-          -5.401450530011526
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "dab1a80434423c0de63ae6b6f614f8f41d2be01d5441cb3c69a8ec85d314f24a",
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody.primitive.1",
-      "indexCount": 540,
-      "indexed": true,
-      "materialHash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-pressure-tank.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-      "primitiveIndex": 1,
-      "vertexCount": 331
-    },
-    {
-      "bounds": {
-        "max": [
           8.5,
-          4.411623133561484,
-          5.442811691091972
+          6.3988006225775935,
+          5.6815393536179695
         ],
         "min": [
-          2.407560460127338,
-          -6.270768940523342,
-          -5.681610399851536
+          -8.5,
+          -6.3988006225775935,
+          -5.6815393536179695
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2efde737b7681aaaaa615c79fb053de3ed59809c6c2db8d56055a7c8b687d45c",
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody.primitive.2",
-      "indexCount": 252,
+      "geometryHash": "8ca89454ba7020ac4c522454d9a255c89b837d9e24a40b3882e31b827af7f486",
+      "id": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank-rupture.primitive.0",
+      "indexCount": 4128,
       "indexed": true,
-      "materialHash": "db70268674a0278ee7d18d708afdfd33debc2ea63287de6656f5221c513ab7a0",
+      "materialHash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
       "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-pressure-tank.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-      "primitiveIndex": 2,
-      "vertexCount": 168
-    },
-    {
-      "bounds": {
-        "max": [
-          -2.9585386764564086,
-          6.398942358417332,
-          0.7231555134353593
-        ],
-        "min": [
-          -4.376199499304237,
-          4.143655406205252,
-          -0.69424590212558
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "efdc1be0904782b37b1379081f56a05a99446b43eedb0fdf4285f0695041a619",
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody.primitive.3",
-      "indexCount": 564,
-      "indexed": true,
-      "materialHash": "7d510e7f0ceb53b63faf01bf79412d9d8ce6620ffc2f72292bc4b03ef333fa7e",
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "meshName": "render:sf.render.aftermath-aft-pressure-tank.flight-static-lane.1",
-      "nodeId": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-      "primitiveIndex": 3,
-      "vertexCount": 192
+      "meshName": "Section_13",
+      "nodeId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank-rupture",
+      "primitiveIndex": 0,
+      "vertexCount": 2752
     }
   ],
   "hlods": [],
@@ -162,128 +87,38 @@
   "lods": [],
   "materials": [
     {
-      "hash": "6209108c9e61a392bb5d186d759f7f2d8da2c3eff23f37f259ff6d6bb2701345",
-      "id": "material:6209108c9e61a392bb5d186d",
-      "name": "Forge_massline_express_liner_ceramic",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "7d510e7f0ceb53b63faf01bf79412d9d8ce6620ffc2f72292bc4b03ef333fa7e",
-      "id": "material:7d510e7f0ceb53b63faf01bf",
-      "name": "Forge_massline_express_liner_gunmetal",
+      "hash": "5a23537c59c742aaab2091f1ea14a82075122af4bf66850981939c9fc4bbe9da",
+      "id": "material:5a23537c59c742aaab2091f1",
+      "name": "Flotsam_13_Orphans",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "Flotsam_Skin",
           "slot": "baseColor",
           "uri": null
         },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "cdf5689d187192f2094a2dced277a61697a410f5fae3100f5d83e9ff8bde7daf",
-      "id": "material:cdf5689d187192f2094a2dce",
-      "name": "Forge_massline_express_liner_wk_scorch",
-      "pipelineKey": "opaque:double",
-      "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
+          "name": "Flotsam_Live",
+          "slot": "emissive",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
+          "name": "Flotsam_Alloy",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "Flotsam_Dent",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "db70268674a0278ee7d18d708afdfd33debc2ea63287de6656f5221c513ab7a0",
-      "id": "material:db70268674a0278ee7d18d70",
-      "name": "Forge_massline_express_liner_wk_torn",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
+          "name": "Flotsam_Alloy",
           "slot": "occlusion",
           "uri": null
         }
@@ -340,6 +175,55 @@
       ]
     },
     {
+      "id": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank-rupture",
+      "localTransform": [
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
+      "nodeName": "aft_pressure_tank_rupture",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+      "worldTransform": [
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        8.5,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
       "id": "sf.render.aftermath-aft-pressure-tank.node.socket-hazard-volatile",
       "localTransform": [
         1,
@@ -387,577 +271,75 @@
         0.014800786972045898,
         1
       ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-      "localTransform": [
-        8.499998569488525,
-        0,
-        0,
-        0,
-        0,
-        8.499998569488525,
-        0,
-        0,
-        0,
-        0,
-        8.499998569488525,
-        0,
-        0.000001430511474609375,
-        0.00014281272888183594,
-        -0.00007200241088867188,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TankBody",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        8.499998569488525,
-        0,
-        0,
-        0,
-        0,
-        8.499998569488525,
-        0,
-        0,
-        0,
-        0,
-        8.499998569488525,
-        0,
-        0.000001430511474609375,
-        0.00014281272888183594,
-        -0.00007200241088867188,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankdome0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TankDome0",
-      "nodePath": [
-        0,
-        2
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear0",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear0",
-      "nodePath": [
-        0,
-        3
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear1",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear1",
-      "nodePath": [
-        0,
-        4
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear2",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear2",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear3",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear3",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear4",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear4",
-      "nodePath": [
-        0,
-        7
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear5",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear5",
-      "nodePath": [
-        0,
-        8
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear6",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "tankPetals_tear6",
-      "nodePath": [
-        0,
-        9
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.aftermath-aft-pressure-tank.node.tankvalve",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "flight-static:opaque:lodalways",
-      "mergeBoundary": "flight-static:opaque:lodalways",
-      "nodeName": "TankValve",
-      "nodePath": [
-        0,
-        10
-      ],
-      "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
     }
   ],
   "provenance": {
     "semantics": {
-      "sha256": "9df156b11f5d05d8b6622e5ecd189f0bf5edb4b804b55889896401583094b83c"
+      "sha256": "da694958ea9d28431e3b4db40937a8ab17c49d332aa66e33ca5ee01cbfc15832"
     },
     "sourceGlb": {
-      "bytes": 152904,
-      "sha256": "9c2026c4dcc47ad4924eb2276194938d8ae48bc2cd85e4ba78a23348b9665aa7",
+      "bytes": 289028,
+      "sha256": "69852bf30f6c23302561b9997c60b7230990bfc87e8b9424772fd20ee602fb3a",
       "uri": "place_aftermath_aft_pressure_tank.glb"
     },
     "sourceManifest": {
-      "bytes": 11311,
-      "sha256": "5b852b2cdc56afcf8a7e648ba9a3f18af3ed86760cfe58782c2855d8d3890d4e",
+      "bytes": 5409,
+      "sha256": "ad11354683533ed8c5ec39f76e159b18e8f5d3dbc7d53ee6cb330ec4df445253",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-pressure-tank.json"
     }
   },
   "render": {
-    "bytes": 40596,
+    "bytes": 37816,
     "resources": [
       {
-        "bytes": 29332,
+        "bytes": 99614,
         "mimeType": "image/ktx2",
-        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
-        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+        "sha256": "5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb",
+        "uri": "../_shared/images/5e200fab560c586a0ef7f80a18814caec26f37bf832f79bc3612d0bb38f3d2cb.ktx2"
       },
       {
-        "bytes": 10835,
+        "bytes": 25225,
         "mimeType": "image/ktx2",
-        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
-        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+        "sha256": "a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d",
+        "uri": "../_shared/images/a3cf5d3d4368d7b4d212a6fbc731202235ae15a9e0612d866ff5d60e7693590d.ktx2"
       },
       {
-        "bytes": 5381,
+        "bytes": 126058,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869",
+        "uri": "../_shared/images/b9d8ec58e89dde5fe36132c996874e9820dbfd9c1dafd39e6000553f19c21869.ktx2"
       },
       {
-        "bytes": 22990,
+        "bytes": 1065,
         "mimeType": "image/ktx2",
-        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
-        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
-      },
-      {
-        "bytes": 13407,
-        "mimeType": "image/ktx2",
-        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
-        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
-      },
-      {
-        "bytes": 21717,
-        "mimeType": "image/ktx2",
-        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
-        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+        "sha256": "e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41",
+        "uri": "../_shared/images/e0696f5e101ba58c23f7e5d5fbf4fcb9b267103f148d390b0f836e9a123c6e41.ktx2"
       }
     ],
-    "sha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
+    "sha256": "1ba41d9b0bbb828ba99e47e8bff37c8f1a1ecb52cfe6810b661ca2409f21cff3",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.000001430511474609375,
-        0.00014281272888183594,
-        -0.00007200241088867188
+        0,
+        0,
+        0
       ],
       "max": [
         8.5,
-        6.398942358417332,
-        5.681466395029759
+        6.3988006225775935,
+        5.6815393536179695
       ],
       "min": [
-        -8.49999713897705,
-        -6.3986567329595685,
-        -5.681610399851536
+        -8.5,
+        -6.3988006225775935,
+        -5.6815393536179695
       ],
       "size": [
-        16.99999713897705,
-        12.7975990913769,
-        11.363076794881295
+        17,
+        12.797601245155187,
+        11.363078707235939
       ]
     },
     "hidden": [],
@@ -1003,136 +385,39 @@
       }
     ],
     "materialProfileRoles": {
-      "ceramic": 2,
-      "mechanical": 2
+      "mechanical": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 4,
-        "role": "ceramic"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 5,
-        "role": "ceramic"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 7,
+        "planIndex": 3,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 17,
+    "nodeCount": 4,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          8.499998569488525,
+          8.5,
           0,
           0,
           0,
           0,
-          8.499998569488525,
+          8.5,
           0,
           0,
           0,
           0,
-          8.499998569488525,
+          8.5,
           0,
-          0.000001430511474609375,
-          0.00014281272888183594,
-          -0.00007200241088867188,
+          0,
+          0,
+          0,
           1
         ],
-        "name": "rendersfrenderaftermath-aft-pressure-tankflight-static-lane1",
-        "planIndex": 4,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0.000001430511474609375,
-          0.00014281272888183594,
-          -0.00007200241088867188,
-          1
-        ],
-        "name": "rendersfrenderaftermath-aft-pressure-tankflight-static-lane1_1",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0.000001430511474609375,
-          0.00014281272888183594,
-          -0.00007200241088867188,
-          1
-        ],
-        "name": "rendersfrenderaftermath-aft-pressure-tankflight-static-lane1_2",
-        "planIndex": 6,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0,
-          0,
-          0,
-          8.499998569488525,
-          0,
-          0.000001430511474609375,
-          0.00014281272888183594,
-          -0.00007200241088867188,
-          1
-        ],
-        "name": "rendersfrenderaftermath-aft-pressure-tankflight-static-lane1_3",
-        "planIndex": 7,
+        "name": "aft_pressure_tank_rupture",
+        "planIndex": 3,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -1143,36 +428,27 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb"
   },
-  "runtimeHash": "47bbe02eaf495f183bf1cd83df9b8f8ffeb81cc592972db51c1bca3db300cce6",
+  "runtimeHash": "1a498aec7651a9ed0597631c390b11b931bd6a31e5203284296cd5a241ade9eb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           8.5,
-          6.398942358417332,
-          5.681466395029759
+          6.3988006225775935,
+          5.6815393536179695
         ],
         "min": [
-          -8.49999713897705,
-          -6.3986567329595685,
-          -5.681610399851536
+          -8.5,
+          -6.3988006225775935,
+          -5.6815393536179695
         ]
       },
       "id": "sf.render.aftermath-aft-pressure-tank.body",
       "nodeIds": [
         "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
-        "sf.render.aftermath-aft-pressure-tank.node.socket-hazard-volatile",
-        "sf.render.aftermath-aft-pressure-tank.node.tankbody",
-        "sf.render.aftermath-aft-pressure-tank.node.tankdome0",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear0",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear1",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear2",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear3",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear4",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear5",
-        "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear6",
-        "sf.render.aftermath-aft-pressure-tank.node.tankvalve"
+        "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank-rupture",
+        "sf.render.aftermath-aft-pressure-tank.node.socket-hazard-volatile"
       ]
     }
   ]
