@@ -47,5 +47,13 @@ test('capacity 4096: ring keeps the newest events and counts drops', () => {
     assert.equal(combat.trace.dropped, 904);
     assert.equal(combat.trace.events[0].seq, 905);
     assert.equal(canonicalize(combat.trace.events[4095]).i, 4999);
+    const events = combat.trace.events;
+    combat.trace.capacity = 2;
+    appendCombatTrace(combat, 5000, 'k');
+    assert.deepEqual(events.map(e => e.seq), [5000, 5001]);
+    appendCombatTrace(combat, 5001, 'k');
+    assert.equal(combat.trace.events, events);
+    assert.deepEqual(events.map(e => e.seq), [5001, 5002]);
+    assert.equal(combat.trace.dropped, 5000);
   });
 });

@@ -11,11 +11,7 @@ export function setCombatTraceDigestEnabled(enabled) {
   return previous;
 }
 
-// ensureCombatTrace runs for every combatant on every tick (kernel prePhysics -> ensureCombatant ->
-// ensureCombatState). Re-formatting the digest string on each call was ~0.9 s of main thread per 21 s
-// of a busy Ceres scene (2026-09-13 profile). The digest is a pure function of hashU32, so it is only
-// re-derived when hashU32 changed since this trace object last formatted it. The cache lives outside
-// the trace, so serialized combat state is byte-identical.
+// Cache the formatted digest outside the serializable trace.
 const formattedDigestHash = new WeakMap();
 
 export function ensureCombatTrace(combat, capacity = DEFAULT_CAPACITY) {
@@ -50,8 +46,6 @@ export function appendCombatTrace(combat, tick, kind, fields = {}) {
       event = canonicalize(raw);
       trace.hashU32 = fnv1a(stableStringify(event) + '\n', trace.hashU32);
     }
-  }
-  if (digestOn) {
     trace.digest = hex32(trace.hashU32);
     formattedDigestHash.set(trace, trace.hashU32);
     event.digest = trace.digest;
@@ -59,7 +53,10 @@ export function appendCombatTrace(combat, tick, kind, fields = {}) {
   trace.events.push(event);
   if (trace.events.length > trace.capacity) {
     const excess = trace.events.length - trace.capacity;
-    trace.events.splice(0, excess);
+    // A full history evicts one event per hit. Only a capacity cut needs
+    // a bulk splice. Keep the array identity used by the damage cursor.
+    if (excess === 1) trace.events.shift();
+    else trace.events.splice(0, excess);
     trace.dropped += excess;
   }
   return event;
