@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "85e5aa4cab798782eb5bcf721bf72fc7375a73d50c25b1aa685240bc8748a14e",
+  "inventoryDigest": "87646b9a75ff72e488c6f9d9206252578b55b6420e3373f8bdee59112674af01",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -15507,7 +15507,6 @@
     "loc.src.ui.line.model.field.text.ba3ff04dc52b": "DENIED",
     "loc.src.ui.line.model.field.text.c7471135a9cc": "OUT OF RANGE",
     "loc.src.ui.line.model.field.text.c8be9b135771": "A {source_toFixed_2} · B {target_toFixed_2}",
-    "loc.src.ui.listcontrols.field.label.279426db4a6e": "Price",
     "loc.src.ui.loadingpresenter.attr.aria.label.2c018c8ea690": "Loading options",
     "loc.src.ui.loadingpresenter.attr.aria.label.6cfd6dcd4619": "Flight controls",
     "loc.src.ui.loadingpresenter.field.detail.2bed808fe3ac": "Putting you back where you left off",
