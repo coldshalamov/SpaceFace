@@ -322,8 +322,8 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
-    if (flags.census) {
-      await page.addInitScript(recordProgramSources);
+    if (flags.census || flags.experiment) {
+      if (flags.census) await page.addInitScript(recordProgramSources);
       page.on('console', m => {
         if (/Shader Error|VALIDATE_STATUS: false|INVALID_(OPERATION|ENUM|VALUE)|link failed/i.test(m.text())) gpuErrors.add(m.text().slice(0, 700));
       });
@@ -389,11 +389,15 @@ async function shootGroup(context, server, replay, stills, log, flags = {}) {
       }) : null;
 
       const png = Buffer.from(cap.png.split(',')[1], 'base64');
+      const sig = flags.experiment ? await page.evaluate((m) => window.__WS__.captureSignature(m),
+        { settled: settle.settled === true, gpuErrors: [...gpuErrors], submittedFrame: cap.submittedFrame, draw: cap.draw }) : null;
       // Save each still as it is drawn (STRUCT-PICTURES-IN-SECONDS): a killed or
       // timed-out run keeps every picture already taken instead of losing the batch.
-      writeFileSync(join(WORK, `${still.id}.png`), png);
+      const dir = flags.experiment ? flags.experiment.outputDir : WORK;
+      writeFileSync(join(dir, `${still.id}.png`), png, flags.experiment ? { flag: 'wx' } : undefined);
+      if (sig) writeFileSync(join(dir, `${still.id}.signature.json`), JSON.stringify(sig) + '\n', { flag: 'wx' });
       out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png,
-        ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
+        ...(sig ? { signature: sig } : {}), ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
   } finally { await page.close(); }
   return out;
@@ -527,7 +531,7 @@ async function runAll(wanted, flags = {}) {
         const message = String(error.message || error).split('\n');
         const site = message.find((line) => /^\s+at https?:|^\s+at .* \(https?:/.test(line));
         const msg = [message[0].slice(0, 200), site?.trim()].filter(Boolean).join(' ');
-        if (flags.census || flags.gpu || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
+        if (flags.census || flags.gpu || flags.experiment || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
         console.log(`  retry ${stills[0].id}: ${msg}`);
         await new Promise((r) => setTimeout(r, 4000));
       }
@@ -721,8 +725,27 @@ async function flightCensus() {
   if (argv.sources) writeFileSync(argv.sources, sorted);
   console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
 }
+async function replayExperiment() {
+  let plan;
+  try { plan = validateReplayExperiment({ only: argv.only, device: argv.device ?? process.env.WS_DEVICE, out: argv.out }); }
+  catch (e) { console.error(String(e.message || e)); process.exitCode = 2; return; }
+  mkdirSync(plan.outputDir, { recursive: true });
+  const results = await runAll(STILLS.filter((s) => plan.ids.includes(s.id)), { experiment: { outputDir: plan.outputDir, device: plan.device } });
+  let failures = 0;
+  const rows = results.map((r) => {
+    if (r.error || !r.signature) { failures++; const error = r.error || 'missing signature'; console.error(`ERROR ${r.still.id}: ${error}`); return { id: r.still.id, error }; }
+    const sig = r.signature.canonical;
+    console.log(`REPLAY ${r.still.id} signature=${r.signature.hash} backend=${sig.backend.kind}/${sig.backend.api} device=${sig.device}`);
+    return { id: r.still.id, hash: r.signature.hash, signature: `${r.still.id}.signature.json`, png: `${r.still.id}.png`, digest: r.digest, pop: r.pop, draw: r.draw };
+  });
+  try { writeFileSync(join(plan.outputDir, 'manifest.json'), JSON.stringify({ schema: 'spaceface.renderPortReplay.v1', selected: plan.ids, device: plan.device, rows }, null, 1) + '\n', { flag: 'wx' }); }
+  catch (e) { failures++; console.error(`ERROR manifest: ${String(e.message || e)}`); }
+  console.log(`REPLAY ${results.length} stills, ${failures} failures -> ${plan.outputDir}`);
+  process.exitCode = failures ? 1 : 0;
+}
 async function main() {
   if (command === 'programs') return flightCensus();
+  if (command === 'replay') return replayExperiment();
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
   if (command === 'gpu') return runGpuBench();
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
@@ -813,5 +836,5 @@ async function main() {
 }
 if (command === 'check' && process.exitCode) { /* set above */ }
 if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show', 'compare', 'time', 'gpu', 'programs'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
-console.log('usage: world-stills.mjs record|check|show|time|gpu|programs');
+if (['record', 'check', 'show', 'compare', 'time', 'gpu', 'programs', 'replay'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+console.log('usage: world-stills.mjs record|check|show|time|gpu|programs|replay');

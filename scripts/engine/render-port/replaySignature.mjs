@@ -40,6 +40,7 @@ export function firstReplayMismatch(a, b) {
   return diff(a?.canonical ?? {}, b?.canonical ?? {}) ?? { path: '(hash)', expected: a?.hash ?? null, actual: b?.hash ?? null };
 }
 export function compareReplaySignatures(a, b) {
-  ok(a?.schema === REPLAY_SIGNATURE_SCHEMA && b?.schema === REPLAY_SIGNATURE_SCHEMA, 'invalid schema');
+  ok(a?.schema === REPLAY_SIGNATURE_SCHEMA && b?.schema === REPLAY_SIGNATURE_SCHEMA
+    && typeof a.hash === 'string' && typeof b.hash === 'string', 'invalid schema');
   return { equal: a.hash === b.hash, firstMismatch: a.hash === b.hash ? null : firstReplayMismatch(a, b) };
 }

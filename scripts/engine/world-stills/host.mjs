@@ -32,6 +32,7 @@ import { TELEKINESIS_SCALE, TELEKINESIS_TIME_SOURCE } from '/src/data/telekinesi
 import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
 import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
 import { updateIronMawFirebox } from '/src/render/ironMawFirebox.js';
+import { buildReplaySignature } from '../render-port/replaySignature.mjs';
 
 const PENDING_STATES = new Set(['loading', 'queued', 'compiling-pipelines', 'pending', 'requested', 'decoding', 'staging', 'awaiting-authored-admission', 'authored-prepared']);
 const frustum = new THREE.Frustum(), frustumM = new THREE.Matrix4(), box = new THREE.Box3();
@@ -825,20 +826,21 @@ export const api = {
     };
   },
 
-  async captureSignature(o = {}) {
+  captureSignature(o = {}) {
     const st = S?.rt?.state, r = st?.render || {};
     if (!st) throw new Error('replay: host not started');
     const cam = r.camera, ren = r.renderer, gl = ren?.getContext?.(), w = getWorldFrame(), pick = (v) => Number.isFinite(v) ? v : null;
     cam?.updateMatrixWorld?.(true);
+    const inp = JSON.parse(JSON.stringify(st.input || {}));
     let dev = null;
     try { const e = gl?.getExtension?.('WEBGL_debug_renderer_info'); dev = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl?.getParameter?.(gl.RENDERER) ?? '').trim() || null; } catch {}
     const mats = new Set(), meshes = new Set();
-    r.scene?.traverseVisible?.((m) => { if (!m.isMesh) return; const mk = [].concat(m.material || []).map((x) => x?.type + '|' + x?.name); mk.forEach((k) => mats.add(k)); meshes.add([m.name || '', m.geometry?.name || '', ...mk].join('~')); });
-    return (await import('../render-port/replaySignature.mjs')).buildReplaySignature({
+    r.scene?.traverseVisible?.((m) => { if (!m.isMesh) return; const mk = [].concat(m.material || []).map((x) => [x?.type, x?.name, x?.transparent ? 't' : 'o', x?.side ?? '', x?.alphaTest ?? 0, x?.userData?.spacefaceProgramFamily ?? '', x?.color?.getHexString?.() ?? '', x?.roughness ?? '', x?.metalness ?? ''].join('|')); mk.forEach((k) => mats.add(k)); const g = m.geometry, cnt = g?.index?.count ?? g?.attributes?.position?.count ?? 0; meshes.add([m.type || '', m.name || '', g?.name || '', cnt, m.isInstancedMesh ? `i${m.count}` : '', ...mk].join('~')); });
+    return buildReplaySignature({
       settled: o.settled === true, mode: st.mode, gpuErrors: o.gpuErrors ?? [], dev,
       b: gl && !gl.isContextLost?.() && ren?.isWebGLRenderer ? { kind: 'webgl', api: gl instanceof WebGL2RenderingContext ? 'webgl2' : 'webgl', initialized: true } : null,
       view: st.settings?.gameplay?.steeringView ?? 'default', exp: pick(ren?.toneMappingExposure), dim: { width: gl?.drawingBufferWidth ?? 0, height: gl?.drawingBufferHeight ?? 0, pixelRatio: pick(ren?.getPixelRatio?.()) },
-      inp: st.input || {}, cam: cam ? { p: Array.from(cam.projectionMatrix.elements), v: Array.from(cam.matrixWorldInverse.elements), w: Array.from(cam.matrixWorld.elements) } : null,
+      inp, cam: cam ? { p: Array.from(cam.projectionMatrix.elements), v: Array.from(cam.matrixWorldInverse.elements), w: Array.from(cam.matrixWorld.elements) } : null,
       obs: (st.entityList || []).filter((e) => e?.alive !== false && e.id != null).map((e) => ({ id: e.id, generation: e.occupantGeneration ?? null })),
       mats: [...mats], meshes: [...meshes], seed: st.meta?.seed ?? st.seed ?? null, tick: st.tick, simTime: st.simTime,
       clk: { t: pick(w?.t), dt: pick(w?.dt), steppedMs: pick(clock?.t) },

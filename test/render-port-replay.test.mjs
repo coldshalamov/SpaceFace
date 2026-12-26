@@ -12,6 +12,7 @@ test('matching signatures agree; swapped view and stale generation mismatch', ()
   assert.equal(cs(a, b).equal, true); assert.equal(fm(a, b), null);
   const v = cap(); v.view = 'chase'; assert.equal(cmp(cap(), v).firstMismatch.path, 'view');
   const s = cap(); s.obs[0].generation = 8; assert.equal(cmp(cap(), s).firstMismatch.path, 'objects[1].generation');
+  assert.throws(() => cs({ schema: S }, { schema: S }), /invalid schema/);
 });
 test('missing draw, loading, GPU error, device and backend reject', () => {
   const bad = (p, re) => { const c = { ...cap(), ...p }; assert.throws(() => bs(c), re); };
