@@ -74,6 +74,7 @@ export const scenarioRuntime = {
   deserialize(data) {
     this._heldCues.length = 0;
     this.state.scenario = normalizeScenarioState(data);
+    rebindRestoredActors(this.state);
     this._lastBeatId = this.state.scenario.active && this.state.scenario.active.activeBeatId
       ? this.state.scenario.active.activeBeatId
       : null;
@@ -86,6 +87,25 @@ export const scenarioRuntime = {
     }
   },
 };
+
+// Restore runs after persistent entities and the combat ledger. A slot
+// saved again by an older build can still name an earlier session's ID.
+function rebindRestoredActors({ scenario, sessionEntityIdRemap, entities, entityList }) {
+  if (!(sessionEntityIdRemap instanceof Map)) return;
+  for (const [actorId, binding] of Object.entries(scenario.actorBindings)) {
+    if (binding?.status !== 'bound' || binding.entityId == null) continue;
+    const mapped = entities.get(sessionEntityIdRemap.get(String(binding.entityId)));
+    const actor = mapped?.data?.scenarioActorId === actorId ? mapped
+      : entityList.find(e => e?.data?.scenarioActorId === actorId);
+    if (actor && actor.alive !== false) {
+      binding.entityId = actor.id;
+    } else {
+      binding.entityId = null;
+      binding.status = 'unresolved';
+      if (!scenario.unresolvedActorIds.includes(actorId)) scenario.unresolvedActorIds.push(actorId);
+    }
+  }
+}
 
 function activateScenario(runtime, contract) {
   const state = runtime.state;

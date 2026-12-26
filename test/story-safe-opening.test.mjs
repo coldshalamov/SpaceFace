@@ -127,7 +127,22 @@ for (const broken of [false, true]) {
   if (broken) bus.emit('tether:broken', { actorId: 77, ownerId: player.id, targetId: spindle.id });
   const saved = scenarioRuntime.serialize();
   saved.evidence.events[1] = { type: 'tether:broken', tick: 60, reason: 'npc_tow_assist_timeout' };
+  // The ledger has remapped the live tow. The old numeric ID now refers
+  // to another hull and a legacy re-save has a stale ID for the tug.
+  const restored = { ...spindle, id: 13 };
+  state.entities.set(spindle.id, entity(spindle.id, 'ship', { x: 3600, z: 900 }));
+  state.entities.set(restored.id, restored);
+  state.entityList = [...state.entities.values()];
+  state.combat.attachments.byId.a1.targetId = restored.id;
+  state.sessionEntityIdRemap = new Map([['1', 1], ['3', 13], ['4', 4]]);
+  state.entities.get(4).alive = false;
+  saved.actorBindings.official_recovery_tug.entityId = 900;
   scenarioRuntime.deserialize(saved);
+  assert.equal(state.scenario.actorBindings.evidence_spindle_47a.entityId, restored.id);
+  assert.equal(state.scenario.actorBindings.official_recovery_tug.entityId, tug.id);
+  assert.equal(state.scenario.actorBindings.scavenger_harasser.status, 'unresolved');
+  assert.equal(state.scenario.actorBindings.contact_kessler.status, 'bound');
+  assert.equal(saved.actorBindings.evidence_spindle_47a.entityId, spindle.id);
   state.simTime = 601;
   scenarioRuntime.update();
   assert.equal(state.scenario.resolution?.branchId, broken ? undefined : 'surrender_evidence');
