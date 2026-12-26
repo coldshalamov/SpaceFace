@@ -108,4 +108,31 @@ scenarioRuntime.serialize();
 assert.strictEqual(h.state.scenario, normalizedScenario,
   'repeated canonical serialization does not re-normalize the same state');
 
+// Real handoff predicates must distinguish a broken evidence line from
+// an unrelated job releasing its tow, including pre-fix save records.
+for (const broken of [false, true]) {
+  const { state, bus, player, spindle } = harness();
+  const tug = entity(5, 'ship', { x: 120, z: 0 }, { scenarioActorId: 'official_recovery_tug' });
+  state.entities.set(tug.id, tug);
+  state.entityList.push(tug);
+  scenarioRuntime.update();
+  state.combat.attachments = { byId: { a1: {
+    id: 'a1', ownerId: player.id, targetId: spindle.id, state: 'active',
+  } } };
+  bus.emit('combat:actionStarted', { actorId: player.id, actionId: 'action_reel',
+    target: { kind: 'attachment', attachmentId: 'a1' } });
+  for (let i = 0; i < 520; i++) {
+    bus.emit('tether:broken', { actorId: 77, targetId: 88, reason: 'npc_tow_assist_timeout' });
+  }
+  if (broken) bus.emit('tether:broken', { actorId: 77, ownerId: player.id, targetId: spindle.id });
+  const saved = scenarioRuntime.serialize();
+  saved.evidence.events[1] = { type: 'tether:broken', tick: 60, reason: 'npc_tow_assist_timeout' };
+  scenarioRuntime.deserialize(saved);
+  state.simTime = 601;
+  scenarioRuntime.update();
+  assert.equal(state.scenario.resolution?.branchId, broken ? undefined : 'surrender_evidence');
+  if (broken) assert.equal(state.scenario.evidence.events.at(-1).ownerActorId, 'player_kestrel');
+  else assert.equal(state.scenario.resolution.source, 'live-state');
+}
+
 console.log('story-safe-opening: deterministic action/radius/response gate passed');

@@ -334,8 +334,15 @@ function recordScenarioEvidenceEvent(runtime, type, payload) {
   const evidence = ensureScenarioEvidence(scenario);
   evidence.events.push(event);
   if (evidence.events.length > SCENARIO_EVIDENCE_EVENT_CAP) {
-    evidence.events.splice(0, evidence.events.length - SCENARIO_EVIDENCE_EVENT_CAP);
+    const ambient = evidence.events.findIndex(entry => !involvesCast(entry));
+    evidence.events.splice(Math.max(0, ambient), 1);
   }
+}
+
+// Ambient jobs also use combat actions and tethers. A freight tow expiring
+// elsewhere in the sector cannot break the evidence chain or evict its reel.
+function involvesCast(event) {
+  return !!(event?.actorId || event?.ownerActorId || event?.targetActorId);
 }
 
 function normalizeScenarioEvidenceEvent(state, type, payload) {
@@ -366,7 +373,8 @@ function normalizeScenarioEvidenceEvent(state, type, payload) {
     }
   } else if (type === 'tether:attached' || type === 'tether:broken') {
     event.actorId = scenarioActorIdForEntity(state, payload.actorId);
-    event.ownerActorId = event.actorId;
+    event.ownerActorId = payload.ownerId == null || payload.ownerId === payload.actorId
+      ? event.actorId : scenarioActorIdForEntity(state, payload.ownerId);
     event.targetActorId = scenarioActorIdForEntity(state, payload.targetId);
     event.attachmentId = stableString(payload.attachmentId);
     if (payload.reason != null) event.reason = stableString(payload.reason);
@@ -511,7 +519,8 @@ function evaluatePredicateCondition(state, scenario, condition) {
   }
   if (condition.kind === 'eventCount') {
     const events = scenarioEvidenceEvents(scenario).filter((event) =>
-      (!condition.eventType || event.type === condition.eventType) && eventMatchesCondition(event, condition));
+      involvesCast(event) && (!condition.eventType || event.type === condition.eventType)
+        && eventMatchesCondition(event, condition));
     return countConditionResult(events.length, condition, condition.maxCount == null ? 1 : 0, {
       kind: condition.kind,
       eventType: condition.eventType || null,

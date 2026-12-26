@@ -7,6 +7,7 @@ import {
 } from '../src/ai/engagementAuthority.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { pirateDisengage } from '../src/systems/pirateDisengage.js';
 
 function makeState({
   simTime = 20,
@@ -115,6 +116,28 @@ function runLawSecurity(state) {
   });
   lawSecurity.update(1 / 60, state);
 }
+
+test('a nearby patrol respects the same live refusal as law, without granting morale immunity', () => {
+  function reaction(options, hull = 100) {
+    const state = makeState(options);
+    const actor = state.entities.get(2);
+    actor.data.ai.doctrine = 'scavenger';
+    actor.hullMax = 100;
+    actor.hull = hull;
+    const patrol = ship(4, 2, 1340, { lawful: true, doctrine: 'official' });
+    state.entities.set(patrol.id, patrol);
+    state.entityList.push(patrol);
+    const morale = Object.create(pirateDisengage);
+    morale.init({ state });
+    morale.update(1 / 60, state);
+    return state.pirateDisengage.squads['entity:2']?.reason;
+  }
+  assert.equal(reaction({}), undefined);
+  assert.equal(reaction({}, 20), 'damage-retreat');
+  assert.equal(reaction({ simTime: 19.99 }), 'lawful-patrol-nearby');
+  assert.equal(reaction({ playerX: 1199 }), 'lawful-patrol-nearby');
+  assert.equal(reaction({ actorId: 'ambient_pirate' }), 'lawful-patrol-nearby');
+});
 
 test('47-A REFUSE remains fail-closed until the exact authored no-fire deadline', () => {
   const before = makeState({ simTime: 19.999 });
