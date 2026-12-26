@@ -121,6 +121,22 @@ export async function prepareOpeningDrawBatches(frame, table, uploads, {
   }
 }
 
+// Linking a dormant WebGL program doesn't necessarily submit its native
+// pipeline. The first shot used to pay that cost inside an ANGLE flush.
+// An opted-in, zero-filled instance has no visible pixels. Lend it only
+// during the synchronous draw. No emitter, clocks or live counts advance.
+export function primeEmptyEventSurface(draw, touch) {
+  const geometry = draw?.geometry;
+  if (!draw?.userData?.spacefaceOpeningPrimeEmpty || !geometry?.isInstancedBufferGeometry
+      || geometry.instanceCount !== 0 || draw.visible) return;
+  geometry.instanceCount = 1;
+  try {
+    return touch([draw], null, { scissorForWarmup: true });
+  } finally {
+    geometry.instanceCount = 0;
+  }
+}
+
 // GPU preparation belongs to the active LoadSession. Actor construction and
 // camera choice stay with the renderer. A cook retains no copies of the world.
 export function createFlightCook(owner, {
@@ -312,6 +328,17 @@ export function createFlightCook(owner, {
       await run(immediatePooled, { isActive: active, leavesOnly: true, yieldToMain: pace,
         bodies: immediatePooled, gpuPass, upload: uploadImmediate });
       assertActive();
+    }
+    if (state.mode === 'loading') {
+      for (const draw of pooled) {
+        if (!draw.userData?.spacefaceOpeningPrimeEmpty) continue;
+        const warm = primeEmptyEventSurface(draw, touchExactTargetSubjects);
+        if (warm) {
+          await warm;
+          assertActive();
+          assertAttempt();
+        }
+      }
     }
     if (speculativePooled.length && arrival && requirement.isCurrent()
         && requirement.deferredActive(arrival.attempt) && requirement.matchesKey(arrival.key)

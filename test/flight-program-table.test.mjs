@@ -33,6 +33,26 @@ test('the first warhead and cold release share a linked program with the travell
   }
 });
 
+test('only the cloud computes first-occupied depth, the shock and flash keep their mesh depth', async t => {
+  const { createTransientVfxMaterial } = await import('../src/render/combat/transientVfxMaterials.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  for (const kind of ['smoke', 'combustion', 'glow', 'ring']) {
+    const m = createTransientVfxMaterial(kind, 1);
+    t.after(() => m.dispose());
+    const id = effectKey(m.vertexShader, m.fragmentShader, m.defines);
+    const family = effects.find(effect => effect.keys.includes(id));
+    const shader = family?.fragmentShader ?? m.fragmentShader;
+    if (kind === 'ring' || kind === 'glow') {
+      assert.ok(family, kind + ' should be in the flight table');
+      assert.doesNotMatch(shader, /gl_FragDepth|sampler3D/);
+    } else {
+      assert.match(shader, /gl_FragDepth\s*=/);
+      assert.doesNotMatch(shader, /sfEventPressureLocal|sfEventSurface/);
+    }
+  }
+});
+
 test('the Rope is ready before the first latch, not compiled by it', async () => {
   const { createMasslineRopeMaterial } = await import('../src/render/masslineRope.js');
   const { effects } = await import('../src/render/flightPrograms.generated.js');

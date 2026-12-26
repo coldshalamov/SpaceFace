@@ -61,7 +61,10 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
   if (has('uTension') || has('uKind') || has('uRopeOf')) return 'cable';
   if (v.includes('iPivot')) return 'action';
-  // Smoke uses the same sprite streams already bound by rupture events.
+  // A single static write of gl_FragDepth makes the output mandatory on
+  // every path in the linked shader. Keep the density marcher on its native
+  // program. Flashes, shrapnel and annuli use the rasterized surface depth.
+  if (/\bgl_FragDepth\b/.test(f)) return null;
   if (v.includes('aEventSection') || v.includes('aSpritePosition')) return 'rupture';
   if (/\b(?:sA|aC0|mA)\b/.test(v)) return 'spark';
   return null;

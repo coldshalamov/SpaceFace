@@ -155,6 +155,7 @@ export class ExplosionRupture {
     this.mesh.name = 'SF_VFX_explosion_rupture';
     // The native explosion scheduler publishes immediately, so loading owns the first draw.
     this.mesh.userData.spacefaceOpeningImmediateFirstUse = true;
+    this.mesh.userData.spacefaceOpeningPrimeEmpty = true;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 11;
     this.mesh.visible = false;

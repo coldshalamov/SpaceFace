@@ -13,6 +13,34 @@ const entry = (extra = {}) => ({
 });
 const make = options => new ExplosionRupture(new THREE.Scene(), options);
 
+test('the dormant tear issues one loading draw without spawning an effect or altering a live pool', async t => {
+  const { primeEmptyEventSurface } = await import('../src/render/flightCook.js');
+  const owner = new ExplosionRupture(new THREE.Scene());
+  t.after(() => owner.dispose());
+  const { mesh } = owner;
+  let touches = 0;
+  const touch = (draws, session, options) => {
+    assert.deepEqual(draws, [mesh]);
+    assert.equal(mesh.geometry.instanceCount, 1);
+    assert.equal(options.scissorForWarmup, true);
+    assert.equal(owner.activeCount, 0);
+    touches++;
+    return Promise.resolve('touched');
+  };
+  const promise = primeEmptyEventSurface(mesh, touch);
+  assert.equal(mesh.geometry.instanceCount, 0, 'the synchronous call owns the loan');
+  assert.equal(await promise, 'touched');
+  assert.throws(() => primeEmptyEventSurface(mesh, () => { throw Error('lost'); }), /lost/);
+  assert.equal(mesh.geometry.instanceCount, 0);
+  owner.emitPhase('rupture', entry({ sourceType: 'asteroid', materialId: 'ice' }));
+  owner.update(.04);
+  const live = mesh.geometry.instanceCount;
+  assert.ok(live > 0);
+  primeEmptyEventSurface(mesh, touch);
+  assert.equal(mesh.geometry.instanceCount, live);
+  assert.equal(touches, 1);
+});
+
 test('icy asteroid splits along opposed cold facets while carrying its former velocity', () => {
   const owner = make();
   const materialId = explosionSourceMaterial({ type: 'asteroid', entity: { data: { typeId: 'ast_icy' } } });
