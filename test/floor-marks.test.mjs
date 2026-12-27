@@ -1181,6 +1181,38 @@ test('a kind is measured between frames, never on the frame it first appears', a
   fm.dispose();
 });
 
+test('solid cargo keeps its side area through a roll and loses deck contact as it is hoisted', t => {
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker(4) });
+  t.after(() => fm.dispose());
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  const entity = { id: 1, type: 'prop', alive: true, radius: 10, pos: mesh.position };
+  const ctx = { active: true, floorY: -24, entityFrame: { records: [{ visible: true, mesh, entity }] } };
+  let lamp = 0;
+  fm.setLightDirectionField({ sample(x, z, o) { o.awayX = 1; o.awayZ = 0; o.strength = lamp; o.shear = 1.2; } });
+  mesh.position.set(0, -14, 0);
+  fm.update(1 / 60, ctx);
+  fm.flushPendingFootprints();
+  const pose = (roll, gap) => {
+    mesh.rotation.z = roll;
+    mesh.position.y = -14 + gap;
+    fm.update(1 / 60, ctx);
+    assert.equal(fm.shadowMesh.count, 1);
+    return decodeInstance(fm.shadowMesh.instanceMatrix.array, 0);
+  };
+  for (let i = 0; i < 12; i++) pose(0, 0);
+  const landed = pose(0, 0);
+  assert.ok(landed.strength > 0.5);
+  const lifted = pose(Math.PI / 2, 10);
+  assert.ok(Math.abs(lifted.tileX - landed.tileX) < 1e-4);
+  assert.deepEqual(lifted.body, lifted.t);
+  const high = pose(1.9, 40);
+  assert.ok(landed.strength > lifted.strength && lifted.strength > high.strength && high.strength < 0.06);
+  lamp = 1;
+  assert.ok(pose(1.9, 40).worldSweep[0] > 40, 'under a work light the cast remains directional');
+});
+
 test("a kind's shadows fade in over 0.15 s once its footprint is published; in the dark a wreck lays none and a ship still lays its own", async (t) => {
   const scene = new THREE.Scene();
   const baker = makeStubBaker(4);

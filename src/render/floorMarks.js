@@ -1458,6 +1458,7 @@ function boxFromLeaves(leaves) {
     cx: (min.x + max.x) * 0.5,
     cz: (min.z + max.z) * 0.5,
     minY: min.y,
+    height: max.y - min.y,
   };
 }
 
@@ -1496,16 +1497,14 @@ export function collectShadowLeaves(poseNode) {
   const leaves = [];
   let hash = 0x811c9dc5;
   const walk = (node) => {
-    if (node !== poseNode) {
-      if (node.visible === false && !(node.userData && node.userData.poolLeafVisible === true)) return;
-      if (isSolidLeaf(node)) {
-        const box = geometryBox(node.geometry);
-        const view = box ? shadowViewOf(node.geometry) : null;
-        if (box && view) {
-          leaves.push({ geometry: view, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
-          hash = Math.imul(hash ^ node.geometry.id, 16777619);
-          hash = Math.imul(hash ^ leaves.length, 16777619);
-        }
+    if (node !== poseNode && node.visible === false && !(node.userData && node.userData.poolLeafVisible === true)) return;
+    if (isSolidLeaf(node)) {
+      const box = geometryBox(node.geometry);
+      const view = box ? shadowViewOf(node.geometry) : null;
+      if (box && view) {
+        leaves.push({ geometry: view, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
+        hash = Math.imul(hash ^ node.geometry.id, 16777619);
+        hash = Math.imul(hash ^ leaves.length, 16777619);
       }
     }
     for (let i = 0; i < node.children.length; i++) walk(node.children[i]);
@@ -1750,6 +1749,7 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const bz = m[sourceOffset + 10]; // the local z axis, in world
   const fullX = Math.hypot(ax, ay, az) || 1;
   const fullZ = Math.hypot(bx, by, bz) || 1;
+  const scaleY = Math.hypot(m[sourceOffset + 4], m[sourceOffset + 5], m[sourceOffset + 6]) || 1;
 
   // Each axis as the deck sees it: its ground direction times the share of its length that shows.
   // An axis seen edge-on keeps a sliver, so the quad never closes up.
@@ -1761,13 +1761,26 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   let uz = az * kx;
   let hx = bx * kz;
   let hz = bz * kz;
-  if (!(groundX > 1e-9)) {
+  if (box.solidDepth) {
+    // A tumbling load still presents its side as its top turns edge-on.
+    // Approximate that cross section by an ellipse with the measured height:
+    // along the tilt the projected radius is sqrt(cos² + depth² sin²).
+    const c = m[sourceOffset + 5] / scaleY;
+    const d = box.solidDepth * box.solidDepth;
+    const r = Math.sqrt(c * c + d * (1 - c * c));
+    const k = (c < 0 ? -d : d) / ((r + Math.abs(c)) * scaleY);
+    const x = m[sourceOffset + 4] * k, z = m[sourceOffset + 6] * k;
+    ux = ax - ay * x;
+    uz = az - ay * z;
+    hx = bx - by * x;
+    hz = bz - by * z;
+  } else if (!(groundX > 1e-9)) {
     // x points straight up or down: on the deck it lies at right angles to z.
     const k = (SHADOW_MIN_PLAN_SHARE * fullX) / Math.max(1e-9, groundZ);
     ux = -bz * k;
     uz = bx * k;
   }
-  if (!(groundZ > 1e-9)) {
+  if (!box.solidDepth && !(groundZ > 1e-9)) {
     const k = (SHADOW_MIN_PLAN_SHARE * fullZ) / Math.max(1e-9, groundX);
     hx = az * k;
     hz = -ax * k;
@@ -1777,7 +1790,6 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const invDet = 1 / det;
 
   const bodyLen = Math.max(4, span * Math.max(fullX, fullZ));
-  const scaleY = Math.hypot(m[sourceOffset + 4], m[sourceOffset + 5], m[sourceOffset + 6]) || 1;
   const hover = Math.max(0, m[sourceOffset + 13] + minY * scaleY - floorY);
   let throwX = 0;
   let throwZ = 0;
@@ -2175,6 +2187,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   // ---- Shadow buckets cache the bake only. Every caster appends to the same range. ----
 
   function makeBucket(key, box) {
+    if (/^(pool|asteroid|prop|container|payload|ore)#/.test(key)) {
+      box.solidDepth = clamp01(box.height * (1 + 2 * SHADOW_FOOTPRINT_PAD) / box.span);
+    }
     return {
       key, box, slot: -1, ready: false, failed: false, used: 0, tile: null,
       // The run time its shadows first drew, for the fade-in.
@@ -2454,6 +2469,17 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function pushShadow(bucket, matrix, sourceOffset, vx, vz, craft = false) {
     const fade = clamp01((runClockS - bucket.appearedAt) / SHADOW_APPEAR_S);
+    if (bucket.box.solidDepth && _light.strength < 0.62) {
+      // Between work lights the same quad occludes skylight immediately
+      // below the load. The solid angle falls as it is hauled off the steel.
+      const scale = Math.hypot(matrix[sourceOffset + 4], matrix[sourceOffset + 5], matrix[sourceOffset + 6]);
+      const gap = Math.max(0, matrix[sourceOffset + 13] + bucket.box.minY * scale - floorY);
+      const radius = Math.max(0.5, bucket.box.span * scale * 0.46);
+      const occlusion = 0.62 / (1 + (gap / radius) ** 2);
+      const direct = smoothstep(0, occlusion, _light.strength);
+      _light.shear *= direct;
+      _light.strength = Math.max(_light.strength, occlusion);
+    }
     _light.strength *= fade;
     if (_light.strength <= SHADOW_MIN_STRENGTH) return;
     // The craft minimum exceeds the contact strength, so its first shadow is
