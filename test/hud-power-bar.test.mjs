@@ -334,7 +334,7 @@ test('a held Line wins over simultaneous effects until release and cooldown expi
       cargo: { items: { cmdty_impulse_charge: 4 } },
       massSeed: { cooldownUntil: 0 },
       armedChargeCount: 1,
-      tether: { active: true, targetId: 9, load: .94 },
+      tether: { active: true, targetId: 9, load: .94, tensionEstimate: .94 },
     },
   });
   const ord = readOrdnanceModel(state, createCooldownTracker(), bindings);

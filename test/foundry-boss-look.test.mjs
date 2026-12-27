@@ -212,7 +212,10 @@ test('boss_hall is the Foundry with four moves: ambient 0.6, the key toward furn
   // surface tint is where a key tint reaches the screen during the round.
   key.forEach((channel, i) => assert.ok(near(boss.surface.lightTint[i], foundry.surface.lightTint[i] * channel / shop[i], 0.02),
     `light tint channel ${i} carries the key`));
-  const moves = ['ambientGain', 'keyHex', 'vignette', 'saturation', 'lightTint'];
+  // Reflections follow the hall lights, with cooler overhead steel and a hotter furnace below.
+  assert.deepEqual(boss.surface.upperSky, [0.39, 0.60, 0.85]);
+  assert.deepEqual(boss.surface.lowerSky, [1.29, 0.32, 0.094]);
+  const moves = ['ambientGain', 'keyHex', 'vignette', 'saturation', 'lightTint', 'upperSky', 'lowerSky'];
   for (const block of ['surface', 'post', 'rig']) {
     for (const field of Object.keys(boss[block])) {
       if (!moves.includes(field)) assert.deepEqual(boss[block][field], foundry[block][field], `${block}.${field} is the Foundry's`);

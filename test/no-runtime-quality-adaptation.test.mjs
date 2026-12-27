@@ -87,8 +87,8 @@ test('a legacy automatic cap moves to 60 fps and an explicit 30 fps is kept', as
   assert.equal(manual.video.frameCap, 30, 'a Manual High performance preset keeps its documented 30');
 });
 
-test('Settings exposes only the three fixed resolution choices', () => {
+test('Settings exposes only the four fixed resolution choices', () => {
   const source = read('../src/ui/screens/settings.js');
-  assert.match(source, /\[\['1080', '1080p'\], \['720', '720p \(faster\)'\], \['native', 'Native'\]\]/);
+  assert.match(source, /\[\['720', '720p \(faster\)'\], \['900', '900p'\], \['1080', '1080p'\], \['native', 'Native'\]\]/);
   assert.doesNotMatch(source, /row(?:Toggle|Slider)\('(?:Adaptive resolution|Render scale|Pixel ratio cap)'/);
 });

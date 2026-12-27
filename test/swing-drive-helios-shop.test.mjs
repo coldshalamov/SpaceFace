@@ -66,7 +66,8 @@ test('outfitting guidance sells it unresearched at the first station', () => {
   assert.equal(atHelios.price, 12000);
   assert.equal(atHelios.disabled, false);
   assert.equal(atHelios.state, 'inventory', 'the Hitch has no M utility slot — it buys to the hold');
-  assert.equal(atHelios.label, 'Buy to Inventory');
+  assert.equal(atHelios.label, 'Buy once');
+  assert.match(atHelios.title, /collection/);
 
   const onDrifter = describeOutfittingPurchase(SWING, noTech, drifterSlots, [], DRIFTER, { stationId: 'station_helios' });
   assert.equal(onDrifter.state, 'fit');

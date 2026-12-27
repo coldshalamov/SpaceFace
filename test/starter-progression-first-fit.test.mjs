@@ -108,11 +108,11 @@ test('starter-progression: replacing the drill amp names the starter job it paus
     fitSlotIndex: UTIL, price: 5100, replacesName: 'Drill Amp', jobImpact: impact,
   });
   assert.equal(confirm.confirmLabel, 'Buy & Replace');
-  assert.match(confirm.body, /Cost: 5,100 CR\. Replaces Drill Amp on confirmation; Drill Amp goes to module inventory\./);
+  assert.match(confirm.body, /Cost: 5,100 CR\. Replaces Drill Amp\. You keep both parts\. Refit free at any Shipworks\. Uses no cargo space\./);
   assert.match(confirm.body, /needs Drill Amp/);
   const inventoryOnly = describeOutfittingSpendConfirm(SWING_S, 5172, { price: 5100 });
   assert.equal(inventoryOnly.confirmLabel, 'Buy');
-  assert.match(inventoryOnly.body, /Goes to module inventory/);
+  assert.match(inventoryOnly.body, /Added to your collection\. Refit free at any Shipworks\. Uses no cargo space\./);
 });
 
 test('starter-progression: Buy & Replace charges once, displaces the drill amp to inventory and fits a live Swing Drive', () => {
@@ -126,12 +126,17 @@ test('starter-progression: Buy & Replace charges once, displaces the drill amp t
   assert.equal(events.filter((e) => e.ev === 'economy:chargeCredits').length, 1);
   assert.equal(getDerivedStats('ship_kestrel', fit, state.player).swingDrive, true, 'the capability is live in derived stats');
 
-  // A repeated click cannot buy a second one on the remaining 72 CR, and charges nothing.
+  // Ownership is checked before the balance. A second click must never charge again.
   bus.emit('ui:buyModule', { defId: SWING_S.id, fitSlotIndex: UTIL, expectedPrice: price, hullDefId: 'ship_kestrel' });
   assert.equal(events.filter((e) => e.ev === 'economy:chargeCredits').length, 1);
   assert.equal(events.at(-1).ev, 'module:fitRefused');
-  assert.equal(events.at(-1).p.reason, 'insufficient_credits');
+  assert.equal(events.at(-1).p.reason, 'already_owned');
   assert.equal(state.player.credits, 5172 - price);
+
+  const poor = harness(72);
+  poor.bus.emit('ui:buyModule', { defId: SWING_S.id, fitSlotIndex: UTIL, expectedPrice: price, hullDefId: 'ship_kestrel' });
+  assert.equal(poor.events.at(-1).p.reason, 'insufficient_credits');
+  assert.equal(poor.state.player.credits, 72);
 });
 
 test('starter-progression: a stale quote or a different viewed hull refuses before any charge', () => {
