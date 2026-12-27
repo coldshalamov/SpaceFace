@@ -378,6 +378,7 @@ export {
   scaleDeathExplosionRadius,
 };
 import { MasslineReleaseMatter } from './vfx/masslineReleaseMatter.js';
+import { GateAperture } from './vfx/gateAperture.js';
 import {
   MASSLINE_SWING_TRACE_CAPACITY,
   MASSLINE_SWING_TRACE_REACH_RAD,
@@ -2107,6 +2108,7 @@ export const vfx = {
     }
     invokeVfxDisposer(this._masslineReleaseArc?.matter, 'Massline receiver load');
     invokeVfxDisposer(this._apexFlare, 'Massline apex release');
+    invokeVfxDisposer(this._gateAperture, 'Jump gate induction');
     disposeVfxRoot(this._monofilamentBlade && this._monofilamentBlade.mesh, disposeState);
     invokeVfxDisposer(this._telekinesisVfx, 'telekinesis vfx');
     this._telekinesisVfx = null;
@@ -2204,6 +2206,7 @@ export const vfx = {
     this._tetherCable = null;
     this._masslineReleaseArc = null;
     this._apexFlare = null;
+    this._gateAperture = null;
     this._monofilamentBlade = null;
     this._masslineSwingTrace = null;
     this._masslineChainReadout = null;
@@ -2274,6 +2277,7 @@ export const vfx = {
     add(this._tetherCable?.mesh);
     add(this._masslineReleaseArc && this._masslineReleaseArc.mesh);
     add(this._apexFlare && this._apexFlare.mesh);
+    add(this._gateAperture?.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
     add(this._targetReticle && this._targetReticle.group);
@@ -2593,6 +2597,7 @@ export const vfx = {
     this._initFreightLane();
     this._initStormZones();
     this._initApexFlare();
+    this._gateAperture = new GateAperture(this._scene);
     this._initSeamMarkers();
     this._initBroodPresentation();
     this._initCombatBeams();
@@ -2945,10 +2950,10 @@ export const vfx = {
     // hazard:enter/exit with zone type and intensity; the picture finally reads them.
     add('hazard:enter', (p) => this._onHazardBoundary(p, true));
     add('hazard:exit', (p) => this._onHazardBoundary(p, false));
-    // inf-gate-emergence: the far gate answers the crossing — the throat you were spat out
-    // of rebounds. A sector enter without a jump clears any stale arm first (jump:arrive
-    // arms after its own enterSector, so the arrival read always wins).
-    add('sector:enter', () => this._resetGateEmergence());
+    add('gate:range', p => {
+      if (this._gateAperture?.range(p, this.state)) this._wakeVfx('gateEmergence');
+    });
+    add('sector:enter', () => { this._gateAperture?.clear(); this._resetGateEmergence(); });
     add('jump:arrive', (p) => this._onJumpArriveGateEmergence(p));
     add('asteroid:destroyed', (p) => this._onAsteroidShatter(p, false));
     add('environment:detonated', (p) => this._onEnvironmentDetonated(p));
@@ -8618,14 +8623,7 @@ export const vfx = {
     return true;
   },
 
-  // inf-gate-emergence — the far gate answers the crossing. jump:arrive only killed the
-  // departure pulse; the gate you emerged from played nothing, so the crossing's far stage
-  // was silent. Now the arrival gate (the nearest data.isGate entity within the emergence
-  // radius of the payload's toPos — a drive jump emerges in open space, no gate answers)
-  // plays a 0.5 s rebound + 1.2 s settle: discharge ring batches shedding outward from the
-  // throat on the door's own ion hue, violet for a wormhole, plus one pooled light at the
-  // rebound. Transform-free: the gate mesh stays owned by infrastructureMotion. Reduced
-  // motion thins the rings, never to zero; a frozen sim freezes the rebound with the world.
+  // The destination answers the crossing with a short discharge and a pooled light.
   _onJumpArriveGateEmergence(p) {
     this._wakeVfx('gateEmergence');
     const state = this.state;
@@ -8670,14 +8668,18 @@ export const vfx = {
   },
 
   _updateGateEmergence() {
-    const arm = this._gateEmergence;
-    if (!arm) return false;
     const state = this.state;
-    const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
+    const simTime = worldNowFor(state) || 0;
+    const aperture = this._gateAperture?.update(state, simTime) || false;
+    const arm = this._gateEmergence;
+    if (!arm) return aperture;
     const plan = gateEmergenceTickPlan(
       arm, simTime, this._gateEmergenceReduced === true, this._gateEmergenceLastStep,
     );
-    if (!plan) return false;
+    if (!plan) {
+      if (simTime - arm.t0 > arm.windowS) this._resetGateEmergence();
+      return aperture;
+    }
     this._gateEmergenceLastStep = plan.step;
     const throatR = Number.isFinite(arm.throatR) && arm.throatR > 0 ? arm.throatR : 70;
     this._c0.set(plan.hue); this._c1.set(plan.hue);

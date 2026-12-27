@@ -412,7 +412,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'gateEmergence',
-      wakeOn: ['jump:arrive'],
+      wakeOn: ['gate:range', 'jump:arrive'],
       run: (host) => {
         const live = host._updateGateEmergence() ? 1 : 0;
         sub(host).gateEmergence = live;

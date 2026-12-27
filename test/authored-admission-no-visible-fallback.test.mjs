@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
+import { applyPlanarBodyTurn } from '../src/render/snapshotFence.js';
 import { CompressedTexture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -1211,11 +1212,13 @@ test('a ring leans toward its approach on the same service supports before and a
         matrix: new THREE.Matrix4() }], markers: [],
     };
     const boundary = buildAuthoredStationArchetype(entity, { releaseMode: true, loadAuthoredPart: async () => record });
+    applyPlanarBodyTurn(boundary, 0, 0, 0);
     const first = boundary.userData.hull.quaternion.clone();
     const scene = new THREE.Scene();
     scene.add(boundary);
     const receipt = await boundary.userData.requestAuthoredUpgrade({}, scene);
     assert.equal(receipt.error, null);
+    applyPlanarBodyTurn(boundary, 0, 0, 0);
     const arm = boundary.userData.hull;
     assert.ok(first.angleTo(arm.quaternion) < 1e-6);
     const normal = new THREE.Vector3(1, 0, 0).applyQuaternion(arm.quaternion);

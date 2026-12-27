@@ -157,8 +157,10 @@ export function applyPlanarBodyTurn(mesh, rot, bank, pitch) {
     ud.freeAttitude = false;
   } else if (!Object.is(mesh.rotation.y, yaw)) mesh.rotation.y = yaw;
   if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  // Stations mount a fixed interior, including the gate's canted emitter ring.
+  // Flight bank and pitch would reset it on the first presented pose.
   const hull = ud?.hull;
-  if (!hull) return;
+  if (!hull || ud.kind === 'station') return;
   const tilt = hull.rotation;
   if (tilt.x !== bank || tilt.z !== pitch) setTilt(tilt, bank, tilt.y, pitch);
   if (hull.matrixAutoUpdate === false) hull.updateMatrix();
