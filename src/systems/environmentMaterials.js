@@ -159,6 +159,8 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
 
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
 const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+/** Seconds a blast keeps trying to reach a rock the physics has not taken up yet. */
+const BLAST_REACH_S = 0.5;
 const REACTABLE_ENTITY_TYPES = new Set(['asteroid', 'wreck', 'prop', 'payload', 'cargo_pod', 'pickup']);
 const IMPACT_MATERIALS = new Set(['rock', 'crystal', 'volatile', 'calcite']);
 export function environmentBodyRef(entity) {
@@ -167,11 +169,16 @@ export function environmentBodyRef(entity) {
     field: d.fieldId || d.opticStructureId || null, slot: d.asteroidSlotId ?? d.opticCell ?? null,
     record: d.worldRecordId || null };
 }
+/** `environmentBodyRef(entity)` compared field by field: this runs over every body, so it builds nothing. */
 function sameRef(entity, ref) {
-  const own = environmentBodyRef(entity);
-  if (ref.field != null && ref.slot != null) return own.sector === ref.sector && own.field === ref.field && String(own.slot) === String(ref.slot);
-  if (ref.record) return own.record === ref.record;
-  return own.id === ref.id;
+  const d = entity.data || {};
+  if (ref.field != null && ref.slot != null) {
+    return (d.fieldId || d.opticStructureId || null) === ref.field
+      && String(d.asteroidSlotId ?? d.opticCell ?? null) === String(ref.slot)
+      && (entity.homeSectorId || d.homeSectorId || d.sectorId || null) === ref.sector;
+  }
+  if (ref.record) return (d.worldRecordId || null) === ref.record;
+  return entity.id === ref.id;
 }
 function threshold(entity, material) {
   if (material === 'calcite') return 42;
@@ -498,7 +505,7 @@ export const environmentMaterials = {
       pending.push({ ref: environmentBodyRef(e), direction: distance > 0 ? { x: dx / distance, z: dz / distance } : { x: 1, z: 0 },
         fall: Math.max(0.15, 1 - distance / radius) });
     }
-    (state.materialBlasts ||= []).push({ pending, origin: copy(origin), sourceId: body.id });
+    (state.materialBlasts ||= []).push({ pending, origin: copy(origin), sourceId: body.id, until: num(state.simTime) + BLAST_REACH_S });
     body.data.cooked = true; body.data.destroyed = true;
     body.data.fuelVolatile = 0; body.fuelVolatile = 0; body.hull = 0; body.alive = false;
     this._persist(body);
@@ -514,8 +521,9 @@ export const environmentMaterials = {
         const body = this._resolve(p.ref, true);
         // A compact record waiting on the per-tick promotion budget is real work.
         // A retired recipient is terminal, so an old blast cannot accumulate dead
-        // ids forever or strike a replacement body that later reuses the id.
-        if (!body) { if (this._resolve(p.ref)) waiting.push(p); continue; }
+        // ids forever or strike a replacement body that later reuses the id. Nor can a rock
+        // still out of reach half a second on: a blast that old must not shove it when you fly up.
+        if (!body) { if (this.state.simTime <= blast.until && this._resolve(p.ref)) waiting.push(p); continue; }
         if (body.alive === false) continue;
         const evidence = { ...blast.origin, actorId: blast.origin?.actorId ?? blast.sourceId, tag: 'material_blast' };
         deliverPhysicalImpulse(this.state, body, { x: p.direction.x * 1280 * p.fall, z: p.direction.z * 1280 * p.fall }, evidence);
