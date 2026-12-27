@@ -414,7 +414,7 @@ test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow captu
   // Plow uses the authoritative captured set; free rocks never receive capture arcs.
   sustainPlowPower(fx, workerState, () => 902);
   const afterPlowSust = fx.sheets.sustainedCursor;
-  assert.equal(afterPlowSust, afterChargeSust + 11, 'two prongs, two four-segment arcs and the leading wall');
+  assert.equal(afterPlowSust, afterChargeSust + 11, 'two prongs, two rails, one cargo grip and the leading wall');
   assert.equal(fx.stats.plowHeldBodies, 1);
 
   fx.sheets.update(fx.time);

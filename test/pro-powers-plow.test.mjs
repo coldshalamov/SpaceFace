@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
-import { PLOW_LOOK, sustainPlowPower, writePlowArc, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
+import { PLOW_LOOK, sustainPlowPower, writePlowGrip, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
 import { sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
@@ -57,22 +57,41 @@ test('an environmental cone leaves the bow dark until the player casts Plow', ()
   }
 });
 
-test('P8: every rock receives two four-segment arcs at both density limits, without GPU or sim writes', () => {
+test('Plow keeps just two long rails at either density and seats a curved grip on every load', () => {
   for (const count of [1, 50]) {
     const f = fixture(count), before = JSON.stringify(f.state.entityList);
     f.step(0); f.step(1);
     const mockRenderer = { compile(scene) { let draws = 0; scene.traverse(node => { if (node.isMesh && node.geometry) { assert.ok(node.material); draws++; } }); return draws; } };
     assert.ok(mockRenderer.compile(f.scene) >= count);
     assert.equal(f.fx.stats.plowHeldBodies, count);
-    assert.equal(f.fx.stats.plowArcSegments, count * 8);
-    assert.equal(f.fx.sheets.sustainedCursor, count * 8 + 3, 'two bow prongs + one open leading edge + 8 arc segments per rock');
+    const spans = 4 + count * 4;
+    assert.equal(f.fx.stats.plowArcSegments, spans);
+    assert.equal(f.fx.sheets.sustainedCursor, spans + 3, 'two bow prongs and an open leading edge around the cargo');
     const draws = visibleSheetDraws(f.scene);
     assert.deepEqual(draws.map(({ geometry }) => [geometry.instanceCount, geometry.index.count / 3]),
-      [[2, 384], [count * 8, 4], [1, 384]], 'draw the detailed prongs, four-triangle cables, and detailed wall in order');
+      [[2, 384], [spans, 4], [1, 384]], 'draw the detailed prongs, four-triangle cables, and detailed wall in order');
     const ribbon = draws[1];
     const style = ribbon.geometry.getAttribute('fF');
-    for (let i = 0; i < count * 8; i++) {
-      assert.equal(style.getZ(i), -1 - i % 4, 'each prong carries one phase across four spans');
+    const start = ribbon.geometry.getAttribute('fA'), end = ribbon.geometry.getAttribute('fB');
+    for (let i = 0; i < spans; i++) {
+      const rail = i < 4, segment = rail ? i % 2 : i % 4;
+      assert.equal(style.getZ(i), (rail ? -5 : -1) - segment, 'the phase resets at each new rail or grip');
+      if (segment) {
+        assert.equal(start.getX(i), end.getX(i - 1));
+        assert.equal(start.getY(i), end.getY(i - 1));
+        assert.equal(start.getZ(i), end.getZ(i - 1));
+      }
+      if (rail) {
+        assert.ok(start.getZ(i) * end.getZ(i) > 0, 'each rail stays on its own side of the bow');
+        assert.ok(style.getX(i) < 0.5);
+        if (segment) assert.ok(Math.abs(Math.hypot(end.getX(i), end.getZ(i)) - 260) < 0.001);
+      } else {
+        const body = f.rocks[(i - 4) >> 2];
+        for (const point of [start, end]) {
+          const d = Math.hypot(point.getX(i) - body.pos.x, point.getZ(i) - body.pos.z);
+          assert.ok(d > body.radius && d < body.radius * 1.3, 'grips never fan back out to the bow or rim');
+        }
+      }
     }
     ribbon.onBeforeRender({ getCurrentViewport(out) { out.set(0, 0, 960, 540); } });
     assert.equal(ribbon.material.uniforms.uRasterHeight.value, 540);
@@ -125,16 +144,16 @@ test('P8: bow prongs use the measured hull extent, without changing the body', (
   assert.equal(body.radius, 14);
 });
 
-test('Plow compression yields only the inner knee and keeps both open tips fixed', () => {
-  const scoop = { x: 7, z: 10, dx: 0, dz: 1, reach: 170, spread: 80 };
-  for (const side of [-1, 1]) {
-    const arc = load => writePlowArc(new Float32Array(10), 3, 5, 7, 90, 20, side, scoop, load);
-    const loose = arc(0), loaded = arc(1);
-    assert.equal(loose[3] - loaded[3], 6);
-    assert.deepEqual([...loaded.slice(0, 2)], [3, 5]);
-    assert.deepEqual([...loaded.slice(8)], [7 - side * 80, 180]);
-    assert.deepEqual(loaded.slice(4, 6), loose.slice(4, 6));
-  }
+test('Plow compression yields at the heel and lateral slip flexes the shoulders between fixed tips', () => {
+  const scoop = { dx: 0, dz: 1 };
+  const arc = (load, slip) => writePlowGrip(new Float32Array(10), 7, 90, 20, scoop, load, slip);
+  const loose = arc(0, 0), loaded = arc(1, 1), reverse = arc(1, -1);
+  assert.ok(loaded[5] < loose[5]);
+  assert.deepEqual(loaded.slice(0, 2), loose.slice(0, 2));
+  assert.deepEqual(loaded.slice(8), loose.slice(8));
+  assert.equal(loaded[3], reverse[7]);
+  assert.equal(loaded[7], reverse[3]);
+  assert.ok(loaded[3] > loaded[7]);
 });
 
 test('P8: launch reuses its one bow source for .15 s and all launched rocks trail for 3 s', () => {

@@ -256,7 +256,7 @@ test('Pin on a body: a bolt travels the real path, and a taut cable is redrawn f
   fx.dispose();
 });
 
-test('Plow: two prongs arc to each captured rock and launch reuses one light', () => {
+test('Plow: the two bow rails and cargo grip share a light with the launch', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 10, rot: 0 };
@@ -267,8 +267,8 @@ test('Plow: two prongs arc to each captured rock and launch reuses one light', (
   s.fields.plow = { held: [{ id: 5, f: 60, l: 10 }] };
   fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
-  assert.equal(fx.stats.plowArcSegments, 8, 'two prongs each carry four tight arc segments');
-  assert.equal(fx.sheets.sustainedCursor, 11, 'two prong markers, one open leading edge, and eight body arc segments');
+  assert.equal(fx.stats.plowArcSegments, 8, 'two two-span rails and one four-span cargo grip');
+  assert.equal(fx.sheets.sustainedCursor, 11, 'two prong markers, one open leading edge and eight ribbon spans');
   assert.equal(fx._powerLights.size, 1);
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);

@@ -15,21 +15,38 @@ const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
 const EMPTY = Object.freeze([]);
 const playerPose = { pos: {} }, trailPose = { pos: {} };
 
-// Four spans per side, in the existing straight ribbon batch. The two
-// outside endpoints never move under pressure. Only the inner knee yields.
-export function writePlowArc(out, bx, bz, ex, ez, radius, side, scoop, compression) {
-  const { dx, dz, x, z, reach, spread } = scoop;
-  const rimX = x + dx * reach - dz * spread * side;
-  const rimZ = z + dz * reach + dx * spread * side;
-  const dent = Math.min(6, radius * 0.45) * compression;
-  out[0] = bx; out[1] = bz;
-  out[2] = ex - dx * (radius + dent); out[3] = ez - dz * (radius + dent);
-  out[4] = ex - radius * (dx * 0.6 + dz * side * 0.8);
-  out[5] = ez - radius * (dz * 0.6 - dx * side * 0.8);
-  out[6] = (out[4] + rimX) * 0.5 - dx * dent;
-  out[7] = (out[5] + rimZ) * 0.5 - dz * dent;
-  out[8] = rimX; out[9] = rimZ;
+// An open cradle follows the back of each load. Its heel yields under
+// pressure and the two shoulders lean into sideways slip.
+export function writePlowGrip(out, x, z, radius, scoop, compression, bias) {
+  const { dx, dz } = scoop;
+  const heel = radius * (1.05 + 0.21 * compression);
+  const slip = radius * 0.14 * bias;
+  out[0] = x + radius * (0.16 * dx + 1.12 * dz);
+  out[1] = z + radius * (0.16 * dz - 1.12 * dx);
+  out[2] = x - dx * (0.76 * radius - slip) + dz * 0.84 * radius;
+  out[3] = z - dz * (0.76 * radius - slip) - dx * 0.84 * radius;
+  out[4] = x - dx * heel;
+  out[5] = z - dz * heel;
+  out[6] = x - dx * (0.76 * radius + slip) - dz * 0.84 * radius;
+  out[7] = z - dz * (0.76 * radius + slip) + dx * 0.84 * radius;
+  out[8] = x + radius * (0.16 * dx - 1.12 * dz);
+  out[9] = z + radius * (0.16 * dz + 1.12 * dx);
   return out;
+}
+
+// The entire scoop shares two rails. Neither crosses the cargo or the
+// opposite rail, even with a full pocket and the camera inside the cone.
+function sideRail(fx, bx, by, bz, side, load) {
+  const { dx, dz, x, y, z, reach, spread } = fx.plow;
+  const elbow = spread * side * (0.52 + load * 0.05);
+  const mx = x + dx * reach * 0.45 - dz * elbow;
+  const mz = z + dz * reach * 0.45 + dx * elbow;
+  const my = (y + by) * 0.5 + 1.8 * load;
+  const alpha = 0.32 + 0.1 * load;
+  const { r, g, b } = arcColor;
+  emitSustainedStraightCable(fx, bx, by, bz, mx, my, mz, 0.68, r, g, b, alpha, 0, 4);
+  emitSustainedStraightCable(fx, mx, my, mz, x + dx * reach - dz * spread * side, y,
+    z + dz * reach + dx * spread * side, 0.68, r, g, b, alpha, 0, 5);
 }
 
 /** Reuse the authored visual extent so the prongs sit on the drawn bow. */
@@ -58,20 +75,21 @@ function collectHeld(fx, state) {
   return rows;
 }
 
-function arcToBody(fx, row, bx, bz, by, prong) {
-  const { body } = row;
-  const compression = Math.min(1, row.compression + Math.max(0, prong ? row.bias : -row.bias) * 0.4);
+function gripBody(fx, row, load) {
+  const { body, compression, bias } = row;
   const { x, z } = fx._toLocal(body.pos.x, body.pos.z);
-  const hitY = (body.pos.y || 0) + 1;
-  writePlowArc(scratchArc, bx, bz, x, z, body.radius || 8, prong ? 1 : -1, fx.plow, compression);
-  const r = arcColor.r * 2, g = arcColor.g * 2, b = arcColor.b * 2;
+  const radius = body.radius || 8, hitY = (body.pos.y || 0) + 0.6;
+  writePlowGrip(scratchArc, x, z, radius, fx.plow, compression, bias);
+  const { r, g, b } = arcColor;
+  const width = Math.min(radius * 0.2, 0.85 + 0.55 * compression);
+  const alpha = (0.62 + 0.13 * compression) * (1 - 0.28 * load);
+  let y0 = hitY + radius * 0.32;
   for (let segment = 0; segment < PLOW_LOOK.segments; segment++) {
-    const y0 = segment === 0 ? by : hitY;
-    const y1 = segment === 3 ? fx.plow.y : hitY;
-    const width = segment === 0 ? 0.68 : (segment === 3 ? 1 : 2 + 4 * compression) * (fx.reduced.flash ? 0.6 : 1);
+    const y1 = hitY + radius * 0.08 * (segment - 1) ** 2;
     emitSustainedStraightCable(fx, scratchArc[segment * 2], y0, scratchArc[segment * 2 + 1],
       scratchArc[(segment + 1) * 2], y1, scratchArc[(segment + 1) * 2 + 1],
-      width, r, g, b, 0.88, compression, segment);
+      width, r, g, b, alpha, compression, segment);
+    y0 = y1;
   }
 }
 
@@ -182,24 +200,21 @@ export function sustainPlowPower(fx, state, hashString) {
   scoop.dx = dx; scoop.dz = dz;
   scoop.reach = Math.cos(half) * cone.radius;
   scoop.spread = Math.sin(half) * cone.radius;
-  // The old admission order has the second prong after the first arc run. Keep
-  // that priority at capacity so batching cannot displace an admitted cable.
-  const batchArcs = fx.sheets.sustainedRemaining >= 2 + rows.length * PLOW_LOOK.segments;
+  // Keep the first prong and its rail together at saturation. Otherwise
+  // submit the two rails and all local grips in one four-triangle batch.
+  const batchArcs = fx.sheets.sustainedRemaining >= 4;
   for (let prong = 0; prong < 2; prong++) {
     const side = prong ? 1 : -1;
     const bx = bowX + sideX * side, bz = bowZ + sideZ * side;
     emitSustainedSheet(fx, bx - dx * 3, y, bz - dz * 3, bx + dx * 3, y, bz + dz * 3,
       1.1, 0.45, 0, 0, arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, SHEET_KIND.TENSION_CABLE,
       arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, 0, 0.9, prong * 0.37, 0, 1);
-    if (!batchArcs) for (const row of rows) arcToBody(fx, row, bx, bz, y, prong);
+    if (rows.length && !batchArcs) sideRail(fx, bx, y, bz, side, load);
   }
-  // Both prongs and the arcs are additive. Submit one uninterrupted ribbon run before the wall.
-  if (batchArcs) {
-    for (let prong = 0; prong < 2; prong++) {
-      const side = prong ? 1 : -1;
-      const bx = bowX + sideX * side, bz = bowZ + sideZ * side;
-      for (const row of rows) arcToBody(fx, row, bx, bz, y, prong);
-    }
+  if (batchArcs && rows.length) {
+    sideRail(fx, bowX - sideX, y, bowZ - sideZ, -1, load);
+    sideRail(fx, bowX + sideX, y, bowZ + sideZ, 1, load);
+    for (const row of rows) gripBody(fx, row, load);
   }
   const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 14 });
   light.x = player.pos.x + dx * bow; light.y = y + 8; light.z = player.pos.z + dz * bow;
@@ -207,9 +222,9 @@ export function sustainPlowPower(fx, state, hashString) {
   powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
   // Thin open leading-edge ridge showing live cone reach without filling the cone or closing a ring.
   emitSustainedSheet(fx, scoop.x, scoop.y, scoop.z, heading, cone.radius, cone.radius,
-    6 + 8 * load, 6 + 8 * load, 1.8 + 7 * load, half,
-    arcColor.r * 2.3, arcColor.g * 2.3, arcColor.b * 2.3, SHEET_KIND.BOW_WALL,
-    arcColor.r * 1.4, arcColor.g * 1.4, arcColor.b * 1.4, 0.06 + load * 0.22, 0.78, 0.29, (lateralLoad < 0 ? -1 : 1) * (1.6 + 1.4 * load), -1);
+    4 + 4 * load, 4 + 4 * load, 1.6 + 4.2 * load, half,
+    arcColor.r * 1.45, arcColor.g * 1.45, arcColor.b * 1.45, SHEET_KIND.BOW_WALL,
+    arcColor.r, arcColor.g, arcColor.b, 0.06 + load * 0.22, 0.58, 0.29, (lateralLoad < 0 ? -1 : 1) * (1.6 + 1.4 * load), -1);
   if (fx.host.distortion && !fx.reduced.motion) {
     const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
       y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 10, width: 5.5, life: 0.04,
@@ -223,7 +238,7 @@ export function sustainPlowPower(fx, state, hashString) {
     fx.plow.lastGrindTick = tick;
   }
   fx.stats.plowHeldBodies = rows.length;
-  fx.stats.plowArcSegments = rows.length * 2 * PLOW_LOOK.segments;
+  fx.stats.plowArcSegments = rows.length ? 4 + rows.length * PLOW_LOOK.segments : 0;
 }
 
 export function emitPlowLaunchedPower(fx, payload, state) {

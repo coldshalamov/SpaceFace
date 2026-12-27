@@ -139,7 +139,8 @@ export function emitSustainedSheet(fx, x0, y0, z0, p1, p2, p3, w0, w1, height, b
 
 export function emitSustainedStraightCable(fx, x0, y0, z0, x1, y1, z1, width,
   r, g, b, alpha, seed, section) {
-  // Negative style identifies a section of one four-span tractor filament.
+  // Negative style carries the segment phase. Sections 0–3 form a cargo
+  // grip, sections 4–5 form a shared Plow rail.
   const s = fillSheet(fx, x0, y0, z0, fx.time, x1, y1, z1, -1, width, width, 0, 0,
     r, g, b, SHEET_KIND.TENSION_CABLE, r, g, b, 0, alpha, seed, -1 - section, 1);
   fx.sheets.emitStraightSustained(s);

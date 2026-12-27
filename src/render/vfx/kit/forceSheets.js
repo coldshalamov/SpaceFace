@@ -4,7 +4,7 @@
 // non-ring 3D force shapes:
 //   - BOW_WALL      (0): curved open 3D pressure front / Plow bulldozer wall / directional shock crest
 //   - FLANK_CURTAIN (1): silky tapered 3D intake stream / bow emitter horn / aerodynamic plasma wake
-//   - TENSION_CABLE (2): continuous high-tension Pin stake cable / crackling Plow bow-to-rock arc
+//   - TENSION_CABLE (2): continuous high-tension Pin stake cable / Plow rails and cargo grips
 //   - CLAMP_VANE    (3): machined armored harpoon lance / Pin lock-claw / Pull lensing shear / glint
 //   - HEAT_SHIMMER  (4): dark carbon surface scorch with fine magma veins / subtle rising thermal mist
 //   - LENS_THROAT   (5): deep light-swallowing gravitational cavity throat / fractured ignition spike
@@ -106,6 +106,34 @@ void main() {
   vec3 world = fA.xyz;
   float heightRatio = 0.0;
 
+  if (kind == 2.0 && fF.z < 0.0) {
+    // Plow. Clip the centreline first, retaining the original phase at
+    // the cut. A point behind the eye cannot flare or invert the ribbon.
+    vec3 a = (modelViewMatrix * vec4(fA.xyz, 1.0)).xyz;
+    vec3 b = (modelViewMatrix * vec4(fB.xyz, 1.0)).xyz;
+    bool perspective = projectionMatrix[2][3] < -0.5;
+    if (perspective && mix(a.z, b.z, u) > -0.1 && min(a.z, b.z) <= -0.1) {
+      u = (-0.1 - a.z) / (b.z - a.z);
+    }
+    vec3 p = mix(a, b, u);
+    // Offset perpendicular to the projected segment at its true depth.
+    // No screen divide and no rotation singularity when looking along it.
+    vec2 dir = perspective ? a.xy * b.z - b.xy * a.z : b.xy - a.xy;
+    vec2 normal = vec2(-dir.y, dir.x) / max(length(dir), 0.0001);
+    float px = 2.0 * (perspective ? max(-p.z, 0.1) : 1.0)
+      / max(0.001, uRasterHeight * projectionMatrix[1][1]);
+    float cap = fF.z < -4.5 ? 3.2 : 5.0;
+    float halfW = clamp(0.5 * fC.x, 2.15 * px, cap * px);
+    p.xy += normal * (v * halfW);
+    gl_Position = projectionMatrix * vec4(p, 1.0);
+    vUv = vec2(u, v);
+    vColor = vec4(fD.rgb, 1.0);
+    vMeta = vec4(kind, 0.0, seed, 0.0);
+    vExtra = vec4(fF.z, fF.w, fF.x, -p.z);
+    vWorldPos = mix(fA.xyz, fB.xyz, u);
+    return;
+  }
+
   if (kind < 0.5) {
     // BOW_WALL (0): open curved 3D pressure front / bulldozer wall. Never a closed ring.
     float heading = fB.x;
@@ -167,12 +195,6 @@ void main() {
     }
     float bow = fC.w * env;
     float halfW = mix(fC.x, fC.y, u) * 0.5 * (1.0 + strain * 0.22);
-    if (fF.z < 0.0) {
-      // A subpixel triangle has no fragments to filter. Expand only the
-      // carrier, using clip W for perspective and orthographic flight.
-      float clipW = (projectionMatrix * modelViewMatrix * vec4(mix(p0,p1,u),1.0)).w;
-      halfW = max(halfW, 3.5 * clipW / max(.001, uRasterHeight * projectionMatrix[1][1]));
-    }
     vec2 centerXZ = mix(p0.xz, p1.xz, u) + side * (bow + crackle);
     float liftY = fC.z > 1e-4 ? (1.2 + fC.z * 0.24) * env : 0.0;
     world = vec3(centerXZ.x + side.x * v * halfW, mix(p0.y, p1.y, u) + liftY, centerXZ.y + side.y * v * halfW);
@@ -372,25 +394,32 @@ void main() {
     hot = ((filament * 0.78 + fineThread) * flowPulse + veil * 0.28) * focus * ends;
     darkBody = veil * (1.0 - filament * 0.5) * ends * matter * 0.52;
     hdrCap = 2.6;
+  } else if (kind < 2.5 && speed < 0.0) {
+    // Two shared rails carry a quiet pulse outwards. Each four-span grip
+    // peaks behind its own load. Taper at the free tips, never at a joint.
+    bool rail = speed < -4.5;
+    float phase = rail ? (u - speed - 5.0) * 0.5 : (u - speed - 1.0) * 0.25;
+    float tip = smoothstep(0.0, rail ? 0.11 : 0.24, min(phase, 1.0 - phase));
+    float core = mix(0.09, rail ? 0.21 : 0.28, tip);
+    float filterW = sqrt(core * core + 0.34 * pow(fwidth(v), 2.0));
+    float wire = gauss(v, filterW) * core / filterW;
+    float glow = gauss(v, 0.51) * (1.0 - smoothstep(0.62, 1.0, abs(v)));
+    float pulse = 0.5 + 0.5 * cos(phase * 8.0 - clock * 4.5);
+    float gain = rail ? 0.54 + 0.52 * pulse * pulse : 0.82 + 0.22 * seed;
+    hot = (wire + 0.14 * glow) * gain * tip * smoothstep(4.0, 30.0, heightR);
+    protectPlayer = true;
+    hdrCap = 1.12;
   } else if (kind < 2.5) {
-    // TENSION_CABLE: high-contrast braided armored cable (matter > 0) or crackling tractor arc (matter == 0).
+    // TENSION_CABLE: high-contrast braided armored cable or crackling arc.
     alphaCap = 0.94;
-    // Electrical spans share one phase from prong to receiver. Only the
-    // actual endpoints taper. Internal joints must carry current at all times.
-    bool tractor = speed < 0.0;
-    if (tractor) u = (u - speed - 1.0) * .25;
     float ends = smoothstep(0.0, 0.02, u) * (1.0 - smoothstep(.98, 1.0, u));
     float av = abs(v);
     float mAmt = clamp(matter, 0.0, 1.0);
     // Armored Pin cable: solid dark steel outer casing + crisp flat-topped inner energy braid (NO bloom blob!).
     float crispCore = 1.0 - smoothstep(0.18, 0.44, av);
     float arcCore = exp(-v * v * 22.0);
-    if (tractor) {
-      float width = sqrt(.056 + .46 * pow(fwidth(v), 2.0));
-      arcCore = exp(-v*v/(width*width)) * .24 / width;
-    }
     float core = mix(arcCore, crispCore, mAmt);
-    float braid = 0.5 + 0.5 * sin(u * (tractor ? 9.0 : 26.0) - clock * max(6.0, speed * 9.0) + seed * 19.0);
+    float braid = 0.5 + 0.5 * sin(u * 26.0 - clock * max(6.0, speed * 9.0) + seed * 19.0);
     float braidPulse = mix(
       0.68 + 0.62 * pow(clamp(braid, 1e-4, 1.0), 3.0),
       0.72 + 0.42 * smoothstep(0.25, 0.85, braid),
