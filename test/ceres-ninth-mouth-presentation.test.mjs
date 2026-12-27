@@ -223,10 +223,14 @@ test('close Ceres marks keep the live pickup and berth apart at 960px without mo
   };
   try {
     const decision = { left: 642, top: 56, right: 945, bottom: 322 };
+    let hover;
     const marks = promptModule.createNinthMouthServiceMarks({
       state: { mode: 'flight' },
       helpers: { worldToScreen: (pos, out) => Object.assign(out, { x: pos.x, y: pos.z, onScreen: true }) },
-      registry: { get: () => ({ hud: { getFlightTextObstacles: () => [decision] } }) },
+      registry: { get: () => ({
+        hud: { getFlightTextObstacles: () => [decision] },
+        worldObject: { hoverCardBounds: () => hover },
+      }) },
     });
     const offer = { guidance: { role: 'barge', stage: 'acquire' }, serviceMarks: [
       { id: 'board', label: '9 IN / 8 OUT', radius: 10, pos: { x: 618, z: 152 } },
@@ -252,6 +256,21 @@ test('close Ceres marks keep the live pickup and berth apart at 960px without mo
     }
     assert.deepEqual(nodes.slice(0, 3).map(n => n.dataset.active), ['false', 'true', 'false']);
     assert.match(nodes[1]['aria-label'], /Active service mark · Receiving apron/);
+    // At the service cut the rope tag follows the barge, independently
+    // of the static HUD panels. Keep its name and attach prompt legible.
+    const pickup = { id: 'source', label: 'PICK UP · BARGE', radius: 20, pos: { x: 607, z: 378 } };
+    offer.serviceMarks = [pickup];
+    marks.update(offer);
+    const atRest = nodes[0].label.style.top;
+    hover = { x: 350, y: 334, w: 264, h: 98 };
+    marks.update(offer);
+    const y = pickup.pos.z + parseFloat(nodes[0].label.style.top) - 8;
+    const x = pickup.pos.x + parseFloat(nodes[0].label.style.left) - 8;
+    assert.ok(x >= hover.x + hover.w || y + 28 < hover.y || y > hover.y + hover.h);
+    assert.equal(nodes[0].style.transform, 'translate3d(607px,378px,0)');
+    hover = null;
+    marks.update(offer);
+    assert.equal(nodes[0].label.style.top, atRest);
     marks.destroy();
   } finally { globalThis.document = previous; globalThis.window = view; }
 });

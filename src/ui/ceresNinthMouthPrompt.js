@@ -111,7 +111,7 @@ export function createNinthMouthServiceMarks({ state, helpers, registry }) {
   }
   // The diamond stays on the world position. Move just the caption to
   // the free side of that position, then try a row above or below it.
-  function place(row, width, height, panels, dpr) {
+  function place(row, width, height, panels, dpr, hover) {
     const w = row.width, h = row.height;
     // A few pixels of camera shake around centre shouldn't swap the
     // label from one side to the other.
@@ -125,8 +125,12 @@ export function createNinthMouthServiceMarks({ state, helpers, registry }) {
         const left = leftward ? row.x - 14 - w : row.x + 14;
         if (left < 6 || left + w > width - 6) continue;
         let cost = 0;
+        // The live F card has its own solver and moves between HUD layout
+        // updates. Use its published seat rather than reading back the DOM.
+        if (hover && left < hover.x + hover.w + 5 && left + w + 5 > hover.x
+          && top < hover.y + hover.h + 5 && top + h + 5 > hover.y) cost += 12;
         for (const box of panels) if (left < box.right && left + w > box.left
-          && top < box.bottom && top + h > box.top) cost += 4;
+          && top < box.bottom && top + h > box.top) cost += 12;
         for (const other of rows) {
           if (!other.visible || other === row) continue;
           if (other.placed && left < other.left + other.width + 4 && left + w + 4 > other.left
@@ -162,7 +166,9 @@ export function createNinthMouthServiceMarks({ state, helpers, registry }) {
       const dpr = globalThis.window?.devicePixelRatio || 1;
       const guidance = offer.guidance;
       const active = SOURCE_STAGES.has(guidance?.stage) ? 'source' : guidance?.role;
-      const panels = registry?.get?.('ui')?.hud?.getFlightTextObstacles?.() || NO_PANELS;
+      const ui = registry?.get?.('ui');
+      const panels = ui?.hud?.getFlightTextObstacles?.() || NO_PANELS;
+      const hover = ui?.worldObject?.hoverCardBounds?.();
       for (const row of rows) row.visible = row.placed = false;
       let count = 0;
       for (let i = 0; i < offer.serviceMarks.length && count < rows.length; i++) {
@@ -203,9 +209,9 @@ export function createNinthMouthServiceMarks({ state, helpers, registry }) {
       for (const row of rows) {
         if (!row.visible) {
           if (row.node.style.display !== 'none') row.node.style.display = 'none';
-        } else if (row.active) place(row, width, height, panels, dpr);
+        } else if (row.active) place(row, width, height, panels, dpr, hover);
       }
-      for (const row of rows) if (row.visible && !row.active) place(row, width, height, panels, dpr);
+      for (const row of rows) if (row.visible && !row.active) place(row, width, height, panels, dpr, hover);
     },
     destroy() { if (destroyed) return; destroyed = true; observer?.disconnect(); for (const row of rows) row.node.remove(); rows.length = 0; },
   };
