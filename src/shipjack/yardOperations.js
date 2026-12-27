@@ -65,7 +65,7 @@ function serviceBlocker(state, f) {
   }
   if (action === 'forge_broadcast') {
     if (!illicit) return 'Only an illicit identity broker offers broadcast mimicry';
-    if (!state.player.moduleInventory?.some((m) => m.defId === 'mod_cargo_scanner_s')) return 'A Cargo Scanner S donor is required and will be consumed';
+    if (!state.player.moduleInventory?.some((m) => !m.stationCopy && m.defId === 'mod_cargo_scanner_s')) return 'A Cargo Scanner S donor is required and will be consumed';
     if (vessel.signature?.forged) return 'A copied broadcast is already installed; it does not establish clean title';
   }
   if (action === 'repaint' && vessel.signature?.repainted) return 'This vessel already carries the broker coating';
@@ -73,6 +73,7 @@ function serviceBlocker(state, f) {
   if (action === 'extract' || action === 'repair_module') {
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || !owned.fittings?.[slotIndex]) return 'Choose an occupied hardpoint';
     if (!componentDefinition(owned.fittings[slotIndex])) return 'This part cannot be serviced by the yard';
+    if (owned.fittedInstances?.[slotIndex]?.stationGear) return 'Use Shipworks to refit your collection equipment';
     if (action === 'extract' && (Number(vessel.condition?.hull) || 0) <= 0) return 'Fractured wrecks require wreck salvage, not intact extraction';
     if (action === 'repair_module' && Number(owned.fittedInstances?.[slotIndex]?.condition ?? 1) >= 1) return 'This module is already serviceable';
   }
@@ -151,7 +152,7 @@ function commit(ctx, payload, f, quote, prepaid = false) {
       combat?.kernel?.repair?.(state.playerId, result.subsystemId, 1000000, 'yard_module_repair');
     }
   } else if (action === 'forge_broadcast') {
-    const donor = state.player.moduleInventory.find((m) => m.defId === 'mod_cargo_scanner_s');
+    const donor = state.player.moduleInventory.find((m) => !m.stationCopy && m.defId === 'mod_cargo_scanner_s');
     const consumed = ships.takeInventoryModuleInstance(donor?.instanceId);
     if (!consumed) return bad('The donor scanner is no longer in inventory');
     vessel.signature ||= {};

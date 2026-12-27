@@ -240,7 +240,7 @@ test('SHIFT-42: a tracked salvaged unit in the hold prints its last legitimate o
   const mounted = mountShipworks({ inventory: [trackedItem()] });
   try {
     const html = await mounted.openChooser();
-    assert.match(html, /In your hold/, 'the chooser lists the hold');
+    assert.match(html, /Your gear/, 'the chooser lists the hold');
     assert.match(html, /last legitimate owner: Mara Venn/, 'the hold row names the last legitimate owner');
   } finally { mounted.dispose(); }
 });
@@ -258,7 +258,7 @@ test('SHIFT-42: an untracked unit stays anonymous — no owner line, no title in
   const mounted = mountShipworks({ inventory: [{ instanceId: 'mi_plain_1', defId: SCANNER_DEF }] });
   try {
     const html = await mounted.openChooser();
-    assert.match(html, /In your hold/, 'the pristine unit still lists in the hold');
+    assert.match(html, /Your gear/, 'the pristine unit still lists in the hold');
     assert.doesNotMatch(html, /last legitimate owner/, 'unknown provenance prints no owner');
   } finally { mounted.dispose(); }
 });

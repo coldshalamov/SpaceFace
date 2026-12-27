@@ -53,6 +53,10 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { captureAndTransfer, admitCapturedVessel } from './shipControlTransfer.js';
 import { reconcileIllegalFittings as reconcileIllegalFittingsPass } from './shipFitRepair.js';
 import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
+import {
+  issueStationMount, normalizeGearCollection, ownsStationGear, registerStationGear,
+  resolveCollectionHandle, returnToLocker, stationCatalogGear,
+} from './stationGear.js';
 import { componentAfterRemoval, holdsIssuedPart, issuedProvenance, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { syncEntityTags } from '../core/entityQuery.js';
 import { addSwarmHullMaxBonus } from './playerModifiers.js';
@@ -498,7 +502,7 @@ export function deedResaleQuote(owned, shipDef) {
 
 function missingModulesText(missingCount) {
   const count = Math.max(1, Math.round(Number(missingCount) || 0));
-  return `${counted(count, 'module', 'modules')} not in hold`;
+  return `${counted(count, 'module', 'modules')} missing`;
 }
 
 function createLoadoutPresetId(defId, fittings, createdAt, seed = 0) {
@@ -570,7 +574,7 @@ export function dryRunLoadoutPresetApply({
       : !(def.requiresTech && !(player && Array.isArray(player.researchedNodes)
         && player.researchedNodes.includes(def.requiresTech)))
         && !def.swarmEarned;
-    if (!unlocked) {
+    if (!unlocked && !ownsStationGear(player, defId)) {
       slotBlockers.push({
         reason: 'research_required',
         defId,
@@ -617,7 +621,7 @@ export function dryRunLoadoutPresetApply({
     if (needCount <= 0) continue;
     takeByDefId.set(defId, needCount);
     const availableCount = inventoryCounts.get(defId) || 0;
-    const shortfall = needCount - availableCount;
+    const shortfall = ownsStationGear(player, defId) ? 0 : needCount - availableCount;
     if (shortfall <= 0) continue;
     missingCount += shortfall;
     // A part already named under a slot cause (unavailable, will not fit, needs research)
@@ -812,13 +816,14 @@ export const ships = {
     bus.on('ui:setShopGoal', (p) => this.setShopGoal(p || {}));
     bus.on('ui:sellModule', (p) => this.sellModule({ instanceId: p?.instanceId, quote: p?.quote, operationId: p?.operationId }));
     bus.on('ui:fitModule', withShipworksAccess('outfit', (p) => {
-      // Inventory identity is the only UI fitting authority. A catalog defId is intentionally
+      // A real instance or a verified collection entry is required. A catalog defId is intentionally
       // ignored here: fitModule's defId-only form is reserved for internal draft/reward paths
       // and would mint a fresh copy from a forged station intent.
       const shipIndex = p && p.shipIndex;
       const slotIndex = p && p.slotIndex;
       const instanceId = p && typeof p.instanceId === 'string' && p.instanceId ? p.instanceId : null;
-      return this.fitModule({ shipIndex, slotIndex, instanceId, operationId: p.operationId });
+      return this.fitModule({ shipIndex, slotIndex, instanceId, operationId: p.operationId,
+        hullDefId: p.hullDefId, expectedOccupantDefId: p.expectedOccupantDefId });
     }, (p) => {
       if (p.operationId) this.bus.emit('module:fitRefused', {
         shipIndex: p.shipIndex, slotIndex: p.slotIndex, instanceId: p.instanceId,
@@ -1504,6 +1509,15 @@ export const ships = {
       this.bus.emit('toast', { text: 'Kinetic catalysts are recovered relics, never sold.', kind: 'error', ttl: 3 });
       return refuse('salvage_instance_required');
     }
+    const adventure = !isSurvivalRunLive(this.state.run);
+    if (adventure && ownsStationGear(p, defId)) {
+      this.bus.emit('toast', { text: def.name + ' is already yours. Fit it free in Shipworks.', kind: 'info', ttl: 3 });
+      return refuse('already_owned');
+    }
+    if (adventure && (!stationCatalogGear(defId) || def.purchasable === false)) {
+      this.bus.emit('toast', { text: def.name + ' is not available for purchase.', kind: 'error', ttl: 3 });
+      return refuse('not_for_sale');
+    }
     if (!this.isUnlocked(def)) {
       this.bus.emit('toast', { text: defLockReasonText(def), kind: 'error', ttl: 3 });
       return refuse('research_required');
@@ -1555,7 +1569,7 @@ export const ships = {
         }
       }
     }
-    const item = { instanceId: this.nextInstanceId(), defId };
+    const item = { instanceId: this.nextInstanceId(), defId, ...(adventure ? { stationGear: true } : {}) };
     p.moduleInventory.push(item);
     const equipped = shouldFit ? this.fitModule({ shipIndex, slotIndex: fitSlotIndex, instanceId: item.instanceId, operationId }) : false;
     if (shouldFit && !equipped) {
@@ -1563,12 +1577,14 @@ export const ships = {
       if (rollbackIndex >= 0) p.moduleInventory.splice(rollbackIndex, 1);
       return false;
     }
+    if (adventure) registerStationGear(p, defId);
     // Charge only after an explicit Buy & Fit has succeeded, so a rejected fit cannot spend credits.
     if (price > 0) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyModule:' + defId });
     this._clearShopGoalIfMatches('module', defId);
     this.bus.emit('module:purchased', { defId, price, fitSlotIndex: equipped ? fitSlotIndex : null,
       instanceId: item.instanceId, shipIndex: equipped ? shipIndex : null, ...(operationId ? { operationId } : {}) });
-    this.bus.emit('toast', { text: (equipped ? 'Purchased and equipped ' : 'Purchased ') + def.name, kind: 'success', ttl: 3 });
+    this.bus.emit('toast', { text: (equipped ? 'Purchased and equipped ' : 'Purchased ') + def.name
+      + (adventure ? '. Saved in Shipworks for free refits.' : ''), kind: 'success', ttl: 4 });
     return true;
   },
 
@@ -1616,7 +1632,7 @@ export const ships = {
     const owned = this.ownedShip();
     const p = this.state.player;
     if (!def || !owned) return false;
-    if ((p.moduleInventory || []).some((item) => item && item.defId === defId)
+    if (ownsStationGear(p, defId) || (p.moduleInventory || []).some((item) => item && item.defId === defId)
       || (p.ownedShips || []).some((ship) => ship && (ship.fittings || []).includes(defId))) return false;
     const shipDef = SHIP_BY_ID.get(owned.defId);
     return buildSlotList(shipDef).some((slot, slotIndex) => {
@@ -1650,7 +1666,7 @@ export const ships = {
       issued.displacedName = displaced.name;
       // The yard's own kit, swapped out for him: a spare to refit, not a first-hour payday.
       const spare = p.moduleInventory[p.moduleInventory.length - 1];
-      if (spare.defId === displaced.id && !spare.provenance) spare.provenance = issuedProvenance('Helios');
+      if (spare?.defId === displaced.id && !spare.provenance) spare.provenance = issuedProvenance('Helios');
     }
     return issued;
   },
@@ -1758,8 +1774,10 @@ export const ships = {
     const fittedInstances = {};
     for (let i = 0; i < fittings.length; i++) {
       if (!fittings[i]) continue;
+      const included = !grant && !isSurvivalRunLive(this.state.run) && registerStationGear(p, fittings[i]);
       fittedInstances[i] = {
         instanceId: this.nextInstanceId(), defId: fittings[i], provenance: issuedProvenance('Shipyard'),
+        ...(included ? { stationGear: true } : {}),
       };
     }
     p.ownedShips.push({
@@ -1893,7 +1911,7 @@ export const ships = {
     for (let i = 0; i < owned.fittings.length; i++) {
       if (!owned.fittings[i]) continue;
       const inst = this._takeFittedInstance(owned, i);
-      p.moduleInventory.push(inst ? { ...inst } : { instanceId: this.nextInstanceId(), defId: owned.fittings[i] });
+      returnToLocker(p.moduleInventory, inst || { instanceId: this.nextInstanceId(), defId: owned.fittings[i] });
     }
     p.ownedShips.splice(index, 1);
     if (p.activeShipIndex > index) p.activeShipIndex--;
@@ -2073,7 +2091,7 @@ export const ships = {
       return true;
     }
     const next = normalizeShopGoal({ kind, id });
-    if (!next) return false;
+    if (!next || (next.kind === 'module' && ownsStationGear(p, next.id))) return false;
     if (current && current.kind === next.kind && current.id === next.id) return true;
     p.shopGoal = next;
     this.bus.emit('shopGoal:changed', { shopGoal: next });
@@ -2132,7 +2150,8 @@ export const ships = {
     }
     const saucerRefusal = saucerFittingRefusal(shipDef.id, def);
     if (saucerRefusal) return { reason: 'intrinsic_saucer_drive', text: saucerRefusal };
-    if (!this.isUnlocked(def, { swarmGrant }) && !holdsIssuedPart(this.state.player, def.id)) {
+    if (!this.isUnlocked(def, { swarmGrant }) && !holdsIssuedPart(this.state.player, def.id)
+        && !ownsStationGear(this.state.player, def.id)) {
       return { reason: 'research_required', text: defLockReasonText(def) };
     }
     const conflictingDef = findMasslineHeadConflict(owned.fittings, slotIndex, def);
@@ -2154,7 +2173,7 @@ export const ships = {
     const budgetBlocker = outfitBudgetBlocker(shipDef, prospective.fittings);
     if (budgetBlocker) return budgetBlocker;
     if (this.cargoOverflow(owned, prospective.fittings)) {
-      return { reason: 'cargo_overflow', text: 'Cargo would overflow — jettison first' };
+      return { reason: 'cargo_overflow', text: 'This would leave too little room for freight. Sell or transfer cargo first.' };
     }
     return null;
   },
@@ -2176,6 +2195,7 @@ export const ships = {
     }
     if (inst && inst.defId === defId && inst.instanceId) return inst;
     const minted = { instanceId: this.nextInstanceId(), defId };
+    if (!owned.vesselId && ownsStationGear(this.state.player, defId)) minted.stationGear = true;
     owned.fittedInstances[slotIndex] = minted;
     return minted;
   },
@@ -2190,7 +2210,7 @@ export const ships = {
 
   /** Fit a module (by inventory instanceId, or by defId — buying directly into a slot) into a
    *  slot on the active (or given) owned ship. */
-  fitModule({ shipIndex, slotIndex, instanceId, defId, operationId, swarmGrant = false }) {
+  fitModule({ shipIndex, slotIndex, instanceId, defId, operationId, swarmGrant = false, hullDefId, expectedOccupantDefId }) {
     const refuse = (reason) => {
       this.bus.emit('module:fitRefused', {
         shipIndex,
@@ -2214,7 +2234,17 @@ export const ships = {
     let invIdx = -1;
     let def = null;
     if (instanceId == null && defId == null) return refuse('missing_identity');
-    if (instanceId != null) {
+    const collectionId = !isSurvivalRunLive(this.state.run) && resolveCollectionHandle(p, instanceId);
+    if (collectionId) {
+      if (hullDefId != null && hullDefId !== owned.defId) return refuse('different_hull');
+      const current = owned.fittings[slotIndex] || null;
+      if (expectedOccupantDefId !== undefined && current !== expectedOccupantDefId) return refuse('hardpoint_changed');
+      if (current === collectionId) return refuse('already_fitted');
+      defId = collectionId;
+      def = defById(defId);
+      // A recovered unit with the same name belongs to a different ledger.
+      invIdx = p.moduleInventory.findIndex(m => m?.stationGear && !m.stationCopy && m.defId === defId);
+    } else if (instanceId != null) {
       invIdx = p.moduleInventory.findIndex((m) => m.instanceId === instanceId);
       if (invIdx < 0) return refuse('missing_module');
       def = defById(p.moduleInventory[invIdx].defId);
@@ -2255,11 +2285,11 @@ export const ships = {
     // fit carries its provenance/condition through unchanged.
     owned.fittedInstances[slotIndex] = fittedInventoryItem
       ? { ...fittedInventoryItem, defId }
-      : { instanceId: this.nextInstanceId(), defId };
+      : collectionId ? issueStationMount(defId, this.nextInstanceId()) : { instanceId: this.nextInstanceId(), defId };
     if (def.type === 'engine' || def.category === 'engine' || def.slotType === 'engine') delete owned.shipjackDriveRemoved;
 
     // Unfit whatever previously occupied the slot back to inventory after validation succeeds.
-    if (displaced) p.moduleInventory.push({ ...displaced });
+    returnToLocker(p.moduleInventory, displaced);
 
     this.bus.emit('module:equipped', { shipId: this.shipIdFor(shipIndex), slotIndex, defId,
       ...(operationId ? { operationId, instanceId } : {}) });
@@ -2304,7 +2334,7 @@ export const ships = {
       this.bus.emit('toast', { text: `Cargo needs ${overflow.needed} ${pluralWord(overflow.needed, 'slot')}. Removing this module leaves ${overflow.capacity}. Sell or transfer cargo first.`, kind: 'error', ttl: 5 });
       return refuse('cargo_overflow', defId, inst ? inst.instanceId : null);
     }
-    p.moduleInventory.push(inst ? { ...inst } : { instanceId: this.nextInstanceId(), defId });
+    returnToLocker(p.moduleInventory, inst || { instanceId: this.nextInstanceId(), defId });
     this.bus.emit('module:unequipped', { shipId: this.shipIdFor(shipIndex), slotIndex, defId,
       ...(operationId ? { operationId } : {}) });
     this.recomputeIfActive(shipIndex, owned.fittings);
@@ -2321,7 +2351,7 @@ export const ships = {
     if (!owned || !Array.isArray(owned.fittings)) return null;
     if (this.ownedVesselLocationBlocker(owned, shipIndex)) return null;
     const defId = owned.fittings[slotIndex];
-    if (!defId) return null;
+    if (!defId || owned.fittedInstances?.[slotIndex]?.stationCopy) return null;
     const inst = this._takeFittedInstance(owned, slotIndex);
     owned.fittings[slotIndex] = null;
     this.recomputeIfActive(shipIndex, owned.fittings);
@@ -2337,7 +2367,7 @@ export const ships = {
     const inventory = p && Array.isArray(p.moduleInventory) ? p.moduleInventory : null;
     if (!inventory || instanceId == null) return null;
     const index = inventory.findIndex((item) => item && item.instanceId === instanceId);
-    if (index < 0) return null;
+    if (index < 0 || inventory[index].stationCopy) return null;
     const [record] = inventory.splice(index, 1);
     return record || null;
   },
@@ -2521,12 +2551,16 @@ export const ships = {
     const takenByDef = new Map();
     for (const [defId, takeCount] of dryRun.takeByDefId.entries()) {
       const items = [];
+      const fromCollection = ownsStationGear(p, defId);
       for (let i = inventory.length - 1; i >= 0 && items.length < takeCount; i -= 1) {
-        if (!inventory[i] || inventory[i].defId !== defId) continue;
+        if (!inventory[i] || inventory[i].defId !== defId || (fromCollection && !inventory[i].stationGear)) continue;
         // AL-LG-11 — same eligibility read the dry run used: another hull's bound plate and the
         // keepsake souvenir stay in the hold (and ride back into p.moduleInventory untouched).
         if (defId === SCARRED_RAM_PLATE_DEF_ID && !this._scarredRamPlateEligible(owned, inventory[i].instanceId)) continue;
         items.unshift(inventory.splice(i, 1)[0]);
+      }
+      if (fromCollection) {
+        while (items.length < takeCount) items.push(issueStationMount(defId, this.nextInstanceId()));
       }
       if (items.length < takeCount) {
         this.bus.emit('toast', { text: missingModulesText(takeCount - items.length), kind: 'error', ttl: 3 });
@@ -2581,11 +2615,11 @@ export const ships = {
       return false;
     }
     for (const pool of displacedByDef.values()) {
-      for (const inst of pool) inventory.push({ ...inst });
+      for (const inst of pool) returnToLocker(inventory, inst);
     }
     // Any taken item the slot pass did not consume is a dry-run contradiction — put it back.
     for (const items of takenByDef.values()) {
-      for (const item of items) inventory.push(item);
+      for (const item of items) returnToLocker(inventory, item);
     }
 
     // Commit order: rack first (its commit is the fallible one — the module write below is
@@ -2682,6 +2716,7 @@ export const ships = {
     }];
     p.activeShipIndex = 0;
     p.moduleInventory = [];
+    p.gearCollection = bare ? [] : normalizeGearCollection(p.ownedShips[0].fittings);
     p.loadoutPresets = [];
     p.researchedNodes = (NEW_GAME.researchedNodes || []).slice();
     p.researchPoints = NEW_GAME.researchPoints || 0;

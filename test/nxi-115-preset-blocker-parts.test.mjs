@@ -98,7 +98,7 @@ test('an incompatible slot names its part, and missing stock beside it stays nam
   const state = formatLoadoutApplyReason(plan);
   assert.equal(state.reason, 'incompatible_slot');
   assert.ok(state.text.includes('Cargo Pod M'), state.text);
-  assert.ok(state.text.toLowerCase().includes('not in hold: 1× cargo scanner s'), state.text);
+  assert.ok(state.text.toLowerCase().includes('missing gear · 1× cargo scanner s'), state.text);
 });
 
 test('a stale preset keeps its name and refuses with explicit missing ids (NXI-116)', () => {

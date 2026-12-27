@@ -19,8 +19,14 @@ export function settleOwnedVesselYardOperation(owner, payload = {}) {
     if (Object.values(owned.cargo?.items || {}).some((v) => Number(v) > 0)) {
       return { ok: false, reason: 'Empty the vessel cargo hold before release' };
     }
-    // Consume the hull WITH its installed instances; no hidden module refund.
-    const instanceIds = Object.values(owned.fittedInstances || {}).map((m) => m?.instanceId).filter(Boolean);
+    // The yard only buys the vessel's own parts. Personal equipment was
+    // excluded from the quote and any original paid unit returns to storage.
+    const instanceIds = [];
+    for (const item of Object.values(owned.fittedInstances || {})) {
+      if (item?.stationGear) {
+        if (!item.stationCopy) p.moduleInventory.push({ ...item });
+      } else if (item?.instanceId) instanceIds.push(item.instanceId);
+    }
     p.ownedShips.splice(index, 1);
     if (p.activeShipIndex > index) p.activeShipIndex--;
     bus.emit('ship:released', { vesselId: payload.vesselId, defId: owned.defId,
@@ -33,6 +39,7 @@ export function settleOwnedVesselYardOperation(owner, payload = {}) {
   }
   const definition = componentDefinition(owned.fittings[slotIndex]);
   if (payload.action === 'extract') {
+    if (owned.fittedInstances?.[slotIndex]?.stationGear) return { ok: false, reason: 'Refit collection equipment in Shipworks' };
     const expectedInstanceId = owner._reconcileFittedInstance(owned, slotIndex)?.instanceId;
     if (!owner.unfitModule({ shipIndex: index, slotIndex })) return { ok: false, reason: 'Module cannot be removed without overflowing cargo' };
     const instance = p.moduleInventory.find((m) => m.instanceId === expectedInstanceId);

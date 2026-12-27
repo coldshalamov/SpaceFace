@@ -79,6 +79,7 @@ export function quoteModuleSale(state, { instanceId } = {}) {
   const item = matches[0], definition = FITTING_BY_ID.get(item.defId);
   if (!definition || definition.intrinsicHull || !Number.isFinite(definition.price) || definition.price <= 0) return bad('This component has no resale market');
   if (item.provenance?.source === 'issued') return bad(`${item.provenance.label}. Yours to fly, not to sell`);
+  if (item.stationGear || item.stationCopy) return bad('Permanent collection equipment is free to refit and has no resale value');
   const inspection = inspectComponentProvenance(state, item);
   if (inspection.unresolved && !fence) return bad(inspection.reason);
   if (fence) {

@@ -90,9 +90,10 @@ export function describeOutfittingSpendConfirm(def, credits, opts = {}) {
   // opts.jobImpact: what the swap does to a held or offered job that gates on a fitted tool.
   const fitLine = (willFit
     ? (opts.replacesName
-      ? ' Replaces ' + opts.replacesName + ' on confirmation; ' + opts.replacesName + ' goes to module inventory.'
+      ? ' Replaces ' + opts.replacesName + '. You keep both parts.'
       : ' Will fit into an open hardpoint on confirmation.')
-    : ' Goes to module inventory.')
+    : ' Added to your collection.')
+    + ' Refit free at any Shipworks. Uses no cargo space.'
     + (opts.jobImpact ? ' ' + opts.jobImpact : '');
   const riskLine = danger
     ? (avail > 0 && price >= avail * 0.5

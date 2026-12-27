@@ -9,6 +9,7 @@ import {
   outfitBudgetBlocker,
   stationShopOffer,
 } from '../../systems/ships.js';
+import { ownsStationGear } from '../../systems/stationGear.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { MODULE_BY_ID } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
@@ -108,6 +109,13 @@ export function describeOutfittingPurchase(def, player = {}, slots = [], fitting
     ? fitBlockerForSlot(shipDef, safeFittings, emptyCompatibleSlots[0].index, def)
     : null;
 
+  if (ownsStationGear(player, def.id)) {
+    return {
+      state: 'owned', unlocked: true, afford: true, hasSlot, fitSlotIndex, disabled: true,
+      label: 'Owned', price: 0,
+      title: 'Select a compatible slot in Shipworks to fit ' + def.name + ' for free.',
+    };
+  }
   if (standingLocked) {
     const factionName = factionDisplayName(def.exclusivity.factionId);
     return {
@@ -175,10 +183,10 @@ export function describeOutfittingPurchase(def, player = {}, slots = [], fitting
       hasSlot,
       fitSlotIndex,
       disabled: false,
-      label: 'Buy to Inventory',
+      label: 'Buy once',
       title: fitBlocker && fitBlocker.text
-        ? def.name + ' cannot fit now: ' + fitBlocker.text + '. Buy it into inventory or lighten the build first.'
-        : def.name + ' fits this hull, but every compatible slot is full. Buy it into inventory or unfit a module first.',
+        ? def.name + ' cannot fit now: ' + fitBlocker.text + '. Add it to your collection or lighten the build first.'
+        : def.name + ' fits this hull, but every compatible slot is full. Add it to your collection or remove a module first.',
       fitBlocker,
       price,
     };
@@ -209,8 +217,8 @@ export function describeOutfittingPurchase(def, player = {}, slots = [], fitting
     hasSlot,
     fitSlotIndex,
     disabled: false,
-    label: 'Buy to Inventory',
-    title: 'No compatible ' + def.slotType + ' ' + def.size + ' slot on this hull. Buy it into inventory for another ship.',
+    label: 'Buy once',
+    title: 'No compatible ' + def.slotType + ' ' + def.size + ' slot on this hull. Add it to your collection for another ship.',
     price,
   };
 }

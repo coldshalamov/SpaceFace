@@ -15,6 +15,7 @@ import { resetEntityTransforms } from './transformTable.js';
 import { createGameState } from './gameState.js';
 import { createTimeEffects } from './timeEffects.js';
 import { resetFreshRunSystems } from './runReset.js';
+import { normalizeGearCollection } from '../systems/stationGear.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 import { NEW_GAME, resolveNewGameStarter } from '../data/newGameDefaults.js';
 import { applyRacingLoadout } from '../data/racingLoadouts.js';
@@ -143,6 +144,7 @@ function applyStarterPick(state, ships, opts) {
   owned.fittings = ships && typeof ships.fittingsFromDefaults === 'function'
     ? ships.fittingsFromDefaults(starter.shipId, starter.fittedModules || [])
     : [];
+  p.gearCollection = normalizeGearCollection(owned.fittings);
   owned.appearance = defaultShipAppearance(starter.shipId);
   // ships.newGame() already published a role packet for the legacy hull while the run is in
   // loading; the held briefing is replaced by this republish naming the hull actually picked.
@@ -223,6 +225,7 @@ export async function runNewGameSimBoot({
     state.player.ownedShips = [{ defId: swarmHullId || NEW_GAME.shipId || 'ship_kestrel', fittings: [] }];
     state.player.activeShipIndex = 0;
     state.player.moduleInventory = [];
+    state.player.gearCollection = [];
     state.player.researchedNodes = (NEW_GAME.researchedNodes || []).slice();
     state.player.researchPoints = NEW_GAME.researchPoints || 0;
   }

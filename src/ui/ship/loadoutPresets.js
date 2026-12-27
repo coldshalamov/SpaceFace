@@ -39,7 +39,7 @@ const MASSLINE_LABEL_KEY_BY_ID = Object.freeze({
 
 const APPLY_REASON_LABELS = Object.freeze({
   dock_to_refit: 'Dock to refit',
-  missing_modules: 'Modules not in hold',
+  missing_modules: 'Missing equipment',
   cargo_overflow: 'Cargo would overflow',
   research_required: 'Research required',
   massline_head_conflict: 'Massline heads conflict',
@@ -211,11 +211,11 @@ export function formatLoadoutApplyReason(applyResult, { dockLabel = 'Dock to ref
   // research) stay distinguishable instead of collapsing to one count.
   const missingParts = Array.isArray(applyResult && applyResult.missingParts) ? applyResult.missingParts : [];
   const slotBlockers = Array.isArray(applyResult && applyResult.slotBlockers) ? applyResult.slotBlockers : [];
-  const missingText = missingParts.length ? `Not in hold: ${missingStockList(missingParts)}` : '';
+  const missingText = missingParts.length ? `Missing gear · ${missingStockList(missingParts)}` : '';
   if (reason === 'missing_modules') {
     if (missingText) return { ok: false, reason, text: missingText };
     const missingCount = Math.max(1, Math.round(finite(applyResult && applyResult.missingCount, 1)));
-    const text = `${counted(missingCount, 'module', 'modules')} not in hold`;
+    const text = `${counted(missingCount, 'module', 'modules')} missing`;
     return { ok: false, reason, text };
   }
   const segments = composeSlotBlockerSegments(slotBlockers);

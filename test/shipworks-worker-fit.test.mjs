@@ -134,7 +134,7 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
     stage.onShow();
     const slotfield = dom.regions.get('.sx-sw__slotfield'), chooser = dom.regions.get('.sx-sw__chooser');
     const anchor = { getAttribute: key => key === 'data-spatial-slot' ? String(slot) : null, closest: sel => sel === '[data-spatial-slot]' ? anchor : null };
-    const open = async () => { await slotfield.fire(anchor); assert.match(chooser.innerHTML, /In your hold/); };
+    const open = async () => { await slotfield.fire(anchor); assert.match(chooser.innerHTML, /Your gear/); };
     const button = () => {
       const b = { disabled: false, getAttribute: key => key === 'data-fit-inv' ? item.instanceId : key === 'data-fit-inv-slot' ? String(slot) : null };
       b.closest = sel => sel === '[data-fit-inv]' ? b : null; return b;
@@ -228,6 +228,7 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
     assert.ok(paid.events.some(e => e.t === 'module:purchased' && e.p.operationId === purchases[1].operationId));
     assert.equal(main.player.credits, 20000 - purchases[1].expectedPrice);
     assert.equal(main.player.ownedShips[0].fittings[slot], item.defId);
+    assert.ok(main.player.gearCollection.includes(item.defId), 'the same paused worker reply publishes permanent ownership');
     dispatch({ events: paid.events.filter(e => e.t !== 'module:purchased') });
     await Promise.resolve();
     assert.ok(stage.el.classList.contains('is-choosing'), 'equipped alone cannot settle a purchase');
@@ -235,6 +236,24 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
     dispatch({ events: paid.events.filter(e => e.t === 'module:purchased') }); await retry;
     assert.equal(stage.el.classList.contains('is-choosing'), false);
     assert.ok(cues.includes('sfx_ui_switch_detent'));
+    registry.get('ships').unfitModule({ shipIndex: 0, slotIndex: slot }); await tick();
+    await open();
+    assert.match(chooser.innerHTML, /Fit free/);
+    assert.doesNotMatch(chooser.innerHTML, /data-buyfit="mod_cargo_net_s"/);
+    const freeId = chooser.innerHTML.match(/data-fit-inv="(station:mod_cargo_net_s)"/)?.[1];
+    assert.ok(freeId, 'the chooser offers the collection entry instead of a second purchase');
+    const free = button();
+    free.getAttribute = key => key === 'data-fit-inv' ? freeId : key === 'data-fit-inv-slot' ? String(slot) : null;
+    const refitting = chooser.fire(free);
+    const refitReply = await tick(ring.drain());
+    assert.ok(refitReply.events.some(e => e.t === 'module:equipped' && e.p.instanceId === freeId));
+    dispatch(refitReply); await refitting;
+    assert.equal(main.player.ownedShips[0].fittings[slot], item.defId);
+    assert.equal(main.player.credits, 20000 - purchases[1].expectedPrice);
+    assert.equal(stage.el.classList.contains('is-choosing'), false);
+    await open();
+    assert.match(chooser.innerHTML, /data-rig-word="Owned · Fitted"/);
+    assert.doesNotMatch(chooser.innerHTML, /data-fit-inv="station:mod_cargo_net_s"/);
     registry.get('ships').unfitModule({ shipIndex: 0, slotIndex: slot }); await tick();
     await open();
     const hiddenButton = button(), duringHide = chooser.fire(hiddenButton); ring.drain(); stage.onHide(); await duringHide;

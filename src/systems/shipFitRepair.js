@@ -16,6 +16,7 @@
 // The function takes the sim state explicitly plus the small ships-owned callbacks it must
 // not duplicate (instance take/mint, active-hull recompute, ship id, refusal sentence —
 // `_takeFittedInstance` is also used by fit/unfit paths that stay in ships.js).
+import { returnToLocker } from './stationGear.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { defById } from '../data/fittings.js';
 import { buildSlotList, fits } from '../data/rigShelves.js';
@@ -67,7 +68,7 @@ export function reconcileIllegalFittings(state, deps) {
       const inst = deps.takeFittedInstance(owned, slotIndex);
       owned.fittings[slotIndex] = null;
       if (!Array.isArray(p.moduleInventory)) p.moduleInventory = [];
-      p.moduleInventory.push(inst ? { ...inst } : { instanceId: deps.nextInstanceId(), defId });
+      returnToLocker(p.moduleInventory, inst || { instanceId: deps.nextInstanceId(), defId });
       movedHere += 1;
       deps.bus.emit('toast', {
         text: (deps.fitRefusalText(slot, def) || (def ? def.name : String(defId)) + ' does not fit this slot') + ' It is in your inventory.',

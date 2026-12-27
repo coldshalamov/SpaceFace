@@ -1218,8 +1218,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         host.domainDiffer.invalidateLeaf('player.moduleInventory');
       }
     });
-    const offFitFitting = bus.on('module:equipped', () => host.domainDiffer.invalidateLeaf('player.moduleInventory'));
-    const offUnfitFitting = bus.on('module:unequipped', () => host.domainDiffer.invalidateLeaf('player.moduleInventory'));
+    const offFittings = ['module:equipped', 'module:unequipped', 'module:purchased',
+      'ship:loadoutPresetApplied', 'ship:purchased', 'ship:sold', 'ship:released'].map(event => bus.on(event, () => {
+      host.domainDiffer.invalidateLeaf('player.moduleInventory');
+      if (event === 'module:purchased' || event === 'ship:purchased') host.domainDiffer.invalidateLeaf('player.gearCollection');
+    }));
     const offLedgerLoad = bus.on('save:loaded', () => {
       host.domainDiffer.invalidateLeaf('shipLedger.board');
       // Restore identity must accompany its receipt, including paused Import/Continue.
@@ -1272,8 +1275,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       offBoardUpdate(); offAccepted(); offCastBar();
       for (const off of offTerminal) off();
       offRep();
-      offCraftFitting(); offFitFitting();
-      offUnfitFitting();
+      offCraftFitting();
+      for (const off of offFittings) off();
       offLedgerLoad();
       for (const off of offSectorIdentity) off();
       offOutpostsChanged();

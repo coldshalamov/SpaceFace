@@ -4,6 +4,8 @@
 // not hold and this hull can carry is the one handed over (ships.canIssuePart decides).
 // `replaces` is the stock part it takes the mount from when there is no free one. A set with
 // `fit` goes on the ship at the desk, so the next flight has the move.
+import { SHIP_BY_ID } from './ships.js';
+
 const row = (defId, line, replaces = null) => Object.freeze({ defId, line, replaces });
 
 const SWING = 'Hook something heavy, then boost. It throws you round it.';
@@ -18,14 +20,14 @@ export const STORY_PARTS = Object.freeze({
     legacyDefId: 'mod_mining_laser_s',
     byHull: Object.freeze({
       ship_kestrel: Object.freeze([row('mod_swing_drive_s', SWING, 'mod_drill_amp')]),
-      ship_mule: Object.freeze([row('wpn_snarl_s', 'Web them together, then put your bow through the knot.', 'wpn_autocannon_s')]),
-      ship_wasp: Object.freeze([row('wpn_concussion_cannon_s', 'Kick them spinning as you pass, then ram.', 'wpn_pulse_laser_s')]),
+      ship_mule: Object.freeze([row('wpn_snarl_s', 'Web them together, then put your bow through the knot.', SHIP_BY_ID.get('ship_mule').stockGuns[0])]),
+      ship_wasp: Object.freeze([row('wpn_concussion_cannon_s', 'Kick them spinning as you pass, then ram.', SHIP_BY_ID.get('ship_wasp').stockGuns[0])]),
     }),
     any: Object.freeze([
       row('mod_swing_drive_s', SWING), row('wpn_concussion_cannon_s', THROW), row('wpn_flamethrower_s', BURN),
     ]),
   }),
-  // Rook, when the cinder board is cleared. Goes in the hold: a second way to fly, not a swap.
+  // Rook, when the cinder board is cleared. The pilot chooses when to fit it.
   rook: Object.freeze({
     id: 'rook', giver: 'ROOK', fit: false,
     legacyDefId: 'wpn_pulse_laser_s',

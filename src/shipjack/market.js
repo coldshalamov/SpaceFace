@@ -35,6 +35,9 @@ export function valuationBreakdown(vessel, owned, { illicit = false, saturation 
     const def = FITTING_BY_ID.get(defId);
     if (!def) return null;
     const instance = owned?.fittedInstances?.[slotIndex];
+    // A collection mount belongs to the pilot at every berth. It contributes
+    // nothing to a prize sale, stripping estimate, or title settlement.
+    if (instance?.stationGear || instance?.stationCopy) return null;
     const condition = componentCondition(instance?.condition);
     return { slotIndex, defId, instanceId: instance?.instanceId || null, condition,
       value: money(def.price * 0.3 * condition), labor: Math.max(40, money(def.price * 0.04)),

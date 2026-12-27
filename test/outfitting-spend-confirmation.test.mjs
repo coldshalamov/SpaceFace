@@ -491,7 +491,7 @@ function getConfirmDialog() {
   assert.equal(fit.fitSlotIndex, 0, 'fitSlotIndex points at the open slot');
 
   const full = describeOutfittingPurchase(mod, { credits: 10000, researchedNodes: ['tech_deflectors'] }, slots, ['mod_shield_booster_s']);
-  assert.equal(full.label, 'Buy to Inventory', 'a full compatible slot keeps purchase distinct from fitting');
+  assert.equal(full.label, 'Buy once', 'a full compatible slot keeps purchase distinct from fitting');
   assert.match(full.title, /every compatible slot is full/i);
   assert.equal(masslineHeadOutcome({ mods: { masslineHeadId: 'transverse_snare' } }), 'Massline free-target crossing snare');
 }

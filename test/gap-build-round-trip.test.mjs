@@ -508,8 +508,8 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   // A copy already in the hold: the row offers that copy, never a second purchase.
   const owned = pilot({ nodes: [SWARM_RANK_BOUNCE_ID], ticket: true });
   assert.equal(owned.counter(BANK_SHOT).event, 'module:purchased', 'bought to the hold: no slot named');
-  assert.equal(owned.row(SWARM_RANK_BOUNCE_ID).buy.text, 'Fit Bank Shot from your hold');
-  assert.match(owned.row(SWARM_RANK_BOUNCE_ID).buy.label, /Bank Shot from your hold/);
+  assert.equal(owned.row(SWARM_RANK_BOUNCE_ID).buy.text, 'Fit Bank Shot free');
+  assert.match(owned.row(SWARM_RANK_BOUNCE_ID).buy.label, /Bank Shot free/);
 
   // That copy on a purse too short for a second: the copy is the pilot's already. The counter's
   // own row would ask for the price again; the card offers the fit and names neither a price
@@ -518,7 +518,7 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   assert.equal(ownedAndShort.counter(BANK_SHOT).event, 'module:purchased', 'bought to the hold first');
   ownedAndShort.state.player.credits = 500;
   const spare = ownedAndShort.row(SWARM_RANK_BOUNCE_ID);
-  assert.deepEqual([spare.price, spare.note, spare.buy && spare.buy.text], [null, null, 'Fit Bank Shot from your hold'],
+  assert.deepEqual([spare.price, spare.note, spare.buy && spare.buy.text], [null, null, 'Fit Bank Shot free'],
     'a held rig is something to fit, never a price to find');
 
   // A long build. The card that lists ahead of the gun cards is flown and bought nowhere
@@ -577,7 +577,7 @@ test('the panel quotes the counter: its price is what the counter charges, its r
   assert.equal(heldTall.counter(TWIN_MOUNT).event, 'module:purchased', 'the rank-two rig bought to the hold');
   const fromHold = heldTall.row(SWARM_RANK_SHOT_ID);
   assert.deepEqual([fromHold.price, fromHold.note, fromHold.buy && fromHold.buy.text],
-    [null, null, 'Fit Twin Mount from your hold'], 'a rig already held is the way to one more rank, whatever else is for sale');
+    [null, null, 'Fit Twin Mount free'], 'a rig already held is the way to one more rank, whatever else is for sale');
 
   // The block's words, read off the nodes a browser would lay out.
   const previousDocument = globalThis.document;
@@ -617,8 +617,8 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     // copy they own, never a second purchase.
     const heldCopy = ofTag(blockFor(afterTicket, () => {}), 'button');
     assert.equal(heldCopy.length, 1);
-    assert.equal(heldCopy[0].textContent, 'Fit Bank Shot from your hold');
-    assert.equal(heldCopy[0].getAttribute('aria-label'), 'Fit Bank Shot from your hold for one more Bounce rank');
+    assert.equal(heldCopy[0].textContent, 'Fit Bank Shot free');
+    assert.equal(heldCopy[0].getAttribute('aria-label'), 'Fit Bank Shot free for one more Bounce rank');
     // The key opens the counter on the slot its rig would take, and hands it that rig to lead
     // with: the player lands on its row, not the first of the list.
     const opened = [];
@@ -626,7 +626,7 @@ test('the panel quotes the counter: its price is what the counter charges, its r
     assert.deepEqual(opened, [[priced.buy.slotIndex, BANK_SHOT]], 'one press: that slot, that rig');
     // A held copy on a short purse is still something to fit: one control, and no shortfall in words.
     const spareBlock = blockFor(ownedAndShort, () => {});
-    assert.deepEqual(ofTag(spareBlock, 'button').map((n) => n.textContent), ['Fit Bank Shot from your hold']);
+    assert.deepEqual(ofTag(spareBlock, 'button').map((n) => n.textContent), ['Fit Bank Shot free']);
     assert.doesNotMatch(words(spareBlock), /need|cr\b/i, 'no price and no shortfall on a card the pilot owns');
 
     // A berth with no outfitting bay, and a hull whose every utility slot carries the rig: each

@@ -69,14 +69,14 @@ import { laneCommandSink, nextLaneToken } from '../../../core/simLaneCommands.js
 import { reservedCargoQuantity } from '../../../systems/cargo.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
-import { instanceIdentityText } from '../../../systems/shipLedger.js';
-import { holdsIssuedPart, inspectComponentProvenance, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
-import { registryOwnerLabel } from '../../../shipjack/model.js';
+import { holdsIssuedPart, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
+import { groupedLockerRows, heldCopyOf, lockerIdentity, shipworksLocker } from '../shipworksLocker.js';
 import { normalizeModuleProvenance } from '../../../data/lineProgression.js';
 import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.js';
 import { buildParkedHoldModel } from '../../navigation/cargoDeck.js';
 import { forwardAccelFor, governedFightSpeedFor, travelSpeedFor, turnRecordText } from '../../../systems/shipCapabilities.js';
 import { SHIPS, SHIP_BY_ID } from '../../../data/ships.js';
+import { ownsStationGear } from '../../../systems/stationGear.js';
 import { adventureRigShelf } from '../../../data/rigShelves.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { describeHullRole } from '../../../data/shipRoleLattice.js';
@@ -208,7 +208,7 @@ export function resolveShopGoal(state, stationId = null) {
   const raw = state && state.player && state.player.shopGoal;
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return null;
   const kind = raw.kind === 'ship' ? 'ship' : raw.kind === 'module' ? 'module' : null;
-  if (!kind) return null;
+  if (!kind || (kind === 'module' && ownsStationGear(state.player, raw.id))) return null;
   const def = kind === 'ship' ? SHIP_BY_ID.get(raw.id) : FITTABLE_BY_ID.get(raw.id);
   if (!def) return null;
   const activeStationId = stationId != null
@@ -270,7 +270,7 @@ export function playerOwnsLineHeadOrPowerRank(player) {
   const fittedRanks = player && player.pilot && player.pilot.fitted;
   if (fittedRanks && typeof fittedRanks === 'object'
     && Object.values(fittedRanks).some((rank) => Number(rank) > 0)) return true;
-  const ownedDefIds = new Set();
+  const ownedDefIds = new Set(player?.gearCollection || []);
   for (const ship of (player && player.ownedShips) || []) {
     for (const id of (ship && ship.fittings) || []) if (id) ownedDefIds.add(id);
   }
@@ -629,11 +629,6 @@ const RANK_RIGS_BY_TRAIT = (() => {
 /** The counter's own label set into the row's status, which reads on after a middot. */
 const inSentenceCase = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
-function heldCopyOf(player, defId) {
-  return (player.moduleInventory || [])
-    .some((item) => item && item.defId === defId && typeof item.instanceId === 'string' && item.instanceId);
-}
-
 /**
  * The slot a rig would take to lend one more rank of `traitId`, or -1. The empty slot the counter
  * names first; else the first utility slot whose occupant lends the trait less rank than this rig
@@ -725,7 +720,7 @@ function buildRow(state, id, rank, held, buyer) {
   // A copy in the hold is the player's already, whatever the purse: the hold leads the chooser
   // with a Fit verb of its own, on the instance it names.
   if (shelf.held) {
-    row.buy = { ...buy, text: `Fit ${rig} from your hold`, label: `Fit ${rig} from your hold for one more ${row.name} rank` };
+    row.buy = { ...buy, text: `Fit ${rig} free`, label: `Fit ${rig} free for one more ${row.name} rank` };
     return row;
   }
   row.price = quote.price;
@@ -830,7 +825,7 @@ function discoveredRig(state, buyer, id, fitted, pinned) {
     row.buy = row.note = row.route = null;
     row.status += ' · rank ' + fitted + '/' + route.cap;
   } else if (owned) {
-    row.status += ' · in hold';
+    row.status += ' · fit free';
     row.route = null;
   } else {
     if (status === 'Stocked' && !row.buy) row.status += ' · ' + fmt(row.stockPrice) + ' cr';
@@ -4882,55 +4877,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const shopStationId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
     const researched = ctx.state.player?.researchedNodes || [];
     const { available, refused, held } = adventureRigShelf(slot, FITTABLE_BY_ID,
-      ctx.state.player?.moduleInventory,
-      d => !d.shopOffers?.[shopStationId]?.afterStarterTicket || researched.includes(d.requiresTech)
-        || stationShopOffer(d, shopStationId, ctx.state));
+      shipworksLocker(ctx.state.player),
+      d => !ownsStationGear(ctx.state.player, d.id)
+        && (!d.shopOffers?.[shopStationId]?.afterStarterTicket || researched.includes(d.requiresTech)
+          || stationShopOffer(d, shopStationId, ctx.state)));
     const compat = sortIdsByIntent(available.map(d => d.id)).map(id => FITTABLE_BY_ID.get(id));
     const hardpoint = hardpointClassOf(slot);
     const ringPct = Math.round(TURRET_RING_OUTPUT * 100);
 
-    // NXI-127 — a provenance/condition-tagged instance keeps its own row: two identical catalog
-    // units with different identities never collapse into one pristine-looking count, and the
-    // Fit verb still carries the identity group's own instanceId. Pristine units share the
-    // empty signature and collapse exactly as before.
-    // SHIFT-42 — a salvaged unit names its last legitimate (recognised) owner when the
-    // shipjack registry still traces it; untracked or ownerless units stay anonymous.
-    // Read-only evidence: this never changes the unit's title.
-    const priorOwnerText = (item) => {
-      if (!item) return '';
-      const evidence = inspectComponentProvenance(ctx.state, item);
-      if (!evidence.tracked || !evidence.sourceVesselId) return '';
-      const vessels = (ctx.state.player && ctx.state.player.shipjack && ctx.state.player.shipjack.vesselsById)
-        || (ctx.state.shipjack && ctx.state.shipjack.vesselsById) || {};
-      const vessel = vessels[evidence.sourceVesselId];
-      const ownerId = vessel && (vessel.recognizedOwner || vessel.originalOwner);
-      if (!ownerId || ownerId === 'unregistered') return '';
-      return `last legitimate owner: ${registryOwnerLabel(ownerId)}`;
-    };
-    const withPriorOwner = (text, item) => {
-      const owner = priorOwnerText(item);
-      if (!owner) return text;
-      return text ? `${text} · ${owner}` : owner;
-    };
-    const holdByDef = new Map();
-    const holdRefusedByDef = new Map();
-    for (const { item, d, accepted } of held) {
-      const instText = withPriorOwner(instanceIdentityText(item), item);
-      // Row 500 — a unit with a recorded history keeps its tier rim on the icon
-      // (copper/silver/gold/pearl/paper), the same mark the hull part shows.
-      const provMark = (normalizeModuleProvenance(item, d) || {}).mark || null;
-      const key = d.id + '|' + instText;
-      if (accepted) {
-        const row = holdByDef.get(key) || { d, count: 0, instanceId: item.instanceId, instText, provMark };
-        row.count += 1;
-        holdByDef.set(key, row);
-      } else {
-        // Right size, wrong mount — the buy list refuses these in words; the hold must too.
-        const row = holdRefusedByDef.get(key) || { d, count: 0, instanceId: item.instanceId, instText, provMark };
-        row.count += 1;
-        holdRefusedByDef.set(key, row);
-      }
-    }
+    const { holdByDef, holdRefusedByDef } = groupedLockerRows(ctx.state, held);
     // Provenance gives individual copies their own rows, but the fitting, its stats and
     // its blockers are the same as the shop copy. Keep that work local to this render.
     const heldFits = new Map();
@@ -4949,7 +4904,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const hasSableService = sableVennServiceAvailable(ctx.state);
     const sableTrialButton = d => hasSableService
       ? `<button type="button" ${stationControlAttrs('sable-demo')} class="k-word k-word--fine" data-sable-demo="${escapeHtml(d.id)}" data-sable-slot="${slotIndex}" aria-label="Sable Venn: demonstrate ${escapeHtml((partFacts(d.id) || {}).name || d.name)}">${stationControlLabel('sable-demo')}</button>` : '';
-    const holdRowHtml = ({ d, count, instanceId, instText, mountBlock, provMark }) => {
+    const holdRowHtml = ({ d, count, instanceId, instText, mountBlock, provMark, collection }) => {
+      const equipped = collection && fittedId === d.id;
+      const registered = ownsStationGear(ctx.state.player, d.id);
+      if (equipped) {
+        const installed = s.fittedInstances?.[slotIndex];
+        instText = lockerIdentity(ctx.state, installed);
+        provMark = (normalizeModuleProvenance(installed, d) || {}).mark || null;
+      }
       const fit = compareFit(d);
       heldFits.set(d.id, fit);
       const { headConflict, budgetBlocker, chips } = fit;
@@ -4961,21 +4923,23 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const researchBlock = (d.requiresTech && !researched.includes(d.requiresTech) && !stationShopOffer(d, shopStationId, ctx.state)
         && !holdsIssuedPart(ctx.state && ctx.state.player, d.id)
         ? 'Research required: ' + techDisplayName(d.requiresTech) : null) || standingBlock;
-      const blocked = mountBlock || headConflict || budgetBlocker || researchBlock;
+      const blocked = !equipped && (mountBlock || headConflict || budgetBlocker || (!registered && researchBlock));
       const blockedText = mountBlock
         ? (mountRefusal(slot, d) || fitRefusalText(slot, d) || `${(partFacts(d.id) || {}).name || d.name} does not fit this slot`)
         : headConflict
           ? `Unfit ${headConflict.name} before installing another Massline head.`
-          : researchBlock || (budgetBlocker && budgetBlocker.text) || '';
+          : (!registered && researchBlock) || (budgetBlocker && budgetBlocker.text) || '';
       const countTag = count > 1 ? ` ×${count}` : '';
       // P2 — the ladder is Mk I/II/III and the role says what the part is. The intent lives in the
       // group heading above the row, not as a repeated middot on every line.
       const facts = partFacts(d.id);
       const metaFallback = partMetaHtml(facts, d.id);
-      const btn = blocked
-        ? `<span class="k-t-fine k-38 sx-modrow__lock">In hold${countTag}</span>`
-        : `<button type="button" ${stationControlAttrs('fit-from-hold')} class="k-word k-word--fine k-word--primary sx-modrow__buy" data-fit-inv="${escapeHtml(instanceId)}" data-fit-inv-slot="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>Fit${countTag}</button>`;
-      const sale = quoteModuleSale(ctx.state, { instanceId });
+      const btn = equipped
+        ? '<span class="k-t-fine sx-modrow__eq">Fitted</span>'
+        : blocked
+        ? `<span class="k-t-fine k-38 sx-modrow__lock">Owned${countTag}</span>`
+        : `<button type="button" ${stationControlAttrs('fit-from-hold')} class="k-word k-word--fine k-word--primary sx-modrow__buy" data-fit-inv="${escapeHtml(instanceId)}" data-fit-inv-slot="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? (collection ? 'Fit free' : 'Fit') : 'Dock to fit'}${countTag}</button>`;
+      const sale = collection ? { ok: false } : quoteModuleSale(ctx.state, { instanceId });
       const sellBtn = sale.ok
         ? `<button type="button" ${stationControlAttrs('sell-from-hold')} class="k-word k-word--fine sx-modrow__buy" data-sell-inv="${escapeHtml(instanceId)}">${stationControlLabel('sell-from-hold')} <small class="k-38">${fmt(sale.quote.amount)} cr</small></button>` : '';
       const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
@@ -4983,7 +4947,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         ? `<span class="sx-provmark" data-mark="${escapeHtml(provMark)}" tabindex="0" role="img" aria-label="${escapeHtml(provMark)} rim" data-why="${escapeHtml(provMark)} rim">${thumbHtml}</span>`
         : thumbHtml;
       return (
-        `<li data-rig-word="${escapeHtml(blockedText || (availability.outfitEnabled ? 'Owned · Fit free' : availability.outfitLabel))}" class="k-row sx-modrow sx-modrow--hold${blocked ? ' is-locked' : ''}"${headConflict ? '' : ` data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
+        `<li data-gear="${collection ? 'collection' : 'spare'}" data-rig-word="${escapeHtml(equipped ? 'Owned · Fitted' : blockedText || (availability.outfitEnabled ? 'Owned · Fit free' : availability.outfitLabel))}" class="k-row sx-modrow sx-modrow--hold${blocked ? ' is-locked' : ''}"${headConflict ? '' : ` data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${iconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
             `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
             `<span class="k-row__sub sx-modrow__metrics">${chips}</span>` +
@@ -4991,7 +4955,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
               ['copy', facts ? facts.sentence : ''],
               ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
               ['note', instText ? `This unit: ${instText}` : ''],
-              [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : 'Already paid for — fits this slot.'],
+              [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : equipped ? 'Fitted here. Remove it to leave this slot open.' : collection ? 'Yours permanently. Fit free on any compatible hull.' : 'Stored part. Fits this slot.'],
             ])}</span></span>` +
           `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}${sellBtn}</span>` +
         `</li>`
@@ -5004,6 +4968,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         .sort((a, b) => compareParts(partFacts(a.d.id), partFacts(b.d.id)))
         .map((r) => ({ row: { ...r, mountBlock: true } })));
     const holdList = intentGroupedHtml(holdRows, (entry) => holdRowHtml(entry.row));
+    const partCount = new Set([...compat.map(d => d.id), ...held.filter(r => r.accepted).map(r => r.d.id)]).size;
 
     // fh2 first buy: price every shown row once, then pick the one row that wears "Start here"
     // (the cheapest buyable Line head, only while no head or power rank is owned).
@@ -5021,7 +4986,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // NXI-127 — the fitted occupancy's instance record names THIS unit (recovered/worn) so the
       // selected instance does not read as a generic pristine catalog unit.
       const equippedInstText = equipped
-        ? withPriorOwner(instanceIdentityText((s.fittedInstances || {})[slotIndex]), (s.fittedInstances || {})[slotIndex])
+        ? lockerIdentity(ctx.state, s.fittedInstances?.[slotIndex])
         : '';
       // Row 500 — the fitted unit's recorded history rims its icon with the tier mark.
       const equippedMark = equipped
@@ -5042,10 +5007,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const detailName = facts ? facts.name : d.name;
       const actionDetail = equipped ? 'Installed in this slot.'
         : purchase.disabled ? purchase.title
-        : headConflict ? `Unfit ${headConflict.name} before installing another Massline head. This purchase goes to inventory.`
-        : selectedBudgetBlocker ? `${selectedBudgetBlocker.text || 'This fitting exceeds the hull budget'}. This purchase goes to inventory.`
+        : headConflict ? `Unfit ${headConflict.name} before installing another Massline head. You can still add this to your collection.`
+        : selectedBudgetBlocker ? `${selectedBudgetBlocker.text || 'This fitting exceeds the hull budget'}. You can still add this to your collection.`
         : selectedFit && fittedId
-        ? `Buy ${detailName} and replace ${replacedName || 'the fitted module'}; the removed module goes to inventory.${ringNote}`
+        ? `Buy ${detailName} and replace ${replacedName || 'the fitted module'}. You keep both parts.${ringNote}`
         : selectedFit
           ? `Buy ${detailName} and fit it to this ${slot.type} ${slot.size} slot.${ringNote}`
         : purchase.title;
@@ -5058,7 +5023,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         : selectedBudgetBlocker ? selectedBudgetBlocker.text || 'Over hull budget'
         : !availability.outfitEnabled ? availability.outfitLabel : '';
       const rigWord = equipped ? 'Fitted' : rigPurchaseLine(purchase, refusal);
-      const buyWord = availability.outfitEnabled ? (selectedFit ? (fittedId ? 'Buy & Replace' : 'Buy & Fit') : 'Buy to Inventory') : 'Dock to fit';
+      const buyWord = availability.outfitEnabled ? (selectedFit ? (fittedId ? 'Buy & Replace' : 'Buy & Fit') : 'Buy once') : 'Dock to fit';
       const btn = equipped
         ? `<span class="k-t-fine k-38 sx-modrow__eq">Equipped</span>`
         : purchase.state === 'locked' || purchase.state === 'standing' || purchase.state === 'noberth'
@@ -5145,7 +5110,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           // where a kicker and a "Rig · Parts N" title took two. The count rides inside the heading, so
           // the head reads the same on a host that has not seated it (the in-flight Ship screen).
           `<h3 class="k-caps sx-chooser__kicker sx-chooser__title">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}` +
-          `${compat.length ? `<span class="sx-chooser__count">${compat.length}\u00a0parts</span>` : ''}</h3>` +
+          `${partCount ? `<span class="sx-chooser__count">${counted(partCount, 'part', 'parts')}</span>` : ''}</h3>` +
           (host === 'dock' ? `<div class="sx-goal-slot">${shopGoalBannerHtml(activeGoal)}</div>` : '') +
         `</header>` +
         (hardpoint === 'ring'
@@ -5153,8 +5118,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : '') +
         (availability.outfitEnabled ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.outfitLabel)}</p>`) +
         (fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
-        (holdList ? `<p class="k-caps sx-chooser__kicker sx-chooser__hold">In your hold</p><ul class="k-rows sx-chooser__list sx-chooser__list--hold">${holdList}</ul>` : '') +
-        `<ul class="k-rows sx-chooser__list">${(list + refusedList) || '<li class="k-sentence sx-muted">No compatible modules.</li>'}</ul>` +
+        '<p class="k-sentence sx-muted">Buy once. Refit free at any Shipworks. Gear uses no cargo space.</p>' +
+        '<ul class="k-rows sx-chooser__list">' +
+          (holdList ? `<li class="k-caps sx-chooser__kicker sx-chooser__hold">Your gear</li>${holdList}` : '') +
+          (list || refusedList ? `<li class="k-caps sx-chooser__kicker">For sale</li>${list}${refusedList}` : '') +
+          (!holdList && !list && !refusedList ? '<li class="k-sentence sx-muted">No compatible modules.</li>' : '') +
+        '</ul>' +
       `</div>`;
     dressChooser();
     const head = chooserEl.querySelector('.sx-chooser__head');
@@ -6326,7 +6295,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       }
       closeChooser(); setTimeout(refresh, 70); return;
     }
-    // A module already owned in the hold: ui:fitModule takes the row's instanceId and the viewed
+    // An owned module from the collection or a spare: ui:fitModule takes the row's instanceId and the viewed
     // hull's index — the chooser outfits the ship on screen, not always the active one.
     const fi = ev.target.closest('[data-fit-inv]');
     if (fi && !fi.disabled && shipworksActionAvailability(ctx.state).outfitEnabled) {
@@ -6337,6 +6306,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           shipIndex: viewIdx,
           slotIndex: Number(fi.getAttribute('data-fit-inv-slot')),
           instanceId: fi.getAttribute('data-fit-inv'),
+          hullDefId: viewedShip()?.defId,
+          expectedOccupantDefId: viewedShip()?.fittings?.[Number(fi.getAttribute('data-fit-inv-slot'))] || null,
         });
         const asynchronous = accepted && typeof accepted.then === 'function';
         if (asynchronous) fi.disabled = true;
