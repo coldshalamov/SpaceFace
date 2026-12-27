@@ -6,7 +6,7 @@ import { modelTruthShotOrigin, modelTruthSocketWorld } from '../src/data/modelTr
 import { fittedGunSocketName } from '../src/data/playerGunMounts.js';
 import { buildWeaponList } from '../src/systems/shipSpec.js';
 import { rendererCoordinates } from '../src/render/rendererCoordinates.js';
-import { fittedGunMounts, installFittedGuns } from '../src/render/fittedGuns.js';
+import { fittedGunMounts, installFittedGuns, updateFlightGunKit } from '../src/render/fittedGuns.js';
 import { GUN_JOINT, installFittedGunMotion } from '../src/render/fittedGunMotion.js';
 import { createWeaponImpactVfxMethods } from '../src/render/vfx/weaponImpactVfx.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
@@ -39,7 +39,7 @@ function activeFit(t, defId, fittings) {
   root.userData.hull = hull;
   root.userData.presentationOccupantGeneration = entity.occupantGeneration = 12;
   const owned = [];
-  installFittedGunMotion(root, owned);
+  installFittedGunMotion(root, owned, updateFlightGunKit);
   t.after(() => owned.forEach(mat => mat.dispose()));
   assert.equal(owned.length, 2);
   const shaders = owned.map(mat => {
@@ -55,6 +55,44 @@ function activeFit(t, defId, fittings) {
   tick(0);
   return { ...fitment, uniforms, state, tick };
 }
+
+test('installed Adventure parts and Swarm picks put the same machine on the shoulders and clear on restart', t => {
+  const gun = 'wpn_pulse_laser_s';
+  const a = activeFit(t, 'ship_kestrel', [gun]), peer = activeFit(t, 'ship_kestrel', [gun]);
+  const group = a.root.getObjectByName('FittedGuns');
+  const hull = group.getObjectByName('FittedGun_Hardware'), lights = group.getObjectByName('FittedGun_Lenses');
+  const socket = a.pose(a.entity.id, fittedGunSocketName(0));
+  const stock = hull.geometry, faces = () => hull.geometry.index.count / 3;
+  const counts = [faces()];
+  let disposed = false;
+  const nodes = [];
+  for (const id of ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce']) {
+    nodes.push(id);
+    a.state.run = { ruleset: 'swarm', pilot: { nodes: nodes.slice() } };
+    a.tick(nodes.length);
+    assert.ok(faces() > counts.at(-1));
+    counts.push(faces());
+    if (nodes.length === 1) hull.geometry.addEventListener('dispose', () => { disposed = true; });
+    const current = hull.geometry;
+    a.tick(nodes.length + .05);
+    assert.equal(hull.geometry, current);
+  }
+  assert.ok(disposed, 'previous card combination released');
+  assert.equal(peer.root.getObjectByName('FittedGun_Hardware').geometry, stock);
+  assert.deepEqual(a.pose(a.entity.id, fittedGunSocketName(0)), socket);
+  assert.equal(group.children.filter(c => c.isMesh).length, 2);
+  assert.ok(hull.geometry.boundingBox.min.z < -.665 && hull.geometry.boundingBox.max.z > .665);
+  const station = fit(t, 'ship_kestrel', [gun, 'mod_twin_mount', 'mod_bank_shot', 'mod_piercing_core']);
+  for (const draw of [hull, lights]) {
+    const stationGeo = station.root.getObjectByName(draw.name).geometry;
+    assert.deepEqual(draw.geometry.attributes.position.array, stationGeo.attributes.position.array);
+    assert.deepEqual(draw.geometry.attributes.color.array, stationGeo.attributes.color.array);
+  }
+  a.state.run = null;
+  a.tick(4);
+  assert.equal(faces(), counts[0]);
+  assert.equal(group.userData.pylonFit, 0);
+});
 
 test('a committed rotary shot spins only the occupied wing and keeps its muzzle on the solver', t => {
   const gun = 'wpn_autocannon_s';

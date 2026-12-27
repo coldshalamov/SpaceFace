@@ -2,6 +2,7 @@
 // the firing plane (1). Keep the large cuts readable at flight scale. The
 // collars, inset apertures and hot contacts resolve as the pilot zooms in.
 import { Surface } from './machinedSurface.js';
+import { stampPilotPylons } from './ships/pilotPylons.js';
 import { playerGunTip } from '../data/playerGunMounts.js';
 import { GUN_JOINT, tagGunJoints } from './fittedGunMotion.js';
 
@@ -470,8 +471,14 @@ function pitot(tip, body, lamps) {
   top(0.208, 0.222, 0.136, 0, 0.031, CERAMIC);
 }
 
-export function buildGunModels(mounts, hullId) {
+export function buildGunModels(mounts, hullId, pylonFit = 0) {
   const body = new Surface(), lamps = new Surface(), joints = [];
+  // The shop kit precedes the first moving joint. Its fixed contacts
+  // share a firing pulse with the primary without inheriting its kick.
+  if (pylonFit && mounts.length) {
+    joints.push({ mount: mounts[0], joint: GUN_JOINT.FIXED, side: 0, stage: 0, metal: 0, glass: 0 });
+    stampPilotPylons(body, lamps, hullId, pylonFit);
+  }
   const shiv = hullId === 'ship_wasp';
   if (shiv && mounts.length === 1) pitot(playerGunTip(hullId, 1 - mounts[0].slotIndex), body, lamps);
   for (const mount of mounts) {

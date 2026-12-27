@@ -162,7 +162,7 @@ function advance(gun, now, dt, motion, flash, online, uniforms) {
 
 // Bind after template restoration and hull dress. The racer's enamel and
 // winch share the original steel. Only these two existing draws articulate.
-export function installFittedGunMotion(root, ownedMaterials) {
+export function installFittedGunMotion(root, ownedMaterials, updateKit) {
   const { hull, fittedGuns } = root.userData;
   if (!fittedGuns?.length || !hull) return;
   const group = hull.getObjectByName('FittedGuns');
@@ -186,10 +186,17 @@ export function installFittedGunMotion(root, ownedMaterials) {
     gun.pending = true;
   };
   const prior = root.userData.updateAuthoredMotion;
-  let last;
+  let last, lastNodes, lastFittings;
   root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
     prior?.(live, now, a11y, state);
     if (!Number.isFinite(now)) return;
+    const nodes = state?.run?.pilot?.nodes;
+    const fittings = live?.data?.fittings;
+    if (updateKit && live && (nodes !== lastNodes || fittings !== lastFittings)) {
+      updateKit(group, fittedGuns, live, nodes);
+      lastNodes = nodes;
+      lastFittings = fittings;
+    }
     const dt = last == null ? 0 : Math.max(0, now - last);
     last = now;
     const online = live?.alive !== false && !live?.flags?.docked && !live?.data?.disabled;

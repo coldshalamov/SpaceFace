@@ -172,7 +172,7 @@ import { fitIronbackCrusher } from './ships/ironbackCrusher.js';
 import { fitHawserTrawl } from './ships/hawserTrawl.js';
 import { fitDrifterHearse } from './ships/drifterHearse.js';
 import { installLeviathanCrown } from './ships/leviathanCrown.js';
-import { installFittedGuns } from './fittedGuns.js';
+import { installFittedGuns, updateFlightGunKit } from './fittedGuns.js';
 import { installFittedGunMotion } from './fittedGunMotion.js';
 import { fitServicePlates } from './ships/servicePlates.js';
 import { fitHostileHardware } from './ships/hostileFittings.js';
@@ -13579,7 +13579,7 @@ function finishComposedShip(authored, entity) {
     installSaucerDrive(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
   }
   if (authored?.wholeShip && entity.isPlayer) {
-    installFittedGunMotion(authored.root, authored.ownerLocalMaterials);
+    installFittedGunMotion(authored.root, authored.ownerLocalMaterials, updateFlightGunKit);
   }
   if (authored?.wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
     fitServicePlates(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);

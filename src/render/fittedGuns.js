@@ -6,10 +6,12 @@ import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { fittedGunSocketName, playerGunTip } from '../data/playerGunMounts.js';
 import { gunFamilyOf } from '../data/gunFamilies.js';
 import { buildGunModels } from './gunModels.js';
+import { pilotPylonFit } from './ships/pilotPylons.js';
 import { addSocket } from './ships/shipKit.js';
 import {
   takeCachedStaticBatchGeometry, rememberStaticBatchGeometry,
   retainStaticBatchGeometryForObject, releaseStaticBatchGeometryTree,
+  holdStaticBatchGeometry, releaseStaticBatchGeometryForObject,
 } from './staticBatchGeometryCache.js';
 
 const HEADINGS = { front: [1, 0], rear: [-1, 0], left: [0, -1], right: [0, 1], turret: [1, 0] };
@@ -113,11 +115,30 @@ export function fittedGunMounts(entity) {
   return mounts;
 }
 
-function gunBuffers(mounts, key, hullId) {
+function gunBuffers(mounts, key, hullId, fit) {
   const keys = [key + '/metal', key + '/lenses'];
   const cached = keys.map(takeCachedStaticBatchGeometry);
   if (cached.every(Boolean)) return cached;
-  return buildGunModels(mounts, hullId).map((geometry, i) => rememberStaticBatchGeometry(keys[i], geometry));
+  return buildGunModels(mounts, hullId, fit).map((geometry, i) => rememberStaticBatchGeometry(keys[i], geometry));
+}
+
+// A card changes two buffers on one player. Leave the published socket
+// objects, material programs, weapon cycles and all other pilots alone.
+// Ephemeral combinations should not displace any of the cached shipyard fits.
+export function updateFlightGunKit(group, mounts, live, nodes) {
+  const fit = pilotPylonFit(live.data?.fittings, nodes);
+  if (fit === group.userData.pylonFit) return;
+  const hullId = live.data?.defId;
+  const geometry = buildGunModels(mounts, hullId, fit);
+  for (let i = 0; i < geometry.length; ++i) {
+    const draw = group.getObjectByName(i ? 'FittedGun_Lenses' : 'FittedGun_Hardware');
+    const release = holdStaticBatchGeometry(geometry[i]);
+    releaseStaticBatchGeometryForObject(draw);
+    draw.geometry = geometry[i];
+    retainStaticBatchGeometryForObject(draw);
+    release();
+  }
+  group.userData.pylonFit = fit;
 }
 
 // Fresh hull assembly and restored flight templates both pass here. The
@@ -125,10 +146,11 @@ function gunBuffers(mounts, key, hullId) {
 // retain the two draws when the package subtree is replaced.
 export function installFittedGuns(root, hull, entity) {
   const mounts = fittedGunMounts(entity);
-  const key = 'fitted-guns/' + entity.data.defId + '/' + mounts.map(m => m.slotIndex + '=' + m.defId).join(',');
+  const fit = pilotPylonFit(entity.data.fittings);
+  const key = 'fitted-guns/' + entity.data.defId + '/' + fit + '/' + mounts.map(m => m.slotIndex + '=' + m.defId).join(',');
   const existing = hull.children.find(o => o.name === 'FittedGuns');
   root.userData.fittedGuns = mounts;
-  if (existing?.userData.fit === key) return;
+  if (existing?.userData.fit === key && existing.userData.pylonFit === fit) return;
   // A preview can refit in place. Its last weapon pose (including a
   // previously empty socket) must not survive the replacement.
   for (let node = root; node; node = node.parent) node.userData.__socketCache?.clear();
@@ -140,10 +162,11 @@ export function installFittedGuns(root, hull, entity) {
   const group = new THREE.Group();
   group.name = 'FittedGuns';
   group.userData.fit = key;
+  group.userData.pylonFit = fit;
   for (const mount of mounts) {
     addSocket(group, fittedGunSocketName(mount.slotIndex), mount.tip, 'weapon', [mount.forward[0], 0, mount.forward[1]]);
   }
-  const geometries = gunBuffers(mounts, key, entity.data.defId);
+  const geometries = gunBuffers(mounts, key, entity.data.defId, fit);
   for (let i = 0; i < geometries.length; i++) {
     const mesh = new THREE.Mesh(geometries[i], i ? CONTACTS : HARDWARE);
     mesh.name = i ? 'FittedGun_Lenses' : 'FittedGun_Hardware';
