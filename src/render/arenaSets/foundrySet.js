@@ -1840,6 +1840,7 @@ function* createFoundrySetSteps(scene, {
     };
     syncStoredLightSpace();
     storedLight.occupancy.setStatic(foundryOccupancyBoxes());
+    breaches.bindOccupancy(storedLight.occupancy);
     // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
     // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
     storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'

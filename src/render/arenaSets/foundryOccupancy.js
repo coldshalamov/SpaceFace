@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * The hall's solid footprint grid: walls and machines (static) plus the round's bank plates (moving).
+ * The hall's solid footprint grid: fixed walls and machines plus bank plates and breakable steel.
  * One RG8 texture over the stored-light bounds: R is 255 inside a solid, G is the soft contact shadow
  * the deck takes beside a solid (a blurred copy of R with the solid interior cleared). The CPU checks
  * each light's origin. The splat shader marches the same grid, and surfaces read it for contact shadows
@@ -23,7 +23,9 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
   texture.generateMipmaps = false;
   let dirty = false;
 
-  function stamp(target, cx, cz, hx, hz, yaw, added) {
+  // Permanent walls reserve 255. On the base mask, lower values count
+  // intact breakable panels sharing an edge cell. Only the union is lit.
+  function stamp(target, cx, cz, hx, hz, yaw, added, panelDelta = 0) {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const reach = Math.abs(cos * hx) + Math.abs(sin * hz);
@@ -41,8 +43,8 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
         const lx = px * cos - pz * sin;
         const lz = px * sin + pz * cos;
         const p = j * width + i;
-        if (!target[p] && Math.abs(lx) <= hx + padX && Math.abs(lz) <= hz + padZ) {
-          target[p] = 255;
+        if ((panelDelta ? target[p] !== 255 : !target[p]) && Math.abs(lx) <= hx + padX && Math.abs(lz) <= hz + padZ) {
+          target[p] = panelDelta ? target[p] + panelDelta : 255;
           if (added) added.push(p);
         }
       }
@@ -58,6 +60,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     (_, n) => Math.min(255, Math.round(n / area * 255 * 1.8)));
   const coverage = new Uint8Array(solid.length);
   let previous = [], current = [], staticChanged = false;
+  const panelChanges = [];
 
   // Build the initial coverage with two rolling integer sums and one
   // short row of scratch, independent of how much machinery fills the hall.
@@ -110,6 +113,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
   function rebuild() {
     if (staticChanged) solid.set(staticSolid);
     else for (const p of previous) solid[p] = 0;
+    for (const p of panelChanges) solid[p] = staticSolid[p] ? 255 : 0;
     current.length = 0;
     for (const b of banks) stamp(solid, b.x, b.z, b.hx, b.hz, b.yaw, current);
     let changed = staticChanged;
@@ -117,7 +121,9 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     else {
       for (const p of previous) if (!solid[p]) { updateCell(p); changed = true; }
       for (const p of current) if (updateCell(p)) changed = true;
+      for (const p of panelChanges) if (updateCell(p)) changed = true;
     }
+    panelChanges.length = 0;
     const swap = previous; previous = current; current = swap;
     if (changed || !texture.version) texture.needsUpdate = true;
     staticChanged = dirty = false;
@@ -132,6 +138,11 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
       staticSolid.fill(0);
       for (const [x, z, hx, hz, yaw = 0] of boxes) stamp(staticSolid, x, z, hx, hz, yaw);
       staticChanged = true;
+      dirty = true;
+    },
+    /** One placement or release per transition. Extents already follow the hall axes. */
+    panelChanged(piece, standing) {
+      stamp(staticSolid, piece.local.x, piece.local.z, piece.halfX, piece.halfZ, 0, panelChanges, standing ? 1 : -1);
       dirty = true;
     },
     /** The round's moving bank plates: [{x, z, hx, hz, yaw}] in hall space. Replaces the previous set. */

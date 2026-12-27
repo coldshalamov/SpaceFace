@@ -80,12 +80,13 @@ export const FOUNDRY_PROP_HEIGHT = Object.freeze({ rack: 50, gantry: 40, truss: 
 const TRUSS_SECTIONS = 3;
 
 /**
- * Footprints of the solid walls and machines that rise above the flight plane, hall-local:
+ * Footprints of permanent walls and machines that rise above the flight plane, hall-local:
  * [x, z, halfX, halfZ, yaw]. They stop light pools and put a contact shadow on the deck beside them.
  */
 export function foundryOccupancyBoxes(plan = FOUNDRY_LEVEL_PLAN) {
   const boxes = [];
   for (const piece of plan.solids) {
+    if (piece.breach) continue; // The fracture owner publishes these with the bank plates.
     const { x, z } = piece.local;
     if (piece.hallPiece === 'obstacle' || piece.hallPiece === 'gatehouse') {
       if (piece.top > FLIGHT_PLANE_Y) boxes.push([x, z, piece.halfX, piece.halfZ, 0]);

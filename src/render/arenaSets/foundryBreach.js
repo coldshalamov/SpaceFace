@@ -77,6 +77,7 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
   const pose = new THREE.Object3D();
   const transform = new THREE.Matrix4();
   const hidden = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001).setPosition(0, -10000, 0);
+  let occupancy = null;
   let visible = false;
   function changed(first, end, detached) {
     if (moving) moving.changed(first, end, detached);
@@ -119,6 +120,13 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
     }
   }
   return {
+    // The stored light can arrive after the first break. Seed the actual
+    // standing panels, then only notify on a break or repair.
+    bindOccupancy(grid) {
+      if (grid === occupancy) return;
+      occupancy = grid;
+      for (const p of panels) if (!p.open) occupancy.panelChanged(p.piece, true);
+    },
     begin() {
       visible = false;
       for (const p of panels) p.body.fill(null);
@@ -134,6 +142,7 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
       for (const p of panels) {
         if (p.body[0]) {
           if (p.open) {
+            occupancy?.panelChanged(p.piece, true);
             matrices.set(p.original, 16 * p.start);
             changed(p.start, p.end, false);
             free.fill(0, p.start, p.end);
@@ -145,6 +154,7 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
         if (!p.open) {
           if (!p.seen && !p.body[1] && !p.body[2]) continue;
           p.open = true;
+          occupancy?.panelChanged(p.piece, false);
           p.age = p.seen ? 0 : 1;
           free.fill(1, p.start, p.end);
           moving?.changed(p.start, p.end, true);
@@ -171,6 +181,7 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
         }
       }
       moving?.flush();
+      if (occupancy?.dirty) occupancy.flush();
     },
   };
 }
