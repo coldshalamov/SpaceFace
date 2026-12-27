@@ -146,6 +146,7 @@ export class FragmentBursts {
     const radius = Math.min(36, Math.max(0, source?.radius ?? 0));
     const split = radius > 0;
     const normal = source?.hasNormal && Math.hypot(source.normalX, source.normalZ) > 0;
+    const internalSplit = split && radial && !normal && !source?.hasDirection && (type === STONE || type === ICE);
     const phase = normal ? Math.atan2(source.normalZ, source.normalX)
       : radial && !source?.hasDirection ? range(base, 0) * TAU : Math.atan2(nz, nx);
     const seam = Number.isFinite(source?.rot) ? source.rot : phase + Math.PI / 2;
@@ -159,9 +160,12 @@ export class FragmentBursts {
       // Opening the two sides of the same fault gives the fragments a common
       // history. Faster small ejecta carry the direction of the impact.
       const slab = split && i < 3;
-      const angle = slab
-        ? phase + (i === 0 ? -0.18 : i === 1 ? 0.84 : -1.24) + (range(key, 0) - 0.5) * 0.28
-        : phase + (radial && !split ? i * TAU / n : (range(key, 0) - 0.5) * 2.45);
+      // A pressure split with no incoming strike parts around the old
+      // centre. Don't send every broken rock along the fallback +X axis.
+      const jitter = range(key, 0) - .5;
+      const angle = internalSplit ? phase + (slab ? i * TAU / 3 + jitter * .48 : jitter * TAU)
+        : slab ? phase + (i === 0 ? -0.18 : i === 1 ? 0.84 : -1.24) + jitter * .28
+          : phase + (radial && !split ? i * TAU / n : jitter * 2.45);
       const tilt = incline + (range(key, 8) - 0.4) * 0.72;
       const speed = (type.speed + range(key, 16) * type.speedVar) * scale
         * (slab ? 0.75 + radius * 0.025 : split ? 2.25 : 1);
@@ -177,7 +181,8 @@ export class FragmentBursts {
       const profile = type === CARGO ? i % 2 * 2 : type === METAL ? (slab ? 0 : 3)
         : type === STONE || type === ICE ? i % 2 : 0;
       // Positive Three yaw turns X toward -Z, opposite to simulation heading.
-      const heading = slab ? seam + (i === 0 ? 0 : i === 1 ? 0.36 : -0.62) : angle;
+      const heading = internalSplit && slab ? angle + Math.PI / 2
+        : slab ? seam + (i === 0 ? 0 : i === 1 ? 0.36 : -0.62) : angle;
       if (this.pool.spawnFragment(family, type, x + ox, y, z + oz,
         vx - omega * oz + dx * planar, Math.sin(tilt) * speed, vz + omega * ox + dz * planar,
         size, life, -heading, -omega + (range(spin, 8) - 0.5) * 17 * scale * tumble,
@@ -213,7 +218,8 @@ export class FragmentBursts {
     const type = CONTACT[resolveFragmentFamily(entry.materialId)];
     if (!type || entry.remnantIds?.length || entry.count > 0) return 0;
     const count = Math.max(6, this._count(Math.min(24, Math.max(8, entry.radius || 8))));
-    return this._burst(type, x, y, z, entry.dirX ?? 1, 0.12, entry.dirZ ?? 0, count, false, entry.serial, entry);
+    return this._burst(type, x, y, z, entry.dirX ?? 1, 0.12, entry.dirZ ?? 0, count,
+      !entry.hasNormal && !entry.hasDirection, entry.serial, entry);
   }
 
   spawnCrystalShards(x, y, z, count) {

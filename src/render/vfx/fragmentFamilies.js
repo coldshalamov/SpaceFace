@@ -9,12 +9,12 @@
 //
 //   metal  — pressed hull plate: a buckled skin and a reinforcing rib on the back, both
 //            sheared through to exposed steel at the curled, knife-edged tear.
-//   stone  — fracture block: two conchoidal top facets meeting at an arris, a quantised bedding
-//            staircase down one flank, and a mineral vein standing proud of the weathered face.
+//   stone  — spalled basalt: a dark crown, a broken bedding plane, a fresh
+//            heel and a cut through a vein of iron ore.
 //   ice    — shear wedge: one mirror-flat shear plane against a terraced fracture underside,
 //            a feather edge that tapers to nothing, and a deep interior end cap.
 //   crystal — pointed cryo splinter: two asymmetric points and a sharp cleavage ridge.
-//   cargo  — torn container panel: stamped ribs, a hemmed manufactured edge, a corner bracket,
+//   cargo  — torn container panel: stamped ribs, a folded factory hem,
 //            a marked centre bay — and one ripped end, so a fragment can never be mistaken for
 //            the collectible it fell off.
 //
@@ -62,7 +62,7 @@ export const FRAGMENT_ATLAS_SIZE = 256;
 const REGION = 128;
 const BAND_INSET = 6;
 const BAND_STRIDE = 39;
-const BAND_HEIGHT = 35;
+const BAND_HEIGHT = 33;
 
 // Region origin in texel space, per family.
 const REGION_ORIGIN = Object.freeze({
@@ -89,7 +89,7 @@ export function fragmentBandRect(family, band) {
   const index = typeof band === 'number' ? band : (FRAGMENT_BAND[family][band] ?? 0);
   const x0 = origin[0] + BAND_INSET;
   const x1 = origin[0] + REGION - BAND_INSET;
-  const y0 = origin[1] + BAND_INSET + index * BAND_STRIDE;
+  const y0 = origin[1] + (BAND_STRIDE - BAND_HEIGHT) / 2 + index * BAND_STRIDE;
   const y1 = y0 + BAND_HEIGHT;
   const s = FRAGMENT_ATLAS_SIZE;
   return { u0: x0 / s, v0: y0 / s, u1: x1 / s, v1: y1 / s };
@@ -99,20 +99,6 @@ export function fragmentBandRect(family, band) {
 // Deterministic noise. Geometry and atlas must be byte-identical on every machine and every run,
 // so nothing in this file touches Math.random.
 // ---------------------------------------------------------------------------------------------
-
-// Unsigned-state mulberry variant: state advances with >>> 0 and seed 0 is kept
-// (the canonical core/rng.js mulberry32 maps seed 0 to 1), so the authored
-// fragment geometry is unchanged. Name says how this copy differs.
-function mulberry32UnsignedZeroSeed(seed) {
-  let a = seed >>> 0;
-  return function next() {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function hash2(x, y) {
   let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1);
@@ -194,9 +180,9 @@ function bandBox(family, band) {
   const index = FRAGMENT_BAND[family][band];
   return {
     x: origin[0],
-    y: origin[1] + BAND_INSET + index * BAND_STRIDE - BAND_INSET,
+    y: origin[1] + index * BAND_STRIDE,
     w: REGION,
-    h: BAND_STRIDE + BAND_INSET,
+    h: BAND_STRIDE,
   };
 }
 
@@ -289,30 +275,34 @@ function paintAlbedoPages() {
   paintSurface(surface, M, 'weld', 0.62, 0.82);
 
   // --- stone -----------------------------------------------------------------------------
-  // face: weathered exterior, three broad strata.
+  // Basalt cools blue in the shade. Iron oxides collect in the open
+  // bedding planes. A fresh break reveals silver grey mineral grains.
   b = bandBox(S, 'face');
-  rect(albedo, b.x, b.y, b.w, b.h, [126, 118, 106]);
-  rect(albedo, b.x, b.y + 8, b.w, 10, [112, 104, 93]);
-  rect(albedo, b.x, b.y + 24, b.w, 8, [138, 130, 118]);
-  paintSurface(surface, S, 'face', 0.93, 0.03);
+  rect(albedo, b.x, b.y, b.w, b.h, [102, 112, 129]);
+  raggedBand(albedo, b.x, b.y + 10, b.w, 5, [75, 88, 97], 13, 3);
+  raggedBand(albedo, b.x, b.y + 20, b.w, 8, [137, 110, 95], 41, 3);
+  raggedBand(albedo, b.x, b.y + 21, b.w, 2, [76, 76, 76], 41, 3);
+  paintSurface(surface, S, 'face', .91, .04);
+  paintCleavage(albedo, b, false);
 
-  // fresh: pale unweathered fracture, with a few angular facet wedges.
   b = bandBox(S, 'fresh');
-  rect(albedo, b.x, b.y, b.w, b.h, [182, 173, 160]);
-  for (let k = 0; k < 6; k++) {
-    const x = b.x + 6 + k * 20;
-    rect(albedo, x, b.y + 6 + (k % 2) * 12, 13, 9, k % 2 ? [198, 190, 178] : [164, 155, 143]);
-  }
-  paintSurface(surface, S, 'fresh', 0.78, 0.04);
+  rect(albedo, b.x, b.y, b.w, b.h, [112, 113, 117]);
+  raggedBand(albedo, b.x, b.y + 8, b.w, 8, [87, 93, 99], 15, 4);
+  raggedBand(albedo, b.x, b.y + 16, b.w, 2, [136, 140, 141], 15, 4);
+  raggedBand(albedo, b.x, b.y + 24, b.w, 4, [95, 101, 107], 19, 3);
+  paintSurface(surface, S, 'fresh', .72, .12);
+  paintCleavage(albedo, b, true);
 
-  // vein: dark matrix carrying two bright mineral runs — the structure, not a sparkle.
   b = bandBox(S, 'vein');
-  rect(albedo, b.x, b.y, b.w, b.h, [82, 76, 68]);
-  raggedBand(albedo, b.x, b.y + 10, b.w, 5, [214, 199, 138], 23, 2);
-  raggedBand(albedo, b.x, b.y + 26, b.w, 3, [186, 170, 112], 29, 2);
-  paintSurface(surface, S, 'vein', 0.48, 0.38);
-  paintCleavage(albedo, bandBox(S, 'face'), false);
-  paintCleavage(albedo, bandBox(S, 'fresh'), true);
+  rect(albedo, b.x, b.y, b.w, b.h, [72, 70, 70]);
+  paintSurface(surface, S, 'vein', .81, .09);
+  for (const [y, seed] of [[11, 23], [24, 29]]) {
+    raggedBand(albedo, b.x, b.y + y - 2, b.w, 9, [121, 73, 43], seed, 3);
+    raggedBand(albedo, b.x, b.y + y, b.w, 4, [187, 136, 69], seed, 3);
+    raggedBand(albedo, b.x, b.y + y, b.w, 1, [240, 205, 146], seed, 3);
+    raggedBand(surface, b.x, b.y + y, b.w, 4, [128, 91, 167], seed, 3);
+  }
+  paintCleavage(albedo, b, true);
 
   // --- ice -------------------------------------------------------------------------------
   // clear: the shear plane. Nearly white, very smooth, with straight internal fracture lines.
@@ -409,35 +399,37 @@ export function createFragmentAtlas() {
 function createSink(family, extent) {
   const positions = [];
   const uvs = [];
-  const inv = { x: 1 / (extent.x || 1), y: 1 / (extent.y || 1), z: 1 / (extent.z || 1) };
+  const inv = [.5 / extent.x, .5 / extent.y, .5 / extent.z];
   const rects = {};
   for (const band of Object.keys(FRAGMENT_BAND[family])) rects[band] = fragmentBandRect(family, band);
 
-  function vertex(p, band, uvOverride) {
-    positions.push(p[0], p[1], p[2]);
-    const r = rects[band] || rects[Object.keys(rects)[0]];
-    let u;
-    let v;
-    if (uvOverride) {
-      u = uvOverride[0];
-      v = uvOverride[1];
-    } else {
-      u = Math.max(0, Math.min(1, p[0] * inv.x * 0.5 + 0.5));
-      v = Math.max(0, Math.min(1, p[2] * inv.z * 0.5 + 0.5));
+  // Project the skin, cut edge and flange onto their own dominant plane.
+  // XZ alone collapses the entire height of a vertical face into one texel.
+  function face(a, b, c, d, band) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    const ex = c[0] - a[0], ey = c[1] - a[1], ez = c[2] - a[2];
+    const nx = Math.abs(dy * ez - dz * ey);
+    const ny = Math.abs(dz * ex - dx * ez);
+    const nz = Math.abs(dx * ey - dy * ex);
+    const skin = ny >= Math.max(nx, nz);
+    const mark = band === 'mark';
+    const u = mark || (!skin && nx > nz) ? 2 : 0;
+    const v = mark ? 0 : skin ? 2 : 1;
+    const r = rects[band];
+    vertex(a, r, u, v); vertex(b, r, u, v); vertex(c, r, u, v);
+    if (d) {
+      vertex(a, r, u, v); vertex(c, r, u, v); vertex(d, r, u, v);
     }
-    uvs.push(r.u0 + (r.u1 - r.u0) * u, r.v0 + (r.v1 - r.v0) * v);
+  }
+  function vertex(p, r, u, v) {
+    positions.push(p[0], p[1], p[2]);
+    uvs.push(r.u0 + (r.u1 - r.u0) * (p[u] * inv[u] + .5),
+      r.v0 + (r.v1 - r.v0) * (p[v] * inv[v] + .5));
   }
 
   return {
-    positions,
-    uvs,
-    tri(a, bb, c, band) {
-      vertex(a, band); vertex(bb, band); vertex(c, band);
-    },
-    quad(a, bb, c, d, band) {
-      vertex(a, band); vertex(bb, band); vertex(c, band);
-      vertex(a, band); vertex(c, band); vertex(d, band);
-    },
+    tri(a, b, c, band) { face(a, b, c, null, band); },
+    quad: face,
     build() {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -467,7 +459,7 @@ const PLATE_SECTIONS = [
 
 function buildMetalPlate(detail) {
   const near = detail !== FRAGMENT_DETAIL.FAR;
-  const sink = createSink(FRAGMENT_FAMILY.METAL, { x: 0.34, z: 0.56 });
+  const sink = createSink(FRAGMENT_FAMILY.METAL, { x: 0.34, y: .13, z: 0.56 });
 
   // A continuous skin over the buckle keeps highlights travelling down the spars
   // as the plate rolls. Carry the back through the same bends with its own rib depth.
@@ -513,61 +505,40 @@ function buildMetalPlate(detail) {
 // --- stone: fracture block ---------------------------------------------------------------------
 
 function buildStoneBlock(detail) {
+  // A spalled fist of basalt, broad at the heel with a thinner beak.
+  // The broken rim and the two smaller outlines on either side share
+  // every edge. The bright inclusion cuts through the rock itself.
   const near = detail !== FRAGMENT_DETAIL.FAR;
-  const N = near ? 9 : 6;
-  const halfX = 0.44;
-  const halfZ = 0.40;
-  const T = 0.26;
-  const rand = mulberry32UnsignedZeroSeed(0x2c7b41);
-  const sink = createSink(FRAGMENT_FAMILY.STONE, { x: halfX * 2.4, y: T * 2.4, z: halfZ * 2.4 });
-
-  const rim = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2 + 0.21;
-    const r = 0.78 + rand() * 0.34;
-    const x = Math.cos(a) * halfX * r;
-    const z = Math.sin(a) * halfZ * r * (1 - 0.43 * x / halfX);
-    // Conchoidal arris: the top falls away from a ridge running along z.
-    let y = T * (1 - 0.52 * Math.abs(x) / halfX);
-    // Bedding staircase down one flank: quantised so the rim shows real risers, not a ramp.
-    if (near && x > halfX * 0.12) y = Math.round(y / (T * 0.24)) * (T * 0.24);
-    rim.push({ x, z, y });
-  }
-
-  const apex = [0, T * 1.04, 0.05];
-  const mid = rim.map((p) => [p.x * 0.55, p.y * 0.96 + T * 0.05, p.z * 0.55]);
-  const top = rim.map((p) => [p.x, p.y, p.z]);
-  const bottom = rim.map((p) => [p.x * 0.94, -T * 0.72, p.z * 0.94]);
-
-  for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N;
+  const sink = createSink(FRAGMENT_FAMILY.STONE, { x: .55, y: .34, z: .43 });
+  // Broken outline x, z, bedding height, shoulder depth, heel depth.
+  const profile = [
+    [ .52,  .04,  .08, .10, -.08],
+    [ .26,  .25,  .00, .16, -.14],
+    [ .05,  .38, -.06, .17, -.23],
+    [-.19,  .39,  .03, .25, -.24],
+    [-.42,  .15,  .02, .14, -.15],
+    [-.40, -.09, -.07, .15, -.16],
+    [-.29, -.34, -.04, .18, -.12],
+    [ .04, -.40,  .05, .23, -.10],
+    [ .24, -.19,  .00, .18, -.08],
+  ];
+  const rim = near ? profile : [0, 2, 3, 4, 6, 7].map(i => profile[i]);
+  const spine = [-.095, .32, .045], base = [-.04, -.31, .11];
+  const top = rim.map(([x, z, , y]) => [x * .69 - .064, y, z * .78 + .014]);
+  const belt = rim.map(([x, z, y]) => [x, y, z]);
+  const underside = rim.map(([x, z, , , y]) => [x * .74 + .014, y, z * .60 + .045]);
+  for (let i = 0; i < rim.length; i++) {
+    const j = (i + 1) % rim.length;
+    const ore = i === 0 || (near && i === 6);
+    sink.tri(spine, top[j], top[i], ore ? 'vein' : 'face');
+    sink.quad(top[i], top[j], belt[j], belt[i], ore ? 'vein' : i % 3 ? 'face' : 'fresh');
     if (near) {
-      // Fresh inner fracture against weathered outer face: the same block, two ages of surface.
-      sink.tri(apex, mid[j], mid[i], 'fresh');
-      sink.quad(mid[i], top[i], top[j], mid[j], 'face');
+      sink.quad(belt[i], belt[j], underside[j], underside[i], 'fresh');
+      sink.tri(base, underside[i], underside[j], i === 3 ? 'vein' : 'face');
     } else {
-      sink.tri(apex, top[j], top[i], 'face');
+      sink.tri(base, belt[i], belt[j], 'fresh');
     }
-    sink.tri([0, -T * 0.9, 0], bottom[i], bottom[j], 'face');
-    sink.quad(top[i], top[j], bottom[j], bottom[i], 'fresh');
   }
-
-  // Mineral vein standing proud of the weathered face — quartz outlasts its matrix. This is the
-  // stone family's identity mark and the one detail deliberately given its own band.
-  const vh = T * 0.09;
-  const vw = 0.055;
-  const steps = near ? 4 : 2;
-  for (let k = 0; k < steps; k++) {
-    const z0 = -halfZ * 0.8 + (k / steps) * halfZ * 1.6;
-    const z1 = -halfZ * 0.8 + ((k + 1) / steps) * halfZ * 1.6;
-    const yA = T * (1 - 0.52 * Math.abs(0) / halfX) + vh;
-    const xo = Math.sin(k * 1.7) * 0.06;
-    sink.quad(
-      [xo - vw, yA, z0], [xo + vw, yA, z0],
-      [xo + vw + 0.02, yA, z1], [xo - vw + 0.02, yA, z1], 'vein',
-    );
-  }
-
   return sink.build();
 }
 
@@ -580,7 +551,7 @@ function buildIceWedge(detail) {
   const halfZ = 0.48;
   const thick = 0.13;
   const feather = 0.008;
-  const sink = createSink(FRAGMENT_FAMILY.ICE, { x: halfX * 2.2, y: thick * 2.4, z: halfZ * 2.2 });
+  const sink = createSink(FRAGMENT_FAMILY.ICE, { x: .18, y: .14, z: .49 });
 
   // Top is ONE plane. Ice cleaves flat, and a mirror face is what separates it on sight from a
   // rock chip at four pixels: it catches a single hard specular sheet as it tumbles.
@@ -598,7 +569,7 @@ function buildIceWedge(detail) {
     const t1 = (k + 1) / steps;
     const z0 = -halfZ + t0 * 2 * halfZ;
     const z1 = -halfZ + t1 * 2 * halfZ;
-    const y1 = -thick * 0.62 * (1 - t1) - feather * t1;
+    const y1 = k === steps - 1 ? yTop(z1) : -thick * 0.62 * (1 - t1) - feather * t1;
     const x0 = xAt(t0);
     const x1 = xAt(t1);
     // Wind each cut outward. The single-sided skins keep their own normals.
@@ -621,7 +592,7 @@ function buildIceWedge(detail) {
 // --- crystal: pointed cryo splinter ----------------------------------------------------------
 
 function buildCrystalSplinter(detail) {
-  const sink = createSink(FRAGMENT_FAMILY.CRYSTAL, { x: 0.62, y: 0.5, z: 1.24 });
+  const sink = createSink(FRAGMENT_FAMILY.CRYSTAL, { x: .31, y: .26, z: .64 });
   const edge = [[0.29, 0, -0.14], [0.04, 0.25, -0.21], [-0.23, 0.03, 0.04], [-0.06, -0.12, -0.03]];
   const tip = [0.06, 0.01, 0.63];
   const heel = [-0.1, -0.035, -0.48];
@@ -645,76 +616,37 @@ function buildCrystalSplinter(detail) {
 
 function buildCargoPanel(detail) {
   const near = detail !== FRAGMENT_DETAIL.FAR;
-  const halfX = 0.34;
-  const halfZ = 0.46;
-  const T = 0.028;
-  const ribH = 0.052;
-  const sink = createSink(FRAGMENT_FAMILY.CARGO, { x: halfX * 2.2, y: 0.24, z: halfZ * 2.2 });
-
-  const zTear = halfZ;
-  const zBack = -halfZ;
-
-  // Longitudinal strips: outer skin, stamped rib, marked centre bay, stamped rib, outer skin.
-  // Ribs are what a pressed container panel actually looks like, and they read as two bright
-  // lines catching the key light while the bays stay dark.
-  const cuts = near
-    ? [-halfX, -halfX * 0.62, -halfX * 0.30, halfX * 0.30, halfX * 0.62, halfX]
-    : [-halfX, -halfX * 0.22, halfX * 0.22, halfX];
-  const ribIndex = near ? [1, 3] : [1];
-  const markIndex = near ? 2 : -1;
-
-  for (let s = 0; s < cuts.length - 1; s++) {
-    const x0 = cuts[s];
-    const x1 = cuts[s + 1];
-    const raised = ribIndex.includes(s);
-    const y = T + (raised ? ribH : 0);
-    const band = s === markIndex ? 'mark' : 'panel';
-    sink.quad([x0, y, zBack], [x1, y, zBack], [x1, y, zTear], [x0, y, zTear], band);
-    if (raised) {
-      // rib flanks — the trapezoid shoulders
-      sink.quad([x0, T, zBack], [x0, y, zBack], [x0, y, zTear], [x0, T, zTear], 'panel');
-      sink.quad([x1, y, zBack], [x1, T, zBack], [x1, T, zTear], [x1, y, zTear], 'panel');
-    }
+  const sink = createSink(FRAGMENT_FAMILY.CARGO, { x: .40, y: .09, z: .55 });
+  // The rip walks across a factory pressing. Fold the whole section down
+  // at the hem and peel the teeth in opposite directions at the open end.
+  // Each transverse cut carries x, pressing height, tear depth and twist.
+  const cuts = [
+    [-.388, -.008, .29, -.024],
+    [-.316,  .022, .49,  .032],
+    [-.240,  .076, .36,  .014],
+    [-.168,  .072, .53, -.023],
+    [-.105,  .020, .26, -.034],
+    [ .106,  .020, .42,  .031],
+    [ .192,  .076, .50, -.019],
+    [ .336,  .018, .30,  .057],
+  ];
+  const sections = (near ? cuts : [0, 2, 4, 6, 7].map(i => cuts[i])).map(([x, y, z, twist], i) => {
+    const back = i === 0 ? -.059 : y * .39 - .04;
+    return {
+      edge: [x, y, -.46], foot: [x, back, -.46],
+      lip: [x, y + twist, z], heel: [x, back + twist, z],
+    };
+  });
+  for (let i = 1; i < sections.length; i++) {
+    const a = sections[i - 1], b = sections[i];
+    sink.quad(a.edge, a.lip, b.lip, b.edge, near && i === 5 ? 'mark' : 'panel');
+    sink.quad(a.foot, b.foot, b.heel, a.heel, 'bare');
+    sink.quad(a.edge, b.edge, b.foot, a.foot, 'panel');
+    sink.quad(a.lip, a.heel, b.heel, b.lip, 'bare');
   }
-
-  // Hemmed manufactured edge: the skin folds back on itself along one long side.
-  const hem = 0.05;
-  sink.quad([-halfX, T, zBack], [-halfX - hem, T - 0.018, zBack], [-halfX - hem, T - 0.018, zTear], [-halfX, T, zTear], 'panel');
-  sink.quad([-halfX - hem, T - 0.018, zBack], [-halfX - hem * 0.55, -T, zBack], [-halfX - hem * 0.55, -T, zTear], [-halfX - hem, T - 0.018, zTear], 'bare');
-
-  // Underside and the two clean rims.
-  sink.quad([-halfX, -T, zBack], [halfX, -T, zBack], [halfX, -T, zTear], [-halfX, -T, zTear], 'bare');
-  sink.quad([halfX, T, zBack], [halfX, -T, zBack], [halfX, -T, zTear], [halfX, T, zTear], 'bare');
-  sink.quad([-halfX, T, zBack], [halfX, T, zBack], [halfX, -T, zBack], [-halfX, -T, zBack], 'bare');
-
-  // The ripped end. A cargo fragment must never be mistakable for the collectible it fell off,
-  // so one end is always torn open to bare steel.
-  const teeth = near ? 5 : 3;
-  for (let k = 0; k < teeth; k++) {
-    const x0 = -halfX + (k / teeth) * 2 * halfX;
-    const x1 = -halfX + ((k + 1) / teeth) * 2 * halfX;
-    const xm = (x0 + x1) * 0.5;
-    const out = (k % 2 === 0) ? 0.072 : 0.018;
-    sink.tri([x0, T, zTear], [xm, T * 0.25, zTear + out], [x1, T, zTear], 'bare');
-    sink.tri([x1, -T, zTear], [xm, -T * 0.25, zTear + out], [x0, -T, zTear], 'bare');
-    sink.quad([x0, T, zTear], [x0, -T, zTear], [xm, -T * 0.25, zTear + out], [xm, T * 0.25, zTear + out], 'bare');
-    sink.quad([xm, T * 0.25, zTear + out], [xm, -T * 0.25, zTear + out], [x1, -T, zTear], [x1, T, zTear], 'bare');
-  }
-
-  if (near) {
-    // Corner bracket: a stamped reinforcement boss. Small, but it is the difference between
-    // "panel" and "sheet".
-    const bx0 = halfX * 0.52;
-    const bx1 = halfX * 0.94;
-    const bz0 = -halfZ * 0.92;
-    const bz1 = -halfZ * 0.52;
-    const by = T + 0.038;
-    sink.quad([bx0, by, bz0], [bx1, by, bz0], [bx1, by, bz1], [bx0, by, bz1], 'bare');
-    sink.quad([bx0, T, bz0], [bx0, by, bz0], [bx0, by, bz1], [bx0, T, bz1], 'bare');
-    sink.quad([bx1, by, bz0], [bx1, T, bz0], [bx1, T, bz1], [bx1, by, bz1], 'bare');
-    sink.quad([bx0, by, bz1], [bx1, by, bz1], [bx1, T, bz1], [bx0, T, bz1], 'bare');
-  }
-
+  const left = sections[0], right = sections[sections.length - 1];
+  sink.quad(left.lip, left.edge, left.foot, left.heel, 'panel');
+  sink.quad(right.edge, right.lip, right.heel, right.foot, 'bare');
   return sink.build();
 }
 

@@ -148,6 +148,25 @@ test('every face is UV-mapped inside its own family region of the shared atlas',
   }
 });
 
+test('broken rims and side walls use two dimensions of the atlas at both distances', () => {
+  for (const family of FRAGMENT_FAMILY_LIST) {
+    for (const detail of Object.values(FRAGMENT_DETAIL)) {
+      const geo = buildFragmentGeometry(family, { detail });
+      const { position: p, normal, uv } = geo.attributes;
+      for (let i = 0; i < uv.count; i += 3) {
+        const cross = (uv.getX(i+1) - uv.getX(i)) * (uv.getY(i+2) - uv.getY(i))
+          - (uv.getX(i+2) - uv.getX(i)) * (uv.getY(i+1) - uv.getY(i));
+        assert.ok(Math.abs(cross) > 1e-6, family + ' ' + detail + ' collapsed UV at ' + i);
+        if (family === 'stone') {
+          const dot = p.getX(i) * normal.getX(i) + p.getY(i) * normal.getY(i) + p.getZ(i) * normal.getZ(i);
+          assert.ok(dot > 0, 'the spalled block presents its outer faces to the light');
+        }
+      }
+      geo.dispose();
+    }
+  }
+});
+
 test('the far representation sheds detail while keeping silhouette and material identity', () => {
   for (const family of FRAGMENT_FAMILY_LIST) {
     const near = buildFragmentGeometry(family, { detail: FRAGMENT_DETAIL.NEAR });

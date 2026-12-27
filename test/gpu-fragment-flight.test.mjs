@@ -73,6 +73,20 @@ test('destruction carries the velocity of the broken body into stone, ice and hu
   }
 });
 
+test('a mineral opening from within clears its centre instead of using a fictitious incoming strike', t => {
+  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+  t.after(() => pool.dispose());
+  for (const [materialId, family] of [['rock', 'stone'], ['ice', 'ice']]) {
+    pool.fragments.spawnFracture(0, 0, 0, { materialId, serial: 12, radius: 17, hasDirection: false });
+    const data = pool.families[family].data;
+    for (const i of [0, 32, 64]) {
+      const j = (i + 32) % 96;
+      assert.ok(data[i] * data[j] + data[i+2] * data[j+2] < 0, 'three separate faces');
+      assert.ok(data[i] * data[i+4] + data[i+2] * data[i+6] > 0, 'outward motion');
+    }
+  }
+});
+
 test('createSpindleGeometry produces 3D multi-planar vertices and indices', () => {
   const geo = createSpindleGeometry(3);
   const positions = geo.attributes.position;
