@@ -431,6 +431,53 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
   assert.equal(entities.get(1).pos.x, 50);
 });
 
+test('lean journal records keep exact previous bank and pitch history', async () => {
+  const { LEAN_RECORD, leanPayload } = await import('../src/core/simGameplayFactChannel.js');
+  const { LEAN_TORN_TURN_HOLD_MS } = await import('../src/core/leanTransport.js');
+  let now = 0;
+  const journal = stubJournal();
+  const entities = new Map();
+  const table = fakeTable();
+  const lane = stubLane({
+    applySpawnInfo(info) {
+      const zeroHistory = info.entityId === 2;
+      entities.set(info.entityId, {
+        id: info.entityId, type: info.type, alive: true, occupantGeneration: 1,
+        pos: { x: info.x, y: 0, z: info.z }, prevPos: { x: info.x + 1, y: 0, z: info.z },
+        rot: 0.4, prevRot: 0.25,
+        bank: zeroHistory ? 0.5 : 0.7, prevBank: zeroHistory ? 0 : 0.2,
+        pitch: zeroHistory ? 0.4 : -0.3, prevPitch: zeroHistory ? 0 : 0.1,
+      });
+    },
+  });
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 16, shared: false });
+  const transport = createLeanTransport({ consumer, tableReader: table.reader,
+    journal, entities, lane, now: () => now });
+  producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, 5,
+    { lifecycleGeneration: 0, generation: 1, ids: [1, 2], generations: [1, 1] });
+  producer.writeRecord(EVENT_KIND.SPAWN, 5,
+    leanPayload({ entityId: 1, type: 'ship', x: 10, z: -2, alive: true }, { lg: 0, ag: null, jg: 1 }));
+  producer.writeRecord(EVENT_KIND.SPAWN, 5,
+    leanPayload({ entityId: 2, type: 'ship', x: 20, z: -2, alive: true }, { lg: 0, ag: null, jg: 1 }));
+  transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
+  transport.drain(Infinity);
+  now += LEAN_TORN_TURN_HOLD_MS;
+  transport.drain(Infinity);
+  assert.equal(journal.packs.length, 1);
+  const pack = journal.packs[0];
+  assert.equal(pack.count, 2);
+  assert.deepStrictEqual(
+    [pack.scalars[11], pack.scalars[12], pack.scalars[13], pack.scalars[14], pack.scalars[15], pack.scalars[16]],
+    [0.4, 0.7, -0.3, 0.25, 0.2, 0.1],
+    'the journal carries current and previous bank/pitch independently',
+  );
+  assert.deepStrictEqual(
+    [pack.scalars[18 + 15], pack.scalars[18 + 16]],
+    [0, 0],
+    'a real zero previous bank/pitch is preserved',
+  );
+});
+
 test('reused turn scratch: torn-rebuild timing, sliced lag and delivered packs stay put', async (t) => {
   const { LEAN_RECORD, leanPayload } = await import('../src/core/simGameplayFactChannel.js');
   const { LEAN_TORN_TURN_HOLD_MS } = await import('../src/core/leanTransport.js');
