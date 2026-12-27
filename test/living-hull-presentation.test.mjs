@@ -167,4 +167,11 @@ test('renderer binds Living Hull changes to the retained adapter, not the ship r
   assert.doesNotMatch(block, /rebuildShipMesh/);
   assert.match(source, /beginGpuWarmup\(\)/,
     'all latent material programs must warm behind the loading shell');
+  // Production owns the player and nemesis hulls through the single-pass decal contract:
+  // the renderer would otherwise submit every decal twice and bump its material version twice
+  // per draw, forcing the crowd actor to recompile its rows every frame.
+  assert.equal((source.match(/createLivingHullPresentation\(\{ singlePassDecals: true \}\)/g) || []).length, 2,
+    'player and nemesis Living Hull presentations opt into single-pass decals');
+  assert.doesNotMatch(source, /createLivingHullPresentation\(\)/,
+    'no production Living Hull owner keeps the two-pass decal default');
 });
