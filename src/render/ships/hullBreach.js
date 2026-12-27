@@ -23,6 +23,25 @@ const breaches = {
 
 export const breachedSide = id => Math.sign(breaches[id][0][2]);
 
+// A pristine plate has the ordinary ship finish. Keep the original shader
+// alongside the private one, keyed by the actual hook so a copied tag or
+// replacement material cannot accidentally authorize a shared draw.
+const plateFinishes = new WeakMap();
+
+export function rememberIntactPlate(material, source, tier) {
+  const { onBeforeCompile, customProgramCacheKey } = source;
+  plateFinishes.set(material.onBeforeCompile, { hooks: { onBeforeCompile, customProgramCacheKey }, tier });
+}
+
+export function intactPlateFinish(material) {
+  const plate = plateFinishes.get(material.onBeforeCompile);
+  if (!plate) return null;
+  // Only used while fitting a carrier. Read the live paint, textures and
+  // transforms without allocating or uploading a second direct material.
+  const source = Object.assign(Object.create(material), plate.hooks);
+  return { source, tier: plate.tier };
+}
+
 const FRAG = /* glsl */`
   uniform vec4 sfBreakA;
   uniform vec4 sfBreakB;
@@ -107,6 +126,7 @@ function skin(mesh, hull, uniforms, owned) {
       'if (sfBreakTier > .5) outgoingLight = sfBreach(outgoingLight);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => key + '|sf-plating-breach-1';
+  rememberIntactPlate(material, mesh.material, uniforms.sfBreakTier);
   mesh.material = material;
   mesh.userData.keepSeparate = true;
   owned.push(material);

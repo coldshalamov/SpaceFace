@@ -5,6 +5,7 @@ import { underfloorFragmentPars, underfloorVertex, underfloorVertexPars } from '
 import * as THREE from 'three';
 import { hash32 } from '../../core/rng.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { intactPlateFinish, rememberIntactPlate } from '../ships/hullBreach.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
 import { BOW_REFLECTORS, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
@@ -624,12 +625,24 @@ ${shader.fragmentShader}`
 
 export function makeFoundryBodyLightMaterial(source, lighting) {
   const material = cloneMaterialPreservingShaderHooks(source);
-  const ownerKey = lightingOwnerKeys.get(lighting);
   // Hit-flash and retained-batch clones can arrive already carrying this hall's hook. Cloning
   // preserves that hook; wrapping it again would inject the uniforms and GLSL twice and the
   // program would fail to link. The hook is keyed by the lighting object itself: a hall without a
   // registered owner key must still be recognised, and an unknown hook must never match it.
   if (bodyLightHookOwners.get(source.onBeforeCompile) === lighting) return material;
+  bindBodyLight(material, source, lighting);
+  const plate = intactPlateFinish(source);
+  if (plate) {
+    // The shared finish must sample this very hall, just like the scarred plate.
+    const intact = Object.create(plate.source);
+    bindBodyLight(intact, plate.source, lighting);
+    rememberIntactPlate(material, intact, plate.tier);
+  }
+  return material;
+}
+
+function bindBodyLight(material, source, lighting) {
+  const ownerKey = lightingOwnerKeys.get(lighting);
   const compileSurface = material.onBeforeCompile;
   material.onBeforeCompile = function foundryBodyLightShader(shader, renderer) {
     compileSurface.call(this, shader, renderer);
@@ -672,5 +685,4 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       && ownerKey !== undefined) {
     retainedHookOwners.set(material.onBeforeCompile, ownerKey);
   }
-  return material;
 }

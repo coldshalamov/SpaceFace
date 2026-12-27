@@ -733,6 +733,27 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   syncHullHitFlash(2, ships[1], 4);
   draw();
   assert.equal(lightAt(hull), initial);
+
+  const plate = ships[0].getObjectByName('LOD0_MOTION_KESTREL_IRIS_2_MechanicalDark');
+  const pilot = state.entities.get(1);
+  const fitted = ships[0].children[0];
+  const privateFinish = plate.material;
+  const privateShader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  privateFinish.onBeforeCompile(privateShader);
+  assert.ok(privateShader.uniforms.foundryLayers && privateShader.uniforms.sfBreakFrame);
+  assert.equal(plate.layers.mask, 0, 'the unbroken moving plate is in the shared fitting');
+  pilot.hullMax = 100;
+  pilot.hull = 55;
+  fitted.userData.updateDamageState(pilot, 5);
+  draw();
+  assert.equal(plate.layers.mask, 1, 'the first scarred frame returns to its own draw');
+  assert.ok(plate.material === privateFinish, 'the prepared private finish stays installed');
+  assert.equal(privateShader.uniforms.sfBreakTier.value, 1);
+  pilot.hull = 100;
+  fitted.userData.updateDamageState(pilot, 6);
+  draw();
+  assert.equal(plate.layers.mask, 0, 'repair returns the moving plate to its shared fitting');
+  assert.equal(privateShader.uniforms.sfBreakTier.value, 0);
 });
 
 test('a planned Wasp cohort and a dressed boss reuse their actual admitted fittings through retirement', async t => {

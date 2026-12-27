@@ -4,6 +4,7 @@
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
 import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
+import { intactPlateFinish } from '../ships/hullBreach.js';
 import { nowMs } from '../../core/clock.js';
 import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
 import {
@@ -64,7 +65,9 @@ function fittingSurface(row, resolveSurface) {
   const { source, actor, geometry, leaf } = row;
   if (!source || usesDirectStream(row) || Array.isArray(row.material)
       || leaf.userData.asteroidInstanceAdopted || actor.type === 'asteroid') return null;
-  return resolveSurface(source, geometry);
+  const plate = actor.category === 'hull' && intactPlateFinish(source);
+  if (plate) row.breachTier = plate.tier;
+  return resolveSurface(plate ? plate.source : source, geometry);
 }
 
 function hasMorphAttributes(geometry) {
@@ -395,6 +398,9 @@ function isWarmDropRow(row) {
 
 function drawable(row, body) {
   const { leaf, actor } = row;
+  // Damage is expressed in this plate's neutral frame. Return it to its
+  // already prepared private draw on the first marked frame, until repaired.
+  if (row.breachTier?.value > 0) return false;
   const adopted = row.loan && row.adopt;
   if (!(row.mask & 1) || (actor.chip && row.mask !== 1)
       || (adopted ? leaf.visible !== row.loan.writtenVisible || leaf.userData.asteroidInstanceAdopted !== true
@@ -422,7 +428,7 @@ const absent = Symbol('absent');
 // Only a handoff needs a clone. Neither the source nor the lease is writable.
 function directFinish(row) {
   const { leaf, source } = row;
-  if (row.privateFinish || !row.surface || row.actor.category !== 'hull' || leaf.material !== source) return;
+  if (row.breachTier || row.privateFinish || !row.surface || row.actor.category !== 'hull' || leaf.material !== source) return;
   leaf.material = row.privateFinish = cloneSurfaceSource(source);
   // Foundry skips transient finishes during its next tint walk. Reserve
   // boolean true for hullHitFlash, whose swapOut owns only actual hits.
