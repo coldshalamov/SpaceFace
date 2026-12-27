@@ -54,7 +54,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['A D', 'Turn'],
   ['X', 'Brake / full stop', 'brake'],
   ['Space', 'Roll: slip a shot or a missile', 'breakRoll'],
-  ['Mouse · LMB', 'Aim · fire'],
+  ['Mouse · LMB', 'Aim · hold to fire'],
   ['RMB', 'Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw', 'telekinesis'],
   ['F', 'Rope: tap to latch, tap again to let go', 'tether'],
   ['[ ]', 'Reel the Rope in · out', ['reelIn', 'reelOut']],

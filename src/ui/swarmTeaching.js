@@ -1628,11 +1628,14 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (lesson && lesson.verb === verb) lessonDone(lesson.done);
     }));
     const mine = (id) => id == null || state?.playerId == null || id === state.playerId;
-    // The first Scrap chip the pilot picks up says what Scrap is for — then, never on a setup screen.
-    unsubs.push(bus.on('pickup:collected', (p) => {
-      if (!p || !isSwarmRun(state) || (p.collectorId != null && !mine(p.collectorId))) return;
-      if (p.kind !== 'credit_chip') return;
-      offer({ id: 'swarm:fact:scrap', kicker: 'Scrap', line: SWARM_FIRST_FACTS.scrap });
+    // A kill pays immediately. A physical course chip or an older save can
+    // still deliver the first Scrap. Both paths spend the same single lesson.
+    const teachScrap = () => offer({ id: 'swarm:fact:scrap', kicker: 'Scrap', line: SWARM_FIRST_FACTS.scrap });
+    unsubs.push(bus.on('combat:rewardPaid', p => {
+      if (p?.wallet === 'run' && p.credits > 0 && p.playerId === state.playerId && isSwarmRun(state)) teachScrap();
+    }));
+    unsubs.push(bus.on('pickup:collected', p => {
+      if (p?.kind === 'credit_chip' && mine(p.collectorId) && isSwarmRun(state)) teachScrap();
     }));
     unsubs.push(bus.on('run:waveStarted', (p) => {
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;

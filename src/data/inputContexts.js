@@ -252,7 +252,7 @@ const CARD_SPECS = Object.freeze({
   flight: Object.freeze([
     Object.freeze({ actions: MOVE_CARD_ACTIONS, verb: 'Move' }),
     Object.freeze({ fixed: 'Mouse', verb: 'Aim' }),
-    Object.freeze({ actions: Object.freeze(['fire']), verb: 'Fire' }),
+    Object.freeze({ actions: Object.freeze(['fire']), verb: 'Hold to fire' }),
     Object.freeze({ actions: Object.freeze(['tether']), verb: 'Rope: tap to latch, tap again to let go' }),
     Object.freeze({ actions: Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']), verb: 'Pull · Shove · Pin · Bomb · Plow' }),
     Object.freeze({ actions: Object.freeze(['boost', 'breakRoll']), verb: 'Boost · Roll' }),
@@ -265,7 +265,7 @@ const CARD_SPECS = Object.freeze({
   combat: Object.freeze([
     Object.freeze({ actions: MOVE_CARD_ACTIONS, verb: 'Move' }),
     Object.freeze({ fixed: 'Mouse', verb: 'Aim' }),
-    Object.freeze({ actions: Object.freeze(['fire']), verb: 'Fire' }),
+    Object.freeze({ actions: Object.freeze(['fire']), verb: 'Hold to fire' }),
     Object.freeze({ actions: Object.freeze(['tether']), verb: 'Rope: tap to latch, tap again to let go' }),
     Object.freeze({ actions: Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']), verb: 'Pull · Shove · Pin · Bomb · Plow' }),
     Object.freeze({ actions: Object.freeze(['boost', 'breakRoll']), verb: 'Boost · Roll' }),

@@ -165,7 +165,7 @@ export const SWARM_TEACHING_LADDER_ROUNDS = 12;
 
 /** First-time facts a run teaches once, at the moment they happen (not on the setup screen). */
 export const SWARM_FIRST_FACTS = Object.freeze({
-  scrap: 'Scrap. Buys guns on the floor.',
+  scrap: 'Kills pay Scrap automatically. Spend it at floor shops.',
 });
 
 // An intentional contact that retires throw instruction. Keep passive collisions,

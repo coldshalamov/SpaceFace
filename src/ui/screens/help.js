@@ -307,7 +307,7 @@ export function controlSections(state) {
       ['Brake / full stop', 'brake'],
       ['Roll out of the way: toward the turn key you hold, or away from your sight. Missiles lose you and nothing hits you halfway through', 'breakRoll'],
       ['Boost (hold) / Dash (tap)', 'boost'],
-      ['Fire weapons', 'fire'],
+      ['Hold to fire. Keep shooting as you steer or use the Rope.', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
       ['Rope: tap to rope under aim (or Shift-Tab object), tap again to let go and launch yourself', 'tether'],

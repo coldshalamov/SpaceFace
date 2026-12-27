@@ -1438,6 +1438,25 @@ test('what ends each power’s line survives the trip from the simulation to the
   } finally { h.close(); }
 });
 
+test('a paid kill teaches automatic Scrap once, including when followed by a physical chip', () => {
+  const h = rig(1);
+  try {
+    const paid = { playerId: 1, wallet: 'run', credits: 7, xp: 2, victimId: 41, count: 1, tier: 1 };
+    for (const wrong of [{ playerId: 77 }, { wallet: 'adventure' }, { credits: 0 }]) {
+      h.bus.emit('combat:rewardPaid', { ...paid, ...wrong });
+      assert.equal(h.lane.visibleId(), null);
+    }
+    h.bus.emit('combat:rewardPaid', paid);
+    assert.equal(h.lane.visibleId(), 'swarm:fact:scrap');
+    const card = h.lane.laneEl().firstChild;
+    assert.match(card.children.find(child => child.className === 'sf-teach__line').textContent, /Kills pay Scrap automatically/);
+    h.lane.retire('swarm:fact:scrap');
+    h.bus.emit('combat:rewardPaid', { ...paid, victimId: 42 });
+    h.bus.emit('pickup:collected', { kind: 'credit_chip', collectorId: 1, amount: 5 });
+    assert.equal(h.lane.visibleId(), null);
+  } finally { h.close(); }
+});
+
 test('the first Scrap chip says what Scrap buys, once', () => {
   const h = rig(1);
   try {

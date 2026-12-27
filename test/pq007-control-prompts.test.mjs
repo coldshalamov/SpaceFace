@@ -12,14 +12,14 @@ import {
 const CLASSIC_KBM = Object.freeze({
   flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  G select · hold to use  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
-  combat: 'LMB fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Space roll to dodge',
+  combat: 'Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Space roll to dodge',
   station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. W / Up thrusts, A D steer, and the mouse aims.',
   tutorialMine: 'The Hitch is armed: LMB fires the Pulse Laser S. Hold G on the marked rock to mine the mass reading, then collect the drift.',
   tutorialDock: 'Follow the cyan station arrow. Press E at the dock prompt. Bring the 47-A sample back before someone edits it out.',
   firstFlight: 'W thrusts. A D steer. Mouse aims.',
-  firstCombat: 'Fire with LMB. F Rope: tap to latch, tap again to let go. 2 shove.',
+  firstCombat: 'Hold LMB to fire. F Rope: tap to latch, tap again to let go. 2 shove.',
   firstStation: 'Review Departure Check before E or Escape undocks.',
   firstGate: 'Open the Star Map (N). Plot a gate route.',
 });
@@ -28,10 +28,10 @@ const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   pilot: Object.freeze({
     flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
-    combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  LMB fire  •  4 bomb  •  Space roll to dodge',
+    combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Hold LMB to fire  •  4 bomb  •  Space roll to dodge',
     tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Rope: tap to latch, tap again to let go.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
-    firstCombat: 'F Rope: tap to latch, tap again to let go. 2 shove. Guns track lock.',
+    firstCombat: 'Hold LMB to fire. F Rope: tap to latch, tap again to let go. 2 shove.',
   }),
 });
 
@@ -41,14 +41,14 @@ const PRESERVED_NON_KBM = Object.freeze({
   gamepad: Object.freeze({
     flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB roll  •  L3 boost  •  → brake  •  B shove  •  LB + A countermeasure  •  LT Rope: tap to latch, tap again to let go  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → More → Mission Log',
     mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  LB + R3 next signal',
-    combat: 'RT fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb  •  RB roll to dodge  •  Menu pause',
+    combat: 'Hold RT to fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb  •  RB roll to dodge  •  Menu pause',
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
     tutorialMine: 'The Hitch is armed: RT fires the Pulse Laser S. Hold ← on the marked rock to mine the mass reading, then collect the drift.',
     tutorialDock: 'Follow the cyan station arrow. Press ↑ at the dock prompt. Bring the 47-A sample back before someone edits it out.',
     firstFlight: 'Left stick flies. Right stick aims.',
-    firstCombat: 'Fire with RT. LB + R3 cycles targets.',
+    firstCombat: 'Hold RT to fire. LB + R3 cycles targets.',
     firstStation: 'Review Departure Check before ↑ undocks.',
     firstGate: 'Open the Star Map with View. Plot a gate route.',
   }),
