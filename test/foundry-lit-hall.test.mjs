@@ -273,6 +273,39 @@ test('the occupancy grid marks walls solid, rotates banks, and softens the deck 
   assert.ok(foundryOccupancyBoxes(FOUNDRY_LEVEL_PLAN).length > 100, 'the hall plan yields its wall and machine footprints');
 });
 
+test('Foundry bank shadows match a clamped 7×7 footprint at the edges, on overlap and after a wave clears', () => {
+  const width = 22, height = 17;
+  const occ = createFoundryOccupancy({ minX: 0, minZ: 0, maxX: width, maxZ: height, width, height });
+  occ.setStatic([[7, 3, 1, 1], [0, 16, 2, 2, .62]]);
+  const a = { x: 1, z: 0, hx: 4, hz: 2, yaw: .21 };
+  const b = { x: 3, z: 1, hx: 7, hz: 1, yaw: -.71 };
+  const c = { x: 20, z: 15.5, hx: 3, hz: 1, yaw: .59 };
+  function check(banks) {
+    occ.setBanks(banks);
+    occ.flush();
+    const mask = occ.texture.image.data;
+    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+      let count = 0;
+      for (let y = j - 3; y <= j + 3; y++) for (let x = i - 3; x <= i + 3; x++) {
+        if (occ.solidAt(Math.max(0, Math.min(width - 1, x)), Math.max(0, Math.min(height - 1, y)))) count++;
+      }
+      const index = (j * width + i) * 2;
+      const solid = occ.solidAt(i, j);
+      assert.equal(mask[index], solid ? 255 : 0);
+      assert.equal(mask[index + 1], solid ? 0 : Math.min(255, Math.round(459 * count / 49)));
+    }
+  }
+  check([]);
+  const empty = occ.texture.image.data.slice();
+  check([a, b]); check([b, c]);
+  const version = occ.texture.version;
+  check([c, b, b]);
+  assert.equal(occ.texture.version, version, 'the same occupied cells need no new GPU upload');
+  check([c]); check([]);
+  assert.deepEqual(occ.texture.image.data, empty);
+  occ.dispose();
+});
+
 test('ships near a blast light up: the hull tint reads the splat and its program key moved on', async t => {
   const { makeFoundryBodyLightMaterial, FOUNDRY_BODY_LIGHT_PROGRAM } =
     await import('../src/render/arenaSets/foundryStoredLightMaterial.js');

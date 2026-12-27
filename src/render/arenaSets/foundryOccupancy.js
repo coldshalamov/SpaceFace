@@ -16,8 +16,6 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
   const solid = new Uint8Array(width * height);
   const staticSolid = new Uint8Array(width * height);
   const data = new Uint8Array(width * height * 2);
-  const scratch = new Float32Array(width * height);
-  const soft = new Float32Array(width * height);
   const texture = new THREE.DataTexture(data, width, height, THREE.RGFormat, THREE.UnsignedByteType);
   texture.name = 'Foundry occupancy and contact';
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -25,7 +23,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
   texture.generateMipmaps = false;
   let dirty = false;
 
-  function stamp(target, cx, cz, hx, hz, yaw) {
+  function stamp(target, cx, cz, hx, hz, yaw, added) {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const reach = Math.abs(cos * hx) + Math.abs(sin * hz);
@@ -42,42 +40,87 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
         const px = minX + (i + 0.5) * cellX - cx;
         const lx = px * cos - pz * sin;
         const lz = px * sin + pz * cos;
-        if (Math.abs(lx) <= hx + padX && Math.abs(lz) <= hz + padZ) target[j * width + i] = 255;
+        const p = j * width + i;
+        if (!target[p] && Math.abs(lx) <= hx + padX && Math.abs(lz) <= hz + padZ) {
+          target[p] = 255;
+          if (added) added.push(p);
+        }
       }
     }
   }
 
+  // A box filter over a binary mask is just the count of covered cells.
+  // Keep that integer sum. A plate entering or leaving a cell only changes
+  // the 7 by 7 neighbourhood around it, including across overlapping plates.
+  const radius = FOUNDRY_CONTACT_RADIUS;
+  const area = (2 * radius + 1) ** 2;
+  const shade = Uint8Array.from({ length: area + 1 },
+    (_, n) => Math.min(255, Math.round(n / area * 255 * 1.8)));
+  const coverage = new Uint8Array(solid.length);
+  let previous = [], current = [], staticChanged = false;
+
+  // Build the initial coverage with two rolling integer sums and one
+  // short row of scratch, independent of how much machinery fills the hall.
+  function fillHall() {
+    const columns = new Uint8Array(width);
+    const last = width - 1;
+    for (let j = -radius; j <= radius; j++) {
+      const row = Math.max(0, Math.min(height - 1, j)) * width;
+      for (let i = 0; i < width; i++) columns[i] += solid[row + i] & 1;
+    }
+    for (let j = 0; j < height; j++) {
+      let sum = 0;
+      for (let i = -radius; i <= radius; i++) sum += columns[Math.max(0, Math.min(last, i))];
+      let p = j * width;
+      const remove = Math.max(0, j - radius) * width;
+      const add = Math.min(height - 1, j + radius + 1) * width;
+      for (let i = 0; i < width; i++, p++) {
+        data[2 * p] = solid[p];
+        data[2 * p + 1] = solid[p] ? 0 : shade[sum];
+        coverage[p] = sum;
+        sum += columns[Math.min(last, i + radius + 1)] - columns[Math.max(0, i - radius)];
+      }
+      for (let i = 0; i < width; i++) {
+        columns[i] += (solid[add + i] & 1) - (solid[remove + i] & 1);
+      }
+    }
+  }
+
+  function updateCell(index) {
+    const fresh = solid[index];
+    if (data[index * 2] === fresh) return false;
+    data[index * 2] = fresh;
+    const delta = fresh ? 1 : -1;
+    const x = index % width, z = (index - x) / width;
+    const x0 = Math.max(0, x - radius), x1 = Math.min(width - 1, x + radius);
+    const z0 = Math.max(0, z - radius), z1 = Math.min(height - 1, z + radius);
+    // The original blur extends the outer texels beyond the atlas edges.
+    for (let j = z0; j <= z1; j++) {
+      const dz = 1 + (z === 0 ? radius - j : 0) + (z === height - 1 ? radius + j - z : 0);
+      let p = j * width + x0;
+      for (let i = x0; i <= x1; i++, p++) {
+        const dx = 1 + (x === 0 ? radius - i : 0) + (x === width - 1 ? radius + i - x : 0);
+        coverage[p] += delta * dx * dz;
+        data[2 * p + 1] = solid[p] ? 0 : shade[coverage[p]];
+      }
+    }
+    return true;
+  }
+
   function rebuild() {
-    solid.set(staticSolid);
-    for (const b of banks) stamp(solid, b.x, b.z, b.hx, b.hz, b.yaw);
-    // Separable box blur of the solid mask, then the solid interior itself is cleared.
-    const span = FOUNDRY_CONTACT_RADIUS * 2 + 1;
-    for (let j = 0; j < height; j++) {
-      for (let i = 0; i < width; i++) {
-        let sum = 0;
-        for (let k = -FOUNDRY_CONTACT_RADIUS; k <= FOUNDRY_CONTACT_RADIUS; k++) {
-          const x = Math.min(width - 1, Math.max(0, i + k));
-          sum += solid[j * width + x];
-        }
-        scratch[j * width + i] = sum / span / 255;
-      }
+    if (staticChanged) solid.set(staticSolid);
+    else for (const p of previous) solid[p] = 0;
+    current.length = 0;
+    for (const b of banks) stamp(solid, b.x, b.z, b.hx, b.hz, b.yaw, current);
+    let changed = staticChanged;
+    if (staticChanged) fillHall();
+    else {
+      for (const p of previous) if (!solid[p]) { updateCell(p); changed = true; }
+      for (const p of current) if (updateCell(p)) changed = true;
     }
-    for (let j = 0; j < height; j++) {
-      for (let i = 0; i < width; i++) {
-        let sum = 0;
-        for (let k = -FOUNDRY_CONTACT_RADIUS; k <= FOUNDRY_CONTACT_RADIUS; k++) {
-          const y = Math.min(height - 1, Math.max(0, j + k));
-          sum += scratch[y * width + i];
-        }
-        soft[j * width + i] = sum / span;
-      }
-    }
-    for (let n = 0, d = 0; n < solid.length; n++, d += 2) {
-      data[d] = solid[n];
-      data[d + 1] = solid[n] ? 0 : Math.min(255, Math.round(soft[n] * 255 * 1.8));
-    }
-    texture.needsUpdate = true;
-    dirty = false;
+    const swap = previous; previous = current; current = swap;
+    if (changed || !texture.version) texture.needsUpdate = true;
+    staticChanged = dirty = false;
   }
 
   const banks = [];
@@ -88,6 +131,7 @@ export function createFoundryOccupancy({ minX, minZ, maxX, maxZ, width, height }
     setStatic(boxes) {
       staticSolid.fill(0);
       for (const [x, z, hx, hz, yaw = 0] of boxes) stamp(staticSolid, x, z, hx, hz, yaw);
+      staticChanged = true;
       dirty = true;
     },
     /** The round's moving bank plates: [{x, z, hx, hz, yaw}] in hall space. Replaces the previous set. */
