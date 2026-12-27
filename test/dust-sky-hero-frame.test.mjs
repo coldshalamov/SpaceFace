@@ -304,10 +304,28 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   assert.ok(rig.light.position.z > 0, 'rake comes from +Z, beyond the hull relative to the camera');
   assert.ok(rig.light.position.y > 20, 'rake is mounted above the hull tops');
   const chase = new THREE.PerspectiveCamera();
+  const overhead = { ...state, camera: { viewMix: 0 }, render: { camera: chase } };
+  const keyAt = (depth) => {
+    chase.position.set(10, depth, -4);
+    chase.lookAt(10, 0, -4);
+    chase.updateMatrixWorld(true);
+    rig.update(overhead, 1 / 60, membrane, null);
+    return rig.light.intensity;
+  };
+  assert.equal(keyAt(50), rig.look.intensity, 'close painted surfaces retain their authored key');
+  const middle = keyAt(100);
+  const far = keyAt(210);
+  assert.ok(rig.look.intensity < middle && middle < far, 'a smaller projected hull catches more light');
+  assert.ok(rig.light.angle < rig.look.angle && rig.light.distance < rig.look.distance, 'confine the stronger light to the pilot');
+  rig.update({ ...overhead, entities: new Map() }, 1 / 60, membrane, null);
+  assert.ok(rig.light.intensity > middle && rig.light.intensity < far, 'removal fades from the last actual exposure');
   chase.position.set(-80, 20, -4);
   chase.lookAt(10, 0, -4);
   chase.updateMatrixWorld(true);
   rig.update({ ...state, camera: { viewMix: 1 }, render: { camera: chase } }, 1 / 60, membrane, null);
+  assert.equal(rig.light.intensity, rig.look.intensity, 'chase keeps the original rake');
+  assert.equal(rig.light.color.getHex(), rig.look.colorHex);
+  assert.equal(rig.light.distance, rig.look.distance);
   assert.ok(rig.light.position.x > 10 + 40 && rig.light.target.position.x < 10, 'rake moves to the far side of a turn');
   const half = { ...state, camera: { viewMix: .5 }, render: { camera: chase } };
   chase.position.set(9.99, 20, 76);

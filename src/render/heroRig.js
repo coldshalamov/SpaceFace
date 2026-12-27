@@ -43,6 +43,19 @@ const HERO_RIM = Object.freeze({
 });
 
 const _local = { x: 0, z: 0 };
+const wideRake = new THREE.Color(0xffc88b);
+
+// The far pullback can leave only two pixels across a painted rail. Light the
+// actual bevel more strongly while it is small, then get out of the way of
+// the fitted paint, blistering and cockpit glass as the camera closes in.
+// Use a fraction of the view, independent of the physical render resolution.
+function wideViewWeight(camera, view, mix, radius, x, y, z) {
+  if (!view || mix >= 1 || !(radius > 0) || !camera.isPerspectiveCamera) return 0;
+  const depth = (view[12] - x) * view[8] + (view[13] - y) * view[9] + (view[14] - z) * view[10];
+  if (!(depth > 0)) return 0;
+  const diameter = radius * camera.projectionMatrix.elements[5] / depth;
+  return (1 - mix) * (1 - THREE.MathUtils.smoothstep(diameter, 0.045, 0.135));
+}
 
 export class HeroRig {
   constructor(scene, { look = HERO_RIM } = {}) {
@@ -51,6 +64,8 @@ export class HeroRig {
     this.group.name = 'SF_HeroRig';
     this.light = new THREE.SpotLight(look.colorHex, 0, look.distance, look.angle, look.penumbra, look.decay);
     this.light.name = 'SF_HeroRim';
+    this._nearColor = this.light.color.clone();
+    this._exposure = look.intensity;
     this.light.castShadow = false;
     this.light.visible = true;
     this.group.add(this.light);
@@ -89,7 +104,7 @@ export class HeroRig {
     if (!player || !player.pos) {
       // Keep the last pose while fading out after the player entity is removed.
       const eased = this._level * this._level * (3 - 2 * this._level);
-      this.light.intensity = look.intensity * eased;
+      this.light.intensity = this._exposure * eased;
       return;
     }
     let x;
@@ -107,7 +122,8 @@ export class HeroRig {
     // camera's bearing, including its follow lag, to keep the key off the near
     // side of the hull even when the pilot turns back through the sun.
     const y = root?.parent && root.visible !== false ? (root.position.y || 0) : (player.pos.y || 0);
-    const view = state.render?.camera?.matrixWorld?.elements;
+    const camera = state.render?.camera;
+    const view = camera?.matrixWorld?.elements;
     const mix = state.camera?.viewMix || 0;
     // Unwrap the bearing during a blend. Multiplying atan2 by a fractional
     // camera mix otherwise flips the light across the hull at +/- pi.
@@ -134,7 +150,14 @@ export class HeroRig {
     this.light.target.position.set(x + look.aimZ * dx, y, z + look.aimZ * dz);
     this.light.target.updateMatrixWorld();
     const eased = this._level * this._level * (3 - 2 * this._level);
-    this.light.intensity = look.intensity * eased;
+    const wide = wideViewWeight(camera, view, mix, player.radius, x, y, z);
+    // Concentrate that extra light on the ship. A wider field of view
+    // shouldn't brighten the next hull, cargo rack or wall along with it.
+    this.light.angle = look.angle * (1 - 0.33 * wide);
+    this.light.distance = look.distance * (1 - 0.5 * wide);
+    this.light.color.lerpColors(this._nearColor, wideRake, wide);
+    this._exposure = look.intensity * (1 + 3.4 * wide);
+    this.light.intensity = this._exposure * eased;
   }
 
   /** Session/sector boundary: off at once, stays mounted. */
