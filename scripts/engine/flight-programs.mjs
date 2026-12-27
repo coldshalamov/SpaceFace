@@ -236,8 +236,12 @@ function surfaceBody(p, stage) {
   // Restore their common sampling site for both packed and separate textures.
   // The shared fragment expansion supplies the factors from the matching layout.
   if (code.includes('sfPackedOrmTexel') || code.includes('float roughnessFactor = vBodyPaint.w;')) {
-    code = code.replace(/float roughnessFactor = (?:roughness|vBodyPaint\.w);[\s\S]*?#ifdef USE_METALNESSMAP[^]*?#endif/,
-      '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>')
+    // Replace each sampler in place. A triplanar rock shapes the ridge
+    // roughness between them, including when its paint arrives by instance.
+    code = code.replace(/float roughnessFactor = (?:roughness|vBodyPaint\.w);\s*#ifdef USE_ROUGHNESSMAP[^#]*#endif/,
+      '#include <roughnessmap_fragment>')
+      .replace(/float metalnessFactor = (?:metalness|vBodyLight\.w);\s*#ifdef USE_METALNESSMAP[^#]*#endif/,
+        '#include <metalnessmap_fragment>')
       .replace(/#ifdef USE_AOMAP\nfloat ambientOcclusion = \( sfPackedOrmTexel[^]*?\n#endif\n#endif/,
         '#include <aomap_fragment>');
   }

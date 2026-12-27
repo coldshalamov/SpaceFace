@@ -73,7 +73,14 @@ test('a never-ready rock is an opaque solid with no limb path, and the lit edge 
   assert.match(shader.fragmentShader, /diffuseColor\.a = 1\.0/);
   for (const fam of ['silicate', 'metal']) {
     const spec = mod.ROCK_TRIPLANAR_FAMILIES[fam];
-    assert.equal(spec.floor, 0.10);
+    // The ore scan has a darker toe so its fracture grain survives in shade.
+    // Keep the same warm rim while the two pigments retain distinct floors.
+    assert.equal(spec.floor, fam === 'metal' ? 0.044 : 0.10);
+    const rock = new THREE.MeshStandardMaterial(), bound = { ...THREE.ShaderLib.physical, uniforms: {} };
+    assert.ok(mod.installTriplanarRock(rock, fam));
+    rock.onBeforeCompile(bound, {});
+    assert.equal(bound.uniforms.sfTpFloor.value, spec.floor);
+    rock.dispose();
     assert.deepEqual(spec.rim, [0.35, 0.2, 0.08]);
   }
 });

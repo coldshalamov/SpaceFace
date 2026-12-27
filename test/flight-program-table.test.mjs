@@ -1789,6 +1789,17 @@ test('late slag and rescue finishes share the baked stone program in the hall an
   }
 });
 
+test('iron ridges retain the same roughness and metal cut in solo and grouped rock draws', async () => {
+  const { surfaces } = await import('../src/render/flightPrograms.generated.js');
+  const fragments = ['triplanar', 'triplanar-instance'].map(name =>
+    surfaces.find(entry => entry.name === name).fragmentShader);
+  const between = code => code.slice(code.indexOf('#include <roughnessmap_fragment>'),
+    code.indexOf('#include <metalnessmap_fragment>'));
+  assert.match(between(fragments[0]), /roughnessFactor = mix\(roughnessFactor, 0.34, sfTpMetalEdge\)/);
+  assert.equal(between(fragments[1]), between(fragments[0]));
+  for (const code of fragments) assert.match(code, /max\(metalnessFactor \* 0.25, sfTpMetalEdge\)/);
+});
+
 test('a surface family with no layout row stops the bake and names itself', async () => {
   const { surfaceLayouts } = await import('../scripts/engine/flight-programs.mjs');
   assert.throws(() => surfaceLayouts('made-up-family'), /"made-up-family"/);
