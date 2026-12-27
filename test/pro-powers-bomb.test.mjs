@@ -100,6 +100,57 @@ test('P7 detonation reuses its charge light for .25 s and sizes fire from the ca
   f.fx.dispose();
 });
 
+test('P7 darts, cook-offs and loose charges use force range only for the outward shock', () => {
+  // Dart and cook-off receipts omit hostRadius. Zero explicitly releases
+  // a cached host, even if that charge was still aboard in the last draw.
+  for (const [radius, id, hostRadius] of [[96, 362], [36, 357], [130, 8, 0]]) {
+    const f = fixture();
+    f.fx.bomb(70, 0, radius, id, { hostRadius, shoves: [] });
+    const [A, B, C, D, , F] = f.fx.sheets.arrays;
+    let core = 0, fronts = 0;
+    for (let o = 0; o < B.length; o += 4) {
+      if (B[o + 3] <= 0 || D[o + 3] !== SHEET_KIND.PLUME_SHEET) continue;
+      if (F[o + 2] < 0) {
+        core++;
+        assert.ok(Math.abs(C[o + 1] - bombFireballRadius(12) * 1.04) < 1e-4,
+          `a ${radius}-unit damage radius cannot size the fuel`);
+      } else if (A[o + 1] < -20) {
+        fronts++;
+        assert.equal(B[o + 2], radius);
+      }
+    }
+    assert.ok(core >= 3 && fronts === 8);
+    assert.equal(f.lights.get(`bomb:${id}`).radius, 300);
+    f.fx.dispose();
+  }
+});
+
+test('P7 a foreground blast sheds fire and smoke fill while its sparks and deck front keep their kick', () => {
+  function picture(pixelSize) {
+    const f = fixture();
+    f.fx.host.wuPerPx = () => pixelSize;
+    detonate(f);
+    const [A, B, C, D, , F] = f.fx.sheets.arrays;
+    const result = { sparks: f.fx.sparks.highWater };
+    for (let o = 0; o < B.length; o += 4) {
+      if (B[o + 3] <= 0 || D[o + 3] !== SHEET_KIND.PLUME_SHEET) continue;
+      if (F[o + 2] < 0) {
+        result.fire = F[o];
+        result.width = C[o + 1];
+      } else if (A[o + 1] < -20) result.front = F[o];
+      else result.smoke = F[o];
+    }
+    f.fx.dispose();
+    return result;
+  }
+  const wide = picture(.5), close = picture(.05);
+  assert.ok(close.fire > 0 && close.fire < wide.fire * .3);
+  assert.ok(close.smoke > 0 && close.smoke < wide.smoke * .3);
+  assert.equal(close.width, wide.width);
+  assert.ok(close.front > 0 && close.front === wide.front);
+  assert.equal(close.sparks, wide.sparks);
+});
+
 test('P7 the Foundry shock stays on plating and the scorch fades for six seconds', () => {
   for (const foundry of [true, false]) {
     const f = fixture(foundry); detonate(f);

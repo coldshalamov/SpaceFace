@@ -354,8 +354,13 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     delivered.add(opts.velocity);
   }
   const detached = host?.carried && opts?.hostRadius === 0;
-  const hostRadius = Number(opts?.hostRadius) || host?.radius || Number(radius) || 12;
-  const R = kill ? Math.max(22, Math.min(64, hostRadius * 1.45)) : bombFireballRadius(hostRadius);
+  // On a kill the radius describes the destroyed body. For charges, darts and
+  // cook-offs it is the reach of the impulse. A bare charge carries the same
+  // fuel whether or not the renderer saw it before the detonation.
+  const hostRadius = Number(opts?.hostRadius ?? host?.radius) || 0;
+  const R = kill ? Math.max(22, Math.min(64, (hostRadius || Number(radius) || 12) * 1.45))
+    : bombFireballRadius(hostRadius);
+  const frontReach = !kill && !hostRadius && Number.isFinite(radius) && radius > 0 ? radius : R * 2.1;
   const vx = !detached && Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
   const vz = !detached && Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
   const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
@@ -373,8 +378,12 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // still in the transient ring long after its light has expired.
   const pixelSize = fx.host.wuPerPx?.(x, z);
   const covered = pixelSize > 0 ? fx.sheets.plumeAreaNear(x, z, R, t) : 0;
-  const allowance = pixelSize > 0
-    ? Math.floor((230400 * pixelSize * pixelSize - covered) / Math.max(1, Math.PI * R * R)) : 11;
+  const room = pixelSize > 0
+    ? (230400 * pixelSize * pixelSize - covered) / Math.max(1, Math.PI * R * R) : 11;
+  const allowance = Math.floor(room);
+  // Even the last hot lobe can fill the chase view. Spend the remaining
+  // projected area on its opacity while the sparks keep their full contrast.
+  const fill = Math.max(0.16, Math.min(1, room));
   const lobes = Math.max(3, Math.min(7, allowance - 1));
   const smoke = Math.max(1, Math.min(4, allowance - lobes));
   for (let i = 0; i < lobes; i++) {
@@ -384,7 +393,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       angle, 0, reach, 0.32 + 0.14 * unit(seed, 40 + i),
       R * 0.42, R * 1.04, R * 0.44, R * 1.12,
       3.6, 1.15, 0.19, SHEET_KIND.PLUME_SHEET,
-      0.65, 0.12, 0.025, 0.8, 0.94, unit(seed, 50 + i), -2.1, 2.4);
+      0.65, 0.12, 0.025, 0.8, 0.94 * fill, unit(seed, 50 + i), -2.1, 2.4);
   }
   for (let i = 0; i < smoke; i++) {
     const angle = unit(seed, 60 + i) * TAU;
@@ -392,21 +401,21 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       angle, R * 0.15, R * 0.9, 1.2 + unit(seed, 70 + i) * 0.4,
       R * 0.32, R * 0.7, R * 0.42, R * 1.15,
       0.16, 0.12, 0.09, SHEET_KIND.PLUME_SHEET,
-      0.035, 0.032, 0.03, 0.92, 0.68, unit(seed, 80 + i), 0.8, 2.1);
+      0.035, 0.032, 0.03, 0.92, 0.68 * fill, unit(seed, 80 + i), 0.8, 2.1);
   }
   // The shock reaches separate pieces of plating: outward dust and seam sparks, never a loop.
   const fronts = fx.reduced.motion ? 4 : 8;
   for (let i = 0; deck != null && i < fronts; i++) {
     const angle = (i + 0.21 * unit(seed, 90 + i)) / fronts * TAU;
     const ca = Math.cos(angle), sa = Math.sin(angle);
-    emitSheet(fx, x, deck + 0.25, z, t + 0.025, angle, R * 0.1, R * 2.1, 0.48,
+    emitSheet(fx, x, deck + 0.25, z, t + 0.025, angle, R * 0.1, frontReach, 0.48,
       3, 6, R * 0.18, R * 0.36,
       0.5, 0.39, 0.25, SHEET_KIND.PLUME_SHEET,
       0.13, 0.105, 0.08, 0.82, 0.65, unit(seed, 110 + i), 1.5, 1);
     for (let j = 0; j < 4; j++) {
-      const d = R * (0.35 + j * 0.45);
+      const travel = (0.35 + j * 0.45) / 2.1, d = frontReach * travel;
       fx._spark(x + ca * d, deck + 0.5, z + sa * d, ca * 110 + vx, 0, sa * 110 + vz,
-        t + d / (R * 4.2), 0.32, 0.8, 0.2, 0, 0.025,
+        t + travel * 0.5, 0.32, 0.8, 0.2, 0, 0.025,
         3.2, 1.6, 0.35, 0.5, 0.15, 0.03, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
