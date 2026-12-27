@@ -175,9 +175,11 @@ test('migration: synthetic v26 data lands each step\'s exact output, duplicates 
   assert.deepEqual(data.player.ownedShips[0].fittings, ['mod_twin_mount', 'mod_engine_ion_m']);
   assert.deepEqual(
     data.player.moduleInventory,
-    [{ defId: 'mod_twin_mount' }, { defId: 'mod_twin_mount' }],
+    [{ defId: 'mod_twin_mount', stationGear: true }, { defId: 'mod_twin_mount', stationGear: true }],
     'duplicate triad spares each swap; migration does not dedupe',
   );
+  assert.deepEqual(data.player.gearCollection, ['mod_twin_mount', 'mod_engine_ion_m'],
+    'v41 registers each catalog entitlement once across fitted and spare instances');
   assert.deepEqual(data.entities.player.data.fittings, ['mod_twin_mount']);
   assert.deepEqual(data.player.practiceYard, { best: {} });
   assert.equal(data.barkDirector, null);

@@ -2,7 +2,7 @@
 //
 // Frozen envelopes sit under test/fixtures/saves/ (recipe: build-frozen.mjs): the oldest schemas
 // (v1, v12, v19) are now below the supported save window and must be refused as older_version; the
-// current one (v32) carries credits, hold cargo and an accepted contract and goes through the real
+// supported fixtures carry credits, hold cargo and an accepted contract and go through the real
 // load path (parse -> checksum -> migrate -> normalise -> restore) into a live sim, with the
 // player's stuff coming out equal to the fixture. The migration ladder itself has exactly one step
 // per supported version. Fixtures are frozen: when the schema moves, ADD a fixture; never
@@ -34,6 +34,8 @@ const PRE_WINDOW_FIXTURES = [
 ];
 const SUPPORTED_FIXTURES = [
   { name: 'frozen-v32.json', version: 32 },
+  { name: 'frozen-v40.json', version: 40 },
+  { name: 'frozen-v41.json', version: 41 },
 ];
 
 const fixtureText = (name) => fs.readFileSync(new URL(`./fixtures/saves/${name}`, import.meta.url), 'utf8');
