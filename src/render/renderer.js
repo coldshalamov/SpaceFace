@@ -61,6 +61,7 @@ import {
   _bandArgsFor,
   _residencyLookDelta,
   activityFrameListsId,
+  arrivalBuildOrder,
   entityHomeSectorMismatch,
   entityIsOnDeadlineGlassScan as entityIsOnDeadlineGlassScanImpl,
   entityIsExplicitRenderFocus,
@@ -3592,14 +3593,10 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       owner._holdExemptRepartition = true;
     }
     driveProtectedFirstFlightDrain(owner);
-    // Covered exempt rows still ride the count-budgeted pump — cheap dressing mounts
-    // bind on 8/frame before the slice clock, so a dressing-heavy seam on a loaded
-    // host finishes mounting after the blend ends and pops in over the next frames.
-    // When the uncovered count outruns what the frames left in the hold can cover,
-    // drain the hoisted exempt prefix with a cap sized to the remainder — the
-    // admission-slice clock still bounds each burst.
+    // Only catch up during the blend. While stock is pending the hold can
+    // be exactly one dt long for many seconds, never a real last frame.
     const holdExemptLeft = Math.max(0, Number(owner._holdExemptRemaining) || 0);
-    if (holdExemptLeft > 0 && owner._sectorHandoffStreamHoldS > 0) {
+    if (!waiting && holdExemptLeft > 0 && owner._sectorHandoffStreamHoldS > 0) {
       const framesLeft = owner._sectorHandoffStreamHoldS / Math.max(dt, 1 / 240);
       if (holdExemptLeft > framesLeft * RUNTIME_MESH_BUILD_BUDGET) {
         const headBefore = owner._meshBuildQueueHead;
@@ -17394,11 +17391,9 @@ export const render = {
     if (this._holdExemptRepartition === true) {
       this._holdExemptRepartition = false;
       if (!this._holdExemptPersistentSkips) this._holdExemptPersistentSkips = new Set();
-      const frame = this._activityFrame;
-      const glassIds = frame && frame.renderGlassIds;
-      const exempt = makeHoldExemptMeshBuildEvaluator(this.state, glassIds);
+      const exempt = makeHoldExemptMeshBuildEvaluator(this.state, this._activityFrame?.renderGlassIds);
       const tail = queue.slice(head);
-      const hoisted = [];
+      const hoisted = arrivalBuildOrder(this.state, STREAM_CENSUS_CONTACT_WU, tail.length);
       for (let i = 0; i < tail.length; i++) {
         if (i % 256 === 0) {
           notePacedFrameSpend(now() - segStartedAtMs);
@@ -17406,12 +17401,12 @@ export const render = {
           segStartedAtMs = now();
         }
         const id = tail[i];
-        if (!this._holdExemptPersistentSkips?.has(id) && exempt(resolveWorldPresentationEntity(this.state, id))) {
-          hoisted.push(id);
-        }
+        if (this._holdExemptPersistentSkips?.has(id)) continue;
+        const entity = resolveWorldPresentationEntity(this.state, id);
+        if (exempt(entity)) hoisted.add(entity);
       }
       notePacedFrameSpend(now() - segStartedAtMs);
-      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hoisted);
+      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hoisted.ids());
     }
     const hoistedLeft = Math.min(Number(this._holdExemptRemaining) || 0,
       this._meshBuildQueue.length - (this._meshBuildQueueHead | 0));
@@ -20530,6 +20525,7 @@ export const render = {
         || task.world !== world || task.sector !== sector || task.entry !== entry || task.state !== state || task.load !== load) {
       task = this._flightMaintenance = { admission, scene, world, sector, entry, state, load,
         checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
+      task.options = { signal: load.signal, maxWaitMs: 48, priority: 0 };
       task.request = createAfterPresentDispatcher(() => {
         if (this._flightMaintenance !== task || this.state !== state || state.mode !== 'flight'
             || this.scene !== scene || this._presentationWorld !== world || this._contextLost
@@ -20561,7 +20557,7 @@ export const render = {
         if (this._leanPassesOn()) manifestProofLedger().consumeMisses();
         tryPresentedCall(this, 'residency-service', tailResidencyService, undefined,
           Math.min(1, Math.max(0, elapsed / 1000)));
-      }, { signal: load.signal, maxWaitMs: 48 });
+      }, task.options);
     }
     const now = performance.now();
     enqueueInboundMeshes(this, world);
@@ -20578,6 +20574,9 @@ export const render = {
       const urgency = this._residencyServiceUrgency();
       if (!urgency || (urgency === 1 && now - task.checkedAt < 33)) return;
     }
+    // While crossing into a busy sector, share the visible-pipeline turns.
+    // An overdue ambient ticket can otherwise spend seconds behind the cast.
+    task.options.priority = this._meshBuildQueueHead < this._meshBuildQueue?.length ? 2 : 0;
     task.request();
   },
 

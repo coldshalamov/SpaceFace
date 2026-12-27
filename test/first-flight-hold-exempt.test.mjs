@@ -9,6 +9,36 @@ import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
+test('the gate arrival prioritizes the target and nearby solids without draining distant dressing', () => {
+  const entities = new Map();
+  const add = (id, type, x, radius, data = {}) => entities.set(id,
+    { id, type, alive: true, collides: type !== 'fx', pos: { x, z: 0 }, radius, data });
+  add(1, 'ship', 0, 10);
+  add(2, 'payload', 825, 120, { worldRecordNamed: true });
+  add(3, 'ship', 910, 20, { worldRecordNamed: true });
+  add(4, 'ship', 4000, 28);
+  add(5, 'asteroid', 225, 12);
+  add(6, 'ship', 1020, 14);
+  const prior = [];
+  for (let id = 10; id <= 300; id++) { add(id, 'fx', 9000, 9); prior.push(id); }
+  const queue = [4, ...prior, 2, 3, 5, 6];
+  const owner = {
+    state: { entities, mode: 'flight', run: { kind: 'adventure' }, playerId: 1, player: { targetId: 6 },
+      world: {}, render: {}, camera: { zoom: 144 } },
+    _meshBuildQueue: queue, _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(queue),
+    _activityFrame: { renderGlassIds: new Set([...prior, 2, 3, 5]) },
+    _holdExemptRepartition: true,
+    _drainProtectedFirstFlightBuildsSteps: render._drainProtectedFirstFlightBuildsSteps,
+    _drainMeshBuildQueue(count) {
+      assert.equal(count, 8);
+      assert.deepEqual(queue, [6, 5, 2, 3, ...prior, 4]);
+      return 0;
+    },
+  };
+  render._drainProtectedFirstFlightBuilds.call(owner);
+  assert.equal(owner._holdExemptRemaining, prior.length + 4);
+});
+
 test('first-flight hold enqueues the rescue set and on-glass rows instead of starving them', () => {
   // Live-confirmed: the rescue rock spawned at flight start sat meshless until the hold
   // released at +20 s, because reconcile/poll never run under the hold and the build queue

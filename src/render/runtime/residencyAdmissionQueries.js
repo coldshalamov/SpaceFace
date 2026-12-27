@@ -652,6 +652,45 @@ export function makeHoldExemptMeshBuildEvaluator(state, glassIds) {
   );
 }
 
+// A long view down a lane can contain hundreds of distant pieces of scenery.
+// Keep all the earned slots, with the pilot and immediate hazards first, then
+// the large silhouettes and mission bodies they're about to reach. Equal
+// priorities stay FIFO, including a slice that resumed after a queue edit.
+export function arrivalBuildOrder(state, contactRadius, count) {
+  const player = state?.run?.kind === 'adventure' && count > 1 && playerEntityForRenderState(state);
+  const ordinary = [];
+  if (!player?.pos) return { add: e => ordinary.push(e.id), ids: () => ordinary };
+  const { x, z } = player.pos;
+  const lead = Math.max(contactRadius, inboundDecodeRadius(state));
+  const focus = [], contact = [], approach = [];
+  return {
+    add(entity) {
+      if (entityIsExplicitRenderFocus(entity, state) || isAutopilotStructure(entity, state)
+          || isFirstFlightProtectedEntity(entity)) {
+        focus.push(entity.id);
+        return;
+      }
+      const radius = entity.radius || 0;
+      const pos = entity.pos;
+      if (pos && entity.collides !== false) {
+        const dx = pos.x - x, dz = pos.z - z, d2 = dx * dx + dz * dz;
+        if (d2 <= (radius + contactRadius) ** 2) {
+          contact.push(entity.id);
+          return;
+        }
+        if (d2 <= (radius + lead) ** 2 && (entity.data?.worldRecordNamed || entity.flags?.missionPinned
+            || entity.type === 'ship' || entity.type === 'station' || radius >= 60)) {
+          approach.push(entity.id);
+          return;
+        }
+      }
+      ordinary.push(entity.id);
+    },
+    ids: () => focus.length || contact.length || approach.length
+      ? focus.concat(contact, approach, ordinary) : ordinary,
+  };
+}
+
 /** The renderer-state signature an authored upgrade was prepared under (stale when it changes). */
 export function authoredBoundaryPreparationSignature(renderer, state, contextGeneration = 0) {
   const canvas = renderer && renderer.domElement;
