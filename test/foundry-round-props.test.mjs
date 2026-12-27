@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Raycaster, Vector3 } from 'three';
 import { createVisualFactory, invalidateVisualFactoryCaches, setFactoryPresentationNow } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
@@ -41,6 +42,28 @@ test('the three round props survive the live factory and share the pressure shel
   const gong = f.build(entity({ isTheGong: true }, 18));
   assert.equal(gong.name, 'HangingGong');
   assert.equal(gong.getObjectByName('Suspended bronze striking plate').material, barrel.children[0].material);
+});
+
+test('the inverted Heckler has a continuous rear cap and recessed speaker button', () => {
+  const f = props();
+  const axis = new Vector3(1, 0, 0);
+  for (const tapedUp of [false, true]) {
+    const drone = f.build(entity({ pl64Heckler: true, tapedUp }, 5));
+    drone.rotation.z = Math.PI;
+    drone.updateMatrixWorld(true);
+    const [body] = drone.children;
+    // Probe just inside the apothem, starting below the repair tape.
+    for (const [radius, y, sign] of [[.27, -.64, 1], [.061, .478, -1]]) {
+      const direction = new Vector3(0, sign, 0).applyAxisAngle(axis, .68).transformDirection(body.matrixWorld);
+      for (let i = 0; i < 32; i++) {
+        const a = i * Math.PI / 16 + .005;
+        const start = new Vector3(radius * .972 * Math.sin(a), y - .04 * sign, radius * .972 * Math.cos(a))
+          .applyAxisAngle(axis, .68).applyMatrix4(body.matrixWorld);
+        const hit = new Raycaster(start, direction).intersectObject(body)[0];
+        assert.ok(Math.abs(hit?.distance - .2) < 1e-5, `cap y=${y}, sample ${i}, taped=${tapedUp}`);
+      }
+    }
+  }
 });
 
 test('the gong rocks from the strike and its signal settles with the presentation clock', () => {

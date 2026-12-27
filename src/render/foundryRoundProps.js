@@ -172,20 +172,23 @@ function loudhailer(taped) {
     }
     if (xOffset) g.translate(xOffset, 0, 0);
   }
-  band(IRON, .27, .39, -.64, -.49, 10, .58, 1.25);
-  band(OCHRE, .39, .39, -.49, -.255, 10, 1, .65);
-  band(WEAR, .39, .25, -.255, -.133, 10, .75, .39);
-  band(IRON, .25, .25, -.133, .024, 10, .33, .76);
-  parts.push(fitting(new THREE.CircleGeometry(.27, 10), IRON).rotateX(Math.PI / 2).translate(0, -.64, 0));
-  band(porcelain, .25, .59, .024, .44, 16, .54, 1);
-  band(OXIDE, .59, .616, .44, .57, 16, .72, 1.21);
-  band(porcelain, .616, .524, .57, .598, 16, .93, .81);
-  band(WEAR, .524, .3, .598, .243, 16, .84, .19);
-  band(soot, .3, .129, .243, .232, 16, .93, .62);
-  band(IRON, .129, .196, .232, .424, 10, .36, 1.33);
-  band(OCHRE, .196, .131, .424, .489, 10, .6, 1.23);
-  band(OCHRE, .131, .061, .489, .478, 10, 1, .56);
-  parts.push(fitting(new THREE.CircleGeometry(.061, 10), soot).rotateX(-Math.PI/2).translate(0, .478, 0));
+  // The caps and all cuts share one rim. A decagon leaves slits against
+  // the flare and a quarter turn puts its cap vertices between the corners.
+  const sides = 16;
+  band(IRON, .27, .39, -.64, -.49, sides, .58, 1.25);
+  band(OCHRE, .39, .39, -.49, -.255, sides, 1, .65);
+  band(WEAR, .39, .25, -.255, -.133, sides, .75, .39);
+  band(IRON, .25, .25, -.133, .024, sides, .33, .76);
+  parts.push(fitting(new THREE.CircleGeometry(.27, sides), IRON).rotateX(Math.PI / 2).translate(0, -.64, 0));
+  band(porcelain, .25, .59, .024, .44, sides, .54, 1);
+  band(OXIDE, .59, .616, .44, .57, sides, .72, 1.21);
+  band(porcelain, .616, .524, .57, .598, sides, .93, .81);
+  band(WEAR, .524, .3, .598, .243, sides, .84, .19);
+  band(soot, .3, .129, .243, .232, sides, .93, .62);
+  band(IRON, .129, .196, .232, .424, sides, .36, 1.33);
+  band(OCHRE, .196, .131, .424, .489, sides, .6, 1.23);
+  band(OCHRE, .131, .061, .489, .478, sides, 1, .56);
+  parts.push(fitting(new THREE.CircleGeometry(.061, sides), soot).rotateX(-Math.PI/2).translate(0, .478, 0));
 
   for (const s of [-1, 1]) {
     const x = s * .714;
