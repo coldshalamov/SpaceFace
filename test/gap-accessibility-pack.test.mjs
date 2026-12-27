@@ -10,7 +10,8 @@ import {
   semanticColor, semanticShape,
 } from '../src/ui/accessibility.js';
 import { screenShakeScale } from '../src/render/feel.js';
-import { settingsScreen, uiScaleRow, shakeRow, REBINDABLE } from '../src/ui/screens/settings.js';
+import { settingsRowKey } from '../src/ui/views/settingsControls.js';
+import { settingsScreen, uiScaleRow, shakeRow, REBINDABLE, REBIND_LABELS } from '../src/ui/screens/settings.js';
 import { audio } from '../src/audio/audioSystem.js';
 import { createBus } from '../src/core/eventBus.js';
 import { DEFAULTS as INPUT_DEFAULTS, activeScheme, formatBindingCode, resolveActionCodes } from '../src/data/inputBindingLabels.js';
@@ -196,9 +197,12 @@ function openControls(t) {
   dom.document.body.appendChild(root);
   settingsScreen.mount(root, { state, bus: createBus(), registry: { get: () => null }, helpers: {} });
   root.querySelector('#sf-settings-tab-controls').click();
-  const button = (row) => root.querySelector(`[data-sf-row="${row}"] button`);
-  function bind(row, code) {
-    const btn = button(row);
+  const button = (action) => {
+    const row = settingsRowKey({}, REBIND_LABELS[action]);
+    return root.querySelector(`[data-sf-row="${row}"] button`);
+  };
+  function bind(action, code) {
+    const btn = button(action);
     btn.click();
     assert.equal(btn.textContent, 'Press a key…');
     window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code }));
@@ -211,9 +215,9 @@ function openControls(t) {
       }
     }
   }
-  function check(row, action, expected) {
+  function check(action, expected) {
     assert.deepEqual(resolveActionCodes(state, action), expected);
-    assert.equal(button(row).textContent, expected.map((code) => formatBindingCode(code)).join(' / '));
+    assert.equal(button(action).textContent, expected.map((code) => formatBindingCode(code)).join(' / '));
   }
   return { state, base: INPUT_DEFAULTS.SCHEMES[activeScheme(state)], bind, check };
 }
@@ -222,42 +226,42 @@ test('Controls: taking the second steering key leaves the first one steering, ev
   const { state, base, bind, check } = openControls(t);
   const [left, arrow] = base.yawLeft;
   const [forward, up] = base.forward;
-  bind('throttle-up', arrow);
-  check('throttle-up', 'forward', [arrow, up]);
-  check('steer-left-turn', 'yawLeft', [left, forward]);
+  bind('forward', arrow);
+  check('forward', [arrow, up]);
+  check('yawLeft', [left, forward]);
   const restored = JSON.parse(JSON.stringify(state.settings.controls.bindings));
   assert.deepEqual(resolveActionCodes({ settings: { controls: { bindings: restored } } }, 'yawLeft'), [left, forward]);
-  bind('steer-left-turn', base.scanPulse[0]);
-  check('steer-left-turn', 'yawLeft', [base.scanPulse[0], forward]);
-  check('scanner-pulse', 'scanPulse', [left]);
+  bind('yawLeft', base.scanPulse[0]);
+  check('yawLeft', [base.scanPulse[0], forward]);
+  check('scanPulse', [left]);
 });
 
 test('Controls: swapping primary keys keeps both secondary keys', (t) => {
   const { base, bind, check } = openControls(t);
-  bind('throttle-up', base.yawLeft[0]);
-  check('throttle-up', 'forward', [base.yawLeft[0], base.forward[1]]);
-  check('steer-left-turn', 'yawLeft', [base.forward[0], base.yawLeft[1]]);
+  bind('forward', base.yawLeft[0]);
+  check('forward', [base.yawLeft[0], base.forward[1]]);
+  check('yawLeft', [base.forward[0], base.yawLeft[1]]);
 });
 
 test('Controls: Backspace reclaims a secondary slot and returns only a key the reset releases', (t) => {
   const { state, base, bind, check } = openControls(t);
-  bind('throttle-up', base.yawLeft[1]);
-  bind('throttle-up', 'Backspace');
-  check('throttle-up', 'forward', base.forward);
-  check('steer-left-turn', 'yawLeft', base.yawLeft);
+  bind('forward', base.yawLeft[1]);
+  bind('forward', 'Backspace');
+  check('forward', base.forward);
+  check('yawLeft', base.yawLeft);
   assert.ok(!Object.hasOwn(state.settings.controls.bindings, 'forward'));
 
-  bind('throttle-up', base.yawLeft[1]);
-  bind('steer-left-turn', 'Backspace');
-  check('steer-left-turn', 'yawLeft', base.yawLeft);
-  check('throttle-up', 'forward', [base.forward[1]]);
+  bind('forward', base.yawLeft[1]);
+  bind('yawLeft', 'Backspace');
+  check('yawLeft', base.yawLeft);
+  check('forward', [base.forward[1]]);
 });
 
 test('Controls: a previously unbound action takes only its chosen key', (t) => {
   const { base, bind, check } = openControls(t);
   bind('countermeasure', base.yawLeft[1]);
-  check('countermeasure', 'countermeasure', [base.yawLeft[1]]);
-  check('steer-left-turn', 'yawLeft', [base.yawLeft[0]]);
+  check('countermeasure', [base.yawLeft[1]]);
+  check('yawLeft', [base.yawLeft[0]]);
 });
 
 test('Controls: a pad conflict swaps through the real pad commit and resolver', () => {

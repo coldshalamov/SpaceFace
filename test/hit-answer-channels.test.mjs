@@ -35,7 +35,7 @@ class HeadlightPool { constructor() { this.slots = []; } dispose() {} }
 import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 
 const DEFAULT_KIT = [
-  { id: 'wpn_autocannon_m' },        // rof 4 — rhythmic tick by authored design
+  { id: 'wpn_autocannon_m' },        // slow, heavy pilot slug
   { id: 'wpn_concussion_cannon_m' }, // rof 1, impulse 1400 — a heavy single-shot
 ];
 
@@ -160,9 +160,9 @@ function wireLiveChannels(state, bus) {
 }
 
 test('default-kit packets carry the mass channel under the production profile', () => {
-  // R5 Thump retune 2026-11-20: the concussion M wallops (920 → 1400) and the heavy autocannon
-  // slug doubles (48 → 96; one slug stays sub-stun on a Wasp, see TUMBLE-READ-1 in data/weapons).
-  const AUTHORED_IMPULSE = { wpn_autocannon_m: 96, wpn_concussion_cannon_m: 1400 };
+  // The heavier pilot slug does not change the enemy battery.
+  const AUTHORED_IMPULSE = { wpn_autocannon_m: 420, wpn_concussion_cannon_m: 1400 };
+  assert.equal(weaponDef('wpn_autocannon_m').npcProfile.impulsePerHit, 96);
   for (const { id } of DEFAULT_KIT) {
     const def = weaponDef(id);
     assert.equal(def.impulsePerHit, AUTHORED_IMPULSE[id],
