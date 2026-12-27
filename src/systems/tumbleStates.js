@@ -568,6 +568,9 @@ export const tumbleStates = {
     const resolvedHitSide = measuredLeverArm != null && Math.abs(measuredLeverArm) > 1e-4
       ? (measuredLeverArm < 0 ? -1 : 1)
       : (input.hitSide === -1 ? -1 : 1);
+    // A rope release reports absolute flight speed, not an impact delta-v. Keep its launch
+    // spin until a real hit topples the hull. A gun burst likewise needs one qualifying blow.
+    const rating = input.source === 'rope_throw' ? undefined : hullStabilityDv(victim);
     const law = resolveHitstunLaw({
       deltaV: input.deltaV,
       stunS: input.stunS,
@@ -582,9 +585,7 @@ export const tumbleStates = {
       chainCount,
       recovering,
       leverArm: measuredLeverArm,
-      // A hail of light rounds adds up on the base law. Only one honest blow topples a hull.
-      stabilityDv: input.source === 'gun' && !(finite(input.lastHitDeltaV) > hullStabilityDv(victim))
-        ? undefined : hullStabilityDv(victim),
+      stabilityDv: input.source === 'gun' && !(input.lastHitDeltaV > rating) ? undefined : rating,
     });
     if (!(law.durationS > 0)) return;
     this._clearShoveBurst(victim);
