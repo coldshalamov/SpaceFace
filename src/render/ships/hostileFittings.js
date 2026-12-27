@@ -202,21 +202,38 @@ function makeCarriage(tool) {
   });
 }
 
+function carriageViews(id) {
+  let views = stock.get(id);
+  if (!views) stock.set(id, views = makeCarriage(tools[id]));
+  return views;
+}
+
+function mountCarriage(hull, geometry, name) {
+  const carriage = new THREE.Mesh(geometry, gunSteelMaterial);
+  carriage.name = name;
+  carriage.userData.keepSeparate = true;
+  carriage.scale.setScalar(.001);
+  carriage.updateMatrix();
+  carriage.matrixAutoUpdate = false;
+  hull.add(carriage);
+  return carriage;
+}
+
+// The inner frame survives the last damage tier. Keep it at rest without
+// re-arming a Dart's warhead or installing live attack and damage drivers.
+export function mountWreckCarriage(hull, id) {
+  if (id === 'detonator_dart' || !Object.hasOwn(tools, id)) return null;
+  return mountCarriage(hull, carriageViews(id)[3], 'WreckCarriage_' + id);
+}
+
 export function fitHostileHardware(root, entity) {
   const d = entity.data;
   const id = d?.enemyTypeId || d?.lootTableId || d?.archetypeId;
   if (!Object.hasOwn(tools, id)) return;
   const hull = root.userData.hull;
   const tool = tools[id];
-  let views = stock.get(id);
-  if (!views) stock.set(id, views = makeCarriage(tool));
-  const carriage = new THREE.Mesh(views[bodyDamageTier(entity.hull, entity.hullMax)], gunSteelMaterial);
-  carriage.name = 'AttackCarriage_' + id;
-  carriage.userData.keepSeparate = true;
-  carriage.scale.setScalar(.001);
-  carriage.updateMatrix();
-  carriage.matrixAutoUpdate = false;
-  hull.add(carriage);
+  const views = carriageViews(id);
+  const carriage = mountCarriage(hull, views[bodyDamageTier(entity.hull, entity.hullMax)], 'AttackCarriage_' + id);
 
   const [travel, lift, roll] = tool.stroke;
   let shown = 0;

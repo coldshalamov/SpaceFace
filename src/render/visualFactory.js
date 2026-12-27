@@ -44,6 +44,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
 import { mountNestCarrierBays } from './nestCarrierBays.js';
+import { mountWreckCarriage } from './ships/hostileFittings.js';
 import { spillCrateSteel, spillCratePaint } from './foundrySpillCrate.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
@@ -4832,14 +4833,20 @@ function packagedBodyTemplateKey(relativeFile, entity) {
   return `${relativeFile}|${relativeFile === hulkPackagedFileForEntity(entity) ? 'dead' : 'normal'}`;
 }
 
-// A Nest and an ordinary Span can share the same prepared wreck. Fit the
-// conversion only to the acquired instance, never the neutral cache entry.
-function fitNestHulk(packaged, entity) {
+// Different crews share prepared wrecks. Fit only the acquired instance,
+// never the neutral cache entry or a severed bow, stern or armour plate.
+function fitHulkHardware(packaged, entity, file) {
   const data = entity.data;
-  if (data?.fracturePiece && data.fracturePiece !== 'remainder') return;
-  if ((data?.hulkVisual ?? data?.fractureVisual)?.lootTableId !== 'nest_carrier') return;
-  const mesh = mountNestCarrierBays(packaged, wreckFitRadius(entity) / FLOWN_HALF_LENGTH / packaged.scale.x);
+  if (!file.startsWith('wholeships/') || data?.hullPlate || data?.fractureVisual?.partId
+      || (data?.fracturePiece && data.fracturePiece !== 'remainder')) return;
+  const visual = data?.hulkVisual ?? data?.fractureVisual;
+  const id = visual?.lootTableId;
+  if (!id) return;
+  const mesh = id === 'nest_carrier' ? mountNestCarrierBays(packaged)
+    : (visual.team ?? data.fractureVisual?.team) === 1 ? mountWreckCarriage(packaged, id) : null;
+  if (!mesh) return;
   // fitPackagedGroupSteps centres the model by translating its scaled group.
+  mesh.scale.multiplyScalar(wreckFitRadius(entity) / FLOWN_HALF_LENGTH / packaged.scale.x);
   mesh.position.copy(packaged.position).multiplyScalar(-1 / packaged.scale.x);
   mesh.updateMatrix();
 }
@@ -4927,7 +4934,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   root.userData.interactionKind = identity.kind;
   root.userData.visualLanguage = identity.hazardous ? 'mechanical-reactor-hazard' : 'mechanical-wreckage';
   try {
-    if (key.endsWith('|dead')) fitNestHulk(packaged, entity);
+    if (key.endsWith('|dead')) fitHulkHardware(packaged, entity, relativeFile);
     if (controller) {
       attachAuthoredMotionDriver(root, entity, [controller]);
       if (entity.data?.fracturePiece && !ruptureClipAlreadyFired(entity, root)) {
@@ -5375,7 +5382,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           });
         }
       }
-      if (deadHulk) fitNestHulk(packaged, entity);
+      if (deadHulk) fitHulkHardware(packaged, entity, relativeFile);
       installVisualBounds(root);
       if (entity?.data?.fracturePiece && !deadHulk) {
         snuffSplitPieceLamps(packaged, mat => {

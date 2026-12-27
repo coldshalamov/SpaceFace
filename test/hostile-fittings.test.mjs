@@ -6,6 +6,9 @@ import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatAct
 import { snapshotDoctrineTell } from '../src/runtime/requiredCombatOutcomes.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
+import { captureReadyWreck, createVisualFactory, hulkExemplarSpecsForShips, wreckPackagedFile } from '../src/render/visualFactory.js';
+import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
 
 function assemble(id, overrides = {}) {
   const entity = { ...makeSwarmStockVisualSpec(id), id: 7, alive: true, ...overrides };
@@ -24,6 +27,53 @@ function assemble(id, overrides = {}) {
   const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, options);
   return { entity, root, carriage: root.getObjectByName('AttackCarriage_' + id) };
 }
+
+test('only intact hostile wrecks keep the critical steel frame, with no windup, lamps or replacement corners', t => {
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  t.after(() => cache.clear());
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  let next = 10;
+  for (const id of ['wasp_swarmer', 'corsair_raider', 'bruiser_brawler', 'load_tug',
+    'reaver_pirate', 'lancer_sniper', 'detonator_dart']) {
+    const { root, carriage, entity } = assemble(id);
+    const [whole, ...parts] = hulkExemplarSpecsForShips([entity]);
+    const visual = victimVisualFor(entity.data, entity.team);
+    root.userData.updateDamageState({ ...entity, hull: 1, hullMax: 100 }, 1);
+    const name = 'WreckCarriage_' + id;
+    const draw = (spec, data, radius = entity.radius) => {
+      const file = wreckPackagedFile(spec);
+      const body = new THREE.Group();
+      body.position.set(2,3,4);
+      body.scale.setScalar(2);
+      body.updateMatrix();
+      body.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+      assert.ok(captureReadyWreck(cache, file, spec, body, { assetId: file, residency: { key: file } }, cache.generation));
+      const wreck = { ...spec, radius, id: next++, data: { ...spec.data, killedAt: 1, hulkVisual: visual, ...data } };
+      assert.equal(wreckPackagedFile(wreck), file);
+      const dead = factory.build(wreck);
+      dead.updateMatrixWorld(true);
+      assert.equal(dead.userData.hull.userData.setAttackStroke, undefined);
+      assert.equal(dead.getObjectByName('Detonator Dart fuse'), undefined);
+      return dead.getObjectsByProperty('name', name);
+    };
+    const frames = draw(whole);
+    if (id === 'detonator_dart') { assert.equal(frames.length, 0); continue; }
+    assert.equal(frames.length, 1, id);
+    const [frame] = frames;
+    assert.equal(frame.geometry.uuid, carriage.geometry.uuid);
+    assert.equal(frame.material.uuid, carriage.material.uuid);
+    assert.equal(frame.material.emissive.getHex(), 0);
+    assert.ok(frame.getWorldPosition(new THREE.Vector3()).length() < 1e-6);
+    assert.ok(Math.abs(frame.matrixWorld.elements[0] - entity.radius * .001) < 1e-6);
+    assert.equal(draw(whole, { hulkVisual: { ...visual, team: 0 } }).length, 0, 'same cached body, friendly owner');
+    for (const part of parts) assert.equal(draw(part).length, 0, 'never fit a complete frame onto a half');
+    if (!parts.length) {
+      const [remainder] = draw(whole, { fracturePiece: 'remainder', fractureVisual: visual,
+        fractureVictimRadius: entity.radius }, entity.radius / 2);
+      assert.ok(Math.abs(remainder.matrixWorld.elements[0] - frame.matrixWorld.elements[0]) < 1e-6);
+    }
+  }
+});
 
 test('stock hostiles keep their different hardware and the Dart retains its live fuse', () => {
   for (const id of ['wasp_swarmer', 'detonator_dart', 'corsair_raider', 'bruiser_brawler',
