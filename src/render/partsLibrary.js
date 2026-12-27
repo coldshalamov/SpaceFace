@@ -96,7 +96,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
-import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish, preloadHeliosCladding, installHeliosRoof } from './heliosStationFinish.js';
+import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish, preloadHeliosCladding, preloadWorkshopPlate, installHeliosRoof } from './heliosStationFinish.js';
 import { fitCrewHabitat } from './crewHabitatFittings.js';
 import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
@@ -165,6 +165,7 @@ import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
 import { installSaucerDrive } from './ships/saucerDrive.js';
+import { prepareRigFinish } from './ships/rigFinishSheets.js';
 import { installShivFinish } from './ships/shivFinish.js';
 import { fitMuleRam } from './ships/muleRam.js';
 import { fitHitchTowRig } from './ships/hitchTowRig.js';
@@ -2745,7 +2746,9 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
       || pid.startsWith('place_hab_') || pid.startsWith('place_rockint_')
       || pid === NEST_BAFFLE_PLACE_ID
       || resolveSectorWreckLandmark(entity)) {
-      return buildFallbackPlaceProp(entity);
+      const visual = buildFallbackPlaceProp(entity);
+      if (visual) installVisualBounds(visual, true);
+      return visual;
     }
     return null;
   }
@@ -3789,7 +3792,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
   let record = null;
   try {
     const cladding = isCriticalStartingHub(entity) || placeFile === 'places/place_landmark_candle_fleet.glb'
-      ? preloadHeliosCladding(renderer) : null;
+      ? preloadHeliosCladding(renderer) : preloadWorkshopPlate(renderer, placeFile);
     record = await waitForAuthoredAdmission(loadPart(`${partRoot}${placeFile}`, {
       renderer,
       slot: 'place',
@@ -5227,7 +5230,9 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
       && object.parent
       && object.onBeforeRender === THREE.Object3D.prototype.onBeforeRender) {
       const geometry = object.geometry;
-      if (geometry?.attributes?.position
+      // Distant navigation lights can span the whole port while covering
+      // almost none of it. Their regular color pass still writes depth.
+      if (geometry?.attributes?.position && !geometry.userData?.spacefaceSparseTrim
         && !(geometry.morphAttributes && Object.keys(geometry.morphAttributes).length)) {
         const tags = object.userData?.spacefaceTags || {};
         if (object.visible !== false || tags.lod) {
@@ -11443,6 +11448,8 @@ async function ensureEntityLibrary(renderer, entity, options = {}) {
       throw new Error('Authored visual preparation owner became inactive during entity preload');
     }
     retainLibraryPlan(renderer, library, plan, options);
+    // Share the hull's decode window with its optional rig paint.
+    if (attempt === 0) prepareRigFinish(entity);
     // An exact resident plan needs no decode admission. Queuing its no-op behind
     // an unrelated cold plan delays a ready visible body for that plan's entire
     // fetch/decode wait. Missing or evicted records still enter the serial lane;
@@ -12833,7 +12840,7 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
       sensorSlits: bindings.sensorSlits,
     },
   });
-  synchronizeSecondaryDrives(primaryDrive, bindings);
+  kit.synchronizeSecondaryDrives(root, primaryDrive, bindings);
   installAuthoredLod(root, bindings, safetyCore, levels, wholeShip);
   root.userData.updateLod('lod0');
   yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
@@ -12968,11 +12975,11 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   const fallbackParts = [];
   const usedParts = [];
   const authoredSlots = {};
-  const noteUsed = (slot, record) => {
+  const noteUsed = (slot, record, index) => {
     if (!record || !record.url) return;
     usedParts.push(record.url);
-    if (!authoredSlots[slot]) authoredSlots[slot] = [];
-    authoredSlots[slot].push(record.url);
+    const urls = authoredSlots[slot] ||= [];
+    urls[index ?? urls.length] = record.url;
   };
 
   if (hullRecord && ceresWorkfleetRole(entity) === 'breaker') {
@@ -13088,7 +13095,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
       yield;
       yield* instantiatePartSteps(mount.record, hull, mount.placement,
         palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
-      noteUsed('weapon', mount.record);
+      noteUsed('weapon', mount.record, mount.slotIndex);
       mounted++;
     }
     if (!mounted) fallbackParts.push('weapon');
@@ -13174,10 +13181,10 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
 
   if (wholeShip && !integrated) {
     const weaponSocketPos = socketPosition('SOCKET_Weapon_Front');
-    for (let index = 0; index < fitWeaponMounts.length; index += 1) {
-      const mount = fitWeaponMounts[index];
+    for (const mount of fitWeaponMounts) {
       if (!mount.record) continue;
       if (weaponSocketPos) {
+        const index = mount.slotIndex;
         const side = index === 0 ? 0 : (index % 2 === 0 ? -1 : 1);
         const row = Math.ceil(index / 2);
         mount.placement.position = [
@@ -13190,7 +13197,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
       yield;
       yield* instantiatePartSteps(mount.record, hull, mount.placement,
         palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
-      noteUsed('weapon', mount.record);
+      noteUsed('weapon', mount.record, mount.slotIndex);
     }
   }
 
@@ -13684,6 +13691,14 @@ async function buildComposedShipAsync(entity, library, scene, ownerBoundary, opt
   const frameBudgetMs = () => (options.admissionVisible === true || options.admissionDeadline === true)
     ? COMPOSE_FRAME_MS_URGENT : COMPOSE_FRAME_MS;
   try {
+  const finish = prepareRigFinish(entity);
+  if (finish) {
+    await waitForAuthoredAdmission(finish, options);
+    assertQueuedAuthoredAdmissionActive(options, 'after-rig-finish');
+    if (staleAuthoredRunVerdict(ownerBoundary, options)
+      || entity?.alive === false || (ownerBoundary && !ownerBoundary.parent)) return null;
+    sliceStarted = now();
+  }
   const finFile = prepared ? null : authoredPreloadPlanForEntity(entity, options).fin?.[0];
   const finRecords = library.get('fin') || [];
   const finSeed = hashString(`${entity.id}|${entity.data && entity.data.defId}|${entity.factionId || ''}`);
@@ -15132,7 +15147,7 @@ function requiredWholeShipMessage(entity, wholeShipFile, records, partRoot) {
 }
 
 function uniqueSlotMap(slots) {
-  return Object.fromEntries(Object.entries(slots).map(([slot, urls]) => [slot, [...new Set(urls)]]));
+  return Object.fromEntries(Object.entries(slots).map(([slot, urls]) => [slot, slot === 'weapon' ? urls.slice() : [...new Set(urls)]]));
 }
 
 function compositionPrimitives(record) {
@@ -15577,7 +15592,7 @@ export function normalizeStaticBatchGeometries(geometries, options = {}) {
 function normalizeStaticAttributeConflicts(geometries, specs, conflicts) {
   for (const name of [...conflicts]) {
     if (!isPromotableStaticAttribute(name)) continue;
-    const itemSize = firstAttributeItemSize(geometries, name) || defaultAttributeItemSize(name);
+    const itemSize = staticBatchAttributeSize(geometries, name) || defaultAttributeItemSize(name);
     const spec = { itemSize, normalized: false, ArrayType: Float32Array };
     for (const geometry of geometries) {
       const attr = geometry.getAttribute(name);
@@ -15595,7 +15610,10 @@ function isPromotableStaticAttribute(name) {
     || name === 'sfHullPosition';
 }
 
-function firstAttributeItemSize(geometries, name) {
+function staticBatchAttributeSize(geometries, name) {
+  // Negative W carries baked cavity shading. Widen plain XYZ to XYZ0 (open
+  // sky) whenever a shaded part shares the batch, regardless of input order.
+  if (name === 'sfHullPosition' && geometries.some(g => g.getAttribute(name)?.itemSize === 4)) return 4;
   for (const geometry of geometries) {
     const attr = geometry && geometry.getAttribute(name);
     if (attr && attr.itemSize) return attr.itemSize;
@@ -16992,44 +17010,6 @@ function completeDriveBinding(bindings) {
     plumeMat: plume && plume.material || null,
     basePlumeOpacity: plume && plume.material && Number.isFinite(plume.material.opacity) ? plume.material.opacity : 0.55,
     flicker: false,
-  };
-}
-
-function synchronizeSecondaryDrives(primary, bindings) {
-  if (!primary || !primary.fan) return;
-  const before = primary.fan.onBeforeRender;
-  const primaryCorePose = kit.captureDrivePose(primary.driveCore);
-  const primaryPlumePose = kit.captureDrivePose(primary.plume);
-  const coreFactor = new THREE.Vector3(1, 1, 1);
-  const plumeFactor = new THREE.Vector3(1, 1, 1);
-  const secondaryCores = bindings.driveCores.slice(1).map((mesh) => ({
-    mesh,
-    pose: kit.captureDrivePose(mesh),
-  }));
-  const secondaryPlumes = primary.exhaustVolumes.slice(1).map((mesh) => ({
-    mesh,
-    pose: kit.captureDrivePose(mesh),
-  }));
-  primary.fan.onBeforeRender = function synchronizedDrive(...args) {
-    if (typeof before === 'function') before.apply(this, args);
-    for (let i = 1; i < bindings.driveFans.length; i++) {
-      bindings.driveFans[i].rotation.x = primary.fan.rotation.x;
-    }
-    if (primary.driveCore && primaryCorePose) {
-      kit.readDrivePoseScaleFactors(primary.driveCore, primaryCorePose, coreFactor);
-      for (const { mesh, pose } of secondaryCores) {
-        kit.applyDrivePoseScale(mesh, pose, coreFactor);
-      }
-    }
-    if (primary.plume && primaryPlumePose) {
-      kit.readDrivePoseScaleFactors(primary.plume, primaryPlumePose, plumeFactor);
-      for (const { mesh, pose } of secondaryPlumes) {
-        kit.applyDrivePoseScale(mesh, pose, plumeFactor, { lockForwardEdgeX: true });
-        if (mesh.material && primary.plume.material) {
-          mesh.material.opacity = primary.plume.material.opacity;
-        }
-      }
-    }
   };
 }
 
@@ -18610,7 +18590,7 @@ export function sharedMaterialFor(base, tags, palette) {
   // canopy/decal distinction has to be in the pool key or the first caller wins.
   // Resolve the wheel and the harbour on their Forge keys before flat lanes,
   // static merges and instance pools take ownership of the shared material.
-  const plate = palette?.heliosStation && heliosStationPlate(base);
+  const plate = base.userData.forgeShip && heliosStationPlate(base, !!palette?.heliosStation);
   const vigil = base.userData.forgeShip === 'place_landmark_candle_fleet' && candleFleetFinish[base.userData.forgeKey];
   const signature = authoredBindingKey(base, base, descriptor, true)
     + (plate ? '|helios:' + plate : '')

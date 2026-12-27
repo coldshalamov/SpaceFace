@@ -27,7 +27,7 @@ import {
 } from '../tabletopPolicy.js';
 import { SHADOW_ORTHO_EXTENT } from '../shadowCasterPolicy.js';
 import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius, isAutopilotStructure } from '../authoredAdmissionPolicy.js';
-import { entityVisualCullRadius } from '../visualCullRadius.js';
+import { entityVisualCullRadius, visualCameraRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
@@ -491,8 +491,10 @@ export function entityOnLiveCamera(entity, state, scan, position, radius) {
   }
   const origin = state.world?.frameOrigin;
   _admissionLocal.x = position.x - (origin?.x || 0);
+  _admissionLocal.y = Number.isFinite(position.y) ? position.y : entity.pos?.y || 0;
   _admissionLocal.z = position.z - (origin?.z || 0);
-  return isOnLiveCameraView(_admissionFrustum, _admissionLocal, radius ?? entityVisualCullRadius(entity, null));
+  const footprint = radius ?? entityVisualCullRadius(entity, entity.mesh);
+  return isOnLiveCameraView(_admissionFrustum, _admissionLocal, visualCameraRadius(entity.mesh, footprint, entity));
 }
 
 /**

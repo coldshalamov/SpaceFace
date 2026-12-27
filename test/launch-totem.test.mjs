@@ -10,9 +10,58 @@ import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { LAUNCH_TOTEM, LAUNCH_TOTEM_ROOMS } from '../src/data/launchTotems.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { castLaunch, launchCharge, launchPath, launchWalls } from '../src/systems/launchTotem.js';
+import { castLaunch, launchCharge, launchPath, launchPostSpec, launchWalls } from '../src/systems/launchTotem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
+import * as THREE from 'three';
+import { installLaunchTotemVisuals, updateLaunchTotemVisuals } from '../src/render/vfx/launchTotemVfx.js';
+import { entityVisualCullRadius, visualCameraRadius } from '../src/render/visualCullRadius.js';
+import { isOnLiveCameraView, rootOnLiveGlass } from '../src/render/cameraClearanceGuard.js';
+
+test('the launch column and old post base stay in view beyond the rope footprint', t => {
+  const factory = { build: () => null };
+  installLaunchTotemVisuals(factory);
+  for (const [kind, y, z, pitch] of [['post', -40, 70, -10], ['totem', 95, 100, 15]]) {
+    const e = { ...launchPostSpec(kind, 1, { x: 0, z: 0 }), id: 42 };
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 14000);
+    camera.position.set(0, y, z);
+    camera.rotation.x = THREE.MathUtils.degToRad(pitch);
+    camera.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const before = visualCameraRadius(null, e.radius, e);
+    assert.equal(isOnLiveCameraView(frustum, e.pos, e.radius), false);
+    assert.equal(isOnLiveCameraView(frustum, e.pos, before), true);
+    const root = factory.build(e);
+    t.after(() => root.userData.disposeOwned());
+    scene.add(root);
+    const footprint = entityVisualCullRadius(e, root);
+    assert.equal(footprint, 14);
+    assert.equal(visualCameraRadius(root, footprint), before);
+    assert.equal(rootOnLiveGlass(null, frustum, e.pos, footprint, root), true);
+    assert.equal(rootOnLiveGlass(null, frustum, { x: 600, z: 0 }, footprint, root), false);
+    const vertex = new THREE.Vector3();
+    for (const charge of kind === 'totem' ? [0, .5, 1] : [0]) {
+      if (charge) {
+        const ride = { id: e.id, phase: 'spin', charge, turns: 1, angle: 0, way: 1 };
+        const state = { player: { launchTotem: ride }, entities: new Map() };
+        updateLaunchTotemVisuals({ scene, state }, charge, .1, {});
+      }
+      root.updateMatrixWorld(true);
+      let seen = 0, far = 0;
+      root.traverseVisible(node => {
+        const p = node.geometry?.attributes.position;
+        if (!p) return;
+        for (let i = 0; i < p.count; i++) {
+          vertex.fromBufferAttribute(p, i).applyMatrix4(node.matrixWorld);
+          if (frustum.containsPoint(vertex)) seen++;
+          far = Math.max(far, vertex.length());
+        }
+      });
+      assert.ok(seen && far <= before && (charge || before <= far * 1.04), kind);
+    }
+  }
+});
 
 /** Round seven of a room with the pilot in it, as the game runs it. */
 async function round(t, arenaId = 'helios_core', startWave = 7) {

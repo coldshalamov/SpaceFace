@@ -265,12 +265,22 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   return state;
 }
 
+// Rotating a tall part can carry its upper corner outside the XZ footprint.
+// Measure once when the fitted box changes, alongside the table radius.
+function cameraReach(center, size) {
+  const x = Math.abs(center?.[0] || 0) + (size[0] || 0) * 0.5;
+  const y = Math.abs(center?.[1] || 0) + (size[1] || 0) * 0.5;
+  const z = Math.abs(center?.[2] || 0) + (size[2] || 0) * 0.5;
+  return Math.sqrt(x * x + y * y + z * z);
+}
+
 function updateEnvelope(state, box) {
   const { center, size } = state.bounds ||= { center: [], size: [] };
   box.getCenter(_point).toArray(center);
   box.getSize(_point).toArray(size);
   state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
+  state.cameraRadius = state.fixedReach = cameraReach(center, size) + state.pad;
 }
 
 // The box in the part's parent space, kept as a centre and three half-axes.
@@ -332,20 +342,28 @@ function refitEnvelope(state, first = false, stop = state.root) {
 
 function liveRadius(root, state) {
   let radius = state.radius + state.pad;
+  if (!state.live.length) return radius;
+  let reach = state.fixedReach;
   for (const node of state.live) {
     const geometry = node.geometry;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const sphere = _sphere.copy(geometry.boundingSphere).applyMatrix4(fittedMatrix(root, node));
     radius = Math.max(radius, Math.hypot(sphere.center.x, sphere.center.z) + sphere.radius + state.pad);
+    reach = Math.max(reach, sphere.center.length() + sphere.radius + state.pad);
   }
+  state.cameraRadius = reach;
   return radius;
 }
 
 export function beginVisualHandoff(root, next, tier) {
   const old = currentEnvelope(root);
   const incoming = collectEnvelope(root, tier, false, next);
-  if (old || incoming) handoffs.set(root, Math.max(handoffs.get(root) || 0,
-    old ? liveRadius(root, old) : 0, incoming ? liveRadius(root, incoming) : 0));
+  if (!old && !incoming) return;
+  const last = handoffs.get(root);
+  handoffs.set(root, {
+    radius: Math.max(last?.radius || 0, old ? liveRadius(root, old) : 0, incoming ? liveRadius(root, incoming) : 0),
+    cameraRadius: Math.max(last?.cameraRadius || 0, old?.cameraRadius || 0, incoming?.cameraRadius || 0),
+  });
 }
 
 export function installVisualBounds(root, procedural = false, tier = root.userData.wholeShipLodActiveLevel || 'lod0') {
@@ -576,11 +594,11 @@ function rememberRadius(data, rec) {
   const lru = data.drawnCullRadiusLru ||= new Map();
   const key = rec.assetState + '|' + rec.compositionId + '|' + rec.lodLevel + '|' + rec.childCount;
   lru.delete(key);
-  lru.set(key, rec.radius);
+  lru.set(key, { radius: rec.radius, cameraRadius: rec.cameraRadius });
   while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
 }
 
-function stampDrawnRadius(mesh, data, radius, calls) {
+function stampDrawnRadius(mesh, data, radius, calls, cameraRadius) {
   const rec = data.drawnCullRadius ||= {};
   rec.assetState = data.authoredAssetState || '';
   rec.compositionId = data.authoredCompositionId || '';
@@ -588,6 +606,7 @@ function stampDrawnRadius(mesh, data, radius, calls) {
   rec.childCount = mesh.children?.length || 0;
   rec.calls = calls;
   rec.radius = radius;
+  rec.cameraRadius = cameraRadius;
   data.drawnCullDefers = 0;
   data.drawnCullForceQueued = false;
   return radius;
@@ -602,7 +621,8 @@ function measureDrawnRadius(mesh, data) {
     farEdge(box.min.x, box.max.x, p ? p.x : 0),
     farEdge(box.min.z, box.max.z, p ? p.z : 0),
   );
-  return stampDrawnRadius(mesh, data, radius, 0);
+  const y = box.isEmpty() ? 0 : farEdge(box.min.y, box.max.y, p ? p.y : 0);
+  return stampDrawnRadius(mesh, data, radius, 0, Math.sqrt(radius * radius + y * y));
 }
 
 function drawnCullRadiusForMesh(mesh) {
@@ -624,7 +644,7 @@ function drawnCullRadiusForMesh(mesh) {
       if (hit != null) {
         lru.delete(key);
         lru.set(key, hit);
-        return stampDrawnRadius(mesh, data, hit, DRAWN_CULL_REMEASURE_CALLS >> 1);
+        return stampDrawnRadius(mesh, data, hit.radius, DRAWN_CULL_REMEASURE_CALLS >> 1, hit.cameraRadius);
       }
     }
   }
@@ -634,7 +654,9 @@ function drawnCullRadiusForMesh(mesh) {
     // against the largest known envelope until the queued measure lands.
     let known = cached?.radius || 0;
     if (!retained && data.drawnCullRadiusLru) {
-      for (const value of data.drawnCullRadiusLru.values()) if (value > known) known = value;
+      for (const value of data.drawnCullRadiusLru.values()) {
+        if (value.radius > known) known = value.radius;
+      }
     }
     const defers = data.drawnCullDefers = (data.drawnCullDefers || 0) + 1;
     if (defers <= 2 + (mesh.id & 3)) {
@@ -675,10 +697,62 @@ export function primeDrawnCullStamps(mesh) {
   measureDrawnRadius(mesh, data);
 }
 
+// Before the first mesh, use the outer dimensions of the Verge props in
+// machineVisuals. Rounded up in eighths of the construction radius. The
+// star marker's needle stops growing at r=26 even on a larger arena plane.
+const MACHINE_REACH = Object.freeze({
+  __proto__: null,
+  machine_pylon: 3.375, machine_monolith: 3.125, machine_spine: 1.125,
+  machine_plate: 1.875, machine_vault: 1.625, machine_gate_ring: 1.625,
+  machine_dock_arm: 1.25,
+});
+
+// launchTotemVfx: the base skirt reaches r=24.5 at y=-24. The raised
+// column reaches r=5 at y=16+120, above the wider motes and floor plate.
+// Winding narrows the beam and lowers the axle by at most 35.
+const LAUNCH_TOTEM_REACH = 137;
+const OLD_POST_REACH = 35;
+function launchPostReach(kind, footprint) {
+  return Math.max(footprint, kind === 'totem' ? LAUNCH_TOTEM_REACH : OLD_POST_REACH);
+}
+
+function unmountedReach(entity, footprint) {
+  if (entity?.data?.launchPost) return launchPostReach(entity.data.launchPost, footprint);
+  const id = entity?.data?.placeId;
+  if (!id) return footprint;
+  const factor = MACHINE_REACH[id];
+  if (!factor && id !== 'machine_marker') return footprint;
+  const r = Math.max(8, entity.data.scale ? entity.data.scale * 10 : entity.radius || 20);
+  return Math.max(footprint, factor ? r * factor : Math.hypot(r * 1.43, Math.min(r, 26) * 2.06));
+}
+
+// Read the same fit that supplied footprint. The frustum alone needs full
+// height. Neither the table bands nor the contact horizon grow with a mast.
+export function visualCameraRadius(mesh, footprint, entity = null) {
+  const data = mesh?.userData;
+  if (!data) return unmountedReach(entity, footprint);
+  const handoff = handoffs.get(mesh);
+  if (handoff) return Math.max(footprint, handoff.cameraRadius);
+  const state = installed.get(mesh);
+  if (state) return Math.max(footprint, state.cameraRadius);
+  const box = data.hull?.userData?.visualBounds || data.visualBounds;
+  if (Array.isArray(box?.size)) return Math.max(footprint, cameraReach(box.center, box.size) + motionTravelPadFor(mesh));
+  const cached = data.drawnCullRadius;
+  if (!cached) return data.launchPost ? launchPostReach(data.launchPost, footprint) : unmountedReach(entity, footprint);
+  let reach = cached.cameraRadius || 0;
+  if (data.drawnCullDefers) {
+    if (data.drawnCullRadiusLru) {
+      for (const row of data.drawnCullRadiusLru.values()) reach = Math.max(reach, row.cameraRadius);
+    }
+    reach *= DRAWN_CULL_STALE_SERVE_BIAS;
+  }
+  return Math.max(footprint, reach + motionTravelPadFor(mesh));
+}
+
 /** Use authored XZ bounds for view culling without changing gameplay/collision radius. */
 export function entityVisualCullRadius(entity, mesh = null) {
   const handoff = handoffs.get(mesh);
-  const presence = Math.max(entityPresenceRadius(entity), handoff || 0);
+  const presence = Math.max(entityPresenceRadius(entity), handoff?.radius || 0);
   const data = mesh && mesh.userData;
   const state = currentEnvelope(mesh, handoff !== undefined);
   if (state) return Math.max(presence, liveRadius(mesh, state));

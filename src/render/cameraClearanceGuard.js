@@ -10,6 +10,7 @@ import {
 } from './clearanceQuery.js';
 import { isAuthoredPendingStatus } from './entityMeshVisibility.js';
 import { TABLE_FRAME_SKIRT_WU } from './tabletopPolicy.js';
+import { visualCameraRadius } from './visualCullRadius.js';
 
 /**
  * Structural camera clearance. The chase camera has no general obstacle pass — a station,
@@ -592,13 +593,14 @@ export function isOnLiveCameraView(frustum, position, radius) {
  * zoom plus the frame skirt, or the camera's real frustum for envelopes whose centre left the
  * rectangle. `radius` is the caller-resolved visual radius (skirt is added here, once).
  */
-export function rootOnLiveGlass(bounds, frustum, position, radius) {
-  const skirted = Math.max(0, Number(radius) || 0) + TABLE_FRAME_SKIRT_WU;
+export function rootOnLiveGlass(bounds, frustum, position, radius, mesh = null) {
+  const footprint = Math.max(0, Number(radius) || 0);
+  const skirted = footprint + TABLE_FRAME_SKIRT_WU;
   return (bounds
       && Number.isFinite(bounds.glassHalfX) && Number.isFinite(bounds.glassHalfZ)
       && Math.abs(position.x - bounds.x) <= bounds.glassHalfX + skirted
       && Math.abs(position.z - bounds.z) <= bounds.glassHalfZ + skirted)
-    || isOnLiveCameraView(frustum, position, skirted);
+    || isOnLiveCameraView(frustum, position, visualCameraRadius(mesh, footprint) + TABLE_FRAME_SKIRT_WU);
 }
 
 /**

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { rigFinishSheet } from './rigFinishSheets.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // Two full cheek panels and a row of smaller, interchangeable cutter plates.
@@ -114,22 +114,9 @@ function mill() {
     normal[d] = 128 + dx * length; normal[d + 1] = 128 + dy * length; normal[d + 2] = 128 + 11.3 * length;
     map[d + 3] = normal[d + 3] = orm[d + 3] = lamps[d + 3] = 255;
   }
-  function texture(data, name, srgb) {
-    const t = new THREE.DataTexture(data, W, H);
-    t.name = 'Ironback_' + name;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  }
-  return { map: texture(map, 'Scars', true), normal: texture(normal, 'Beads'),
-    orm: texture(orm, 'Temper'), lamps: texture(lamps, 'Heat', true) };
+  return [map, normal, orm, lamps];
 }
 
-let maps;
 const variants = new WeakMap();
 const shells = new WeakMap();
 
@@ -149,7 +136,7 @@ export function charcoalShell(base) {
 
 export function crusherFinish(base) {
   if (variants.has(base)) return variants.get(base);
-  maps ??= mill();
+  const maps = rigFinishSheet('ship_ironback', mill);
   const m = cloneMaterialPreservingShaderHooks(base);
   m.userData.spacefaceSharedAsset = true;
   m.userData.spacefaceBatchKey += '|ironback-crusher';

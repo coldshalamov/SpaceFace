@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { rigFinishSheet } from './rigFinishSheets.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // One unfolded face and sixteen tooling strips. The same UVs drive the paint,
@@ -21,18 +21,6 @@ const IRON = 0x344049, SEAL = 0x131a1d, STEEL = 0xadb8b9, TOOTH = 0xd4cbb6;
 const BONE = 0xe5d4ac, OCHRE = 0xed922a, OXIDE = 0x9e452b, OLIVE = 0x666d50;
 const paints = [IRON, STEEL, BONE, OCHRE, OCHRE, OXIDE, SEAL, OLIVE,
   SEAL, SEAL, SEAL, SEAL, IRON, OXIDE, IRON, SEAL];
-
-function finishSheet(data, label, srgb) {
-  const texture = new THREE.DataTexture(data, W, H);
-  texture.name = 'Mule_' + label;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = 4;
-  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 function pressedSteel() {
   const count = W * H;
@@ -172,20 +160,16 @@ function pressedSteel() {
     orm[j + 2] = color === STEEL ? 235 : color === IRON ? 182 : 45;
     light[j + 3] = map[j + 3] = orm[j + 3] = normal[j + 3] = 255;
   }
-  return {
-    map: finishSheet(map, 'Wear', true), normal: finishSheet(normal, 'Relief', false),
-    orm: finishSheet(orm, 'Steel', false), lamps: finishSheet(light, 'Lenses', true),
-  };
+  return [map, normal, orm, light];
 }
 
 const variants = new WeakMap();
-let sheet;
 
 // Keep the illustrated hull program and all of its existing slots. Private
 // trim on a new plow never overwrites a pilot's paint or a leased base map.
 export function mulePlateFinish(base) {
   if (variants.has(base)) return variants.get(base);
-  sheet ??= pressedSteel();
+  const sheet = rigFinishSheet('ship_mule', pressedSteel);
   const material = cloneMaterialPreservingShaderHooks(base);
   material.userData.spacefaceBatchKey += '|mule-armor';
   material.userData.spacefaceSharedAsset = true;

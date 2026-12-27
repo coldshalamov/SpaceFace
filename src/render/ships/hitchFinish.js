@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { rigFinishSheet } from './rigFinishSheets.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // Paint, welds and a laid cable, all at the scale of the tug's deck fittings.
@@ -54,27 +54,14 @@ function sheet() {
     normal[j] = 128 + slope; normal[j + 1] = 128 + (k === tiles.comb && y % 7 === 3 ? 90 : 0); normal[j + 2] = 244;
     map[j + 3] = orm[j + 3] = lamps[j + 3] = normal[j + 3] = 255;
   }
-  const texture = (pixels, name, srgb = false) => {
-    const t = new THREE.DataTexture(pixels, 256, 256);
-    t.name = 'Hitch_' + name;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { map: texture(map, 'Paint', true), normal: texture(normal, 'Relief'),
-    orm: texture(orm, 'Steel'), lamps: texture(lamps, 'Lights', true) };
+  return [map, normal, orm, lamps];
 }
 
-let maps;
 const finishes = new WeakMap();
 export function hitchFinish(base) {
   if (finishes.has(base)) return finishes.get(base);
   const m = cloneMaterialPreservingShaderHooks(base);
-  maps ??= sheet();
+  const maps = rigFinishSheet('ship_kestrel', sheet);
   m.userData.spacefaceSharedAsset = true;
   m.userData.spacefaceBatchKey += '|hitch-towing';
   m.color.setHex(0xf1f5f3);

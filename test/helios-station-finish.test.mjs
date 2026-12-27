@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { PNG } from 'pngjs';
-import { preloadHeliosCladding } from '../src/render/heliosStationFinish.js';
+import { preloadHeliosCladding, preloadWorkshopPlate } from '../src/render/heliosStationFinish.js';
 import { APPROACH_YAW } from '../src/render/nocturne/harbourStamp.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { STATION_BY_ID } from '../src/data/sectors.js';
@@ -40,6 +40,44 @@ test('cladding shares one aligned diffuse, relief and packed material set', () =
     assert.equal(texture.wrapS, THREE.RepeatWrapping);
     assert.equal(texture.wrapT, THREE.RepeatWrapping);
   }
+});
+
+test('service plates reuse the harbour steel on coil jackets and silo cladding, leaving stripes and lamps alone', async t => {
+  for (const [file, forgeKey] of [['place_gate_jump_ring', 'paint2'], ['place_station_refinery', 'paint.graphite']]) {
+    assert.ok(await preloadWorkshopPlate(null, 'places/' + file + '.glb') === skin);
+    const record = await recordFor(t, file);
+    const entity = { type: 'station', radius: 38, alive: true,
+      data: { placeId: file, archetypeGlb: file, isGate: file === 'place_gate_jump_ring', dockRadius: 55 } };
+    const build = buildPlacePropRootSteps(entity, record, new THREE.Scene(), null);
+    let step = build.next();
+    while (!step.done) step = build.next();
+    const surfaces = new Map(), sparse = [], prepasses = new Set();
+    step.value.root.traverse(o => {
+      if (o.userData?.spacefaceDepthPrepass) prepasses.add(o.geometry);
+      else if (o.geometry?.userData?.spacefaceSparseTrim) sparse.push(o);
+      const material = o.material, key = material?.userData?.forgeKey;
+      if (o.isMesh && key) surfaces.set(key, material);
+    });
+    assert.ok(sparse.length >= 3 && prepasses.size > 0);
+    for (const lamp of sparse) {
+      assert.equal(prepasses.has(lamp.geometry), false, lamp.name);
+      assert.ok(lamp.material.depthWrite && lamp.castShadow, lamp.name);
+    }
+    const cover = surfaces.get(forgeKey);
+    assert.ok(cover?.map === skin.map, file);
+    assert.ok(cover.normalMap === skin.normal);
+    assert.ok(cover.metalnessMap === skin.orm);
+    assert.ok(cover.roughnessMap === skin.orm);
+    assert.notEqual(cover.userData.spacefaceHullStencils?.strength, -1, 'no market shadows on a different port');
+    assert.ok(surfaces.has('hazard'));
+    for (const [key, material] of surfaces) {
+      if (/^(glow_|stripe|hazard|gunmetal)/.test(key)) assert.notEqual(material.map, skin.map);
+    }
+  }
+  for (const file of [null, 'places/place_asteroid_rock_a.glb', 'places/place_station_refinery.png']) {
+    assert.equal(preloadWorkshopPlate(null, file), null);
+  }
+  assert.equal(loads.length, 3);
 });
 
 async function recordFor(t, file) {

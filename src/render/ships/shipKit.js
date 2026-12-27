@@ -2,6 +2,7 @@
 // +X forward, +Y up, +Z starboard, metres. Keep moving and damage-addressable
 // meshes separate from the painted static shell.
 import * as THREE from 'three';
+import { createDriveSpool } from './driveSpool.js';
 import { attachLodState } from '../lod.js';
 import {
   makeHullPanelTexture, makeHullNormalMap, makeNoiseTexture,
@@ -82,6 +83,45 @@ export function applyDrivePoseScale(object, pose, factors, options) {
     const currentFrontOffsetX = driveMeshMaxParentX(object, object.scale);
     object.position.x = pose.position.x + pose.frontOffsetX - currentFrontOffsetX;
   }
+}
+
+// Every nacelle follows one throttle, measured against its own rest pose.
+export function synchronizeSecondaryDrives(root, primary, bindings) {
+  const updatePrimary = root.userData.updateDriveState;
+  const fans = bindings.driveFans;
+  if (!primary?.fan || !updatePrimary
+      || (fans.length < 2 && bindings.driveCores.length < 2 && primary.exhaustVolumes.length < 2)) return;
+  const lockNozzle = { lockForwardEdgeX: true };
+  const primaryCorePose = captureDrivePose(primary.driveCore);
+  const primaryPlumePose = captureDrivePose(primary.plume);
+  const factor = new THREE.Vector3();
+  const capture = mesh => ({ mesh, pose: captureDrivePose(mesh) });
+  const secondaryCores = bindings.driveCores.slice(1).map(capture);
+  const secondaryPlumes = primary.exhaustVolumes.slice(1).map(capture);
+  // Synchronize before world matrices are composed, even if the lead fan is culled.
+  root.userData.updateDriveState = function synchronizedDrive(live, now) {
+    updatePrimary.call(this, live, now);
+    for (let i = 1; i < fans.length; i++) {
+      if (fans[i].rotation.x !== primary.fan.rotation.x) fans[i].rotation.x = primary.fan.rotation.x;
+    }
+    if (secondaryCores.length && primaryCorePose) {
+      readDrivePoseScaleFactors(primary.driveCore, primaryCorePose, factor);
+      for (let i = 0; i < secondaryCores.length; i++) {
+        const { mesh, pose } = secondaryCores[i];
+        applyDrivePoseScale(mesh, pose, factor);
+      }
+    }
+    if (secondaryPlumes.length && primaryPlumePose) {
+      readDrivePoseScaleFactors(primary.plume, primaryPlumePose, factor);
+      for (let i = 0; i < secondaryPlumes.length; i++) {
+        const { mesh, pose } = secondaryPlumes[i];
+        applyDrivePoseScale(mesh, pose, factor, lockNozzle);
+        if (mesh.material && primary.plume.material) {
+          mesh.material.opacity = primary.plume.material.opacity;
+        }
+      }
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -757,27 +797,12 @@ export function finalizeShip(options) {
     const { fan, driveCore, plume, plumeMat, flicker } = driveParts;
     const driveCorePose = captureDrivePose(driveCore);
     const plumePose = captureDrivePose(plume);
-    // The rotor carries its own angle and spool. Multiplying the clock by a changing rate
-    // would jump the blades every time the ship changed speed.
-    let rotorClock = null;
-    let rotorSpool = 0;
+    const advance = createDriveSpool(fan.rotation.x);
     root.userData.updateDriveState = function updateDriveState(liveEntity, now) {
       const t = Number.isFinite(now)
         ? now
         : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
-      const src = liveEntity || entity;
-      const vx = src && src.vel && Number.isFinite(src.vel.x) ? src.vel.x : 0;
-      const vz = src && src.vel && Number.isFinite(src.vel.z) ? src.vel.z : 0;
-      const speed = Math.hypot(vx, vz);
-      const drive = Math.min(1, speed / 135);
-      const dt = rotorClock == null ? 0 : Math.min(0.25, Math.max(0, t - rotorClock));
-      rotorClock = t;
-      // A parked drive runs down and stops. `working` fades every pulse out with it.
-      const working = Math.min(1, speed / 6);
-      const spoolRate = working > rotorSpool ? 5 : 2.5;
-      if (working !== rotorSpool) rotorSpool += (working - rotorSpool) * (1 - Math.exp(-spoolRate * dt));
-      if (working === 0 && rotorSpool < 0.002) rotorSpool = 0;
-      const angle = (fan.rotation.x + (1.5 + drive * 8.0) * rotorSpool * dt) % TAU;
+      const { angle, drive, working } = advance((liveEntity || entity)?.vel, t);
       if (!Object.is(angle, fan.rotation.x)) fan.rotation.x = angle;
       if (driveCore) {
         const pulse = working ? 1 + Math.sin(t * 9.0) * (0.025 + drive * 0.025) * working : 1;

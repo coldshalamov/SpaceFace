@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { buildComposedShip } from '../src/render/partsLibrary.js';
 
-test('a solid resonator lens stays opaque and fixed when the installed drive pulses', () => {
+test('paired drives follow climb speed before draw while the solid resonator stays fixed', () => {
   const hardware = new THREE.MeshStandardMaterial({ color: 0x303742 });
   hardware.userData.spacefaceDriveFinish = 'hardware';
   const lens = new THREE.MeshStandardMaterial({ color: 0x524064, emissive: 0x371953 });
@@ -17,8 +17,11 @@ test('a solid resonator lens stays opaque and fixed when the installed drive pul
     ['HOOK_DRIVE_CORE', 'core', hardware],
     ['HOOK_DRIVE_PLUME', 'plume', exhaust],
     ['HOOK_DRIVE_PLUME_S', 'plume', lens],
-  ].map(([name, drive, material]) => ({
-    key: name, name, geometry, material, matrix: new THREE.Matrix4(), tags: { lod: 'lod0', drive },
+    ['HOOK_DRIVE_FAN_S', 'fan', hardware],
+    ['HOOK_DRIVE_CORE_S', 'core', hardware, new THREE.Matrix4().makeScale(1.5, 1, 1)],
+    ['HOOK_DRIVE_PLUME_P', 'plume', exhaust.clone(), new THREE.Matrix4().makeScale(2, 1, 1).setPosition(-2, 0, 1)],
+  ].map(([name, drive, material, matrix = new THREE.Matrix4()]) => ({
+    key: name, name, geometry, material, matrix, tags: { lod: 'lod0', drive },
   }));
   const record = {
     url: 'assets/ships/release/parts/wholeships/kestrel.glb',
@@ -48,8 +51,29 @@ test('a solid resonator lens stays opaque and fixed when the installed drive pul
     assert.equal(mountedCore.material.color.getHex(), hardware.color.getHex());
     assert.equal(mountedLens.material.color.getHex(), lens.color.getHex());
     assert.ok(Math.max(...mountedLens.material.emissive.toArray()) < 0.1, 'the fitting keeps the authored emission strength');
-    result.root.userData.updateDriveState(ship, 1);
-    mounted('HOOK_DRIVE_FAN').onBeforeRender();
+    const fan = mounted('HOOK_DRIVE_FAN');
+    const trailingFan = mounted('HOOK_DRIVE_FAN_S');
+    const trailingCore = mounted('HOOK_DRIVE_CORE_S');
+    const trailingPlume = mounted('HOOK_DRIVE_PLUME_P');
+    const front = () => trailingPlume.position.x + trailingPlume.scale.x * 0.5;
+    const nozzle = front();
+    const coreRatio = trailingCore.scale.x / mountedCore.scale.x;
+    const plumeRatio = trailingPlume.scale.x / mountedExhaust.scale.x;
+    fan.visible = false;
+    const climb = { vel: { x: 0, y: 135, z: 0 } };
+    result.root.userData.updateDriveState(climb, 1);
+    const start = fan.rotation.x;
+    result.root.userData.updateDriveState(climb, 1.1);
+    assert.notEqual(fan.rotation.x, start);
+    assert.equal(trailingFan.rotation.x, fan.rotation.x);
+    assert.equal(fan.visible, false);
+    assert.ok(Math.abs(trailingCore.scale.x - mountedCore.scale.x * coreRatio) < 1e-8);
+    assert.ok(Math.abs(trailingPlume.scale.x - mountedExhaust.scale.x * plumeRatio) < 1e-8);
+    assert.ok(Math.abs(front() - nozzle) < 1e-8);
+    assert.ok(Math.abs(trailingPlume.material.opacity - 0.65) < 1e-8);
+    const held = trailingFan.rotation.x;
+    result.root.userData.updateDriveState(climb, 1.1);
+    assert.equal(trailingFan.rotation.x, held);
     assert.equal(mountedLens.material.transparent, false);
     assert.equal(mountedLens.material.depthWrite, true);
     assert.equal(mountedLens.material.opacity, 1);

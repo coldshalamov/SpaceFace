@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { rigFinishSheet } from './rigFinishSheets.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // The mortuary plate, clutched lid and crow glyph have their own allotments.
@@ -113,26 +113,13 @@ function coldStorage() {
     normal[j] = 128 + dx * gain; normal[j + 1] = 128 + dy * gain; normal[j + 2] = 128 + 11.65 * gain;
     base[j + 3] = normal[j + 3] = orm[j + 3] = emissive[j + 3] = 255;
   }
-  function texture(bytes, name, srgb) {
-    const map = new THREE.DataTexture(bytes, W, W);
-    map.name = 'Drifter_' + name;
-    map.generateMipmaps = true;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    if (srgb) map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
-    map.needsUpdate = true;
-    return map;
-  }
-  return { map: texture(base, 'Enamel', true), normal: texture(normal, 'Weld'),
-    orm: texture(orm, 'Steel'), lamps: texture(emissive, 'Brake', true) };
+  return [base, normal, orm, emissive];
 }
 
-let maps;
 const variants = new WeakMap();
 export function drifterFinish(base) {
   if (variants.has(base)) return variants.get(base);
-  maps ??= coldStorage();
+  const maps = rigFinishSheet('ship_drifter', coldStorage);
   const finish = cloneMaterialPreservingShaderHooks(base);
   finish.userData.spacefaceSharedAsset = true;
   finish.userData.spacefaceBatchKey += '|drifter-hearse';

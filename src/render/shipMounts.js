@@ -315,27 +315,36 @@ function applyFittedDriveGlow(bindings, mutableMaterials, glowHex) {
 function authoredWeaponMounts(entity, shipDef, records, seed, options = {}) {
   const data = entity.data || {};
   const runtimeWeapons = Array.isArray(data.weapons) ? data.weapons : [];
-  const fittedWeaponIds = Array.isArray(data.fittings)
-    ? data.fittings.filter((id) => WEAPON_BY_ID.has(id))
-    : [];
+  // The fire event keeps the physical socket number. Runtime weapons are compact,
+  // whereas fittings (including the refit preview) already include the empty sockets.
+  const fitted = Array.isArray(data.fittings) ? data.fittings : [];
+  const bySlot = [];
+  for (let i = 0; i < runtimeWeapons.length; i++) {
+    const weapon = runtimeWeapons[i];
+    const index = weapon?.slotIndex ?? i;
+    if (weapon && Number.isInteger(index) && index >= 0 && index < 6) bySlot[index] = weapon;
+  }
+  let span = bySlot.length;
+  for (let i = 0; i < Math.min(6, fitted.length); i++) {
+    if (WEAPON_BY_ID.has(fitted[i])) span = Math.max(span, i + 1);
+  }
   const hardpoints = modelTruthMountFractions(shipDef && shipDef.id, 'SOCKET_Weapon_');
   const slotEntries = shipSlotEntries(shipDef, 'weapon');
-  // Whole ships bake their ambient dressing. Only guns actually fitted may
-  // sprout on their sockets, never a seed pick for an empty hardpoint.
-  const count = options.fittedOnly === true
-    ? Math.min(6, Math.max(runtimeWeapons.length, fittedWeaponIds.length))
-    : Math.min(6, Math.max(runtimeWeapons.length, fittedWeaponIds.length, hardpoints.length, slotEntries.length));
+  // Unspecified modular designs still receive their seeded dressing.
+  const count = options.fittedOnly ? span : Math.min(6, Math.max(span, hardpoints.length, slotEntries.length));
   const mounts = [];
   for (let i = 0; i < count; i++) {
-    const runtime = runtimeWeapons[i] || {};
+    const runtime = bySlot[i];
+    const defId = runtime?.defId || (WEAPON_BY_ID.has(fitted[i]) ? fitted[i] : null);
+    if (span && !defId && !runtime) continue;
     const slot = slotEntries[i];
     const hardpoint = hardpoints[i] || defaultHardpoint(i, count);
-    const defId = runtime.defId || fittedWeaponIds[i] || null;
     const wdef = WEAPON_BY_ID.get(defId) || null;
-    const facing = runtime.facing || hardpoint.facing || slotFacing(slot) || 'front';
-    const size = runtime.size || (wdef && wdef.size) || hardpoint.size || slotSize(slot) || 'S';
+    const facing = runtime?.facing || hardpoint.facing || slotFacing(slot) || 'front';
+    const size = runtime?.size || (wdef && wdef.size) || hardpoint.size || slotSize(slot) || 'S';
     const record = weaponRecordFor(records, wdef, facing, size, seed, i);
     mounts.push({
+      slotIndex: i,
       record,
       placement: {
         position: hardpoint.pos || defaultHardpoint(i, count).pos,

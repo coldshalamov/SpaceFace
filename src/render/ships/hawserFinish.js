@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { rigFinishSheet } from './rigFinishSheets.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // The top row carries the signwriter's two full-size deck panels. The lower
@@ -113,32 +113,19 @@ function layPaint() {
     orm[j + 2] = c === alloy ? 221 : c === iron ? 174 : 53;
     orm[j + 3] = base[j + 3] = normal[j + 3] = lamps[j + 3] = 255;
   }
-  const texture = (bytes, name, srgb) => {
-    const t = new THREE.DataTexture(bytes, 512, 256);
-    t.name = 'Hawser_' + name;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { map: texture(base, 'Scallops', true), metal: texture(orm, 'Heat'),
-    normal: texture(normal, 'Braids'), lamps: texture(lamps, 'Lenses', true) };
+  return [base, normal, orm, lamps];
 }
 
-let maps;
 const variants = new WeakMap();
 export function hawserFinish(base) {
   if (variants.has(base)) return variants.get(base);
   const finish = cloneMaterialPreservingShaderHooks(base);
-  maps ??= layPaint();
+  const maps = rigFinishSheet('ship_hawser', layPaint);
   finish.userData.spacefaceSharedAsset = true;
   finish.userData.spacefaceBatchKey += '|hawser-trawl';
   finish.map = maps.map;
   finish.normalMap = maps.normal;
-  finish.aoMap = finish.metalnessMap = finish.roughnessMap = maps.metal;
+  finish.aoMap = finish.metalnessMap = finish.roughnessMap = maps.orm;
   finish.emissiveMap = maps.lamps;
   finish.emissive.setHex(0xffffff);
   finish.emissiveIntensity = 1.8;

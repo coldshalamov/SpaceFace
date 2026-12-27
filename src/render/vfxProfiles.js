@@ -249,7 +249,9 @@ export function partIdFromSlotUrls(slots, slotName, index = 0) {
   if (!slots || !slotName) return null;
   const list = slots[slotName];
   if (!list || !list.length) return null;
-  const url = list[Math.min(index, list.length - 1)];
+  // A single shared model can serve every gun. A multi-socket list is indexed by
+  // actual hardpoint, so an absent gun must never inherit the last gun's flash.
+  const url = list[slotName === 'weapon' && list.length > 1 ? index : Math.min(index, list.length - 1)];
   return partIdFromUrl(url);
 }
 

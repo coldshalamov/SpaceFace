@@ -288,6 +288,9 @@ export function buildLaunchPostVisual(entity) {
     motes.scale.set(2.1, 0.9, 2.1);
   }
   root.userData.kind = 'prop';
+  // Camera queries also run without the entity. Keep the beam and plate
+  // out of the post's horizontal interaction footprint.
+  root.userData.launchPost = entity.data.launchPost;
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
   const post = { root, axle, plate, beam, motes, totem, spot: entity.data.launchSpot, lit: 1, sink: 0, spin: 0, darkUntil: 0 };
   let gone = false;

@@ -105,7 +105,7 @@ import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
 import { pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
-import { entityVisualCullRadius, resetDrawnCullPassBudget } from './visualCullRadius.js';
+import { entityVisualCullRadius, resetDrawnCullPassBudget, visualCameraRadius } from './visualCullRadius.js';
 import {
   clearPooledTransientMarks,
   noteSharedTextureConsumer,
@@ -1219,9 +1219,11 @@ function openingEntityRootIntersectsCamera(root, entity, camera, scene) {
   try {
     root.updateWorldMatrix(true, false);
     root.getWorldPosition(_openingRootWorldPosition);
-    let radius = Math.max(0.001, entityVisualCullRadius(entity, root));
-    if (typeof root.getWorldScale === 'function') {
-      root.getWorldScale(_openingRootWorldScale);
+    let radius = Math.max(0.001, visualCameraRadius(root, entityVisualCullRadius(entity, root)));
+    // Installed bounds already contain the fitted root scale.
+    const scaleOwner = root.userData?.convertedBounds ? root.parent : root;
+    if (typeof scaleOwner?.getWorldScale === 'function') {
+      scaleOwner.getWorldScale(_openingRootWorldScale);
       radius *= Math.max(
         Math.abs(_openingRootWorldScale.x),
         Math.abs(_openingRootWorldScale.y),
@@ -1352,7 +1354,8 @@ export function installOpeningCast(owner, cam, rendererGenerationIsActive) {
         if (!camera?.frustum || !entity.pos) return false;
         const local = owner._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
         sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);
-        sphere.radius = Math.max(1, entityVisualCullRadius(entity, owner._meshes.get(entity.id)));
+        const root = owner._meshes.get(entity.id);
+        sphere.radius = Math.max(1, visualCameraRadius(root, entityVisualCullRadius(entity, root), entity));
         return camera.frustum.intersectsSphere(sphere);
       },
     });
@@ -9862,7 +9865,7 @@ export const render = {
         && Number.isFinite(bounds.glassHalfX) && Number.isFinite(bounds.glassHalfZ)
         && Math.abs(root.position.x - bounds.x) <= bounds.glassHalfX + skirted
         && Math.abs(root.position.z - bounds.z) <= bounds.glassHalfZ + skirted);
-      const frustumArm = isOnLiveCameraView(frustum, root.position, skirted);
+      const frustumArm = isOnLiveCameraView(frustum, root.position, visualCameraRadius(root, radius) + TABLE_FRAME_SKIRT_WU);
       return {
         urgent: rectArm || frustumArm,
         reason: rectArm ? 'rect' : (frustumArm ? 'frustum' : 'off-glass'),
@@ -19210,7 +19213,7 @@ export const render = {
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
-        const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
+        const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, visualCameraRadius(mesh, cullRadius));
         const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
           flags, onFrustum, radii, slot, contacts);
         const wantsVisible = mesh.visible !== false;
@@ -19459,7 +19462,7 @@ export const render = {
         // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
-        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
+        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius, mesh);
         userData.livingMachineAwake = livingMachineAwake(isPlayer, onLiveGlass, typeName, entity,
           drawPosition, bounds, glassSpan);
         if (living) {
@@ -20761,8 +20764,8 @@ export const render = {
     if (load.veil.openingSubmitted && this._contextRecovery?.awaitingWorldSubmit == null
         && !shouldScheduleFirstPlayablePaintRelease(this)) return false;
     if (load.picture.prepared) {
-      // The seal already posed the camera, entities, instances and shadows.
-      // Rebind the committed pilot without advancing the world or the HUD.
+      // Rebind the pilot without advancing the world or reposing sealed shadows.
+      this._floorMarksDt = null;
       this._bindPresentedRows();
       this._prepareWorldLighting(0, 0, false);
     } else if (!this._preparePresentedFrame(1, 0, null, 0)) {
@@ -20773,6 +20776,7 @@ export const render = {
   },
 
   prepareFrame(alpha, frameDt, presentationFrame = null) {
+    this._floorMarksDt = null;
     if (loadOwnsFrame(this.state)) return false;
     try {
       this._pendingGateArrival?.();
@@ -20807,8 +20811,8 @@ export const render = {
     const shadowCamera = this._preparePresentedShadows(radius, loading);
     if (live) tryPresentedCall(this, 'asteroid-instances', tailAsteroidInstances, undefined, shadowCamera);
     if (this.collisionDebug?.on) tryPresentedCall(this, 'collision-debug', tailCollisionDebug);
-    // renderUpdate advances VFX on this same world clock. Submission then
-    // updates the registered moving roots once, including effect attachments.
+    // Collect floor casters at submit, after both asteroid and VFX batches publish.
+    this._floorMarksDt = live ? world.dt : null;
     this._extentPrepared = true;
     if (useCpu) perf.recordRenderWork('prepareFrame', performance.now() - t0);
     return true;
@@ -21041,7 +21045,6 @@ export const render = {
     this._bgTime = (this._bgTime || 0) + worldDt;
     noteWorldLayer('backdrop', worldDt);
     if (live) {
-      tryPresentedCall(this, 'floor-marks', tailFloorMarks, undefined, worldDt);
       const bg = this.spaceBg;
       if (relight || bg?.deepSkyPlates?.pendingId || bg?.deepSkyBases?.pendingId
           || bg?._nebulaBakePending?.L1 || bg?._nebulaBakePending?.L2) {
@@ -21115,8 +21118,8 @@ export const render = {
     // duration. prepareFrame still ran, so the journal drained and the scene stays hot for resume.
     const contextSubmission = captureContextRecoverySubmission(this);
     if (!contextSubmission && shouldSkipFlightDraw(this.state)) return false;
-    // Opening and photo submits may reuse a prepared scene without a prepareFrame.
     if (!prepared && !render._prepareFrameExtent.call(this)) return false;
+    if (prepared && this._floorMarksDt != null) tryPresentedCall(this, 'floor-marks', tailFloorMarks, undefined, this._floorMarksDt);
     // Entity roots may spawn/rebuild and VFX events may fire between render updates;
     // reassert diagnostic owner seams immediately before draw so nothing leaks a frame.
     try { this.state?.render?.perfEntityIsolation?.reassert?.(); } catch (_) { /* diagnostic only */ }
