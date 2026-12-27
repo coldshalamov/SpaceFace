@@ -337,7 +337,7 @@ html body #screens > .k-screen:is(.orr-demo-end, .sf-crucible-results) .k-foot .
   box-shadow:inset 0 0 0 1px rgb(21 21 22 / .4) !important; }
 
 /* the door: the arena as hero art at the right, the form at the left, the share codes in a drawer */
-html body #screens > .k-screen.orr-crucible.sf-crucible-door:not(.sf-crucible-results) > .orr-door-hero { position:absolute; top:0; right:0; bottom:0; width:calc(100vw - max(40vw, 680px)); z-index:0; pointer-events:none;
+html body #screens > .k-screen.orr-crucible.sf-crucible-door:not(.sf-crucible-results, .orr-preparation) > .orr-door-hero { position:absolute; top:0; right:0; bottom:0; width:calc(100vw - max(40vw, 680px)); z-index:0; pointer-events:none;
   -webkit-mask-image:linear-gradient(90deg, transparent 0, rgb(0 0 1 / .5) 22%, #000 46%), linear-gradient(0deg, transparent 0, #000 22%);
   -webkit-mask-composite:source-in; mask-image:linear-gradient(90deg, transparent 0, rgb(0 0 1 / .5) 22%, #000 46%), linear-gradient(0deg, transparent 0, #000 22%);
   mask-composite:intersect; }

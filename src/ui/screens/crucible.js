@@ -1877,7 +1877,7 @@ export const crucibleScreen = {
       zoneSentence.textContent = (startWave > 1
         ? `${picked.name} — checkpoint start at Round ${startWave}, with `
           + `${swarmCheckpointPurseFor(swarmZoneIndexFor(startWave))} Scrap like every run.`
-        : `${picked.name} — from Round 1. Clear each zone's boss for stars and the next checkpoint.`)
+        : `${picked.name} · Round 1. Beat the boss for stars and a checkpoint.`)
         + pickedAsk;
       // The verb says where Play goes (§7.2): only on the ladder's own door — weekly, daily
       // and the other modes keep their own words.

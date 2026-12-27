@@ -4,7 +4,7 @@ import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { FITTING_BY_ID } from '../../data/fittings.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
+import { swarmStakeFor } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
@@ -90,7 +90,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   // Each step names its ONE decision up front: the door reads as "the fight, then the ship,
   // then the armory" instead of a wall of tile rows. Big choice first, small fittings last.
   const HEADS = [
-    { label: 'Match setup', line: 'Choose how to play, how hard it is, and where you fight.' },
+    { label: 'Match setup', line: 'Pick your rules, difficulty and arena.' },
     { label: 'Starting ship', line: 'Choose a starting build. Builds on the same ship come with different equipment. You can change it next.' },
   ];
   const panels = ['encounter', 'ship'].map((id, i) => {
@@ -270,7 +270,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       purseN.textContent = state.ruleset === 'scored' ? '30' : state.ruleset === 'block' ? '10' : '5';
     }
     cadence.textContent = isSwarm
-      ? `Starting Scrap\nGuns on the floor · Boss every ${SWARM_BOSS_EVERY} rounds · Refit every ${SWARM_REFIT_EVERY} rounds`
+      ? `Buy guns and upgrades at lit pads.\nBoss every ${SWARM_BOSS_EVERY} rounds · Refit every ${SWARM_REFIT_EVERY}`
       : 'Your starter kit is ready before launch.';
     // The first step needs the summary, not the ship instrument or fittings.
     if (step !== 1) return;
@@ -350,18 +350,22 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       else if (sigil) art.replaceChildren(sigil);
     }
   }
+  const delta = (ratio, unit) => {
+    const amount = Math.round((ratio - 1) * 100);
+    if (!amount) return unit === 'ships' ? 'Regular waves' : 'Full Scrap';
+    return (amount > 0 ? '+' : '−') + Math.abs(amount) + '% ' + unit;
+  };
   // The stake's mark: a service ladder of chevrons, lit when its run is the chosen contract.
   for (const b of root.querySelectorAll('.sf-crd-stake')) {
     const stake = swarmStakeFor(b.dataset.stakeId);
     const art = b.querySelector('.fh-tile-art');
     const markSvg = sigilSvg(STAKE_MARKS, b.dataset.stakeId, doc, 'orr-sigil orr-prep-stake-mark');
     if (art && markSvg) art.replaceChildren(markSvg);
-    const waveSize = stake.pressure < 1 ? 'Fewer ships after round one' : stake.pressure > 1 ? 'More ships after round one' : 'The house mix';
     const number = make('span', 'orr-prep-stake-number');
     stakeNumbers.push({ node: number, credits: stake.purse });
     b.append(number,
-      make('span', 'orr-prep-stake-pressure', waveSize),
-      make('span', 'orr-prep-stake-yield', swarmStakeYield(b.dataset.stakeId)));
+      make('span', 'orr-prep-stake-pressure', delta(stake.pressure, 'ships')),
+      make('span', 'orr-prep-stake-yield', delta(stake.earn, 'Scrap')));
   }
   for (const b of root.querySelectorAll('.sf-crd-mode,.sf-crd-block')) {
     const art = b.querySelector('.fh-tile-art');

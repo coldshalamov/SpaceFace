@@ -9,7 +9,7 @@
 // and among !important rules the earliest layer wins, so this sheet needs no specificity to hold.
 import { ensureStyle } from '../kit/style.js';
 import { placeSeatCss } from '../placeBackdrop.js';
-import { PLATE, QUIET, STENCIL, WIDE as HOUSE_WIDE } from './houseParts.js';
+import { PLATE, QUIET, STENCIL } from './houseParts.js';
 
 const F = '.sf-play[data-stage="bay"]';
 const WIDE = '@media (min-width:1000px) and (min-height:600px)';
@@ -193,7 +193,7 @@ const READ = 'var(--dp-face-read, "Instrument Sans"), sans-serif';
 
 const MORE_CSS = `
 @layer base {
-${HOUSE_WIDE} {
+@media (min-width:761px) {
   ${M} { grid-template-columns:minmax(0, 1.12fr) minmax(0, 1fr) !important; gap:clamp(8px, 1.5vh, 20px) clamp(24px, 2.6vw, 56px) !important; padding:clamp(14px, 3vh, 44px) clamp(36px, 4.4vw, 96px) clamp(12px, 2.4vh, 30px) !important; background:#07090c !important; }
   ${M} > .sf-place { grid-area:auto !important; }
   ${M} > .sf-place .sf-place__shade { background:linear-gradient(90deg, rgb(6 8 11 / .9), rgb(6 8 11 / .84) 47%, rgb(6 8 11 / .3) 62%, rgb(6 8 11 / .34)), linear-gradient(0deg, rgb(6 8 11 / .9), transparent 24%) !important; }
@@ -225,7 +225,7 @@ ${HOUSE_WIDE} {
   ${M} .orr-prep-settings > .k-row { ${RULE} padding:clamp(5px, 1vh, 16px) 0 clamp(6px, 1.05vh, 18px) !important; }
   ${M} .k-row > .k-row__name { margin:0 0 clamp(5px, .8vh, 9px) !important; font:600 var(--more-small)/1.2 ${READ} !important; color:rgb(236 230 216 / .66) !important; }
   ${M} :is(.sf-crd-mode-sub, .sf-crd-stake-sub, .sf-crd-arena-sub, .sf-crd-hull-sub, .sf-crd-zone) { margin-top:clamp(5px, .9vh, 10px) !important; font:500 clamp(14px, 1.02vw, 17px)/1.35 ${READ} !important; color:rgb(236 230 216 / .76) !important; }
-  ${M} .sf-crd-zone { margin-top:0 !important; }
+  ${M} .sf-crd-zone { margin-top:0 !important; white-space:normal !important; overflow:visible !important; -webkit-line-clamp:unset !important; }
   ${M} :is(.sf-crd-modes, .sf-crd-stakes, .sf-crd-arenas, .sf-crd-hulls) { gap:4px !important; max-width:none !important; }
   ${M} .sf-crd-stakes > li { display:flex !important; }
 
@@ -239,8 +239,12 @@ ${HOUSE_WIDE} {
   ${M} .orr-tile[aria-pressed="true"] :is(.fh-tile-legend, .orr-prep-stake-pressure, .orr-prep-stake-number, .orr-prep-hullsub, .fh-tile-art svg, span) { color:#110f0a !important; }
   ${M} .orr-tile:is(:disabled, [aria-disabled="true"]) { opacity:.6 !important; }
   ${M} .sf-crd-hulls { gap:4px !important; }
-  ${M} .sf-crd-hull .fh-tile-art { border:0 !important; background:none !important; }
-  ${M} .sf-crd-hull .orr-prep-hullbadge { border:0 !important; background:none !important; }
+  ${M} .sf-crd-hull { grid-template-columns:80px minmax(0,1fr) !important; }
+  ${M} .sf-crd-hull .fh-tile-art { width:80px !important; grid-row:1 / span 2; display:flex !important; gap:4px; align-items:center; justify-content:center; border:0 !important; background:none !important; }
+  ${M} .sf-crd-hull .orr-prep-locknote { grid-column:2; }
+  ${M} .sf-crd-hull .orr-prep-hullsub { grid-column:2; }
+  ${M} .sf-crd-hull .orr-prep-hullbadge { --sf-thumb-size:38px; border:0 !important; background:none !important; }
+  ${M} .sf-crd-hull .orr-prep-hullbadge > img { width:100% !important; height:100% !important; min-width:0; object-fit:contain !important; }
   ${M} .sf-crd-hull .fh-tile-legend { margin:0 !important; padding:0 !important; align-self:end !important; }
   ${M} .sf-crd-hull .orr-prep-hullsub { align-self:start !important; }
   ${M} .sf-crd-arenas .orr-tile .fh-tile-legend { font-size:clamp(14px, .98vw, 18px) !important; }
@@ -257,15 +261,32 @@ ${HOUSE_WIDE} {
   ${QUIET(`${M} .sf-crd-foot .orr-key--small`)}
   ${M} .orr-door-hint { font:500 clamp(14px, .94vw, 20px)/1.3 ${READ} !important; color:rgb(236 230 216 / .74) !important; }
 
-  /* the arena's own picture, printed to its edges */
+  /* Same print, separate type. The metal sign owns its line breaks. */
   ${M} > :is(.orr-door-hero, .orr-prep-ship) { ${PLATE} }
-  ${M} .orr-door-hero__art { -webkit-mask-image:none !important; mask-image:none !important; }
-  ${M} .orr-door-hero::after { content:"" !important; position:absolute !important; inset:32% 0 0 !important; background:linear-gradient(0deg, rgb(6 8 11 / .96) 34%, transparent) !important; border:0 !important; z-index:1 !important; pointer-events:none !important; }
-  ${M} .orr-door-hero__words { left:clamp(18px, 1.8vw, 36px) !important; right:clamp(18px, 1.8vw, 36px) !important; bottom:clamp(142px, 17vh, 190px) !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; }
-  ${M} .orr-door-hero__name { ${STENCIL} font-size:clamp(28px, 2.75vw, 58px) !important; line-height:.95 !important; color:#f6f1e4 !important; }
-  ${M} .orr-door-hero__line { font:500 clamp(15px, 1.12vw, 19px)/1.4 ${READ} !important; color:rgb(243 234 214 / .86) !important; }
-  ${M} .orr-prep-brief { left:clamp(18px, 1.8vw, 36px) !important; right:clamp(18px, 1.8vw, 36px) !important; bottom:clamp(14px, 2vh, 26px) !important; padding:clamp(10px, 1.5vh, 18px) 0 0 !important; border:0 !important; border-top:4px solid #f7b83d !important; border-radius:0 !important; background:none !important; box-shadow:none !important; }
-  ${M} .orr-prep-cadence { font:500 clamp(14px, 1.02vw, 17px)/1.45 ${READ} !important; color:rgb(243 234 214 / .84) !important; }
+  ${M} > .orr-door-hero:not([hidden]) {
+    --edge:clamp(16px,1.5vw,36px);
+    display:grid !important; grid-template-rows:minmax(0,1fr) auto auto !important;
+    grid-template-columns:minmax(0,1fr) !important; align-content:end !important;
+    overflow:auto !important; isolation:isolate;
+    background:#0b1015 !important; border-top:3px solid #f7b83d !important;
+  }
+  ${M} .orr-door-hero__art { -webkit-mask-image:none !important; mask-image:none !important; z-index:0; }
+  ${M} .orr-door-hero__art:not(.is-on) { transform:none !important; }
+  ${M} .orr-door-hero::after { display:none !important; }
+  ${M} .orr-door-hero__words, ${M} .orr-prep-brief {
+    position:relative !important; inset:auto !important; grid-column:1 !important;
+    z-index:2 !important; margin:0 !important; border:0 !important; border-radius:0 !important;
+    text-align:left !important; box-shadow:none !important; overflow:visible !important; }
+  ${M} .orr-door-hero__words { grid-row:2; padding:var(--edge) !important; background:linear-gradient(0deg,#0b1015 5%,rgb(9 14 19 / .92)) !important; }
+  ${M} .orr-door-hero__words::after { content:""; position:absolute; inset:auto 0 100%; height:clamp(32px,6vh,72px); pointer-events:none; background:linear-gradient(transparent,rgb(9 14 19 / .92)); }
+  ${M} .orr-door-hero__name { ${STENCIL} font-size:clamp(26px, 2.52vw, 54px) !important; line-height:1.01 !important; margin:0 !important; text-wrap:balance; color:#f6f1e4 !important; }
+  ${M} .orr-door-hero__line { font:500 clamp(15px, 1.12vw, 19px)/1.35 ${READ} !important; margin:6px 0 0 !important; max-width:46ch; color:#e3e0d7 !important; }
+  ${M} .orr-prep-brief { grid-row:3; display:flex !important; align-items:center; gap:var(--edge); padding:clamp(10px,1.6vh,22px) var(--edge) !important; border-top:1px solid #7b673f !important; background:#171a1c !important; }
+  ${M} .orr-prep-purse { display:grid !important; align-content:center; justify-items:start; padding-right:var(--edge); border-right:1px dashed #9d8455; gap:1px; }
+  ${M} .orr-prep-purse-n { ${STENCIL} font-size:clamp(28px,2.7vw,54px) !important; line-height:.95 !important; color:#ffbd42 !important; }
+  ${M} .orr-prep-purse-unit { font:700 clamp(14px,1vw,19px)/1.2 ${READ} !important; color:#ffd179 !important; margin:0 !important; }
+  ${M} .orr-prep-cadence { font:600 clamp(14px, 1.02vw, 19px)/1.36 ${READ} !important; margin:0 !important; color:#eee9dd !important; }
+  ${M} .orr-cabinet-preview:not([hidden]) { grid-row:1; grid-column:1; max-height:calc(100% - 18px); overflow:hidden; }
 
   /* the ship on its jig */
   ${M} > .orr-prep-ship { background:rgb(8 10 13 / .93) !important; padding:clamp(14px, 2vh, 26px) clamp(16px, 1.6vw, 32px) !important; border-top:4px solid #f7b83d !important; }
@@ -286,15 +307,49 @@ ${HOUSE_WIDE} {
 }
 }
 @layer base {
-/* a laptop window: every row stays on the wall, so nothing hides under the edge */
-@media (min-width:1100px) and (min-height:640px) and (max-height:800px) {
+/* Spend the short axis on the decisions, keeping each label intact. */
+@media (min-width:761px) and (max-height:800px), (min-width:761px) and (max-width:1100px) {
+  ${M} { grid-template-columns:minmax(0,1.32fr) minmax(0,1fr) !important; padding:clamp(10px,2vh,20px) clamp(18px,3vw,38px) !important; gap:clamp(6px,1.15vh,10px) clamp(12px,1.5vw,20px) !important; }
+  ${M} > .k-title h1 { font-size:clamp(32px,5.6vh,49px) !important; line-height:1 !important; }
+  ${M} .sf-crd-sub { margin-bottom:2px !important; font-size:14px !important; }
+  ${M} .orr-prep-summary { font-size:14px !important; line-height:1.14 !important; padding:.38em .7em !important; }
+  ${M} :is(.orr-prep-tab,.orr-prep-nextstep) { gap:6px !important; padding:0 10px !important; min-height:36px !important; font-size:15px !important; white-space:nowrap; }
+  ${M} .orr-prep-settings > .k-row { padding:clamp(4px,.8vh,6px) 0 !important; }
+  ${M} .k-row > .k-row__name { margin:0 0 4px !important; }
   ${M} .sf-crd-arenas .fh-tile-art { display:none !important; }
-  ${M} .orr-tile { padding:5px 8px 7px !important; min-height:40px !important; }
-  ${M} .sf-crd-modes .orr-tile { min-height:44px !important; }
+  ${M} .orr-tile { padding:5px 6px 7px !important; min-height:40px !important; }
+  ${M} .sf-crd-modes .orr-tile { min-height:44px !important; display:flex !important; flex-direction:row !important; gap:6px !important; justify-content:center !important; align-items:center !important; }
+  ${M} .sf-crd-modes :is(.fh-tile-art,.fh-tile-art svg) { width:24px !important; height:24px !important; margin:0 !important; flex:0 0 24px; }
+  ${M} .sf-crd-stake :is(.orr-prep-stake-mark,.fh-tile-art) { display:none !important; }
   ${M} .orr-prep-disclosure { padding:4px 0 !important; }
+  ${M} .orr-door-hint { margin:0 !important; }
+  ${M} > .k-foot { padding:0 !important; }
+  ${M} .orr-prep-panelhead { display:none !important; }
+  ${M} .sf-crd-hull { grid-template-columns:44px minmax(0,1fr) !important; column-gap:6px !important; }
+  ${M} .sf-crd-hull .fh-tile-art { width:44px !important; height:44px !important; }
+  ${M} .sf-crd-hull .fh-tile-art .orr-prep-hullbadge { display:none !important; }
+  ${M} > .orr-prep-ship { min-height:0 !important; padding:9px 14px !important; overflow-y:auto !important; }
+  ${M} .orr-prep-shiphead { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+  ${M} .orr-prep-shiphead .orr-label { display:none; }
+  ${M} .orr-prep-shipvisual { margin-top:4px; padding:64px 16px 66px !important; min-height:232px !important; }
+  ${M} > .orr-door-hero:not([hidden]) { --edge:clamp(12px,1.35vw,18px); }
+  ${M} .orr-door-hero__line { font-size:14px !important; }
+}
+@media (min-width:761px) and (max-height:599px) {
+  ${M} .orr-door-hint { display:none !important; }
+  ${M} .sf-crd-modes .orr-tile { min-height:38px !important; }
+  ${M} #sf-prep-encounter .k-row { padding:3px 0 !important; }
+  ${M} #sf-prep-encounter .k-row__name { margin-bottom:2px !important; }
+  ${M} #sf-prep-encounter .orr-tile { padding:4px 4px 5px !important; }
+  ${M} #sf-prep-encounter .orr-tile .fh-tile-legend { font:750 15px/1.1 ${READ} !important; text-transform:none !important; letter-spacing:0 !important; }
+  ${M} :is(.sf-crd-mode-sub, .sf-crd-stake-sub, .sf-crd-arena-sub, .sf-crd-zone) { margin-top:2px !important; line-height:1.2 !important; }
+  ${M} .sf-crd-stake { gap:2px !important; }
+  ${M} .sf-crd-stake .orr-prep-stake-pressure { margin:0 !important; }
+  ${M} .sf-crd-arenas .orr-tile { min-height:32px !important; }
+  ${M} .orr-prep-disclosure { padding:2px 0 !important; }
 }
 }
-${HOUSE_WIDE} {
+@media (min-width:761px) {
   html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row { animation:sf-bay-in 280ms cubic-bezier(.2, .9, .3, 1) backwards; }
   html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row:nth-child(2) { animation-delay:50ms; }
   html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row:nth-child(3) { animation-delay:100ms; }
