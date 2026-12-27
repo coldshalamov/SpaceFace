@@ -134,6 +134,8 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
       && (e.type === 'ship' || e.type === 'drone') && e.id !== player.id)
     .sort((a, b) => b.hull - a.hull)[0] || null;
   let enemy;
+  // Reel in the heavy radiation source before it swings past the bell between pulses.
+  if (kind === 'radiation') state.input.actions.reelDelta = -1;
   for (let i = 0; i < 2400 && !joined; i++) {
     if (!enemy && i % 30 === 0) enemy = findWaveEnemy();
     if (enemy && enemy.alive !== false) {
@@ -314,7 +316,15 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
       if (survivor && survivor.alive !== false) {
         survivor.pos.x = bl.pos.x + 4000; survivor.pos.z = bl.pos.z; survivor.vel = { x: 0, y: 0, z: 0 };
       }
-      steer(state, player, bl.pos.x - src.pos.x, bl.pos.z - src.pos.z);
+      // Bring the load in on a short line and ease off near the bell.
+      // At full speed the source swings straight through the join radius.
+      state.input.actions.reelDelta = -1;
+      const dx = bl.pos.x - src.pos.x, dz = bl.pos.z - src.pos.z;
+      steer(state, player, dx, dz);
+      if (Math.hypot(dx, dz) < 400) {
+        state.input.moveX *= 0.3;
+        state.input.moveZ *= 0.3;
+      }
       stepRun();
     }
     assert.ok(src && bl && doses.length > before,
@@ -348,7 +358,9 @@ test('Sterile Burn lifecycle through the real Line: silent empty bubble, downed 
   const emptyDoses = doses.length;
   const emptyVoices = voices.length;
   stepPinning(0);
+  state.input.brake = state.input.actions.brake = true;
   for (let i = 0; i < 120; i++) runtime.step(DT);
+  state.input.brake = state.input.actions.brake = false;
   assert.ok(doses.length > emptyDoses, 'the empty combo still pulses on its clock');
   assert.equal(voices.length, emptyVoices, 'an empty bubble is silent: no shield crack with no impact');
   assert.equal(comboDamage.filter((h) => h.targetId === enemy.id).length, 0, 'and doses nobody');
