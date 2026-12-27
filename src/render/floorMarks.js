@@ -17,6 +17,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import { finite, clamp01, clamp } from '../core/math.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
@@ -1174,7 +1175,7 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
   return data;
 }
 
-/** The whole atlas in one call (tests and tools). The game bakes it a kind at a time between frames. */
+/** The whole atlas in one call (tools/art/bake-floor-marks.mjs and tests). */
 export function createFloorMarkAtlasData(tilePx = ATLAS_TILE_PX) {
   const width = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
   const height = tilePx * FLOOR_MARK_KIND_COUNT;
@@ -1653,7 +1654,9 @@ export function createFootprintBaker(renderer) {
     const prepareStarted = clockNow();
     const end = Math.min(box.leaves.length, first + count);
     for (let i = first; i < end; i++) {
-      let proxy = proxies[i];
+      // Slices draw one leaf. Reuse the warmed proxy instead of making every
+      // partial draw walk a growing scene of hidden previous leaves.
+      let proxy = proxies[i - first];
       if (!proxy) {
         proxy = new THREE.Mesh(box.leaves[i].geometry, material);
         proxy.matrixAutoUpdate = false;
@@ -1665,7 +1668,7 @@ export function createFootprintBaker(renderer) {
       proxy.matrix.copy(box.leaves[i].matrix);
       proxy.matrixWorldNeedsUpdate = true;
     }
-    for (let i = 0; i < proxies.length; i++) proxies[i].visible = i >= first && i < end;
+    for (let i = 0; i < proxies.length; i++) proxies[i].visible = i < end - first;
     setFrustum(box);
     mark('prepare', prepareStarted);
     withSlot(slot, () => renderer.render(bakeScene, camera), first === 0, end === box.leaves.length);
@@ -1870,6 +1873,19 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
 
 let _sharedQuadGeometry = null;
 let _atlasBytes = null;
+export const FLOOR_MARK_BAKE_PATH = 'assets/background/foundry-floor-marks.bin';
+const ATLAS_BYTES = ATLAS_TILE_PX ** 2 * FLOOR_MARK_SHAPES_PER_KIND * FLOOR_MARK_KIND_COUNT * 4;
+
+// Raw RGBA preserves independent stain, steel, heat and coverage values,
+// including the coloured edge pixels an image decoder could premultiply.
+async function readAtlas(signal) {
+  const response = await fetch(runtimeAssetUrl(FLOOR_MARK_BAKE_PATH, import.meta.url), { signal });
+  if (!response.ok) throw new Error('Floor mark atlas unavailable');
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+  const data = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (data.length !== ATLAS_BYTES) throw new Error('Unexpected floor mark atlas size');
+  return data;
+}
 
 function shadowQuadGeometry() {
   if (_sharedQuadGeometry) return _sharedQuadGeometry;
@@ -2006,8 +2022,8 @@ export function createFloorMarksSystem(scene, options = {}) {
   const pendingMeasure = [];
   let bakeScheduled = false;
   let atlasData = null;
-  let atlasKind = 0;
   let atlasShape = 0;
+  let atlasRequest = null;
   let disposed = false;
 
   let active = false;
@@ -2049,6 +2065,7 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   const stats = {
     active: false,
+    atlasSource: 'idle',
     marksActive: 0,
     marksReused: 0,
     marksDraws: 0,
@@ -2108,43 +2125,51 @@ export function createFloorMarksSystem(scene, options = {}) {
     }, { producer: 'floor-marks', assetId: recipe });
   }
 
-  // ---- The mark atlas, a kind at a time between frames ----
+  // ---- The mark atlas, requested only when a deck first comes into view ----
+
+  async function prepareAtlas() {
+    if (disposed || stats.atlasSource !== 'idle') return;
+    if (_atlasBytes) return publishAtlas(_atlasBytes, 'cached');
+    stats.atlasSource = 'loading';
+    if (typeof document !== 'undefined' && typeof DecompressionStream === 'function') {
+      atlasRequest = new AbortController();
+      const deadline = setTimeout(() => atlasRequest.abort(), 3000);
+      try {
+        const data = await readAtlas(atlasRequest.signal);
+        return publishAtlas(data, 'shipped');
+      } catch { /* Older bundles use the original recipe below. */ }
+      finally {
+        clearTimeout(deadline);
+        atlasRequest = null;
+      }
+    }
+    if (!disposed && marksUniforms.uAtlas.value === blank) idle(atlasSlice);
+  }
 
   function atlasSlice() {
-    if (disposed) return;
+    if (disposed || marksUniforms.uAtlas.value !== blank) return;
     timedSlice(() => {
-      if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
-      atlasData = _atlasBytes;
-      // One shape at a time: each slice stays far inside a frame, and the atlas is whole long
-      // before any deck is.
+      if (!atlasData) atlasData = new Uint8Array(ATLAS_BYTES);
       const kind = Math.floor(atlasShape / FLOOR_MARK_SHAPES_PER_KIND);
       paintFloorMarkKind(kind, atlasData, ATLAS_TILE_PX, atlasShape % FLOOR_MARK_SHAPES_PER_KIND);
       atlasShape += 1;
-      atlasKind = Math.min(FLOOR_MARK_KIND_COUNT, Math.floor(atlasShape / FLOOR_MARK_SHAPES_PER_KIND));
       if (atlasShape < FLOOR_MARK_KIND_COUNT * FLOOR_MARK_SHAPES_PER_KIND) idle(atlasSlice);
-      else publishAtlas();
+      else publishAtlas(atlasData, 'fallback');
     });
   }
 
-  function publishAtlas() {
-    if (marksUniforms.uAtlas.value !== blank || !atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) return;
-    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || ANISOTROPY_MAX);
+  function publishAtlas(bytes, source) {
+    if (disposed || marksUniforms.uAtlas.value !== blank) return;
+    _atlasBytes = bytes;
+    stats.atlasSource = source;
+    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(bytes, options.anisotropy || ANISOTROPY_MAX);
     // Marks that waited for it are drawn on the next frame.
     ring.dirty = true;
   }
 
   function ensureAtlas() {
     if (marksUniforms.uAtlas.value !== blank) return;
-    if (!atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) {
-      // Only tools and tests come here: the slices have not finished, so finish them now.
-      if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
-      atlasData = _atlasBytes;
-      while (atlasKind < FLOOR_MARK_KIND_COUNT) {
-        paintFloorMarkKind(atlasKind, atlasData, ATLAS_TILE_PX);
-        atlasKind += 1;
-      }
-    }
-    publishAtlas();
+    publishAtlas(_atlasBytes || createFloorMarkAtlasData().data, 'tool');
   }
 
   // ---- Shadow buckets cache the bake only. Every caster appends to the same range. ----
@@ -3279,9 +3304,8 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function setActive(nextActive) {
     const flag = nextActive === true;
-    // A deck reached before the between-frame slices have painted the atlas draws no marks until
-    // they have: the floor is clean for a moment longer, and nothing waits inside this frame.
-    if (flag) publishAtlas();
+    // Marks queued during loading stay in the ring. Never wait on the frame.
+    if (flag && stats.atlasSource === 'idle') idle(prepareAtlas);
     active = flag;
     root.visible = flag;
     stats.active = flag;
@@ -3404,6 +3428,8 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function dispose() {
     disposed = true;
+    atlasRequest?.abort();
+    if (marksUniforms.uAtlas.value !== blank) marksUniforms.uAtlas.value.dispose();
     if (scene) unregisterPool('decals', poolOwner, scene);
     unbindBus();
     if (root.parent) root.parent.remove(root);
@@ -3419,9 +3445,6 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (baker) baker.dispose();
     atlasData = null;
   }
-
-  // Atlas data is prepared between frames; the opening gate awaits the bake program.
-  idle(atlasSlice);
 
   return {
     root,
