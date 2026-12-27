@@ -18,6 +18,35 @@ function webgl(name) {
   return new Function(`return ${vendor.slice(start, vendor.indexOf('\n}\n', start) + 2)}`)();
 }
 
+test('retiring a part releases every geometry it used and leaves other VAOs live', () => {
+  let made = 0;
+  const dropped = [];
+  const owner = webgl('WebGLBindingStates')({
+    getParameter: () => 8, createVertexArray: () => ++made,
+    bindVertexArray() {}, deleteVertexArray: id => dropped.push(id),
+  }, {});
+  const program = { id: 2, getActiveAttributeNames: () => [], getAttributes: () => ({}) };
+  const left = { id: 40, isInstancedMesh: true }, right = { ...left, id: 41 };
+  const wing = { id: 7, attributes: {} }, flap = { ...wing, id: 9 };
+  const draw = (part, geometry, wireframe = false) => owner.setup(part, { wireframe }, program, geometry, null);
+  draw(left, wing); draw(left, flap); draw(right, wing); draw(left, flap, true);
+  draw({}, wing);
+  owner.releaseStatesOfObject(left);
+  owner.releaseStatesOfObject(left);
+  assert.deepEqual(dropped.toSorted(), [1, 2, 4]);
+  draw(right, wing); draw({}, wing);
+  assert.equal(made, 5, 'the other batched part and the ordinary draw stay bound');
+  owner.releaseStatesOfGeometry(wing);
+  owner.releaseStatesOfObject(right);
+  assert.deepEqual(dropped.toSorted(), [1, 2, 3, 4, 5]);
+  draw(left, wing);
+  owner.releaseStatesOfProgram(program);
+  draw(left, wing);
+  owner.dispose();
+  owner.releaseStatesOfObject(left);
+  assert.deepEqual(dropped.toSorted(), [1, 2, 3, 4, 5, 6, 7]);
+});
+
 test('geometry uploads once per frame and interleaved page, until invalidated or disposed', () => {
   const info = { memory: { geometries: 0 } };
   const visits = [];

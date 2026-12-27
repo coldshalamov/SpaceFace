@@ -2114,6 +2114,9 @@ function WebGLBindingStates( gl, attributes ) {
 	const maxVertexAttributes = gl.getParameter( gl.MAX_VERTEX_ATTRIBS );
 
 	const bindingStates = {};
+	// SpaceFace retires whole fleets of instanced parts together. A part may
+	// change geometries, but it never needs to visit the rest of the sector.
+	const instanceGeometries = new Map();
 
 	const defaultState = createBindingState( null );
 	let currentState = defaultState;
@@ -2193,6 +2196,14 @@ function WebGLBindingStates( gl, attributes ) {
 
 			programMap = {};
 			objectMap[ objectId ] = programMap;
+
+			if ( object.isInstancedMesh === true ) {
+
+				let ids = instanceGeometries.get( objectId );
+				if ( ids === undefined ) instanceGeometries.set( objectId, ids = new Set() );
+				ids.add( geometry.id );
+
+			}
 
 		}
 
@@ -2551,6 +2562,7 @@ function WebGLBindingStates( gl, attributes ) {
 	function dispose() {
 
 		reset();
+		instanceGeometries.clear();
 
 		for ( const geometryId in bindingStates ) {
 
@@ -2591,6 +2603,9 @@ function WebGLBindingStates( gl, attributes ) {
 		const objectMap = bindingStates[ geometry.id ];
 
 		for ( const objectId in objectMap ) {
+
+			const ids = instanceGeometries.get( Number( objectId ) );
+			if ( ids && ids.delete( geometry.id ) && ids.size === 0 ) instanceGeometries.delete( Number( objectId ) );
 
 			const programMap = objectMap[ objectId ];
 
@@ -2648,11 +2663,15 @@ function WebGLBindingStates( gl, attributes ) {
 
 	function releaseStatesOfObject( object ) {
 
-		for ( const geometryId in bindingStates ) {
+		const instanced = object.isInstancedMesh === true;
+		const objectId = instanced ? object.id : 0;
+		const ids = instanced ? instanceGeometries.get( objectId ) : Object.keys( bindingStates );
+		if ( ids === undefined ) return;
+		instanceGeometries.delete( objectId );
+
+		for ( const geometryId of ids ) {
 
 			const objectMap = bindingStates[ geometryId ];
-
-			const objectId = ( object.isInstancedMesh === true ) ? object.id : 0;
 
 			const programMap = objectMap[ objectId ];
 
