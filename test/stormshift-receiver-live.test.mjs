@@ -6,7 +6,6 @@ import { world } from '../src/systems/world.js';
 import { traffic } from '../src/systems/traffic.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { anvilWorkerRecordId } from '../src/systems/anvilWork.js';
-import { SIM_TIER } from '../src/world/activityClassification.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { STORMSHIFT_RECEIVER_COLLISION as COLLISION } from '../src/data/stormshiftReceiverCollision.js';
 import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';

@@ -404,11 +404,9 @@ test('the selected Spine Break operation is one physical mission cast across Sav
     ?.params?.spineBreakWorksite?.containers?.length, 6,
   'the live attempt identity manifest is durable alongside the mission row');
   const savedTug = entitySnapshot.persistent.find((entity) => entity.data?.spineBreakTug === true);
-  const savedTugGeneration = missionSnapshot.active.find((row) => row.id === mission.id)
-    ?.params?.spineBreakWorksite?.tugGeneration;
   assert.ok(savedTug, 'the reused mission tug rides the persistent-entity save lane');
   assert.equal(savedTug.occupantGeneration, tug.occupantGeneration,
-    'the saved row records which life it captured; Continue must still issue a fresh one');
+    'the saved row records which life it captured; Continue brings the same one back');
 
   const continued = createMissionHarness(9302);
   continued.state.world.currentSectorId = mission.destSectorId;

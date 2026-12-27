@@ -424,7 +424,6 @@ test('PQ-048.05: Continue rebinds the same active incident, handoff, hull, and m
     const handoffId = incident.handoffId;
     const manifest = structuredClone(original.hauler.data.cargoManifest);
     const haulerWorldRecordId = original.hauler.data.worldRecordId;
-    const oldHaulerId = original.hauler.id;
     const envelope = original.sim.registry.get('save').serialize('disabled-hauler-continue');
     assert.equal(envelope.data.traffic.ceresDisabledHaulerIncident.incidentId, incidentId);
     assert.equal(envelope.data.traffic.ceresMinerHaulerHandoff.handoffId, handoffId);

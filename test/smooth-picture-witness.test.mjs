@@ -97,7 +97,7 @@ test('one submitted canvas is sampled with its actual scene target and chains th
   const canvas = { toDataURL: () => 'data:image/png;base64,picture' };
   const target = { isWebGLRenderTarget: true, depthTexture: {}, width: 1280, height: 720,
     texture: { type: HalfFloatType } };
-  f.owner.bloom = { contextLossResources: () => [target] };
+  f.owner._renderGraph = { sceneTarget: target };
   f.owner.renderer = { readRenderTargetPixels(actual, x, y, width, height, pixels) {
     assert.equal(actual, target);
     assert.deepEqual([x, y, width, height], [632, 352, 16, 16]);
