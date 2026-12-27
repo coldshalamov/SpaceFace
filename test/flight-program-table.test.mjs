@@ -815,6 +815,41 @@ test('rock materials that carry their own normal map chunk fold into programs th
   assert.deepEqual(tbnScopeErrors(foldedFragment(new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }))), []);
 });
 
+test('live paint and glow use the packed precision and a rebind replaces the old hull layout', () => {
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0x985f39, emissive: 0x223344,
+    emissiveIntensity: .125, roughness: .746, metalness: .4, clearcoat: .73, clearcoatRoughness: .2, ior: 1.4 });
+  const data = new Float32Array(64);
+  const block = { data, ints: new Int32Array(data.buffer) };
+  const a = foldedProgram(steel, true).uniforms;
+  const b = foldedProgram(steel, true).uniforms;
+  const write = u => flightProgramFactory.writeMaterialBlock(block, steel, u);
+  a.sfLayoutStrength = { value: .375 };
+  b.sfLayoutStrength = { value: .625 };
+  assert.ok(write(a));
+  assert.equal(data[31], .375);
+  const expected = () => [steel.color.r, steel.color.g, steel.color.b, steel.opacity,
+    steel.emissive.r * steel.emissiveIntensity, steel.emissive.g * steel.emissiveIntensity,
+    steel.emissive.b * steel.emissiveIntensity, steel.roughness, steel.metalness,
+    steel.clearcoat, steel.clearcoatRoughness, steel.ior].map(Math.fround);
+  assert.deepEqual([...data.subarray(52)], expected());
+  steel.color.r += 1e-13;
+  assert.equal(write(a), false, 'sub-float movement spends no upload');
+  steel.emissiveIntensity *= 3;
+  assert.ok(write(a));
+  assert.deepEqual([...data.subarray(52)], expected());
+  const pass = a.sfFlightPass.value;
+  a.sfFlightPass.value = [1 - pass[0], 1 - pass[1], pass[2], pass[3]];
+  assert.equal(write(a), false, 'frame-only target switches cost no material upload');
+  a.sfFlightPass.value = [pass[0], pass[1], pass[2], 1 - pass[3]];
+  assert.ok(write(a));
+  assert.equal(data[15], 1 - pass[3]);
+  a.sfFlightPass.value = pass;
+  assert.ok(write(a));
+  assert.ok(write(b), 'identical switches can select another illustrated binding');
+  assert.equal(data[31], .625);
+  assert.equal(write(b), false);
+});
+
 test('flight steel shares the ORM sample until the artist changes one texture binding', () => {
   const sheet = new THREE.Texture();
   const steel = new THREE.MeshStandardMaterial({ roughnessMap: sheet, metalnessMap: sheet, aoMap: sheet });

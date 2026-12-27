@@ -676,11 +676,18 @@ function writeMaterialBlock(block, material, u) {
     }
   } else if (material.aoMap?.isSpacefaceNeutralMap) ao = 0;
   const normal = material.normalMap?.isSpacefaceNeutralMap ? 0 : detail[1];
-  const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
+  // bind() replaces the four switch arrays together. When the same material
+  // visits a different target only the first two pass lanes can be frame-only.
+  // A second shader instance can also carry a different paint or wear layout.
+  let changed = block.version !== material.version || data[13] !== +!!material.toneMapped
     || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
-    || data[8] !== ao || data[9] !== normal
-    || data[14] !== pass[2] || data[15] !== pass[3] || data[16] !== singleOrm
-    || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3];
+    || data[8] !== ao || data[9] !== normal || data[16] !== singleOrm;
+  if (block.pass !== pass) {
+    changed ||= block.binding !== u.sfFlightPass || data[14] !== pass[2] || data[15] !== pass[3]
+      || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3];
+    block.pass = pass;
+    block.binding = u.sfFlightPass;
+  }
   if (changed) {
     block.version = material.version;
     data.set(output, 0);
@@ -716,30 +723,25 @@ function writeMaterialBlock(block, material, u) {
     writeVector(data, 48, u.sfWearSize);
   }
 
-  // These author-facing values animate without material.needsUpdate.
-  // Compare their scalar inputs at native JS precision, before packing.
+  // Compare at the precision of the uploaded block. Skip re-packing identical
+  // live paint, glow and metal, even as their authoring values animate.
   const c = material.color, e = material.emissive;
-  if (!changed && block.r === c.r && block.g === c.g && block.b === c.b
-      && block.opacity === material.opacity && block.er === e?.r && block.eg === e?.g
-      && block.eb === e?.b && block.intensity === material.emissiveIntensity
-      && block.roughness === material.roughness && block.metalness === material.metalness
-      && block.coat === material.clearcoat && block.coatRoughness === material.clearcoatRoughness
-      && block.ior === material.ior) return false;
-  data[52] = block.r = c.r;
-  data[53] = block.g = c.g;
-  data[54] = block.b = c.b;
-  data[55] = block.opacity = material.opacity;
-  if (e) {
-    const intensity = block.intensity = material.emissiveIntensity;
-    data[56] = (block.er = e.r) * intensity;
-    data[57] = (block.eg = e.g) * intensity;
-    data[58] = (block.eb = e.b) * intensity;
-  }
-  data[59] = (block.roughness = material.roughness) ?? 1;
-  data[60] = (block.metalness = material.metalness) ?? 0;
-  data[61] = (block.coat = material.clearcoat) ?? 0;
-  data[62] = (block.coatRoughness = material.clearcoatRoughness) ?? 0;
-  data[63] = (block.ior = material.ior) ?? 1.5;
+  const light = e ? material.emissiveIntensity : 0;
+  const er = e ? e.r * light : 0, eg = e ? e.g * light : 0, eb = e ? e.b * light : 0;
+  const rough = material.roughness ?? 1, metal = material.metalness ?? 0;
+  const coat = material.clearcoat ?? 0, coatRough = material.clearcoatRoughness ?? 0;
+  const ior = material.ior ?? 1.5;
+  if (!changed && data[52] === Math.fround(c.r) && data[53] === Math.fround(c.g)
+      && data[54] === Math.fround(c.b) && data[55] === Math.fround(material.opacity)
+      && data[56] === Math.fround(er) && data[57] === Math.fround(eg) && data[58] === Math.fround(eb)
+      && data[59] === Math.fround(rough) && data[60] === Math.fround(metal)
+      && data[61] === Math.fround(coat) && data[62] === Math.fround(coatRough)
+      && data[63] === Math.fround(ior)) return false;
+  data[52] = c.r; data[53] = c.g; data[54] = c.b;
+  data[55] = material.opacity;
+  data[56] = er; data[57] = eg; data[58] = eb;
+  data[59] = rough; data[60] = metal;
+  data[61] = coat; data[62] = coatRough; data[63] = ior;
   return true;
 }
 
