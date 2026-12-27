@@ -26,6 +26,44 @@ export function isAnimatedDamageState(entity) {
   return bodyDamageTier(entity.hull, entity.hullMax) >= BODY_TIER_SMOKE;
 }
 
+const CRITICAL_SHIFT = .34;
+
+function shiftArmor(panel, base, shift, index) {
+  const { position, rotation } = panel;
+  const y = base.y + shift * .2, z = base.z + shift;
+  if (position.x !== base.x || position.y !== y || position.z !== z) position.set(base.x, y, z);
+  const angle = shift * .12 * (index % 2 ? -1 : 1);
+  if (!Object.is(rotation.z, angle)) rotation.z = angle;
+}
+
+// The Hornet's port lamp is a separate emissive primitive on the
+// detachable wingtip. Its starboard mate stays with the surviving pod.
+function breakawayParts(secondary, nav) {
+  return secondary.some(node => node.name?.includes('HOOK_SECONDARY_TIPPOD_'))
+    ? secondary.concat(nav.filter(node => node.name?.includes('HOOK_NAV_PORT_')))
+    : secondary;
+}
+
+// A hulk is fitted from a fresh instance of its victim's release. Reapply
+// the terminal pose before the cold body becomes the reusable wreck. This
+// survives a tow, a later kill of the same type and a return to the sector
+// without a reference to a live ship (which can already have been pooled).
+export function retainWreckDamage(meshes) {
+  const nav = [], secondary = [];
+  let panel = 0;
+  for (const node of meshes) {
+    const role = node.userData.spacefaceTags?.damageRole;
+    if (role === 'secondary' || node.name?.includes('HOOK_SECONDARY_')) secondary.push(node);
+    else if (role === 'navLight' || node.name?.includes('HOOK_NAV_')) nav.push(node);
+    else if (role === 'armor' || node.name?.includes('HOOK_ARMOR_')) {
+      if (node.userData.hulkDeadBody) continue;
+      shiftArmor(node, node.position, CRITICAL_SHIFT, panel++);
+      node.updateMatrix();
+    }
+  }
+  for (const part of breakawayParts(secondary, nav)) part.visible = false;
+}
+
 // Snapshot the intact pose at bind time. LOD and pool restoration can also
 // write these objects, so compare the live pose instead of trusting a tier
 // latch. In particular, writing Euler.z recalculates the entire quaternion.
@@ -49,13 +87,9 @@ export function createDamagePose(root, parts, skipSteady = false) {
       root.userData.hullFrac = frac;
     }
     previous = state;
-    const shift = state === 'damaged' ? 0.18 : state === 'critical' ? 0.34 : 0;
+    const shift = state === 'damaged' ? 0.18 : state === 'critical' ? CRITICAL_SHIFT : 0;
     for (let i = 0; i < armor.length; i++) {
-      const base = armorPos[i], { position, rotation } = armor[i];
-      const y = base.y + shift * 0.2, z = base.z + shift;
-      if (position.x !== base.x || position.y !== y || position.z !== z) position.set(base.x, y, z);
-      const angle = shift * 0.12 * (i % 2 ? -1 : 1);
-      if (!Object.is(rotation.z, angle)) rotation.z = angle;
+      shiftArmor(armor[i], armorPos[i], shift, i);
     }
     for (let i = 0; i < secondary.length; i++) {
       secondary[i].visible = state === 'critical' ? false : visible[i];
@@ -76,9 +110,10 @@ export function attachDamageStateDriver(root, hullGroup, parts) {
   const navBase = parts.navLightBase?.length === nav.length ? parts.navLightBase : nav.map(lampBase);
   const sensorBase = sensors.map(lampBase);
   const driveCore = parts.driveCore || null;
+  const shed = breakawayParts(parts.secondary || [], nav);
   const applyPose = createDamagePose(root, {
     navLights: nav, sensorSlits: sensors.length ? sensors : undefined,
-    armor: parts.armor?.length ? parts.armor : undefined, secondary: parts.secondary || [],
+    armor: parts.armor?.length ? parts.armor : undefined, secondary: shed,
     driveCore, plume: parts.plume || null,
   }, true);
   const levels = nav.length + sensors.length ? new Float64Array(nav.length + sensors.length) : null;

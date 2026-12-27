@@ -36,6 +36,57 @@ async function shippedBody(t, file) {
   return assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId);
 }
 
+test('a spent fighter, interceptor or tug keeps its missing parts on the next tow', async t => {
+  const { deadenPackagedHulkSteps } = await import('../src/render/visualFactory.js');
+  const { createReadyPackagedBodyCache } = await import('../src/render/readyPackagedBodies.js');
+  const { attachDamageStateDriver } = await import('../src/render/ships/shipDamage.js');
+  const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+  t.after(() => cache.clear());
+  for (const [id, piece] of [['wasp_scn_patrol', 'FIN'], ['hornet_scn_interdictor', 'TIPPOD'], ['yard_tug', 'TOWGEAR']]) {
+    const record = await shippedBody(t, 'wholeships/' + id + '.glb');
+    const instance = () => {
+      const view = record.renderPackage.createInstance();
+      t.after(() => view.dispose());
+      const root = new THREE.Group().add(view.root);
+      root.traverse(n => {
+        const lod = n.userData.spacefaceTags?.lod;
+        if (lod) n.visible = lod === 'lod0';
+      });
+      return root;
+    };
+    const pilot = instance(), body = instance();
+    const tagged = (root, hook) => {
+      const list = [];
+      root.traverse(n => { if (n.isMesh && n.name.includes(hook)) list.push(n); });
+      return list;
+    };
+    const navLights = tagged(pilot, 'HOOK_NAV_'), armor = tagged(pilot, 'HOOK_ARMOR_');
+    const secondary = tagged(pilot, 'HOOK_SECONDARY_');
+    const missing = 'HOOK_SECONDARY_' + piece;
+    assert.ok(tagged(body, missing).some(n => n.visible), id);
+    attachDamageStateDriver(pilot, pilot, { navLights, secondary, armor });
+    pilot.userData.updateDamageState({ hull: 20, hullMax: 100 }, 0);
+    for (const _ of deadenPackagedHulkSteps(body, record.assetId)) { /* cold admission */ }
+    const key = id + '|dead';
+    assert.equal(cache.capture(key, body, {
+      record: { ...record, residency: { key } }, fitRadius: 10, admissionGeneration: cache.generation, gpuAdmitted: true,
+    }), true, id);
+    const ready = cache.acquire(key, { fitRadius: 10 });
+    t.after(ready.release);
+    for (const root of [pilot, body, ready.root]) {
+      assert.equal(tagged(root, missing).some(n => n.visible), false, id);
+      if (piece === 'TIPPOD') assert.equal(tagged(root, 'HOOK_NAV_PORT_').some(n => n.visible), false);
+      for (const plate of armor.filter(n => n.visible)) {
+        const pressed = root.getObjectByName(plate.name);
+        assert.ok(pressed, plate.name);
+        assert.ok(pressed.position.distanceTo(plate.position) < 1e-5, plate.name);
+      }
+    }
+    const replacement = instance();
+    assert.ok(tagged(replacement, missing).some(n => n.visible), 'the release template is still airworthy');
+  }
+});
+
 test('spent Ashline craft keep their own sockets, fitted span, scorch and one shared set of torn plates', async t => {
   const { deadenPackagedHulkSteps, fitPackagedGroup, updateHulkEmber } = await import('../src/render/visualFactory.js');
   const { createReadyPackagedBodyCache } = await import('../src/render/readyPackagedBodies.js');

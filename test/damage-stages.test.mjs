@@ -60,6 +60,20 @@ test('the named body states fold onto the 60/30/10 ladder, identically in both d
     'FX-39 new rule: fed faulting drive source supplies smoke/spark/fire regardless of hull tier');
 });
 
+test('the Hornet sheds and repairs its port marker with the wingtip', () => {
+  const root = new THREE.Group();
+  const lamp = side => Object.assign(new THREE.Mesh(), { name: 'Hull_LOD0_HOOK_NAV_' + side + '_1' });
+  const pod = Object.assign(new THREE.Mesh(), { name: 'Hull_LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor_1' });
+  const port = lamp('PORT'), starboard = lamp('STARBOARD');
+  attachDamageStateDriver(root, root, { navLights: [port, starboard], secondary: [pod] });
+  for (const hull of [100, 40, 20, 5, 100]) {
+    root.userData.updateDamageState({ id: 'hornet', hull, hullMax: 100 }, 0);
+    assert.equal(port.visible, hull > 30);
+    assert.equal(pod.visible, port.visible);
+    assert.equal(starboard.visible, true);
+  }
+});
+
 test('the ship body driver presents the folded states on real meshes', () => {
   const mat = () => new THREE.MeshStandardMaterial({ emissiveIntensity: 2 });
   const nav = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat());

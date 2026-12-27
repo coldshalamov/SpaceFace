@@ -123,6 +123,7 @@ import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPa
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
 import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { foldWreckSteps } from './ashlineWreck.js';
+import { retainWreckDamage } from './ships/shipDamage.js';
 import { applyFractureStripe } from './illustratedLivery.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
@@ -4855,6 +4856,7 @@ export function* deadenPackagedHulkSteps(group, assetId = null) {
       const children = node && node.children;
       if (children) for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
     }
+    retainWreckDamage(meshes);
     for (let i = 0; i < meshes.length; i++) {
       const node = meshes[i];
       const mats = Array.isArray(node.material) ? node.material : [node.material];
