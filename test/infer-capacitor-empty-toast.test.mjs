@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { weapons } from '../src/systems/weapons.js';
+import { admitReceipt } from '../src/ui/hudAttention.js';
 
 function host() {
   const events = [];
@@ -48,6 +49,11 @@ test('a cost-paying special at an empty capacitor says so once while fire is hel
   sys._serviceProjectileWeapon(player, w, MORTAR_DEF, true, 0, 1 / 60, state, 0, null);
   sys._serviceProjectileWeapon(player, w, MORTAR_DEF, true, 0, 1 / 60, state, 0, null);
   assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
+  const receipt = events.find(event => event.name === 'toast').payload;
+  for (const run of [null, { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 }]) {
+    const result = admitReceipt({ ...receipt, combat: true, state: { ...state, mode: 'flight', run } });
+    assert.ok(result.admit, result.reason);
+  }
 });
 
 test('an ordinary player gun at zero capacitor fires free and says nothing', () => {

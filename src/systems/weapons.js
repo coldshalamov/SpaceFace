@@ -1776,7 +1776,7 @@ export const weapons = {
   _noteCapacitorEmpty() {
     if (this._playerCapEmptyTold) return;
     this._playerCapEmptyTold = true;
-    if (this.bus) this.bus.emit('toast', { text: 'Ordnance recharging — keep firing', kind: 'info', ttl: 1.4 });
+    if (this.bus) this.bus.emit('toast', { text: 'Ordnance recharging — keep firing', channel: 'combat', kind: 'warn', ttl: 1.4 });
   },
 
   _noteGunsOut() {
