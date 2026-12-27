@@ -1294,9 +1294,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     button.setAttribute('data-why', canBid ? 'Place bid' : reason);
   }
 
+  function chooserScrollers() {
+    const short = chooserEl.ownerDocument?.defaultView?.matchMedia?.('(max-height:660px) and (min-width:561px)').matches;
+    const panel = short && chooserEl.querySelector('.sx-chooser__panel[data-rig="adventure"]');
+    return panel ? [panel] : Array.from(chooserEl.querySelectorAll('.sx-chooser__list'));
+  }
+
   function dressChooser() {
-    // the list is the scroller (the panel around it never overflows), so the extent measures the list
-    syncScrollExtent(chooserEl.querySelector('.sx-chooser__list:last-of-type') || chooserEl);
+    syncScrollExtent(chooserScrollers().at(-1) || chooserEl);
     ensureInteriorStyle();
     if (chooserEl.querySelector('.sf-state')) { dressState(chooserEl); return; }
     for (const label of chooserEl.querySelectorAll('.sx-chooser__kicker, .k-caps, h3')) paintLegend(label, true);
@@ -4787,6 +4792,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const key = facts ? facts.intent : 'work';
       counts.set(key, (counts.get(key) || 0) + 1);
     }
+    if (counts.size === 1) return items.map(htmlFor).join('');
     let last = null;
     const out = [];
     for (const item of items) {
@@ -5118,10 +5124,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : '') +
         (availability.outfitEnabled ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.outfitLabel)}</p>`) +
         (fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
-        '<p class="k-sentence sx-muted">Buy once. Refit free at any Shipworks. Gear uses no cargo space.</p>' +
+        '<p class="k-sentence sx-muted">Buy once. Swap free at any shipyard. Gear uses no cargo space.</p>' +
         '<ul class="k-rows sx-chooser__list">' +
-          (holdList ? `<li class="k-caps sx-chooser__kicker sx-chooser__hold">Your gear</li>${holdList}` : '') +
-          (list || refusedList ? `<li class="k-caps sx-chooser__kicker">For sale</li>${list}${refusedList}` : '') +
+          (holdList ? `<li class="k-caps sx-chooser__kicker sx-chooser__hold"><span>Your gear</span></li>${holdList}` : '') +
+          (list || refusedList ? `<li class="k-caps sx-chooser__kicker"><span>For sale</span></li>${list}${refusedList}` : '') +
           (!holdList && !list && !refusedList ? '<li class="k-sentence sx-muted">No compatible modules.</li>' : '') +
         '</ul>' +
       `</div>`;
@@ -5153,7 +5159,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const action = opts.action && row?.querySelector('.sx-modrow__buy:not([disabled])');
         (action || row)?.focus?.({ preventScroll: true });
       }
-      chooserEl.querySelectorAll('.sx-chooser__list').forEach((list, i) => { list.scrollTop = opts.scroll[i] || 0; });
+      chooserScrollers().forEach((list, i) => { list.scrollTop = opts.scroll[i] || 0; });
       const target = rows[opts.preview];
       if (target) preview?.focus(target);
       return;
@@ -6432,7 +6438,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const active = document.activeElement;
       const focus = rows.indexOf(active?.closest?.('[data-rig-word]'));
       const hover = rows.findIndex(row => row.matches?.(':hover'));
-      const scroll = Array.from(chooserEl.querySelectorAll('.sx-chooser__list'), list => list.scrollTop);
+      const scroll = chooserScrollers().map(list => list.scrollTop);
       openChooser(selectedSlot, chooserAnchor, {
         silent: true, reprice: true, scroll, focus, action: active?.classList?.contains('sx-modrow__buy'),
         preview: hover >= 0 ? hover : focus,

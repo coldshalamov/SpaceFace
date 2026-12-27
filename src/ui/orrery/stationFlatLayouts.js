@@ -279,6 +279,46 @@ ${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }
 ${S} .sx-sw__nameplate { background:${PANEL} !important; }
+/* Keep the yard in view around the ship. A lit welding torch can sit directly behind
+   the scroll column, so match the inspector's ink and give prices a solid field. */
+${S} .sx-sw__chooser.dp-work__index.dp-frame__scroll {
+  background:rgb(10 14 19 / .96) !important; border:1px solid ${LINE} !important;
+  border-top:2px solid ${GOLD} !important; padding:12px !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__list { background:none !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__list .sx-chooser__kicker {
+  padding:10px 0 5px !important; border-top:1px solid ${LINE} !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__list .sx-chooser__kicker > span:only-child {
+  display:inline-block; margin-left:12px !important; color:${GOLD_TEXT} !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__list .sx-chooser__hold > span {
+  color:var(--dp-ice, #8fcbff) !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] [data-fit-inv],
+${S} .sx-sw__chooser [data-rig="adventure"] [data-buyfit] {
+  display:flex !important; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px 8px;
+  min-height:34px !important; width:100% !important; padding:6px 8px !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] [data-buyfit] small { white-space:nowrap !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] :is(.sx-modrow__name, .sx-modrow__buy) { font-size:14px !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__head {
+  display:grid !important; grid-template-columns:auto minmax(0,1fr); max-width:100%; column-gap:6px !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__name,
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__name .sf-entity-link {
+  min-width:0 !important; white-space:normal !important; overflow-wrap:anywhere; line-height:1.22 !important; }
+${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__why { -webkit-line-clamp:3; line-height:1.36 !important; }
+@media (min-width:1450px) and (min-height:701px) {
+  ${D} .orr-sw--jig.is-choosing { grid-template-columns:clamp(268px, 16.5vw, 350px) minmax(0, 1fr) 285px !important; }
+}
+/* On short displays a fixed description used to squeeze the actual parts into a few
+   lines. Fit the heading, the pricing rule and the controls in the same scroll area. */
+@media (max-height:660px) and (min-width:561px) {
+  ${S} .sx-sw__chooser.dp-work__index.dp-frame__scroll { padding:8px !important; }
+  ${S} .sx-sw__chooser .sx-chooser__panel[data-rig="adventure"] {
+    overflow-y:auto !important; overscroll-behavior:contain; scroll-padding-block:10px;
+    padding:0 5px 4px 0 !important; gap:5px !important; }
+  ${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__list {
+    flex:none !important; height:auto !important; overflow:visible !important;
+    mask-image:none !important; padding-bottom:0 !important; }
+  ${S} .sx-sw__chooser [data-rig="adventure"] .sx-chooser__head,
+  ${S} .sx-sw__chooser [data-rig="adventure"] > .k-sentence { margin:0 !important; }
+}
 /* the fleet rail shows a small fleet whole: two and three hulls had their last row cut by a 164px cap, and the
    readings under it follow the rail's foot */
 ${D} .orr-sw--jig:not(.sx-sw--buying) .sx-sw__rail:has(.sx-sw-row:nth-of-type(2):last-of-type) { max-height:224px !important; }
