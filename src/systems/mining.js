@@ -261,6 +261,13 @@ function publishMiningQuiet(state, latched) {
   rt.quietLatched = !!latched;
 }
 
+function scatteredPosition(origin, dx, dz) {
+  const pos = combatEventPosition(origin);
+  pos.x += dx;
+  pos.z += dz;
+  return pos;
+}
+
 export const mining = {
   name: 'mining',
 
@@ -802,7 +809,8 @@ export const mining = {
       const pool = action ? poolForAction(action) : { cmdty_scrap_metal: 4 };
       const radius = Math.max(3, Math.round((target.radius || 10) * 0.35));
       const payload = spawnPayloadEntity(this.state, {
-        pos: { x: target.pos.x + (this.state.rng ? (this.state.rng() - 0.5) * 6 : 0), z: target.pos.z + (this.state.rng ? (this.state.rng() - 0.5) * 6 : 0) },
+        pos: scatteredPosition(target.pos, this.state.rng ? (this.state.rng() - 0.5) * 6 : 0,
+          this.state.rng ? (this.state.rng() - 0.5) * 6 : 0),
         radius,
         mass: radius * 12,
         ownerId: player.id,
@@ -1056,7 +1064,7 @@ export const mining = {
     this._ventTaught = true;
     const occupant = targetId != null ? this.state.entities.get(targetId) : null;
     const rock = source && source !== occupant?.data ? null : occupant;
-    const pos = rock && rock.pos ? { x: rock.pos.x, z: rock.pos.z } : (player.pos ? { x: player.pos.x, z: player.pos.z } : null);
+    const pos = rock?.pos ? combatEventPosition(rock.pos) : (player.pos ? combatEventPosition(player.pos) : null);
     // Volatile pocket crack (WS-F): a perfectly clean vent on a pocketed rock splits the
     // pocket along the cut — half again the banked bonus, delivered through the same
     // hold/spill/park path so a full hold loses nothing.
@@ -1275,7 +1283,7 @@ export const mining = {
     const offsetX = contact.x - ast.pos.x;
     const offsetZ = contact.z - ast.pos.z;
     this.bus.emit('mining:tick', {
-      contactPos: contact,
+      contactPos: ast.pos.y ? combatEventPosition(contact, ast.pos.y) : contact,
       oreType: this._dominantOre(def),
       seamHit: seam.onSeam,
       yieldMult: seam.yieldMult,
@@ -1383,7 +1391,7 @@ export const mining = {
 
     if (destroyed) {
       if (!d.isChunk) this._maybeExposeRichCore(ast, def, miner);
-      this.bus.emit('asteroid:destroyed', { id: ast.id, typeId: d.typeId || (def && def.id), pos: { x: ast.pos.x, z: ast.pos.z } });
+      this.bus.emit('asteroid:destroyed', { id: ast.id, typeId: d.typeId || (def && def.id), pos: combatEventPosition(ast.pos) });
       d.respawnAt = state.simTime + ((def && def.respawnSec) || 90); // world reads this to repopulate
       ast.alive = false;
       if (minerId === state.playerId && this._lockTargetId === ast.id) {
@@ -1510,7 +1518,7 @@ export const mining = {
       const yieldPayload = {
         commodityId,
         qty,
-        pos: { x: ast.pos.x, z: ast.pos.z },
+        pos: combatEventPosition(ast.pos),
         minerId: miner ? miner.id : null,
       };
       if (acceptedIntoCargo != null) yieldPayload.acceptedAmount = acceptedIntoCargo;
@@ -1608,7 +1616,7 @@ export const mining = {
         const accepted = this._giveCargo(lot.commodityId, left, this.state.playerId, lot.purityLot || null);
         left -= accepted;
         if (accepted > 0) {
-          const pos = ast && ast.pos ? { x: ast.pos.x, z: ast.pos.z } : (lot.pos || null);
+          const pos = ast?.pos ? combatEventPosition(ast.pos) : (lot.pos || null);
           this.bus.emit('mining:yield', {
             commodityId: lot.commodityId,
             qty: 0,
@@ -1711,7 +1719,7 @@ export const mining = {
     const speed = tight ? 2 + rng() * 3.5 : 8 + rng() * 10;
     const pickup = this.helpers.spawnEntity({
       type: 'pickup',
-      pos: { x: srcEnt.pos.x + Math.cos(ang) * r, z: srcEnt.pos.z + Math.sin(ang) * r },
+      pos: scatteredPosition(srcEnt.pos, Math.cos(ang) * r, Math.sin(ang) * r),
       vel: { x: Math.cos(ang) * speed, z: Math.sin(ang) * speed },
       radius: PICKUP_RADIUS, mass: 0.1,
       // Titled spills are taken only through the miner's own deliberate contact gate, never the
@@ -2452,7 +2460,7 @@ export const mining = {
         ? releaseRackLots(d.salvageLots, id, take, (qty, source) => this._spawnPickup(wreck, id, qty, source))
         : this._spawnPickup(wreck, id, take));
       if (spawned > 0) {
-        this.bus.emit('mining:yield', { commodityId: id, qty: spawned, pos: { x: wreck.pos.x, z: wreck.pos.z }, minerId: player ? player.id : null });
+        this.bus.emit('mining:yield', { commodityId: id, qty: spawned, pos: combatEventPosition(wreck.pos), minerId: player ? player.id : null });
       }
       if (spawned < take) {
         pool[id] = (pool[id] || 0) + (take - spawned);
@@ -2494,7 +2502,7 @@ export const mining = {
         loot: got,
         // Presentation needs the last pose: the mesh is removed the same tick alive flips, so the
         // collapse burst below masks the disappearance instead of a pop while the player watches.
-        pos: { x: wreck.pos.x, z: wreck.pos.z },
+        pos: combatEventPosition(wreck.pos),
         radius: Number.isFinite(wreck.radius) ? wreck.radius : 8,
       });
       // Mark recovered so the intervention loop reports recovered=true (it reads e.data._salvaged).
@@ -2539,10 +2547,10 @@ export const mining = {
       wreck.alive = false;
       const loot = { [recovery.commodityId]: spawned };
       this.bus.emit('salvage:completed', { wreckId: wreck.id, source: 'player_beam', sourceGeneration: life, worldRecordId: recordId,
-        markerId: null, loot, pos: { x: wreck.pos.x, z: wreck.pos.z }, radius: wreck.radius });
+        markerId: null, loot, pos: combatEventPosition(wreck.pos), radius: wreck.radius });
       this._protestClaimJump(player, wreck, loot);
       this.bus.emit('mining:yield', { commodityId: recovery.commodityId, qty: spawned,
-        pos: { x: wreck.pos.x, z: wreck.pos.z }, minerId: player?.id ?? null });
+        pos: combatEventPosition(wreck.pos), minerId: player?.id ?? null });
       this._beamSpentThisHold = true;
       this._noteBeamRefusal('worked-out');
       this._stopBeam();
@@ -2674,8 +2682,9 @@ export const mining = {
   _onLootDrop(p) {
     if (!p) return;
     const pos = p.pos || { x: 0, z: 0 };
-    const stub = { pos: { x: pos.x, z: pos.z }, radius: 4 };
+    const stub = { pos: combatEventPosition(pos), radius: 4 };
     const inheritX = (Number.isFinite(p.vel && p.vel.x) ? p.vel.x : 0) * KILL_BURST_VEL_INHERIT;
+    const inheritY = (Number.isFinite(p.vel?.y) ? p.vel.y : 0) * KILL_BURST_VEL_INHERIT;
     const inheritZ = (Number.isFinite(p.vel && p.vel.z) ? p.vel.z : 0) * KILL_BURST_VEL_INHERIT;
     const burst = p.source === 'kill_burst' || (Array.isArray(p.items) && p.items.some(isCreditChipPickup));
     // Old physical kill bursts and scored-run chips keep their original homing and settlement.
@@ -2695,7 +2704,7 @@ export const mining = {
           // The chip carries which wallet it belongs to (PQ-133 CRU-015). A Survival chip settles
           // into state.run.credits; everything else keeps the ordinary campaign route.
           wallet: typeof it.wallet === 'string' ? it.wallet : null,
-          inheritX,
+          inheritX, inheritY,
           inheritZ,
         });
         continue;
@@ -2708,7 +2717,7 @@ export const mining = {
           kind: SALVAGE_RIGHTS_KIND,
           amount: rights,
           grantReason: typeof it.grantReason === 'string' ? it.grantReason : null,
-          inheritX,
+          inheritX, inheritY,
           inheritZ,
         });
         continue;
@@ -2720,7 +2729,7 @@ export const mining = {
           kind: 'ore',
           commodityId: it.commodityId,
           amount: it.qty || 1,
-          inheritX,
+          inheritX, inheritY,
           inheritZ,
         });
       } else {
@@ -2763,9 +2772,10 @@ export const mining = {
     }
     this.helpers.spawnEntity({
       type: 'pickup',
-      pos: { x: srcEnt.pos.x + Math.cos(ang) * r, z: srcEnt.pos.z + Math.sin(ang) * r },
+      pos: scatteredPosition(srcEnt.pos, Math.cos(ang) * r, Math.sin(ang) * r),
       vel: {
         x: inheritX + Math.cos(ang) * eject,
+        ...(opts.inheritY ? { y: opts.inheritY } : {}),
         z: inheritZ + Math.sin(ang) * eject,
       },
       radius: PICKUP_RADIUS, mass: 0.1, collides: true,
@@ -3016,7 +3026,7 @@ export const mining = {
       const parked = rejected - spilled;
       if (parked > 0) this._parkUnreleasedOre(rock && rock.data, core.commodityId, parked, rock, true, null, null, cutTicket);
       const pos = rock && rock.pos
-        ? { x: rock.pos.x, z: rock.pos.z }
+        ? combatEventPosition(rock.pos)
         : null;
       this.bus.emit('mining:yield', {
         commodityId: core.commodityId, qty, acceptedAmount: accepted, pos, minerId: this.state.playerId, richCore: true,

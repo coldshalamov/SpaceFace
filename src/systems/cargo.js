@@ -1827,6 +1827,7 @@ export const cargo = {
       const def = defOf(state, commodityId);
       const unitMass = def && Number.isFinite(def.mass) ? def.mass : 0.5;
       const bay = !!(options && options.bay);
+      const py = player.pos.y, vy = player.vel?.y;
       // A deliberate dump leaves aft at eject speed. A hot dock leaves the pods beside the hull,
       // almost stopped, so they sit in the bay instead of riding the approach back out the lane.
       // A calm release inside the Scale 4 ring is a gentle set-down instead.
@@ -1854,6 +1855,10 @@ export const cargo = {
         const vel = bay
           ? { x: vx * 0.04, z: vz * 0.04 }
           : { x: vx - fx * eject, z: vz - fz * eject };
+        if (!bay && !deckRelease) {
+          if (Number.isFinite(py) && py !== 0) pos.y = py;
+          if (Number.isFinite(vy) && vy !== 0) vel.y = vy;
+        }
         // Industrial-beam payload body: mass, collides, tetherable, flags.persistent. Not a TTL pickup.
         const pod = spawnJettisonedCargoPod(state, {
           pos,

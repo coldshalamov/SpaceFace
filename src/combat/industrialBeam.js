@@ -1,4 +1,5 @@
 import { entityIndexObject } from '../core/entityIndexRead.js';
+import { combatEventPosition } from './combatEventPosition.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { isFurnaceOwnedLot } from '../missions/furnaceWorksite.js';
 // src/combat/industrialBeam.js — PQ-016 Contextual Industrial Beam Verb Resolver & Handlers
@@ -185,8 +186,8 @@ export function spawnPayloadEntity(state, spec = {}, helpers = null) {
     collides: true,
     radius,
     mass,
-    pos: { x: spec.pos ? spec.pos.x : 0, z: spec.pos ? spec.pos.z : 0 },
-    vel: { x: spec.vel ? spec.vel.x : 0, z: spec.vel ? spec.vel.z : 0 },
+    pos: spec.pos ? combatEventPosition(spec.pos) : { x: 0, z: 0 },
+    vel: spec.vel ? combatEventPosition(spec.vel) : { x: 0, z: 0 },
     // Authored physicsBody (e.g. contents-derived mass for jettisoned cargo) is adopted
     // verbatim by ensurePhysicsBodySpec; unspecified payload classes keep volumetric mass.
     physicsBody: spec.physicsBody && typeof spec.physicsBody === 'object' ? { ...spec.physicsBody } : undefined,

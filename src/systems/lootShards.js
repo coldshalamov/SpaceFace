@@ -34,6 +34,7 @@
 // PQ-148.03 — pods carry origin/destination/owner. A spilled named pod's owner reacts
 // (restitution / bounty / thanks) through barkDirector + comms:log.
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
@@ -519,8 +520,8 @@ export function spawnJettisonedCargoPod(state, spec = {}, helpers = null) {
     : helpers;
 
   const entity = spawnPayloadEntity(state, {
-    pos: spec.pos ? { x: spec.pos.x, z: spec.pos.z } : { x: 0, z: 0 },
-    vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
+    pos: spec.pos,
+    vel: spec.vel,
     radius,
     mass,
     // Contents-derived mass is physics truth for a cargo pod — without the authored
@@ -828,7 +829,7 @@ export const lootShards = {
         schemaVersion: 1, podId: pod.id, playerId: state.playerId, tick: state.tick,
         // Where the field took the pod, so the capture beat can hold the catch point even
         // if the pod is consumed before the presentation pass reads it.
-        pos: { x: pod.pos.x, z: pod.pos.z },
+        pos: combatEventPosition(pod.pos),
       });
     }
   },
@@ -1347,6 +1348,7 @@ export const lootShards = {
     const vel = victim.vel && typeof victim.vel === 'object'
       ? {
         x: Number.isFinite(victim.vel.x) ? victim.vel.x * 0.15 : 0,
+        y: Number.isFinite(victim.vel.y) ? victim.vel.y * 0.15 : 0,
         z: Number.isFinite(victim.vel.z) ? victim.vel.z * 0.15 : 0,
       }
       : { x: 0, z: 0 };
@@ -1376,11 +1378,12 @@ export const lootShards = {
     const side = Number(victim.id) % 2 ? 1 : -1;
     const spawnPos = {
       x: pos.x + side * perpX * clearance,
+      y: pos.y,
       z: pos.z + side * perpZ * clearance,
     };
 
     const entity = spawnPayloadEntity(this.state, {
-      pos: { x: spawnPos.x, z: spawnPos.z },
+      pos: spawnPos,
       vel,
       radius,
       mass,
