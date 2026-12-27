@@ -7,7 +7,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 
 | System | Bound implementation | Lane | Step | Clock | Emits | Listens |
 |---|---|---|---:|---|---:|---:|
-| core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 10 |
+| core | [core/coreSystem.js](../src/core/coreSystem.js) | worker | — | — | 4 | 12 |
 | runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 40 | 22 |
 | survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 189 | table | 26 | 9 |
 | survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 10 | 0 |
@@ -17,11 +17,11 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | chainKills | [combat/chainKills.js](../src/combat/chainKills.js) | worker | — | — | 2 | 6 |
 | killcamRecorder | [sim/killcamTape.js](../src/sim/killcamTape.js) | worker | 195 | table | 0 | 6 |
 | survivalAnnounce | [systems/survivalAnnounce.js](../src/systems/survivalAnnounce.js) | worker | — | — | 10 | 24 |
-| survivalArena | [systems/survivalArena.js](../src/systems/survivalArena.js) | worker | 50 | table | 29 | 13 |
+| survivalArena | [systems/survivalArena.js](../src/systems/survivalArena.js) | worker | 50 | table | 30 | 13 |
 | swarmArena | [systems/swarmArena.js](../src/systems/swarmArena.js) | worker | 188 | table | 21 | 12 |
 | swarmFortify | [systems/swarmFortify.js](../src/systems/swarmFortify.js) | worker | 51 | table | 0 | 9 |
 | swarmSupply | [systems/swarmSupply.js](../src/systems/swarmSupply.js) | worker | — | — | 3 | 11 |
-| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 199 | table | 5 | 13 |
+| swarmDrops | [systems/swarmDrops.js](../src/systems/swarmDrops.js) | worker | 199 | table | 6 | 13 |
 | swarmChain | [systems/swarmChain.js](../src/systems/swarmChain.js) | worker | 193 | table | 10 | 5 |
 | swarmJuice | [systems/swarmJuice.js](../src/systems/swarmJuice.js) | worker | 197 | table | 35 | 20 |
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 198 | table | 5 | 8 |
@@ -51,7 +51,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 1 | 3 |
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
-| stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 9 | 21 |
+| stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 8 | 21 |
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
@@ -303,9 +303,9 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | worldPressure | [systems/worldPressure.js](../src/systems/worldPressure.js) | worker | 232 | calendar / 30 | 13 | 2 |
 | lineProgression | [systems/lineProgression.js](../src/systems/lineProgression.js) | worker | 233 | near / 15 | 3 | 4 |
 | render | [render/renderer.js](../src/render/renderer.js) | presentation | — | — | 1 | 77 |
-| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 9 | 210 |
+| vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 10 | 214 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 29 |
-| audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 184 |
+| audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 185 |
 | ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 8 | 56 |
 | save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 234 | calendar / 30 | 52 | 39 |
 | haul | [systems/haul.js](../src/systems/haul.js) | worker | 83 | table | 12 | 14 |
