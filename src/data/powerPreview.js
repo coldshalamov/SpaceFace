@@ -39,7 +39,7 @@ import { chargeThrowPlan } from './impulseChargeReadModel.js';
 import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombRules.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
-  chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
+  chargeCombo, chargeLoad, chargeHostEligible, chargeHostGap, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
   POWER_ABILITIES, POWER_VERBS, POWER_TINTS, bombUsesCharge, heldPower,
   powerUsesReleasePreview, resolveRigTarget,
 } from '../systems/powerVerbs.js';
@@ -526,8 +526,8 @@ function planChargeThrow(state, player) {
     for (const h of hosts) {
       if (!chargeHostEligible(state, h, player.id, t)) continue;
       const hx = h.pos.x + numberOr(h.vel && h.vel.x) * t, hz = h.pos.z + numberOr(h.vel && h.vel.z) * t;
-      const dist = Math.hypot(sx - hx, sz - hz);
-      if (dist <= numberOr(h.radius, 6) + CHARGE_RADIUS + def.stickRadius && dist < bestD) { bestD = dist; stuck = h; }
+      const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z);
+      if (gap <= CHARGE_RADIUS + def.stickRadius && gap < bestD) { bestD = gap; stuck = h; }
     }
     if (i % PATH_EVERY === 0 || stuck) route.push(sx, sz);
   }

@@ -16,7 +16,7 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   t.after(() => runtime.dispose());
   const hall = activeFoundryHall(state);
   const covers = hall.solids.filter(s => s.breach);
-  assert.equal(covers.length, 8);
+  assert.equal(covers.length, 56, 'every ingot stack and machine bed is patched');
   assert.ok(covers.every(s => s.hallPiece === 'obstacle'));
   const events = [], kills = [], contacts = [];
   bus.on('survivalArena:breach', e => events.push(e));
@@ -114,4 +114,47 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   assert.equal(queryRoomSolid(state, foundryBreachId(target.id, 1)), chunk);
   arena._teardown('new_game');
   assert.equal(chunk.alive, false);
+});
+
+// The owner's own story: mine a wall, blow it, and the wall takes out the ship behind it.
+test('a Bomb sticks to a wall and blows its steel through the ship on the far side', async t => {
+  const { runtime, state, bus, player } = await bootFoundrySwarm();
+  t.after(() => runtime.dispose());
+  const hall = activeFoundryHall(state);
+  for (const e of state.entityList) if (e.type === 'ship' && e.id !== player.id) e.alive = false;
+  runtime.step(DT);
+  const breaches = [];
+  bus.on('survivalArena:breach', e => breaches.push(e));
+  for (const id of ['foundry_start_ingots_4', hall.solids.find(s => s.obstacle === 'bed' && s.halfX > s.halfZ).id]) {
+    const wall = hall.solids.find(s => s.id === id);
+    const panel = queryRoomSolid(state, 'survival-room-w0-' + id);
+    const seat = { x: wall.pos.x, z: wall.pos.z + wall.halfZ + 70 };
+    Object.assign(player.pos, seat);
+    player.vel.x = player.vel.z = 0;
+    const victim = runtime.spawn({ ...makeShipEntitySpec('ship_wasp', {
+      pos: { x: wall.pos.x - 14, z: wall.pos.z - wall.halfZ - 60 }, factionId: 'faction_pirates' }), vel: { x: 0, z: 0 } });
+    runtime.step(DT);
+    Object.assign(player.pos, seat);
+    state.player.cargo.items.cmdty_impulse_charge = 1;
+    state.input.aimAngle = -Math.PI / 2;
+    state.input.aimWorld = { x: wall.pos.x, z: wall.pos.z };
+    state.input.actions.chargeThrow = true;
+    for (let i = 0; i < 70; i++) runtime.step(DT);
+    const bomb = state.entityList.find(e => e.type === 'charge' && e.alive);
+    assert.equal(bomb?.data.hostId, panel.id, 'the Bomb holds to the steel face');
+    assert.ok(bomb.pos.z - wall.pos.z - wall.halfZ < 8, 'at the face, not out on a bounding circle');
+    state.input.actions.chargeDetonate = true;
+    for (let i = 0; i < 3; i++) { runtime.step(DT); state.input.actions.chargeDetonate = false; }
+    assert.equal(panel.alive, false, id + ' gives to one Bomb');
+    assert.ok(breaches.some(b => b.id === id && b.blasted));
+    for (const side of [-1, 1]) {
+      const slab = queryRoomSolid(state, foundryBreachId(id, side));
+      assert.ok(slab.vel.z < -100, 'the steel leaves on the far side of the blast, ' + slab.vel.z);
+      assert.equal(slab.data.lastThrowerId, player.id, 'and it is the pilot who threw it');
+    }
+    for (let i = 0; i < 90; i++) runtime.step(DT);
+    assert.ok(!victim.alive || victim.hull + (victim.shield || 0) < 130, 'the ship behind the wall pays for it');
+    victim.alive = false;
+    for (let i = 0; i < 380; i++) runtime.step(DT);
+  }
 });

@@ -65,6 +65,8 @@ import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { blastOfPacket, COVER_BREAK, coverBreakSpeed, faceNormal, pieceHeading } from '../combat/coverBreak.js';
+import { stampPlayerThrow } from './collisionConsequences.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
@@ -2826,34 +2828,35 @@ export const survivalArena = {
     });
   },
 
-  breakCover(panel, actorId, hit, ram = null) {
+  breakCover(panel, actorId, packet, ram = null) {
     const record = this._hall;
     const state = this.state;
     if (!record || record.patches.get(panel.id) !== panel || !panel.alive
         || state.entities.get(panel.id) !== panel) return false;
     const { roomToyId: id, foundryBreach: spec } = panel.data;
+    this._sweepOldSteel(state);
     const admission = reserveFracture(state, 2, { removals: 1 });
     if (!admission) return false;
     const { radius, offset, alongX } = spec;
-    // The impact supplies the external kick. Equal opposite separation
-    // impulses and counterspin add no further momentum to the steel.
-    const origin = state.entities.get(actorId)?.pos || hit?.pos;
-    const dx = ram?.x ?? (origin ? panel.pos.x - origin.x : 0);
-    const dz = ram?.z ?? (origin ? panel.pos.z - origin.z : 0);
-    const length = Math.hypot(dx, dz);
-    const nx = length ? dx / length : alongX ? 0 : 1;
-    const nz = length ? dz / length : alongX ? 1 : 0;
-    const speed = ram ? Math.min(115, ram.speed * 0.42) : 42;
+    // A blast throws the steel off the face it went off against. A ram carries it along. A shot pushes it
+    // straight away from the gun.
+    const blast = ram ? null : blastOfPacket(packet);
+    const origin = blast || state.entities.get(actorId)?.pos || packet?.hit?.pos || panel.pos;
+    const push = ram ? { x: ram.x, z: ram.z } : faceNormal(panel.pos, panel.data.foundryHallBox, origin);
+    const speed = coverBreakSpeed({ blast, ramSpeed: ram?.speed });
     const specs = [];
     // Two real, re-throwable masses per opening. Their seats live in the
     // original machinery draw. No chip bodies and no recurring debris spawner.
     for (const side of [-1, 1]) {
       const mass = panel.mass / 2;
       const solidId = foundryBreachId(id, side);
+      const pos = { x: panel.pos.x + (alongX ? side * offset : 0), z: panel.pos.z + (alongX ? 0 : side * offset) };
+      const way = blast ? pieceHeading(push, pos, blast) : push;
+      const part = blast ? 0 : side * 19;
       specs.push({
         type: 'wreck', _noMesh: true, radius, mass, hull: 90, hullMax: 90,
-        pos: { x: panel.pos.x + (alongX ? side * offset : 0), z: panel.pos.z + (alongX ? 0 : side * offset) },
-        vel: { x: nx * speed + (alongX ? side * 19 : 0), z: nz * speed + (alongX ? 0 : side * 19) },
+        pos,
+        vel: { x: way.x * speed + (alongX ? part : 0), z: way.z * speed + (alongX ? 0 : part) },
         rot: 0, angVel: side * 2.6, collides: true,
         collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.DRONE | Masks.WRECK | Masks.PAYLOAD,
         physicsBody: { schemaVersion: 1, shape: 'capsule', radius, mass, inertiaY: mass * radius * radius * 0.5,
@@ -2873,10 +2876,30 @@ export const survivalArena = {
       panel.alive = false;
       for (const piece of pieces) record.ids.push(piece.id);
       inheritFractureCredit(state, ram?.body ?? panel, pieces);
+      // Steel the pilot blew loose is a throw of theirs, for what it hits and who gets the kill.
+      if (actorId === state.playerId) for (const piece of pieces) stampPlayerThrow(state, piece);
     });
     if (!pair) return false;
-    this._emit('survivalArena:breach', { id, actorId, pos: { ...panel.pos }, rammed: !!ram });
+    this._emit('survivalArena:breach', { id, actorId, pos: { x: panel.pos.x, z: panel.pos.z }, radius: radius + offset,
+      dirX: push.x, dirZ: push.z, alongX: !!alongX, speed, rammed: !!ram, blasted: !!blast });
+    this._emit('emergent:audio', { id: 'sfx_emergent_crumple', x: panel.pos.x, z: panel.pos.z,
+      gain: blast ? 1.1 : 0.85, impulse: panel.mass * speed });
     return true;
+  },
+
+  // Loose steel shares one small budget with every other breakup. Old pieces nobody can see or is
+  // hauling make room, so the last wall in the hall breaks as readily as the first.
+  _sweepOldSteel(state) {
+    const steel = state.entityList.filter(e => e.alive !== false && e.data?.shearedSteel);
+    let extra = steel.length + 2 - COVER_BREAK.liveSteel;
+    if (extra <= 0) return;
+    const pilot = playerAnchor(state), kept = haulKeepIds(state);
+    for (const piece of steel) {
+      if (extra <= 0) return;
+      if (kept.has(piece.id) || Math.hypot(piece.pos.x - pilot.x, piece.pos.z - pilot.z) < SWARM_VIEW_KEEP_RADIUS) continue;
+      piece.alive = false;
+      extra--;
+    }
   },
 
   _releaseHall(reason) {

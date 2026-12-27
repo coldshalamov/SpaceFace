@@ -51,7 +51,7 @@ import { MODULE_BY_ID } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
-  powerContact, powerOutcome, chargeCombo, chargeLoad, chargeHostEligible,
+  powerContact, powerOutcome, chargeCombo, chargeLoad, chargeHostEligible, chargeHostGap,
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,
   pilotHas,
@@ -1549,11 +1549,9 @@ export const impulseCharges = {
       if (!host.alive || host.id === charge.id) continue;
       if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
       if (!chargeHostEligible(state, host, d.ownerId, state.simTime - (d.spawnedAt || 0))) continue;
-      const dx = charge.pos.x - host.pos.x, dz = charge.pos.z - host.pos.z;
-      const surface = (host.radius || 6) + (charge.radius || 1);
-      const dist = Math.hypot(dx, dz);
-      if (dist > surface + r) continue;
-      if (dist < bestDist) { bestDist = dist; best = host; }
+      const gap = chargeHostGap(host, charge.pos.x, charge.pos.z);
+      if (gap > (charge.radius || 1) + r) continue;
+      if (gap < bestDist) { bestDist = gap; best = host; }
     }
     // A Bomb that found a ship aboard through the near search rides the core, same as one
     // that found it through the aboard test above.

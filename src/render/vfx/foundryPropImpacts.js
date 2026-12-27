@@ -111,6 +111,27 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
         ux * speed, uz * speed, ux, uz, .85);
     }
   }
+  // Patched steel letting go. Torn weld seams fly with the slabs, grit hangs where the wall stood,
+  // and a blast lights the hole it made. The two slabs themselves are real bodies drawn by the hall.
+  add('survivalArena:breach', p => {
+    if (!canDraw(p?.pos)) return;
+    const { x, z } = p.pos;
+    const settings = owner.state.settings;
+    const level = arcadeEffectsLevel(settings);
+    const radius = Math.max(8, Number(p.radius) || 16);
+    const way = Math.atan2(p.dirZ || 0, p.dirX || 0);
+    const hard = p.blasted || p.rammed;
+    const seed = explosionPattern01(Math.round(x * 7 + z * 13), 'rupture');
+    owner._gas?.emitFractureDust?.({ x, y: 1, z, heading: way, severity: hard ? 1 : .6,
+      scale: radius * (hard ? 1.7 : 1.15), seed, occluderX: x, occluderY: 0, occluderZ: z, occluderRadius: 1 });
+    if (level === 'off') return;
+    const local = owner._toLocalXZ(x, z, owner._spawnLocalXZ);
+    owner._leanEffects?.fragments?.spawnShearedMetal?.(local.x, local.z,
+      p.alongX ? 0 : Math.PI / 2, Math.floor(seed * 0x7fffffff), hard);
+    if (!p.blasted) return;
+    owner._eventLight({ x, z }, 'collision', { color: '#ffb070', height: 12, distance: 90, ttl: .22, priority: 1 });
+    pressure(p.pos, radius * .6, radius * 2.4, .3, '#ffb27a', way);
+  });
   add(PL67_RING_EVENT, p => strike(p, false));
   add('plants:rung', p => strike(p, true));
   add(PL68_SNAPPED_EVENT, p => {

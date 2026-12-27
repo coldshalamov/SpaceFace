@@ -114,6 +114,8 @@ import {
   LAGRANGE_ARENA_ID, isLagrangeShoved, lagrangeStarAimed, lagrangeStarThroat, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
 } from './lagrangeCrucible.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
+import { inheritFractureCredit } from './hullFracture.js';
+import { rockBurst } from '../combat/coverBreak.js';
 import { SIM_DT } from '../core/clock.js';
 import { LAGRANGE_CORE } from '../data/lagrangeLevel.js';
 import { crusherPhase, shutterPhase } from '../data/arenaModuleLibrary.js';
@@ -2323,9 +2325,13 @@ export const swarmArena = {
       }
       const positions = fractureBirthPositions(state, this.registry?.get?.('physics')?._sg02, rock, children);
       if (!positions) return false;
+      // The pieces keep the rock's flight and burst apart, and a rock the pilot threw is still thrown.
+      const burst = rockBurst(positions, rock.pos);
+      const vx = Number(rock.vel?.x) || 0, vz = Number(rock.vel?.z) || 0;
       for (let i = 0; i < children.length; i++) {
-        const spawned = helpers.spawnEntity({ ...children[i], pos: positions[i] });
-        markFieldRockAtRest(spawned, { simTime: now });
+        const spawned = helpers.spawnEntity({ ...children[i], pos: positions[i],
+          vel: { x: vx + burst[i].x, z: vz + burst[i].z } });
+        if (spawned?.data) inheritFractureCredit(state, rock, [spawned]);
         const id = spawned && typeof spawned === 'object' ? spawned.id : spawned;
         if (id != null) {
           ids.push(id);

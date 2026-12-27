@@ -19,6 +19,7 @@
 // Owners publish the result once, after the simulation accepts or refuses the action.
 
 import { MASSLINE_COMBOS } from '../data/impulseCharges.js';
+import { wallBoxOf, wallGap } from '../combat/coverBreak.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { createHitFactPipeline, defineAbilityModifier } from '../data/runModifiers.js';
@@ -201,7 +202,14 @@ export function chargeHostEligible(state, host, ownerId, age) {
   const line = state.player?.tether;
   return host.type === 'ship' || host.type === 'drone' || host.type === 'asteroid'
     || ((host.type === 'wreck' || host.type === 'prop') && isDynamicPhysicsBodyEntity(host))
+    || !!wallBoxOf(host)
     || !!(line?.active && line.targetId != null && host.id === line.targetId);
+}
+
+/** Clear distance from a Bomb's centre to the host's skin. A wall is measured to its face. */
+export function chargeHostGap(host, x, z) {
+  const box = wallBoxOf(host);
+  return box ? wallGap(host, box, x, z) : Math.hypot(x - host.pos.x, z - host.pos.z) - (host.radius || 6);
 }
 
 export function chargeCombo(d, ownerId, state) {

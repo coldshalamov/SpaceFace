@@ -17,6 +17,7 @@ import { restoreLifetime } from '../matter/aggregateLifetime.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
 import { simGlassHalfExtentsFromState } from '../world/activityRuntime.js';
 import { isFoundryHallRun } from './foundryHallRuntime.js';
+import { rockBurst } from '../combat/coverBreak.js';
 
 // Broken rock is debris with a budget, the way current destruction games treat it (FREEZE lane,
 // 2026-11-23). Every fracture made four pieces that lived 90 s and could break again, down to
@@ -389,7 +390,7 @@ export const environmentMaterials = {
     const totalInertia = positions.reduce((sum, pos) => sum + childInertia
       + childMass * ((pos.x - pose.pos.x) ** 2 + (pos.z - pose.pos.z) ** 2), 0);
     const angular = num(pose.angVel) * parentInertia / totalInertia;
-    const ids = [];
+    const ids = [], burst = rockBurst(positions, pose.pos);
     // A tool's temporary hold/throw deadline is not an authored material lifetime.
     // Read the existing hand-back contract on a recipe copy, leaving the parent alone.
     const lifetime = { ttl: body.ttl, data: { ...d } };
@@ -402,7 +403,7 @@ export const environmentMaterials = {
       const pos = positions[i], dx = pos.x - pose.pos.x, dz = pos.z - pose.pos.z;
       const child = this.helpers.spawnEntity?.({ type: 'asteroid',
         pos,
-        vel: { x: num(pose.vel?.x) - angular * dz, z: num(pose.vel?.z) + angular * dx },
+        vel: { x: num(pose.vel?.x) - angular * dz + burst[i].x, z: num(pose.vel?.z) + angular * dx + burst[i].z },
         rot: num(pose.rot), angVel: angular,
         radius: childRadius, mass: childMass,
         physicsBody: { radius: asteroidColliderRadius(d.typeId || 'ast_crystalline', childRadius), mass: childMass, inertiaY: childInertia },

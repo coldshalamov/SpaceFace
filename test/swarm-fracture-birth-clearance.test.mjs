@@ -64,7 +64,7 @@ test('non-debris contacts skip run validation and eligible debris retains endpoi
   } finally { h.sim.dispose(); }
 });
 
-test('two actual native fragments start clear without a solver impulse; authored physical intents remain', async () => {
+test('two actual native fragments start clear, burst evenly apart and never strike each other', async () => {
   const h = fixture(), expected = authoredBirth(4242);
   const native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   try {
@@ -74,7 +74,7 @@ test('two actual native fragments start clear without a solver impulse; authored
     children.forEach((e, i) => {
       assert.equal(e.radius, expected.rows[i].radius); assert.equal(e.mass, expected.rows[i].mass);
       assert.equal(e.angVel, expected.rows[i].spin);
-      assert.equal(e.vel.x, 0); assert.equal(e.vel.z, 0);
+      assert.ok(Math.abs(Math.hypot(e.vel.x, e.vel.z) - 32) < 0.5, 'each piece leaves the break');
       assert.equal(e.data.yieldU, 2); assert.equal(e.data.tetherPayload, true);
     });
     native.syncFromEntities(children);
@@ -87,7 +87,8 @@ test('two actual native fragments start clear without a solver impulse; authored
       native.step(DT, tick); impacts += native.drainContactImpacts().length;
       for (const e of children) maxSpeed = Math.max(maxSpeed, Math.hypot(e.vel.x, e.vel.z));
     }
-    assert.equal(impacts, 0); assert.equal(maxSpeed, 0);
+    assert.equal(impacts, 0); assert.ok(maxSpeed < 33, 'nothing but the burst moves them');
+    assert.ok(Math.hypot(children[0].vel.x + children[1].vel.x, children[0].vel.z + children[1].vel.z) < 1, 'and it adds no momentum');
     assert.ok(children.some(e => Math.abs(e.angVel) > 0.05), 'the repair does not suppress authored spin');
   } finally { native.dispose(); h.sim.dispose(); }
 });

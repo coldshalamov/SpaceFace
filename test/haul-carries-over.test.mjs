@@ -247,12 +247,18 @@ test('a bare crate thrown into the last ship outlives it, and one left lying goe
     const h = await boot(t), { state, heard, crate } = h;
     h.rope(crate);
     if (!thrown) { h.fire(); h.step(300); }
-    let released = false;
-    for (let i = 0; i < 1500 && heard['run:waveCleared'].length === 0; i++) {
+    let released = false, alone = 0;
+    for (let i = 0; i < 2400 && heard['run:waveCleared'].length === 0; i++) {
       const [last, ...rest] = h.ships();
+      // The last ship of the round, not of the first group: give the reserves time to come in.
+      alone = rest.length ? 0 : alone + 1;
       if (thrown) rest.forEach(h.shoot);
       else h.ships().forEach(h.shoot);
-      if (thrown && last && rest.length === 0) {
+      if (thrown && last && alone > 240) {
+        // It stands off to one side of the line, so what is judged is one clean throw.
+        const rx = crate.pos.x - h.player.pos.x, rz = crate.pos.z - h.player.pos.z, r = Math.hypot(rx, rz);
+        if (!released) Object.assign(last.pos, { x: crate.pos.x - 70 * rz / r, z: crate.pos.z + 70 * rx / r });
+        h.push(last, 0, 0);
         const x = last.pos.x - crate.pos.x, z = last.pos.z - crate.pos.z, d = Math.hypot(x, z);
         h.push(crate, 90 * x / d, 90 * z / d);
         if (!released) { h.step(); h.fire(); released = true; }

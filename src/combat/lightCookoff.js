@@ -4,7 +4,8 @@
 // Primed sympathetic chains stay on the impulse-charge owner.
 
 import { THROW_CLASS_MAX_MASS } from '../data/survivalWaves.js';
-import { ownMassOf } from './haulState.js';
+import { ownMassOf, readHaulHit } from './haulState.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import {
   ASSIST_CHAIN_MAX_HOPS,
   isPlayerOwnedActor,
@@ -53,6 +54,9 @@ export function lightCookoffEligible(state, victim, opts = null) {
   // the authored warhead yield. Letting it also roll the generic cookoff would spend one hull on
   // two explosions.
   if (data.detonator) return false;
+  // What the load on the Rope sweeps up is caught whole. It bursts when the haul is thrown.
+  const caught = readHaulHit(state, victim.id, occupantGenerationOf(victim));
+  if (caught && state.player?.tether?.active && state.player.tether.targetId === caught.coreId) return false;
   if (data.shipClass && HEAVY_CLASSES.has(data.shipClass)) return false;
   const mass = Number(ownMassOf(state, victim)); // the ship's own, whatever it was carrying
   if (!Number.isFinite(mass) || mass <= 0 || mass > LIGHT_COOKOFF.massAtMost) return false;

@@ -834,8 +834,10 @@ export const combat = {
     }
     // Weak-point bonus (BP-02): a PLAYER shot landing in a large hull's exposed subsystem arc does
     // bonus damage. The arc check only scales the player's outgoing packet.
-    const weakMult = this._weakPointMult(targetId, ownerId, pos);
     const gun = weaponId || authoredPacket.source?.weaponId;
+    // Some guns are made for tearing up patched cover. It costs hulls nothing.
+    const weakMult = target?.data?.foundryBreach ? WPN.get(gun)?.coverMult || 1
+      : this._weakPointMult(targetId, ownerId, pos);
     const result = this.ensureKernel().routeDamage({
       attackerId: ownerId,
       targetId,
@@ -972,7 +974,7 @@ export const combat = {
     // Room steel has no crew, bounty or ship kill. The same owner tears out
     // the collider whether the last hit was a bolt or a thrown hull.
     if (d.foundryBreach) {
-      if (!this.registry?.get('survivalArena')?.breakCover(t, killerId, lethal.packet?.hit) && t.alive) t.hull = 1;
+      if (!this.registry?.get('survivalArena')?.breakCover(t, killerId, lethal.packet) && t.alive) t.hull = 1;
       return;
     }
     if (t.id === state.playerId) {
