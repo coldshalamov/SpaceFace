@@ -7,6 +7,7 @@ import { foundryBreachId, FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall
 import { prepareFoundryPressApproach } from '../src/systems/foundryGate.js';
 import { queryRoomSolid } from '../src/core/entityQuery.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import * as THREE from 'three';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundryBreaches } from '../src/render/arenaSets/foundryBreach.js';
@@ -16,7 +17,7 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   t.after(() => runtime.dispose());
   const hall = activeFoundryHall(state);
   const covers = hall.solids.filter(s => s.breach);
-  assert.equal(covers.length, 56, 'every ingot stack and machine bed is patched');
+  assert.equal(covers.length, 83, 'every ingot stack, machine bed and sawn column is patched');
   assert.ok(covers.every(s => s.hallPiece === 'obstacle'));
   const events = [], kills = [], contacts = [];
   bus.on('survivalArena:breach', e => events.push(e));
@@ -107,13 +108,42 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   assert.ok(contacts.some(pair => pair.includes(chunk.id) && pair.includes(pursuer.id)),
     JSON.stringify([state.tick, state.mode, state.run.phase, chunk.pos, chunk.vel, pursuer.pos, pursuer.vel, contacts.filter(c => c.includes(chunk.id))]));
   assert.ok(chunk.vel.z > before + 2, 'the pursuer must shove real mass to get through');
-  assert.ok(pursuer.pos.z < chunk.pos.z);
+  assert.ok(!pursuer.alive || pursuer.pos.z < chunk.pos.z, 'it forces its way past or breaks on the steel');
   const arena = runtime.getSystem('survivalArena');
   arena._onWavePlanned({ wave: 2, plan: { ...state.run.wavePlan, wave: 2 } });
   assert.equal(queryRoomSolid(state, 'survival-room-w0-' + wall.id), null);
   assert.equal(queryRoomSolid(state, foundryBreachId(target.id, 1)), chunk);
   arena._teardown('new_game');
   assert.equal(chunk.alive, false);
+});
+
+test('a mined column topples: its top drum falls through the ships and comes to rest on the deck', async t => {
+  const { runtime, state, player } = await bootFoundrySwarm();
+  t.after(() => runtime.dispose());
+  const hall = activeFoundryHall(state);
+  for (const e of state.entityList) if (e.type === 'ship' && e.id !== player.id) e.alive = false;
+  const column = hall.solids.find(s => s.id === 'foundry_obstacle_87');
+  assert.ok(column.breach.column);
+  const panel = queryRoomSolid(state, 'survival-room-w0-' + column.id);
+  const at = { ...column.pos };
+  Object.assign(player.pos, { x: at.x, z: at.z + 200 });
+  const victim = runtime.spawn({ ...makeShipEntitySpec('ship_wasp', { pos: { x: at.x, z: at.z - 58 }, factionId: 'faction_pirates' }), vel: { x: 0, z: 0 } });
+  runtime.step(DT);
+  noteSwarmPilotAction(state);
+  const hull = victim.hull + victim.shield;
+  assert.ok(runtime.getSystem('survivalArena').breakCover(panel, player.id, {
+    hit: { pos: { x: at.x, z: at.z + 26 } }, source: { kind: 'impulse_charge' }, channels: { kinetic: 80 } }));
+  const [foot, top] = [-1, 1].map(side => queryRoomSolid(state, foundryBreachId(column.id, side)));
+  assert.ok(top.pos.y > foot.pos.y + 30, 'one drum stands on the other');
+  assert.ok(top.vel.z < foot.vel.z * 3, 'the top goes over, the foot barely moves');
+  let met = null;
+  for (let i = 0; i < 180; i++) {
+    runtime.step(DT);
+    if (met == null && (!victim.alive || victim.hull + victim.shield < hull)) met = i;
+  }
+  assert.ok(met != null && met < 60, 'it lands on the ship behind it, tick ' + met);
+  assert.ok(Math.abs(top.pos.y - foot.pos.y) < 8, 'both lie on the deck: ' + [top.pos.y, foot.pos.y]);
+  assert.ok(top.pos.z < at.z - 40, 'it fell away from the blast: ' + top.pos.z);
 });
 
 // The owner's own story: mine a wall, blow it, and the wall takes out the ship behind it.

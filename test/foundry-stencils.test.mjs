@@ -34,7 +34,7 @@ test('Foundry stencils: every quad is flat and faces up', () => {
     assert.ok(e1[1] * e2[0] - e1[0] * e2[1] > 0, 'triangle faces +y');
   }
   const ys = new Set(); for (let i = 0; i < p.count; i++) ys.add(p.getY(i));
-  assert.equal(ys.size, 2, 'the deck, and the sawn column tops');
+  assert.equal(ys.size, 1, 'the deck. The columns fall over, so nothing is painted on them');
 });
 
 test('Foundry stencils: the wall tag is the smiley cell, flush on the camera-facing gatehouse wall, hash-stable, facing the camera', () => {

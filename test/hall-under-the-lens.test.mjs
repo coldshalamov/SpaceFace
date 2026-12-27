@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { FOUNDRY_BAYS, FOUNDRY_HALL_START, ROOM_TALLEST_Y } from '../src/data/foundryHall.js';
+import { FOUNDRY_HALL_START, ROOM_TALLEST_Y } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundryBackdrop, foundryStencilRows } from '../src/render/arenaSets/foundryStencils.js';
 
@@ -16,16 +16,10 @@ test('nothing a pilot flies beside in the Foundry stands near the lens', () => {
   }
 });
 
-test('each sawn column names its nearest bay, and none crowds the start pocket', () => {
-  const digits = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell < 10 && r.y !== undefined);
-  assert.equal(digits.length, pillars.length * 2);
-  for (const { local: { x, z }, top } of pillars) {
+test('no number is painted on a column that can fall, and none crowds the start pocket', () => {
+  assert.equal(foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell < 10 && r.y !== undefined).length, 0);
+  for (const { local: { x, z } } of pillars) {
     assert.ok(Math.hypot(x - FOUNDRY_HALL_START.x, z - FOUNDRY_HALL_START.z) > 300);
-    const [tens, ones] = digits.filter(r => Math.abs(r.x - x) < 20 && r.z === z).sort((a, b) => b.x - a.x);
-    const bay = FOUNDRY_BAYS[tens.cell * 10 + ones.cell - 1];
-    const d = Math.hypot(bay.x - x, bay.z - z);
-    for (const other of FOUNDRY_BAYS) assert.ok(d <= Math.hypot(other.x - x, other.z - z) + 1e-9);
-    assert.ok(tens.y > top && tens.y < top + 2);
   }
 });
 

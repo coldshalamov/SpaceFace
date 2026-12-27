@@ -124,7 +124,7 @@ test('the Foundry keeps one wall body, independent repairs and exact contact own
     owner.syncFromEntities(bodies);
     const root = owner.records.get(east.id).body;
     const patches = [...arena._hall.patches.values()];
-    assert.equal(patches.length, 8);
+    assert.equal(patches.length, hall.solids.filter(s => s.breach).length);
     assert.equal(owner.world.bodies.len(), 1 + patches.length + 2);
     assert.ok(patches.every(e => owner.records.get(e.id).body !== root));
     assert.ok(owner.records.get(shutter.id).body.isDynamic());

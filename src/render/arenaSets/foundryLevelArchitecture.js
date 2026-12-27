@@ -13,7 +13,6 @@ import {
   FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
   FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
-import { hash32 } from '../../core/rng.js';
 import { foundryOverChannel } from './foundryUnderfloor.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
@@ -49,8 +48,6 @@ export const LEVEL_COLORS = Object.freeze({
   stack: 0x62686f,
   pillarCap: 0x6a7179,
   hearthRim: 0x393633,
-  bed: 0x626b74,
-  roller: 0x69717a,
   edge: 0x6f767e,
   pipe: 0x2f3438,
   buttress: 0x222528,
@@ -61,14 +58,6 @@ export const LEVEL_COLORS = Object.freeze({
   paint: 0x6b5734,
   paintPale: 0x3f3c35,
 });
-
-// Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values,
-// kept under the pilot's hull now that standing structure takes the shop fill.
-const INGOT_TINTS = [
-  [0x5c6973, 0x667078],
-  [0x65707a, 0x737670],
-  [0x5d6a71, 0x68747a],
-];
 
 // A bank is an anvil on a long shock absorber. X and Z are in half-extents,
 // Y runs from the floor to the underside of the live plate. Each load shoe
@@ -182,6 +171,26 @@ function edgeRim(rows, x, y, z, hx, hz) {
   }
 }
 
+// A sawn column that has cracked right through: two drums with a rusted break between them, held by
+// two straps. The drums topple. The cladding, foot and collar burst off them.
+function crackedColumnRows(o, rows) {
+  const { x, z } = o.local, w = o.halfX * 2, h = o.top - FLOOR, drum = h / 2 - 1.8;
+  for (const s of [-1, 1]) {
+    const y = FLOOR + h / 2 + s * (h / 4 + 0.6);
+    rows.push([x, y, z, w, drum, w, LEVEL_COLORS.concrete, 0, STEEL.rolled, STEEL.column]);
+    rows.push([x, y - s * (drum / 2 - 1.6), z, w + 1.6, 4, w + 1.6, 0x803829, 0, STEEL.strap, STEEL.tooth]);
+  }
+  rows.push([x, FLOOR + h / 2, z, w - 5, 3.4, w - 5, 0x3a211c, 0, STEEL.column, STEEL.tooth]);
+  rows.push([x, FLOOR + 5, z, w + 10, 10, w + 10, LEVEL_COLORS.hazard, 0, STEEL.foot, STEEL.rail]);
+  rows.push([x, o.top - 3, z, w + 8, 6, w + 8, LEVEL_COLORS.pillarCap, 0, STEEL.hub, STEEL.flange]);
+  for (const s of [-1, 1]) {
+    rows.push([x, FLOOR + h / 2, z + s * (w / 2 + 1.2), 5, h * 0.5, 2.4, 0x3d3f41, 0, STEEL.strap, STEEL.strap]);
+    rows.push([x + s * (w / 2 + 1.2), FLOOR + h / 2, z, 2.4, h * 0.5, 5, 0x3d3f41, 0, STEEL.strap, STEEL.strap]);
+  }
+  // Seen from above it wears the same strap cross as every other thing in the hall that gives.
+  for (const s of [-1, 1]) rows.push([x, o.top + s * 0.7 + 1, z, w * 1.5, 1.3, 5.6, 0x3d3f41, s * 0.71, STEEL.strap]);
+}
+
 // The two rusted cheeks are the pieces the pilot can throw. The saddles,
 // infill and steel cross tumble out of the same instance slots on impact.
 function patchedSteelRows(o, rows) {
@@ -230,7 +239,7 @@ function obstacleRows(o, rows, lamps, props) {
   const top = o.top;
   const h = top - FLOOR;
   // The same bright band round a machine's body where it meets the flight plane.
-  if (top > 4 && (o.obstacle === 'press' || o.obstacle === 'smelter' || o.obstacle === 'bed' || o.obstacle === 'pillar')) {
+  if (top > 4 && (o.obstacle === 'press' || o.obstacle === 'smelter')) {
     rows.push([x, FLIGHT_PLANE_Y, z, hx * 2 + 1, EDGE_BAND_H, hz * 2 + 1, LEVEL_COLORS.edge]);
   }
   switch (o.obstacle) {
@@ -250,44 +259,11 @@ function obstacleRows(o, rows, lamps, props) {
       lamps.push([x, top + 1, z, 5, 1.2, 5]);
       break;
     }
-    case 'pillar': {
-      rows.push([x, FLOOR + (h - 0.35) / 2, z, hx * 2, h - 0.35, hz * 2, LEVEL_COLORS.concrete,
-        0, STEEL.rolled, STEEL.column]);
-      rows.push([x, FLOOR + 5, z, hx * 2 + 10, 10, hz * 2 + 10, LEVEL_COLORS.hazard,
-        0, STEEL.foot, STEEL.rail]);
-      rows.push([x, FLOOR + 11, z, hx * 2 + 11, 2, hz * 2 + 11, LEVEL_COLORS.hazard,
-        0, STEEL.toothOchre, STEEL.rolled]);
-      rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.pillarCap,
-        0, STEEL.hub, STEEL.flange]);
-      // Sawn off: a bright collar round a dark hollow, where the bay number is stencilled.
-      edgeRim(rows, x, top, z, hx + 4, hz + 4);
-      rows.push([x, top + 0.2, z, hx * 1.1, 0.4, hz * 1.1, LEVEL_COLORS.hazardDark]);
-      break;
-    }
     case 'smelter': {
       rows.push([x, FLOOR + (h - 6) / 2, z, hx * 2, h - 6, hz * 2, LEVEL_COLORS.rust, 0, 0, STEEL.column]);
       rows.push([x, top - 3, z, hx * 2 - 6, 6, hz * 2 - 6, LEVEL_COLORS.smelterTop]);
       edgeRim(rows, x, top - 6, z, hx, hz);
       rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.stack]);
-      break;
-    }
-    case 'bed': {
-      rows.push([x, FLOOR + h / 2, z, hx * 2, h, hz * 2, LEVEL_COLORS.bed, 0, 0, STEEL.column]);
-      const alongX = hx >= hz;
-      // Worn rails along the bed's long edges, outside the rollers.
-      for (const s of [-1, 1]) {
-        rows.push(alongX
-          ? [x, top + EDGE_RIM_H / 2, z + s * (hz - EDGE_RIM_W / 2), hx * 2, EDGE_RIM_H, EDGE_RIM_W, LEVEL_COLORS.edge]
-          : [x + s * (hx - EDGE_RIM_W / 2), top + EDGE_RIM_H / 2, z, EDGE_RIM_W, EDGE_RIM_H, hz * 2, LEVEL_COLORS.edge]);
-      }
-      const len = Math.max(hx, hz) * 2;
-      const n = Math.floor(len / 14);
-      for (let i = 0; i < n; i++) {
-        const t = -len / 2 + (i + 0.5) * (len / n);
-        rows.push(alongX
-          ? [x + t, top + 1.2, z, 5, 2.4, hz * 2 - 6, LEVEL_COLORS.roller]
-          : [x, top + 1.2, z + t, hx * 2 - 6, 2.4, 5, LEVEL_COLORS.roller]);
-      }
       break;
     }
     case 'rack2':
@@ -340,32 +316,6 @@ function obstacleRows(o, rows, lamps, props) {
         });
       }
       lamps.push(alongX ? [x - hx + 3, belt + 1.1, z, 4, 1.2, 4] : [x, belt + 1.1, z - hz + 3, 4, 1.2, 4]);
-      break;
-    }
-    case 'ingots':
-    default: {
-      const mark = hash32(o.id);
-      const [dark, edge] = INGOT_TINTS[mark % INGOT_TINTS.length];
-      const shift = mark & 1 ? -1 : 1;
-      // Recessed fork slots between the skids and the three removable
-      // weights. Two grab bands wrap the whole bundle. Reserve crossed
-      // straps and red oxide for the breakable sheets.
-      for (const side of [-1, 1]) {
-        rows.push([x, FLOOR + 4.6, z + side * hz * .64, hx * 1.86, 9.2, hz * .51,
-          0x4c5861, 0, STEEL.foot, STEEL.foot]);
-        rows.push([x + side * hx * .50, FLOOR + 14, z, hx * .91, 9.8, hz * 1.83,
-          dark, 0, STEEL.flange, STEEL.spoke]);
-        const replacement = side === shift && (mark & 2);
-        rows.push([x + side * hx * (replacement ? .56 : .69), FLOOR + 14.5, z,
-          replacement ? 7 : 5.4, 27, hz * 2, 0x7e6a48, 0, STEEL.strap, replacement ? STEEL.column : STEEL.toothOchre]);
-      }
-      for (let i = -1; i <= 1; i++) {
-        // The merchant bars have slipped in opposite directions against
-        // the bindings. The middle one still carries its lifting pockets.
-        rows.push([x + i * shift * 1.55, FLOOR + 22.9, z + i * (hz * 2 / 3),
-          hx * 2 - (i ? 3.1 : 1.2), 8.2, hz * 2 / 3 - 2,
-          i ? edge : dark, 0, i ? STEEL.flange : STEEL.spoke, i ? STEEL.rail : STEEL.ring]);
-      }
       break;
     }
   }
@@ -710,10 +660,10 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     if (piece.hallPiece === 'obstacle') {
       const start = blocks.length;
       if (piece.breach) {
-        patchedSteelRows(piece, blocks);
+        (piece.breach.column ? crackedColumnRows : patchedSteelRows)(piece, blocks);
         breaches.push({ piece, start, end: blocks.length });
       } else obstacleRows(piece, blocks, lamps, props);
-      if (piece.obstacle === 'ingots' || piece.breach) billetRanges.push([start, blocks.length]);
+      if (piece.breach) billetRanges.push([start, blocks.length]);
     } else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
   const roof = [];

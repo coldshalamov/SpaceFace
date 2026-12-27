@@ -65,7 +65,7 @@ import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { blastOfPacket, COVER_BREAK, coverBreakSpeed, faceNormal, pieceHeading } from '../combat/coverBreak.js';
+import { blastOfPacket, columnDrum, COVER_BREAK, coverBreakSpeed, faceNormal, pieceHeading } from '../combat/coverBreak.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -73,7 +73,7 @@ import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { burnsUp, burnUp } from '../combat/burnUp.js';
-import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { recordImpulseProvenance, resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { holdHaulKnock } from '../combat/haulState.js';
@@ -118,7 +118,7 @@ import {
   ensureSwarmSpaceLevel,
   forgetSwarmSpaceLevel,
 } from './swarmSpaceLevelRuntime.js';
-import { foundryBreachId, foundryHallEnclosed } from '../data/foundryHall.js';
+import { FOUNDRY_FLOOR_TOP_Y, foundryBreachId, foundryHallEnclosed } from '../data/foundryHall.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
 import { foundryFurnitureProxy } from '../data/foundryFurniture.js';
 import {
@@ -2707,7 +2707,7 @@ export const survivalArena = {
         if (body?.alive && body.type !== 'projectile' && body.physicsBody?.dynamic !== false
           && body.occupantGeneration === (a ? impact.bGeneration : impact.aGeneration)
           && panel.occupantGeneration === (a ? impact.aGeneration : impact.bGeneration)
-          && speed * speed * Math.min(100, body.mass || 1) >= 320000 * panel.hull / panel.hullMax
+          && speed * speed * Math.min(100, body.mass || 1) >= 320000 * (panel.data.foundryBreach.tough || 1) * panel.hull / panel.hullMax
           && speed > (hall.hits.get(panel)?.speed || 0)) {
           const sign = a ? -1 : 1;
           hall.hits.set(panel, { body, tick: state.tick, speed, life: body.occupantGeneration,
@@ -2856,11 +2856,12 @@ export const survivalArena = {
       const pos = { x: panel.pos.x + (alongX ? side * offset : 0), z: panel.pos.z + (alongX ? 0 : side * offset) };
       const way = blast ? pieceHeading(push, pos, blast) : push;
       const part = blast ? 0 : side * 19;
+      const seat = spec.column ? columnDrum(panel.pos, spec, side, FOUNDRY_FLOOR_TOP_Y, way, speed) : {
+        pos, vel: { x: way.x * speed + (alongX ? part : 0), z: way.z * speed + (alongX ? 0 : part) } };
       specs.push({
         type: 'wreck', _noMesh: true, radius, mass, hull: 90, hullMax: 90,
-        pos,
-        vel: { x: way.x * speed + (alongX ? part : 0), z: way.z * speed + (alongX ? 0 : part) },
-        rot: 0, angVel: side * 2.6, collides: true,
+        ...seat,
+        rot: 0, angVel: spec.column ? 0 : side * 2.6, collides: true,
         collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.DRONE | Masks.WRECK | Masks.PAYLOAD,
         physicsBody: { schemaVersion: 1, shape: 'capsule', radius, mass, inertiaY: mass * radius * radius * 0.5,
           dynamic: true, ccd: true, material: 'debris', useMeasuredSkin: false, revision: 0 },
@@ -2878,9 +2879,15 @@ export const survivalArena = {
       panel.hull = 0;
       panel.alive = false;
       for (const piece of pieces) record.ids.push(piece.id);
+      // A new body starts in the flight plane. A drum starts at its own height in the column.
+      if (spec.column) pieces.forEach((piece, i) => { piece.pos.y = piece.prevPos.y = specs[i].pos.y; });
       inheritFractureCredit(state, ram?.body ?? panel, pieces);
       // Steel the pilot blew loose is a throw of theirs, for what it hits and who gets the kill.
-      if (actorId === state.playerId) for (const piece of pieces) stampPlayerThrow(state, piece);
+      if (actorId === state.playerId) for (const piece of pieces) {
+        stampPlayerThrow(state, piece);
+        recordImpulseProvenance(piece, { actorId, tag: blast ? 'impulse_charge' : ram ? 'boost_ram' : 'weapon_breach',
+          appliedTick: state.tick, magnitude: piece.mass * speed });
+      }
     });
     if (!pair) return false;
     this._emit('survivalArena:breach', { id, actorId, pos: { x: panel.pos.x, z: panel.pos.z }, radius: radius + offset,
@@ -3122,7 +3129,7 @@ export const survivalArena = {
     // FB-022: a toy may author its own mass (prop class); shutters keep SHUTTER_MASS.
     // A welded patch carries the two end plates. Its anchored contact
     // supplies the launch impulse when the weld gives way.
-    const mass = toy.breach ? (toy.breach.radius === 17 ? 170 : 90) : dynamic
+    const mass = toy.breach ? toy.breach.mass : dynamic
       ? Math.max(1, Number.isFinite(toy.mass) ? toy.mass : SHUTTER_MASS)
       : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
     const hull = toy.breach?.hull ?? (100000 + Math.round(lawRadius * 40));

@@ -173,13 +173,12 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 // lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
 // there now, and they cut across it. The freight strip's dashes (top -23.4) became tape in the floor paint batch.
 // The ingot skid and binding sit 9.2 and 18.9 above the deck. The top of the load is unchanged.
-const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -14.8, -14, -13, -12, -5.1, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
-  6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
+const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -13, -3.4, 0.5, 2, 3.2,
+  8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   // The old 52.5 marks were painted teeth. The actual header remains at 52.8.
   // The quench vessels (previously 76 and 80) are checked outside the hall below.
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 96, 125.1, 126, 131,
-  // The columns are sawn off at 34, under the lens.
-  33.65, 34, 145, 153];
+  145, 153];
 
 test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {
   const { blocks, breaches } = buildFoundryLevelRows();

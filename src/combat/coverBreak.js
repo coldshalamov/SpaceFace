@@ -10,6 +10,8 @@ export const COVER_BREAK = Object.freeze({
   blastMax: 175,
   spread: 0.4,       // how far a piece leans from the wall's face toward straight away from the blast
   rockBurst: 32,     // a rock cracks open rather than coming apart in place
+  footShare: 0.25,   // a toppling column's bottom drum barely moves. The top one gets all of it
+  lean: 0.3,         // rad the top drum already leans when it lets go
   liveSteel: 22,     // sheared pieces kept before the oldest out of sight are swept
 });
 
@@ -55,6 +57,19 @@ export function rockBurst(seats, center, speed = COVER_BREAK.rockBurst) {
   const mx = out.reduce((s, v) => s + v.x, 0) / out.length, mz = out.reduce((s, v) => s + v.z, 0) / out.length;
   for (const v of out) { v.x -= mx; v.z -= mz; }
   return out;
+}
+
+/**
+ * A column goes over the way it was hit. Its two drums start where they stood, one on the other, and
+ * real weight does the rest: the top one falls through the flight plane onto whatever is behind.
+ */
+export function columnDrum(center, spec, side, floorY, way, speed) {
+  const top = side > 0, h = spec.radius * 1.6, lean = top ? COVER_BREAK.lean / 2 : 0, v = speed * (top ? 1 : COVER_BREAK.footShare);
+  return {
+    pos: { x: center.x + (top ? way.x * 4 : 0), y: floorY + h * (top ? 1.5 : 0.5) + (top ? 1.5 : 0.02), z: center.z + (top ? way.z * 4 : 0) },
+    vel: { x: way.x * v, z: way.z * v },
+    quat: { x: way.z * Math.sin(lean), y: 0, z: -way.x * Math.sin(lean), w: Math.cos(lean) },
+  };
 }
 
 export function coverBreakSpeed({ blast = null, ramSpeed = 0 } = {}) {

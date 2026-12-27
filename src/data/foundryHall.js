@@ -496,6 +496,7 @@ function rotateQuarter(dx, dz, q) {
 }
 
 // Ingot stacks and machine beds are patched scrap: the strapped rust breaks under fire, a ram or a blast.
+// The sawn columns are cracked and strapped too, and fall over the way they were hit.
 // Nothing in the hull or freight line gives.
 export function foundryBreachId(toyId, side) {
   return `foundry-scrap-${toyId}-${side}`;
@@ -503,13 +504,14 @@ export function foundryBreachId(toyId, side) {
 
 function planObstacleSolid({ id, kind, bay, x, z, yaw, hx, hz, pressId }) {
   const radius = Math.hypot(hx, hz);
-  const patched = kind === 'bed' || kind === 'ingots';
+  const breach = kind === 'bed' ? { hull: 70, radius: 17, offset: 55, mass: 170 }
+    : kind === 'ingots' ? { hull: 48, radius: 11, offset: 16, mass: 90 }
+      : kind === 'pillar' ? { hull: 74, radius: 20, offset: 0, mass: 240, column: true, tough: 2.2 } : null;
   return {
     id,
     kind: 'block',
     obstacle: kind,
-    ...(patched ? { breach: { hull: kind === 'bed' ? 70 : 48, alongX: hx >= hz,
-      radius: kind === 'bed' ? 17 : 11, offset: kind === 'bed' ? 55 : 16 } } : {}),
+    ...(breach ? { breach: { ...breach, alongX: hx >= hz } } : {}),
     bay,
     material: 'station',
     hazardType: 'debris',

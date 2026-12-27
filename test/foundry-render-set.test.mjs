@@ -251,7 +251,8 @@ test('the Foundry admits stored room light without additive pools or practical-l
     assert.equal(Math.round(islands.getX(index) * 255), blocks[index][8] ?? STEEL.rolled);
     assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
   }
-  for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
+  for (const { piece, start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]],
+    piece.breach.column ? [STEEL.rolled, STEEL.rolled] : [STEEL.cheekTagged, STEEL.cheek]);
   const doorTrim = set.root.getObjectByName('Foundry blast door leaves').geometry.attributes.foundryIsland;
   const extra = [STEEL.cheek, STEEL.column, STEEL.toothOchre];
   const ordinary = FOUNDRY_LEVEL_PLAN.doors.length * 4;
