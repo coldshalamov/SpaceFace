@@ -25,6 +25,9 @@ namespace battle
             let shield = b[SHIELD * n + i]
             let full = k[r + K_SHIELD]
             let plan = b[PLAN * n + i]
+            // A linker is drawn joined to the body it shields: the partner's place rides in its tele cells.
+            let joined = k[r + K_LINK] > 0.0 && u[LINK * n + i] != 0
+            let j = if joined { u[LINK * n + i].to_u64() - 1 } else { i }
             let at = rows * P_W
             p[at] = i.to_f32()
             p[at + 1] = u[GEN * n + i].to_f32()
@@ -33,14 +36,14 @@ namespace battle
             p[at + 4] = b[HX * n + i]
             p[at + 5] = b[HZ * n + i]
             p[at + 6] = u[SKIN * n + i].to_f32()
-            p[at + 7] = state.to_f32()
+            p[at + 7] = (state + if joined { 8192 } else { 0 }).to_f32()
             p[at + 8] = if hullmax > 0.0 { (b[HULL * n + i] / hullmax).max(0.0).min(1.0) } else { 1.0 }
             // There is no full-shield column, so the kind row's shield is the measure; a granted shield reads as full.
             p[at + 9] = if !(shield > 0.0) { 0.0 } else if full > 0.0 { (shield / full).min(1.0) } else { 1.0 }
             // 0 at the start of the warning, 1 when the attack lands; the page grows its floor mark with it.
             p[at + 10] = if phase == WINDUP && plan > 0.0 { (1.0 - b[CLOCK * n + i] / plan).max(0.0).min(1.0) } else { 0.0 }
-            p[at + 11] = b[TELEX * n + i]
-            p[at + 12] = b[TELEZ * n + i]
+            p[at + 11] = if joined { b[X * n + j] } else { b[TELEX * n + i] }
+            p[at + 12] = if joined { b[Z * n + j] } else { b[TELEZ * n + i] }
             p[at + 13] = b[TURNED * n + i]
             p[at + 14] = b[BURN * n + i].max(0.0).min(1.0)
             p[at + 15] = b[RAD * n + i]

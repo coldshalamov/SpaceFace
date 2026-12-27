@@ -94,7 +94,7 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
             } else if !(dd < radius * radius) { continue }
             let class = u[CLASS * n + i]
             let flags = u[FLAGS * n + i]
-            if class == 0 || class == HELD || (flags & FLAG_DEAD) != 0 { continue }
+            if class == 0 || class == HELD || (flags & FLAG_DEAD) != 0 || u[PHASE * n + i] == BURIED { continue }
             let r = dd.sqrt()
             let ux: f32 = 0.0
             let uz: f32 = 0.0
@@ -196,7 +196,7 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
                 let r = u[KIND * n + i].to_u64() * K_W
                 // Not the chilled top speed: a tar zone would then free the body from its own slow.
                 let dash = u[PHASE * n + i] == STRIKE && k[r + K_PATTERN].to_u32() == P_RAM
-                let top = if dash { k[r + K_DASHSPEED] } else { k[r + K_SPEED] * TOP }
+                let top = if dash { k[r + K_DASHSPEED] } else { (k[r + K_SPEED] * TOP).max(mood_top(n, b, k, r, i)) }
                 let now = nx * nx + nz * nz
                 // The 1.0001 keeps a body already at its top, turned by a zone, from counting as driven past it.
                 if now > top * top * 1.0001 && ax * vx + az * vz > 0.0 { b[FLUNG * n + i] = b[FLUNG * n + i].max(2.0 * dt) }

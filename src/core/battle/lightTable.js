@@ -6,8 +6,8 @@ import * as L from './battleLayout.js';
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, think: 0, attack: 0,
-  zones: 0, collide: 0, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
-  hold: 1, release: 8, free: 1 });
+  zones: 0, collide: 0, free: 1, anger: 4, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
+  hold: 1, release: 8 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 const CREDIT_S = 5;
 
@@ -56,6 +56,10 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     origin,
     reset,
     live,
+    /** Take a row away with no story told. */
+    free: (slot) => world.call.free(slot),
+    /** The Brood in reach of a point rushes the pilot for a while. */
+    anger: (x, z, reach, seconds) => world.call.anger(x - origin.x, z - origin.z, reach, seconds),
     /** Enemies in the table, dead-but-unburied included: a wave is not clear until they are told. */
     enemies: () => h[L.H_ENEMIES],
     /** Rows of any class: a mine outlives the enemy that dropped it. */
@@ -76,7 +80,6 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     /** A full body takes the row over: no pass sees it until release. */
     hold: (slot) => world.call.hold(slot),
     release: (slot, { x, z, vx, vz, hx, hz, hull }) => world.call.release(slot, x - origin.x, z - origin.z, vx, vz, hx, hz, hull),
-    free: (slot) => world.call.free(slot),
     /** Slots of live rows touching a disc, as of the last grid. */
     disc(x, z, r) {
       const count = world.call.disc(x - origin.x, z - origin.z, r);

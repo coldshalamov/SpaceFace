@@ -253,9 +253,8 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
 }
 
 // Light enemies are not entities, so the walk below never finds them. Every blast reaches them through here.
-// The old Brood hears bombs and impulse charges through their own events, so those go to the rows alone; a bomb
-// or charge ignores sides on ships, so it does on rows. `sparesRows` is a dart's blast, which spares its own side.
-const PACK_HEARS_THE_DETONATION = new Set(['bomb_blast', 'impulse_charge']);
+// A bomb or impulse charge ignores sides on ships, so it does on rows. `sparesRows` is a dart's blast, which spares its own side.
+const PACK_BLAST_KINDS = new Set(['bomb_blast', 'impulse_charge']);
 const PACK_MASS = 10;
 const PACK_MAX_SHOVE = 90;
 function strikePack({ center, radius, payload, helpers, statuses, sparesRows, rowDv, fullRadius }) {
@@ -263,8 +262,8 @@ function strikePack({ center, radius, payload, helpers, statuses, sparesRows, ro
   const request = { pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId, statuses, fullRadius,
     tangent: numberOr(payload.tangentRatio), damage: numberOr(payload.damage),
     dv: Math.min(PACK_MAX_SHOVE, numberOr(rowDv ?? numberOr(payload.baseImpulse) / PACK_MASS)) };
-  if (PACK_HEARS_THE_DETONATION.has(payload.kind)) helpers?.pack?.blast(request);
-  else (helpers?.pack || helpers?.brood)?.strike(request);
+  if (PACK_BLAST_KINDS.has(payload.kind)) helpers?.pack?.blast(request);
+  else helpers?.pack?.strike(request);
 }
 
 // Snapshot the recipients at detonation, not their positions on a later tick. Delayed

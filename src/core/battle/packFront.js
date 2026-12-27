@@ -1,5 +1,4 @@
-// helpers.pack: the one door to light enemies for everything that hurts, aims at or counts them. While the old
-// Brood still runs it is asked too, and with an empty table every answer is exactly the Brood's own.
+// helpers.pack: the one door to light enemies (ships and Brood) for everything that hurts, aims at or counts them.
 import * as L from './battleLayout.js';
 import { burnOf } from '../../data/lightKinds.js';
 import { STATUS_DEFS } from '../../data/combatDefs.js';
@@ -7,7 +6,7 @@ import { bombSurfaceFalloff } from '../../combat/bombDynamics.js';
 import { CRYO_LOCK_STATUS_ID, cryoLockControlScale } from '../../combat/cryoLock.js';
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
-/** The Brood's own cap on bodies cut by one line (swarmBrood DIRECT_HIT_MAX). */
+/** Bodies one line cuts. */
 const LINE_HIT_MAX = 4;
 const ID = /^light:(\d+):(\d+)$/;
 /** A blast leaves what it throws out of control this long, and free of its top speed this long. Chosen. */
@@ -22,13 +21,12 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
 /**
  * @param {object} io
  * @param {Function} io.table     the light table, or null while nothing has ever been spawned
- * @param {Function} io.brood     today's helpers.brood, or null
- * @param {Function} io.arena     the swarmArena system, or null (Brood bolt and turret doors)
  * @param {Function} io.credited  (ownerId) => is this the pilot's own source
  * @param {Function} io.getEntity (id) => entity
  * @param {Function} io.spawn     queue one light enemy
  * @param {Function} io.queued    how many wait to be born
  * @param {Function} [io.held]    enemies a full body is playing (roped or lifted)
+ * @param {Function} [io.broodCount] how many of them are Brood, alive or queued
  */
 export function createPackFront(io) {
   const struckBy = new WeakMap();
@@ -152,7 +150,7 @@ export function createPackFront(io) {
   const pack = {
     wound,
 
-    /** A one-off blast on the rows only, whoever set it off. The old Brood hears blasts through their events. */
+    /** A one-off blast on the rows only, whoever set it off and whichever side they are on. */
     blast(request) {
       const t = active();
       return t ? strikeRows(t, { cause: 'explosive', edge: 0, ...request, anyone: true }) : NO_STRIKE;
@@ -176,16 +174,11 @@ export function createPackFront(io) {
     },
 
     strike(request) {
-      const b = io.brood()?.strike(request);
       const t = active();
-      const own = t ? strikeRows(t, request) : NO_STRIKE;
-      if (!own.hits) return b || NO_STRIKE;
-      return { hits: (b?.hits || 0) + own.hits, killed: (b?.killed || 0) + own.killed };
+      return t ? strikeRows(t, request) : NO_STRIKE;
     },
 
     line(request = {}) {
-      const arena = io.arena();
-      const b = arena?.damageBroodSegment ? arena.damageBroodSegment(request) : io.brood()?.line(request);
       const t = active();
       const { from, to, radius = 0, damage, ownerId, cause = 'direct', maxTargets = LINE_HIT_MAX } = request;
       let hits = 0, killed = 0;
@@ -197,12 +190,10 @@ export function createPackFront(io) {
           if (t.dead(i)) killed++;
         }
       }
-      if (!hits) return b || { hits: 0, killed: 0 };
-      return { hits: (b?.hits || 0) + hits, killed: (b?.killed || 0) + killed };
+      return { hits, killed };
     },
 
     targetsNear(pos, range, out = []) {
-      io.brood()?.targetsNear(pos, range, out);
       const t = active();
       if (!t || !finiteXZ(pos) || !(range > 0)) return out;
       for (const i of t.disc(pos.x, pos.z, range)) {
@@ -212,19 +203,14 @@ export function createPackFront(io) {
     },
 
     targetOnLine(request) {
-      const b = io.brood()?.targetOnLine(request) || null;
       const t = active();
-      if (!t) return b;
+      if (!t) return null;
       const { from, to, radius = 0 } = request;
       const first = onSegment(t, from, to, radius)[0];
-      if (!first) return b;
-      const row = target(t, first.i);
-      const far = (p) => (p.x - from.x) ** 2 + (p.z - from.z) ** 2;
-      return b && far(b.pos) <= far(row.pos) ? b : row;
+      return first ? target(t, first.i) : null;
     },
 
     strikeTarget(id, request = {}) {
-      if (typeof id !== 'string' || !id.startsWith('light:')) return io.brood()?.strikeTarget(id, request) || false;
       const { damage = 0, dv = 0, dir = null, cause = 'direct', ownerId } = request;
       const row = parse(id);
       if (!row || !io.credited(ownerId)) return false;
@@ -233,17 +219,38 @@ export function createPackFront(io) {
       return true;
     },
 
-    turnLobs(...args) { return io.brood()?.turnLobs(...args); },
+    /** Lobs in a disc change course: back where they came from, or (home) into the middle. A turned one hurts
+     *  nobody. `out` receives where and when each will land. */
+    turnLobs(pos, radius, speed, home, out = null) {
+      const t = active();
+      if (!t || !finiteXZ(pos)) return;
+      const { shot, h } = t.world, o = t.origin;
+      for (let s = 0; s < h[L.H_QN]; s++) {
+        if (shot.Q_STYLE[s] !== 2 || !(shot.Q_DAMAGE[s] > 0)) continue;
+        const sx = shot.Q_X[s] + o.x, sz = shot.Q_Z[s] + o.z;
+        if ((sx - pos.x) ** 2 + (sz - pos.z) ** 2 > radius * radius) continue;
+        const flown = Math.max(0, shot.Q_SPAN[s] - shot.Q_LIFE[s]);
+        const x = home ? pos.x : sx - shot.Q_VX[s] * flown;
+        const z = home ? pos.z : sz - shot.Q_VZ[s] * flown;
+        const seconds = Math.max(0.12, Math.hypot(x - sx, z - sz) / speed);
+        shot.Q_TX[s] = x - o.x;
+        shot.Q_TZ[s] = z - o.z;
+        shot.Q_VX[s] = (x - sx) / seconds;
+        shot.Q_VZ[s] = (z - sz) / seconds;
+        shot.Q_LIFE[s] = shot.Q_SPAN[s] = seconds;
+        shot.Q_DAMAGE[s] = 0;
+        if (out) out.push({ x, z, at: io.now() + seconds });
+      }
+    },
 
     /** The first body a swept round meets. Fills `out`, or returns null. */
     sweep(request, out = {}) {
-      const b = io.arena()?.queryBroodProjectileHit?.(request, out) || null;
       const t = active();
       const { from, to, radius = 0, projectile = null } = request;
-      if (!t || !finiteXZ(from) || !finiteXZ(to)) return b;
+      if (!t || !finiteXZ(from) || !finiteXZ(to)) return null;
       const struck = projectile ? struckBy.get(projectile) : null;
       const first = onSegment(t, from, to, radius).find(({ i }) => !struck?.has(`${i}:${t.world.mark.GEN[i]}`));
-      if (!first || (b && b.t <= first.t)) return b;
+      if (!first) return null;
       out.ok = true;
       out.wave = null;
       out.kind = 'light';
@@ -256,9 +263,7 @@ export function createPackFront(io) {
     },
 
     commit(candidate, request = {}) {
-      if (candidate?.kind !== 'light') {
-        return io.arena()?.commitBroodProjectileHit?.(candidate, request) || { ok: false, reason: 'brood_unavailable' };
-      }
+      if (candidate?.kind !== 'light') return { ok: false, reason: 'stale_light_contact' };
       const { projectileId, ownerId, damage, sourceId, damageType } = request;
       const t = active();
       const projectile = projectileId == null ? null : io.getEntity(projectileId);
@@ -283,14 +288,12 @@ export function createPackFront(io) {
 
     /** Nearest body for a turret or a called ally. */
     nearest(request, out = {}) {
-      const b = io.arena()?.queryBroodTarget?.(request, out) || null;
       const t = active();
       const { from, range } = request || {};
-      if (!t || !finiteXZ(from) || !(range >= 0)) return b;
+      if (!t || !finiteXZ(from) || !(range >= 0)) return null;
       const i = t.nearest(from.x, from.z, range);
-      if (i < 0) return b;
+      if (i < 0) return null;
       const distanceSq = (t.x(i) - from.x) ** 2 + (t.z(i) - from.z) ** 2;
-      if (b && b.distanceSq <= distanceSq) return b;
       const row = target(t, i);
       return Object.assign(out, { ok: true, wave: null, kind: 'light', id: row.id, life: t.world.mark.GEN[i],
         radius: row.radius, distanceSq, pos: row.pos, vel: row.vel });
@@ -300,8 +303,8 @@ export function createPackFront(io) {
     any: () => !!active(),
     /** Queue a light enemy: {enemyId, x, z, vx?, vz?, hx?, hz?, swarm?}. Born at the next step. */
     spawn: (request) => io.spawn(request),
-    /** Light enemies alive, grabbed or waiting to be born. The Brood keeps its own count. */
-    count: () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0),
+    /** Light ships alive, grabbed or waiting to be born. The Brood is counted apart (helpers.broodRows). */
+    count: () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0) - (io.broodCount?.() || 0),
   };
   return pack;
 }

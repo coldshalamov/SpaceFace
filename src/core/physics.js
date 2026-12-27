@@ -1511,13 +1511,12 @@ export const physics = {
         // Only the pilot and credited allies can strike the pack.
         let broodCandidate = null;
         if ((swarmRoundIsLive || pack?.any()) && (!bestTarget || this._bestSegmentHitScratch.t > 0)
-          && (pack || typeof swarmArena?.queryBroodProjectileHit === 'function')
+          && pack
           && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
           request.radius = radius;
           request.projectile = proj;
-          broodCandidate = pack ? pack.sweep(request, this._broodHitScratch)
-            : swarmArena.queryBroodProjectileHit(request, this._broodHitScratch);
+          broodCandidate = pack.sweep(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
@@ -1565,8 +1564,7 @@ export const physics = {
             sourceId: proj.data?.weaponId || null,
             damageType: proj.data?.damageType || null,
           };
-          const brood = pack ? pack.commit(broodCandidate, contact)
-            : swarmArena.commitBroodProjectileHit(broodCandidate, contact);
+          const brood = pack.commit(broodCandidate, contact);
           if (brood?.ok === true) {
             this._diag.sweptProjectileHits++;
             struck = brood.target;

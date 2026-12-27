@@ -38,7 +38,8 @@ export function createBattleCore(module, caps = BATTLE_CAPS) {
   const columns = (block, names, stride) => Object.fromEntries(names.map((name) => [name, block.subarray(L[name] * stride, (L[name] + 1) * stride)]));
   world.body = columns(world.b, ['X', 'Z', 'VX', 'VZ', 'HX', 'HZ', 'AX', 'AZ', 'RAD', 'INVM', 'HULL', 'HULLMAX', 'SHIELD', 'TUMBLE', 'SPIN', 'TURNED',
     'BURN', 'HEAT', 'COLD', 'COOL', 'CLOCK', 'PLAN', 'TELEX', 'TELEZ', 'LIFE', 'CREDIT', 'FLUNG', 'SEED', 'EXTRA', 'WISHX', 'WISHZ',
-    'FIREAGE', 'ZAX', 'ZAZ', 'ZHURT', 'SORE', 'MIRE', 'THRUST'], caps.bodies);
+    'FIREAGE', 'ZAX', 'ZAZ', 'ZHURT', 'SORE', 'MIRE', 'THRUST', 'SWELL', 'FUSE', 'TOLD', 'BUDGET', 'BTIMER', 'PANIC', 'KNOT',
+    'AGGR', 'GRIEF', 'MPX', 'MPZ', 'GRX', 'GRZ', 'RALLY', 'CHAN', 'CHANSER'], caps.bodies);
   world.mark = columns(world.u, ['KIND', 'CLASS', 'GEN', 'SERIAL', 'FLAGS', 'PHASE', 'CAUSE', 'LINK', 'SKIN', 'TEAM', 'NEXT', 'WARD', 'OWNERID'], caps.bodies);
   world.shot = columns(world.q, Object.keys(L).filter((n) => /^Q_(?!COLS)/.test(n)), caps.shots);
   world.out = columns(world.o, Object.keys(L).filter((n) => /^O_(?!COLS)/.test(n)), caps.outside);

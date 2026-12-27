@@ -21,7 +21,6 @@ import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import {
   DOMINO_CUE_ID,
   DOMINO_MAX_DV_WU_S,
@@ -313,71 +312,7 @@ function broodHarness(h, wave = 5) {
   return brood;
 }
 
-test('credited Brood deaths report their own positions and shove cells and chain segments', () => {
-  const h = makeHarness();
-  openArmory(h, 5, 500);
-  ownLegendary(h, 'legendary_domino');
-  goActive(h);
-  const brood = broodHarness(h);
-  assert(brood.census().alive > 2, 'the wave actually materialized');
 
-  // Park two cells at known coordinates: one dies, one survives beside it.
-  const bodies = brood.census().body;
-  const deadIdx = 0, survivorIdx = 1;
-  assert(bodies.alive[deadIdx] === 1 && bodies.alive[survivorIdx] === 1);
-  bodies.px[deadIdx] = 100; bodies.pz[deadIdx] = 0;
-  bodies.px[survivorIdx] = 160; bodies.pz[survivorIdx] = 0;
-  bodies.vx[survivorIdx] = 0; bodies.vz[survivorIdx] = 0;
-  // A live chain link beside the death exercises the segment path, not a ship vx.
-  const segs = brood.census().segLanes;
-  segs.alive[0] = 1; segs.alive[1] = 1;
-  segs.x[0] = 220; segs.z[0] = 0;
-  segs.x[1] = 130; segs.z[1] = 0;
-  segs.vx[1] = 0; segs.vz[1] = 0;
-
-  const batches = named(h.emitted, 'swarm:broodDeathPositions');
-  brood._killDirectForTest(deadIdx, 'direct');
-  const after = named(h.emitted, 'swarm:broodDeathPositions');
-  assert.equal(after.length, batches.length + 1);
-  const deaths = after.at(-1).payload.deaths;
-  assert.equal(deaths.length, 1);
-  assert.equal(deaths[0].key, `cell:${bodies.serial[deadIdx]}`);
-  assert.deepEqual(deaths[0].pos, { x: 100, z: 0 }, 'the receipt carries the cell\'s own last position');
-
-  tickArena(h);
-  assert(bodies.vx[survivorIdx] > 1, `the surviving cell is shoved outward, got ${bodies.vx[survivorIdx]}`);
-
-  // Segment death → the surviving link flexes through its own velocity buffer.
-  brood._killSegDirectForTest(0, 'direct');
-  const segBatch = named(h.emitted, 'swarm:broodDeathPositions').at(-1).payload.deaths;
-  assert.equal(segBatch[0].key, 'seg:0');
-  assert.deepEqual(segBatch[0].pos, { x: 220, z: 0 });
-  segs.vx[1] = 0; segs.vz[1] = 0;
-  tickArena(h);
-  assert(Math.abs(segs.vx[1]) > 1, `the surviving segment takes the shove, got ${segs.vx[1]}`);
-
-  // A replayed batch is a duplicate — the director's ledger answers one shove per death key.
-  const vxBefore = segs.vx[1];
-  h.bus.emit('swarm:broodDeathPositions', named(h.emitted, 'swarm:broodDeathPositions').at(-1).payload);
-  tickArena(h);
-  assert.equal(segs.vx[1], vxBefore, 'a duplicated batch cannot re-shove');
-});
-
-test('environmental Brood deaths never reach the Domino ledger', () => {
-  const h = makeHarness();
-  openArmory(h, 5, 500);
-  ownLegendary(h, 'legendary_domino');
-  goActive(h);
-  const brood = broodHarness(h);
-  const bodies = brood.census().body;
-  bodies.px[0] = 300; bodies.pz[0] = 0;
-  const before = named(h.emitted, 'swarm:broodDeathPositions').length;
-  // A blast nobody authored is environmental — credited=false on the kill path.
-  brood.onExplosion({ pos: { x: 300, z: 0 }, radius: 40, ownerId: 99999 });
-  assert.equal(named(h.emitted, 'swarm:broodDeathPositions').length, before);
-  tickArena(h);
-  assert.equal(h.impulses.length, 0, 'no credited death, no shove');
-});
 
 // ── Graviton Heart ────────────────────────────────────────────────────────────
 
@@ -422,71 +357,6 @@ test('the Heart keeps exactly one external well on the hull, follows it, and pul
   // No consequence receipts are emitted for the gathering well.
   assert.equal(named(h.emitted, 'well:grind').length, 0);
   assert.equal(named(h.emitted, 'combat:hitstunImpulse').length, 0);
-});
-
-test('the Heart gathers the Brood inward relative to an identical unequipped control', () => {
-  const h = makeHarness();
-  openArmory(h, 5, 500);
-  ownLegendary(h, 'legendary_graviton_heart');
-  goActive(h);
-  const brood = broodHarness(h);
-  const bodies = brood.census().body;
-  // Park every live cell at the same spot east of the hull so the only difference is the well.
-  for (let i = 0; i < bodies.alive.length; i++) {
-    if (!bodies.alive[i]) continue;
-    bodies.px[i] = 520; bodies.pz[i] = 0;
-    bodies.vx[i] = 0; bodies.vz[i] = 0;
-  }
-  h.player.pos = { x: 400, z: 0 };
-
-  const distToHull = () => {
-    let n = 0, sum = 0;
-    for (let i = 0; i < bodies.alive.length; i++) {
-      if (!bodies.alive[i]) continue;
-      n += 1;
-      sum += Math.hypot(bodies.px[i] - h.player.pos.x, bodies.pz[i] - h.player.pos.z);
-    }
-    return n ? sum / n : 0;
-  };
-
-  // Control: a standalone engine over the SAME run/state but a field list that never sees the
-  // Heart — identical plan, identical parking, so the only difference is the well's pull. (A
-  // second makeHarness would rebind the swarmArena singleton and corrupt h's engine.)
-  const controlBrood = createBroodEngine({
-    bus: null,
-    getState: () => h.state,
-    fieldList: () => [],
-    routeDamage: () => null,
-  });
-  controlBrood.prepareWave(h.state.run, 5);
-  controlBrood.spawnWave(h.state);
-  const cb = controlBrood.census().body;
-  for (let i = 0; i < cb.alive.length; i++) {
-    if (!cb.alive[i]) continue;
-    cb.px[i] = 520; cb.pz[i] = 0; cb.vx[i] = 0; cb.vz[i] = 0;
-  }
-  const controlDist = () => {
-    let n = 0, sum = 0;
-    for (let i = 0; i < cb.alive.length; i++) {
-      if (!cb.alive[i]) continue;
-      n += 1;
-      sum += Math.hypot(cb.px[i] - 400, cb.pz[i]);
-    }
-    return n ? sum / n : 0;
-  };
-
-  const equippedStart = distToHull();
-  const controlStart = controlDist();
-  tickArena(h, 6); // the field registers inside the hosted tick, then steps gather
-  for (let i = 0; i < 30; i++) {
-    h.state.simTime += DT;
-    brood.step(h.state);
-    controlBrood.step(h.state);
-  }
-  const equippedDelta = equippedStart - distToHull();
-  const controlDelta = controlStart - controlDist();
-  assert(equippedDelta > controlDelta + 0.5,
-    `Heart-equipped flock closes on the hull (${equippedDelta.toFixed(2)}wu) vs control (${controlDelta.toFixed(2)}wu)`);
 });
 
 // ── lifecycle ─────────────────────────────────────────────────────────────────

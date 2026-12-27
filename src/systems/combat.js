@@ -1770,14 +1770,12 @@ export const combat = {
     }
     // The Brood are not entities, so the sweep above never sees them. The pilot's ray cuts the
     // soft bodies between the muzzle and wherever it finally stopped.
-    const arena = this.registry?.get('swarmArena');
     const pack = this.helpers?.pack;
-    if (pack || arena?.damageBroodSegment) for (const beam of beams) {
+    if (pack) for (const beam of beams) {
       if (beam?.ownerId !== state.playerId || !(beam.dpsThisTick > 0)) continue;
       const cut = { from: beam.from, to: beam.to, radius: BROOD_BEAM_RADIUS,
         damage: beam.dpsThisTick, ownerId: beam.ownerId, sourceId: beam.weaponId };
-      if (pack) pack.line(cut);
-      else arena.damageBroodSegment(cut);
+      pack.line(cut);
     }
     // Publish final geometry even for misses and blocked shots. The twin presentation must not
     // infer its endpoints from target damage events (two rays can hit two different surfaces).

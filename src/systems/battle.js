@@ -8,7 +8,13 @@ import { bindLightGrab } from '../core/battle/lightGrab.js';
 import { createLightBodies } from './lightBodies.js';
 import { buildLightKinds } from '../data/lightKinds.js';
 import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
-  BROOD_PLOW_MIN_MASS, BROOD_PLOW_MIN_SPEED, BROOD_CHARGER_SHOVE_DV, BROOD_CHARGER_SLAM_DAMAGE } from '../data/swarmBrood.js';
+  BROOD_PLOW_MIN_MASS, BROOD_PLOW_MIN_SPEED, BROOD_CHARGER_SHOVE_DV, BROOD_CHARGER_SLAM_DAMAGE,
+  SWARM_BROOD_KILL_CAUSES, BROOD_WHIP_BAT_SPEED, BROOD_WHIP_KILL_SPEED, BROOD_DRAG_PER_S } from '../data/swarmBrood.js';
+import { broodPowerPass } from './powerVerbs.js';
+import { buildBroodKinds, BROOD_FAMILIES, BROOD_SETTINGS, BROOD_AGGRESSION } from '../data/broodKinds.js';
+import { dominoDeltaVelocity } from './swarmLegendaries.js';
+import { swarmKillPayMultiplier } from './swarmChain.js';
+import { killRewardOrigin } from '../combat/killPayout.js';
 import { UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
 import { modelTruthBoltRadius } from '../data/modelTruth.js';
@@ -42,6 +48,12 @@ const RESETS = Object.freeze(['run:started', 'run:ended', 'sector:enter', 'secto
 /** Type of an index lane, and how the table treats it. */
 const LANES = Object.freeze([['asteroids', 'asteroid'], ['wrecks', 'wreck'], ['payloads', 'payload'], ['stations', 'station']]);
 const RAM_ORIGIN = 'brood_charger';
+/** Base run XP for a Brood body the pilot is paid for; the live chain multiplier scales it. */
+export const SWARM_BROOD_KILL_XP = 3;
+const FAMILY = new Map(BROOD_FAMILIES.map((def) => [def.id, def]));
+/** The names combat/damage.js reads for what hurt, by family. */
+const BROOD_SOURCE = Object.freeze({ charger: 'brood_charger', spitter: 'brood_acid', formation_drone: 'machine_formation',
+  sawblade: 'machine_sawblade', beam_turret: 'machine_beam', mite: 'brood_strain_volatile' });
 /** Damage numbers: a crowd is told as a few totals, one per patch of ground, a few times a second. */
 export const LIGHT_NUMBERS = Object.freeze({ everyS: 0.25, cellWu: 120, most: 4 });
 
@@ -84,10 +96,12 @@ export const battle = {
     /** Rows the Rope or telekinesis hold as full bodies. */
     this.bodies = createLightBodies(this);
     bindLightGrab(ctx.state, this.bodies);
+    this.brood = this._broodRows();
+    this.helpers.broodRows = this.brood;
     this.pack = createPackFront({
       table: () => this._table,
-      brood: () => this.helpers.brood || null,
-      arena: () => this.registry?.get?.('swarmArena') || null,
+      broodCount: () => this._broodCount(),
+      now: () => this.state.simTime || 0,
       credited: (ownerId) => this._credited(ownerId),
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
@@ -106,7 +120,7 @@ export const battle = {
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
-    if (this.helpers && this.helpers.pack === this.pack) { delete this.helpers.pack; delete this.helpers.lightTable; }
+    if (this.helpers && this.helpers.pack === this.pack) { delete this.helpers.pack; delete this.helpers.lightTable; delete this.helpers.broodRows; }
   },
 
   newGame() { this.reset(); },
@@ -124,6 +138,8 @@ export const battle = {
   },
 
   update(dt, state = this.state) {
+    // The casting tick's report is closed this step, whether or not there is a row to add to it.
+    if (!this._table || this._table.idle()) broodPowerPass.get(state)?.finish();
     if (!this._queue.length && (!this._table || this._table.idle())) {
       if (state.battle && (state.battle.enemies || state.battle.queued)) this._publish();
       // The last kills of a wave still owe their number.
@@ -142,10 +158,61 @@ export const battle = {
     this._writeOutside(table, state, player, signature);
     this._writeZones(table, state);
     this._birth(table, signature);
+    this._whip(table, state);
     table.run();
     this._drain(table);
+    this._fieldContacts(table, state, dt);
     this._tellHurt(state);
     this._publish();
+  },
+
+  /** The rope's own line, swung fast: it bats the Brood it crosses, and faster it kills them. */
+  _whip(table, state) {
+    const player = state.entities?.get?.(state.playerId), tether = state.player?.tether;
+    if (!player?.pos || !tether?.active || tether.targetId == null) return;
+    const load = state.entities.get(tether.targetId);
+    if (!load?.pos || !load.vel || load.alive === false) return;
+    const speed = Math.hypot(load.vel.x, load.vel.z);
+    if (speed < BROOD_WHIP_BAT_SPEED) return;
+    const ax = player.pos.x, az = player.pos.z, sx = load.pos.x - ax, sz = load.pos.z - az;
+    const len2 = sx * sx + sz * sz;
+    if (len2 < 1e-6) return;
+    const half = 2 * Math.max(1, load.data?.broodRemain?.whipMult || 1);
+    this._eachBrood((i) => {
+      const x = table.x(i), z = table.z(i);
+      const at = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / len2));
+      if (Math.hypot(x - ax - sx * at, z - az - sz * at) > half + table.world.body.RAD[i]) return;
+      if (speed >= BROOD_WHIP_KILL_SPEED) table.hit(i, 2 * table.world.body.HULL[i], L.C_ROPE, true);
+      else table.push(i, load.vel.x * 0.55, load.vel.z * 0.55, 0, true);
+    });
+  },
+
+  /** The pilot's wells and repulsors move rows inside the table; tell what they caught, as for any body. */
+  _fieldContacts(table, state, dt) {
+    const cast = broodPowerPass.get(state);
+    const fields = (this.registry?.get?.('fields')?.kernelList?.() || []).filter((f) => f.ownerId === state.playerId
+      && (f.kind === FIELD_KINDS.WELL || f.kind === FIELD_KINDS.REPULSOR) && f.center);
+    const contacts = [];
+    if (fields.length) {
+      const keep = 1 - BROOD_DRAG_PER_S * dt;
+      this._eachBrood((i) => {
+        const pos = { x: table.x(i), z: table.z(i) };
+        const vel = { x: table.world.body.VX[i], z: table.world.body.VZ[i] };
+        for (const field of fields) {
+          const { ax, az } = sampleFieldAcceleration(pos, vel, [field], state.simTime || 0,
+            { ...ZONE_BODY, mass: 1 / table.world.body.INVM[i] || ZONE_BODY.mass });
+          if (!ax && !az) continue;
+          const dx = ax * dt * keep, dz = az * dt * keep;
+          cast?.add(field.id, table.world.mark.SERIAL[i], pos.x, pos.z, dx, dz);
+          if ((i + state.tick) % 6 === 0 && contacts.length < 24) {
+            contacts.push({ fieldId: field.id, kind: field.kind,
+              surface: { pos, radius: table.world.body.RAD[i] }, dx, dz });
+          }
+        }
+      });
+    }
+    if (contacts.length) this.bus?.emit('fields:contacts', { tick: state.tick, contacts });
+    cast?.finish();
   },
 
   _publish() {
@@ -163,8 +230,19 @@ export const battle = {
 
   _seed() { return hash32(this.state?.meta?.seed || 1, this.state?.run?.seed || 0, 'light') || 1; },
 
+  /** The light ships' rows and, after them, the Brood's. */
   kinds() {
-    return this._kinds ||= buildLightKinds({ makeSpec: makeEnemySpawnSpec, applyFeel: applySwarmFeelSpec,
+    if (this._kinds) return this._kinds;
+    const light = this._lightKinds();
+    const brood = buildBroodKinds({ first: light.rows.length });
+    // A wreck left behind stays the payload the rope can take (systems/combat.js), not a row.
+    for (const row of brood.rows) row.REMAIN = 0;
+    return this._kinds = { rows: [...light.rows, ...brood.rows], meta: [...light.meta, ...brood.meta],
+      broodFirst: light.rows.length, indexOf: light.indexOf, broodIndexOf: brood.indexOf };
+  },
+
+  _lightKinds() {
+    return buildLightKinds({ makeSpec: makeEnemySpawnSpec, applyFeel: applySwarmFeelSpec,
       doctrine: DOCTRINE_TIMINGS, boltRadius: modelTruthBoltRadius, statuses: STATUS_DEFS,
       tug: { ...TUG, damage: BROOD_CHARGER_SLAM_DAMAGE, shoveDv: BROOD_CHARGER_SHOVE_DV },
       mine: { triggerRadius: MINE_TRIGGER_RADIUS, damage: MINE_BLAST_DAMAGE,
@@ -182,6 +260,133 @@ export const battle = {
     return true;
   },
 
+  /** What the wave planner holds of the Brood's rows. A ticket learns its row when the body is born. */
+  _broodRows() {
+    const row = (ticket) => (ticket && !ticket.gone && ticket.slot != null && this._table?.live(ticket.slot, ticket.gen)
+      ? ticket.slot : -1);
+    return {
+      spawn: (kindId, x, z) => {
+        const kind = this.kinds().broodIndexOf(kindId);
+        if (!kind || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+        const ticket = { slot: null, gen: 0, gone: false };
+        this._queue.push({ kind, x, z, vx: 0, vz: 0, hx: 0, hz: 0, ticket });
+        return ticket;
+      },
+      phase: (ticket) => {
+        if (ticket && !ticket.gone && ticket.slot == null) return L.IDLE;
+        const i = row(ticket);
+        return i < 0 ? -1 : this._table.world.mark.PHASE[i];
+      },
+      pos: (ticket) => {
+        const i = row(ticket);
+        return i < 0 ? null : { x: this._table.x(i), z: this._table.z(i) };
+      },
+      holdFire: (ticket) => {
+        const i = row(ticket);
+        if (i >= 0) this._table.world.body.COOL[i] = Math.max(this._table.world.body.COOL[i], 0.1);
+      },
+      live: () => {
+        const out = [];
+        const kinds = this.kinds();
+        this._eachBrood((i, t) => out.push({ alive: true, pos: { x: t.x(i), z: t.z(i) },
+          vel: { x: t.world.body.VX[i], z: t.world.body.VZ[i] }, radius: t.world.body.RAD[i] }));
+        for (const q of this._queue) {
+          if (q.kind >= kinds.broodFirst) out.push({ alive: true, pos: { x: q.x, z: q.z }, vel: { x: 0, z: 0 }, radius: kinds.rows[q.kind].RADIUS });
+        }
+        return out;
+      },
+      clear: () => this._clearBrood(),
+      cull: (x, z, beyond) => this._eachBrood((i, t) => {
+        if (Math.hypot(t.x(i) - x, t.z(i) - z) >= beyond) t.free(i);
+      }),
+      /** Tie a Tendril link behind another, or to a point. A link that broke off stays loose. */
+      chain: (ticket, lead, tie = true) => {
+        const i = row(ticket);
+        if (i < 0) return;
+        const t = this._table, body = t.world.body;
+        if (lead.slot !== undefined) {
+          const j = row(lead);
+          if (j < 0) return;
+          body.CHAN[i] = j + 1;
+          body.CHANSER[i] = t.world.mark.SERIAL[j];
+          return;
+        }
+        if (tie) body.CHAN[i] = -1;
+        body.TELEX[i] = lead.x - t.origin.x;
+        body.TELEZ[i] = lead.z - t.origin.z;
+      },
+      kill: (ticket) => {
+        const i = row(ticket);
+        if (i >= 0) this._table.hit(i, 2 * this._table.world.body.HULL[i], L.C_SHOT, true);
+        else if (ticket) ticket.gone = true;
+      },
+      /** The saucer's pack: every body eases toward `speed` at the disc, past its own top speed. */
+      disc: (x, z, speed, share, wall) => this._eachBrood((i, t) => {
+        const dx = x - t.x(i), dz = z - t.z(i);
+        const d = Math.hypot(dx, dz);
+        if (wall > 0 && d < wall) t.hit(i, 2 * t.world.body.HULL[i], L.C_BLAST, true);
+        else if (d > 24) t.push(i, (dx / d * speed - t.world.body.VX[i]) * share, (dz / d * speed - t.world.body.VZ[i]) * share, 0.1, false);
+      }),
+      anger: (x, z) => this._table?.anger(x, z, BROOD_AGGRESSION.radius, BROOD_AGGRESSION.seconds),
+      /** The Domino legendary's shove. Returns how many moved. */
+      shove: (center) => {
+        let moved = 0;
+        this._eachBrood((i, t) => {
+          const dv = dominoDeltaVelocity(center, { x: t.x(i), z: t.z(i) });
+          if (!dv.x && !dv.z) return;
+          t.push(i, dv.x, dv.z, 0, true);
+          moved++;
+        });
+        return moved;
+      },
+      count: () => this._broodCount(),
+      /** Bury and tell what has died since the last step, while its round is still the live one. */
+      settle: () => {
+        const t = this._table;
+        if (!t || t.idle()) return;
+        t.world.call.reap();
+        this._drain(t);
+      },
+    };
+  },
+
+  /** Every living Brood body's slot. */
+  _eachBrood(visit) {
+    const t = this._table;
+    if (!t || !t.rows()) return;
+    const { mark, h } = t.world, first = this.kinds().broodFirst;
+    for (let i = 0; i < h[L.H_BHIGH]; i++) {
+      if (mark.CLASS[i] === L.ENEMY && mark.KIND[i] >= first && !t.dead(i)) visit(i, t);
+    }
+  },
+
+  /** Alive or waiting to be born. The light ledger must not wait on these. */
+  _broodCount() {
+    let n = 0;
+    this._eachBrood(() => n++);
+    if (this._queue.length) for (const q of this._queue) if (q.kind >= this.kinds().broodFirst) n++;
+    return n;
+  },
+
+  /** A new plan sweeps the last round's Brood away: no bursts, no young, no wrecks, no pay. */
+  _clearBrood() {
+    const first = this._queue.length || this._table ? this.kinds().broodFirst : 0;
+    for (let i = this._queue.length - 1; i >= 0; i--) {
+      if (this._queue[i].kind < first) continue;
+      if (this._queue[i].ticket) this._queue[i].ticket.gone = true;
+      this._queue.splice(i, 1);
+    }
+    const t = this._table;
+    if (!t || !t.rows()) return;
+    const { mark, shot, h } = t.world;
+    for (let i = 0; i < h[L.H_BHIGH]; i++) if (mark.CLASS[i] && mark.KIND[i] >= first) t.free(i);
+    // Pools, and lobs still in the air: they expire as nothing.
+    for (let s = 0; s < h[L.H_QN]; s++) {
+      if (shot.Q_STYLE[s] !== 3 && !(shot.Q_STYLE[s] === 2 && shot.Q_KIND[s] >= first)) continue;
+      shot.Q_STYLE[s] = shot.Q_LIFE[s] = shot.Q_DAMAGE[s] = shot.Q_BLAST[s] = 0;
+    }
+  },
+
   _birth(table, signature) {
     for (const s of this._queue) {
       let { hx, hz } = s;
@@ -190,7 +395,11 @@ export const battle = {
         hx = (signature.pos.x - s.x) / d;
         hz = (signature.pos.z - s.z) / d;
       }
-      table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
+      const slot = table.spawn(s.kind, L.ENEMY, s.x, s.z, s.vx, s.vz, hx, hz);
+      if (s.ticket) {
+        if (slot < 0) s.ticket.gone = true;
+        else { s.ticket.slot = slot; s.ticket.gen = table.world.mark.GEN[slot]; }
+      }
     }
     this._queue.length = 0;
   },
@@ -210,6 +419,7 @@ export const battle = {
     f[L.F_HUNT] = state.mode === 'flight' && player.alive !== false ? 1 : 0;
     // In Swarm a bump nobody caused is free; elsewhere it wounds a little and never kills (impulseKernel's law).
     const swarm = state.run?.kind === 'survival' && isSwarmRuleset(state.run.ruleset);
+    for (const [name, value] of Object.entries(BROOD_SETTINGS)) f[L[`F_${name}`]] = value;
     f[L.F_BOWL] = LIGHT_LAW.bowl;
     f[L.F_TUMBLE] = LIGHT_LAW.tumble;
     f[L.F_SHOVE] = LIGHT_LAW.shove;
@@ -267,8 +477,10 @@ export const battle = {
       // Cruising through a crowd only shoves it aside; the ram is a hull boosting or fitted for it, as it is for pay.
       const cruising = e === player && !owned;
       out.O_RAM[i] = cruising ? 0 : 1;
-      out.O_PLOUGH[i] = cruising ? 0 : ploughSpeed(e, owned, state.playerId, player.team);
-      out.O_PLOUGHHULL[i] = LIGHT_LAW.ploughHull;
+      // A cruising pilot still pops what is brittle (the Brood), unpaid; no hull is low enough to count.
+      out.O_PLOUGH[i] = cruising ? LIGHT_LAW.ploughPlayer : ploughSpeed(e, owned, state.playerId, player.team);
+      out.O_PLOUGHHULL[i] = cruising ? 0 : LIGHT_LAW.ploughHull;
+      out.O_SALVAGE[i] = e.type === 'payload' && e.data?.broodRemain ? e.id : 0;
       list.push(e);
     };
     const near = (e) => e && e !== signature && e.alive !== false && e.collides !== false && e.pos
@@ -336,6 +548,12 @@ export const battle = {
     const meta = this.kinds().meta;
     const dead = [];
     const how = new Map();
+    const met = new Map();
+    const spent = new Set();
+    const run = state.run;
+    const inRound = run?.phase === 'active' && state.mode === 'flight';
+    const first = this.kinds().broodFirst;
+    const broodDead = [];
     const epoch = this._epoch;
     const pilot = state.entities?.get?.(state.playerId);
     world.drain((type, slot, gen, x, z, a, b, c, kind, dx, dz, team) => {
@@ -345,12 +563,18 @@ export const battle = {
       // A row told this step may already be buried or reborn: who did it rides in the event, never in the row.
       const pattern = meta[kind]?.pattern || 'hit';
       const spares = (target) => target === pilot && team === pilot.team;
+      // The old Brood only ran while a round was live: its rows hurt nobody between rounds.
+      const brood = (type === L.E_STRIKE || type === L.E_BLAST) && kind >= first;
+      if (brood && !inRound) return;
+      const family = kind >= first ? meta[kind]?.id.split(':')[0] : null;
       if (type === L.E_STRIKE) {
         const target = list[a];
         if (target && !spares(target)) {
-          const ram = pattern === 'RAM';
-          this._hurtOutside(target, ram ? b * swarmRamTakenScale(state) : b, wx, wz,
-            ram ? RAM_ORIGIN : `light_${pattern.toLowerCase()}`);
+          const ram = pattern === 'RAM' || pattern === 'SAW';
+          let source = ram ? RAM_ORIGIN : `light_${pattern.toLowerCase()}`;
+          // A pool's bite carries no row of its own (slot -1).
+          if (family) source = slot < 0 ? 'brood_acid_pool' : BROOD_SOURCE[family] || `brood_${family}`;
+          this._hurtOutside(target, ram ? b * swarmRamTakenScale(state) : b, wx, wz, source);
           this._shove(target, { x: dx, z: dz }, c);
         }
       } else if (type === L.E_SHOTHIT) {
@@ -362,24 +586,51 @@ export const battle = {
       } else if (type === L.E_CRASH) {
         // What it met: the pilot's hull, something of his making, or (-1) another row or a wall.
         const other = a >= 0 ? list[a] : null;
+        met.set(`${slot}:${gen}`, other);
+        if (other) this._thrownWreck(table, other, b, spent);
         how.set(`${slot}:${gen}`, other === pilot && pilot ? 'ram' : 'thrown');
       } else if (type === L.E_HURT) {
         // Only the pilot's own work is printed, as for ships in Swarm (dx carries that on a hurt row).
-        if (dx > 0 && meta[kind]?.role !== 'none' && b !== L.C_SELF && b !== L.C_CLEAR && a > 0) this._addHurt(wx, wz, a);
+        if (dx > 0 && meta[kind]?.role !== 'none' && meta[kind]?.role !== 'brood' && b !== L.C_SELF && b !== L.C_CLEAR && a > 0) this._addHurt(wx, wz, a);
       } else if (type === L.E_SHOVE) {
+        // Between rounds with no light ship left, only leftover Brood could be dragging: it does not.
+        if (!inRound && run?.kind === 'survival' && !(this.pack.count() > 0)) return;
         if (list[a]) queuePhysicsImpulse(list[a], { x: b, z: c }, { tick: state.tick });
       } else if (type === L.E_BLAST) {
         for (const e of list) {
           if ((e.type !== 'ship' && e.type !== 'drone') || spares(e)) continue;
+          // A lobbed splash (no body of its own) is aimed at the pilot and takes nobody else.
+          if (family && slot < 0 && e !== pilot) continue;
           if (Math.hypot(e.pos.x - wx, e.pos.z - wz) > a + (e.radius || 6)) continue;
-          this._hurtOutside(e, b, wx, wz, 'light_blast');
+          this._hurtOutside(e, b, wx, wz, family ? BROOD_SOURCE[family] || `brood_${family}` : 'light_blast');
           this._shove(e, away(wx, wz, e.pos), c);
         }
-        this.bus?.emit('light:blast', { pos: { x: wx, z: wz }, radius: a });
+        if (!family) this.bus?.emit('light:blast', { pos: { x: wx, z: wz }, radius: a });
+        // A lobbed splash has no body of its own (slot -1); a burst is a body going off.
+        else if (slot >= 0) this.bus?.emit('swarm:broodBurst', { familyId: family, pos: { x: wx, z: wz }, radius: a,
+          strain: meta[kind].id.split(':')[1] });
+      } else if (type === L.E_TELL) {
+        const def = family ? FAMILY.get(family) : null;
+        const tell = def?.telegraph;
+        if (tell?.line && inRound) this.bus?.emit('swarm:broodTelegraph', { familyId: family, bark: tell.bark, line: tell.line,
+          cue: tell.cue, pos: { x: wx, z: wz } });
+      } else if (type === L.E_WARDED) {
+        if (slot >= 0 && kind >= first) this.bus?.emit('swarm:broodShielded', { wave: run?.wave || 0, targetId: `light:${slot}:${gen}`, pos: { x: wx, z: wz } });
+      } else if (type === L.E_SPENT) {
+        this.bus?.emit('swarm:broodRemainsSpent', { entityId: a });
       } else if (type === L.E_DIED) {
         // The row may already be reborn: take everything from the event.
         const died = meta[c];
-        if (a !== L.C_CLEAR && died && died.role !== 'none') {
+        if (a !== L.C_CLEAR && died?.role === 'brood') {
+          const struck = met.get(`${slot}:${gen}`);
+          let cause = a === L.C_ROPE ? 'collision' : CAUSE_NAMES[a] || 'direct';
+          // Ploughed or hit by something moving is a collision; flung into something still is the terrain.
+          if (a === L.C_CRASH && struck && Math.hypot(struck.vel?.x || 0, struck.vel?.z || 0) >= LIGHT_LAW.bowl) cause = 'collision';
+          if (!SWARM_BROOD_KILL_CAUSES.includes(cause)) cause = 'direct';
+          const same = world.mark.GEN[slot] === gen;
+          broodDead.push({ id: died.id.split(':')[0], cause, credited: b > 0, x: wx, z: wz, threat: died.threat,
+            key: `light:${slot}:${gen}`, vel: same ? { x: world.body.VX[slot], z: world.body.VZ[slot] } : { x: 0, z: 0 } });
+        } else if (a !== L.C_CLEAR && died && died.role !== 'none') {
           dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
             how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
@@ -389,6 +640,56 @@ export const battle = {
     });
     this._how.clear();
     if (dead.length && this._epoch === epoch) this._tellKills(dead);
+    if (broodDead.length && this._epoch === epoch) this._tellBrood(broodDead);
+  },
+
+  /** The step's Brood dead, in the receipts the old engine sent: kills by cause, pay, fall places, wrecks. */
+  _tellBrood(rows) {
+    const state = this.state, run = state.run;
+    const wave = run?.wave || 0;
+    const canPay = isSwarmRuleset(run?.ruleset) && run.phase === 'active' && state.mode === 'flight';
+    for (const cause of SWARM_BROOD_KILL_CAUSES) {
+      const batch = rows.filter((r) => r.cause === cause);
+      if (!batch.length) continue;
+      const paid = canPay ? batch.filter((r) => r.credited) : [];
+      const credits = paid.reduce((n, r) => n + r.threat.credits, 0);
+      const score = paid.reduce((n, r) => n + r.threat.baseScore, 0);
+      this.bus?.emit('swarm:broodKills', { count: paid.length, removedCount: batch.length,
+        environmentalCount: batch.filter((r) => !r.credited).length, cause, pos: { x: batch[0].x, z: batch[0].z },
+        credits, score, wave });
+      // Read after the kills: the chain has already counted them.
+      const mult = this.registry?.get?.('swarmChain')?.livePayMultiplier?.() ?? 1;
+      const xp = Math.round(paid.length * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(mult));
+      if (credits > 0 || score > 0 || xp > 0) {
+        this.bus?.emit('run:awardRequested', { credits, score, xp, reason: 'brood', wave,
+          killReward: killRewardOrigin(null, { x: paid[0].x, z: paid[0].z }, paid.length, 1) });
+      }
+    }
+    const fallen = rows.filter((r) => r.credited);
+    if (fallen.length && canPay) {
+      this.bus?.emit('swarm:broodDeathPositions', { wave, deaths: fallen.map((r) => ({ key: r.key, pos: { x: r.x, z: r.z } })) });
+    }
+    for (const r of rows) {
+      const rem = FAMILY.get(r.id)?.remains;
+      if (!rem) continue;
+      this.bus?.emit('swarm:broodRemains', { familyId: r.id, kind: rem.kind, name: rem.name, mass: rem.mass,
+        radius: rem.radius, splashRadius: rem.splashRadius || 0, glueS: rem.glueS || 0, whipMult: rem.whipMult || 1,
+        pos: { x: r.x, z: r.z }, vel: r.vel, wave });
+    }
+  },
+
+  /** A thrown wreck that bursts takes the rows around it, on the pilot's account, and is used up. */
+  _thrownWreck(table, wreck, speed, spent) {
+    const remain = wreck.type === 'payload' && wreck.alive !== false ? wreck.data?.broodRemain : null;
+    // The wreck itself must be flying: a body that dashes into a resting one leaves it lying, still the pilot's to throw.
+    if (!(remain?.splashRadius > 0) || !(speed >= LIGHT_LAW.bowl)
+      || !(Math.hypot(wreck.vel?.x || 0, wreck.vel?.z || 0) >= LIGHT_LAW.bowl) || spent.has(wreck.id)) return;
+    spent.add(wreck.id);
+    const credited = playerOwnsBody(this.state, wreck);
+    for (const i of table.disc(wreck.pos.x, wreck.pos.z, remain.splashRadius)) {
+      if (!table.dead(i)) table.hit(i, 2 * (table.world.body.HULL[i] + table.world.body.SHIELD[i]), L.C_BLAST, credited);
+    }
+    this.bus?.emit('swarm:broodRemainsSpent', { entityId: wreck.id });
   },
 
   _addHurt(x, z, amount) {

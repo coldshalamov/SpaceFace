@@ -37,7 +37,7 @@ const hot = ([r, g, b]) => r > g && r > b;
 
 test('one skin table: every name is a hull, and the numbers are the ones the simulation sends', () => {
   const hulls = createLightHulls(bytes);
-  assert.deepEqual([...hulls.names].sort(), LIGHT_SKIN_NAMES.filter(Boolean).sort());
+  assert.deepEqual([...hulls.names].sort(), LIGHT_SKIN_NAMES.filter((name) => name && !name.startsWith('brood:')).sort());
   assert.deepEqual(Object.values(LIGHT_SKIN_BY_ENEMY), [1, 2, 3, 4, 5, 6, 7, 8, 9], 'lightKinds.js numbers enemies in this order');
   assert.equal(LIGHT_SKIN.mine, 10);
   assert.equal(new Set(LIGHT_SKIN_NAMES).size, LIGHT_SKIN_NAMES.length);
@@ -48,8 +48,10 @@ test('every hull mesh is built with its instance data before anything is seen', 
   const swarm = make();
   for (let skin = 1; skin < LIGHT_SKIN_NAMES.length; skin++) {
     const mesh = swarm.batches.bodies[skin].mesh;
-    assert.equal(mesh.geometry.name, `LightHull_${LIGHT_SKIN_NAMES[skin]}`);
-    for (const name of ['position', 'color', 'aGlow', 'aSurface', 'aLife', 'aShield']) assert.ok(mesh.geometry.getAttribute(name), `${name} on ${mesh.name}`);
+    // The Brood are shaped in code (render/broodShapes.js), not read from the hull file.
+    const brood = LIGHT_SKIN_NAMES[skin].startsWith('brood:');
+    if (!brood) assert.equal(mesh.geometry.name, `LightHull_${LIGHT_SKIN_NAMES[skin]}`);
+    for (const name of brood ? ['position', 'color', 'aLife', 'aShield'] : ['position', 'color', 'aGlow', 'aSurface', 'aLife', 'aShield']) assert.ok(mesh.geometry.getAttribute(name), `${name} on ${mesh.name}`);
     assert.ok(mesh.instanceColor && !mesh.castShadow && mesh.receiveShadow && mesh.material.fog);
   }
   assert.equal(swarm.meshes().length, LIGHT_SKIN_NAMES.length - 1 + 9);

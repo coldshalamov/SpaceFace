@@ -1,0 +1,818 @@
+namespace battle
+
+// The Brood's families as rows (data/broodKinds.js): everything a family does that is not flying, shooting,
+// ramming, lobbing or latching. Each part is switched on by a number in the kind row, so other kinds pass through.
+//   brood_step    once per body per step, from bt_attack: fuses, burrows, clouds, linkers, mothers, saws, beams, welders
+//   brood_deaths  from bt_reap, before anything is told or freed: bursts, shards, young, remains, moods
+//   brood_acid    from bt_shots: what lies on the floor bites
+
+/// Kill through the one damage door, so wards, shields and swells still answer.
+pub fn lethal(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, cause: u32, credited: bool) {
+    let n = h[H_BCAP].to_u64()
+    let _ = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], cause, credited)
+}
+
+priv fn br_unit(x: f32, z: f32) -> (f32, f32, f32) {
+    let l = (x * x + z * z).sqrt()
+    if l > 0.0001 { (x / l, z / l, l) } else { (1.0, 0.0, 0.0) }
+}
+
+/// Turn a unit vector by a small angle (under one radian). Series, because Blood's sin and cos are not exact.
+priv fn br_turn(x: f32, z: f32, a: f32) -> (f32, f32) {
+    let s = a * a
+    let c = 1.0 - s / 2.0 + s * s / 24.0 - s * s * s / 720.0
+    let n = a * (1.0 - s / 6.0 + s * s / 120.0 - s * s * s / 5040.0)
+    let (ux, uz, _) = br_unit(x * c - z * n, x * n + z * c)
+    (ux, uz)
+}
+
+/// Is the pilot's hull against something solid?
+pub fn brood_scrapes(h: [u32], o: [f32]) -> bool {
+    let m = h[H_OCAP].to_u64()
+    let touching = false
+    for j in 1..h[H_ON].to_u64() {
+        if o[O_KIND * m + j] < 3.0 { continue }
+        let dx = o[O_X * m + j] - o[O_X * m]
+        let dz = o[O_Z * m + j] - o[O_Z * m]
+        let reach = o[O_R * m + j] + o[O_R * m] + 1.0
+        if dx * dx + dz * dz <= reach * reach { touching = true }
+    }
+    touching
+}
+
+/// Who is linked to whom. The pair point at each other, so a slot born again (LINK 0) ends the link by itself.
+priv fn br_unlink(h: [u32], mut u: [u32], i: u64, j: u64) {
+    let n = h[H_BCAP].to_u64()
+    u[LINK * n + i] = 0
+    if u[LINK * n + j] == i.to_u32() + 1 {
+        u[LINK * n + j] = 0
+        u[FLAGS * n + j] = u[FLAGS * n + j] & (FLAG_DEAD | FLAG_NOSTEER | FLAG_NOPAY | FLAG_SPENT | FLAG_NOSHARD)
+    }
+}
+
+priv fn br_link(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut e: [f32], g: [u32], i: u64, range: f32, reform: f32) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    if u[LINK * n + i] != 0 {
+        let j = u[LINK * n + i].to_u64() - 1
+        if u[CLASS * n + j] != ENEMY || u[LINK * n + j] != i.to_u32() + 1 || (u[FLAGS * n + j] & FLAG_DEAD) != 0 {
+            u[LINK * n + i] = 0
+        } else {
+            let dx = b[X * n + j] - x
+            let dz = b[Z * n + j] - y
+            let wait: f32 = if dx * dx + dz * dz > range * range * 1.5 { 1.5 } else { 0.0 }
+            // Anything flown through the beam cuts it, the pilot's own hull included.
+            let cut = f[F_BOWL]
+            for w in 0..h[H_ON].to_u64() {
+                let vx = o[O_VX * m + w]
+                let vz = o[O_VZ * m + w]
+                if cut > 0.0 && vx * vx + vz * vz >= cut * cut && circle_t(x, y, dx, dz, o[O_X * m + w], o[O_Z * m + w], o[O_R * m + w] + 1.0) <= 1.0 { wait = reform }
+            }
+            if wait > 0.0 {
+                br_unlink(h, mut u, i, j)
+                b[COOL * n + i] = wait
+            } else {
+                u[FLAGS * n + j] = u[FLAGS * n + j] | FLAG_SHIELDED
+            }
+        }
+    }
+    if u[LINK * n + i] == 0 {
+        b[COOL * n + i] = (b[COOL * n + i] - f[F_DT]).max(0.0)
+        if b[COOL * n + i] <= 0.0 {
+            let cols = h[H_COLS].to_i32()
+            let items = g_items(h)
+            let best = range * range
+            let found = false
+            let at: u64 = 0
+            let c0 = cell_of(x - range - CELL, f[F_GX], cols)
+            let c1 = cell_of(x + range + CELL, f[F_GX], cols)
+            for row in cell_of(y - range - CELL, f[F_GZ], cols)..=cell_of(y + range + CELL, f[F_GZ], cols) {
+                let (lo, hi) = span(h, g, row, c0, c1)
+                for s in lo..hi {
+                    let item = g[items + s]
+                    if item >= IS_OUT { continue }
+                    let j = item.to_u64()
+                    if j == i || u[CLASS * n + j] != ENEMY || u[LINK * n + j] != 0 || (u[FLAGS * n + j] & (FLAG_DEAD | FLAG_SHIELDED)) != 0
+                        || k[u[KIND * n + j].to_u64() * K_W + K_LINK] > 0.0 { continue }
+                    let dx = b[X * n + j] - x
+                    let dz = b[Z * n + j] - y
+                    if dx * dx + dz * dz < best {
+                        best = dx * dx + dz * dz
+                        at = j
+                        found = true
+                    }
+                }
+            }
+            if found {
+                u[LINK * n + i] = at.to_u32() + 1
+                u[LINK * n + at] = i.to_u32() + 1
+                u[FLAGS * n + at] = u[FLAGS * n + at] | FLAG_SHIELDED
+                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 0.0, u[KIND * n + i].to_f32())
+            }
+        }
+    }
+}
+
+/// Break out of the rock on the pilot's side.
+priv fn br_emerge(h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let rad = b[RAD * n + i]
+    let out = rad + 4.0
+    for j in 1..h[H_ON].to_u64() {
+        if o[O_KIND * m + j] < 3.0 { continue }
+        let dx = x - o[O_X * m + j]
+        let dz = y - o[O_Z * m + j]
+        let r = o[O_R * m + j]
+        if dx * dx + dz * dz < r * r { out = out.max(r + rad + 2.0) }
+    }
+    let (ux, uz, _) = br_unit(f[F_AIMX] - x, f[F_AIMZ] - y)
+    let speed = k[u[KIND * n + i].to_u64() * K_W + K_SPEED]
+    b[X * n + i] = x + ux * out
+    b[Z * n + i] = y + uz * out
+    b[VX * n + i] = ux * speed
+    b[VZ * n + i] = uz * speed
+    b[HX * n + i] = ux
+    b[HZ * n + i] = uz
+    b[CLOCK * n + i] = 0.0
+    b[PLAN * n + i] = 0.0
+    u[PHASE * n + i] = IDLE
+}
+
+/// A planted turret: tracks through its warning, then drags a beam across the room. Stone stops it; bodies do not.
+priv fn br_beam(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut e: [f32], g: [u32], i: u64, r: u64) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let dt = f[F_DT]
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let gen = u[GEN * n + i].to_f32()
+    let phase = u[PHASE * n + i]
+    let range = k[r + K_RANGE]
+    let arc = k[r + K_PUSH]
+    let (ax, az, d) = br_unit(f[F_AIMX] - x, f[F_AIMZ] - y)
+    if phase == IDLE {
+        if f[F_HUNT] != 0.0 {
+            b[COOL * n + i] = (b[COOL * n + i] - dt).max(0.0)
+            if b[COOL * n + i] <= 0.0 && d <= range * 1.2 {
+                u[PHASE * n + i] = WINDUP
+                b[CLOCK * n + i] = k[r + K_WINDUP]
+                b[PLAN * n + i] = k[r + K_WINDUP]
+                b[HX * n + i] = ax
+                b[HZ * n + i] = az
+                b[TELEX * n + i] = x + ax * range
+                b[TELEZ * n + i] = y + az * range
+                tell(mut h, mut e, E_TELL, i.to_f32(), gen, x, y, P_BEAM.to_f32(), k[r + K_WINDUP], u[KIND * n + i].to_f32())
+            }
+        }
+    } else if phase == WINDUP {
+        b[HX * n + i] = ax
+        b[HZ * n + i] = az
+        b[TELEX * n + i] = x + ax * range
+        b[TELEZ * n + i] = y + az * range
+        b[CLOCK * n + i] -= dt
+        if b[CLOCK * n + i] <= 0.0 {
+            let (sx, sz) = br_turn(ax, az, -0.5 * arc)
+            b[HX * n + i] = sx
+            b[HZ * n + i] = sz
+            b[EXTRA * n + i] = 0.0
+            u[PHASE * n + i] = STRIKE
+            b[CLOCK * n + i] = k[r + K_STRIKE]
+            b[PLAN * n + i] = k[r + K_STRIKE]
+        }
+    } else if phase == STRIKE {
+        b[CLOCK * n + i] -= dt
+        let (hx, hz) = br_turn(b[HX * n + i], b[HZ * n + i], arc * dt / k[r + K_STRIKE].max(dt))
+        b[HX * n + i] = hx
+        b[HZ * n + i] = hz
+        let width = k[r + K_BLAST]
+        let cover: f32 = 1.0
+        for j in 1..h[H_ON].to_u64() {
+            if o[O_KIND * m + j] < 3.0 { continue }
+            cover = cover.min(circle_t(x, y, hx * range, hz * range, o[O_X * m + j], o[O_Z * m + j], o[O_R * m + j] + width))
+        }
+        let dx = hx * range * cover
+        let dz = hz * range * cover
+        b[TELEX * n + i] = x + dx
+        b[TELEZ * n + i] = y + dz
+        // EXTRA: the pilot is bitten once a sweep.
+        if h[H_ON] > 0 && b[EXTRA * n + i] == 0.0 && circle_t(x, y, dx, dz, o[O_X * m], o[O_Z * m], width + o[O_R * m]) <= 1.0 {
+            b[EXTRA * n + i] = 1.0
+            tell(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DAMAGE], 0.0)
+            tell_more(h, mut e, u[KIND * n + i].to_f32(), hx, hz, u[TEAM * n + i].to_f32())
+        }
+        let cols = h[H_COLS].to_i32()
+        let items = g_items(h)
+        let wide = width + MAX_R + CELL
+        let c0 = cell_of(x.min(x + dx) - wide, f[F_GX], cols)
+        let c1 = cell_of(x.max(x + dx) + wide, f[F_GX], cols)
+        for row in cell_of(y.min(y + dz) - wide, f[F_GZ], cols)..=cell_of(y.max(y + dz) + wide, f[F_GZ], cols) {
+            let (lo, hi) = span(h, g, row, c0, c1)
+            for s in lo..hi {
+                let item = g[items + s]
+                if item >= IS_OUT { continue }
+                let j = item.to_u64()
+                if j == i || u[CLASS * n + j] != ENEMY || u[PHASE * n + j] == BURIED { continue }
+                if circle_t(x, y, dx, dz, b[X * n + j], b[Z * n + j], width + b[RAD * n + j]) <= 1.0 {
+                    lethal(mut h, mut b, mut u, mut e, j, C_CRASH, b[CREDIT * n + j] > 0.0)
+                }
+            }
+        }
+        if b[CLOCK * n + i] <= 0.0 {
+            u[PHASE * n + i] = IDLE
+            b[CLOCK * n + i] = 0.0
+            b[PLAN * n + i] = 0.0
+            b[COOL * n + i] = k[r + K_COOLDOWN]
+        }
+    }
+}
+
+/// A welder: flies to the nearest remain (think, by TELE and TOLD) and turns K_SHOTS of them into a K_MINEKIND.
+/// A thing a welder can take: a remain row (j under the high mark) or a wreck body outside (past it).
+priv fn br_scrap(h: [u32], b: [f32], u: [u32], k: [f32], o: [f32], j: u64) -> (bool, f32, f32) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let high = h[H_BHIGH].to_u64()
+    if j < high {
+        if u[CLASS * n + j] != PIECE || (u[FLAGS * n + j] & FLAG_DEAD) != 0
+            || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_REMAIN) == 0 { (false, 0.0, 0.0) }
+        else { (true, b[X * n + j], b[Z * n + j]) }
+    } else {
+        let w = j - high
+        if !(o[O_SALVAGE * m + w] > 0.0) { (false, 0.0, 0.0) } else { (true, o[O_X * m + w], o[O_Z * m + w]) }
+    }
+}
+
+/// Use one up, quietly. A wreck outside belongs to JavaScript, which is told to take it away.
+priv fn br_spend(mut h: [u32], mut u: [u32], mut o: [f32], mut e: [f32], j: u64) {
+    let n = h[H_BCAP].to_u64()
+    let high = h[H_BHIGH].to_u64()
+    if j < high {
+        u[FLAGS * n + j] = u[FLAGS * n + j] | FLAG_DEAD | FLAG_SPENT
+        u[CAUSE * n + j] = C_CLEAR
+    } else {
+        let at = O_SALVAGE * h[H_OCAP].to_u64() + j - high
+        let id = o[at]
+        // Gone from this step's list too, or a second welder finishing now would use the same wreck.
+        o[at] = 0.0
+        tell(mut h, mut e, E_SPENT, -1.0, 0.0, 0.0, 0.0, id, 0.0, 0.0)
+    }
+}
+
+priv fn br_salvage(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], mut e: [f32], i: u64, r: u64) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let dt = f[F_DT]
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let range = k[r + K_RANGE]
+    let phase = u[PHASE * n + i]
+    let need = k[r + K_SHOTS].max(1.0).to_u32()
+    let high = h[H_BHIGH].to_u64()
+    let all = high + h[H_ON].to_u64()
+    if b[BUDGET * n + i] < 1.0 {
+        b[TOLD * n + i] = 0.0
+    } else if phase == IDLE {
+        b[COOL * n + i] = (b[COOL * n + i] - dt).max(0.0)
+        let best: f32 = 800.0 * 800.0
+        let found = false
+        let at: u64 = 0
+        let near: u32 = 0
+        for j in 0..all {
+            let (ok, sx, sz) = br_scrap(h, b, u, k, o, j)
+            if !ok { continue }
+            let dx = sx - x
+            let dz = sz - y
+            let dd = dx * dx + dz * dz
+            if dd <= range * range { near += 1 }
+            if dd < best {
+                best = dd
+                at = j
+                found = true
+            }
+        }
+        b[TOLD * n + i] = if found { 1.0 } else { 0.0 }
+        if found {
+            let (_, sx, sz) = br_scrap(h, b, u, k, o, at)
+            b[TELEX * n + i] = sx
+            b[TELEZ * n + i] = sz
+            if f[F_HUNT] != 0.0 && b[COOL * n + i] <= 0.0 && near >= need {
+                u[PHASE * n + i] = WINDUP
+                b[CLOCK * n + i] = k[r + K_WINDUP]
+                b[PLAN * n + i] = k[r + K_WINDUP]
+                // A row is named by slot and serial; an outside wreck by minus its entity id, which outlives the list.
+                if at < high {
+                    b[CHAN * n + i] = at.to_f32() + 1.0
+                    b[CHANSER * n + i] = u[SERIAL * n + at].to_f32()
+                } else {
+                    b[CHAN * n + i] = 0.0 - o[O_SALVAGE * m + at - high]
+                }
+                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, P_SALVAGE.to_f32(), k[r + K_WINDUP], u[KIND * n + i].to_f32())
+            }
+        }
+    } else if phase == WINDUP {
+        let chan = b[CHAN * n + i]
+        let at: u64 = 0
+        let ok = false
+        if chan > 0.0 {
+            at = chan.to_u64() - 1
+            ok = u[SERIAL * n + at].to_f32() == b[CHANSER * n + i]
+        } else {
+            for w in 0..h[H_ON].to_u64() {
+                if o[O_SALVAGE * m + w] == 0.0 - chan {
+                    at = high + w
+                    ok = true
+                }
+            }
+        }
+        let sx: f32 = 0.0
+        let sz: f32 = 0.0
+        if ok {
+            let (there_now, ax, az) = br_scrap(h, b, u, k, o, at)
+            ok = there_now
+            sx = ax
+            sz = az
+        }
+        let hold = k[r + K_CANCEL]
+        if !ok || (sx - x) * (sx - x) + (sz - y) * (sz - y) > hold * hold {
+            u[PHASE * n + i] = IDLE
+        } else {
+            b[TELEX * n + i] = sx
+            b[TELEZ * n + i] = sz
+            b[CLOCK * n + i] -= dt
+            if b[CLOCK * n + i] <= 0.0 {
+                u[PHASE * n + i] = IDLE
+                b[COOL * n + i] = k[r + K_COOLDOWN]
+                // What it needs may have been taken since the warning began. Then nothing is spent and nothing is made.
+                let there: u32 = 1
+                for j in 0..all {
+                    if j == at { continue }
+                    let (more, ax, az) = br_scrap(h, b, u, k, o, j)
+                    if more && (ax - x) * (ax - x) + (az - y) * (az - y) <= range * range { there += 1 }
+                }
+                if there >= need {
+                    // The welded remain first, then whatever else it needs from within reach.
+                    br_spend(mut h, mut u, mut o, mut e, at)
+                    let taken: u32 = 1
+                    for j in 0..all {
+                        if taken >= need { break }
+                        if j == at { continue }
+                        let (more, ax, az) = br_scrap(h, b, u, k, o, j)
+                        if more && (ax - x) * (ax - x) + (az - y) * (az - y) <= range * range {
+                            br_spend(mut h, mut u, mut o, mut e, j)
+                            taken += 1
+                        }
+                    }
+                    b[BUDGET * n + i] -= 1.0
+                    let _ = born(mut h, mut b, mut u, k, mut e, k[r + K_MINEKIND].to_u32(), ENEMY, x + 4.0, y + 4.0, 0.0, 0.0, 1.0, 0.0)
+                }
+            }
+        }
+    }
+}
+
+/// One link of the Tendril. It is placed, not flown: its velocity is whatever lands it behind its lead this step.
+priv fn br_chain(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], o: [f32], mut e: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let dt = f[F_DT]
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let chan = b[CHAN * n + i]
+    let lead = x
+    let leadz = y
+    let held = false
+    if chan > 0.0 {
+        let j = chan.to_u64() - 1
+        if u[CLASS * n + j] == ENEMY && u[SERIAL * n + j].to_f32() == b[CHANSER * n + i] && (u[FLAGS * n + j] & FLAG_DEAD) == 0 {
+            lead = b[X * n + j]
+            leadz = b[Z * n + j]
+            held = true
+        } else {
+            b[CHAN * n + i] = 0.0
+        }
+    } else if chan < 0.0 {
+        lead = b[TELEX * n + i]
+        leadz = b[TELEZ * n + i]
+        held = true
+    }
+    if held {
+        let (ux, uz, d) = br_unit(x - lead, y - leadz)
+        if d > 0.0001 && dt > 0.0 {
+            b[VX * n + i] = (lead + ux * 9.0 - x) / dt
+            b[VZ * n + i] = (leadz + uz * 9.0 - y) / dt
+            b[HX * n + i] = 0.0 - ux
+            b[HZ * n + i] = 0.0 - uz
+        }
+    } else {
+        // Broken off: a serpentine dive. A triangle wave stands in for sin, which Blood does not give exactly.
+        let (ux, uz, _) = br_unit(f[F_AIMX] - x, f[F_AIMZ] - y)
+        b[CLOCK * n + i] += dt
+        let turn = b[CLOCK * n + i] * 0.4934 + b[SEED * n + i]
+        let part = turn - turn.to_u32().to_f32()
+        let wob = (if part < 0.5 { 4.0 * part - 1.0 } else { 3.0 - 4.0 * part }) * 0.45
+        let (vx, vz, _) = br_unit(ux - uz * wob, uz + ux * wob)
+        b[VX * n + i] = vx * 62.0
+        b[VZ * n + i] = vz * 62.0
+        b[HX * n + i] = vx
+        b[HZ * n + i] = vz
+    }
+    b[COOL * n + i] = (b[COOL * n + i] - dt).max(0.0)
+    if f[F_HUNT] != 0.0 && b[COOL * n + i] <= 0.0 && h[H_ON] > 0 {
+        let dx = o[O_X * h[H_OCAP].to_u64()] - x
+        let dz = o[O_Z * h[H_OCAP].to_u64()] - y
+        let reach = b[RAD * n + i] + o[O_R * h[H_OCAP].to_u64()]
+        if dx * dx + dz * dz <= reach * reach {
+            let (ux, uz, _) = br_unit(dx, dz)
+            b[COOL * n + i] = 0.9
+            tell(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 8.0, 30.0)
+            tell_more(h, mut e, u[KIND * n + i].to_f32(), ux, uz, u[TEAM * n + i].to_f32())
+        }
+    }
+}
+
+/// A blade on its own: keeps its cruise, turns back at the room's edge and bites the pilot on a short rest.
+priv fn br_saw(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], mut e: [f32], i: u64, r: u64) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let cruise = k[r + K_SPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
+    let most = k[r + K_DASHSPEED]
+    let (ux, uz, speed) = br_unit(b[VX * n + i], b[VZ * n + i])
+    let go = speed.max(cruise).min(most)
+    let vx = ux * go
+    let vz = uz * go
+    b[COOL * n + i] = (b[COOL * n + i] - f[F_DT]).max(0.0)
+    if h[H_ON] > 0 {
+        let (tx, tz, d) = br_unit(o[O_X * m] - x, o[O_Z * m] - y)
+        if d > k[r + K_RANGE] {
+            vx = tx * cruise
+            vz = tz * cruise
+        }
+        // A step and a half of slack: the collision pass has already pushed it back to the skin.
+        if f[F_HUNT] != 0.0 && b[COOL * n + i] <= 0.0 && d <= b[RAD * n + i] + o[O_R * m] + 1.5 {
+            tell(mut h, mut e, E_STRIKE, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, k[r + K_DAMAGE], 0.0)
+            tell_more(h, mut e, u[KIND * n + i].to_f32(), tx, tz, u[TEAM * n + i].to_f32())
+            b[COOL * n + i] = k[r + K_COOLDOWN]
+            vx = -tx * cruise
+            vz = -tz * cruise
+        }
+    }
+    b[VX * n + i] = vx
+    b[VZ * n + i] = vz
+}
+
+/// Everything a brood row does by itself in one step. Called for every row before the attack walk.
+pub fn brood_step(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut o: [f32], mut e: [f32], g: [u32]) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let dt = f[F_DT]
+    let high = h[H_BHIGH].to_u64()
+    for i in 0..high { b[RALLY * n + i] = 0.0 }
+    let there = h[H_ON] > 0
+    let pvx = if there { o[O_VX * m] } else { 0.0 }
+    let pvz = if there { o[O_VZ * m] } else { 0.0 }
+    let pspeed = (pvx * pvx + pvz * pvz).sqrt()
+    let drag: f32 = 0.0
+    for i in 0..high {
+        if u[CLASS * n + i] != ENEMY || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+        let r = u[KIND * n + i].to_u64() * K_W
+        // A charge whose linker was taken, died or was born again loses the shield. Rows that were never linked
+        // keep whatever flag they have.
+        if u[LINK * n + i] != 0 && !(k[r + K_LINK] > 0.0) {
+            let j = u[LINK * n + i].to_u64() - 1
+            if u[CLASS * n + j] != ENEMY || u[LINK * n + j] != i.to_u32() + 1 {
+                u[LINK * n + i] = 0
+                u[FLAGS * n + i] = u[FLAGS * n + i] & (FLAG_DEAD | FLAG_NOSTEER | FLAG_NOPAY | FLAG_SPENT | FLAG_NOSHARD)
+            }
+        }
+        let bits = k[r + K_BITS].to_u32()
+        if bits == 0 { continue }
+        if (bits & B_CHAIN) != 0 {
+            br_chain(mut h, f, mut b, mut u, o, mut e, i)
+            continue
+        }
+        if b[FUSE * n + i] > 0.0 {
+            b[FUSE * n + i] -= dt
+            if b[FUSE * n + i] <= 0.0 {
+                // A linker's shield holds the burst: the fuse waits, and asking the damage door every step would
+                // only fill the news with refusals.
+                if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 {
+                    b[FUSE * n + i] = 0.5 * dt
+                } else {
+                    // Its own fuse pays the pilot, as today.
+                    b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0)
+                    b[SWELL * n + i] = 0.0
+                    lethal(mut h, mut b, mut u, mut e, i, C_BLAST, true)
+                    continue
+                }
+            }
+        }
+        b[PANIC * n + i] = (b[PANIC * n + i] - dt).max(0.0)
+        b[KNOT * n + i] = (b[KNOT * n + i] - dt).max(0.0)
+        b[AGGR * n + i] = (b[AGGR * n + i] - dt).max(0.0)
+        b[GRIEF * n + i] = (b[GRIEF * n + i] - dt).max(0.0)
+        let phase = u[PHASE * n + i]
+        let x = b[X * n + i]
+        let y = b[Z * n + i]
+        if phase == BURIED {
+            b[VX * n + i] = 0.0
+            b[VZ * n + i] = 0.0
+            let dx = f[F_AIMX] - x
+            let dz = f[F_AIMZ] - y
+            if b[PLAN * n + i] > 0.0 {
+                b[CLOCK * n + i] -= dt
+                if b[CLOCK * n + i] <= 0.0 { br_emerge(h, f, mut b, mut u, k, o, i) }
+            } else if f[F_HUNT] != 0.0 && dx * dx + dz * dz <= k[r + K_RANGE] * k[r + K_RANGE] {
+                b[CLOCK * n + i] = k[r + K_WINDUP]
+                b[PLAN * n + i] = k[r + K_WINDUP]
+                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, k[r + K_WINDUP], u[KIND * n + i].to_f32())
+            }
+            continue
+        }
+        if (bits & B_ROOTED) != 0 {
+            b[VX * n + i] = 0.0
+            b[VZ * n + i] = 0.0
+        }
+        let out = b[TUMBLE * n + i] > 0.0 || b[FLUNG * n + i] > 0.0
+        // Today's brood stops to wind up: that is half of what reads as the warning.
+        if (bits & B_BROOD) != 0 && phase == WINDUP && !out {
+            b[VX * n + i] *= 0.7
+            b[VZ * n + i] *= 0.7
+        }
+        if k[r + K_SLOWR] > 0.0 {
+            let dx = if there { o[O_X * m] - x } else { 0.0 }
+            let dz = if there { o[O_Z * m] - y } else { 0.0 }
+            if there && dx * dx + dz * dz <= k[r + K_SLOWR] * k[r + K_SLOWR] {
+                drag += k[r + K_SLOW] * dt
+                if b[TOLD * n + i] == 0.0 {
+                    b[TOLD * n + i] = 1.0
+                    tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 0.0, u[KIND * n + i].to_f32())
+                }
+            } else {
+                b[TOLD * n + i] = 0.0
+            }
+        }
+        if k[r + K_LINK] > 0.0 { br_link(mut h, f, mut b, mut u, k, o, mut e, g, i, k[r + K_LINK], k[r + K_REFORM]) }
+        if k[r + K_EVERY] > 0.0 && b[BUDGET * n + i] >= 1.0 {
+            b[BTIMER * n + i] -= dt
+            if b[BTIMER * n + i] <= 0.0 {
+                let (ux, uz, _) = br_unit(rnd(mut h) * 2.0 - 1.0, rnd(mut h) * 2.0 - 1.0)
+                if b[TOLD * n + i] == 0.0 {
+                    b[TOLD * n + i] = 1.0
+                    tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), x, y, 0.0, 0.0, u[KIND * n + i].to_f32())
+                }
+                let _ = born(mut h, mut b, mut u, k, mut e, k[r + K_YOUNGKIND].to_u32(), ENEMY, x + ux * 8.0, y + uz * 8.0, 0.0, 0.0, ux, uz)
+                b[BUDGET * n + i] -= 1.0
+                b[BTIMER * n + i] = k[r + K_EVERY]
+            }
+        }
+        if k[r + K_RALLY] > 0.0 {
+            let reach = k[r + K_RALLY]
+            let cols = h[H_COLS].to_i32()
+            let items = g_items(h)
+            let c0 = cell_of(x - reach - CELL, f[F_GX], cols)
+            let c1 = cell_of(x + reach + CELL, f[F_GX], cols)
+            for row in cell_of(y - reach - CELL, f[F_GZ], cols)..=cell_of(y + reach + CELL, f[F_GZ], cols) {
+                let (lo, hi) = span(h, g, row, c0, c1)
+                for s in lo..hi {
+                    let item = g[items + s]
+                    if item >= IS_OUT { continue }
+                    let j = item.to_u64()
+                    if j == i || k[u[KIND * n + j].to_u64() * K_W + K_RALLY] > 0.0 { continue }
+                    let dx = b[X * n + j] - x
+                    let dz = b[Z * n + j] - y
+                    if dx * dx + dz * dz <= reach * reach { b[RALLY * n + j] = 1.0 }
+                }
+            }
+        }
+        let pattern = k[r + K_PATTERN].to_u32()
+        if pattern >= P_BEAM {
+            if out {
+                if phase != IDLE {
+                    u[PHASE * n + i] = IDLE
+                    b[CLOCK * n + i] = 0.0
+                    b[PLAN * n + i] = 0.0
+                    b[COOL * n + i] = k[r + K_COOLDOWN]
+                }
+            } else if (u[FLAGS * n + i] & FLAG_NOSTEER) != 0 {
+            } else if pattern == P_BEAM {
+                br_beam(mut h, f, mut b, mut u, k, o, mut e, g, i, r)
+            } else if pattern == P_SALVAGE {
+                br_salvage(mut h, f, mut b, mut u, k, mut o, mut e, i, r)
+            } else if pattern == P_SAW {
+                br_saw(mut h, f, mut b, u, k, o, mut e, i, r)
+            }
+        }
+    }
+    // Clouds drag on top of the clamps, and every one adds.
+    if drag > 0.0 && there && o[O_INVM * m] > 0.0 && pspeed > 0.0 {
+        let impulse = drag.min(pspeed) / o[O_INVM * m]
+        tell(mut h, mut e, E_SHOVE, 0.0, 0.0, o[O_X * m], o[O_Z * m], 0.0, -(pvx / pspeed) * impulse, -(pvz / pspeed) * impulse)
+    }
+}
+
+/// What one death does to the room.
+priv fn br_death(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut e: [f32], g: [u32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let m = h[H_OCAP].to_u64()
+    let r = u[KIND * n + i].to_u64() * K_W
+    let x = b[X * n + i]
+    let y = b[Z * n + i]
+    let gen = u[GEN * n + i].to_f32()
+    let kind = u[KIND * n + i].to_f32()
+    let owned = b[CREDIT * n + i] > 0.0
+    if u[LINK * n + i] != 0 {
+        let j = u[LINK * n + i].to_u64() - 1
+        if u[LINK * n + j] == i.to_u32() + 1 {
+            br_unlink(h, mut u, i, j)
+            // A dying linker's charge flinches away (data: BROOD_FILAMENT_FLINCH_DV, in K_PUSH).
+            if k[r + K_LINK] > 0.0 && (u[PHASE * n + j] == IDLE || u[PHASE * n + j] == RECOVER) {
+                let (ux, uz, _) = br_unit(b[X * n + j] - x, b[Z * n + j] - y)
+                b[VX * n + j] += ux * k[r + K_PUSH]
+                b[VZ * n + j] += uz * k[r + K_PUSH]
+            }
+        }
+    }
+    let burst = k[r + K_BURSTR]
+    let dv = k[r + K_BURSTDV]
+    let shard = if (u[FLAGS * n + i] & FLAG_NOSHARD) != 0 { 0.0 } else { k[r + K_SHARD] }
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let wide = burst.max(shard)
+    if wide > 0.0 {
+        let c0 = cell_of(x - wide - CELL, f[F_GX], cols)
+        let c1 = cell_of(x + wide + CELL, f[F_GX], cols)
+        for row in cell_of(y - wide - CELL, f[F_GZ], cols)..=cell_of(y + wide + CELL, f[F_GZ], cols) {
+            let (lo, hi) = span(h, g, row, c0, c1)
+            for s in lo..hi {
+                let item = g[items + s]
+                if item >= IS_OUT { continue }
+                let j = item.to_u64()
+                let class = u[CLASS * n + j]
+                if j == i || class == 0 || class == HELD || (u[FLAGS * n + j] & FLAG_DEAD) != 0 || u[PHASE * n + j] == BURIED { continue }
+                let dx = b[X * n + j] - x
+                let dz = b[Z * n + j] - y
+                let dd = dx * dx + dz * dz
+                // Bodies only: a shoved remain would be a thrown one, and bursts would chain through the flock.
+                if class == ENEMY && dv > 0.0 && dd <= burst * burst && b[INVM * n + j] > 0.0 {
+                    let (ux, uz, d) = br_unit(dx, dz)
+                    let give = dv * (1.0 - d / burst)
+                    b[VX * n + j] += ux * give
+                    b[VZ * n + j] += uz * give
+                }
+                if class == ENEMY && shard > 0.0 && dd <= shard * shard {
+                    lethal(mut h, mut b, mut u, mut e, j, C_BLAST, owned)
+                    if (u[FLAGS * n + j] & FLAG_DEAD) != 0 { u[FLAGS * n + j] = u[FLAGS * n + j] | FLAG_NOSHARD }
+                }
+            }
+        }
+    }
+    if burst > 0.0 {
+        // For the picture and the sound; it hurts and pushes nobody through JavaScript.
+        tell(mut h, mut e, E_BLAST, i.to_f32(), gen, x, y, burst, 0.0, 0.0)
+        tell_more(h, mut e, kind, 0.0, 0.0, u[TEAM * n + i].to_f32())
+        if h[H_ON] > 0 {
+            let (ux, uz, d) = br_unit(o[O_X * m] - x, o[O_Z * m] - y)
+            if d <= burst {
+                // A light body's burst moves a heavy pilot less (today's share: its mass over his).
+                if dv > 0.0 && o[O_INVM * m] > 0.0 {
+                    let impulse = dv * (1.0 - d / burst) * k[r + K_MASS].min(1.0 / o[O_INVM * m])
+                    tell(mut h, mut e, E_SHOVE, 0.0, 0.0, o[O_X * m], o[O_Z * m], 0.0, ux * impulse, uz * impulse)
+                }
+                if k[r + K_DEATHDMG] > 0.0 {
+                    tell(mut h, mut e, E_STRIKE, i.to_f32(), gen, x, y, 0.0, k[r + K_DEATHDMG], 0.0)
+                    tell_more(h, mut e, kind, ux, uz, u[TEAM * n + i].to_f32())
+                }
+            }
+        }
+    }
+    for young in 0..k[r + K_YOUNG].to_u32() {
+        // Thirds of a circle.
+        let ux: f32 = if young == 0 { 1.0 } else { -0.5 }
+        let uz: f32 = if young == 0 { 0.0 } else if young == 1 { 0.866025 } else { -0.866025 }
+        if young == 0 { tell(mut h, mut e, E_TELL, i.to_f32(), gen, x, y, 0.0, 0.0, kind) }
+        let _ = born(mut h, mut b, mut u, k, mut e, k[r + K_YOUNGKIND].to_u32(), ENEMY, x + ux * 8.0, y + uz * 8.0, 0.0, 0.0, ux, uz)
+    }
+    let remain = k[r + K_REMAIN].to_u32()
+    if remain != 0 && (h[H_BFREE] != 0 || h[H_BHIGH] < h[H_BCAP]) {
+        let slot = born(mut h, mut b, mut u, k, mut e, remain, PIECE, x, y, b[VX * n + i], b[VZ * n + i], b[HX * n + i], b[HZ * n + i])
+        if slot >= 0 { b[CREDIT * n + slot.to_u64()] = b[CREDIT * n + i] }
+    }
+    // A kill the pilot is paid for is one the flock notices.
+    let reach = f[F_MOODR]
+    if owned && u[CLASS * n + i] == ENEMY && (k[r + K_BITS].to_u32() & B_BROOD) != 0 && reach > 0.0 {
+        let panic = f[F_PANICMASS] > 0.0 && k[r + K_MASS] >= f[F_PANICMASS]
+        let c0 = cell_of(x - reach - CELL, f[F_GX], cols)
+        let c1 = cell_of(x + reach + CELL, f[F_GX], cols)
+        for row in cell_of(y - reach - CELL, f[F_GZ], cols)..=cell_of(y + reach + CELL, f[F_GZ], cols) {
+            let (lo, hi) = span(h, g, row, c0, c1)
+            for s in lo..hi {
+                let item = g[items + s]
+                if item >= IS_OUT { continue }
+                let j = item.to_u64()
+                if u[CLASS * n + j] != ENEMY || (u[FLAGS * n + j] & FLAG_DEAD) != 0
+                    || (k[u[KIND * n + j].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 { continue }
+                let dx = b[X * n + j] - x
+                let dz = b[Z * n + j] - y
+                if dx * dx + dz * dz > reach * reach { continue }
+                b[GRIEF * n + j] = f[F_GRIEFS]
+                b[GRX * n + j] = x
+                b[GRZ * n + j] = y
+                if panic {
+                    let scatter = f[F_PANICMIN] + b[SEED * n + j] * (f[F_PANICMAX] - f[F_PANICMIN])
+                    b[PANIC * n + j] = scatter
+                    b[KNOT * n + j] = scatter + f[F_REFORM]
+                    b[MPX * n + j] = x
+                    b[MPZ * n + j] = y
+                }
+            }
+        }
+    }
+}
+
+/// Every death of the step does its work, and so does every death that work causes, before anything is freed.
+pub fn brood_deaths(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], mut e: [f32], g: [u32]) {
+    let n = h[H_BCAP].to_u64()
+    let more = true
+    while more {
+        more = false
+        for i in 0..h[H_BHIGH].to_u64() {
+            let class = u[CLASS * n + i]
+            if class == 0 || class == HELD || (u[FLAGS * n + i] & (FLAG_DEAD | FLAG_SPENT)) != FLAG_DEAD { continue }
+            u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_SPENT
+            more = true
+            let cause = u[CAUSE * n + i]
+            if cause != C_NONE && cause != C_CLEAR { br_death(mut h, f, mut b, mut u, k, o, mut e, g, i) }
+        }
+    }
+}
+
+/// Is this point (with this much extra) on any pool?
+priv fn br_pooled(h: [u32], q: [f32], x: f32, z0: f32, extra: f32) -> bool {
+    let m = h[H_QCAP].to_u64()
+    let inside = false
+    for s in 0..h[H_QN].to_u64() {
+        if q[Q_STYLE * m + s] != 3.0 { continue }
+        let dx = x - q[Q_X * m + s]
+        let dz = z0 - q[Q_Z * m + s]
+        let reach = q[Q_R * m + s] + extra
+        if dx * dx + dz * dz <= reach * reach { inside = true }
+    }
+    inside
+}
+
+/// Acid on the floor: one bite each half second however many pools the pilot stands in; his own ships too.
+pub fn brood_acid(mut h: [u32], f: [f32], k: [f32], o: [f32], q: [f32], mut e: [f32]) {
+    if h[H_ON] == 0 { return }
+    let om = h[H_OCAP].to_u64()
+    let m = h[H_QCAP].to_u64()
+    let bite: f32 = 0.0
+    let kind: f32 = 0.0
+    for s in 0..h[H_QN].to_u64() {
+        if q[Q_STYLE * m + s] == 3.0 {
+            bite = q[Q_DAMAGE * m + s]
+            kind = q[Q_KIND * m + s]
+        }
+    }
+    if !(bite > 0.0) {
+        h[H_ACID] = 0
+        return
+    }
+    let every = if f[F_DT] > 0.0 { (0.5 / f[F_DT] + 0.5).to_u32() } else { 30 }
+    let x = o[O_X * om]
+    let y = o[O_Z * om]
+    if br_pooled(h, q, x, y, 0.5 * o[O_R * om]) {
+        h[H_ACID] += 1
+        if h[H_ACID] >= every {
+            h[H_ACID] = 0
+            tell(mut h, mut e, E_STRIKE, -1.0, 0.0, x, y, 0.0, bite, 0.0)
+            tell_more(h, mut e, kind, 0.0, 0.0, 1.0)
+        }
+    } else {
+        h[H_ACID] = 0
+    }
+    if h[H_TICK] % every == 0 {
+        for j in 1..h[H_ON].to_u64() {
+            if o[O_KIND * om + j] == 2.0 && o[O_TEAM * om + j] == o[O_TEAM * om] && br_pooled(h, q, o[O_X * om + j], o[O_Z * om + j], 0.0) {
+                tell(mut h, mut e, E_STRIKE, -1.0, 0.0, o[O_X * om + j], o[O_Z * om + j], j.to_f32(), bite, 0.0)
+                tell_more(h, mut e, kind, 0.0, 0.0, 1.0)
+            }
+        }
+    }
+}
+
+/// The relay was struck: every brood body in reach rushes the pilot.
+@export("bt_anger") pub fn anger(h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], p: [f32], x: f32, z0: f32, reach: f32, seconds: f32) {
+    let n = h[H_BCAP].to_u64()
+    for i in 0..h[H_BHIGH].to_u64() {
+        if u[CLASS * n + i] != ENEMY || (k[u[KIND * n + i].to_u64() * K_W + K_BITS].to_u32() & B_BROOD) == 0 { continue }
+        let dx = b[X * n + i] - x
+        let dz = b[Z * n + i] - z0
+        if dx * dx + dz * dz <= reach * reach { b[AGGR * n + i] = seconds }
+    }
+}

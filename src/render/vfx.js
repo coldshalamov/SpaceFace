@@ -95,7 +95,6 @@ import {
   createProjectileTrailSpawnPlanScratch,
 } from './vfxProfiles.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
-import { createBroodPresentation } from './broodPresentation.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
@@ -304,7 +303,6 @@ import { createTransientSpriteMethods, SPRITE_CAP } from './vfx/transientSprites
 import { createGpuParticlePool } from './vfx/gpuParticlePool.js';
 import {
   VFX_WAKE_PHASE_AFTER,
-  broodProbe,
   buildVfxWakeTable,
   createVfxWakeRegistry,
   indexMembershipEpoch,
@@ -2038,8 +2036,6 @@ export const vfx = {
     this._bombDetonationVfx = null;
     invokeVfxDisposer(this._actionVfx, 'action answers');
     this._actionVfx = null;
-    invokeVfxDisposer(this._broodPresentation, 'swarm brood');
-    this._broodPresentation = null;
     invokeVfxDisposer(this._ironKrakenDebris, 'Iron Kraken death pieces');
     this._ironKrakenDebris = null;
     this._ironKrakenDebrisOptions = null;
@@ -2602,7 +2598,6 @@ export const vfx = {
     this._initApexFlare();
     this._gateAperture = new GateAperture(this._scene);
     this._initSeamMarkers();
-    this._initBroodPresentation();
     this._initCombatBeams();
     this._initArcadeStructural();
     this._initFieldGeometry();
@@ -7248,10 +7243,6 @@ export const vfx = {
   },
 
   _telekinesisVfx: null,
-  _resetBroodPresentation() {
-    if (this._broodPresentation) this._broodPresentation.dispose();
-    this._broodPresentation = null;
-  },
   // R3B release window: a preallocated, vertex-coloured annulus around the captured world target.
   // The pure planner consumes only the transient releaseTarget + existing predictor/rating truth;
   // this adapter owns Three.js buffers, frame-local projection, fade, and accessibility.
@@ -7383,31 +7374,6 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _masslineSwingTrace: null,
   _monofilamentBlade: null,
-
-  // -------------------------------------------------------------------------
-  // SWARM-07 B1 — the Brood tier. One InstancedMesh over the sim's flat arrays;
-  // the room's second population costs one draw call. Hidden whenever the run
-  // fields no brood; reduced motion drops the idle bob, never the bodies.
-  // -------------------------------------------------------------------------
-  _broodPresentation: null,
-
-  _initBroodPresentation() {
-    if (!this._scene || this._broodPresentation) return;
-    this._broodPresentation = createBroodPresentation(this._scene, 400);
-  },
-
-  _updateBroodPresentation(dt) {
-    const pres = this._broodPresentation;
-    if (!pres) return false;
-    const state = this.state;
-    const view = state && state.swarmBrood;
-    if (!broodProbe(state)) return pres.update(null, dt, {});
-    const settings = state.settings || null;
-    const video = settings && settings.video;
-    const access = settings && settings.accessibility;
-    const reducedMotion = !!(video && video.motionReduce) || !!(access && access.flashReduce);
-    return pres.update(view, dt, { simTime: worldNowFor(state), reducedMotion });
-  },
 
   _initMasslineSwingTrace() {
     if (!this._scene) return;

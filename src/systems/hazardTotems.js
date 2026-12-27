@@ -580,18 +580,16 @@ export function createHazardTotemDirector(ctx) {
   function strikePack(request, ownerId = state.playerId) {
     // edge 1 is strike's own default: a lone coil reaches as evenly as a carried one.
     if (ownerId !== state.playerId) ctx?.helpers?.pack?.blast({ cause: 'direct', edge: 1, ...request, ownerId });
-    else (ctx?.helpers?.pack || ctx?.helpers?.brood)?.strike({ ...request, ownerId });
+    else ctx?.helpers?.pack?.strike({ ...request, ownerId });
   }
 
   /** The nearest few mites take a bolt each. Returns the drawn segments. */
   function arcToPack(origin, tune, ownerId) {
-    const pack = (ctx?.helpers?.pack || ctx?.helpers?.brood);
+    const pack = ctx?.helpers?.pack;
     if (!pack) return [];
     const away = (mite) => Math.hypot(mite.pos.x - origin.x, mite.pos.z - origin.z);
     const own = ownerId === state.playerId;
     return pack.targetsNear(origin, tune.reachWu)
-      // A lone coil pays nobody, and only the light rows know how to be hurt for nothing.
-      .filter((mite) => own || String(mite.id).startsWith('light:'))
       .sort((a, b) => away(a) - away(b)).slice(0, tune.strikes || 1)
       .map((mite) => {
         const d = away(mite) || 1;
@@ -612,7 +610,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function burnPackInWake(fire, reach, pointReach) {
-    const pack = (ctx?.helpers?.pack || ctx?.helpers?.brood);
+    const pack = ctx?.helpers?.pack;
     if (!pack) return;
     for (const mite of pack.targetsNear(fireCenter, reach)) {
       // Light rows burn (burnRows); the old Brood cannot, so it takes the wake's damage.

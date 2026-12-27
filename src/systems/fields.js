@@ -1276,7 +1276,7 @@ export const fields = {
     // Collateral movement still reaches the field effects when the marked hull resists.
     const blockedLock = immune && immune === selected && !contacts.some(c => c.targetId === selected.id);
     const report = { power, contacts, target: immune, pos: field.center, readyAt, selected, blockedLock, collector: cast.collector };
-    if (power !== 'rig' && state.swarmBrood?.aliveCount && state.run?.phase === 'active') {
+    if (power !== 'rig' && state.battle?.enemies && state.run?.phase === 'active') {
       let pass = broodPowerPass.get(state);
       if (!pass) {
         const pending = new Map();

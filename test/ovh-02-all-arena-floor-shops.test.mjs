@@ -23,7 +23,6 @@ import {
 } from '../src/data/foundryHall.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { swarmChain } from '../src/systems/swarmChain.js';
-import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 import { makeFields } from './helpers/cryoFields.mjs';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
@@ -245,40 +244,3 @@ test('unplanned arenas still mount nothing', () => {
 });
 
 // ---- brood kill XP (B28) --------------------------------------------------------------------
-
-test('brood kill XP constant is a small positive award', () => {
-  assert.ok(Number.isFinite(SWARM_BROOD_KILL_XP) && SWARM_BROOD_KILL_XP > 0,
-    'player-attributed brood kills must pay positive run XP');
-  assert.ok(SWARM_BROOD_KILL_XP <= 10, 'a brood body is fodder — the award stays small');
-});
-
-test('only player blasts pay Brood XP, using the current run chain', t => {
-  for (const credited of [false, true]) {
-    const state = createGameState(4242);
-    state.mode = 'flight';
-    state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 4242 });
-    state.run.phase = 'active';
-    state.run.wave = 2;
-    const sim = createSimulation({ state, systems: [swarmArena, swarmChain], updateOrder: [] });
-    const { bus, registry } = sim;
-    t.after(() => {
-      for (const system of [...registry.systems].reverse()) system.destroy?.();
-      sim.dispose();
-    });
-    const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 100, hullMax: 100 });
-    state.playerId = player.id;
-    let removed = 0, count = 0, xp = 0;
-    bus.on('swarm:broodKills', p => {
-      removed += p.removedCount;
-      count += p.count;
-    });
-    bus.on('run:awardRequested', p => { if (p.reason === 'brood') xp += p.xp; });
-    bus.emit('run:wavePlanned', { wave: 2, plan: {} });
-    bus.emit('run:waveStarted', { wave: 2 });
-    bus.emit('bombs:detonated', { ownerId: credited ? player.id : null, pos: player.pos, radius: 5000 });
-    assert.ok(removed > 0, 'the explosion must remove live Brood');
-    assert.equal(count, credited ? removed : 0);
-    const multiplier = registry.get('swarmChain').livePayMultiplier();
-    assert.equal(xp, Math.round(count * SWARM_BROOD_KILL_XP * multiplier));
-  }
-});

@@ -35,7 +35,8 @@ export function createLightBodies(battle) {
   const kindValue = (i, column) => table().world.k[table().world.mark.KIND[i] * L.K_W + column];
   const grabbable = (i) => {
     const t = table(), cls = t.world.mark.CLASS[i];
-    return (cls === L.ENEMY || cls === L.PIECE) && !t.dead(i);
+    // The Brood are no ships: no spawn spec stands for one, and the Rope never took them.
+    return (cls === L.ENEMY || cls === L.PIECE) && meta(i).role !== 'brood' && !t.dead(i);
   };
 
   function recordAt(i) {

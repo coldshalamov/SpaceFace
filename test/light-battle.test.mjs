@@ -18,15 +18,14 @@ await preloadBattleCore();
 const DT = 1 / 60;
 const liveRun = (wave) => Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 5 }), { phase: 'active', wave });
 
-function rig({ run = null, brood = null, arena = null } = {}) {
+function rig({ run = null } = {}) {
   const bus = createBus();
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 100, z: 50 }, vel: { x: 0, z: 0 }, radius: 10, mass: 24 };
   const state = { mode: 'flight', simTime: 1, tick: 60, playerId: 1, player: {}, meta: { seed: 7 }, run,
     entities: new Map([[1, player]]), entityList: [player], settings: { gameplay: {} } };
   const hurts = [];
   const helpers = { routeCombatDamage: (r) => hurts.push(r) };
-  if (brood) helpers.brood = brood;
-  const registry = { get: (name) => (name === 'swarmArena' ? arena : null) };
+  const registry = { get: () => null };
   battle.init({ state, bus, helpers, registry });
   const seen = [];
   bus.on('light:killed', (p) => seen.push(p));
@@ -67,33 +66,8 @@ test('nothing is made or published while there is nothing to do', () => {
   assert.equal(r.helpers.lightTable(), null);
 });
 
-test('with an empty table every door answers exactly as the Brood does', () => {
-  const calls = [];
-  const answer = { hits: 3, killed: 1 };
-  const contact = { id: 'brood:cell:4' };
-  const brood = { strike: (q) => (calls.push(q), answer), strikeTarget: () => true, line: () => answer,
-    targetsNear: (p, range, out) => (out.push(contact), out), targetOnLine: () => contact, turnLobs: () => 'turned' };
-  const bolt = { t: 0.5 };
-  const arena = { queryBroodProjectileHit: () => bolt, commitBroodProjectileHit: () => ({ ok: true, from: 'brood' }),
-    queryBroodTarget: () => null };
-  const { pack } = rig({ brood, arena });
-  const request = { pos: { x: 0, z: 0 }, radius: 10, ownerId: 1 };
-  assert.equal(pack.strike(request), answer);
-  assert.equal(calls[0], request);
-  assert.equal(pack.line({}), answer);
-  assert.deepEqual(pack.targetsNear({ x: 0, z: 0 }, 5), [contact]);
-  assert.equal(pack.targetOnLine({}), contact);
-  assert.equal(pack.strikeTarget('brood:cell:4', {}), true);
-  assert.equal(pack.turnLobs(), 'turned');
-  assert.equal(pack.sweep({ from: { x: 0, z: 0 }, to: { x: 1, z: 0 } }, {}), bolt);
-  assert.equal(pack.commit({ kind: 'cell' }, {}).from, 'brood');
-  assert.equal(pack.nearest({ from: { x: 0, z: 0 }, range: 5 }), null);
-  assert.equal(pack.count(), 0);
-});
-
-test('the front door strikes rows, merges the Brood, refuses a stale handle and hostile fire', () => {
-  const brood = { strike: () => ({ hits: 2, killed: 0 }), strikeTarget: () => false, targetsNear: (p, r, out) => out };
-  const r = rig({ brood });
+test('the front door strikes rows, refuses a stale handle and hostile fire', () => {
+  const r = rig();
   assert.equal(r.pack.spawn(wasp(400, 50)), true);
   assert.equal(r.pack.spawn(wasp(440, 50)), true);
   assert.equal(r.pack.spawn({ enemyId: 'no_such', x: 0, z: 0 }), false);
@@ -103,7 +77,7 @@ test('the front door strikes rows, merges the Brood, refuses a stale handle and 
   assert.equal(near.length, 2);
   assert.equal(near[0].type, 'brood');
   assert.ok(Math.abs(near[0].pos.z - 50) < 5, 'positions come back in world space');
-  assert.deepEqual(r.pack.strike({ pos: { x: 420, z: 50 }, radius: 60, damage: 1, ownerId: 99 }), { hits: 2, killed: 0 }, 'uncredited: Brood only');
+  assert.deepEqual(r.pack.strike({ pos: { x: 420, z: 50 }, radius: 60, damage: 1, ownerId: 99 }), { hits: 0, killed: 0 }, 'uncredited: nothing');
   const [first] = near;
   assert.equal(r.pack.strikeTarget(first.id, { damage: 999, ownerId: 1 }), true);
   assert.equal(r.pack.strikeTarget(first.id, { damage: 1, ownerId: 1 }), false, 'dead row');
@@ -113,7 +87,7 @@ test('the front door strikes rows, merges the Brood, refuses a stale handle and 
   r.step();
   assert.equal(r.pack.strikeTarget(first.id, { damage: 1, ownerId: 1 }), false, 'reborn slot keeps the old handle out');
   const all = r.pack.strike({ pos: { x: 420, z: 50 }, radius: 80, damage: 999, ownerId: 1 });
-  assert.deepEqual(all, { hits: 4, killed: 2 });
+  assert.deepEqual(all, { hits: 2, killed: 2 });
 });
 
 test('a bolt meets the first row, pierces past it once, and a turret finds the nearest', () => {

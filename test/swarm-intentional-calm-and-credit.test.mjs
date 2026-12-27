@@ -19,7 +19,6 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { fields } from '../src/systems/fields.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { survivalRewards, SWARM_ROOM_KILL_PAY } from '../src/systems/survivalRewards.js';
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { planArenaInstall } from '../src/systems/survivalArena.js';
@@ -281,92 +280,6 @@ test('collisionConsequences spares uncaused bumps (static walls, resting rocks w
   } finally {
     sim.dispose();
   }
-});
-
-test('brood plow requires boost ram to pay: parked spares mites, non-boost cruise pays nothing, boost ram credits (SWARM-TRUTH-1)', () => {
-  const state = createGameState(4242);
-  const bus = createBus();
-  const broodEvents = [];
-  const awards = [];
-  bus.on('swarm:broodKills', (p) => broodEvents.push(p));
-  bus.on('run:awardRequested', (p) => awards.push(p));
-
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship', team: 0,
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 14, mass: 120,
-    hull: 200, hullMax: 200, flags: {}, data: {},
-  };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.entityIndex = { shipLike: [player], asteroids: [], wrecks: [], payloads: [] };
-  state.playerId = player.id;
-  state.mode = 'flight';
-  state.player = { tether: null };
-  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, arenaId: 'helios_core', seed: 4242 });
-  state.run.phase = 'active';
-  state.run.wave = 1;
-
-  const engine = createBroodEngine({ bus, getState: () => state, helpers: {} });
-  engine.prepareWave(state.run, 1);
-  engine.spawnWave(state);
-
-  // Pick two live mites; park all others far away.
-  const live = [];
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine.census().body.alive[i]) live.push(i);
-  }
-  assert.ok(live.length >= 2);
-  const [slot, boostSlot] = live;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (i !== slot && i !== boostSlot && engine.census().body.alive[i]) {
-      engine.census().body.px[i] = 1000 + i * 5;
-      engine.census().body.pz[i] = 1000;
-    }
-  }
-  engine.census().body.px[boostSlot] = 1000;
-  engine.census().body.pz[boostSlot] = 1000;
-
-  for (const driftSpeed of [0, 15]) {
-    player.vel.x = driftSpeed;
-    player.vel.z = 0;
-    engine.census().body.px[slot] = player.pos.x + 4;
-    engine.census().body.pz[slot] = player.pos.z;
-    engine.census().body.vx[slot] = -44;
-    engine.census().body.vz[slot] = 0;
-    state.tick += 1;
-    state.simTime = state.tick * DT;
-    engine.step(state, DT);
-    assert.equal(engine.census().body.alive[slot], 1, `diving mite must not suicide-plow player at ${driftSpeed} WU/s`);
-  }
-  assert.equal(broodEvents.filter((e) => e.count > 0).length, 0);
-
-  // Non-boost cruising plow pays NOTHING (0 XP, 0 Scrap, count === 0).
-  player.flags.boosting = false;
-  player.vel.x = BROOD_PLAYER_RAM_SPEED + 22;
-  player.vel.z = 0;
-  engine.census().body.px[slot] = player.pos.x + 4;
-  engine.census().body.pz[slot] = player.pos.z;
-  engine.census().body.vx[slot] = 0;
-  engine.census().body.vz[slot] = 0;
-  state.tick += 1;
-  state.simTime = state.tick * DT;
-  engine.step(state, DT);
-  assert.equal(engine.census().body.alive[slot], 0, 'non-boost cruise physically clears touched mite');
-  assert.equal(broodEvents.filter((e) => e.count > 0).length, 0, 'SWARM-TRUTH-1: non-boost Brood plowing pays nothing');
-  assert.equal(awards.length, 0, 'non-boost Brood plowing emits no XP/Scrap award');
-
-  // Deliberate boost ram plows with full credit!
-  player.flags.boosting = true;
-  engine.census().body.px[boostSlot] = player.pos.x + 4;
-  engine.census().body.pz[boostSlot] = player.pos.z;
-  engine.census().body.vx[boostSlot] = 0;
-  engine.census().body.vz[boostSlot] = 0;
-  state.tick += 1;
-  state.simTime = state.tick * DT;
-  engine.step(state, DT);
-  assert.equal(engine.census().body.alive[boostSlot], 0, 'boost-ramming player plows mite');
-  assert.ok(broodEvents.some((e) => e.count >= 1 && e.cause === 'collision'), 'boost ram earns credited collision brood kill');
-  assert.ok(awards.some((a) => a.reason === 'brood' && a.xp > 0), 'boost ram pays brood XP/Scrap');
 });
 
 test('Swarm rewards & power-up drops pay zero XP/Scrap/chips/drops on unowned deaths, and full pay on player-rooted kills (SWARM-TRUTH-1)', () => {

@@ -116,12 +116,6 @@ export function hazardsProbe(state) {
   return Array.isArray(hazards) && hazards.length > 0;
 }
 
-export function broodProbe(state) {
-  // The last body's acid still flies and still burns after it is dead.
-  const view = state && state.swarmBrood;
-  return !!view && (view.aliveCount > 0 || view.lobCount > 0 || view.poolCount > 0 || view.segAliveCount > 0);
-}
-
 export function statusSeqProbe(state) {
   const combat = state && state.combat;
   return combat && Number.isInteger(combat.statusNextPendingSeq) ? combat.statusNextPendingSeq : 0;
@@ -171,7 +165,6 @@ export function buildVfxWakeTable(deps = {}) {
     line: { kind: 'while', read: lineProbe },
     docking: { kind: 'while', read: dockingProbe },
     hazards: { kind: 'while', read: hazardsProbe },
-    brood: { kind: 'while', read: broodProbe },
     thrown: { kind: 'while', read: (state) => state?.thrownCarryBodies?.size > 0 },
     power: { kind: 'while', read: (state) => !!(state && powerHeld(state)) },
     tumbleEpoch: { kind: 'change', read: () => pitchEpoch() },
@@ -272,17 +265,6 @@ export function buildVfxWakeTable(deps = {}) {
         return live;
       },
       idle: (host, live) => !live && (!host._masslineSwingTrace || host._swingTraceQuietIdle === true),
-    },
-    {
-      id: 'brood',
-      wakeOn: ['swarm:broodBurst', 'swarm:broodKills', 'light:killed'],
-      wakeWhile: ['brood'],
-      run: (host, dt) => {
-        const live = host._updateBroodPresentation(dt) ? 1 : 0;
-        sub(host).brood = live;
-        return live;
-      },
-      idle: (host, live) => !live && !broodProbe(host.state),
     },
     {
       id: 'masslineChainReadout',

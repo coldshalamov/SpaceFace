@@ -49,10 +49,16 @@ pub fn born(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], ki
         b[SEED * n + slot] = rnd(mut h)
         // Neighbours born together must not attack together: the first wait is spread over a whole cooldown.
         b[COOL * n + slot] = k[r + K_COOLDOWN] * (0.35 + 0.65 * b[SEED * n + slot])
+        if k[r + K_FIRST] > 0.0 { b[COOL * n + slot] = k[r + K_FIRST] + k[r + K_SPREAD] * b[SEED * n + slot] }
+        let bits = k[r + K_BITS].to_u32()
+        if (bits & B_ROOTED) != 0 { b[INVM * n + slot] = 0.0 }
+        b[SWELL * n + slot] = k[r + K_SWELL]
+        b[BUDGET * n + slot] = k[r + K_BUDGET]
+        b[BTIMER * n + slot] = k[r + K_EVERY]
         u[KIND * n + slot] = kind
         u[CLASS * n + slot] = class
         u[FLAGS * n + slot] = 0
-        u[PHASE * n + slot] = IDLE
+        u[PHASE * n + slot] = if (bits & B_BURROWS) != 0 { BURIED } else { IDLE }
         u[CAUSE * n + slot] = C_NONE
         u[LINK * n + slot] = 0
         u[WARD * n + slot] = k[r + K_WARD].to_u32()
@@ -144,6 +150,10 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
         b[Z * n + i] += dz
         b[TELEX * n + i] += dx
         b[TELEZ * n + i] += dz
+        b[MPX * n + i] += dx
+        b[MPZ * n + i] += dz
+        b[GRX * n + i] += dx
+        b[GRZ * n + i] += dz
     }
     let m = h[H_QCAP].to_u64()
     for i in 0..h[H_QN].to_u64() {

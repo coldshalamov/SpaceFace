@@ -32,6 +32,7 @@ pub const H_GN: u64 = 21       // items in the grid (bodies + small outside bodi
 pub const H_BIGN: u64 = 22     // big outside bodies, listed at g[G_BIG..]
 pub const H_REFUSED: u64 = 23  // spawns refused by a full table: must stay 0
 pub const H_QDROP: u64 = 24    // shots refused by a full table: must stay 0
+pub const H_ACID: u64 = 25     // steps the pilot has stood in acid since the last bite: one clock for all pools
 pub const H_LEN: u64 = 64
 
 // ---- f: settings, written by JavaScript each step
@@ -80,7 +81,20 @@ pub const F_FIREMINE: u64 = 69   // the same while the player owns the fire (Fla
 pub const F_FIREWAIT: u64 = 70   // seconds a new flame burns before it can spread: sets how fast a front moves
 pub const F_FIREASH: u64 = 71    // seconds a burnt-out body refuses SPREAD (never shots or zones)
 pub const F_FIRETICK: u64 = 72   // seconds between burn damage (status_burning everyTicks / 60)
-pub const F_LEN: u64 = 80
+// The flock's moods (data/swarmBrood.js, bloomLadder.js through data/broodKinds.js). F_MOODR 0 = no moods.
+pub const F_MOODR: u64 = 73      // how far a death is felt
+pub const F_PANICMASS: u64 = 74  // a credited death this heavy scatters its neighbours
+pub const F_PANICMIN: u64 = 75   // scatter seconds, least
+pub const F_PANICMAX: u64 = 76   // ... most
+pub const F_REFORM: u64 = 77     // then this long knotting back
+pub const F_GRIEFS: u64 = 78     // seconds a death is mourned
+pub const F_GRIEFRING: u64 = 79  // mourners stop this far from the spot
+pub const F_KNOTR: u64 = 80      // knotting bodies stop this far from the spot
+pub const F_PANICA: u64 = 81     // thrust while scattering
+pub const F_KNOTA: u64 = 82      // ... knotting
+pub const F_AGGRA: u64 = 83      // ... rushing
+pub const F_GRIEFA: u64 = 84     // ... drawn to a death
+pub const F_LEN: u64 = 88
 
 // ---- b: f32 body columns
 pub const X: u64 = 0
@@ -121,7 +135,24 @@ pub const ZHURT: u64 = 34      // bt_zones only: hull the zones took this step, 
 pub const SORE: u64 = 35       // zone damage owed and not yet told
 pub const MIRE: u64 = 36       // 0..1 slow from a zone (tar, drag); like COLD but it puts no fire out
 pub const THRUST: u64 = 37     // 0..1 share of its own thrust used last step, picture only (move writes it)
-pub const B_COLS: u64 = 38
+// Brood rows (brood.blood). All are seconds unless said.
+pub const SWELL: u64 = 38      // first lethal hit only swells it: the fuse that hit lights; 0 = already used, or none
+pub const FUSE: u64 = 39       // a lit swell: bursts when it runs out
+pub const TOLD: u64 = 40       // 1 while a one-off warning has been given (cloud grip, mother, salvage target)
+pub const BUDGET: u64 = 41     // young or yields still to give (a count)
+pub const BTIMER: u64 = 42     // to the next birth
+pub const PANIC: u64 = 43      // scattering from MPX,MPZ
+pub const KNOT: u64 = 44       // knotting on MPX,MPZ (counts the scatter too)
+pub const AGGR: u64 = 45       // rushing the pilot
+pub const GRIEF: u64 = 46      // drawn to GRX,GRZ
+pub const MPX: u64 = 47
+pub const MPZ: u64 = 48
+pub const GRX: u64 = 49
+pub const GRZ: u64 = 50
+pub const RALLY: u64 = 51      // 1 = a commander is near this step
+pub const CHAN: u64 = 52       // remain being welded: slot + 1
+pub const CHANSER: u64 = 53    // ... and its serial, so a reused slot is not welded
+pub const B_COLS: u64 = 54
 
 // ---- u: u32 body columns
 pub const KIND: u64 = 0        // row in the kind table
@@ -150,12 +181,15 @@ pub const FLAG_SHIELDED: u32 = 1    // a linker's beam protects it: no damage of
 pub const FLAG_NOSTEER: u32 = 2     // flown by JavaScript family rules this step
 pub const FLAG_DEAD: u32 = 4        // hull reached 0; reap buries it at the end of the step
 pub const FLAG_NOPAY: u32 = 8
+pub const FLAG_SPENT: u32 = 16      // reap has run this death's effects
+pub const FLAG_NOSHARD: u32 = 32    // died of shards, so it throws none: one level, no chains
 
 pub const IDLE: u32 = 0
 pub const WINDUP: u32 = 1
 pub const STRIKE: u32 = 2
 pub const RECOVER: u32 = 3
 pub const LATCHED: u32 = 4
+pub const BURIED: u32 = 5         // inside its rock: nothing touches or moves it until it breaks out
 
 pub const C_NONE: u32 = 0
 pub const C_SHOT: u32 = 1
@@ -168,7 +202,7 @@ pub const C_SELF: u32 = 7       // its own blast
 pub const C_CLEAR: u32 = 8      // room cleared: no pay, no pieces
 
 // ---- k: kind rows, K_W numbers each, filled from the game's own content tables at load: value = k[kind * K_W + column]
-pub const K_W: u64 = 48
+pub const K_W: u64 = 72
 pub const K_HULL: u64 = 0
 pub const K_SHIELD: u64 = 1
 pub const K_SPEED: u64 = 2
@@ -206,6 +240,46 @@ pub const K_SHOTR: u64 = 33     // radius of one of its rounds
 pub const K_MINEKIND: u64 = 34  // kind row of the mines it lays (its wreck pieces stay K_PIECEKIND)
 pub const K_SHOTFIRE: u64 = 35  // seconds of burning its rounds start
 pub const K_SHOTHEAT: u64 = 36  // strength of that fire, hull per second
+// Brood kinds (data/broodKinds.js). 0 everywhere = the row does none of this.
+pub const K_BITS: u64 = 37      // B_* bits
+pub const K_FIRST: u64 = 38     // earliest first attack, seconds; 0 = a share of the cooldown, as other kinds
+pub const K_SPREAD: u64 = 39    // ... plus up to this much by SEED
+pub const K_CANCEL: u64 = 40    // a warning is called off when the pilot gets this far away
+pub const K_HOLD: u64 = 41      // latch: how long it stays clamped; 0 = K_STRIKE
+pub const K_SCRAPE: u64 = 42    // latch: pilot speed at which touching a rock scrapes it off and kills it
+pub const K_SLOWR: u64 = 43     // a cloud: the pilot inside this distance...
+pub const K_SLOW: u64 = 44      // ... loses this speed per second, clouds adding up
+pub const K_BURSTR: u64 = 45    // on death: shoves everything inside this
+pub const K_BURSTDV: u64 = 46   // ... by up to this speed
+pub const K_SHARD: u64 = 47     // on death: kills the light bodies inside this (a thrown remain: on impact)
+pub const K_DEATHDMG: u64 = 48  // on death: hurts a pilot inside K_BURSTR
+pub const K_YOUNG: u64 = 49     // on death: this many of K_YOUNGKIND
+pub const K_YOUNGKIND: u64 = 50 // kind born by splitting and by mothers
+pub const K_BUDGET: u64 = 51    // mother: young in all | salvager: yields in all
+pub const K_EVERY: u64 = 52     // mother: seconds between births
+pub const K_SWELL: u64 = 53     // fuse lit by the first lethal hit that is not a blast
+pub const K_SLAM: u64 = 54      // meeting anything solid at this closing speed kills it
+pub const K_REMAIN: u64 = 55    // kind row of the throwable it leaves
+pub const K_POOL: u64 = 56      // lob: seconds its acid stays on the floor
+pub const K_POOLHURT: u64 = 57  // ... hull per bite, one bite each half second however many pools
+pub const K_POOLR: u64 = 58
+pub const K_CATCH: u64 = 59     // shots and sweeps hit it out to this radius (magnet)
+pub const K_LINK: u64 = 60      // linker: range of its beam
+pub const K_REFORM: u64 = 61    // ... seconds to re-link after something is flown through it
+pub const K_RALLY: u64 = 62     // commander: aura radius
+pub const K_GLUE: u64 = 63      // a thrown remain pins what it hits for this long
+pub const K_MOODTOP: u64 = 64   // top speed while panicking, angry or grieving; 0 = the moods do not move it
+pub const B_DIVE: u32 = 1       // flies in to K_RING itself, under the usual floor
+pub const B_ROOTED: u32 = 2     // never moves
+pub const B_TRAILS: u32 = 4     // aims astern of the pilot
+pub const B_BURROWS: u32 = 8    // born inside its rock
+pub const B_BRITTLE: u32 = 16   // any plough kills it, whatever its hull
+pub const B_COILS: u32 = 32     // latch: holds still through the warning, then wraps
+pub const B_BROOD: u32 = 64     // halts to wind up, and feels panic, grief and anger
+pub const B_PAYFUSE: u32 = 128  // its own fuse still pays the pilot
+pub const B_REMAIN: u32 = 256   // a throwable remain: salvagers weld these
+pub const B_SQUAD: u32 = 512    // flies in a squad of six round a moving anchor
+pub const B_CHAIN: u32 = 1024   // one link of the Tendril: CHAN > 0 follows that row, < 0 the point at TELE, 0 flies free
 
 pub const P_NONE: u32 = 0
 pub const P_RAM: u32 = 1        // charge: line warning, dash
@@ -215,6 +289,9 @@ pub const P_LATCH: u32 = 4      // clamp on and brake
 pub const P_SNIPE: u32 = 5      // long aim line, one fast round
 pub const P_MINES: u32 = 6      // drops mines in its wake
 pub const P_DETONATE: u32 = 7   // fuse, then blast
+pub const P_BEAM: u32 = 8       // planted: winds up, then sweeps a beam
+pub const P_SALVAGE: u32 = 9    // welds remains back into a body
+pub const P_SAW: u32 = 10       // ricochets on its own and bites
 
 // ---- o: outside bodies (player, full ships, rocks, wrecks, structures), dense, rewritten every step.
 // Index 0 is ALWAYS the player (or its lure's owner). Any other index means something only inside one step.
@@ -230,7 +307,8 @@ pub const O_CREDIT: u64 = 8     // 1 = what it hits counts for the player
 pub const O_RAM: u64 = 9        // damage multiplier when it ploughs into a light body; 0 = it only shoves (a pilot cruising, not ramming)
 pub const O_PLOUGH: u64 = 10    // the speed at which it kills a light body under O_PLOUGHHULL outright (today's plough law); 0 = it cannot
 pub const O_PLOUGHHULL: u64 = 11 // ... if that light body has less hull than this
-pub const O_COLS: u64 = 12
+pub const O_SALVAGE: u64 = 12   // the entity id of a wreck a welder may take, or 0
+pub const O_COLS: u64 = 13
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
 // ---- q: shots, dense
@@ -297,6 +375,7 @@ pub const E_FIRE: f32 = 10.0    // caught fire: a from slot + 1 or 0
 pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it | kind hurt, 1 if the pilot owns it, 0, its team
 pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kind
 pub const E_WARDED: f32 = 13.0  // hit refused by a linker's shield
+pub const E_SPENT: f32 = 14.0   // a welder used up an outside wreck: a entity id
 
 // ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.
 // g: [0 .. cells+1] start of each cell | [items] body slot, or IS_OUT + outside index | [cell of item] | [big list] | [query answers]
@@ -313,6 +392,7 @@ pub const C_COLS: u64 = 4
 // ---- p: the picture, P_W numbers a row; shots follow at P_W * H_PCAP, PS_W numbers each
 pub const P_W: u64 = 20         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius, thrust 0..1, hurt reach, cold 0..1, tumble seconds
 pub const PS_W: u64 = 10        // x, z, vx, vz, team, style, life, radius, blast reach (lobs), whole flight seconds (lobs)
+// A shot of style 3 is an acid pool lying on the floor: radius is the pool's.
 // state = class + 8 * phase + 64 * pattern + 1024 * (tumbling) + 2048 * (shielded) + 4096 * (cold)
 
 // After the query answers: the solids near each coarse square, so a mind looks at a dozen rocks and not all of them.
@@ -379,6 +459,13 @@ pub fn cell_of(v: f32, corner: f32, cols: i32) -> i32 {
     if c < 1 { 1 } else if c > cols - 2 { cols - 2 } else { c }
 }
 
+/// The top speed a mood gives this row right now; 0 = no mood has hold of it.
+pub fn mood_top(n: u64, b: [f32], k: [f32], kr: u64, i: u64) -> f32 {
+    if b[PANIC * n + i] > 0.0 || b[KNOT * n + i] > 0.0 || b[AGGR * n + i] > 0.0 || b[GRIEF * n + i] > 0.0 {
+        k[kr + K_MOODTOP] * (if b[RALLY * n + i] > 0.0 { 1.5 } else { 1.0 })
+    } else { 0.0 }
+}
+
 /// Every wound goes through here, whatever caused it. Returns the hull lost. Death is only marked; reap buries.
 pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amount: f32, cause: u32, credited: bool) -> f32 {
     let n = h[H_BCAP].to_u64()
@@ -397,7 +484,17 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
         let lost = left.min(hull)
         b[HULL * n + i] = hull - lost
         u[CAUSE * n + i] = cause
-        if hull - lost <= 0.0 { u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD }
+        if hull - lost <= 0.0 {
+            // A swelling body cannot be killed the first time, only armed. A blast goes straight through.
+            if b[SWELL * n + i] > 0.0 && cause != C_BLAST && cause != C_CLEAR && cause != C_SELF {
+                b[HULL * n + i] = 1.0
+                b[FUSE * n + i] = b[SWELL * n + i]
+                b[SWELL * n + i] = 0.0
+                tell(mut h, mut e, E_TELL, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], 0.0, b[FUSE * n + i], u[KIND * n + i].to_f32())
+            } else {
+                u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD
+            }
+        }
         tell(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 })
         tell_more(h, mut e, u[KIND * n + i].to_f32(), if b[CREDIT * n + i] > 0.0 { 1.0 } else { 0.0 }, 0.0, u[TEAM * n + i].to_f32())
         lost

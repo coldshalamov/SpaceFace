@@ -536,7 +536,7 @@ export function createSwarmLegendaryDirector(ctx) {
       if (typeof route !== 'function') return null;
       const center = { x: fact.x, z: fact.z };
       if (!Number.isFinite(center.x) || !Number.isFinite(center.z)) return null;
-      (this._helpers.pack || this._helpers.brood)?.strike({ pos: center, radius: SECOND_SUN_RADIUS_WU, damage: SECOND_SUN_MITE_BURN, ownerId: state.playerId });
+      this._helpers.pack?.strike({ pos: center, radius: SECOND_SUN_RADIUS_WU, damage: SECOND_SUN_MITE_BURN, ownerId: state.playerId });
       const near = queryPhysicalBodies(state, center, SECOND_SUN_RADIUS_WU, this._helpers, this._scratch, {
         includeAnchored: false,
       });

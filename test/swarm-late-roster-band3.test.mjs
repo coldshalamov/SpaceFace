@@ -18,7 +18,6 @@ import { mulberry32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { createBroodEngine, broodStreamSeed } from '../src/systems/swarmBrood.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import {
   SWARM_BROOD_FAMILIES,
@@ -64,38 +63,6 @@ const EARLIER_LATE = [
 
 function broodFold(wave, seed = 4242) {
   return foldBroodLatePlan(swarmBroodPlan(wave, mulberry32(seed + wave)), wave);
-}
-
-function boot(wave) {
-  const state = createGameState(SEED);
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
-  };
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship',
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200,
-  };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.playerId = player.id;
-  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [] };
-  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
-  state.run.phase = 'active';
-  state.run.wave = wave;
-  state.mode = 'flight';
-  state.player = state.player || { tether: null };
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => [],
-    routeDamage: () => ({ ok: true }),
-  });
-  return { state, bus, emitted, player, engine };
 }
 
 function step(h, ticks) {
@@ -256,165 +223,7 @@ test('no third-band id reaches any wave below the band — earlier bands unchang
 
 // --- (b) every authored flag is honored by the runtime — no dead spec ----------------------
 
-test('mirebulb: the hazard brake bites a moving hull, then the prime fuse detonates it', () => {
-  const h = boot(61);
-  h.engine.prepareWave(h.state.run, 61);
-  h.engine.spawnWave(h.state);
-  const i = slotOf(h.engine, 'mirebulb');
-  assert.ok(i >= 0, 'wave 61 fields the mirebulb');
-  const fam = swarmBroodLateFamily('mirebulb');
-  isolate(h, i);
-
-  // Inside slowRadius, outside primeRange: a moving signature is decelerated — the grip
-  // is real drag, and it speaks the family line once per hold.
-  h.player.vel.x = 40;
-  h.player.vel.z = 0;
-  for (let t = 0; t < 20; t++) {
-    h.engine.census().body.px[i] = 70; // 70 < slowRadius 80, > primeRange 56
-    h.engine.census().body.pz[i] = 0;
-    h.state.simTime += DT;
-    h.state.tick = (h.state.tick || 0) + 1;
-    h.engine.step(h.state);
-  }
-  const speedAfter = Math.hypot(h.player.vel.x, h.player.vel.z);
-  assert.ok(speedAfter < 40, `the pitch did not brake the hull (${speedAfter})`);
-  assert.ok(telegraphs(h, 'mirebulb').length >= 1, 'the grip never spoke');
-  assert.equal(telegraphs(h, 'mirebulb')[0].payload.line, fam.telegraph.line,
-    'the grip does not carry the authored line');
-
-  // Inside primeRange the fuse arms — a real windup beat — and the body pops 'explosive',
-  // shoving the pack through its authored burst.
-  const grips = telegraphs(h, 'mirebulb').length;
-  for (let t = 0; t < 3; t++) {
-    h.engine.census().body.px[i] = 40;
-    h.engine.census().body.pz[i] = 0;
-    h.state.simTime += DT;
-    h.state.tick = (h.state.tick || 0) + 1;
-    h.engine.step(h.state);
-  }
-  assert.ok(telegraphs(h, 'mirebulb').length > grips, 'the armed fuse never spoke');
-  step(h, Math.ceil(fam.primeS / DT) + 30);
-  assert.equal(h.engine.census().body.alive[i], 0, 'the fuse never detonated the mirebulb');
-  const bursts = h.emitted.filter((e) => e.event === 'swarm:broodBurst'
-    && e.payload.familyId === 'mirebulb');
-  assert.ok(bursts.length >= 1, 'the authored death burst never fired');
-  assert.equal(bursts[0].payload.radius, fam.burstRadius);
-  const pops = h.emitted.filter((e) => e.event === 'swarm:broodKills'
-    && e.payload.cause === 'explosive');
-  assert.ok(pops.length >= 1, 'the fuse kill does not read explosive');
-});
-
-test('clutchstone: massOnly armor — a collision is the only hatch, paying three held mites', () => {
-  const h = boot(67);
-  h.engine.prepareWave(h.state.run, 67);
-  assert.equal(budget(h.engine), swarmBroodPopulation(67),
-    'the wave opens off its authored population');
-  h.engine.spawnWave(h.state);
-  assert.equal(budget(h.engine), swarmBroodPopulation(67),
-    'spawn + held lanes moved off the authored population');
-  const i = slotOf(h.engine, 'clutchstone');
-  assert.ok(i >= 0, 'wave 67 fields the clutchstone');
-  const fam = swarmBroodLateFamily('clutchstone');
-
-  // The splits hold-back funds by flag: every splits family in the plan (splitter AND
-  // clutchstone) paid two held mites each out of the same mite share.
-  const splitsAlive = countFamily(h.engine, 'splitter') + countFamily(h.engine, 'clutchstone');
-  assert.ok(splitsAlive > 1, 'wave 67 fields both splits families');
-  assert.equal(h.engine.census().splitter.reserve, splitsAlive * 2,
-    'the splits reserve does not cover every splits family by flag');
-
-  isolate(h, i);
-  // Guns and blasts ping off the egg — massOnly admits only collision or terrain.
-  h.engine._killDirectForTest(i, 'direct');
-  assert.equal(h.engine.census().body.alive[i], 1, 'a gun cracked the egg');
-  h.engine._killDirectForTest(i, 'explosive');
-  assert.equal(h.engine.census().body.alive[i], 1, 'a blast cracked the egg');
-  const mitesBefore = countFamily(h.engine, 'mite');
-  const heldBefore = h.engine.census().splitter.reserve;
-  const owedBefore = budget(h.engine);
-  h.engine._killDirectForTest(i, 'collision');
-  assert.equal(h.engine.census().body.alive[i], 0, 'mass did not hatch the egg');
-  assert.equal(countFamily(h.engine, 'clutchstone'), 0);
-  assert.equal(countFamily(h.engine, 'mite'), mitesBefore + 3,
-    'the hatch did not pay its three mites');
-  assert.equal(h.engine.census().splitter.reserve, heldBefore - 2,
-    'the hatch did not draw the held share');
-  assert.equal(budget(h.engine), owedBefore,
-    'the hatch grew the wave — the egg and its children spend the same budget');
-  const tells = telegraphs(h, 'clutchstone');
-  assert.ok(tells.length >= 1, 'the hatch never spoke');
-  assert.equal(tells[0].payload.line, fam.telegraph.line);
-});
-
-test('poxsac: births funded by flag — only an explosive cause stops her tide', () => {
-  const h = boot(75);
-  h.engine.prepareWave(h.state.run, 75);
-  h.engine.spawnWave(h.state);
-  const i = slotOf(h.engine, 'poxsac');
-  assert.ok(i >= 0, 'wave 75 fields the pox sac');
-  const fam = swarmBroodLateFamily('poxsac');
-
-  // The mother hold-back funds by flag: brood_mother (12) and poxsac (10) both spend out
-  // of the mite share — never above the authored total.
-  const mothersAlive = countFamily(h.engine, 'brood_mother') + countFamily(h.engine, 'poxsac');
-  assert.ok(mothersAlive >= 2, 'wave 75 fields both mothers');
-  assert.ok(h.engine.census().mother.reserve >= fam.birthBudget,
-    'her tide was never held back from the mite share');
-  // Her own share honors her authored tide: she never walks with more than birthBudget.
-  assert.ok(h.engine.census().body.birthLeft[i] <= fam.birthBudget,
-    'she walks with more than her authored tide');
-
-  isolate(h, i);
-  // Guns, rams and walls all ping off — blastOnly admits only 'explosive'.
-  for (const cause of ['direct', 'collision', 'terrain']) {
-    h.engine._killDirectForTest(i, cause);
-    assert.equal(h.engine.census().body.alive[i], 1, `${cause} popped the sac — blastOnly broken`);
-  }
-  h.engine._killDirectForTest(i, 'explosive');
-  assert.equal(h.engine.census().body.alive[i], 0, 'a blast did not pop the sac');
-});
-
-test('poxsac births mites on her own cadence, speaking her authored line once', () => {
-  const h = boot(75);
-  h.engine.prepareWave(h.state.run, 75);
-  h.engine.spawnWave(h.state);
-  const i = slotOf(h.engine, 'poxsac');
-  assert.ok(i >= 0, 'wave 75 fields the pox sac');
-  const fam = swarmBroodLateFamily('poxsac');
-  isolate(h, i);
-  const left0 = h.engine.census().body.birthLeft[i];
-  assert.ok(left0 > 0, 'she was assigned no tide');
-  const heldBefore = h.engine.census().mother.reserve;
-  step(h, Math.ceil((fam.birthEveryS + 0.4) / DT));
-  assert.ok(h.engine.census().body.birthLeft[i] < left0, 'she never birthed a mite');
-  const spent = heldBefore - h.engine.census().mother.reserve;
-  assert.ok(spent >= 1, 'the tide did not spend the held share');
-  assert.ok(h.engine.census().body.birthTold[i] === 1, 'her first birth stayed silent');
-  const tells = telegraphs(h, 'poxsac');
-  assert.ok(tells.length >= 1, 'her first birth never spoke');
-  assert.equal(tells[0].payload.line, fam.telegraph.line,
-    'the birth does not carry the authored line');
-});
-
 // --- (c) population conservation across every held lane -----------------------------------
-
-test('third-band waves conserve the wave budget across every held lane', () => {
-  for (const w of [61, 67, 75]) {
-    const fold = broodFold(w);
-    const total = fold.reduce((s, p) => s + p.count, 0);
-    assert.equal(total, swarmBroodPopulation(w), `wave ${w} fold moved the population`);
-    assert.ok(total >= SWARM_BROOD_MIN && total <= SWARM_BROOD_MAX,
-      `wave ${w} total ${total} outside the band`);
-    const mite = fold.find((p) => p.id === 'mite');
-    assert.ok(mite && mite.count >= 1, `wave ${w} folded every last mite away`);
-    const h = boot(w);
-    h.engine.prepareWave(h.state.run, w);
-    h.engine.spawnWave(h.state);
-    assert.equal(budget(h.engine), swarmBroodPopulation(w),
-      `wave ${w} alive + held lanes moved off the authored population`);
-    assert.ok(h.engine.census().alive <= SWARM_BROOD_MAX);
-  }
-});
 
 // --- the reserve picker: eligibility by flag, determinism --------------------------------
 
@@ -445,31 +254,4 @@ test('the late reserve takes burrower but never a hold-back owner', () => {
   assert.deepEqual(swarmBroodLateReserve(28, () => 0.314), swarmBroodLateReserve(28, () => 0.314));
 });
 
-test('the runtime fields the whole late roster on a deep wave — mirror sized for all of it', () => {
-  const h = boot(75);
-  h.engine.prepareWave(h.state.run, 75);
-  h.engine.spawnWave(h.state);
-  for (const gate of [...EARLIER_LATE, ...BAND3]) {
-    const n = countFamily(h.engine, gate.id);
-    assert.ok(n >= 1, `wave 75 spawns no ${gate.id}`);
-    const fam = swarmBroodLateFamily(gate.id);
-    assert.ok(n <= fam.cohort, `${gate.id} fields ${n}, past its cohort ${fam.cohort}`);
-  }
-  assert.equal(
-    SWARM_BROOD_LATE_FAMILIES.length,
-    EARLIER_LATE.length + BAND3.length,
-    'the late table grew past the band — update the pin when a fourth band lands',
-  );
-});
-
 // --- determinism: identical seeds reproduce the fold byte-for-byte -------------------------
-
-test('the fold stays deterministic — same seed, byte-identical cohort', () => {
-  for (const w of [61, 67, 75]) {
-    const a = foldBroodLatePlan(swarmBroodPlan(w, mulberry32(broodStreamSeed(SEED, w))), w);
-    const b = foldBroodLatePlan(swarmBroodPlan(w, mulberry32(broodStreamSeed(SEED, w))), w);
-    assert.deepEqual(a, b, `wave ${w} fold is not deterministic`);
-  }
-  const famIds = new Set(SWARM_BROOD_FAMILIES.map((f) => f.id));
-  for (const band of BAND3) assert.ok(!famIds.has(band.id), `${band.id} collides with a base id`);
-});

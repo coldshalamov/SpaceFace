@@ -63,7 +63,7 @@ test('a bolt fired in a real physics step hits a row', async () => {
   const p = player();
   const table = h.runtime.getHelpers().lightTable();
   // One row straight ahead of the muzzle, held there.
-  const slot = [...Array(world.h[L.H_BHIGH]).keys()].find((i) => world.mark.CLASS[i] === L.ENEMY);
+  const slot = [...Array(world.h[L.H_BHIGH]).keys()].find((i) => world.mark.CLASS[i] === L.ENEMY && world.mark.SKIN[i] < 10); // a light ship, not a Brood body
   const place = () => {
     world.body.X[slot] = p.pos.x + 80 - table.origin.x;
     world.body.Z[slot] = p.pos.z - table.origin.z;

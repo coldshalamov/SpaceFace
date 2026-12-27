@@ -2637,6 +2637,8 @@ export const survivalWave = {
   _finishWave(run, circuitKind, lost, secured) {
     const swarm = this._swarm;
     const spec = swarm?.circuit;
+    // Brood hold no round open: pay for any that died this step before the round stops being live.
+    this.helpers?.broodRows?.settle?.();
     this._cleared = true;
     this._active = false;
     // Final progress comes before the clear receipt. Listeners can read the closed wave.

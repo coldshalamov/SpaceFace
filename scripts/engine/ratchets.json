@@ -1244,7 +1244,6 @@
         "src/systems/missions.js": 6698,
         "src/systems/npcJobsRuntime.js": 7470,
         "src/systems/onboarding.js": 4546,
-        "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4306,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
@@ -3077,7 +3076,6 @@
         "src/render/authoredInstancePoolProbes.js": 9,
         "src/render/bolusView.js": 2,
         "src/render/bombPresentation.js": 1,
-        "src/render/broodPresentation.js": 1,
         "src/render/collisionDebug.js": 1,
         "src/render/combat/arcadeStructuralFx.js": 2,
         "src/render/combat/explosionRupture.js": 1,
@@ -3178,7 +3176,6 @@
         "src/render/beaconLampLife.js": 1,
         "src/render/bolusView.js": 1,
         "src/render/bombPresentation.js": 1,
-        "src/render/broodPresentation.js": 4,
         "src/render/canonicalMaterials.js": 5,
         "src/render/cas.js": 1,
         "src/render/ceresWorkfleetVisuals.js": 1,
@@ -3221,7 +3218,7 @@
         "src/render/lanternWardVisuals.js": 1,
         "src/render/lawArenaDressing.js": 3,
         "src/render/lightHulls.js": 1,
-        "src/render/lightSwarm.js": 4,
+        "src/render/lightSwarm.js": 5,
         "src/render/livingHullPresentation.js": 5,
         "src/render/livingPointer.js": 1,
         "src/render/load/warmPaths.js": 1,
@@ -3374,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Blood battle, taking hold of light rows (jobs M2, H6): the Rope and telekinesis turn one row into one ordinary body and back, before the per-enemy grab paths for light ships are deleted in stage 4 (R8). Raised: tetherGameplay.js 4283 to 4306 (offer, take and give back a row at the two latch doors) and vfx.js 15709 to 15712 (no arrival or death flash for the swap)."
+  "changeReason": "Blood battle, the Brood as light rows (jobs A3, part of R8): the old Brood engine (4,741 lines) and its presentation file are deleted; families, strains, moods and remains live in engine/battle/brood.blood, and swarmBroodWaves.js only plans and places. Raised: lightSwarm.js materials 4 to 5, one shared Brood body material in place of the four broodPresentation.js made."
 }

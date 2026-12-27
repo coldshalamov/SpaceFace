@@ -38,47 +38,8 @@ import {
   swarmBroodStrainFor,
 } from '../src/data/swarmBroodLate.js';
 import { isSwarmBossWave } from '../src/data/swarmMode.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
-
 const DT = 1 / 60;
 const SEED = 4242;
-
-function boot(wave, arenaId = null) {
-  const state = createGameState(SEED);
-  const raw = createBus();
-  const emitted = [];
-  const damage = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
-  };
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship',
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200,
-  };
-  state.entities.set(player.id, player);
-  state.entityList.push(player);
-  state.playerId = player.id;
-  state.entityIndex = {
-    __spacefaceEntityIndexV1: true, ready: true,
-    shipLike: [player], asteroids: [],
-  };
-  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
-  state.run.arenaId = arenaId;
-  state.run.phase = 'active';
-  state.run.wave = wave;
-  state.mode = 'flight';
-  state.player = state.player || { tether: null };
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => [],
-    routeDamage: (request) => { damage.push(request); return { ok: true }; },
-  });
-  return { state, emitted, engine, player, damage };
-}
 
 function markedSlots(engine, mark = 1) {
   const out = [];
@@ -129,33 +90,6 @@ test('the strain picker gates on wave band, champion and mite-count law', () => 
 // non-champion row of the deep course.
 test('the late-table authoring check passes with the strain table', () => {
   assert.deepEqual(swarmBroodLateIssues(), []);
-});
-
-// (b) Earlier waves are untouched: pre-gate rooms spawn no mark and publish no strain.
-test('pre-gate waves field no mark and publish a clean strain lane', () => {
-  for (const wave of [24, 61, 75, 82]) {
-    if (isSwarmBossWave(wave)) continue;
-    const h = boot(wave);
-    h.engine.prepareWave(h.state.run, wave);
-    assert.equal(h.engine.census().strain.id, null, `wave ${wave} grew a strain`);
-    assert.equal(h.engine.census().strain.left, 0);
-    const spawned = h.engine.spawnWave(h.state);
-    assert.ok(spawned > 0);
-    assert.equal(h.engine.view.strain, null);
-    assert.equal(markedSlots(h.engine).length, 0, `wave ${wave} fielded a mark`);
-    assert.equal(budget(h.engine), swarmBroodPopulation(wave),
-      `wave ${wave} moved off its population`);
-  }
-});
-
-// (b cont.) Champion waves inside the band stay clean: the boss is the wave's story.
-test('a champion wave inside the band hatches clean', () => {
-  const h = boot(90);
-  h.engine.prepareWave(h.state.run, 90);
-  assert.equal(h.engine.census().strain.id, null);
-  assert.equal(h.engine.census().strain.left, 0);
-  h.engine.spawnWave(h.state);
-  assert.equal(markedSlots(h.engine).length, 0, 'the champion wave fielded a mark');
 });
 
 // Retired with C01-01 — the strain marks debut at waves 83/97/111, all past the finish

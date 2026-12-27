@@ -250,7 +250,7 @@ export function createSwarmCallinsDirector(ctx) {
       // Reuse the throw's snapshot: impulses above only queue (physics applies them later), so
       // nothing moved, died or spawned between the gathers. The damage pass drops anchored
       // bodies — the same predicate its old second query used via includeAnchored:false.
-      (this._helpers?.pack || this._helpers?.brood)?.strike({ pos, radius: radiusWu, damage: SMART_BOMB_DAMAGE, dv: SMART_BOMB_MAX_DV_WU_S,
+      this._helpers?.pack?.strike({ pos, radius: radiusWu, damage: SMART_BOMB_DAMAGE, dv: SMART_BOMB_MAX_DV_WU_S,
         edge: 0.35, cause: 'explosive', ownerId: myId });
       this._damageHostiles(st, pos, radiusWu, SMART_BOMB_DAMAGE, 'swarm_smart_bomb',
         bodies.filter((body) => !isAnchoredPhysicalBody(body)));
@@ -293,7 +293,7 @@ export function createSwarmCallinsDirector(ctx) {
             source: 'swarm_orbital_lance', cause: 'strike',
           });
         }
-        (this._helpers?.pack || this._helpers?.brood)?.strike({ pos: lance, radius: LANCE_RADIUS_WU, damage: LANCE_DAMAGE, dv: LANCE_MAX_DV_WU_S,
+        this._helpers?.pack?.strike({ pos: lance, radius: LANCE_RADIUS_WU, damage: LANCE_DAMAGE, dv: LANCE_MAX_DV_WU_S,
           cause: 'explosive', ownerId: playerIdOf(st) });
         this._damageHostiles(st, lance, LANCE_RADIUS_WU, LANCE_DAMAGE, 'swarm_orbital_lance', bodies);
         this._emit(st, 'swarm:callinStrike', { callinId: 'orbital_lance', x: lance.x, z: lance.z,
@@ -435,15 +435,14 @@ export function createSwarmCallinsDirector(ctx) {
     /** The one trigger a called ally has: the nearest thing in the room, mite or ship. */
     _alliesShoot(st) {
       if (!this._allies.length) return;
-      const arena = this._registry?.get?.('swarmArena');
       const weapons = this._registry?.get?.('weapons');
       const pack = this._helpers?.pack;
-      if ((!pack && typeof arena?.queryBroodTarget !== 'function') || typeof weapons?._spawnProjectile !== 'function') return;
+      if (!pack || typeof weapons?._spawnProjectile !== 'function') return;
       for (const [i, { body }] of this._allies.entries()) {
         const beat = ALLY_BEAT[body?.data?.swarmCallin];
         if (!beat || body.alive === false || (st.tick + i * 6) % beat !== 0) continue;
         const ask = { from: body.pos, range: ALLY_RANGE_WU };
-        const mite = pack ? pack.nearest(ask) : arena.queryBroodTarget(ask);
+        const mite = pack.nearest(ask);
         const target = nearestHostileHull(st, body.pos, mite ? Math.hypot(mite.pos.x - body.pos.x, mite.pos.z - body.pos.z) : ALLY_RANGE_WU) || mite;
         if (!target) continue;
         const dir = solveLeadAngle(body, target, ALLY_MOUNT.projSpeed);

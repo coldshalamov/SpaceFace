@@ -26,7 +26,6 @@ import { createRunState } from '../src/core/runState.js';
 import { physics } from '../src/core/physics.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { PLAYER_TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
 
 const DT = 1 / 60;
@@ -230,54 +229,4 @@ test('S9: the crusher bites a Swarm pilot drifting into the surge, and still spa
   });
   survivalArena._crushBody(wasp, advToy, { speed: 60, vel: { x: 1, z: 0 } }, adv.state);
   assert.equal(wasp.hull, 0, 'a fodder hull in the surge crumples outright');
-});
-
-test('S9 / SWARM-TRUTH-1: the Hive pool burns player-side ships standing in it while sparing its own Brood and enemy Swarm ships', () => {
-  const h = boot({ ruleset: 'swarm' });
-  const damage = [];
-  const engine = createBroodEngine({
-    bus: h.bus,
-    getState: () => h.state,
-    fieldList: () => null,
-    routeDamage: (request) => { damage.push(request); return { ok: true }; },
-  });
-
-  const escort = h.helpers.spawnEntity({
-    type: 'ship', team: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
-    radius: 5, mass: 30, hull: 100, hullMax: 100, data: {},
-  });
-  const enemy = h.helpers.spawnEntity({
-    type: 'ship', team: 1, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 },
-    radius: 5, mass: 30, hull: 100, hullMax: 100, data: { runCohort: 'survival' },
-  });
-  h.state.entityIndex.shipLike.push(escort, enemy); // the index owner maintains this on the real route
-
-  // Wave prep clears the room's pool buffers, so the pool lands after it — the same order
-  // the Hive's splash leaves standing acid during a live wave.
-  engine.prepareWave(h.state.run, 5);
-  engine.spawnWave(h.state);
-  engine.hivePool(40, 0, 10);
-  for (let i = 0; i < 30; i++) { h.state.simTime += DT; h.state.tick += 1; engine.step(h.state); }
-  const b = engine.census().body;
-  let slot = -1;
-  for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) { slot = i; break; }
-  assert.ok(slot >= 0, 'a Brood body exists');
-  const hpBefore = b.hp[slot];
-
-  // Pin the body on the pool while the engine steps — its own AI would otherwise walk it out.
-  for (let i = 0; i < 60; i++) {
-    b.px[slot] = 40; b.pz[slot] = 0;
-    h.state.simTime += DT; h.state.tick += 1; engine.step(h.state);
-  }
-
-  // SWARM-TRUTH-1: Brood acid no longer kills its own Brood or enemy Swarm ships.
-  assert.equal(b.alive[slot], 1, 'a Brood body standing in its own acid is spared');
-  assert.equal(b.hp[slot], hpBefore, 'a Brood body takes no acid burn from its own pool');
-  assert.equal(damage.filter((d) => d.targetId === enemy.id).length, 0,
-    'enemy Swarm ship standing in Brood acid pool is spared');
-
-  const shipHits = damage.filter((d) => d.targetId === escort.id);
-  assert.ok(shipHits.length >= 1, 'a friendly ship standing in the pool is routed damage');
-  assert.equal(shipHits[0].origin.id, 'brood_acid_pool');
-  assert.equal(shipHits[0].origin.team, 1);
 });

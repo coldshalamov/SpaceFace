@@ -28,7 +28,8 @@ export function ensureLightSwarm(owner, warn) {
 export async function warmLightSwarmBehindShell(owner, isActive, warn) {
   const state = owner.state;
   const live = () => !!state && state === owner.state && state.mode === 'loading' && !(isActive && isActive() === false);
-  if (!bigSwarmOn(state?.settings) || !live()) return;
+  // A Swarm round brings the Brood as rows whether or not the big swarm is on.
+  if (!(bigSwarmOn(state?.settings) || state?.run?.kind === 'survival') || !live()) return;
   try {
     const bytes = await ensureLightHullBytes();
     if (!live()) return;

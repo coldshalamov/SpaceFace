@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { RENDER_LIGHT_STRIDE, RENDER_LIGHT_SHOT_STRIDE, RENDER_LIGHT_CAPACITY, RENDER_LIGHT_SHOT_CAPACITY } from '../core/renderTable.js';
+import { broodHullGeometry } from './broodShapes.js';
 import { LIGHT_SKIN_NAMES, LIGHT_SKIN, LIGHT_SKIN_BY_ENEMY } from '../data/lightSkins.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
 import { createLightHulls, createLightHullMaterial } from './lightHulls.js';
@@ -16,6 +17,8 @@ import { BOLT_HUE_WARM, BOLT_HUE_COOL } from './weapons/boltHue.js';
 import { shapeBuilder, buildJawGeometry, buildLaneGeometry, buildBladeGeometry, buildLobGeometry } from './floorWarningShapes.js';
 
 export const LIGHT_SKIN_CAPACITY = 2048;
+/** A round brings tens of any one Brood body, so their meshes are smaller. */
+export const LIGHT_BROOD_CAPACITY = 256;
 export const LIGHT_SNAP_DISTANCE = 40;   // a longer jump in one tick is a teleport or a reused row, not motion
 export const LIGHT_FLASH_SECONDS = 0.12;
 // Hulls take shadows but cast none, as the Brood's do. Casting draws every hull twice, and nothing marks the
@@ -28,10 +31,11 @@ const FILL_Y = 0.2;
 const CLASS_ENEMY = 1, CLASS_MINE = 3;
 const PHASE_WINDUP = 1, PHASE_STRIKE = 2, PHASE_LATCHED = 4;
 const P_RAM = 1, P_GUN = 2, P_SPIT = 3, P_LATCH = 4, P_SNIPE = 5, P_MINES = 6, P_DETONATE = 7;
-const STATE_TUMBLING = 1024, STATE_LINKED = 2048, STATE_COLD = 4096;
+const STATE_TUMBLING = 1024, STATE_LINKED = 2048, STATE_COLD = 4096, STATE_JOINED = 8192;
 // The last third of a sniper's warning holds still (attack.blood): that is the dodge, and it looks different.
 export const SNIPE_LOCK = 2 / 3;
-const STYLE_LOB = 2;
+const STYLE_LOB = 2, STYLE_POOL = 3;
+const P_BEAM = 8, PHASE_BURIED = 5;
 
 // The game's warning colours (brood lanes and jaws, doctrine tells), linear.
 const linear = (hex, gain = 1) => new THREE.Color(hex).multiplyScalar(gain).toArray();
@@ -220,6 +224,8 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
 
   const dart = keep(fallbackGeometry());
   const dartMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xc2603c, roughness: 0.62, metalness: 0.18, vertexColors: true, side: THREE.DoubleSide }));
+  const broodMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.18, vertexColors: true,
+    emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide }));
   const markMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
   const glowMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   const lobMaterial = keep(new THREE.MeshStandardMaterial({ color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2), emissiveIntensity: 0.9, vertexColors: true, roughness: 0.35 }));
@@ -268,12 +274,14 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     let batch = bodies[skin];
     if (batch) return batch;
     const hull = hulls?.get(LIGHT_SKIN_NAMES[skin]);
-    const geometry = hull ? hull.geometry : keep(dart.clone());
-    const life = new THREE.InstancedBufferAttribute(new Float32Array(LIGHT_SKIN_CAPACITY * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    const shield = new THREE.InstancedBufferAttribute(new Float32Array(LIGHT_SKIN_CAPACITY * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const brood = hull ? null : broodHullGeometry(LIGHT_SKIN_NAMES[skin]);
+    const capacity = brood ? LIGHT_BROOD_CAPACITY : LIGHT_SKIN_CAPACITY;
+    const geometry = hull ? hull.geometry : keep(brood || dart.clone());
+    const life = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const shield = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aLife', life);
     geometry.setAttribute('aShield', shield);
-    batch = batchOf(`sf-light-${LIGHT_SKIN_NAMES[skin]}`, geometry, hull ? hull.material : dartMaterial, LIGHT_SKIN_CAPACITY, { order: 2 });
+    batch = batchOf(`sf-light-${LIGHT_SKIN_NAMES[skin]}`, geometry, hull ? hull.material : brood ? broodMaterial : dartMaterial, capacity, { order: 2 });
     batch.mesh.castShadow = HULL_CASTS_SHADOW;
     batch.mesh.receiveShadow = true;
     batch.extra = [life, shield];
@@ -437,6 +445,11 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       const lean = tumbling ? 0 : Math.max(-0.6, Math.min(0.6, turn * 0.25));
       bank[slot] += (lean - bank[slot]) * Math.min(1, frame * 8);
 
+      // A burrower is inside its rock until it breaks out.
+      if (phase === PHASE_BURIED && kind === CLASS_ENEMY) continue;
+
+      if (state & STATE_JOINED) strip(marks.blade, x, z, tx, tz, MARK_Y, 1.2, LINK_RGB, stats);
+
       drawMarks(kind, phase, pattern, x, z, hx, hz, tx, tz, warn, radius, rows[at + 17]);
 
       const batch = bodyBatch(skin);
@@ -515,6 +528,11 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
     }
     if (kind !== CLASS_ENEMY) return;
     const rgb = LIGHT_MARK_RGB;
+    if (pattern === P_BEAM) {
+      // Thin while it takes aim, full width while it sweeps.
+      if (windup || phase === PHASE_STRIKE) strip(marks.lane, x, z, tx, tz, MARK_Y, windup ? 1.5 : 5, rgb.snipe, stats);
+      return;
+    }
     if (pattern === P_RAM) {
       // The whole lane at once, filling to the strike, then what is left of it while the dash runs.
       if (windup) {
@@ -576,7 +594,10 @@ export function createLightSwarm(scene, { hullBytes = null, prepare } = {}) {
       // A kind that states no round radius still has to be seen coming.
       const radius = Math.max(2, rows[at + 7]);
       const x = x0 + rows[at] - vx * back, z = z0 + rows[at + 1] - vz * back;
-      if (rows[at + 5] === STYLE_LOB) {
+      if (rows[at + 5] === STYLE_POOL) {
+        flat(marks.disc, x, FILL_Y, z, 1, 0, radius, radius, LIGHT_MARK_RGB.spitFill, stats);
+        flat(marks.ring, x, MARK_Y, z, 1, 0, radius, radius, LIGHT_MARK_RGB.spit, stats);
+      } else if (rows[at + 5] === STYLE_LOB) {
         const left = rows[at + 6] + back, span = rows[at + 9];
         const along = span > 0 ? Math.max(0, Math.min(1, 1 - left / span)) : 1;
         // It flies straight at one speed, so where it lands is where it is plus what is left.

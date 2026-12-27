@@ -22,7 +22,6 @@ import {
   survivalAnnounce,
 } from '../src/systems/survivalAnnounce.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { swarmBroodFamily, swarmBroodNewcomerFor } from '../src/data/swarmBrood.js';
 import {
   SWARM_BROOD_LATE_FAMILIES,
@@ -75,37 +74,6 @@ function bootJuice(opts = {}) {
   state.simTime = 0;
   swarmJuice.init({ state, bus, helpers: {} });
   return { state, bus, emitted };
-}
-
-/** The real engine and the real subscriber on one bus — the emitted payload is the contract. */
-function bootEngine({ wave = 37 } = {}) {
-  const state = createGameState(SEED);
-  const { bus, emitted } = spyBus();
-  const player = {
-    id: state.nextEntityId++, alive: true, type: 'ship',
-    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6, mass: 400, hull: 200, hullMax: 200,
-  };
-  const rock = {
-    id: state.nextEntityId++, alive: true, type: 'asteroid', collides: true,
-    pos: { x: 500, z: 0 }, vel: { x: 0, z: 0 }, radius: 18,
-  };
-  state.entities.set(player.id, player);
-  state.entities.set(rock.id, rock);
-  state.entityList.push(player, rock);
-  state.playerId = player.id;
-  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [rock] };
-  liveRun(state, { wave });
-  state.mode = 'flight';
-  state.simTime = 0;
-  survivalAnnounce.init({ state, bus, helpers: {} });
-  const engine = createBroodEngine({
-    bus,
-    getState: () => state,
-    fieldList: () => [],
-    routeDamage: () => ({ ok: true }),
-  });
-  return { state, bus, emitted, player, rock, engine,
-    alerts: () => emitted.filter((e) => e.event === 'alert') };
 }
 
 function telegraph(bus, familyId) {
@@ -167,30 +135,6 @@ test('quiet when nothing telegraphs — and silent when the run is not live', ()
   const dead = bootAnnounce({ phase: 'inactive' });
   telegraph(dead.bus, 'burrower');
   assert.equal(dead.alerts().length, 0, 'no live run, no tell');
-  survivalAnnounce.destroy();
-});
-
-test('the real eruption reaches the floor once — every gloomcap in the rock, one line', () => {
-  const h = bootEngine({ wave: 37 });
-  h.engine.prepareWave(h.state.run, 37);
-  h.engine.spawnWave(h.state);
-  // Park beside the rock every buried family sleeps in: the whole cohort erupts at once.
-  h.player.pos.x = h.rock.pos.x;
-  h.player.pos.z = h.rock.pos.z + 20;
-  for (let t = 0; t < 12; t++) {
-    h.state.simTime += DT;
-    h.engine.step(h.state);
-  }
-  const gloomAlerts = h.alerts().filter((a) => a.payload.key === 'brood-telegraph:gloomcap');
-  assert.equal(gloomAlerts.length, 1, 'every gloomcap in the room is still one spoken tell');
-  assert.equal(gloomAlerts[0].payload.text, swarmBroodLateFamily('gloomcap').telegraph.line,
-    'the floor carries the family\'s authored eruption line');
-  assert.ok(h.alerts().length <= MAX_BROOD_TELEGRAPH_LINES_PER_WAVE,
-    'a whole room erupting cannot shout past the wave bound');
-  assert.ok(
-    h.emitted.some((e) => e.event === 'swarm:broodTelegraph' && e.payload.familyId === 'gloomcap'),
-    'sanity: the engine really emitted the tell this test consumed',
-  );
   survivalAnnounce.destroy();
 });
 

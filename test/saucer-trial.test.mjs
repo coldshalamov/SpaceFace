@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { combat } from '../src/systems/combat.js';
 import { loadCrucibleMeta, saveCrucibleMeta, resetCrucibleMetaForTests, recordKey, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { saucerFlightAvailable } from '../src/data/swarmCrossover.js';
@@ -14,6 +13,9 @@ import { survivalRun } from '../src/systems/survivalRun.js';
 import { survivalResults } from '../src/systems/survivalResults.js';
 import { ships, shipyardPurchaseQuote } from '../src/systems/ships.js';
 import { recoveryCostQuote } from '../src/combat/playerDefeat.js';
+import { battle } from '../src/systems/battle.js';
+import { preloadBattleCore } from '../src/core/battle/battleCore.js';
+import { createBroodWaves } from '../src/systems/swarmBroodWaves.js';
 
 function settle(wavesCleared, practice = false) {
   const run = { ruleset: 'swarm', arenaId: 'helios_core', seed: 70 + wavesCleared, telemetry: {}, practice };
@@ -108,6 +110,8 @@ test('Round 10 earns one Adventure issue. A sale returns no cash and replacement
   assert.notEqual(recordKey({ hullId: id }), recordKey({ hullId: 'ship_kestrel' }));
 });
 
+await preloadBattleCore();
+
 function discRoom() {
   const state = createGameState(9), bus = createBus();
   state.mode = 'flight'; state.simTime = 5;
@@ -118,18 +122,20 @@ function discRoom() {
   state.playerId = player.id;
   state.entities.set(player.id, player); state.entityList.push(player);
   state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [] };
-  const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
-  engine.prepareWave(state.run, 1);
-  engine.spawnWave(state);
-  const { alive, px, pz } = engine.census().body;
-  const near = (r = Infinity) => alive.reduce((n, v, i) => n
-    + (v && Math.hypot(px[i] - player.pos.x, pz[i] - player.pos.z) <= r ? 1 : 0), 0);
+  const helpers = { routeCombatDamage: () => {} };
+  battle.init({ state, bus, helpers, registry: { get: () => null } });
+  const rows = helpers.broodRows;
+  const waves = createBroodWaves({ ...rows, state: () => state, emit: (name, p) => bus.emit(name, p) });
+  waves.prepareWave(state.run, 1);
+  waves.spawnWave(state);
   const run = (s) => { for (let i = 0; i < s * 60; i++) {
-    state.simTime += 1 / 60;
+    state.tick++; state.simTime += 1 / 60;
     player.pos.x += player.vel.x / 60; player.pos.z += player.vel.z / 60;
-    engine.step(state);
+    waves.step(state);
+    battle.update(1 / 60, state);
   } };
-  return { state, bus, player, engine, near, run, alive, px, pz };
+  const near = (r = Infinity) => rows.live().filter((b) => Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z) <= r).length;
+  return { state, bus, helpers, player, rows, near, run };
 }
 
 test('one dense pack finds the disc at rest and in flight, and leaving bursts what is left', () => {
@@ -150,12 +156,13 @@ test('one dense pack finds the disc at rest and in flight, and leaving bursts wh
 });
 
 test('a held beam cuts the mites on its line', () => {
-  const { state, bus, player, engine, near, run, alive, px, pz } = discRoom();
+  const { state, bus, helpers, player, rows, near, run } = discRoom();
   run(3);
-  const before = near(), i = alive.findIndex(Boolean);
+  const before = near(), at = rows.live()[0].pos;
   state.combat = { beams: [{ ownerId: player.id, weaponId: 'wpn_saucer_death_ray', dmgType: 'energy',
-    dpsThisTick: 6, from: { x: player.pos.x, z: player.pos.z }, to: { x: px[i] * 3, z: pz[i] * 3 } }] };
-  combat._applyBeamDamage.call({ bus, helpers: {},
-    registry: { get: (id) => (id === 'swarmArena' ? { damageBroodSegment: (r) => engine.damageSegment(r) } : null) } }, state);
+    dpsThisTick: 6, from: { x: player.pos.x, z: player.pos.z },
+    to: { x: player.pos.x + (at.x - player.pos.x) * 3, z: player.pos.z + (at.z - player.pos.z) * 3 } }] };
+  combat._applyBeamDamage.call({ bus, helpers, registry: { get: () => null } }, state);
+  run(0.1);
   assert.ok(near() < before, `${before} mites before the ray, ${near()} after`);
 });

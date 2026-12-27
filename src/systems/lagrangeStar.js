@@ -146,7 +146,7 @@ export function createLagrangeStar(room) {
       if (shoved) this.shove(state, level, dt);
       else {
         if (fill >= FED && state.tick % MITE_EVERY === 0) {
-          const eaten = (room.ctx?.helpers?.pack || room.ctx?.helpers?.brood)?.strike?.({ pos: core, radius: lagrangeStarThroat(fill), damage: 60,
+          const eaten = room.ctx?.helpers?.pack?.strike?.({ pos: core, radius: lagrangeStarThroat(fill), damage: 60,
             cause: 'collision', ownerId: state.playerId });
           if (eaten?.killed > 0) grow(state, eaten.killed * MITE_MEAL, false);
         }
@@ -194,7 +194,7 @@ export function createLagrangeStar(room) {
       const ring = Math.floor(shoved.front / (STAR.reach / 3));
       if (ring > shoved.mites) {
         shoved.mites = ring;
-        (room.ctx?.helpers?.pack || room.ctx?.helpers?.brood)?.strike?.({ pos: core, radius: Math.min(STAR.reach, ring * STAR.reach / 3),
+        room.ctx?.helpers?.pack?.strike?.({ pos: core, radius: Math.min(STAR.reach, ring * STAR.reach / 3),
           damage: ring === 1 ? 60 : 0, dv: STAR.push * 0.6, flingS: 1.4, edge: 0.3, cause: 'collision', ownerId: state.playerId });
       }
       if (shoved.front >= STAR.reach) shoved = null;

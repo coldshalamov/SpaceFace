@@ -9,6 +9,7 @@ import { swarmArena } from '../src/systems/swarmArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { fortifiedArrivalCentre } from '../src/systems/swarmSafety.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
+import { fakeBroodRows } from './helpers/broodRows.mjs';
 
 const plan = (seed, wave) => planWave({ seed, wave, arenaId: 'helios_core', ruleset: 'swarm' });
 
@@ -33,15 +34,16 @@ function fixture(t, { seed = 4242, wave = 2, buy = [['kinetic_turret', 'front-ne
     assert.equal(receipt.accepted, true, JSON.stringify(receipt));
   });
   state.run.phase = 'active'; state.run.wave = wave;
+  const rows_ = fakeBroodRows();
+  sim.registry.get('swarmArena').helpers.broodRows = rows_;
   const brood = sim.registry.get('swarmArena')._brood;
+  brood.bodies = rows_.bodies;
   brood.prepareWave(state.run, wave, plan(seed, wave));
   return { sim, state, owner, brood, player };
 }
 
 function packs(brood) {
-  const b = brood.census().body, rows = [];
-  for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) rows.push({ x: b.px[i], z: b.pz[i], life: b.serial[i] });
-  return rows;
+  return brood.bodies().map((b) => ({ x: b.x, z: b.z, life: b.serial }));
 }
 
 test('packs prefer defended approaches and skip an empty corridor', t => {

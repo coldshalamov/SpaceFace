@@ -2087,7 +2087,7 @@ export const weapons = {
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
-    (this.helpers?.pack || this.helpers?.brood)?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
+    this.helpers?.pack?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
       halfAngleDeg: def.coneHalfAngleDeg, damage, ownerId: e.id });
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
     const packetView = knockScale !== 1
@@ -2516,8 +2516,8 @@ export const weapons = {
       const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
       const list = collectAttackCandidates(state, origin, reach, scratch, projectile.ownerId,
         projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null);
-      return projectile.ownerId === state.playerId && (this.helpers?.pack || this.helpers?.brood)
-        ? (this.helpers.pack || this.helpers.brood).targetsNear(origin, reach, list) : list;
+      return projectile.ownerId === state.playerId && this.helpers?.pack
+        ? this.helpers.pack.targetsNear(origin, reach, list) : list;
     } : null;
     const mine = projectile.ownerId === state.playerId;
     const pinball = mine && swarmPairLive(state.run, 'pinball');
@@ -2807,7 +2807,7 @@ export const weapons = {
         const rr = trigR + (ship.radius || 0);
         if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
       }
-      triggered ||= d.ownerId === state.playerId && (this.helpers?.pack || this.helpers?.brood)?.targetsNear(mine.pos, trigR).length > 0;
+      triggered ||= d.ownerId === state.playerId && this.helpers?.pack?.targetsNear(mine.pos, trigR).length > 0;
       if (triggered) this._detonateVectorMine(mine, d, state);
     }
   },
@@ -2822,7 +2822,7 @@ export const weapons = {
     const pos = { x: mine.pos.x, z: mine.pos.z };
     const bodies = queryPhysicalBodies(state, pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
-    (this.helpers?.pack || this.helpers?.brood)?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
+    this.helpers?.pack?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
     for (const body of bodies) {
       if (body === mine) continue;
       const dx = pos.x - body.pos.x, dz = pos.z - body.pos.z;
@@ -2949,7 +2949,7 @@ export const weapons = {
     if (!(pull > 0) || !(dt > 0)) return;
     const bodies = queryPhysicalBodies(state, rec.pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
-    (this.helpers?.pack || this.helpers?.brood)?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
+    this.helpers?.pack?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
     for (const body of bodies) {
       if (body.id === rec.ownerId || body.id === state.playerId) continue;
       const dx = rec.pos.x - body.pos.x, dz = rec.pos.z - body.pos.z;
@@ -3994,7 +3994,7 @@ function applyAttackHopDamage(host, projectile, spec, hop) {
   packet.statuses = statuses;
   if (hop.target.type === 'brood') {
     const damage = Object.values(packet.channels).reduce((sum, value) => sum + (Number(value) || 0), 0);
-    (helpers.pack || helpers.brood).strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
+    helpers.pack.strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
     return;
   }
   helpers.routeCombatDamage({
