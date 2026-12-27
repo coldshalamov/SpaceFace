@@ -62,6 +62,35 @@ function retain(registry, key, fixture, role) {
   return registry.retain(key, { tag: key }, { role });
 }
 
+test('a retained Kestrel canopy warms the fitted glass and releases its copy with the roster', async () => {
+  const { render, mountWarmPackageGeometry } = await import('../src/render/renderer.js');
+  const { makeCanopyMaterial } = await import('../src/render/assetLoader.js');
+  const base = new THREE.MeshStandardMaterial({ name: 'Material_Mechanical' });
+  const source = makeCanopyMaterial(base);
+  const refractive = new THREE.MeshPhysicalMaterial({ transmission: 0.69 });
+  const geometry = new THREE.BoxGeometry();
+  const root = new THREE.Group();
+  const nodes = [source, source, refractive].map(m => new THREE.Mesh(geometry, m));
+  root.add(...nodes);
+  const warm = { root: new THREE.Group(), warmPackageResidency: { release() {} } };
+  render._ensureCrucibleWarmResidencyTeardown(warm);
+  mountWarmPackageGeometry({}, warm.root, 'hull', new Set(), { root, planNodes: nodes }, warm.canopyCopies);
+  const copy = nodes[0].material;
+  assert.equal(copy.transmission, 0);
+  assert.equal(copy.transparent, true);
+  assert.equal(copy.depthWrite, false);
+  assert.equal(nodes[1].material, copy);
+  assert.equal(nodes[2].material, refractive);
+  assert.equal(source.transmission, 0.6);
+  let disposed = 0;
+  copy.addEventListener('dispose', () => disposed++);
+  warm.root.userData.releaseAuthoredAssetResidency();
+  warm.root.userData.releaseAuthoredAssetResidency();
+  assert.equal(disposed, 1);
+  assert.equal(warm.canopyCopies.size, 0);
+  for (const resource of [geometry, base, source, refractive]) resource.dispose();
+});
+
 test('row 31/75 — retained packages warm only live direct and instanced forms', async () => {
   const { mountWarmPackageGeometry } = await import('../src/render/renderer.js');
   const plain = new THREE.MeshStandardMaterial();

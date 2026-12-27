@@ -420,6 +420,7 @@ import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, flightTextureBudgetFactory, getAssetResidency } from './residencyManager.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
+import { prepareGlassCopy } from './materials/registry.js';
 import {
   ADMISSION_SLICE_TARGET_MS, URGENT_ADMISSION_SLICE_MS,
   shouldContinueAdmissionSlice,
@@ -6877,8 +6878,24 @@ function mountPoolTwin(parent, seen, geometry, material, name, flags) {
 
 // A retained render-package instance already carries the decoded hierarchy, including
 // its LODs. Only legacy or failed packages need a second way to present those leaves.
-export function mountWarmPackageGeometry(record, holder, slot, seen, instance) {
+export function mountWarmPackageGeometry(record, holder, slot, seen, instance, canopyCopies) {
   if (instance?.root) {
+    // The raw package still carries the optical source for every mesh on
+    // the canopy mount. Fitting the ship converts these to reflective glass.
+    // Link that same finish here without altering the loader's shared source.
+    if (canopyCopies && (slot === 'hull' || slot === 'cockpit')) {
+      for (const draw of instance.planNodes || []) {
+        const source = draw.material;
+        if (!(source?.transmission > 0) || !source.userData?.spacefaceCanopy) continue;
+        let glass = canopyCopies.get(source);
+        if (!glass) {
+          glass = prepareGlassCopy(source, { canopy: true });
+          glass.userData.spacefaceSharedAsset = true;
+          canopyCopies.set(source, glass);
+        }
+        draw.material = glass;
+      }
+    }
     holder.add(instance.root);
     // Fitted ships pool their actual palette materials below, never the bare source.
     if (slot === 'hull') return;
@@ -14223,6 +14240,7 @@ export const render = {
     }
     if (!Array.isArray(warm.packageInstances)) warm.packageInstances = [];
     if (warm.residencyHookInstalled === true) return;
+    warm.canopyCopies = new Map();
     root.userData.releaseAuthoredAssetResidency = () => {
       if (warm.residencyReleased === true) return;
       warm.residencyReleased = true;
@@ -14232,6 +14250,10 @@ export const render = {
       }
       // Disposed instance closures still retain their decoded package generation.
       warm.packageInstances.length = 0;
+      for (const glass of warm.canopyCopies.values()) {
+        try { glass.dispose(); } catch (_) { /* release the package even if a listener throws */ }
+      }
+      warm.canopyCopies.clear();
       try { warm.warmPackageResidency.release(); } catch (_) { /* best-effort */ }
     };
     warm.residencyHookInstalled = true;
@@ -14495,7 +14517,7 @@ export const render = {
             }
           }
         }
-        mountWarmPackageGeometry(record, holder, slot, seenWarmPairs, instance);
+        mountWarmPackageGeometry(record, holder, slot, seenWarmPairs, instance, warm.canopyCopies);
         canonicalizeObjectSurfaceProgramKeys(holder);
         if (holder.children.length > 0) {
           root.add(holder);
