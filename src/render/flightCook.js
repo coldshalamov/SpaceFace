@@ -630,6 +630,19 @@ export function createFlightCook(owner, {
       ? Array.from(ids, id => resolveWorldPresentationEntity(state, id)).filter(Boolean)
       : await collectSteps(collectFirstFlightCookEntitiesSteps(state), pace, active);
     if (!active()) return superseded;
+    // The first arena frame applies the hall's stored light to ship skins.
+    // Seat it on the live roots before taking their fitted snapshots. A
+    // plain skin compiled here would otherwise change program at reveal.
+    // The hall owns the bindings and reuses them when the frame arrives.
+    if (survival && state.run.arenaId === FOUNDRY_ARENA_ID && owner._foundrySet?.tintBodies) {
+      const ships = [];
+      for (const entity of entities) {
+        if (entity?.type !== 'ship' || entity.alive === false) continue;
+        const mesh = owner._meshes.get(entity.id) || entity.mesh;
+        if (mesh) ships.push({ mesh });
+      }
+      owner._foundrySet.tintBodies(ships, owner._asteroidInstancePool, scene);
+    }
     const bodies = new Set();
     const lives = new Map();
     for (const entity of entities) {

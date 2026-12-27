@@ -1,6 +1,7 @@
 import { beginPacedFrame, idlePacedFrames } from '../src/core/pacedSlice.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } from '../src/render/wholeShipLodPolicy.js';
-import { stageLoadSession } from '../src/core/loadSession.js';
+import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -235,6 +236,36 @@ test('survival warm rechecks the player mesh before kicking a late exemplar admi
   await warm.buildsReady;
   assert.equal(requests.includes('crucible-warm:ship:player'), false,
     'a live mesh appearing during the paced build cancels the duplicate player warm kick');
+});
+
+test('the Foundry cooks the live ship lighting before taking its first fitted snapshot', async () => {
+  const scene = new THREE.Scene(), ship = new THREE.Mesh(), other = new THREE.Mesh();
+  const entities = new Map([[1, { id: 1, type: 'ship' }], [2, { id: 2, type: 'prop' }]]);
+  const state = { mode: 'loading', render: stageLoadSession({}), playerId: 1, entities,
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'active', arenaId: FOUNDRY_ARENA_ID, wave: 1 } };
+  getLoadSession(state).roster.liveSectorFirstFlightIds = new Set(entities.keys());
+  let tinted = false, observed = false, finished = false;
+  const owner = {
+    _meshes: new Map([[1, ship], [2, other]]), _asteroidInstancePool: {}, _rosterPrewarmRoots: [],
+    _foundrySet: { tintBodies(records, rocks, world) {
+      assert.deepEqual(records.map(row => row.mesh), [ship]);
+      assert.equal(rocks, owner._asteroidInstancePool);
+      assert.equal(world, scene);
+      tinted = true;
+    } },
+    _bakeEnv() {}, _beginCrucibleBoundedRosterWarm() { return { root: new THREE.Group() }; },
+    _finishCrucibleBoundedRosterWarm() { finished = true; },
+  };
+  const { cook } = createFlightCook(owner, {
+    state, scene, renderer: {}, resolveWorldPresentationEntity: (st, id) => st.entities.get(id),
+    captureGpuPass: () => ({ current: () => true, life(root) {
+      if (root === ship) { assert.equal(tinted, true); observed = true; }
+    } }),
+    captureLiveSectorCookStale: () => () => finished,
+    createOpeningSpecimenCohort: () => ({ dispose() {} }),
+  });
+  await cook({ warmFirstFlightFx: true });
+  assert.ok(observed);
 });
 
 test('the explicit optional opening cook retains the intro species profile', async () => {
