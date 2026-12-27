@@ -44,7 +44,9 @@ test('fast counter-pull earned original lamp Seat, original barge rescue, Contin
   key('Digit0',true);
   for(let n=0;n<3000;n++){
    step(1);const l=localPoint(lamp.pos),v=Math.hypot(lamp.vel.x,lamp.vel.z);
-   if(!rearLatch&&l.x>-102){aim(lamp);tap('KeyF');rearLatch=true;timing.rearLatch=s.simTime;assert.equal(s.player.tether.targetId,original.id);}
+   if(!rearLatch&&l.x>-102){
+    // The Rope stops a load dead and it kicks back a little. Drift along with it, and it ends still.
+    key('Digit0',false);key('KeyS',true);step(2);key('KeyS',false);aim(lamp);tap('KeyF');rearLatch=true;timing.rearLatch=s.simTime;assert.equal(s.player.tether.targetId,original.id);}
    if(rearLatch&&v<1){arrested=true;timing.loadArrested=s.simTime;assert.equal(s.ceresNinthMouthOffer.guidance.entityId,original.id);assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);tells(s.ceresNinthMouthOffer);tap('KeyF');break;}
   }
   assert.ok(arrested,'rear Line removes actual velocity through native forces');assert.equal(s.player.tether.active,false);

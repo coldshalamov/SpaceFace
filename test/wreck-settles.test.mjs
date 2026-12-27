@@ -111,7 +111,7 @@ test('a Wasp shot dead settles once, later, as its wreck and not the shard', asy
 
 test('a Wasp broken by the thing on the Rope settles once and names that body', async t => {
   const h = await boot(t, ({ enemy, crate }) => ({
-    core: crate(170, -70, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, 0) }));
+    core: crate(170, -70, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 155, 0) }));
   h.step();
   h.latch(h.core);
   for (let i = 0; i < 60 && h.wasp.alive; i++) h.step();

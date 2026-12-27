@@ -49,8 +49,8 @@ export async function lantern(t) {
     assert.ok(result.ok, result.reason);
     const id = result.attachment.id;
     assert.ok(playerOwnsPrismTether(state, prism));
-    for (let i = 0; i < 180 && !prism.data.solsticePose.aligned; i++) {
-      assert.ok(lines.reel(id, -45 * SIM_DT, 18).ok);
+    for (let i = 0; i < 260 && !prism.data.solsticePose.aligned; i++) {
+      assert.ok(lines.reel(id, -32 * SIM_DT, 18).ok);
       sim.step();
     }
     assert.ok(prism.data.solsticePose.aligned, 'prism ' + index + ' reached its node on the line');

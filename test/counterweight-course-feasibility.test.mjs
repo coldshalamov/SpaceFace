@@ -104,7 +104,7 @@ test('Fragile Freight pilot force and canonical reel clear three native gates an
   const leg=attempt.fsm.legIndex;maxLeg=Math.max(maxLeg,leg);
   const gate=attempt.def.gates?.[['baffle_a','baffle_b','baffle_c'][leg-1]];
   const target=gate?venueGlobalPos({x:gate.pos.x+attempt.shift.x+50,z:gate.pos.z+attempt.shift.z}):{x:receiver.pos.x+6,z:receiver.pos.z};
-  tick(1,()=>drivePilot(player,{x:target.x,z:target.z+(cut?-16:0)},{speed:7,accel:4}));
+  tick(1,()=>drivePilot(player,{x:target.x,z:target.z+(cut?-16:0)},{speed:6,accel:4}));
   if(!cut&&leg>=4&&pod.pos.x>receiver.pos.x-38&&pod.vel.x>0&&pod.vel.x<=4){s.input.actions.reelDelta=0;assert.equal(kernel.attachments.cut(line.id,player.id,'tether_cut').ok,true);cut=true;}
  }
  assert.equal(maxLeg,4);assert.equal(!!owner._attempt(),false);
@@ -134,14 +134,14 @@ test('Finale native pilot route reaches berth after authentic gate and reacquire
  for(let i=0;i<12000&&owner._attempt();i++) {
   const leg=attempt.fsm.legIndex;maxLeg=Math.max(maxLeg,leg);
   if(leg<2){const theta=Math.PI+waypoint*.35,goal={x:anchor.pos.x+200*Math.cos(theta),z:anchor.pos.z+200*Math.sin(theta)};
-   if(Math.hypot(player.pos.x-goal.x,player.pos.z-goal.z)<22)waypoint++;tick(1,()=>drivePilot(player,goal,{speed:26,accel:8}));continue;}
+   if(Math.hypot(player.pos.x-goal.x,player.pos.z-goal.z)<22)waypoint++;tick(1,()=>drivePilot(player,goal,{speed:24,accel:8}));continue;}
   if(leg===2){if(load.pos.x<gate.x-55)reposition=false;else if(load.pos.x>gate.x+10)reposition=true;s.input.actions.reelDelta=-1;tick(1,()=>drivePilot(player,reposition?{x:gate.x-90,z:gate.z-35}:{x:gate.x+65,z:gate.z},{speed:10,accel:5}));
    if(!cut&&load.pos.x<gate.x&&load.pos.x>gate.x-35&&Math.abs(load.pos.z-gate.z)<20&&load.vel.x>1){s.input.actions.reelDelta=0;assert.equal(kernel.attachments.cut(line.id,player.id,'tether_cut').ok,true);cut=true;}continue;}
   if(leg===3){tick(1,()=>drivePilot(player,{x:load.pos.x+15,z:load.pos.z},{speed:10,accel:5}));continue;}
   if(leg===4&&!reacquired){if(Math.hypot(player.pos.x-load.pos.x,player.pos.z-load.pos.z)<140){line=attach(load);reacquired=true;s.input.actions.reelDelta=-1;}tick();continue;}
   const points=[{x:cradle.pos.x-40,z:cradle.pos.z-65},{x:cradle.pos.x+65,z:cradle.pos.z-65},{x:cradle.pos.x+65,z:cradle.pos.z}];
   const target=points[berthStage];if(Math.hypot(player.pos.x-target.x,player.pos.z-target.z)<10&&berthStage<2)berthStage++;
-  tick(1,()=>drivePilot(player,points[berthStage],{speed:7,accel:5}));
+  tick(1,()=>drivePilot(player,points[berthStage],{speed:6,accel:5}));
  }
  assert.equal(maxLeg,5,'native swing, cut, gate crossing and reacquire completed');
  assert.equal(cut,true);assert.equal(reacquired,true);

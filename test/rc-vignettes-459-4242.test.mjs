@@ -546,16 +546,16 @@ test('physical gate: a REAL massline tow resolves tow_settle (order 401)', async
     const stepIdx = v ? v.stepIndex : -1;
     const propSpeed = Math.hypot(prop.vel.x, prop.vel.z);
     const propRange = Math.hypot(prop.pos.x - hull0.pos.x, prop.pos.z - hull0.pos.z);
-    // Winch toward ~45 WU of rope while hauling — the measured line length is read back
+    // Winch toward ~25 WU of rope while hauling: a short line keeps the load in hand. The length is read back
     // from the real attachment mirror, never assumed.
     const rest = state.player.tether.restLength;
     let waypoint, cap;
     if (stepIdx >= 0 && stepIdx < 2) {
       // Haul leg: stage then drop on the offset tow line.
-      state.input.actions.reelDelta = (state.player.tether.active && Number.isFinite(rest) && rest > 47) ? -1 : 0;
+      state.input.actions.reelDelta = (state.player.tether.active && Number.isFinite(rest) && rest > 26) ? -1 : 0;
       const dStage = Math.hypot(t.player.pos.x - stage.x, t.player.pos.z - stage.z);
       waypoint = dStage > 14 ? stage : drop;
-      cap = propRange > 60 ? 7 : 3;
+      cap = propRange > 60 ? 6 : 4;
     } else if (!state.player.tether.active) {
       // The line is away — hold station while the released load settles into the ring.
       state.input.actions.reelDelta = 0;
@@ -577,7 +577,7 @@ test('physical gate: a REAL massline tow resolves tow_settle (order 401)', async
       const dxh = hull0.pos.x - prop.pos.x, dzh = hull0.pos.z - prop.pos.z;
       const dh = Math.hypot(dxh, dzh) || 1;
       waypoint = { x: hull0.pos.x + (dxh / dh) * 18, z: hull0.pos.z + (dzh / dh) * 18 };
-      cap = 2.2;
+      cap = 3;
     }
     physTick(t, { x: waypoint.x, z: waypoint.z, cap });
     // The drop: cut through the real input path at a calm moment inside the ring.

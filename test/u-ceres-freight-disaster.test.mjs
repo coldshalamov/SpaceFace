@@ -150,7 +150,8 @@ function haulPodClear(h, podId, maxTicks = 6000) {
     stepped += 10;
     if (dist(pod.pos, h.w.sceneCenter) >= CERES_FREIGHT_DISASTER.haulClearWu) break;
   }
-  h.host.step(30);
+  // The crews on the spill look around about once a second.
+  h.host.step(90);
   return stepped;
 }
 

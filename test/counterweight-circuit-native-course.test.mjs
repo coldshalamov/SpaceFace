@@ -233,7 +233,7 @@ test('Finale original native load: same-Line swing, release gate, reacquire and 
       const theta = Math.PI + waypoint * .35;
       const goal = { x: anchor.pos.x + 200 * Math.cos(theta), z: anchor.pos.z + 200 * Math.sin(theta) };
       if (distance(f.p.pos, goal) < 22) waypoint++;
-      f.tick(() => f.pilot(goal, { speed: 26, accel: 8 }));
+      f.tick(() => f.pilot(goal, { speed: 24, accel: 8 }));
       continue;
     }
     if (leg === 2) {
@@ -241,7 +241,7 @@ test('Finale original native load: same-Line swing, release gate, reacquire and 
       else if (load.pos.x > gate.x + 10) reposition = true;
       f.s.input.actions.reelDelta = 0;
       f.tick(() => f.pilot(reposition ? { x: gate.x - 100, z: gate.z + 50 } : { x: gate.x + 65, z: gate.z + 50 },
-        { speed: 7, accel: 5 }));
+        { speed: 6, accel: 5 }));
       const crossingS = (gate.x - load.pos.x) / load.vel.x;
       const crossingZ = load.pos.z + load.vel.z * crossingS;
       const berthProjection = load.pos.z + load.vel.z * (cradle.pos.x - load.pos.x) / load.vel.x;

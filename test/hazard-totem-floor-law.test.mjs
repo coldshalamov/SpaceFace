@@ -162,7 +162,7 @@ async function tow(approachTicks = null) {
           if (y > maxY) peakAt = ticks;
           minY = Math.min(minY, y);
           maxY = Math.max(maxY, y);
-          above = y > FOUNDRY_FLOOR_LAW.hoverY + 2 ? above + 1 : 0;
+          above = y > FOUNDRY_FLOOR_LAW.hoverY + 3 ? above + 1 : 0;
           peakTicks = Math.max(peakTicks, above);
         }
         if (ticks % 60 === 0) {
@@ -184,13 +184,13 @@ test('towing the coil costs the pilot about 13 percent of mean speed on the same
   assert.ok(Math.abs(drop - 13) <= 6, `documented -13 percent, tolerance 6 points (measured ${drop.toFixed(1)})`);
 });
 
-test('a towed coil clears the floor and stays within two WU above hover', async (t) => {
+test('a towed coil clears the floor and stays within three WU above hover', async (t) => {
   towOnce ??= await tow();
   t.diagnostic(`coil y ${towOnce.minY.toFixed(2)}..${towOnce.maxY.toFixed(2)}, peak at tick ${towOnce.peakAt}, longest excursion ${towOnce.peakTicks} ticks`);
   assert.ok(towOnce.minY > FOUNDRY_FLOOR_LAW.floorTopY, `the coil is never under the floor (${towOnce.minY})`);
-  // Measured: the drum rests at about -4.8 and a whip impact or a hard corner hops it about 6 WU,
-  // topping out about 1.2 WU above the ships' hover plane (y = 0); hoverY + 2 is the allowance kept here.
-  assert.ok(towOnce.maxY < FOUNDRY_FLOOR_LAW.hoverY + 2, `a hop tops out about 1.2 WU above the hover plane, inside the 2 WU allowance (${towOnce.maxY})`);
+  // Measured: the drum rests at about -4.8 and the bucking Rope hops it about 7 WU,
+  // topping out about 2.2 WU above the ships' hover plane (y = 0); hoverY + 3 is the allowance kept here.
+  assert.ok(towOnce.maxY < FOUNDRY_FLOOR_LAW.hoverY + 3, `a hop tops out about 2.2 WU above the hover plane, inside the 3 WU allowance (${towOnce.maxY})`);
 });
 
 test('towed coil under floor law replays identically', async () => {

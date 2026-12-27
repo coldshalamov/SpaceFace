@@ -41,9 +41,15 @@ test('native release receipt follows its body but not a recycled target id', asy
     h.step(1, { before() { h.state.input.actions.tetherFire = true; } });
     h.step(60, { before() { h.state.input.actions.tetherFire = false; } });
     assert.equal(h.state.player.tether.targetId, rock.id);
-    h.step(60, { before() { h.state.input.actions.massline = {
-      lineControl: true, lineLength: -1, reelIn: 1, payOut: 0, orbitDirection: 0, pump: false,
-    }; } });
+    // The winch lets go of a hull already on its way in, so cut while the pull is steady.
+    for (let i = 0, last = 0; i < 240; i++) {
+      h.step(1, { before() { h.state.input.actions.massline = {
+        lineControl: true, lineLength: -1, reelIn: 1, payOut: 0, orbitDirection: 0, pump: false,
+      }; } });
+      const load = h.state.player.tether.load;
+      if (i > 5 && load > 0 && Math.abs(load - last) < 0.02) break;
+      last = load;
+    }
     assert.ok(h.state.player.tether.load > 0, 'the native line is loaded before release');
     const releaseLoad = h.state.player.tether.load;
     const toasts = [], ratings = [];

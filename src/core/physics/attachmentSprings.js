@@ -470,6 +470,11 @@ function applyAttachmentSpring(bodyOwner, attachment, observing) {
     const reelBoost = reeling ? REEL_BOOST_K_MULT : 1;
     force = Math.max(0, k * reelBoost * stretch + c * relativeSpeed);
     if (reeling && relativeSpeed > 0) force += clamp(c * 0.6 * relativeSpeed, 0, k * stretch * 1.2);
+    // A line this stiff would hand its load the whole speed of the winch and more, and slam it into the
+    // pilot's own hull. The drum slips for a load already due here within a second. It still holds a swing.
+    if (spring.K === PILOT_ROPE_SPRING.K) {
+      force = Math.min(force, coupledLoad + Math.max(0, mu * (distance + relativeSpeed) / bodyOwner.fixedDt));
+    }
     // Offset clamps use backward Euler. Their final force already includes forceScale.
     if (scratch.clampHasOffset) {
       force = Math.max(0, (force + k * reelBoost * relativeSpeed * bodyOwner.fixedDt) * forceScale)
