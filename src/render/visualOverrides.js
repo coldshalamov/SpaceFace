@@ -62,6 +62,7 @@ import {
   requiresProductionWholeShipForEntity,
   residencyOptionsForBoundary,
   residencyRegistryForStandInRecord,
+  sharedMaterialFor,
   waitForOpeningGraphPublicationRelease,
   wrapShipWithAuthoredParts,
   queuePacedDetachedTeardown,
@@ -79,7 +80,10 @@ import {
   PRESENTATION_ADMISSION,
   setPresentationAdmission,
 } from '../core/presentationAdmission.js';
-import { yieldToBrowser } from './residencyManager.js';
+import { createDrawableResidencyCheck, geometryGpuResident, yieldToBrowser } from './residencyManager.js';
+import { canonicalizeAuthoredProgramState, canonicalProgramsLinked } from './programCanon.js';
+import { retainWreckDamage } from './ships/shipDamage.js';
+import { unpoweredHullPaint, wreckPaletteFor } from './ships/wreckPaint.js';
 import { notePacedFrameSpend } from './decodeTasks.js';
 import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -232,6 +236,7 @@ const STAND_IN_MATERIALS = new Map();
 // ends up being the heaviest thing on screen and starves the very admission it waits for. LOD2
 // keeps the silhouette in a handful of draws; the swap-pop is a few frames of an already-flat body.
 const STAND_IN_LOD_PREFERENCE = ['lod2', 'lod1', 'lod0'];
+const FLOWN_HULL_LOD_PREFERENCE = ['lod0', 'lod1', 'lod2'];
 const WHOLE_SHIP_STAND_IN_TARGET_LENGTH = 1.72;
 // A pending substrate retries its resident-record lookup at this cadence, not every frame —
 // the lookup scans the renderer's resolved libraries and settled decode cache.
@@ -266,8 +271,8 @@ function settleFallbackMarker(marker) {
 }
 
 // TEXTURE-LATE-1: the renderer whose presented frame is about to draw a stand-in. Set by
-// syncResolvingMarker; used only to upload the record's authored base map before the first
-// stand-in draw, so the silhouette is a finished, textured look rather than a flat color box.
+// syncResolvingMarker. It can upload an ordinary stand-in's base map. A
+// fresh wreck instead checks its already-flown plates without uploading.
 let standInUploadRenderer = null;
 export function setStandInUploadRenderer(renderer) {
   standInUploadRenderer = renderer && typeof renderer === 'object' ? renderer : null;
@@ -333,17 +338,25 @@ function sharedStandInMaterial({ color, emissive, baseMap }, vertexColors = fals
 }
 
 /**
- * Coarsest detail tier the record carries: lod2 where authored, else the nearest level present.
+ * Ordinary markers use the coarsest authored tier. A just-killed ship keeps
+ * the nearest resident tier so separately mounted panels can break away.
  * Untagged primitives are always-visible in the composed body, so they ride every tier here too.
  */
-function standInPrimitivesFor(record) {
-  const primitives = record && Array.isArray(record.primitives) ? record.primitives : [];
+function standInPrimitivesFor(record, flownHull = false) {
+  let primitives = record && Array.isArray(record.primitives) ? record.primitives : [];
+  if (flownHull) primitives = primitives.filter(({ geometry, material, tags, name }) =>
+    geometry && material && material.visible !== false && material.blending !== THREE.AdditiveBlending
+    && tags?.damageRole !== 'navLight' && !/^COLLISION_|HOOK_(NAV_|DRIVE_CORE|SENSOR_)|_Lights_/.test(name));
   const tagged = new Set();
   for (const primitive of primitives) {
     const level = primitive.tags && primitive.tags.lod;
     if (level) tagged.add(level);
   }
-  const level = STAND_IN_LOD_PREFERENCE.find((candidate) => tagged.has(candidate)) || null;
+  // A cold sibling cannot stand in for an already-uploaded skin.
+  const preference = flownHull ? FLOWN_HULL_LOD_PREFERENCE : STAND_IN_LOD_PREFERENCE;
+  const level = preference.find((candidate) => tagged.has(candidate)
+    && (!flownHull || primitives.every(p => p.tags?.lod !== candidate || geometryGpuResident(p.geometry)))) || null;
+  if (flownHull && tagged.size && !level) return [];
   return primitives.filter((primitive) => (
     !primitive.tags || !primitive.tags.lod || primitive.tags.lod === level
   ));
@@ -387,6 +400,40 @@ function buildStandInDirectLeaves(primitives, targetParent) {
     mesh.userData.authoredResolvingMarker = true;
     targetParent.add(mesh);
   }
+}
+
+// A freshly killed ship has already flown on this device. Borrow its
+// current mesh and paint while the burnt finish is being fitted. Decoding
+// alone never qualifies. Keep the warmed collision marker if a buffer,
+// texture or colour program is missing. This walk schedules no GPU work.
+const unpoweredPaint = new WeakMap();
+function borrowFlownHull(primitives, parent, renderer, entity) {
+  if (!renderer) return false;
+  const ready = createDrawableResidencyCheck(renderer);
+  const palette = wreckPaletteFor(entity);
+  for (const part of primitives) {
+    const { geometry, material, name, tags } = part;
+    const live = sharedMaterialFor(material, tags, palette);
+    let paint = unpoweredPaint.get(live);
+    if (!paint) {
+      paint = unpoweredHullPaint(live);
+      unpoweredPaint.set(live, paint);
+    }
+    const mesh = new THREE.Mesh(geometry, paint);
+    mesh.name = name || 'Hull';
+    mesh.userData.borrowedGeometryMaterial = true;
+    mesh.userData.authoredResolvingMarker = true;
+    mesh.userData.spacefaceTags = tags;
+    if (part.matrix) part.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    parent.add(mesh);
+  }
+  retainWreckDamage(parent.children);
+  for (let i = parent.children.length - 1; i >= 0; --i) {
+    const part = parent.children[i];
+    if (!part.visible) parent.remove(part);
+  }
+  canonicalizeAuthoredProgramState(parent);
+  return canonicalProgramsLinked(parent, ready);
 }
 
 function floatAttributeCopy(attribute, matrix, isNormal) {
@@ -545,7 +592,7 @@ function standInMergedParts(record, primitives) {
 // The sector lease already owns a detached warm subject's buffers. Live
 // boundary markers retain their own borrow until the boundary is removed.
 export function lodStandInFor(entity, record, target = null, sectorLease = null) {
-  const primitives = standInPrimitivesFor(record);
+  const primitives = standInPrimitivesFor(record, target?.flownHull);
   const boundsSize = record && record.bounds && record.bounds.size;
   const sourceLength = Array.isArray(boundsSize) ? Number(boundsSize[0]) : 0;
   if (!primitives.length || !(sourceLength > 0)) return null;
@@ -593,7 +640,9 @@ export function lodStandInFor(entity, record, target = null, sectorLease = null)
     group.userData.standInAssetId = record.assetId || record.url || 'Ship';
     leafParent = null;
   }
-  if (leafParent) buildStandInDirectLeaves(primitives, leafParent);
+  if (target?.flownHull) {
+    if (!borrowFlownHull(primitives, group, standInUploadRenderer, entity)) return null;
+  } else if (leafParent) buildStandInDirectLeaves(primitives, leafParent);
   if (!group.children.length) return null;
   // Live-residency borrow: record.residency.state was stamped once at decode and never flips,
   // so byte eviction can dispose these shared buffers mid-pending while the stand-in keeps
@@ -779,14 +828,14 @@ export function materializeBoundaryResolvingMarker(boundary) {
   if (!data || data.resolvingMarker || data.wantsBoundaryResolvingMarker !== true) return null;
   const entity = data.boundaryResolvingMarkerEntity;
   const standInFile = data.boundaryResolvingStandInFile;
-  // Swarm kill debris can collide immediately. Keep the warmed marker until its exact
-  // packaged body commits. A decoded record can still need buffer uploads and material links.
+  // Swarm kill debris can collide immediately. Only a flown hull can
+  // substitute its own resident, unpowered plates for the warmed marker.
   const swarmKillDebris = entity?.type === 'wreck'
     && entity.data?.runCohort === 'survival' && entity.data.persistenceOwner === 'aftermathWrecks';
-  const resolveStandIn = swarmKillDebris ? null : boundaryStandInResolver;
-  // Same-identity stand-in first: when the boundary's own authored record is already resident
-  // (library plan or a settled warm decode), draw its real silhouette in the shared flat
-  // materials instead of the abstract octahedron — strictly closer to the committed body.
+  const flownHull = swarmKillDebris && (entity.data.hulkVisual || entity.data.hulkOfDefId)
+    && !entity.data.fracturePiece && standInFile?.startsWith('wholeships/');
+  const resolveStandIn = swarmKillDebris && !flownHull ? null : boundaryStandInResolver;
+  // Use only the boundary's own authored record for a temporary silhouette.
   let marker = null;
   const standInTarget = boundaryStandInTarget(data, entity);
   let record = null;
@@ -796,7 +845,7 @@ export function materializeBoundaryResolvingMarker(boundary) {
       // A malformed record's stand-in build must not throw into the submit row — a thrown
       // materialize faults the seat every frame, quarantines it, and leaves the pending
       // body invisible for good. The abstract marker still gives the player an affordance.
-      try { marker = lodStandInFor(entity, record, standInTarget); }
+      try { marker = lodStandInFor(entity, record, flownHull ? { ...standInTarget, flownHull: true } : standInTarget); }
       catch { marker = null; }
     }
   }
@@ -806,7 +855,7 @@ export function materializeBoundaryResolvingMarker(boundary) {
       // A resident record that cannot build a stand-in (no primitives/bounds) never
       // becomes usable — the ship-substrate path stamps the same terminal reason.
       data.resolvingMarkerFallbackReason = 'stand-in-record-unusable';
-    } else if (standInFile && resolveStandIn) {
+    } else if (standInFile && resolveStandIn && !swarmKillDebris) {
       // Built before the record went resident: keep the same pending retry the ship substrate
       // uses so a mid-admission warm decode still converges on the real body.
       data.admissionStandInPending = true;

@@ -80,6 +80,7 @@ import { buildNurseryMineralRib } from './veilRayNurseryVisuals.js';
 import { buildMachineMesh } from './machineVisuals.js'; // Verge-Layer machines — pale procedural bodies
 import { buildFoldAberrantVisual, buildFoldPayloadVisual } from './foldAberrantVisual.js';
 import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker } from './visualOverrides.js';
+import { HULK_COLOR_SCALE, HULK_EMBER_COLOR, HULK_ENVMAP_SCALE, unpoweredHullPaint, wreckPaletteFor } from './ships/wreckPaint.js';
 import { cloneMaterialPreservingShaderHooks, cloneObjectPreservingUserData } from './materialClone.js';
 import { installWreckBurntPlate } from './authoredMaterialProfiles.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
@@ -145,7 +146,6 @@ import {
   waitForOpeningGraphPublicationRelease,
   wholeShipVisualForEntity,
   kestrelWearsPersonalMark,
-  paletteFor,
   wearLivePaint,
 } from './partsLibrary.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
@@ -4725,21 +4725,11 @@ function restorePackagedBodyFallback(root, reason) {
   return true;
 }
 
-// Dead-hulk presentation: the victim's own authored hull with every light out. Shared
-// authored materials feed live ships, so each mesh gets a clone — killed emissive, a little
-// darker and rougher paint that still says which ship it was. Additive sheets are pure glow
-// (engine throats, nav bloom): a dead hull emits nothing, so those meshes hide outright
-// instead of cloning dark.
-const HULK_COLOR_SCALE = 0.75;
-const HULK_ENVMAP_SCALE = 0.45;
-// A thrown chunk is lit metal, not a flat silhouette: keep it rough enough to read scorched, but
-// let the key and IBL catch its plates (0.92 flattened every face into the same dark tone).
-const HULK_MIN_ROUGHNESS = 0.6;
 // A fresh kill is still hot: the clones carry the seam-ember hue (WRECK_SEAM_EMISSIVE,
 // asteroidMotionPresentation.js VEIN_EMBER family) and cool from HDR 1.8 to a faint 0.2 over six
 // seconds of presentation time, then go cold. Emissive colour + intensity are uniforms — fading
 // them never re-keys a program. Under reducedFlash the ember holds a steady 0.8 with no fade.
-export const HULK_EMBER_COLOR = 0xff6a2a;
+export { HULK_EMBER_COLOR };
 export const HULK_EMBER_SECONDS = 6;
 export const HULK_EMBER_PEAK = 1.8;
 export const HULK_EMBER_FLOOR = 0.2;
@@ -4774,10 +4764,7 @@ export function paintDeadHulk(materials, entity) {
     }
     return;
   }
-  const hue = visual.hue ?? (visual.stripe ? parseInt(visual.stripe.slice(1), 16) : null);
-  const palette = paletteFor({ type: 'ship', team: visual.team, radius: entity.radius,
-    factionId: data.hulkFactionId ?? visual.factionId ?? null,
-    data: { ...visual, swarmCharacter: hue == null ? undefined : { hue } } });
+  const palette = wreckPaletteFor(entity, visual);
   for (const material of materials) {
     const base = livePaintOf(material);
     if (!base?.color || !material.color || material.userData.spacefaceWreckPaint) continue;
@@ -4869,24 +4856,8 @@ export function* deadenPackagedHulkSteps(group, assetId = null) {
           let clone = clones.get(m);
           if (!clone && isGlassMaterial(m)) clones.set(m, clone = burntGlass(m));
           if (!clone) {
-            clone = cloneMaterialPreservingShaderHooks(m);
-            // The value floor and red rim mark a living enemy (hostileRimParams reads this live).
-            clone.userData.sfHostile = false;
-            // Material.clone() drops own-property shader patches — without these the dead
-            // material keys a fresh program and links it at the kill moment (the +4
-            // wreck_PackagedBody links). The dead state only moves uniforms, so the clone
-            // should share the live hull's already-linked program.
-            clone.onBeforeCompile = m.onBeforeCompile;
-            clone.customProgramCacheKey = m.customProgramCacheKey;
+            clone = unpoweredHullPaint(m);
             HULK_DEAD_SOURCE.set(clone, m);
-            if (clone.color && typeof clone.color.multiplyScalar === 'function') {
-              clone.color.multiplyScalar(HULK_COLOR_SCALE);
-            }
-            // Ember hue at zero intensity: dark now, hot later only through emissiveIntensity.
-            if (clone.emissive && typeof clone.emissive.setHex === 'function') {
-              clone.emissive.setHex(HULK_EMBER_COLOR);
-            }
-            clone.emissiveIntensity = 0;
             const heatName = String(m.name || '').toLowerCase();
             clone.userData.hulkCut = heatName.endsWith('_cut');
             // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
@@ -4897,12 +4868,6 @@ export function* deadenPackagedHulkSteps(group, assetId = null) {
               && !/drivecore|drive_core|reactor|engine|radiator|heat|coolant|mechanical/.test(heatName));
             const burns = !seamless && installWreckBurntPlate(clone);
             clone.userData.hulkEmberGain = burns ? 1 : 0;
-            if ('envMapIntensity' in clone) {
-              clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
-            }
-            if ('roughness' in clone && Number.isFinite(clone.roughness)) {
-              clone.roughness = Math.max(clone.roughness, HULK_MIN_ROUGHNESS);
-            }
             clone.needsUpdate = true;
             clones.set(m, clone);
           }

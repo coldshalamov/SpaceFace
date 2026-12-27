@@ -5,11 +5,16 @@ import * as THREE from 'three';
 import { createVisualFactory, wreckPackagedFile } from '../src/render/visualFactory.js';
 import {
   createOpeningStandInWarmSubject,
+  detachBoundaryResolvingMarker,
+  installBoundaryResolvingMarker,
   materializeBoundaryResolvingMarker,
   setBoundaryStandInResolver,
+  setStandInUploadRenderer,
 } from '../src/render/visualOverrides.js';
+import { canonicalizeAuthoredProgramState, noteCanonicalProgramsLinked } from '../src/render/programCanon.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
-import { preloadAuthoredPartLibrary, residentAuthoredRecordForFile } from '../src/render/partsLibrary.js';
+import { preloadAuthoredPartLibrary, residentAuthoredRecordForFile, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { wreckPaletteFor } from '../src/render/ships/wreckPaint.js';
 import { syncResolvingMarker } from '../src/render/renderer.js';
 import { createResidencyManager, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { hasUnresidentGeometry } from '../src/render/residencyManager.js';
@@ -163,6 +168,69 @@ test('a Swarm wreck keeps drawing while its decoded body waits for GPU admission
     setBoundaryStandInResolver(null);
     residency.dispose();
     warmSubject.userData.disposeOpeningWarm();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+test('the freshly killed Swarm hull borrows only resident plates until its dead finish takes over', () => {
+  const entity = { type: 'wreck', radius: 20, data: {
+    runCohort: 'survival', persistenceOwner: 'aftermathWrecks',
+    hulkOfDefId: 'ship_hornet', hulkVisual: { team: 1, hue: 120 }, killedAt: 1,
+  } };
+  const geometry = new THREE.BoxGeometry(4, .2, 2);
+  const map = new THREE.Texture({ width: 2, height: 2, complete: true });
+  map.needsUpdate = true;
+  const material = new THREE.MeshStandardMaterial({ color: 0x29406c, emissive: 0x77bbcc, map });
+  const cold = new THREE.BoxGeometry(4, .2, 2);
+  const release = { bounds: { size: [4, .2, 2], center: [1, 0, 0] },
+    primitives: ['PressureDeck', 'HOOK_SECONDARY_TIPPOD_PORT', 'HOOK_NAV_PORT_1', 'HOOK_DRIVE_CORE'].map(name => ({
+      name, matrix: new THREE.Matrix4(), tags: { lod: 'lod0' }, geometry, material,
+    })) };
+  release.primitives.push({ name: 'FarDeck', geometry: cold, material, tags: { lod: 'lod2' } });
+  const pose = () => {
+    const root = new THREE.Group();
+    installBoundaryResolvingMarker(root, entity, {
+      standInFile: 'wholeships/hornet_scn_interdictor.glb', standInFitLength: 34.4, standInRecenter: 'xyz',
+    });
+    return materializeBoundaryResolvingMarker(root);
+  };
+  const live = sharedMaterialFor(material, release.primitives[0].tags, wreckPaletteFor(entity));
+  const flown = new THREE.Mesh(geometry, live);
+  canonicalizeAuthoredProgramState(flown, { retainPrograms: true });
+  const color = live.color.clone(), lights = live.emissiveIntensity;
+  let uploaded = false;
+  setStandInUploadRenderer({ properties: { get: texture => uploaded && texture.isTexture
+    ? { __webglTexture: {}, __version: texture.version } : null } });
+  setBoundaryStandInResolver(() => release);
+  try {
+    noteCanonicalProgramsLinked(flown);
+    assert.equal(pose().name, 'AuthoredResolvingMarker', 'a decoded body cannot replace the warmed marker');
+    stampGeometryGpuResident(geometry);
+    assert.equal(pose().name, 'AuthoredResolvingMarker', 'the maps also have to be resident');
+    uploaded = true;
+    const held = pose();
+    assert.equal(held.name, 'AuthoredResolvingStandIn');
+    assert.deepEqual(held.children.map(mesh => mesh.name), ['PressureDeck']);
+    const paint = held.children[0].material;
+    assert.notEqual(paint, live);
+    assert.equal(paint.map, live.map);
+    assert.equal(paint.emissiveIntensity, 0);
+    assert.equal(paint.userData.sfHostile, false);
+    assert.deepEqual(paint.color, color.clone().multiplyScalar(.75));
+    assert.deepEqual(live.color, color);
+    assert.equal(live.emissiveIntensity, lights);
+    assert.equal(held.children[0].geometry, geometry);
+    assert.equal(held.position.x, -8.6);
+    const root = held.parent;
+    assert.equal(detachBoundaryResolvingMarker(root), true);
+    assert.equal(root.children.length, 0);
+    assert.equal(root.__sfResidentLoan, held, 'first committed draw can still borrow the same silhouette');
+  } finally {
+    setBoundaryStandInResolver(null);
+    setStandInUploadRenderer(null);
+    cold.dispose();
+    map.dispose();
     geometry.dispose();
     material.dispose();
   }
