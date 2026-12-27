@@ -9,6 +9,7 @@ import {
 
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
+import { PLATE_BLOCK, plateBlocks } from './plateContact.js';
 import { finiteOr } from '../../core/math.js';
 
 export const HULL_SCORCH_CAPACITY = 96;
@@ -312,7 +313,18 @@ function gatherFaces(slot, anchor, texture, row) {
   const data = texture.image.data;
   let count = 0, worst = 0;
   const end = Math.min(index?.count ?? pos.count, geometry.drawRange.start + geometry.drawRange.count);
+  const bounds = plateBlocks(geometry);
+  let next = 0;
   for (let i = geometry.drawRange.start; i + 2 < end; i += 3) {
+    if (bounds && i >= next) {
+      const block = Math.floor(i / PLATE_BLOCK), j = block * 6;
+      next = (block + 1) * PLATE_BLOCK;
+      if (bounds[j] > maxX || bounds[j + 1] > maxY || bounds[j + 2] > maxZ
+          || bounds[j + 3] < minX || bounds[j + 4] < minY || bounds[j + 5] < minZ) {
+        i = next - 3;
+        continue;
+      }
+    }
     tri.a.fromBufferAttribute(pos, index ? index.getX(i) : i);
     tri.b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1);
     tri.c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2);

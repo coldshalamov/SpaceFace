@@ -89,6 +89,7 @@ import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { isPackageGeometryDetached, preparePackageGeometryForBinding, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
 import { detachBankTexture as detachPackageTexture } from './textureBank.js';
 import { isFlightStaticRenderPackageEligible } from './renderPackageLoader.js';
+import { plateBlocks } from './weapons/plateContact.js';
 import { textureGpuResident } from './residencyManager.js';
 import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, civilLiveryDecalId, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
@@ -15902,6 +15903,11 @@ function compileHullBindings(record, entries, flightLayout) {
       pool: !direct && canPoolRenderPackageShipMesh(source, tags, false),
       crowdPool: !direct && canPoolRenderPackageShipMesh(source, tags, true),
     };
+    // Build the near hull's impact lookup once while fitting the package,
+    // before the first shot. Instances share the original position and index.
+    if (mesh && row.visible && source.visible !== false && material?.depthWrite !== false && geometry?.index) {
+      plateBlocks(geometry);
+    }
     registerBinding(row, tags, groups);
     return row;
   });

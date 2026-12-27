@@ -17,6 +17,7 @@ import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS, onVisiblePlat
 import { createScarHistory, noteHullScorchStrike, resetScarHistory, SCAR_HISTORY_AFTER_HITS } from './scarHistory.js';
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
+import { closestPlateHit } from './plateContact.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
 import { planPlayerShieldSplash, planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
 import { gpuParticlePoolForScene } from '../vfx/gpuParticlePool.js';
@@ -86,8 +87,9 @@ function clipScarSeat(anchor, point, nx, nz, ny = 0) {
   _scarHits.length = 0;
   anchor.updateWorldMatrix(true, true);
   const probe = part => {
-    if (part.isMesh && !part.isInstancedMesh && part.material?.depthWrite !== false
-      && part.material?.visible !== false) part.raycast(_scarRay, _scarHits);
+    if (!part.isMesh || part.isInstancedMesh || part.material?.depthWrite === false
+        || part.material?.visible === false) return;
+    if (!closestPlateHit(part, _scarRay, _scarHits)) part.raycast(_scarRay, _scarHits);
   };
   anchor.traverseVisible(probe);
   // Batching hides the source mesh, but its triangles still carry the rock's pose.
