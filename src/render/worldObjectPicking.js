@@ -96,21 +96,6 @@ function ancestorsVisible(object, root) {
   return true;
 }
 
-function leafPresented(object, root) {
-  let attached = object === root;
-  for (let node = object.parent; node && !attached; node = node.parent) {
-    if (node === root) attached = true;
-    else if (node.visible === false) return false;
-  }
-  if (!attached) return false;
-  if (object.visible !== false) return true;
-  if (isPooledBodyLeaf(object) || isAdoptedBodyLeaf(object)) {
-    const ud = object.userData || {};
-    return ud.poolLeafVisible !== false;
-  }
-  return false;
-}
-
 function materialDraws(material) {
   if (!material) return true;
   if (Array.isArray(material)) {
@@ -123,52 +108,54 @@ function materialDraws(material) {
   return true;
 }
 
-function isBodyLeaf(object) {
-  if (!object.geometry) return false;
-  if (isNonBodyLeaf(object)) return false;
-  if (object.isInstancedMesh) return false;
-  if (isPooledBodyLeaf(object) || isAdoptedBodyLeaf(object)) return true;
-  if (!object.isMesh) return false;
+function leafPickable(object, root, staticBatchPresented) {
+  if (!object.geometry || object.isInstancedMesh) return false;
+  if (staticBatchPresented && isStaticBatchSuppressedProxy(object)) return false;
+  // Reject hidden tiers and retired proxies before testing all the VFX tags.
+  if (object.visible === false || !object.isMesh) {
+    if (!isPooledBodyLeaf(object) && !isAdoptedBodyLeaf(object)) return false;
+    if (object.visible === false && object.userData.poolLeafVisible === false) return false;
+  }
+  if (!materialDraws(object.material) || isNonBodyLeaf(object)) return false;
+  // Standalone rays can use a cached node list, so verify its ancestry.
+  // The live walk below already descended through visible parents.
+  if (root) {
+    let node = object;
+    while (node !== root) {
+      node = node.parent;
+      if (!node || (node !== root && node.visible === false)) return false;
+    }
+  }
   return true;
 }
 
-function leafPickable(object, root, staticBatchPresented) {
-  if (!isBodyLeaf(object)) return false;
-  if (staticBatchPresented && isStaticBatchSuppressedProxy(object)) return false;
-  if (!materialDraws(object.material)) return false;
-  return leafPresented(object, root);
-}
-
-const collectScratch = { root: null, leaves: null, batch: false };
-
-function collectLeafPass(object) {
-  const { root, leaves } = collectScratch;
-  if (!collectScratch.batch && object.visible !== false && isStaticBatchDraw(object) && ancestorsVisible(object, root)) {
+function collectLeafPass(object, root, leaves, batch) {
+  const visible = object.visible !== false;
+  if (!batch && visible && isStaticBatchDraw(object)) {
     // A draw can follow its proxies in traversal order.
-    collectScratch.batch = true;
+    batch = true;
     let count = 0;
     for (let i = 0; i < leaves.length; i++) {
       if (!isStaticBatchSuppressedProxy(leaves[i])) leaves[count++] = leaves[i];
     }
     leaves.length = count;
   }
-  if (leafPickable(object, root, collectScratch.batch)) leaves.push(object);
+  // A hidden pooled proxy can still own a drawn instance. Its descendants,
+  // like an inactive LOD's entire subtree, cannot pass the ancestor test.
+  if (leafPickable(object, null, batch)) leaves.push(object);
+  if (visible || object === root) {
+    const children = object.children;
+    for (let i = 0; i < children.length; i++) {
+      batch = collectLeafPass(children[i], root, leaves, batch);
+    }
+  }
+  return batch;
 }
 
 export function collectPresentedBodyLeaves(root, out) {
   const leaves = out || [];
   leaves.length = 0;
-  if (!root || typeof root.traverse !== 'function') return leaves;
-  collectScratch.root = root;
-  collectScratch.leaves = leaves;
-  collectScratch.batch = false;
-  try {
-    root.traverse(collectLeafPass);
-  } finally {
-    collectScratch.root = null;
-    collectScratch.leaves = null;
-    collectScratch.batch = false;
-  }
+  if (root?.children) collectLeafPass(root, root, leaves, false);
   return leaves;
 }
 

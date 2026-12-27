@@ -15,10 +15,9 @@
 // same defect was then sitting unnoticed in the star chart, the range, and the danger gradient.
 //
 // Tokens are read from the document element, so a theme scope that remaps a face is picked up on the
-// next invalidation. Web fonts land after first paint, so the cache drops on `loadingdone` and the
-// next redraw picks up the real face. An accessibility setting is a class on the root (the Readable
-// font, high contrast), so a change to the root's class drops the cache too: turning Readable off
-// loads no font, and canvas text kept the legible face.
+// next invalidation. Web fonts arriving change the glyphs available for these lists, never the
+// lists themselves. Only raster caches need to respond to font loading. An accessibility setting
+// is a class on the root, so a class change drops the lists even when Readable is switched off.
 //
 // The roles are the grammar's and the Deckplate's (src/ui/deckplate/tokens.js): the face a canvas
 // label wears is the same token the DOM text beside it reads, so a setting that remaps the tokens
@@ -55,7 +54,15 @@ let watchingRoot = false;
 function watchRoot() {
   if (watchingRoot || typeof MutationObserver !== 'function') return;
   watchingRoot = true;
-  new MutationObserver(invalidateCanvasFonts).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  const root = document.documentElement;
+  let classes = root.className;
+  new MutationObserver(() => {
+    // Reapplying a setting can produce attribute mutations with the same
+    // final classes. Avoid the forced style read in the next instrument draw.
+    if (classes === root.className) return;
+    classes = root.className;
+    invalidateCanvasFonts();
+  }).observe(root, { attributes: true, attributeFilter: ['class'] });
 }
 
 /**
@@ -110,9 +117,4 @@ export function canvasFontScaled(weight, screenPx, zoom, role = 'mono') {
   const size = Math.max(12, Number.isFinite(screenPx) ? screenPx : 12) / z;
   const w = weight == null || weight === '' ? '' : `${weight} `;
   return `${w}${size}px ${family}`;
-}
-
-if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) {
-  // Web fonts land after first paint; drop the cache so the next redraw uses the real face.
-  document.fonts.addEventListener('loadingdone', invalidateCanvasFonts);
 }

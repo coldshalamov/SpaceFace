@@ -629,13 +629,16 @@ test('nearby ray and edge forgiveness use one current, batch-aware surface list'
   const { picker } = makePicker(new Map([[1, entity]]), new Map([[1, root]]));
   const surfaces = [];
   const projected = new WeakMap([[root, surfaces]]);
-  let traversals = 0;
-  const original = root.traverse;
-  root.traverse = function (visit) { traversals++; original.call(this, visit); };
+  // Count the actual visits, including a second walk via a different tree API.
+  let visits = 0;
+  Object.defineProperty(root.children, 0, { get() { visits++; return proxy; } });
   const sample = () => {
     root.updateMatrixWorld(true);
+    visits = 0;
     collectPresentedBodyLeaves(root, surfaces);
-    return picker.pick(500, 400, projected)?.leaf;
+    const hit = picker.pick(500, 400, projected)?.leaf;
+    assert.equal(visits, 1, 'one surface walk per submitted sample');
+    return hit;
   };
   assert.equal(sample(), batch, 'a later static draw supersedes an earlier proxy');
   assert.deepEqual(surfaces, [batch]);
@@ -644,5 +647,29 @@ test('nearby ray and edge forgiveness use one current, batch-aware surface list'
   proxy.position.x = 40;
   assert.equal(sample(), undefined, 'a moving proxy no longer under the mouse misses the ray');
   assert.deepEqual(surfaces, [proxy], 'off-ray surface still available for edge distance');
-  assert.equal(traversals, 3, 'one surface walk per sample');
+});
+
+test('inactive LOD branches are skipped while their visible pooled siblings remain pickable', () => {
+  const { root, mesh: proxy } = bodyRoot(0, 0);
+  proxy.visible = false;
+  proxy.userData = { spacefaceStaticBatchProxy: true, poolLeafVisible: true };
+  const lod = new THREE.Group();
+  const batch = new THREE.Mesh(proxy.geometry, proxy.material);
+  batch.userData.spacefaceStaticBatch = true;
+  lod.add(batch);
+  root.add(lod);
+  let reads = 0;
+  Object.defineProperty(lod.children, 0, { get() { reads++; return batch; } });
+  const surfaces = [];
+  const ids = () => collectPresentedBodyLeaves(root, surfaces).map(leaf => leaf.id);
+  lod.visible = false;
+  assert.deepEqual(ids(), [proxy.id]);
+  assert.equal(reads, 0, 'hidden subtree untouched');
+  lod.visible = true;
+  assert.deepEqual(ids(), [batch.id], 'the active draw supersedes its proxy in this sample');
+  assert.equal(reads, 1);
+  lod.visible = false;
+  proxy.userData.poolLeafVisible = false;
+  assert.deepEqual(ids(), [], 'retired pool slot cannot own a pick');
+  assert.equal(reads, 1);
 });

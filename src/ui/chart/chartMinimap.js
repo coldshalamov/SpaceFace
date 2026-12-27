@@ -375,12 +375,13 @@ function drawSoftDisc(g, x, y, r, {
 // Cluster-count labels ('2'..'99+') as pre-rendered glyph sprites, the way a game HUD keeps a
 // glyph atlas: stroked canvas text re-shaped every repaint cost the scope ~1.7 ms a frame in a
 // round-6 Swarm fight (one font parse + stroke + fill per cluster). A sprite is drawn once per
-// (text, colour, font) and blitted after; until the page fonts settle the label draws directly so
-// a fallback face is never frozen into the cache.
+// (text, colour, font) and blitted after. Loading faces get a temporary set of sprites, so
+// shaping text on the visible canvas cannot force layout in the middle of a scope repaint.
 const COUNT_GLYPH_PAD = 2;
 function createCountGlyphCache(doc, dpr) {
   const sprites = new Map();
   const scale = dpr > 0 ? dpr : 1;
+  let loading = false;
   const direct = (ctx, text, x, y, color, font) => {
     ctx.save();
     ctx.font = font;
@@ -394,11 +395,14 @@ function createCountGlyphCache(doc, dpr) {
     ctx.restore();
   };
   return function drawCount(ctx, text, x, y, color, font) {
-    const fonts = doc && doc.fonts;
-    const settled = !fonts || fonts.status === 'loaded';
-    if (!settled || !doc || typeof doc.createElement !== 'function') {
+    if (!doc || typeof doc.createElement !== 'function') {
       direct(ctx, text, x, y, color, font);
       return;
+    }
+    const pending = doc.fonts?.status === 'loading';
+    if (pending !== loading) {
+      sprites.clear();
+      loading = pending;
     }
     const key = `${text}|${color}|${font}`;
     let sprite = sprites.get(key);

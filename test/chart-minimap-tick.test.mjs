@@ -382,6 +382,40 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
   }
 });
 
+test('font downloads and redundant root writes keep canvas roles, while changing Readable updates them', async () => {
+  const dom = installDom();
+  const savedObserver = globalThis.MutationObserver;
+  try {
+    dom.doc.fonts = new EventTarget();
+    let changed, reads = 0;
+    globalThis.MutationObserver = class {
+      constructor(fn) { changed = fn; }
+      observe() {}
+    };
+    globalThis.getComputedStyle = root => {
+      reads++;
+      return { getPropertyValue: () => root.className === 'sf-dyslexia' ? 'Readable' : 'Standard' };
+    };
+    const { canvasFont } = await import('../src/ui/canvasFonts.js?minimap-test');
+    const countFont = () => canvasFont(700, 12, 'data');
+    assert.equal(countFont(), '700 12px Standard');
+    dom.doc.fonts.dispatchEvent(new Event('loadingdone'));
+    changed();
+    assert.equal(countFont(), '700 12px Standard');
+    assert.equal(reads, 1);
+    dom.doc.documentElement.className = 'sf-dyslexia';
+    changed();
+    assert.equal(countFont(), '700 12px Readable');
+    dom.doc.documentElement.className = '';
+    changed();
+    assert.equal(countFont(), '700 12px Standard');
+    assert.equal(reads, 3);
+  } finally {
+    globalThis.MutationObserver = savedObserver;
+    dom.restore();
+  }
+});
+
 test('crowded contact numbers never overlap: the nearest attacker seats first and its pip and the loose rock stay uncovered', () => {
   const dom = installDom();
   try {
@@ -407,8 +441,12 @@ test('crowded contact numbers never overlap: the nearest attacker seats first an
     const numbers = () => screen._log
       .filter((call) => call[0] === 'drawImage' && call.length === 6 && /^\d+\+?$/.test(call[1]?._spriteText || ''))
       .map((call) => ({ text: call[1]._spriteText, x: call[2], y: call[3], w: call[4], h: call[5] }));
+    dom.doc.fonts = { status: 'loading' };
     minimap.draw(true);
     const boxes = numbers();
+    const spriteFor = text => screen._log.find(c => c[0] === 'drawImage' && c[1]?._spriteText === text)?.[1];
+    const pending = spriteFor('30');
+    assert.ok(pending, 'a contact count uses a detached glyph even during font loading');
     const [rock] = drawnRockPolygons(screen);
     assert.ok(rock, 'the loose rock is on the scope');
     assert.ok(boxes.length >= 2, `a crowd still shows its sizes (${boxes.length} numbers)`);
@@ -444,8 +482,10 @@ test('crowded contact numbers never overlap: the nearest attacker seats first an
 
     dom.clearLogs();
     run.state.simTime += 0.1;
+    dom.doc.fonts.status = 'loaded';
     minimap.draw(true);
     assert.deepEqual(numbers(), boxes, 'still contacts keep their numbers in the same seats');
+    assert.ok(spriteFor('30') !== pending, 'the final face replaces the temporary count glyph');
 
     // Three more close right in. Their pip lies inside the clearing around the player's own mark, so
     // the number steps out beside the clearing instead of vanishing or covering the heading.
