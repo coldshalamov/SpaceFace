@@ -10,17 +10,35 @@ const { values: { ref, lane, page, file, job, list, start: begin } } = parseArgs
 } });
 if (list || begin || job !== undefined) {
   const root = new URL('../../../plans/first-hour/render-port/', import.meta.url);
-  const cards = ['CPU.md', 'WORK.md'].flatMap(file =>
-    readFileSync(new URL(file, root), 'utf8').split(/^## /m).slice(1));
-  const card = begin ? readFileSync(new URL('GOAL.md', root), 'utf8').split(/^## /m)[1]
+  const sections = file => readFileSync(new URL(file, root), 'utf8').split(/^## /m).slice(1);
+  const work = sections('GOAL.md');
+  const status = work.map((section, i) => {
+    const header = /^F(\d{2}) \[([ x!~])\] /.exec(section);
+    if (!header || Number(header[1]) !== i + 1 || (header[2] === '~' && !['04', '14'].includes(header[1]))) {
+      throw Error('Keep F01-F16 in order with [ ], [x] or [!]. Only F04 and F14 permit [~].');
+    }
+    return header[2];
+  });
+  if (work.length !== 16) throw Error('Incomplete foundation plan. Expected F01-F16.');
+  const references = ['CPU.md', 'WORK.md'].flatMap(sections);
+  const cards = [...work, ...references];
+  const blocked = work.filter((_, i) => status[i] === '!').map(c => c.split(' ')[0]);
+  const card = begin ? work[status.indexOf(' ')]
     : cards.find(c => c.startsWith(job + ' '));
   if (list) console.log(cards.map(c => c.split(/\r?\n/)[0]).join('\n'));
+  else if (begin && !card) {
+    if (blocked.length) {
+      console.error('Incomplete. Resolve blocked items:', blocked.join(' '));
+      process.exitCode = 2;
+    } else console.log('No open sections. Confirm F16 results on the tested runtime revision before claiming completion.');
+  }
   else if (!card) { console.error('Unknown job. Use --list'); process.exitCode = 2; }
   else {
     if (begin) {
       const base = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], { encoding: 'utf8' }).trim();
       console.log('Foundation starting revision', base, '| committed modules only');
-      console.log('Follow GOAL.md. Check the live writer and its callers. No timing gate.');
+      console.log('Follow GOAL.md through F16. Keep working after each section. No timing gate for structural work.');
+      if (blocked.length) console.log('Revisit blocked items:', blocked.join(' '));
     }
     console.log(card.trim());
   }

@@ -8,7 +8,7 @@ Foundation changes use the structural and behavior checks in [GOAL](GOAL.md). No
 
 ### Adventure drawing
 
-Keep the old experiment and the shared checkout intact. Start a dedicated `foundation/` branch at the published game plus the updated tools. Pin the actual SHA once. Never repin after an edit.
+Use the existing foundation/ember-perf checkout. Pin the actual starting SHA once for the batch. Keep the same baseline for comparable results.
 
 ```powershell
 $base = git rev-parse HEAD
@@ -63,18 +63,18 @@ node "$port/check.mjs" A1 --since=$green
 
 ## GitHub loop
 
-Use a separate candidate branch matching `foundation/**`. The lead pushes checked, owned changes only. Keep other builders' unpublished history out. Assign one independent reviewer to the actual gameplay or rendering risk. Preserve the existing five-launch Continue procedure for changes to that route.
+Stay on `foundation/ember-perf`. The lead pushes checked, owned changes only. Keep other builders' unpublished history out. Assign one independent reviewer to the actual gameplay or rendering risk. Preserve the existing five-launch Continue procedure for changes to that route.
 
 ```powershell
 $sha = git rev-parse HEAD
 $candidateBranch = git branch --show-current
 node "$port/ci.mjs" --ref=$sha --branch=$candidateBranch --focus
-node "$port/ci.mjs" --ref=757a11e0de --branch=master
+node "$port/ci.mjs" --ref=$base --branch=$candidateBranch
 ```
 
-Use the branch and SHA that ran the reference jobs. For the historical baseline use `--ref=757a11e0de --branch=master`. The focused result covers boot, gameplay parity and architecture only. Full status without `--focus` still reports all jobs. Missing, skipped, cancelled and queued jobs are incomplete. Treat the broader results as follows.
+Use the branch and SHA that ran the reference jobs. Use the actual pre-batch commit on this branch, recorded before edits. The focused result covers boot, gameplay parity and architecture only. Full status without `--focus` still reports all jobs. Missing, skipped, cancelled and queued jobs are incomplete. Treat the broader results as follows.
 
-1. The starting commit `757a11e0de` already failed check, all-tests and endurance. A matching workflow name does not identify the same defect. Compare the failing test and reason, using the `failures-all` artifact for the full suite. Examine changes in touched systems first.
+1. The historical baseline already had failures in check, all-tests and endurance. A matching workflow name does not identify the same defect. Compare the failing test and reason, using the `failures-all` artifact for the full suite. Examine changes in touched systems first.
 2. If unclear, rerun just the named case on both revisions under equal conditions. A repeatable identical unrelated failure belongs to the existing backlog. Do not fix the entire backlog in a drawing change.
 3. A new failure, a changed symptom in the affected area or an incomplete critical check holds that patch out of integration. Isolate the first regression. Work on an independent hypothesis while GitHub runs. Do not call the entire suite green from a focused result.
 
@@ -85,7 +85,7 @@ gh run view $run --job $job --log-failed | Select-String 'FAIL|diverging tick|no
 
 ## Independent review
 
-Review the structural outcome and direct tests before integration. For speed-only work include matched timings. Use the lead and a second engineer, or the authorized Sonnet reviewer. A separate paid process is optional. Review directly if the CLI is unavailable. Resolve concrete defects before expanding the approach. No new paid sessions without authorization. Never shrink the implementation or delete tests for a review tool.
+Review the structural outcome and direct tests before integration. For speed-only work include matched timings. Use the independent reviewer and cadence in GOAL.md. The optional helper below supports Sonnet. An independent GLM review can be run directly with the same range and tests. Resolve concrete defects before expanding the approach. No new paid sessions without authorization. Never shrink the implementation or delete tests for a review tool.
 
 ```powershell
 $range = @("--base=$base","--ref=$sha","--branch=$candidateBranch")
