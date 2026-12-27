@@ -72,13 +72,15 @@ export function attachHeatFx(root) {
   glow.name = 'hazard-heat-glow';
   glow.position.y = GLOW_Y;
   glow.renderOrder = 2;
-  glow.frustumCulled = false;
+  // Both shaders discard the corners outside the half-unit disc. The
+  // live mesh scales carry the current reach, including while tumbling.
+  glow.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.5);
   const shimMat = heatShimmerMaterial();
   const shimmer = new THREE.Mesh(quad(), shimMat);
   shimmer.name = 'hazard-heat-shimmer';
   shimmer.position.y = SHIMMER_Y;
   shimmer.renderOrder = 4;
-  shimmer.frustumCulled = false;
+  shimmer.boundingSphere = glow.boundingSphere;
   group.add(glow, shimmer);
   root.add(group);
   return { group, glow, glowMat, shimmer, shimMat, charge: 0, reach: HEAT_CORE.dormant.reachWu, lastNow: NaN, clock: 0 };

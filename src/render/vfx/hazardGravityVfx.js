@@ -105,12 +105,14 @@ export function attachGravityFx(root, entity) {
   lens.name = 'hazard-gravity-lens';
   lens.position.y = GLOW_Y;
   lens.renderOrder = 2;
-  lens.frustumCulled = false;
+  // The fragment shader discards outside the unit disc. Its vertex scale
+  // varies per core, so put the bound on the object, never the shared quad.
+  lens.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.5);
   group.add(lens);
   const dustMat = gravityDustMaterial();
   const dust = new THREE.InstancedMesh(s.box, dustMat, GRAVITY_DUST_MAX);
   dust.name = 'hazard-gravity-dust';
-  dust.frustumCulled = false;
+  dust.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, DUST_Y, 0), 0);
   dust.renderOrder = 3;
   dust.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const rand = unit(0x6a9e + (Number(entity.id) || 0) * 7919);
@@ -141,6 +143,7 @@ export function disposeGravityFx(fx) {
 function stepDust(fx, dt, reduced) {
   const { motes, dust, rand, throat } = fx;
   const reach = fx.reach;
+  let dustRadius = reach;
   const pace = reduced ? 0 : 1;
   const live = fx.charge > 0.5 ? GRAVITY_DUST_MAX : Math.round(DUST_DORMANT + (GRAVITY_DUST_MAX - DUST_DORMANT) * fx.charge * 2);
   const glowGain = 0.16 + 0.5 * fx.charge;
@@ -161,6 +164,8 @@ function stepDust(fx, dt, reduced) {
     pose.scale.set(Math.max(0.001, m.len * (0.45 + speed / 220)), 0.501, 0.501);
     // Keep the whole streak, including the box corners, inside the pull.
     const center = Math.min(m.r, reach - .5 * (pose.scale.x + pose.scale.z));
+    // Only a reach shorter than a half-streak can push its centre past zero.
+    if (center < 0) dustRadius = Math.max(dustRadius, reach - 2 * center);
     pose.position.set(Math.cos(m.a) * center, DUST_Y + m.y, Math.sin(m.a) * center);
     pose.updateMatrix();
     dust.setMatrixAt(i, pose.matrix);
@@ -170,6 +175,8 @@ function stepDust(fx, dt, reduced) {
     dust.setColorAt(i, tint.setRGB(k * (0.25 + near * 0.45), k * (0.6 + near * 0.2), k));
   }
   dust.count = live;
+  // ±3 of vertical scatter plus half the box height. Allow for Float32 poses.
+  dust.boundingSphere.radius = Math.hypot(dustRadius, 3.251) + 0.001;
   if (live === GRAVITY_DUST_MAX) {
     // Overwrite any pending partial upload, even if the last draw was culled.
     dust.instanceMatrix.clearUpdateRanges();
@@ -204,6 +211,7 @@ export function tickGravityFx(root, fx, mode, now, reduced) {
   const smear = GRAVITY_LENS_WU + (GRAVITY_LENS_CHARGED_WU - GRAVITY_LENS_WU) * fx.charge;
   fx.lens.scale.set(smear * 2, 1, smear * 2);
   fx.lensMat.uniforms.uFieldRatio.value = fx.reach / smear;
+  fx.lens.boundingSphere.radius = fx.lensMat.uniforms.uFieldRatio.value * 0.5;
   fx.clock = reduced ? 0 : now;
   fx.lensMat.uniforms.uClock.value = fx.clock;
   fx.lensMat.uniforms.uCharge.value = fx.charge;

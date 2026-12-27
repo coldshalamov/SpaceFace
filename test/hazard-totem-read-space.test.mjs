@@ -37,6 +37,46 @@ function mount(kind, id) {
 
 const child = (root, name) => root.getObjectByName(name);
 
+test('heat and gravity fields keep their last visible sliver and cull beyond the moving core', t => {
+  const overhead = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 3000);
+  overhead.position.set(0, 800, 0);
+  overhead.up.set(0, 0, -1);
+  const chase = new THREE.PerspectiveCamera(45, 1.3, 1, 3000);
+  chase.position.set(0, 120, 550);
+  const frustum = new THREE.Frustum();
+  for (const [kind, tune, names] of [
+    ['gravity', GRAVITY_CORE, ['lens', 'dust']],
+    ['heat', HEAT_CORE, ['glow', 'shimmer']],
+  ]) {
+    const core = mount(kind, kind === 'gravity' ? 9104 : 9105);
+    t.after(() => core.root.userData.disposeOwned());
+    core.root.rotation.set(.7, 1, -.23);
+    const parts = names.map(name => child(core.root, 'hazard-' + kind + '-' + name));
+    core.run(.05);
+    for (const mode of ['charged', 'dormant']) {
+      const reach = tune[mode].reachWu;
+      core.b.emit('hazard:totemMode', { coilId: core.id, kind, mode, reachWu: reach });
+      core.run(.4);
+      for (const camera of [overhead, chase]) {
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        const seen = x => {
+          core.root.position.x = x;
+          core.root.updateMatrixWorld();
+          return parts.filter(m => !m.frustumCulled || frustum.intersectsObject(m)).length;
+        };
+        assert.equal(seen(10000), 0);
+        assert.equal(seen(0), 2);
+        if (camera === overhead) {
+          assert.equal(seen(100 + reach - .1), 2);
+          assert.equal(seen(100 + reach + 1), 0);
+        }
+      }
+    }
+  }
+});
+
 test('gravity core: dust falls inward and the pull tightens when charged', () => {
   const g = mount('gravity', 9101);
   g.run(1);
