@@ -234,6 +234,28 @@ export function createCoffeeHatch() {
       this._emit(PL_274_TOSS_EVENT, { hullId: s.playerId, tosses: count, t: now });
     },
 
+    // A restored hatch/mug row carries the owner's durable ids; adopt them on Continue.
+    _adoptRestoredProps() {
+      const s = this.state;
+      if (!s || !Array.isArray(s.entityList)) return false;
+      const hatch = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Hatch === true);
+      if (!hatch || hatch.id == null) return false;
+      this._hatchId = hatch.id;
+      const mug = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Mug === true) || null;
+      this._mug = mug;
+      this._mugFor = mug ? (mug.data?.plantsPl274Bearer ?? null) : null;
+      return true;
+    },
+
+    // Older saves carry no prop rows: stage the deterministic hatch at the load boundary.
+    _materializeOnLoad() {
+      const s = this.state;
+      if (!s || (s.mode && s.mode !== 'flight' && s.mode !== 'loading')) return;
+      if (s.world?.currentSectorId !== COFFEE_HATCH_TUNING.sectorId) return;
+      const station = this._station ? this._station(s) : null;
+      if (station?.pos) this._ensureHatch(station);
+    },
+
     ...encounter.stationVisit(COFFEE_HATCH_TUNING),
     _visit(s, station, dt) {
       const now = this._now();

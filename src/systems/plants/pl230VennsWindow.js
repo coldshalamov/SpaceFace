@@ -163,6 +163,37 @@ export function createPl230VennsWindow() {
       }
     },
 
+    // Adopt the restored crescent windows in crescent order so ids and lamp state survive.
+    _adoptRestoredProps() {
+      const s = this.state;
+      if (!s || !Array.isArray(s.entityList)) return false;
+      const list = s.entityList.filter((e) => e && e.alive !== false && e.data?.plantsPl230Window === true);
+      if (!list.length) return false;
+      const station = this._station ? this._station(s) : null;
+      if (station?.pos) {
+        const spots = crescentFor(station.pos, VENNS_WINDOW_TUNING);
+        this._windowIds = spots.map((pos) => {
+          const hit = list.find((e) => e.pos && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 2);
+          return hit ? hit.id : null;
+        });
+        const missing = list.filter((e) => !this._windowIds.includes(e.id));
+        for (let i = 0; i < this._windowIds.length && missing.length; i += 1) {
+          if (this._windowIds[i] == null) this._windowIds[i] = missing.shift().id;
+        }
+      } else {
+        this._windowIds = list.map((e) => e.id);
+      }
+      return this._windowIds.some((id) => id != null);
+    },
+
+    _materializeOnLoad() {
+      const s = this.state;
+      if (!s || (s.mode && s.mode !== 'flight' && s.mode !== 'loading')) return;
+      if (s.world?.currentSectorId !== VENNS_WINDOW_TUNING.sectorId) return;
+      const station = this._station ? this._station(s) : null;
+      if (station?.pos) this._ensure(station.pos);
+    },
+
     ...encounter.stationVisit(VENNS_WINDOW_TUNING),
     _visit(s, station, dt) {
       const t = VENNS_WINDOW_TUNING;

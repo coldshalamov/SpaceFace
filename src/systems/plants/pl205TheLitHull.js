@@ -131,6 +131,25 @@ export function createPl205TheLitHull() {
       this.bus?.emit(PL_205_DARK_EVENT, { t: now });
     },
 
+    // A restored lit-hull row reclaims its exact id instead of respawning a twin.
+    _adoptRestoredProps() {
+      const s = this.state;
+      if (!s || !Array.isArray(s.entityList)) return false;
+      const hull = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl205Hull === true);
+      if (!hull || hull.id == null) return false;
+      this._hullId = hull.id;
+      if (hull.data?.plantsPl205Lit === false) this._darkUntil = this._now() + LIT_HULL_TUNING.relightS;
+      return true;
+    },
+
+    _materializeOnLoad() {
+      const s = this.state;
+      if (!s || (s.mode && s.mode !== 'flight' && s.mode !== 'loading')) return;
+      if (s.world?.currentSectorId !== LIT_HULL_TUNING.sectorId) return;
+      const station = this._station ? this._station(s) : null;
+      if (station?.pos) this._ensure(station.pos);
+    },
+
     ...encounter.stationVisit(LIT_HULL_TUNING),
     _visit(s, station, dt) {
       const t = LIT_HULL_TUNING;

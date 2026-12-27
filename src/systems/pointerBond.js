@@ -61,7 +61,10 @@ export function createPointerBond() {
       for (const e of this.state.entityList || []) {
         if (e && e.alive !== false && e.data?.pointerCoil === true) { this._coil = e; break; }
       }
-      this._bond().coilId = this._coil ? this._coil.id : null;
+      const bond = this._bond();
+      const coilId = this._coil ? this._coil.id : null;
+      // A pilot who has never woken the pointer keeps the saved bare {awake:false} shape.
+      if (coilId != null || Object.prototype.hasOwnProperty.call(bond, 'coilId')) bond.coilId = coilId;
     },
     _dress() {
       const active = this.state.world?.activeSector;

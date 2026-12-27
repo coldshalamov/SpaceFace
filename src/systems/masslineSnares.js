@@ -134,8 +134,11 @@ export const masslineSnares = {
           // outgoing bodies are genuinely dead and the eager cleanup stays.
           this.bus.on('sector:exit', () => this._clearDeployment('sector_exit',
             this.state?.mode !== 'loading', this.state?.mode !== 'loading')),
-          this.bus.on('sector:enter', () => this._clearDeployment('sector_enter',
-            this.state?.mode !== 'loading', this.state?.mode !== 'loading')),
+          this.bus.on('sector:enter', () => {
+            // The restored player mirror is authoritative; only drop outgoing runtime handles.
+            if (this.state?.mode === 'loading') { this._deployment = null; return; }
+            this._clearDeployment('sector_enter', true, true);
+          }),
           this.bus.on('game:new', () => this._clearDeployment('new_game')),
           this.bus.on('game:started', () => this._clearDeployment('game_started')),
           this.bus.on('save:loaded', () => this._onSaveLoaded()),
@@ -597,7 +600,10 @@ export const masslineSnares = {
     const saved = this._pendingRestoredDeployment;
     this._pendingRestoredDeployment = null;
     if (saved && this._redeploySaved(saved)) return;
-    this._clearDeployment('save_loaded', false, false);
+    const player = this.state && this.state.player;
+    const hadMirror = !!(player && player.remoteMassline && player.remoteMassline.active);
+    if (this._deployment || hadMirror) this._clearDeployment('save_loaded', false, false);
+    else this._clearPreview(this.state);
   },
 
   _redeploySaved(saved) {

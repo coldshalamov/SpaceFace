@@ -389,7 +389,13 @@ export function bindLocalVisit(plant) {
 export function bindVisit(plant) {
   const on = listenIfPresent(plant);
   on('sector:exit', () => { plant._visiting = false; plant._drop(); });
-  on('save:loaded', () => plant._resetSession()); // reads back what this save already settled
+  on('save:loaded', () => {
+    // A restored plant prop row (same stable marker family) is adopted by its owner instead
+    // of dropped and lazily re-spawned on a later tick; older saves still reset and restage.
+    if (typeof plant._adoptRestoredProps === 'function' && plant._adoptRestoredProps()) return;
+    plant._resetSession(); // reads back what this save already settled
+    if (typeof plant._materializeOnLoad === 'function') plant._materializeOnLoad();
+  });
   if (plant._onImpact) on('physics:impact', (payload = {}) => {
     if (plant.sectors.includes(plant.state?.world?.currentSectorId)) plant._onImpact(payload);
   });

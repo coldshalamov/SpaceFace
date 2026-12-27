@@ -633,7 +633,9 @@ export const onboarding = {
     // state, then bring up the story panel.
     this._unsubs.push(bus.on('save:loaded', (p) => {
       this._pendingFlownBefore = false;
-      this._teardown();
+      // A real restore already brought back the saved cast rows (rescue pocket, raid cast):
+      // keep them standing so the resume pass can adopt their exact ids and poses.
+      this._teardown({ removeActors: this.state?.restoreInProgress !== true });
       this._dockControlInRange = false;
       this._dockCorrectionSpoken = false;
       this._fitFeltOwed = false;
@@ -1903,7 +1905,8 @@ export const onboarding = {
     if ((ropeOwed || castOwed) && !ropeAway) {
       ob.active = true;
       if (ropeOwed) ob.tetherReeled = false;
-      this._spawnOpeningCast();
+      // Saved cast rows are adopted in place; only an older save without them restages.
+      if (!this._adoptRestoredOpeningCast()) this._spawnOpeningCast();
       resumed = true;
     }
     const raid = ob.raid;
@@ -3198,6 +3201,32 @@ export const onboarding = {
       }
     }
     return actors;
+  },
+
+  // Continue carries the three staged pocket bodies as saved rows; adopt those exact
+  // carriers instead of spawning a fresh tableau under new ids.
+  _adoptRestoredOpeningCast() {
+    const st = this.state;
+    const ob = st && st.onboarding;
+    if (!ob || !st.entities) return false;
+    const sector = st.world && st.world.currentSectorId;
+    const found = {};
+    for (const entity of st.entityList || []) {
+      const data = entity && entity.data;
+      if (!entity || entity.alive === false || !data || data.onboarding !== true || data.rescue !== true) continue;
+      const home = entity.homeSectorId || data.homeSectorId;
+      if (home && sector && home !== sector) continue;
+      if (data.rescueRole === 'rock') found.rock = entity;
+      else if (data.rescueRole === 'derelict') found.derelict = entity;
+      else if (data.rescueRole === 'asteroid') found.asteroid = entity;
+    }
+    if (!found.rock || !found.derelict || !found.asteroid) return false;
+    ob.openingCast = { rock: found.rock.id, derelict: found.derelict.id, asteroid: found.asteroid.id };
+    ob.castStaged = true;
+    this._derelictId = found.derelict.id;
+    this._derelictBody = found.derelict;
+    this._derelictGeneration = occupantGenerationOf(found.derelict);
+    return true;
   },
 
   _spawnOpeningCast() {

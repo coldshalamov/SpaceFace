@@ -1225,14 +1225,14 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6452,
+        "src/save/saveSystem.js": 6487,
         "src/systems/aftermathWrecks.js": 3992,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
         "src/systems/automation.js": 4439,
         "src/systems/barkDirector.js": 4537,
         "src/systems/claims.js": 3544,
-        "src/systems/economy.js": 5431,
+        "src/systems/economy.js": 5433,
         "src/systems/encounterDirector.js": 5896,
         "src/systems/encounterScripts.js": 4212,
         "src/systems/fields.js": 4083,
@@ -1243,7 +1243,7 @@
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6698,
         "src/systems/npcJobsRuntime.js": 7470,
-        "src/systems/onboarding.js": 4546,
+        "src/systems/onboarding.js": 4559,
         "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4283,
         "src/systems/traffic.js": 5114,
@@ -3368,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "Isolate the volume and shadow samplers from ordinary VFX. Share a single shader for all sixteen Cryo ridges, removing 35,616 submitted triangles from the scene."
+  "changeReason": "F11 Continue packet: finite transient world rows and the traffic roster/causal ledgers ride the save envelope so restored owners adopt their exact bodies (saveSystem 6452->6487, onboarding 4546->4559, economy 5431->5433). Deliberate growth for deterministic continuation; straight play byte-identical at the save boundary."
 }

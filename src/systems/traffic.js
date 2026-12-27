@@ -1878,6 +1878,10 @@ export const traffic = {
     this._committedCeresArrivalIds = new Set();
     this._causalRunEpoch = 0;
     this._restoreEpochPending = false;
+    this._restoredCausalLedger = false;
+    this._freighterRosterRestored = false;
+    this._restoredViolenceMemory = false;
+    this._restoredHeaveToHold = false;
     this._heaveToHold = null;
     this._ensureCivilianViolenceRing();
     // PQ-045.causal-chain: instance-only ledger (never written into state.traffic / save).
@@ -1987,6 +1991,10 @@ export const traffic = {
       // Invalidate before the save owner starts destructive restore. Old synchronous owner stacks
       // may still unwind afterward, but their private reservation tokens no longer own this run.
       this._restoreEpochPending = true;
+      this._restoredCausalLedger = false;
+      this._freighterRosterRestored = false;
+      this._restoredViolenceMemory = false;
+      this._restoredHeaveToHold = false;
       // Sector materialization reuses numeric IDs before save:loaded. This roster belongs
       // to the outgoing run; cleanup must never resolve it against fresh occupants.
       this._active = [];
@@ -2028,21 +2036,29 @@ export const traffic = {
       );
       this._resetCeresDisabledHaulerRuntime();
       this._ceresDisabledHaulerRestorePending = false;
-      // Traffic causality ledgers are intentionally transient rather than part of the save envelope.
-      // The incoming envelope is authoritative: a Continue to an earlier completion boundary must
-      // be able to surface that legitimate action again.
-      this._resetTransientCausalLedgers(false);
-      this._heaveToHold = null;
-      this._clearCivilianViolenceMemory();
-      this._resetCeresCausalChain('save_loaded');
+      // Traffic causality ledgers ride the envelope with the roster and chain ledger. Only a
+      // legacy/synthetic load without them rebuilds from the incoming world, fail-closed.
+      if (this._restoredCausalLedger === true) {
+        this._restoredCausalLedger = false;
+      } else {
+        this._resetTransientCausalLedgers(false);
+        this._resetCeresCausalChain('save_loaded');
+      }
+      if (this._restoredHeaveToHold === true) this._restoredHeaveToHold = false;
+      else this._heaveToHold = null;
+      if (this._restoredViolenceMemory === true) this._restoredViolenceMemory = false;
+      else this._clearCivilianViolenceMemory();
       this._adoptLegacyCeresActivityTargetRefs();
     }));
     this._unsubs.push(this.bus.on('save:loaded', () => {
       const sectorId = this.state.world && this.state.world.currentSectorId;
       // Persistent general cutters materialize after world.enterSector, so the sector-enter
       // adoption pass cannot see them. Re-adopt here before the next traffic tick can refresh a
-      // stable salvage point to its new numeric wreck id.
-      this._adoptRematerializedTraffic(sectorId, this._sectorStations());
+      // stable salvage point to its new numeric wreck id. A restored roster is already exact:
+      // heal its tracked hulls without adopting unrelated job-owned ships as extra traffic.
+      const adoptMissing = this._freighterRosterRestored !== true;
+      this._freighterRosterRestored = false;
+      this._adoptRematerializedTraffic(sectorId, this._sectorStations(), { adoptMissing });
       // Charon validates both the restored hull and its adopted freighter record.
       bindRestoredCharonSupply(this);
       // lawSecurity is session-only. A saved predeparture delay cannot remain asserted after its
@@ -3345,13 +3361,14 @@ export const traffic = {
   /**
    * Bind rematerialized convoy freighters into traffic tracking without re-spawning.
    */
-  _adoptRematerializedTraffic(sectorId, stations) {
+  _adoptRematerializedTraffic(sectorId, stations, { adoptMissing = true } = {}) {
     if (!sectorId) return;
     const tracked = new Set((this.state.traffic.freighters || []).map((f) => f && f.id));
     let adoptIdx = 0;
     let namedHolders;
     forEachLivingWorldActor(this.state, (e) => {
       if (e.type !== 'ship' || e.isPlayer || claimsTallyAssessor(e)) return;
+      if (!adoptMissing && !tracked.has(e.id)) return;
       const d = e.data || {};
       if (!d.trafficRole && !d.worldRecordId) return;
       // Only adopt freighters that look like traffic/convoy.

@@ -1136,7 +1136,12 @@ export const save = {
       const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId
         || (e.type === 'asteroid' && Number(e.data?.millPinchS) > 0)
         || adventureDeltaEntityPersistent(state, e));
-      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
+      // Finite world-owned actors (missions, onboarding cast, pickups, plant story props,
+      // optic cells, ecology/machine props, reactive/spectrum bodies) carry live state the
+      // sector rebuild cannot regenerate byte-identically. Save them as transient rows so
+      // Continue reclaims their ids and their owners adopt rather than respawn them.
+      const transientWorldBody = !isPlayer && isTransientSavedEntity(e);
+      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !transientWorldBody && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
       row.occupantGeneration = e.occupantGeneration ?? null;
@@ -5004,11 +5009,12 @@ export const save = {
       const isCapitalPlate = isDetachedCapitalPlate(spec);
       // A saved lane beacon or hauler is live lane furniture, not a durable actor.
       const isLaneBody = isLaneInfrastructureBody(spec);
+      const isTransientWorldRow = isTransientSavedEntity(spec);
       if (!isProjectile && !isGyreBall && (!Number.isFinite(spec.ttl) || spec.ttl <= 0)) spec.ttl = Infinity;
-      // A restored round, gyre ball, plate or lane body stays transient: it must not survive
-      // sector regeneration outlive its clock, and a repeat save re-admits it through the same
-      // live clause.
-      spec.flags = Object.assign({}, spec.flags, { persistent: !isProjectile && !isGyreBall && !isCapitalPlate && !isLaneBody, noInterp: true });
+      // A restored round, gyre ball, plate, lane body or finite world-owned row stays
+      // transient: it must not survive sector regeneration outlive its clock, and a repeat
+      // save re-admits it through the same live clause.
+      spec.flags = Object.assign({}, spec.flags, { persistent: !isProjectile && !isGyreBall && !isCapitalPlate && !isLaneBody && !isTransientWorldRow, noInterp: true });
       // A saved hostile constraint owner is included by its live attachment, not promoted to a durable actor.
       if(batch?.transientCeresOwners?.has(String(saved.id))&&saved.flags?.persistent!==true)delete spec.flags.persistent;
       if (isProjectile && entityIdRemap) {
@@ -5682,6 +5688,35 @@ function boundedVital(value, max, fallback, allowZero = false) {
 
 // Serialize an entity to a plain object: drop render/interpolation/controller state, encode pos/vel
 // as {x,z}, and keep only authoritative gameplay fields (§4.5).
+// Finite transient rows re-admitted by the same predicate on every save. These are live
+// world-owned actors whose owner state lives elsewhere (flags, world records, world tables),
+// so a sector rebuild regenerates a twin or omits them unless the row reclaims the id.
+function isPlantStoryPropEntity(entity) {
+  const d = entity && entity.data;
+  if (!d) return false;
+  if (d.pl16Mark === true) return true;
+  if (typeof d.storyPropKind === 'string' && d.storyPropKind.startsWith('plants_')) return true;
+  return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl273Sill === true
+    || d.plantsPl273Bell === true || d.plantsPl273Dish === true || d.plantsPl264Light === true
+    || d.plantsPl180Board === true || d.plantsPl205Hull === true || d.plantsPl230Window === true;
+}
+
+function isTransientSavedEntity(entity) {
+  const d = entity && entity.data;
+  const type = entity && entity.type;
+  if (!d || typeof d !== 'object') return type === 'pickup';
+  if (type === 'pickup') return true;
+  if (d.contract47aSample === true) return true;
+  if (d.rescue === true || d.onboarding === true) return true;
+  if (isPlantStoryPropEntity(entity)) return true;
+  if (d.persistenceOwner === 'reactiveMatter' || d.persistenceOwner === 'spectrum') return true;
+  if (type === 'fauna' && d.ecology && d.ecology.faunaKey != null) return true;
+  if (type === 'machine' && d.machine && d.machine.siteId != null) return true;
+  if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
+  if (d.killMachineAnvilId != null) return true;
+  return false;
+}
+
 function adventureDeltaEntityPersistent(state, entity) {
   if (!entity || !stableEntityKeyOf(entity)) return false;
   const data = entity.data || {};

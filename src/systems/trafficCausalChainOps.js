@@ -73,6 +73,224 @@ function resetPocketEvents(owner) {
   if (owner._weirTill) owner._weirTill.length = 0;
 }
 
+// Continue must carry the live traffic roster and its causal bookkeeping on the envelope with the
+// persisted hulls. Records are plain save-safe data; live entity and job handles stay private and
+// are never cloned into the envelope.
+const CAUSAL_LEDGER_LIVE_REF_KEYS = new Set(['tethysEntity', 'tethysAssignedEntry', 'priorJobEntry']);
+function cloneTrafficPlain(value, depth = 0, seen = null, skipKeys = null) {
+  if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'object' || depth > 8) return undefined;
+  if (Array.isArray(value)) {
+    const out = [];
+    for (let i = 0; i < value.length; i++) {
+      const item = cloneTrafficPlain(value[i], depth + 1, seen, skipKeys);
+      if (item !== undefined) out.push(item);
+    }
+    return out;
+  }
+  if (value.isObject3D || value.isMesh || value instanceof Map || value instanceof Set) return undefined;
+  seen ||= new Set();
+  if (seen.has(value)) return undefined;
+  seen.add(value);
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype'
+      || (skipKeys && skipKeys.has(key))) continue;
+    const child = cloneTrafficPlain(value[key], depth + 1, seen, skipKeys);
+    if (child !== undefined) out[key] = child;
+  }
+  seen.delete(value);
+  return out;
+}
+
+function encodeTrafficPlain(value, depth = 0, seen = null) {
+  if (typeof value === 'number') {
+    if (Number.isFinite(value)) return value;
+    return { __trafficNumber: value === Infinity ? 'Infinity' : value === -Infinity ? '-Infinity' : 'NaN' };
+  }
+  if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value !== 'object' || depth > 8) return undefined;
+  if (Array.isArray(value)) {
+    const out = [];
+    for (let i = 0; i < value.length; i++) {
+      const item = encodeTrafficPlain(value[i], depth + 1, seen);
+      if (item !== undefined) out.push(item);
+    }
+    return out;
+  }
+  if (value.isObject3D || value.isMesh || value instanceof Map || value instanceof Set) return undefined;
+  seen ||= new Set();
+  if (seen.has(value)) return undefined;
+  seen.add(value);
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const child = encodeTrafficPlain(value[key], depth + 1, seen);
+    if (child !== undefined) out[key] = child;
+  }
+  seen.delete(value);
+  return out;
+}
+
+function decodeTrafficPlain(value, depth = 0) {
+  if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'object' || depth > 8) return undefined;
+  if (Array.isArray(value)) return value.map((item) => decodeTrafficPlain(item, depth + 1));
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === '__trafficNumber') {
+    if (value.__trafficNumber === 'Infinity') return Infinity;
+    if (value.__trafficNumber === '-Infinity') return -Infinity;
+    if (value.__trafficNumber === 'NaN') return NaN;
+    return 0;
+  }
+  const out = {};
+  for (const key of keys) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const child = decodeTrafficPlain(value[key], depth + 1);
+    if (child !== undefined) out[key] = child;
+  }
+  return out;
+}
+
+function serializeTrafficFreighterRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    if (!Number.isSafeInteger(row.id) || row.id <= 0) continue;
+    const copy = encodeTrafficPlain(row);
+    if (copy && typeof copy.role === 'string' && copy.role) out.push(copy);
+  }
+  return out;
+}
+
+function normalizeTrafficFreighterRows(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  const seen = new Set();
+  for (const row of raw) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    if (!Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id)) continue;
+    const copy = decodeTrafficPlain(row);
+    if (!copy || typeof copy.role !== 'string' || !copy.role) continue;
+    seen.add(row.id);
+    out.push(copy);
+  }
+  return out;
+}
+
+function normalizeRestoredViolenceMemory(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const ring = decodeTrafficPlain(raw.ring);
+  if (!Array.isArray(ring) || !ring.length || ring.length > 64) return null;
+  const slots = ring.map((slot) => {
+    if (!slot || typeof slot !== 'object' || Array.isArray(slot)) return null;
+    return slot;
+  });
+  if (slots.some((slot) => !slot)) return null;
+  const write = Number.isSafeInteger(raw.write) && raw.write >= 0 ? raw.write % slots.length : 0;
+  const lastAlarm = typeof raw.lastAlarm === 'number' ? raw.lastAlarm : Number.NEGATIVE_INFINITY;
+  return { ring: slots, write, lastAlarm };
+}
+
+function serializeTrafficCausalLedger(chain) {
+  if (!chain || typeof chain !== 'object' || Array.isArray(chain)) return null;
+  const active = Array.isArray(chain.active)
+    ? chain.active.map((live) => cloneTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS))
+    : [];
+  if (Array.isArray(chain.active) && active.some((live) => !live || typeof live.eventId !== 'string')) return null;
+  for (const live of active) {
+    if (!live || !Array.isArray(live.redirectedSlots)) continue;
+    live.redirectedSlots = live.redirectedSlots.map((row) => {
+      if (typeof row === 'string') return row;
+      if (!row || typeof row !== 'object') return null;
+      return {
+        slotId: typeof row.slotId === 'string' ? row.slotId : null,
+        priorJobId: typeof row.priorJobId === 'string' ? row.priorJobId : null,
+        assignedJobId: typeof row.assignedJobId === 'string' ? row.assignedJobId : null,
+      };
+    }).filter((row) => typeof row === 'string' || (row && row.slotId));
+  }
+  const seeds = {};
+  if (chain.seeds && typeof chain.seeds === 'object') {
+    for (const key of Object.keys(chain.seeds)) {
+      const value = chain.seeds[key];
+      if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') seeds[key] = value;
+    }
+  }
+  return {
+    schema: typeof chain.schema === 'string' ? chain.schema : null,
+    sectorId: typeof chain.sectorId === 'string' ? chain.sectorId : null,
+    cycle: Number.isSafeInteger(chain.cycle) && chain.cycle >= 0 ? chain.cycle : 0,
+    nextIndex: Number.isSafeInteger(chain.nextIndex) && chain.nextIndex >= 0 ? chain.nextIndex : 0,
+    active,
+    completed: Array.isArray(chain.completed)
+      ? chain.completed.filter((id) => typeof id === 'string') : [],
+    seeds,
+    nextEligibleAt: Number.isFinite(chain.nextEligibleAt) ? chain.nextEligibleAt : 0,
+    startedAt: Number.isFinite(chain.startedAt) ? chain.startedAt : 0,
+    reason: typeof chain.reason === 'string' ? chain.reason : 'restored',
+  };
+}
+
+function normalizeRestoredTrafficCausalLedger(raw, sectorId) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (typeof raw.sectorId !== 'string' || raw.sectorId !== sectorId) return null;
+  const spec = SECTOR_CAUSAL_CHAINS.get(raw.sectorId);
+  if (!spec || raw.schema !== spec.schema) return null;
+  if (!Array.isArray(raw.active) || !Array.isArray(raw.completed)) return null;
+  const active = [];
+  for (const live of raw.active) {
+    if (!live || typeof live !== 'object' || Array.isArray(live)) return null;
+    if (typeof live.eventId !== 'string' || !spec.byId.has(live.eventId)) return null;
+    if (!Number.isFinite(live.phaseEndsAt) || !Array.isArray(live.actorSlotIds)) return null;
+    const copy = cloneTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS);
+    if (!copy) return null;
+    if (Array.isArray(copy.redirectedSlots)) {
+      copy.redirectedSlots = copy.redirectedSlots.map((row) => {
+        if (typeof row === 'string') return row;
+        if (!row || typeof row !== 'object' || typeof row.slotId !== 'string') return null;
+        return {
+          slotId: row.slotId,
+          priorJobId: typeof row.priorJobId === 'string' ? row.priorJobId : null,
+          assignedJobId: typeof row.assignedJobId === 'string' ? row.assignedJobId : null,
+        };
+      }).filter(Boolean);
+    }
+    active.push(copy);
+  }
+  const seeds = {};
+  if (raw.seeds && typeof raw.seeds === 'object' && !Array.isArray(raw.seeds)) {
+    for (const key of Object.keys(raw.seeds)) {
+      const value = raw.seeds[key];
+      if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') seeds[key] = value;
+    }
+  }
+  return {
+    schema: spec.schema,
+    sectorId: raw.sectorId,
+    cycle: Number.isSafeInteger(raw.cycle) && raw.cycle >= 0 ? raw.cycle : 0,
+    nextIndex: Number.isSafeInteger(raw.nextIndex) && raw.nextIndex >= 0 ? raw.nextIndex : 0,
+    active,
+    completed: raw.completed.filter((id) => typeof id === 'string' && spec.byId.has(id)),
+    seeds,
+    nextEligibleAt: Number.isFinite(raw.nextEligibleAt) ? raw.nextEligibleAt : 0,
+    startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : 0,
+    reason: typeof raw.reason === 'string' ? raw.reason : 'restored',
+  };
+}
+
+function normalizeTrafficLedgerIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && id && !out.includes(id) && out.length < 512) out.push(id);
+  }
+  return out;
+}
+
 // Continue can restore a crossing without the transient handle above.
 function pocketSpawnPlayer(owner, state, marker) {
   if (!state || typeof owner.helpers?.spawnEntity !== 'function') return null;
@@ -2964,7 +3182,25 @@ export const trafficCausalChainOps = {
         this.state.traffic.disruptedStationIds,
       ),
       ...(heliosFreightTallies.length ? { heliosFreightTallies } : {}),
+      ...(this.state.traffic.lastDistressCall && typeof this.state.traffic.lastDistressCall === 'object'
+        ? { lastDistressCall: cloneTrafficPlain(this.state.traffic.lastDistressCall) } : {}),
       ...pocketDeadlines(this.state.traffic),
+      freighters: serializeTrafficFreighterRows(this.state.traffic.freighters),
+      ...(Array.isArray(this._violenceRing)
+        ? { violenceMemory: encodeTrafficPlain({
+          ring: this._violenceRing,
+          write: Number.isSafeInteger(this._violenceWrite) ? this._violenceWrite : 0,
+          lastAlarm: typeof this._lastCivilianAlarmAt === 'number' ? this._lastCivilianAlarmAt : -Infinity,
+        }) }
+        : {}),
+      ...(this._heaveToHold && typeof this._heaveToHold === 'object'
+        ? { heaveToHold: encodeTrafficPlain(this._heaveToHold) } : {}),
+      appliedArrivalIds: normalizeTrafficLedgerIds(this.state.traffic.appliedArrivalIds),
+      appliedLossIds: normalizeTrafficLedgerIds(this.state.traffic.appliedLossIds),
+      appliedMinerWorkIds: normalizeTrafficLedgerIds(this.state.traffic.appliedMinerWorkIds),
+      appliedJobActionIds: normalizeTrafficLedgerIds(this.state.traffic.appliedJobActionIds),
+      appliedSalvorWorkIds: normalizeTrafficLedgerIds(this.state.traffic.appliedSalvorWorkIds),
+      causalChain: serializeTrafficCausalLedger(this._ceresCausal),
     };
   },
 
@@ -3047,6 +3283,63 @@ export const trafficCausalChainOps = {
     for (const { deadline } of pocketClocks) {
       this.state.traffic[deadline] = validTrafficSave && Number.isFinite(data[deadline]) ? data[deadline] : undefined;
     }
+    // The live freighter roster, pending freight causality and active chain ledger are
+    // authoritative run state. Restore them verbatim (ids bind to the restored hulls); older
+    // saves without them fall back to save:loaded's adoption/rebuild path.
+    const savedFreighters = validTrafficSave && Array.isArray(data.freighters)
+      ? normalizeTrafficFreighterRows(data.freighters) : null;
+    if (savedFreighters) {
+      this.state.traffic.freighters = savedFreighters;
+      this._freighterRosterRestored = true;
+    } else {
+      this.state.traffic.freighters = [];
+      this._freighterRosterRestored = false;
+    }
+    this.state.traffic.appliedArrivalIds = validTrafficSave ? normalizeTrafficLedgerIds(data.appliedArrivalIds) : [];
+    this.state.traffic.appliedLossIds = validTrafficSave ? normalizeTrafficLedgerIds(data.appliedLossIds) : [];
+    this.state.traffic.appliedMinerWorkIds = validTrafficSave ? normalizeTrafficLedgerIds(data.appliedMinerWorkIds) : [];
+    this.state.traffic.appliedJobActionIds = validTrafficSave ? normalizeTrafficLedgerIds(data.appliedJobActionIds) : [];
+    this.state.traffic.appliedSalvorWorkIds = validTrafficSave ? normalizeTrafficLedgerIds(data.appliedSalvorWorkIds) : [];
+    if (validTrafficSave && data.lastDistressCall && typeof data.lastDistressCall === 'object') {
+      this.state.traffic.lastDistressCall = cloneTrafficPlain(data.lastDistressCall);
+    } else {
+      delete this.state.traffic.lastDistressCall;
+    }
+    if (validTrafficSave && Object.hasOwn(data, 'causalChain')) {
+      const currentSector = this.state.world && this.state.world.currentSectorId || null;
+      if (data.causalChain == null) {
+        this._ceresCausal = null;
+        this._restoredCausalLedger = true;
+      } else {
+        const restored = normalizeRestoredTrafficCausalLedger(data.causalChain, currentSector);
+        this._ceresCausal = restored;
+        this._restoredCausalLedger = !!restored;
+      }
+    } else {
+      this._restoredCausalLedger = false;
+    }
+    if (validTrafficSave && Object.hasOwn(data, 'violenceMemory')) {
+      const restored = normalizeRestoredViolenceMemory(data.violenceMemory);
+      if (restored) {
+        this._ensureCivilianViolenceRing();
+        this._violenceRing = restored.ring;
+        this._violenceWrite = restored.write;
+        this._lastCivilianAlarmAt = restored.lastAlarm;
+        this._restoredViolenceMemory = true;
+      } else {
+        this._restoredViolenceMemory = false;
+      }
+    } else {
+      this._restoredViolenceMemory = false;
+    }
+    if (validTrafficSave && Object.hasOwn(data, 'heaveToHold')) {
+      const hold = decodeTrafficPlain(data.heaveToHold);
+      this._heaveToHold = hold && typeof hold === 'object' && !Array.isArray(hold) ? hold : null;
+      this._restoredHeaveToHold = true;
+    } else {
+      this._restoredHeaveToHold = false;
+    }
+    this._ensureState();
     resetPocketEvents(this);
   },
 
@@ -3067,6 +3360,10 @@ export const trafficCausalChainOps = {
     this._resetCeresDisabledHaulerRuntime();
     this._invalidateCausalRunEpoch();
     this._restoreEpochPending = false;
+    this._restoredCausalLedger = false;
+    this._freighterRosterRestored = false;
+    this._restoredViolenceMemory = false;
+    this._restoredHeaveToHold = false;
     if (this._weirTill) this._weirTill.length = 0;
     this._active = [];
     // Enter-dedupe stamps: sector-object identity already makes a stale match impossible,
