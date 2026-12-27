@@ -71,8 +71,7 @@ export {
   repulsionTrapFitted, resolveImpulseChargeCapacity,
 };
 
-/** Darts that may go off in one step, and how many can wait their turn. */
-const DART_POPS_PER_STEP = 2;
+/** How many killed darts can wait their turn: one goes off a step. */
 const DART_QUEUE_MAX = 16;
 const CHARGE_COMMODITY = 'cmdty_impulse_charge';
 
@@ -755,11 +754,10 @@ export const impulseCharges = {
     if (!queued.length) return;
     // Kill receipts first, same travelling beat as primed deaths: a dart killed inside another
     // dart's blast queues for next tick, so a chain of darts reads as links, not a white frame.
-    // Darts that die together go off a couple a step, oldest first, for the same reason: each
-    // blast can kill a dozen hulls, and eight at once stopped the whole game for forty milliseconds.
-    const pending = queued.slice(0, DART_POPS_PER_STEP);
-    this._pendingDetonations = queued.slice(DART_POPS_PER_STEP);
-    for (const rec of pending) {
+    // Darts that die together go off one a step, oldest first, for the same reason: each blast
+    // can kill twenty hulls, and eight at once stopped the whole game for forty milliseconds.
+    this._pendingDetonations = queued.slice(1);
+    for (const rec of queued.slice(0, 1)) {
       if (rec.trigger === 'iron_maw_mouth') {
         if (state.entities.get(rec.id) !== rec.ent) continue;
         const fuse = this._lineDartFuses.get(rec.id);
