@@ -13,6 +13,14 @@ const HIT_STOP = .085;
 const WIDE = 900, TALL = 460;
 const TILT = .86; // the deck is seen from a little in front, as the game's camera sees it
 const WASP = 122;
+// Outboard bells measured on the plan renders, as a fraction of their square.
+// A single broad throat sits on the centreline of the Kestrel, Mule and Hornet.
+const bells = {
+  ship_wasp: [-.167, .167], ship_pelican: [-.136, .136], ship_drifter: [-.095, .095],
+  ship_hawser: [-.075, .075], ship_ironback: [-.055, .055], ship_atlas: [-.034, .034],
+  ship_ranger: [-.143, .143], ship_saucer: [],
+};
+const centreBell = [0];
 const TAU = Math.PI * 2;
 const rad = degrees => degrees * Math.PI / 180;
 
@@ -51,6 +59,17 @@ function drawCrate(c, s) {
   c.strokeStyle = '#ffc56b'; c.lineWidth = s * .012; c.strokeRect(-r + s * .035, -r + s * .035, s * .93, s * .93);
   c.fillStyle = '#e8b058';
   for (const x of [-1, 1]) for (const y of [-1, 1]) { c.beginPath(); c.arc(x * s * .425, y * s * .425, s * .028, 0, TAU); c.fill(); }
+  // Folded corner irons, a lip that catches the overhead light and a black
+  // rebate behind the stencil. Baked once into the rotating crate.
+  c.lineWidth = s * .035;
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+    c.strokeStyle = dy < 0 ? '#ffe3a8' : '#b9ab97';
+    c.beginPath(); c.moveTo(dx * s * .23, dy * s * .47);
+    c.lineTo(dx * s * .47, dy * s * .47); c.lineTo(dx * s * .47, dy * s * .31); c.stroke();
+    c.strokeStyle = '#b47934';
+    c.beginPath(); c.moveTo(dx * s * .35, dy * s * .24); c.lineTo(dx * s * .24, dy * s * .35); c.stroke();
+  }
+  c.fillStyle = '#150f0a'; c.beginPath(); c.arc(0, 0, s * .31, 0, TAU); c.fill();
   // the house tag, sprayed on the lid
   c.strokeStyle = '#efe9da'; c.lineCap = 'round'; c.lineWidth = s * .045;
   c.beginPath(); c.arc(0, 0, s * .27, 0, TAU); c.stroke();
@@ -72,7 +91,7 @@ function cut(doc, size, px, paint, tint, rim) {
   paint(b, size * px);
   if (tint) {
     // enemy paint: the hull keeps its own light and shade
-    for (const [mix, alpha] of [['color', 1], ['overlay', .55]]) {
+    for (const [mix, alpha] of [['color', .77], ['overlay', .21]]) {
       b.globalCompositeOperation = mix; b.globalAlpha = alpha;
       b.fillStyle = tint; b.fillRect(-side / 2, -side / 2, side, side);
     }
@@ -128,7 +147,9 @@ function hangMove(yard, hull, move, gun) {
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (!w || !h || (canvas.width === w && canvas.height === h && scale)) return;
     canvas.width = w; canvas.height = h;
-    scale = Math.min(w / WIDE, h / (TALL * TILT));
+    // Keep the approaching pack's noses and engines clear of the feathered
+    // sides of the cradle. Only a thrown wreck or an escape crosses this rail.
+    scale = Math.min(w / (WIDE + 136), h / ((TALL + 50) * TILT));
     sprites = {};
   }
   const ready = img => img.complete && img.naturalWidth > 0;
@@ -138,7 +159,7 @@ function hangMove(yard, hull, move, gun) {
     const mine = name === 'pilot', img = images[mine ? 0 : 1];
     if (!ready(img)) return null;
     return sprites[name] = cut(doc, mine ? move.size : WASP, scale, blit(img),
-      mine ? null : '#f0391a', mine ? '#52dcff' : '#ff4b22');
+      mine ? null : '#e43210', mine ? '#52dcff' : '#ff6533');
   }
   function put(name, [x, y, yaw], alpha = 1) {
     const art = sprite(name);
@@ -177,12 +198,47 @@ function hangMove(yard, hull, move, gun) {
     ctx.globalAlpha = 1;
   }
 
+  // Two tiny stamps serve every engine. The hot cells open against the nozzle,
+  // the longer cone contracts and cools. Oscillation changes length, never origin.
+  function engineStamp(hostile) {
+    const key = hostile ? 'ember' : 'ion';
+    if (sprites[key]) return sprites[key];
+    const stamp = doc.createElement('canvas');
+    stamp.width = 72; stamp.height = 160;
+    const c = stamp.getContext('2d');
+    c.translate(36, 23);
+    const halo = c.createRadialGradient(0, 0, 1, 0, 0, 35);
+    halo.addColorStop(0, hostile ? '#ffbd68' : '#8bffff');
+    halo.addColorStop(.36, hostile ? '#ff531687' : '#1385ffab');
+    halo.addColorStop(1, hostile ? '#ff381200' : '#0053ff00');
+    c.save(); c.scale(1, 2.9); c.fillStyle = halo; c.fillRect(-36, -10, 72, 46); c.restore();
+    const ink = c.createLinearGradient(0, 0, 0, 132);
+    ink.addColorStop(0, '#ffffff'); ink.addColorStop(.22, hostile ? '#ffe5b3' : '#dcffff');
+    ink.addColorStop(.51, hostile ? '#ff8129ea' : '#4de5ffe8'); ink.addColorStop(1, hostile ? '#ff771000' : '#308bff00');
+    c.fillStyle = ink; c.beginPath(); c.moveTo(-11, -2); c.lineTo(11, -2);
+    c.lineTo(4, 29); c.lineTo(7, 44); c.lineTo(3, 60); c.lineTo(4, 70); c.lineTo(0, 132);
+    c.lineTo(-4, 70); c.lineTo(-3, 60); c.lineTo(-7, 44); c.lineTo(-4, 29); c.closePath(); c.fill();
+    return sprites[key] = stamp;
+  }
+  function exhaust([x, y, yaw], hostile, boost, t) {
+    const ports = hostile ? bells.ship_wasp : (bells[hull] || centreBell);
+    if (!ports.length) return;
+    const size = hostile ? WASP : move.size;
+    const width = size * (ports.length === 1 ? .41 : .25);
+    const length = size * (hostile ? .26 : boost ? .99 : .39) * (1 + .045 * Math.sin(t * 39 + x * .03));
+    const stamp = engineStamp(hostile);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rad(yaw));
+    for (const port of ports) ctx.drawImage(stamp, size * port - width / 2, size * .407 - length * .144, width, length);
+    ctx.restore();
+  }
+
   function wasp([wx, wy, hit, vx = 0, vy = 0], index, t) {
     const age = hit ? Math.max(0, t - hit) : 0;
+    const entrance = clamp01Number((side > 0 ? WIDE - 16 - wx : wx - 16) / 149) * 149;
     const approach = 1 - clamp01Number(t / (hit || MOVE));
     const drift = age / (1 + .31 * age);
     const yaw = hull === 'ship_wasp' ? 270 + 180 * clamp01Number((t - 1) / .79) : 180 + 90 * side;
-    return { age, at: [wx + 149 * side * approach + vx * drift, wy + (index - 1) * 38 * approach + vy * drift,
+    return { age, at: [wx + side * entrance * approach + vx * drift, wy + (index - 1) * 38 * approach + vy * drift,
       yaw + (index === 1 ? -430 : 380) * drift] };
   }
   function cable(t, [x, y], [cx, cy]) {
@@ -205,6 +261,11 @@ function hangMove(yard, hull, move, gun) {
       ctx.lineWidth = width; ctx.strokeStyle = ink;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
     }
+    // A living tip rides out along the actual bezier and seats against the
+    // load until the cable comes free. It remains blue when the line runs hot.
+    const u = Math.min(1 - Math.min(.45, 57 / n) * (1 - gone), (t - start) * 4), v = 1 - u;
+    const xTip = v * v * x + 2 * u * v * mx + u * u * ex, yTip = v * v * y + 2 * u * v * my + u * u * ey;
+    glow(xTip, yTip, 22 + 3 * Math.sin(t * 24), ['#efffff', '#138dffc8', '#003dff00'], .94);
     ctx.globalCompositeOperation = 'source-over';
   }
   function burst([x, y, hit, vx, vy], t) {
@@ -242,8 +303,9 @@ function hangMove(yard, hull, move, gun) {
     at = seconds;
     const phase = seconds % (MOVE + STAND);
     if (!ctx) return;
-    if (!scale || phase < .05) measure();
+    if (!scale) measure();
     const blend = Math.min(clamp01Number(phase / .22), clamp01Number((MOVE - phase) / .31));
+    if (!ready(images[0]) || !ready(images[1])) return;
     canvas.style.opacity = String(blend);
     hero.style.opacity = String(1 - blend);
     if (!blend || !scale) return;
@@ -265,14 +327,23 @@ function hangMove(yard, hull, move, gun) {
     const lit = move.boost && t >= move.boost[0] && t < move.boost[1];
     const pack = move.wasps.map((w, i) => wasp(w, i, t));
     ctx.globalCompositeOperation = 'lighter';
-    const trail = Array.from({ length: 10 }, (_, i) => pose(move.pilot, t - i * (lit ? .055 : .032)));
-    ribbon(trail, lit ? 62 : 30, '32,140,255', lit ? .85 : .5);
-    ribbon(trail, lit ? 22 : 9, '190,248,255', lit ? 1 : .6);
-    pack.forEach(({ age, at: [x, y] }, i) => {
-      if (!age) ribbon([[x + 34 * side, y], [x + 62 * side, y], [x + (92 + 9 * Math.sin(t * 50 + i)) * side, y]], hull === 'ship_wasp' ? 0 : 15, '255,120,40', .8);
+    // After a flip the previous plume stays where the engine actually was.
+    // Preserve the gap between the Shiv's two bells through the entire turn.
+    const ports = bells[hull] || centreBell;
+    for (const port of ports.length ? ports : centreBell) {
+      const trail = Array.from({ length: 9 }, (_, i) => {
+        const [x, y, yaw] = pose(move.pilot, t - i * (lit ? .042 : .026));
+        const c = Math.cos(rad(yaw)), s = Math.sin(rad(yaw)), back = ports.length ? .41 : 0;
+        return [x + move.size * (port * c - back * s), y + move.size * (port * s + back * c)];
+      });
+      ribbon(trail, lit ? 29 : 19, '32,140,255', lit ? .55 : .38);
+    }
+    pack.forEach(({ age }, i) => {
+      if (!age) exhaust(pack[i].at, true, false, t);
       else ribbon(Array.from({ length: 6 }, (_, k) => wasp(move.wasps[i], i, Math.max(move.wasps[i][2], t - k * .05)).at),
         30, '255,96,24', .8 * clamp01Number(1.3 - age));
     });
+    exhaust(ship, false, lit, t);
     ctx.globalCompositeOperation = 'source-over';
 
     pack.forEach(({ age, at: p }) => put('wasp', p, 1.7 - age * 1.1));
@@ -293,7 +364,12 @@ function hangMove(yard, hull, move, gun) {
   }
   const redraw = () => { if (at !== null) draw(at); };
   for (const img of images) if (!ready(img)) img.addEventListener?.('load', redraw, { once: true });
-  return { draw, remove() { at = null; hero.style.opacity = ''; canvas.remove(); } };
+  // A slow frame can skip the beginning of a loop entirely. Remeasure when
+  // the bay changes size, including when the ship controls become visible.
+  const onResize = () => { if (at !== null) { measure(); redraw(); } };
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : null;
+  observer?.observe(canvas);
+  return { draw, remove() { at = null; observer?.disconnect(); hero.style.opacity = ''; canvas.remove(); } };
 }
 
 export function createDoorDemo(yard) {
