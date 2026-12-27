@@ -12,6 +12,8 @@ export function readWeaponContact(p, target, out = createImpactRecord()) {
   const v = receipt?.relativeVelocity;
   const vx = v?.x ?? (p.projectileVelocity?.x - p.targetVelocity?.x);
   const vz = v?.z ?? (p.projectileVelocity?.z - p.targetVelocity?.z);
+  const vy = v?.y ?? (p.projectileVelocity && p.targetVelocity
+    ? (p.projectileVelocity.y || 0) - (p.targetVelocity.y || 0) : 0);
   const pos = p.pos ?? receipt?.point;
   const surface = p.impactTarget ?? target;
   const layer = p.hullDamage > 0 ? 'hull' : p.armorDamage > 0 ? 'armor'
@@ -19,14 +21,17 @@ export function readWeaponContact(p, target, out = createImpactRecord()) {
     : surface?.armorHp > 0 ? 'armor' : 'hull';
   makeImpactRecord(out, {
     x: pos?.x, y: pos?.y, z: pos?.z, targetId: p.targetId,
-    nx: c * n?.x - s * n?.z, nz: s * n?.x + c * n?.z, axisSigned: true,
-    vx: c * vx - s * vz, vz: s * vx + c * vz,
+    nx: c * n?.x - s * n?.z, ny: n?.y, nz: s * n?.x + c * n?.z, axisSigned: true,
+    vx: c * vx - s * vz, vy, vz: s * vx + c * vz,
     materialId: impactMaterialForTarget(surface, layer), eventClass: 'pinprick',
   });
   out.result = p.bounced ? 'bounce' : p.pierceThrough ? 'pierce' : p.attackContinued === false ? 'stop' : null;
   out.targetGeneration = p.targetGeneration ?? p.cueTargetGeneration ?? target?.occupantGeneration;
   out.hasPoint = Number.isFinite(pos?.x) && Number.isFinite(pos?.z);
-  out.graze = Math.abs(out.tangentVelocity) > 2 * Math.abs(out.normalVelocity);
+  if (out.vy || out.ny) {
+    const normal = out.vx * out.nx + out.vy * out.ny + out.vz * out.nz;
+    out.graze = out.vx ** 2 + out.vy ** 2 + out.vz ** 2 > 5 * normal * normal;
+  } else out.graze = Math.abs(out.tangentVelocity) > 2 * Math.abs(out.normalVelocity);
   out.eventClass = out.graze ? 'graze' : 'pinprick';
   return readLayers(p, out);
 }

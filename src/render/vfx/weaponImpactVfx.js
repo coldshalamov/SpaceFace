@@ -58,9 +58,10 @@ export function createWeaponImpactVfxMethods({
     let origin = (p.from && typeof p.from.x === 'number')
       ? p.from
       : ((p.origin && typeof p.origin.x === 'number') ? p.origin : this._posFrom(p, p.ownerId));
-    if (!origin && this.helpers.socketWorldPos && p.ownerId != null) {
-      const sock = this.helpers.socketWorldPos(p.ownerId, 'SOCKET_Weapon_Front');
-      if (sock) origin = sock;
+    const socketOrigin = !origin;
+    if (socketOrigin && p.ownerId != null) {
+      origin = this.helpers?.socketWorldPose?.(p.ownerId, 'SOCKET_Weapon_Front')
+        ?? this.helpers?.socketWorldPos?.(p.ownerId, 'SOCKET_Weapon_Front');
     }
     if (!origin) return;
     let base = this._dirAngle(p.dir, p.ownerId);
@@ -101,15 +102,22 @@ export function createWeaponImpactVfxMethods({
       // disagree, the flash must follow the round: seat it on the payload origin instead.
       let useLiveSocket = p.ownerGeneration == null || (!!owner && this.state.render?.meshes?.get(p.ownerId)
         ?.userData?.presentationOccupantGeneration === p.ownerGeneration);
-      if (useLiveSocket && origin && p.ownerId != null && this.helpers?.socketWorldPos) {
-        const sock = this.helpers.socketWorldPos(p.ownerId, 'SOCKET_Weapon_Front');
-        if (sock && Math.hypot(sock.x - origin.x, sock.z - origin.z) > 1.0) useLiveSocket = false;
+      if (useLiveSocket && !socketOrigin && p.ownerId != null) {
+        // socketWorldPos is planar. Only compare height when both sources provide it.
+        const hasHeight = Number.isFinite(origin.y);
+        const sock = hasHeight && this.helpers?.socketWorldPose
+          ? this.helpers.socketWorldPose(p.ownerId, 'SOCKET_Weapon_Front')
+          : this.helpers?.socketWorldPos?.(p.ownerId, 'SOCKET_Weapon_Front');
+        if (sock) {
+          const dy = hasHeight && Number.isFinite(sock.y) ? sock.y - origin.y : 0;
+          if (Math.hypot(sock.x - origin.x, sock.z - origin.z, dy) > 1) useLiveSocket = false;
+        }
       }
       this._weaponPresenter.handleFire(p, origin, base, profile, useLiveSocket, recipe);
       this._emitBallisticMuzzleExhaust(origin, base, profile, burst, owner);
       return;
     }
-    if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === this.state?.playerId);
+    if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === this.state?.playerId, Number.isFinite(origin.y) ? origin.y : 0);
     switch (profile.lane) {
       case 'beam': this._spawnMuzzleBeam(origin, base, profile, burst); break;
       case 'energy': this._spawnMuzzleEnergy(origin, base, profile, burst); break;
@@ -187,30 +195,34 @@ export function createWeaponImpactVfxMethods({
     const sinBase = Math.sin(base);
     const vx = owner?.vel?.x || 0;
     const vz = owner?.vel?.z || 0;
+    const hasHeight = Number.isFinite(origin.y);
+    const y = hasHeight ? origin.y : 0;
+    const vy = hasHeight && Number.isFinite(owner?.vel?.y) ? owner.vel.y : 0;
     // A sprite is drawn about its centre, so it starts half its length ahead of the bore.
     const slit = (muzzle.boreSmoke ? 1.7 : 1.2) * sm;
     const color = boltHueFamily(owner?.team) === 'warm' ? boltHueFor(owner.team).core
       : (profile.accentColor || '#ffcc88');
-    this._spawnSprite(SPR_FLASH, origin.x + cosBase * slit * 1.5, 0.2, origin.z + sinBase * slit * 1.5,
-      0.08, slit * 0.5, slit, 0.9, 0, color, vx + cosBase * 6, vz + sinBase * 6, 3.0, base);
+    this._spawnSprite(SPR_FLASH, origin.x + cosBase * slit * 1.5, y + 0.2, origin.z + sinBase * slit * 1.5,
+      0.08, slit * 0.5, slit, 0.9, 0, color, vx + cosBase * 6, vz + sinBase * 6, 3.0, base, undefined, vy);
     if (!muzzle.boreSmoke) return;
     const mx = origin.x + cosBase * 1.2;
     const mz = origin.z + sinBase * 1.2;
     // One breath of bore smoke, then dark carbon flecks (normal-blended smoke bucket:
     // the only substrate that can render dark matter over the void).
-    this._spawnSprite(SPR_PUFF, mx, 0.1, mz, 0.2, 0.5 * sm, 1.3 * sm, 0.4, 0,
-      '#1a1512', vx + cosBase * 9, vz + sinBase * 9, 2.2, base);
+    this._spawnSprite(SPR_PUFF, mx, y + 0.1, mz, 0.2, 0.5 * sm, 1.3 * sm, 0.4, 0,
+      '#1a1512', vx + cosBase * 9, vz + sinBase * 9, 2.2, base, undefined, vy);
     const flecks = Math.max(1, Math.min(3, Math.round(2 * (burst || 1))));
     for (let k = 0; k < flecks; k++) {
       const a = base + (k - (flecks - 1) * 0.5) * 0.4 + (Math.random() - 0.5) * 0.2;
       const sp = muzzle.gasSpeedWUS + Math.random() * 10;
-      this._spawnSprite(SPR_PUFF, mx, 0.12, mz, 0.14 + Math.random() * 0.08,
+      this._spawnSprite(SPR_PUFF, mx, y + 0.12, mz, 0.14 + Math.random() * 0.08,
         0.3 * sm, 0.8 * sm, 0.5, 0, '#14100d',
-        vx + Math.cos(a) * sp, vz + Math.sin(a) * sp, 1.6, a);
+        vx + Math.cos(a) * sp, vz + Math.sin(a) * sp, 1.6, a, undefined, vy);
     }
   },
 
   _spawnMuzzleBallistic(origin, base, profile, burst) {
+    const y = Number.isFinite(origin.y) ? origin.y : 0;
     const sm = profile.sizeMul || 1;
     const col = profile.accentColor || '#ffcc88';
     const mx = origin.x + Math.cos(base) * 1.5, mz = origin.z + Math.sin(base) * 1.5;
@@ -218,19 +230,19 @@ export function createWeaponImpactVfxMethods({
     const siege = profile.variant === 'siege-lance';
     if (rail) {
       const length = (siege ? 8.5 : 5.4) * sm;
-      this._spawnProjectileTrailStreak(mx, 0.28, mz, siege ? 0.10 : 0.075,
+      this._spawnProjectileTrailStreak(mx, y + 0.28, mz, siege ? 0.10 : 0.075,
         (siege ? 0.38 : 0.27) * sm, length * 1.22, 0.96, '#f4fbff',
         Math.cos(base) * 24, Math.sin(base) * 24);
       for (const offset of [-0.24, 0.24]) {
         const a = base + offset;
-        this._spawnProjectileTrailStreak(origin.x, 0.18, origin.z, 0.09,
+        this._spawnProjectileTrailStreak(origin.x, y + 0.18, origin.z, 0.09,
           0.17 * sm, 2.8 * sm, 0.58, '#8ecfff', Math.cos(a) * 18, Math.sin(a) * 18);
       }
     } else {
-      this._spawnProjectileTrailStreak(mx, 0.16, mz, 0.085 * sm, 0.22 * sm, 3.2 * sm,
+      this._spawnProjectileTrailStreak(mx, y + 0.16, mz, 0.085 * sm, 0.22 * sm, 3.2 * sm,
         0.72, profile.coreColor || '#ffffff', Math.cos(base) * 20, Math.sin(base) * 20);
     }
-    this._eventLight({ x: origin.x, z: origin.z }, 'muzzle', {
+    this._eventLight({ x: origin.x, y, z: origin.z }, 'muzzle', {
       severity: rail ? 'rail' : undefined,
       color: profile.coreColor,
       sizeMul: sm,
@@ -246,11 +258,12 @@ export function createWeaponImpactVfxMethods({
       const a = side + (Math.random() - 0.5) * 0.34;
       const sp = 12 + Math.random() * 16;
       this._spawnParticle(origin.x, origin.z, Math.cos(a) * sp, Math.sin(a) * sp,
-        0.18, 0.85, 0.08, this._c0, this._c1, 2.8, 0, 0);
+        0.18, 0.85, 0.08, this._c0, this._c1, 2.8, Number.isFinite(origin.y) ? origin.y : 0, 0);
     }
   },
 
   _spawnMuzzleEnergy(origin, base, profile, burst) {
+    const y = Number.isFinite(origin.y) ? origin.y : 0;
     const sm = profile.sizeMul || 1;
     const col = profile.accentColor || '#39d0ff';
     const mx = origin.x + Math.cos(base) * 1.6, mz = origin.z + Math.sin(base) * 1.6;
@@ -260,20 +273,20 @@ export function createWeaponImpactVfxMethods({
     if (emp) {
       for (const offset of [-0.42, 0, 0.42]) {
         const a = base + offset;
-        this._spawnProjectileTrailStreak(mx, 0.24, mz, 0.12, 0.19 * sm,
+        this._spawnProjectileTrailStreak(mx, y + 0.24, mz, 0.12, 0.19 * sm,
           (2.2 + Math.abs(offset) * 2) * sm, 0.72, offset === 0 ? '#f4ffff' : '#668cff',
           Math.cos(a) * 22, Math.sin(a) * 22);
       }
     } else if (thermal) {
       // A thermal lance ignites as a hot slit along the shot axis (same rule as pulse: the round
       // combustion card reads as a fireball bolted to the nose, not a directed burn).
-      this._spawnSprite(SPR_FLASH, mx, 0.20, mz, 0.11, 0.85 * sm, 3.4 * sm,
+      this._spawnSprite(SPR_FLASH, mx, y + 0.20, mz, 0.11, 0.85 * sm, 3.4 * sm,
         0.85, 0, '#ffd9a0', Math.cos(base) * 7, Math.sin(base) * 7, 3.4, base);
-      this._spawnSprite(SPR_FLASH, mx, 0.20, mz, 0.07, 0.55 * sm, 2.1 * sm,
+      this._spawnSprite(SPR_FLASH, mx, y + 0.20, mz, 0.07, 0.55 * sm, 2.1 * sm,
         0.62, 0, '#ff7a24', Math.cos(base) * 10, Math.sin(base) * 10, 3.0, base);
       for (const offset of [-0.22, 0, 0.22]) {
         const a = base + offset;
-        this._spawnProjectileTrailStreak(mx, 0.18, mz, 0.16, 0.25 * sm,
+        this._spawnProjectileTrailStreak(mx, y + 0.18, mz, 0.16, 0.25 * sm,
           (2.1 + (offset === 0 ? 1.4 : 0)) * sm, 0.62, col,
           Math.cos(a) * 16, Math.sin(a) * 16);
       }
@@ -281,21 +294,21 @@ export function createWeaponImpactVfxMethods({
       // Directional cyan ignition on the barrel: SPR_FLASH with aspect+roll is a slit along the
       // shot axis, not the circular flash card. Do not reuse the orange combustion sprite.
       const pulseCore = profile.coreColor || '#34cfff';
-      this._spawnSprite(SPR_FLASH, mx, 0.22, mz, 0.09,
+      this._spawnSprite(SPR_FLASH, mx, y + 0.22, mz, 0.09,
         1.15 * sm, 2.8 * sm, 0.95, 0, pulseCore,
         Math.cos(base) * 8, Math.sin(base) * 8, 3.4, base);
       // White-hot core riding inside the saturated cyan sheath: two streaks, one bolt.
-      this._spawnProjectileTrailStreak(mx, 0.22, mz, 0.09 * sm,
+      this._spawnProjectileTrailStreak(mx, y + 0.22, mz, 0.09 * sm,
         0.15 * sm, 3.2 * sm, 0.95, '#ffffff',
         Math.cos(base) * 22, Math.sin(base) * 22);
-      this._spawnProjectileTrailStreak(mx, 0.22, mz, 0.10 * sm,
+      this._spawnProjectileTrailStreak(mx, y + 0.22, mz, 0.10 * sm,
         0.32 * sm, 5.2 * sm, 0.88, pulseCore,
         Math.cos(base) * 22, Math.sin(base) * 22);
     } else {
-      this._spawnProjectileTrailStreak(mx, 0.20, mz, 0.095, 0.24 * sm, 4.8 * sm,
+      this._spawnProjectileTrailStreak(mx, y + 0.20, mz, 0.095, 0.24 * sm, 4.8 * sm,
         0.78, profile.coreColor || '#e8f8ff', Math.cos(base) * 25, Math.sin(base) * 25);
     }
-    this._eventLight({ x: origin.x, z: origin.z }, 'muzzle', {
+    this._eventLight({ x: origin.x, y, z: origin.z }, 'muzzle', {
       severity: emp ? 'emp' : (thermal ? 'thermal' : (pulse ? 'pulse' : undefined)),
       color: profile.lightColor || col,
       sizeMul: sm,
@@ -303,20 +316,21 @@ export function createWeaponImpactVfxMethods({
   },
 
   _spawnMuzzleExplosive(origin, base, profile, burst) {
+    const y = Number.isFinite(origin.y) ? origin.y : 0;
     const sm = profile.sizeMul || 1;
     const col = profile.accentColor || '#ff8844';
     const mx = origin.x + Math.cos(base) * 1.4, mz = origin.z + Math.sin(base) * 1.4;
     const torpedo = profile.variant === 'torpedo';
-    this._spawnProjectileTrailStreak(origin.x, 0.15, origin.z, torpedo ? 0.16 : 0.12,
+    this._spawnProjectileTrailStreak(origin.x, y + 0.15, origin.z, torpedo ? 0.16 : 0.12,
       (torpedo ? 0.34 : 0.25) * sm, (torpedo ? 5.2 : 3.8) * sm, 0.76,
       profile.coreColor || '#fff0d0', -Math.cos(base) * 13, -Math.sin(base) * 13);
-    this._spawnSprite(SPR_COMBUSTION, mx, 0.14, mz, torpedo ? 0.20 : 0.14,
+    this._spawnSprite(SPR_COMBUSTION, mx, y + 0.14, mz, torpedo ? 0.20 : 0.14,
       (torpedo ? 0.9 : 0.65) * sm, (torpedo ? 1.8 : 1.3) * sm, 0.58, 0,
       '#ff7a24', -Math.cos(base) * 3, -Math.sin(base) * 3, 2.2, base + Math.PI);
-    this._spawnSprite(SPR_PUFF, origin.x - Math.cos(base) * 0.9, 0, origin.z - Math.sin(base) * 0.9,
+    this._spawnSprite(SPR_PUFF, origin.x - Math.cos(base) * 0.9, y, origin.z - Math.sin(base) * 0.9,
       0.38 * sm, 1.15 * sm, 3.6 * sm, 0.24, 0.0, '#3a312d',
       -Math.cos(base) * 8, -Math.sin(base) * 8, 2.6, base + Math.PI);
-    this._eventLight({ x: origin.x, z: origin.z }, 'muzzle', {
+    this._eventLight({ x: origin.x, y, z: origin.z }, 'muzzle', {
       severity: torpedo ? 'torpedo' : 'explosive',
       color: profile.lightColor || col,
       sizeMul: sm,
@@ -324,14 +338,15 @@ export function createWeaponImpactVfxMethods({
   },
 
   _spawnMuzzleBeam(origin, base, profile, burst) {
+    const y = Number.isFinite(origin.y) ? origin.y : 0;
     const sm = profile.sizeMul || 1;
     const col = profile.accentColor || '#66ccff';
     const mx = origin.x + Math.cos(base) * 2.0, mz = origin.z + Math.sin(base) * 2.0;
     const continuous = profile.family === 'beam';
-    this._spawnProjectileTrailStreak(mx, 0.24, mz, 0.09 * sm,
+    this._spawnProjectileTrailStreak(mx, y + 0.24, mz, 0.09 * sm,
       0.22 * sm, 5.4 * sm, 0.88, profile.coreColor || '#d8f0ff',
       Math.cos(base) * 18, Math.sin(base) * 18);
-    this._eventLight({ x: mx, z: mz }, 'beam', {
+    this._eventLight({ x: mx, y, z: mz }, 'beam', {
       color: profile.lightColor || col,
       sizeMul: sm,
     });
@@ -403,8 +418,8 @@ export function createWeaponImpactVfxMethods({
   // projectile's world velocity includes steering off moving steel. Transport
   // both axes by the same turn as the presented seat, never reflect it again.
   _showBoltTurn(p, hit, bounce) {
-    const { x, z } = hit;
-    this._weaponPresenter?.handleBounce({ ...bounce, x, z, nx: hit.nx, ny: hit.nz });
+    const { x, y = 0, z } = hit;
+    this._weaponPresenter?.handleBounce({ ...bounce, x, y, z, nx: hit.nx, ny: hit.nz });
     if (bounce.ownerId == null || bounce.ownerId !== this.state?.playerId
       || this._tableVfxCulled(x, z)) return;
     const incoming = p.projectileVelocity || p.receipt?.velocity;
@@ -425,13 +440,13 @@ export function createWeaponImpactVfxMethods({
     const tail = Math.min(15, speed * .032);
     // A returning disc retraces its own wake. Keep a single, two-tone cut.
     if (!calm && !back) {
-      this._spawnProjectileTrailStreak(x - ax * tail * .5, .52, z - az * tail * .5,
+      this._spawnProjectileTrailStreak(x - ax * tail * .5, y + .52, z - az * tail * .5,
         .145, 1.65, tail, .94 * light, 0xde5bff, 0, 0, ax, az, .71);
     }
-    this._spawnProjectileTrailStreak(x + dx * length * .5, .56, z + dz * length * .5,
+    this._spawnProjectileTrailStreak(x + dx * length * .5, y + .56, z + dz * length * .5,
       .225, calm ? 1.3 : 2.4, length, light, 0xb650ff, 0, 0, dx, dz, .74);
     if (!calm) {
-      this._spawnProjectileTrailStreak(x + dx * length * .36, .58, z + dz * length * .36,
+      this._spawnProjectileTrailStreak(x + dx * length * .36, y + .58, z + dz * length * .36,
         .16, .83, length * .72, light, back ? 0x65fff5 : 0xffccff,
         dx * 43, dz * 43, dx, dz, .74);
     }
@@ -471,15 +486,16 @@ export function createWeaponImpactVfxMethods({
     // A bolt life meets one point of one target once. A second delivery of that contact draws nothing.
     if (contact && p.bolt?.slot >= 0) {
       if (contact.boltSlot === p.bolt.slot && contact.boltGeneration === p.bolt.generation
-        && contact.boltX === pos.x && contact.boltZ === pos.z) return;
+        && contact.boltX === pos.x && contact.boltY === pos.y && contact.boltZ === pos.z) return;
       contact.boltSlot = p.bolt.slot;
       contact.boltGeneration = p.bolt.generation;
       contact.boltX = pos.x;
+      contact.boltY = pos.y;
       contact.boltZ = pos.z;
     }
     const bounce = this._takeProjectileBounce(p);
     if (bounce) hit.result = 'bounce';
-    const { nx, nz } = hit;
+    const { nx, ny, nz, y } = hit;
     const flash = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
     // Rock and a raised shield have no plate to hurt, yet the blast shoves everything
     // around them. The charge burns there too; a damaged plate lights it further down.
@@ -490,7 +506,7 @@ export function createWeaponImpactVfxMethods({
     }
     if (!hit.axisSigned || (!hit.hasVelocity && hit.result !== 'bounce') || (hit.result !== 'bounce' && (hit.hasSplit
       ? !hit.solidDamage && !hit.shieldDamage : !(p.damage > 0)))) {
-      this._spawnSprite(SPR_FLASH, pos.x, .22, pos.z, .08, .4, .85, .52 * flash, 0,
+      this._spawnSprite(SPR_FLASH, pos.x, y + .22, pos.z, .08, .4, .85, .52 * flash, 0,
         profile.coreColor, 0, 0, 1, 0);
       return;
     }
@@ -501,8 +517,8 @@ export function createWeaponImpactVfxMethods({
     // combat:damage owns the measured field response (including a break and
     // any solid remainder). Never spend this packet's raw HP on that surface.
     if (hit.materialId === 'shield') return;
-    const speed = Math.hypot(hit.vx, hit.vz);
-    const ax = hit.vx / speed, az = hit.vz / speed;
+    const speed = hit.vy ? Math.hypot(hit.vx, hit.vy, hit.vz) : Math.hypot(hit.vx, hit.vz);
+    const ax = hit.vx / speed, ay = hit.vy / speed, az = hit.vz / speed;
     const response = weaponEffect(recipe.variant).contact;
     const amount = hit.hasSplit ? hit.solidDamage : Math.max(0, p.damage ?? p.amount ?? 0);
     // A proximity-fuzed shell bursts in every direction: it has no graze and no bounce fan.
@@ -513,11 +529,14 @@ export function createWeaponImpactVfxMethods({
       || mesh.userData.presentationOccupantGeneration === hit.targetGeneration);
     // Never let the presenter turn a missing anchor into a stationary world decal.
     const fan = this._fanSeat ||= {};
-    fan.x = pos.x; fan.z = pos.z;
+    fan.x = pos.x; fan.y = y; fan.z = pos.z; fan.onPlate = false;
     const presented = attached && this._weaponPresenter?.handleHit({
-      ...p, pos, normal: { x: nx, z: nz }, approach: { x: ax, z: az },
+      ...p, pos, normal: { x: nx, y: ny, z: nz }, approach: { x: ax, y: ay, z: az },
       contactRead: hit, damage: amount,
     }, false, fan);
+    // Only a real plate hit can heat the hull. Store the clipped contact,
+    // not the outer collision bubble, before a heavy impact takes over.
+    if (fan.onPlate && amount > 0) this._noteWeaponHitScar(fan, live, ax, az, profile);
     if (contact && presented) contact.damagePictured = true;
     const normalAngle = Math.atan2(nz, nx);
     const surfaceX = pos.x, surfaceZ = pos.z;
@@ -525,7 +544,7 @@ export function createWeaponImpactVfxMethods({
     // The charge belongs to the projectile. One direct contact consumes it,
     // even if the victim survives. A splash or a kill cannot ignite it again.
     if (profile.family === 'missile' && hit.result !== 'bounce' && hit.result !== 'pierce') {
-      this._emitWarheadBurst(fan.x, fan.z, nx, nz, profile.variant === 'torpedo', contactPriority);
+      this._emitWarheadBurst(fan.x, fan.z, nx, nz, profile.variant === 'torpedo', contactPriority, fan.y);
     }
     const burst = this._burst || 1;
     const reduced = this._isReduced();
@@ -539,7 +558,7 @@ export function createWeaponImpactVfxMethods({
       const angle = Math.atan2(reflected.z, reflected.x);
       this._impactParticleCone(fan.x, fan.z, angle, graze ? .42 : .85,
         (graze ? 10 : 18) * reach, (graze ? 32 : 55) * reach,
-        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3, isIonStrike(profile));
+        sparkCount, sparkSeed, fan.y + .3, isIonStrike(profile));
       if (contact) contact.sparksPictured = true;
     }
     if (graze || (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant))) return;
@@ -554,11 +573,11 @@ export function createWeaponImpactVfxMethods({
         // still the full-volume fragment spread and its longer outward release.
         const flakTangentX = -nz;
         const flakTangentZ = nx;
-        this._spawnProjectileTrailStreak(surfaceX, 0.28, surfaceZ,
+        this._spawnProjectileTrailStreak(surfaceX, y + 0.28, surfaceZ,
           profile.life * 0.68, 0.28 * scale, 3.4 * scale, 0.82 * flash,
           profile.coreColor, nx * 1.2, nz * 1.2, nx, nz);
         this._spawnProjectileTrailStreak(
-          surfaceX + flakTangentX * 0.16 * scale, 0.25,
+          surfaceX + flakTangentX * 0.16 * scale, y + 0.25,
           surfaceZ + flakTangentZ * 0.16 * scale,
           profile.life * 0.58, 0.14 * scale, 2.2 * scale, 0.58 * flash,
           profile.accentColor, flakTangentX * 2.4, flakTangentZ * 2.4,
@@ -569,7 +588,7 @@ export function createWeaponImpactVfxMethods({
             + (k % 2 ? 0.10 : -0.06);
           const speed = (18 + (k % 3) * 6) * scale;
           this._spawnProjectileTrailStreak(
-            surfaceX + Math.cos(a) * 0.22 * scale, 0.20,
+            surfaceX + Math.cos(a) * 0.22 * scale, y + 0.20,
             surfaceZ + Math.sin(a) * 0.22 * scale,
             profile.life * (1.05 + (k % 3) * 0.12),
             (0.12 + (k % 2) * 0.035) * scale,
@@ -591,7 +610,7 @@ export function createWeaponImpactVfxMethods({
           this.state && this.state.settings,
         ).flashOpacityScale < 1;
         this._emitDirectionalShoveSheets(
-          { x: surfaceX, z: surfaceZ },
+          { x: surfaceX, y, z: surfaceZ },
           [{ dx: ax, dz: az, mag: 1 }],
           profile,
           shoveReduced,
@@ -600,7 +619,7 @@ export function createWeaponImpactVfxMethods({
         break;
       }
       default:
-        this._spawnProjectileTrailStreak(pos.x, .2, pos.z, .09, .22 * scale, 1.4 * scale,
+        this._spawnProjectileTrailStreak(pos.x, y + .2, pos.z, .09, .22 * scale, 1.4 * scale,
           .78 * flash, profile.coreColor, -nx * 3, -nz * 3, nx, nz);
     }
     const craft = live?.type === 'ship' || live?.type === 'drone' || live?.type === 'freighter';
@@ -629,18 +648,18 @@ export function createWeaponImpactVfxMethods({
       const magReach = mag > 2 ? Math.min(mag * 0.01, 10) : 3.4;
       const reach = Math.min(16, (4.8 + magReach) * scale);
       this._spawnSprite(SPR_FLASH,
-        origin.x + dx * 0.4 * scale, 0.22, origin.z + dz * 0.4 * scale,
+        origin.x + dx * 0.4 * scale, (origin.y || 0) + 0.22, origin.z + dz * 0.4 * scale,
         life, 0.55 * scale, (reduced ? 1.6 : 2.6) * scale, reduced ? 0.55 : 0.78, 0,
         profile.coreColor, dx * (reduced ? 6 : 14), dz * (reduced ? 6 : 14),
         3.15, angle);
       if (!reduced) {
         this._spawnSprite(SPR_FLASH,
-          origin.x + dx * 0.18 * scale, 0.18, origin.z + dz * 0.18 * scale,
+          origin.x + dx * 0.18 * scale, (origin.y || 0) + 0.18, origin.z + dz * 0.18 * scale,
           life * 1.15, 0.9 * scale, 2.1 * scale, 0.4, 0,
           profile.accentColor, dx * 8, dz * 8, 2.8, angle);
       }
       this._spawnProjectileTrailStreak(
-        origin.x, 0.2, origin.z,
+        origin.x, (origin.y || 0) + 0.2, origin.z,
         reduced ? 0.22 : life, (reduced ? 0.1 : 0.16) * scale,
         reduced ? Math.max(2.4, reach * 0.55) : reach,
         reduced ? 0.48 : 0.74, profile.accentColor,

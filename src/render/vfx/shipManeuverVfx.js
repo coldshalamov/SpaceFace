@@ -10,81 +10,65 @@ import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 // this module only emits the existing boost, dash, and RCS pictures through explicit callbacks.
 
 export function presentShipBoost(owner, payload, on, helpers) {
-  const entity = helpers.resolveEntity(owner, payload && payload.shipId);
-  if (!entity || !owner._scene) return;
-  if (helpers.usesProductionThruster(owner, entity)) return;
-  if (on) {
-    // Boost ignition: a tight rear-nozzle kick, not a ship-sized bloom.
-    const color = helpers.engineColor(owner, entity);
-    const cf = Math.cos(entity.rot), sf = Math.sin(entity.rot);
-    const socket = helpers.trailSocketWorldPose(owner, entity);
-    const exhaustX = socket ? socket.forwardX : -cf;
-    const exhaustZ = socket ? socket.forwardZ : -sf;
-    const rawBx = socket ? socket.x : entity.pos.x - cf * (entity.radius + 2);
-    const rawBz = socket ? socket.z : entity.pos.z - sf * (entity.radius + 2);
-    const bx = rawBx + exhaustX * helpers.boostNozzleClearance;
-    const bz = rawBz + exhaustZ * helpers.boostNozzleClearance;
-    const svx = (entity.vel && entity.vel.x) || 0;
-    const svz = (entity.vel && entity.vel.z) || 0;
-    // Aft-directed exhaust flare instead of an expanding boost ring (no rings around things, owner 2026-11-23).
-    const exhaustAngle = Math.atan2(exhaustZ, exhaustX);
-    helpers.spawnSprite(owner, helpers.sprites.flash, bx, 0, bz, 0.14, 3.5, 7.5, 0.78, 0.0, '#ffffff', 0, 0);
-    helpers.spawnSprite(owner, helpers.sprites.flash, bx, 0, bz, 0.22, 4.5, 10, 0.46, 0.0, color, exhaustX * 5, exhaustZ * 5, 2.4, exhaustAngle);
-    helpers.eventLight(owner, { x: bx, z: bz }, 'thrust', { severity: 'boost', color });
-    owner._c0.set('#ffffff'); owner._c1.set(color);
-    const baseA = socket ? socket.angle : Math.atan2(-sf, -cf);
-    const count = Math.max(10, Math.round(22 * (owner._burst || 1)));
-    for (let k = 0; k < count; k++) {
-      const angle = baseA + (Math.random() - 0.5) * 0.42;
-      const speed = 90 + Math.random() * 80;
-      helpers.spawnParticle(owner, bx, bz, svx + Math.cos(angle) * speed, svz + Math.sin(angle) * speed,
-        0.34, 2.5, 0.0, owner._c0, owner._c1, 1.4, 0, 0);
-    }
-  }
+  if (!on || !owner._scene) return;
+  const entity = helpers.resolveEntity(owner, payload?.shipId);
+  if (entity && !helpers.usesProductionThruster(owner, entity)) ignite(owner, entity, helpers, false);
 }
 
-// Phase 3 dash: hot violet afterburner at the nozzles, a brief energy flash, and no HUD word-pop.
-// It remains distinct from sustained boost (whiter core, longer rear streak, punch).
 export function presentShipDash(owner, payload, helpers) {
-  const entity = helpers.resolveEntity(owner, payload && payload.shipId);
+  const entity = helpers.resolveEntity(owner, payload?.shipId);
   if (!entity || !owner._scene) return;
-  // The drive envelope consumes and clears this latch on the next read, so frame pacing does not
-  // change the one-flare-per-dash contract.
   if (entity.id === owner.state?.playerId) {
+    // One flare per dash. A burning drive consumes the latch on its next draw.
     owner._plumeDashPending = true;
-    // A burning production drive flares by itself off that latch. The kick below is only for a dash
-    // with no jet at the bells to flare.
     if (helpers.usesProductionThruster(owner, entity) && owner._energy?.plasmaStream?.isDrawingJet?.()) return;
   }
-  const cf = Math.cos(entity.rot), sf = Math.sin(entity.rot);
+  ignite(owner, entity, helpers, true);
+}
+
+export function ignitionPose(out, entity, socket, aft, clearance) {
+  const pitch = entity.pitch || 0;
+  const dx = socket?.forwardX ?? -Math.cos(entity.rot || 0) * Math.cos(pitch);
+  const dy = socket?.forwardY ?? -Math.sin(pitch);
+  const dz = socket?.forwardZ ?? -Math.sin(entity.rot || 0) * Math.cos(pitch);
+  const offset = (socket ? 0 : aft) + clearance;
+  out.x = (socket?.x ?? entity.pos.x) + dx * offset;
+  out.y = (socket?.y ?? entity.pos.y ?? 0) + dy * offset;
+  out.z = (socket?.z ?? entity.pos.z) + dz * offset;
+  out.dx = dx; out.dy = dy; out.dz = dz;
+  return out;
+}
+
+// A cold bell has no live plume to flare. Throw its ignition spray along
+// the actual nozzle axis, inheriting the carrier's climb or dive.
+function ignite(owner, entity, helpers, dash) {
   const socket = helpers.trailSocketWorldPose(owner, entity);
-  const exhaustX = socket ? socket.forwardX : -cf;
-  const exhaustZ = socket ? socket.forwardZ : -sf;
-  const bx = socket ? socket.x : entity.pos.x - cf * (entity.radius + 2);
-  const bz = socket ? socket.z : entity.pos.z - sf * (entity.radius + 2);
-  // Hot energy palette: white-hot core → violet plasma → deep purple falloff
-  const HOT = '#f0e8ff', VIOLET = '#c98cff', PLASMA = '#9b4dff', DEEP = '#5a1fb8';
-  const svx = (entity.vel && entity.vel.x) || 0;
-  const svz = (entity.vel && entity.vel.z) || 0;
-  // Nozzle ignition — hot flash + stretched violet exhaust kick (no rings — owner 2026-11-23).
-  const exhaustAngle = Math.atan2(exhaustZ, exhaustX);
-  helpers.spawnSprite(owner, helpers.sprites.flash, bx, 0, bz, 0.18, 5.5, 11, 0.95, 0.0, HOT, 0, 0);
-  helpers.spawnSprite(owner, helpers.sprites.flash, bx, 0, bz, 0.28, 4.0, 12, 0.7, 0.0, VIOLET, exhaustX * 7, exhaustZ * 7, 2.6, exhaustAngle);
-  helpers.eventLight(owner, { x: bx, z: bz }, 'thrust', { severity: 'afterburner', color: VIOLET });
-  // Afterburner streak: fast rear particles (hot core → purple exhaust)
-  owner._c0.set(HOT); owner._c1.set(DEEP);
-  const baseA = socket ? socket.angle : Math.atan2(-sf, -cf);
-  const count = Math.max(12, Math.round(28 * (owner._burst || 1)));
+  const { x, y, z, dx, dy, dz } = ignitionPose(owner._bellPose ||= {}, entity, socket,
+    (entity.radius || 6) + 2, dash ? 0 : helpers.boostNozzleClearance);
+  const vx = entity.vel?.x || 0, vy = entity.vel?.y || 0, vz = entity.vel?.z || 0;
+  const base = Math.atan2(dz, dx);
+  const flat = Math.hypot(dx, dz);
+  const color = dash ? '#c98cff' : helpers.engineColor(owner, entity);
+  const hot = dash ? '#f0e8ff' : '#ffffff';
+  const speed = dash ? 7 : 5;
+  helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, dash ? .18 : .14,
+    dash ? 5.5 : 3.5, dash ? 11 : 7.5, dash ? .95 : .78, 0, hot, 0, 0);
+  helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, dash ? .28 : .22,
+    dash ? 4 : 4.5, dash ? 12 : 10, dash ? .7 : .46, 0, color, dx * speed, dz * speed, dash ? 2.6 : 2.4, base);
+  helpers.eventLight(owner, { x, y, z }, 'thrust', { severity: dash ? 'afterburner' : 'boost', color });
+  owner._c0.set(hot); owner._c1.set(color);
+  const count = Math.max(dash ? 12 : 10, Math.round((dash ? 28 : 22) * (owner._burst || 1)));
   for (let k = 0; k < count; k++) {
-    const angle = baseA + (Math.random() - 0.5) * 0.38;
-    const speed = 110 + Math.random() * 100;
-    const life = 0.38 + Math.random() * 0.22;
-    const size = 2.6 + Math.random() * 1.4;
-    // Alternate hot-white→violet and violet→deep for a layered plasma look
-    if (k & 1) { owner._c0.set(HOT); owner._c1.set(PLASMA); }
-    else { owner._c0.set(VIOLET); owner._c1.set(DEEP); }
-    helpers.spawnParticle(owner, bx, bz, svx + Math.cos(angle) * speed, svz + Math.sin(angle) * speed,
-      life, size, 0.0, owner._c0, owner._c1, 1.35, 0, 0);
+    const angle = base + (Math.random() - .5) * (dash ? .38 : .42);
+    const impulse = dash ? 110 + Math.random() * 100 : 90 + Math.random() * 80;
+    if (dash) {
+      owner._c0.set(k & 1 ? hot : color);
+      owner._c1.set(k & 1 ? '#9b4dff' : '#5a1fb8');
+    }
+    helpers.spawnParticle(owner, x, z,
+      vx + Math.cos(angle) * impulse * flat, vz + Math.sin(angle) * impulse * flat,
+      dash ? .38 + Math.random() * .22 : .34, dash ? 2.6 + Math.random() * 1.4 : 2.5,
+      0, owner._c0, owner._c1, dash ? 1.35 : 1.4, y, vy + dy * impulse);
   }
 }
 
@@ -103,7 +87,7 @@ function hullJetColor(owner, helpers, entity) {
   if (boltHueFamily(team) === 'warm') return BOLT_HUE_WARM.core;
   return entity && helpers.engineColor ? helpers.engineColor(owner, entity) : JET_COLD;
 }
-function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, opacity, tongue = true) {
+function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, opacity, tongue = true, dirY = 0) {
   const vx = vel?.x || 0, vz = vel?.z || 0;
   const seat = length * 0.36;
   helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, JET_LIFE_S,
@@ -111,8 +95,8 @@ function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, o
   if (!tongue) return;
   const dim = Math.min(1, resolveVfxAccessibilityProfile(owner.state?.settings).flashOpacityScale);
   // It starts a little inside its nozzle, so no gap opens between them.
-  owner._spawnProjectileTrailStreak?.(x + dirX * length * 0.34, y, z + dirZ * length * 0.34,
-    JET_LIFE_S, length * 0.22, length, opacity * dim, color, vx, vz, dirX, dirZ, 0.85);
+  owner._spawnProjectileTrailStreak?.(x + dirX * length * 0.34, y + dirY * length * 0.34, z + dirZ * length * 0.34,
+    JET_LIFE_S, length * 0.22, length, opacity * dim, color, vx, vz, dirX, dirZ, 0.85, vel?.y || 0, dirY);
 }
 
 // Aerospace locomotion receipts (shipMicroMotion, render-side only). Deliberately cue-free:
@@ -141,7 +125,8 @@ export function presentShipRcsPulse(owner, payload, helpers) {
   // and a jet seated there was a loose stick beside the nose: seat it further in, at the hull's edge.
   const inset = radius * 0.06;
   spawnHullJet(owner, helpers, hullJetColor(owner, helpers, entity), entity?.vel,
-    payload.x - dirX * inset, 0.12, payload.z - dirZ * inset, dirX, dirZ, length, reduced ? 0.55 : 0.9);
+    payload.x - dirX * inset, (payload.y ?? entity?.pos?.y ?? 0) + .12, payload.z - dirZ * inset,
+    dirX, dirZ, length, reduced ? 0.55 : 0.9, true, payload.dirY || 0);
 }
 
 export const TUMBLE_PLUME_STUTTER_HZ = 14;
@@ -157,7 +142,7 @@ export function recoveryDriveOnline(state, entity) {
   return runtime?.capabilities?.drive !== false && !runtime?.subsystems?.subsystem_drive?.effectiveDisabled;
 }
 
-const tip = {};
+const tip = {}, jetTip = {};
 function emitRecoveryPair(owner, entity, body, helpers, tumble, r, scale, local) {
   if (!recoveryDriveOnline(owner.state, entity)) return false;
   const reduced = helpers.isReduced(owner);
@@ -174,14 +159,15 @@ function emitRecoveryPair(owner, entity, body, helpers, tumble, r, scale, local)
       // Some old hulls lack locators. Rotate the authored hull-space lever
       // with the hull, even when the bow is completely inverted.
       projectHullSocket(tip, r * 0.64 * end, r * 0.4 * side, yaw, tumble, local);
-      tip.x += body.pos.x;
-      tip.z += body.pos.z;
-      tip.dx = -Math.sin(yaw) * side * Math.cos(tumble.bank || 0);
-      tip.dz = Math.cos(yaw) * side * Math.cos(tumble.bank || 0);
+      projectHullSocket(jetTip, r * .64 * end, (r * .4 + 1) * side, yaw, tumble, local);
+      const dx = jetTip.x - tip.x, dy = jetTip.y - tip.y, dz = jetTip.z - tip.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      tip.dx = dx / len; tip.dy = dy / len; tip.dz = dz / len;
+      tip.x += body.pos.x; tip.y += body.pos.y || 0; tip.z += body.pos.z;
     }
     // The catch is the hardest burn a small ship makes: the same tongue, twice as long.
     spawnHullJet(owner, helpers, color, body.vel, tip.x, tip.y, tip.z, tip.dx, tip.dz,
-      (4 + power * 4) * scale, power, !reduced && Math.hypot(tip.dx, tip.dz) > 0.15);
+      (4 + power * 4) * scale, power, !reduced, tip.dy);
   }
   return true;
 }
@@ -330,17 +316,17 @@ export function emitTumbleTrail(owner, entity, dt, helpers, body = entity, local
   const side = tumble.hitSide < 0 ? -1 : 1;
   const yaw = body.rot || 0;
   projectHullSocket(tip, -0.46 * r, 0.69 * r * side, yaw, tumble, local);
-  const x = body.pos.x + tip.x, z = body.pos.z + tip.z;
+  const x = body.pos.x + tip.x, y = (body.pos.y || 0) + tip.y, z = body.pos.z + tip.z;
   const vx = rec.sample.vx * 0.48 - Math.sin(yaw) * side * 12;
   const vz = rec.sample.vz * 0.48 + Math.cos(yaw) * side * 12;
   if (!rec.hot) {
-    helpers.spawnSprite(owner, helpers.sprites.puff, x, tip.y, z, 0.36, 1.25 * scale, 3.2 * scale,
-      reduced ? 0.24 : 0.5, 0, '#a1cbd6', vx, vz, 2.0);
+    helpers.spawnSprite(owner, helpers.sprites.puff, x, y, z, 0.36, 1.25 * scale, 3.2 * scale,
+      reduced ? 0.24 : 0.5, 0, '#a1cbd6', vx, vz, 2.0, null, undefined, (body.vel?.y || 0) * .48);
   } else {
     owner._c0.set('#ffe6b0'); owner._c1.set('#ff7a1a');
     for (let i = -1; i <= 1; i++) {
       helpers.spawnParticle(owner, x, z, vx + Math.cos(yaw) * 13 * i,
-        vz + Math.sin(yaw) * 13 * i, 0.22 + 0.035 * i, 1.55 * scale, 0.12, owner._c0, owner._c1, 1.3, 0.4, 0, yaw, 3.2);
+        vz + Math.sin(yaw) * 13 * i, 0.22 + 0.035 * i, 1.55 * scale, 0.12, owner._c0, owner._c1, 1.3, y + .4, (body.vel?.y || 0) * .48, yaw, 3.2);
     }
   }
   return true;

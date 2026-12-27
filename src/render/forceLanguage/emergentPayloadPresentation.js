@@ -1,30 +1,25 @@
 // Authoritative emergent shots and retained mechanisms. No simulation writes or event copies:
 // the live projectile/attachment ledgers own presence; retirement retains only cosmetic poses.
 import * as THREE from 'three';
-import { EMERGENT_POOL, EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
+import { EMERGENT_POOL, EMERGENT_TUNING, emergentPicture } from '../../data/emergentPrimitives.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { worldNowFor } from '../worldFrame.js';
 import { finite } from '../../core/math.js';
+import { createRowPublisher } from '../dynamicBufferRanges.js';
+import { mergeCompatibleGeometries, prepareRigidPartIndices } from '../geometryMerge.js';
 
 const TAU = Math.PI * 2;
-const COLORS = { sticky: 0xdb9d49, primer: 0x6adce7, grav: 0xa691dc, mass: 0xf2c591,
+const COLORS = { sticky: 0xdb9d49, primer: 0x6adce7, arc_caster: 0x83dcff, grav: 0xa691dc, mass: 0xf2c591,
   polarity: 0x6aaed7, hijack: 0xd99455, gong: 0xdab570, quantum: 0xb7a2ec,
   shrapnel: 0x927760, spring: 0xb4a3d2, link: 0x86cbc7 };
 const CAP = EMERGENT_POOL.projectiles + EMERGENT_POOL.coatings * 3 + EMERGENT_POOL.polarities * 2;
 const RETIRE_S = 0.22;
 
 function merge(parts) {
-  const positions = [], normals = [];
-  for (const part of parts) {
-    const geo = part.index ? part.toNonIndexed() : part;
-    positions.push(...geo.attributes.position.array);
-    normals.push(...geo.attributes.normal.array);
-    if (geo !== part) geo.dispose();
-    part.dispose();
-  }
-  const result = new THREE.BufferGeometry();
-  result.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  result.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  for (const part of parts) part.deleteAttribute('uv');
+  const result = mergeCompatibleGeometries(prepareRigidPartIndices(parts, 24));
+  for (const part of parts) part.dispose();
+  if (!result) throw new Error('Incompatible payload parts');
   return result;
 }
 
@@ -65,6 +60,13 @@ function payloadGeometry(kind) {
     case 'primer':
       parts.push(needle(1.5, 0.25, 0.3), box(1.2, 0.16, 0.18, -0.15, 0, -0.42), box(1.6, 0.16, 0.18, 0.05, 0, 0.42));
       break;
+    case 'arc_caster':
+      // A forked ceramic dart, its tines visible edge-on in a bank.
+      parts.push(collar(-0.5, 0.36), needle(1.8, 0.21, 0.23));
+      for (const sign of [-1, 1]) {
+        parts.push(box(1.32, 0.16, 0.16, 0, sign * 0.24, sign * 0.28, sign * 0.2));
+      }
+      break;
     case 'grav':
       parts.push(collar(-0.15, 0.52), needle(1.4, 0.25, 0.25));
       for (const sign of [-1, 1]) parts.push(box(1.1, 0.18, 0.22, 0.28, 0, sign * 0.45, -sign * 0.45));
@@ -102,21 +104,20 @@ export class EmergentPayloadPresentation {
     this.meshes = new Map(); this.slots = new Map(); this.time = 0; this.world = null; this.disposed = false;
     this._matrix = new THREE.Matrix4(); this._position = new THREE.Vector3();
     this._scale = new THREE.Vector3(); this._quaternion = new THREE.Quaternion();
-    this._up = new THREE.Vector3(0, 1, 0); this._local = { x: 0, z: 0 }; this._color = new THREE.Color();
+    this._pose = new THREE.Euler(0, 0, 0, 'YXZ'); this._streams = new Map(); this._local = { x: 0, z: 0 }; this._color = new THREE.Color();
     for (const kind of Object.keys(COLORS)) {
       const geometry = payloadGeometry(kind);
-      geometry.setAttribute('iAlpha', new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1));
+      // Per-instance RGBA uses the ordinary hull colour path, including alpha
+      // on retirement. No private physical shader or separate fade stream.
+      // Links retire on release. Shot-only meshes never hold spent rounds.
+      const capacity = kind === 'spring' ? EMERGENT_POOL.springs : kind === 'link' ? EMERGENT_POOL.links
+        : kind === 'mass' || kind === 'arc_caster' || kind === 'shrapnel' ? EMERGENT_POOL.projectiles : CAP;
+      const color = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+      geometry.setAttribute('color', color.setUsage(THREE.DynamicDrawUsage));
       const material = new THREE.MeshStandardMaterial({ color: COLORS[kind], roughness: 0.42, metalness: 0.5,
-        emissive: COLORS[kind], emissiveIntensity: 0.38, transparent: true, depthWrite: false });
-      material.onBeforeCompile = shader => {
-        shader.vertexShader = 'attribute float iAlpha; varying float vPayloadAlpha;\n' + shader.vertexShader
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPayloadAlpha = iAlpha;');
-        shader.fragmentShader = 'varying float vPayloadAlpha;\n' + shader.fragmentShader
-          .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vPayloadAlpha;');
-      };
-      material.customProgramCacheKey = () => 'emergent-payload-alpha-v1';
-      const mesh = new THREE.InstancedMesh(geometry, material, CAP);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
+        emissive: COLORS[kind], emissiveIntensity: 0.38, transparent: true, depthWrite: false, vertexColors: true });
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      this._streams.set(kind, { mesh, matrix: createRowPublisher(mesh.instanceMatrix), paint: createRowPublisher(color) });
       mesh.name = `emergent-payload-${kind}`; mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.meshes.set(kind, mesh); this.group.add(mesh);
@@ -142,9 +143,12 @@ export class EmergentPayloadPresentation {
   update(dt, state = {}) {
     if (this.disposed) return;
     const now = finite(worldNowFor(state), this.time + Math.max(0, finite(dt)));
-    const world = state.emergent;
-    if (world !== this.world || now < this.time) { this.clear(); this.world = world; }
+    const world = emergentPicture(state);
+    // A packet is replaced on publication. The domain root is the session owner.
+    const owner = state.emergent;
+    if ((owner && owner !== this.world) || now < this.time) { this.clear(); this.world = owner; }
     this.time = now;
+    if ((!world || world.hot === false) && !this.slots.size) return;
     const profile = resolveVfxAccessibilityProfile(state.settings);
     const motion = profile.id.includes('motion') ? 0 : 1;
     const flash = profile.id.includes('flash') ? 0.4 : 1;
@@ -158,8 +162,10 @@ export class EmergentPayloadPresentation {
         const shot = world.projectiles[i]; if (!shot?.alive) continue;
         const kind = shot.kind;
         const length = kind === 'mass' ? 2.3 : kind === 'shrapnel' ? 1.1 : 2.6;
-        this._touch(`shot:${i}`, kind, { x: shot.x, z: shot.z, y: 1.5,
-          yaw: Math.atan2(finite(shot.vz), finite(shot.vx)), sx: length, sy: length, sz: length,
+        const vx = finite(shot.vx), vy = finite(shot.vy), vz = finite(shot.vz);
+        this._touch(`shot:${shot.slot ?? i}`, kind, { x: shot.x, z: shot.z, y: finite(shot.y) + 1.5,
+          yaw: Math.atan2(vz, vx), pitch: vy ? Math.atan2(vy, Math.hypot(vx, vz)) : 0,
+          sx: length, sy: length, sz: length,
           age: finite(shot.age), projectile: true });
       }
       const attach = (rows, kind, cap, pieces = 1) => {
@@ -176,8 +182,9 @@ export class EmergentPayloadPresentation {
             }
             const beat = kind === 'gong' ? Math.max(0, 1 - (finite(row.next) - now) / EMERGENT_TUNING.gongPeriod) : 0;
             const size = Math.max(1.7, Math.min(4.8, radius * 0.23));
-            const key = pieces > 1 ? `${kind}:${row.hostId}:${i}:${part}` : row;
-            this._touch(key, kind, { x, z, y: Math.max(1.2, Math.min(10, radius * 0.35)),
+            const key = pieces > 1 || owner !== world ? `${kind}:${row.hostId}:${i}:${part}` : row;
+            const base = finite(host.pos.y) + (kind === 'sticky' ? finite(row.oy) : 0);
+            this._touch(key, kind, { x, z, y: base + Math.max(1.2, Math.min(10, radius * 0.35)),
               yaw: angle + beat * 0.14 * motion, sx: size, sy: size * (1 + beat * 0.3 * motion), sz: size,
               tint: kind === 'polarity' ? (row.charge < 0 ? 0xffb070 : 0x8bdcf4) : 0xffffff,
               part, hostId: host.id });
@@ -193,42 +200,58 @@ export class EmergentPayloadPresentation {
         const host = entity(pair[kind]); if (!host) continue;
         const size = Math.max(2, Math.min(4, finite(host.radius, 6) * 0.28));
         this._touch(`pending:${owner}:${kind}`, kind, { x: host.pos.x, z: host.pos.z,
-          y: Math.max(2, finite(host.radius, 6) * 0.5), yaw: finite(host.rot), sx: size, sy: size, sz: size });
+          y: finite(host.pos.y) + Math.max(2, finite(host.radius, 6) * 0.5), yaw: finite(host.rot), sx: size, sy: size, sz: size });
       }
       for (const [rows, kind, cap] of [[world.springs, 'spring', EMERGENT_POOL.springs], [world.links, 'link', EMERGENT_POOL.links]]) {
         for (let i = 0; i < Math.min(rows?.length || 0, cap); i++) {
           const row = rows[i], a = entity(row.aId), b = entity(row.bId); if (!a || !b) continue;
-          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, length = Math.hypot(dx, dz);
+          const ay = finite(a.pos.y), dy = finite(b.pos.y) - ay;
+          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, length = Math.hypot(dx, dy, dz);
           if (length < 0.1) continue;
-          this._touch(row, kind, { x: (a.pos.x + b.pos.x) * 0.5, z: (a.pos.z + b.pos.z) * 0.5,
-            y: 1.8, yaw: Math.atan2(dz, dx), sx: length,
+          this._touch(owner === world ? row : `${kind}:${row.aId}:${row.bId}`, kind, { x: (a.pos.x + b.pos.x) * 0.5, z: (a.pos.z + b.pos.z) * 0.5,
+            y: ay + dy * 0.5 + 1.8, yaw: Math.atan2(dz, dx), sx: length,
+            pitch: dy ? Math.atan2(dy, Math.hypot(dx, dz)) : 0,
             sy: kind === 'spring' ? Math.min(6, Math.max(1.2, finite(row.rest, length) / length * 4)) : 3,
             sz: kind === 'spring' ? Math.min(6, Math.max(1.2, finite(row.rest, length) / length * 4)) : 3,
             link: true });
         }
       }
     }
-    for (const mesh of this.meshes.values()) { mesh.count = 0; mesh.visible = false; mesh.material.emissiveIntensity = 0.38 * flash; }
+    for (const [kind, mesh] of this.meshes) {
+      mesh.count = 0; mesh.visible = false;
+      mesh.material.emissiveIntensity = (kind === 'arc_caster' ? 2.4 : .38) * flash;
+    }
     for (const [key, slot] of this.slots) {
       if (!slot.seen && slot.gone == null) slot.gone = now;
       const retired = slot.gone != null ? now - slot.gone : 0;
       // Active links stop immediately; detached hardware cools at its last real position.
       if (!slot.seen && (slot.link || slot.projectile || retired >= RETIRE_S)) { this.slots.delete(key); continue; }
-      const mesh = this.meshes.get(slot.kind), index = mesh.count;
-      if (index >= CAP) continue;
+      const stream = this._streams.get(slot.kind), mesh = stream.mesh, index = mesh.count;
+      if (index >= mesh.instanceMatrix.count) continue;
       const local = this.toLocal(finite(slot.x), finite(slot.z), this._local);
       this._position.set(local.x, slot.y - retired * 2, local.z);
-      this._quaternion.setFromAxisAngle(this._up, -finite(slot.yaw));
+      this._quaternion.setFromEuler(this._pose.set(0, -finite(slot.yaw), slot.pitch || 0));
       this._scale.set(slot.sx, slot.sy, slot.sz);
       this._matrix.compose(this._position, this._quaternion, this._scale);
-      mesh.setMatrixAt(index, this._matrix);
-      this._color.setHex(slot.tint || 0xffffff); mesh.setColorAt(index, this._color);
-      mesh.geometry.attributes.iAlpha.setX(index, Math.max(0, 1 - retired / RETIRE_S));
+      const pose = this._matrix.elements, buffer = mesh.instanceMatrix.array;
+      for (let j = 0, offset = index * 16; j < 16; j++) {
+        if (buffer[offset + j] === Math.fround(pose[j])) continue;
+        mesh.setMatrixAt(index, this._matrix);
+        stream.matrix.mark(index);
+        break;
+      }
+      const c = this._color.setHex(slot.tint || 0xffffff);
+      const attr = mesh.geometry.attributes.color, at = index * 4, data = attr.array;
+      const alpha = Math.fround(Math.max(0, 1 - retired / RETIRE_S));
+      if (data[at] !== Math.fround(c.r) || data[at + 1] !== Math.fround(c.g)
+        || data[at + 2] !== Math.fround(c.b) || data[at + 3] !== alpha) {
+        attr.setXYZW(index, c.r, c.g, c.b, alpha);
+        stream.paint.mark(index);
+      }
       mesh.count++; mesh.visible = true;
     }
-    for (const mesh of this.meshes.values()) if (mesh.count) {
-      mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-      mesh.geometry.attributes.iAlpha.needsUpdate = true;
+    for (const { mesh, matrix, paint } of this._streams.values()) if (mesh.count) {
+      matrix.flush(); paint.flush();
     }
   }
 
@@ -236,6 +259,7 @@ export class EmergentPayloadPresentation {
     if (this.disposed) return;
     this.disposed = true; this.clear();
     for (const mesh of this.meshes.values()) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    this._streams.clear();
     this.group.removeFromParent(); this.group.clear();
   }
 }

@@ -115,14 +115,17 @@ function scarWeaponColor(slot, weapon) {
 export function noteHullScar(book, hit) {
   if (!book || hit == null || hit.hullId == null) return null;
   const lx = finite(hit.lx);
+  const ly = finite(hit.ly);
   const lz = finite(hit.lz);
   const len = Math.hypot(finite(hit.tx), finite(hit.tz)) || 1;
   const ux = finite(hit.tx) / len;
   const uz = finite(hit.tz) / len;
   for (let i = 0; i < book.slots.length; i++) {
     const slot = book.slots[i];
-    if (slot.hullId !== hit.hullId || slot.hullGeneration !== (hit.hullGeneration ?? null)) continue;
-    if (Math.hypot(slot.lx - lx, slot.lz - lz) <= 1.2) {
+    if (slot.hullId !== hit.hullId || slot.hullGeneration !== (hit.hullGeneration ?? null)
+        || slot.onPlate !== !!hit.onPlate) continue;
+    const dx = slot.lx - lx, dy = slot.ly - ly, dz = slot.lz - lz;
+    if (dx * dx + dy * dy + dz * dz <= 1.2 ** 2) {
       slot.severity = Math.max(slot.severity, finite(hit.severity));
       // A fresh strike on an existing wound re-heats it and re-names the weapon that made it.
       slot.born = finite(hit.now);
@@ -144,7 +147,9 @@ export function noteHullScar(book, hit) {
   slot.hullId = hit.hullId;
   slot.hullGeneration = hit.hullGeneration ?? null;
   slot.lx = lx;
+  slot.ly = ly;
   slot.lz = lz;
+  slot.onPlate = !!hit.onPlate;
   slot.ux = ux;
   slot.uz = uz;
   slot.severity = finite(hit.severity) || 0.2;
@@ -200,23 +205,18 @@ export function hullLocalHit(hull, x, z, tx, tz) {
   };
 }
 
-export function scarWorldEnds(slot, hull, now) {
+export function scarWorldEnds(slot, hull, now, out = {}) {
   if (!slot || !hull || hull.alive === false || !hull.pos) return null;
   if (slot.hullGeneration != null && slot.hullGeneration !== hull.occupantGeneration) return null;
   const rot = finite(hull.rot);
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   const half = scarHalfLength(slot, now);
-  const ends = [
-    { lx: slot.lx + slot.ux * half, lz: slot.lz + slot.uz * half },
-    { lx: slot.lx - slot.ux * half, lz: slot.lz - slot.uz * half },
-  ];
-  return {
-    ax: hull.pos.x + c * ends[0].lx - s * ends[0].lz,
-    az: hull.pos.z + s * ends[0].lx + c * ends[0].lz,
-    bx: hull.pos.x + c * ends[1].lx - s * ends[1].lz,
-    bz: hull.pos.z + s * ends[1].lx + c * ends[1].lz,
-  };
+  const x = hull.pos.x + c * slot.lx - s * slot.lz, z = hull.pos.z + s * slot.lx + c * slot.lz;
+  const dx = (c * slot.ux - s * slot.uz) * half, dz = (s * slot.ux + c * slot.uz) * half;
+  out.ax = x + dx; out.az = z + dz;
+  out.bx = x - dx; out.bz = z - dz;
+  return out;
 }
 
 export function releaseHullScars(book, hullId) {

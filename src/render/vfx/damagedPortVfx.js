@@ -9,7 +9,7 @@ import { modelTruthHitVolume } from '../../data/modelTruth.js';
 
 import { seed01, sleepingHull, tierEmitRates } from './bodyHitRead.js';
 import { resolveDyingDrive } from '../thruster/systems/dyingDrive.js';
-import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
+import { projectHullSocket, unprojectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { globalShipMicroMotion } from '../shipMicroMotion.js';
 import { finite } from '../../core/math.js';
 
@@ -43,15 +43,24 @@ function seatKey(entity, id) {
   return `${entity.id}:${entity.occupantGeneration ?? entity.id}:${id}`;
 }
 
-export function projectDamagePoint(out, entity, x, z, row = null) {
+function damagePose(entity, row) {
   const motion = globalShipMicroMotion.peekRecord(entity.id);
-  const local = row?.localPose ?? entity.localPose
+  return row?.localPose ?? entity.localPose
     ?? (motion?.generation == null || motion.generation === entity.occupantGeneration ? motion?.localPose : null);
-  projectHullSocket(out, x, z, row?.rot ?? finite(entity.rot), entity, local);
+}
+
+export function captureDamagePoint(out, entity, pos) {
+  return unprojectHullSocket(out, pos.x - entity.pos.x, finite(pos.y, finite(entity.pos.y)) - finite(entity.pos.y),
+    pos.z - entity.pos.z, finite(entity.rot), entity, damagePose(entity));
+}
+
+export function projectDamagePoint(out, entity, x, z, row = null, y = 0) {
+  projectHullSocket(out, x, z, row?.rot ?? finite(entity.rot), entity, damagePose(entity, row), y);
   out.x += row?.x ?? entity.pos.x;
   out.y += finite(entity.pos.y);
   out.z += row?.z ?? entity.pos.z;
-  out.vel = { x: finite(entity.vel?.x), y: finite(entity.vel?.y), z: finite(entity.vel?.z) };
+  const vel = out.vel ||= {};
+  vel.x = finite(entity.vel?.x); vel.y = finite(entity.vel?.y); vel.z = finite(entity.vel?.z);
   return out;
 }
 

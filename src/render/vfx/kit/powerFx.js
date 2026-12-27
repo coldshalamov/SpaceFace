@@ -481,7 +481,7 @@ export class PowerFx {
     if (ent) {
       pin.generation ??= ent.generation;
       const local = this._toLocal(ent.pos.x, ent.pos.z);
-      pin.x = local.x; pin.z = local.z;
+      pin.x = local.x; pin.y = ent.pos.y || 0; pin.z = local.z;
       pin.worldX = ent.pos.x; pin.worldZ = ent.pos.z;
     }
     if (pin.phase === 'held') sustainPinAnchor(this, pin);
@@ -516,33 +516,33 @@ export class PowerFx {
    *   boom   ordnance: a small blast (the Bomb's grammar at half size).
    * Budget: hose <= 6 particles per round, thump <= 60 per hit, one light per thump hit only.
    */
-  gunMuzzle(family, x0, z0, angle, isPlayer) {
+  gunMuzzle(family, x0, z0, angle, isPlayer, y = 0) {
     const { x, z } = this._toLocal(x0, z0);
     const t = this.time;
     const ca = Math.cos(angle); const sa = Math.sin(angle);
     const seed = (this.stats.particles * 2654435761) >>> 0;
     if (family === 'thump') {
-      this._spark(x, 2.4, z, ca * 40, 0, sa * 40, t, 0.08, 14, 22, 4, 0, 9, 7.5, 5, 3, 1.6, 0.6, SPARK_SHAPE.GLOW, SPARK_ADD);
+      this._spark(x, y + 2.4, z, ca * 40, 0, sa * 40, t, 0.08, 14, 22, 4, 0, 9, 7.5, 5, 3, 1.6, 0.6, SPARK_SHAPE.GLOW, SPARK_ADD);
       for (let i = 0; i < 14; i++) {
         const a = angle + (unit(seed, 10 + i) - 0.5) * 0.9;
         const v = 220 + 260 * unit(seed, 30 + i);
-        this._spark(x, 2.2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.14 + 0.1 * unit(seed, 50 + i), 1.4, 0.4, 6, 0.03, 7, 5.5, 3.5, 2.2, 0.7, 0.15, SPARK_SHAPE.STREAK, SPARK_ADD);
+        this._spark(x, y + 2.2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.14 + 0.1 * unit(seed, 50 + i), 1.4, 0.4, 6, 0.03, 7, 5.5, 3.5, 2.2, 0.7, 0.15, SPARK_SHAPE.STREAK, SPARK_ADD);
       }
       for (let i = 0; i < 3; i++) {
         const a = angle + Math.PI + (unit(seed, 70 + i) - 0.5) * 1.4;
-        this._spark(x, 1.8, z, Math.cos(a) * 30, 0, Math.sin(a) * 30, t, 0.6, 4, 11, 2, 0, 0.42, 0.4, 0.38, 0.3, 0.29, 0.28, SPARK_SHAPE.PUFF, 0.65);
+        this._spark(x, y + 1.8, z, Math.cos(a) * 30, 0, Math.sin(a) * 30, t, 0.6, 4, 11, 2, 0, 0.42, 0.4, 0.38, 0.3, 0.29, 0.28, SPARK_SHAPE.PUFF, 0.65);
       }
       return;
     }
     if (family === 'hose') {
       if (!isPlayer && unit(seed, 3) > 0.5) return; // NPC hoses fizz at half rate
-      this._spark(x, 2.2, z, ca * 60, 0, sa * 60, t, 0.05, 3.2, 4.5, 6, 0, 6, 5, 3, 3, 1.5, 0.5, SPARK_SHAPE.GLOW, SPARK_ADD);
+      this._spark(x, y + 2.2, z, ca * 60, 0, sa * 60, t, 0.05, 3.2, 4.5, 6, 0, 6, 5, 3, 3, 1.5, 0.5, SPARK_SHAPE.GLOW, SPARK_ADD);
       const a = angle + (unit(seed, 5) - 0.5) * 0.5;
-      this._spark(x, 2, z, Math.cos(a) * 260, 0, Math.sin(a) * 260, t, 0.08, 0.9, 0.3, 6, 0.025, 6, 5, 3, 2, 0.8, 0.2, SPARK_SHAPE.STREAK, SPARK_ADD);
+      this._spark(x, y + 2, z, Math.cos(a) * 260, 0, Math.sin(a) * 260, t, 0.08, 0.9, 0.3, 6, 0.025, 6, 5, 3, 2, 0.8, 0.2, SPARK_SHAPE.STREAK, SPARK_ADD);
       return;
     }
     if (family === 'pew' || family === 'needle') {
-      this._spark(x, 2.2, z, ca * 40, 0, sa * 40, t, 0.06, 5, 8, 5, 0, 4, 6, 8, 1.5, 2.5, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
+      this._spark(x, y + 2.2, z, ca * 40, 0, sa * 40, t, 0.06, 5, 8, 5, 0, 4, 6, 8, 1.5, 2.5, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
     }
   }
 

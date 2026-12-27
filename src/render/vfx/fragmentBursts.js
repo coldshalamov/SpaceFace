@@ -151,6 +151,7 @@ export class FragmentBursts {
       : radial && !source?.hasDirection ? range(base, 0) * TAU : Math.atan2(nz, nx);
     const seam = Number.isFinite(source?.rot) ? source.rot : phase + Math.PI / 2;
     const vx = source?.targetVelocityX ?? source?.vel?.x ?? source?.vx ?? 0;
+    const vy = source?.targetVelocityY ?? 0;
     const vz = source?.targetVelocityZ ?? source?.vel?.z ?? source?.vz ?? 0;
     const omega = source?.angVel || 0;
     const incline = radial ? 0 : Math.atan2(ny, Math.hypot(nx, nz));
@@ -184,7 +185,7 @@ export class FragmentBursts {
       const heading = internalSplit && slab ? angle + Math.PI / 2
         : slab ? seam + (i === 0 ? 0 : i === 1 ? 0.36 : -0.62) : angle;
       if (this.pool.spawnFragment(family, type, x + ox, y, z + oz,
-        vx - omega * oz + dx * planar, Math.sin(tilt) * speed, vz + omega * ox + dz * planar,
+        vx - omega * oz + dx * planar, vy + Math.sin(tilt) * speed, vz + omega * ox + dz * planar,
         size, life, -heading, -omega + (range(spin, 8) - 0.5) * 17 * scale * tumble,
         profile + range(spin, 16) * 0.999, (range(spin, 24) - 0.5) * 23 * scale * tumble) >= 0) emitted++;
     }
@@ -248,7 +249,7 @@ export class FragmentBursts {
 
   // Two banks of newly exposed welds peel away along a crush seam. Long
   // sections roll more slowly than the short chips caught between them.
-  spawnShearedMetal(x, z, axis, seed, heavy) {
+  spawnShearedMetal(x, z, axis, seed, heavy, y = 0) {
     const count = this._count(heavy ? 9 : 5);
     for (let i = 0; i < count; i++) {
       const key = hash32(seed, i);
@@ -258,7 +259,7 @@ export class FragmentBursts {
       const speed = (long ? 51 : 82) + 77 * range(key, 8);
       const size = (long ? 4.7 : 1.5) + 2.4 * range(key, 16);
       const roll = (long ? 5 : 12) + 7 * range(key, 24);
-      this.pool.spawnFragment(this.pool.families.metal, HOT_EDGE, x, 1.2, z,
+      this.pool.spawnFragment(this.pool.families.metal, HOT_EDGE, x, y + 1.2, z,
         Math.cos(a) * speed, 4 + 12 * range(key, 16), Math.sin(a) * speed,
         size, 0.38 + 0.24 * range(key, 24), -a, side * roll * 0.65,
         (long ? 1 : 3) + range(key, 8) * 0.99, -side * roll);
@@ -269,7 +270,8 @@ export class FragmentBursts {
   // No slab, cargo or broad ember spray is implied by a fuel vent.
   spawnHotEdges(x, z, entry, count, flashScale) {
     const type = flashScale < 1 ? DIM_EDGE : HOT_EDGE;
-    const y = Number.isFinite(entry.y) ? entry.y : 0;
+    const vy = entry.targetVelocityY || 0;
+    const y = (Number.isFinite(entry.y) ? entry.y : 0) + vy * (entry.frameStart || 0);
     const base = hash32(entry.serial, entry.phaseIndex);
     const scale = Math.min(1.8, Math.sqrt(entry.extent / 10)) * entry.power;
     const remaining = entry.schedule.duration - entry.age;
@@ -280,7 +282,7 @@ export class FragmentBursts {
       const size = (type.size + type.sizeVar * range(seed, 16)) * scale;
       const life = Math.min(remaining, type.life + type.lifeVar * range(seed, 24));
       this.pool.spawnFragment(this.pool.families.metal, type, x, y + 0.65, z,
-        entry.impulseX + Math.cos(a) * speed, speed * 0.21, entry.impulseZ + Math.sin(a) * speed,
+        entry.impulseX + Math.cos(a) * speed, vy + speed * 0.21, entry.impulseZ + Math.sin(a) * speed,
         size, life, -a, 9, 3 + range(seed, 16) * 0.99, -7);
     }
   }
@@ -345,7 +347,7 @@ export class FragmentBursts {
     const n = this._count(count);
     const serial = ++this.serial;
     const r = tint ? tint.r : 0.25, g = tint ? tint.g : 0.64, b = tint ? tint.b : 1;
-    const vx = vel?.x || 0, vz = vel?.z || 0;
+    const vx = vel?.x || 0, vy = vel?.y || 0, vz = vel?.z || 0;
     for (let i = 0; i < n; i++) {
       const key = hash32(serial, i);
       const angle = base + (range(key, 0) - 0.5) * (shield ? 1.9 : 0.66);
@@ -354,7 +356,7 @@ export class FragmentBursts {
       const size = 0.5 + range(key, 24) * 0.8;
       const tilt = incline + (range(key, 16) - 0.5) * 0.65;
       this.pool.spawnShard(x, y, z, vx + Math.cos(angle) * speed * Math.cos(tilt),
-        Math.sin(tilt) * speed, vz + Math.sin(angle) * speed * Math.cos(tilt), life, size, size * 0.17,
+        vy + Math.sin(tilt) * speed, vz + Math.sin(angle) * speed * Math.cos(tilt), life, size, size * 0.17,
         tint ? 0.5 + r * 0.6 : 0.85, tint ? 0.4 + g * 0.6 : 1, tint ? 0.25 + b * 0.6 : 1.1, r, g, b, 1.4, angle, shield ? 1.45 : 2.3, range(key, 8), shield ? 0.55 : 0.2);
     }
   }

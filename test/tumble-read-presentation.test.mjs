@@ -89,6 +89,31 @@ function makeHarness({ hulls, camera = null, reduced = false } = {}) {
   return { state, system, bus };
 }
 
+test('a dash lights the high bell and ejects a plume down the tilted drive axis', () => {
+  const ship = makeHull(1, 50, 12);
+  ship.pos.y = 31;
+  ship.vel.y = 9;
+  const { system } = makeHarness({ hulls: [ship] });
+  const flashes = [], spray = [], lights = [];
+  system._usesProductionThruster = () => false;
+  system._trailSocketWorldPose = () => ({ x: 41, y: 27, z: 12, forwardX: -.8, forwardY: -.6, forwardZ: 0 });
+  system._spawnSprite = (...args) => flashes.push(args);
+  system._spawnParticle = (...args) => spray.push(args);
+  system._eventLight = pos => lights.push(pos);
+  system._onDash({ shipId: 1 });
+  assert.deepEqual(lights, [{ x: 41, y: 27, z: 12 }]);
+  assert.equal(flashes.length, 2);
+  assert.ok(flashes.every(f => f[2] === 27));
+  assert.ok(spray.length && spray.every(p => p[10] === 27 && p[2] < 0 && p[11] <= 9 - .6 * 110));
+  system._usesProductionThruster = () => true;
+  system._presentedRowFor = () => ({ wake: { ...system._trailSocketWorldPose(), present: true } });
+  system._engineColorForRow = () => '#ddff00';
+  system._onBoost({ shipId: 1 }, true);
+  assert.equal(flashes.length, 3);
+  assert.ok(Math.abs(flashes[2][2] - (27 - .6 * .9)) < .0001);
+  system.dispose?.();
+});
+
 function spySpawns(system) {
   const seen = { puffs: [], sparks: [], flashes: [] };
   const origSprite = system._spawnSprite;

@@ -310,6 +310,34 @@ test('the travelling highlight is driven by the live stored swing, and stops on 
   assert.equal(cable.mesh.visible, false, 'release retires the entire charged strip before the next draw');
 });
 
+test('a held Rope follows the current pilot without borrowing a build or moving under reduced motion', t => {
+  const { state, fx, step } = flight(t, { video: { motionReduce: true } });
+  const rope = fx._tetherCable.ropeFrame;
+  const reel = 'rigger_long_reel_rank';
+  state.player.pilot = { nodes: ['rigger_long_reel', 'rigger_crane'], fitted: { [reel]: 1 } };
+  step();
+  assert.equal(rope.reelRank, 0, 'the sleeping companion leaves a bare cable');
+  state.player.pointerBond.awake = true;
+  fx._updateTetherCable(dt);
+  assert.deepEqual([rope.reelRank, rope.crane], [2, true], 'legacy reach is a floor');
+  state.player.pilot.fitted[reel] = 3;
+  fx._updateTetherCable(dt);
+  assert.equal(rope.reelRank, 3);
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active',
+    pilot: { nodes: [reel, 'rigger_hummingbird', 'rigger_cheese_wire'] } };
+  state.player.tether.phase = 'slack';
+  fx._updateTetherCable(dt);
+  assert.deepEqual([rope.reelRank, rope.crane, rope.hummingbird, rope.wire, rope.cutting],
+    [1, false, true, true, false]);
+  state.player.tether.phase = 'loaded';
+  fx._updateTetherCable(dt);
+  assert.ok(rope.cutting);
+  assert.deepEqual([rope.drift, rope.travel], [0, 0]);
+  state.run.pilot.nodes.length = 0;
+  fx._updateTetherCable(dt);
+  assert.deepEqual([rope.reelRank, rope.hummingbird, rope.wire, rope.cutting], [0, false, false, false]);
+});
+
 test('slack opens the hook, then an empty cast cannot manufacture another throw', t => {
   const { state, fx, rock, step, events } = flight(t);
   rock.pos.x = state.player.tether.restLength * .7;

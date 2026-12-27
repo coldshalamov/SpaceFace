@@ -211,8 +211,10 @@ export class WeaponDischargePool {
   }
   _strip(s,a0,a1,r0,r1,width,type=1,offset=0,lift=0,frontMode=0,phase=-1,axial=0){
     const d=this.descriptor,c=this.color;
-    const ca=Math.cos(s.angle),sa=Math.sin(s.angle);
-    d[0]=s.x-sa*offset+ca*axial;d[1]=s.y;d[2]=s.z+ca*offset+sa*axial;d[3]=s.angle;
+    const reach=this.pitchCos*axial;
+    d[0]=s.x-this.yawSin*offset+this.yawCos*reach;
+    d[1]=s.y+this.pitchSin*axial;
+    d[2]=s.z+this.yawCos*offset+this.yawSin*reach;d[3]=s.angle;
     d[4]=type;d[5]=a0;d[6]=a1;d[7]=r0;d[8]=r1;d[9]=Math.max(width,s.pxw*(s.role===SURFACE_ROLE.IMPACT?IMPACT_MIN_STRIP_PX:SOURCE_MIN_STRIP_PX));d[10]=lift;d[11]=0;
     const tinted=s.role===SURFACE_ROLE.SOURCE&&s.tinted;
     d[12]=tinted?s.tr:c.r;d[13]=tinted?s.tg:c.g;d[14]=tinted?s.tb:c.b;d[15]=this.opacity;
@@ -479,7 +481,7 @@ export class WeaponDischargePool {
     // A hard hull contact sheds one bright ping along the reflected approach. This is a
     // short outward spark path after the hit, not a claim that the shot bounced with damage.
     if (!shield && Number.isFinite(s.approachX) && Number.isFinite(s.approachZ)) {
-      const nx = Math.cos(s.angle), nz = Math.sin(s.angle);
+      const nx = this.yawCos, nz = this.yawSin;
       const dot = s.approachX * nx + s.approachZ * nz;
       const rx = s.approachX - 2 * dot * nx;
       const rz = s.approachZ - 2 * dot * nz;
@@ -545,6 +547,11 @@ export class WeaponDischargePool {
         s.angle=Math.atan2(pose.az,pose.ax);s.pitch=Math.atan2(pose.ay||0,Math.hypot(pose.ax,pose.az));
       }
       live++;
+      // Match the sheet shader: pitch local +X toward +Y, then yaw the horizontal span.
+      // Reuse this basis for every strip in the same shot.
+      this.yawCos=Math.cos(s.angle);this.yawSin=Math.sin(s.angle);
+      this.pitchCos=s.pitch ? Math.cos(s.pitch) : 1;
+      this.pitchSin=s.pitch ? Math.sin(s.pitch) : 0;
       if(s.role===SURFACE_ROLE.IMPACT){
         const e=sampleImpactLifecycle(s.age,s.life,reducedMotion,this.envelope);
         this.opacity=s.opacity*e.opacity;

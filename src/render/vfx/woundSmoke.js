@@ -36,30 +36,31 @@ export function woundHeat(slot, now) {
  * for absent books or hulls with no recorded wounds, so the caller's fallback stays branch-free.
  */
 export function collectHullWounds(book, hullId, now, out = []) {
-  out.length = 0;
-  if (!book || !Array.isArray(book.slots) || hullId == null) return out;
-  const slots = book.slots;
-  // Small n (scar book is capped at its own capacity), so a direct top-k insert is cheapest
-  // and allocation-free beyond the caller's array.
-  for (let i = 0; i < slots.length; i++) {
-    const slot = slots[i];
-    if (!slot || slot.hullId !== hullId) continue;
-    const heat = woundHeat(slot, now);
-    if (heat <= 0.02) continue;
-    if (out.length < WOUND_SMOKE_MAX) {
-      out.push({ slot, heat });
-      if (out.length === WOUND_SMOKE_MAX) out.sort(byHeatDesc);
-      continue;
+  const slots = book?.slots;
+  let count = 0;
+  if (Array.isArray(slots) && hullId != null) {
+    // Keep just the three hottest entries. Reuse the caller's rows, including
+    // the coldest one when a stronger hit replaces it during the scan.
+    for (const slot of slots) {
+      if (!slot || slot.hullId !== hullId) continue;
+      const heat = woundHeat(slot, now);
+      if (heat <= .02) continue;
+      let at = count;
+      if (at === WOUND_SMOKE_MAX) {
+        if (heat <= out[at - 1].heat) continue;
+        at--;
+      } else count++;
+      const row = out[at] || {};
+      while (at && out[at - 1].heat < heat) {
+        out[at] = out[at - 1];
+        at--;
+      }
+      row.slot = slot; row.heat = heat;
+      out[at] = row;
     }
-    if (heat <= out[out.length - 1].heat) continue;
-    out[out.length - 1] = { slot, heat };
-    out.sort(byHeatDesc);
   }
+  out.length = count;
   return out;
-}
-
-function byHeatDesc(a, b) {
-  return b.heat - a.heat;
 }
 
 export function woundWorldPoint(slot, hull, out, runtime = null, row = null) {
@@ -76,7 +77,7 @@ export function woundWorldPoint(slot, hull, out, runtime = null, row = null) {
   }
   host.runtime = runtime;
   out.subsystemId = woundSeat(slot, hull, runtime);
-  return projectDamagePoint(out, hull, finite(slot.lx), finite(slot.lz), row);
+  return projectDamagePoint(out, hull, finite(slot.lx), finite(slot.lz), row, finite(slot.ly));
 }
 
 export function resolveWoundBeat(slot, now, out = {}) {
@@ -121,7 +122,9 @@ export const WOUND_METAL_HEAT_S = 4.0;
 export function resolveWoundMetalHeat(slot, now, out = {}) {
   out.gain01 = 0;
   out.colorHex = 0x94897b;
-  if (!slot || slot.wr == null || (hostFor(slot) && !woundHeat(slot, now))) return out;
+  // Heat on torn metal survives the death of its carrier. The kill handler
+  // checks the occupant before handing over the captured surface.
+  if (!slot || slot.wr == null) return out;
   const age = Math.max(0, finite(now) - finite(slot.born));
   if (age >= WOUND_METAL_HEAT_S) return out;
   out.gain01 = clamp01(1 - age / WOUND_METAL_HEAT_S);

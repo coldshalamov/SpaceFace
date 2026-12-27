@@ -87,6 +87,12 @@ const PRESETS = {
   tether: { color: '#39d0ff', peak: 3.2, decay: 12, distance: 140, priority: 0.6 },
   tetherSnap: { color: '#ffb0a0', peak: 5.4, decay: 12, distance: 200, priority: 0.7 },
 
+  // Haul flashes use the same numeric sRGB colors as their deck marks.
+  // They need immediate admission or the weld is gone before fade-in.
+  haulWeld: { color: 0xffffff, peak: 3, decay: 20, distance: 90, priority: 0.7 },
+  haulWeldCut: { color: 0xffad43, peak: 2, decay: 18, distance: 60, priority: 0.7 },
+  haulBurst: { color: 0x9fd2ff, peak: 11.25, decay: 6, distance: 180, priority: 1 },
+
   // Doctrine tells — colour stays authored per tell style; the row owns the start weight.
   // 'mark' is the enemy-face tell, 'mark-calm' its reduced-flash form, 'link' the offscreen edge.
   tell: { color: '#ffd9a0', peak: 2.6, decay: 9, distance: 140, priority: 0.5 },

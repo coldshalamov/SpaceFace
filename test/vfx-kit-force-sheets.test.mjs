@@ -375,6 +375,67 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
   fx.sheets.dispose();
 });
 
+test('Pin flies between real heights and the tooth follows a changing hull while the stake stays put', () => {
+  const fx = makeMockFx(new THREE.Scene());
+  const from = { x: 0, y: 82, z: 0 }, to = { x: 80, y: 22, z: 0 };
+  const ship = { id: 5, alive: true, radius: 10, pos: { ...to }, type: 'ship' };
+  const state = { simTime: 1, entities: new Map([[5, ship]]) };
+  const [A, B, , , , F] = fx.sheets.arrays;
+  const offset = 4 * fx.sheets.transientBase;
+  emitPinStakeCast(fx, { from, to, targetId: 5, startAt: 1.12 }, state);
+  assert.equal(A[offset + 1], 87.5);
+  assert.equal(B[offset + 1], -60);
+  assert.equal(B[offset + 2], 80);
+  assert.ok(Math.abs(F[offset + 2] + 1 / 100) < 1e-6);
+  assert.equal(fx.p.y, 27.5);
+  emitPinStaked(fx, { targetId: 5, pos: to }, state, 10);
+  assert.equal(fx.lights.at(-1).pos.y, 34);
+  assert.equal(fx.p.y, 26.5);
+  ship.pos.y = 37;
+  fx.sheets.beginSustained();
+  sustainPinStakes(fx, state);
+  assert.equal(A[1], 35.5, 'fixed stake');
+  assert.equal(A[5], 50.5, 'jaw');
+  assert.equal(A[9], 39.5, 'ship end of cable');
+  assert.equal(B[9], 38, 'stake end of cable');
+  emitPinStakeReleased(fx, { targetId: 5 }, state, 11);
+  assert.equal(A[offset + 5], 39.5);
+  assert.equal(B[offset + 5], 38);
+  emitPinAnchorFired(fx, { seedId: 9, spawnPos: from, lockPos: from }, 12, state);
+  emitPinAnchorLanding(fx, { seedId: 9, pos: from }, true, 13);
+  fx.sheets.beginSustained();
+  sustainPinAnchor(fx, fx.pin);
+  assert.equal(A[1], 83);
+  assert.equal(fx.lights.at(-1).pos.y, 94);
+  fx.sparks.dispose();
+  fx.sheets.dispose();
+});
+
+test('a carried Bomb keeps its level from armed lamp to airborne fire, chips and fading light', () => {
+  const fx = makeMockFx(new THREE.Scene());
+  const rock = { id: 6, alive: true, type: 'asteroid', radius: 10, rot: 0,
+    pos: { x: 13, y: 85, z: 29 }, vel: { x: 2, y: -12, z: 0 } };
+  const mine = { id: 7, type: 'charge', alive: true, pos: { x: 23, y: 85, z: 29 },
+    data: { hostId: 6, localOffset: { x: 10, z: 0 }, armed: true } };
+  const state = { entityList: [mine, rock], entities: new Map([[6, rock], [7, mine]]) };
+  fx.sheets.beginSustained();
+  sustainLiveCharges(fx, state);
+  assert.ok(Math.abs(fx.sheets.arrays[0][1] - 88.2) < .001);
+  assert.ok(Math.abs(fx.lights.at(-1).pos.y - 89.7) < .001);
+  rock.alive = mine.alive = false;
+  emitBombPower(fx, 23, 29, 48, 7, { hostRadius: 10 }, 404);
+  assert.equal(fx.p.vy, -12);
+  assert.equal(fx.p.y, 86.5);
+  assert.equal(fx.distortions.at(-1).y, 86);
+  assert.equal(fx.lights.at(-1).pos.y, 101);
+  assert.equal(fx.sheets.arrays[0][4 * fx.sheets.transientBase + 1], 86, 'fire is on the hull and the deck was out of reach');
+  fx.time += .1;
+  sustainLiveCharges(fx, state);
+  assert.equal(fx.lights.at(-1).pos.y, 101);
+  fx.sparks.dispose();
+  fx.sheets.dispose();
+});
+
 test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow capture ids', () => {
   const scene = new THREE.Scene();
   const fx = makeMockFx(scene);

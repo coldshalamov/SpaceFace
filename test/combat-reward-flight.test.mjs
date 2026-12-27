@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Scene } from 'three';
 import { CombatRewardFlight, REWARD_FLECK_LIMIT } from '../src/render/combat/combatRewardFlight.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 
 const paid = { playerId: 7, wallet: 'run', credits: 35, xp: 4, tier: 2, count: 1,
   victimId: 98, pos: { x: 90, y: 2, z: -40 }, vel: { x: 70, z: 50 } };
@@ -43,6 +44,33 @@ test('one moving reward fan leaves the blast, homes into the new rendered hull a
   assert.equal(state.entities.size, 1);
   fx.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('the last facet follows the displayed pilot through a dive and lands once even at zero height', t => {
+  const { fx, player, state, receipts } = rig();
+  t.after(() => fx.dispose());
+  state.render = {};
+  player.pos.y = 45;
+  const pose = { valid: true, x: 20, y: -40, z: 7, rot: 0 };
+  const fence = { presentedPose: (id, out) => id === player.id ? Object.assign(out, pose) : null };
+  const vertices = fx.mesh.geometry.attributes.position;
+  for (const y of [-40, 0]) {
+    const before = receipts.length;
+    fx.burst(paid, state);
+    pose.y = 45;
+    beginFrameRecord(state, .5, fence);
+    fx.update(.21, state);
+    pose.y = y;
+    beginFrameRecord(state, .5, fence);
+    fx.update(.449, state);
+    const centreY = (vertices.getY(0) + vertices.getY(3)) / 2;
+    assert.ok(Math.abs(centreY - (y + player.radius * .21)) < .5);
+    assert.equal(receipts.length, before);
+    fx.update(.6, state);
+    assert.equal(receipts.length, before + 1);
+    assert.equal(receipts[before], paid);
+    assert.equal(fx.count, 0);
+  }
 });
 
 test('the last flight reels in during the round break even with a short slow-motion tail', () => {

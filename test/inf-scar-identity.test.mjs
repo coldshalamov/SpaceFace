@@ -5,7 +5,10 @@
 // leaves a scar that glows in the striking weapon's own colors for SCAR_WEAPON_COOL_S, then cools
 // into the shared burn amber; collisions stay unnamed; a re-strike re-heats the wound.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { vfx } from '../src/render/vfx.js';
+import { createBus } from '../src/core/eventBus.js';
+import { woundWorldPoint, WOUND_METAL_HEAT_S } from '../src/render/vfx/woundSmoke.js';
 import test from 'node:test';
 
 import {
@@ -105,16 +108,59 @@ test('weapon color changes only the draw color, never the scar geometry', () => 
   assert.deepEqual(endsA, endsB, 'identity color must not move or reshape the mark');
 });
 
-test('the live owners are wired: unshielded weapon hits name the weapon, collisions stay unnamed', () => {
-  const impact = readFileSync(new URL('../src/render/vfx/weaponImpactVfx.js', import.meta.url), 'utf8');
-  assert.match(impact, /_noteWeaponHitScar\(pos, tgt, wax \/ wl, waz \/ wl, profile\)/);
-  assert.match(
-    impact,
-    /if \(!hitShield && tgt && tgt\.pos\) \{[\s\S]{0,400}?_noteWeaponHitScar/,
-    'the scar is noted for bare-hull hits only, before the presenter paths return',
-  );
-  const marks = readFileSync(new URL('../src/render/vfx/causeMarks.js', import.meta.url), 'utf8');
-  assert.match(marks, /scarDrawColor\(slot, now, this\._scarRgb\)/, 'the draw path colors scars from the slot');
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(vfx, /Collisions stay unnamed/, 'the collision path documents that it names no weapon');
+test('a live shot heats the clipped plate above the arena without a second line or a shield scar', () => {
+  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6 };
+  const hull = { id: 9, type: 'ship', alive: true, pos: { x: 30, y: 22, z: 5 }, vel: { x: 1, y: 9, z: 5 },
+    radius: 8, rot: 0, hull: 42, hullMax: 100, occupantGeneration: 4 };
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 8), new THREE.MeshBasicMaterial());
+  mesh.userData.presentationOccupantGeneration = 4;
+  mesh.position.set(30, 22, 5);
+  scene.add(mesh);
+  const entities = new Map([[1, player], [9, hull]]);
+  const state = {
+    playerId: 1, player: { targetId: 9 }, entities, entityList: [player, hull], simTime: 12, tick: 720,
+    settings: { video: { particleQuality: 'high' }, accessibility: {} },
+    render: { scene, meshes: new Map([[9, mesh]]), renderer: { domElement: { addEventListener() {}, removeEventListener() {} } } },
+  };
+  const system = Object.create(vfx);
+  system.init({ state, bus: createBus(), helpers: { player: () => player } });
+  const hit = { weaponId: 'wpn_autocannon_s', projectileId: 42, targetId: 9, ownerId: 1, targetGeneration: 4,
+    damage: 10, armorDamage: 0, shieldDamage: 10, hullDamage: 0, pos: { x: 22, y: 23, z: 5 },
+    normal: { x: -1, y: 0, z: 0 }, receipt: { relativeVelocity: { x: 290, y: 0, z: 0 } } };
+  const layer = system._ensureCauseMarks();
+  system._onProjectileHit(hit);
+  assert.equal(layer.scars.slots.length, 0);
+  system._onProjectileHit({ ...hit, shieldDamage: 0, hullDamage: 10, projectileId: 43 });
+  assert.equal(layer.scars.slots.length, 1);
+  const slot = layer.scars.slots[0];
+  assert.equal(slot.hullGeneration, 4);
+  assert.ok(slot.onPlate && slot.wr != null);
+  assert.deepEqual([slot.lx, slot.ly, slot.lz], [-6, 1, 0]);
+  assert.equal(layer.update(slot.born, id => entities.get(id), false, entities), 0);
+  hull.isPlayer = true;
+  hull.bank = .85; hull.pitch = .5; hull.rot = -1;
+  hull.pos.y += 12;
+  const expected = new THREE.Vector3(-6, 1, 0)
+    .applyEuler(new THREE.Euler(.85, 0, .5, 'ZYX')).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1).add(hull.pos);
+  assert.ok(expected.distanceTo(woundWorldPoint(slot, hull, {})) < 1e-6);
+  const smoke = [];
+  system._damageEmitAllows = () => true;
+  system._spawnParticle = (...args) => smoke.push(args);
+  system._emitDamageSmoke(hull, .42, .05);
+  assert.ok(smoke.length && Math.abs(smoke[0][0] - expected.x) < 1e-6 && Math.abs(smoke[0][1] - expected.z) < 1e-6);
+  assert.ok(smoke[0][10] > expected.y && smoke[0][10] < expected.y + 1, 'vapor rises from the moved wound');
+  hull.alive = false;
+  system._fireKillBeat({ id: 9, type: 'ship', pos: hull.pos, occupantGeneration: 4 }, 'ordinary', 8, 'kinetic', 60, hull);
+  const kill = system._pendingDetonations[0].p.destructionInput;
+  assert.ok(kill.breachHeat?.gain01 > .9);
+  assert.equal(kill.y, hull.pos.y);
+  hull.alive = true;
+  hull.occupantGeneration++;
+  assert.equal(system._killBreachHeat(9, hull.occupantGeneration), null);
+  assert.equal(woundWorldPoint(slot, hull, {}), null);
+  layer.update(slot.born + WOUND_METAL_HEAT_S, id => entities.get(id), false, entities);
+  assert.equal(layer.scars.slots.length, 0);
+  system.dispose?.();
+  mesh.geometry.dispose(); mesh.material.dispose();
 });

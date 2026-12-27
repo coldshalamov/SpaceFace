@@ -59,6 +59,48 @@ test('the bonded windings track a taut or bowed line without moving the working 
   surface.geometry.dispose();
 });
 
+test('Rigger returns bots uphill against the lay, opens the cutting edges and keeps the same cord and budget', () => {
+  const line = createMasslineCenterline();
+  const surface = createMasslineRopeSurface();
+  const eye = new THREE.Matrix4().setPosition(64, 220, 0).elements;
+  writeMasslineCenterline(line, curveFrame({ ax: 0, ay: 40, az: 0, dx: 128, dz: 0, by: 0,
+    segments: MASSLINE_CABLE_SEGMENT_CAPACITY }));
+  const frame = { halfWidth: 0.625, load: 1, fray: 0, drift: 0, travel: 0 };
+  const write = () => writeMasslineRope(surface, line, frame, eye);
+  const { positions, indexCount, vertexCount } = write();
+  const cord = positions.slice(0, line.count * 6);
+  const joints = (vertexCount - 4 * 8) * 3; // four grains, now the two returning pairs
+  const spread = (first, end) => {
+    let width = 0;
+    for (let i = first + 2; i < end; i += 3) width = Math.max(width, Math.abs(positions[i]));
+    return width;
+  };
+  let radius = spread(cord.length, joints);
+  for (frame.reelRank = 1; frame.reelRank <= 3; frame.reelRank++) {
+    assert.equal(write().indexCount, indexCount);
+    assert.deepEqual(positions.slice(0, cord.length), cord);
+    const next = spread(cord.length, joints);
+    assert.ok(next > radius, 'each rank reinforces the loaded braid');
+    radius = next;
+  }
+  frame.reelRank = 3;
+  const folded = spread(joints, vertexCount * 3);
+  frame.cutting = true;
+  write();
+  assert.ok(spread(joints, vertexCount * 3) > folded * 1.4);
+  const x = positions[joints], y = positions[joints + 1];
+  frame.travel = 0.05;
+  write();
+  assert.ok(positions[joints] < x && positions[joints + 1] > y);
+  for (let i = joints; i < vertexCount * 3; i += 3) {
+    assert.ok(Math.abs(positions[i + 1] - (40 - positions[i] * 40 / 128)) < 1e-4);
+  }
+  frame.fray = 1;
+  frame.crane = true;
+  assert.equal(write().indexCount, surface.indices.length);
+  surface.geometry.dispose();
+});
+
 test('the two filaments circle the keel run in depth on opposite sides of the physical cable', () => {
   const line = createMasslineCenterline();
   const surface = createMasslineRopeSurface();

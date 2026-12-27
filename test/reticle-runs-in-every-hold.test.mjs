@@ -25,7 +25,7 @@ function rig(hold) {
     _telekinesisLocalize: (x, z, out) => { out.x = x; out.z = z; return out; },
     _telekinesisOpts: { reduced: false },
     _syncFrameMembrane() {}, _isReduced: () => false,
-    _updateVerbMarks: vfx._updateVerbMarks,
+    _presentPlayerBells: vfx._presentPlayerBells, _updateVerbMarks: vfx._updateVerbMarks,
     _reassertPerfVfxRoots() {}, _perfVfxIsolationRestore: hold.perf === true,
     _worldStep: () => 0, _tetherCableActive: () => false, _npcCableFx: null, _wakeRegistry: null,
   };
@@ -35,9 +35,7 @@ function rig(hold) {
 for (const hold of [{ vfxFrozen: true }, { perf: true }, {}]) {
   test(`a Tab lock reaches the reticle while ${JSON.stringify(hold)}`, () => {
     const { fake, reticle } = rig(hold);
-    for (let i = 0; i < 24; i++) {
-      try { vfx._updateFrame.call(fake, 1 / 60); } catch (e) { if (!/is not a function|undefined/.test(String(e))) throw e; }
-    }
+    for (let i = 0; i < 24; i++) vfx._updateFrame.call(fake, 1 / 60);
     assert.ok(reticle._debug.updates > 0, 'the reticle was updated');
     assert.equal(reticle._debug.lockId, 9);
     assert.ok(['sweep', 'locked'].includes(reticle._debug.mode), 'the core is flying to the lock');
@@ -49,7 +47,7 @@ for (const hold of [{ vfxFrozen: true }, { perf: true }, {}]) {
 function lockedRig(lead) {
   const r = rig({});
   r.fake.state.player.aimLead = lead;
-  const step = (n) => { for (let i = 0; i < n; i++) { try { vfx._updateFrame.call(r.fake, 1 / 60); } catch (e) { if (!/is not a function|undefined/.test(String(e))) throw e; } } };
+  const step = (n) => { for (let i = 0; i < n; i++) vfx._updateFrame.call(r.fake, 1 / 60); };
   return { ...r, step };
 }
 function drive(reticle, state, n, dt = 1 / 60) {

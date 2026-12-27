@@ -28,12 +28,12 @@ export function powerBody(state, id, out) {
   const body = actor || state?.entities?.get(id);
   if (!body?.pos || body.alive === false) return null;
   const frame = !actor && frameViewOf(state);
-  out.pos.rot = undefined;
+  out.pos.rot = out.pos.y = undefined;
   const pose = (frame && frame.presented(id, out.pos)) || body.pos;
   out.source = body;
   out.id = id;
   out.generation = body.occupantGeneration ?? body.generation;
-  out.pos.x = pose.x; out.pos.z = pose.z; out.pos.y = body.pos.y;
+  out.pos.x = pose.x; out.pos.z = pose.z; out.pos.y = pose.y ?? body.pos.y;
   out.rot = pose.rot ?? body.rot;
   out.radius = body.radius; out.vel = body.vel;
   return out;

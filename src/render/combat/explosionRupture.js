@@ -198,6 +198,7 @@ export class ExplosionRupture {
     const axis = ruptureAxis(entry);
     const ax = Math.cos(axis), az = Math.sin(axis);
     const vx = finite(entry.targetVelocityX), vz = finite(entry.targetVelocityZ);
+    const y = finite(entry.y), vy = finite(entry.targetVelocityY);
     const frameStart = finite(entry.frameStart);
     const elapsed = Math.max(frameStart, finite(entry.phaseAt));
     const omega = finite(entry.angVel);
@@ -236,14 +237,14 @@ export class ExplosionRupture {
         born: this.time + (elapsed - frameStart) + delay,
         life: (kind === 0 ? 0.34 : kind === 1 ? 0.31 : 0.39) * (0.85 + pick * 0.3),
         x: this.scratch.x - bx + vx * at + rx,
-        y: -0.90 - i * 0.04,
+        y: y + vy * at - 0.90 - i * 0.04,
         z: this.scratch.z - bz + vz * at + rz,
         kind: ice ? -1 : kind, length: (ice ? 1.45 : 1) * r * phaseReach * radiusScale * (0.72 + seed * 0.48),
         width: r * (ice ? 0.135 : kind === 0 ? 0.25 : kind === 1 ? 0.22 : kind === 2 ? 0.27 : 0.30) * (0.85 + pick * 0.30),
         height: Math.min(2.0, r * (kind === 0 ? 0.12 : kind === 1 ? 0.15 : kind === 2 ? 0.18 : 0.16)),
         angle: angle + spin, speed: r * (primary ? (compact ? 2.2 : 1.7) : 0.45)
           * (compact ? 0.55 + pick * 1.05 : 0.7 + pick * 0.6),
-        vx: vx - omega * rz, vz: vz + omega * rx,
+        vx: vx - omega * rz, vy, vz: vz + omega * rx,
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
         alpha: kind === 0 ? 0.56 : 0.40,
@@ -279,7 +280,8 @@ export class ExplosionRupture {
       const age = this.time - rec.born;
       if (age >= rec.life) { rec.alive = false; this.activeCount--; continue; }
       if (age < 0) continue;
-      origin.setXYZ(count, rec.x, rec.y, rec.z);
+      // The shader advances XZ from aMotion.zw. Advance Y here on the same clock.
+      origin.setXYZ(count, rec.x, rec.y + rec.vy * age, rec.z);
       shape.setXYZW(count, rec.kind, rec.length, rec.width, rec.height);
       phase.setXYZW(count, age, rec.life, rec.seed, rec.motion * motionScale);
       motion.setXYZW(count, rec.angle, rec.speed, rec.vx, rec.vz);

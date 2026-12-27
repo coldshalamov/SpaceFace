@@ -270,6 +270,58 @@ function fight(t) {
 const tank = { pos:{x:12,z:7}, radius:18, energy:144, vel:{x:31,z:-6},
   presentation:{position:{x:16,z:8},normal:{x:0,z:1}} };
 
+test('a climbing reactor carries its captured breach through delayed jets, fragments and smoke', t => {
+  const { h, step, sprites, pool } = fight(t);
+  const jets = h._explosionRupture;
+  const velocity = { x: 7, y: 23, z: -6 };
+  const receipt = { id: 6, type: 'ship', materialId: 'reactor', radius: 5,
+    pos: { x: 12, y: 35, z: 7 }, presentation: { position: { x: 16, z: 8 }, targetVelocity: velocity } };
+  h._onKilled(receipt);
+  velocity.y = -500; // the retained beat must be independent of a released source
+  h.state.simTime += 0.1;
+  jets.update(h.state.simTime);
+  step(0);
+  const e = h._explosions.entries[0];
+  assert.equal(e.targetVelocityY, 23);
+  const plug = sprites.find(s => s[0] === 4);
+  assert.equal(plug[2], 35.75);
+  assert.equal(plug[15], 23);
+  assert.ok(Math.abs(pool.families.metal.data[1] - 35.65) < 1e-4);
+  assert.ok(pool.families.metal.data[5] > 23);
+  step(.09);
+  jets.update(h.state.simTime);
+  const origins = jets.attributes[0];
+  assert.ok(jets.mesh.geometry.instanceCount >= 2);
+  for (let i = 0; i < jets.mesh.geometry.instanceCount; i++) {
+    assert.ok(Math.abs(origins.getY(i) - (35 + 23 * .09 - .9 - i * .04)) < 1e-4);
+  }
+  const version = origins.version;
+  jets.update(h.state.simTime);
+  assert.equal(origins.version, version);
+  for (let i = 0; i < 50 && e.active && e.phaseIndex < e.schedule.events.length; i++) step(.03);
+  const smoke = sprites.find(s => s[0] === 2);
+  assert.ok(smoke[2] > 35 && smoke[15] === 23);
+  h._explosions.clear();
+  const planar = h._explosions.start({ radius: 5, classId: 'small', materialId: 'armor' });
+  assert.equal(planar.targetVelocityY, 0);
+});
+
+test('a legacy planar kill can borrow climb only from the same victim, with explicit zero preserved', () => {
+  const victim = { occupantGeneration: 3, pos: { y: 32 }, vel: { x: 0, y: 9, z: 0 } };
+  const targetVelocity = { x: 1, z: 2 };
+  const p = { occupantGeneration: 3, presentation: { targetVelocity } };
+  const read = () => vfx._destructionInput(p, { x: 10, z: 20 }, 3, 'armor', victim);
+  assert.deepEqual(read().targetVelocity, { x: 1, y: 9, z: 2 });
+  victim.occupantGeneration++;
+  assert.equal(read().targetVelocity.y, undefined);
+  assert.equal(read().y, 0);
+  victim.occupantGeneration--;
+  targetVelocity.y = 0;
+  p.presentation.position = { x: 11, y: 0, z: 20 };
+  assert.equal(read().targetVelocity.y, 0);
+  assert.equal(read().y, 0);
+});
+
 test('FX-41 environment detonation transports one authored burn from breach through cooling', t => {
   const {h, sprites, phases, step, pool} = fight(t);
   h._onEnvironmentDetonated({...tank,secondaryFailure:true});

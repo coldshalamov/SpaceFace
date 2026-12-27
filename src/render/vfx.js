@@ -18,7 +18,7 @@ import { publishMaterialFields } from './vfx/materialEnvironment.js';
 import { createMaterialContactRead, readMaterialContact } from './vfx/materialDirector.js';
 import { bolusCableStyle, applyBolusCableProfile } from './bolusCable.js';
 import { createLineHardware } from './lineHardware.js';
-import { readLineVisualProfile, applyLineClassCableProfile, drawnWorldHeight } from './lineVisualProfile.js';
+import { readLineVisualProfile, applyLineClassCableProfile, drawnWorldHeight, readRopeBuild } from './lineVisualProfile.js';
 import { modelTruthPlumeSocketName, modelTruthTrailSocketName } from '../data/modelTruth.js';
 import { isCeresWorkfleetPropulsion, ceresWorkfleetPropulsionAwake, createCeresWorkfleetPlumeBatch } from './ceresWorkfleetVisuals.js';
 import { ActionVfx, ACTION_VFX_EVENTS } from './actionVfx.js';
@@ -35,7 +35,7 @@ import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
   CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut, sampleCollisionMatter, spawnCollisionSparks,
 } from './vfx/combatContactVfx.js';
-import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
+import { DamagedPortVfxPlanner, captureDamagePoint, projectDamagePoint } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
 import {
   arrivalReadForSpawn,
@@ -69,6 +69,7 @@ import { createStormChasePresentation } from '../features/stormChase/presentatio
 import { createCatalystPresentationAdapter } from '../features/kineticCatalysts/presentation.js'; // PORT-PRO-FIVE KINETIC CATALYSTS
 import { getPromptDeck } from '../ui/promptDeck.js';
 import { createEmergentPrimitivePools } from './forceLanguage/emergentPrimitivePools.js';
+import { emergentPicture } from '../data/emergentPrimitives.js';
 import { EmergentPayloadPresentation } from './forceLanguage/emergentPayloadPresentation.js';
 import { fieldSignature } from './forceLanguage/catalog.js';
 import { createForceSurfacePrecompileMesh, SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
@@ -508,7 +509,7 @@ import { BeaconLampLayer } from './beaconLampLife.js';
 import {
   collectManeuverEmitters, NearestEmitters, emitTumbleTrail,
   recoveryDriveOnline,
-  presentShipBoost,
+  presentShipBoost, ignitionPose,
   presentShipDash,
   presentShipRcsPulse,
   tumblePlumeStutterOn,
@@ -663,12 +664,16 @@ const FIELD_POWER_LIGHT_KEYS = Object.freeze(['field-power-0', 'field-power-1'])
 // Engine plumeCore ('#36c8ff'-style) as raw 0..1 RGB, matching the family eventLight recipe
 // convention (parsed hex, no color-management round trip). Scratch-filled, never allocated.
 function enginePlumeCoreRgbInto(engine, out) {
-  const hex = engine && typeof engine.plumeCore === 'string'
-    && /^#[0-9a-fA-F]{6}$/.test(engine.plumeCore)
-    ? engine.plumeCore : '#36c8ff';
-  out.r = parseInt(hex.slice(1, 3), 16) / 255;
-  out.g = parseInt(hex.slice(3, 5), 16) / 255;
-  out.b = parseInt(hex.slice(5, 7), 16) / 255;
+  const core = engine?.plumeCore;
+  if (out.core !== core || out.hex == null) {
+    out.core = core;
+    out.hex = typeof core === 'string' && /^#[0-9a-fA-F]{6}$/.test(core)
+      ? parseInt(core.slice(1), 16) : 0x36c8ff;
+  }
+  // Start every burn from the bound engine, before deck heat whitens it.
+  out.r = (out.hex >> 16) / 255;
+  out.g = ((out.hex >> 8) & 255) / 255;
+  out.b = (out.hex & 255) / 255;
   return out;
 }
 export function eventLightPoolSizeFor(_video) {
@@ -2646,6 +2651,8 @@ export const vfx = {
     const video = this.state.settings?.video;
     this._burst = QUALITY_BURST[video?.particleQuality] || 1;
     this._leanEffects?.setCoverBudget(poolCoverBudgetForPreset(video?.qualityPreset));
+    const fragments = this._leanEffects?.fragments;
+    if (fragments) fragments.reduced = resolveVfxAccessibilityProfile(this.state.settings).id !== 'full';
   },
 
   _subscribe() {
@@ -2770,7 +2777,7 @@ export const vfx = {
         (...args) => this._spawnSprite(SPR_FLASH, ...args));
     });
     const flash = (...args) => this._spawnSprite(SPR_FLASH, ...args);
-    const light = (...args) => this._flashLight(...args);
+    const light = (pos, kind, options) => this._eventLight(pos, kind, options);
     for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed], ['haul:lost', emitHaulLost],
       ['yard:winchTook', emitWinchCut]]) {
       add(event, (p) => {
@@ -2936,10 +2943,12 @@ export const vfx = {
     add('save:loaded', () => resetWorldEffects(true));
     add('world:playerRelocated', () => this._resetRibbonTrails());
     add('settings:changed', (p) => {
-      if (!p || p.section !== 'video') return;
-      if (p.key === 'particleQuality' || p.key === 'qualityPreset' || p.key == null) this._syncParticleQuality();
+      if (!p || p.section === 'video' || p.section === 'accessibility') this._syncParticleQuality();
     });
     add('player:death', (p) => {
+      // A recovery can restore the same pilot between two displayed frames.
+      // Payment was already posted. Retire the returning lights with this hull.
+      this._rewardFlight?.clear();
       this._resetMomentumSinkPresentation();
       this._fireKillBeat({ id: this.state.playerId, pos: p?.pos, radius: 12, playerDeath: true }, 'ordinary', 12);
     });
@@ -5088,14 +5097,11 @@ export const vfx = {
     });
   },
 
-  // The wound remembers the weapon: an unshielded hull hit leaves a short scar that glows in the
-  // striking weapon's own colors for a moment (scarDrawColor cools it into the shared burn amber),
-  // so a crowd of sparks and scars reads as who is hitting whom with what. Presentation only:
-  // reads the live contact, writes nothing to the sim. Collisions stay unnamed — only weapons
-  // carry identity here.
+  // The plate already has the projected mark. Retain its local position and heat for
+  // the next smoke beat or a kill that rips this plate off. Collisions stay unnamed.
   _noteWeaponHitScar(pos, hull, approachX, approachZ, profile) {
     if (!hull || !hull.pos || hull.alive === false) return;
-    if (hull.type !== 'ship' && hull.type !== 'drone' && hull.type !== 'station' && hull.type !== 'wreck') return;
+    if (hull.type !== 'ship' && hull.type !== 'drone' && hull.type !== 'freighter' && hull.type !== 'station' && hull.type !== 'wreck') return;
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state && this.state.playerId);
     if (player && player.pos) {
       const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
@@ -5105,24 +5111,13 @@ export const vfx = {
     }
     const layer = this._ensureCauseMarks();
     if (!layer) return;
-    const nx = -approachZ;
-    const nz = approachX; // the scar runs across the approach, along the struck surface
-    const local = hullLocalHit(hull, pos.x, pos.z, nx, nz);
-    let weapon = null;
-    if (profile && profile.coreColor) {
-      _weaponScarColor.set(profile.coreColor);
-      _weaponScarRgb[0] = _weaponScarColor.r;
-      _weaponScarRgb[1] = _weaponScarColor.g;
-      _weaponScarRgb[2] = _weaponScarColor.b;
-      weapon = _weaponScarRgb;
-    }
-    const scale = (profile && profile.scale) || 1;
+    const local = captureDamagePoint(this._woundLocal ||= {}, hull, pos);
+    const weapon = profile?.coreColor == null ? null : _weaponScarColor.set(profile.coreColor).toArray(_weaponScarRgb);
+    const scale = profile?.scale || 1;
     layer.noteScar({
-      hullId: hull.id,
-      lx: local.lx,
-      lz: local.lz,
-      tx: local.tx,
-      tz: local.tz,
+      hullId: hull.id, hullGeneration: hull.occupantGeneration, onPlate: true,
+      lx: local.lx, ly: local.ly, lz: local.lz,
+      tx: -approachZ, tz: approachX,
       severity: Math.min(0.9, 0.22 + 0.3 * scale),
       now: this._causeNow(),
       weapon,
@@ -5449,6 +5444,10 @@ export const vfx = {
         ? p.provenance.weaponId ?? p.provenance.id : p.weaponId;
       input.ion = !input.combustible && !!weaponId && isIonStrike(resolveImpactPresentationProfile(weaponId));
       input.breach = { ...input.breach };
+      // A dying hull can be recycled during the held frame. Capture the hot
+      // edge now, before the replacement can take a hit of its own.
+      const heat = this._killBreachHeat(p.id, p.cueTargetGeneration ?? p.occupantGeneration ?? live?.occupantGeneration);
+      input.breachHeat = heat && { ...heat };
       if (input.direction) input.direction = { ...input.direction };
       if (input.normal) input.normal = { ...input.normal };
       if (input.targetVelocity) input.targetVelocity = { ...input.targetVelocity };
@@ -5501,8 +5500,9 @@ export const vfx = {
   /** The cut shares the breach and impulse of the staged body. */
   _emitKillFlash(pos, radius, input) {
     const r = Math.min(18, Math.max(2, radius * input.power));
-    this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.1,
-      r * 0.42, r, 0.86, 0, input.ion ? '#74e9ff' : '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
+    this._spawnSprite(SPR_FLASH, pos.x, (pos.y ?? input.y ?? 0) + .32, pos.z, 0.1,
+      r * 0.42, r, 0.86, 0, input.ion ? '#74e9ff' : '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1,
+      input.targetVelocity?.y || 0);
   },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
@@ -5767,6 +5767,7 @@ export const vfx = {
       explosionSourceMaterial(p || {}, entity), entity);
     const { materialId } = input;
     const { breach: pos, direction, targetVelocity } = input;
+    const y = input.y || 0;
     const angVel = input.angVel ?? (Number.isFinite(entity?.angVel) ? entity.angVel : 0);
     const rot = input.rot ?? (Number.isFinite(entity?.rot) ? entity.rot : NaN);
     // Both thermal families own their ejecta. Use the fuel exclusion below for
@@ -5787,7 +5788,7 @@ export const vfx = {
     const req = _arcadeStructuralBurstReq;
     req.x = pos.x;
     req.z = pos.z;
-    req.y = NaN;
+    req.y = y || NaN;
     req.classId = classId;
     req.radius = radius;
     if (direction && Number.isFinite(direction.x) && Number.isFinite(direction.z)) {
@@ -5815,7 +5816,7 @@ export const vfx = {
     // track at the freshest wound's heated-metal color — the wreck field remembers what killed
     // it for a beat. Consumed-and-cleared by the burst spawn, so it never leaks into the next
     // collision or bank burst on this shared scratch.
-    req.breachHeat = this._killBreachHeat(req.victimId);
+    req.breachHeat = input.breachHeat || null;
     req.axisAngle = 0;
     req.magnitude = 1;
     req.dv = 0;
@@ -5838,8 +5839,8 @@ export const vfx = {
       this._suppressBreakupGas = !!this._explosionRupture;
       try {
         this._composeImpact(
-          pos.x, 0.4, pos.z,
-          direction && Number.isFinite(direction.x) ? direction.x : 0, 0,
+          pos.x, y + 0.4, pos.z,
+          direction && Number.isFinite(direction.x) ? direction.x : 0, direction?.y || 0,
           direction && Number.isFinite(direction.z) ? direction.z : 1,
           false, classId === 'capital' ? 0.95 : 0.84, 'armor',
           Math.min(radius * 0.36, 5 + Math.sqrt(radius) * 0.65), _impactOpts,
@@ -5861,13 +5862,13 @@ export const vfx = {
         || (killedEntity && killedEntity.ai && killedEntity.ai.role) || '').toLowerCase();
       const cargoShare = /haul|trade|freight|transport|barge|tanker|miner/.test(killedRole) ? 0.55 : 0;
       if (mineralSource) {
-        if (entry) this._leanEffects.fragments.spawnFracture(local.x, 0.4, local.z, entry);
+        if (entry) this._leanEffects.fragments.spawnFracture(local.x, y + 0.4, local.z, entry);
         // The dust lags behind the cleavage fan by design (mineral law); a shot-killed rock
         // owns the same dispersal the mining shatter plays, seeded off the entry serial.
         if (this._gas && entry) {
           const seed = explosionPattern01(entry.serial, 'rupture', 0, 71);
           this._gas.emitFractureDust({
-            x: pos.x, y: 0.3, z: pos.z,
+            x: pos.x, y: y + 0.3, z: pos.z,
             heading: Math.atan2(entry.dirZ || 0, entry.dirX || 1) + (seed - 0.5) * 1.4,
             severity: 0.95,
             // The intact asteroid has already gone. Opaque moving fragments
@@ -5878,7 +5879,7 @@ export const vfx = {
         }
       } else if (!krakenPieces && sourceMaterial !== 'fuel') {
         this._leanEffects.fragments.spawnExplosion(
-          local.x, 0.4, local.z,
+          local.x, y + 0.4, local.z,
           Math.min(48, Math.max(12, Math.round(radius * 2.5))),
           { cargoShare, source: entry, seed: entry?.serial },
         );
@@ -6121,14 +6122,15 @@ export const vfx = {
 
   // The freshest wound's remaining heat for a killed hull, read from the same scar book the
   // wound smoke plans from. Presentation only; null when the death carries no such wound.
-  _killBreachHeat(victimId) {
+  _killBreachHeat(victimId, generation) {
     if (victimId == null) return null;
     const layer = this._causeMarks || this._ensureCauseMarks();
     if (!layer) return null;
     const now = this._causeNow();
     let freshest = null;
     for (const slot of layer.scars.slots) {
-      if (!slot || slot.hullId !== victimId || slot.wr == null || !Number.isFinite(slot.born)) continue;
+      if (!slot || slot.hullId !== victimId || slot.wr == null || !Number.isFinite(slot.born)
+          || (slot.hullGeneration ?? null) !== (generation ?? null)) continue;
       const age = now - slot.born;
       if (age < 0 || age >= WOUND_METAL_HEAT_S) continue;
       if (!freshest || slot.born > freshest.born) freshest = slot;
@@ -7388,7 +7390,7 @@ export const vfx = {
 
   _initBroodPresentation() {
     if (!this._scene || this._broodPresentation) return;
-    this._broodPresentation = createBroodPresentation(this._scene, 400);
+    this._broodPresentation = createBroodPresentation(this._scene);
   },
 
   _updateBroodPresentation(dt) {
@@ -9035,9 +9037,10 @@ export const vfx = {
     rope.load = l;
     rope.fray = fray;
     rope.plain = pointerAsleep(this.state);
+    if (live) readRopeBuild(rope.plain || remote || bolusStyle ? null : this.state, phase, rope);
     if (masslineA11y.animateMotion) {
       rope.drift += step;
-      rope.travel += step * (0.02 + 0.16 * l);
+      rope.travel += step * (0.02 + 0.16 * l) * (rope.hummingbird ? 1.3 : 1);
     }
     uniforms.uRopeFlow.value.set((rope.drift * 0.73 + rope.travel * 4) % 1,
       live && !rope.plain && masslineA11y.animatePulse ? Math.max(stored, cable.windowGlow, 0.55 * cable.reelGlow) : 0);
@@ -9210,7 +9213,7 @@ export const vfx = {
     if (!quiet && !this._isReduced()) {
       this._spawnTravelVectorWake(player.pos, -dx, -dz, 10, '#ffb35c', '#ff5c5c', 30, 0.48);
     }
-    this._spawnSprite(SPR_COMBUSTION, player.pos.x, 0, player.pos.z,
+    this._spawnSprite(SPR_COMBUSTION, player.pos.x, player.pos.y || 0, player.pos.z,
       quiet ? 0.35 : 0.55, quiet ? 8 : 16, quiet ? 11 : 4, this._isReduced() ? 0.24 : (quiet ? 0.34 : 0.56), 0, primary, 0, 0, 0.42, Math.atan2(dz, dx));
   },
 
@@ -9219,7 +9222,7 @@ export const vfx = {
     if (!this._scene || !p || !p.pos) return;
     // The charge's same pooled lamp becomes the room pulse; host metadata fixes the fireball
     // size and preserves kicked debris momentum after the simulation removes the charge.
-    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
+    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { y: p.pos.y, shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
   },
 
 
@@ -10336,20 +10339,13 @@ export const vfx = {
     if (!entity || entity.data?.defId === SAUCER_ID || !this._usesProductionThruster(entity)) return presented;
     const burn = Number.isFinite(p.burnDir) ? this._trickView('Burn') : null;
     if (burn) presentBurn(this, burn, entity, p.burnDir);
-    const cf = Math.cos(entity.rot || 0);
-    const sf = Math.sin(entity.rot || 0);
     const row = this._presentedRowFor(entity);
-    const socket = row && row.wake.present ? row.wake : null;
-    const exhaustX = socket ? socket.forwardX : -cf;
-    const exhaustZ = socket ? socket.forwardZ : -sf;
-    const bx = (socket ? socket.x : entity.pos.x - cf * (entity.radius + 2))
-      + exhaustX * BOOST_BURST_NOZZLE_CLEARANCE;
-    const bz = (socket ? socket.z : entity.pos.z - sf * (entity.radius + 2))
-      + exhaustZ * BOOST_BURST_NOZZLE_CLEARANCE;
+    const kick = ignitionPose(this._bellPose ||= {}, entity, row?.wake.present ? row.wake : null,
+      (entity.radius || 6) + 2, BOOST_BURST_NOZZLE_CLEARANCE);
     const reduced = this._isReduced();
-    this._spawnSprite(SPR_FLASH, bx, 0, bz, 0.22, 2.4, 12,
+    this._spawnSprite(SPR_FLASH, kick.x, kick.y, kick.z, 0.22, 2.4, 12,
       reduced ? 0.28 : 0.55, 0.0, this._engineColorForRow(entity),
-      exhaustX * 12, exhaustZ * 12, 2.6, Math.atan2(exhaustZ, exhaustX));
+      kick.dx * 12, kick.dz * 12, 2.6, Math.atan2(kick.dz, kick.dx));
     return presented;
   },
 
@@ -11068,6 +11064,9 @@ export const vfx = {
   _updateFrame(frameDt) {
     if (this._destroyed === true) return;
     this._frameLowContactEmits = 0;
+    const effectProfile = resolveVfxAccessibilityProfile(this.state?.settings);
+    const fragments = this._leanEffects?.fragments;
+    if (fragments) fragments.reduced = effectProfile.id !== 'full';
     this._vfxFrameSeq = (this._vfxFrameSeq || 0) + 1;
     // Capture the same camera envelope for the frame clock and all local effects.
     this._tableVfxDrawWu = tableVfxDrawWuFromState(this.state);
@@ -11205,7 +11204,7 @@ export const vfx = {
     if (this._bombDetonationVfx) this._bombDetonationVfx.update(this.state);
     if (this._statusMatterVfx) this._statusMatterVfx.update(this.state);
     if (this._combatContactVfx) this._combatContactVfx.update(this.state);
-    if (this.state && this.state.emergent && this.state.emergent.hot) {
+    if (emergentPicture(this.state)?.hot) {
       if (!this._emergentPayloads && this._scene) {
         this._emergentPayloads = new EmergentPayloadPresentation(this._scene, {
           toLocal: this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)),
@@ -11249,7 +11248,6 @@ export const vfx = {
     this._npcCableFx?.update(this.state);
     this._rockCue?.update(this.state);
     this._rewardFlight?.update(dt, this.state);
-    const effectProfile = resolveVfxAccessibilityProfile(this.state?.settings);
     if (this._combatBeams) {
       this._combatBeams.applyCombatFrame(this.state.render?.combatBeams, this._t, this._packetBeamProfile);
       // Quiet open-flight residual after #91: call site still paid camDist +
@@ -12693,8 +12691,8 @@ export const vfx = {
     if (intensity <= 0.02) return false;
     const rgb = this._plumeCoreRgbScratch
       || (this._plumeCoreRgbScratch = { r: 0.38, g: 0.78, b: 1 });
-    const row = this._presentedRowFor(player);
-    const profile = row && row.look ? row.look.profile : getEngineProfileBase(this._profileIdForRow(player));
+    const profile = src.plumeCore ? src
+      : this._presentedRowFor(player)?.look?.profile || getEngineProfileBase(this._profileIdForRow(player));
     enginePlumeCoreRgbInto(profile, rgb);
     // CX-050 / CX-086: when flying low over a deck (e.g. Swarm Foundry floor at y = -24), extend
     // the heat-coloured plume light range so it visibly lands on and lights the deck below.
@@ -12715,21 +12713,14 @@ export const vfx = {
         }
       }
     }
-    return this._upsertPlayerPlumeEventLight({
-      // `_upsertPlayerPlumeEventLight` rejects any source without `alive`; this object never carried it,
-      // so the plasma stream's hull light was released every frame (the three event-light tests were
-      // red on master for exactly this reason).
-      alive: true,
-      jet: src,
-      x: src.x,
-      y: src.y + 1.0,
-      z: src.z,
-      r: rgb.r,
-      g: rgb.g,
-      b: rgb.b,
-      intensity,
-      range,
-    });
+    rgb.alive = true;
+    rgb.jet = src;
+    rgb.x = src.x;
+    rgb.y = src.y + 1;
+    rgb.z = src.z;
+    rgb.intensity = intensity;
+    rgb.range = range;
+    return this._upsertPlayerPlumeEventLight(rgb);
   },
 
   _syncPlayerPlumeEventLight(player) {
@@ -13626,7 +13617,7 @@ export const vfx = {
     if (!socket || !this._writeRcsSocketPose(socket, origin, axis, socketViewFor(socket, e))) return false;
     out.x = origin[0]; out.y = origin[1]; out.z = origin[2];
     if (this._frameMembrane) this._frameMembrane.toGlobal(out, out);
-    out.dx = axis[0]; out.dz = axis[2];
+    out.dx = axis[0]; out.dy = axis[1]; out.dz = axis[2];
     return true;
   },
 
@@ -13842,7 +13833,7 @@ export const vfx = {
     );
     const local = this._toLocalXZ(pos.x || 0, pos.z || 0, this._spawnLocalXZ);
     const ttl = 0.05 + Math.max(0, Math.log(peak / 0.02)) / (decayRate > 0 ? decayRate : 8);
-    const source = this._requestEffect({ id: contact?.lightSource?.id, x: local.x, y: options?.height ?? 12,
+    const source = this._requestEffect({ id: contact?.lightSource?.id, x: local.x, y: options?.height ?? ((pos.y || 0) + 12),
       z: local.z, color, intensity: peak, range: dist || 100, priority, ttl: options?.ttl ?? ttl });
     if (source && contact) contact.lightSource = source;
     if (source && kind && options?.height == null) source.ground = foundryGroundEventSpec(kind, options.severity, {
@@ -14062,7 +14053,7 @@ export const vfx = {
         this._spawnSprite(SPR_PUFF, bx + backX * 0.45, by + backY * 0.45, bz + backZ * 0.45,
           plan.life, plan.sprite.size0, plan.sprite.size1,
           0.22, 0.0, plan.tailColor, backX * 7, backZ * 7,
-          plan.sprite.aspect || 2.5, Math.atan2(backZ, backX));
+          plan.sprite.aspect || 2.5, Math.atan2(backZ, backX), undefined, backY * 7);
         diag.spritesSpawned++;
         this._recordProjectileTrailClass(diag, cls, 'sprites');
       }
@@ -14430,7 +14421,7 @@ export const vfx = {
           const angle = i * Math.PI / 12;
           const dx = Math.cos(angle), dz = Math.sin(angle);
           const speed = i % 2 ? 265 : 475;
-          this._spawnSprite(SPR_FLASH, player.pos.x + dx * radius, 0.25, player.pos.z + dz * radius,
+          this._spawnSprite(SPR_FLASH, player.pos.x + dx * radius, (player.pos.y || 0) + 0.25, player.pos.z + dz * radius,
             0.8, 3.6, 0.3, 0.86, 0, i % 2 ? '#ae73ff' : '#21ffbe', dx * speed, dz * speed, 7, angle);
         }
       }
@@ -14442,27 +14433,17 @@ export const vfx = {
       const angle = Math.atan2(vz, vx);
       for (let side = -1; side <= 1; side += 2) {
         const x = -side * vz / speed * radius, z = side * vx / speed * radius;
-        this._spawnSprite(SPR_FLASH, player.pos.x + x, 0.1, player.pos.z + z, 0.21,
+        this._spawnSprite(SPR_FLASH, player.pos.x + x, (player.pos.y || 0) + 0.1, player.pos.z + z, 0.21,
           1.9, 0.25, 0.76, 0, side < 0 ? '#ad71ff' : '#21ffbe', -x * 4.7, -z * 4.7,
           Math.min(6, 1.4 + speed * 0.009), angle);
       }
       return;
     }
-    const rot = player.rot || 0;
-    const cf = Math.cos(rot);
-    const sf = Math.sin(rot);
     if (prev <= 0.03 && throttle > 0.03 && drive.speed < 5) {
-      // Ignition cough — anchored at the same stern socket the boost ring reads, one spent puff.
-      const socket = row.wake.present ? row.wake : null;
-      const exhaustX = socket ? socket.forwardX : -cf;
-      const exhaustZ = socket ? socket.forwardZ : -sf;
-      const bx = (socket ? socket.x : player.pos.x - cf * (player.radius || 6))
-        + exhaustX * BOOST_BURST_NOZZLE_CLEARANCE;
-      const bz = (socket ? socket.z : player.pos.z - sf * (player.radius || 6))
-        + exhaustZ * BOOST_BURST_NOZZLE_CLEARANCE;
-      this._spawnSprite(SPR_PUFF, bx, 0.05, bz, IGNITION_COUGH_LIFE_S, 0.9, 2.8,
-        0.5, 0.0, this._SMOKE_DARK, exhaustX * 5, exhaustZ * 5,
-        1.4, Math.atan2(exhaustZ, exhaustX));
+      const kick = ignitionPose(this._bellPose ||= {}, player, row.wake.present ? row.wake : null,
+        player.radius || 6, BOOST_BURST_NOZZLE_CLEARANCE);
+      this._spawnSprite(SPR_PUFF, kick.x, kick.y + .05, kick.z, IGNITION_COUGH_LIFE_S, 0.9, 2.8,
+        0.5, 0.0, this._SMOKE_DARK, kick.dx * 5, kick.dz * 5, 1.4, Math.atan2(kick.dz, kick.dx), undefined, kick.dy * 5);
     }
     const angVel = Number.isFinite(player.angVel) ? player.angVel : 0;
     const profile = row.look ? row.look.propulsion : resolvePropulsionProfile(player, state);
@@ -14473,14 +14454,13 @@ export const vfx = {
         // angVel > 0 swings the nose to starboard (the rcsJets sign convention), so the outside
         // of the turn is the port side — where the bow thruster's exhaust actually leaves.
         const side = angVel > 0 ? -1 : 1;
-        const rx = -sf;
-        const rz = cf;
-        const radius = player.radius || 6;
-        const ox = player.pos.x + rx * side * radius * 0.85;
-        const oz = player.pos.z + rz * side * radius * 0.85;
-        this._spawnSprite(SPR_PUFF, ox, 0.05, oz, 0.45, 0.5, 1.9,
-          0.45, 0.0, row.look ? row.look.engineHex : this._engineColor(player), rx * side * 6, rz * side * 6,
-          1.3, Math.atan2(rz * side, rx * side));
+        const offset = (player.radius || 6) * .85;
+        const tip = projectDamagePoint(this._turnPuffPose ||= {}, player, 0, side * offset);
+        const rx = (tip.x - player.pos.x) / offset, rz = (tip.z - player.pos.z) / offset;
+        const ry = (tip.y - (player.pos.y || 0)) / offset;
+        this._spawnSprite(SPR_PUFF, tip.x, tip.y + .05, tip.z, 0.45, 0.5, 1.9,
+          0.45, 0.0, row.look ? row.look.engineHex : this._engineColor(player), rx * 6, rz * 6,
+          1.3, Math.atan2(rz, rx), undefined, ry * 6);
       }
     } else {
       // Out of the hard band — re-arm so the next onset puffs on its first frame.
@@ -14743,21 +14723,6 @@ export const vfx = {
     // severity 0..1: 0 at the first damage state (60%, OVH-06b), 1 at death's door (0%)
     const severe = Math.max(0, Math.min(1, (0.60 - frac) / 0.60));
     const bodyTier = bodyDamageTier(e.hull, e.hullMax);
-    // Wound-local smoke (inf-wound-smoke): the scar book already knows where this hull was
-    // opened — hull-local wound seats with a severity, an age, and the striking weapon's own
-    // color. Smoke rises from those wounds, so the flank that took the fire smokes hardest and
-    // the picture reads as a damage map, not a symmetric blob. A wound inside the vent window
-    // still breathes a beat of the striking weapon's tinted vapor before it greys.
-    const fitted = hasFittedSubsystem(this.state?.combat?.entities?.[String(e.id)]?.subsystems);
-    const causeLayer = this._ensureCauseMarks();
-    const wounds = causeLayer
-      ? collectHullWounds(causeLayer.scars, e.id, this._causeNow(), this._woundScratch || (this._woundScratch = []))
-      : null;
-    const hasWounds = !!(wounds && wounds.length);
-    if (hasWounds) {
-      if (!this._woundPointScratch) this._woundPointScratch = { x: 0, z: 0 };
-      if (!this._woundBeatScratch) this._woundBeatScratch = {};
-    }
     // emit rate scales with severity; cap so a swarm of wounded ships can't drown the pool.
     // throttle the smoke to ~every other trail tick to stay cheap, harder when critical.
     // Per-body cadence: one global accumulator let a single wounded ship starve every other.
@@ -14768,25 +14733,30 @@ export const vfx = {
     const n = acc >= 0.064 ? 2 : 1;
     smokeAcc.set(e.id, 0);
 
+    // Plate wounds follow the same pose as the sockets. A failed port controls the tinted vent.
+    const fitted = hasFittedSubsystem(this.state?.combat?.entities?.[String(e.id)]?.subsystems);
+    const causeLayer = this._ensureCauseMarks();
+    const wounds = causeLayer
+      ? collectHullWounds(causeLayer.scars, e.id, this._causeNow(), this._woundScratch || (this._woundScratch = []))
+      : null;
+    const hasWounds = !!(wounds && wounds.length);
+    const pointOut = this._woundPointScratch ||= {};
+    if (hasWounds) this._woundBeatScratch ||= {};
     const r = e.radius || 4;
-    // emit from a few offsets around the hull center (a burning ship doesn't smoke from one point)
-    const cf = Math.cos(e.rot), sf = Math.sin(e.rot);
-    // carry slightly with the ship's motion so the trail streams behind
-    const vx = -(e.vel.x || 0) * 0.15;
-    const vz = -(e.vel.z || 0) * 0.15;
+    // Released gas keeps some of the carrier's velocity on all three axes.
+    const vx = (e.vel.x || 0) * 0.15, vy = (e.vel.y || 0) * 0.15, vz = (e.vel.z || 0) * 0.15;
     const now = this._causeNow();
 
     for (let k = 0; k < n; k++) {
       let slot = null;
-      let sx; let sz;
+      let point;
       if (hasWounds) {
         // Round-robin the hottest wounds so one emit cycle samples the damage map instead of
         // always the same hole. Deterministic off the emit counter — no sim RNG consumed.
         this._woundCursor = ((this._woundCursor || 0) + 1) % wounds.length;
         slot = wounds[this._woundCursor].slot;
-        const point = woundWorldPoint(slot, e, this._woundPointScratch);
-        if (!point) { slot = null; }
-        else { sx = point.x; sz = point.z; }
+        point = woundWorldPoint(slot, e, pointOut);
+        if (!point) slot = null;
       }
       if (!slot) {
         // Once the wound cools, only the port planner may vent a fitted ship.
@@ -14795,9 +14765,9 @@ export const vfx = {
         // venting from multiple breaches, not a single exhaust.
         const off = (k === 0 ? -0.3 : 0.25) * r + (Math.random() - 0.5) * r * 0.4;
         const lat = (Math.random() - 0.5) * r * 0.7;
-        sx = e.pos.x + cf * off - sf * lat;
-        sz = e.pos.z + sf * off + cf * lat;
+        point = projectDamagePoint(pointOut, e, off, lat);
       }
+      const { x: sx, y: sy, z: sz } = point;
       const beat = slot ? resolveWoundBeat(slot, now, this._woundBeatScratch) : null;
 
       // grey smoke puff: grows, drifts back, fades. Long life + low drag = a lingering trail.
@@ -14812,8 +14782,8 @@ export const vfx = {
         6.0 + severe * 5.0,        // size1: billows out
         this._c0, this._c1,
         0.6,                        // drag: low, so it lingers
-        1.5 + Math.random() * 2.0,  // y: rises above the deck
-        3.0 + Math.random() * 2.0,  // vy: buoyant rise
+        sy + 0.3 + Math.random() * 0.5,
+        vy + 3.0 + Math.random() * 2.0,
       );
 
       // Fresh energy-weapon wound: a short breath of the striking weapon's own tinted vapor,
@@ -14830,7 +14800,7 @@ export const vfx = {
           3.4 + beat.heat * 1.6,
           this._c0, this._c1,
           1.2,                       // more drag: the gas stalls at the tear
-          1.2, 4.2,
+          sy + 0.2, vy * 0.5 + 4.2,
         );
       }
 
@@ -14845,13 +14815,13 @@ export const vfx = {
         if (seed01(e.id, frameKey, 41 + k) < rates.spark / 24 * (flashReduced ? 0.5 : 1)) {
           const a = seedSigned(e.id, frameKey, 51 + k) * Math.PI;
           const sp = 14 + seed01(e.id, frameKey, 61 + k) * 22;
-          this._leanEffects.spawnSpark(local.x, 0.3, local.z, Math.cos(a) * sp + vx, 6,
+          this._leanEffects.spawnSpark(local.x, sy + 0.3, local.z, Math.cos(a) * sp + vx, vy + 6,
             Math.sin(a) * sp + vz, hash32(e.id, frameKey, k, 'wound'), flashReduced ? 0.5 : 0.85);
         }
         if (bodyTier >= BODY_TIER_FIRE && seed01(e.id, frameKey, 71 + k) < rates.fire / 24) {
           const fa = seedSigned(e.id, frameKey, 81 + k) * 0.6;
-          this._leanEffects.spawnEmber(local.x, 0.8, local.z, vx + Math.cos(fa) * 3,
-            16 + seed01(e.id, frameKey, 91 + k) * 10, vz + Math.sin(fa) * 3,
+          this._leanEffects.spawnEmber(local.x, sy + 0.8, local.z, vx + Math.cos(fa) * 3,
+            vy + 16 + seed01(e.id, frameKey, 91 + k) * 10, vz + Math.sin(fa) * 3,
             hash32(e.id, frameKey, k, 'fire'));
         }
       }
@@ -15087,7 +15057,7 @@ const VFX_SALVO_SECTIONS = [
         },
       }, null);
 
-      // Retained payloads use a lit instanced alpha shader. Stage the same material and instance
+      // Retained payloads use lit instanced RGBA. Stage the same material and instance
       // attributes so a player's first sticky dart does not introduce a new combat-frame program.
       const payloadWarm = new EmergentPayloadPresentation(group, {
         toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
@@ -15095,7 +15065,7 @@ const VFX_SALVO_SECTIONS = [
       for (const mesh of payloadWarm.meshes.values()) {
         mesh.count = 1;
         mesh.visible = true;
-        mesh.geometry.getAttribute('iAlpha').setX(0, 1);
+        mesh.geometry.getAttribute('color').setXYZW(0, 1, 1, 1, 1);
       }
 
       // Arcade structural pools (blades, broken arcs, physical shards, plates) are created lazily on

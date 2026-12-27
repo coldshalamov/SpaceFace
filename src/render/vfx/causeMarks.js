@@ -1,6 +1,7 @@
 // Bounded world-space marks: hull scars, a wreck handoff streak, and a field edge.
 // Line segments in the play plane. Not camera-facing cards.
 import * as THREE from 'three';
+import { WOUND_METAL_HEAT_S } from './woundSmoke.js';
 import { createBufferPublisher } from '../dynamicBufferRanges.js';
 import {
   createHandoffBook,
@@ -39,6 +40,7 @@ export class CauseMarkLayer {
     this._fallbackBook = { get: (id) => (this._resolve ? this._resolve(id) : null) };
     this._streak = { wreckId: 0, ax: 0, az: 0, bx: 0, bz: 0 };
     this._scarRgb = [0, 0, 0];
+    this._scarEnds = {};
     this.positions = new Float32Array(SEGMENTS * 2 * 3);
     this.colors = new Float32Array(SEGMENTS * 2 * 3);
     const geo = new THREE.BufferGeometry();
@@ -156,7 +158,7 @@ export class CauseMarkLayer {
     this.mesh.material.dispose();
   }
 
-  _seg(cursor, ax, az, bx, bz, r, g, b) {
+  _seg(cursor, ax, az, bx, bz, r, g, b, y = 0.42) {
     if (cursor >= SEGMENTS) return cursor;
     const localA = this.toLocal(ax, az, this._local);
     const x0 = localA.x;
@@ -164,10 +166,10 @@ export class CauseMarkLayer {
     const localB = this.toLocal(bx, bz, this._local);
     const base = cursor * 6;
     this.positions[base] = x0;
-    this.positions[base + 1] = 0.42;
+    this.positions[base + 1] = y;
     this.positions[base + 2] = z0;
     this.positions[base + 3] = localB.x;
-    this.positions[base + 4] = 0.42;
+    this.positions[base + 4] = y;
     this.positions[base + 5] = localB.z;
     for (let k = 0; k < 2; k++) {
       this.colors[base + k * 3] = r;
@@ -182,8 +184,14 @@ export class CauseMarkLayer {
     const scarGain = reduced ? 0.55 : 0.9;
     for (let i = this.scars.slots.length - 1; i >= 0; i--) {
       const slot = this.scars.slots[i];
+      // Projected marks already follow their receiver. Only the smoke
+      // and kill burst need this heat, so skip a second pose lookup.
+      if (slot.onPlate) {
+        if (now - slot.born >= WOUND_METAL_HEAT_S) this.scars.slots.splice(i, 1);
+        continue;
+      }
       const hull = resolveEntity && resolveEntity(slot.hullId, slot.hullGeneration);
-      const ends = scarWorldEnds(slot, hull, now);
+      const ends = scarWorldEnds(slot, hull, now, this._scarEnds);
       if (!ends) {
         this.scars.slots.splice(i, 1);
         continue;
@@ -191,7 +199,8 @@ export class CauseMarkLayer {
       // A fresh wound glows in the weapon's own colors and cools into the shared burn amber.
       const scarColor = scarDrawColor(slot, now, this._scarRgb);
       cursor = this._seg(cursor, ends.ax, ends.az, ends.bx, ends.bz,
-        scarColor[0] * scarGain, scarColor[1] * scarGain, scarColor[2] * scarGain);
+        scarColor[0] * scarGain, scarColor[1] * scarGain, scarColor[2] * scarGain,
+        (hull.pos.y || 0) + (slot.ly || 0) + .42);
     }
     this._resolve = resolveEntity || null;
     const lookup = entities && typeof entities.get === 'function' ? entities : this._fallbackBook;

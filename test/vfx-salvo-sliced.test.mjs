@@ -13,6 +13,18 @@ test('sliced salvo has identical children, names, types and order, and yields be
   assert.equal(sliced.name, sync.name);
   assert.deepEqual(shape(sliced), shape(sync));
   assert.ok(sync.children.length > 10);
+  for (const group of [sync, sliced]) {
+    const payloads = group.getObjectByName('SF_EmergentPayloads');
+    assert.ok(payloads?.children.length >= 12, 'stage every retained payload family');
+    for (const mesh of payloads.children) {
+      const color = mesh.geometry.getAttribute('color');
+      assert.ok(mesh.visible && mesh.count === 1 && mesh.material.vertexColors, mesh.name);
+      assert.ok(color.isInstancedBufferAttribute && color.itemSize === 4, mesh.name);
+      assert.deepEqual(Array.from(color.array.subarray(0, 4)), [1, 1, 1, 1], mesh.name);
+    }
+    assert.ok(group.getObjectByName('SF_StructuralPlatePool')?.visible,
+      'the salvo continues into the structural effects after the payloads');
+  }
   assert.equal(yields, VFX_SALVO_SECTION_LABELS.length - 1);
 });
 

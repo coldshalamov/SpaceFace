@@ -27,7 +27,7 @@ function sourceLight(fx, key, x, y, z, color, intensity, radius, until) {
 }
 
 function pinKey(p) { return `pin:${p.targetId ?? p.seedId}`; }
-function flare(fx, key, pos, intensity, life = 1 / 30, y = 12) {
+function flare(fx, key, pos, intensity, life = 1 / 30, y = (pos.y || 0) + 12) {
   sourceLight(fx, key, pos.x, y, pos.z, PIN_COLOR, intensity, 85, fx.time + life);
 }
 
@@ -59,14 +59,17 @@ function bolt(fx, from, to, duration, key, seed) {
   const local = fx._toLocal(from.x, from.z), ax = local.x, az = local.z;
   const dest = fx._toLocal(to.x, to.z), bx = dest.x, bz = dest.z;
   const heading = Math.atan2(bz - az, bx - ax), distance = Math.hypot(bx - ax, bz - az);
+  const ay = from.y || 0, dy = (to.y || 0) - ay;
+  // For a climbing/diving lance, pack the rise and reciprocal range into unused vane fields.
+  const style = dy ? -1 / Math.hypot(distance, dy) : 1;
   // One narrow machined lance travels on the actual flight clock. No pre-drawn cable to the target.
-  emitSheet(fx, ax, 5.5, az, fx.time, heading, 0, distance, duration,
+  emitSheet(fx, ax, ay + 5.5, az, fx.time, heading, dy, distance, duration,
     16, 12, 1.3, 1.2, pr, pg, pb, SHEET_KIND.CLAMP_VANE,
-    pr, pg, pb, 0.35, 0.95, unit(seed, 1), 1, 1);
+    pr, pg, pb, 0.35, 0.95, unit(seed, 1), style, 1);
   for (let i = 0; !fx.reduced.motion && i <= 12; i++) {
     const f = i / 12;
-    fx._spark(ax + (bx - ax) * f, 5.5, az + (bz - az) * f,
-      (bx - ax) * 0.01 / duration, 0, (bz - az) * 0.01 / duration,
+    fx._spark(ax + (bx - ax) * f, ay + dy * f + 5.5, az + (bz - az) * f,
+      (bx - ax) * 0.01 / duration, dy * 0.01 / duration, (bz - az) * 0.01 / duration,
       fx.time + duration * f, 0.08, 0.7, 0.22, 0, 0.06,
       pr, pg, pb, pr * 0.4, pg * 0.4, pb * 0.4, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
@@ -88,7 +91,7 @@ function landingSparks(fx, pos, seed) {
   const local = fx._toLocal(pos.x, pos.z), x = local.x, z = local.z;
   for (let i = 0; i < 16; i++) {
     const a = unit(seed, i) * TAU, speed = 35 + 85 * unit(seed, 20 + i);
-    fx._spark(x, 4.5, z, Math.cos(a) * speed, 0, Math.sin(a) * speed,
+    fx._spark(x, (pos.y || 0) + 4.5, z, Math.cos(a) * speed, 0, Math.sin(a) * speed,
       fx.time, 0.18, 0.8, 0.2, 3, 0.035, pr, pg, pb,
       pr * 0.25, pg * 0.25, pb * 0.25, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
@@ -105,10 +108,11 @@ export function emitPinStaked(fx, p, state, seed) {
   const heading = struck ? Math.atan2(attempt.z - p.pos.z, attempt.x - p.pos.x) : null;
   if (struck) fx.pinAttempt = null;
   // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
-  fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
+  const pos = { x: p.pos.x, y: p.pos.y ?? ent?.pos.y ?? 0, z: p.pos.z };
+  fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos,
     born: fx.time, endAt, heading, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
-  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, p.pos, seed);
-  flare(fx, pinKey(p), p.pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
+  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, pos, seed);
+  flare(fx, pinKey(p), pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
 function stakeShape(fx, x, z, top, seed) {
@@ -130,10 +134,12 @@ function drawStake(fx, state, st, index) {
   // A real hull socket to the fixed world anchor stays visible even when its centre is locked.
   const sx = ex - Math.cos(rotation) * radius * 0.72;
   const sz = ez - Math.sin(rotation) * radius * 0.72;
-  const top = Math.max(2.5, radius * 0.18), anchorTop = Math.max(9, radius * 1.35);
   const cache = fx.activeStakes?.get(st.targetId);
+  const bodyY = entity.pos.y || 0, anchorY = st.pos.y ?? cache?.pos?.y ?? 0;
+  const top = bodyY + Math.max(2.5, radius * 0.18), lift = Math.max(9, radius * 1.35);
+  const anchorTop = anchorY + lift;
   const age = fx.reduced.motion || !cache ? Infinity : fx.time - cache.born;
-  const extension = Math.hypot(ax - ex, az - ez);
+  const extension = Math.hypot(ax - ex, anchorY - bodyY, az - ez);
   const along = cache?.load ? (ex - ax) * Math.cos(cache.loadAngle) + (ez - az) * Math.sin(cache.loadAngle) : 0;
   const load = cache?.load ? cache.load * Math.max(Math.min(1, along / 1.5),
     1 - (fx.time - cache.loadAt) / pinLook.unloadS, 0) : 0;
@@ -155,7 +161,7 @@ function drawStake(fx, state, st, index) {
     const pressure = load * Math.cos(a - brace);
     const length = 4 + 2 * Math.max(0, pressure);
     const offset = radius + 5 * (1 - seat);
-    emitSustainedSheet(fx, ex, anchorTop, ez, a, offset, offset,
+    emitSustainedSheet(fx, ex, bodyY + lift, ez, a, offset, offset,
       length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
       0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
   }
@@ -203,21 +209,21 @@ export function emitPinStakeReleased(fx, p, state, seed) {
   const local = fx._toLocal(pos.x, pos.z), ax = local.x, az = local.z;
   const body = fx._toLocal(entity.pos.x, entity.pos.z), bx = body.x, bz = body.z;
   const radius = Number(entity.radius) || 8, rot = Number(entity.rot) || 0;
-  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, Math.max(2.5, radius * 0.18), bz - Math.sin(rot) * radius * 0.72,
-    fx.time, ax, Math.max(9, radius * 1.35) + 2.5, az, PIN_WHIP_SECONDS,
+  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, (entity.pos.y || 0) + Math.max(2.5, radius * 0.18), bz - Math.sin(rot) * radius * 0.72,
+    fx.time, ax, (pos.y ?? st?.pos?.y ?? 0) + Math.max(9, radius * 1.35) + 2.5, az, PIN_WHIP_SECONDS,
     1.8, 0.25, fx.reduced.motion ? 0 : 6, 0,
     pr, pg, pb, SHEET_KIND.TENSION_CABLE, 0, 0, 0, 0.4, 0.9, unit(seed, 1), 4, 1);
 }
 
 export function emitPinAnchorFired(fx, p, seed, state) {
   if (!p?.spawnPos || !p.lockPos) return;
-  const distance = Math.hypot(p.lockPos.x - p.spawnPos.x, p.lockPos.z - p.spawnPos.z);
+  const distance = Math.hypot(p.lockPos.x - p.spawnPos.x, (p.lockPos.y || 0) - (p.spawnPos.y || 0), p.lockPos.z - p.spawnPos.z);
   const flight = Math.min(distance / MASS_SEED_DEF.boltSpeed,
     Number.isFinite(p.lockAt) ? p.lockAt - worldNowFor(state) : Infinity);
   if (fx.pin) fx.releasePowerLight?.(pinKey(fx.pin));
   bolt(fx, p.spawnPos, p.lockPos, Math.max(1 / 60, Math.min(0.5, flight)), pinKey(p), seed);
   const local = fx._toLocal(p.spawnPos.x, p.spawnPos.z);
-  fx.pin = { seedId: p.seedId, expireAt: p.expireAt, phase: 'travel', x: local.x, z: local.z,
+  fx.pin = { seedId: p.seedId, expireAt: p.expireAt, phase: 'travel', x: local.x, y: p.spawnPos.y || 0, z: local.z,
     generation: powerBody(state, p.seedId, drawn)?.generation,
     seed, n: 0, next: Infinity, born: fx.time, worldX: p.spawnPos.x, worldZ: p.spawnPos.z };
 }
@@ -228,7 +234,7 @@ export function emitPinAnchorLanding(fx, p, locked, seed) {
   if (fx.pin) {
     const local = fx._toLocal(p.pos.x, p.pos.z);
     fx.pin.phase = locked ? 'held' : 'locking';
-    fx.pin.x = local.x; fx.pin.z = local.z;
+    fx.pin.x = local.x; fx.pin.y = p.pos.y || 0; fx.pin.z = local.z;
     fx.pin.worldX = p.pos.x; fx.pin.worldZ = p.pos.z;
     if (!locked) fx.pin.pulseUntil = fx.time + PIN_LANDING_LIGHT_SECONDS;
   }
@@ -237,8 +243,8 @@ export function emitPinAnchorLanding(fx, p, locked, seed) {
 
 export function sustainPinAnchor(fx, pin) {
   if (!pin || pin.phase !== 'held') return;
-  stakeShape(fx, pin.x, pin.z, 1, 0.35);
-  sourceLight(fx, pinKey(pin), pin.worldX ?? pin.x, 12, pin.worldZ ?? pin.z,
+  stakeShape(fx, pin.x, pin.z, (pin.y || 0) + 1, 0.35);
+  sourceLight(fx, pinKey(pin), pin.worldX ?? pin.x, (pin.y || 0) + 12, pin.worldZ ?? pin.z,
     PIN_COLOR, fx.time < (pin.pulseUntil || 0) ? 5 : 0.55, 85, fx.time + 1 / 30);
 }
 
@@ -267,7 +273,7 @@ export function sustainLiveCharges(fx, state) {
     const generation = body.occupantGeneration ?? body.generation;
     let retained = fx._chargeHosts.get(body.id);
     if (!retained || (generation == null ? retained.body !== body : retained.generation !== generation)) {
-      retained = { body, generation, radius: 12, vx: 0, vz: 0 };
+      retained = { body, generation, radius: 12, y: 0, vx: 0, vy: 0, vz: 0 };
       fx._chargeHosts.set(body.id, retained);
     }
     retained.seen = time;
@@ -286,24 +292,27 @@ export function sustainLiveCharges(fx, state) {
       retained.radius = Number(host.radius) || retained.radius;
       if (Number.isFinite(host.vel?.x) && Number.isFinite(host.vel?.z)) {
         retained.vx = host.vel.x;
+        retained.vy = host.vel.y || 0;
         retained.vz = host.vel.z;
         retained.carried = true;
       }
     }
     if (bound && d.localOffset) {
       const angle = host.rot || 0, c = Math.cos(angle), s = Math.sin(angle);
+      retained.y = (host.pos.y || 0) + (d.localOffset.y || 0);
       gx = host.pos.x + c * d.localOffset.x - s * d.localOffset.z;
       gz = host.pos.z + s * d.localOffset.x + c * d.localOffset.z;
       rot = Number.isFinite(d.localRot) ? angle + d.localRot : body.rot;
     } else {
       const charge = powerBody(state, body.id, drawn);
       if (!charge) continue;
+      retained.y = charge.pos.y || 0;
       gx = charge.pos.x;
       gz = charge.pos.z;
       rot = charge.rot;
     }
     const { x, z } = fx._toLocal(gx, gz);
-    const top = Math.max(2.4, retained.radius * .32);
+    const top = retained.y + Math.max(2.4, retained.radius * .32);
     const trap = d.chargeId === 'charge_repulsion_trap';
     const arm = d.armed ? 1 : trap && Number.isFinite(d.spawnedAt)
       ? Math.max(0, Math.min(.95, (worldNowFor(state) - d.spawnedAt) / IMPULSE_CHARGES.charge_repulsion_trap.armingDelayS)) : 0;
@@ -335,7 +344,7 @@ export function sustainLiveCharges(fx, state) {
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
-    sourceLight(fx, `bomb:${id}`, burst.x, 16, burst.z, '#ffb35c',
+    sourceLight(fx, `bomb:${id}`, burst.x, (burst.y || 0) + 16, burst.z, '#ffb35c',
       0.3 + (fx.reduced.flash ? 12 : 65) * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
       burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
@@ -346,6 +355,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   const t = fx.time, kill = opts?.cast === false;
   const deck = hasPowerDeck(fx) ? powerDeckY(fx) : null;
   const host = !kill && fx._chargeHosts?.get(id);
+  const y = Number.isFinite(opts?.y) ? opts.y : host?.y || 0;
   // _onChargeDetonated forwards the fresh hostVelocity object from this one receipt.
   // Weak keys keep replayed delivery idempotent even after the light lease expires.
   if (!kill && opts?.velocity && typeof opts.velocity === 'object') {
@@ -362,16 +372,20 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     : bombFireballRadius(hostRadius);
   const frontReach = !kill && !hostRadius && Number.isFinite(radius) && radius > 0 ? radius : R * 2.1;
   const vx = !detached && Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
+  const vy = !detached && Number.isFinite(opts?.velocity?.y) ? opts.velocity.y : Number(host?.vy) || 0;
   const vz = !detached && Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
   const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
   if (!kill) fx.stats.casts++;
   // One surface-seated decal. It fades for six seconds without a growing radial outline.
-  if (!kill && deck != null) emitSheet(fx, x, deck + 0.04, z, t, unit(seed, 1) * TAU, 0, R * 1.1, BOMB_SCORCH_SECONDS,
+  // frontReach is the footprint at flight level. Lose reach only to extra
+  // separation from the deck, so crossing flight level is continuous.
+  const riseSq = deck == null ? 0 : Math.max(0, y * (y - 2 * deck));
+  if (!kill && deck != null && riseSq < R * R * 1.21) emitSheet(fx, x, deck + 0.04, z, t, unit(seed, 1) * TAU, 0, R * 1.1, BOMB_SCORCH_SECONDS,
     R * 1.4, R * 1.4, R * 1.1, 0, 0.5, 0.12, 0.025, SHEET_KIND.HEAT_SHIMMER,
     0.015, 0.012, 0.01, 1, 0.8, unit(seed, 2), 0.18, 0.1);
 
   // The compact ignition is a narrow spark, bounded to 75 ms. The fire keeps orange detail.
-  fx._spark(x, 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
+  fx._spark(x, y + 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
     14, 8, 3, 2.2, 0.6, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
   // Reserve the core, two shoulders and one smoke fold. Charge optional
   // layers against a quarter of the 720p raster, including nearby smoke
@@ -389,7 +403,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   for (let i = 0; i < lobes; i++) {
     const angle = unit(seed, 10 + i) * TAU;
     const reach = i === 0 ? 0 : R * (0.14 + 0.15 * unit(seed, 30 + i));
-    emitSheet(fx, x, 1 + (i % 3) * 0.8, z, t + (i % 3) / 120,
+    emitSheet(fx, x, y + 1 + (i % 3) * 0.8, z, t + (i % 3) / 120,
       angle, 0, reach, 0.32 + 0.14 * unit(seed, 40 + i),
       R * 0.42, R * 1.04, R * 0.44, R * 1.12,
       3.6, 1.15, 0.19, SHEET_KIND.PLUME_SHEET,
@@ -397,7 +411,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   }
   for (let i = 0; i < smoke; i++) {
     const angle = unit(seed, 60 + i) * TAU;
-    emitSheet(fx, x + vx * 0.05, 0.3, z + vz * 0.05, t + 0.12 + (i % 2) * 0.04,
+    emitSheet(fx, x + vx * 0.05, y + 0.3 + vy * 0.05, z + vz * 0.05, t + 0.12 + (i % 2) * 0.04,
       angle, R * 0.15, R * 0.9, 1.2 + unit(seed, 70 + i) * 0.4,
       R * 0.32, R * 0.7, R * 0.42, R * 1.15,
       0.16, 0.12, 0.09, SHEET_KIND.PLUME_SHEET,
@@ -405,15 +419,16 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   }
   // The shock reaches separate pieces of plating: outward dust and seam sparks, never a loop.
   const fronts = fx.reduced.motion ? 4 : 8;
-  for (let i = 0; deck != null && i < fronts; i++) {
+  const sweep = riseSq ? Math.sqrt(Math.max(0, frontReach * frontReach - riseSq)) : frontReach;
+  for (let i = 0; deck != null && sweep > R * .1 && i < fronts; i++) {
     const angle = (i + 0.21 * unit(seed, 90 + i)) / fronts * TAU;
     const ca = Math.cos(angle), sa = Math.sin(angle);
-    emitSheet(fx, x, deck + 0.25, z, t + 0.025, angle, R * 0.1, frontReach, 0.48,
+    emitSheet(fx, x, deck + 0.25, z, t + 0.025, angle, R * 0.1, sweep, 0.48,
       3, 6, R * 0.18, R * 0.36,
       0.5, 0.39, 0.25, SHEET_KIND.PLUME_SHEET,
       0.13, 0.105, 0.08, 0.82, 0.65, unit(seed, 110 + i), 1.5, 1);
     for (let j = 0; j < 4; j++) {
-      const travel = (0.35 + j * 0.45) / 2.1, d = frontReach * travel;
+      const travel = (0.35 + j * 0.45) / 2.1, d = sweep * travel;
       fx._spark(x + ca * d, deck + 0.5, z + sa * d, ca * 110 + vx, 0, sa * 110 + vz,
         t + travel * 0.5, 0.32, 0.8, 0.2, 0, 0.025,
         3.2, 1.6, 0.35, 0.5, 0.15, 0.03, SPARK_SHAPE.STREAK, SPARK_ADD);
@@ -427,7 +442,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     const speed = (chip ? 90 : grain ? 38 : 170) + unit(seed, 250 + i) * (chip ? 140 : grain ? 60 : 280);
     // Narrow cooling splinters catch the light at different angles.
     const glint = chip ? .22 + unit(seed, 340 + i) ** 3 : 0;
-    fx._spark(x, chip ? 2.5 : 1.5, z, vx + Math.cos(angle) * speed, 0, vz + Math.sin(angle) * speed,
+    fx._spark(x, y + (chip ? 2.5 : 1.5), z, vx + Math.cos(angle) * speed, vy, vz + Math.sin(angle) * speed,
       t, chip ? 2.2 : grain ? 1.4 : 0.6, chip ? .58 + glint * .54 : grain ? .78 : 0.8,
       chip ? .32 : 0.22, 0, chip ? 0.012 : 0.035,
       chip ? glint : grain ? 0.3 : 4, chip ? glint * .45 : grain ? 0.23 : 1.8, chip ? glint * .14 : grain ? 0.17 : 0.35,
@@ -439,13 +454,13 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   }
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
-    fx._bombBursts.set(id, { born: t, x: gx, z: gz, radius: Math.max(300, R * 6) });
-    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
+    fx._bombBursts.set(id, { born: t, x: gx, y, z: gz, radius: Math.max(300, R * 6) });
+    sourceLight(fx, `bomb:${id}`, gx, y + 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   if (!kill) fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
-  if (!fx.reduced.motion) fx.host.distortion?.({ x, y: 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
+  if (!fx.reduced.motion) fx.host.distortion?.({ x, y: y + 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }
 
 // ---- the bought strikes (systems/swarmCallins.js) ----

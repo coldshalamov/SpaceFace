@@ -182,8 +182,13 @@ export class CombatRewardFlight {
     const player = state.entities?.get?.(state.playerId);
     if (!player?.pos || player.alive === false) { this.clear(); return; }
     const { target, head, trail, origin } = this;
-    presentedAnchorXZ(player, presentedAlpha(state), target, -1, state);
-    target.y = (player.pos.y || 0) + Math.min(4, (player.radius || 10) * .21);
+    // Read all three axes from the same displayed pose. The newest simulation
+    // height can already be above or below the hull during a climb or dive.
+    if (!state.render?.frameRecord?.presented?.(state.playerId, target)) {
+      presentedAnchorXZ(player, presentedAlpha(state), target, -1, state);
+      target.y = player.pos.y || 0;
+    }
+    target.y += Math.min(4, (player.radius || 10) * .21);
     this.localize?.(0, 0, origin);
     const camera = state.render?.camera;
     const v = camera?.matrixWorld?.elements;

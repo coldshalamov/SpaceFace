@@ -30,7 +30,7 @@ function position(mesh, index = 0) {
 test('all traveling primitive payloads have distinct visible geometry at their real positions', () => {
   const { view, state, world, step, rebase } = fixture();
   try {
-    const kinds = ['sticky', 'primer', 'grav', 'mass', 'polarity', 'hijack', 'gong', 'quantum', 'shrapnel'];
+    const kinds = ['sticky', 'primer', 'grav', 'mass', 'polarity', 'hijack', 'gong', 'quantum', 'shrapnel', 'arc_caster'];
     world.projectiles = kinds.map((kind, i) => ({ alive: true, kind, x: 50 + i, z: 12, vx: 200, vz: 0, age: 0.2 }));
     const before = structuredClone(world);
     step();
@@ -82,6 +82,54 @@ test('attached hardware follows actual hosts, first-target tags and links, then 
     for (const mesh of view.meshes.values()) assert.equal(mesh.visible, false);
   } finally { view.dispose(); }
   assert.equal(scene.children.length, 0);
+});
+
+test('mechanisms follow the real incline, share hull paint and only publish occupied instances', () => {
+  const { view, world, a, b, step } = fixture();
+  try {
+    a.pos.y = -18; b.pos.y = 42;
+    world.projectiles.push({ alive: true, kind: 'mass', x: 40, y: 17, z: 11, vx: 3, vy: -4, vz: 0 });
+    world.links.push({ aId: 1, bId: 2 });
+    world.springs.push({ aId: 1, bId: 2, rest: 45 });
+    world.stickies.push({ hostId: 2, ox: 0, oy: -1, oz: 3 });
+    step();
+    const matrix = new THREE.Matrix4();
+    function ends(kind, dx, dy) {
+      const mesh = view.meshes.get(kind);
+      mesh.getMatrixAt(0, matrix);
+      assert.ok(Math.abs(matrix.elements[0] - dx) < 1e-4 && Math.abs(matrix.elements[1] - dy) < 1e-4, kind);
+      assert.ok(Math.abs(matrix.elements[13] - (a.pos.y + b.pos.y + 3.6) / 2) < 1e-4);
+    }
+    ends('spring', 80, 60);
+    ends('link', 80, 60);
+    const shot = view.meshes.get('mass');
+    shot.getMatrixAt(0, matrix);
+    assert.ok(Math.abs(matrix.elements[1] + 2.3 * 0.8) < 1e-4);
+    assert.equal(position(shot).y, 18.5);
+    assert.equal(shot.material.vertexColors, true);
+    assert.equal(shot.instanceColor, null);
+    const paint = shot.geometry.attributes.color;
+    assert.equal(paint.isInstancedBufferAttribute, true);
+    assert.equal(paint.getW(0), 1);
+    assert.deepEqual(paint.updateRanges.map(({ start, count }) => [start, count]), [[0, 4]]);
+    assert.deepEqual(shot.instanceMatrix.updateRanges.map(({ start, count }) => [start, count]), [[0, 16]]);
+    const poseVersion = shot.instanceMatrix.version, paintVersion = paint.version;
+    view.update(0, state);
+    assert.equal(shot.instanceMatrix.version, poseVersion, 'a held pose stays resident');
+    assert.equal(paint.version, paintVersion, 'a held colour stays resident');
+    world.projectiles[0].x += 10; step();
+    assert.equal(shot.instanceMatrix.version, poseVersion + 1);
+    assert.equal(paint.version, paintVersion);
+    const sticky = view.meshes.get('sticky');
+    assert.equal(position(sticky).y, 44.5);
+    b.pos.x = a.pos.x; b.pos.y = -68;
+    world.stickies.length = 0;
+    step();
+    ends('spring', 0, -50);
+    step(.11);
+    assert.ok(Math.abs(sticky.geometry.attributes.color.getW(0) - .5) < 1e-5);
+    assert.ok(shot.geometry.index.count * 24 > shot.geometry.attributes.position.count * 24 + shot.geometry.index.array.byteLength);
+  } finally { view.dispose(); }
 });
 
 test('world replacement clears old mechanisms and reduced motion freezes gong stroke', () => {

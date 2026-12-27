@@ -67,6 +67,9 @@ test('the live death reader chooses the newest eligible named wound, not an olde
   const result = vfx._killBreachHeat.call(owner, 'h1');
   assert.deepEqual(result, resolveWoundMetalHeat(fresh, NOW, {}));
   assert.equal(vfx._killBreachHeat.call(owner, 'other'), null);
+  fresh.hullGeneration = 2;
+  assert.equal(vfx._killBreachHeat.call(owner, 'h1', 3), null);
+  assert.deepEqual(vfx._killBreachHeat.call(owner, 'h1', 2), result);
 });
 
 test('the shard start is the authored cold grey pulled toward the heat by the wound gain', () => {
@@ -85,8 +88,8 @@ test('the live owners are wired: the death receipt carries breach heat, the burs
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   const burst = readFileSync(new URL('../src/render/combat/causalStructuralBurst.js', import.meta.url), 'utf8');
   assert.match(vfx, /import \{ collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint \} from '\.\/vfx\/woundSmoke\.js';/);
-  assert.match(vfx, /req\.breachHeat = this\._killBreachHeat\(req\.victimId\);/,
-    'the death receipt reads the freshest wound heat');
+  assert.match(vfx, /req\.breachHeat = input\.breachHeat \|\| null;/,
+    'the delayed burst consumes the heat captured when the hull died');
   assert.match(vfx, /const breachHeat = req\.breachHeat \|\| null;\s*req\.breachHeat = null;/,
     'the shared scratch is consumed and cleared — no heat leaks into the next burst');
   assert.match(burst, /const heat = \(!presentation\.forcedColors && !mineral/,

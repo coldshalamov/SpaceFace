@@ -212,9 +212,11 @@ void main() {
     vec2 fwd = vec2(cos(heading), sin(heading));
     vec2 side = vec2(-fwd.y, fwd.x);
     float along = (u - 0.5) * bladeLen;
-    vec2 xz = fA.xz + fwd * (dist + along) + side * (v * bladeHalfW);
+    // Negative style packs -1/range for a Pin in flight. A vertical bolt still has a full-length blade.
+    vec2 path = fF.z < 0.0 ? fB.zy * (e - along * fF.z) : vec2(dist + along, 0.0);
+    vec2 xz = fA.xz + fwd * path.x + side * (v * bladeHalfW);
     float bevelY = fC.w * (1.0 - abs(v)) * taper;
-    world = vec3(xz.x, fA.y + bevelY, xz.y);
+    world = vec3(xz.x, fA.y + path.y + bevelY, xz.y);
     heightRatio = 1.0 - abs(v);
   } else if (kind < 4.5) {
     // HEAT_SHIMMER (4): dark carbon surface scorch or subtle rising thermal mist afterglow.
@@ -653,6 +655,11 @@ function projectSheet(ledger, kind, x, y, z, p1, p2, p3, w0, w1, height, bow, sp
   }
   // Vane, shimmer and plume: a strip travelling along its heading.
   let from = p2, to = p3, length = Math.max(w0, w1), width = Math.abs(height);
+  if (kind === SHEET_KIND.CLAMP_VANE && speed < 0) {
+    const half = 0.5 * (1 - length * speed);
+    return ledger.project(x + hx * p3 / 2, y + p2 / 2, z + hz * p3 / 2, hx * p3 * half, p2 * half, hz * p3 * half,
+      width / 2, length * width);
+  }
   if (kind === SHEET_KIND.HEAT_SHIMMER) { from = 0; to = p2; width = Math.max(p3, height); }
   else if (kind === SHEET_KIND.PLUME_SHEET) { length = Math.max(height, bow); width = Math.max(w0, w1); }
   const mid = (from + to) / 2, half = (Math.abs(to - from) + length) / 2;

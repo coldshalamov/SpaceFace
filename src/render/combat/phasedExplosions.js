@@ -252,6 +252,7 @@ export class PhasedExplosionLifecycle {
       normalX: 0,
       normalZ: 0,
       targetVelocityX: 0,
+      targetVelocityY: 0,
       targetVelocityZ: 0,
       angVel: 0, rot: NaN,
       sourceType: null,
@@ -328,7 +329,7 @@ export class PhasedExplosionLifecycle {
     entry.age = 0;
     entry.phaseIndex = 0;
     entry.x = finite(input.x, 0);
-    entry.y = finite(input.y, 0);
+    entry.y = finite(input.breach?.y, finite(input.y, 0));
     entry.z = finite(input.z, 0);
     entry.centerX = entry.x;
     entry.centerZ = entry.z;
@@ -372,6 +373,7 @@ export class PhasedExplosionLifecycle {
     entry.normalZ = nz;
     const targetVelocity = input.targetVelocity || null;
     entry.targetVelocityX = finite(targetVelocity && targetVelocity.x, 0);
+    entry.targetVelocityY = finite(targetVelocity?.y, 0);
     entry.targetVelocityZ = finite(targetVelocity && targetVelocity.z, 0);
     entry.angVel = finite(input.angVel, 0);
     entry.rot = Number.isFinite(input.rot) ? input.rot : NaN;
@@ -450,6 +452,7 @@ export class PhasedExplosionLifecycle {
     entry.normalX = 0;
     entry.normalZ = 0;
     entry.targetVelocityX = 0;
+    entry.targetVelocityY = 0;
     entry.targetVelocityZ = 0;
     entry.angVel = 0;
     entry.rot = NaN;

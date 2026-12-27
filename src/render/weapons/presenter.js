@@ -7,6 +7,7 @@ import {
 } from '../forceLanguage/weaponDischargePool.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { EnergyBoltPool, boltRankWidthScale } from './energyBoltPool.js';
+import { boltInk, createPlayerWakeReader } from './flightInk.js';
 import { swarmRankTotal } from '../../data/swarmRanks.js';
 import { fittedGunSocketName } from '../../data/playerGunMounts.js';
 import { HeavyImpactVfx } from './heavyImpactVfx.js';
@@ -71,13 +72,13 @@ const _seatNormal = new THREE.Vector3();
 // Query only at a new strike, never in the retained pose loop. The collision
 // circle can be well outside a swept wing. Clip the seat along the measured
 // inward normal to the first opaque triangle on this side of the receiver.
-function clipScarSeat(anchor, point, nx, nz, ny = 0) {
+function clipScarSeat(anchor, point, nx, nz, ny = 0, spatial = false) {
   // Transform-only anchors can carry a pose but have no drawable plate.
   if (!anchor.isMesh && !anchor.children.length) return anchor;
   const vertical = !(Math.hypot(nx, nz) > 1e-6);
   if (vertical && !ny) return false;
   anchor.getWorldPosition(_receiverCentre);
-  _scarRay.ray.direction.set(-nx, vertical ? -ny : 0, -nz).normalize();
+  _scarRay.ray.direction.set(-nx, vertical || spatial ? -ny : 0, -nz).normalize();
   _scarRay.ray.origin.copy(point);
   _scarRay.far = _receiverCentre.sub(point).dot(_scarRay.ray.direction);
   if (!(_scarRay.far > 0)) return false;
@@ -279,6 +280,7 @@ export class WeaponVfxPresenter {
     this._wellLocal = { x: 0, z: 0 };
     this._prevLocal = { x: 0, z: 0 };
     this._flightColors = { core: '#ffffff', sheath: '#ffffff' };
+    this._playerWake = createPlayerWakeReader();
     this._boltSpec = {
       entityId: -1, occupantGeneration: null, x: 0, y: 0, z: 0, prevX: 0, prevY: 0, prevZ: 0,
       ax: 1, ay: 0, az: 0, length: 0, width: 0, intensity: 0, variant: 0,
@@ -465,16 +467,19 @@ export class WeaponVfxPresenter {
     const nz = finiteOr(payload.normal && Number(payload.normal.z), 0);
     const ax = finiteOr(payload.approach && Number(payload.approach.x), -nx);
     const az = finiteOr(payload.approach && Number(payload.approach.z), -nz);
-    const y = 0.35;
+    const y = finiteOr(pos.y, .35);
+    const ny = finiteOr(payload.normal?.y, .08), ay = finiteOr(payload.approach?.y, 0);
     const a11y = this._a11y();
     hexColor(hitShield ? '#5fd0ff' : recipe.muzzle.coreColor, _color);
-    const skid = resolveScarSkid(nx, 0.08, nz, ax, 0, az, this._scarSkid ||= {});
+    const skid = resolveScarSkid(nx, ny, nz, ax, ay, az, this._scarSkid ||= {});
     const plate = hitShield ? null : this._captureTargetLocal(payload.targetId, world.x, y, world.z,
-      nx, .08, nz, skid.skidX, skid.skidY, skid.skidZ);
+      nx, ny, nz, skid.skidX, skid.skidY, skid.skidZ, null, !!payload.normal?.y);
     const seated = plate?.attached;
     if (fan && seated) {
       fan.x = pos.x + (plate.sceneX - world.x);
+      fan.y = plate.sceneY;
       fan.z = pos.z + (plate.sceneZ - world.z);
+      fan.onPlate = !!plate.part && !!recipe.hull.scorch;
     }
     const targetEntity = this.state?.entities?.get?.(payload.targetId);
     if (seated && payload.targetId === this.state?.playerId && payload.damage > 0
@@ -498,7 +503,7 @@ export class WeaponVfxPresenter {
         world.x + nx * 0.4,
         y,
         world.z + nz * 0.4,
-        nx, 0.06, nz,
+        nx, ny, nz,
       );
       const body = this.state?.entities?.get?.(payload.targetId);
       const handled = this.heavyImpacts.spawn(recipe.variant, captured, payload,
@@ -648,7 +653,7 @@ export class WeaponVfxPresenter {
     const recipe = resolveWeaponRecipe(payload && payload.weaponId, payload);
     const world = this.toLocalXZ(x, z, _local);
     const pose = this._impactPoseScratch;
-    pose.x = world.x; pose.y = 0.35; pose.z = world.z;
+    pose.x = world.x; pose.y = finiteOr(payload.y, 0) + .35; pose.z = world.z;
     pose.ax = nx; pose.ay = 0; pose.az = nz;
     pose.targetId = null; pose.attached = false;
     pose.approachX = NaN; pose.approachZ = NaN; pose.slant = 0;
@@ -907,11 +912,17 @@ export class WeaponVfxPresenter {
       // as a fallback for a recycled projectile whose presentation object was reused.
       const ownerChanged = entity.occupantGeneration == null && entity.ownerId != null && entity.ownerId !== 0
         && (sampleRow.ownerId !== entity.ownerId || sampleRow.ownerGeneration !== (entity.ownerGeneration ?? null));
-      if (sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
+      if (!sampleRow.entity || sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
           || (entity.occupantGeneration == null && sampleRow.entity !== entity)) {
         this.ribbons.release(entity.id);
         if (sampleRow.entity) sample.bodies?.delete(entity.id);
         sampleRow.firerRadius = undefined;
+        // Keep a volley already in flight in its original livery when a
+        // new card lands. Specialist rounds retain their own cross-sections.
+        sampleRow.wake = ribbonWake && player && entity.ownerId === player.id
+          && (entity.ownerGeneration == null || entity.ownerGeneration === player.occupantGeneration)
+          && (recipe.variant === 'pulse-bolt' || recipe.variant === 'autocannon' || recipe.variant === 'bank-stream')
+          ? this._playerWake(state, player) : null;
       }
       // Leave the old wake to fade where it was cut. Only the continuing shot sews gold.
       if (sampleRow.threaded !== threaded && sampleRow.threaded != null) this.ribbons.release(entity.id);
@@ -968,11 +979,13 @@ export class WeaponVfxPresenter {
           this.ribbons.release(entity.id);
         }
       }
+      let ink;
       if (ribbon) {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
-            if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
+            ink = boltInk(recipe, entity.team, threaded);
+            const wake = !threaded && sampleRow.wake && boltHueFamily(entity.team) === 'cool' ? sampleRow.wake : null;
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
             ribbon.occupantGeneration = generation;
@@ -983,14 +996,15 @@ export class WeaponVfxPresenter {
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
               ? exceptionalSpeed : 0;
-            ribbon.width = threaded ? 0.82 : recipe.flight.ribbonWidth * Math.min(1.15, 1 + amplify * 0.15);
+            ribbon.width = threaded ? 0.82
+              : recipe.flight.ribbonWidth * (wake?.width ?? 1) * Math.min(1.15, 1 + amplify * 0.15);
             ribbon.linger = threaded ? 0.16 : recipe.flight.ribbonLinger * Math.min(1.4, 1 + amplify * 0.4);
             // Authored wake cross-section. Without this the pool falls back to a width-derived
             // guess, which is right for ten of the twelve families but cannot tell a motor's
             // vapour sheet from a plasma braid, so missile and torpedo wakes read as plasma.
-            ribbon.profile = recipe.flight.ribbonProfile;
-            ribbon.colorHead = threaded ? 0xffed86 : this._flightColors.core;
-            ribbon.colorTail = threaded ? 0xff880d : this._flightColors.sheath;
+            ribbon.profile = wake?.profile ?? recipe.flight.ribbonProfile;
+            ribbon.colorHead = wake?.head ?? ink.head;
+            ribbon.colorTail = wake?.tail ?? ink.tail;
             this.ribbons.spawn(ribbon);
           }
           this.ribbons.pushHead(entity.id, currLocal.x, y, currLocal.z);
@@ -1027,10 +1041,7 @@ export class WeaponVfxPresenter {
       let vy = finiteOr(entity.vel?.y, 0);
       let speed = vy ? Math.hypot(vx, vy, vz) : Math.hypot(vx, vz);
       if (speed < 1e-5) { vx = 1; vy = vz = 0; speed = 1; }
-      if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
-      hexColor(threaded ? '#fff8d6' : this._flightColors.core, _color);
-      const cr = _color.r; const cg = _color.g; const cb = _color.b;
-      hexColor(threaded ? '#ffae18' : this._flightColors.sheath, _color);
+      ink ??= boltInk(recipe, entity.team, threaded);
       const dist = camPos
         ? Math.hypot(camPos.x - currLocal.x, camPos.y - y, camPos.z - currLocal.z)
         : 80;
@@ -1073,8 +1084,8 @@ export class WeaponVfxPresenter {
       const foldBoost = 1 + Math.min(0.5, 0.1 * (entity.foldCount | 0));
       bolt.width = boltWorldWidth(recipe.flight.width, playerBolt) * foldBoost; bolt.intensity = recipe.flight.intensity;
       bolt.variant = recipe.flight.boltVariant;
-      bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
-      bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
+      bolt.coreR = ink.core.r; bolt.coreG = ink.core.g; bolt.coreB = ink.core.b;
+      bolt.sheathR = ink.sheath.r; bolt.sheathG = ink.sheath.g; bolt.sheathB = ink.sheath.b;
       bolt.minPixels = boltPixelFloor(recipe.flight.pixelFloor, playerBolt);
       boltHeadCap(recipe.flight, sampleRow.firerRadius, _headCap);
       bolt.headCapLength = _headCap.length;
@@ -1169,7 +1180,7 @@ export class WeaponVfxPresenter {
     }
     const local = origin ? this.toLocalXZ(origin.x, origin.z, _local) : _local;
     this._socketScratch.x = local.x;
-    this._socketScratch.y = 0.4;
+    this._socketScratch.y = finiteOr(origin?.y, 0.4);
     this._socketScratch.z = local.z;
     this._socketScratch.ax = Math.cos(angle || 0);
     this._socketScratch.ay = 0;
@@ -1191,7 +1202,7 @@ export class WeaponVfxPresenter {
     return token;
   }
 
-  _captureTargetLocal(targetId, x, y, z, nx, ny, nz, sx = 0, sy = 0, sz = 0, beam = null) {
+  _captureTargetLocal(targetId, x, y, z, nx, ny, nz, sx = 0, sy = 0, sz = 0, beam = null, spatial = false) {
     const mesh = this._mesh(targetId);
     if (!mesh) return this._captureAnchorLocal(targetId, x, y, z, nx, ny, nz);
     const anchor = markAnchor(mesh);
@@ -1212,10 +1223,10 @@ export class WeaponVfxPresenter {
         return last;
       }
     }
-    const part = clipScarSeat(anchor, _offset.set(x, y, z), nx, nz, ny);
+    const part = clipScarSeat(anchor, _offset.set(x, y, z), nx, nz, ny, spatial);
     if (!part) {
       return Object.assign(this._targetScratch, { attached: false, boundKey: null, part: null,
-        x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, skidX: 0, skidY: 0, skidZ: 0, sceneX: 0, sceneZ: 0 });
+        x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, skidX: 0, skidY: 0, skidZ: 0, sceneX: 0, sceneY: 0, sceneZ: 0 });
     }
     const seat = this._captureAnchorLocal(targetId, _offset.x, _offset.y, _offset.z, nx, ny, nz, sx, sy, sz);
     // A transform-only receiver binds the mark but supplies no triangles to project.
@@ -1234,7 +1245,7 @@ export class WeaponVfxPresenter {
     const mesh = targetId != null ? this._mesh(targetId) : null;
     const out = this._targetScratch;
     out.boundKey = null;
-    out.part = null; out.sceneX = worldX; out.sceneZ = worldZ;
+    out.part = null; out.sceneX = worldX; out.sceneY = worldY; out.sceneZ = worldZ;
     out.skidX = 0; out.skidY = 0; out.skidZ = 0;
     if (!mesh) {
       out.x = worldX; out.y = worldY; out.z = worldZ;
