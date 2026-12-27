@@ -115,6 +115,13 @@ test('a recovering ship refuses a sub-shove graze at the law level', () => {
   assert.equal(refused.durationS, 0, 'a graze inside the stabilization window must not re-tumble');
   assert.equal(refused.entrySpin, 0);
   assert.equal(refused.shoveBeatS, 0);
+  const fragile = { ...graze, stabilityDv: 20 };
+  assert.ok(resolveHitstunLaw(fragile).flipSpin > 0, 'the same graze topples an unprotected light hull');
+  const protectedHit = resolveHitstunLaw({ ...fragile, recovering: true });
+  assert.equal(protectedHit.u, open.u, 'reentry measures the actual hit before the spin boost');
+  assert.equal(protectedHit.durationS, 0);
+  assert.ok(resolveHitstunLaw({ ...fragile, recovering: true, deltaV: SHOVE_DELTA_V }).durationS > 0,
+    'a full shove can still break through recovery');
 });
 
 test('four chained shove hits add strictly less each and never exceed 5.0 s continuous', () => {

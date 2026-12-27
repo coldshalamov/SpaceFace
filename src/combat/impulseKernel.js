@@ -342,7 +342,8 @@ export function resolveHitstunLaw(input = {}) {
   const worldBody = input.worldBody === true;
   const attackerMass = worldBody ? HITSTUN_LAW.worldRefMass : input.attackerMass;
   const mF = hitstunMassFactor(attackerMass, input.victimMass, worldBody ? { min: 0 } : {});
-  let u = k * mF;
+  const impactU = k * mF;
+  let u = impactU;
   // A source may state its own stun length (the Filament wire). Speed then does not set it; a
   // heavier hull still shakes it off sooner, and the chain, recovery and continuous limits apply.
   const statedS = nonNegative(input.stunS);
@@ -402,13 +403,13 @@ export function resolveHitstunLaw(input = {}) {
       : rawSpin)
     : 0;
   if (toppled) flipSpin = Math.max(flipSpin, Math.PI * 2 * STABILITY_LAW.minTurns / durationS);
-  // SFQ-B036 — a stabilizing ship shrugs sub-shove grazes instead of re-tumbling: the
-  // recovery window is its own beat, not an opening for a light follow-up.
+  // SFQ-B036 — test the delivered impulse. The spin boost for a fragile hull
+  // raises u to at least 0.30 and must not turn a graze into a second shove.
   const chainCount = nonNegativeInteger(input.chainCount);
   const recovering = input.recovering === true;
-  if (recovering && durationS > 0 && u < HITSTUN_CHAIN_LAW.recoveryReentryMinU) {
+  if (recovering && durationS > 0 && impactU < HITSTUN_CHAIN_LAW.recoveryReentryMinU) {
     return Object.freeze({
-      k, mF, u, durationS: 0, entrySpin: 0, shoveBeatS: 0, worldBody,
+      k, mF, u: impactU, durationS: 0, entrySpin: 0, shoveBeatS: 0, worldBody,
       ...(hasLeverArm ? { flipSpin: 0, leverArm } : {}),
     });
   }
