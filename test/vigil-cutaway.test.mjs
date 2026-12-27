@@ -99,6 +99,32 @@ test('the three real Ceres wreck levels lift their bridge and aft arch only for 
   view(150, -50);
   view(150, -50, 634, 240);
   assert.ok(obstruction(levels[0], 150, -50), 'an establishing shot keeps the clock tower');
+  // A real diagonal pass. The look crosses the pressure wall first and the
+  // flight camera used to dolly from 1.24x to 7.3x, masking the entire ship.
+  pilot.set(-128, 0, 16);
+  eye.position.set(-72, 20, 11);
+  beginCameraRoofFrame(18, -152, 19.1, pilot);
+  try { assert.equal(cameraRoofAt(world, -85, 11.4), -Infinity); } finally { endCameraRoofFrame(); }
+  function sternHit(level, z) {
+    const aim = new THREE.Vector3(pilot.x, 0, z).sub(eye.position);
+    ray.far = aim.length();
+    ray.set(eye.position, aim.normalize());
+    return ray.intersectObjects(level.children, false)[0];
+  }
+  assert.ok(sternHit(levels[0], 25), 'the wall really covers a wing');
+  scene.userData.updateVigilCutaway(eye, pilot);
+  for (const level of levels) {
+    for (const z of [7, 16, 25]) assert.ok(!sternHit(level, z), 'pilot and both shoulders are clear');
+    ray.set(new THREE.Vector3(150, 22, -50), new THREE.Vector3(0, 0, 1));
+    ray.far = 120;
+    assert.ok(ray.intersectObjects(level.children, false).length, 'the next bay remains intact');
+  }
+  view(-128, 16);
+  for (const level of levels) assert.ok(!obstruction(level, -128, 16), 'a switch above the same wing stays clear');
+  view(150, -50, 634, 240);
+  pilot.set(-128, 0, 16);
+  eye.position.set(-72, 20, 11);
+  assert.ok(sternHit(levels[0], 25), 'crossing indices restore after departure');
 });
 
 test('grouped mounted bins keep their cut across a rebase and release it on a replacement or ancestor removal', () => {

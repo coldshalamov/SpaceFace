@@ -226,13 +226,14 @@ export function nearbySolidScale(roofAt, lookX, lookZ, eyeY, currentScale) {
  * @param {{vx:number,vz:number}} [motion] pilot velocity, independent of the view's orbit
  * @returns {number} dolly scale to apply to (rx, ry, rz)
  */
-export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity, viewMix, motion) {
+export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity, viewMix, motion, pilot) {
   // One frame's roof queries share a validated structural snapshot (see cameraRoofAt). The bracket
   // closes even if a caller's roof callback throws, so no snapshot outlives the frame.
   if (typeof roofAt !== 'function' || !(ry > 1)) {
     return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, 0);
   }
-  beginCameraRoofFrame(viewMix > .98 ? ry : Infinity, tx, tz);
+  // An openable interior needs the hull, not just the point ahead of its nose.
+  beginCameraRoofFrame(pilot || viewMix > .98 ? ry : Infinity, tx, tz, pilot);
   try {
     const stern = Math.min(1, Math.max(0, viewMix || 0));
     const scale = stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, stern, motion);

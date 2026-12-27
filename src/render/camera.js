@@ -1580,7 +1580,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
         const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling, _racingBlend.mix,
-          launching == null ? _racingMotion : null);
+          launching == null ? _racingMotion : null,
+          p && !_deathCam && !photo?.active && launching == null ? _racingAnchor : null);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;
