@@ -28,11 +28,11 @@ export const DEFAULT_BLOOM_STRENGTH = 0.40;
 export const DEFAULT_POST_PRESENTATION = Object.freeze({ grain: 0, vignette: 0, grade: 0, toe: 0 });
 /** Shared pipeline-option defaults consumed by the renderer transition and post graph owners. */
 export const DEFAULT_POST_OPTIONS = Object.freeze({
+  ...DEFAULT_POST_PRESENTATION,
   bloom: true,
   bloomThreshold: 1.0,
   exposure: 1.0,
   acesToneMapping: true,
-  ...DEFAULT_POST_PRESENTATION,
 });
 // A linear-space toe of 0.020 encoded to an RGB floor around byte 35-42, not the documented
 // perceptual target around byte 12. This calibrated value lands at roughly 11/12/14 after sRGB and

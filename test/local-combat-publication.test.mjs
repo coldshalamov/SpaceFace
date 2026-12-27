@@ -140,6 +140,14 @@ test('Continue restore rebuilds the journal before staging the restored table pi
       assert.equal(reply.journalEnd, host.host.journal.getWriteSequence());
       assert.equal(reply.pack?.start, reply.journalStart);
       assert.equal(reply.pack?.end, reply.journalEnd);
+      const rebuildsAfterRestore = host.host.journalRebuildCount;
+      const emitsBeforeFlight = host.host.gameStartedEmits;
+      const flight = await host.send(0, { kind: 'mode', mode: 'flight' });
+      assert.equal(flight.journalFullRebuild, false, 'Continue flight adds no boot game:started rebuild');
+      assert.equal(host.host.journalRebuildCount, rebuildsAfterRestore,
+        'Continue does not force a clean journal to rebuild on flight');
+      assert.equal(host.host.gameStartedEmits, emitsBeforeFlight,
+        'Continue consumes no boot game:started receipt');
     } finally { host.onDirective = null; }
   } finally { host.dispose(); }
 });

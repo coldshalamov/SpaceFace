@@ -74,6 +74,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'game:load',
   'game:new',
   'game:save',
+  'game:startFailed',
   'helix:docketChoice',
   'hud:layoutChanged',
   'ilexArk:accept',
@@ -297,7 +298,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'game:over:dismissed',
   'game:retryStart',
   'game:sessionNoteSaved',
-  'game:startFailed',
   'hud:recallObjective',
   'hud:receiptGeometryChanged',
   'lane:facadeMiss',
@@ -371,4 +371,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=241 dynamic=18 legacy=7 excluded=8 total=242 knownUnforwarded=94
+// provenance: census=242 dynamic=18 legacy=7 excluded=8 total=243 knownUnforwarded=93
