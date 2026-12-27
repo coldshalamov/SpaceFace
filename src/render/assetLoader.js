@@ -1549,15 +1549,15 @@ async function createRuntime(renderer) {
   const gltf = new mod.GLTFLoader();
   decoders.gltf = true;
 
-  await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
+  const bindDecoders = await attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders);
 
   const residency = getAssetResidency(renderer);
   const renderPackages = createRenderPackageLoader({
     residency,
     counters: boundPerfCountersForRenderer(renderer),
     fetchImpl: fetchAuthoredAsset,
-    configureGltfLoader: async (loader, metadata) => {
-      await attachRuntimeDecoders(loader, renderer, decoders, disposableDecoders);
+    configureGltfLoader(loader, metadata) {
+      bindDecoders(loader);
       registerReaverTrim(loader, metadata);
     },
     prepareDecoded(decoded, packageMetadata, renderUrl, plan) {
@@ -1867,7 +1867,10 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   }
 }
 
+// A fresh parser owns each package and its verified resource bindings. The
+// renderer runtime owns one decoder set until its last pending decode leaves.
 async function attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoders) {
+  let registerEmbedded = null;
   if (typeof gltf.setKTX2Loader === 'function') {
     try {
       // Shared across runtimes (main + preview). Runtime retirement only releases a ref —
@@ -1893,6 +1896,7 @@ async function attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoder
       try {
         const { registerEmbeddedKtx2Textures } = await import('./embeddedKtx2Textures.js');
         gltf.register(registerEmbeddedKtx2Textures);
+        registerEmbedded = registerEmbeddedKtx2Textures;
       } catch (error) {
         warnOnce('embedded-ktx2', '[assetLoader] embedded KTX2 fast path unavailable; using the stock GLTF texture path', error);
       }
@@ -1922,6 +1926,15 @@ async function attachRuntimeDecoders(gltf, renderer, decoders, disposableDecoder
       warnOnce('meshopt-loader', '[assetLoader] Meshopt decoder unavailable; meshopt-compressed meshes will fail', error);
     }
   }
+
+  // No late module import, capability query, worker pool or lease per GLB.
+  const { ktx2Loader, dracoLoader, meshoptDecoder } = gltf;
+  return function bindPackageDecoders(loader) {
+    if (ktx2Loader) loader.setKTX2Loader(ktx2Loader);
+    if (registerEmbedded) loader.register(registerEmbedded);
+    if (dracoLoader) loader.setDRACOLoader(dracoLoader);
+    if (meshoptDecoder && loader.meshoptDecoder !== meshoptDecoder) loader.setMeshoptDecoder(meshoptDecoder);
+  };
 }
 
 function compileBlueprint(url, gltf, expectedSlot, residencyRegistration = null) {

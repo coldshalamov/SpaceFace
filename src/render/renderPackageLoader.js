@@ -1988,7 +1988,10 @@ export async function decodeGlbBuffer(bytes, options = {}) {
       return { name: 'SpaceFaceVerifiedExternalKtx2Resources' };
     });
   }
-  if (typeof options.configureGltfLoader === 'function') await options.configureGltfLoader(loader);
+  if (typeof options.configureGltfLoader === 'function') {
+    const setup = options.configureGltfLoader(loader);
+    if (setup?.then) await setup;
+  }
   trace?.('parse:queued');
   const gltf = await scheduleGltfParse(() => {
     trace?.('parse:start');

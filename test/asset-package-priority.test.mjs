@@ -31,15 +31,17 @@ test('a retried package can promote its own queued parse after a previous visibl
         json: async () => JSON.parse(bytes.toString('utf8')),
         arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
     };
-    const events = [];
-    GLTFLoader.prototype.parseAsync = async () => {
+    const events = [], parsers = [];
+    GLTFLoader.prototype.parseAsync = async function () {
+      parsers.push(this);
       events.push('asset');
       throw new Error('fixture decode failure forces a fresh package generation');
     };
     const { loadAuthoredPart, disposeAuthoredAssetRuntime } = await import(${JSON.stringify(assetLoaderUrl)});
     const { scheduleGltfParse, withVisibleDecodeClass } = await import(${JSON.stringify(decodeBudgetUrl)});
     const { beginPacedFrame, afterPresentStats } = await import(${JSON.stringify(paceUrl)});
-    const renderer = { extensions: { has: () => false } };
+    let probes = 0;
+    const renderer = { extensions: { has: () => { probes++; return false; } } };
     const url = 'assets/ships/release/parts/places/place_47a_rescue_capsule.glb';
     const load = (options = {}) => loadAuthoredPart(url, { renderer, slot: 'place', optional: true, ...options });
     const tick = () => new Promise((resolve) => nativeTimeout(resolve, 0));
@@ -67,6 +69,7 @@ test('a retried package can promote its own queued parse after a previous visibl
       await tick();
       await drainUntil(Promise.all([creator, deadlineJoin, visibleJoin, firstPeer]));
       assert.deepEqual(events.splice(0), ['asset', 'peer'], 'deadline join keeps the visible creator ahead');
+      const firstProbes = probes;
       await tick();
       wakeArmed = false;
       let releaseVisible;
@@ -81,6 +84,14 @@ test('a retried package can promote its own queued parse after a previous visibl
       await tick();
       await drainUntil(Promise.all([retry, retryJoin, retryPeer]));
       assert.deepEqual(events, ['asset', 'peer'], 'a visible join promotes the fresh ambient retry');
+      assert.equal(parsers.length, 2);
+      assert.notEqual(parsers[0], parsers[1], 'the failed generation cannot retain its parser');
+      assert.ok(firstProbes > 0 && parsers[0].ktx2Loader && parsers[0].dracoLoader);
+      assert.equal(probes, firstProbes, 'no renderer query for a later package');
+      for (const key of ['ktx2Loader', 'dracoLoader', 'meshoptDecoder']) {
+        assert.equal(parsers[1][key], parsers[0][key], key + ' belongs to the runtime');
+      }
+      assert.equal(parsers[1].pluginCallbacks.length, parsers[0].pluginCallbacks.length);
     } finally { await disposeAuthoredAssetRuntime(renderer); }
   `], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', timeout: 30000, windowsHide: true });
   assert.equal(result.status, 0, result.stderr || result.error?.message || result.stdout);
