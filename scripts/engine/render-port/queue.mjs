@@ -1,5 +1,4 @@
 // Find the next small batch in a committed tree. Deliberately lexical, never an acceptance gate.
-import { runQuick } from './check.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -13,24 +12,15 @@ if (list || begin || job !== undefined) {
   const root = new URL('../../../plans/first-hour/render-port/', import.meta.url);
   const cards = ['CPU.md', 'WORK.md'].flatMap(file =>
     readFileSync(new URL(file, root), 'utf8').split(/^## /m).slice(1));
-  const id = begin ? 'A0' : job;
-  const card = cards.find(c => c.startsWith(id + ' '));
+  const card = begin ? readFileSync(new URL('GOAL.md', root), 'utf8').split(/^## /m)[1]
+    : cards.find(c => c.startsWith(job + ' '));
   if (list) console.log(cards.map(c => c.split(/\r?\n/)[0]).join('\n'));
   else if (!card) { console.error('Unknown job. Use --list'); process.exitCode = 2; }
   else {
     if (begin) {
       const base = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], { encoding: 'utf8' }).trim();
-      console.log('CPU baseline', base, '| committed modules only');
-      const step = args => {
-        const r = runQuick(args, { stdio: 'inherit' });
-        if (r.status !== 0) {
-          console.error('Start incomplete. Read A0 and isolate the failed step. Exit 75 means deferred.');
-          process.exit(r.status ?? 2);
-        }
-      };
-      step(['scripts/engine/render-port/check.mjs', '--base=' + base, 'A0','A1','A2','A3','A4','A5','A6','C0']);
-      step(['scripts/test-kit/own-tree.mjs', '--base=' + base, '--', 'node', '--expose-gc',
-        'scripts/engine/main-lane-bench.mjs', '--scene=swarm6', '--warm=30', '--steps=60', '--brief']);
+      console.log('Adventure drawing baseline', base, '| committed modules only');
+      console.log('Start with the Helios traffic frame. Focused tests for this slice: node scripts/engine/render-port/check.mjs A4 R6');
     }
     console.log(card.trim());
   }

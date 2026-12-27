@@ -10,8 +10,9 @@ import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const [ref, ...extra] = process.argv.slice(2);
-if (!ref || ref.startsWith('-') || extra.length) {
-  console.error('Usage: npm run flight -- <commit>   (HEAD compares local edits)');
+const [order] = extra;
+if (!ref || ref.startsWith('-') || extra.length > 1 || (order !== undefined && !/^--order=(AB|BA)$/.test(order))) {
+  console.error('Usage: npm run flight -- <commit> [--order=AB|BA]   (A = commit, B = local edits)');
   process.exit(2);
 }
 
@@ -37,7 +38,7 @@ if (!inheritedOwnerHoldsLock()) {
   if (process.platform === 'win32') {
     process.env.SPACEFACE_SLOT_MIN_FREE_GB = String(Math.max(11.5, Number(process.env.SPACEFACE_SLOT_MIN_FREE_GB) || 0));
   }
-  const status = invoke('scripts/fleet/game-lock.mjs', 'run', '--', 'node', 'scripts/compare-flight.mjs', ref);
+  const status = invoke('scripts/fleet/game-lock.mjs', 'run', '--', 'node', 'scripts/compare-flight.mjs', ref, ...extra);
   if (status === 75) console.error('Flight deferred. The game and Windows reserve need about 12 GiB available. Check disk and commit headroom too.');
   process.exit(status);
 }
@@ -61,8 +62,10 @@ try {
     run('scripts/create-source-baseline.mjs', '--all-runtime', '--out=' + arm.file,
       arm.side === 'before' ? '--commit=' + ref : '--working-tree');
   }
-  // Avoid systematically assigning a cold driver cache to the baseline.
-  for (const arm of Math.random() < .5 ? pair : [...pair].reverse()) {
+  // Randomize ordinary runs. Allow deliberate AB / BA comparisons on the same build.
+  const beforeFirst = order ? order === '--order=AB' : Math.random() < .5;
+  console.log('Flight order', beforeFirst ? 'AB' : 'BA', '| A =', ref, '| B = working tree');
+  for (const arm of beforeFirst ? pair : [...pair].reverse()) {
     run('scripts/probe-player-build.mjs',
       '--root=.', '--route-only', '--electron', '--flight-cadence=20', '--flight-fire',
       '--label=' + arm.label, '--baseline-source=' + arm.file);

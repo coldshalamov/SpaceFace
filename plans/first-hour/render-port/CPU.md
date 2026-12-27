@@ -4,7 +4,7 @@ Print one job with `node scripts/engine/render-port/queue.mjs --job=A3`. Run `no
 
 ## A0 Find what holds up the next picture
 
-**Lead · first 20 minutes.** `--start` already ran the cheap checks and Swarm 6 handoff. Keep its SHA. Worker step includes packing. Main total contains its substeps. This in-process run omits message transport, real scheduling, rendering and display. Treat heap growth as a clue.
+**For a measured simulation problem.** Use the optional Swarm 6 handoff in CHECKS. Worker step includes packing. Main total contains its substeps. This in-process run omits message transport, real scheduling, rendering and display. Treat heap growth as a clue.
 
 - Run `node scripts/engine/render-port/costs.mjs $capture` on a recent matching play-route directory. Without one, use the two opening routes in CHECKS once for the batch. Older captures can suggest a first edit. Separate Swarm combat and Adventure traffic. Keep failures, wait time and missing fields visible.
 - In the slow windows use existing `src/core/frameTruth.js` and the frame ledger. Follow one input sequence through receipt, worker drain, simulation tick, pack, publication, main apply, camera, preparation, effects, draw/post, HUD and first correct submission. Join by generation and tick. Mark work that overlaps, queues, wake-up delays, picture age and gaps. Inspect individual slow frames before changing scheduling. Never sum group percentiles or call submit time GPU time.
