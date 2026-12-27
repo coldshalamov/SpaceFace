@@ -175,6 +175,66 @@ test('a carrier weld stays on metal as the hull turns and drops out of the camer
   assert.equal(host._updateSalvageLamp(1), false);
 });
 
+test('welds and held sparks stay on a ruptured plate through admission, bank and rebase', t => {
+  const scene = new THREE.Scene(), root = new THREE.Group(), hinge = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(24, 3, 5), new THREE.MeshBasicMaterial());
+  panel.position.x = 8;
+  panel.updateMatrix();
+  panel.matrixAutoUpdate = false;
+  root.add(hinge);
+  hinge.add(panel);
+  scene.add(root);
+  root.position.set(120, 14, -58);
+  const wreck = { id: 2, type: 'wreck', pos: { x: 120, y: 14, z: -58 }, radius: 18,
+    data: { salvagePool: { scrap: 2 } } };
+  const state = { playerId: 1, render: { meshes: new Map([[2, root]]) }, settings: { video: { motionReduce: true } },
+    entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }], [2, wreck]]), entityList: [wreck] };
+  const host = Object.assign(Object.create(vfx), { state, _scene: scene });
+  t.after(() => {
+    panel.geometry.dispose(); panel.material.dispose();
+    host._salvageLamp?.mesh.geometry.dispose(); host._salvageLamp?.mesh.material.dispose();
+  });
+  root.userData.authoredAssetState = 'awaiting-authored-admission';
+  hinge.visible = false;
+  assert.equal(host._updateSalvageLamp(1), false, 'the hidden stand-in does not shed sparks');
+  root.userData.authoredAssetState = 'authored';
+  root.userData.hull = hinge;
+  hinge.visible = true;
+  const read = () => {
+    // The lamps run before the normal scene matrix walk.
+    assert.equal(host._updateSalvageLamp(1), true);
+    const { positions, indexCount } = host._salvageLamp.scratch;
+    assert.equal(indexCount, 6 * SALVAGE_LAMP_QUADS_PER_WRECK);
+    scene.updateMatrixWorld(true);
+    const inverse = panel.matrixWorld.clone().invert();
+    return Array.from({ length: 4 * SALVAGE_LAMP_QUADS_PER_WRECK }, (_, i) =>
+      new THREE.Vector3().fromArray(positions, 3 * i).applyMatrix4(inverse));
+  };
+  const first = read();
+  wreck.pos.x += 25; // the authoritative tick can lead the displayed hull
+  root.position.set(-220, 56, 219);
+  root.rotation.set(0.31, 1.2, -0.5);
+  hinge.rotation.z = 0.65;
+  read().forEach((point, i) => assert.ok(point.distanceTo(first[i]) < 0.0001, 'plate-local corner ' + i));
+  panel.visible = false;
+  assert.equal(host._updateSalvageLamp(1), false);
+  panel.visible = true;
+  read();
+
+  // A refit can expose a much smaller cut beyond the ordinary vertex budget.
+  const cut = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  t.after(() => { cut.geometry.dispose(); cut.material.dispose(); });
+  cut.material.userData.hulkCut = true;
+  cut.position.set(8, 1.5, 0);
+  for (let i = 0; i < 12; ++i) hinge.add(panel.clone());
+  hinge.add(cut);
+  const refit = read();
+  for (const k of [1, 4]) {
+    const mid = refit[4 * k].lerp(refit[4 * k + 2], 0.5);
+    assert.ok(Math.abs(Math.abs(mid.x) - 0.5) < 0.07, 'within the weld lift of the fracture');
+  }
+});
+
 test('a live lamp follows its moving wreck until stripped, distant or gone', () => {
   const player = { id: 1, pos: { x: 0, z: 0 } };
   const wreck = { id: 2, type: 'wreck', pos: { x: 40, z: 20 }, radius: 10,

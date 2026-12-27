@@ -315,10 +315,20 @@ test('bow reflectors fit the player skin once, stay on the projector and yield t
     assert.equal(lantern.visible, false);
     const socket = new THREE.Group();
     socket.name = 'HOOK_HEADLIGHT'; socket.position.x = 11;
-    hull.add(socket); root.userData.__socketCache = new Map();
+    const carrier = new THREE.Group();
+    carrier.position.z = 1.5; carrier.rotation.z = .18;
+    hull.add(carrier); carrier.add(socket); root.userData.__socketCache = new Map();
+    scene.updateMatrixWorld(true);
+    carrier.matrixAutoUpdate = socket.matrixAutoUpdate = false;
     runtime.prepare(.1, camera, membrane, meshes);
     assert.equal(lantern.visible, false);
     assert.ok(socket.getWorldPosition(seat).distanceTo(playerHeadlight.position) < 1e-8);
+    root.position.set(82, 6, -762); hull.rotation.set(.7, 0, -.46, 'ZYX');
+    runtime.prepare(.016, camera, membrane, meshes);
+    scene.updateMatrixWorld(true);
+    assert.ok(socket.getWorldPosition(seat).distanceTo(playerHeadlight.position) < 1e-8);
+    const axis = new THREE.Vector3(1, 0, 0).transformDirection(socket.matrixWorld);
+    assert.ok(axis.dot(playerHeadlight.target.position.clone().sub(playerHeadlight.position).normalize()) > .99999);
     runtime.clear();
     assert.equal(playerHeadlight.intensity, 0);
   } finally {
@@ -326,6 +336,53 @@ test('bow reflectors fit the player skin once, stay on the projector and yield t
     hull.geometry.dispose(); hull.material.dispose();
   }
   assert.ok(!lantern.parent);
+});
+
+test('the dipped projector rides the scaled hull through a bank, climb and centre gun refit', () => {
+  const { runtime, scene, state, camera } = harness();
+  const { lantern, playerHeadlight: light, headlights: { look } } = runtime;
+  const root = new THREE.Group(), hull = new THREE.Group();
+  const skin = new THREE.Mesh(new THREE.BoxGeometry(1.6, .6, 1), new THREE.MeshStandardMaterial());
+  scene.add(root); root.add(hull); root.userData.hull = hull;
+  hull.add(skin); hull.scale.setScalar(10);
+  state.camera = { zoomView: 'racing' };
+  const meshes = new Map([[1, root]]), membrane = { toLocal: (p, out) => Object.assign(out, p) };
+  const draw = () => runtime.prepare(.1, camera, membrane, meshes);
+  const dip = look.aimHeight - look.height;
+  try {
+    root.rotation.y = .77; hull.rotation.set(.68, 0, .54, 'ZYX');
+    draw();
+    const seat = hull.worldToLocal(lantern.position.clone());
+    assert.ok(seat.x > .8 && seat.x < .85 && seat.y > 0 && Math.abs(seat.z) < 1e-8);
+    const barrel = new THREE.Group();
+    barrel.userData.pylonFit = 0;
+    const steel = new THREE.Mesh(skin.geometry, skin.material);
+    steel.position.set(.85, .042, 0); steel.scale.set(.2, .1, .2);
+    barrel.add(steel); hull.add(barrel);
+    root.userData.fittedGuns = [{ tip: [1.01, .042, 0], width: .2 }];
+    draw();
+    hull.worldToLocal(seat.copy(lantern.position));
+    assert.ok(seat.y < 0 && seat.x > .8 && seat.x < .85, 'the lamp clears the gun and stays on the skin');
+    skin.raycast = () => assert.fail('repeated the fit for a pose change');
+    for (const pitch of [.54, -.54, 0]) {
+      root.position.set(-120, 12, -888); root.rotation.y += .6;
+      hull.position.set(.4, pitch, -.1);
+      hull.rotation.set(-.68, 0, pitch, 'ZYX');
+      draw();
+      assert.ok(hull.localToWorld(seat.clone()).distanceTo(light.position) < 1e-8);
+      assert.ok(lantern.position.distanceTo(light.position) < 1e-8);
+      const nose = new THREE.Vector3(1, 0, 0).transformDirection(hull.matrixWorld);
+      assert.ok(nose.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(lantern.quaternion)) > .99999);
+      const beam = light.target.position.clone().sub(light.position);
+      assert.ok(Math.abs(beam.y - (look.aimDistance * Math.sin(pitch) + dip * Math.cos(pitch))) < 1e-8);
+      assert.ok(beam.angleTo(nose) < look.angle * (1 - look.penumbra), 'the flight path stays in the bright cone');
+    }
+    state.camera.zoomView = 'overhead'; hull.rotation.z = .54;
+    draw();
+    assert.ok(Math.abs(light.target.position.y - light.position.y - dip) < 1e-8);
+  } finally {
+    runtime.dispose(); skin.geometry.dispose(); skin.material.dispose();
+  }
 });
 
 test('a solar pass cannot cancel the bow projector and the laptop profile can skip all live maps', () => {

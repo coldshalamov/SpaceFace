@@ -123,20 +123,24 @@ function createPointerPicker(state, viewport) {
     if (!view || !meshes || x < 0 || y < 0 || x >= viewport.width || y >= viewport.height) return false;
     const moving = activityFrame?.exactDynamicEntities || indexedTypeScan(state, 'shipLike');
     for (const e of moving) {
-      if (!e || e.id === state.playerId || !isSelectableWorldObject(e)) continue;
-      const root = meshes.get(e.id);
+      const id = e?.id;
+      if (id == null || id === state.playerId) continue;
+      const root = meshes.get(id);
       if (!root?.visible || (state.render.scene && !root.parent)) continue;
       const body = root.userData?.asteroidInstanceBody;
       const member = body ? readAsteroidDraw(body, draw) : undefined;
-      if (member === null || (member && (member.entityId !== e.id || member.ownerRoot !== root))) continue;
+      if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
       const matrix = member ? draw : root.matrixWorld;
-      const prev = nearby.get(e.id) === root && poses.get(root);
+      const prev = nearby.get(id) === root && poses.get(root);
       point.setFromMatrixPosition(matrix);
       if (prev && point.distanceToSquared(prev) * pxPerUnit * pxPerUnit < slop * slop) continue;
       point.applyMatrix4(view);
       const radius = LINE_EDGE_PX + (e.radius || 0) * pxPerUnit;
+      // Only a crossing can invalidate the miss. Leave the live selection
+      // flags alone for everything else, especially offscreen movers.
       if (Math.abs((1 + point.x) * viewport.width / 2 - x) <= radius
-        && Math.abs((1 - point.y) * viewport.height / 2 - y) <= radius) return true;
+        && Math.abs((1 - point.y) * viewport.height / 2 - y) <= radius
+        && isSelectableWorldObject(e)) return true;
     }
     return false;
   }

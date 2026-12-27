@@ -156,21 +156,32 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
   let emitted = base;
 
   // Corners 0 and 2 are the hot waist, 1 and 3 the black points; the quad's diagonal runs along the waist.
-  const emitGlint = (gx, gz, angle, length, width, bright, heat, y, slope) => {
+  const emitGlint = (gx, gz, angle, length, width, bright, heat, y, slope, lip) => {
     if (emitted >= out.quadCapacity) return;
+    const frame = lip?.mount?.frame.elements;
     const o = emitted * 12;
-    const ax = Math.cos(angle) * length, az = Math.sin(angle) * length;
-    const wx = -Math.sin(angle) * width, wz = Math.cos(angle) * width;
-    p[o] = gx + wx; p[o + 2] = gz + wz;
-    p[o + 3] = gx + ax; p[o + 5] = gz + az;
-    p[o + 6] = gx - wx; p[o + 8] = gz - wz;
-    p[o + 9] = gx - ax; p[o + 11] = gz - az;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const ax = cos * length, az = sin * length;
+    const wx = -sin * width, wz = cos * width;
     for (let v = 0; v < 4; v++) {
-      const b = v % 2 ? 0 : bright;
-      p[o + v * 3 + 1] = y + (v % 2 ? slope * length : seams ? width * .73 : 0) * (v < 2 ? 1 : -1);
-      c[o + v * 3] = cr * b;
-      c[o + v * 3 + 1] = cg * b * (0.55 + 0.45 * heat);
-      c[o + v * 3 + 2] = cb * b * (0.3 + 0.7 * heat);
+      const j = o + v * 3;
+      const tip = v % 2, sign = v < 2 ? 1 : -1;
+      const u = gx + (tip ? ax : wx) * sign;
+      const h = y + (tip ? slope * length : seams ? width * .73 : 0) * sign;
+      const w = gz + (tip ? az : wz) * sign;
+      // Fitted vertices already include the presented pose and frame origin.
+      // The loose, planar fallback still uses the caller's local coordinates.
+      if (frame) {
+        p[j] = frame[0] * u + frame[4] * h + frame[8] * w + frame[12];
+        p[j + 1] = frame[1] * u + frame[5] * h + frame[9] * w + frame[13];
+        p[j + 2] = frame[2] * u + frame[6] * h + frame[10] * w + frame[14];
+      } else {
+        p[j] = u; p[j + 1] = h; p[j + 2] = w;
+      }
+      const b = tip ? 0 : bright;
+      c[j] = cr * b;
+      c[j + 1] = cg * b * (0.55 + 0.45 * heat);
+      c[j + 2] = cb * b * (0.3 + 0.7 * heat);
     }
     emitted += 1;
   };
@@ -182,12 +193,13 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
   const tilt = seams ? .43 : 0;
   for (let k = 0; k < SALVAGE_LAMP_TEARS; k++) {
     const lip = seams?.[k];
-    const at = lip ? Math.atan2(lip.z - z, lip.x - x) : tearAngle(k);
-    const r = halfW * (.58 + .3 * glintRoll(seed, k + 20));
+    if (lip?.mount?.visible === false) continue;
+    const at = lip ? lip.angle ?? Math.atan2(lip.z - z, lip.x - x) : tearAngle(k);
+    const r = lip ? 0 : halfW * (.58 + .3 * glintRoll(seed, k + 20));
     const lean = at + Math.PI / 2 + (glintRoll(seed, k + 40) - .5) * 1.5;
     emitGlint(lip?.x ?? x + Math.cos(at) * r, lip?.z ?? z + Math.sin(at) * r, lean,
       size * (.088 + .116 * glintRoll(seed, k + 60)), size * (.013 + .009 * glintRoll(seed, k + 80)),
-      glow * 3.8, .55 * glow, lip ? lip.y + .065 : SALVAGE_LAMP_Y, k % 2 ? -tilt : tilt);
+      glow * 3.8, .55 * glow, lip ? lip.y + .065 : SALVAGE_LAMP_Y, k % 2 ? -tilt : tilt, lip);
   }
   const t = Number.isFinite(simTime) ? simTime : 0;
   for (let k = 0; k < SALVAGE_LAMP_SPARKS; k++) {
@@ -197,13 +209,14 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, i
     const roll = life * 7 + k;
     const key = Math.floor(glintRoll(seed, roll + 120) * SALVAGE_LAMP_TEARS);
     const lip = seams?.[key];
-    const from = lip ? Math.atan2(lip.z - z, lip.x - x) : tearAngle(key);
+    if (lip?.mount?.visible === false) continue;
+    const from = lip ? lip.angle ?? Math.atan2(lip.z - z, lip.x - x) : tearAngle(key);
     const angle = from + (glintRoll(seed, roll + 140) - .5) * .9;
     const r = (lip ? 0 : .62 * halfW) + size * .61 * age * (1.6 - .6 * age);
     const rise = tilt * (glintRoll(seed, roll + 160) * 2 - .45);
     emitGlint((lip?.x ?? x) + Math.cos(angle) * r, (lip?.z ?? z) + Math.sin(angle) * r, angle,
       size * (.065 - .041 * age), size * .0085, glow * 4 * (1 - age) ** 1.5, 1 - .8 * age,
-      lip ? lip.y + .065 + rise * r : SALVAGE_LAMP_Y, rise);
+      lip ? lip.y + .065 + rise * r : SALVAGE_LAMP_Y, rise, lip);
   }
   out.indexCount = emitted * 6;
   return out;

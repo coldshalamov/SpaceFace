@@ -257,6 +257,30 @@ test('nav lights, plumes and VFX leaves are not body geometry', () => {
   assert.equal(collectPresentedBodyLeaves(root).length, 0, 'no body leaves means no pick');
 });
 
+test('live effect tags veto a body without touching unrelated payloads or retaining old flags', () => {
+  const { root, mesh } = bodyRoot(0, 0);
+  const tags = { noHighlight: false };
+  const data = mesh.userData = Object.create(tags);
+  Object.defineProperty(data, 'payload', {
+    enumerable: true, get() { assert.fail('irrelevant presentation metadata read'); },
+  });
+  const leaves = [];
+  const count = () => collectPresentedBodyLeaves(root, leaves).length;
+  assert.equal(count(), 1);
+  tags.noHighlight = true;
+  assert.equal(count(), 0);
+  data.noHighlight = false;
+  assert.equal(count(), 1, 'a local false overrides the inherited tag');
+  for (const key of ['plume', 'engineGlow', 'spacefaceArcadeStructuralFx', 'tetherBeam']) {
+    data[key] = {};
+    assert.equal(count(), 0, key);
+    data[key] = null;
+    assert.equal(count(), 1, key);
+  }
+  delete data.noHighlight;
+  assert.equal(count(), 0, 'inheritance resumes immediately');
+});
+
 test('a cursor ray behind the camera never picks', () => {
   const rock = { id: 1, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, data: {} };
   const entities = new Map([[rock.id, rock]]);

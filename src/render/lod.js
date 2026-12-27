@@ -59,7 +59,8 @@ export const SHIP_LOD_DWELL_S = 0.5;
 // screen-size noise (a camera breathing its zoom, a hull turning edge-on) cannot cross it.
 const HYSTERESIS_RATIO = 0.2;
 
-// Hard cap: an entity presents at most this many level changes per window; past it the level holds.
+// Cap ordinary changes per window. A close flyby can always recover its
+// resident hero tier. That promotion also consumes a slot before stepping down.
 export const LOD_SWAP_CAP = 2;
 export const LOD_SWAP_WINDOW_S = 10;
 
@@ -153,10 +154,9 @@ export function createShipLodState(initialLevel = 'lod0') {
 
 /**
  * Estimate an entity's projected screen-space width in pixels from its world radius and the camera.
- * Uses the solid-angle approximation: projected pixel width ≈ radius * (viewportHeight / distance) for
- * a top-down-ish chase cam (no per-frame projection of every vertex — cheap, called once per entity).
+ * The prop thresholds use a projected radius, unlike the whole-ship diameter bands.
  *
- * @param {{x:number,z:number}} pos - entity world position (Y=0 plane)
+ * @param {{x:number,y?:number,z:number}} pos - presented world position, defaulting to the flight plane
  * @param {number} radius - entity world-space bounding radius
  * @param {THREE.Camera} camera - the active camera (reads position + fov via projection matrix)
  * @param {{width:number,height:number}} viewport
@@ -164,22 +164,40 @@ export function createShipLodState(initialLevel = 'lod0') {
  */
 export function projectedWidthPx(pos, radius, camera, viewport) {
   if (!pos || !camera || !camera.position || !viewport || !radius) return 0;
-  const px = Number(pos.x);
-  const pz = Number(pos.z);
-  if (!Number.isFinite(px) || !Number.isFinite(pz)) return 0;
+  const px = Number(pos.x), py = Number(pos.y ?? 0), pz = Number(pos.z);
+  if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) return 0;
   const { x, y, z } = camera.position;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return 0;
-  const dx = x - px, dz = z - pz;
-  const dist = Math.sqrt(dx * dx + y * y + dz * dz);
-  if (!Number.isFinite(dist)) return 0;
-  if (dist <= 0.0001) return Number(viewport.height) || 0; // inside the object — treat as filling the screen
-  // vertical fov from the projection matrix; fall back to a sensible default if unavailable.
-  const fovY = camera.fov != null ? THREE.MathUtils.degToRad(camera.fov) : Math.PI / 3;
-  const screenHalfH = Math.tan(fovY * 0.5) * dist; // half viewport height at the entity's depth (world units)
-  if (!Number.isFinite(screenHalfH) || screenHalfH <= 0) return 0;
-  const height = Number(viewport.height);
-  if (!Number.isFinite(height) || height <= 0) return 0;
-  return Math.max(0, (radius / screenHalfH) * (height * 0.5));
+  const height = Number(viewport.height), r = Number(radius);
+  if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(r) || r <= 0) return 0;
+  // The submitted projection already includes zoom and any camera view offset.
+  const p = camera.projectionMatrix?.elements;
+  const scale = p ? Math.abs(p[5]) : camera.isOrthographicCamera
+    ? 2 * (camera.zoom ?? 1) / Math.abs(camera.top - camera.bottom)
+    : (camera.zoom ?? 1) / Math.tan(THREE.MathUtils.degToRad(camera.fov ?? 60) * 0.5);
+  if (!Number.isFinite(scale) || scale <= 0) return 0;
+  const pixels = r * scale * height * 0.5;
+  if (camera.isOrthographicCamera) return pixels;
+
+  const view = camera.matrixWorldInverse?.elements, world = camera.matrixWorld?.elements;
+  // Renderer refreshes these before the visibility pass. Detached previews can
+  // move a camera without refreshing its matrices, so keep the range fallback.
+  if (view && p && (camera.parent || !world || (world[12] === x && world[13] === y && world[14] === z))) {
+    const depth = -(view[2] * px + view[6] * py + view[10] * pz + view[14]);
+    if (depth < 0 || depth + r < camera.near) return 0;
+    if (depth > 0.0001) {
+      const vx = view[0] * px + view[4] * py + view[8] * pz + view[12];
+      const vy = view[1] * px + view[5] * py + view[9] * pz + view[13];
+      // Side-on scenery can have almost zero depth while hundreds of units
+      // away. Only use lens depth for centers inside the projected frame.
+      if (Math.abs(p[0] * vx - p[8] * depth) <= depth && Math.abs(p[5] * vy - p[9] * depth) <= depth) {
+        return pixels / depth;
+      }
+    }
+  }
+  const dx = x - px, dy = y - py, dz = z - pz;
+  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return dist <= 0.0001 ? height : pixels / dist;
 }
 
 /**
@@ -199,11 +217,25 @@ export function createLodState() {
     get level() { return level; },
     get lastPx() { return lastPx; },
     get swapTimes() { return swaps.slice(); },
-    resolve(px, nowS) {
+    resolve(px, nowS, residentProp = false) {
       const width = Number(px);
       if (!Number.isFinite(width)) return level;
       const timed = Number.isFinite(nowS) && lastPx !== Infinity;
       const presented = level;
+      // A camera cut or boost can turn a tiny speck into half the screen.
+      // Waiting for two dwell windows (or the swap cap) shows the simplified
+      // hull for the entire approach. Resident prop leaves need no I/O, and
+      // ordinary zoom breathing near the 120 px threshold still dwells.
+      if (residentProp && level !== 'lod0' && width >= 2 * LOD_THRESHOLDS.LOD0_ABOVE) {
+        if (timed) {
+          if (swaps.length >= LOD_SWAP_CAP) swaps.shift();
+          swaps.push(nowS);
+        }
+        level = 'lod0';
+        pendingLevel = null;
+        lastPx = width;
+        return level;
+      }
       // Hysteresis: only change level when px moves HYSTERESIS_PX past the current level's boundary.
       if (level === 'lod0') {
         if (width < LOD_THRESHOLDS.LOD0_ABOVE - lodBand(LOD_THRESHOLDS.LOD0_ABOVE)) level = 'lod1';
@@ -264,7 +296,7 @@ export function attachLodState(mesh) {
 // generic selector for props whose detail actually supports a smaller footprint.
 const PRESENTED_BODY_TYPES = new Set(['ship', 'drone', 'freighter', 'reaver', 'fauna']);
 export function resolvePresentedLodLevel(lod, px, nowS, isPlayer = false, type = '') {
-  return isPlayer || PRESENTED_BODY_TYPES.has(type) ? 'lod0' : lod.resolve(px, nowS);
+  return isPlayer || PRESENTED_BODY_TYPES.has(type) ? 'lod0' : lod.resolve(px, nowS, true);
 }
 
 /** Size is useful only to a mounted, size-selectable LOD owner. Pinned bodies

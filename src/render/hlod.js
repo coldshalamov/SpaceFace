@@ -137,16 +137,19 @@ function updateDistantStations(roots, camera, viewport) {
     const { hlod, visualBounds } = data;
     const size = visualBounds?.size;
     const center = visualBounds?.center;
-    const radius = size ? Math.max(hlod.visualRadius,
-      Math.hypot(size[0], size[1], size[2]) * .5 + Math.hypot(center?.[0] || 0, center?.[2] || 0)) : hlod.visualRadius;
-    // An off-axis contact turning out of view mustn't promote on the way
-    // behind the camera. The mounted station is a direct child of the scene.
-    if (!stationView.intersectsSphere(stationSphere.set(root.position, radius))) continue;
     const hull = data.hull?.userData;
     // The gate fits inside its mast sweep. The empty corners of a yawed
     // bounding box can be twice as far out as the outer ring.
-    const drawn = hull?.gateDistanceCut && hull.authoredWorldScale > 0
-      ? Math.max(hlod.visualRadius, 57 * hull.authoredWorldScale) : radius;
+    let drawn = hlod.visualRadius;
+    if (hull?.gateDistanceCut && hull.authoredWorldScale > 0) {
+      drawn = Math.max(drawn, 57 * hull.authoredWorldScale);
+    } else if (size) {
+      drawn = Math.max(drawn, Math.hypot(size[0], size[1], size[2]) * .5
+        + Math.hypot(center?.[0] || 0, center?.[1] || 0, center?.[2] || 0));
+    }
+    // Clip the same sphere we project. Empty box corners crossing the near
+    // plane would otherwise promote a gate already behind the camera.
+    if (!stationView.intersectsSphere(stationSphere.set(root.position, drawn))) continue;
     const diameter = projectedStationDiameter(root.position, drawn, camera, viewport);
     // The armoured circle covers about 80% of the mast-to-keel span.
     // The 21k-triangle medium ring still carries both platforms and all coils.

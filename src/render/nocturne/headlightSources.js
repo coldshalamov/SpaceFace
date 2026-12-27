@@ -1,9 +1,11 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
+import { isChaseFlight } from '../../core/flight/chaseFlight.js';
+import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { seatBowLantern } from './bowLantern.js';
 
 const _box = new Box3();
 const _size = new Vector3();
-import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
+const _localPose = new Matrix4();
 
 const MAX_SHIPS = 24;
 const DEFAULT_OPTIONS = Object.freeze({});
@@ -41,6 +43,24 @@ function findVisibleSocket(root) {
   return found;
 }
 
+// Preparation precedes the scene walk. updateWorldMatrix(true, false) can
+// leave a frozen intermediate node one frame behind its moving parent.
+// Read just the chain, without consuming dirty flags owed to its siblings.
+function mountedPose(node, out) {
+  out.identity();
+  for (; node; node = node.parent) {
+    if (!node.matrixWorldAutoUpdate) return out.premultiply(node.matrixWorld);
+    out.premultiply(node.matrixAutoUpdate
+      ? _localPose.compose(node.position, node.quaternion, node.scale) : node.matrix);
+  }
+  return out;
+}
+
+function releaseOwner(row) {
+  row.entity = row.root = row.hull = row.guns = row.socket = row.socketCache = null;
+  row.lampSize = row.halfLength = 0;
+}
+
 /** Headlights declare sources; NOCTURNE owns their GPU residency. */
 export class NocturneHeadlightSources {
   constructor(registry, { capacity = MAX_SHIPS, look = LOOK_HEADLIGHT } = {}) {
@@ -49,7 +69,7 @@ export class NocturneHeadlightSources {
     this.look = look;
     this.rows = Array.from({ length: capacity }, (_, i) => ({
       entity: null, root: null, socket: null, socketCache: null, distance: Infinity, halfLength: 0,
-      lampSeat: new Vector3(), lampSize: 0, pilot: false,
+      hull: null, guns: null, lampSeat: new Vector3(), lampPose: null, lampSize: 0, pilot: false,
       source: registry.register(`headlight:${i}`, { type: 'spot', intensity: look.intensity,
         color: look.colorHex, range: look.range, decay: look.decay,
         angle: look.angle, penumbra: look.penumbra, enabled: false, priority: 2,
@@ -59,7 +79,7 @@ export class NocturneHeadlightSources {
     this._playerId = null;
     this._local = { x: 0, z: 0 };
     this._forward = new Vector3();
-    this._position = new Vector3();
+    this._socketPose = new Matrix4();
     this._chosen = new Array(capacity).fill(null);
     this._distances = new Float64Array(capacity);
   }
@@ -86,7 +106,7 @@ export class NocturneHeadlightSources {
       }
       // Stable source identity per retained owner, even when distances reorder.
       for (const row of this.rows) {
-        if (row.entity && !this._chosen.includes(row.entity)) { row.entity = null; row.root = null; row.socket = null; row.socketCache = null; }
+        if (row.entity && !this._chosen.includes(row.entity)) releaseOwner(row);
       }
       for (const e of this._chosen) {
         if (!e || this.rows.some(row => row.entity === e)) continue;
@@ -104,9 +124,11 @@ export class NocturneHeadlightSources {
       if (!source.enabled) continue;
       const root = meshes?.get(e.id) || e.view?.root || null;
       const socketCache = root?.userData?.__socketCache ?? null;
-      if (root !== row.root || socketCache !== row.socketCache || row.pilot !== isPlayer
+      const hull = isPlayer && root?.parent ? root.userData?.hull ?? null : null;
+      const guns = hull?.parent?.userData?.fittedGuns ?? root?.userData?.fittedGuns ?? null;
+      if (root !== row.root || hull !== row.hull || guns !== row.guns || socketCache !== row.socketCache || row.pilot !== isPlayer
           || (row.socket && !socketVisibleUnderRoot(row.socket, root))) {
-        row.root = root; row.socket = null;
+        row.root = root; row.hull = hull; row.guns = guns;
         row.pilot = isPlayer;
         row.socketCache = socketCache;
         row.socket = findVisibleSocket(root);
@@ -114,8 +136,9 @@ export class NocturneHeadlightSources {
         // reflectors for the pilot, and a bounds-only proxy for traffic.
         row.halfLength = row.lampSize = 0;
         if (root && !row.socket && root.parent) {
-          root.updateWorldMatrix(true, true);
-          if (isPlayer) row.lampSize = seatBowLantern(root, row.lampSeat);
+          root.updateWorldMatrix(true, true, true);
+          if (hull) row.lampSize = seatBowLantern(root, row.lampSeat, guns);
+          if (row.lampSize) row.lampPose ??= new Matrix4();
           if (!row.lampSize) {
             _box.setFromObject(root);
             if (!_box.isEmpty()) { _box.getSize(_size); row.halfLength = Math.max(_size.x, _size.z) * 0.5; }
@@ -129,6 +152,32 @@ export class NocturneHeadlightSources {
       const hullFraction = Number.isFinite(e.hull) && e.hullMax > 0 ? e.hull / e.hullMax : 1;
       source.damage = Math.max(0, Math.min(0.8, (1 - hullFraction) * 0.65));
       if (root && (root.visible === false || !root.parent)) { source.enabled = false; continue; }
+      if (row.socket) {
+        const pose = mountedPose(row.socket, this._socketPose);
+        source.position.setFromMatrixPosition(pose);
+        this._forward.set(1, 0, 0).transformDirection(pose);
+        source.target.copy(this._forward).multiplyScalar(look.aimDistance).add(source.position);
+        continue;
+      }
+      if (row.lampSize) {
+        const pose = mountedPose(hull, row.lampPose);
+        source.position.copy(row.lampSeat).applyMatrix4(pose);
+        const f = this._forward.set(1, 0, 0).transformDirection(pose);
+        const horizontal = Math.hypot(f.x, f.z);
+        // Steer with the presented nose in free flight. The reflector
+        // keeps its dip relative to pitch, independent of roll. Overhead
+        // and uncontrolled tumbles retain the level, road-following pool.
+        const pres = e.presentation, tumble = pres?.tumble;
+        const flying = !pres?.tumbleRecover && !tumble?.recovering && tumble?.mode !== 'tumbling'
+          && tumble?.mode !== 'drifting' && !pres?.externalShove && isChaseFlight(state);
+        const dip = look.aimHeight - look.height;
+        const reach = flying ? horizontal * look.aimDistance - f.y * dip : look.aimDistance;
+        const rise = flying ? f.y * look.aimDistance + horizontal * dip : dip;
+        if (horizontal > 1e-6) source.target.set(f.x * reach / horizontal, rise, f.z * reach / horizontal);
+        else source.target.set(Math.cos(e.rot || 0) * reach, rise, Math.sin(e.rot || 0) * reach);
+        source.target.add(source.position);
+        continue;
+      }
       let fx, fz;
       if (root?.parent) {
         this._local.x = root.position.x; this._local.z = root.position.z;
@@ -139,29 +188,16 @@ export class NocturneHeadlightSources {
         membrane.toLocal(e.pos, this._local);
         fx = Math.cos(e.rot || 0); fz = Math.sin(e.rot || 0);
       }
-      if (row.socket) {
-        row.socket.updateWorldMatrix(true, false);
-        source.position.setFromMatrixPosition(row.socket.matrixWorld);
-        this._forward.set(1, 0, 0).transformDirection(row.socket.matrixWorld);
-        source.target.copy(this._forward).multiplyScalar(look.aimDistance).add(source.position);
-      } else if (row.lampSize) {
-        source.position.copy(row.lampSeat).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
-        // The boot banks with the ship. The dipped reflector is gimballed
-        // so pitching under a hit does not throw the pool onto the roof.
-        source.target.set(source.position.x + fx * look.aimDistance,
-          source.position.y + look.aimHeight - look.height, source.position.z + fz * look.aimDistance);
-      } else {
-        const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
-        const y = root?.parent ? root.position.y : (Number.isFinite(e.pos.y) ? e.pos.y : 0);
-        source.position.set(this._local.x + fx * nose, y + look.height, this._local.z + fz * nose);
-        source.target.set(source.position.x + fx * look.aimDistance, y + look.aimHeight,
-          source.position.z + fz * look.aimDistance);
-      }
+      const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
+      const y = root?.parent ? root.position.y : (Number.isFinite(e.pos.y) ? e.pos.y : 0);
+      source.position.set(this._local.x + fx * nose, y + look.height, this._local.z + fz * nose);
+      source.target.set(source.position.x + fx * look.aimDistance, y + look.aimHeight,
+        source.position.z + fz * look.aimDistance);
     }
   }
 
   clear() {
-    for (const row of this.rows) { row.entity = null; row.root = null; row.socket = null; row.socketCache = null; if (row.source) row.source.enabled = false; }
+    for (const row of this.rows) { releaseOwner(row); if (row.source) row.source.enabled = false; }
     this._chosen.fill(null);
     this._distances.fill(Infinity);
     this._playerId = null;

@@ -6,16 +6,21 @@ const inverse = new Matrix4(), local = new Matrix4();
 const ray = new Raycaster(), hits = [];
 const towardsEye = new Vector3();
 
-// A replacement hull invalidates the socket cache. Fit once, in ship space,
-// so neither a bank at spawn nor the spread of a wing moves the projector.
-// A centreline ray seats the rubber boot in the skin, ahead of the pilot.
-export function seatBowLantern(root, seat) {
+function skin(o) {
+  return o.isMesh && !o.isInstancedMesh && !o.material?.transparent && o.geometry?.attributes.position
+    && o.parent?.userData?.pylonFit == null;
+}
+
+// The hull child carries the bank, pitch and suspension under world yaw.
+// Fit in its own axes, even if the pilot refits halfway through a turn.
+export function seatBowLantern(root, seat, guns) {
   const hull = root.userData.hull;
   if (!hull?.parent || !hull.visible) return 0;
-  inverse.copy(root.matrixWorld).invert();
+  const scale = inverse.copy(root.matrixWorld).invert().multiply(hull.matrixWorld).getMaxScaleOnAxis();
+  inverse.copy(hull.matrixWorld).invert();
   bounds.makeEmpty();
   hull.traverseVisible(o => {
-    if (!o.isMesh || o.isInstancedMesh || o.material?.transparent || !o.geometry?.attributes.position) return;
+    if (!skin(o)) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
     local.multiplyMatrices(inverse, o.matrixWorld);
     bounds.union(part.copy(o.geometry.boundingBox).applyMatrix4(local));
@@ -23,16 +28,16 @@ export function seatBowLantern(root, seat) {
   if (bounds.isEmpty()) return 0;
   const length = bounds.max.x - bounds.min.x;
   const height = bounds.max.y - bounds.min.y;
-  if (!(length > 1 && height > .1)) return 0;
-  ray.ray.direction.set(-1, 0, 0).transformDirection(root.matrixWorld);
-  const size = Math.min(1.32, length * .032, height * .31);
-  // Try below the windscreen, then the keel of a forked prow.
-  for (const level of [.57, .36]) {
-    ray.ray.origin.set(bounds.max.x + 1, bounds.min.y + height * level, 0).applyMatrix4(root.matrixWorld);
+  if (!(length * scale > 1 && height * scale > .1)) return 0;
+  ray.ray.direction.set(-1, 0, 0).transformDirection(hull.matrixWorld);
+  const size = Math.min(1.32 / scale, length * .032, height * .31);
+  // Clear centreline barrels. On the Kestrel this shelf is between the
+  // muzzle and the mining beacon. Never bolt the boot to a removable gun.
+  const underGun = guns?.some(({tip, width}) => tip[0] > 0 && Math.abs(tip[2]) < size * 1.16 + width * .25);
+  for (const level of [underGun ? .41 : .57, .36]) {
+    ray.ray.origin.set(bounds.max.x + 1, bounds.min.y + height * level, 0).applyMatrix4(hull.matrixWorld);
     hull.traverseVisible(o => {
-      if (o.isMesh && !o.isInstancedMesh && !o.material?.transparent && o.geometry?.attributes.position) {
-        o.raycast(ray, hits);
-      }
+      if (skin(o)) o.raycast(ray, hits);
     });
     let nearest = Infinity;
     for (const hit of hits) {
@@ -107,9 +112,9 @@ export function poseBowLantern(lamp, row, power, camera) {
   const root = row?.root;
   lamp.visible = !!(row?.lampSize > 0 && root?.parent && root.visible && row.source.enabled && power > 0);
   if (!lamp.visible) return;
+  row.lampPose.decompose(lamp.position, lamp.quaternion, lamp.scale);
   lamp.position.copy(row.source.position);
-  lamp.quaternion.copy(root.quaternion);
-  lamp.scale.copy(root.scale).multiplyScalar(row.lampSize);
+  lamp.scale.multiplyScalar(row.lampSize);
   let facing = 0;
   if (camera) {
     towardsEye.subVectors(camera.position, lamp.position).normalize();

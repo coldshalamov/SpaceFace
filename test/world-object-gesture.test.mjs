@@ -817,6 +817,35 @@ test('canvas pointermove and the worker mousemove share a ray for one CSS pixel'
   }, { pointerEvents: true });
 });
 
+test('a cached miss at the screen edge checks eligibility only for crossing bodies', () => {
+  withWorldObjectHarness(({ state, woi, hostile, rock }) => {
+    const render = state.render;
+    const move = (entity, x) => {
+      entity.pos.x = x;
+      render.meshes.get(entity.id).position.x = x;
+      render.scene.updateMatrixWorld(true);
+    };
+    let reads = 0;
+    render.activityFrame = { exactDynamicEntities: [
+      { ...rock, get data() { reads++; return rock.data; } }, hostile,
+    ] };
+    move(hostile, 200);
+    render.worldSubmittedFrames = 1;
+    const sample = () => { render.worldSubmittedFrames++; return woi.pointerPick(990, 400).pickId; };
+    assert.equal(sample(), null);
+    reads = 0;
+    assert.equal(sample(), null);
+    assert.equal(reads, 0, 'off-pointer rock did not need its selection flags');
+    rock.data.selectable = false;
+    move(rock, 57);
+    assert.equal(sample(), null);
+    assert.ok(reads > 0);
+    assert.equal(woi.diagnostics().picks, 1, 'unselectable overlap leaves the same miss valid');
+    move(hostile, 57);
+    assert.equal(sample(), hostile.id, 'the next eligible crossing still wakes the ray');
+  });
+});
+
 test('a ship crossing a stationary miss becomes the hover and F target together', () => {
   withWorldObjectHarness(({ state, woi, canvas, hostile, rock }) => {
     const render = state.render;

@@ -22,6 +22,14 @@ const NON_SELECTABLE_TYPES = new Set([
 ]);
 
 const NON_BODY_NAME_RE = /nav.?light|plume|shield.?bubble|glow.?disc|halo|flame|exhaust|vfx/i;
+const NON_BODY_TAGS = new Set([
+  'plume', 'plumeMaterial', 'plumeVolume', 'shieldBubble', 'portal', 'hubGlow',
+  'lensMesh', 'endpoint', 'blink', 'vfxOwner', 'spriteBucket', 'thrusterMaterial',
+  'spacefaceVfxSpriteBatch', 'spacefaceVfxGasBatch', 'spacefaceWeaponBoltPool',
+  'spacefaceTetherWeb', 'spacefaceArcadeVfxMaterial', 'spacefaceArcadeStructuralFx',
+  'isMissile', 'isTorpedo', 'lensFlare', 'navLight',
+  'engineGlow', 'beamVfx', 'drillBeam', 'tetherBeam', 'noHighlight',
+]);
 
 // Stamped roots can be rebound before the next pointer event. Unstamped
 // geometry still uses the mesh map's identity, as it does on first admission.
@@ -75,16 +83,14 @@ function isAuthoredStandInBody(object) {
 }
 
 function isNonBodyLeaf(object) {
-  // Keep these as named fields. A dynamic lookup for every flag on every
-  // panel of a station cost more than all the ray/sphere tests together.
+  // Body/VFX tags are enumerable like the data carried by userDataClone.
+  // Most panels have just one or two keys. Probe values only for exclusion
+  // tags, without allocating a key list or caching mutable classifications.
   const ud = object.userData;
-  if (ud && (ud.plume || ud.plumeMaterial || ud.plumeVolume || ud.shieldBubble || ud.portal || ud.hubGlow
-    || ud.lensMesh || ud.endpoint || ud.blink || ud.vfxOwner || ud.spriteBucket || ud.thrusterMaterial
-    || ud.spacefaceVfxSpriteBatch || ud.spacefaceVfxGasBatch || ud.spacefaceWeaponBoltPool
-    || ud.spacefaceTetherWeb || ud.spacefaceArcadeVfxMaterial || ud.spacefaceArcadeStructuralFx
-    || ud.isMissile || ud.isTorpedo || ud.lensFlare || ud.navLight
-    || ud.engineGlow || ud.beamVfx || ud.drillBeam || ud.tetherBeam || ud.noHighlight
-    || (ud.authoredResolvingMarker === true && !isAuthoredStandInBody(object)))) return true;
+  if (ud) {
+    for (const tag in ud) if (NON_BODY_TAGS.has(tag) && ud[tag]) return true;
+    if (ud.authoredResolvingMarker === true && !isAuthoredStandInBody(object)) return true;
+  }
   if (typeof object.name === 'string' && object.name && NON_BODY_NAME_RE.test(object.name)) return true;
   return false;
 }
