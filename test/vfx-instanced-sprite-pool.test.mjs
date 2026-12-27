@@ -53,6 +53,8 @@ test('a hero blow earns one world front, and a clean release changes its colour'
   assert.deepEqual([attr.aSpritePosition.getX(0), attr.aSpritePosition.getZ(0)], [18, -4]);
   assert.ok(attr.aSpriteColor.getX(0) > attr.aSpriteColor.getZ(0), 'hot collision');
   const diameter = attr.aSpriteScale.getX(0);
+  assert.ok(diameter > 2 * attr.aSpriteScale.getY(0), 'the tear is longer across the contact seam');
+  assert.ok(Math.abs(Math.sin(attr.aSpriteAxis.getX(0))) < 1e-5, 'a Z contact vents along X');
   system._integrateSprites(0);
   assert.equal(attr.aSpriteScale.getX(0), diameter, 'the hold pauses expansion');
   system._integrateSprites(0.08);

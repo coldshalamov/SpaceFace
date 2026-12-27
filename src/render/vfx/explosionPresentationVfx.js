@@ -133,20 +133,29 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const reach = Math.min(cap * 1.9, release ? 84 : heavy ? 103 : 65) * profile.flashSizeScale;
       const normal = point(beat.impactNormal);
       const angle = normal ? Math.atan2(normal.z, normal.x) : 0;
+      // A crushed hull vents through the torn seam. Spread across the
+      // normal, between the two fans of fast metal. Keep the long axis at
+      // the authored reach and compress the short one, leaving the pilot
+      // and flight path clear. A release or a burst still expands radially.
+      const shear = !release && !haul && normal && normal.x * normal.x + normal.z * normal.z > 1e-8;
+      const aspect = shear ? 1.72 : 1;
+      const heading = shear ? angle + Math.PI / 2 : angle;
       const life = release ? 0.32 : heavy ? 0.34 : 0.26;
       // The charge is blue as it leaves the Line. At the far end, the same
       // travelling cut takes the colour of torn, incandescent steel.
       const tint = release ? '#21baff' : '#ff641a';
       const front = this._spawnSprite(SPR_PRESSURE, pos.x, 0.5, pos.z, life,
-        2, reach * 2, 0.92 * profile.flashOpacityScale, 0, tint, 0, 0, 1, angle, 1);
+        2 / aspect, reach * 2 / aspect, (shear ? 0.76 : 0.92) * profile.flashOpacityScale,
+        0, tint, 0, 0, aspect, heading, 1);
       if (!front || profile.flashOpacityScale < 1) return;
       const serial = front.admissionSerial;
       if (!release && !haul) {
         // A moment of incandescent metal, then the core goes dark while
         // the detached plates keep travelling. No persistent fire on a cold hull.
         const glow = this._flashSize(Math.min(cap, heavy ? 32 : 23));
-        this._spawnSprite(SPR_COMBUSTION, pos.x, 1.1, pos.z, 0.42,
-          glow * 0.41, glow, 0.97, 0, '#ffae5c', 0, 0, 1.48, angle + Math.PI / 2, 1);
+        this._spawnSprite(SPR_COMBUSTION, pos.x, 1.1, pos.z, shear ? 0.28 : 0.42,
+          glow * 0.41, glow * (shear ? 0.78 : 1), 0.97, 0, '#ffae5c', 0, 0,
+          shear ? 2.1 : 1.48, angle + Math.PI / 2, 1);
         this._eventLight(pos, 'explosion', { severity: 'burst', groundSize: heavy ? 'large-kill' : 'small-kill',
           ttl: life, distance: reach * 2, priority: 1 });
         if (this._leanEffects?.fragments) {

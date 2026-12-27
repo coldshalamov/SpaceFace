@@ -51,6 +51,17 @@ test('bounded lifecycle emits each phase once and retires cleanly', () => {
   assert.equal(lifecycle.activeCount, 0);
 });
 
+test('a thrown body opens the collision seam on impact and keeps the contact normal', () => {
+  const lifecycle = new PhasedExplosionLifecycle({ capacity: 1 });
+  const impact = lifecycle.start({
+    classId: 'ordinary', cause: 'body_collision', materialId: 'hull',
+    direction: { x: 1, z: 0 }, normal: { x: 0, z: -1 },
+  });
+  assert.equal(impact.schedule, EXPLOSION_CAUSE_SCHEDULES.ship_collision);
+  assert.equal(impact.schedule.events[0].phase, 'collision-shear');
+  assert.equal(impact.normalZ, -1);
+});
+
 test('five causal profiles have distinct frozen schedules while generic stays class-compatible', () => {
   const signatures = Object.entries(EXPLOSION_CAUSE_SCHEDULES).map(([cause, schedule]) => [
     cause,

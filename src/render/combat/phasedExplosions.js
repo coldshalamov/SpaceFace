@@ -21,6 +21,10 @@ const EXPLOSION_CAUSES = new Set([
 ]);
 
 function normalizeExplosionCause(value) {
+  // A slingshot has its own scoring name, but the contact is still a
+  // collision between moving bodies. Keep the shear, the opposing plates
+  // and the normal from the impact instead of defaulting to an engine fire.
+  if (value === 'body_collision') return 'ship_collision';
   return EXPLOSION_CAUSES.has(value) ? value : 'generic';
 }
 
