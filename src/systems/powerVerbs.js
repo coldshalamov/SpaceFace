@@ -127,8 +127,10 @@ export const broodPowerPass = new WeakMap();
 
 // Snapshot the life at contact. Never resolve an id again after damage or a worker round trip.
 export function powerContact(body, dx = 0, dz = 0, effect = 'impulse') {
-  return { targetId: body.id, targetGeneration: body.occupantGeneration ?? null,
+  const contact = { targetId: body.id, targetGeneration: body.occupantGeneration ?? null,
     x: body.pos.x, z: body.pos.z, dx, dz, effect };
+  if (Number.isFinite(body.pos.y)) contact.y = body.pos.y;
+  return contact;
 }
 
 // Keep the same lock and nearest neighbours visible before and after release.
@@ -177,6 +179,9 @@ export function powerOutcome(bus, state, power, result, { contacts = [], target 
     targetId: focus?.targetId ?? null, targetGeneration: focus?.targetGeneration ?? null,
     pos: point ? { x: point.x, z: point.z } : null, count, contacts: shown,
   };
+  // A free Pin names its destination while the live bolt is still in flight.
+  // Copy the chosen point's own elevation, including zero, before publication.
+  if (point && Number.isFinite(point.y)) payload.pos.y = point.y;
   // The same outcome fact applies once through the ability/modifier pipeline: a duplicate
   // notification cannot stroke the same receipt or deny cue twice, and a new run clears it.
   const powerId = powerVerbFor(power) || power;

@@ -3,6 +3,9 @@
 // keyboard rollover. The ordinary browser route must still be exercised before visual acceptance.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createPowerPreview } from '../src/render/powerPreview.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -490,6 +493,28 @@ test('only aimed powers obey the existing release-preview preference, including 
   for (const verb of ['pull', 'pin', 'bomb', 'rig', 'shove']) assert.equal(powerUsesReleasePreview(state, verb), false, verb);
 });
 
+// Read the submitted ribbon and ring after a floating-origin shift.
+function assertPinMarks(plan, fromY) {
+  const view = createPowerPreview({ THREE, scene: new THREE.Scene() });
+  try {
+    view.update(plan, (x, z, out) => { out.x = x - 83; out.z = z + 27; });
+    const geometry = view.group.children[0].geometry;
+    const p = geometry.attributes.position;
+    const lift = p.getY(0) - fromY;
+    assert.ok(lift >= 0 && lift < 1);
+    const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-4,
+      `expected ${expected}, got ${actual}`);
+    near((p.getX(1) + p.getX(2)) / 2, plan.center.x - 83);
+    near((p.getZ(1) + p.getZ(2)) / 2, plan.center.z + 27);
+    near(p.getY(1), plan.center.y + lift);
+    const count = geometry.drawRange.count / 6 * 4;
+    assert.ok(count > 4, 'the lock ring follows the approach ribbon');
+    for (let i = 4; i < count; i++) near(p.getY(i), plan.center.y + lift);
+  } finally {
+    view.dispose();
+  }
+}
+
 for (const mode of ['adventure', 'swarm']) {
   const flight = () => {
     const systems = [massSeed];
@@ -549,6 +574,74 @@ for (const mode of ['adventure', 'swarm']) {
     assert.equal(post.type, 'massSeed');
     assert.equal(post.occupantGeneration, t.outcomes[0].targetGeneration);
     assert.deepEqual(t.outcomes[0].pos, plan.center);
+  });
+
+  test(mode + ' Pin keeps its launch height and sampled XZ when the pilot and cursor move', () => {
+    const t = flight();
+    const point = { x: 133.125, y: -17.75, z: 32.5 };
+    const launchY = 37.5;
+    t.player.pos.y = launchY;
+    const events = {};
+    for (const name of ['deployed', 'locked']) t.sim.bus.on('massSeed:' + name, p => { events[name] = p; });
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', ...point });
+    t.step();
+    const plan = powerPreviewPlan(t.state, 'pin');
+    assert.ok(Math.hypot(plan.center.x - point.x, plan.center.z - point.z) < 1e-8);
+    assert.equal(plan.center.y, launchY, 'a free post travels in the launch plane');
+    assertPinMarks(plan, launchY);
+
+    t.key('KeyW', true);
+    t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code: 'Digit3' },
+      () => ({ ...point, active: true })));
+    t.key('Digit3', false);
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: -173, y: 51, z: -42 });
+    t.step();
+    assert.equal(t.state.input.moveZ, 1);
+    assert.equal(t.state.input.aimWorld.x, -173);
+    assert.equal(t.outcomes[0].result, 'post');
+    assert.deepEqual(events.deployed.lockPos, plan.center);
+    const receipt = projectBridgeEvent('presentation:powerOutcome', t.outcomes[0]).flat;
+    assert.deepEqual(receipt.pos, plan.center);
+    t.player.pos.y = -24;
+    for (let i = 0; i < 60 && !events.locked; i++) t.step();
+    assert.deepEqual(events.locked?.pos, plan.center);
+    const post = t.state.entities.get(receipt.targetId);
+    assert.equal(post.id, events.locked.seedId);
+    assert.deepEqual({ x: post.pos.x, y: post.pos.y, z: post.pos.z }, plan.center);
+  });
+
+  test(mode + ' a raised Pin target keeps the marked height until the stake captures impact', () => {
+    const t = flight();
+    t.player.pos.y = -9;
+    const rock = t.sim.spawn({
+      type: 'asteroid', pos: { x: 186, z: -12 }, vel: { x: 0, y: 0, z: 0 },
+      radius: 10, mass: 400, collides: true, data: {},
+      physicsBody: { dynamic: true, radius: 10, mass: 400, inertiaY: 5000, material: 'rock', revision: 0 },
+    });
+    const point = { x: 186.5, y: 31, z: -12.25 };
+    let cast, staked;
+    t.sim.bus.on('massSeed:stakeCast', p => { cast = p; });
+    t.sim.bus.on('massSeed:staked', p => { staked = p; });
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', ...point });
+    t.step();
+    assert.equal(powerPreviewPlan(t.state, 'pin').center.y, 0, 'the flight plane is an explicit height');
+    rock.pos.y = 31;
+    const plan = powerPreviewPlan(t.state, 'pin');
+    assert.equal(plan.targetId, rock.id);
+    assert.deepEqual(plan.center, { x: 186, y: 31, z: -12 });
+    assertPinMarks(plan, t.player.pos.y);
+    t.key('Digit3', true, { cursorWorld: point });
+    t.key('Digit3', false);
+    t.step();
+    assert.deepEqual(cast.to, plan.center);
+    rock.pos.y = 24.25;
+    for (let i = 0; i < 60 && !staked; i++) t.step();
+    const receipt = projectBridgeEvent('presentation:powerOutcome', t.outcomes[0]).flat;
+    assert.equal(receipt.result, 'staked');
+    assert.equal(receipt.targetId, rock.id);
+    assert.equal(receipt.contacts[0].y, 24.25);
+    assert.deepEqual(receipt.pos, staked.pos);
+    assert.deepEqual(cast.to, plan.center, 'impact leaves the earlier cast snapshot alone');
   });
 
   // A lock beyond Pin reach, a station hull, or an invisible scripted marker must never swallow

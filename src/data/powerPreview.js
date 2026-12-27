@@ -478,7 +478,7 @@ function planPin(state, player, rail) {
   const stake = pick?.target || pick?.rejected;
   if (stake) {
     const center = { x: stake.pos.x, z: stake.pos.z };
-    if (stake.pos.y || player._chaseFlight) center.y = stake.pos.y || 0;
+    if (Number.isFinite(stake.pos.y) || player._chaseFlight) center.y = numberOr(stake.pos.y);
     return {
       center, radius: stake.radius || FIELD_DEFS.seed.radius,
       areas: [
