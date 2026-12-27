@@ -3,6 +3,7 @@
 // collars, inset apertures and hot contacts resolve as the pilot zooms in.
 import { Surface } from './machinedSurface.js';
 import { stampPilotPylons } from './ships/pilotPylons.js';
+import { stampBatteryFeed } from './ships/pilotBatteryFeed.js';
 import { playerGunTip } from '../data/playerGunMounts.js';
 import { GUN_JOINT, tagGunJoints } from './fittedGunMotion.js';
 
@@ -16,7 +17,11 @@ const ICE = 0x41dcff, WHITE = 0xdeffff, FIRE = 0xff7c22, GOLD = 0xffcb55, ARC = 
 const CHAMFER = [[-0.79, -1], [0.79, -1], [1, -0.79], [1, 0.79],
   [0.79, 1], [-0.79, 1], [-1, 0.79], [-1, -0.79]];
 const SIDES = [-1, 1];
-const MILLED = [0.81, 1.62, 0.93, 1.62, 0.81, 0.62, 0.43, 0.62];
+// Painted flats, bare upper arrises, oil trapped at the bottom of the cut.
+// Both sides of a seam sample the same height, even on the mirrored shoe.
+const MILLED = [0.87, 1.82, 0.95, 1.82, 0.87, 0.72, 0.57, 0.72];
+const BED = [0.38, 0.99, 1.06, 1.06, 0.99, 0.38, 0.28, 0.28];
+const BED_REAR = BED.slice().reverse();
 const SHADE = [0.68, 0.92, 1.18, 0.94];
 const CONTACT = [1.04, 1.04, 0.66, 0.66];
 const TURNINGS = [8, 12, 16].map(n => Array.from({ length: n }, (_, i) => {
@@ -39,23 +44,32 @@ function station(mount, body, lamps, joints) {
     return [tip[0] + along * dx - lateral * dz, tip[1] + y * width + (1 - x) * lift,
       tip[2] + along * dz + lateral * dx];
   }
-  // Sections are [x, half height, half beam, y, z]. An octagonal turning
-  // can share a centre line with a milled flat-sided housing.
-  function loft(sections, color, round = false, hot = false) {
+  // Sections are [x, half height, half beam, y, z, exposure]. The last
+  // value beds a shoulder under a strap without an extra shadow mesh.
+  const cut = [0, 0, 0, 0];
+  function loft(sections, color, round = false, hot = false, rear = null) {
     const out = hot ? lamps : body;
     const shape = round ? TURNINGS[0] : CHAMFER;
-    let prev = null;
-    for (const [x, h, w, y = 0, z = 0] of sections) {
+    const milled = !round && !hot;
+    let prev = null, from;
+    for (const [x, h, w, y = 0, z = 0, exposure = 1] of sections) {
       const ring = shape.map(([a, b]) => point(x, y + h * a, z + w * b));
-      if (!prev) out.face(ring.slice().reverse(), color);
-      else for (let i = 0; i < ring.length; i++) {
+      if (!prev) {
+        if (rear) rear(ring);
+        else out.face(ring.slice().reverse(), color, exposure, milled ? BED_REAR : null);
+      } else for (let i = 0; i < ring.length; i++) {
         const next = (i + 1) % ring.length;
+        if (milled) {
+          cut[0] = BED[i] * from; cut[1] = BED[next] * from;
+          cut[2] = BED[next] * exposure; cut[3] = BED[i] * exposure;
+        }
         out.face([prev[i], prev[next], ring[next], ring[i]], color,
-          hot || round ? 1 : MILLED[i], hot ? null : SHADE);
+          milled ? MILLED[i] : 1, hot ? null : milled ? cut : SHADE);
       }
       prev = ring;
+      from = exposure;
     }
-    out.face(prev, color);
+    out.face(prev, color, from, milled ? BED : null);
   }
   function box(a, b, y, z, h, w, color, hot = false) {
     loft([[a, h, w, y, z], [b, h, w, y, z]], color, false, hot);
@@ -67,11 +81,22 @@ function station(mount, body, lamps, joints) {
   // share a seam; the outer lip can return into a real, shadowed bore.
   function turn(profile, z = 0, sides = 8, cap = null, y = 0) {
     const shape = TURNINGS[(sides - 8) / 4];
+    // Off-axis tubes sit against the pack. Shade the inward arc in
+    // shaft space so the contact stays between neighbours as they spin.
+    const offset = Math.hypot(z, y);
+    const occlusion = offset && shape.map(([a, b]) =>
+      1 - 0.79 * Math.max(0, -(a * y + b * z) / offset));
     let prev;
     for (const [x, r, color, shadow = 0.74, hot = false] of profile) {
       const ring = shape.map(([a, b]) => point(x, y + a * r, z + b * r));
-      if (prev) (hot ? lamps : body).sleeve(prev, ring, color, hot ? 1 : shadow);
-      else if (cap != null) body.face(ring.slice().reverse(), cap);
+      if (prev) {
+        const start = body.colors.length;
+        (hot ? lamps : body).sleeve(prev, ring, color, hot ? 1 : shadow);
+        if (occlusion && !hot) for (let i = 0; i < sides; i++) {
+          const k = start + i * 6;
+          for (let j = k; j < k + 6; j++) body.colors[j] *= occlusion[i];
+        }
+      } else if (cap != null) body.face(ring.slice().reverse(), cap);
       prev = ring;
     }
     if (cap != null) body.face(prev, cap);
@@ -87,7 +112,7 @@ function station(mount, body, lamps, joints) {
     (hot ? lamps : body).face([point(a, y - d, z), point(b, y - d, z),
       point(b + skew, y + d, z), point(a + skew, y + d, z)], color, 1, hot ? null : SHADE);
   }
-  return { loft, box, barrel, turn, top, side, body, point, part };
+  return { loft, box, barrel, turn, top, side, body, lamps, point, part };
 }
 
 function carriage({ loft, point, body }, { tip, lift, width, length, deck, heel }) {
@@ -107,14 +132,14 @@ function carriage({ loft, point, body }, { tip, lift, width, length, deck, heel 
   // A separate vertical slewing bearing takes up the gap over a stepped
   // deck. Rings remain horizontal even if the gun is angled down the bow.
   let prev;
-  for (const [level, r, color] of [[0, 0.191], [0.2, 0.191, OIL], [0.26, 0.148, ALLOY],
-    [0.63, 0.139, STEEL], [0.695, 0.141, TEMPER], [0.758, 0.141, BRASS],
-    [0.839, 0.171, CARBON], [1, 0.171, CAST]]) {
+  for (const [level, r, color, shadow] of [[0, 0.191], [0.2, 0.191, OIL, 0.21], [0.26, 0.148, ALLOY, 1.2],
+    [0.63, 0.139, STEEL, 0.37], [0.695, 0.141, TEMPER, 0.53], [0.758, 0.141, BRASS, 0.68],
+    [0.839, 0.171, CARBON, 0.26], [1, 0.171, OIL, 1.53]]) {
     const ring = TURNINGS[0].map(([a, b]) => {
       const x = pivot + a * r * width / length;
       return point(x, floor(x) + level * rise, -b * r);
     });
-    if (prev) body.sleeve(prev, ring, color, 0.71);
+    if (prev) body.sleeve(prev, ring, color, shadow);
     else body.face(ring.slice().reverse(), CARBON);
     prev = ring;
   }
@@ -129,7 +154,7 @@ function carriage({ loft, point, body }, { tip, lift, width, length, deck, heel 
 }
 
 function breech(g, lamp, mount) {
-  const { box, loft, top, side } = g;
+  const { box, loft, top, side, point, body, lamps } = g;
   // A broad foot beds the jacket into the deck. Backlit vents on the
   // rear face keep the gun identifiable even in the low chase camera.
   if (mount.deck != null) carriage(g, mount);
@@ -139,10 +164,32 @@ function breech(g, lamp, mount) {
     loft([[0, 0.055, 0.09, -0.103], [0.18, 0.055, 0.22, -0.103],
       [0.39, 0.055, 0.084, -0.103]], EDGE, true);
   }
-  loft([[0.016, 0.086, 0.092], [0.08, 0.137, 0.145],
-    [0.28, 0.137, 0.145], [0.46, 0.083, 0.101]], STEEL);
-  box(0.01, 0.063, 0.025, 0, 0.062, 0.107, BLACK);
-  box(0.006, 0.016, 0.05, 0, 0.014, 0.079, lamp, true);
+  // Looking forward from chase, see into the breech. A single returned
+  // casting replaces the two overlapping boxes over the old flat back.
+  function receiver(ring) {
+    const well = CHAMFER.map(([a, b]) => point(0.026, a * 0.062 + 0.012, b * 0.086));
+    const throat = CHAMFER.map(([a, b]) => point(0.006, a * 0.073 + 0.012, b * 0.097));
+    const rim = CHAMFER.map(([a, b]) => point(0.006, a * 0.097, b * 0.116));
+    body.face(well.slice().reverse(), BLACK);
+    body.sleeve(well, throat, OIL, 0.17);
+    body.sleeve(throat, rim, STEEL, 0.42);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      body.face([rim[i], rim[j], ring[j], ring[i]], i === 2 ? NICKEL : ALLOY,
+        i === 2 ? 1 : 0.7, [BED[i], BED[j], BED[j] * 0.65, BED[i] * 0.65]);
+    }
+    // Split status window above a pair of sloping exhaust louvres.
+    for (const [l, r] of [[-0.074, 0.038], [0.048, 0.074]]) {
+      lamps.face([point(0.02, 0.028, l), point(0.02, 0.028, r),
+        point(0.02, 0.059, r), point(0.02, 0.059, l)], lamp, 1, [0.62, 0.62, 1, 1]);
+    }
+    for (const y of [-0.034, -0.009]) {
+      body.face([point(0.012, y, -0.067), point(0.012, y, 0.067),
+        point(0.026, y + 0.012, 0.067), point(0.026, y + 0.012, -0.067)], ALLOY, 1, [0.92, 0.92, 0.16, 0.16]);
+    }
+  }
+  loft([[0.019, 0.108, 0.129, 0, 0, 0.52], [0.08, 0.137, 0.145],
+    [0.28, 0.137, 0.145, 0, 0, 0.64], [0.46, 0.083, 0.101, 0, 0, 0.24]], STEEL, false, false, receiver);
   // Inspection hatch with a recessed charge telltale and double-yard mark.
   box(0.099, 0.265, 0.134, 0, 0.02, 0.067, OIL);
   top(0.107, 0.25, 0.155, 0, 0.046, BLACK);
@@ -172,10 +219,10 @@ function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
     // inspection hatch. Leave a clear centre line for the optical read.
     top(0.108, 0.225, 0.139, side * 0.09, 0.017, OIL);
     for (const x of [0.116, 0.144, 0.172, 0.2]) top(x, x + 0.012, 0.141, side * 0.09, 0.015, ALLOY, 0.007 * side);
-    loft([[0.09, 0.066, 0.033, 0, z], [0.294, 0.096, 0.067, 0.016, z],
-      [0.52, 0.071, 0.047, 0.012, z], [0.77, 0.043, 0.027, 0, z * 0.87]], STEEL);
-    loft([[0.218, 0.077, 0.057, 0.031, z], [0.24, 0.111, 0.076, 0.031, z],
-      [0.321, 0.111, 0.076, 0.031, z], [0.338, 0.098, 0.068, 0.026, z]], OIL);
+    loft([[0.09, 0.066, 0.033, 0, z], [0.294, 0.096, 0.067, 0.016, z, 0.18],
+      [0.52, 0.071, 0.047, 0.012, z], [0.77, 0.043, 0.027, 0, z * 0.87, 0.46]], STEEL);
+    loft([[0.218, 0.077, 0.057, 0.031, z, 0.24], [0.24, 0.111, 0.076, 0.031, z, 1.35],
+      [0.321, 0.111, 0.076, 0.031, z], [0.338, 0.098, 0.068, 0.026, z, 0.38]], OIL);
     top(0.252, 0.291, 0.144, z, 0.045, ALLOY);
     top(0.295, 0.317, 0.144, z, 0.055, BLACK);
     top(0.299, 0.313, 0.146, z, 0.04, ICE, 0, true);
@@ -194,8 +241,8 @@ function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
       [end, 0.025, 0.022, 0, z * 0.81]], CARBON);
     // Inset optical channel. Follow the slope of each fork with a continuous
     // luminous thread, polishing only the outside of the insulating jacket.
-    loft([[0.517, 0.021, 0.042, 0.066, z], [0.651, 0.02, 0.047, 0.073, z],
-      [end - 0.033, 0.008, 0.018, 0.028, z * 0.81]], ALLOY);
+    loft([[0.517, 0.021, 0.042, 0.066, z, 0.33], [0.651, 0.02, 0.047, 0.073, z],
+      [end - 0.033, 0.008, 0.018, 0.028, z * 0.81, 0.57]], ALLOY);
     top(0.527, 0.651, 0.095, z, 0.032, CARBON);
     for (const x of [0.532, 0.556, 0.58]) top(x, x + 0.009, 0.097, z, 0.032, EDGE, side * 0.014);
     const tip = end - 0.033, outer = side * 0.16, nose = side * 0.111;
@@ -241,8 +288,8 @@ function rotary({ loft, turn, top, side, part }, flak, feedSide) {
     }
   }
   const z = 0.16 * feedSide;
-  loft([[0.103, 0.072, 0.05, 0.012, z], [0.135, 0.105, 0.067, 0.012, z],
-    [0.369, 0.105, 0.067, 0.012, z], [0.411, 0.071, 0.06, 0.006, z]], STEEL);
+  loft([[0.103, 0.072, 0.05, 0.012, z, 0.31], [0.135, 0.105, 0.067, 0.012, z],
+    [0.369, 0.105, 0.067, 0.012, z], [0.411, 0.071, 0.06, 0.006, z, 0.28]], STEEL);
   side(0.139, 0.363, 0.011, 0.228 * feedSide, 0.075, BLACK);
   side(0.142, 0.361, 0.086, 0.23 * feedSide, 0.004, NICKEL);
   top(0.142, 0.36, 0.119, z, 0.045, CARBON);
@@ -401,15 +448,18 @@ function rail({ loft, box, top, turn, side, part }, siege) {
   }
 }
 
-function launcher({ loft, box, barrel, top, part }, torpedo) {
+function launcher({ loft, box, turn, top, part, lamps, point }, torpedo) {
   // The cells end inside a chamfered launch box. Recessed dark bores leave
   // the hot seeker heads distinct even edge-on.
   loft([[0.043, 0.095, 0.136], [0.164, 0.158, 0.215], [0.788, 0.158, 0.215],
     [0.923, 0.139, 0.196]], STEEL);
   box(0.16, 0.853, 0.158, 0, 0.019, 0.158, CARBON);
   for (const side of SIDES) {
-    box(0.23, 0.74, 0.177, side * 0.091, 0.012, 0.043, CERAMIC);
-    box(0.163, 0.792, 0, side * 0.217, 0.087, 0.019, BRASS);
+    // Let the saddle wrap over the ceramic, with its shadow on both rails.
+    const z = side * 0.091;
+    loft([[0.23, 0.012, 0.043, 0.177, z], [0.658, 0.012, 0.043, 0.177, z, 0.38]], CERAMIC);
+    const outer = side * 0.215;
+    loft([[0.163, 0.087, 0.014, 0, outer], [0.658, 0.087, 0.014, 0, outer, 0.34]], BRASS);
   }
   box(0.63, 0.687, 0, 0, 0.192, 0.231, BLACK);
   box(0.15, 0.199, 0.181, 0, 0.008, 0.062, FIRE, true);
@@ -433,9 +483,11 @@ function launcher({ loft, box, barrel, top, part }, torpedo) {
     const y = torpedo ? 0 : (i < 3 ? -0.059 : 0.059);
     const z = torpedo ? 0.092 * (i ? 1 : -1) : 0.114 * (i % 3 - 1);
     const r = torpedo ? 0.087 : 0.05;
-    barrel(0.945, 0.992, r, EDGE, y, z);
-    barrel(0.99, 0.997, r * 0.8, BLACK, y, z);
-    barrel(0.996, 1, r * 0.37, FIRE, y, z, true);
+    // Roll the rim back into the launch box. The seeker sits down in
+    // the carbon liner and disappears behind the lip at a grazing angle.
+    turn([[0.945, r], [0.986, r, ALLOY, 0.31], [1, r * 0.88, NICKEL],
+      [1, r * 0.69, STEEL], [0.969, r * 0.63, BLACK]], z, 8, BLACK, y);
+    lamps.face(TURNINGS[0].map(([a, b]) => point(0.972, y + a * r * 0.37, z + b * r * 0.37)), FIRE);
   }
 }
 
@@ -480,6 +532,15 @@ export function buildGunModels(mounts, hullId, pylonFit = 0) {
     stampPilotPylons(body, lamps, hullId, pylonFit);
   }
   const shiv = hullId === 'ship_wasp';
+  // Use the already animated battery contacts for both feeds. On the
+  // Shiv an empty side is a passive pitot, with no corresponding lamp.
+  for (const side of SIDES) {
+    const mount = mounts.find(m => Math.sign(m.tip[2]) === side) || (!shiv && mounts[0]);
+    if (!mount) continue;
+    joints.push({ mount, joint: GUN_JOINT.FIXED, side, stage: 0,
+      metal: body.positions.length / 3, glass: lamps.positions.length / 3 });
+    stampBatteryFeed(body, lamps, hullId, side);
+  }
   if (shiv && mounts.length === 1) pitot(playerGunTip(hullId, 1 - mounts[0].slotIndex), body, lamps);
   for (const mount of mounts) {
     const g = station(mount, body, lamps, joints);

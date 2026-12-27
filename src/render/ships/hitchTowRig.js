@@ -124,10 +124,31 @@ function turbine(s, lod) {
     if (i % 4 === 3) continue;
     ring(i, -14.03, -12.94, 2.65, 3.04, i % 4 === 1 ? 'comb' : 'navy');
     if (i % 4 !== 1 || lod === 2) continue;
-    s.beam(pos(i + .5, -13.87, 2.69), pos(i + .5, -11.30, 2.96), .52, .37,
-      'navy', [i === 1 || i === 21 ? 'flood' : 'arc', 'steel']);
-    if (lod !== 0) continue;
-    s.beam(pos(i + .5, -13.05, 3.04), pos(i + .5, -11.86, 3.16), .50, .22, 'ivory');
+    // Six radial locks follow the bell. The light is a thin inset in the
+    // aft face, never the square sawn-off end of a bar poking through the lip.
+    const at = i + .5, radial = pos(at, 0, 1);
+    const row = (x, r, width = .29) => sides.map(side =>
+      [x, r * radial[1] - side * width * radial[2], r * radial[2] + side * width * radial[1]]);
+    const lamp = i === 1 || i === 21 ? 'flood' : 'arc';
+    const foot = row(-14.06, 2.57), inner = row(-14.11, 2.67);
+    const outer = row(-14.11, 2.78), hood = row(-13.96, 2.9);
+    const span = (a, b, skin, normal) => s.face([a[0], a[1], b[1], b[0]], skin, normal);
+    span(foot, inner, 'navy', [-1, 0, 0]);
+    span(inner, outer, lamp, [-1, 0, 0]);
+    span(outer, hood, 'steel', [-1, 0, 0]);
+    const knee = row(-12.89, 3.19, .314), end = row(-11.36, 2.91, .21);
+    span(hood, knee, 'navy', radial);
+    span(knee, end, 'ivory', radial);
+    if (lod === 0) {
+      const seat = row(-13.82, 2.64), flange = row(-12.89, 2.94, .314);
+      for (let j = 0; j < 2; j++) {
+        const side = pos(at + (j ? 6 : -6), 0, 1);
+        s.face([seat[j], foot[j], inner[j], outer[j], hood[j]], 'iron', side,
+          [[0, 0], [1, 0], [1, .3], [1, .7], [0, 1]]);
+        s.face([hood[j], seat[j], flange[j], knee[j]], 'steel', side);
+        s.face([knee[j], flange[j], end[j]], 'navy', side);
+      }
+    }
   }
 }
 

@@ -44,6 +44,33 @@ function throat(s, lod) {
   }
 }
 
+// Replacing the Warning mesh with the crusher also removes the two flat
+// hazard panels below its breakaway lids. Sink a feed chute into each cut.
+// Keep the mouth inside the closed lid, the hot grate down by the inner hull.
+function hopper(s, sign, lod) {
+  const ring = (length, y, width) => [
+    [2.6 - length, y, sign * (.78 - width)], [2.6 - length, y, sign * (.78 + width)],
+    [2.6 + length, y, sign * (.78 + width)], [2.6 + length, y, sign * (.78 - width)],
+  ];
+  const lip = ring(.68, 1.665, .37), bed = ring(.42, 1.27, .16);
+  // The rear brace lands on the armor below the feed, inside its shadow.
+  s.face([bed[0], bed[1], [2.45, .94, sign * .90], [2.45, .94, sign * .66]], 'ash', [-1, 0, 0]);
+  const walls = ['burn', 'ash', 'gunmetal', 'burn'];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    s.face([lip[i], lip[j], bed[j], bed[i]], walls[i], Y);
+  }
+  s.face(bed, 'gills', Y);
+  // Two folded transverse grizzly bars stop oversized ore above the slots.
+  if (lod === 2) return;
+  for (const x of [2.38, 2.82]) {
+    const rail = (dx, y, z) => [x + dx, y, sign * (.78 + z)];
+    const a = rail(0, 1.49, -.30), b = rail(0, 1.49, .30);
+    s.face([rail(-.072, 1.42, -.30), rail(-.072, 1.42, .30), b, a], 'cut', Y);
+    s.face([a, b, rail(.072, 1.42, .30), rail(.072, 1.42, -.30)], 'iron', Y);
+  }
+}
+
 function cutterHood(s, sign, lod) {
   const z = r => r * sign, cheek = sign < 0 ? 'bone' : 'tally';
   s.press([[4.16, .59, z(2.07), .30, .61], [4.83, .65, z(2.03), .34, .90],
@@ -190,6 +217,7 @@ export function buildCrusher(warning, picks, lod) {
   const cage = new Section(crusherUv), shoe = picks ? new Section(crusherUv) : cage;
   throat(cage, lod);
   for (const side of sides) {
+    hopper(cage, side, lod);
     cutterHood(cage, side, lod);
     carapace(cage, side, lod);
     chain(cage, side, lod);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lineWinchPart, LINE_DECK } from './lineWinch.js';
+import { createLineWinchHead, lineWinchPart, LINE_DECK, PAD_BEARINGS } from './lineWinch.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { readLineVisualProfile } from './lineVisualProfile.js';
@@ -7,7 +7,6 @@ import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { worldNowFor } from './worldFrame.js';
 
 export const LINE_HARDWARE_PARTS = Object.freeze(['swivel','anchor']);
-const PAD_BEARINGS = [Math.PI, Math.PI-.52, Math.PI+.52, Math.PI-1.04, Math.PI+1.04];
 const DEFAULT_SEAT = [-.18,.14,1];
 
 export function lineHardwarePart(record, name, materials, sharedMaterials = null) {
@@ -47,7 +46,7 @@ export function lineHardwarePart(record, name, materials, sharedMaterials = null
 /** A single player-owned visual rig. Leases and pending admissions die with this owner. */
 export function createLineHardware(state, options = {}) {
   const admission = createAsyncAdmission({ label: 'line-class-hardware', timeoutMs: 120000 });
-  let seat, lens, idleGain = 1, pulseGain = 1;
+  let seat, lens, head, idleGain = 1, pulseGain = 1;
   const materials = [], sharedMaterials = new Map(), scratch = {}, classColor = new THREE.Color();
   // G19-01: the class-up moment. The new colour reads in immediately; a 0.6 s bright pulse
   // marks the crossing itself on the winch and pads (the rope re-reads its width on its own frame).
@@ -58,21 +57,24 @@ export function createLineHardware(state, options = {}) {
   const root = new THREE.Group(); root.name = 'LineClassHardware'; root.visible = false;
   const headMount = new THREE.Group();
   root.add(headMount);
-  const padMounts = PAD_BEARINGS.map((bearing, i) => {
+  const load = options.loadPart || lineWinchPart;
+  const padMounts = load === lineWinchPart ? null : PAD_BEARINGS.map((bearing, i) => {
     const group = new THREE.Group();
     group.name = `LineAnchorPad_${i}`;
     group.rotation.y = bearing;
     root.add(group);
     return group;
   });
-  const load = options.loadPart || lineWinchPart;
   const ready = (async () => {
     try {
-      const records = await admission.wait(Promise.all(LINE_HARDWARE_PARTS.map(load)));
+      if (!padMounts) head = createLineWinchHead();
+      const records = await admission.wait(head ? [head] : Promise.all(LINE_HARDWARE_PARTS.map(load)));
       admission.assertActive();
-      if (!records[0] || !records[1]) return false;
+      if (!records[0] || (padMounts && !records[1])) return false;
       headMount.add(lineHardwarePart(records[0], 'LineWinchHead', materials, sharedMaterials));
-      for (const mount of padMounts) mount.add(lineHardwarePart(records[1], mount.name + '_plate', materials, sharedMaterials));
+      if (padMounts) {
+        for (const mount of padMounts) mount.add(lineHardwarePart(records[1], mount.name + '_plate', materials, sharedMaterials));
+      }
       lens = materials.find(m => m.isMeshBasicMaterial);
       // The real renderer's residency and compile lanes own admission before this rig is revealed.
       // Without an owner gate, a deadline-expired residency pass keeps occupying the shared
@@ -119,9 +121,13 @@ export function createLineHardware(state, options = {}) {
         // Keep a wide end-game drum clear of the engine bells on light hulls.
         const span = seat[2] * (.25 + (scratch.headScale - .25) * .42);
         headMount.scale.set(span,span*.86,span);
-        for (let i = 0; i < padMounts.length; i++) {
-          padMounts[i].visible = i < scratch.padCount;
-          padMounts[i].scale.copy(headMount.scale);
+        if (padMounts) {
+          for (let i = 0; i < padMounts.length; i++) {
+            padMounts[i].visible = i < scratch.padCount;
+            padMounts[i].scale.copy(headMount.scale);
+          }
+        } else if (lastClass !== scratch.classIndex) {
+          head.eye.setDrawRange(0, head.pupilIndexCount + scratch.padCount * head.padIndexCount);
         }
       }
       if (!scratch.active) root.rotation.y = 0;
@@ -154,6 +160,7 @@ export function createLineHardware(state, options = {}) {
       if (disposed) return;
       disposed = true; admission.abort('line hardware disposed'); admission.finish();
       root.removeFromParent(); root.clear();
+      head?.eye.dispose();
       for (const material of materials) material.dispose(); materials.length = 0;
       sharedMaterials.clear();
     },

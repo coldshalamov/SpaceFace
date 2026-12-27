@@ -81,6 +81,22 @@ for (const lod of [0, 1, 2]) {
     const box = new THREE.Box3().setFromObject(winch, true);
     assert.ok(box.min.x > -14.15 && box.max.x < 12.1 && box.max.y < 3.78);
     assert.ok(box.min.z > -6.61 && box.max.z < 6.61);
+    if (lod < 2) {
+      // At chase distance the six lock lamps must sit flush with the circular
+      // bell. A rectangular end cap used to show just its outside corner.
+      const { position, uv } = winch.geometry.attributes;
+      const p = new THREE.Vector3();
+      let lamps = 0;
+      for (let i = 0; i < position.count; i++) {
+        const tile = Math.floor(4 * uv.getX(i)) + 4 * Math.floor(4 * uv.getY(i));
+        if (tile !== 9 && tile !== 10) continue;
+        p.fromBufferAttribute(position, i).applyMatrix4(winch.matrixWorld);
+        if (p.x > -12) continue;
+        lamps++;
+        assert.ok(p.x < -14.06 && Math.abs(Math.hypot(p.y, p.z) - 2.74) < .09);
+      }
+      assert.equal(lamps, 6 * 4);
+    }
     const podBox = new THREE.Box3().setFromObject(pod, true);
     assert.ok(podBox.max.y < 1.88 && podBox.max.x <= .16 && podBox.min.x > -3.06);
     const before = new THREE.Box3().setFromObject(cap, true);

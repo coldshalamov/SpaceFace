@@ -1,6 +1,7 @@
 // All hulls share the body damage ladder, armor displacement and reversible
 // shedding. Kestrel's procedural hero has bespoke lights and drive instability.
 import { BODY_TIER_FRACTIONS, BODY_TIER_SMOKE, bodyDamageStateName, bodyDamageTier, lampFlicker, lampFlickerStep, sleepingHull } from '../vfx/bodyHitRead.js';
+import { bindLooseFittings } from './looseFittings.js';
 
 // Named states this driver can present, boundary-keyed to the body ladder fractions. Frozen.
 export const DAMAGE_STATES = Object.freeze({
@@ -72,6 +73,7 @@ export function createDamagePose(root, parts, skipSteady = false) {
   const armorPos = armor.map(m => m.position.clone());
   const secondary = parts.secondary || [];
   const visible = secondary.map(m => m.visible);
+  const seatFittings = bindLooseFittings(secondary);
   let previous = null;
   root.userData.damageState = 'operational';
   root.userData.damageParts = parts;
@@ -87,6 +89,7 @@ export function createDamagePose(root, parts, skipSteady = false) {
       root.userData.hullFrac = frac;
     }
     previous = state;
+    seatFittings?.(frac);
     const shift = state === 'damaged' ? 0.18 : state === 'critical' ? CRITICAL_SHIFT : 0;
     for (let i = 0; i < armor.length; i++) {
       shiftArmor(armor[i], armorPos[i], shift, i);

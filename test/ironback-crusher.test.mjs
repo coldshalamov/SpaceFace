@@ -8,6 +8,7 @@ import { lookupAsset } from '../src/render/assetIndex.js';
 import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { fitIronbackCrusher } from '../src/render/ships/ironbackCrusher.js';
+import { attachDamageStateDriver } from '../src/render/ships/shipDamage.js';
 import { presentAnchor } from '../src/render/vfx/shipTrickVfx.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
@@ -35,6 +36,39 @@ async function packageFor(t, file) {
 const entity = { id: 1, radius: 24, isPlayer: true, data: { defId: 'ship_ironback' } };
 const part = (hull, name) => hull.getObjectByName('LOD0_MOTION_HULL_CORE_' + name);
 const production = 'ironback_production_v1';
+
+function checkFeedChutes(ship, cage, lod) {
+  const secondary = [];
+  ship.traverse(n => {
+    if (n.isMesh && n.userData.spacefaceTags?.damageRole === 'secondary') secondary.push(n);
+  });
+  attachDamageStateDriver(ship, ship, { secondary });
+  const cast = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0);
+  for (const hull of [100, 30, 100]) {
+    ship.userData.updateDamageState({ id: 1, hull, hullMax: 100 }, 0);
+    ship.updateMatrixWorld(true);
+    const live = [cage, ...secondary.filter(n => n.visible)];
+    for (const side of [-1, 1]) {
+      const sample = x => {
+        cast.set(new THREE.Vector3(x, 4, side * .78), down);
+        return cast.intersectObjects(live, false)[0];
+      };
+      const bed = sample(2.70), bar = sample(2.39);
+      if (hull > 30) {
+        for (const hit of [bed, bar]) assert.ok(hit.object.name.includes('HOOK_SECONDARY_HOPPER_'));
+        continue;
+      }
+      assert.equal(bed.object.id, cage.id);
+      assert.ok(Math.abs(bed.point.y - 1.27) < .01);
+      assert.equal(bar.object.id, cage.id);
+      if (lod < 2) assert.ok(bar.point.y > bed.point.y + .15, 'a raised bar crosses the recessed grate');
+      const { width, height, data } = cage.material.emissiveMap.image;
+      const i = 4 * (Math.floor(bed.uv.y * height) * width + Math.floor(bed.uv.x * width));
+      assert.ok(data[i] > 150 && data[i + 1] < 50, 'the surviving grate exposes a hot slot');
+    }
+  }
+}
 
 for (let lod = 0; lod < 3; lod++) {
   test('Ironback LOD' + lod + ' keeps its original carriers and pilot livery', async t => {
@@ -66,6 +100,7 @@ for (let lod = 0; lod < 3; lod++) {
       assert.ok(box.min.z > -3.39 && box.max.z < 3.39);
     }
     assert.ok(cost < 4500);
+    checkFeedChutes(hull, cage, lod);
     assert.notEqual(part(copy, 'Warning').geometry, cage.geometry);
     assert.equal(part(copy, 'Hull').material, stock);
     fitIronbackCrusher(copy, copy, { data: { defId: 'ship_ironback', appearance: { hullColor: '#cfcabc' } } });

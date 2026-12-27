@@ -179,6 +179,21 @@ test('actual occupied slots agree with the shot solver on a turned, resized play
     const draws = root.getObjectByName('FittedGuns').children.filter(o => o.isMesh);
     assert.equal(draws.length, 2, def.id);
     for (const mesh of draws) assert.ok(Number.isFinite(mesh.geometry.boundingSphere.radius));
+    if (def.id !== 'ship_saucer') {
+      const { position, color, sfGunJoint: tag } = root.getObjectByName('FittedGun_Lenses').geometry.attributes;
+      const lit = new Set();
+      for (let i = 0; i < tag.count; i++) {
+        if (tag.getY(i) !== GUN_JOINT.FIXED || !tag.getZ(i)) continue;
+        const side = tag.getZ(i);
+        assert.equal(Math.sign(position.getZ(i)), side, def.id);
+        assert.ok(color.getZ(i) > 1, 'cold battery lights stay visible at idle');
+        const slot = mounts.find(m => m.slotIndex === tag.getX(i));
+        assert.ok(slot);
+        if (def.id === 'ship_wasp') assert.equal(Math.sign(slot.tip[2]), side);
+        lit.add(side);
+      }
+      assert.equal(lit.size, 2, def.id);
+    }
   }
 });
 

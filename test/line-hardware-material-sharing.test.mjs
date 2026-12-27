@@ -4,6 +4,8 @@ import * as THREE from 'three';
 
 import { vfx } from '../src/render/vfx.js';
 import { createLineHardware, lineHardwarePart, LINE_HARDWARE_PARTS } from '../src/render/lineHardware.js';
+import { lineWinchPart } from '../src/render/lineWinch.js';
+import { LINE_CLASSES } from '../src/data/lineProgression.js';
 
 function fixture() {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -42,7 +44,7 @@ test('the swivel sits on each deck, points down the presented cable and lights o
   const bearing = rig.root.getObjectByName('Line bearing');
   const lens = rig.root.getObjectByName('Line pupil');
   let triangles = 0;
-  rig.root.traverseVisible(o=>{ if (o.isMesh) triangles += o.geometry.index.count/3; });
+  rig.root.traverseVisible(o=>{ if (o.isMesh) triangles += Math.min(o.geometry.index.count, o.geometry.drawRange.count)/3; });
   assert.ok(triangles > 0 && triangles < 1000);
   assert.equal(bearing.material.emissive.getHex(),0);
   assert.ok(rig.root.position.y < .10);
@@ -64,10 +66,9 @@ test('the swivel sits on each deck, points down the presented cable and lights o
   assert.equal(lens.material.color.b,idle);
   live.lineProgression.classIndex = 8;
   rig.update(player);
-  const contacts = [];
-  rig.root.traverseVisible(o=>{if(o.name==='Line anchor')contacts.push(o);});
-  assert.equal(contacts.length,5);
-  assert.ok(contacts.every(o=>o.material===lens.material));
+  assert.equal(meshes(rig.root).length, 2);
+  assert.equal(lens.geometry.drawRange.count, lens.geometry.index.count);
+  assert.ok(lens.material.color.b > idle, 'class crossing flashes the entire eye');
 });
 
 function meshes(root) {
@@ -75,6 +76,59 @@ function meshes(root) {
   root.traverse((object) => { if (object.isMesh) result.push(object); });
   return result;
 }
+
+test('every class draws its original ordered glass triangles in one private eye', async t => {
+  const live = state(1), other = state(1);
+  const prepared = [];
+  live.render.prepareAuthoredGpuResidency = root => prepared.push(...meshes(root));
+  const rig = createLineHardware(live);
+  // An external loader still mounts the original swivel and five separate plates.
+  const reference = createLineHardware(live, { loadPart: key => lineWinchPart(key) });
+  const peer = createLineHardware(other);
+  t.after(() => { rig.dispose(); reference.dispose(); peer.dispose(); });
+  for (const r of [rig, reference, peer]) assert.equal(await r.ready, true);
+  const pilot = { alive: true, data: { defId: 'ship_wasp' }, view: { root: new THREE.Group() } };
+  peer.update(pilot);
+  const eye = rig.root.getObjectByName('Line pupil');
+  const sibling = peer.root.getObjectByName('Line pupil');
+  const initial = sibling.geometry.drawRange.count;
+  assert.notEqual(eye.geometry, sibling.geometry);
+  assert.ok(prepared.includes(eye));
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (const cls of LINE_CLASSES) {
+    live.lineProgression.classIndex = cls.index;
+    for (const r of [rig, reference]) {
+      r.update(pilot);
+      r.followLine(.8, 2, 1, .7);
+      r.root.updateWorldMatrix(true, true);
+    }
+    const active = [];
+    reference.root.traverseVisible(o => { if (o.isMesh && o.material.isMeshBasicMaterial) active.push(o); });
+    assert.equal(active.length, 1 + cls.hardware.anchorPads);
+    assert.equal(meshes(rig.root).length, 2);
+    let cursor = 0;
+    for (const mesh of active) {
+      assert.ok(mesh.material.color.equals(eye.material.color));
+      const g = mesh.geometry, packed = eye.geometry;
+      for (const i of g.index.array) {
+        const j = packed.index.array[cursor++];
+        a.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mesh.matrixWorld);
+        b.fromBufferAttribute(packed.attributes.position, j).applyMatrix4(eye.matrixWorld);
+        assert.ok(a.distanceTo(b) < 1e-7, 'same position and triangle winding');
+        assert.ok(a.fromBufferAttribute(g.attributes.color, i).equals(b.fromBufferAttribute(packed.attributes.color, j)));
+      }
+    }
+    assert.equal(eye.geometry.drawRange.count, cursor);
+    assert.equal(sibling.geometry.drawRange.count, initial);
+  }
+  let disposed = 0;
+  eye.geometry.addEventListener('dispose', () => disposed++);
+  rig.dispose(); rig.dispose();
+  assert.equal(disposed, 1);
+  other.lineProgression.classIndex = 8;
+  assert.ok(peer.update(pilot));
+  assert.equal(sibling.geometry.drawRange.count, sibling.geometry.index.count);
+});
 
 test('the opening VFX pose mounts the admitted winch and pads on the current pilot before flight', async t => {
   const live = state(1);
