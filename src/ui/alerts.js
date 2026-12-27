@@ -20,6 +20,9 @@ import { BINDINGS, promptLabel } from './bindings.js';
 import { boxOf, laneDrop } from './hudSeat.js';
 import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { stationName } from './sectorLawPresenter.js';
+import { commodityDisplayName } from './commodityNames.js';
+import { inShipStores } from '../systems/shipStores.js';
+import { slotFitFor } from '../systems/cargoHold.js';
 import { SECTORS } from '../data/sectors.js';
 import { hazardLanguageFor } from '../data/hazardLanguage.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
@@ -640,6 +643,8 @@ export function createAlerts(ctx) {
   // Cancel queued copies too. Both the presenter and the arbiter match by ID,
   // so a delayed expiry cannot silence a newer warning.
   const finishedBossVoices = new Set();
+  const refusedAt = new Map();
+  let lastRefusal = null;
   bus.on('capitalBoss:ended', (p) => {
     if (ctx.state?.run?.kind === 'survival' && p?.fightId != null) {
       finishedBossVoices.add(`capital:${p.fightId}`);
@@ -653,11 +658,12 @@ export function createAlerts(ctx) {
     finishedBossVoices.clear();
   });
   // Play Again keeps this presenter mounted. A bark from the last fight no longer owns the floor.
-  bus.on('run:started', () => { finishedBossVoices.clear(); clearFloor(); });
+  bus.on('run:started', () => { finishedBossVoices.clear(); refusedAt.clear(); clearFloor(); });
   // Session boundary (same events as the receipt lane): the floor, condition pills and their live
   // regions belonged to the previous run. Clear them before any restored-session state re-reads.
   const clearSessionNotifications = () => {
     finishedBossVoices.clear();
+    refusedAt.clear();
     clearFloor();
     for (const key of [...map.keys()]) clear(key);
     blockedMills = new Set();
@@ -887,10 +893,35 @@ export function createAlerts(ctx) {
   }
   bus.on('combat:lockChanged', updateLock);
   bus.on('combat:lockSourceChanged', updateLock);
-  // cargo-full: arbiter owns the short status line. floatingText may still emit a parallel
-  // toast('Hold full. Dock to sell.') — toasts.js drops it via isVoiceOwnedAlertToast. Numeric/loot floaters
-  // are untouched. Tutorial longform ("Cargo hold full! Dock…") stays on the tutorial channel.
-  bus.on('cargo:full', () => announce({ key: 'cargo-full', sev: 'warn', text: 'Hold full. Dock to sell.', ttl: 2.5 }));
+  // A scoop retries every 0.75 s. Refresh the quiet window, not the voice's lifetime,
+  // including when two different ores keep trying to board in alternating order.
+  const holdWarningSeconds = 2.5;
+  bus.on('cargo:full', p => {
+    const id = p?.commodityId || null;
+    if (inShipStores(id)) return;
+    const now = ctx.state?.simTime;
+    if (Number.isFinite(now)) {
+      const previous = refusedAt.get(id);
+      refusedAt.set(id, now);
+      if (previous !== undefined && now >= previous && now - previous < holdWarningSeconds) return;
+    }
+    lastRefusal = id;
+    const text = id ? `No room for ${commodityDisplayName(id)}. Dock to sell.` : 'Hold full. Dock to sell.';
+    announce({ key: 'cargo-full', sev: 'warn', text, ttl: holdWarningSeconds });
+  });
+  bus.on('cargo:changed', () => {
+    if (!refusedAt.size) return;
+    const now = ctx.state?.simTime;
+    for (const [id, last] of refusedAt) {
+      if (now - last >= holdWarningSeconds) {
+        refusedAt.delete(id);
+        continue;
+      }
+      if (id && slotFitFor(ctx.state, id) < 1) continue;
+      refusedAt.delete(id);
+      if (id === lastRefusal) bus.emit('voice:cancel', { id: 'alert:cargo-full' });
+    }
+  });
   bus.on('fuel:empty', () => announce({ key: 'fuel', sev: 'danger', text: 'Out of fuel', ttl: 4 }));
 
   // Worldfeel — developed rock, a hull skim, and a volatile stage. Each admits on sim tick

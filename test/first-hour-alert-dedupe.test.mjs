@@ -287,7 +287,7 @@ check('runtime: cargo:full + parallel toast → one floor live region, zero toas
   voiceArbiter.init({ bus, state, helpers });
   voiceArbiter.newGame();
 
-  // Simulate the real multi-consumer cargo:full fan-out (alerts + floatingText toast).
+  // Legacy emitters may still send a parallel generic toast.
   bus.emit('cargo:full', {});
   bus.emit('toast', { text: 'Hold full. Dock to sell.', kind: 'warn', ttl: 3.5 });
 
@@ -303,6 +303,47 @@ check('runtime: cargo:full + parallel toast → one floor live region, zero toas
   assert.equal(floors[0].getAttribute('aria-live'), 'off');
   assert.match(alertLiveRegion(dom, 'polite').textContent, /Hold full. Dock to sell./);
   assert.equal(alertLiveRegion(dom, 'assertive').textContent, '');
+});
+
+check('full scoops name the freight once until it fits or retries go quiet', () => {
+  const dom = installDom();
+  const bus = createBus();
+  const cargo = { slotCount: 1, slots: [{ commodityId: 'cmdty_ore_iron', qty: 20 }] };
+  const state = { simTime: 0, player: { cargo } };
+  const lines = [];
+  createAlerts({ bus, state });
+  createToasts({ bus });
+  bus.on('voice:say', line => { if (line.id === 'alert:cargo-full') lines.push(line.text); });
+  voiceArbiter.init({ bus, state, helpers: {} });
+  voiceArbiter.newGame();
+  const reject = commodityId => bus.emit('cargo:full', { commodityId });
+  try {
+    reject('cmdty_ore_iron');
+    voiceArbiter.update(0, state);
+    assert.match(alertLiveRegion(dom, 'polite').textContent, /No room for Iron Ore\. Dock to sell\./);
+    assert.equal(toastCards(dom).length, 0);
+    for (let i = 1; i <= 6; i++) {
+      state.simTime = 0.75 * i;
+      reject('cmdty_ore_iron');
+      reject('cmdty_live_specimen');
+    }
+    assert.deepEqual(lines, ['No room for Iron Ore. Dock to sell.', 'No room for Live Specimen (Cradled). Dock to sell.']);
+    cargo.slots[0].qty--;
+    bus.emit('cargo:changed', { cargo });
+    cargo.slots[0].qty++;
+    reject('cmdty_live_specimen');
+    reject('cmdty_ore_iron');
+    assert.deepEqual(lines.slice(2), [lines[0]], 'only the iron stack gained room');
+    state.simTime += 3;
+    reject('cmdty_live_specimen');
+    voiceArbiter.update(0, state);
+    assert.equal(lines[3], lines[1]);
+    assert.match(alertLiveRegion(dom, 'polite').textContent, /Live Specimen/);
+    reject('cmdty_munitions');
+    assert.equal(lines.length, 4);
+  } finally {
+    voiceArbiter.destroy();
+  }
 });
 
 check('runtime: only player recovery retires the active and queued shield warnings', () => {

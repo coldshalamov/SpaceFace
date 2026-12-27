@@ -1180,11 +1180,6 @@ export function createFloatingText(ctx, shared = null) {
   const commsLogUnsubscribe = bindCommsLogToasts(bus);
   if (typeof commsLogUnsubscribe === 'function') unsubscribers.push(commsLogUnsubscribe);
 
-  // ---- cargo full ---------------------------------------------------------------------------
-  on('cargo:full', (p) => {
-    bus.emit('toast', { text: 'Hold full. Dock to sell.', kind: 'warn', ttl: 3.5 });
-  });
-
   // ---- economy events (market alerts) -------------------------------------------------------
   on('economy:eventStarted', (p) => {
     if (!p) return;

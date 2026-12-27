@@ -61,6 +61,7 @@ import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReas
 import { formatCount } from './numberFormat.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { cargoOccupied, isFreightPickup } from '../systems/cargoHold.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
@@ -1418,17 +1419,6 @@ export function distanceUnitSpeech(distanceText) {
   if (/\d(?:\.\d+)?\s*m\b/i.test(raw)) return raw.replace(/(\d(?:\.\d+)?)\s*m\b/gi, '$1 meters');
   if (/\d(?:\.\d+)?\s*u\b/i.test(raw)) return raw.replace(/(\d(?:\.\d+)?)\s*u\b/gi, '$1 meters');
   return '';
-}
-
-function cargoOccupied(cargo) {
-  if (!cargo) return false;
-  const items = cargo.items;
-  if (items && typeof items === 'object') {
-    for (const key of Object.keys(items)) {
-      if (Number(items[key]) > 0) return true;
-    }
-  }
-  return Number(cargo.usedVolume) > 0;
 }
 
 function receiptCombatNow() {
@@ -2802,7 +2792,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     + 'background:var(--dp-lamp-hot,#ffd98c);box-shadow:0 0 0 1px #07131b;';
   on('pickup:collected', (p) => {
     if (!adventure || !p || p.collectorId !== state.playerId) return;
-    if (COMMODITY_BY_ID.get(p.commodityId) && awardReceipts.length < 32) awardReceipts.push(p);
+    if (awardReceipts.length < 32 && isFreightPickup(p)) awardReceipts.push(p);
   });
   function dropAwardLight() {
     awardReceipts.length = 0;
@@ -4169,6 +4159,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
   // Refresh when cargo changes. The first fill of an empty hold names the manifest key once.
   let holdWasEmpty = !cargoOccupied(state.player && state.player.cargo);
+  for (const event of ['save:loaded', 'game:new', 'game:newGame']) {
+    on(event, () => { holdWasEmpty = !cargoOccupied(state.player?.cargo); });
+  }
   on('cargo:changed', (payload) => {
     updateFlightCargoBar();
     const cargo = (payload && payload.cargo) || (state.player && state.player.cargo);

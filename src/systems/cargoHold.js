@@ -12,6 +12,25 @@ export const FOOTPRINTS = frozenIndex(COMMODITIES, c => c.id, c => Object.freeze
   basePrice: Number.isFinite(c.basePrice) ? c.basePrice : 0,
 }));
 
+// Supplies and personal effects never occupy freight slots. A pre-slot
+// save may still have only the item totals.
+export function isFreightPickup(receipt) {
+  return (receipt?.kind === 'cargo' || receipt?.kind === 'ore')
+    && FOOTPRINTS.has(receipt.commodityId) && !inShipStores(receipt.commodityId);
+}
+
+export function cargoOccupied(cargo) {
+  if (Array.isArray(cargo?.slots)) return cargo.slots.some(s => s?.qty > 0 && !inShipStores(s.commodityId));
+  if (!cargo) return false;
+  const items = cargo.items;
+  if (items && typeof items === 'object') {
+    for (const key of Object.keys(items)) {
+      if (Number(items[key]) > 0 && !inShipStores(key)) return true;
+    }
+  }
+  return Number(cargo.usedVolume) > 0;
+}
+
 // Receipt copy needs the player-facing name (the mechanic voice uses the same registry).
 export function commodityName(commodityId) {
   return COMMODITY_NAME_BY_ID.get(commodityId) || String(commodityId || '');
