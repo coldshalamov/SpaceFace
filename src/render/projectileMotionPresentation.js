@@ -74,6 +74,15 @@ export function createProjectileMotionTracker() {
       pose.rx = motionData.projBasePitch;
       pose.rz = motionData.projBaseRoll;
     }
+    // The model points along +X. Apply elevation around its local Z
+    // before the snapshot yaw, including when cosmetic wobble is off.
+    // Keep the same rotation order as the missile levels out.
+    const velocity = entity.vel;
+    if (velocity?.y || pose.rotationOrder) {
+      if (!pose.rotationOrder) motionData.projBaseOrder = mesh.rotation.order;
+      pose.rotationOrder = 'YZX';
+      if (velocity?.y) pose.rz += Math.atan2(velocity.y, Math.hypot(velocity.x || 0, velocity.z || 0));
+    }
     motionData.projLastPitch = pose.rx;
     motionData.projLastRoll = pose.rz;
 
@@ -150,6 +159,9 @@ export function createProjectileMotionTracker() {
     if (mesh.rotation) {
       if (mesh.rotation.x === data.projLastPitch) mesh.rotation.x = data.projBasePitch;
       if (mesh.rotation.z === data.projLastRoll) mesh.rotation.z = data.projBaseRoll;
+      if (data.projBaseOrder && mesh.rotation.order === data.projPose.rotationOrder) {
+        mesh.rotation.order = data.projBaseOrder;
+      }
     }
     if (data.projScaleDirty && mesh.scale && Number.isFinite(data.projBaseScaleX)
       && mesh.scale.x === data.projPose.sx && mesh.scale.y === data.projPose.sy && mesh.scale.z === data.projPose.sz) {
@@ -158,7 +170,7 @@ export function createProjectileMotionTracker() {
     }
     if (mesh.matrixAutoUpdate === false && typeof mesh.updateMatrix === 'function') mesh.updateMatrix();
     for (const key of ['projPose', 'projOwner', 'projGeneration', 'projBornAt', 'projBasePitch', 'projBaseRoll',
-      'projLastPitch', 'projLastRoll', 'projBaseScaleX', 'projBaseScaleY', 'projBaseScaleZ', 'projScaleDirty']) delete data[key];
+      'projLastPitch', 'projLastRoll', 'projBaseOrder', 'projBaseScaleX', 'projBaseScaleY', 'projBaseScaleZ', 'projScaleDirty']) delete data[key];
   }
 
   function calculateCorkscrewOffset(entityId, simTime, backX, backZ, radius = 0.45, out = { x: 0, z: 0 }) {

@@ -61,6 +61,25 @@ test('missile exhaust remains attached directional geometry rather than an energ
   assert.equal(resolveWeaponRecipe('wpn_missile_rack_m').flight.mode, FLIGHT_MODE.MESH);
 });
 
+test('guided rounds share machined vanes and keep an independent armed torpedo nose', () => {
+  const build = id => buildProjectile(id, 'explosive', 'missile');
+  const first = build('wpn_missile_rack_m');
+  const skin = root => root.getObjectByName('ProjectileMissileBody');
+  const body = skin(first);
+  assert.equal(skin(build('wpn_missile_rack_m')).geometry, body.geometry);
+  assert.equal(first.getObjectByName('ProjectileMissileWarhead'), undefined, 'dart has a single opaque casing');
+  const heavy = build('wpn_torpedo_l'), next = build('wpn_torpedo_l');
+  assert.notEqual(skin(heavy).geometry, body.geometry);
+  assert.equal(skin(heavy).material, body.material);
+  assert.equal(heavy.userData.warhead.name, 'ProjectileMissileWarhead');
+  assert.notEqual(heavy.userData.warhead.material, next.userData.warhead.material);
+  for (const m of [body, skin(heavy)]) {
+    assert.ok(m.geometry.boundingBox.max.z > .65, 'outboard fins clear the tube');
+    assert.equal(m.geometry.attributes.position.count, m.geometry.attributes.color.count);
+    assert.ok(m.geometry.index.count <= 160 * 3);
+  }
+});
+
 test('pulse energy card has a chase-camera pixel floor and the faction-cool flight hue', () => {
   const recipe = resolveWeaponRecipe('wpn_pulse_laser_s');
   assert.equal(recipe.variant, 'pulse-bolt');

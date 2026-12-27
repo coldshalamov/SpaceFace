@@ -158,6 +158,8 @@ import { foundryFurnitureShape } from '../data/foundryFurniture.js';
 import { createFoundryBankSurface } from './foundryBankSurface.js';
 import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
 import { boltHueFor } from './weapons/boltHue.js';
+import { gunSteelMaterial } from './fittedGuns.js';
+import { motorCasing } from './weapons/motorCasing.js';
 import { engineGlowForSilhouette } from '../data/enemyEngineGlow.js';
 import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
@@ -4076,31 +4078,27 @@ function buildPickup(e) {
 // PROJECTILES — bright additive tracer (cylinder along +X) + halo. Missiles get a body+cone.
 // ---------------------------------------------------------------------------------------------
 function buildProjectile(e) {
-  const R = e.radius || 0.7;
-  const wid = (e.data && e.data.weaponId) || '';
+  const wid = e.data?.weaponId || '';
   const presentation = resolveWeaponPresentationFamily(wid, e.data || null);
-  const isMissile = presentation.family === 'missile';
-  // One faction -> bolt-hue rule for every presenter. Each projectile keeps its own body,
-  // warhead and exhaust geometry; the hue family is the player's read of who is shooting.
-  const hue = boltHueFor(e.team);
-  const color = hue.core;
-  const fringe = hue.sheath;
   const g = new THREE.Group();
-  if (isMissile) {
-    const body = new THREE.Mesh(getGeometry('proj:mbody', () => new THREE.CylinderGeometry(0.4, 0.4, 2.0, 6).rotateZ(Math.PI / 2)),
-      getMaterial('proj:mmat', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-        color: 0x3a3f4a, roughness: 0.6, metalness: 0.4,
-      }), SHARED_MATERIAL_ROLE.HULL)));
-    body.scale.setScalar(R); g.add(body);
-    body.name = 'ProjectileMissileBody';
-    const tip = new THREE.Mesh(getGeometry('proj:mtip', () => new THREE.ConeGeometry(0.4, 0.8, 8).rotateZ(-Math.PI / 2)),
-      getMaterial('proj:warhead', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-        color: 0x747b86, roughness: 0.46, metalness: 0.52,
-      }), SHARED_MATERIAL_ROLE.HULL)));
-    tip.position.x = R * 1.4; tip.scale.setScalar(R); g.add(tip);
-    tip.name = 'ProjectileMissileWarhead';
+  if (presentation.family === 'missile') {
+    const R = e.radius || 0.7;
+    const { family, core: color, sheath: fringe } = boltHueFor(e.team);
     const isTorpedo = presentation.variant === 'torpedo' || wid.includes('torpedo');
+    const key = 'proj:shell:' + (isTorpedo ? 'torpedo:' : 'missile:') + family;
+    const body = new THREE.Mesh(getGeometry(key, () => motorCasing(isTorpedo, hue.family)), gunSteelMaterial);
+    body.scale.setScalar(R);
+    body.name = 'ProjectileMissileBody';
+    g.add(body);
     if (isTorpedo) {
+      const tip = new THREE.Mesh(getGeometry('proj:mtip', () => new THREE.ConeGeometry(.4, .8, 8).rotateZ(-Math.PI / 2)),
+        getMaterial('proj:warhead', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+          color: 0x747b86, roughness: .46, metalness: .52,
+        }), SHARED_MATERIAL_ROLE.HULL)));
+      tip.position.x = R * 1.4;
+      tip.scale.setScalar(R);
+      tip.name = 'ProjectileMissileWarhead';
+      g.add(tip);
       g.userData.isTorpedo = true;
       tip.material = cloneMaterialPreservingShaderHooks(tip.material);
       tip.material.emissive = new THREE.Color(0xff3300);

@@ -105,6 +105,23 @@ test('projectile submission preserves snapshot position and yaw and releases its
   assert.equal(mesh.rotation.z, -0.3);
 });
 
+test('a guided body points into the same 3-D flight path as its motor, even with wobble disabled', () => {
+  const tracker = createProjectileMotionTracker();
+  const missile = { id: 77, data: { kind: 'missile' }, vel: { x: -32, y: 30, z: 24 } };
+  const root = new THREE.Group();
+  const yaw = -Math.atan2(24, -32);
+  for (const y of [30, 15, 0, -80, -80]) {
+    root.rotation.y = yaw;
+    missile.vel.y = y;
+    const pose = tracker.updateProjectileMotion(missile, root, 1, 1 / 60, { reducedMotion: true });
+    applyLocalMotionPose(root, pose);
+    const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion);
+    assert.ok(nose.distanceTo(new THREE.Vector3(-32, y, 24).normalize()) < 1e-6);
+  }
+  tracker.releaseMesh(root);
+  assert.deepEqual(root.rotation.toArray(), [0, yaw, 0, 'XYZ']);
+});
+
 test('ordnance submission composes sampled motion without changing snapshot position or yaw', () => {
   const mesh = new THREE.Group();
   mesh.position.set(3, 1, -6);
