@@ -304,7 +304,7 @@ export function collectFlightRootTemplateContextLossRoots() {
 }
 import {
   applyInstanceChunkSubmitPolicy,
-  instanceChunkSubmitPolicyCurrent,
+  instanceChunkSubmitPolicyCurrent, syncPackedChunkView,
 } from './instanceChunkSubmitPolicy.js';
 import {
   rememberStaticBatchGeometry,
@@ -17790,13 +17790,12 @@ function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
     chunk.mesh.count = nextCount;
     dirty = true;
   }
-  chunk.mesh.visible = nextCount > 0;
   if (dirty) {
     stats.dirtyChunks++;
     commitInstanceChunkMatrix(chunk);
   }
   applyInstanceChunkSubmitPolicy(chunk, {
-    count: nextCount,
+    count: nextCount, frustum: context?.frustum,
     playerX: context && context.playerX,
     playerZ: context && context.playerZ,
     castRadiusSq: context && context.castRadiusSq,
@@ -17814,7 +17813,7 @@ function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
 
 function applyInstanceChunkPolicies(state, context) {
   const options = {
-    count: 0,
+    count: 0, frustum: context.frustum,
     playerX: context.playerX,
     playerZ: context.playerZ,
     castRadiusSq: context.castRadiusSq,
@@ -17861,8 +17860,9 @@ function applyInstanceChunkPolicies(state, context) {
       candidates.delete(chunk);
       continue;
     }
-    if (instanceChunkSubmitPolicyCurrent(chunk, options)) continue;
-    if (applyInstanceChunkSubmitPolicy(chunk, options)) markChunkCensusDirty(chunk);
+    const changed = instanceChunkSubmitPolicyCurrent(chunk, options)
+      ? syncPackedChunkView(chunk, options) : applyInstanceChunkSubmitPolicy(chunk, options);
+    if (changed) markChunkCensusDirty(chunk);
   }
 }
 

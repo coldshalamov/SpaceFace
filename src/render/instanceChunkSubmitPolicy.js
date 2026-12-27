@@ -253,6 +253,25 @@ export function instanceChunkSubmitPolicyCurrent(chunk, options = {}) {
   return false;
 }
 
+// The packed prefix is in scene space. Cull before publishing dirty ranges:
+// Three's own frustum test happens too late for the dynamic upload owner.
+// Camera motion and lamp colour changes can reuse the exact same sphere.
+export function syncPackedChunkView(chunk, options, count = chunk.mesh.count) {
+  const mesh = chunk.mesh;
+  let visible = count > 0;
+  if (visible && chunk.dynamicBufferOwner && options.frustum
+      && (!mesh.castShadow || options.light === 'shadow-off')) {
+    if (chunk.boundSerial !== chunk.matrixSerial || !mesh.boundingSphere) {
+      mesh.computeBoundingSphere();
+      chunk.boundSerial = chunk.matrixSerial;
+    }
+    visible = options.frustum.intersectsSphere(mesh.boundingSphere);
+  }
+  if (visible === mesh.visible) return false;
+  mesh.visible = visible;
+  return true;
+}
+
 /**
  * Apply submit-side shadow + frustum policy to one authored instance chunk.
  * Returns true when mesh flags or bounds changed.
@@ -265,12 +284,6 @@ export function applyInstanceChunkSubmitPolicy(chunk, options = {}) {
     ? Math.max(0, Number(options.count))
     : Math.max(0, mesh.count || 0);
   let changed = false;
-
-  const nextVisible = nextCount > 0;
-  if (mesh.visible !== nextVisible) {
-    mesh.visible = nextVisible;
-    changed = true;
-  }
 
   const material = (chunk.pool && chunk.pool.material) || mesh.material;
   const opaque = isOpaqueInstancePoolMaterial(material);
@@ -285,6 +298,8 @@ export function applyInstanceChunkSubmitPolicy(chunk, options = {}) {
     mesh.castShadow = nextCast;
     changed = true;
   }
+
+  if (syncPackedChunkView(chunk, options, nextCount)) changed = true;
 
   if (!chunk.dynamicBufferOwner && nextCount > 0 && options.refreshBounds === true && typeof mesh.computeBoundingSphere === 'function') {
     mesh.computeBoundingSphere();

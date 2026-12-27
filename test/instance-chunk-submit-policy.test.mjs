@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import {
   applyInstanceChunkSubmitPolicy,
   instanceChunkSubmitPolicyCurrent,
+  syncPackedChunkView,
   isOpaqueInstancePoolMaterial,
   nearestSubmittedInstanceDistanceSq,
   shouldInstanceChunkCastShadow,
@@ -92,6 +93,39 @@ test('apply policy hides empty chunks, enables frustum bounds, and turns off far
   applyInstanceChunkSubmitPolicy(empty, { count: 0, playerX: 0, playerZ: 0 });
   assert.equal(empty.mesh.visible, false);
   assert.equal(empty.mesh.castShadow, false);
+});
+
+test('packed rows skip offscreen draws without dropping an active shadow or losing the return to view', () => {
+  const chunk = chunkAt(50, -10);
+  chunk.dynamicBufferOwner = {};
+  chunk.matrixSerial = 1;
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 200);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  const opts = { light: 'shadow-off', frustum };
+  const mesh = chunk.mesh;
+  let fits = 0;
+  const fit = mesh.computeBoundingSphere.bind(mesh);
+  mesh.computeBoundingSphere = () => { fits++; fit(); };
+  applyInstanceChunkSubmitPolicy(chunk, opts);
+  assert.equal(mesh.visible, false);
+  assert.equal(mesh.frustumCulled, false, 'the upload owner must see the final decision');
+  assert.equal(mesh.count, 1);
+  camera.position.x = 50;
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  assert.equal(syncPackedChunkView(chunk, opts), true);
+  assert.equal(mesh.visible, true);
+  frustum.setFromProjectionMatrix(camera.projectionMatrix);
+  syncPackedChunkView(chunk, opts);
+  assert.equal(mesh.visible, false);
+  applyInstanceChunkSubmitPolicy(chunk, { ...opts, light: 'shadow-on' });
+  assert.equal(mesh.castShadow && mesh.visible, true);
+  assert.equal(fits, 1);
+  mesh.setMatrixAt(0, new THREE.Matrix4().setPosition(0, 0, -10));
+  chunk.matrixSerial++;
+  applyInstanceChunkSubmitPolicy(chunk, opts);
+  assert.equal(mesh.visible, true);
+  assert.equal(fits, 2);
 });
 
 test('live instance finalize refreshes bounds when the camera/origin moved', async () => {
