@@ -164,7 +164,7 @@ export const EMBODIED_MISSIONS = Object.freeze([
         stepId: 'infested',
         type: 'patrol_clear', storyTag: 'campaign47a:b1:infested',
         title: 'Furnace detail',
-        brief: "Three pods off a dead hauler at Ceres. Burn them. Repair mites weld them back. Blast the mites first. Six frag charges ride in your hold.",
+        brief: "Three pods off a dead hauler at Ceres. Burn them. Repair mites weld them back. Blast the mites first. Six frag charges are in ship stores.",
         factionId: 'faction_dmc',
         stationId: 'station_tethys', destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
         reward_cr: 480, collateral_cr: 0, riskTier: 1, minRep: -149, time_limit_s: 0,

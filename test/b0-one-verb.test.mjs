@@ -412,7 +412,7 @@ check('CAMPAIGN_BEATS carries no reward figures (STORY_BEATS is the one table)',
 check('the furnace brief names the frag charges already in the hold', () => {
   const infested = EMBODIED_MISSIONS[1].bookContracts.find((c) => c.stepId === 'infested');
   assert.ok(infested, 'infested book contract exists');
-  assert.match(infested.brief, /Six frag charges ride in your hold/);
+  assert.match(infested.brief, /Six frag charges are in ship stores/);
   assert.doesNotMatch(infested.brief, /Buy frag/);
 });
 

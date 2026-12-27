@@ -413,7 +413,7 @@ test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job
   assert.equal(h.state.bombs.stock.bomb_frag, 8, 'six frag charges handed over with the job');
   assert.deepEqual(stockEvents, [{ payloadId: 'bomb_frag', stock: 8, delta: 6 }]);
   assert.ok(popups.some((p) => p.id === 'b1_frag_charges' && p.sender === 'KESSLER'
-    && /Six frag charges in your hold/.test(p.text)), 'Kessler says the charges are in the hold');
+    && /Six frag charges in ship stores/.test(p.text)), 'Kessler names where the charges are stored');
   h.missionHost._recordCampaignBookSignal('kesslerPod:weighed',
     { variance: true, plateRead: 11.5, trueRead: 12.4 });
   assert.equal(h.state.bombs.stock.bomb_frag, 8, 'never handed over twice');

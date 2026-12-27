@@ -138,7 +138,7 @@ export function activeLawFineOffer(state, stationId) {
   return offer;
 }
 
-/** True when a weapon on the pilot's hull draws munitions from the hold (a def with `ammo`). */
+/** True when a weapon on the pilot's hull draws munitions from ship stores (a def with `ammo`). */
 export function fittedWeaponsDrawMunitions(state, entity = null) {
   const ids = new Set();
   const runtime = entity && entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : [];
@@ -155,7 +155,7 @@ export function fittedWeaponsDrawMunitions(state, entity = null) {
 /**
  * The munitions Rearm loads, read by BOTH the hub's service strip and the station's Munitions
  * vital so they never disagree: a full load is the economy's own batch (AMMO_BATCH, what Rearm
- * sells when asked for a load), Rearm tops up to it at the quoted unit price, hold and wallet
+ * sells when asked for a load), Rearm tops up to it at the quoted unit price, credits
  * permitting. `shown` is false when no fitted weapon draws munitions; both screens then hide the
  * reading and the verb.
  */
@@ -184,7 +184,7 @@ export function munitionsService(state, entity, serviceQuoteFn) {
         actionable: false,
         priceText: `Stocked (${muniAboard})`,
         why: '',
-        detail: `${muniAboard} munitions aboard`,
+        detail: `${muniAboard} munitions in ship stores · no cargo space`,
       };
     }
     if (ammoQ) {
@@ -222,7 +222,7 @@ export function munitionsService(state, entity, serviceQuoteFn) {
           disabled: true,
           actionable: false,
           priceText: 'Unavailable',
-          why: 'Not enough hold space or credits for munitions',
+          why: 'No munitions available at this price',
           detail: '',
         };
       }
@@ -238,7 +238,7 @@ export function munitionsService(state, entity, serviceQuoteFn) {
         actionable: true,
         priceText: `${fmtCr(cost)} cr`,
         why: '',
-        detail: `${units} munitions (${muniAboard} aboard)`,
+        detail: `+${units} munitions · ${muniAboard}/${target} in ship stores · no cargo space`,
       };
     }
     const unitCr = SERVICE_PRICES.ammoCrPerUnit || 12;
@@ -255,7 +255,7 @@ export function munitionsService(state, entity, serviceQuoteFn) {
       actionable: credits >= cost,
       priceText: `${fmtCr(cost)} cr`,
       why: credits < cost ? `You need ${fmtCr(cost)} cr` : '',
-      detail: `${need} munitions`,
+      detail: `+${need} munitions · ship stores · no cargo space`,
     };
   })();
   return { shown: fittedWeaponsDrawMunitions(s, ship), aboard: muniAboard, target, need, item };

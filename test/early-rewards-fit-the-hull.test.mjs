@@ -107,7 +107,7 @@ test('the first payment is bolted on at the desk, and it is a different move for
       const slot = h.ship.fittings.indexOf(part.defId);
       assert.ok(slot >= 0, `${starter.name} flies out with ${part.defId} fitted`);
       assert.ok(h.state.player.moduleInventory.some((item) => item.defId === stock[slot]), 'the part it replaced is in the hold');
-      assert.match(part.note, /^Fitted\. .+ is in your hold\.$/);
+      assert.match(part.note, /^Fitted\. .+ is safe in Shipworks\.$/);
       const spare = h.state.player.moduleInventory.find((item) => item.defId === stock[slot]);
       assert.match(quoteModuleSale(h.state, spare).reason, /Issued by Helios/, 'the swapped-out yard part is a spare, not a payday');
       assert.ok(h.ship.fittings.includes(starterJobForShip(starter.shipId).requiredModule), 'the hull can still take its own jobs');
@@ -143,7 +143,7 @@ test('a pilot who changed the mount or bought the part first still gets somethin
     const part = payBeat(h, 0);
     assert.equal(part.defId, 'mod_swing_drive_s');
     assert.equal(h.ship.fittings[slot], 'mod_winch_hd', 'their own fit is left alone');
-    assert.match(part.note, /In your hold/);
+    assert.match(part.note, /Saved in Shipworks/);
   } finally { h.sim.dispose(); }
   const rich = boot(hitch);
   try {

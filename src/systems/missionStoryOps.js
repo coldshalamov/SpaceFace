@@ -2044,7 +2044,7 @@ export const missionStoryOps = {
           text: slip + handoff.text,
         });
         // FND-CONTENT-STORY-PAYS: Kessler hands six frag charges with the furnace job
-        // this weigh posts next — the charges are in the hold before the brief asks.
+        // this weigh posts next — the charges are in ship stores before the brief asks.
         this._grantStoryFragCharges(6);
       } else if (beat.beat === 2 && res.stepId === 'compost') {
         this.bus.emit('comms:popup', {
@@ -2695,8 +2695,8 @@ export const missionStoryOps = {
       this.bus.emit('ships:grantModule', { defId: part.defId, reason });
     }
     story.flags[grantFlag] = part.defId;
-    const note = !issued.fitted ? 'In your hold. Fit it in Shipworks.'
-      : issued.displacedName ? `Fitted. ${issued.displacedName} is in your hold.` : 'Fitted.';
+    const note = !issued.fitted ? 'Saved in Shipworks. Choose a slot to fit it.'
+      : issued.displacedName ? `Fitted. ${issued.displacedName} is safe in Shipworks.` : 'Fitted.';
     this.bus.emit('story:partGranted', { defId: part.defId, giver: set.giver, line: part.line, note, reason });
     return true;
   },
@@ -2720,7 +2720,7 @@ export const missionStoryOps = {
       this.bus.emit('bombs:stockChanged', { payloadId: 'bomb_frag', stock: bombsState.stock.bomb_frag, delta: n });
       this.bus.emit('comms:popup', {
         id: 'b1_frag_charges', sender: 'KESSLER', category: 'story', ttl: 9, persist: true,
-        text: 'Six frag charges in your hold. Load them in Shipworks.',
+        text: 'Six frag charges in ship stores. Load them in Shipworks.',
       });
     }
     return true;
@@ -3158,7 +3158,7 @@ export const missionStoryOps = {
   /** Accept-time flavor for the Books 3–4 board rows — Slate's handover, the maw's
    *  appetite, the Foreman's claim, the doubled tag's plain type. */
   _onBookContractAccepted(inst) {
-    // The furnace brief says the charges are in the hold. A save that weighed the crate before
+    // The furnace brief says the charges are in ship stores. A save that weighed the crate before
     // they were handed over gets them here; the once-per-save flag stops a second lot.
     if (inst?.storyTag === 'campaign47a:b1:infested') this._grantStoryFragCharges(6);
     const scene = inst && inst.params && inst.params.bookScene;

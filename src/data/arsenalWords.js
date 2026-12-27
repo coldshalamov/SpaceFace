@@ -133,8 +133,8 @@ export function bombWords(act) {
   return {
     name: 'Bomb', verb: 'None left', role: 'Detonate', glyph: act && act.kind === 'dry' ? act.id : '',
     sentence: act && act.kind === 'dry'
-      ? `Your ${act.name} socket is empty. Restock at a station shipworks; a charge in the hold is thrown instead.`
-      : 'Your bomb rack is empty. Restock at a station shipworks; a charge in the hold is thrown instead.',
+      ? `Your ${act.name} socket is empty. Restock at Shipworks. A charge from ship stores fires instead.`
+      : 'Your bomb rack is empty. Restock at Shipworks. A charge from ship stores fires instead.',
     limits: [], target: 'your aim', range: null, cost: { kind: 'stock', unit: 'bomb' }, cooldownS: 0, combos: [],
     sources: { stock: 'bombs.rack.cells' },
   };
