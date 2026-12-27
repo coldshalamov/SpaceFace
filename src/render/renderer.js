@@ -420,7 +420,7 @@ import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, flightTextureBudgetFactory, getAssetResidency } from './residencyManager.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
-import { prepareGlassCopy } from './materials/registry.js';
+import { fitWarmCanopy } from './materials/registry.js';
 import {
   ADMISSION_SLICE_TARGET_MS, URGENT_ADMISSION_SLICE_MS,
   shouldContinueAdmissionSlice,
@@ -6880,27 +6880,17 @@ function mountPoolTwin(parent, seen, geometry, material, name, flags) {
 // its LODs. Only legacy or failed packages need a second way to present those leaves.
 export function mountWarmPackageGeometry(record, holder, slot, seen, instance, canopyCopies) {
   if (instance?.root) {
-    // The raw package still carries the optical source for every mesh on
-    // the canopy mount. Fitting the ship converts these to reflective glass.
-    // Link that same finish here without altering the loader's shared source.
     if (canopyCopies && (slot === 'hull' || slot === 'cockpit')) {
-      for (const draw of instance.planNodes || []) {
-        const source = draw.material;
-        if (!(source?.transmission > 0) || !source.userData?.spacefaceCanopy) continue;
-        let glass = canopyCopies.get(source);
-        if (!glass) {
-          glass = prepareGlassCopy(source, { canopy: true });
-          glass.userData.spacefaceSharedAsset = true;
-          canopyCopies.set(source, glass);
-        }
-        draw.material = glass;
-      }
+      for (const draw of instance.planNodes || []) fitWarmCanopy(draw, canopyCopies);
     }
     holder.add(instance.root);
     // Fitted ships pool their actual palette materials below, never the bare source.
     if (slot === 'hull') return;
   } else {
     instantiatePackagedPrimitives(record, holder, { includeAllLods: true });
+    if (canopyCopies && (slot === 'hull' || slot === 'cockpit')) {
+      holder.traverse(draw => fitWarmCanopy(draw, canopyCopies));
+    }
   }
   for (const primitive of record.primitives || []) {
     const material = primitive?.material;

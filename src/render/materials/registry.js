@@ -447,6 +447,22 @@ export function prepareGlassCopy(source, tags) {
   return copy;
 }
 
+// Both raw preflight mounts borrow the package's optical source. The
+// installed ship uses reflective flight glass, so link that layout here.
+// Each incoming lease retains its copies through arrival and disposes them
+// on departure. A crystal or a station window keeps its own optical policy.
+export function fitWarmCanopy(draw, copies) {
+  const source = draw.material;
+  if (!(source?.transmission > 0) || !source.userData?.spacefaceCanopy) return;
+  let glass = copies.get(source);
+  if (!glass) {
+    glass = prepareGlassCopy(source, { canopy: true });
+    glass.userData.spacefaceSharedAsset = true;
+    copies.set(source, glass);
+  }
+  draw.material = glass;
+}
+
 function describeMaterial(source, packageCopies, copies) {
   const hall = retainedFoundryBodyLightOwnerKey(source.onBeforeCompile);
   const descriptor = resolveSurfaceDescriptor(source);

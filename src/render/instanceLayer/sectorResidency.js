@@ -9,6 +9,7 @@ import { collectSectorCastSpecs } from '../sectorArchetypeBank.js';
 import { deadenPackagedHulkSteps, instantiatePackagedPrimitivesSteps } from '../visualFactory.js';
 import { canonicalProgramSpecimenSignature, canonicalizeAuthoredProgramState } from '../programCanon.js';
 import { configureRealtimeCanopyMaterials } from '../canopyMaterialPolicy.js';
+import { fitWarmCanopy } from '../materials/registry.js';
 import { configureTransparentSinglePassSurfaces } from '../transparentSinglePassPolicy.js';
 import { createOpeningStandInWarmSubject, lodStandInFor } from '../visualOverrides.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
@@ -161,6 +162,7 @@ async function prepareAdventureSectorRun(owner, sectorId, {
     },
   };
   const wreckMaterials = adopt ? incoming.wreckMaterials : new Map();
+  const canopyCopies = adopt ? incoming.canopyCopies : new Map();
   if (!adopt) {
     const assets = lease;
     let retired = false;
@@ -173,12 +175,14 @@ async function prepareAdventureSectorRun(owner, sectorId, {
       encounter.length = 0;
       for (const material of wreckMaterials.values()) material?.dispose();
       wreckMaterials.clear();
+      for (const glass of canopyCopies.values()) glass.dispose();
+      canopyCopies.clear();
       return assets.release(reason);
     } };
   }
   const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true, failed: false };
   const prepared = adopt ? incoming.prepared : new Set();
-  const sector = owner[slot] = { lease, report, prepared, wreckMaterials, hulls, properties: owner.renderer?.properties };
+  const sector = owner[slot] = { lease, report, prepared, wreckMaterials, canopyCopies, hulls, properties: owner.renderer?.properties };
   // An arrival replaces the visible slot while it prepares. Only a completed
   // cast can be restored. Transfer that single lease across overlapping arrivals
   // so a late completion can neither release it nor reinstall its own candidate.
@@ -257,6 +261,11 @@ async function prepareAdventureSectorRun(owner, sectorId, {
       if (type === 'ship' || requests[i].wreck) {
         const wreck = wreckLayouts(holder, wreckMaterials);
         if (wreck) subjects.push(wreck);
+      }
+      // Extract the wreck layout from the original source first. Only the
+      // temporary live hull should carry the fitted canopy.
+      if (type === 'ship' || requests[i].slot === 'cockpit') {
+        holder.traverse(draw => fitWarmCanopy(draw, canopyCopies));
       }
       await prepare(owner, subjects, active, pace, finishes);
       if (active()) {

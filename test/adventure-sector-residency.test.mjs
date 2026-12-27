@@ -12,6 +12,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { render } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { adventureRequestKey, adventureSectorRequests, prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
+import { makeCanopyMaterial } from '../src/render/assetLoader.js';
 
 test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station cast until Helios is ready', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
@@ -124,6 +125,49 @@ function expectUniqueRequests(calls, label) {
   const keys = calls.map(({ url, slot }) => `${url}::${slot}`);
   assert.equal(new Set(keys).size, keys.length, `${label}: each actual file and slot loads once`);
 }
+
+test('Adventure retains one fitted flight canopy per source through approach, handoff and departure', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const base = new THREE.MeshStandardMaterial({ name: 'Material_Mechanical' });
+  const raw = makeCanopyMaterial(base);
+  const { lease, calls } = recordingLease({ geometry, material: raw });
+  const fitted = new Set();
+  const prepare = async (_, [root]) => {
+    const leaf = root.children.find(o => o.geometry === geometry);
+    if (!leaf) return;
+    const slot = calls.find(c => c.url === leaf.name)?.slot;
+    if (slot !== 'hull' && slot !== 'cockpit') {
+      assert.equal(leaf.material, raw);
+      return;
+    }
+    fitted.add(leaf.material);
+    assert.equal(leaf.material.transmission, 0);
+    assert.equal(leaf.material.depthWrite, false);
+    assert.ok(leaf.material.transparent);
+  };
+  const opts = { lease, prepare, yieldToMain: async () => {} };
+  const destination = 'sector_ceres_belt';
+  await prepareAdventureSector(owner, destination, { ...opts, approach: true });
+  assert.equal(fitted.size, 1);
+  const [glass] = fitted;
+  let disposed = 0;
+  glass.addEventListener('dispose', () => ++disposed);
+  sim.registry.get('world').enterSector(destination);
+  await prepareAdventureSector(owner, destination, opts);
+  assert.equal(fitted.size, 1);
+  assert.equal(disposed, 0);
+  assert.equal(owner._adventureSector.canopyCopies.get(raw), glass);
+  owner._adventureSector.lease.release('test');
+  owner._adventureSector.lease.release('test');
+  assert.equal(disposed, 1);
+  assert.equal(raw.transmission, .6);
+  for (const item of [base, raw, geometry]) item.dispose();
+});
 
 test('a failed replacement keeps the last completed cast across overlapping arrivals and a retry', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });

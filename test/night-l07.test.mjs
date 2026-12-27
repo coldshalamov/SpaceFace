@@ -296,7 +296,7 @@ test('L07 D/E: bank changed fit — queued departed key is never decoded, refit 
 // ---------------------------------------------------------------------------------------------
 // Residency: (A) matching adoption reuses lease + prepared by identity; arrival loads
 // exactly cast-minus-carried, each adventure key once across both phases (see the
-// cross-phase enumeration at the asserts for the 116-adventure/113-url::slot union).
+// cross-phase enumeration at the asserts for the 125-adventure/122-url::slot union).
 // ---------------------------------------------------------------------------------------------
 test('L07 A: residency matching adoption reuses the approach lease object and loads only the delta', async () => {
   const { sim, state } = makeSim(CERES);
@@ -348,13 +348,13 @@ test('L07 A: residency matching adoption reuses the approach lease object and lo
   //      (sectorResidency.js:200 awaits incoming.ready, :205 filters cast-minus-prepared;
   //      the test awaited the approach ready above, so prepared is complete at the join).
   //  (c) union: adventure keys (url::slot::live|wreck, adventureRequestKey :19-23) union to
-  //      116 at this fixture; the underlying url::slot pairs union to 113. The gap is
+  //      125 including the split hull cast, across 122 distinct url::slot pairs. The gap is
   //      exactly 3 url::slot pairs whose adventure key flips live->wreck between the
   //      approach cast and the arrival cast (arrival adds HELIOS-local wreck/ship sources
   //      for files the approach cast carried as live-only; mergeCastEntry ORs the wreck
   //      flag, sectorArchetypeBank.js:117-127, and freezeCastEntry carries it :128-139).
   //      lease.load takes only url+slot, so each flipped pair legitimately loads its file
-  //      once per adventure variant: 116 load calls, 113 distinct url::slot. No union key
+  //      once per adventure variant: 125 load calls, 122 distinct url::slot. No union key
   //      is missing — the set-equality pin below catches a missing load, which a bare
   //      distinct-count pin cannot.
   const allKeys = callKeys(approach.calls);
@@ -362,12 +362,12 @@ test('L07 A: residency matching adoption reuses the approach lease object and lo
   const urlSlotOf = (spec) => `${spec.url}::${spec.slot}`;
   const adventureUnion = new Set([...approachSpecs, ...arrivalSpecs].map((spec) => spec.key));
   const urlSlotUnion = new Set([...approachSpecs, ...arrivalSpecs].map(urlSlotOf));
-  assert.equal(adventureUnion.size, 116, 'adventure-key union literal across approach+arrival');
-  assert.equal(urlSlotUnion.size, 113, 'url::slot union literal across approach+arrival');
+  assert.equal(adventureUnion.size, 125, 'adventure-key union literal across approach+arrival');
+  assert.equal(urlSlotUnion.size, 122, 'url::slot union literal across approach+arrival');
   assert.deepEqual([...loadedSet].sort(), [...urlSlotUnion].sort(),
     'loaded url::slot set equals the approach+arrival union set (no missing load)');
   assert.equal(allKeys.length, adventureUnion.size,
-    'each adventure key loads exactly once across prefetch+arrival (116 calls)');
+    'each adventure key loads exactly once across prefetch+arrival (125 calls)');
   const dupUrlSlots = new Set(allKeys.filter((key, i) => allKeys.indexOf(key) !== i));
   assert.equal(dupUrlSlots.size, 3, 'exactly the 3 live->wreck flipped url::slot pairs load twice');
   const advSetsByUrlSlot = (specs) => {
