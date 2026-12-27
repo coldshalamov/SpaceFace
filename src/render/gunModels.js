@@ -541,7 +541,11 @@ export function buildGunModels(mounts, hullId, pylonFit = 0) {
       metal: body.positions.length / 3, glass: lamps.positions.length / 3 });
     stampBatteryFeed(body, lamps, hullId, side);
   }
-  if (shiv && mounts.length === 1) pitot(playerGunTip(hullId, 1 - mounts[0].slotIndex), body, lamps);
+  if (shiv && mounts.length === 1) {
+    const tip = playerGunTip(hullId, 1 - mounts[0].slotIndex);
+    stampBatteryFeed(body, null, hullId, Math.sign(tip[2]));
+    pitot(tip, body, lamps);
+  }
   for (const mount of mounts) {
     const g = station(mount, body, lamps, joints);
     const f = mount.family;

@@ -197,6 +197,39 @@ test('actual occupied slots agree with the shot solver on a turned, resized play
   }
 });
 
+test('both pilot lamp heads sit above their decks and remain in view past the upgraded pylons', t => {
+  // Roof heights under the pearl lenses on the fitted LOD0 decks, port
+  // then starboard. The Mule has a coach on one side and a low tow bed.
+  const decks = {
+    ship_hawser: [.105, .105], ship_mule: [.228, .104], ship_hornet: [.021, .021],
+    ship_wasp: [.069, .069], ship_warden: [.085, .085], ship_ranger: [.059, .059],
+  };
+  const ray = new THREE.Raycaster();
+  for (const [id, deck] of Object.entries(decks)) {
+    const { root } = fit(t, id, [...SHIP_BY_ID.get(id).stockGuns, 'mod_twin_mount',
+      'mod_piercing_core', 'mod_afterburner_m', 'mod_shield_liner_s']);
+    const hardware = root.getObjectByName('FittedGun_Hardware');
+    const steel = new THREE.Mesh(hardware.geometry, hardware.material); // Probe in hull space.
+    const { position, color, sfGunJoint: tag } = root.getObjectByName('FittedGun_Lenses').geometry.attributes;
+    for (const side of [-1, 1]) {
+      const head = new THREE.Box3();
+      for (let i = 0; i < tag.count; i++) {
+        if (tag.getY(i) === GUN_JOINT.FIXED && tag.getZ(i) === side && color.getX(i) > .4) {
+          head.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, i));
+        }
+      }
+      const center = head.getCenter(new THREE.Vector3());
+      const clearance = center.y - deck[side < 0 ? 0 : 1];
+      assert.ok(clearance > 0 && clearance < .045, id + ' lamp height');
+      assert.ok(head.max.x - head.min.x > .1, id + ' visible forward cut');
+      for (const eye of [new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, .4, 0).normalize()]) {
+        ray.set(center, eye);
+        assert.equal(ray.intersectObject(steel, false).length, 0, id + ' obstructed lamp');
+      }
+    }
+  }
+});
+
 test('a refit changes real metal, retains sparse wings, and reuses one matching assembly', t => {
   const { root, entity, pose, hull, refit } = fit(t, 'ship_wasp', [null, 'wpn_autocannon_s']);
   const hardware = () => root.getObjectByName('FittedGun_Hardware').geometry;
@@ -228,6 +261,18 @@ test('a lone Shiv battery caps the other probe without adding a muzzle or chargi
   const single = metal(), contacts = glass();
   assert.ok(single.boundingBox.min.z < -0.29 && single.boundingBox.max.z > 0.29);
   assert.ok(contacts.boundingBox.max.z < 0);
+  // The passive side matches the pearl cut in painted steel alone.
+  const { position, color, sfGunJoint } = contacts.attributes;
+  const cap = single.attributes.position;
+  let corners = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (sfGunJoint.getY(i) !== GUN_JOINT.FIXED || sfGunJoint.getZ(i) !== -1 || color.getX(i) <= .4) continue;
+    for (let j = 0; j < cap.count; j++) {
+      if (cap.getX(j) === position.getX(i) && cap.getY(j) === position.getY(i)
+          && cap.getZ(j) === -position.getZ(i)) { corners++; break; }
+    }
+  }
+  assert.equal(corners, 4);
   assert.equal(pose(entity.id, fittedGunSocketName(1)), null);
   refit([null, gun]);
   assert.ok(glass().boundingBox.min.z > 0);
