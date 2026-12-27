@@ -114,6 +114,14 @@ function minigun(c) {
   return { events: [], holdFrames: 108, strip: 9 };
 }
 
+/** The missile rack into three hulls: the casing, the flame behind it, the turn in, the hit. */
+function missiles(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  for (let i = -1; i < 2; i++) c.spawn({ ...makeEnemySpawnSpec('bruiser_brawler', 1, { x: pl.pos.x + i * 45, z: pl.pos.z - 230 }), rot: Math.PI / 2 });
+  c.pilot(() => ({ keys: keys(), aim: { x: pl.pos.x, z: pl.pos.z - 230 }, fire: true }));
+  return { events: [], holdFrames: 108, strip: 9 };
+}
+
 /** The view key pressed in mid flight, forward held throughout: `to` is the view it changes to. */
 const viewSwing = (to) => (c) => {
   const { pl } = clearDeck(c, 0, 60, -Math.PI / 2);
@@ -127,5 +135,5 @@ const viewSwing = (to) => (c) => {
 };
 
 export const MOTION_STAGES = {
-  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow, swing, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
+  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow, swing, minigun, missiles, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
 };

@@ -106,7 +106,8 @@ export const STILLS = [
     ['brake', 'Full speed, then the brake: the pair of jets in the nose'],
     ['tow', 'The Rope catches a boulder at speed: the snatch, the buck, the tow'],
     ['swing', 'A Bruiser on the Rope, thrust held across the line: the pair spin up'],
-    ['minigun', 'The Minigun from cold: wind-up, then the stream', [{ slotIndex: 0, defId: 'wpn_bank_stream_m' }]]].flatMap(([stage, covers, loadout]) =>
+    ['minigun', 'The Minigun from cold: wind-up, then the stream', [{ slotIndex: 0, defId: 'wpn_bank_stream_m' }]],
+    ['missiles', 'The missile rack into three hulls: casing, flame, hit', [{ slotIndex: 0, defId: 'wpn_missile_rack_m' }]]].flatMap(([stage, covers, loadout]) =>
     ['', '-chase'].map((view) => ({ id: `motion-${stage}${view}`, replay: 'swarm-r1', hull: loadout ? { hullId: 'ship_hornet', loadout } : {}, tick: 60, stage,
       ...(view ? { look: { steeringView: 'racing' } } : {}), covers }))),
   { id: 'motion-to-chase', replay: 'swarm-r1', hull: {}, tick: 60, stage: 'to-chase', covers: 'The view key in mid flight: overhead to chase' },
