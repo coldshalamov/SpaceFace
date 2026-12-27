@@ -486,6 +486,7 @@ import {
 import { impactMaterialForTarget, resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
 import { impactRadiusWU, impactSeverityForAmount } from './vfx/impactFeel.js';
 import { createExplosionPresentationMethods } from './vfx/explosionPresentationVfx.js';
+import { bindFoundryPropImpacts } from './vfx/foundryPropImpacts.js';
 import { createWeaponImpactVfxMethods, isIonStrike } from './vfx/weaponImpactVfx.js';
 import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
@@ -2739,6 +2740,7 @@ export const vfx = {
     add('physics:impact', (p) => { this._onPhysicsImpact(p); this._onChainPhysicsImpact(p); });
     // FLOOR-GRAVITY-1: a body crashing onto an arena floor throws grit and sparks off the deck.
     add('physics:floorLanding', (p) => this._onFloorLanding(p));
+    bindFoundryPropImpacts(this, add, { SPR_PRESSURE, SPR_FLASH, SPR_COMBUSTION });
     // A01-02 — the Foundry freight lane publishes its endpoints on warning; the lane lights
     // burn from that truth until freight:clear (last container past) or a world reset.
     add('freight:warning', (p) => this._onFreightLaneWarning(p));

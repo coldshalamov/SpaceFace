@@ -19,6 +19,7 @@ const preset = (family, life, lifeVar, speed, speedVar, size, sizeVar, r, g, b) 
 const METAL = preset('metal', 0.55, 0.55, 10, 22, 1.6, 2.8, 1.25, 1.05, 0.85);
 const HOT_EDGE = preset('metal', 0.26, 0.22, 11, 18, 0.36, 0.45, 2.4, 1.04, 0.24);
 const DIM_EDGE = { ...HOT_EDGE, r: 0.72, g: 0.42, b: 0.18 };
+const RED_ENAMEL = { family: 'metal', r: 1.16, g: .075, b: .032 };
 const STONE = preset('stone', 1.1, 1.2, 9, 15, 1.2, 2.6, 1.05, 1, 0.92);
 const MINING = preset('stone', 0.4, 0.45, 8, 16, 0.5, 1.1, 1.06, 1, 0.94);
 const ICE = preset('ice', 1, 1.1, 10, 16, 1.1, 2.2, 1, 1.04, 1.1);
@@ -217,6 +218,26 @@ export class FragmentBursts {
 
   spawnCrystalShards(x, y, z, count) {
     return this._burst(CRYSTAL, x, y, z, 0, 0, 0, count, true);
+  }
+
+  // Two opposed curls of red enamel and a few torn straps from a small
+  // pressure vessel. The fuel burn already owns the incandescent chips.
+  spawnTankCasing(x, z, radius, axis, seed, motionReduced, full) {
+    const count = this._count(full ? 6 : 3);
+    const motion = motionReduced ? .19 : 1;
+    for (let i = 0; i < count; ++i) {
+      const key = hash32(seed, i), side = i % 2 ? -1 : 1;
+      const shell = i < 2;
+      const angle = axis + side * (Math.PI / 2 + (range(key, 8) - .5) * (shell ? .45 : 2.7));
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const speed = motion * ((shell ? 27 : 48) + range(key, 16) * 27);
+      const roll = motion * side * (4 + range(key, 24) * 9);
+      this.pool.spawnFragment(this.pool.families.metal, i < 4 ? RED_ENAMEL : METAL,
+        x + dx * radius * .48, .8, z + dz * radius * .48,
+        dx * speed, motion * (4 + range(key, 0) * 8), dz * speed,
+        radius * (shell ? .62 : .24), .55 + .24 * range(key, 8), -axis, roll * .58,
+        (shell ? 3 : 2) + range(key, 16) * .99, -roll);
+    }
   }
 
   // Two banks of newly exposed welds peel away along a crush seam. Long

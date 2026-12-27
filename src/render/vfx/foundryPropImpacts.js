@@ -1,0 +1,110 @@
+import { getLoadSession } from '../../core/loadSession.js';
+import { arcadeEffectsLevel } from '../../data/swarmJuice.js';
+import { PL66_DETONATED_EVENT, PL66_TUNING } from '../../systems/plants/pl66RedBarrels.js';
+import { PL67_RING_EVENT, PL67_TUNING } from '../../systems/plants/pl67TheGong.js';
+import { explosionPattern01 } from '../combat/phasedExplosions.js';
+import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
+
+// Only the two physical receipts own a travelling front. The collision
+// receipt also reaches the normal contact renderer, and a nearby kill can
+// earn the crowd response even when no one actually struck the gong.
+export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SPR_COMBUSTION }) {
+  function canDraw(pos) {
+    return owner._scene && Number.isFinite(pos?.x) && Number.isFinite(pos?.z)
+      && getLoadSession(owner.state?.render)?.holds.vfxFrozen !== true
+      && !owner._tableVfxCulled(pos.x, pos.z);
+  }
+
+  function pressure(pos, radius, reach, life, color, angle) {
+    const settings = owner.state.settings;
+    const level = arcadeEffectsLevel(settings);
+    if (motionReducedFromSettings(settings) || level === 'off') return;
+    const gain = resolveVfxAccessibilityProfile(settings).flashOpacityScale;
+    const opacity = level === 'full' ? .66 : .4;
+    owner._spawnSprite(SPR_PRESSURE, pos.x, .7, pos.z, life,
+      radius * 1.45, reach * 2, opacity * gain, 0, color, 0, 0, 1, angle, 1);
+  }
+
+  add(PL66_DETONATED_EVENT, p => {
+    // The barrel can be gone or its id reused before this frame. Its
+    // detonation carries the actual origin, even on delayed chain hits.
+    if (!canDraw(p?.pos)) return;
+    const { x, z } = p.pos;
+    const source = owner.state.entities.get(p.barrelId);
+    const tank = source?.data?.volatileBarrel && source.pos?.x === x && source.pos?.z === z ? source : null;
+    const radius = tank?.radius || PL66_TUNING.barrelRadius;
+    // The two caps lie on local +/-Z. When the actor has retired only its
+    // authored resting orientation survives on the position-only receipt.
+    const end = explosionPattern01(p.barrelId, 'rupture') > .5 ? 1 : -1;
+    const axis = (tank?.rot || 0) + end * Math.PI / 2;
+    const settings = owner.state.settings;
+    const motion = motionReducedFromSettings(settings);
+    const full = !motion && arcadeEffectsLevel(settings) === 'full'
+      && resolveVfxAccessibilityProfile(settings).id === 'full';
+    // A small fuel charge owns the light, smoke and hot seam fragments.
+    // Its short burn stays on the torn tank. The real shove reaches much
+    // farther and has no secondary reservoir ignition.
+    owner._explosions.start({
+      x, z, radius, angle: axis, power: full ? 1.35 : .9, priority: .9,
+      classId: 'small', sourceType: 'volatileBarrel', materialId: 'fuel',
+      cause: 'explosive', killFlash: !full || p.cause === 'chain',
+    });
+    pressure(p.pos, radius, PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis);
+    const fragments = owner._leanEffects?.fragments;
+    if (fragments?.spawnTankCasing && arcadeEffectsLevel(settings) !== 'off') {
+      const local = owner._toLocalXZ(x, z, owner._spawnLocalXZ);
+      fragments.spawnTankCasing(local.x, local.z, radius, axis, p.barrelId, motion, full);
+    }
+    if (!full) return;
+    // The valve vents through one end before the two shell halves fall away.
+    const dx = Math.cos(axis), dz = Math.sin(axis);
+    owner._spawnSprite(SPR_COMBUSTION, x + dx * radius * .6, 1.5, z + dz * radius * .6,
+      .33, 3.5, 8, .86, 0, '#ff4b16', dx * 25, dz * 25, 2.6, axis, .9);
+  });
+
+  function strike(p, lampsOnly) {
+    // PL67 names the striker alone. There is one hanging plate in the
+    // active hall. PL189 supplies an exact id which may already be retired.
+    if (!p) return;
+    const state = owner.state;
+    const gong = lampsOnly ? state.entities.get(p.gongId)
+      : state.entityList?.find(e => e?.data?.isTheGong && e.alive !== false);
+    if (!gong?.data?.isTheGong || gong.alive === false || !canDraw(gong.pos)) return;
+    const settings = state.settings;
+    const profile = resolveVfxAccessibilityProfile(settings);
+    const reducedFlash = profile.id === 'reduced-flash' || profile.id === 'reduced-motion-and-flash';
+    const reducedMotion = motionReducedFromSettings(settings);
+    const striker = lampsOnly ? null : state.entities.get(p.strikerId);
+    const dx = (striker?.pos?.x ?? gong.pos.x) - gong.pos.x;
+    const dz = (striker?.pos?.z ?? gong.pos.z) - gong.pos.z;
+    const distance = Math.hypot(dx, dz);
+    const dirX = distance > .001 ? dx / distance : 0;
+    const dirZ = distance > .001 ? dz / distance : 1;
+    const root = state.render?.meshes?.get(gong.id) ?? gong.mesh;
+    root?.userData?.onGongStrike?.({ t: p.t, dirX, dirZ, reducedFlash, reducedMotion, lampsOnly });
+    if (lampsOnly) return;
+    // The plate radiates from its centre. Filings and key light belong on
+    // the struck rim. A retired striker leaves no reliable side, so light
+    // the raised central boss instead.
+    const angle = Math.atan2(dirZ, dirX);
+    const offset = distance > .001 ? gong.radius * .82 : 0;
+    const x = gong.pos.x + dirX * offset, z = gong.pos.z + dirZ * offset;
+    const y = gong.radius * (offset ? .19 : .42);
+    pressure(gong.pos, gong.radius, PL67_TUNING.stunRadiusWu, .57, '#ffdf90', angle);
+    owner._spawnSprite(SPR_FLASH, x, y, z, .14, 4.2, 7.6, .82, 0,
+      '#fff0bc', 0, 0, 1.54, angle + Math.PI / 2, 1);
+    owner._eventLight({ x, z }, 'collision', { color: '#ffca72', height: y + 3, distance: 58, ttl: .24, priority: 1 });
+    if (reducedMotion || reducedFlash || arcadeEffectsLevel(settings) !== 'full') return;
+    for (let i = 0; i < 8; i++) {
+      const jitter = explosionPattern01(p.strikerId, 'collision-shear', i);
+      const a = angle + (i % 2 ? -1 : 1) * (.8 + jitter * 1.07);
+      const ux = Math.cos(a), uz = Math.sin(a);
+      const speed = 32 + jitter * 54;
+      owner._spawnLeanStreak(x, y, z, .18 + jitter * .18, .42, 2 + jitter * 5,
+        .84, i % 3 ? '#ffb662' : '#fff2c7',
+        ux * speed, uz * speed, ux, uz, .85);
+    }
+  }
+  add(PL67_RING_EVENT, p => strike(p, false));
+  add('plants:rung', p => strike(p, true));
+}
