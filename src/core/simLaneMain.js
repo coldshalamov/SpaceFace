@@ -1938,6 +1938,10 @@ function buildLane({
       lastEdgeWorld = { ...sample.cursorWorld, screenX: sample.clientX, screenY: sample.clientY,
         frame: presentedFrameId(state) };
     }
+    // A fresh press can beat the frame that tells the worker a modal closed.
+    // Send the close before this edge in the same batch. Never re-arm a carried press.
+    if (type === 'mousedown' && sample.button === 0 && sample.overFlightCanvas && !sample.uiCommand
+      && (lastModalActive || lastScreenStackLen > 0)) sampleLaneUiFold(envelopeRing);
     const queued = envelopeRing.pushControl(sample);
     if (motion) coalescedPointerEvents++;
     if (motion || sample.repeat
@@ -3123,7 +3127,7 @@ function buildLane({
   let lastModalActive = null;
   let lastScreenStackLen = -1;
   let lastSectorShellAdmission = false;
-  function sampleLaneUiFold() {
+  function sampleLaneUiFold(batch = null) {
     const stack = state.ui && Array.isArray(state.ui.screenStack) ? state.ui.screenStack.length : 0;
     const modal = modalInputActive();
     const sectorShellAdmission = state.render?.loadSession?.holds?.sectorShellAdmission === true;
@@ -3132,7 +3136,9 @@ function buildLane({
     lastModalActive = modal;
     lastScreenStackLen = stack;
     lastSectorShellAdmission = sectorShellAdmission;
-    laneUiFold({ modalActive: modal, screenStackLen: stack, sectorShellAdmission });
+    const p = { modalActive: modal, screenStackLen: stack, sectorShellAdmission };
+    if (batch) pushLaneCommand(batch, { kind: 'uiFold', p });
+    else laneUiFold(p);
   }
 
   // ---- main→worker bus forward -------------------------------------------------------------------

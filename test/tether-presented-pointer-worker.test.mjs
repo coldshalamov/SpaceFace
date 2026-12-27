@@ -696,6 +696,47 @@ test('fire and F pass through a passive radar plate, stop at a real control and 
   scene.main.ui.screenStack.length = 0;
 });
 
+test('the first held canvas press after a card closes reaches the worker before the next frame', async t => {
+  const scene = await pointerScene(t, () => ({}));
+  const { state, main, canvas, events, dispatch, draw, flush, turn } = scene;
+  const edge = (type, target = canvas) => {
+    const event = { type, target, pointerType: 'mouse', button: 0, buttons: type === 'mousedown' ? 1 : 0,
+      clientX: 775, clientY: 230, movementX: 0, movementY: 0 };
+    dispatch(events, event);
+    dispatch(target, event);
+  };
+  draw();
+  edge('mousedown');
+  await flush();
+  assert.equal(state.input.fire, true, 'held shot before the draft');
+  main.ui.screenStack.push('pilotCards');
+  await flush();
+  assert.equal(state.ui.screenStack.length, 1, 'worker still owns card input');
+  assert.equal(state.input.fire, false, 'opening the hand retires held fire');
+  edge('mouseup');
+  await flush();
+  // A selection press stays owned by the hand even if it closes on pointerdown.
+  const card = scene.doc.createElement('button');
+  card.closest = selector => selector.includes('button') ? card : null;
+  edge('mousedown', card);
+  main.ui.screenStack.length = 0;
+  edge('mouseup');
+  await flush();
+  assert.equal(state.input.fire, false, 'a card dismissal never becomes a shot');
+  main.ui.screenStack.push('pilotCards');
+  await flush();
+  // A keyboard choice closed the overlay between paints. No frame has shipped the close yet.
+  main.ui.screenStack.length = 0;
+  edge('mousedown');
+  await flush();
+  await turn(2);
+  assert.equal(state.input.fire, true, 'a fresh canvas hold survives the worker UI handoff');
+  edge('mouseup');
+  await flush();
+  await turn(1);
+  assert.equal(state.input.fire, false, 'release retires that hold');
+});
+
 test('a press on a picked life retired before the worker consumes it never latches the recycled life', async t => {
   const scene = await pointerScene(t, spawn => ({
     marked: spawn('asteroid', 100, -60, 15),
