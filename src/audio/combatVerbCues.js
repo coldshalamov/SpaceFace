@@ -98,6 +98,7 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'projectile:hit': 'sfx_hull_scrape',
   'projectile:bounced': SWARM_RANK_CUES['bolt:bounce'],
   'projectile:pierced': SWARM_RANK_CUES['bolt:pierce'],
+  'projectile:spent': SILENT('A bolt stops inside the hull it just hit; that hit already sounds.'),
   'run:primitiveRanked': SWARM_RANK_CUES['pick:rank'],
   'pilot:nodeTaken': SWARM_RANK_CUES['pick:rank'],
   shieldRestored: 'sfx_shield_restore',

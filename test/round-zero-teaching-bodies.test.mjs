@@ -170,7 +170,7 @@ function reachWaveOneActive(h) {
 
 // ---------------------------------------------------------------------------
 
-test('a first Crucible run asks for the lesson and stages three teaching bodies', () => {
+test('a first Crucible run asks for the lesson and stages a rock and one light hull', () => {
   resetCrucibleMetaForTests();
   const h = boot();
   armLaunch(h);
@@ -215,21 +215,12 @@ test('a first Crucible run asks for the lesson and stages three teaching bodies'
   const hulls = liveHostiles(h);
   assert.equal(hulls.length, 1, 'one light hull is staged, not the pack');
   assert.equal(hulls[0].data.runWave, 1);
-  assert.ok(
-    distanceFromPlayer(h, hulls[0].pos) < TEACHING_REACH,
-    'the sparring hull arrives at handshake distance, inside the gate ring',
-  );
+  // Nothing in Swarm arrives closer than the fair ring, the sparring hull included.
+  const arrival = distanceFromPlayer(h, hulls[0].pos);
+  assert.ok(arrival >= 215 && arrival < 360, `the sparring hull arrives fairly and in sight (${arrival.toFixed(0)} WU)`);
 
-  // BODY THREE — the well: a planted environmental gravity field on the same kernel the
-  // player's own Well deploy writes to (no bespoke force path, no emitter body needed).
-  const well = h.fieldsSys._kernel.get(LESSON_WELL_ID);
-  assert.ok(well, 'the teaching well is planted in the field kernel');
-  assert.equal(well.kind, 'well');
-  assert.equal(well.tag, 'environmental');
-  assert.ok(
-    Math.hypot(well.center.x - h.player.pos.x, well.center.z - h.player.pos.z) < TEACHING_REACH,
-    'the well sits inside teaching reach',
-  );
+  // The Foundry is a built room with its own machinery, so it plants no practice well.
+  assert.equal(h.fieldsSys._kernel.get(LESSON_WELL_ID) || null, null);
 
   // Nothing else hostile materializes for the authored 45 sim-seconds: the pack's schedule
   // entries all landed past the hold, and the reinforcement stream is held by the same mark.

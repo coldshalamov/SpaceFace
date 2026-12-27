@@ -7,16 +7,22 @@ import { economyScenario, STATION, GOOD } from './helpers/infEconomyScenario.mjs
 test('ECON-09 seed 4242: a bought-out and zero-stock row names restock, then shows stock again', () => {
   const h = economyScenario();
   try {
+    // The shelf is its rest stock plus dents, so an empty one is a dent.
+    const leave = (units) => {
+      const entry = h.market[GOOD];
+      entry.dents = [{ q: units - (entry.eq ?? entry.equilibrium), t: h.state.simTime || 0 }];
+      entry.stock = units;
+    };
     const row = () => marketRowHtml({
       id: GOOD, name: 'Iron Ore', stock: h.market[GOOD].stock,
       held: h.state.player.cargo.items[GOOD] || 0,
       ...marketStockStatus(h.state, STATION, GOOD),
     });
-    h.market[GOOD].stock = 3;
+    leave(3);
     assert.equal(h.econ.execute(STATION, GOOD, 'buy', 2).ok, true);
     assert.equal(h.market[GOOD].stock, 1, 'the existing market reserves its final unit');
     assert.match(row(), /SOLD OUT/);
-    h.market[GOOD].stock = 0;
+    leave(0);
     const before = row();
     assert.match(before, /data-cmdty="cmdty_ore_iron"/);
     assert.match(before, /SOLD OUT/);

@@ -61,13 +61,14 @@ test('each of the six traits gets the trio’s own 2–9 band; Ram power is ram 
     }
   }
   // The archetype contrast the owner asked to see: Light is fastest and most fragile, the
-  // Juggernaut is the wall and the slowest, and Balanced sits between them on both axes.
+  // Juggernaut is the wall and the clumsiest, and Balanced sits between them on both axes.
   const wasp = views.find((view) => view.shipId === 'ship_wasp');
   const mule = views.find((view) => view.shipId === 'ship_mule');
   const hitch = views.find((view) => view.shipId === 'ship_kestrel');
   assert.equal(wasp.stats.find((stat) => stat.id === 'speed').value, COMPARISON_SCALE.max);
   assert.equal(wasp.stats.find((stat) => stat.id === 'toughness').value, COMPARISON_SCALE.min);
-  assert.equal(mule.stats.find((stat) => stat.id === 'speed').value, COMPARISON_SCALE.min);
+  // Its fitted burner carries the Mule past the Hitch flat out; what it gives up is the helm.
+  assert.equal(mule.stats.find((stat) => stat.id === 'handling').value, COMPARISON_SCALE.min);
   assert.equal(mule.stats.find((stat) => stat.id === 'toughness').value, COMPARISON_SCALE.max);
   const hitchToughness = hitch.stats.find((stat) => stat.id === 'toughness').value;
   assert.ok(hitchToughness > COMPARISON_SCALE.min && hitchToughness < COMPARISON_SCALE.max,
@@ -158,8 +159,8 @@ test('the Swarm launch panel shows and explains the actual tied Endurance number
 test('both doors read the role word and the strength line from the one starter list', () => {
   const expected = [
     ['Pickpocket', 'Best winch flying. One small gun.'],
-    ['Juggernaut', 'Its bow throws ships. Slow to turn.'],
-    ['Light', 'Fastest, can’t take a hit.'],
+    ['Juggernaut', 'Slow off the line. Plows through a pack.'],
+    ['Speeder', 'Fastest off the mark. Thin armor.'],
   ];
   assert.deepEqual(NEW_GAME_STARTERS.map((starter) => [starter.tag, starter.summary]), expected);
   const cards = swarmDoorStarterCards();

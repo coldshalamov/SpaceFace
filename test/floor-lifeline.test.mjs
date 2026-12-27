@@ -15,7 +15,7 @@ import { runSession as runSessionProto } from '../src/systems/runSession.js';
 import { ships as shipsProto, buildSlotList } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
+import { ARENA_LAWS, SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import {
   SWARM_FLOOR_REPAIR_PRICE,
   SWARM_FLOOR_REPAIR_PER_ROUND,
@@ -31,7 +31,7 @@ import { makeFields } from './helpers/cryoFields.mjs';
 const HORNET_SLOTS = buildSlotList(SHIPS.find((s) => s.id === 'ship_hornet'));
 
 test('every playable arena carries a repair berth on its outside line, clear of the other shops', () => {
-  for (const arena of SURVIVAL_ARENAS) {
+  for (const arena of SURVIVAL_ARENAS.filter(({ id }) => ARENA_LAWS[id])) {
     const plan = swarmFloorPlanFor(arena.id);
     assert.ok(plan?.repair, `${arena.id} has no repair berth`);
     const { dx, dz } = plan.repair;

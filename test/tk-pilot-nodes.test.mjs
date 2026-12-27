@@ -26,8 +26,9 @@ test('the level nodes wait for Telekinesis in Adventure and are open from round 
     assert.ok(node, id);
     assert.equal(isPilotCardEligible(node, pilot({ level: 5 }), 'adventure'), false, id + ' needs the root in Adventure');
     assert.equal(isPilotCardEligible(node, pilot({ level: 5, nodes: ['conjurer_telekinesis'] }), 'adventure'), true);
-    assert.equal(isPilotCardEligible(node, pilot(), 'swarm'), true, id + ' is open in Swarm');
   }
+  assert.equal(isPilotCardEligible(card('conjurer_strong_mind'), pilot(), 'swarm'), true, 'Strong Mind is open in Swarm');
+  assert.equal(isPilotCardEligible(card('conjurer_cold_grip'), pilot(), 'swarm'), false, 'Cold Grip is an Adventure card');
   // Wide Mind split by door (curve-06): the single-use +2 node is Adventure's; Swarm deals the
   // ranked card under its own id, open from round one like Strong Mind.
   const wideNode = card('conjurer_wide_mind');

@@ -127,9 +127,9 @@ test('distance and sector bound the pass; a hard exit folds the arm', () => {
 
 test('the bark director owns the parcel voice: registered once, whole lines, no placeholders', () => {
   const source = readSource('../src/systems/barkDirector.js');
-  assert.match(source, /this\.bus\.on\('gratitude:parcel', this\._onGratitudeParcel\)/,
+  assert.match(source, /this\._subscribe\('gratitude:parcel', this\._onGratitudeParcel\)/,
     'the director subscribes to the parcel receipt');
-  assert.match(source, /if \(this\._onGratitudeParcel\) this\.bus\.off\('gratitude:parcel', this\._onGratitudeParcel\)/,
+  assert.match(source, /for \(const sub of this\._subscriptions \|\| \[\]\) this\.bus\.off\(sub\.event, sub\.handler\)/,
     'destroy unsubscribes');
   assert.match(source, /_speakEventLine\(entity, 'gratitude-parcel', 'gratitude:parcel'/,
     'the line rides the event-line channel from the hull that owed it');

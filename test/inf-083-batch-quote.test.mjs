@@ -79,7 +79,8 @@ test('preview and settlement agree on the batch', () => {
 test('low stock previews the partial fill it will settle', () => {
   const { state, econ } = boot();
   try {
-    state.economy.markets[SID][IRON].stock = 6;
+    const entry = state.economy.markets[SID][IRON];
+    entry.dents = [{ q: 6 - entry.equilibrium, t: state.simTime }]; // six left on the shelf
     const preview = econ.quote(SID, IRON, 'buy', 20);
     assert.ok(preview.ok && preview.partial, 'low stock previews partial');
     assert.equal(preview.qty, 5, 'one unit stays on the shelf');
