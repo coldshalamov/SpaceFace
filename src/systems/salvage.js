@@ -1313,7 +1313,7 @@ export const salvage = {
       if (lost > 0) {
         this.bus.emit('comms:log', {
           from: 'SALVAGE CRADLE',
-          text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+          text: `Delivery short: ${counted(lost, 'unit')} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
           kind: 'salvage',
         });
       }
@@ -1346,14 +1346,14 @@ export const salvage = {
     const pct = Math.round(pocket.integrity * 100);
     this.bus.emit('toast', {
       text: accepted > 0
-        ? `Cradle took the core — ${spokenUnits(accepted)} ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
+        ? `Cradle took the core — ${counted(accepted, 'unit')} ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
         : 'Cradle took the core — the salvage bay could not take one more unit.',
       kind: accepted > 0 ? 'info' : 'warn', ttl: 4,
     });
     if (lost > 0) {
       this.bus.emit('comms:log', {
         from: 'SALVAGE CRADLE',
-        text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+        text: `Delivery short: ${counted(lost, 'unit')} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
         kind: 'salvage',
       });
     }
