@@ -71,6 +71,45 @@ function fakeRenderer(gl) {
   };
 }
 
+test('retiring a cold program lets the parallel link settle without keeping its wrapper alive', async () => {
+  const gl = fakeGl();
+  const renderer = fakeRenderer(gl);
+  const completion = 0x91b1;
+  const deleted = [];
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: completion });
+  gl.deleteProgram = handle => deleted.push(handle);
+  let polls = 0;
+  gl.getProgramParameter = (_, pname) => {
+    assert.equal(pname, completion);
+    return ++polls === 2;
+  };
+  installShaderLinkReporter(renderer);
+  const retire = () => {
+    const program = fakeProgram();
+    renderer.info.programs.push(program);
+    const handle = program.program;
+    renderer.info.programs.pop();
+    assert.equal(renderer.__sfDeferProgramDelete(program, gl), true);
+    program.program = undefined;
+    return { handle, program };
+  };
+  const { handle, program } = retire();
+  const turn = () => new Promise(resolve => scheduleDeviceCheck(gl, resolve));
+  assert.deepEqual(deleted, []);
+  await turn();
+  assert.deepEqual(deleted, []);
+  await turn();
+  assert.deepEqual(deleted, [handle]);
+  assert.equal(program.firstUses, 0);
+  assert.equal(renderer.userData.spacefaceUnusedPrograms.size, 0);
+  retire();
+  renderer.domElement.dispatch('webglcontextlost');
+  renderer.domElement.dispatch('webglcontextrestored');
+  await turn();
+  assert.equal(polls, 2);
+  assert.deepEqual(deleted, [handle]);
+});
+
 test('three log reads are off and a linked program costs one link-status read, once', () => {
   const gl = fakeGl();
   const renderer = fakeRenderer(gl);

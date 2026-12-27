@@ -146,6 +146,15 @@ export function installShaderLinkReporter(renderer, options = {}) {
   };
   deviceLifetime(gl, renderer.domElement);
   guardProgramList(renderer, context);
+  renderer.__sfDeferProgramDelete = (program, gl) => {
+    context.unused.delete(program);
+    const owner = programOwners.get(program);
+    if (!owner || gl !== context.gl || owner.handle !== program.program) return false;
+    if (owner.device.generation !== owner.link.generation || gl.isContextLost?.()) return true;
+    if (!context.parallelCompile || owner.link.complete || owner.link.reflected) return false;
+    retireParallelLink(gl, owner, context.parallelCompile.COMPLETION_STATUS_KHR);
+    return true;
+  };
   let canvas;
   function onLost() {
     context.unused.clear();
@@ -168,6 +177,23 @@ export function installShaderLinkReporter(renderer, options = {}) {
   installedReporters.set(renderer, { bindCanvas, onRestored });
   bindCanvas();
   return true;
+}
+
+// Keep just the native link until the driver's outstanding completion check
+// settles. Three has already released the material, wrapper and VAOs. Never
+// reflect an unused interface or transfer this work to a restored device.
+function retireParallelLink(gl, { handle, device, link }, completion) {
+  const deadline = nowMs() + 20_000;
+  const check = turn => {
+    if (device.generation !== link.generation || gl.isContextLost?.()) return;
+    turn.queries++;
+    if (gl.getProgramParameter(handle, completion) === false && nowMs() < deadline) {
+      scheduleDeviceCheck(gl, check);
+    } else {
+      gl.deleteProgram(handle);
+    }
+  };
+  scheduleDeviceCheck(gl, check);
 }
 
 // renderer.info.programs is three's program cache list (WebGLPrograms pushes every new program).

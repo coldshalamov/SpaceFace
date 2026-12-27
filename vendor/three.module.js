@@ -38,6 +38,7 @@
  *  - WebGLPrograms idleProgramLimit renderer parameter (released programs idle-cached):
  *    src/render/renderer.js. WebGLProgram.isReady after destroy() reports true so pollers release.
  *    compile(scene, camera, targetScene) collects lights from targetScene (asset precompile).
+ *  - __sfDeferProgramDelete lets shaderLinkReporter retire an unused parallel link after completion.
  *  - WebGLPrograms owns bounded per-context shader stages shared across distinct links.
  *  - WebGLPrograms byte-identical shader-source dedupe (MEMORY-2): built-in-material programs
  *    whose final GLSL differs only because an accidental material cache key split (or the unused
@@ -8047,7 +8048,14 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		bindingStates.releaseStatesOfProgram( this );
 
-		gl.deleteProgram( program );
+		// SpaceFace: release the wrapper now. ANGLE can still be querying a cold
+		// parallel link when a temporary warm-up material is disposed.
+		if ( programReady || cachedUniforms !== undefined || ! renderer.__sfDeferProgramDelete?.( this, gl ) ) {
+
+			gl.deleteProgram( program );
+
+		}
+
 		this.program = undefined;
 
 	};
