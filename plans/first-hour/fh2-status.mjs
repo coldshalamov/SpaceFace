@@ -165,12 +165,12 @@ export function formatBrief({ id, job, files, board = job.board }, head) {
   const bounded = board === 'inference' || board === 'ember';
   const direction = board === 'director' ? 'Director only. Decide what would make the experience better.'
     : bounded ? (board === 'inference' ? 'INFERENCE' : 'Ember') + ' · bounded edit. Apply the specified change.'
-    : 'Design the strongest version from scratch. Keep what works, replace weak designs and simplify tangled code. Own the result on the normal player route.';
+    : 'Choose the approach that best serves the player on the normal route.';
   const sections = [
     '# FND-' + id + ' · ' + job.title,
     ['Number: ' + String(outcome).replace(/\s+/g, ' '), 'Changes: ' + files.join(', '),
       'Budget: ' + (job.budgetMin || 90) + ' minutes', head && 'Base ' + head].filter(Boolean).join('\n'),
-    'Read AGENTS.md. ' + direction,
+    direction,
     // Avoid anchoring visual and game design to a previous implementation recipe.
     // Keep the complete row discoverable for numbers, source references and special cases.
     !creative && job.design && (bounded ? '## Build\n' : '## Suggested approach\n') + job.design,
@@ -179,10 +179,10 @@ export function formatBrief({ id, job, files, board = job.board }, head) {
     job.deletes?.length && 'Remove these in the same change\n' + job.deletes.map(d => '- ' + d).join('\n'),
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
     bounded && job.leadNotes?.join('\n'),
-    'Use the smallest direct check for the finished change. For visual work, look at it at play size and fix any weak read.',
+    'Consider a focused check of the result. For visuals, judge it at play size.',
     job.readTests?.length && 'Read-only tests if relevant\n' + job.readTests.join(' '),
     job.movesReplays && 'Mention intentional simulation changes in the commit.',
-    'Commit by exact path. Include [FND:' + id + '] when the outcome is complete. Do not push or change Play.',
+    'Commit your paths locally with [FND:' + id + '] only when complete. Leave pushes and Play to the owner.',
   ];
   return sections.filter(Boolean).join('\n\n') + '\n';
 }

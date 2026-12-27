@@ -29,16 +29,11 @@ export const EMBER_MODEL = 'muse-ember-1.1';
 const RATE_LIMIT = /rate.?limit|API error 429|quota exhausted|usage limit|insufficient.{0,20}(balance|credit)|overloaded/i;
 
 const RULES = [
-  'You are a helper for the SpaceFace game repository (current folder). Other agents are editing this folder right now.',
-  'The files the task names say where the work is; edit another if finishing needs it. Never run git reset, restore, checkout, switch, stash, clean, merge, rebase, pull or push. When your tests pass, commit only your own files by path (git commit -m "<what the player gets>" -- <paths>), never git add -A or commit -a, unless the task says the caller commits.',
-  'Run tests only one file group at a time through: node scripts/test-kit/own-tree.mjs --own=<files> -- node --test --test-concurrency=1 <test files>.',
-  'Never boot the game, Electron or a browser. Never run the whole suite. No visual, UI-design or art judgement.',
-  'Finish with a short plain report: what you changed or found, with exact paths and line numbers.',
+  'SpaceFace builders share local master. Respect the brief and preserve concurrent edits. For builds, commit only your checked paths unless the caller owns the commit. No push or tree-wide Git operations.',
+  'For logic, try npm test -- <edited files> <test file>. Leave browser and game launches, visual decisions and wider testing to the caller.',
 ];
 const REVIEW_RULES = [
-  'You are an adversarial code reviewer for the SpaceFace game repository (current folder). Do NOT edit, create, delete or commit anything.',
-  'Try to prove the change is wrong or incomplete on the route a player actually takes: a caller left unmigrated, a consumer that reads a different instant or owner, a lost input, a crash, a corrupt save, added frame cost.',
-  'Report only findings with a player-visible consequence, each with file:line evidence and the concrete failing case. If there is none, answer exactly: No blocking findings.',
+  'Read-only SpaceFace review. For each material issue, explain how it happens, its impact and where to look. If none emerge, say so.',
 ];
 
 export function parseArgs(argv) {
@@ -216,7 +211,7 @@ async function main(argv) {
   if (prompt.length > 16_000) {
     const file = join(runs, `${stamp}-${process.pid}.prompt.md`);
     writeFileSync(file, prompt);
-    prompt = `Read the file ${file} in full and follow it exactly.`;
+    prompt = `Your SpaceFace assignment and scope are in ${file}. Read it before starting.`;
   }
   const release = await takeSlot(title);
   const t0 = Date.now();

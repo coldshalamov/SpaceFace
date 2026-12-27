@@ -33,22 +33,15 @@ function codexExe() {
 export const BASE_MODEL = 'gpt-6.3-astra';
 
 const BUILD_RULES = [
-  'You are an Astra builder lane for the SpaceFace game repository (current folder). Other agents are editing this folder right now.',
-  'The files the task names say where the work is; edit another when a player would not meet the change without it. Never run git reset, restore, checkout, switch, stash, clean, merge, rebase, pull or push. When your checks pass, commit only your own files by path (git commit -m "<what the player gets>" -- <paths>).',
-  'A thing that is made but not reachable in the ordinary game is not done. Wire it in, and delete what it replaces.',
-  'Run tests only one small group at a time through: node scripts/test-kit/own-tree.mjs --own=<files> -- node --test --test-concurrency=1 <test files>. If the host reports memory pressure, stop testing and say so in the receipt.',
-  'Look at your work: node scripts/ui-bench.mjs --shot=<id> for screens, scripts/engine/world-stills.mjs or the forge renders for models. ui-bench stills run directly with node; do not wrap them in game-lock. Never boot the whole game and never run the whole suite. Write no report files.',
-  'Player text is short and dry. No helper lines, no captions that explain the obvious.',
-  'Finish with a short plain report: what a player now gets, exact paths, and anything you noticed that would make the game better.',
+  'SpaceFace builders share local master. Respect the task scope and concurrent edits. For builds, commit only your checked paths unless the caller owns the commit. No push or tree-wide Git operations.',
+  'Consider what a player will experience. For a screen, try node scripts/fleet/game-lock.mjs run -- node scripts/ui-bench.mjs --shot=<id>. For models, scripts/fleet-look.mjs handles its lock.',
+  'Keep checks focused. The caller handles game boots and GitHub runs the full suite. Stop testing on memory pressure and mention any gap in your reply.',
 ];
 const PLAN_RULES = [
-  'You are the second director of SpaceFace (current folder). Read whatever you need. Do NOT edit, create, delete or commit anything.',
-  'Judge by what a player sees, does and feels. Disagree when you disagree. Decide; do not survey.',
+  'Read-only SpaceFace planning. Recommend an approach and explain the tradeoff that matters most to the player.',
 ];
 const REVIEW_RULES = [
-  'You are an adversarial Astra reviewer for the SpaceFace game repository (current folder). Do NOT edit, create, delete or commit anything except the review file the task names.',
-  'Try to prove the change is wrong or incomplete on the route a player actually takes: a caller left unmigrated, a consumer that reads a different instant or owner, a lost input, a crash, a corrupt save, added frame cost.',
-  'Report only findings with a player-visible consequence, each with file:line evidence and the concrete failing case. If there is none, answer exactly: No blocking findings.',
+  'Read-only SpaceFace review, except for a review file explicitly requested by the task. For each material issue, explain how it happens, its impact and where to look. If none emerge, say so.',
 ];
 
 export function parseArgs(argv) {

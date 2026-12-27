@@ -240,14 +240,15 @@ const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]
 
 writeFileSync(join(runDir, 'TASK.md'), brief);
 const prompt = [
-  'Read AGENTS.md and ' + runRel + '/TASK.md. Respect read-only requests and explicitly bounded tasks.',
-  'For a build, own the whole player outcome. Design it fresh. Replace weak work outright, connect the ordinary route and remove the superseded path. Treat the proposed implementation as advice.',
-  'Old packet instructions asking for reviews, evidence reports or extra agents are obsolete. Do not start other model calls. Use one direct check of the finished change. Leave boots, replays and wider checks to the batch verifier.',
-  'Protect concurrent edits. Commit your own paths only. Never push or replace Play. Mention intentional simulation changes in the commit.',
+  'Your assignment is in ' + runRel + '/TASK.md. Honor its scope and read-only limits. AGENTS.md covers this shared checkout.',
+  'For builds, check the requested outcome directly. Preserve concurrent work and commit only your paths, naming intentional simulation changes. No pushes or Play changes.',
+  'No additional model calls. The batch verifier handles boots, replays and wider checks. Older review checklists are optional.',
   packetId.startsWith('FND-') && 'Only for a completed outcome, include [FND:' + packetId.slice(4) + '] in the commit subject.',
   failoverFrom && 'Resume the work left by ' + failoverFrom + '. Keep working changes and continue from the gap.',
-  'Time limit ' + timeoutMin + ' minutes. Finish as soon as the outcome works. If blocked, leave the working part committed. No interactive replies are available.',
-  'At the end write ' + receiptRel + ' once. First two lines: Result: DONE | PARTIAL | FAILED and Commit: <hash or none>. Then state what changed, the direct check and any remaining blocker.',
+  'Time limit ' + timeoutMin + ' minutes without interactive replies.',
+  'Write ' + receiptRel + ' with two header lines (choose one result), then a brief summary of the outcome, check and any blocker.',
+  'Result: DONE | PARTIAL | FAILED',
+  'Commit: <hash or none>',
 ].filter(Boolean).join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
 
@@ -311,7 +312,7 @@ if (devin) {
   const acct = neonAccount(backend);
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'agy-acct.cmd'), acct[0], '--acct', acct[1], '--print',
     // Windows command lines mangle a long quoted prompt: hand agy one line that points at the prompt file.
-    `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`, '--model', 'gemini-4-neon-xhigh', '--dangerously-skip-permissions', '--output-format', 'text'];
+    `Work in ${REPO}. Read ${join(runDir, 'PROMPT.txt')} for your assignment and scope.`, '--model', 'gemini-4-neon-xhigh', '--dangerously-skip-permissions', '--output-format', 'text'];
 } else if (isZcodeBackend(backend)) {
   // ZCode harness seats (zcode-policy.mjs owns model/provider): `zcode` = GLM 5.3 Flash on
   // the Z.ai individual coding plan; `zcode54` = GLM-5.4 on the Start Plan pool — a separate
@@ -322,7 +323,7 @@ if (devin) {
   const zcfg0 = zcodeConfigFor(backend);
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p',
-    `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`,
+    `Work in ${REPO}. Read ${join(runDir, 'PROMPT.txt')} for your assignment and scope.`,
     '-m', zcfg0.model, '--provider', zcfg0.provider, '--mode', 'build', '--effort', 'max', '--output-format', 'stream-json', '-C', REPO];
   // Owner 2026-12-08: the CLI's own --keep-going resumed into a still-running turn ("A prompt is already running")
   // and killed runs. The wrapper owns continuation instead (zcode-policy.mjs): only after the process exits, on a

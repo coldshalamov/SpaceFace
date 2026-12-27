@@ -58,8 +58,8 @@ if (startAtText) {
   if (!m) { console.error(`--start-at needs HH:MM (local), got "${startAtText}"`); process.exit(64); }
   startAtMs = nextClockMs(Date.now(), Number(m[1]), Number(m[2]));
 }
-const CONTINUE = 'Your stream was interrupted. Continue the task from where you were; re-read your last steps if needed.';
-const NUDGE = 'You stopped before the job was finished. The done marker file does not exist yet. Re-read PROGRESS.md, then continue the task until every item is resolved and the done marker is written.';
+const CONTINUE = 'Your stream was interrupted. Resume the assignment from the last completed step.';
+const NUDGE = `The completion marker is missing. Continue any unfinished work within the brief. When the requested outcome is complete, write the marker at ${doneFile}.`;
 
 const dir = path.resolve(repo, '.devshots/fleet/zcode-runs', job);
 fs.mkdirSync(dir, { recursive: true });
