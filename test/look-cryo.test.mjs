@@ -112,7 +112,7 @@ test('the colony responds to the bow in the re-centred aisle, then settles after
   t.after(()=>{ stage.dispose(); lamp.dispose(); });
   await stage.ready;
   const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
-  const { uInstinct, uClock } = hull.material.uniforms;
+  const { uInstinct, uClock, uReflex } = hull.material.uniforms;
   const eye = uInstinct.value;
   const shift = { toLocal(p,out) { out.x=p.x+870; out.z=p.z-170; } };
   const aim = (x,z) => {
@@ -124,18 +124,22 @@ test('the colony responds to the bow in the re-centred aisle, then settles after
   advance(10);
   assert.ok(eye.x>.9 && eye.y<0);
   assert.ok(eye.z>0 && eye.z<eye.x,'the reflected pulse follows the aperture');
+  assert.ok(uReflex.value.x > .4 && uReflex.value.y === eye.z, 'protective tips curl before the roots');
   aim(23,-110);
   advance(14);
   assert.ok(eye.y>0);
   aim(0,110);
   advance(12);
   assert.ok(eye.x<.41 && eye.z>eye.x,'do not blink out the instant the lamp turns');
+  assert.equal(uReflex.value.x,0);
+  assert.ok(uReflex.value.y > 0);
   aim(0,-110);
   const now=uClock.value;
   stage.frame(.09,{ membrane:shift, motionReduce:true });
   assert.equal(uClock.value,now);
   assert.equal(eye.y,0);
   assert.equal(eye.x,eye.z);
+  assert.equal(uReflex.value.lengthSq(),0);
   lamp.intensity=0;
   advance(80);
   assert.ok(eye.x<.01 && eye.z<.02);

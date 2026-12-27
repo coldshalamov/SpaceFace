@@ -255,6 +255,7 @@ function bayMaterial(map, lamp, field, depth) {
       uBowSource: { value: lamp?.position ?? new THREE.Vector3() },
       uBowTarget: { value: lamp?.target?.position ?? new THREE.Vector3(1,0,0) },
       uBowGain: { value: 0 }, uInstinct: { value: new THREE.Vector3() },
+      uReflex: { value: new THREE.Vector2() },
       tShadow:{ value:map }, tShadowCompare:{ value:depth }, uShadowMatrix:{ value:new THREE.Matrix4() },
       uShadowTexel:{ value:new THREE.Vector2(1,1) }, uShadowBias:{ value:0 },
       uShadowEncoding:{ value:-1 }, uShadowReversed:{ value:0 },
@@ -265,14 +266,28 @@ function bayMaterial(map, lamp, field, depth) {
     },
     vertexShader: /* glsl */`
       attribute vec3 color;
+      uniform vec2 uReflex;
       varying vec3 vBay, vEye, vFace;
       varying vec4 vSkin;
       void main() {
         vBay = position;
         vSkin = vec4(uv,color.xy);
-        vec4 eye = modelViewMatrix * vec4(position,1.0);
+        // The living socket recoils into the wall. Fold the spur tips
+        // over the eye first, then draw the long roots back under the
+        // sill. Never move the empty moult, the steel or the cornea.
+        vec3 bent = normal;
+        if (color.y > -7. && color.y < -6. && position.z < 0.) {
+          vec2 radial = position.xy - vec2(-130.,5.);
+          float joint = 1.-smoothstep(12.,29.,length(radial));
+          float pull = joint * uReflex.x;
+          float root = (1.-smoothstep(-30.,-12.,position.y))*uReflex.y;
+          vBay.xy -= radial*(.31*pull+.076*root);
+          vBay.z -= 1.78*pull + 3.6*root;
+          bent.xy += radial * (.029*pull*bent.z);
+        }
+        vec4 eye = modelViewMatrix * vec4(vBay,1.0);
         vEye = eye.xyz;
-        vFace = normalMatrix * normal;
+        vFace = normalMatrix * bent;
         gl_Position = projectionMatrix * eye;
         if (color.z > 0.5 && abs(viewMatrix[1][2]) > 0.64) gl_Position = vec4(2.,0.,0.,1.);
       }`,
@@ -427,6 +442,11 @@ export function mountCryoCathedral(ctx, level, nocturne) {
     const reduced = tick.flashReduce || tick.motionReduce;
     if (!reduced) metal.uniforms.uClock.value+=dt;
     attend(metal.uniforms.uInstinct.value,lamp,ctx.root.position,eye,dt,reduced);
+    const signal = metal.uniforms.uInstinct.value;
+    // The fast aperture outruns the slow nerve wave only on a new
+    // exposure. Keep a steady, light-sensitive pupil for reduced motion.
+    metal.uniforms.uReflex.value.set(reduced ? 0 : Math.max(0, signal.x-signal.z)*1.7,
+      reduced ? 0 : signal.z);
     metal.uniforms.uBowGain.value=(lamp?.intensity || 0) / LOOK_HEADLIGHT.intensity;
     if (!nocturne?.content) field.present(dt,null,tick.flashReduce || tick.motionReduce,false);
     mesh.castShadow = !!(lamp?.castShadow && lamp.shadow.intensity>0 && lamp.intensity>0);

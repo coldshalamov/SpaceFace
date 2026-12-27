@@ -1,6 +1,6 @@
 // The baked volume is in metre-space, following its world root through
 // rebases. Keep exactly one active per location. No permanent GPU target.
-import { Color, Data3DTexture, LinearFilter, Vector3, Vector4 } from 'three';
+import { Color, Data3DTexture, LinearFilter, Vector2, Vector3, Vector4 } from 'three';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { claimShadeRegion } from './shadeRegions.js';
 import { WRECK_LIGHT_LAYOUTS } from './wreckLightLayout.js';
@@ -51,6 +51,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
   }
   let lastX, lastY, lastZ, shaded;
   let loaded = false, retired = false, time = 0;
+  let connected, serviceTime = 0;
   const volume = {
     id: 'nocturne-medium:' + key, center, radii:extent,
     density: key==='infirmary' ? .00082 : .00057,
@@ -65,6 +66,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       uWreckCenter:{ value:center }, uWreckHalf:{ value:extent },
     },
     volume, relay:key==='vigilant' ? new Vector3() : null,
+    evacuation:key==='vigilant' ? new Vector2(-90, -90) : null,
     present(dt, camera, reduced, synchronized, pilot, body) {
       if (retired) return;
       if (!anchor.parent) {
@@ -98,10 +100,21 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       if (this.relay) {
         // The nine-hour dial follows the service bus after repair.
         // One sector per second. Reduced motion keeps a steady face.
-        const phase = time * (2*Math.PI/9);
-        if (!synchronized) this.relay.set(0,0,0);
-        else if (reduced) this.relay.set(1,0,0);
-        else this.relay.set(1,Math.cos(phase),Math.sin(phase));
+        if (!synchronized) {
+          this.relay.set(0,0,0);
+          this.evacuation.set(-90,-90);
+        } else {
+          // Only a witnessed reconnection relights one compartment at
+          // a time. A returning pilot sees a working route immediately.
+          if (!connected) serviceTime = connected === false ? 0 : 9;
+          if (reduced) serviceTime = Math.max(9,serviceTime);
+          else serviceTime += dt;
+          const phase = serviceTime * (2*Math.PI/9);
+          if (reduced) this.relay.set(1,0,0);
+          else this.relay.set(1,Math.cos(phase),Math.sin(phase));
+          this.evacuation.set(reduced ? -90 : (serviceTime%9)*45-46, Math.min(350, serviceTime*106));
+        }
+        connected = !!synchronized;
       }
       for (const l of workLights) {
         l.tube.position.set(center.x+l.x,center.y+l.y-spec.center[1],center.z+l.z);

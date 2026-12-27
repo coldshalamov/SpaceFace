@@ -1,11 +1,12 @@
 // Only the Ceres hull samples its baked light during the PBR pass.
 // No sampler, transform, or extra fetch in open space or on a ship.
-import { Vector3, Vector4 } from 'three';
+import { Vector2, Vector3, Vector4 } from 'three';
 import { TUBE_SHADOW, tubeUniforms } from './tubeOcclusion.js';
 
 const uniforms = {
   ...tubeUniforms(),
   sfRelay:{value:new Vector3()},
+  sfEvacuation:{value:new Vector2()},
   sfVaultLight:{value:null},
   sfVaultCenter:{value:new Vector3()},
   sfVaultHalf:{value:new Vector3(1,1,1)},
@@ -15,6 +16,7 @@ const uniforms = {
 export function bindVigilField(field) {
   uniforms.sfVaultLight.value = field.texture;
   uniforms.sfRelay.value = field.relay;
+  uniforms.sfEvacuation.value = field.evacuation;
   uniforms.sfVaultCenter.value = field.volume.center;
   uniforms.sfVaultHalf.value = field.volume.radii;
   uniforms.sfVaultGain.value = field.gain;
@@ -25,6 +27,7 @@ export function releaseVigilField(field) {
   if (uniforms.sfVaultLight.value !== field.texture) return;
   uniforms.sfVaultLight.value = null;
   uniforms.sfRelay.value.set(0,0,0);
+  uniforms.sfEvacuation.value.set(-90,-90);
   uniforms.sfVaultGain.value.set(0,0,0,0);
 }
 
@@ -36,6 +39,7 @@ export function addVigilReceiver(shader) {
       uniform highp sampler3D sfVaultLight;
       ${TUBE_SHADOW}
       uniform vec3 sfVaultCenter, sfVaultHalf, sfRelay;
+      uniform vec2 sfEvacuation;
       uniform vec4 sfVaultGain;`)
     .replace(START,`
       if(sfVaultGain.w > .5) {
@@ -54,6 +58,42 @@ export function addVigilReceiver(shader) {
         vec3 local = sfLocalIllumination + sfLocalPhysicalSpecular;
         sfSurfaceLight = max(vec3(0.),sfSurfaceLight-local)*bounce + local;
         vec3 p = vaultP + vec3(0.,8.,-36.);
+        // Two walkways at z=-82 and +4. Matching drag marks swerve into
+        // the missing centre panel below the bloodied warning sign.
+        float pixel = max(.05, length(fwidth(p.xz)));
+        if (abs(p.y+40.) < 1.36 && worldN.y > .46) {
+          float lane = abs(p.z+39.)-43.;
+          float station = p.x < 0. ? -p.x-42. : p.x-20.;
+          float edge = 1.-smoothstep(.34,1.36,abs(p.y+40.));
+          float wear = 1.-smoothstep(.4,1.9,pixel);
+          if (station > 0. && abs(lane)<15.5) {
+            float x = mod(station+10.,18.)-9.;
+            float tooth = abs(x+.82*abs(lane)-1.6);
+            float arrow = (1.-smoothstep(.96,1.12+pixel,tooth))
+              * (1.-smoothstep(4.,4.3+pixel,abs(lane)));
+            float pigment = edge * arrow * (.39 + .34*wear);
+            sfSurfaceLight += vec3(.61,.46,.205)*pigment*(.086+1.65*local);
+            if (p.x < -42. && p.z > -18.) {
+              float drag = lane + 12.*(1.-smoothstep(0.,68.,station));
+              float gouge = abs(abs(drag)-2.42);
+              float scrape = (1.-smoothstep(.085,.35+pixel,gouge)) * wear
+                * (1.-smoothstep(76.,105.,station)) * edge;
+              sfSurfaceLight *= 1.-.78*scrape;
+              sfSurfaceLight += vec3(.64,.79,.88)*scrape*(.14+local*2.4);
+            }
+            // The route was painted before the hull broke. Power returns
+            // from the rupture outwards, then the clock sends one pulse
+            // per revolution down the surviving pair of escape lanes.
+            if (sfRelay.x > .5) {
+              float live = smoothstep(-12.,6.,sfEvacuation.y-station);
+              float travel = 1.-smoothstep(0.,43.,abs(station-sfEvacuation.x));
+              float strip = 1.-smoothstep(.3,.65+pixel,abs(lane+13.5));
+              float stop = 1.-smoothstep(4.,5.+pixel,abs(x));
+              float signal = (arrow*.62+strip*stop) * (.29+1.67*travel);
+              sfSurfaceLight += vec3(.093,.81,.69)*edge*live*(signal+.018*travel);
+            }
+          }
+        }
         // Three independent signs. The short surviving light above one
         // corner falls across the lettering and dies on the rusty frame.
         if (abs(p.y) < 20. && abs(p.x) < 174.) {
