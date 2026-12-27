@@ -31,6 +31,8 @@ import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 import { sendHandAway } from './pilotCardsHang.js';
 import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
+import { arsenalIcon } from './orrery/arsenalGlyphs.js';
+import { dpIcon } from './deckplate/icons.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 
@@ -399,6 +401,29 @@ function make(doc, tag, className, text) {
 
 function scrapWord(n) { return `${Number(n).toLocaleString('en-US')} Scrap`; }
 
+// Use the skill tree's actual branch mark as a die cut on the crane.
+// Its SVG paths are already in the game. Dealing a hand starts no requests.
+function branchStamp(doc, branch) {
+  const { icon } = BRANCH_LOOK[branch] || EVOLUTION_LOOK;
+  const mark = make(doc, 'span', 'pc__stamp');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.innerHTML = arsenalIcon(icon, 22) || dpIcon(icon, 22);
+  return mark;
+}
+
+// One solid dart for each live barrel and a separate bank for this pick.
+// The caption and accessible name already describe the next volley.
+function volleyChange(doc, volley) {
+  const strip = make(doc, 'span', 'pc__volley');
+  strip.setAttribute('aria-hidden', 'true');
+  for (const side of ['before', 'after']) {
+    const bank = make(doc, 'span', 'pc__bank');
+    for (let i = 0; i < volley[side]; i++) bank.appendChild(make(doc, 'i', 'pc__dart'));
+    strip.appendChild(bank);
+  }
+  return strip;
+}
+
 /**
  * The card layout of the breath screen: the hand dealt at the round's end, resolved before the
  * next round starts. After Swarm's first break, Esc / "Later" can leave the pick banked.
@@ -511,11 +536,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const key = cardKeys[index] = make(doc, 'span', 'pc__key');
     const top = make(doc, 'span', 'pc__top');
     const label = face.kind === 'node' ? face.branches[0].name : face.tag;
-    top.appendChild(make(doc, 'span', 'pc__branch', label));
+    top.append(branchStamp(doc, card.dataset.branch), make(doc, 'span', 'pc__branch', label));
     if (face.rank) {
       const { held, max } = face.rank;
       const pips = buildPips(doc, { held, total: max, wrapClass: 'pc__pips', pipClass: 'pc__pip', keepNext: true });
       pips.wrap.dataset.rank = `${held + 1}/${max}`;
+      pips.wrap.setAttribute('aria-hidden', 'true');
       top.appendChild(pips.wrap);
     }
 
@@ -526,10 +552,18 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const name = make(doc, 'strong', 'pc__name', face.name);
     body.append(name, make(doc, 'span', 'pc__text', face.text));
     const join = joiningLine(face);
-    if (join) body.appendChild(make(doc, 'span', 'pc__composes', join));
+    if (join) {
+      const link = make(doc, 'span', 'pc__composes');
+      if (face.composes) {
+        const pair = face.composes.pair;
+        link.append(make(doc, 'strong', 'pc__pair', pair), make(doc, 'span', '', join.slice(pair.length)));
+      } else link.textContent = join;
+      body.appendChild(link);
+    }
     const foot = make(doc, 'span', 'pc__foot');
     const takeEl = make(doc, 'span', 'pc__take', 'Take');
     foot.append(key, takeEl);
+    if (face.volley) foot.appendChild(volleyChange(doc, face.volley));
     const plate = make(doc, 'span', 'pc__plate');
     plate.append(top, art, body, foot);
     card.appendChild(plate);

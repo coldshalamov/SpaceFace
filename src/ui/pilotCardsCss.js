@@ -24,7 +24,8 @@ export const PILOT_CARDS_CSS = fitUnits(`
   background:radial-gradient(circle 4px at 11px 50%, #5d6672 96%, transparent),
     radial-gradient(circle 4px at calc(100% - 11px) 50%, #5d6672 96%, transparent), #0c0f13;
   border:2px solid #39414c; }
-.pc__title { margin:0; font-size:clamp(26px,5vh,56px); white-space:nowrap; }
+.pc__title { margin:0; font:400 clamp(26px,5vh,56px)/1 var(--dp-face-stencil);
+  text-transform:uppercase; white-space:nowrap; }
 .pc__kicker { order:1; color:#ffbf44; font:400 clamp(16px,2.4vh,24px)/1 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__sub { order:2; margin:0; color:#d5d1c7; }
 .pc__kicker, .pc__sub { white-space:nowrap; }
@@ -49,27 +50,68 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__plate::before { content:""; position:absolute; inset:auto 0 100%; height:110vh; pointer-events:none;
   background:url("${steel('crane-chain')}") 30px 100% / 17px auto repeat-y,
     url("${steel('crane-chain')}") calc(100% - 30px) 100% / 17px auto repeat-y; }
-.pc__plate::after { content:""; position:absolute; inset:-11px 22px auto; height:11px; pointer-events:none;
-  background:linear-gradient(#525c68,#343c45) left / 33px 100% no-repeat,
-    linear-gradient(#525c68,#343c45) right / 33px 100% no-repeat; }
+.pc__plate::after { content:""; position:absolute; inset:-12px 22px auto; height:12px; pointer-events:none;
+  --pin:radial-gradient(circle,#9da3a5 0 2px,#1c2127 3px 4px,transparent 4.5px);
+  --steel:linear-gradient(#acb3b7 0 1px,#636c73 2px,#2b333b 72%,#12171b 73%);
+  background:var(--pin) left / 33px 100% no-repeat, var(--pin) right / 33px 100% no-repeat,
+    var(--steel) left / 33px 100% no-repeat, var(--steel) right / 33px 100% no-repeat; }
 .pc__top, .pc__foot { display:flex; align-items:center; padding:0 16px; gap:10px; }
-.pc__top { justify-content:space-between; color:#110f0a; background:var(--pc-flood);
+.pc__top { color:#110f0a; background:var(--pc-flood); box-shadow:inset 0 -1px #0a0f1750;
   font:800 16px/1 var(--dp-face-display, "Archivo", sans-serif); }
+.pc__branch { text-transform:uppercase; letter-spacing:.045em; }
+.pc__stamp { display:inline-flex; width:22px; justify-content:center; flex:none; }
+.pc__stamp svg { display:block; color:inherit; }
+.pc__stamp .dp-icon .accent { fill:currentColor; }
 .pc__pips { display:inline-flex; gap:4px; }
-.pc__pip { box-sizing:border-box; width:18px; height:10px; border:2px solid currentColor; }
+.pc__top .pc__pips { margin-left:auto; flex:none; align-items:center; }
+.pc__pips[data-rank]::before { content:attr(data-rank); font:760 14px/1 var(--dp-face-code,monospace); padding-right:3px; }
+.pc__pip { box-sizing:border-box; width:16px; height:11px; border:2px solid currentColor; }
+.pc__top .pc__pip { transform:skewX(-14deg); }
 .pc__pip[data-held="1"] { background:currentColor; }
 .pc__pip[data-next="1"] { background:repeating-linear-gradient(115deg,currentColor 0 2px,transparent 2px 4px); }
 .sx-rig-card .pc__pips { color:var(--pc); }
 .pc__art { display:block; overflow:hidden; min-height:0; background:var(--pc-flood); }
 .pc__poster { display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
-.pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:130px; box-sizing:border-box; }
+.pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:130px; box-sizing:border-box;
+  background:linear-gradient(115deg,#1b232b,#10151c 52%,#0b0e13); box-shadow:inset 0 2px #05080a; }
 .pc__name { color:#f6f1e4; font:400 7.4cqi/1.05 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__text { text-wrap:pretty; }
-.pc__composes { font-size:.84em; line-height:1.2; color:var(--pc); }
-.pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase; }
+.pc__composes { font-size:.84em; line-height:1.2; color:var(--pc); padding-left:9px; border-left:3px solid; }
+.pc__pair { font-weight:850; color:#fff4ce; letter-spacing:.035em; }
+.pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase;
+  box-shadow:inset 0 1px #e3e8ee42, inset 0 -3px #04070a4d; }
+.pc__foot:not(:has(.pc__volley))::after {
+  content:""; width:35px; height:17px; margin-left:auto; transform:skewX(-27deg);
+  background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 10px); opacity:.4;
+}
+.pc__volley { display:inline-flex; gap:8px; align-items:center; margin-left:auto; }
+.pc__bank { display:inline-flex; gap:3px; }
+.pc__bank:first-child { opacity:.62; }
+.pc__bank:last-child { order:2; }
+.pc__volley::after { content:""; width:14px; height:13px; background:currentColor;
+  clip-path:polygon(0 39%,50% 39%,50% 0,100% 50%,50% 100%,50% 61%,0 61%); }
+.pc__dart { width:6px; height:21px; background:currentColor;
+  clip-path:polygon(50% 0,100% 30%,100% 87%,65% 100%,35% 100%,0 87%,0 30%); }
 .pc__key, .pc__key2 kbd { padding:4px 7px; border:1px solid; font:700 14px/1 var(--dp-face-code,monospace); }
 html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__foot,
 .pc__hand .pc__card:is(:hover,:focus-visible,[data-chosen]) .pc__foot { background:var(--pc-flood); color:#110f0a; }
+.pc__hand .pc__card:is(:hover,:focus-visible,[data-chosen]) .pc__foot::after { opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion, .sf-reduce-flash) .pc__hand .pc__card:is(:hover,:focus-visible) .pc__foot::after {
+    animation:pc-engage 170ms ease-out both;
+  }
+  @keyframes pc-engage { from { translate:-9px 0; } 65% { translate:2px 0; } to { translate:0; } }
+}
+@container (max-width:305px) {
+  .pc__top { gap:6px; }
+  .pc__top .pc__pip { width:12px; }
+  .pc__pips[data-rank]::before { display:none; }
+}
+@container (max-width:230px) {
+  .pc__stamp { display:none; }
+  .pc__dart { height:16px; width:4px; }
+  .pc__volley { gap:5px; }
+}
 html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__plate,
 .pc__hand .pc__card:focus-visible .pc__plate { outline:5px solid white; }
 html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline:3px solid white; outline-offset:2px; }
@@ -121,6 +163,7 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
 @media (forced-colors:active) {
   .pc__card:focus .pc__plate { outline-color:Highlight; }
   .pc__pip[data-held] { forced-color-adjust:none; background:Highlight; }
+  .pc__dart, .pc__volley::after { forced-color-adjust:none; background:ButtonText; }
 }
 ${HAND_MOTION}
 `) + roomScale('.pc.pc--screen, .pc__exits', 1);

@@ -151,6 +151,15 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(pipsOf(bounceCard).children.length, 3, 'Bounce pips read its cap of 3');
   assert.equal(pipsOf(bounceCard).dataset.rank, '2/3');
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
+  for (const card of view.cards) {
+    const stamp = card.all(n => n.className === 'pc__stamp')[0];
+    assert.ok(stamp.innerHTML.includes('<svg'), 'the branch has a printed mark');
+    assert.equal(stamp.getAttribute('aria-hidden'), 'true');
+  }
+  assert.deepEqual(shotCard.all(n => n.className === 'pc__bank').map(n => n.children.length), [2, 3],
+    'the Shot card shows both the live and the next volley');
+  assert.equal(bounceCard.all(n => n.className === 'pc__bank').length, 0);
+  assert.equal(bounceCard.all(n => n.className === 'pc__pair')[0].textContent, 'RICOCHET');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);
   assert.deepEqual(composesOf(shotCard), ['RICOCHET with Bounce: A shot that bounces comes off as two.']);
