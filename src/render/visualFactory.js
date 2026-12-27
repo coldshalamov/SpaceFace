@@ -1,4 +1,5 @@
 import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
+import { buildHangingGong, buildHeckler, buildVolatileDrum } from './foundryRoundProps.js';
 export { buildFoundryBillet } from './foundryBillet.js';
 import { disposeSharedVisualResources, sharedMaterials, noDispose, getGeometry, getMaterial } from './visualResources.js';
 import { instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
@@ -7938,6 +7939,17 @@ export function createVisualFactory({
       if (isLanternWardBody(e)) return stampBuiltVisual(buildLanternWardVisual(e));
       try {
         if (!e) return null;
+        // A round spawns drums as props. Split freight spills the very same
+        // live charges as debris. The warning paint has to survive either path.
+        if (e.data?.volatileBarrel && (e.type === 'prop' || e.type === 'debris')) {
+          return stampBuiltVisual(buildVolatileDrum(e, volatileBottleMaterial(true)));
+        }
+        if (e.type === 'prop' && e.data?.isTheGong) {
+          return stampBuiltVisual(buildHangingGong(e, volatileBottleMaterial(true), nowSec, emissiveMaterial(0xff9531, 2.3)));
+        }
+        if (e.type === 'prop' && e.data?.pl64Heckler) {
+          return stampBuiltVisual(buildHeckler(e, volatileBottleMaterial(true)));
+        }
         // This mission keeps asteroid physics for the existing massline impact contract.
         // Reuse the authored vent-bowl; ordinary rock and ambient fauna keep their owners.
         if (isIntactMawWorksiteBody(e)) return stampBuiltVisual(buildMawWorksiteVisual(e));
