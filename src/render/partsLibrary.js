@@ -7520,6 +7520,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
               || ['cleanup', 'draft', 'refit', 'wave_intro'].includes(st?.run?.phase));
           const menuSliced = st?.mode === 'menu' && isFoundryReserve;
           const compileOptions = {
+            ...(admissionOptions.admissionSignal ? { admissionSignal: admissionOptions.admissionSignal } : {}),
             // Title stock cannot wait on the ambient hold for a first flight
             // frame. Submit just this body and keep its GPU work paced.
             urgent: deadline || foundryShipBetweenRounds || menuSliced,
@@ -7607,6 +7608,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const menuSliced = st?.mode === 'menu' && foundryFlightReserve;
           return trackOpeningWork(residency.call(root, {
             isActive,
+            ...(admissionOptions.admissionSignal ? { admissionSignal: admissionOptions.admissionSignal } : {}),
             ownerKey: isActive.ownerKey,
             unSliced: !menuSliced && (admissionOptions.unSliced === true || deadline),
             ...(menuSliced ? { menuSliced: true } : {}),
@@ -9589,6 +9591,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
     pipelines = typeof preparePipelines === 'function'
       ? await waitForAuthoredGpuSettlement(preparePipelines(root, {
         isResidencyOwnerActive: options.isResidencyOwnerActive,
+        ...(options.asyncAdmission ? { admissionSignal: options.asyncAdmission.signal } : {}),
       }), options)
       : { skipped: true, reason: 'pipeline compiler unavailable' };
   } finally {
@@ -9614,6 +9617,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
       if (tier1) tier1.countPipelinePreparation('gpu-residency', 1);
       gpuResidency = await waitForAuthoredGpuSettlement(prepareResidency(root, {
         isResidencyOwnerActive: options.isResidencyOwnerActive,
+        ...(options.asyncAdmission ? { admissionSignal: options.asyncAdmission.signal } : {}),
         deferFoundryColor: options.deferFoundryColor === true,
       }), options);
     } else {

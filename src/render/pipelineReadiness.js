@@ -1944,11 +1944,17 @@ export function createGpuResidencyAdmissionTracker(prepare) {
 
   return {
     prepare(subject, options = {}) {
-      const preparation = Promise.resolve().then(() => prepare(subject, options));
+      // A boundary can be cancelled between enqueue and the first work turn.
+      const signal = options.admissionSignal;
+      const preparation = Promise.resolve().then(() => {
+        signal?.throwIfAborted();
+        return prepare(subject, options);
+      });
       const entry = {
         id: ++nextAdmissionId,
         subject,
         ownerKey: options.ownerKey ?? options.isActive?.ownerKey ?? options.isActive ?? null,
+        signal,
         isActive: typeof options.isActive === 'function' ? options.isActive : null,
         passKey: options.gpuPass?.key ?? null,
         completion: null,
@@ -1977,7 +1983,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
     waitForPending,
     // Outstanding upload for a subject, if one is queued or running. Callers that
     // would queue a second walk for the same root join the existing entry instead.
-    pendingFor(subject, ownerKey = undefined, passKey = undefined) {
+    pendingFor(subject, ownerKey = undefined, passKey = undefined, signal = undefined) {
       const entries = pendingBySubject.get(subject);
       if (!entries || entries.size === 0) return null;
       const compatible = [...entries].filter((entry) => {
@@ -1985,6 +1991,9 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         // another pass key (or none) uploads the same buffers but leaves this pass unproved.
         if (passKey !== undefined && entry.passKey !== passKey) return false;
         if (ownerKey === undefined) return true;
+        // An owner key can span two jobs. A live successor must not borrow
+        // an upload whose creator can cancel it independently.
+        if (entry.signal && (entry.signal.aborted || entry.signal !== signal)) return false;
         // Ownerless residency is shared resource work. Owner-bound work can be joined only by
         // the same captured owner; a replacement owner must submit its own live admission rather
         // than inherit a queued promise that may be retired before its upload.

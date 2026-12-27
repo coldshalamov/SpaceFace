@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createGpuResidencyAdmissionTracker } from '../src/render/pipelineReadiness.js';
+import { createGpuResidencyAdmissionTracker, observePipelineAdmission } from '../src/render/pipelineReadiness.js';
 import { preparePipelineSubjectResidency } from '../src/render/renderer.js';
 
 function deferred() {
@@ -14,6 +14,39 @@ function deferred() {
   const promise = new Promise((r) => { resolve = r; });
   return { promise, resolve };
 }
+
+test('an aborted queued upload does no work and cannot strand a live borrower on the same boundary', async () => {
+  const calls = [], failures = [];
+  const tracker = createGpuResidencyAdmissionTracker((_subject, options) => {
+    calls.push(options.admissionSignal);
+    return 'uploaded';
+  });
+  const root = {}, ownerKey = {}, pass = { key: 'flight' };
+  const submit = controller => preparePipelineSubjectResidency(tracker, root, {
+    ownerKey, admissionSignal: controller.signal, isActive: () => !controller.signal.aborted,
+  }, false, pass);
+  const creator = new AbortController(), borrower = new AbortController();
+  const first = submit(creator);
+  observePipelineAdmission(first, error => failures.push(error));
+  const next = submit(borrower);
+  creator.abort();
+  const joined = submit(borrower);
+  assert.equal(tracker.pendingCount, 2);
+  await assert.rejects(first, error => error === creator.signal.reason);
+  assert.equal(await next, 'uploaded');
+  await joined;
+  assert.deepEqual(calls, [borrower.signal]);
+  assert.deepEqual(failures, []);
+  assert.equal(tracker.pendingCount, 0);
+
+  const shared = tracker.prepare(root, { gpuPass: pass });
+  const consumer = new AbortController();
+  const borrowed = submit(consumer);
+  consumer.abort();
+  await Promise.all([shared, borrowed]);
+  assert.equal(calls.length, 2, 'ownerless work remains shared across cancelled borrowers');
+  assert.equal(calls[1], undefined);
+});
 
 test('admission residency runs on the admission pass and never joins another pass key', async () => {
   const calls = [];

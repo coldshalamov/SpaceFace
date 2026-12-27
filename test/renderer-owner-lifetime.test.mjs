@@ -297,6 +297,31 @@ function liveRenderFixture() {
   };
 }
 
+test('queued admission cancellation reaches both the compile upload and the separate residency port', async () => {
+  const fixture = liveRenderFixture();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const entity = { id: 245, alive: true };
+  const admission = createAsyncAdmission({ label: 'attached-boundary' });
+  let uploadSignal;
+  fixture.render.prepareAuthoredGpuResidency = (_subject, options) => {
+    uploadSignal = options.admissionSignal;
+    admission.abort('superseded at upload');
+    return Promise.resolve();
+  };
+  try {
+    const options = residencyOptionsForBoundary(entity, boundary, fixture.render.renderer);
+    await assert.rejects(prepareAuthoredVisualPipelines(root, { ...options, asyncAdmission: admission }),
+      error => error === admission.signal.reason && error.name === 'AbortError');
+    assert.equal(fixture.calls[0].options.admissionSignal, admission.signal);
+    assert.equal(uploadSignal, admission.signal);
+    assert.equal(options.isResidencyOwnerActive(), true, 'the outer boundary is still live');
+  } finally {
+    admission.finish();
+    fixture.restore();
+  }
+});
+
 test('required loading reuses complete residency only for the same root and current owner', async () => {
   const fixture = liveRenderFixture();
   const boundary = new THREE.Group();

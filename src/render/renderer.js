@@ -6002,7 +6002,7 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
     ?? admissionOptions.isActive
     ?? null;
   const outstanding = tracker && typeof tracker.pendingFor === 'function'
-    ? tracker.pendingFor(subject, ownerKey, gpuPass ? gpuPass.key : undefined)
+    ? tracker.pendingFor(subject, ownerKey, gpuPass ? gpuPass.key : undefined, admissionOptions.admissionSignal)
     : null;
   if (outstanding) return outstanding;
   const isActive = typeof admissionOptions.isActive === 'function'
@@ -6017,6 +6017,7 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
   return tracker.prepare(subject, {
     isActive,
     ownerKey,
+    ...(admissionOptions.admissionSignal ? { admissionSignal: admissionOptions.admissionSignal } : {}),
     ...(gpuPass ? { gpuPass } : {}),
     ...(admissionOptions.openingDraws ? { openingDraws: admissionOptions.openingDraws } : {}),
     unSliced: urgent === true && admissionOptions.menuSliced !== true,
@@ -9163,6 +9164,13 @@ export const render = {
       }
     };
     const gpuResidencyAdmissions = createGpuResidencyAdmissionTracker((subject, admissionOptions = {}) => {
+      // Explicit cancellation is already adjudicated by the upgrade queue.
+      // A lost owner without cancellation still reaches the full diagnostic.
+      const signal = admissionOptions.admissionSignal;
+      const checkOwner = () => {
+        signal?.throwIfAborted();
+        assertResidencyOwnerActive(subject, admissionOptions);
+      };
       // Keep the latch through residency. Small uploads share one slice and
       // on-glass work can spend the current frame's remaining upload budget.
       const menuSliced = admissionOptions.menuSliced === true;
@@ -9210,17 +9218,21 @@ export const render = {
         // unSliced is the on-glass deadline lane: its residency batches ride the
         // urgent chain instead of queueing behind ambient uploads.
         urgent: unSliced,
-        beforeSubmit: () => assertResidencyOwnerActive(subject, admissionOptions),
+        beforeSubmit: checkOwner,
         yieldToMain: async () => {
+          signal?.throwIfAborted();
           if (yieldSlice) await yieldSlice();
-          assertResidencyOwnerActive(subject, admissionOptions);
+          checkOwner();
         },
         onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
         // LEAN PASSES C2: a re-admission in lean presented flight skips the texture scan of
         // objects whose C1 draw proof is still current. Loading-phase admissions scan everything.
         ...(this._leanPresentedFlight?.() === true ? { skipLeanProven: true } : {}),
       });
-      return menuSliced ? admissionPaceYield().then(prepare) : prepare();
+      return menuSliced ? admissionPaceYield().then(() => {
+        signal?.throwIfAborted();
+        return prepare();
+      }) : prepare();
     });
     this._gpuResidencyAdmissions = gpuResidencyAdmissions;
     installOpeningCast(this, cam, rendererGenerationIsActive);
@@ -9382,7 +9394,8 @@ export const render = {
           // inherit the starved ordinary lanes it exists to escape; it may only
           // join an admission that itself rides the deadline lane.
           for (const rec of existing) {
-            if (rec.device === device && rec.current() && (!deadlineLane || rec.urgent)
+            if ((!rec.admissionSignal || rec.admissionSignal === caller.admissionSignal)
+                && rec.device === device && rec.current() && (!deadlineLane || rec.urgent)
                 && (!caller.strict || rec.strict)) return coverStrictAdmission(rec.admission);
           }
         }
@@ -9597,6 +9610,7 @@ export const render = {
         inFlightSubjectAdmissions.set(subject, subjectAdmissions);
       }
       const admissionRecord = { admission, device, urgent: deadlineLane, strict: caller.strict,
+        admissionSignal: caller.admissionSignal,
         current: () => ownsPackage(subject) };
       subjectAdmissions.add(admissionRecord);
       observePipelineAdmission(admission,
@@ -9612,6 +9626,7 @@ export const render = {
     const preReleaseLaneOptions = (admissionOptions, debugBy = null) => {
       const lane = {};
       if (admissionOptions?.actor) lane.actor = admissionOptions.actor;
+      if (admissionOptions?.admissionSignal) lane.admissionSignal = admissionOptions.admissionSignal;
       if (admissionOptions?.strict) lane.strict = true;
       if (admissionOptions && admissionOptions.isActive !== undefined) lane.isActive = admissionOptions.isActive;
       if (typeof admissionOptions?.onPreparationLeg === 'function') lane.onPreparationLeg = admissionOptions.onPreparationLeg;
@@ -9762,9 +9777,10 @@ export const render = {
           const release = markSubjectPipelinesPending(subject, true, 'late-opening-residency',
             () => pass.current() && life.current());
           const ownerKey = options.ownerKey ?? options.isActive?.ownerKey ?? options.isActive ?? null;
-          const outstanding = gpuResidencyAdmissions.pendingFor(subject, ownerKey);
+          const outstanding = gpuResidencyAdmissions.pendingFor(subject, ownerKey, undefined, options.admissionSignal);
           observePipelineAdmission((outstanding || gpuResidencyAdmissions.prepare(subject, {
             isActive: options.isActive,
+            ...(options.admissionSignal ? { admissionSignal: options.admissionSignal } : {}),
             ownerKey,
             unSliced: options.unSliced === true,
           }))
@@ -9775,10 +9791,11 @@ export const render = {
       }
       if (!openingCohort.frozen) openingCohort.extendBlocked(openingSubjectIdentity(subject));
       const ownerKey = options.ownerKey ?? options.isActive?.ownerKey ?? options.isActive ?? null;
-      const outstandingResidency = gpuResidencyAdmissions.pendingFor(subject, ownerKey);
+      const outstandingResidency = gpuResidencyAdmissions.pendingFor(subject, ownerKey, undefined, options.admissionSignal);
       if (outstandingResidency) return outstandingResidency;
       return gpuResidencyAdmissions.prepare(subject, {
         isActive: options.isActive,
+        ...(options.admissionSignal ? { admissionSignal: options.admissionSignal } : {}),
         ownerKey,
         unSliced: options.unSliced === true,
         ...(options.menuSliced === true ? { menuSliced: true } : {}),
