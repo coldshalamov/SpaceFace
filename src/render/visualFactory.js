@@ -1,5 +1,6 @@
 import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
-import { buildHangingGong, buildHeckler, buildVolatileDrum } from './foundryRoundProps.js';
+import { buildHangingGong, buildHeckler, buildIronJaw, buildJanitor, buildVolatileDrum } from './foundryRoundProps.js';
+import { buildAdventureProp } from './adventurePropVisuals.js';
 export { buildFoundryBillet } from './foundryBillet.js';
 import { disposeSharedVisualResources, sharedMaterials, noDispose, getGeometry, getMaterial } from './visualResources.js';
 import { instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
@@ -7950,6 +7951,12 @@ export function createVisualFactory({
         if (e.type === 'prop' && e.data?.pl64Heckler) {
           return stampBuiltVisual(buildHeckler(e, volatileBottleMaterial(true)));
         }
+        if (e.type === 'prop' && e.data?.isJanitorBot) {
+          return stampBuiltVisual(buildJanitor(e, volatileBottleMaterial(true)));
+        }
+        if (e.type === 'prop' && e.data?.pl68IronMawJaw) {
+          return stampBuiltVisual(buildIronJaw(e, volatileBottleMaterial(true), nowSec, emissiveMaterial(0xff5716, 2.1)));
+        }
         // This mission keeps asteroid physics for the existing massline impact contract.
         // Reuse the authored vent-bowl; ordinary rock and ambient fauna keep their owners.
         if (isIntactMawWorksiteBody(e)) return stampBuiltVisual(buildMawWorksiteVisual(e));
@@ -8022,14 +8029,16 @@ export function createVisualFactory({
           case 'beacon': return stampBuiltVisual(buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e));
           case 'freighter': return stampBuiltVisual(optimizeStaticBatches(buildShipMesh(laneTrafficVisualEntity(e), resolvePalette(laneTrafficVisualEntity(e)))));
           case 'fx': return null; // fx entities are handled by the vfx particle system, not meshed
-          // The Foundry billet and loose freight are procedural. Other props wear their package.
+          // Packaged scenery has already claimed its own models. A handful of
+          // loose story objects use debris physics with the same markings.
+          case 'debris':
           case 'prop':
-            if (e.data?.yardSlag) return stampBuiltVisual(buildYardSlagPuck(e));
-            if (isArenaToy(e)) {
+            if (e.type === 'prop' && e.data?.yardSlag) return stampBuiltVisual(buildYardSlagPuck(e));
+            if (e.type === 'prop' && isArenaToy(e)) {
               if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
               if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));
             }
-            return stampBuiltVisual(buildFallback(e));
+            return stampBuiltVisual(buildAdventureProp(e, volatileBottleMaterial, hotSurface, nowSec) || buildFallback(e));
           default: return stampBuiltVisual(buildFallback(e));
         }
       } catch (err) {

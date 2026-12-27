@@ -2,6 +2,7 @@ import { getLoadSession } from '../../core/loadSession.js';
 import { arcadeEffectsLevel } from '../../data/swarmJuice.js';
 import { PL66_DETONATED_EVENT, PL66_TUNING } from '../../systems/plants/pl66RedBarrels.js';
 import { PL67_RING_EVENT, PL67_TUNING } from '../../systems/plants/pl67TheGong.js';
+import { PL68_SNAPPED_EVENT } from '../../systems/plants/pl68Leftovers.js';
 import { explosionPattern01 } from '../combat/phasedExplosions.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 
@@ -112,4 +113,12 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
   }
   add(PL67_RING_EVENT, p => strike(p, false));
   add('plants:rung', p => strike(p, true));
+  add(PL68_SNAPPED_EVENT, p => {
+    const state = owner.state;
+    const jaw = state.entities?.get(p?.jawId);
+    if (!jaw?.data?.pl68IronMawJaw || jaw.alive === false || !Number.isFinite(p.snap)) return;
+    // The third bite empties the spring even if it happens off camera.
+    const root = state.render?.meshes?.get(jaw.id) ?? jaw.mesh;
+    root?.userData?.onJawSnap?.(p.snap, motionReducedFromSettings(state.settings));
+  });
 }

@@ -6,6 +6,7 @@ import { observeBridgeTraffic, projectBridgeEvent } from '../src/sim/runtime/sim
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { pl66RedBarrels, PL66_TUNING } from '../src/systems/plants/pl66RedBarrels.js';
 import { pl67TheGong, PL67_TUNING } from '../src/systems/plants/pl67TheGong.js';
+import { PL68_SNAPPED_EVENT } from '../src/systems/plants/pl68Leftovers.js';
 import { rungPlant } from '../src/systems/plants/rungPlant.js';
 import { vfx } from '../src/render/vfx.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
@@ -59,7 +60,7 @@ function room(t, settings = {}) {
     for (const plant of plants) plant.destroy();
     pool.dispose();
   });
-  return { state, actor, barrels, gong, striker, lights, pool, sprites, hits,
+  return { state, worker, actor, barrels, gong, striker, lights, pool, sprites, hits,
     fronts: () => sprites.filter(([kind]) => kind === 5),
     hit: (aId, bId, preSolveClosingSpeed = 48) => worker.emit('physics:impact', { aId, bId, preSolveClosingSpeed }),
     kill: () => worker.emit('entity:killed', { id: 824, cause: 'ship_collision', pos: { ...gong.pos } }),
@@ -71,6 +72,19 @@ function room(t, settings = {}) {
     },
   };
 }
+
+test('a snap reaches the mounted jaw across the worker bridge and ignores reused ids', t => {
+  const r = room(t);
+  const hits = [];
+  r.state.entities.set(580, { id: 580, data: { pl68IronMawJaw: true } });
+  r.state.render.meshes.set(580, { userData: { onJawSnap: count => hits.push(count) } });
+  r.worker.emit(PL68_SNAPPED_EVENT, { jawId: 580, targetId: 17, snap: 1, t: 3 });
+  r.step(.02);
+  r.worker.emit(PL68_SNAPPED_EVENT, { jawId: 580, targetId: 19, snap: 2, t: 6 });
+  r.state.entities.set(580, { id: 580, data: { isJanitorBot: true } });
+  r.step(.02);
+  assert.deepEqual(hits, [1]);
+});
 
 test('a real barrel retires before its burn, then the next tank bursts at its own location', t => {
   const r = room(t);

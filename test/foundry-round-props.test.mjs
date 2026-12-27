@@ -83,3 +83,49 @@ test('the gong rocks from the strike and its signal settles with the presentatio
   assert.ok(Math.abs(lamps.position.y - brightest) < .00001);
   assert.equal(JSON.stringify(subject), before);
 });
+
+test('the janitor roller follows real displacement and holds when the sweeper stops', () => {
+  const bot = props().build(entity({ isJanitorBot: true }, 8));
+  freezeStaticChildMatrices(bot);
+  const brush = bot.getObjectByName('Scrap intake roller');
+  function move(x) {
+    bot.position.x = x;
+    bot.updateMatrixWorld(true);
+    brush.onBeforeRender();
+    return brush.matrix.clone();
+  }
+  const start = move(0), out = move(2);
+  assert.ok(!out.equals(start));
+  assert.ok(move(2).equals(out));
+  assert.ok(move(0).equals(start));
+});
+
+test('the severed jaw closes, recocks, and stays spent without animating a reduced-motion snap', () => {
+  const jaw = props().build(entity({ pl68IronMawJaw: true, jawArmed: true }, 16));
+  freezeStaticChildMatrices(jaw);
+  jaw.updateMatrixWorld(true);
+  const spring = jaw.getObjectByName('Iron Maw spring block');
+  const gauge = jaw.getObjectByName('Remaining spring travel');
+  const left = jaw.getObjectByName('Upper cutting jaw');
+  const right = jaw.getObjectByName('Lower cutting jaw');
+  const draw = t => {
+    setFactoryPresentationNow(t);
+    spring.onBeforeRender();
+    return Math.abs(left.matrix.elements[2]);
+  };
+  const open = draw(1);
+  jaw.userData.onJawSnap(1, false);
+  const closed = draw(1.1);
+  assert.ok(open > .35 && closed < .06);
+  assert.ok(left.matrix.elements[2] * right.matrix.elements[2] < 0);
+  assert.ok(gauge.scale.z < .7);
+  assert.ok(draw(2.1) > closed);
+  assert.equal(draw(3.7), open);
+  jaw.userData.onJawSnap(2, true);
+  assert.equal(draw(3.81), open);
+  assert.ok(gauge.scale.z < .35);
+  jaw.userData.onJawSnap(3, false);
+  assert.equal(draw(4), closed);
+  assert.equal(draw(14), closed);
+  assert.ok(gauge.position.y < .21);
+});

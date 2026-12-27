@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getGeometry } from './visualResources.js';
+import { PL68_TUNING } from '../systems/plants/pl68Leftovers.js';
 
 const IRON = [0.24, 0.31, 0.39];
 const WEAR = [1.55, 1.66, 1.72];
@@ -128,6 +129,163 @@ export function buildHeckler(entity, enamel) {
   drone.castShadow = drone.receiveShadow = true;
   root.userData.kind = 'prop';
   root.add(drone);
+  return root;
+}
+
+function casting(x, y, z, w, h, d, tint) {
+  return fitting(new THREE.BoxGeometry(w, h, d), tint).translate(x, y, z);
+}
+
+function sweeperChassis() {
+  const enamel = [.13, 1.39, 1.08];
+  const parts = [
+    casting(-.16, -.09, 0, 1.02, .34, .94, IRON),
+    casting(-.16, .098, 0, .93, .197, .892, enamel),
+    casting(.128, .243, 0, .20, .171, .65, IRON),
+    casting(.241, .255, 0, .04, .067, .507, OCHRE),
+    casting(-.38, .218, 0, .4, .094, .746, PATINA),
+    casting(-.335, .273, 0, .24, .035, .71, IRON),
+    casting(-.657, .081, 0, .12, .24, .9, WEAR),
+  ];
+  // Vented collector, two track guards, a hinged fork and an orange beacon.
+  for (let i = 0; i < 6; ++i) parts.push(casting(-.33, .307, (i - 2.5) * .105, .24, .039, .044, WEAR));
+  for (const s of [-1, 1]) {
+    parts.push(casting(-.22, -.174, s * .525, .91, .285, .174, IRON));
+    parts.push(casting(-.22, .04, s * .536, .93, .11, .175, enamel));
+    parts.push(casting(.39, -.058, s * .553, .606, .147, .068, OCHRE));
+    for (const x of [-.45, .08, .55]) {
+      parts.push(fitting(new THREE.CylinderGeometry(.097, .097, .081, 8), WEAR)
+        .rotateX(Math.PI / 2).translate(x, x > .5 ? -.082 : -.161, s * .611));
+    }
+  }
+  parts.push(fitting(new THREE.CylinderGeometry(.101, .113, .122, 8), OCHRE).translate(.131, .39, -.20));
+  parts.push(fitting(new THREE.BoxGeometry(.171, .012, .62), OCHRE, .024, .642, .241, .168)
+    .translate(-.009, .202, 0));
+  return mergeCompatibleGeometries(parts);
+}
+
+function sweeperBrush() {
+  const parts = [fitting(new THREE.CylinderGeometry(.142, .142, 1.04, 12), IRON).rotateX(Math.PI / 2)];
+  for (let i = 0; i < 10; ++i) {
+    const a = i * Math.PI / 5;
+    for (const sign of [-1, 1]) {
+      parts.push(casting(0, .167, 0, .062, .099, .479, i % 5 ? PATINA : OCHRE)
+        .rotateY(sign * .22).translate(0, 0, sign * .246).rotateZ(a));
+    }
+  }
+  return mergeCompatibleGeometries(parts);
+}
+
+export function buildJanitor(entity, enamel) {
+  const root = new THREE.Group();
+  root.name = 'ScrapSweeper';
+  root.userData.kind = 'prop';
+  const body = new THREE.Mesh(getGeometry('swarm:janitor', sweeperChassis), enamel);
+  body.scale.setScalar(entity.radius || 8);
+  body.name = 'Mint collector and track guards';
+  body.castShadow = body.receiveShadow = true;
+  const brush = new THREE.Mesh(getGeometry('swarm:janitor-brush', sweeperBrush), enamel);
+  brush.name = 'Scrap intake roller';
+  brush.userData.animated = root.userData.animated = true;
+  brush.position.set(.55, -.082, 0);
+  body.add(brush);
+  root.add(body);
+  // Roll only as the actual sweeper crosses the deck. The brush stops
+  // during a hit stop or pause and reverses on its return trip.
+  brush.onBeforeRender = () => {
+    const angle = -root.position.x / (.216 * body.scale.x);
+    if (brush.rotation.z === angle) return;
+    brush.rotation.z = angle;
+    brush.updateMatrixWorld(true);
+  };
+  return root;
+}
+
+function jawHinge() {
+  const parts = [
+    casting(-.54, 0, 0, .546, .41, .726, IRON),
+    casting(-.79, 0, 0, .176, .242, .61, OXIDE),
+    casting(-.659, .209, 0, .113, .055, .65, WEAR),
+    casting(-.383, .229, 0, .168, .111, .646, IRON),
+  ];
+  for (let i = 0; i < PL68_TUNING.maxSnaps; ++i) {
+    parts.push(casting(-.735, .173, .184 * (i - 1), .197, .099, .098, BRASS));
+  }
+  for (const sign of [-1, 1]) {
+    parts.push(fitting(new THREE.CylinderGeometry(.141, .161, .495, 10), PATINA)
+      .translate(-.492, 0, sign * .165));
+    parts.push(fitting(new THREE.CylinderGeometry(.091, .10, .056, 6), OCHRE)
+      .translate(-.492, .257, sign * .165));
+  }
+  return mergeCompatibleGeometries(parts);
+}
+
+function shearBlade() {
+  const parts = [
+    casting(.59, 0, 0, 1.14, .224, .194, IRON),
+    casting(.64, 0, .103, .836, .17, .11, OXIDE),
+    casting(1.16, 0, -.058, .245, .178, .236, WEAR).rotateY(.006),
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(casting(.47, s * .113, 0, .42, .036, .175, LACQUER));
+    parts.push(casting(.86, s * .113, 0, .315, .036, .109, PATINA));
+  }
+  for (let i = 0; i < 5; ++i) {
+    // Square-section teeth. The back of one tooth meets the other blade's gap.
+    parts.push(fitting(new THREE.CylinderGeometry(.014, .116, .145, 4), i === 1 ? BRASS : WEAR)
+      .rotateY(Math.PI / 4).rotateX(-Math.PI / 2).translate(.418 + i * .148, 0, -.141));
+  }
+  return mergeCompatibleGeometries(parts);
+}
+
+export function buildIronJaw(entity, enamel, now, signal) {
+  const root = new THREE.Group();
+  root.name = 'IronMawJaw';
+  root.userData.kind = 'prop';
+  root.userData.animated = true;
+  const hinge = new THREE.Mesh(getGeometry('swarm:jaw-pins', jawHinge), enamel);
+  hinge.name = 'Iron Maw spring block';
+  hinge.scale.setScalar(entity.radius || PL68_TUNING.jawRadius);
+  hinge.castShadow = hinge.receiveShadow = true;
+  root.add(hinge);
+  const blades = [-1, 1].map(sign => {
+    const blade = new THREE.Mesh(getGeometry('swarm:jaw-shears', shearBlade), enamel);
+    blade.name = sign < 0 ? 'Upper cutting jaw' : 'Lower cutting jaw';
+    blade.castShadow = blade.receiveShadow = blade.userData.animated = true;
+    blade.position.set(-.492, 0, sign * .165);
+    blade.rotation.x = sign < 0 ? Math.PI : 0;
+    hinge.add(blade);
+    return blade;
+  });
+  const gauge = new THREE.Mesh(getGeometry('swarm:jaw-arm', () => new THREE.BoxGeometry(.071, .019, .46)), signal);
+  gauge.name = 'Remaining spring travel';
+  gauge.position.set(-.381, .286, 0);
+  gauge.userData.animated = true;
+  hinge.add(gauge);
+  let charge = entity.data.jawArmed === false ? 0 : 1;
+  let snappedAt = -Infinity;
+  const pose = () => {
+    const age = Math.max(0, now() - snappedAt);
+    const travel = Math.min(1, Math.max(0, (age - .25) / (PL68_TUNING.rearmS - .25)));
+    const opening = age < .07 ? (1 - age / .07) : charge ? travel * travel * (3 - 2 * travel) : 0;
+    for (const blade of blades) {
+      // With X flipped, both local Y rotations sweep toward the middle.
+      blade.rotation.y = -.046 - .385 * opening;
+      blade.updateMatrixWorld(true);
+    }
+    gauge.scale.z = Math.max(.002, charge);
+    gauge.position.y = charge ? .286 : .204;
+    gauge.updateMatrixWorld(true);
+    if (age >= PL68_TUNING.rearmS || (charge === 0 && age > .07)) {
+      hinge.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
+    }
+  };
+  pose();
+  root.userData.onJawSnap = (snap, reducedMotion) => {
+    charge = Math.max(0, 1 - snap / PL68_TUNING.maxSnaps);
+    snappedAt = reducedMotion ? -Infinity : now();
+    hinge.onBeforeRender = pose;
+  };
   return root;
 }
 
