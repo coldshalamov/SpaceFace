@@ -110,7 +110,8 @@ function drawnRope(fx) {
   const { positions, along } = fx.surface;
   let end = 0;
   while (along[end] !== 1) end += 2;
-  const mid = v => ({ x: (positions[v * 3] + positions[v * 3 + 3]) / 2, z: (positions[v * 3 + 2] + positions[v * 3 + 5]) / 2 });
+  const mid = v => new THREE.Vector3().fromArray(positions, v * 3)
+    .lerp(new THREE.Vector3().fromArray(positions, v * 3 + 3), .5);
   const width = Math.hypot(positions[3] - positions[0], positions[4] - positions[1], positions[5] - positions[2]);
   return { from: mid(0), to: mid(end), width };
 }
@@ -120,6 +121,36 @@ function assertAnchors(fx, source, target) {
   assert.ok(Math.hypot(from.x - (source.x + 5), from.z - source.z) < 1e-3);
   assert.ok(Math.hypot(to.x - (target.x - 5), to.z - target.z) < 1e-3);
 }
+
+test('NPC tow sockets turn with the hull, retain explicit zero and rebase once', t => {
+  const state = createGameState(4242);
+  state.playerId = 1;
+  state.render = { interpolationAlpha: 1 };
+  const owner = { id: 2, alive: true, pos: { x: 110, y: 20, z: 35 }, rot: .6,
+    _chaseFlight: true, bank: -.5, pitch: .32 };
+  const target = { id: 3, alive: true, pos: { x: 200, y: -12, z: 0 }, rot: 0 };
+  state.entities.set(2, owner);
+  state.entities.set(3, target);
+  const line = { id: 'line', ownerId: 2, targetId: 3, state: 'active', defId: 'tether_standard',
+    sourceAnchorLocal: { x: 5, y: 2, z: 3 }, targetAnchorLocal: { x: 0, y: 0, z: -3 } };
+  state.combat = { attachments: { byId: { line } } };
+  const fx = new NpcCableFx(null, (x, z, out) => {
+    out.x = x - 100; out.y = 0; out.z = z + 10;
+  }, resolveMasslineAccessibilityPolicy);
+  t.after(() => fx.dispose());
+  const buffer = fx.surface.positions;
+  for (const bank of [-.5, .3]) {
+    owner.bank = bank;
+    fx.update(state);
+    assert.equal(fx.count, 1);
+    const { from, to } = drawnRope(fx);
+    const socket = new THREE.Vector3(5, 2, 3).applyEuler(new THREE.Euler(bank, 0, .32, 'ZYX'))
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), -.6).add(new THREE.Vector3(10, 20, 45));
+    assert.ok(from.distanceTo(socket) < 1e-4);
+    assert.ok(to.distanceTo(new THREE.Vector3(100, -12, 7)) < 1e-4);
+    assert.equal(fx.surface.positions, buffer);
+  }
+});
 
 for (const controlMode of ['bounty_contest', 'wingman_brace', 'npc_tow']) {
   test(`${controlMode}: real worker attachment draws one persistent rope and retires on break`, async t => {

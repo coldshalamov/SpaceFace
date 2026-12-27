@@ -8,18 +8,10 @@ import { raceGateGlobals } from '../data/raceLevels.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { createRacingGhostView } from './racingGhostView.js';
 import { createRacingDraftView } from './racingDraftView.js';
+import { readNpcCableEndpoint, registerRivalCablePool } from './combat/npcCableFx.js';
+import { presentedAlpha } from './presentedFrameRecord.js';
 
 const ROPE_POOL_SIZE = 3;
-// Mirrors combat/geometry.js entityLocalPointToWorld — scratch writes keep the frame
-// loop allocation-free while reading the same canonical anchor-local endpoints.
-function attachmentEndpoint(entity, local, out) {
-  const lx = Number(local && local.x) || 0, lz = Number(local && local.z) || 0;
-  const angle = Number(entity && entity.rot) || 0;
-  const c = Math.cos(angle), s = Math.sin(angle);
-  out.x = (entity && entity.pos ? Number(entity.pos.x) || 0 : 0) + lx * c - lz * s;
-  out.z = (entity && entity.pos ? Number(entity.pos.z) || 0 : 0) + lx * s + lz * c;
-  return out;
-}
 const noRaycast = () => {};
 
 function createActiveRacingCourseView(scene, state) {
@@ -50,11 +42,12 @@ function createActiveRacingCourseView(scene, state) {
     core.raycast=noRaycast;strand.raycast=noRaycast;
     core.visible=false;strand.visible=false;
     root.add(core,strand);
-    ropes.push({core,strand,attachmentId:null,claimed:false});
+    ropes.push({core,strand,attachmentId:null,link:null,claimed:false});
   }
+  const unregisterRopes = registerRivalCablePool(scene, root, ropes);
   root.add(target, pace, markers);
   const dummy = new THREE.Object3D(), origin = {}, from = {}, pacePoint = {};
-  const ropeA = { x: 0, z: 0 }, ropeB = { x: 0, z: 0 };
+  const ropeA = { x: 0, y: 0, z: 0 }, ropeB = { x: 0, y: 0, z: 0 };
   const up = new THREE.Vector3(0,1,0), forward = new THREE.Vector3(), ropeDir = new THREE.Vector3();
   const base = new THREE.Color(0x90b2c8), cleared = new THREE.Color(0x3c515c), burn = new THREE.Color(0xffe956), litColor = new THREE.Color(0xffe4a8);
   const anchorColor=new THREE.Color(0x8adccf),refugeColor=new THREE.Color(0xffc577);
@@ -64,33 +57,37 @@ function createActiveRacingCourseView(scene, state) {
   function frameRopes(race){
     let used=0;
     const byId=state.combat?.attachments?.byId;
-    if(byId)for(const attachment of Object.values(byId)){
+    const alpha = presentedAlpha(state);
+    for(const id in byId){
+      const attachment=byId[id];
       if(used>=ropes.length)break;
       if(!attachment||attachment.state!=='active'||attachment.defId!=='tether_standard')continue;
       const ownerEntity=state.entities?.get(attachment.ownerId);
-      if(!ownerEntity||ownerEntity.data?.raceOpponent?.missionId!==race.id)continue;
+      if(!ownerEntity?.pos||ownerEntity.alive===false||ownerEntity.data?.raceOpponent?.missionId!==race.id)continue;
       const targetEntity=state.entities?.get(attachment.targetId);
-      if(!targetEntity)continue;
+      if(!targetEntity?.pos||targetEntity.alive===false)continue;
       let rope=null;
       for(const row of ropes)if(row.attachmentId===attachment.id&&!row.claimed){rope=row;break;}
       if(!rope)for(const row of ropes)if(!row.claimed){rope=row;rope.attachmentId=attachment.id;break;}
       if(!rope)break;
-      rope.claimed=true;used++;
-      attachmentEndpoint(ownerEntity,attachment.sourceAnchorLocal,ropeA);
-      attachmentEndpoint(targetEntity,attachment.targetAnchorLocal,ropeB);
+      rope.claimed=true;rope.link=attachment;used++;
+      readNpcCableEndpoint(ownerEntity,ropeA,attachment.sourceAnchorLocal,true,state,alpha,2.5);
+      readNpcCableEndpoint(targetEntity,ropeB,attachment.targetAnchorLocal,true,state,alpha,2.5);
       // Children of root live in sector-local space; the frame-origin rebase is inherited.
       const ax=ropeA.x-sectorX,az=ropeA.z-sectorZ,bx=ropeB.x-sectorX,bz=ropeB.z-sectorZ;
-      ropeDir.set(bx-ax,0,bz-az);
+      ropeDir.set(bx-ax,ropeB.y-ropeA.y,bz-az);
       const length=ropeDir.length()||0.001;
-      for(const mesh of [rope.core,rope.strand]){
-        mesh.visible=true;
-        mesh.position.set((ax+bx)/2,2.5,(az+bz)/2);
-        mesh.quaternion.setFromUnitVectors(up,ropeDir.normalize());
-        mesh.scale.set(mesh===rope.core?0.7:1.6,length,mesh===rope.core?0.7:1.6);
-      }
+      const {core,strand}=rope;
+      core.visible=strand.visible=true;
+      core.position.set((ax+bx)/2,(ropeA.y+ropeB.y)/2,(az+bz)/2);
+      core.quaternion.setFromUnitVectors(up,ropeDir.normalize());
+      core.scale.set(.7,length,.7);
+      strand.position.copy(core.position);
+      strand.quaternion.copy(core.quaternion);
+      strand.scale.set(1.6,length,1.6);
     }
     for(const rope of ropes){
-      if(!rope.claimed){rope.core.visible=false;rope.strand.visible=false;rope.attachmentId=null;}
+      if(!rope.claimed){rope.core.visible=false;rope.strand.visible=false;rope.attachmentId=null;rope.link=null;}
       rope.claimed=false;
     }
   }
@@ -191,7 +188,7 @@ function createActiveRacingCourseView(scene, state) {
       frameRopes(race);
     },
     dispose(){
-      if(disposed)return;disposed=true;ghost.dispose();draft.dispose();releaseCourse();root.removeFromParent();
+      if(disposed)return;disposed=true;unregisterRopes();ghost.dispose();draft.dispose();releaseCourse();root.removeFromParent();
       markers.dispose();
       ropeGeometry.dispose();ropeCoreMaterial.dispose();ropeStrandMaterial.dispose();
       ringGeometry.dispose();paceGeometry.dispose();ringMaterial.dispose();nextMaterial.dispose();lineMaterial.dispose();paceMaterial.dispose();

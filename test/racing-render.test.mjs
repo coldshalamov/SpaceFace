@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createChaseCamera } from '../src/render/camera.js';
 import { createRacingCourseView } from '../src/render/racingCourseView.js';
+import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
 import { racingOfferFor, raceGateGlobals } from '../src/data/raceLevels.js';
 import { circuitPacePoint, gateApproach } from '../src/systems/racingGeometry.js';
 import { createRacingDraftView } from '../src/render/racingDraftView.js';
@@ -73,6 +74,41 @@ test('ordinary Swarm defers racing resources until an authored race becomes acti
   assert.equal(view.root.children.filter((o)=>o.name==='Rival Massline strand').length,3);
   view.dispose();
   assert.equal(scene.children.length,0,'disposal removes the admitted race cohort');
+});
+
+test('a live race strand alone draws the rival tow, then returns it to the fleet', t => {
+  const race = racingOfferFor('contract_junction_draft');
+  race.status = 'active';
+  race.params.phase = 'chase';
+  const { x, z } = raceGateGlobals(race.params)[0];
+  const scene = new THREE.Scene();
+  const owner = { id: 2, alive: true, pos: { x, y: 9, z }, rot: 0, pitch: .3,
+    data: { raceOpponent: { missionId: race.id } } };
+  const target = { id: 3, alive: true, pos: { x: x + 50, y: -4, z } };
+  const link = { id: 17, ownerId: 2, targetId: 3, state: 'active', defId: 'tether_standard',
+    sourceAnchorLocal: { x: 5, y: 0, z: 0 } };
+  const state = { mode: 'flight', simTime: 2, ui: {}, playerId: 1, render: { scene, interpolationAlpha: 1 },
+    world: { currentSectorId: race.params.courseSectorId, frameOrigin: { x, z } }, missions: { active: [race] },
+    entities: new Map([[2, owner], [3, target]]), combat: { attachments: { byId: { 17: link } } } };
+  const course = createRacingCourseView(scene, state);
+  const fleet = new NpcCableFx(scene, (a, b, out) => { out.x = a - x; out.z = b - z; },
+    () => ({ animateMotion: false, radianceScale: 1, opacityScale: 1 }));
+  t.after(() => { course.dispose(); fleet.dispose(); });
+  course.frame();
+  fleet.update(state);
+  assert.equal(fleet.count, 0);
+  for (const name of ['Rival Massline core', 'Rival Massline strand']) {
+    const mesh = course.root.getObjectByName(name);
+    assert.ok(mesh.visible);
+    const a = mesh.localToWorld(new THREE.Vector3(0, -.5, 0));
+    const b = mesh.localToWorld(new THREE.Vector3(0, .5, 0));
+    assert.ok(a.distanceTo(new THREE.Vector3(5 * Math.cos(.3), 9 + 5 * Math.sin(.3), 0)) < 1e-5);
+    assert.ok(b.distanceTo(new THREE.Vector3(50, -1.5, 0)) < 1e-5);
+  }
+  course.dispose();
+  fleet.update(state);
+  assert.equal(fleet.count, 1);
+  assert.equal(fleet.lines[0], link);
 });
 
 test('course view uses vertical apertures and the same pace sampler, survives rebases, disposes idempotently',()=>{

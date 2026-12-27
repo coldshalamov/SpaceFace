@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { bodyDrawn } from '../entityMeshVisibility.js';
 import { presentedAlpha, readPresentedLinePose } from '../presentedFrameRecord.js';
+import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
+import { globalShipMicroMotion } from '../shipMicroMotion.js';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import {
@@ -37,6 +39,45 @@ export function npcCableAdmits(link, playerId) {
     || (link.defId === 'attachment_twin_bridle' && link.controlMode === 'industrial-power');
 }
 
+// Course preparation precedes the fleet pass. Only a visible, claimed rival
+// strand replaces its generic line. Replays and overflow still use the fleet.
+const rivalPools = new WeakMap();
+export function registerRivalCablePool(scene, root, ropes) {
+  rivalPools.set(scene, { root, ropes });
+  return () => {
+    if (rivalPools.get(scene)?.root === root) rivalPools.delete(scene);
+  };
+}
+
+function rivalDrawn(pool, link) {
+  if (!pool?.root.visible || link.of != null) return false;
+  for (let i = 0; i < pool.ropes.length; i++) {
+    const row = pool.ropes[i];
+    if (row.link === link && row.core.visible) return true;
+  }
+  return false;
+}
+
+const socket = new THREE.Vector3();
+export function readNpcCableEndpoint(entity, pose, anchor, live, state, alpha, mountY) {
+  // Shared scratch cannot bridge a missing display row with another tow's last pose.
+  pose.misses = 3;
+  readPresentedLinePose(entity, alpha, state, pose);
+  if (!anchor) {
+    pose.y += mountY;
+    return;
+  }
+  // A replay can reuse a live hull's id. Its tape owns the entire pose.
+  const motion = live ? globalShipMicroMotion.peekRecord(entity.id) : null;
+  const local = motion && motion.generation === entity.occupantGeneration && (motion.mountHull || motion.fragmentPose)
+    ? motion.localPose : null;
+  projectHullSocket(socket, anchor.x, anchor.z, pose.rot,
+    entity.presentation?.tumble || entity, local, anchor.y ?? mountY);
+  pose.x += socket.x;
+  pose.y += socket.y;
+  pose.z += socket.z;
+}
+
 /** Everyone else's Ropes: the nearest ROPE_LINES of them in one draw. All buffers are resident. */
 export class NpcCableFx {
   constructor(scene, toLocalXZ, accessibilityPolicy) {
@@ -69,40 +110,27 @@ export class NpcCableFx {
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 
-  // The kernel stores the actual body-local socket points, including explicitly placed latches.
-  // Rotate those points at the same presented moment as the hull, then rebase once for the GPU.
+  // Rotate both sockets at the same presented moment as the hull, then rebase once for the GPU.
   _endpoints(state, link, alpha) {
     const owner = state.entities.get(link.ownerId), target = state.entities.get(link.targetId);
     if (!owner?.alive || !target?.alive || !owner.pos || !target.pos) return false;
-    // Shared scratch cannot bridge a missing display row with another tow's last pose.
-    this.a.misses = this.b.misses = 3;
-    readPresentedLinePose(owner, alpha, state, this.a);
-    readPresentedLinePose(target, alpha, state, this.b);
-    const ay = this.a.y + ROPE_Y, by = this.b.y + ROPE_Y;
-    const sourceAnchor = link.sourceAnchorLocal, targetAnchor = link.targetAnchorLocal;
-    if (sourceAnchor) {
-      const rot = this.a.rot, cos = Math.cos(rot), sin = Math.sin(rot);
-      this.a.x += sourceAnchor.x * cos - sourceAnchor.z * sin;
-      this.a.z += sourceAnchor.x * sin + sourceAnchor.z * cos;
-    }
-    if (targetAnchor) {
-      const rot = this.b.rot, cos = Math.cos(rot), sin = Math.sin(rot);
-      this.b.x += targetAnchor.x * cos - targetAnchor.z * sin;
-      this.b.z += targetAnchor.x * sin + targetAnchor.z * cos;
-    }
+    readNpcCableEndpoint(owner, this.a, link.sourceAnchorLocal, link.of == null, state, alpha, ROPE_Y);
+    readNpcCableEndpoint(target, this.b, link.targetAnchorLocal, link.of == null, state, alpha, ROPE_Y);
+    const ay = this.a.y, by = this.b.y;
     this.localize(this.a.x, this.a.z, this.a);
     this.localize(this.b.x, this.b.z, this.b);
     this.a.y = ay;
     this.b.y = by;
     return Number.isFinite(this.a.x) && Number.isFinite(this.a.z)
       && Number.isFinite(this.b.x) && Number.isFinite(this.b.z)
-      && Number.isFinite(ay) && Number.isFinite(by)
-      && Math.hypot(this.b.x - this.a.x, by - ay, this.b.z - this.a.z) > 1e-6;
+      && Number.isFinite(this.a.y) && Number.isFinite(this.b.y)
+      && Math.hypot(this.b.x - this.a.x, this.b.y - this.a.y, this.b.z - this.a.z) > 1e-6;
   }
 
   update(state) {
     let count = 0;
     const attachments = state.combat?.attachments?.byId;
+    const rivals = rivalPools.get(this.mesh.parent);
     const camera = state.render?.camera;
     const hasCamera = !!(camera?.projectionMatrix && camera?.matrixWorldInverse);
     const alpha = presentedAlpha(state);
@@ -110,7 +138,7 @@ export class NpcCableFx {
     let placed = false;
     for (const id in attachments) {
       const link = attachments[id];
-      if (!npcCableAdmits(link, state.playerId)) continue;
+      if (!npcCableAdmits(link, state.playerId) || rivalDrawn(rivals, link)) continue;
       if (hasCamera && !placed) {
         placed = true;
         // Work in the mesh's own frame: a replay stage is scaled and moved.
