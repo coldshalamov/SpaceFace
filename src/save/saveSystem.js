@@ -1,3 +1,4 @@
+import { normalizeGearCollection } from '../systems/stationGear.js';
 import { freeProjectileSlot, projectileStoreFor } from '../core/projectileFlight.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
 import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
@@ -5388,6 +5389,7 @@ function normalizePlayerSaveRecord(player, savedEntity) {
     if (!Array.isArray(active.fittings)) active.fittings = fittings;
   }
   if (!Array.isArray(out.moduleInventory)) out.moduleInventory = [];
+  out.gearCollection = normalizeGearCollection(out.gearCollection);
   if (!Array.isArray(out.researchedNodes)) out.researchedNodes = [];
   if (!out.efficiencyMods || typeof out.efficiencyMods !== 'object' || Array.isArray(out.efficiencyMods)) {
     out.efficiencyMods = { miningYieldMult: 1, shieldRegenMult: 1, energyRegenMult: 1, cargoCapMult: 1, tradeFeeMult: 1 };

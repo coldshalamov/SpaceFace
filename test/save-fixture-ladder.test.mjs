@@ -37,6 +37,7 @@ const LADDER = new Map([
   [38, 'v38.json'],
   [39, 'v39.json'],
   [40, 'v40.json'],
+  [41, 'v41.json'],
 ]);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -47,6 +48,7 @@ const fixtureUrl = (name) => new URL(`./fixtures/save-migrations/${name}`, impor
 // lifting them onto the current schema.
 function assertLandedFields(data, envelope, version) {
   const at = `v${version}`;
+  assert.ok(Array.isArray(data.player.gearCollection), `${at}: station equipment`);
   assert.equal(typeof data.player.credits, 'number', `${at}: credits`);
   assert.equal(data.player.credits, envelope.data.player.credits, `${at}: credits survive migration`);
   assert.deepEqual(data.cargo.items, envelope.data.cargo?.items || {}, `${at}: hold cargo survives migration`);

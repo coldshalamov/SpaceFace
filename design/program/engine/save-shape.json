@@ -1,5 +1,5 @@
 {
-  "saveVersion": 40,
+  "saveVersion": 41,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -515,6 +515,7 @@
       "player.fireGroups.1: array",
       "player.fireGroups.2: array",
       "player.fireGroups: object",
+      "player.gearCollection: array",
       "player.heat: number",
       "player.heatZone.active: boolean",
       "player.heatZone.center.x: number",

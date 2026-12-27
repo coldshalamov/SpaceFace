@@ -64,4 +64,6 @@
 //      touched none of it.
 // v40: player.shopGoal pins a Shipworks or Rig purchase target ({ kind, id } | null). Older saves
 //      have no pinned target yet and migrate to null.
-export const CURRENT_VERSION = 40;
+// v41: station purchases are permanent across refits and hull changes. Existing
+//      fitted and stowed catalog gear is added to the pilot's collection.
+export const CURRENT_VERSION = 41;
