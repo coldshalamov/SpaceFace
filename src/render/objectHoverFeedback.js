@@ -29,10 +29,17 @@ const _drawMatrix = new THREE.Matrix4();
 
 // The HUD projects the same frame-local draw that owns the hover silhouette.
 export function readPresentedWorldPosition(state, entity, out) {
-  if (!presentedRoot(state, entity, out)) {
+  const root = presentedRoot(state, entity, out);
+  if (!root) {
     out.x = entity.pos.x;
     out.y = entity.pos.y || 0;
     out.z = entity.pos.z;
+  } else if (entity.type === 'pickup') {
+    // The intake lifts the direct child of a yaw-only pickup root. A pooled
+    // leaf may be hidden while its matrix is drawn by the carrier. Keep the
+    // root XZ for Line range and aim; only the label's height follows the lift.
+    const body = root.userData?.gem || (root.userData?.pickupVisual === 'credit_chip' && root.children?.[0]);
+    if (body?.parent === root) out.y += body.position.y * root.scale.y;
   }
   return out;
 }

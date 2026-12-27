@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { createObjectHoverFeedback, createWorldObjectHoverPresentation, hoverLiftForSize } from '../src/render/objectHoverFeedback.js';
+import { createObjectHoverFeedback, createWorldObjectHoverPresentation, hoverLiftForSize, readPresentedWorldPosition } from '../src/render/objectHoverFeedback.js';
 
 function subjectRoot(x = 0, z = 0, size = 10) {
   const root = new THREE.Group();
@@ -14,6 +14,24 @@ function subjectRoot(x = 0, z = 0, size = 10) {
   root.updateMatrixWorld(true);
   return { root, mesh, geometry, material };
 }
+
+test('pickup labels follow the raised body on a pooled or direct draw without moving the Line aim', () => {
+  const { root, mesh } = subjectRoot();
+  const entity = { id: 7, type: 'pickup', occupantGeneration: 3, pos: { x: 400, y: -6, z: 600 } };
+  const state = { render: { meshes: new Map([[7, root]]) }, world: { frameOrigin: { x: 300, z: 500 } } };
+  root.position.set(90, -24, 95);
+  root.scale.setScalar(2);
+  mesh.position.set(1, 12, -1);
+  root.userData.gem = mesh;
+  assert.deepEqual(readPresentedWorldPosition(state, entity, {}), { x: 390, y: 0, z: 595 });
+  delete root.userData.gem;
+  root.userData.pickupVisual = 'credit_chip';
+  mesh.visible = false;
+  mesh.position.y = 17;
+  assert.deepEqual(readPresentedWorldPosition(state, entity, {}), { x: 390, y: 10, z: 595 });
+  root.userData.presentationOccupantGeneration = 2;
+  assert.deepEqual(readPresentedWorldPosition(state, entity, {}), entity.pos);
+});
 
 test('hover stays a faint surface tint and cannot pull hidden hull layers through the depth buffer', () => {
   const scene = new THREE.Scene();

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { autoPickupHoming, pickupAttractionLift } from '../src/render/pickupMotionPresentation.js';
+import { drawLootWake } from '../src/render/vfx/lootWake.js';
 
 function createMockPickupMesh() {
   const gem = {
@@ -50,6 +51,39 @@ test('physical goods stay whole above the pilot, combat chips wait for their dis
   const chip = { ...offer, data: { combatLoot: true, homeAt: 2 } };
   assert.equal(autoPickupHoming(chip, 2), true);
   assert.equal(pickupAttractionLift(chip, pilot, 2, 0), -80);
+});
+
+test('the held pickup and wake stay at the rope end until release or target replacement', () => {
+  const tracker = createPickupMotionTracker(), mesh = createMockPickupMesh();
+  const pilot = { pos: { x: 0, y: 36, z: 0 }, radius: 12 };
+  const ore = { id: 17, occupantGeneration: 4, alive: true, type: 'pickup', radius: 2.2,
+    pos: { x: 8, y: -10, z: 0 }, vel: { x: 50, z: 0 }, data: {} };
+  const line = { targetId: 17, targetGeneration: 4, active: true };
+  const state = { player: { tether: line }, render: { combatLine: { managed: true, tether: null } } };
+  const sprites = [];
+  const fx = { state, _burst: .5, _spawnSprite(...args) { sprites.push(args); } };
+  const sample = (held) => {
+    const lift = held ? 0 : 46;
+    assert.equal(pickupAttractionLift(ore, pilot, 3, 8, -10, 36, state), lift);
+    tracker.updatePickupMotion(ore, mesh, 3, .25, pilot, { reducedMotion: true, reducedFlash: true }, state);
+    assert.equal(mesh.userData.gem.position.y, lift);
+    if (held) assert.equal(mesh.userData.gem.scale.val, 1);
+    sprites.length = 0;
+    assert.equal(drawLootWake(fx, ore, pilot, pilot.pos, 3, .016, 400, 1, () => '#ff8800'), true);
+    assert.equal(sprites.length, 2);
+    assert.equal(sprites[0][2], -10 + lift + 1.2);
+    assert.equal(sprites[0][9], held ? '#ff8800' : '#ffffff');
+  };
+  sample(false);
+  state.render.combatLine.tether = line;
+  sample(true);
+  ore.occupantGeneration++;
+  sample(false);
+  state.render.combatLine.managed = false;
+  state.player.tether = { active: true, targetId: 17 };
+  sample(true);
+  state.player.tether.active = false;
+  sample(false);
 });
 
 test('pickup motion: 3D multi-axis tumble and vertical levitation bobbing', () => {

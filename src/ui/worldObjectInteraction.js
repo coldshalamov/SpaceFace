@@ -558,7 +558,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       || !root?.visible || root !== sampled.root || !matchesPresentedOwner(root, entity)
       || (state.render.scene && !root.parent)) return true;
     readPresentedWorldPosition(state, entity, hoverWorld);
-    return Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx;
+    return Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.y - sampled.hitY),
+      Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx;
   }
 
   // The submitted HUD, the worker's cursor projection and a key edge share a
@@ -582,7 +583,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         lastProjection = (lastProjection || camera.projectionMatrix.clone()).copy(camera.projectionMatrix);
       }
       if (entity?.pos) readPresentedWorldPosition(state, entity, hoverWorld);
-      sampled = { x, y, camera, meshes, root: entity && meshes.get(entity.id), hitX: hoverWorld.x, hitZ: hoverWorld.z,
+      sampled = { x, y, camera, meshes, root: entity && meshes.get(entity.id),
+        hitX: hoverWorld.x, hitY: hoverWorld.y, hitZ: hoverWorld.z,
         pick: { pickId: entity?.id ?? null, pickGeneration: occupantGenerationOf(entity) } };
     }
     sampled.frame = frame;

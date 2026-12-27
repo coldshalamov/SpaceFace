@@ -817,6 +817,38 @@ test('canvas pointermove and the worker mousemove share a ray for one CSS pixel'
   }, { pointerEvents: true });
 });
 
+test('a stationary chase ray releases a rising load and sees it again on descent', () => {
+  withWorldObjectHarness(({ state, woi, hostile, rock }) => {
+    const render = state.render, { camera, scene, meshes } = render;
+    camera.position.set(0, 18, 100);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    meshes.get(rock.id).visible = false;
+    meshes.get(hostile.id).visible = false;
+    const load = { id: 98, type: 'payload', alive: true, pos: { x: 0, y: 0, z: 0 }, radius: 3, data: {} };
+    state.entities.set(load.id, load);
+    const root = bodyRootAt(0, 0, 6);
+    meshes.set(load.id, root);
+    scene.add(root);
+    render.activityFrame = { exactDynamicEntities: [load] };
+    render.worldSubmittedFrames = 0;
+    const sample = (height) => {
+      root.position.y = load.pos.y = height;
+      scene.updateMatrixWorld(true);
+      render.worldSubmittedFrames++;
+      return woi.pointerPick(500, 400).pickId;
+    };
+    assert.equal(sample(0), load.id);
+    assert.equal(sample(0.05), load.id);
+    assert.equal(woi.diagnostics().picks, 1, 'subpixel drift retains the hit');
+    assert.equal(sample(30), null);
+    assert.equal(sample(30), null);
+    assert.equal(woi.diagnostics().picks, 2, 'the new miss is retained too');
+    assert.equal(sample(0), load.id);
+    assert.equal(woi.diagnostics().picks, 3);
+  });
+});
+
 test('a cached miss at the screen edge checks eligibility only for crossing bodies', () => {
   withWorldObjectHarness(({ state, woi, hostile, rock }) => {
     const render = state.render;

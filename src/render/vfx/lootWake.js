@@ -24,7 +24,7 @@ export function drawLootWake(fx, e, player, bay, now, step, tableWu, flash, colo
   lootMagnetFocusDelta(fx.state, bay, drop, focus);
   if (!shouldDrawLootMagnetTrail(dx, dz, focus.x, focus.z, tableWu)) return false;
 
-  const taking = autoPickupHoming(e, now) && (e.data?.combatLoot
+  const taking = autoPickupHoming(e, now, fx.state) && (e.data?.combatLoot
     || dx * dx + dz * dz <= SMALL_PICKUP_MAGNET_RANGE_WU * SMALL_PICKUP_MAGNET_RANGE_WU);
   const trailStep = Math.max(.001, Math.min(.04, step || 1 / 60));
   const distance = taking ? Math.hypot(dx, dz) : 0;

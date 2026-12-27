@@ -23,6 +23,7 @@ import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
 import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 import { hash32 } from '../core/rng.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { isPowerChargeEntity, isSmallMagnetPickup, SMALL_PICKUP_MAGNET_RANGE_WU } from '../core/pickupKind.js';
 import { readPresentedPose } from './presentedFrameRecord.js';
 
@@ -44,22 +45,29 @@ export const TRACTOR_VORTEX_MAX_RADIUS_WU = 6.0;
 
 // Only automatic scoops turn toward the pilot. A course offer is too large for
 // magnet drift but still collected on an XZ flyby. Freight stays on its own body.
-export function autoPickupHoming(entity, simTime) {
+export function autoPickupHoming(entity, simTime, state = null) {
   if (!entity || entity.alive === false || (entity.type && entity.type !== 'pickup')) return false;
   const d = entity.data;
-  if (d && (d.anchored || d.physicalCustodyOnly || d.requiresLine || d.largeCanister
+  if (entity.masslineLatched || entity.latched || entity.tethered) return false;
+  if (d && (d.anchored || d.masslineLatched || d.latched || d.tethered
+    || d.physicalCustodyOnly || d.requiresLine || d.largeCanister
     || d.kind === 'cargo' || d.freightCustodyPod || d.switchyardCarId || d.tetherPayload || d.claimedCargo
     || d.npcMiningSource || d.heistFacilityRole === 'cargo_capsule'
     || simTime < d.pickupEmbargoUntil || simTime < d.pickupAcceptanceRetryAt
     || (d.combatLoot && simTime < d.homeAt))) return false;
+  const line = state && displayedPlayerLine(state);
+  if (line?.targetId != null && line.targetId === entity.id) {
+    const generation = line.targetGeneration ?? state.combat?.attachments?.byId?.[line.attachmentId]?.targetGeneration;
+    if (generation == null || generation === entity.occupantGeneration) return false;
+  }
   return !entity.type || d?.swarmDrop === true || (isSmallMagnetPickup(entity) && !isPowerChargeEntity(entity));
 }
 
 // World-space offset shared by the model and its trail. Finish at the mining
 // scoop boundary (ship + 14 WU + pickup), before the simulation retires it.
 export function pickupAttractionLift(entity, player, simTime, distanceXZ,
-  startY = entity?.pos?.y || 0, targetY = player?.pos?.y || 0) {
-  if (startY === targetY || !player || !autoPickupHoming(entity, simTime)) return 0;
+  startY = entity?.pos?.y || 0, targetY = player?.pos?.y || 0, state = null) {
+  if (startY === targetY || !player || !autoPickupHoming(entity, simTime, state)) return 0;
   const contact = (player.radius || 6) + 14 + (entity.radius || 0);
   const range = Math.max(contact + 1, entity.data?.combatLoot ? TRACTOR_VORTEX_RANGE_WU : SMALL_PICKUP_MAGNET_RANGE_WU);
   if (distanceXZ >= range) return 0;
@@ -304,7 +312,8 @@ export function createPickupMotionTracker() {
     let approachYaw = 0;
 
     let lift = 0;
-    if (playerEntity?.pos && entity.pos && autoPickupHoming(entity, simTime)) {
+    const homing = playerEntity?.pos && entity.pos && autoPickupHoming(entity, simTime, state);
+    if (homing) {
       const from = state ? readPresentedPose(entity, state, source) : entity.pos;
       const to = state ? readPresentedPose(playerEntity, state, destination) : playerEntity.pos;
       const dx = to.x - from.x;
@@ -342,7 +351,8 @@ export function createPickupMotionTracker() {
 
     // Snapping scale compression into cargo bay
     const targetScale = resolveTractorScaleTarget(distToPlayer);
-    rec.scaleRatio += (targetScale - rec.scaleRatio) * (1 - Math.exp(-12.0 * animDt));
+    if (!homing) rec.scaleRatio = 1;
+    else rec.scaleRatio += (targetScale - rec.scaleRatio) * (1 - Math.exp(-12.0 * animDt));
 
     // Vertical zero-G levitation bobbing
     const bob = reducedMotion ? 0 : Math.sin(rec.animTime * 2.2 + rec.phase) * (isMagnetized ? 0.15 : 0.45);
