@@ -472,6 +472,44 @@ test('transient projectiles and effects are not Massline targets unless explicit
     'durable world objects must not require a central eligibility-list edit');
 });
 
+test('without telemetry a taut line mirrors the spring submitted at latch, including its fitted head', () => {
+  for (const [isPlayer, head] of [[true, null], [true, 'tractor'], [true, 'elastic_whip'], [false, null]]) {
+    const rock = asteroid(20, { pos: { x: 120, z: 0 } });
+    const h = buildHarness([rock], {
+      aimWorld: rock.pos,
+      player: player({ isPlayer, data: { derived: { masslineHeadId: head } } }),
+    });
+    const physics = h.helpers.combatPhysics;
+    const create = physics.createAttachment;
+    let captureS;
+    physics.createAttachment = input => {
+      captureS = input.spring.captureS;
+      return create(input);
+    };
+    fireLatch(h);
+    assert.equal(h.events.latched.length, 1);
+    assert.ok(captureS > 0 && captureS < 1);
+    const attachment = h.attachments.get(h.system._active.attachmentId);
+    // A deployed head keeps its snapshot even if the ship's current fitting changes.
+    h.p.data.derived.masslineHeadId = 'frame_coupler';
+    rock.pos.x = 140;
+    for (let elapsed = 0; elapsed < captureS + DT; elapsed += DT) {
+      h.state.tick++;
+      h.state.simTime += DT;
+      stepTether(h);
+      assert.equal(h.state.player.tether.phase, elapsed < captureS ? 'capture' : 'loaded',
+        `player=${isPlayer}, head=${head}, elapsed=${elapsed}`);
+    }
+    assert.equal(h.system._phaseFor(h.state, attachment, DT, 0, { phase: 'slack' }), 'slack');
+    if (isPlayer && !head) {
+      h.system._resetPhaseMirror();
+      const legacy = { ...attachment, tetherPolicy: undefined, ownerId: undefined };
+      assert.equal(h.system._phaseFor(h.state, legacy, DT, 0), 'capture');
+      assert.equal(h.system._phaseMirror.captureS, captureS);
+    }
+  }
+});
+
 test('Ctrl-nearest bypasses a farther selected target and attaches the nearest physical object', () => {
   const selected = asteroid(41, { pos: { x: 280, z: 0 } });
   const nearest = station(42, { pos: { x: 75, z: 0 }, radius: 10 });

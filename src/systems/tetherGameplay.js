@@ -32,7 +32,7 @@ import {
   copyMasslineReasons, createMasslineRankScratch, MASSIVE_ANCHOR_MIN_MASS,
   stabilizeMasslineSelection,
 } from '../combat/masslineTargetScoring.js';
-import { automaticMasslineBreakAllowed, effectiveTetherMaxLength, latchReachAllowance, resolveWinchBrace, withinLatchReach, WINCH_BRACE } from '../combat/attachments.js';
+import { automaticMasslineBreakAllowed, effectiveTetherMaxLength, latchReachAllowance, liveSpringOptions, resolveWinchBrace, withinLatchReach, WINCH_BRACE } from '../combat/attachments.js';
 import { tickLineHeadBehaviors, playerLineHeadId, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld, worldPointToEntityLocal } from '../combat/geometry.js';
@@ -1996,14 +1996,13 @@ export const tetherGameplay = {
   _phaseFor(state, attachment, dt, strain, telemetry) {
     if (telemetry && telemetry.phase) return normalizePhase(telemetry.phase);
 
-    const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-    const target = state.entities && state.entities.get ? state.entities.get(attachment.targetId) : null;
-    if (!player || !target || !player.pos || !target.pos) return strain >= 0.75 ? 'overload' : 'loaded';
+    const owner = state.entities?.get?.(attachment.ownerId ?? state.playerId);
+    const target = state.entities?.get?.(attachment.targetId);
+    if (!owner?.pos || !target?.pos) return strain >= 0.75 ? 'overload' : 'loaded';
 
-    const restLength = positive(attachment.restLength, 0);
-    const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
-    const stretch = Math.max(0, distance - restLength);
-    const phase = this._phaseMirror || (this._phaseMirror = createPhaseMirror());
+    const distance = Math.hypot(target.pos.x - owner.pos.x, target.pos.z - owner.pos.z);
+    const stretch = distance - positive(attachment.restLength, 0);
+    const phase = this._phaseMirror ??= createPhaseMirror();
     const step = Math.max(0, Number(dt) || 0);
     if (!(stretch > STRETCH_EPSILON)) {
       phase.slackS += step;
@@ -2014,16 +2013,17 @@ export const tetherGameplay = {
     }
 
     if (!phase.wasTaut && phase.slackS >= CAPTURE_SLACK_S) {
+      // Resolve the same spring sent to physics once as the line takes the load.
+      const def = attachmentDef(combatKernel(this), attachment.defId);
+      phase.captureS = positive(liveSpringOptions(def, attachment.tetherPolicy, owner).captureS, 0.35);
       phase.captureActive = true;
       phase.captureT = 0;
     }
     phase.wasTaut = true;
     phase.slackS = 0;
-    const def = attachmentDef(combatKernel(this), attachment.defId);
-    const captureS = positive(def && def.spring && def.spring.captureS, 0.35);
-    if (phase.captureActive && phase.captureT < captureS) {
+    if (phase.captureActive && phase.captureT < phase.captureS) {
       phase.captureT += step;
-      if (phase.captureT >= captureS) phase.captureActive = false;
+      if (phase.captureT >= phase.captureS) phase.captureActive = false;
       return 'capture';
     }
     return strain >= 0.75 ? 'overload' : 'loaded';
@@ -3767,7 +3767,7 @@ function clamp01(value) {
 }
 
 function createPhaseMirror() {
-  return { slackS: CAPTURE_SLACK_S, captureT: 0, captureActive: false, wasTaut: false };
+  return { slackS: CAPTURE_SLACK_S, captureT: 0, captureS: 0, captureActive: false, wasTaut: false };
 }
 
 const COMMAND_ACQUIRE_PAD = 512;
