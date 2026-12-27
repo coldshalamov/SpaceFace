@@ -86,17 +86,15 @@ test('SFQ-B024: a different anchor is ready and catches within 0.10 seconds of r
   assert.equal(h.attachments.get(h.system._active.attachmentId).targetId, h.b.id);
 });
 
-test('SFQ-B024: the released anchor stays blocked until its 0.25-second cooldown expires', () => {
+test('SFQ-B024: letting go never catches again by itself, and the next press takes the same anchor at once', () => {
   const h = harness();
   h.cut();
-  h.step(1.1, { tetherFire: true });
-  assert.equal(h.state.masslineAcquisition.selected.targetId, h.a.id);
-  assert.equal(h.state.masslineAcquisition.selected.status, 'cooldown');
-  assert.deepEqual(h.denied, [{ reason: 'cooldown' }]);
-  assert.equal(h.latched.length, 1, 'the same anchor cannot bounce back onto the rope');
+  h.step(1.05);
+  assert.equal(h.latched.length, 1, 'the press that let go does not bounce back onto the rope');
   assert.equal(h.system._active, null);
-  h.step(1.3, { tetherFire: true });
-  assert.equal(h.latched.length, 2, 'the same anchor can be caught after the cooldown');
+  h.step(1.1, { tetherFire: true });
+  assert.deepEqual(h.denied, []);
+  assert.equal(h.latched.length, 2, 'a second deliberate press is never told to wait');
   assert.equal(h.latched.at(-1).targetId, h.a.id);
 });
 

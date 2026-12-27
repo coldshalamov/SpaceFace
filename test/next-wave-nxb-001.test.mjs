@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { input, noteFlightPointer } from '../src/systems/input.js';
+import { input, noteFlightPointer, SLIDE_HOLD_S } from '../src/systems/input.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 
 const DT = 1 / 60;
@@ -247,12 +247,16 @@ test('NXB-001 aim and a stuck trigger do not compete with the helm', () => {
     for (let i = 1; i < 20; i++) {
       step(host, state);
       assert.ok(!state.input.breakLeft && !state.input.breakRight, 'holding Space does not repeat the roll');
-      assert.equal(state.input.turnIntent, yaw);
+      // Held past a tap, the same key slides the ship instead of turning it.
+      const sliding = i * DT >= SLIDE_HOLD_S;
+      assert.equal(state.input.turnIntent, sliding ? 0 : yaw);
+      assert.equal(state.input.moveX, sliding ? -1 : 0);
       assert.equal(state.input.actions.massline.phase, 'latched');
       assert.equal(state.input.actions.massline.lineControl, false);
       assert.equal(state.input.actions.massline.orbitDirection, 0);
     }
 
+    host._keys.Space = false;
     pads[1].axes[1] = -0.9;
     step(host, state);
     assert.equal(host.movementSource, 'keyboard', 'a held movement key keeps the helm');
