@@ -2,7 +2,9 @@
 // Census is bounded and runs at 4 Hz. Hierarchies are inspected only when a model is admitted or
 // replaced; frame updates touch admitted sources and their socket parent chains, never the scene.
 import { finite, clamp01Number } from '../../core/math.js';
-import { Box3, Color, Object3D, Vector3 } from 'three';
+import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three';
+import { lampGain, lampPhaseForKey, resolveLampChannel } from '../../data/lampChannels.js';
+import { LAMP_UNIFORMS } from '../lampBus.js';
 
 const _mastBox = new Box3(), _mastSize = new Vector3();
 import {
@@ -31,6 +33,19 @@ function activeReactor(data) {
   return reactor === true || !!(reactor && !reactor.vented && !reactor.burst && !reactor.towedClear);
 }
 function positionValid(entity) { return entity?.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z); }
+function distanceSquared(a, b) {
+  const dx = a.x - b.x, dy = finite(a.y) - finite(b.y), dz = a.z - b.z;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+// Until a mesh is available, use the same flight height as the eventual root.
+// The membrane only translates XZ. Independent lighting fixtures may lack it.
+function atBody(out, pos, membrane, scratch, offset = ZERO3) {
+  if (membrane?.toLocal) membrane.toLocal(pos, scratch);
+  else scratch = pos;
+  out.set(scratch.x + offset[0], finite(pos.y) + offset[1], scratch.z + offset[2]);
+}
+
 function worldRecordAlive(state, entity) {
   return entity?.alive !== false && (!state?.entities?.get || state.entities.get(entity.id) === entity);
 }
@@ -143,7 +158,44 @@ function emissiveMaterial(node) {
   return null;
 }
 
-function inspectRoot(root) {
+function navigationSide(node, material) {
+  const channel = material.userData?.spacefaceLampChannel || resolveLampChannel(material.name, { slot: 'hull' });
+  if (channel === 'nav_port' || channel === 'nav_starboard') return channel;
+  if (node.name === 'HOOK_NAV_PORT' || node.name === 'SOCKET_Nav_Port') return 'nav_port';
+  if (node.name === 'HOOK_NAV_STARBOARD' || node.name === 'SOCKET_Nav_Starboard') return 'nav_starboard';
+  if (node.userData?.damageRole !== 'navLight') return null;
+  if (/nav(?:light|_lights)?_port$/i.test(node.name)) return 'nav_port';
+  if (/nav(?:light|_lights)?_starboard$/i.test(node.name)) return 'nav_starboard';
+  if (node.name.startsWith('Concord_FormLight_')) return node.position.z < 0 ? 'nav_port' : 'nav_starboard';
+  return null;
+}
+
+// A single navigation material can include both a mast beacon and a wingtip
+// (Kestrel). Seat the point on a real outboard face, never between the two.
+// Pick once in hull space (+Z starboard), retain the centre in mesh space.
+function seatNavigationLight(root, emitter) {
+  const { node, center, side } = emitter;
+  const vertices = node.geometry?.attributes?.position;
+  if (!vertices || node.isInstancedMesh) return;
+  node.updateWorldMatrix(true, false);
+  const m = new Matrix4().copy(root.matrixWorld).invert().multiply(node.matrixWorld).elements;
+  const sign = side === 'nav_port' ? -1 : 1;
+  const index = node.geometry.index;
+  const count = index?.count ?? vertices.count;
+  let best = -Infinity;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const a = index ? index.getX(i) : i;
+    const b = index ? index.getX(i + 1) : i + 1;
+    const c = index ? index.getX(i + 2) : i + 2;
+    const x = (vertices.getX(a) + vertices.getX(b) + vertices.getX(c)) / 3;
+    const y = (vertices.getY(a) + vertices.getY(b) + vertices.getY(c)) / 3;
+    const z = (vertices.getZ(a) + vertices.getZ(b) + vertices.getZ(c)) / 3;
+    const outward = sign * (m[2] * x + m[6] * y + m[10] * z);
+    if (outward > best) { best = outward; center.set(x, y, z); }
+  }
+}
+
+function inspectRoot(root, ship) {
   const nodes = new Map(); const emitters = []; const declared = [];
   if (root?.traverse) root.traverse((node) => {
     if (!attachmentVisible(node, root)) return;
@@ -158,7 +210,8 @@ function inspectRoot(root) {
       const center = new Vector3();
       if (node.geometry?.boundingSphere) center.copy(node.geometry.boundingSphere.center);
       else if (node.geometry?.boundingBox) node.geometry.boundingBox.getCenter(center);
-      emitters.push({ node, center, material, baseIntensity: finite(material.emissiveIntensity, 1), color: material.emissive || material.color });
+      emitters.push({ node, center, material, side: ship ? navigationSide(node, material) : null,
+        baseIntensity: finite(material.emissiveIntensity, 1), color: material.emissive || material.color });
     }
   });
   return { nodes, emitters, declared };
@@ -184,6 +237,7 @@ export class NocturneContent {
     this._candidateArchetype = new Array(this.maxOwners).fill(null);
     this._candidateDistance = new Float64Array(this.maxOwners);
     this._candidateCount = 0;
+    this._pilot = this._pilotRoot = this._pilotSockets = null;
     this._clock = LIMIT.censusSeconds;
     this._time = 0;
     this._generation = 0;
@@ -223,7 +277,7 @@ export class NocturneContent {
     const data = entity.data || EMPTY;
     const meta = root?.userData?.nocturne ?? data.nocturne ?? vigilFor(root, data) ?? EMPTY;
     if (meta === false || meta.enabled === false) return null;
-    const inspected = inspectRoot(root);
+    const inspected = inspectRoot(root, archetype === 'ship');
     let definitions = Array.isArray(meta.lights) ? meta.lights : NOCTURNE_LAYOUTS[archetype];
     if (inspected.declared.length) definitions = inspected.declared;
     const explicit = Array.isArray(meta.lights) || inspected.declared.length > 0;
@@ -268,6 +322,9 @@ export class NocturneContent {
         let best = Infinity;
         for (const candidate of inspected.emitters) {
           if (usedEmitters.has(candidate)) continue;
+          // A drive cannot borrow a nav lens. Nor can a red exhaust or a
+          // green instrument panel stand in for an absent wing light.
+          if (archetype === 'ship' && candidate.side !== (profile.rhythm === 'navigation' ? definition.profile : null)) continue;
           const c = candidate.color;
           const total = Math.max(0.01, c.r + c.g + c.b);
           const target = Math.max(0.01, desired.r + desired.g + desired.b);
@@ -294,6 +351,7 @@ export class NocturneContent {
         }
       }
       if (!root && !explicit) continue;
+      if (emitter?.side && profile.rhythm === 'navigation') seatNavigationLight(root, emitter);
       const id = `nocturne:entity:${entity.id}:${definition.id || i}`;
       const source = this.registry.register(id, {
         ...profile, ...(explicit ? definition : EMPTY), type: profile.type,
@@ -304,6 +362,8 @@ export class NocturneContent {
       });
       if (!source) { this.diagnostics.rejectedCapacity++; continue; }
       const entry = { id, source, definition, profile, socket, emitter, explicit, fallbackMast,
+        lampPhase: emitter?.side && emitter.material.userData?.spacefaceLampChannel === emitter.side
+          ? lampPhaseForKey(emitter.material.uuid) : null,
         baseColor: emitter ? emitter.color.clone() : new Color(profile.color), hotColor: new Color(0xff5a23),
         intensity: finite(definition.intensity, profile.intensity), range: finite(definition.range, profile.range) };
       record.lights.push(entry);
@@ -315,22 +375,28 @@ export class NocturneContent {
   }
 
   _census(state, meshes, center) {
+    // A death camera can outlive the player. Keep the last bounded roster
+    // updating until a new centre exists, including retiring swept owners.
+    const list = state.entityList || state.entities?.values?.();
+    if (!list || !center) return;
     this.diagnostics.census++;
     this._generation++;
     this._candidateCount = 0;
     let casterHash = 2166136261;
-    const list = state.entityList || state.entities?.values?.();
-    if (!list || !center) return;
     const reach2 = LIMIT.reach * LIMIT.reach;
     for (const entity of list) {
       if (!positionValid(entity) || entity.alive === false) continue;
-      const dx = entity.pos.x - center.x, dz = entity.pos.z - center.z;
-      const d2 = dx * dx + dz * dz;
+      const d2 = distanceSquared(entity.pos, center);
       if (d2 > reach2) continue;
       if (entity.collides !== false && /^(ship|station|asteroid|wreck|structure|gate)$/.test(entity.type)) {
         casterHash = Math.imul(casterHash ^ idHash(entity.id), 16777619);
         casterHash = Math.imul(casterHash ^ Math.round(entity.pos.x * 4), 16777619);
+        casterHash = Math.imul(casterHash ^ Math.round(finite(entity.pos.y) * 4), 16777619);
         casterHash = Math.imul(casterHash ^ Math.round(entity.pos.z * 4), 16777619);
+        if (entity.type === 'ship') {
+          casterHash = Math.imul(casterHash ^ Math.round(finite(entity.pitch) * 100), 16777619);
+          casterHash = Math.imul(casterHash ^ Math.round(finite(entity.bank) * 100), 16777619);
+        }
         casterHash = Math.imul(casterHash ^ Math.round(finite(entity.rot) * 100), 16777619);
       }
       const root = meshes?.get?.(entity.id) || null;
@@ -399,8 +465,7 @@ export class NocturneContent {
         if (entry.fallbackMast) this._sourcePosition.multiplyScalar(record.mastRadius || record.radius).applyQuaternion(root.quaternion).add(root.position);
         else root.localToWorld(this._sourcePosition);
       } else {
-        membrane?.toLocal?.(record.entity.pos, this._local);
-        this._sourcePosition.set(this._local.x + offset[0], offset[1], this._local.z + offset[2]);
+        atBody(this._sourcePosition, record.entity.pos, membrane, this._local, offset);
       }
     }
     source.position.copy(this._sourcePosition);
@@ -425,7 +490,16 @@ export class NocturneContent {
     this._clock += step;
     const player = state?.entities?.get?.(state.playerId);
     const center = player?.pos || options.center || null;
-    if (this._clock >= LIMIT.censusSeconds) { this._clock = 0; this._census(state, options.meshes, center); }
+    const root = player ? options.meshes?.get?.(player.id) : null;
+    const sockets = root?.userData?.__socketCache;
+    // Rebind the pilot's lights on the first frame of a new life or hull,
+    // including an authored model grafted into a retained boundary.
+    if (this._clock >= LIMIT.censusSeconds || player !== this._pilot || root !== this._pilotRoot
+        || sockets !== this._pilotSockets) {
+      this._pilot = player; this._pilotRoot = root; this._pilotSockets = sockets;
+      this._clock = 0;
+      this._census(state, options.meshes, center);
+    }
     const time = finite(worldNowFor(state), this._time);
     const reduced = options.reducedFlash === true;
     let dominant = state?.run?.phase === 'active' ? NOCTURNE_COMPOSITIONS.combat : NOCTURNE_COMPOSITIONS.vacuum;
@@ -436,7 +510,11 @@ export class NocturneContent {
       const record = this.records.get(this._candidateEntity[ownerIndex]?.id);
       if (!record) continue;
       const entity = record.entity;
-      if (!worldRecordAlive(state, entity)) { this._remove(record); continue; }
+      if (!worldRecordAlive(state, entity)) {
+        this._remove(record);
+        this._candidateEntity[ownerIndex] = this._candidateRoot[ownerIndex] = null;
+        continue;
+      }
       const data = entity.data || EMPTY;
       const power = this._power(entity);
       const damage = entity.hullMax > 0 ? clamp01Number(1 - finite(entity.hull, entity.hullMax) / entity.hullMax) : 0;
@@ -474,7 +552,12 @@ export class NocturneContent {
         if (response === 'heat') level *= 0.75 + 0.65 * heat;
         const phase = record.phase + finite(definition.phase, finite(profile.phase));
         if (!reduced && profile.rhythm === 'emergency') level *= 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(TAU * (time * 0.8 + phase)), 4);
-        if (!reduced && profile.rhythm === 'navigation') level *= 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(TAU * (time * 0.7 + phase)), 8);
+        if (entry.lampPhase != null) {
+          level *= lampGain(entry.emitter.side, LAMP_UNIFORMS.sfLampTime.value, entry.lampPhase,
+            reduced || LAMP_UNIFORMS.sfLampMotion.value < 0.5);
+        } else if (!reduced && profile.rhythm === 'navigation' && !entry.emitter) {
+          level *= 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(TAU * (time * 0.7 + phase)), 8);
+        }
         if (!reduced && profile.rhythm === 'breath') level *= 0.76 + 0.24 * Math.sin(TAU * (time * 0.16 + phase));
         source.enabled = active;
         source.power = power;
@@ -486,7 +569,7 @@ export class NocturneContent {
         source.intensity = entry.intensity * level;
         source.range = entry.range;
         source.color.copy(entry.emitter?.material?.emissive || entry.baseColor);
-        if (heat > 0.7 && response !== 'growth') source.color.lerp(entry.hotColor, (heat - 0.7) * 0.75);
+        if (heat > 0.7 && response !== 'growth' && profile.rhythm !== 'navigation') source.color.lerp(entry.hotColor, (heat - 0.7) * 0.75);
       }
       const composition = record.composition;
       // Authored atmosphere follows actual industrial/biological geometry; wreck smoke requires
@@ -496,8 +579,8 @@ export class NocturneContent {
         && entry.source.power > 0 && entry.source.damage < 1) { hasEmission = true; break; }
       if (!composition || !visible || !hasEmission) continue;
       if (record.root) this._center.copy(record.root.position);
-      else { membrane?.toLocal?.(entity.pos, this._local); this._center.set(this._local.x, 0, this._local.z); }
-      const d2 = center ? (entity.pos.x - center.x) ** 2 + (entity.pos.z - center.z) ** 2 : Infinity;
+      else atBody(this._center, entity.pos, membrane, this._local);
+      const d2 = center ? distanceSquared(entity.pos, center) : Infinity;
       if (d2 < dominantDistance && d2 < (record.radius * 2.5 + 100) ** 2) { dominantDistance = d2; dominant = composition; }
       const mediumProfile = record.medium != null ? record.medium : composition.medium;
       const allowedMedium = (record.archetype !== 'derelict' || data.smoke === true || activeReactor(data) || record.medium)
@@ -542,6 +625,8 @@ export class NocturneContent {
   clear(options = EMPTY) {
     for (const record of this.records.values()) this._remove(record, options);
     this._candidateEntity.fill(null); this._candidateRoot.fill(null);
+    this._candidateCount = 0;
+    this._pilot = this._pilotRoot = this._pilotSockets = null;
     this.media.length = 0; this.probes.clear(); this._clock = LIMIT.censusSeconds;
     this.compositionId = 'vacuum'; this.exposureTarget = 1;
     this.exposureRange[0] = 0.85; this.exposureRange[1] = 1.05;

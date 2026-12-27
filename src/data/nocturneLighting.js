@@ -37,8 +37,9 @@ export const NOCTURNE_LIGHT_PROFILES = freeze({
   biology: light('point', 0x9fff53, 2400, 135, 2, { response: 'growth', rhythm: 'breath' }),
   biology_violet: light('point', 0xb170ff, 1400, 100, 1, { response: 'growth', rhythm: 'breath' }),
   engine: light('point', 0x57cfff, 1800, 90, 1, { response: 'thrust' }),
-  nav_port: light('point', 0xff4057, 180, 28, 0, { rhythm: 'navigation' }),
-  nav_starboard: light('point', 0x57ffad, 180, 28, 0, { rhythm: 'navigation', phase: 0.5 }),
+  // The emissive lens carries at distance. Its bounce only catches the nearby housing.
+  nav_port: light('point', 0xff4057, 1.2, 2.6, 0, { rhythm: 'navigation' }),
+  nav_starboard: light('point', 0x57ffad, 1.2, 2.6, 0, { rhythm: 'navigation', phase: 0.5 }),
   welding: light('point', 0xb5dfff, 4500, 120, 3),
   electrical_arc: light('point', 0xa5bbff, 3500, 100, 3),
   // CX-093: pooled point lights for LARGE canisters/cargo ONLY (priority 0; small pickups stay
