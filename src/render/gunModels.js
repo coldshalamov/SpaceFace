@@ -8,6 +8,9 @@ import { GUN_JOINT, tagGunJoints } from './fittedGunMotion.js';
 const BLACK = 0x070d16, CARBON = 0x19222a, STEEL = 0x364b5a, EDGE = 0x879eab;
 const OIL = 0x28333b, CAST = 0x435053, NICKEL = 0x8d9289, TEMPER = 0x56483d, ALLOY = 0x627984;
 const TITANIUM = 0x9aafb3, CERAMIC = 0xc8c1a6, BRASS = 0xce772e, OXIDE = 0x8c3a25;
+// Solid temper bands on successive turned shoulders. Leave the polished
+// witness line and the carbon inside the bore intact, even on a hot gun.
+const STRAW = 0xb99463, PLUM = 0x76556a, BLUE = 0x435a7a;
 const ICE = 0x41dcff, WHITE = 0xdeffff, FIRE = 0xff7c22, GOLD = 0xffcb55, ARC = 0xb191ff;
 const CHAMFER = [[-0.79, -1], [0.79, -1], [1, -0.79], [1, 0.79],
   [0.79, 1], [-0.79, 1], [-1, 0.79], [-1, -0.79]];
@@ -201,8 +204,8 @@ function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
     if (!beam) {
       flank(0.562, 0.656, 0.003, 0.165 * side, 0.032, BLACK);
       flank(0.568, 0.653, 0.026, 0.168 * side, 0.004, ICE, 0, true);
-      turn([[0.888, 0.035], [0.908, 0.04, OIL], [0.936, 0.04, STEEL],
-        [0.941, 0.039, NICKEL], [0.975, 0.033, CARBON]], z * 0.81, 8, STEEL);
+      turn([[0.888, 0.035], [0.908, 0.04, OIL], [0.936, 0.04, BLUE],
+        [0.941, 0.039, STRAW], [0.975, 0.033, CARBON]], z * 0.81, 8, STEEL);
     }
   }
   if (beam) {
@@ -215,8 +218,8 @@ function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
     box(0.39, 0.927, 0.068, 0, 0.016, 0.019, ICE, true);
     for (const x of [0.474, 0.578, 0.682]) top(x, x + 0.026, 0.086, 0, 0.062, STEEL);
     part(GUN_JOINT.PISTON);
-    turn([[0.806, 0.063], [0.902, 0.062, STEEL], [0.915, 0.074, NICKEL],
-      [0.942, 0.074, OIL], [0.958, 0.074, TEMPER], [0.976, 0.069, STEEL],
+    turn([[0.806, 0.063], [0.902, 0.062, STEEL], [0.915, 0.074, STRAW],
+      [0.942, 0.074, OIL], [0.958, 0.074, PLUM], [0.976, 0.069, BLUE],
       [0.985, 0.061, EDGE], [0.985, 0.039, BLACK]]);
   }
   barrel(0.965, 0.996, beam ? 0.082 : 0.048, ICE, 0, 0, true);
@@ -265,7 +268,7 @@ function rotary({ loft, turn, top, side, part }, flak, feedSide) {
   for (let i = 0; i < count; i++) {
     const angle = i * 2 * Math.PI / count, r = flak ? 0.064 : 0.035;
     turn([[0.515, r], [0.927, r, i % 2 ? ALLOY : NICKEL, 0.39],
-      [0.935, r * 1.14, TEMPER], [0.976, r * 1.14, STEEL], [0.996, r * 1.09, OIL],
+      [0.935, r * 1.14, STRAW], [0.976, r * 1.14, PLUM], [0.996, r * 1.09, BLUE],
       [1, r * 0.98, TITANIUM], [1, r * 0.71, ALLOY], [0.961, r * 0.7, BLACK]],
     0.081 * Math.cos(angle), 8, BLACK, 0.081 * Math.sin(angle));
   }
@@ -314,8 +317,8 @@ function concussion({ turn, top, side, part }, flame, probeRadius) {
     [0.704, 0.185, ALLOY], [0.716, 0.19, NICKEL], [0.735, 0.19, BLACK],
     [0.747, 0.19, FIRE, 1, true], [0.76, 0.19, BLACK], [0.771, 0.182, STEEL],
     [0.877, 0.182, flame ? OXIDE : CAST], [0.897, 0.172, OIL], [0.915, 0.157, ALLOY],
-    [0.935, 0.157, CARBON], [0.942, 0.161, NICKEL], [0.967, 0.161, STEEL],
-    [0.977, 0.161, TEMPER], [0.997, 0.143, CAST], [1, 0.139, NICKEL],
+    [0.935, 0.157, CARBON], [0.942, 0.161, STRAW], [0.967, 0.161, PLUM],
+    [0.977, 0.161, BLUE], [0.997, 0.143, flame ? 0x30364a : CAST], [1, 0.139, NICKEL],
     [1, 0.116, ALLOY], [0.99, 0.111, OIL], [0.963, 0.11, BLACK],
     [0.962, 0.098, BRASS], [0.961, 0.092, FIRE, 1, true], [0.937, 0.09, BLACK]], 0, 12, BLACK);
   for (const s of SIDES) {

@@ -97,17 +97,34 @@ function press() {
   return { layers, deck, geometry };
 }
 
+// The first two corners touch the plume. Burnish just that edge, fading
+// from blue oxide to straw to the original metal over the length of the
+// shoe. The same four vertices still span the face, even on moving vents.
+const BLUED = 0x51628a, STRAW = 0xc39660;
+function temperFace(surface, face, outside, inside, shades) {
+  const first = surface.colors.length;
+  surface.face(face, outside, 1, shades);
+  if (inside == null) return;
+  const tint = surface.paint.setHex(inside);
+  for (let i = 0; i < 2; i++) {
+    const j = first + i * 3;
+    surface.colors[j] = tint.r * shades[i];
+    surface.colors[j + 1] = tint.g * shades[i];
+    surface.colors[j + 2] = tint.b * shades[i];
+  }
+}
+
 // Cast clamps cross the Hitch's six iris joints. Each little copper winding
 // sits behind an enamel shoe. The rotating petals still show through the gaps.
 function tug({ layers }) {
   for (let i = 0; i < 6; ++i) {
     const angle = Math.PI * (i / 3 + 1 / 6);
     const at = (x, r, a) => [x, r * Math.cos(angle + a), r * Math.sin(angle + a)];
-    const wedge = (layer, x, r, width, reach, tint, start = 0) => {
+    const wedge = (layer, x, r, width, reach, tint, start = 0, inner = null) => {
       const back = at(x, r, start - width), edge = at(x, r, start + width);
       const top = at(x, r + reach, start + width), end = at(x, r + reach, start - width);
       const face = [back, edge, top, end];
-      layers[layer].face(face, tint, 1, [.68, .9, 1, .85]);
+      temperFace(layers[layer], face, tint, inner, [.68, .9, 1, .85]);
       for (let j = 0; j < 4; j++) {
         const a = face[j], b = face[(j + 1) % 4];
         layers[layer].face([b, a, [-865, a[1], a[2]], [-865, b[1], b[2]]], IRON);
@@ -120,11 +137,12 @@ function tug({ layers }) {
       layers[3].face([at(-883, 133, a), at(-883, 133, b), at(-880, 141, b), at(-880, 141, a)], STEEL);
       layers[3].face([at(-884, 136, a), at(-884, 136, b), at(-882, 139, b), at(-882, 139, a)], BRASS);
     }
-    wedge(3, -885, 92, .183, 53, STEEL);
+    wedge(3, -885, 92, .183, 53, STEEL, 0, BLUED);
     for (let k = -2; k <= 2; k++) wedge(3, -885.5, 104, .018, 30, k ? COPPER : BRASS, k * .056);
     const layer = [2, 2, 3, 1, 0, 2][i];
-    wedge(layer, -886, 101, .152, 34, [0x078084, IRON, CREAM, IRON, 0x33858a, IRON][i]);
-    wedge(layer, -888, 107, .151, 4, EDGE);
+    wedge(layer, -886, 101, .152, 34, [0x078084, IRON, CREAM, IRON, 0x33858a, IRON][i],
+      0, i % 2 ? 0x70516a : null);
+    wedge(layer, -888, 107, .151, 4, EDGE, 0, STRAW);
     wedge(layer, -889, 118, .044, 10, i === 4 ? OCHRE : STEEL);
   }
 }
@@ -146,7 +164,7 @@ function shutterPack({ layers }, [x, y, z, r, count, color]) {
     const layer = i === 1 && z <= 0 ? 1 : 3;
     const p = at(a + step * .41, .34, -.04), q = at(a, .96, -.02);
     const e = at(a + step * .66, .96, .16), f = at(a + step * .92, .34, .02);
-    layers[layer].face([p, f, e, q], color, 1, [.8, .4, .65, 1.35]);
+    temperFace(layers[layer], [p, f, e, q], color, BLUED, [.8, .4, .65, 1.35]);
     layers[layer].face([p, q, at(a - step * .09, .96, .07), at(a + step * .33, .34, .02)], EDGE);
     layers[3].face([at(a, .90, -.02), at(a + step, .90, -.02),
       at(a + step, 1.06, .05), at(a, 1.06, .05)], IRON);
@@ -156,14 +174,15 @@ function shutterPack({ layers }, [x, y, z, r, count, color]) {
 // Paired pressure bleed vanes between Shiv's outriggers. Their angle follows
 // the falling spine behind 27. A crushed pair exposes the plumbing below.
 function racer({ deck }) {
+  const vanes = [BLUED, 0x665669, 0x795b4c, 0x58616b, 0x425470, 0x425470, 0xe6dec9];
   for (const s of [-1, 1]) {
     const { tray, block, stripe } = deck(-469, 86, s * 39, .054, -.09 * s);
     tray(224, 54, s);
     for (let i = 0; i < 7; i++) {
       const layer = s < 0 ? (i < 4 ? 0 : 1) : (i < 2 ? 2 : 3);
       const x = -86 + i * 29;
-      block(x, 0, 24, 42, 7, 10 + i, i === 6 ? 0xe6dec9 : 0x425470, layer, 3);
-      stripe(x - 6, 0, 4, 34, 17.3 + i, i === 6 ? OCHRE : EDGE, layer, 1);
+      block(x, 0, 24, 42, 7, 10 + i, vanes[i], layer, 3);
+      stripe(x - 6, 0, 4, 34, 17.3 + i, i === 6 ? OCHRE : i < 2 ? STRAW : EDGE, layer, 1);
     }
   }
 }
