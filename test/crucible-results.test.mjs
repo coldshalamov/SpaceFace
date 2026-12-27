@@ -2275,6 +2275,11 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
   assert.ok(indexResets.some(([, , body]) => body.includes('background:transparent')));
   assert.ok(indexResets.some(([, , body]) => body.includes('border-right:')));
   for (const [, selector] of indexResets) {
+    // Shipyard and Industry share the scrolling index classes. A simple
+    // class chain like .sx-sw__chooser.dp-work__index.dp-frame__scroll
+    // can only repaint this rack if every required class is on its nav.
+    const required = selector.trim().match(/^[^,]+:is\([^()]+\) ((?:\.[\w-]+)+)$/)?.[1];
+    if (required && required.slice(1).split('.').some(name => !rackClasses.includes(name))) continue;
     const excluded = selector.trim().match(/:not\(:where\((\.[\w.-]+)\)\)$/)?.[1];
     assert.deepEqual(excluded?.slice(1).split('.').sort(), rackClasses, `rack must escape ${selector}`);
   }
