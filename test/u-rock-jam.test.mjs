@@ -49,7 +49,7 @@ async function boot() {
 }
 
 const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').map((e) => e.p.outcome);
-const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p.amount);
+const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p);
 // A launch exactly as the Plow stamps it (src/systems/plow.js launchPlow): the physics impulse
 // plus the player's kick provenance and energised window, which is what makes the collision lethal.
 function launch(h, e, dir, speed) {
@@ -138,7 +138,13 @@ test('ploughing the jam through the picket clears it — no Plow power needed', 
       h.host.step(10 * 60, { after: () => outcomes(h).length === 0 });
     }
     assert.deepEqual(outcomes(h), ['cleared']);
-    assert.deepEqual(grants(h), [ROCK_JAM.pay]);
+    // Recovery pays per hull, independently of the once-only encounter reward.
+    const payouts = grants(h);
+    assert.deepEqual(payouts.filter(p => p.reason !== 'kill:recovery'),
+      [{ amount: ROCK_JAM.pay, reason: 'the_rock_jam:cleared' }]);
+    const recoveries = payouts.filter(p => p.reason === 'kill:recovery');
+    assert.ok(recoveries.length > 0 && recoveries.every(p => p.amount > 0 && h.jam.picketIds.includes(p.killReward.victimId)));
+    assert.equal(new Set(recoveries.map(p => p.killReward.victimId)).size, recoveries.length);
     for (const ship of picketRefs) {
       assert.equal(ship.alive, false, 'every picket hull is down');
     }
