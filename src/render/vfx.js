@@ -6327,7 +6327,7 @@ export const vfx = {
   _updateStationNightLights() {
     if (!this.state) return 0;
     if (!this._stationNightLights) this._stationNightLights = new StationNightLightLayer();
-    return this._stationNightLights.update(indexedTypeScan(this.state, 'stations'), this.state);
+    return this._stationNightLights.update(indexedTypeScan(this.state, 'stations'), this.state, this._berthLayer);
   },
 
   _stationNightLightsDispose() {
@@ -8370,6 +8370,7 @@ export const vfx = {
     gain ??= accessibility.flashOpacityScale;
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
+    layer.guideApproach(this.state.dockingCorridor, pp, pl, dt);
     const selected = layer.nearestFixtures(pl.x, pl.z);
     let arrivalAge = Infinity;
     const arrival = this.state.render?.heliosArrival;
@@ -8405,8 +8406,7 @@ export const vfx = {
 
     const pools = this._berthLitScratch ??= [];
     pools.length = 0;
-    // A fixed key/fill pairing keeps the same lamp dominant through a
-    // flyby. Ease down under real pool pressure before ramping back up.
+    // Reduce the whole bank under real pool pressure.
     const pool = sceneLightPool(this._scene);
     const berthCeiling = pool && (pool.activeEffects() >= EVENT_LIGHT_BUDGET
       || pool.registry.size >= pool.registry.capacity) ? 0.44 : 1;
@@ -8436,7 +8436,8 @@ export const vfx = {
         held++;
       }
       envelopes.set(fixture.key, level);
-      const strength = level * (fixture.berth % 2 === 1 ? 0.84 : 0.48);
+      const base = fixture.berth % 2 === 1 ? 0.84 : 0.48;
+      const strength = level * (base + (1 - base) * (fixture.approach?.[fixture.berth-1] || 0));
       const peak = preset.peak * strength * accessibility.eventLightPeakScale;
       const y = fixture.deckY != null ? fixture.y
         : Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;

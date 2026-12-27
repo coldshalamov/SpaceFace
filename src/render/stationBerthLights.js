@@ -549,6 +549,33 @@ export class StationBerthLightLayer {
     return selectBerthFixtures(this._fixtures, x, z, BERTH_FLOOD_MAX_LIVE, this._ranking);
   }
 
+  // Open the work light at the assigned mouth, even if the pilot skirts a
+  // different pier on the way in. The capture gate owns the final swell.
+  // Keep levels on the station so a render rebase cannot restart the fade.
+  guideApproach(dock, pilot, local, dt) {
+    let target = null, nearest = Infinity;
+    const signal = dock?.phase === 'capture' || dock?.phase === 'berthed' ? 1
+      : dock?.phase === 'corridor' ? .52 : 0;
+    if (signal && dock.berth) {
+      const x = local.x + (dock.berth.x - pilot.x), z = local.z + (dock.berth.z - pilot.z);
+      for (const f of this._fixtures) {
+        if (!f.approach || f.stationId !== dock.stationId) continue;
+        const distance = (f.x-x)**2 + (f.z-z)**2;
+        if (distance < nearest) { target = f; nearest = distance; }
+      }
+    }
+    const step = finite(dt) / BERTH_FLOOD_RAMP_IN_S;
+    for (const f of this._fixtures) {
+      const levels = f.approach;
+      if (!levels) continue;
+      const i = f.berth-1, level = levels[i];
+      if (f === target) levels[i] = level + Math.max(-step, Math.min(step, signal-level));
+      else if (level > 0) levels[i] = Math.max(0, level-step);
+    }
+  }
+
+  approachFor(station) { return this.slots.get(station)?.approach; }
+
   nearestApron(player) {
     let nearest = null;
     let distance2 = BERTH_FLOOD_RANGE_WU ** 2;
@@ -579,6 +606,7 @@ export class StationBerthLightLayer {
         if (!Number.isFinite(this._world.x) || !Number.isFinite(this._world.z)) continue;
         out.push({
           key: berthFixtureKey(slot.stationId, fixture.berth),
+          approach: !fixture.mount && fixture.berth <= 4 ? (slot.approach ??= new Float32Array(4)) : null,
           stationId: slot.stationId,
           berth: fixture.berth,
           ownerClass: slot.ownerClass,

@@ -94,14 +94,27 @@ test('Helios lights the four actual fused lens locations, including after a fram
   assert.equal(night.slots.size, 0);
   night.update([station], {});
   assert.ok(night.slots.get(station).levels.every(level => level < 0.8));
-  night.dispose();
   const seats = layer.readFixtures();
   assert.equal(seats.length, 4);
   assert.equal(new Set(seats.map(f => Math.sign(f.x) + ',' + Math.sign(f.z))).size, 4);
   assert.ok(seats.every(f => Math.hypot(f.x, f.z) > 20 && f.y > 17 && f.y < 20));
+  const berth = seats[1];
+  const dock = { phase:'capture', stationId:station.id, berth };
+  layer.currentFixtures();
+  layer.guideApproach(dock, seats[0], seats[0], .2);
+  assert.equal(layer.approachFor(station)[berth.berth-1], .5);
   root.position.x += 90;
-  const shifted = layer.readFixtures();
+  const shifted = layer.currentFixtures();
   assert.ok(shifted.every((f, i) => Math.abs(f.x - seats[i].x - 90) < 1e-5));
+  layer.guideApproach(dock, seats[0], shifted[0], .2);
+  night.update([station], {}, layer);
+  const live = night.slots.get(station).levels;
+  assert.equal(live[berth.berth-1], 1, 'the assigned lens stays bright through a world shift');
+  assert.ok(live[seats[0].berth-1] < .8, 'the lens closest to the pilot stays idle');
+  layer.guideApproach(null, seats[0], shifted[0], .4);
+  night.update([station], {}, layer);
+  assert.ok(live.every(level => level < .8));
+  night.dispose();
   layer.dispose();
 });
 
@@ -320,6 +333,27 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   material.dispose();
   assert.ok(released, 'the mask retires with the shared splat material');
   geometry.dispose();
+});
+
+test('the pier opens its existing flood for capture and eases it back after departure', () => {
+  const station = fakeStation('station_helios', {
+    1: { x: 5, y: 18, z: 0 }, 2: { x: -40, y: 18, z: 20 },
+  });
+  const { host } = berthLightHost(station);
+  for (let i = 0; i < 6; ++i) host._syncStationBerthLights(1 + i*.1, 1);
+  const lamp = host._fixtureLights.get('berth-flood:station_helios:2');
+  const idle = lamp.intensity;
+  host.state.dockingCorridor = { stationId:'station_helios', phase:'corridor', berth:{x:-55, z:23} };
+  for (let i = 0; i < 4; ++i) host._syncStationBerthLights(2 + i*.1, 1);
+  const lane = lamp.intensity;
+  host.state.dockingCorridor.phase = 'capture';
+  for (let i = 0; i < 4; ++i) host._syncStationBerthLights(3 + i*.1, 1);
+  assert.ok(lamp.intensity > lane && lane > idle);
+  assert.equal(lamp.intensity, EVENT_LIGHT_GAIN * berthFloodPreset().peak);
+  host.state.dockingCorridor.phase = 'none';
+  for (let i = 0; i < 6; ++i) host._syncStationBerthLights(4 + i*.1, 1);
+  assert.equal(lamp.intensity, idle);
+  assert.equal(host._fixtureLights.size, 2);
 });
 
 test('berth fixtures ease to 0.44 under event pressure and recover without eviction', () => {

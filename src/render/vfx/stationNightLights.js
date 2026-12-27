@@ -59,14 +59,15 @@ function bindBerthLamps(material, levels) {
   };
 }
 
-function updateBerthLamps(slot, now, reduced) {
+function updateBerthLamps(slot, now, reduced, approach) {
   const work = stationLoadingWork(slot.root);
   const bearing = work?.localBearing;
   const span = bearing == null ? -1 : Math.sin(bearing) < 0
     ? (Math.cos(bearing) > 0 ? 0 : 1) : (Math.cos(bearing) < 0 ? 2 : 3);
   for (let i = 0; i < 4; i++) {
     const idle = reduced ? 0.74 : 0.74 + 0.035 * Math.sin(now * 0.65 - i * 1.57);
-    slot.levels[i] = i === span ? idle + (1 - idle) * work.pose.reach01 : idle;
+    const load = i === span ? work.pose.reach01 : 0;
+    slot.levels[i] = idle + (1 - idle) * Math.max(load, approach?.[i] || 0);
   }
 }
 
@@ -125,7 +126,7 @@ export class StationNightLightLayer {
     }
     slot.surfaces.clear();
   }
-  update(stations, state) {
+  update(stations, state, berths) {
     const sector = state?.world?.currentSectorId ?? null;
     if (sector !== this.sector) { this.clear(); this.sector = sector; }
     const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
@@ -171,7 +172,7 @@ export class StationNightLightLayer {
         }
         slot.nextScan = now + STATION_NIGHT_REFRESH_S;
       }
-      if (slot.levels) updateBerthLamps(slot, now, state?.settings?.video?.motionReduce);
+      if (slot.levels) updateBerthLamps(slot, now, state?.settings?.video?.motionReduce, berths?.approachFor(entity));
     }
     for (const [entity, slot] of this.slots) {
       if (slot.seen !== epoch) { this._release(slot); this.slots.delete(entity); }
