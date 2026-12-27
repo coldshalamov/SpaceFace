@@ -22,6 +22,16 @@ const fieldRepair   = [.69, .29];
 const chalk         = [.76, .08];
 const burnt         = [.89, .015];
 const refractory    = [.82, .025];
+// The large quarry shoulders have their own UVs and packed stone maps.
+// The old bands used the very same pigment as the shadowed bed underneath.
+// Keep exposed calcareous seams pale through the damp blue light at Ceres.
+//                         pigment, roughness, relief
+const quarryStone = {
+  stone:          [0x635c54, .87, 1.16],
+  'stone.deep':   [0x343940, .96, 1.28],
+  'stone.strata': [0x938976, .73,  .76],
+  'stone.quarry': [0x807060, .93,  .92],
+};
 const stock = {
   gunmetal, dark: blackOxide, bare: bearing, paint2: enamel, hazard: safetyPaint,
   'paint.deck': wornPlate, 'paint2.frame': wornPlate, 'paint2.torn': fieldRepair,
@@ -53,6 +63,15 @@ export function finishIndustrialStock(material) {
   if (data.spacefaceMaterialRole === 'signal' || data.spacefaceMaterialRole === 'drive'
     || data.spacefaceMaterialRole === 'glass' || data.spacefaceProgramCanonExempt) return;
   const name = data.forgeKey || data.spacefaceAuthoredMaterialName;
+  if (data.spacefaceMaterialRole === 'geology' && material.map
+    && /^place_asteroid_rock_[abc]$/.test(data.forgeShip) && Object.hasOwn(quarryStone, name)) {
+    const [pigment, roughness, relief] = quarryStone[name];
+    material.color.setHex(pigment);
+    material.roughness = roughness;
+    material.metalness = 0;
+    if (material.normalMap) material.normalScale.set(relief, material.normalScale.y < 0 ? -relief : relief);
+    return;
+  }
   // These four names are also used on older ships with different ORM packing.
   if (name?.startsWith('Material_') && name !== 'Material_Insulation'
     && data.spacefaceSourceAsset !== 'place_landmark_wreck_cathedral') return;

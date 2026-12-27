@@ -44,6 +44,10 @@ test('shared stock keeps waxed fittings, dusty structure, burned edges and cut f
   const ash = finish('aftermath-wreck-corvette-engine','wk_scorch_edge');
   assert.ok(cut.metalness > ash.metalness && cut.roughness < ash.roughness);
   assert.ok(finish('rock-ice-boulder','stone.frozen').roughness < finish('rock-ice-boulder','stone').roughness);
+  const bed = finish('helios-rock-a','stone.deep');
+  const seam = finish('helios-rock-a','stone.strata');
+  assert.ok(seam.color.r > bed.color.r && seam.roughness < bed.roughness);
+  assert.ok(seam.normalScale.x < bed.normalScale.x);
 });
 
 test('wreck insulation and structural plate stay manufactured at the authored-down tier', () => {
