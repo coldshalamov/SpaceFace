@@ -1,6 +1,8 @@
 import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
-import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
+import { bindNocturneScene, sceneLightPool } from '../src/render/nocturne/bridge.js';
+import { eventPass } from './fixtures/foundryEventPass.mjs';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -131,6 +133,57 @@ function warmPlayerPlume(harness, frames = 90) {
   for (let i = 0; i < frames; i++) harness.system._updateEnergyPlume(DT);
   return playerPlumeSlot(harness.system);
 }
+
+test('a weak plume keeps the light closer to the bell than boost', t => {
+  const reach = (playerThrottle, playerBoost) => {
+    const h = makeHarness({ playerThrottle, playerBoost });
+    t.after(() => h.system._disposeEnergy());
+    const source = warmPlayerPlume(h);
+    const pool = sceneLightPool(h.scene);
+    pool.update(DT);
+    const gpu = pool.director.slots.find(slot => slot.source === source)?.light;
+    assert.ok(gpu?.intensity > 0);
+    return gpu.position.distanceTo(source.jet.nozzles[0]);
+  };
+  const weak = reach(.22, false), boost = reach(1, true);
+  assert.ok(weak > 0 && weak < boost, `weak ${weak}, boost ${boost}`);
+});
+
+test('the flown jet lights the deck downstream of the throat and releases the field on reset', t => {
+  const h = makeHarness({ playerThrottle: 1, playerBoost: true });
+  h.state.run = { kind: 'survival', arenaId: FOUNDRY_ARENA_ID };
+  const field = eventPass();
+  t.after(() => { field.dispose(); h.system._disposeEnergy(); });
+  const source = warmPlayerPlume(h);
+  const pool = sceneLightPool(h.scene);
+  const { registry } = pool;
+  assert.ok(source.jet?.spine.live);
+  const p = source.jet.spine;
+  const k = Math.round((p.centerCount - 1) * 0.47) * 4;
+  const x = p.centerData[k], z = p.centerData[k + 2];
+  const camera = { position: { x, z } };
+  const update = () => field.update(DT, registry, camera, null);
+  pool.update(DT);
+  const gpu = pool.director.slots.find(slot => slot.source === source)?.light;
+  assert.ok(gpu?.intensity > 0);
+  const bell = source.jet.nozzles[0];
+  const offset = gpu.position.clone().sub(bell);
+  const axis = new THREE.Vector3(bell.aftX, bell.aftY, bell.aftZ);
+  assert.ok(offset.dot(axis) > 0 && offset.length() <= p.jetLength);
+  assert.ok(offset.cross(axis).length() < 1e-5, 'throat light follows the actual exhaust');
+  assert.ok(update().active > 0);
+  const [r, , b] = field.sample(x, z);
+  assert.ok(b > r && b > 0, 'blue drive response');
+  assert.deepEqual(field.sample(x + 75, z), [0, 0, 0]);
+  source.gain *= .5;
+  update();
+  near(field.sample(x, z)[2], b * .5);
+  h.system._energy.plasmaStream.reset();
+  registry.tick(DT);
+  assert.equal(update().active, 0);
+  assert.equal(source.jet, null);
+  assert.deepEqual(field.sample(x, z), [0, 0, 0]);
+});
 
 test('main EventLightPool preserves bounded ordinary-to-boost headroom', () => {
   const pool = new EventLightPool(KESTREL_MAIN_PLUME_RECIPE, { maxLights: 4 });

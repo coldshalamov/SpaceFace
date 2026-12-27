@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { drawFullscreen, fullscreenTriangle } from '../post/fullscreenPass.js';
 import { clampNumber } from '../../core/math.js';
+import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 
 export const FOUNDRY_EVENT_WIDTH = 96;
 export const FOUNDRY_EVENT_HEIGHT = 78;
@@ -164,6 +165,13 @@ export function createFoundryEventLight(renderer) {
   let warnings = [];
   // One-shot hall-space pulses (a furnace spitting slag): they age out like any event splat.
   const pulses = [];
+  // The pooled point is the hot throat. Project just the downstream gas
+  // onto the existing small light field. Keep separate pools behind the
+  // twin drives, even if a burst takes both of the live point lights.
+  const exhaust = Array.from({ length: 3 }, () => ({
+    x: 0, z: 0, age: 0, ttl: Infinity, radius: 0, intensity: 0, r: 0, g: 0, b: 0,
+  }));
+  const axis = new THREE.Vector3(), aim = new THREE.Vector3(), turn = new THREE.Quaternion();
   let centerX = NaN;
   let centerZ = NaN;
 
@@ -173,12 +181,59 @@ export function createFoundryEventLight(renderer) {
     return point;
   }
 
+  function reflectJet(source, worldToHall) {
+    const jet = source.jet;
+    const spine = jet.spine;
+    if (!jet.on || !spine?.live || !source.enabled || !source.gain || source.intensity <= 0) return;
+    const { centerData, centerCount, jetLength } = spine;
+    if (!centerData || centerCount < 2 || !(jetLength > 0 && jet.bells > 0)) return;
+    const count = Math.min(jet.bells, exhaust.length);
+    // Sample the flown curve, including pitch and bank. The cold end of
+    // a long boost trails away without lighting the whole flight path.
+    const station = Math.min(0.47, 27 / jetLength) * (centerCount - 1);
+    const offset = Math.floor(station);
+    const f = station - offset;
+    const power = source.intensity * source.gain * Math.min(1, jetLength / 17)
+      * (0.44 + 0.34 * spine.boost) / count;
+    for (let i = 0; i < count; i++) {
+      const k = 4 * (offset + (spine.perBellSpine ? i * centerCount : 0));
+      point.fromArray(centerData, k).lerp(aim.fromArray(centerData, k + 4), f);
+      if (i && !spine.perBellSpine) {
+        // At ignition the ribbon instances share a spine, rotated about
+        // the first mouth to match each fitted nozzle's own direction.
+        const main = jet.nozzles[0];
+        const bell = jet.nozzles[i];
+        axis.set(main.aftX, main.aftY, main.aftZ);
+        aim.set(bell.aftX, bell.aftY, bell.aftZ);
+        point.sub(main).applyQuaternion(turn.setFromUnitVectors(axis, aim)).add(bell);
+      }
+      if (worldToHall) point.applyMatrix4(worldToHall);
+      const height = point.y - FOUNDRY_FLOOR_TOP_Y;
+      if (!(height > 0 && height < source.range)) continue;
+      const cut = 1 - (height / source.range) ** 4;
+      const pool = exhaust[i];
+      pool.x = point.x;
+      pool.z = point.z;
+      pool.radius = Math.min(36, 14 + height * 0.62);
+      pool.intensity = power * cut * cut / Math.max(324, height * height);
+      pool.r = source.color.r;
+      pool.g = source.color.g;
+      pool.b = source.color.b;
+      frameSplats.push(pool);
+    }
+  }
+
   function update(dt, registry, camera, worldToHall) {
     frameSplats.length = 0;
     const sources = registry?.sources;
     if (sources) {
+      let jetSeen = false;
       for (let i = 0; i < sources.length; i++) {
         const source = sources[i];
+        if (source?.jet && !jetSeen && source.effectRole === 'player-plume') {
+          reflectJet(source, worldToHall);
+          jetSeen = true;
+        }
         const spec = source?.ground;
         // Any source that carries a ground spec is worth a splat: the light pool already decided what to seat.
         if (!spec || source.intensity <= 0) continue;

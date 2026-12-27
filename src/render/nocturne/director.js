@@ -14,6 +14,25 @@ const kindFor = (source) => source.type === 'directional' ? 'directional' : 'poi
 const BEAM_POOL_SHARE = 0.5;
 const BEAM_POOL_MIN_HEIGHT = 14;
 const DEFAULT_FRAME_OPTIONS = Object.freeze({});
+
+// One light for the hot gas just outside the bells. Moving it back along
+// the actual thrust axes keeps it out of the hull and gives the two nacelles
+// an even share. The registry position remains the primary socket for scoring.
+function poseJetPoint(light, source) {
+  const jet = source.jet;
+  const reach = Math.min(5.5, source.range * 0.45, jet.spine.jetLength * 0.28);
+  let x = 0, y = 0, z = 0, area = 0;
+  for (let i = 0; i < jet.bells; i++) {
+    const bell = jet.nozzles[i];
+    const weight = (bell.seatScale || 1) ** 2;
+    x += weight * (bell.x + bell.aftX * reach);
+    y += weight * (bell.y + bell.aftY * reach);
+    z += weight * (bell.z + bell.aftZ * reach);
+    area += weight;
+  }
+  light.position.set(x / area, y / area, z / area);
+}
+
 function usable(source) {
   // The player headlight has one dedicated GPU cone; never seat a round stand-in for it too.
   if (source?.critical === true && source?.type === 'spot'
@@ -244,7 +263,8 @@ export class NocturneDirector {
       light.decay = Math.max(0, finiteOr(source.decay, 2));
       light.distance = Math.max(1, finiteOr(source.range, 1));
       let beamScale = 1;
-      if (source.type === 'point' || source.type === 'directional') light.position.copy(source.position);
+      if (source.jet?.on && source.jet.bells && source.jet.spine?.live) poseJetPoint(light, source);
+      else if (source.type === 'point' || source.type === 'directional') light.position.copy(source.position);
       else beamScale = this._poseBeamPoint(light, source);
       if (light.target) {
         light.target.position.copy(source.target);

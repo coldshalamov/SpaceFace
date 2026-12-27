@@ -110,12 +110,18 @@ export class NocturneRegistry {
     source.registered = false;
     source.enabled = false;
     source.gain = 0;
+    source.jet = null;
     this.version++;
     return true;
   }
 
   clear() {
-    for (const source of this.sources) { source.registered = false; source.enabled = false; source.gain = 0; }
+    for (const source of this.sources) {
+      source.registered = false;
+      source.enabled = false;
+      source.gain = 0;
+      source.jet = null;
+    }
     this.sources.length = 0;
     this.byId.clear();
     this.version++;
@@ -126,6 +132,7 @@ export class NocturneRegistry {
     const step = Math.max(0, finiteOr(dt, 0));
     for (let i = this.sources.length - 1; i >= 0; i--) {
       const source = this.sources[i];
+      if (source.jet && (!source.enabled || !source.jet.on)) source.jet = null;
       if (source.enabled !== source._lastEnabled) {
         source._lastEnabled = source.enabled;
         this.version++;
