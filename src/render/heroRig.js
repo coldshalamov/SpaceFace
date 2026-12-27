@@ -43,7 +43,7 @@ const HERO_RIM = Object.freeze({
 });
 
 const _local = { x: 0, z: 0 };
-const wideRake = new THREE.Color(0xffc88b);
+const wideRake = new THREE.Color(0xfff0d4);
 
 // The far pullback can leave only two pixels across a painted rail. Light the
 // actual bevel more strongly while it is small, then get out of the way of
@@ -53,8 +53,9 @@ function wideViewWeight(camera, view, mix, radius, x, y, z) {
   if (!view || mix >= 1 || !(radius > 0) || !camera.isPerspectiveCamera) return 0;
   const depth = (view[12] - x) * view[8] + (view[13] - y) * view[9] + (view[14] - z) * view[10];
   if (!(depth > 0)) return 0;
-  const diameter = radius * camera.projectionMatrix.elements[5] / depth;
-  return (1 - mix) * (1 - THREE.MathUtils.smoothstep(diameter, 0.045, 0.135));
+  // The painted spine and rails do not grow with a freighter's collision envelope.
+  const spine = Math.min(9, radius) * camera.projectionMatrix.elements[5] / depth;
+  return (1 - mix) * (1 - THREE.MathUtils.smoothstep(spine, 0.049, 0.166));
 }
 
 export class HeroRig {
@@ -147,16 +148,17 @@ export class HeroRig {
     const dx = Math.sin(yawKey), dz = Math.cos(yawKey);
     this.light.position.set(x + look.offsetX * dz + look.offsetZ * dx, y + look.offsetY,
       z + look.offsetZ * dz - look.offsetX * dx);
-    this.light.target.position.set(x + look.aimZ * dx, y, z + look.aimZ * dz);
+    const wide = wideViewWeight(camera, view, mix, player.radius, x, y, z);
+    const aim = look.aimZ * (1 - .8 * wide);
+    this.light.target.position.set(x + aim * dx, y, z + aim * dz);
     this.light.target.updateMatrixWorld();
     const eased = this._level * this._level * (3 - 2 * this._level);
-    const wide = wideViewWeight(camera, view, mix, player.radius, x, y, z);
     // Concentrate that extra light on the ship. A wider field of view
     // shouldn't brighten the next hull, cargo rack or wall along with it.
-    this.light.angle = look.angle * (1 - 0.33 * wide);
+    this.light.angle = look.angle * (1 - 0.53 * wide);
     this.light.distance = look.distance * (1 - 0.5 * wide);
     this.light.color.lerpColors(this._nearColor, wideRake, wide);
-    this._exposure = look.intensity * (1 + 3.4 * wide);
+    this._exposure = look.intensity * (1 + 4.1 * wide);
     this.light.intensity = this._exposure * eased;
   }
 

@@ -35,7 +35,7 @@ export function createFlightOverheadPresentation(scene) {
       // The Foundry floor sees pooled points as well. Use its splat alone for the Hitch's light.
       playerKeySource.enabled = !(state?.run?.kind === 'survival' && state.run.arenaId === FOUNDRY_ARENA_ID);
       if (mesh) {
-        playerKey.position.set(mesh.position.x, 1.35, mesh.position.z);
+        playerKey.position.set(mesh.position.x, (mesh.position.y || 0) + 1.35, mesh.position.z);
         playerKey.intensity = flashReduce ? PLAYER_KEY_INTENSITY * 0.5 : PLAYER_KEY_INTENSITY;
       } else {
         playerKey.intensity = 0;
@@ -54,19 +54,13 @@ export function createFlightOverheadPresentation(scene) {
       const meshYaw = mesh.rotation && Number.isFinite(mesh.rotation.y) ? mesh.rotation.y : null;
       const radius = Number.isFinite(entity.radius) && entity.radius > 0 ? entity.radius : 6;
       const aft = radius * 0.82;
-      // Root yaw is minus the heading. Three.js local +X is forward, so aft is
-      // (-cos yaw, +sin yaw). A bare sim heading still uses (-cos, -sin).
-      let aftX;
-      let aftZ;
-      if (meshYaw != null) {
-        aftX = -Math.cos(meshYaw) * aft;
-        aftZ = Math.sin(meshYaw) * aft;
-      } else {
-        const heading = Number.isFinite(entity.rot) ? entity.rot : 0;
-        aftX = -Math.cos(heading) * aft;
-        aftZ = -Math.sin(heading) * aft;
-      }
-      light.position.set(mesh.position.x + aftX, 1.35, mesh.position.z + aftZ);
+      // Use the drawn nose angle. On a climb the bells are below the
+      // centre of mass, even after the pilot rolls on the forward axis.
+      const pitch = mesh.userData?.hull?.rotation?.z ?? entity.pitch ?? 0;
+      const run = aft * Math.cos(pitch);
+      const yaw = meshYaw ?? -(entity.rot || 0);
+      light.position.set(mesh.position.x - Math.cos(yaw) * run,
+        (mesh.position.y || 0) + 1.35 - aft * Math.sin(pitch), mesh.position.z + Math.sin(yaw) * run);
       light.color.setRGB(sample.r, sample.g, sample.b);
       light.intensity = sample.intensity * (flashReduce ? 0.22 : 0.85);
       light.distance = 18 + radius * 1.4;

@@ -347,9 +347,9 @@ void foundryUnderfloor(vec3 eye, float soft, out vec3 body, out float open, out 
       float rift = foundryScale((at.yx + vec2(18.0, -clock * 1.3)) / 65.0, soft / 55.0).r;
       float stretch = smoothstep(.22, .78, foundryGrain(vec2(q.x * .009 + vFoundryWork.y * 17.0, 3.0)));
       float bank = smoothstep(.0, 14.0, W - abs(q.y) + 6.0 * (scale.g - .5));
-      float glow = (.35 + .65 * stretch) * (.14 + .86 * bank);
+      float glow = (.21 + .73 * stretch) * (.10 + .90 * bank);
       float heat = clamp((.02 + 1.02 * scale.r + .31 * rift + .39 * (scale.g - .5)) * glow, .0, 1.0);
-      depth = vec3(.021, .0028, .001) + vec3(1.41, .45, .082) * vec3(heat, heat * heat, heat * heat * heat);
+      depth = vec3(.021, .0028, .001) + vec3(.95, .275, .044) * vec3(heat, heat * heat, heat * heat * heat);
     }
   } else if (kind < 2.5) {
     // A gear train: each wheel turns against the next over a low red light.
@@ -426,9 +426,9 @@ void foundryUnderfloor(vec3 eye, float soft, out vec3 body, out float open, out 
     vec2 off = max(at - size, 0.0);
     depth = vec3(0.34, 0.040, 0.006) * exp(-length(off) / 20.0) * (0.15 + 0.85 * barrel);
     depth = mix(depth, vec3(0.22, 0.020, 0.004), side);
-    vec3 billet = mix(vec3(.29, .023, .002), vec3(1.05, .23, .037), heart);
+    vec3 billet = mix(vec3(.18, .016, .002), vec3(.62, .126, .021), heart);
     billet *= (.53 + scale.b) * (1.0 - .79 * peel);
-    depth = mix(depth, billet + vec3(.40, .125, .015) * foundryLip(inset - 1.1, .72, aa), slab);
+    depth = mix(depth, billet + vec3(.31, .074, .012) * foundryLip(inset - 1.1, .72, aa), slab);
     glint = shine * (1.0 - slab) * (foundryBar(q.x + 1.3, 11.0, .9, aa) + .26 * barrel);
     deep = steel * (0.3 + 1.7 * barrel) * (1.0 - max(slab, side)) * step(H, wall);
     reach = 0.55;

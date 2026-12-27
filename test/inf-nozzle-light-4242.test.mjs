@@ -20,7 +20,7 @@ function stubNode(name) {
   };
 }
 
-function cooldownAt(rot, yaw = -rot) {
+function cooldownAt(rot, yaw = -rot, height = 0, pitch = 0) {
   const state = createGameState(4242);
   const player = {
     id: 1,
@@ -46,6 +46,8 @@ function cooldownAt(rot, yaw = -rot) {
     });
   }
   mesh.position.x = 100;
+  mesh.position.y = height;
+  hull.rotation.z = pitch;
   mesh.position.z = 200;
   mesh.rotation.y = yaw;
   const cues = createFlightOverheadPresentation({ add() {} });
@@ -73,6 +75,10 @@ test('the cooldown light stays behind the nozzles when the ship turns', () => {
   assert.ok(east.full > 0.02);
   assert.ok(Math.abs(east.light.position.x - (100 - aft)) < 0.01);
   assert.ok(Math.abs(east.light.position.z - 200) < 0.01);
+
+  const rising = cooldownAt(0, 0, 24, Math.PI / 6);
+  assert.ok(Math.abs(rising.light.position.y - (24 + 1.35 - aft / 2)) < 0.01);
+  assert.ok(Math.abs(rising.light.position.x - (100 - aft * Math.cos(Math.PI / 6))) < 0.01);
 
   const fallback = cooldownAt(Math.PI / 2, Number.NaN);
   assert.ok(fallback.full > 0.02);

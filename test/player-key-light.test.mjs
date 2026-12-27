@@ -38,7 +38,7 @@ test('the Hitch shares the existing point-light pool and follows the rendered sh
   cues.sync(player, mesh, 1 / 60, state);
   const full = source.intensity;
   assert.ok(full > 0);
-  assert.deepEqual(source.position.toArray(), [24, 1.35, -16]);
+  assert.deepEqual(source.position.toArray(), [24, 4.35, -16]);
 
   Object.assign(player, { type: 'ship', pos: { x: 24, z: -16 }, rot: 0 });
   const ships = [player, { id: 2, type: 'ship', pos: { x: -170, z: -8 }, rot: 0 },
@@ -65,7 +65,7 @@ test('the Hitch shares the existing point-light pool and follows the rendered sh
   cues.sync(player, mesh, 1 / 60, state, { reducedFlash: true });
   assert.equal(runtime.registry.sources.filter(({ id }) => id === 'player:key').length, 1);
   assert.equal(runtime.registry.get('player:key'), source);
-  assert.deepEqual(source.position.toArray(), [-32, 1.35, 40]);
+  assert.deepEqual(source.position.toArray(), [-32, 5.35, 40]);
   assert.equal(source.intensity, full * 0.5);
 
   cues.sync(null, null, 1 / 60, state);
