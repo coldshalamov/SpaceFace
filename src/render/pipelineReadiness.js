@@ -2275,12 +2275,16 @@ export function flightTablePending(renderer) {
   return currentFlightTable(renderer.info, renderer.getContext())?.pending === true;
 }
 
-// The first close hulls use native paint, equipment and lamps. Their recipes
-// otherwise sit behind unrelated instanced fields and effects in bake order.
-// Reorder a copy for this context only. Every declaration still gets issued.
-function openingMaterial(recipe) {
+// The first three actual draws are often the environment capture, before
+// any hull is ready. PMREM renders internally, without the scene's link
+// wait. Give its conversion, background and GGX filter the first compiler
+// turn so their first use doesn't block the thread behind the large hulls.
+function openingLinkPriority(recipe) {
+  if (!recipe.shaderID && !recipe.effect && (recipe.defines?.GGX_SAMPLES
+      || recipe.fragmentShader?.includes('uniform sampler2D tEquirect;')
+      || recipe.fragmentShader?.includes('uniform float backgroundBlurriness;'))) return 2;
   return !recipe.instancing && !recipe.batching
-    && (recipe.shaderID === 'physical' || recipe.shaderID === 'basic' || recipe.shaderID === 'lambert');
+    && (recipe.shaderID === 'physical' || recipe.shaderID === 'basic' || recipe.shaderID === 'lambert') ? 1 : 0;
 }
 
 // Several of the longest links (illustrated crowds, triplanar rocks, prism)
@@ -2288,9 +2292,9 @@ function openingMaterial(recipe) {
 // binding work. Retain the close hulls' lead, then leave short jobs to fill
 // individual slots as the compiler drains. Physical includes expand in Three.
 function loadingLinkOrder(a, b) {
-  const closeA = openingMaterial(a.recipe), closeB = openingMaterial(b.recipe);
-  if (closeA !== closeB) return closeA ? -1 : 1;
-  if (closeA) return a.index - b.index;
+  const firstA = openingLinkPriority(a.recipe), firstB = openingLinkPriority(b.recipe);
+  if (firstA !== firstB) return firstB - firstA;
+  if (firstA) return a.index - b.index;
   return Number(b.recipe.shaderID === 'physical') - Number(a.recipe.shaderID === 'physical')
     || (b.recipe.fragmentShader?.length || 0) - (a.recipe.fragmentShader?.length || 0)
     || a.index - b.index;
@@ -2333,7 +2337,7 @@ export function precompileFlightTable(renderer, render) {
     // not spend a link (or a scarce compiler slot) on unreachable layouts.
     const canBatch = renderer.extensions?.has?.('WEBGL_multi_draw') !== false;
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms().filter(p => canBatch || !p.batching)
-      .sort((a, b) => Number(openingMaterial(b)) - Number(openingMaterial(a)));
+      .sort((a, b) => openingLinkPriority(b) - openingLinkPriority(a));
     const programs = [], checks = [];
     const options = { isActive, timeoutMs: 60_000 };
     const pending = recipes.map((recipe, index) => ({ recipe, index }));

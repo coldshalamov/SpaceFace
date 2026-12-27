@@ -1593,8 +1593,16 @@ test('the environment owner\'s PMREM bakes link only declared programs', async (
   scene.background = equirect;
   const reflection = createSpaceReflectionEnvironment(THREE);
   const pmrem = new THREE.PMREMGenerator(renderer);
+  const order = precacheFixture();
+  await precompileFlightTable(order.renderer, {});
+  const first = order.calls[0];
+  assert.equal(first.length, 3, 'one bounded compiler turn ahead of environment capture');
+  renderer.compileFlightPrograms(first);
+  const before = renderer.info.programs.length;
+  const env = pmrem.fromScene(scene, 0, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE, depthBuffer: false });
+  assert.equal(renderer.info.programs.length, before, 'the actual environment reuses all three prepared links');
   const targets = [
-    pmrem.fromScene(scene, 0, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE, depthBuffer: false }),
+    env,
     pmrem.fromScene(reflection.scene, SPACE_REFLECTION_PMREM_SIGMA_RADIANS, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE }),
   ];
   const sources = bound.map(p => p.fragmentShader);
