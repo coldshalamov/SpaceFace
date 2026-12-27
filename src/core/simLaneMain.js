@@ -95,6 +95,7 @@ import { probeWorkerEnvironment } from './bootCapability.js';
 
 const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
   DOMAIN_MIRROR_KEYS.filter(key => !key.includes('.')));
+const EMPTY_AUX_ROWS = Object.freeze([]);
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -1981,9 +1982,13 @@ function buildLane({
 
   // ---- reply application ------------------------------------------------------------------
   function applyLaneAuxDelta(msg) {
-    const upserts = Array.isArray(msg.auxUpserts) ? msg.auxUpserts : [];
-    const removals = Array.isArray(msg.auxRemovals) ? msg.auxRemovals : [];
-    if (!upserts.length && !removals.length) return;
+    const upserts = msg.auxUpserts;
+    const removals = msg.auxRemovals;
+    const hasUpserts = Array.isArray(upserts) && upserts.length > 0;
+    const hasRemovals = Array.isArray(removals) && removals.length > 0;
+    if (!hasUpserts && !hasRemovals) return;
+    const upsertRows = hasUpserts ? upserts : EMPTY_AUX_ROWS;
+    const removalRows = hasRemovals ? removals : EMPTY_AUX_ROWS;
     const field = state.world?.asteroidField;
     if (state.mode === 'flight' && field && msg.lifecycleGeneration === lifecycleGeneration) {
       for (const info of msg.spawnInfos || []) {
@@ -1998,9 +2003,9 @@ function buildLane({
         }
       }
     }
-    applyAuxUpserts(readModel, upserts);
-    applyAuxRemovals(readModel, removals);
-    applyAsteroidFieldPresentationDelta(state, upserts, removals);
+    applyAuxUpserts(readModel, upsertRows);
+    applyAuxRemovals(readModel, removalRows);
+    applyAsteroidFieldPresentationDelta(state, upsertRows, removalRows);
   }
 
   function applyInitReply(msg) {
@@ -2310,7 +2315,10 @@ function buildLane({
       applyPre(d, spawnInfos) {
         if (!d) return;
         const lg = d.lifecycleGeneration;
-        applyLaneAuxDelta({ auxUpserts: d.auxUpserts, auxRemovals: d.auxRemovals, spawnInfos, lifecycleGeneration: lg });
+        if ((Array.isArray(d.auxUpserts) && d.auxUpserts.length > 0)
+            || (Array.isArray(d.auxRemovals) && d.auxRemovals.length > 0)) {
+          applyLaneAuxDelta({ auxUpserts: d.auxUpserts, auxRemovals: d.auxRemovals, spawnInfos, lifecycleGeneration: lg });
+        }
         applyDomainUpdates(d.domainUpdates, lg);
         applyReplyTimeEffects(d);
       },

@@ -1113,3 +1113,269 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   assert.equal(h.posts.filter((msg) => msg.kind === 'clockCommand' && (msg.ackClockSequence > 0 || msg.ackJournalEnd > 0)).length, 0,
     'still no ACKs');
 });
+
+// ---- F05: aux rows through the real lane and facade consumer -----------------------
+
+test('F05: aux upserts and removals apply on the main facade through a real lane while ordered events stay intact', { timeout: 120000 }, async () => {
+  const { createSimHost, createLeanWorkerHarness, pumpLane } = await import('../scripts/lib/simWorkerHost.mjs');
+  const { createGameState } = await import('../src/core/gameState.js');
+  const { insertAsteroidFieldRock, dropAsteroidFieldSector } = await import('../src/world/asteroidField.js');
+  const { insertDressingRow, dropDressingRow } = await import('../src/world/dressingTable.js');
+  const { createReadModel, applyAuxUpserts, applyAuxRemovals } = await import('../src/sim/runtime/simReadModel.js');
+  const { createSimEventRingBuffer } = await import('../src/core/simEventRing.js');
+  // Plain descriptors: this exercises the no-shared-memory fallback shape through the
+  // same worker harness/publisher/lane consumer (the producer and consumer share a realm).
+  const parts = {
+    renderTableDescriptor: createRenderTable({ capacity: 1024, shared: false }),
+    leanRingBuffer: createSimEventRingBuffer({ capacity: 1 << 16, shared: false }),
+    progressWord: null, poseChannel: null, extendedFlightTiming: false,
+  };
+  assert.equal(parts.renderTableDescriptor.shared, false);
+  assert.ok(parts.leanRingBuffer instanceof ArrayBuffer);
+  const stepHook = { fn: null };
+  const worker = createSimHost({ onStep: (state) => stepHook.fn?.(state) });
+  const main = createGameState(4242);
+  const bus = createBus();
+  const heard = [];
+  bus.on('comms:log', (payload) => heard.push(payload?.text));
+  let receive = null;
+  let initRequest = null;
+  let lane = null;
+  try {
+    lane = createSimLaneRuntime({
+      state: main, bus, registry: {}, helpers: {},
+      flags: { lane: 'worker', warnings: [], sab: false }, clockMode: 'worker-local',
+      channelFactory: () => ({
+        simInitParts: parts,
+        terminate() {},
+        post(message) { if (message.kind === 'init') initRequest = message; },
+        onMessage(handler) { receive = handler; },
+      }),
+    });
+    assert.ok(lane, 'lane installed');
+    const leanH = createLeanWorkerHarness({ init: initRequest, host: worker.host });
+    stepHook.fn = leanH.onStep;
+    const init = await worker.init({ ...initRequest, scenarioContract: SCENARIO });
+    assert.equal(initRequest.renderTable.shared, false, 'the lane handed the worker a plain render table');
+    assert.ok(initRequest.eventRing instanceof ArrayBuffer, 'the lane handed the worker a plain event ring');
+    receive(structuredClone({ kind: 'ready', seq: initRequest.seq, ...init, leanTransport: leanH.ready }));
+    await lane.readyPromise;
+    assert.equal(lane.runner.isClosed(), false);
+    let directiveTick = 0;
+    const step = async (commands = [], steps = 0) => {
+      const reply = await worker.tick({ tick: ++directiveTick, steps, commands, generation: 0 });
+      reply.commandSequence = 0;
+      const message = leanH.publish(reply, { detail: true, deliver: (wire) => receive(structuredClone(wire)) });
+      await pumpLane(lane);
+      return { reply, message };
+    };
+    const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'f05-lane-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
+    const FLIGHT = [{ t: 'mode', seq: 2, p: { mode: 'flight' } }];
+    const boot = await step(BOOT, 0);
+    assert.equal(boot.reply.rpcAcks.find((ack) => ack.id === 'f05-lane-boot')?.ok, true);
+    await step(FLIGHT, 0);
+    assert.equal(main.mode, 'flight');
+
+    worker.host.bus.emit('comms:log', { speaker: 'F05', text: 'reliable-one' });
+    worker.host.bus.emit('comms:log', { speaker: 'F05', text: 'reliable-two' });
+    const sectorId = 'sector_f05_lane';
+    const rock = insertAsteroidFieldRock(worker.host.state, {
+      homeSectorId: sectorId, pos: { x: 24, z: 18 }, radius: 7,
+    });
+    // A presentation dressing facade on main proves the lane's own applyAuxUpserts updates the
+    // readModel entity (the bounded host-pose branch), not only the presentation asteroid field.
+    const facadeId = 900030;
+    main.entities.set(facadeId, {
+      id: facadeId, type: 'fx', alive: true, occupantGeneration: 1,
+      pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0,
+      data: {
+        warmFreighterHostMarkerId: 'f05-marker',
+        warmFreighterVisualPose: { height: 0, bank: 0, pitch: 0, localYaw: 0 },
+      },
+    });
+    insertDressingRow(worker.host.state, {
+      id: facadeId, pos: { x: 55, z: 66 }, rot: 0.4, radius: 5,
+      data: {
+        homeSectorId: sectorId, warmFreighterHostMarkerId: 'f05-marker',
+        warmFreighterVisualPose: { height: 5, bank: 0.1, pitch: 0.2, localYaw: 0.3 },
+      },
+    });
+    const added = await step([], 0);
+    assert.deepStrictEqual(heard, ['reliable-one', 'reliable-two'],
+      'the ordered reliable events replay unchanged with the aux upsert');
+    assert.ok(added.message?.auxUpserts?.some((entry) => entry.id === rock.id && entry.kind === 'rock'),
+      'the durable message carries the rock aux upsert');
+    assert.ok(added.message?.auxUpserts?.some((entry) => entry.id === facadeId && entry.kind === 'dressing'),
+      'the durable message carries the dressing aux upsert');
+    const mainRock = main.world.asteroidField?.byId.get(rock.id);
+    assert.ok(mainRock, 'the lane applied the aux upsert to the main presentation field');
+    assert.deepStrictEqual([mainRock.pos.x, mainRock.pos.z], [24, 18]);
+    const mainFacade = main.entities.get(facadeId);
+    assert.ok(mainFacade, 'the main readModel entity survived the dressing upsert');
+    assert.deepStrictEqual([mainFacade.pos.x, mainFacade.pos.z, mainFacade.rot], [55, 66, 0.4],
+      'the lane applyAuxUpserts updated the main readModel dressing facade');
+    assert.deepStrictEqual(mainFacade.data.warmFreighterVisualPose,
+      { height: 5, bank: 0.1, pitch: 0.2, localYaw: 0.3 });
+
+    // The main facade readModel consumer applies the same durable payload through its own functions.
+    const model = createReadModel();
+    applyAuxUpserts(model, added.message.auxUpserts);
+    const auxRow = model.aux.get(rock.id);
+    assert.ok(auxRow, 'applyAuxUpserts installs the main readModel aux row');
+    assert.equal(auxRow.kind, 'rock');
+    assert.deepStrictEqual([auxRow.pos.x, auxRow.pos.z], [24, 18]);
+    assert.equal(model.auxCells.get(auxRow.cell)?.has(rock.id), true, 'the spatial cell index points at the row');
+    assert.equal(model.aux.get(facadeId)?.kind, 'dressing');
+    const auxCell = auxRow.cell;
+
+    worker.host.bus.emit('comms:log', { speaker: 'F05', text: 'reliable-three' });
+    assert.equal(dropAsteroidFieldSector(worker.host.state, sectorId), 1);
+    assert.equal(dropDressingRow(worker.host.state, facadeId), true);
+    const removed = await step([], 0);
+    assert.deepStrictEqual(heard, ['reliable-one', 'reliable-two', 'reliable-three'],
+      'events after the aux removal keep exact order');
+    assert.deepStrictEqual(removed.message?.auxRemovals, [rock.id, facadeId],
+      'the durable message carries both removals in family order');
+    assert.equal(main.world.asteroidField?.byId.has(rock.id), false,
+      'the lane applied the aux removal to the main presentation field');
+    assert.equal(main.entities.has(facadeId), false,
+      'the lane applyAuxRemovals retired the main readModel dressing facade');
+    applyAuxRemovals(model, removed.message.auxRemovals);
+    assert.equal(model.aux.has(rock.id), false, 'applyAuxRemovals retires the main readModel aux row');
+    assert.equal(model.aux.has(facadeId), false, 'applyAuxRemovals retires the dressing aux row');
+    assert.equal(model.auxCells.get(auxCell)?.has(rock.id) ?? false, false, 'the cell index is cleaned');
+    assert.equal(lane.getDiagnostics().error, null);
+
+    // A replacement ring incarnation (newer ring epoch, durable numbering restarted) drives the
+    // same lane. While its durable message is still missing, marker records wait and nothing
+    // applies; after it arrives, the aux upsert and event apply once in order.
+    const { createLeanTurnPublisher } = await import('../src/core/leanTurnPublish.js');
+    const epochBefore = lane.getDiagnostics().lean.transport.durablesEpoch;
+    const producer2 = new SimEventRingProducer(parts.leanRingBuffer);
+    assert.ok(producer2.epoch > epochBefore, 'the replacement producer bumps the ring epoch');
+    const publisher2 = createLeanTurnPublisher(producer2);
+    const epochId = 900040;
+    const nextTick = (Number.isFinite(main.tick) ? main.tick : 0) + 1;
+    const reply2 = {
+      lifecycleGeneration: lane.runner.getLifecycleGeneration(),
+      tick: nextTick, stateTick: nextTick, simTime: nextTick / 60, commandSequence: 0,
+      pack: { count: 0, start: 0, end: 0 },
+      auxUpserts: [{
+        v: 1, kind: 'rock', id: epochId, type: 'asteroid', alive: true,
+        x: 71, z: 72, vx: 0, vz: 0, rot: 0, radius: 4, lastExactT: null,
+        liveEntityId: null, noMesh: false, sectorId: 'sector_f05_epoch',
+      }],
+      auxRemovals: [],
+      events: [{
+        t: 'comms:log', p: { speaker: 'F05', text: 'reliable-epoch' },
+        lane: 'sim', m: 'flight', es: 0, s: nextTick / 60,
+      }],
+    };
+    const msg2 = publisher2.publish(reply2, true);
+    assert.equal(msg2.sequence, 1, 'the replacement epoch restarts durable numbering');
+    assert.equal(msg2.ringEpoch, producer2.epoch);
+    for (let i = 0; i < 4 && !lane.getDiagnostics().lean.transport.held; i++) {
+      lane.runner.prepareWithoutAdvance();
+    }
+    assert.ok(lane.getDiagnostics().lean.transport.held, 'the new epoch marker waits for its durable');
+    assert.equal(main.world.asteroidField?.byId.has(epochId), false,
+      'no aux row applies while the new epoch durable is missing');
+    assert.deepStrictEqual(heard, ['reliable-one', 'reliable-two', 'reliable-three'],
+      'no reliable event replays before its durable');
+    receive(structuredClone(msg2));
+    await pumpLane(lane);
+    assert.equal(main.world.asteroidField?.byId.get(epochId)?.pos.x, 71,
+      'the new epoch aux upsert applied on the main facade');
+    assert.deepStrictEqual(heard, ['reliable-one', 'reliable-two', 'reliable-three', 'reliable-epoch'],
+      'the ordered event after the epoch change replayed once and in order');
+    assert.equal(lane.getDiagnostics().lean.transport.durablesEpoch, producer2.epoch);
+    assert.equal(lane.getDiagnostics().lean.transport.lastPostApplied, 1);
+  } finally {
+    try { lane?.close(); } catch (_) { /* best-effort teardown */ }
+    try { worker.shutdown(); } catch (_) { /* best-effort teardown */ }
+  }
+});
+
+test('F05: a held durable and a replacement ring epoch keep aux rows exact on the facade consumer', async () => {
+  const { createLeanTurnPublisher } = await import('../src/core/leanTurnPublish.js');
+  const { createReadModel, applyAuxUpserts, applyAuxRemovals } = await import('../src/sim/runtime/simReadModel.js');
+  const { buffer, producer, consumer } = createSimEventRing({ capacity: 1 << 16, shared: false });
+  const model = createReadModel();
+  const order = [];
+  const lane = stubLane({
+    applyOpen(d) { order.push(['open', d.sequence]); },
+    applyPre(d) {
+      if (d) {
+        applyAuxUpserts(model, d.auxUpserts || []);
+        applyAuxRemovals(model, d.auxRemovals || []);
+        order.push(['pre', d.sequence]);
+      }
+    },
+    replayEvent(ev) { order.push(['event', ev.t, ev.p?.n]); },
+    applyPost(d) { order.push(['post', d.sequence]); },
+  });
+  const transport = createLeanTransport({
+    consumer, tableReader: null, journal: stubJournal(), entities: model.entities, lane, now: () => 0,
+  });
+  const publisher = createLeanTurnPublisher(producer);
+  const auxRow = (id, x) => ({
+    v: 1, kind: 'rock', id, type: 'asteroid', alive: true, x, z: 6, vx: 0, vz: 0,
+    rot: 0, radius: 3, lastExactT: null, liveEntityId: null, noMesh: false, sectorId: 'sector_f05_epoch',
+  });
+  const reply1 = {
+    lifecycleGeneration: 0, tick: 1, stateTick: 1, simTime: 1 / 60, commandSequence: 0,
+    pack: { count: 0, start: 0, end: 0 },
+    auxUpserts: [auxRow(7101, 5)], auxRemovals: [],
+    events: [{ t: 'toast', p: { n: 1 }, lane: 'sim', m: 'flight', es: 0, s: 1 / 60 }],
+  };
+  const msg1 = publisher.publish(reply1, true);
+  assert.equal(msg1.sequence, 1);
+  assert.equal(msg1.ringEpoch, producer.epoch);
+  // A torn read before the durable message arrives: markers wait, so nothing applies early or twice.
+  transport.drain(Infinity);
+  transport.drain(Infinity);
+  assert.deepStrictEqual(order, [], 'ring markers wait for their durable message');
+  assert.ok(transport.diagnostics().held, 'the open marker is parked until its durable arrives');
+  assert.equal(model.aux.has(7101), false, 'no aux row applies before the durable arrives');
+  transport.receiveDurable(msg1);
+  transport.drain(Infinity);
+  assert.deepStrictEqual(order, [['open', 1], ['pre', 1], ['event', 'toast', 1], ['post', 1]]);
+  assert.equal(model.aux.get(7101)?.pos.x, 5);
+  assert.equal(transport.diagnostics().lastPostApplied, 1);
+
+  // Replacement incarnation on the same used ring: epoch bumps, durable numbering restarts at one.
+  const producer2 = new SimEventRingProducer(buffer);
+  assert.ok(producer2.epoch > producer.epoch);
+  const publisher2 = createLeanTurnPublisher(producer2);
+  const reply2 = {
+    lifecycleGeneration: 0, tick: 2, stateTick: 2, simTime: 2 / 60, commandSequence: 0,
+    pack: { count: 0, start: 0, end: 0 },
+    auxUpserts: [auxRow(7102, 9)], auxRemovals: [7101],
+    events: [{ t: 'toast', p: { n: 2 }, lane: 'sim', m: 'flight', es: 0, s: 2 / 60 }],
+  };
+  const msg2 = publisher2.publish(reply2, true);
+  assert.equal(msg2.sequence, 1, 'the replacement incarnation restarts durable numbering');
+  assert.equal(msg2.ringEpoch, producer2.epoch);
+  transport.drain(Infinity);
+  transport.drain(Infinity);
+  assert.equal(transport.diagnostics().durablesEpoch, producer.epoch, 'the durable epoch has not switched yet');
+  assert.ok(transport.diagnostics().held, 'the new epoch marker waits for its durable message');
+  assert.equal(model.aux.has(7101), true, 'old aux row stays until the new durable applies');
+  assert.equal(model.aux.has(7102), false, 'new aux row does not apply before its durable');
+  assert.deepStrictEqual(order, [['open', 1], ['pre', 1], ['event', 'toast', 1], ['post', 1]]);
+  transport.receiveDurable(msg2);
+  transport.drain(Infinity);
+  assert.deepStrictEqual(order, [
+    ['open', 1], ['pre', 1], ['event', 'toast', 1], ['post', 1],
+    ['open', 1], ['pre', 1], ['event', 'toast', 2], ['post', 1],
+  ], 'each incarnation applies its ordered stream exactly once');
+  assert.equal(model.aux.has(7101), false, 'the removal applied through applyAuxRemovals');
+  assert.equal(model.aux.get(7102)?.pos.x, 9, 'the upsert applied through applyAuxUpserts');
+  assert.equal(transport.diagnostics().durablesEpoch, producer2.epoch);
+  assert.equal(transport.diagnostics().lastPostApplied, 1);
+  const recordsAfter = transport.diagnostics().records;
+  const orderAfter = order.slice();
+  transport.drain(Infinity);
+  assert.equal(transport.diagnostics().records, recordsAfter, 'a repeated drain applies no duplicate');
+  assert.deepStrictEqual(order, orderAfter);
+});

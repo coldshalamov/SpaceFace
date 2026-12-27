@@ -484,6 +484,12 @@ const AUX_FAMILIES = [
   { kind: 'far', table: (w) => w.farActors, rows: (t) => t.rows },
   { kind: 'dressing', table: (w) => w.dressing, rows: (t) => t.rows },
 ];
+const EMPTY_AUX_READ = Object.freeze({
+  upserts: Object.freeze([]), removals: Object.freeze([]),
+});
+const EMPTY_DOMAIN_READ = Object.freeze({
+  updates: Object.freeze([]), probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0,
+});
 
 function auxRowBlock(kind, row) {
   const data = row && row.data && typeof row.data === 'object' ? row.data : {};
@@ -707,6 +713,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // stage-3 aux channel (journal-fed since stage 6)
     auxShipped: new Map(),
     auxTables: new Map(),
+    auxRetiredScratch: new Set(),
     auxUpsertsTotal: 0,
     auxRemovalsTotal: 0,
     auxJournalArmed: 0,         // table-journals armed across all diff passes
@@ -905,8 +912,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function diffAuxTables(state) {
     const world = state && state.world;
     const shipped = host.auxShipped;
-    const upserts = [];
-    const retired = new Set();
+    let upserts = null;
+    const retired = host.auxRetiredScratch;
+    retired.clear();
     const writeRow = (kind, row, ids) => {
       if (!row || !Number.isSafeInteger(row.id)) return;
       ids.add(row.id);
@@ -915,7 +923,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       const sig = `${kind}|${auxSignature(block)}`;
       if (shipped.get(row.id) !== sig) {
         shipped.set(row.id, sig);
-        upserts.push(block);
+        (upserts ??= []).push(block);
       }
     };
     for (const fam of AUX_FAMILIES) {
@@ -926,10 +934,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       if (previous?.table === table && journal?.armed && table.byId instanceof Map) {
         host.auxJournalArmed++;
         host.auxJournalSkippedRows += Math.max(0, previous.ids.size - journal.dirty.size);
-        for (const id of journal.removed) {
-          if (previous.ids.delete(id)) retired.add(id);
+        if (journal.removed.size) {
+          for (const id of journal.removed) {
+            if (previous.ids.delete(id)) retired.add(id);
+          }
         }
-        for (const id of journal.dirty) writeRow(fam.kind, table.byId.get(id), previous.ids);
+        if (journal.dirty.size) {
+          for (const id of journal.dirty) writeRow(fam.kind, table.byId.get(id), previous.ids);
+        }
       } else {
         if (previous) for (const id of previous.ids) retired.add(id);
         if (table) {
@@ -941,18 +953,24 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         }
       }
       if (journal) {
-        journal.dirty.clear();
-        journal.removed.clear();
+        if (journal.dirty.size) journal.dirty.clear();
+        if (journal.removed.size) journal.removed.clear();
         journal.armed = true;
       }
     }
-    const removals = [];
-    retire: for (const id of retired) {
-      // An ID can move between families in either traversal order.
-      for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retire;
-      if (shipped.delete(id)) removals.push(id);
+    let removals = null;
+    if (retired.size) {
+      retire: for (const id of retired) {
+        // An ID can move between families in either traversal order.
+        for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retire;
+        if (shipped.delete(id)) (removals ??= []).push(id);
+      }
     }
-    return { upserts, removals };
+    if (!upserts && !removals) return EMPTY_AUX_READ;
+    return {
+      upserts: upserts || EMPTY_AUX_READ.upserts,
+      removals: removals || EMPTY_AUX_READ.removals,
+    };
   }
 
   function refreshDraftReadView(state) {
@@ -2683,13 +2701,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // Native readiness and role clears travel on each reply, including light replies.
     host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals, vitalsIndex);
     replyRow('lane.reply.vitals');
-    const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
+    const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : EMPTY_AUX_READ;
     host.auxUpsertsTotal += aux.upserts.length;
     host.auxRemovalsTotal += aux.removals.length;
     replyRow('lane.reply.aux');
     const domains = replyDetail
       ? diffDomains(state, host.domainDiffSeq++)
-      : { updates: [], probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0 };
+      : EMPTY_DOMAIN_READ;
     replyRow('lane.reply.domains');
     const warmStubs = host.warmStubs.length ? host.warmStubs.splice(0) : null;
     const weaponVfxProjectiles = host.liveStep ? undefined : collectWeaponVfxProjectiles(state);

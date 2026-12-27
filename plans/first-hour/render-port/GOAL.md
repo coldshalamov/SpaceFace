@@ -28,7 +28,7 @@ Use a comparable existing fight profile or `npm run fight -- --profile --scene=a
 
 On the F03 kernel separate read-only candidate generation from ordered commit where dependencies allow. Reuse existing job infrastructure. Test reversed and late completion, duplicate replies, cancellation, worker loss and shared-memory fallback against serial inputs. No main-thread wait, second state writer or detached buffer reuse. Parallel execution is conditional on independence and actual end-to-end benefit including transfer, waiting and merge. If serial is the right choice record why, keep the simplest correct production path and close the decision. Use A3 and the kernel's own parity test.
 
-## F05 [ ] Bound the work crossing from worker to page - A1, A4
+## F05 [x] Bound the work crossing from worker to page - A1, A4
 
 Follow diffAuxTables, replyDetail, leanTransport and simLaneMain for an idle turn, one changed row, catch-up and a roster replacement. Remove duplicate projection or unneeded scratch allocation on unchanged data. Reuse only storage no reader or transfer owns. Test dirty updates, family moves, deletes, overflow, torn reads, epoch changes and fallback without shared memory. Compare emitted rows, bytes or writes and ordered reliable events. No silent drops. Use lean-transport-worker, lean-transport-facade and A1.
 

@@ -1183,6 +1183,247 @@ test('a stopped clock rejects roster and sealed restore publication before touch
   }
 });
 
+test('idle lean turns ship no aux rows; a dirty row and its removal reach the wire once', { timeout: 120000 }, async () => {
+  const { insertAsteroidFieldRock, dropAsteroidFieldSector } = await import('../src/world/asteroidField.js');
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const consumer = new SimEventRingConsumer(ring);
+  const worker = await startWorker('aux-rows', { tap: true });
+  const auxWireBytes = (message) => (message && (message.auxUpserts || message.auxRemovals)
+    ? Buffer.byteLength(JSON.stringify({ u: message.auxUpserts || [], r: message.auxRemovals || [] })) : 0);
+  const newDurables = (before) => worker.durables().slice(before);
+  try {
+    await worker.init({ renderTable: table, eventRing: ring });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const beforeIdle = { durables: worker.durables().length, upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal };
+    const idle = await worker.turn([], 0);
+    assert.equal(idle.auxUpserts.length, 0);
+    assert.equal(idle.auxRemovals.length, 0);
+    const idleDurables = newDurables(beforeIdle.durables);
+    assert.equal(idleDurables.length, 1, 'an idle detail turn still posts one durable message');
+    assert.equal(idleDurables[0].auxUpserts, undefined, 'the idle durable message carries no aux upserts');
+    assert.equal(idleDurables[0].auxRemovals, undefined, 'the idle durable message carries no aux removals');
+    assert.equal(auxWireBytes(idleDurables[0]), 0, 'idle turn emits zero aux bytes');
+    assert.equal(host.auxUpsertsTotal, beforeIdle.upserts, 'idle turn emits no aux upserts');
+    assert.equal(host.auxRemovalsTotal, beforeIdle.removals, 'idle turn emits no aux removals');
+    const sectorId = 'sector_f05_aux_wire';
+    const row = insertAsteroidFieldRock(host.state, {
+      homeSectorId: sectorId, pos: { x: 24, z: 18 }, radius: 7,
+    });
+    const beforeAdded = { durables: worker.durables().length, upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal };
+    const added = await worker.turn([], 0);
+    assert.equal(added.auxUpserts.filter((entry) => entry.id === row.id).length, 1);
+    assert.equal(added.auxUpserts.filter((entry) => entry.id === row.id)[0].kind, 'rock');
+    const addedDurables = newDurables(beforeAdded.durables);
+    assert.equal(addedDurables.length, 1);
+    assert.deepStrictEqual(addedDurables[0].auxUpserts?.map((entry) => entry.id), [row.id]);
+    assert.equal(addedDurables[0].auxUpserts[0].kind, 'rock');
+    assert.equal(addedDurables[0].auxRemovals, undefined);
+    assert.ok(auxWireBytes(addedDurables[0]) > 0, 'the changed row ships bytes once');
+    assert.equal(host.auxUpsertsTotal, beforeAdded.upserts + 1, 'one changed row emits one aux upsert');
+    assert.equal(host.auxRemovalsTotal, beforeAdded.removals);
+    const beforeQuiet = { durables: worker.durables().length, upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal };
+    const quiet = await worker.turn([], 0);
+    assert.equal(quiet.auxUpserts.length, 0, 'an unchanged row is not re-emitted');
+    const quietDurables = newDurables(beforeQuiet.durables);
+    assert.equal(quietDurables.length, 1);
+    assert.equal(quietDurables[0].auxUpserts, undefined);
+    assert.equal(quietDurables[0].auxRemovals, undefined);
+    assert.equal(auxWireBytes(quietDurables[0]), 0, 'an unchanged row emits no aux bytes');
+    assert.equal(host.auxUpsertsTotal, beforeQuiet.upserts);
+    assert.equal(host.auxRemovalsTotal, beforeQuiet.removals);
+    assert.equal(dropAsteroidFieldSector(host.state, sectorId), 1, 'the isolated test sector drops its one rock');
+    const beforeRemoved = { durables: worker.durables().length, upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal };
+    const removed = await worker.turn([], 0);
+    assert.ok(removed.auxRemovals.includes(row.id));
+    const removedDurables = newDurables(beforeRemoved.durables);
+    assert.equal(removedDurables.length, 1);
+    assert.deepStrictEqual(removedDurables[0].auxRemovals, [row.id]);
+    assert.equal(removedDurables[0].auxUpserts, undefined);
+    assert.ok(auxWireBytes(removedDurables[0]) > 0, 'the removal ships bytes once');
+    assert.equal(host.auxUpsertsTotal, beforeRemoved.upserts);
+    assert.equal(host.auxRemovalsTotal, beforeRemoved.removals + 1, 'one removed row emits one aux removal');
+    const beforeSettled = { durables: worker.durables().length, upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal };
+    const settled = await worker.turn([], 0);
+    assert.equal(settled.auxRemovals.length, 0, 'the removal retires once');
+    const settledDurables = newDurables(beforeSettled.durables);
+    assert.equal(settledDurables.length, 1);
+    assert.equal(settledDurables[0].auxUpserts, undefined);
+    assert.equal(settledDurables[0].auxRemovals, undefined);
+    assert.equal(auxWireBytes(settledDurables[0]), 0);
+    assert.equal(host.auxUpsertsTotal, beforeSettled.upserts);
+    assert.equal(host.auxRemovalsTotal, beforeSettled.removals);
+
+    // The actual durable channel and ring carry every aux row and reliable record in reply order.
+    const durables = worker.durables();
+    assert.deepStrictEqual(durables.map((message) => message.sequence), durables.map((_, i) => i + 1));
+    for (const message of durables) if (message.spill) consumer.acceptSpill(message.spill);
+    const items = legacyItems(drainRing(consumer));
+    const expected = worker.taps.flatMap(expectedItems);
+    assert.ok(expected.length > 300, `the boot alone carries a full script (${expected.length})`);
+    assertItemsEqual(stripControl(items), expected, 'lean ring');
+    for (const key of ['auxUpserts', 'auxRemovals', 'rpcAcks', 'spawnAcks', 'domainUpdates', 'inputPublishes']) {
+      assert.deepStrictEqual(durables.flatMap((message) => message[key] || []),
+        worker.taps.flatMap((reply) => reply[key] || []), `${key} reach main once and in order`);
+    }
+    const markers = items.filter((item) => item.k === LEAN_RECORD.DURABLE).map((item) => item.payload);
+    assert.deepStrictEqual(markers, durables.flatMap((message) => [
+      { sequence: message.sequence, phase: 'open' }, { sequence: message.sequence, phase: 'pre' },
+      { sequence: message.sequence, phase: 'post' }]), 'ring carries one ordered marker triplet per durable');
+    assert.equal(worker.ticks().length, 0, 'lean turns still post no clockTick replies');
+  } finally {
+    await worker.shutdown();
+  }
+});
+
+test('a light replyDetail:false turn with table gauges active skips aux diffs and the next detail turn catches up dirty rows', { timeout: 120000 }, async () => {
+  const { insertAsteroidFieldRock } = await import('../src/world/asteroidField.js');
+  const { refreshAsteroidFieldRow, removeFieldRecord } = await import('../src/world/asteroidFieldRows.js');
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('aux-light', { tap: true, internals: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    assert.ok(host.tableVitals, 'the table gauge owner is active');
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    await worker.turn([], 1);
+    const sectorId = 'sector_f05_light';
+    const keep = insertAsteroidFieldRock(host.state, {
+      homeSectorId: sectorId, pos: { x: 24, z: 18 }, radius: 7,
+    });
+    const gone = insertAsteroidFieldRock(host.state, {
+      homeSectorId: sectorId, pos: { x: -24, z: 18 }, radius: 7,
+    });
+    const baseline = await worker.turn([], 0);
+    const baselineDurable = worker.durables().at(-1);
+    assert.equal(baselineDurable.auxUpserts?.filter((entry) => entry.id === keep.id).length, 1);
+    assert.equal(baselineDurable.auxUpserts?.filter((entry) => entry.id === gone.id).length, 1);
+    assert.ok(baseline.auxUpserts.some((entry) => entry.id === keep.id));
+    const field = host.state.world.asteroidField;
+    keep.pos.x = 40;
+    assert.equal(refreshAsteroidFieldRow(host.state, keep), true);
+    assert.equal(removeFieldRecord(field, gone), true);
+    assert.equal(field._auxJournal.dirty.has(keep.id), true);
+    assert.equal(field._auxJournal.removed.has(gone.id), true);
+    const before = {
+      upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal,
+      dirtyAdds: host.auxJournalDirtyAdds, armed: host.auxJournalArmed,
+      durables: worker.durables().length, taps: worker.taps.length,
+    };
+    const clock = worker.module.__test.localClock;
+    // Pin the detail interval open so the free-running timer turn is deterministically light.
+    clock.lastDetailAtMs = performance.now() + 60000;
+    worker.send({ kind: 'clockControl', active: true, timeScale: 1, lifecycleGeneration: 0, generation: 1 });
+    await waitFor(() => worker.taps.slice(before.taps).some((reply) =>
+      reply.clockDiagnostics === undefined && reply.stepsExecuted > 0), 20000);
+    worker.send({ kind: 'clockControl', active: false, timeScale: 0, lifecycleGeneration: 0, generation: 2 });
+    await waitFor(() => clock.scale === 0 && clock.active === false, 5000);
+    const lightTaps = worker.taps.slice(before.taps);
+    assert.ok(lightTaps.length > 0, 'at least one free-running light turn replied');
+    for (const reply of lightTaps) {
+      assert.equal(reply.clockDiagnostics, undefined, 'free-running interval turns are light (replyDetail:false)');
+      assert.ok(reply.stepsExecuted > 0, 'the light turn stepped the world without explicit steps');
+      assert.equal(reply.auxUpserts.length, 0, 'the light reply carries no aux upserts');
+      assert.equal(reply.auxRemovals.length, 0, 'the light reply carries no aux removals');
+    }
+    const lightDurables = worker.durables().slice(before.durables);
+    for (const message of lightDurables) {
+      assert.equal(message.auxUpserts, undefined, 'a light turn ships no aux upserts');
+      assert.equal(message.auxRemovals, undefined, 'a light turn ships no aux removals');
+    }
+    assert.equal(host.auxUpsertsTotal, before.upserts, 'a light turn runs no aux upserts');
+    assert.equal(host.auxRemovalsTotal, before.removals, 'a light turn runs no aux removals');
+    assert.equal(host.auxJournalDirtyAdds, before.dirtyAdds, 'diffAuxTables did not run on the light turn');
+    assert.equal(host.auxJournalArmed, before.armed, 'a light turn does not arm a fresh diff pass');
+    assert.equal(field._auxJournal.dirty.has(keep.id), true, 'the dirty update waits for a detail turn');
+    assert.equal(field._auxJournal.removed.has(gone.id), true, 'the removal waits for a detail turn');
+
+    const detailDurablesBefore = worker.durables().length;
+    const detail = await worker.turn([], 0);
+    assert.ok(detail.clockDiagnostics, 'an explicit turn is a detail turn');
+    const detailDurables = worker.durables().slice(detailDurablesBefore);
+    assert.equal(detailDurables.length, 1);
+    assert.deepStrictEqual(detailDurables[0].auxUpserts?.filter((entry) => entry.id === keep.id).map((entry) => entry.x), [40]);
+    assert.deepStrictEqual(detailDurables[0].auxRemovals, [gone.id]);
+    assert.equal(detail.auxUpserts.filter((entry) => entry.id === keep.id).length, 1);
+    assert.equal(detail.auxRemovals.filter((id) => id === gone.id).length, 1);
+    assert.equal(host.auxUpsertsTotal, before.upserts + detail.auxUpserts.length);
+    assert.equal(host.auxRemovalsTotal, before.removals + detail.auxRemovals.length);
+    assert.equal(field._auxJournal.dirty.size, 0);
+    assert.equal(field._auxJournal.removed.size, 0);
+    const settledDurablesBefore = worker.durables().length;
+    const settled = await worker.turn([], 0);
+    assert.equal(settled.auxUpserts.length, 0);
+    assert.equal(settled.auxRemovals.length, 0);
+    const settledDurable = worker.durables().slice(settledDurablesBefore)[0];
+    assert.equal(settledDurable.auxUpserts, undefined);
+    assert.equal(settledDurable.auxRemovals, undefined);
+  } finally {
+    await worker.shutdown();
+  }
+});
+
+test('aux rows reach durable and ring intact across a spilled non-shared transport', { timeout: 120000 }, async () => {
+  const { insertAsteroidFieldRock, dropAsteroidFieldSector } = await import('../src/world/asteroidField.js');
+  const table = createRenderTable({ capacity: 1024, shared: false });
+  const ring = createSimEventRingBuffer({ capacity: 256, shared: false });
+  assert.equal(table.shared, false, 'the render table uses the plain-buffer fallback');
+  assert.ok(table.buffer instanceof ArrayBuffer);
+  assert.ok(ring instanceof ArrayBuffer, 'the event ring uses the plain-buffer fallback');
+  const consumer = new SimEventRingConsumer(ring);
+  const worker = await startWorker('aux-spill', { tap: true });
+  try {
+    const ready = await worker.init({ renderTable: table, eventRing: ring });
+    assert.equal(ready.leanTransport.enabled, true);
+    assert.equal(ready.leanTransport.renderTable, true);
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const host = worker.module.currentWorkerHost();
+    const sectorId = 'sector_f05_spill';
+    const row = insertAsteroidFieldRock(host.state, {
+      homeSectorId: sectorId, pos: { x: 24, z: 18 }, radius: 7,
+    });
+    const rowB = insertAsteroidFieldRock(host.state, {
+      homeSectorId: sectorId, pos: { x: -24, z: 18 }, radius: 6,
+    });
+    const added = await worker.turn([], 0);
+    const addedDurable = worker.durables().at(-1);
+    assert.ok(addedDurable.spill, 'the tiny ring spilled the aux turn onto its durable message');
+    assert.deepStrictEqual(addedDurable.auxUpserts?.map((entry) => entry.id), [row.id, rowB.id]);
+    assert.equal(added.auxUpserts.filter((entry) => entry.id === row.id).length, 1);
+    assert.equal(added.auxUpserts.filter((entry) => entry.id === rowB.id).length, 1);
+    assert.equal(dropAsteroidFieldSector(host.state, sectorId), 2);
+    const removed = await worker.turn([], 0);
+    const removedDurable = worker.durables().at(-1);
+    assert.ok(removedDurable.spill, 'the removal turn also spilled onto its durable message');
+    assert.deepStrictEqual(removedDurable.auxRemovals, [rowB.id, row.id],
+      'both removals ride the durable message once in their producer order');
+    assert.deepStrictEqual(removedDurable.auxRemovals, removed.auxRemovals);
+    let acceptedSpills = 0;
+    for (const message of worker.durables()) {
+      if (!message.spill) continue;
+      consumer.acceptSpill(message.spill);
+      acceptedSpills++;
+    }
+    assert.ok(acceptedSpills >= 2, `accepted ${acceptedSpills} durable spill batches`);
+    const items = legacyItems(drainRing(consumer));
+    const expected = worker.taps.flatMap(expectedItems);
+    assertItemsEqual(stripControl(items), expected, 'spilled ring records stay complete and ordered');
+    const durables = worker.durables();
+    for (const key of ['auxUpserts', 'auxRemovals']) {
+      assert.deepStrictEqual(durables.flatMap((message) => message[key] || []),
+        worker.taps.flatMap((reply) => reply[key] || []), `${key} reach main in order across spills`);
+    }
+    assert.ok(createRenderTableReader(table), 'the plain-buffer table reader binds successfully');
+  } finally {
+    await worker.shutdown();
+  }
+});
+
 test('lean publishes table + ring + durable channel: the ring equals what the reply carried, no replies, no ACKs', { timeout: 120000 }, async () => {
   const table = createRenderTable({ capacity: 4096, shared: true });
   const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
@@ -1213,7 +1454,7 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     assert.deepStrictEqual(markers, durables.flatMap((message) => [
       { sequence: message.sequence, phase: 'open' }, { sequence: message.sequence, phase: 'pre' },
       { sequence: message.sequence, phase: 'post' }]));
-    for (const key of ['rpcAcks', 'settingsAcks', 'spawnAcks', 'commandAcks', 'domainUpdates', 'auxUpserts', 'inputPublishes']) {
+    for (const key of ['rpcAcks', 'settingsAcks', 'spawnAcks', 'commandAcks', 'domainUpdates', 'auxUpserts', 'auxRemovals', 'inputPublishes']) {
       assert.deepStrictEqual(durables.flatMap((message) => message[key] || []),
         worker.taps.flatMap((reply) => reply[key] || []), `${key} reach main in order`);
     }
