@@ -6,6 +6,28 @@ import { readFileSync } from 'node:fs';
 import '../scripts/test-kit/register.mjs';
 const THREE = await import('three');
 
+test('the shared shader rejects two branch-local declarations feeding one projected position', async () => {
+  const { buildSurfaces } = await import('../scripts/engine/flight-programs.mjs');
+  const layer = body => ({
+    shaderID: 'physical',
+    vertexShader: `uniform vec2 uParallaxWorldFocus;
+      void main() {
+        ${body}
+        gl_Position = vec4(shift, 0.0, 1.0);
+      }`,
+    fragmentShader: 'void main() {\n gl_FragColor = vec4(1.0);\n}',
+  });
+  const still = layer('vec2 shift = uParallaxWorldFocus;');
+  // Both inputs compile alone. If the two initializers land in different
+  // branches, neither declaration remains in scope below them.
+  const lost = layer('vec2 shift = -uParallaxWorldFocus;');
+  assert.throws(() => buildSurfaces([still, lost]), /parallax: shift is read outside its block/);
+  const moving = layer('vec2 shift = uParallaxWorldFocus;\nshift *= 2.0;');
+  const [surface] = buildSurfaces([still, moving]);
+  assert.equal(surface.keys.length, 2);
+  assert.ok(surface.vertexShader.includes('shift *= 2.0;'));
+});
+
 test('only the engine trail program requires its history buffer', async () => {
   const { createContrailMaterial } = await import('../src/render/thruster/ribbon/contrailTrail.js');
   const { effects } = await import('../src/render/flightPrograms.generated.js');

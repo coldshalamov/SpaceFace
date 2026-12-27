@@ -254,6 +254,28 @@ function surfaceBody(p, stage) {
     .replace(/\b(?:vSf(?:Iron|Spent|OpticStone|Facet)Pos|sfWreckPos)\b/g, 'sfLocalPosition');
 }
 
+// Different initializers can put the base declaration in an else block
+// and its replacement in an if block. Neither local reaches the common tail.
+// Check the final GLSL, where the surface-mode blocks actually exist.
+function checkWovenLocals(shader) {
+  const main = shader.indexOf('void main');
+  const scopes = [], locals = new Set();
+  const tokens = /#[^\n]*|[{}]|\b(?:float|u?int|bool|[biu]?vec[234]|mat[234])\s+(\w+)|(?<!\.)\b[A-Za-z_]\w*/g;
+  for (const [word, name] of shader.slice(main).matchAll(tokens)) {
+    if (word === '{') scopes.push(new Set());
+    else if (word === '}') {
+      scopes.pop();
+      if (!scopes.length) break;
+    } else if (name && scopes.length) {
+      scopes.at(-1).add(name);
+      locals.add(name);
+    } else if (locals.has(word) && !scopes.some(scope => scope.has(word))) {
+      throw Error(word + ' is read outside its block in a shared surface');
+    }
+  }
+  return shader;
+}
+
 function weave(modes, stage) {
   const bodies = new Map();
   const sources = modes.map(p => {
@@ -277,25 +299,6 @@ function weave(modes, stage) {
       slot.alternatives.get(text).push(mode);
     }
   }
-  // Each insert past main() gets its own block, so a local it declares is gone at the next one. Only sfSoot is hoisted.
-  for (const [start, { alternatives }] of changes) {
-    if (start < main) continue;
-    for (const part of alternatives.keys()) {
-      for (const [, name] of part.matchAll(/^ {0,2}(?:float|int|bool|vec[234]|mat[234]) (\w+)/gm)) {
-        const used = new RegExp('\\b' + name + '\\b');
-        if (name === 'sfSoot' || used.test(base)) continue;
-        for (const [other, slot] of changes) {
-          if (other <= start) continue;
-          for (const [text, users] of slot.alternatives) {
-            if (used.test(text) && !new RegExp('(?:float|int|bool|vec[234]|mat[234]) ' + name + '\\b').test(text)
-                && users.some(mode => alternatives.get(part).includes(mode))) {
-              throw Error(name + ' is declared in one insert of a shared surface and used in another: the hull program would not compile');
-            }
-          }
-        }
-      }
-    }
-  }
   for (const [start, { end, alternatives }] of [...changes].sort((a,b) => b[0] - a[0])) {
     const parts = [...alternatives.keys()];
     let text;
@@ -312,7 +315,7 @@ function weave(modes, stage) {
   const declarations = new Set();
   const combined = lines.join('\n');
   // The soot mask is computed with the albedo and used again by roughness.
-  return ('uniform int sfSurfaceMode;\n' + combined)
+  const woven = ('uniform int sfSurfaceMode;\n' + combined)
     .replace(/float sfSoot =/g, 'sfSoot =')
     .replace('void main() {', combined.includes('float sfSoot =') ? 'void main() {\nfloat sfSoot = 0.0;' : 'void main() {')
     .replaceAll('<lamp_color_fragment>', '<color_fragment>')
@@ -321,6 +324,7 @@ function weave(modes, stage) {
       declarations.add(line);
       return line;
     });
+  return checkWovenLocals(woven);
 }
 
 export function buildSurfaces(recipes) {

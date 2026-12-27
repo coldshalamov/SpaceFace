@@ -641,6 +641,7 @@ export const mines = {
       origin: { kind: 'mine', id: mine.id },
     };
     const pos = { x: mine.pos.x, z: mine.pos.z };
+    if (Number.isFinite(mine.pos.y)) pos.y = mine.pos.y;
     if (this.bus) {
       // The snap is the first receipt. Detonation follows on this same tick —
       // the fuse length does not change.

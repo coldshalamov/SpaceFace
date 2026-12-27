@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BOMB_DEFS } from '../src/data/bombs.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+import { mines } from '../src/systems/mines.js';
+import { ActionVfx } from '../src/render/actionVfx.js';
 import { BombDetonationVfx, createBombDetonationPrecompileMesh } from '../src/render/vfx/bombDetonationVfx.js';
 import { createActionPrimitivePrecompileMesh } from '../src/render/vfx/actionPrimitives.js';
 
@@ -24,6 +27,98 @@ function pieces(owner){
   }return list;
 }
 function disposeWarm(mesh){mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();}
+
+function assertBridge(row, from, to) {
+  // iMotion.zw is the pitch delta applied before yaw in actionPoint.
+  const run = row[6] * (1 + row[18]);
+  const endpoint = [row[0] + Math.cos(row[3]) * run, row[1] + row[19] * row[6], row[2] + Math.sin(row[3]) * run];
+  assert.ok(Math.hypot(row[0] - from.x, row[1] - from.y - 1.25, row[2] - from.z) < 1e-4);
+  assert.ok(Math.hypot(endpoint[0] - to.x, endpoint[1] - to.y - 1.25, endpoint[2] - to.z) < 1e-4);
+}
+
+test('a worker-delivered EMP leaves the dead capsule and follows the raised receiver', () => {
+  const t = bombScenario(), owner = new BombDetonationVfx(new THREE.Scene());
+  try {
+    const bomb = t.drop('bomb_emp');
+    t.player.pos.x = 900;
+    bomb.pos.y = 12;
+    const victim = t.spawn({ pos: { x: bomb.pos.x + 18, z: bomb.pos.z }, radius: 4 });
+    victim.pos.y = 44;
+    t.tick(44);
+    const p = projectBridgeEvent('bombs:detonated', t.events('detonated')[0]).flat;
+    assert.deepEqual(p.hits, [victim.id]);
+    assert.equal(p.pos.y, 12);
+    t.state.settings.accessibility.motionPreference = 'reduce';
+    owner.emit('bombs:detonated', p, t.state);
+    t.tick(10);
+    for (const y of [44, 0, -9]) {
+      victim.pos.y = y;
+      owner.update(t.state);
+      const forks = pieces(owner).filter(row => row[4] === 5);
+      assert.equal(forks.length, 2);
+      for (const row of forks) assertBridge(row, p.pos, { x: victim.pos.x - 4, y, z: victim.pos.z });
+    }
+    assert.equal(owner.batch.material.uniforms.uMotion.value, 0);
+    assert.equal(owner.particles.live, 0);
+    // The shared composer must clear EMP pitch before its next local weld.
+    const composer = owner.composer;
+    composer.piece(5, 1, 2, 0, 0, 8, 1, .5, 0, 0, 0, 0, 1);
+    assert.equal(composer.d[18], 0);
+    assert.equal(composer.d[19], 0);
+  } finally { owner.dispose(); t.close(); }
+});
+
+test('a vertical anchor link reaches both clamps on the presented receiver', () => {
+  const state = fixture(), owner = new BombDetonationVfx(new THREE.Scene());
+  try {
+    const p = { ...receipt('bomb_anchor'), hits: [3], pos: { x: 0, y: -6, z: 0 } };
+    const end = { x: 0, y: 21, z: 0 };
+    state.render.frameRecord = { frame: 1, presented: (_, out) => Object.assign(out, end) };
+    owner.emit('bombs:detonated', p, state);
+    state.simTime += .3;
+    owner.update(state);
+    const rows = pieces(owner);
+    assertBridge(rows.find(row => row[4] === 2), p.pos, end);
+    assert.equal(rows.filter(row => row[4] === 6 && row[1] === end.y + 1.25).length, 2);
+  } finally { owner.dispose(); }
+});
+
+test('thermite and goo leave sparks at the source and hot or wet deposits on the moving surface', () => {
+  for (const payload of ['bomb_thermite', 'bomb_goo']) {
+    const state = fixture(), owner = new BombDetonationVfx(new THREE.Scene());
+    try {
+      const p = { ...receipt(payload), hits: [3], pos: { x: 0, y: 29, z: 0 } };
+      owner.emit('bombs:detonated', p, state);
+      state.simTime += .24;
+      for (const y of [-17, 0]) {
+        state.entities.get(3).pos.y = y;
+        owner.update(state);
+        assert.ok(pieces(owner).some(row => row[4] === 3 && row[1] === y + 1.25));
+        assert.ok(owner.particles.live > 0);
+        assert.equal(owner.particles.system.particles[0].position.y, 29.8);
+      }
+    } finally { owner.dispose(); }
+  }
+});
+
+test('enemy mine snap and detonation stay at the mine after removal, even above the victim', () => {
+  const t = bombScenario(), owner = new ActionVfx(new THREE.Scene());
+  try {
+    const system = Object.assign(Object.create(mines), { bus: t.bus, helpers: t.helpers });
+    const mine = t.spawn({ type: 'mine', data: { ownerId: 73 }, pos: { x: 37, z: -8 }, radius: 5 });
+    mine.pos.y = 21;
+    for (const event of ['mines:triggered', 'mines:detonated']) {
+      t.bus.on(event, p => owner.emit(event, projectBridgeEvent(event, p).flat, t.state));
+    }
+    system._triggerMine(t.state, mine, mine.data, t.player);
+    t.player.pos.y = -5;
+    t.tick(6);
+    owner.update(t.state);
+    assert.deepEqual(owner.slots.filter(s => s.alive).map(s => [s.event, s.y]),
+      [['mines:triggered', 21], ['mines:detonated', 21]]);
+    assert.ok(pieces(owner).some(row => Math.abs(row[1] - 22.1) < 1e-4));
+  } finally { owner.dispose(); t.close(); }
+});
 
 test('eight native payloads have different constructions and finish their own finite lifecycle',()=>{
   const signatures=new Set();
@@ -235,8 +330,10 @@ test('sympathetic ignition joins the two receipted origins without another blast
   try {
     t.bus.on('bombs:detonated', p => owner.emit('bombs:detonated', p, t.state));
     const first = t.drop('bomb_frag');
+    first.pos.y = 19;
     t.tick(60);
-    t.drop('bomb_goo');
+    const second = t.drop('bomb_goo');
+    second.pos.y = -7;
     t.tick(316);
     const [parent, child] = t.events('detonated');
     assert.equal(child.chainFrom, first.id);
@@ -244,7 +341,8 @@ test('sympathetic ignition joins the two receipted origins without another blast
     owner.update(t.state);
     assert.equal(owner.live, 2);
     assert.deepEqual(owner.slots[1].parent, parent.pos);
-    assert.ok(pieces(owner).some(row => row[4] === 2));
+    assert.equal(child.pos.y, -7);
+    assertBridge(pieces(owner).find(row => row[4] === 2), parent.pos, child.pos);
   } finally { owner.dispose(); t.close(); }
 });
 

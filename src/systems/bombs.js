@@ -112,6 +112,12 @@ export function finishBombBatch(batch, bus, state) {
   powerOutcome(bus, state, 'bomb', result, { contacts, selected: batch.selected, pos: batch.pos });
 }
 
+// The blast solver and sweep operate in XZ. Snapshot height for the handoff
+// from the detonating body, which may already be gone on the next frame.
+function bombEventPoint(point) {
+  return Number.isFinite(point.y) ? { x: point.x, y: point.y, z: point.z } : { x: point.x, z: point.z };
+}
+
 // A projectile can defuse even a commanded bomb during its warning beat.
 function settleCommand(data, bus, state, pos, field = false) {
   const batch = commanded.get(data);
@@ -1311,7 +1317,7 @@ export const bombs = {
 
   _detonate(bomb, d, state, trigger) {
     if (!bomb.alive || !d || d.retired || d.triggered || (d.phase !== 'drift' && d.phase !== 'warning')) return false;
-    const def = resolvedBombDef(d), pos = { x: bomb.pos.x, z: bomb.pos.z };
+    const def = resolvedBombDef(d), pos = bombEventPoint(bomb.pos);
     d.triggered = true; d.detonatedTick = state.tick;
     // OVH-01c2 — conjurer_deep_cast (a held Bomb key) and conjurer_echo stamped the drop; the
     // blast's impulse and damage carry the stamp, the resolved radius above already does.
@@ -1319,7 +1325,7 @@ export const bombs = {
     const batch = commanded.get(d);
     const result = def.field?.kind === 'singularity' ? null
       : this._blastVictims(state, {
-        pos, def, ownerId: d.ownerId, originId: bomb.id, trigger, contacts: batch?.contacts,
+        pos: { x: pos.x, z: pos.z }, def, ownerId: d.ownerId, originId: bomb.id, trigger, contacts: batch?.contacts,
         impulseOverride: strengthScale !== 1 ? def.impulse * strengthScale : null,
         damageOverride: strengthScale !== 1 ? def.damage * strengthScale : null,
       });
@@ -1381,7 +1387,7 @@ export const bombs = {
       // release (BombDetonationVfx) and the vector mine's punch-flash.
       this.bus.emit('presentation:vfxCue', {
         id: 'combat.shockwaveSweep', lane: 'combat', particles: 24, lights: 1,
-        magnitude: Math.max(0.6, def.radius / 150), position: { x: pos.x, z: pos.z },
+        magnitude: Math.max(0.6, def.radius / 150), position: bombEventPoint(pos),
         material: 'impulse', sourceId: bomb.data && bomb.data.ownerId, targetId: null,
         flashReduced: flashReduced(state),
       });
@@ -1662,11 +1668,11 @@ export const bombs = {
 
   _endField(bomb, state, reason) {
     if (!bomb.alive || bomb.data.phase !== 'field') return;
-    const d = bomb.data, def = resolvedBombDef(d), pos = { x: bomb.pos.x, z: bomb.pos.z };
+    const d = bomb.data, def = resolvedBombDef(d), pos = bombEventPoint(bomb.pos);
     bomb.alive = false; d.phase = 'spent'; d.retired = true;
     if (def.field?.kind === 'goo') this._shedGooFieldStatus(bomb, state, def);
     if (reason === 'expired' && def.field?.kind === 'singularity') {
-      const result = this._blastVictims(state, { pos, def, ownerId: d.ownerId, originId: bomb.id, trigger: 'collapse',
+      const result = this._blastVictims(state, { pos: { x: pos.x, z: pos.z }, def, ownerId: d.ownerId, originId: bomb.id, trigger: 'collapse',
         impulseOverride: def.field.collapseImpulse, damageOverride: def.field.collapseDamage });
       this._spawnSweep(bomb, def, pos, state, def.field.collapseImpulse);
       this._emitDetonated(bomb, d, def, state, pos, 'collapse', result);
@@ -1759,7 +1765,7 @@ export const bombs = {
     const d = bomb.data;
     if (d.retired || d.phase === 'spent' || bomb.alive === false) return false;
     d.retired = true;
-    const pos = { x: bomb.pos.x, z: bomb.pos.z };
+    const pos = bombEventPoint(bomb.pos);
     const payloadId = d.bombId;
     const ownerId = d.ownerId;
     const bombId = bomb.id;

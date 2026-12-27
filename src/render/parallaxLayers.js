@@ -811,10 +811,10 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
       '  sfParallaxBaseCenter - uParallaxWorldFocus * uParallaxFactor + uParallaxTile * 0.5,',
       '  uParallaxTile',
       ') - uParallaxTile * 0.5;',
-      // project_vertex starts at the original instance translation. Subtracting
-      // the wind-shifted centre here would cancel the drift between tile seams.
-      wind ? 'vec2 sfParallaxDelta = sfParallaxWrappedCenter - instanceMatrix[3].xz;'
-        : 'vec2 sfParallaxDelta = sfParallaxWrappedCenter - sfParallaxBaseCenter;',
+      // project_vertex always starts at the instance's original translation.
+      // Keep one declaration across layers so the shared flight vertex shader
+      // can also use the displacement after the wind-only branch closes.
+      'vec2 sfParallaxDelta = sfParallaxWrappedCenter - instanceMatrix[3].xz;',
       'float sfParallaxEdge = max(abs(sfParallaxWrappedCenter.x), abs(sfParallaxWrappedCenter.y))',
       '  / (uParallaxTile * 0.5);',
       'transformed *= 1.0 - smoothstep(0.78, 0.97, sfParallaxEdge);',

@@ -8,6 +8,7 @@ import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
 import { finite, finiteXZ } from '../../core/math.js';
+import { motionReducedFromSettings } from '../vfxAccessibility.js';
 
 const TAU=Math.PI*2, CONTACTS=6, PIECES_PER_EVENT=24;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -16,6 +17,16 @@ function seedOf(id,payload,mode){
   let h=2166136261;const value=String(id)+payload+mode;
   for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);
   return (h>>>0)/4294967296;
+}
+// The solver chooses the horizontal surface point. Pitch the material
+// between the two elevations, including a target directly above the shell.
+function span(from,to,out){
+  const dx=to.x-from.x,dz=to.z-from.z,dy=to.y-from.y;
+  const run=Math.hypot(dx,dz),length=dy?Math.hypot(run,dy):run;
+  out.angle=Math.atan2(dz,dx);
+  out.cos=length?run/length:1;
+  out.sin=length?dy/length:0;
+  return length;
 }
 function recipe(color,life){return Object.freeze({color:new THREE.Color(color),life});}
 const RECIPES=Object.freeze({
@@ -34,12 +45,13 @@ export class BombDetonationVfx {
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={pos:{}};
+    this.span={angle:0,cos:1,sin:0};
     this.options={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.burst={kind:'heat',x:0,y:.8,z:0,dx:1,dz:0,radius:10,seed:0,count:6,life:.6,strength:1,deferUpload:true};
     this.slots=Array.from({length:this.capacity},()=>({alive:false,id:null,event:null,mode:null,payload:null,
       x:0,y:0,z:0,angle:0,radius:1,born:0,life:1,seed:0,recipe:null,particlePulse:-1,
       targetCount:0,directionCount:0,
-      targets:Array.from({length:CONTACTS},()=>({id:null,entity:null,generation:null,x:0,z:0,ox:0,oz:0,radius:1})),
+      targets:Array.from({length:CONTACTS},()=>({id:null,entity:null,generation:null,x:0,y:0,z:0,ox:0,oz:0,radius:1})),
       directions:Array.from({length:CONTACTS},()=>({id:null,angle:0,weight:1})),
     }));
     this.delivered=new WeakSet();
@@ -68,7 +80,7 @@ export class BombDetonationVfx {
     if(!s){this.stats.dropped++;return true;}
     s.alive=true;s.id=p.bombId;s.event=event;s.mode=mode;s.payload=payload;s.recipe=base;
     s.born=now;s.life=mode==='interrupt'?.52:mode==='settle'?.75:mode==='collapse'?1.12:base.life;
-    s.x=p.pos.x;s.z=p.pos.z;s.y=.15;s.seed=seedOf(p.bombId??now,payload,mode);s.particlePulse=-1;
+    s.x=p.pos.x;s.y=finite(p.pos.y);s.z=p.pos.z;s.seed=seedOf(p.bombId??now,payload,mode);s.particlePulse=-1;
     s.radius=clamp(Math.sqrt(Math.max(1,finite(p.radius,BOMB_DEFS[payload].radius)))*1.8,7,24);
     const vx=finite(p.vel?.x),vz=finite(p.vel?.z);
     s.vx=vx;s.vz=vz;
@@ -76,7 +88,7 @@ export class BombDetonationVfx {
     s.parent=null;
     if(p.trigger==='chain' && p.chainFrom!=null){
       const parent=this.slots.find(item=>item.alive && item.id===p.chainFrom && item.event==='bombs:detonated' && now-item.born<item.life);
-      if(parent)s.parent={x:parent.x,z:parent.z};
+      if(parent)s.parent={x:parent.x,y:parent.y,z:parent.z};
     }
     s.targetCount=0;s.directionCount=0;
     const hits=Array.isArray(p.hits)?p.hits:[];
@@ -93,7 +105,7 @@ export class BombDetonationVfx {
       const angle=finite(body.rot),c=Math.cos(angle),sn=Math.sin(angle);
       t.id=id;t.entity=body.source;t.generation=body.generation;t.radius=radius;
       t.ox=(nx*c+nz*sn)*reach;t.oz=(-nx*sn+nz*c)*reach;
-      t.x=body.pos.x+nx*reach;t.z=body.pos.z+nz*reach;
+      t.x=body.pos.x+nx*reach;t.y=finite(body.pos.y);t.z=body.pos.z+nz*reach;
     }
     const shoves=Array.isArray(p.shoves)?p.shoves:[];
     for(let i=0;i<shoves.length&&s.directionCount<CONTACTS;i++){
@@ -104,8 +116,11 @@ export class BombDetonationVfx {
     }
     this.live++;return true;
   }
-  _piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival=1,cutoff=-.1,heat=1){
-    this.composer._piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival,cutoff,heat);
+  _piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival=1,cutoff=-.1,heat=1,
+    y=this.composer.slot.y,pitch=null){
+    // Keep the existing clearance off the deck at both ends of a span.
+    this.composer._piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival,cutoff,heat,
+      y+.15,pitch?.cos,pitch?.sin);
   }
   _contacts(s,state){
     let live=0;
@@ -113,7 +128,7 @@ export class BombDetonationVfx {
       const t=s.targets[i],body=powerBody(state,t.id,this.pose);
       if(!finiteXZ(body?.pos)||(t.generation==null?body.source!==t.entity:body.generation!==t.generation))continue;
       const a=finite(body.rot),c=Math.cos(a),sn=Math.sin(a);
-      t.x=body.pos.x+c*t.ox-sn*t.oz;t.z=body.pos.z+sn*t.ox+c*t.oz;
+      t.x=body.pos.x+c*t.ox-sn*t.oz;t.y=finite(body.pos.y);t.z=body.pos.z+sn*t.ox+c*t.oz;
       // Retire the link itself, including its last coordinates, when a contact's life ends.
       if(live!==i){s.targets[i]=s.targets[live];s.targets[live]=t;}
       live++;
@@ -124,7 +139,7 @@ export class BombDetonationVfx {
     if(reduced||age<.045||age>s.life*.42||s.mode==='settle'||s.mode==='interrupt')return;
     const pulse=Math.floor(age/.18);if(pulse<=s.particlePulse)return;s.particlePulse=pulse;
     const p=this.burst;if(this.toLocal)this.toLocal(source.x,source.z,this.local);else{this.local.x=source.x;this.local.z=source.z;}
-    p.x=this.local.x;p.z=this.local.z;p.dx=Math.cos(angle);p.dz=Math.sin(angle);p.radius=reach;
+    p.x=this.local.x;p.y=source.y+.8;p.z=this.local.z;p.dx=Math.cos(angle);p.dz=Math.sin(angle);p.radius=reach;
     p.kind=kind;p.seed=s.seed+pulse*.381966;p.count=s.payload==='bomb_frag'?9:6;p.life=Math.min(.78,s.life*.65);
     p.strength=s.payload==='bomb_goo'?.7:1;this.particles.emit(p);
   }
@@ -146,9 +161,9 @@ export class BombDetonationVfx {
       return;
     }
     if(s.parent && age<.32){
-      const dx=s.x-s.parent.x,dz=s.z-s.parent.z,length=Math.hypot(dx,dz);
-      if(length>.1)this._piece(2,s.parent.x,s.parent.z,Math.atan2(dz,dx),0,length,
-        1.5,1.2,0,0,0,seed,opacity*(1-age/.32),1,age/.32,.7);
+      const length=span(s.parent,s,this.span);
+      if(length>.1)this._piece(2,s.parent.x,s.parent.z,this.span.angle,0,length,
+        1.5,1.2,0,0,0,seed,opacity*(1-age/.32),1,age/.32,.7,s.parent.y,this.span);
     }
     if(s.payload==='bomb_frag'){
       const travel=1-Math.exp(-clock*4.8);
@@ -200,7 +215,7 @@ export class BombDetonationVfx {
       for(let k=0;k<s.targetCount;k++){
         const t=s.targets[k],dir=Math.atan2(t.z-s.z,t.x-s.x),w=clamp(t.radius*.27,1.3,4);
         this._piece(3,t.x,t.z,dir+Math.PI/2,-w,w*1.2,w,w*.26,0,0,0,seed+k,
-          opacity*.78,clamp((age-.07-k*.028)/.20),cut,.28);
+          opacity*.78,clamp((age-.07-k*.028)/.20),cut,.28,t.y);
       }
       this._parcels(s,age,reduced,'goo',a,r*.9);
     }else if(s.payload==='bomb_emp'){
@@ -208,14 +223,14 @@ export class BombDetonationVfx {
       for(let side=-1;side<=1;side+=2)this._piece(6,s.x,s.z,a,-r*.23,r*.19,
         r*.095,r*.14,0,side*r*.18,0,seed,opacity,1,cut,.95);
       for(let k=0;k<s.targetCount;k++){
-        const t=s.targets[k],dx=t.x-s.x,dz=t.z-s.z,length=Math.hypot(dx,dz);
+        const t=s.targets[k],length=span(s,t,this.span);
         if(length<.01)continue;
-        const dir=Math.atan2(dz,dx),width=clamp(r*.11,1,2.6);
+        const dir=this.span.angle,width=clamp(r*.11,1,2.6);
         const fill=clamp((age-k*.019)/.11);
-        this._piece(5,s.x,s.z,dir,0,length,width,width*.8,length*.065,0,0,seed+k,opacity,fill,cut,1.2);
+        this._piece(5,s.x,s.z,dir,0,length,width,width*.8,length*.065,0,0,seed+k,opacity,fill,cut,1.2,s.y,this.span);
         const fork=(reduced||flash) ? .55 : smooth((Math.sin(age*32+k*2)+.2)*1.4);
         if(fork>0)this._piece(5,s.x,s.z,dir,0,length,width*.6,width*.5,-length*.085,0,0,
-          seed+k+1.2,opacity*fork,fill,cut,.95);
+          seed+k+1.2,opacity*fork,fill,cut,.95,s.y,this.span);
       }
     }else if(s.payload==='bomb_thermite'){
       for(let k=0;k<3;k++){
@@ -233,7 +248,7 @@ export class BombDetonationVfx {
       for(let k=0;k<s.targetCount;k++){
         const t=s.targets[k],dir=Math.atan2(t.z-s.z,t.x-s.x)+Math.PI/2,w=clamp(t.radius*.24,1.1,4.2);
         this._piece(3,t.x,t.z,dir,-w,w*1.1,w,w*.3,0,0,0,seed+k*2.3,
-          opacity*smooth((age-.12-k*.025)/.10),1,cut+k*.06,1.4);
+          opacity*smooth((age-.12-k*.025)/.10),1,cut+k*.06,1.4,t.y);
       }
       this._parcels(s,age,reduced,'heat',a,r*1.9);
     }else if(s.payload==='bomb_scrambler'){
@@ -253,14 +268,14 @@ export class BombDetonationVfx {
       // Every strand terminates on a real p.hits body. No hits means no claimed
       // recipient: only the local source unloading remains visible.
       for(let k=0;k<s.targetCount;k++){
-        const t=s.targets[k],dx=t.x-s.x,dz=t.z-s.z,length=Math.hypot(dx,dz),dir=Math.atan2(dz,dx);
+        const t=s.targets[k],length=span(s,t,this.span),dir=this.span.angle;
         const width=clamp(t.radius*.22,1.15,3.2),delay=k*.025,feed=clamp((age-delay)/.23);
         if(length>.01)this._piece(2,s.x,s.z,dir,0,length,width,width*.73,length*.028,0,0,seed+k*1.9,
-          opacity*.82,feed,clamp((progress-.36)*1.85)-.1,.73);
+          opacity*.82,feed,clamp((progress-.36)*1.85)-.1,.73,s.y,this.span);
         const arrive=smooth((age-.19-delay)/.09);
         for(let side=-1;side<=1;side+=2)this._piece(6,t.x,t.z,dir+Math.PI/2,-width*1.6,width*1.4,
           width*.54,width*.6,width*.58,side*width*(.62+(1-arrive)*.7),0,seed+k+side,
-          opacity*arrive,1,cut+side*.045,.75);
+          opacity*arrive,1,cut+side*.045,.75,t.y);
       }
       this._piece(6,s.x,s.z,a,-r*.21,r*.18,r*.14,r*.14,r*.09,0,0,seed,
         opacity*.72,clamp(age/.13),cut,.45);
@@ -273,7 +288,7 @@ export class BombDetonationVfx {
     const dt=Math.max(0,now-this.time);this.time=now;
     if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
-    const reduced=!!(video?.motionReduce||a11y?.reducedMotion||a11y?.motionReduce);
+    const reduced=!!(motionReducedFromSettings(state.settings)||a11y?.reducedMotion||a11y?.motionReduce);
     const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
     this.options.reducedMotion=reduced;this.options.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.options);

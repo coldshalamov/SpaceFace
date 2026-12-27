@@ -96,6 +96,8 @@ vec3 actionPoint(float t,float v){
     p.z+=sign(cos(curl))*pow(abs(cos(curl)),.65)*width;
     p.y=sign(sin(curl))*pow(abs(sin(curl)),.65)*lift;
     p.y+=sin(t*8.0-age*3.0+phase)*lift*.20*belly;
+    // The two EMP forks share the received span. Local welds carry zero pitch delta.
+    p.xy+=mat2(iMotion.z,iMotion.w,-iMotion.w,iMotion.z)*p.xy;
   }else if(kind<6.5){
     // Closed angular clamp members have a load-bearing back and bright teeth.
     p.z+=bow*(.5-.5*cos(t*PI));
