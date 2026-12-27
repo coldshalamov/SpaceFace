@@ -2249,7 +2249,7 @@ function applyPreparedFlightProgram(renderer, program, outcome, options, roots) 
 // graphics process from 270 MB to 900 MB in four seconds with every core busy, and on a laptop short of
 // memory that ended the process and the picture with it. One count for the whole context: the declared table
 // and the scene's own materials share it.
-const LINKS_IN_FLIGHT = 4;
+const LINKS_IN_FLIGHT = 3;
 const LINK_GIVEN_UP_MS = 20_000;
 const linksInFlight = new WeakMap();
 

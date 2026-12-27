@@ -48,7 +48,7 @@ Start with Adventure Helios traffic, then Swarm combat. Use the existing replay 
 
 Trace assetLoader, textureBank, residencyManager and renderer disposal for duplicate decode, upload and retention. Coalesce equal in-flight requests with correct variant keys. Keep per-consumer cancellation and refcounts. Test simultaneous users, one abort, failed retry, last release, sector change and context restore. Track live resources across repeated cycles. Shared users must survive and final release must free owned resources once. Use R3, R8 and gap-context-loss-recovery.
 
-## F10 [ ] Bound cold starts and first use - C0
+## F10 [x] Bound cold starts and first use - C0
 
 Follow opening submission, pipeline readiness and precompile through both doors. Merge duplicate preparation and keep first-use work out of flight without moving it beyond a fake ready flag. Reassess the inherited shader concurrency change against memory pressure and actual outstanding programs. Prefer the established safe bound absent evidence for more. Test cancellation, failed resource, retry and first shot/impact. Count duplicate starts and peak outstanding work. Use C0 and a shared boot. Keep honest ready state and recovery.
 
