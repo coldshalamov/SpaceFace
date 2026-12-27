@@ -185,7 +185,7 @@ export const bodyPass = THREE.Object3D._sfBodyPass = { serial: 0, scene: null };
 // A refit or a change of detail can hand hundreds of parts to a carrier
 // together. Toggle one bit per handoff, then publish both lists in source
 // order on the next read. A temporary cover can return a part mid-frame.
-const CUSTOM = 1, DRAW = 2, BORROWED = 4;
+const CUSTOM = 1, DRAW = 2, BORROWED = 4, MESH_RUN = 8;
 
 class BodyTable {
   constructor(nodes, parents) {
@@ -229,10 +229,22 @@ class BodyTable {
 export function createBodyTable(nodes, parents) {
   const body = new BodyTable(nodes, parents);
   const { flags, groups, ends } = body;
+  let first = 1;
   for (let i = 0; i < nodes.length; ++i) {
     const node = nodes[i];
     if (node.updateMatrixWorld !== nativeMatrixWorldUpdate
         && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld) flags[i] = CUSTOM;
+    // A run of sibling meshes has one parent pose. Only leaf rows may
+    // borrow the otherwise unused subtree end. A graft rebuilds this table.
+    if (!i || !node.isMesh || (flags[i] & CUSTOM) || node.children.length || needsHiddenWorldMatrix(node)) {
+      first = i + 1;
+    } else {
+      if (parents[i] !== parents[first]) first = i;
+      if (i - first >= 2) {
+        flags[first] |= MESH_RUN;
+        ends[first] = i + 1;
+      }
+    }
     groups[i] = node.isGroup ? node : i ? groups[parents[i]] : null;
     // Detail switches and rigid copies retain their ordinary traversal.
     if (node.isLOD || node.sfRigidGroup?.batch) body.lists = false;
@@ -246,18 +258,54 @@ export function createBodyTable(nodes, parents) {
   return body;
 }
 
+// Keep the many hull plates in their own loop so its property reads see
+// only meshes, even in a body with many node types. They share the force and
+// visibility inherited from the mount, but not their LOD, animation, local
+// dirt or world ownership. All of those can change without a refit.
+function updateMeshRun(nodes, state, first, end, above) {
+  const hidden = above & BODY_HIDDEN, moved = above & MOVED;
+  for (let i = first; i < end; i++) {
+    const node = nodes[i];
+    if (node.visible === false) {
+      if (moved || node.matrixAutoUpdate) node.matrixWorldNeedsUpdate = true;
+      state[i] = BODY_HIDDEN;
+      continue;
+    }
+    if (node.matrixAutoUpdate) {
+      if (node.sfComposeLocal) node.sfComposeLocal();
+      else node.updateMatrix();
+    }
+    if (!moved && !node.matrixWorldNeedsUpdate) {
+      state[i] = hidden;
+      continue;
+    }
+    if (node.matrixWorldAutoUpdate || node.userData.sfStaticWorld === true) {
+      if (node.parent) node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix);
+      else node.matrixWorld.copy(node.matrix);
+    }
+    node.matrixWorldNeedsUpdate = false;
+    state[i] = MOVED | hidden;
+  }
+}
+
 export function updateBodyTable(body, force) {
-  const { nodes, parents, flags, state } = body;
+  const { nodes, parents, flags, state, ends } = body;
   body.serial = bodyPass.serial;
   for (let i = 0; i < nodes.length; ++i) {
     const node = nodes[i], above = i ? state[parents[i]] : (force ? MOVED : 0);
+    if (flags[i] & MESH_RUN) {
+      const end = ends[i];
+      updateMeshRun(nodes, state, i, end, above);
+      i = end - 1;
+      continue;
+    }
     let hidden = above & BODY_HIDDEN;
     if (node.visible === false) {
       // Hidden parts owe their latest pose on re-entry. Lights, cameras and
       // bones are read whether or not they are shown.
       if (i && !node.isCamera && !node.isLight && !node.isBone) {
         if ((above & MOVED) || node.matrixAutoUpdate) node.matrixWorldNeedsUpdate = true;
-        const end = body.ends[i];
+        const end = ends[i];
         if (end) {
           state.fill(BODY_HIDDEN, i, end);
           i = end - 1;
