@@ -129,33 +129,52 @@ function leafPickable(object, root, staticBatchPresented) {
   return true;
 }
 
-function collectLeafPass(object, root, leaves, batch) {
-  const visible = object.visible !== false;
-  if (!batch && visible && isStaticBatchDraw(object)) {
-    // A draw can follow its proxies in traversal order.
-    batch = true;
-    let count = 0;
-    for (let i = 0; i < leaves.length; i++) {
-      if (!isStaticBatchSuppressedProxy(leaves[i])) leaves[count++] = leaves[i];
+// The merged mesh usually follows its source panels. Keep their positions in
+// the output until we know whether any of them need material and VFX tests.
+const NO_PROXY = -1;
+const BATCH_PRESENTED = -2;
+
+function settleProxies(leaves, first, suppressed) {
+  let count = first;
+  for (let i = first; i < leaves.length; i++) {
+    const leaf = leaves[i];
+    if (!isStaticBatchSuppressedProxy(leaf) || (!suppressed && leafPickable(leaf, null, false))) {
+      leaves[count++] = leaf;
     }
-    leaves.length = count;
   }
+  leaves.length = count;
+}
+
+function collectLeafPass(object, root, leaves, firstProxy) {
+  const visible = object.visible !== false;
+  if (firstProxy !== BATCH_PRESENTED && visible && isStaticBatchDraw(object)) {
+    if (firstProxy >= 0) settleProxies(leaves, firstProxy, true);
+    firstProxy = BATCH_PRESENTED;
+  }
+  if (object.geometry && isStaticBatchSuppressedProxy(object)) {
+    if (firstProxy !== BATCH_PRESENTED) {
+      if (firstProxy === NO_PROXY) firstProxy = leaves.length;
+      leaves.push(object);
+    }
+  } else if (leafPickable(object, null, false)) leaves.push(object);
   // A hidden pooled proxy can still own a drawn instance. Its descendants,
   // like an inactive LOD's entire subtree, cannot pass the ancestor test.
-  if (leafPickable(object, null, batch)) leaves.push(object);
   if (visible || object === root) {
     const children = object.children;
     for (let i = 0; i < children.length; i++) {
-      batch = collectLeafPass(children[i], root, leaves, batch);
+      firstProxy = collectLeafPass(children[i], root, leaves, firstProxy);
     }
   }
-  return batch;
+  return firstProxy;
 }
 
 export function collectPresentedBodyLeaves(root, out) {
   const leaves = out || [];
   leaves.length = 0;
-  if (root?.children) collectLeafPass(root, root, leaves, false);
+  if (root?.children) {
+    const firstProxy = collectLeafPass(root, root, leaves, NO_PROXY);
+    if (firstProxy >= 0) settleProxies(leaves, firstProxy, false);
+  }
   return leaves;
 }
 

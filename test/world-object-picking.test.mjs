@@ -649,6 +649,35 @@ test('nearby ray and edge forgiveness use one current, batch-aware surface list'
   assert.deepEqual(surfaces, [proxy], 'off-ray surface still available for edge distance');
 });
 
+test('late combined draws skip proxy material work without losing individual surfaces on fallback', () => {
+  const { root, mesh: first } = bodyRoot(0, 0);
+  const left = first.clone(), middle = first.clone(), right = first.clone(), last = first.clone();
+  const branch = new THREE.Group();
+  const draw = first.clone();
+  draw.userData.spacefaceStaticBatch = true;
+  branch.add(draw);
+  root.add(left, middle, right, last, branch);
+  let reads = 0;
+  for (const proxy of [left, right]) {
+    proxy.isMesh = false;
+    proxy.userData.spacefaceStaticBatchProxy = true;
+    const material = proxy.material.clone();
+    Object.defineProperty(proxy, 'material', { get() { reads++; return material; } });
+  }
+  const surfaces = [];
+  const ids = () => collectPresentedBodyLeaves(root, surfaces).map(o => o.id);
+  assert.deepEqual(ids(), [first.id, middle.id, last.id, draw.id]);
+  assert.equal(reads, 0, 'a later combined draw makes both material tests unnecessary');
+  branch.visible = false;
+  assert.deepEqual(ids(), [first.id, left.id, middle.id, right.id, last.id]);
+  assert.equal(reads, 2, 'a hidden draw restores each individual panel in traversal order');
+  left.material.visible = false;
+  right.userData.plumeVolume = true;
+  assert.deepEqual(ids(), [first.id, middle.id, last.id], 'live material and effect tags still win');
+  branch.visible = true;
+  assert.deepEqual(ids(), [first.id, middle.id, last.id, draw.id]);
+});
+
 test('inactive LOD branches are skipped while their visible pooled siblings remain pickable', () => {
   const { root, mesh: proxy } = bodyRoot(0, 0);
   proxy.visible = false;
