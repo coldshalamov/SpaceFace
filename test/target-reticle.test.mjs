@@ -119,6 +119,29 @@ test('the displayed camera retracts the companion into a pilot sight without mov
   reticle.dispose();
 });
 
+test('on the way into chase the loose filaments retreat to the projected hull independently of the pinpoint', () => {
+  flight = true;
+  const { reticle, state, move, run } = rig();
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: -20, z: 0 } });
+  const camera = state.render.camera = new THREE.PerspectiveCamera(60, 1.25, 1, 1000);
+  camera.position.set(0, 100, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  move(780, 300);
+  state.camera = { viewMix: 0 };
+  run(0.25);
+  const point = centre(reticle);
+  state.camera.viewMix = 0.5;
+  run(STEP);
+  assert.ok(drawn(reticle, 0).some(p => p.nx < 0.1), 'some grains are halfway home');
+  assert.equal(centre(reticle).nx, point.nx);
+  assert.equal(centre(reticle).ny, point.ny);
+  run(STEP, { reduced: true });
+  assert.ok(drawn(reticle, 0).every(p => p.nx > 0.4), 'reduced motion just fades the hand');
+  reticle.dispose();
+});
+
 test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {
   flight = false;
   const { reticle, state, move, run } = rig();

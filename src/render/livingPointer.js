@@ -7,6 +7,7 @@
 //   HAND    the corners of whatever Telekinesis has hold of.
 //   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
+//   BRACE   paired spines backing up that claw when the pilot takes on something heavy.
 //   CHASER  five that run after what was just let go, lap it once where it slows, and come home.
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
@@ -17,13 +18,13 @@
 // one record per frame. One instanced draw, fixed arrays, no per-frame allocation, no clock of its own.
 
 import * as THREE from 'three';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED } from './masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER } from './masslinePresentation.js';
 import { clamp01 } from '../core/math.js';
 
 export const GRAINS = 160;
-const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, CHASER = 4, VISIT = 5, STRAND = 6, POUR = 7;
-const ROLES = 8;
-export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR });
+const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, CHASER = 4, VISIT = 5, STRAND = 6, POUR = 7, BRACE = 8;
+const ROLES = 9;
+export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR, BRACE });
 
 export const LIVING_POINTER = Object.freeze({
   radiusPx: 18,       // radius within which the pointer notices its own ship
@@ -295,7 +296,7 @@ const CYAN = rgb(0x52eaff);
 const GREY = rgb(0xc6d6ea);
 const WHITE = [1, 1, 1];
 const ROPE_BLUE = rgb(MASSLINE_CABLE_BLUE);
-const ROPE_RED = rgb(MASSLINE_CABLE_RED);
+const ROPE_AMBER = rgb(MASSLINE_CABLE_AMBER);
 
 const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
@@ -309,7 +310,7 @@ export function createPointerFrame() {
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
     core: { on: false, nx: 0, ny: 0, x: 0, z: 0, wpp: 0.5 },
-    ship: { on: false, x: 0, z: 0, gx: 0, gz: 0, r: 8 },
+    ship: { on: false, x: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
     mark: { on: false, id: null, x: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
@@ -481,7 +482,21 @@ export function createLivingPointer() {
   }
   function looseInWorld(i) {
     placeLoose(i);
-    const { right: r, up: u, core: c } = F;
+    const { right: r, up: u, core: c, ship: s } = F;
+    if (s.stowing) {
+      // The filament tips lead the retreat, splitting around the pilot's
+      // sight. Only the loose grains travel. Never offset the input pixel.
+      const lead = i < P.looseMin ? (i >> 1) / JOINTS : trail[i];
+      const home = smooth((F.pilotView - 0.28 * (1 - lead)) / 0.64);
+      const dx = (s.nx - c.nx) * F.width * 0.5;
+      const dy = (s.ny - c.ny) * F.height * 0.5;
+      const side = (shoal[i] ? 1 : -1) * 0.16 * home * (1 - home);
+      DX = DX * (1 - home) + dx * home - dy * side;
+      DY = DY * (1 - home) + dy * home + dx * side;
+      const streak = home * (1 - home) * 0.045;
+      SX += dx * streak; SY += dy * streak;
+      A *= 1 - smooth((home - 0.72) / 0.28);
+    }
     X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
   }
 
@@ -670,9 +685,9 @@ export function createLivingPointer() {
     const g = F.grip, still = F.reduced || F.asleep || F.calm;
     const heat = clamp01(g.hot);
     DEEP = false; INK = 5;
-    R = ROPE_BLUE[0] + (ROPE_RED[0] - ROPE_BLUE[0]) * heat;
-    G = ROPE_BLUE[1] + (ROPE_RED[1] - ROPE_BLUE[1]) * heat;
-    B = ROPE_BLUE[2] + (ROPE_RED[2] - ROPE_BLUE[2]) * heat;
+    R = ROPE_BLUE[0] + (ROPE_AMBER[0] - ROPE_BLUE[0]) * heat;
+    G = ROPE_BLUE[1] + (ROPE_AMBER[1] - ROPE_BLUE[1]) * heat;
+    B = ROPE_BLUE[2] + (ROPE_AMBER[2] - ROPE_BLUE[2]) * heat;
     const dir = gripAxis, wing = gripSide;
     if (j === CLAW) {
       // One of the grains unfolds into the eye at the heart of the claw.
@@ -694,6 +709,23 @@ export function createLivingPointer() {
     HX = dir.x * da + wing.x * dw; HY = dir.y * da + wing.y * dw; HZ = dir.z * da + wing.z * dw;
     W = k === 3 ? -1.84 : k === 1 ? 1.58 : 1.03;
     A = 0.97; HEAT = (0.36 + 0.24 * g.load) * pulse(-u * 0.46);
+  }
+
+  function placeBrace(j) {
+    // Mass determines how many ribs the creature lends. Tension folds
+    // those ribs in against the wire. Leave the actual load unobstructed.
+    const g = F.grip, k = j >> 1, side = j & 1 ? -1 : 1;
+    const dir = gripAxis, wing = gripSide;
+    const tail = gripSize * (0.72 + 0.32 * k);
+    const dx = gripSize * (0.19 + 0.09 * g.load);
+    const dy = gripSize * side * (0.33 - 0.04 * k) * (1 - 0.5 * g.load);
+    HX = dir.x * dx - wing.x * dy; HY = dir.y * dx - wing.y * dy; HZ = dir.z * dx - wing.z * dy;
+    X = g.x + dir.x * tail + wing.x * dy;
+    Y = g.y + dir.y * tail + wing.y * dy;
+    Z = g.z + dir.z * tail + wing.z * dy;
+    W = -(1.52 - 0.16 * k);
+    tint(g.hot > 0.35 ? ROPE_AMBER : hues[j & 1], 0.88 - 0.09 * k,
+      (0.24 + 0.36 * g.load) * pulse(-k * 0.105));
   }
 
   function placeChaser(j) {
@@ -786,6 +818,7 @@ export function createLivingPointer() {
       case MARK: placeMark(slot[i]); break;
       case HAND: placeHand(slot[i]); break;
       case GRIP: placeGrip(slot[i]); break;
+      case BRACE: placeBrace(slot[i]); break;
       case CHASER: placeChaser(slot[i]); break;
       case VISIT: placeVisit(i, slot[i]); break;
       case STRAND: placeStrand(slot[i]); break;
@@ -813,6 +846,13 @@ export function createLivingPointer() {
       // Thrown: the hands go forward with it before they turn back.
       push[i * 2] = F.hands.ux * (16 + 14 * odd[i]); push[i * 2 + 1] = F.hands.uz * (16 + 14 * odd[i]);
     }
+    if ((was === BRACE || was === GRIP) && !F.grip.on && !F.reduced && !F.asleep) {
+      // The jaws spring apart on release, then run home. The chasers
+      // alone stay behind with the flying body.
+      const spread = (slot[i] & 1 ? -1 : 1) * gripSize * (0.7 + F.grip.load);
+      push[i * 2] = gripSide.x * spread + gripAxis.x * gripSize;
+      push[i * 2 + 1] = gripSide.z * spread + gripAxis.z * gripSize;
+    }
   }
   let search = P.looseMin - 1;
   function borrow() {
@@ -824,7 +864,7 @@ export function createLivingPointer() {
     for (let i = 0; i < P.looseMin; i++) if (role[i] === LOOSE) return i;
     return -1;
   }
-  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0];
+  const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0, 0.23];
 
   function assign() {
     const m = F.mark, h = F.hands, g = F.grip;
@@ -840,6 +880,7 @@ export function createLivingPointer() {
       take(HAND, h.n * perHand);
     }
     if (chaseOn) take(CHASER, P.chasers);
+    if (g.on && !F.asleep) take(BRACE, 2 * Math.min(free >> 1, Math.floor(4 * g.heavy + 0.5)));
     // Waking is everyone not busy, the ones by the hand too: the hand has only its dot until they come.
     if (pourT >= 0 && pourT < P.pourS) { free += P.looseMin; take(POUR, POURING); }
     else if (pourT < 0 && F.nest.on) take(POUR, 40);
@@ -1018,7 +1059,7 @@ export function createLivingPointer() {
     mesh, geometry, material, uniforms, draw, settle, visit,
     /** The layout under the mark has changed (a new target, another kind of thing): everyone closes again. */
     reseatMark() { seat[MARK]++; },
-    reseatGrip() { seated[GRIP] = -1; },
+    reseatGrip() { seated[GRIP] = seated[BRACE] = -1; },
     /** A run opens: out of the hull and on to the cursor, spiralling, in about a second. */
     open(frame) {
       F = frame; settle(); openT = 0;

@@ -340,8 +340,8 @@ import { PROPULSION_PROFILES, resolvePropulsionProfile } from '../core/flight/pr
 import {
   resolveForceNeonScale,
   MASSLINE_CABLE_BLUE,
-  MASSLINE_CABLE_RED,
-  resolveMasslineCableRedMix,
+  MASSLINE_CABLE_AMBER,
+  resolveMasslineOverloadMix,
   resolveMasslineCableProfile,
   resolveMasslineWhipGlow,
   resolveTetherCableView,
@@ -6918,7 +6918,7 @@ export const vfx = {
     this._tetherCable = {
       mesh, core,
       centerline: createMasslineCenterline(),
-      redMix: 0,
+      overloadMix: 0,
       // Resident scratch so the frame path stays allocation-free.
       profile: resolveMasslineCableProfile({}),
       profileInput: { load: 0, taut: false, bowMagnitude: 0 },
@@ -6944,6 +6944,7 @@ export const vfx = {
       bow: 0,             // the arc as it hangs now, world units, signed
       bowSpeed: 0,
       nickAge: Infinity,  // seconds since the last nick of light left the hull
+      warningBeat: 0,
       carried: 0,         // the load the rope has settled under; a jump above it sends a nick
       strainSmooth: 0,
       loadSmooth: 0,
@@ -6952,7 +6953,7 @@ export const vfx = {
       sparkAcc: 0,        // framerate-independent spark-shed accumulator
     };
     this._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
-    this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_RED);
+    this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_AMBER);
     this._tetherColorWhite = new THREE.Color('#e6fdff');
   },
 
@@ -8857,6 +8858,7 @@ export const vfx = {
       cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
       cable.carried = cable.bow = cable.bowSpeed = 0;
       cable.nickAge = Infinity;
+      cable.warningBeat = 0;
       cable.lastSourceId = sourceId;
       cable.lastTargetId = targetId;
       cable.lastSourceGeneration = sourceGeneration;
@@ -8920,7 +8922,7 @@ export const vfx = {
     // Keep the last load colour through the release fade.
     if (live) {
       const attachment = this.state.combat?.attachments?.byId?.[attachmentId];
-      cable.redMix = resolveMasslineCableRedMix(tether, attachment, remote ? remoteTether : playerTether);
+      cable.overloadMix = resolveMasslineOverloadMix(tether, attachment, remote ? remoteTether : playerTether);
     }
 
     const strain = Math.max(0, Math.min(1.5, (tether && tether.strain) || 0));
@@ -8929,7 +8931,7 @@ export const vfx = {
       ? Math.max(0, Math.min(1, tether.load))
       : Math.min(1, strain);   // saves from before tether.load existed: degrade to the strain read
     cable.loadSmooth += (loadRaw - cable.loadSmooth) * Math.min(1, dt * 8);
-    const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.redMix));
+    const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.overloadMix));
     const phase = tether && tether.phase;
     const taut = phase === 'loaded' || phase === 'overload' || cable.loadSmooth > 0.5;
     if (live && !remote) this._lineHardware?.followLine(cable.sourcePose.rot, dx, dz, l);
@@ -8964,7 +8966,16 @@ export const vfx = {
       cable.carried = l;
     }
     const nickRun = cable.nickAge / ROPE_NICK_S;
-    const nick = masslineA11y.animatePulse && live && nickRun < 1.15 ? 1 - Math.max(0, 1 - nickRun) ** 1.6 : -1;
+    let nick = masslineA11y.animatePulse && live && nickRun < 1.15 ? 1 - Math.max(0, 1 - nickRun) ** 1.6 : -1;
+    // The first pull runs out to the hook. Strain answers with an uneven
+    // pair running back to the ship, accelerating as the line nears parting.
+    // Use the existing highlight: never a second draw or a full-line flash.
+    if (masslineA11y.animatePulse && live && cable.overloadMix > 0.35 && nickRun >= 1.29) {
+      const beat = cable.warningBeat;
+      if (beat < 0.39) nick = 1 - beat / 0.39;
+      else if (beat >= 0.48 && beat < 0.75) nick = 1 - (beat - 0.48) / 0.27;
+      cable.warningBeat = (beat + step * (0.72 + 0.46 * cable.overloadMix)) % 1.21;
+    } else cable.warningBeat = 0;
 
     const lineVisual = readLineVisualProfile(this.state, this._lineVisualScratch ||= {});
     // That pixel floor is measured from the pilot's own tether. A bridle or a snare has none, so
@@ -8985,12 +8996,12 @@ export const vfx = {
     cable.windowGlow += (windowTarget - cable.windowGlow)
       * (1 - Math.exp(-(windowTarget > cable.windowGlow ? 18 : 8) * step));
 
-    // Blue at the edge, warming to red on the rated load only. The heart is a pale tint of the same
-    // hue, so stress shows across the whole hairline and not just in its rim.
-    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);
+    // Reserve red for the enemy. At the limit a hot white wire shows
+    // through the amber jacket, even if travelling light is disabled.
+    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.overloadMix);
     const uniforms = cable.mesh.material.uniforms;
     uniforms.uRopeColor.value[0].copy(this._ctmp);
-    uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, (0.5 + 0.3 * l) * (1 - 0.55 * cable.redMix));
+    uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, 0.5 + 0.3 * l + 0.12 * cable.overloadMix);
     // Let stored energy show before release, even when bloom spill is off.
     const stored = resolveMasslineWhipGlow(tether);
     uniforms.uRopeLight.value[0] = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow
@@ -9020,7 +9031,7 @@ export const vfx = {
     writeMasslineCenterline(cable.centerline, curve);
     uniforms.uRopeSpan.value[0] = cable.centerline.length;
 
-    const fray = Math.max(0, (cable.redMix - 0.35) / 0.65); // Open the strands only well into the red.
+    const fray = Math.max(0, (cable.overloadMix - 0.35) / 0.65);
     const rope = cable.ropeFrame;
     rope.halfWidth = profile.coreHalfWidth;
     rope.load = l;

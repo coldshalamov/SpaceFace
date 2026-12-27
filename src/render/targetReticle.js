@@ -349,8 +349,8 @@ export function createTargetReticle({
       }
       g.wpp = wppAt(camera, g.x, g.z, g.y);
       g.reach = line?.length || d;
-      g.load = Math.min(1, Math.max(0, cable.loadSmooth || 0, cable.strainSmooth || 0, cable.redMix || 0));
-      g.hot = Math.max(0, Math.min(1, cable.redMix || 0));
+      g.load = Math.min(1, Math.max(0, cable.loadSmooth || 0, cable.strainSmooth || 0, cable.overloadMix || 0));
+      g.hot = Math.max(0, Math.min(1, cable.overloadMix || 0));
       const mass = Number(body.mass) || 0;
       g.heavy = mass / (mass + 60);
       if (id !== was) swarm.reseatGrip();
@@ -471,9 +471,19 @@ export function createTargetReticle({
 
     const pilot = state.entities?.get?.(state.playerId);
     F.ship.on = !!(pilot && pilot.alive !== false && presentedXZ(state, pilot, at));
+    F.ship.stowing = false;
     if (F.ship.on) {
       F.ship.gx = at.x; F.ship.gz = at.z; toLocal(at.x, at.z, tl);
       F.ship.x = tl.x; F.ship.z = tl.z; F.ship.r = Math.max(4, Number(pilot.radius) || 8);
+      if (F.pilotView > 0 && F.pilotView < 1 && !F.reduced && !F.asleep
+        && camera?.matrixWorldInverse && camera.projectionMatrix) {
+        eye.set(tl.x, 0, tl.z).applyMatrix4(camera.matrixWorldInverse);
+        if (eye.z < 0) {
+          eye.applyMatrix4(camera.projectionMatrix);
+          F.ship.nx = eye.x; F.ship.ny = eye.y;
+          F.ship.stowing = Math.abs(eye.x) <= 1 && Math.abs(eye.y) <= 1;
+        }
+      }
     }
     const coil = F.asleep ? state.entities?.get?.(state.player.pointerBond.coilId) : null;
     F.nest.on = !!(coil && coil.alive !== false && presentedXZ(state, coil, at));

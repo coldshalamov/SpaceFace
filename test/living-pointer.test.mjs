@@ -65,6 +65,34 @@ test('the claw sits on the Rope, never over the ball', () => {
   p.dispose();
 });
 
+test('the grip borrows paired braces for weight and folds them under tension without covering the load', () => {
+  const { p, F, run } = rig();
+  F.reduced = true;
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 0.06 });
+  const braces = () => {
+    const out = [];
+    for (let i = 0; i < GRAINS; ++i) {
+      const g = p.grain(i);
+      if (g.role === ROLE.BRACE) out.push(g);
+    }
+    return out;
+  };
+  run(STEP);
+  assert.equal(p.count(ROLE.BRACE), 0);
+  F.grip.heavy = 0.8;
+  run(STEP);
+  const open = braces();
+  assert.equal(open.length, 6);
+  assert.ok(open.every(g => g.drawn && g.x > F.grip.x));
+  F.grip.load = F.grip.hot = 1;
+  run(STEP);
+  assert.ok(braces().every((g, i) => Math.abs(g.z) < Math.abs(open[i].z)));
+  F.grip.on = false;
+  run(STEP);
+  assert.equal(p.count(ROLE.LOOSE), GRAINS);
+  p.dispose();
+});
+
 test('a point-blank pilot lock stays compact through a flyby and opens back out overhead', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 9, x: 20, z: 10, radius: 44, r: 35, klass: 'hostile', wpp: 0.03 });

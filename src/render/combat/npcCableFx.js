@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bodyDrawn } from '../entityMeshVisibility.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { presentedAlpha } from '../presentedFrameRecord.js';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, resolveMasslineCableProfile, resolveMasslineScreenWidthScale } from '../masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline } from '../masslineCableSurface.js';
 import {
   ROPE_LINES, addRope, beginRopes, createMasslineRopeMaterial, createRopeFleetSurface, endRopes,
@@ -61,7 +61,7 @@ export class NpcCableFx {
     this.bounds = new THREE.Sphere();
     this.a = { x: 0, z: 0 };
     this.b = { x: 0, z: 0 };
-    this.stress = new THREE.Color(MASSLINE_CABLE_RED);
+    this.stress = new THREE.Color(MASSLINE_CABLE_AMBER);
     this.profileInput = { load: 0, bowMagnitude: 0 };
     this.profile = {};
     this.view = { worldPerPixel: 0 };

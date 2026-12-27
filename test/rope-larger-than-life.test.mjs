@@ -10,7 +10,7 @@ import { audio } from '../src/audio/audioSystem.js';
 import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { vfx } from '../src/render/vfx.js';
-import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_AMBER, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
@@ -138,7 +138,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
       / Math.hypot(at.x[end] - at.x[0], at.z[end] - at.z[0]);
     assert.ok(Math.abs(off) < 0.6, `the working line is straight, no wave on it (${off.toFixed(2)} WU at ${i}/${end})`);
   }
-  assert.equal(cable.redMix, 0);
+  assert.equal(cable.overloadMix, 0);
   assert.ok(u.uRopeColor.value[0].b > u.uRopeColor.value[0].r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
@@ -157,12 +157,30 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
     { x: (rock.x - me.x) / away * kick, z: (rock.z - me.z) / away * kick }), 'the line is braced');
   f.sim.step(SIM_DT);
   fx._updateTetherCable(SIM_DT);
-  assert.ok(cable.redMix > 0.99, `at its limit (redMix ${cable.redMix})`);
-  assert.equal(u.uRopeColor.value[0].getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
+  assert.ok(cable.overloadMix > 0.99, `at its limit (overloadMix ${cable.overloadMix})`);
+  const edge = u.uRopeColor.value[0];
+  assert.equal(edge.getHex(), MASSLINE_CABLE_AMBER);
+  assert.ok(edge.r > edge.g && edge.g > 0.45 && edge.b < 0.1, 'overload reads amber, distinct from hostile red');
   const heart = u.uRopeCore.value[0];
-  assert.ok(heart.r > heart.g * 1.3 && heart.r > heart.b * 1.3, 'to its heart, not only at the edge');
-  assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so red is not the only sign');
+  assert.ok(Math.min(heart.r, heart.g, heart.b) > 0.75, 'the core burns white');
+  assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so colour is not the only sign');
   assert.ok(pixels() < 3, `owner, 12-14: at full load it is still thin (${pixels().toFixed(2)} px)`);
+  // Hold this overloaded pose on screen through the first pull and the pair of answering pulses.
+  let prior = -1;
+  const beats = [];
+  for (let i = 0; i < 135; ++i) {
+    fx._updateTetherCable(1 / 60);
+    const nick = u.uRopeNick.value[0];
+    if (nick >= 0 && prior < 0) beats.push([]);
+    if (nick >= 0) beats.at(-1).push(nick);
+    prior = nick;
+  }
+  const replies = beats.filter(beat => beat[0] > 0.9 && beat.at(-1) < 0.1);
+  assert.ok(replies.length >= 2 && replies[0].length > replies[1].length, 'uneven doublet travels from the load to the ship');
+  f.state.settings.video.motionReduce = true;
+  fx._updateTetherCable(1 / 60);
+  assert.equal(u.uRopeNick.value[0], -1);
+  assert.equal(edge.getHex(), MASSLINE_CABLE_AMBER, 'the stationary warning remains');
 });
 
 test('the Rope leaves from under the keel, so a target behind the ship never draws over it', async t => {

@@ -869,12 +869,12 @@ const lineLook = powerIdentity('massline').picture;
 export const MASSLINE_LINE_COLOR = lineLook.thread;
 
 export const MASSLINE_CABLE_BLUE = lineLook.slack;
-export const MASSLINE_CABLE_RED = lineLook.overload;
+export const MASSLINE_CABLE_AMBER = lineLook.overload;
 
-// Only the rated load can turn a line red. The committed pose omits the HUD's
+// Only the rated load can turn a line amber. The committed pose omits the HUD's
 // tensionEstimate, so pair it with the same hold if the attachment isn't present.
 // tether.load includes capture and swing glow, and strain misses stored recoil.
-export function resolveMasslineCableRedMix(tether, attachment, mirror) {
+export function resolveMasslineOverloadMix(tether, attachment, mirror) {
   const ratio = attachment?.state === 'active' && attachment.targetId === tether.targetId
     ? attachment.loadRatio : undefined;
   const estimate = mirror?.active && mirror.attachmentId === tether.attachmentId

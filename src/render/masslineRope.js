@@ -49,7 +49,7 @@ const FRAGMENT = /* glsl */`
   varying float vSide;
   // One of each per line.
   uniform vec2 uRopeFlow;                 // pilot only: phase and strength of the stored throw
-  uniform vec3 uRopeColor[${ROPE_LINES}];      // the edge: the pilot's is blue, warming to red with the rated load
+  uniform vec3 uRopeColor[${ROPE_LINES}];      // the edge: the pilot's is blue, warming to amber with the rated load
   uniform vec3 uRopeCore[${ROPE_LINES}];   // the pale heart
   uniform float uRopeLight[${ROPE_LINES}];
   uniform float uRopeCover[${ROPE_LINES}];
