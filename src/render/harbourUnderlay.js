@@ -381,12 +381,17 @@ function nearSide(cut, s, i, rng) {
     box(s, 13.4, 34, BLOCK - 2, 2, 28, OCHRE);
     for (const side of [-1, 1]) box(s + side * 6, 15.5, 34, 5, 3, 20, STEEL);
     box(s, 16, 34, 1.6, 2, 24, WARM, PLATE, 0.7);
-  } else if (use === 1) { // tanks: boxes turned against each other read as drums from above
-    for (const t of [25, 43]) for (const turn of [0, Math.PI / 6, Math.PI / 3]) {
-      box(s, 5, t, 14, 13, 14, i % 3 ? BONE : OXIDE, PLATE, 0, turn);
-      box(s, 12.2, t, 8, 1.6, 8, STEEL, PLATE, 0, turn);
+  } else if (use === 1) { // paired pressure vessels fed by a common overhead manifold
+    for (const t of [25, 43]) {
+      const shell = i % 3 ? BONE : OXIDE;
+      box(s, 4.2, t, 18, 9, 12, STEEL);
+      box(s, 5.1, t, 15, 11.2, 15, shell);
+      box(s, 11, t, 11, 1.8, 13, shell);
+      box(s, 12.2, t, 7, 1.2, 7, GRAPHITE, PLATE, 0, Math.PI / 4);
+      box(s, 13.2, t, 4.6, 1, 4.6, STEEL);
+      box(s + 5.8, 11.4, t, 2, 1.8, 9, OCHRE, HAZARD);
     }
-    box(s, 9, 34, 2, 2, 22, OCHRE);
+    box(s, 14.1, 34, 1.6, 1.5, 20, OCHRE);
   } else if (use === 2) { // berth: a finger pier out to the barges
     box(s, -2, 62, 9, 3, 26, DECK);
     box(s, 0, 74, 10, 1.4, 3, OCHRE, HAZARD);
@@ -499,9 +504,56 @@ function instanced(geometry, material, pieces, name) {
   pieces.forEach((piece, i) => mesh.setColorAt(i, tint.setHex(piece.color)));
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.matrixAutoUpdate = false;
-  // The line crosses any view of the harbour, whichever way the pilot leaves it.
-  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(YARD.x, YARD.deck, YARD.z), YARD.reach + 190);
+  // Keep a conservative bound for other cameras even when the pilot sees a short prefix.
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(YARD.x, YARD.deck, YARD.z), YARD.reach + 210);
   return mesh;
+}
+
+// Pack the spine first and both terminal buildings last. Most of the opening
+// sees just the middle. Shortening a single draw never moves any GPU data.
+function packRailBlocks(pieces) {
+  const cells = new Map();
+  const pieceBox = new THREE.Box3();
+  for (const piece of pieces) {
+    const e = piece.local.elements;
+    const cell = Math.trunc(e[12] / (4 * BLOCK));
+    let block = cells.get(cell);
+    if (!block) cells.set(cell, block = { pieces: [], box: new THREE.Box3() });
+    block.pieces.push(piece);
+    // Exact extents of a rotated, scaled unit box in the yard frame.
+    const dx = (Math.abs(e[0]) + Math.abs(e[4]) + Math.abs(e[8])) * .5;
+    const dy = (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) * .5;
+    const dz = (Math.abs(e[2]) + Math.abs(e[6]) + Math.abs(e[10])) * .5;
+    pieceBox.min.set(e[12] - dx, e[13] - dy, e[14] - dz);
+    pieceBox.max.set(e[12] + dx, e[13] + dy, e[14] + dz);
+    block.box.union(pieceBox);
+  }
+  const blocks = [];
+  pieces.length = 0;
+  for (const cell of [...cells.keys()].sort((a, b) => Math.abs(a) - Math.abs(b))) {
+    const block = cells.get(cell);
+    // Gantries before their foundations for early depth rejection.
+    block.pieces.sort((a, b) => b.local.elements[13] - a.local.elements[13]);
+    pieces.push(...block.pieces);
+    blocks.push({ end: pieces.length, box: block.box.expandByScalar(1) });
+  }
+  return blocks;
+}
+
+// Swept limits including train tails inside the halls, the whole wheel,
+// crane travel and the highest barge beacon. Movement is clock-driven.
+const trafficBounds = new THREE.Box3(new THREE.Vector3(-810, -18, -108), new THREE.Vector3(810, 120, 108));
+
+function visibleRailCount(handle, camera) {
+  const { blocks, matrix, group, frame, frustum } = handle;
+  if (!camera?.isCamera) return blocks[blocks.length - 1].end;
+  camera.updateWorldMatrix(true, false);
+  matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrix).multiply(frame);
+  frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
+  for (let i = blocks.length - 1; i >= 0; --i) {
+    if (frustum.intersectsBox(blocks[i].box)) return blocks[i].end;
+  }
+  return 0;
 }
 
 /** Build the yard for a sector, or null where there is none. */
@@ -522,10 +574,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   // and the port reject its hidden pixels before running the yard shader.
   const material = markWideReceiver(createYardMaterial(sun, approach, pilot, lifts, engines), { underlay: true });
   const bodies = cutMoving(moving);
-  // Sort the fixed pieces once, before packing the instance attributes.
-  // Put the gantries and rails ahead of their wide foundations. The indices
-  // for live trains, spreaders and loads still refer to the original order.
-  standing.pieces.sort((a, b) => b.local.elements[13] - a.local.elements[13]);
+  const blocks = packRailBlocks(standing.pieces);
   const still = instanced(box, material, standing.pieces, 'Helios_Freight_Line');
   const live = instanced(box, material, moving.pieces, 'Helios_Freight_Traffic');
   box.dispose();
@@ -540,7 +589,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   group.add(still, live);
   const handle = {
     sectorId, centre, group, still, live, bodies, disposed: false, elapsed: NaN,
-    state: options.state, pilot, lifts, engines,
+    state: options.state, pilot, lifts, engines, blocks, frustum: new THREE.Frustum(),
     pieces: moving.pieces, sun, approach, frame, matrix, pose: new THREE.Matrix4(), origin: { x: NaN, z: NaN }, local: { x: 0, z: 0 },
   };
   placeInFrame(handle, options.frameOrigin);
@@ -644,9 +693,16 @@ function placeInFrame(handle, frameOrigin) {
 }
 
 /** Advance the traffic to `time` (the background's own clock) and follow the render frame. */
-export function updateHarbourUnderlay(handle, time, frameOrigin) {
+export function updateHarbourUnderlay(handle, time, frameOrigin, camera = null) {
   if (!handle || handle.disposed) return;
   placeInFrame(handle, frameOrigin);
+  const count = visibleRailCount(handle, camera);
+  handle.still.count = count;
+  handle.still.visible = count > 0;
+  // The train and crane uniforms also light static iron. Keep them ticking
+  // while any of the line is on screen, then resume at absolute time.
+  handle.live.visible = count > 0 || handle.frustum.intersectsBox(trafficBounds);
+  if (!handle.live.visible) return;
   const state = handle.state;
   const ship = state?.entities?.get(state.playerId);
   if (ship?.pos && ship.alive !== false) {

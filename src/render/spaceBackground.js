@@ -3632,7 +3632,7 @@ export class SpaceBackground {
     if (backdropHidden) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
-    if (harbour?.group.visible) updateHarbourUnderlay(harbour, this.bgTime, this.state?.world?.frameOrigin);
+    if (harbour?.group.visible) updateHarbourUnderlay(harbour, this.bgTime, this.state?.world?.frameOrigin, this.camera);
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;
     const cz = Number.isFinite(camPos.z) ? camPos.z : 0;
     this.camX = cx; this.camZ = cz;

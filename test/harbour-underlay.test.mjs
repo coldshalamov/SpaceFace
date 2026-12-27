@@ -62,6 +62,45 @@ test('trains, cranes, barges and the counting wheel all work, from the clock alo
   assert.equal(harbourWheelTeeth(3.1), 2);
 });
 
+test('the freight line shortens in frame, sleeps on departure and returns in phase after a rebase', t => {
+  const yard = buildHarbourUnderlay('sector_helios_prime');
+  t.after(() => disposeHarbourUnderlay(yard));
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 14000);
+  const aim = (x, z) => {
+    camera.position.set(x, 144, z - 80);
+    camera.lookAt(x, 0, z);
+  };
+  const full = yard.still.count, staticVersion = yard.still.instanceMatrix.version;
+  aim(1340, -415);
+  updateHarbourUnderlay(yard, 1, null, camera);
+  assert.ok(yard.still.count > 0 && yard.still.count < full * .6);
+  assert.equal(yard.live.visible, true);
+  const view = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const unit = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
+  const matrix = new THREE.Matrix4();
+  for (let i = yard.still.count; i < full; i++) {
+    yard.still.getMatrixAt(i, matrix);
+    assert.equal(view.intersectsBox(unit.clone().applyMatrix4(matrix.premultiply(yard.group.matrix))), false,
+      `omitted rail piece ${i} still on camera`);
+  }
+  const version = yard.live.instanceMatrix.version;
+  aim(638.72, 344.37);
+  updateHarbourUnderlay(yard, 20, null, camera);
+  assert.equal(yard.still.visible, false);
+  assert.equal(yard.live.visible, false);
+  assert.equal(yard.live.instanceMatrix.version, version, 'no hidden traffic upload');
+  aim(1340 + 4096, -415);
+  updateHarbourUnderlay(yard, 21, { x: -4096, z: 0 }, camera);
+  assert.equal(yard.still.visible && yard.live.visible, true);
+  const reentered = yard.live.instanceMatrix.array.slice();
+  updateHarbourUnderlay(yard, 20, null);
+  updateHarbourUnderlay(yard, 21, null);
+  assert.deepEqual(yard.live.instanceMatrix.array, reentered);
+  assert.equal(yard.still.count, full);
+  assert.equal(yard.still.instanceMatrix.version, staticVersion);
+});
+
 test('the yard stays under the station through a frame rebase', t => {
   const scene = new THREE.Scene();
   const state = { world: { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 } };
