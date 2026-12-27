@@ -98,6 +98,20 @@ const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
   DOMAIN_MIRROR_KEYS.filter(key => !key.includes('.')));
 const EMPTY_AUX_ROWS = Object.freeze([]);
 
+// Shots omitted from the body table arrive in full weapon snapshots. Project
+// all three axes from that receipt so a held/repeated frame cannot compound drift.
+export function projectWeaponVfxPositions(model, simTime) {
+  if (!model.weaponVfxProjectiles.size || !Number.isFinite(simTime)) return;
+  const age = Math.min(.5, Math.max(0, simTime - model.weaponVfxTime));
+  for (const row of model.weaponVfxProjectiles.values()) {
+    if (row.alive === false) continue;
+    row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
+    row.pos.x = row.replyX + row.vel.x * age;
+    row.pos.y = row.replyY + row.vel.y * age;
+    row.pos.z = row.replyZ + row.vel.z * age;
+  }
+}
+
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
   if (shot?.fortifyDeviceId !== 'kinetic_turret' || !Number.isSafeInteger(shot.ownerGeneration)
@@ -1179,30 +1193,6 @@ function buildLane({
     row.bank = pose.latestBank;
     row.pitch = pose.latestPitch;
   }
-  // Weapon-VFX projectiles are not journaled bodies, so the pose table does not carry them; they
-  // arrive by reply. Between replies (or while replies lag) each one flies on from its last reply
-  // state along its own velocity at the table's sim time, instead of hanging mid-air.
-  const projectileBases = new Map();
-  function stampProjectileBases(simTime) {
-    const t = Number.isFinite(simTime) ? simTime : 0;
-    for (const [id, row] of readModel.weaponVfxProjectiles) {
-      let b = projectileBases.get(id);
-      if (!b) projectileBases.set(id, b = { x: 0, y: 0, z: 0, t: 0 });
-      b.x = row.pos.x; b.y = row.pos.y; b.z = row.pos.z; b.t = t;
-    }
-    for (const id of projectileBases.keys()) if (!readModel.weaponVfxProjectiles.has(id)) projectileBases.delete(id);
-  }
-  function flyProjectilesTo(simTime) {
-    if (!readModel.weaponVfxProjectiles.size || !Number.isFinite(simTime)) return;
-    for (const [id, row] of readModel.weaponVfxProjectiles) {
-      const b = projectileBases.get(id);
-      if (!b || row.alive === false) continue;
-      const age = Math.min(0.5, Math.max(0, simTime - b.t));
-      row.prevPos.x = row.pos.x; row.prevPos.z = row.pos.z;
-      row.pos.x = b.x + row.vel.x * age;
-      row.pos.z = b.z + row.vel.z * age;
-    }
-  }
   function outcomeCoverageWithPresentedClock(coverage) {
     if (!coverage || !combatFrameView) return coverage;
     if (Number.isFinite(coverage.presentedTimeS)) {
@@ -1242,7 +1232,7 @@ function buildLane({
         dirtyActorAngleIds.clear();
         applyPoseFeedToFacade(poseFeed.snapshot);
       }
-      if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
+      if (!combatDrawEnabled) projectWeaponVfxPositions(readModel, poseFeed.snapshot.simTime);
     } else {
       poseFacadePending = true;
     }
@@ -2023,8 +2013,7 @@ function buildLane({
       msg.lifecycleGeneration === lifecycleGeneration ? state : null, msg.lifecycleGeneration, msg.admissionGeneration);
     if (msg.initRebuild?.pack) foldPackIntoReadModel(msg.initRebuild.start, msg.initRebuild.end, true);
     if (Array.isArray(msg.weaponVfxProjectiles)) {
-      applyWeaponVfxProjectiles(readModel, msg.weaponVfxProjectiles);
-      stampProjectileBases(msg.simTime);
+      applyWeaponVfxProjectiles(readModel, msg.weaponVfxProjectiles, msg.simTime);
     }
     applyLaneAuxDelta(msg);
     applyDomainUpdates(msg.domainUpdates, msg.lifecycleGeneration);
@@ -2308,8 +2297,7 @@ function buildLane({
       retireMissingFullRebuild(start, end) { retireMissingFullRebuildEntities(start, end, true); },
       applyWeaponVfx(rows, simTime) {
         if (!Array.isArray(rows)) return;
-        applyWeaponVfxProjectiles(readModel, rows);
-        stampProjectileBases(simTime);
+        applyWeaponVfxProjectiles(readModel, rows, simTime);
       },
       applyVitals(rows, lg) {
         applyLaneEntityVitals(rows, lg === lifecycleGeneration ? state : null, lg);

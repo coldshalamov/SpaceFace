@@ -421,7 +421,8 @@ export function createReadModel() {
 
 const snapshotStamp = Symbol('weaponVfxSnapshot');
 
-export function applyWeaponVfxProjectiles(readModel, projectileInfos) {
+export function applyWeaponVfxProjectiles(readModel, projectileInfos, simTime = 0) {
+  readModel.weaponVfxTime = finite(simTime);
   // Missing rows retire on a full snapshot. Skip even that sweep when all
   // ids survived. Repeated ids in one packet must count only once.
   const generation = ++readModel.weaponVfxGeneration;
@@ -449,9 +450,9 @@ export function applyWeaponVfxProjectiles(readModel, projectileInfos) {
     }
     row.team = Number.isFinite(info.team) ? info.team : 0;
     row.ownerId = Number.isSafeInteger(info.ownerId) ? info.ownerId : null;
-    row.pos.x = finite(info.x);
-    row.pos.y = finite(info.y);
-    row.pos.z = finite(info.z);
+    row.pos.x = row.replyX = finite(info.x);
+    row.pos.y = row.replyY = finite(info.y);
+    row.pos.z = row.replyZ = finite(info.z);
     row.prevPos.x = finite(info.prevX, row.pos.x);
     row.prevPos.y = finite(info.prevY, row.pos.y);
     row.prevPos.z = finite(info.prevZ, row.pos.z);

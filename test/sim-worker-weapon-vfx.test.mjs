@@ -7,7 +7,7 @@ import { applyWeaponVfxProjectiles, createReadModel } from '../src/sim/runtime/s
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createProjectileDrawWriter, createProjectileDrawView } from '../src/runtime/projectileDrawFrames.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createSimLaneRuntime, projectWeaponVfxPositions } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
@@ -50,6 +50,27 @@ test('full shot snapshots retire missing ids even with duplicates, and only memb
   assert.equal(model.weaponVfxVersion, version + 2);
   applyWeaponVfxProjectiles(model, []);
   assert.equal(model.weaponVfxProjectiles.size, 0);
+});
+
+test('reply-fed shots keep climbing between worker packets and re-anchor on a reused id', () => {
+  const model = createReadModel();
+  const shot = { entityId: 7, x: 4, y: -24, z: 16, prevY: -28, vx: 96, vy: 280, vz: 88 };
+  applyWeaponVfxProjectiles(model, [shot], 12);
+  const bolt = model.weaponVfxProjectiles.get(7);
+  projectWeaponVfxPositions(model, 12.125);
+  assert.deepEqual(bolt.prevPos, { x: 4, y: -24, z: 16 });
+  assert.deepEqual(bolt.pos, { x: 16, y: 11, z: 27 });
+  projectWeaponVfxPositions(model, 12.125);
+  assert.equal(bolt.pos.y, 11);
+  projectWeaponVfxPositions(model, 15);
+  assert.equal(bolt.pos.y, 116);
+  applyWeaponVfxProjectiles(model, [shot, { ...shot, y: 60, vy: -96 }], 15);
+  projectWeaponVfxPositions(model, 15.25);
+  assert.equal(bolt.prevPos.y, 60);
+  assert.equal(bolt.pos.y, 36);
+  applyWeaponVfxProjectiles(model, [{ entityId: 7, x: 1, vx: 40 }], 16);
+  projectWeaponVfxPositions(model, 15.9);
+  assert.deepEqual(bolt.pos, { x: 1, y: 0, z: 0 });
 });
 
 test('committed bolts carry the authored bank, disc and flame wakes across reused ids', t => {
