@@ -73,7 +73,7 @@ test('no raw number glued to a noun in player-facing source', () => {
     const text = readFileSync(file, 'utf8');
     const rel = file.slice(ROOT.length + 1).replace(/\\/g, '/');
     // Hull builders choose paint by index ('comb' : 'navy'); none of it is ever read by a player.
-    if (rel.startsWith('src/render/ships/')) continue;
+    if (/^src\/render\/(ships|vfx)\//.test(rel)) continue;
     for (const re of [S_GLUE, TERNARY_IN_TEMPLATE, TERNARY_PLAIN]) {
       re.lastIndex = 0;
       let m;

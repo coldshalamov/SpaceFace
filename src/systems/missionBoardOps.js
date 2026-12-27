@@ -2593,7 +2593,7 @@ export const missionBoardOps = {
         line = `${p.clearCount} hostiles sitting on the lanes near ${destName}. Clear the lane.`;
         break;
       case 'recon_scan':
-        line = `Scan ${p.scanTargets} ${p.scanTargets === 1 ? 'site' : 'sites'} near ${destName}. Get close.`;
+        line = `Scan ${counted(p.scanTargets, 'site')} near ${destName}. Get close.`;
         break;
       case 'passenger_transport':
         line = p.passenger

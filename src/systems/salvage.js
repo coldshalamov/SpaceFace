@@ -25,11 +25,7 @@ import { pickWreckMission, wreckMissionById } from '../data/wreckMissions.js';
 import { buildAdventureOffer } from './wreckCourt.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_NAME_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
-
-
-function spokenUnits(n) {
-  return `${n} unit${n === 1 ? '' : 's'}`;
-}
+import { counted, pluralWord } from '../core/numberFormat.js';
 
 function spokenCommodity(id) {
   const name = COMMODITY_NAME_BY_ID.get(id);
@@ -1310,8 +1306,8 @@ export const salvage = {
       if (!this.bus) return;
       this.bus.emit('toast', {
         text: accepted > 0
-          ? `Cradle held the core — the bay took ${spokenUnits(accepted)} and ${spokenUnits(refused)} ${refused === 1 ? 'is' : 'are'} still on it.`
-          : `Cradle held the core — no room in the bay. ${spokenUnits(refused)} ${refused === 1 ? 'stays' : 'stay'} on the core.`,
+          ? `Cradle held the core — the bay took ${counted(accepted, 'unit')} and ${counted(refused, 'unit')} ${pluralWord(refused, 'is', 'are')} still on it.`
+          : `Cradle held the core — no room in the bay. ${counted(refused, 'unit')} ${pluralWord(refused, 'stays', 'stay')} on the core.`,
         kind: 'warn', ttl: 4,
       });
       if (lost > 0) {
