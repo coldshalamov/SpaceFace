@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { POOL_CAPS } from '../src/core/poolCaps.js';
 import { vfx } from '../src/render/vfx.js';
+import { resolveProjectileTrailProfile, buildProjectileTrailSpawnPlan } from '../src/render/vfxProfiles.js';
 
 function makeOwner() {
   const scene = new THREE.Scene();
@@ -71,6 +72,39 @@ test('live streak producers spawn once into the lean family and age out on the G
     assert.equal(system._integrateTrailStreaks, undefined);
     pool.advance(2);
     assert.equal(pool.liveCount('streak'), 0, 'streaks retire by age on the GPU clock');
+  } finally {
+    system.destroy();
+  }
+});
+
+test('an airborne wake follows the submitted missile through a climb and a vertical dive', () => {
+  const { system } = makeOwner();
+  try {
+    const pool = system._leanEffects;
+    const profile = resolveProjectileTrailProfile('wpn_missile_rack_m');
+    const missile = { pos: { x: 64, y: 30, z: 10 }, vel: { x: 30, y: 40, z: 0 }, radius: 2 };
+    const shown = { x: 61, y: 26, z: 10 };
+    const plan = buildProjectileTrailSpawnPlan(profile, missile, 1, null, shown);
+    assert.equal(plan.mode, 'propelled');
+    system._executeProjectileTrailPlan(plan, system._projectileTrailDiag);
+    assert.equal(pool.liveCount('streak'), 1);
+    const plume = pool.evaluate('streak', 0);
+    assert.ok(Math.abs(plume.x - (61 - 1.3 * 0.6)) < 0.00001);
+    assert.ok(Math.abs(plume.y - (26 - 1.3 * 0.8 + 0.12)) < 0.00001);
+    assert.ok(Math.abs(plume.ax + 0.6) < 0.00001 && Math.abs(plume.ay + 0.8) < 0.00001);
+    pool.advance(0.025);
+    assert.ok(pool.evaluate('streak', 0).y > plume.y);
+    missile.vel = { x: 0, y: -40, z: 0 };
+    buildProjectileTrailSpawnPlan(profile, missile, 1, plan);
+    assert.equal(plan.skip, false);
+    system._executeProjectileTrailPlan(plan, system._projectileTrailDiag);
+    assert.equal(pool.evaluate('streak', 1).ay, 1);
+    missile.pos = { x: 0, z: 4 };
+    missile.vel = { x: 88, z: 0 };
+    buildProjectileTrailSpawnPlan(profile, missile, 1, plan);
+    assert.equal(plan.vel.y, 0);
+    assert.equal(plan.origin.y, 0);
+    assert.equal(plan.backVel.y, 0);
   } finally {
     system.destroy();
   }

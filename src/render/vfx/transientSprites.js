@@ -188,7 +188,7 @@ export function createTransientSpriteMethods({
       return this._leanSpawnReceipt(slot, life, size0, size1, op0);
     },
 
-    _spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz, axisX, axisZ, admissionPriority) {
+    _spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz, axisX, axisZ, admissionPriority, vy, axisY) {
       if (!this._scene || !this._leanEffects || getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
       const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
       const w = Math.max(0.04, width);
@@ -201,10 +201,12 @@ export function createTransientSpriteMethods({
       let az = Number.isFinite(axisZ) ? axisZ : svz;
       if (Math.hypot(ax, az) < 1e-6) { ax = 1; az = 0; }
       this._trailStreakColor.set(color);
-      // The legacy instance writer placed an unset height at 0.4 (updateTrailStreakInstance).
+      // Legacy planar wisps use zero as an unset height. A climbing shot
+      // crosses zero continuously and carries its own unit vertical axis.
+      const height = axisY == null ? y || 0.4 : y ?? 0.4;
       const slot = this._leanEffects.spawnStreak(
-        local.x, (y || 0) || 0.4, local.z, svx, svz, life, baseSize, len / baseSize, Math.atan2(az, ax),
-        this._trailStreakColor.r, this._trailStreakColor.g, this._trailStreakColor.b, op0, priority,
+        local.x, height, local.z, svx, svz, life, baseSize, len / baseSize, Math.atan2(az, ax),
+        this._trailStreakColor.r, this._trailStreakColor.g, this._trailStreakColor.b, op0, priority, vy, axisY,
       );
       if (slot < 0) return null;
       // Streaks publish once per frame in _commitLeanEffects, which runs before the draw, so a
@@ -396,10 +398,10 @@ export function createTransientSpriteMethods({
     // Projectile rail wisps — thin constant-width streak; not gated on engineTrails setting.
     _spawnProjectileTrailStreak(
       x, y, z, life, width, length, op0, color, vx, vz, axisX = null, axisZ = null,
-      admissionPriority,
+      admissionPriority, vy = 0, axisY,
     ) {
       return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
-        axisX, axisZ, admissionPriority);
+        axisX, axisZ, admissionPriority, vy, axisY);
     },
 
     _activateSprite(i) {

@@ -1377,6 +1377,11 @@ export function createShipMicroMotionTracker() {
       h.contactX = payload.pos?.x;
       h.contactZ = payload.pos?.z;
       h.contactY = payload.pos?.y;
+      // The recoil read is planar. Retain the approach elevation separately
+      // for the frozen final shot after the body has left the worker.
+      const v = payload.approach;
+      const speed = v?.y ? Math.hypot(v.x, v.y, v.z) : 0;
+      h.shotY = speed ? v.y / speed : 0;
       h.attacker = payload.attackerId;
     }
     // Coalesce simultaneous hits and continuous fire without extending the hold.

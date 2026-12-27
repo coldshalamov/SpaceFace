@@ -882,6 +882,7 @@ export class WeaponVfxPresenter {
       const currLocal = this.toLocalXZ(currX, currZ, _local);
       const y = committed ? finiteOr(entity.pos.y, 0) : interpolate(prev, entity.pos, alpha, 'y');
       const from = entity.sweepFrom ?? (committed || entity.flags?.noInterp ? entity.pos : prev);
+      const fromY = finiteOr(from.y, y);
       _ribbonWorld.x = currX;
       _ribbonWorld.z = currZ;
       const onFrame = projectileOnReadableFrame(
@@ -948,10 +949,11 @@ export class WeaponVfxPresenter {
       // The first qualifying pass at 20 Hz gets the haze. Reuse this frame's
       // displayed head even when the worker already interpolated its sweep.
       if (checkNearMiss && !entity.terminal && entity.ownerId !== state.playerId && recipe.flight.mode !== FLIGHT_MODE.NONE) {
-        const dx = currLocal.x - playerX, dz = currLocal.z - playerZ;
-        const dist2 = dx * dx + dz * dz;
+        const dx = currLocal.x - playerX, dy = y - (player.pos.y || 0), dz = currLocal.z - playerZ;
+        const dist2 = dx * dx + dy * dy + dz * dz;
         if (dist2 < NEAR_MISS_RADIUS * NEAR_MISS_RADIUS && dist2 > 1.5 * 1.5) {
           this._nearMissSpec.x = currLocal.x;
+          this._nearMissSpec.y = y + 0.4;
           this._nearMissSpec.z = currLocal.z;
           this._nearMissSpec.strength = 0.55 * (1 - Math.sqrt(dist2) / NEAR_MISS_RADIUS);
           this.distortion.spawn(this._nearMissSpec);
@@ -976,7 +978,7 @@ export class WeaponVfxPresenter {
             ribbon.occupantGeneration = generation;
             ribbon.worldEpoch = worldEpoch;
             const start = this.toLocalXZ(from.x, from.z, this._prevLocal);
-            ribbon.x = start.x; ribbon.y = y; ribbon.z = start.z;
+            ribbon.x = start.x; ribbon.y = fromY; ribbon.z = start.z;
             // Exceptional wake: same bounded amplification the trail plan applied —
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
@@ -1022,8 +1024,9 @@ export class WeaponVfxPresenter {
       const rawVz = entity.vel && Number(entity.vel.z);
       let vx = Number.isFinite(rawVx) ? rawVx : 0;
       let vz = Number.isFinite(rawVz) ? rawVz : 0;
-      let speed = Math.hypot(vx, vz);
-      if (speed < 1e-5) { vx = 1; vz = 0; speed = 1; }
+      let vy = finiteOr(entity.vel?.y, 0);
+      let speed = vy ? Math.hypot(vx, vy, vz) : Math.hypot(vx, vz);
+      if (speed < 1e-5) { vx = 1; vy = vz = 0; speed = 1; }
       if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
       hexColor(threaded ? '#fff8d6' : this._flightColors.core, _color);
       const cr = _color.r; const cg = _color.g; const cb = _color.b;
@@ -1034,13 +1037,15 @@ export class WeaponVfxPresenter {
       const lodScale = dist > FULL_LOD_DISTANCE ? 0.92 : 1;
       const bolt = this._boltSpec;
       const ax = vx / speed;
+      const ay = vy / speed;
       const az = vz / speed;
       const streakSeconds = Math.max(0, recipe.flight.dashLength * lodScale)
         / PROJECTILE_STREAK_REFERENCE_SPEED;
       let travelAtHead = Infinity;
       if (Number.isFinite(entity.travelDistance)) {
         const signedPastLatest = committed
-          ? ((currX - entity.latestPos.x) * ax + (currZ - entity.latestPos.z) * az)
+          ? ((currX - entity.latestPos.x) * ax + (currZ - entity.latestPos.z) * az
+            + (y - finiteOr(entity.latestPos.y, y)) * ay)
           : 0;
         travelAtHead = Math.max(0, entity.travelDistance + signedPastLatest);
       }
@@ -1051,15 +1056,15 @@ export class WeaponVfxPresenter {
       // never back past the muzzle. The simulation's own sweep (a terminal hit, a sweepFrom) wins
       // when it reaches further. The authored head streak rides separately in bolt.length.
       const sweptLen = Math.min(travelAtHead, speed * sweepStep * BOLT_SWEEP_TAIL);
-      const sweepX = currX - from.x, sweepZ = currZ - from.z;
-      const sweep = entity.terminal || sweepX * sweepX + sweepZ * sweepZ > sweptLen * sweptLen;
+      const sweepX = currX - from.x, sweepY = y - fromY, sweepZ = currZ - from.z;
+      const sweep = entity.terminal || sweepX * sweepX + sweepY * sweepY + sweepZ * sweepZ > sweptLen * sweptLen;
       const tailLocal = this.toLocalXZ(sweep ? from.x : currX - ax * sweptLen,
         sweep ? from.z : currZ - az * sweptLen, this._prevLocal);
       bolt.entityId = entity.id;
       bolt.occupantGeneration = entity.occupantGeneration;
       bolt.x = currLocal.x; bolt.y = y; bolt.z = currLocal.z;
-      bolt.prevX = tailLocal.x; bolt.prevY = y; bolt.prevZ = tailLocal.z;
-      bolt.ax = ax; bolt.ay = 0; bolt.az = az;
+      bolt.prevX = tailLocal.x; bolt.prevY = sweep ? fromY : y - ay * sweptLen; bolt.prevZ = tailLocal.z;
+      bolt.ax = ax; bolt.ay = ay; bolt.az = az;
       bolt.length = motor ? recipe.flight.dashLength * lodScale : speed * streakTime;
       const playerBolt = !motor && entity.ownerId === (this.state && this.state.playerId);
       // Folded shots (fh2-feel-swarm-curve-13): a row carrying folds draws fatter — +10% a
@@ -1079,8 +1084,8 @@ export class WeaponVfxPresenter {
         // No smear for a powered nozzle: the flame's front sits on the actual missile rear and
         // reaches back from there (the pool anchors a streak's front at its head).
         const rear = Math.max(.35, finiteOr(entity.radius, .7));
-        bolt.x -= vx / speed * rear; bolt.z -= vz / speed * rear;
-        bolt.prevX = bolt.x; bolt.prevZ = bolt.z;
+        bolt.x -= ax * rear; bolt.y -= ay * rear; bolt.z -= az * rear;
+        bolt.prevX = bolt.x; bolt.prevY = bolt.y; bolt.prevZ = bolt.z;
       }
       this.bolts.writeBolt(bolt);
     }
@@ -1173,8 +1178,17 @@ export class WeaponVfxPresenter {
   }
 
   _markBinding(mesh, targetId) {
-    return mesh.userData?.sfStableEntityKey ?? mesh.userData?.presentationOccupantGeneration
-      ?? this.state?.entities?.get?.(targetId)?.occupantGeneration ?? mesh.uuid;
+    const key = mesh.userData?.sfStableEntityKey ?? mesh.userData?.presentationOccupantGeneration;
+    if (key != null) return key;
+    const live = this.state?.entities?.get?.(targetId);
+    if (live?.occupantGeneration != null) return live.occupantGeneration;
+    if (!live || mesh.userData?.sfBoundEntityId !== targetId) return mesh.uuid;
+    // Legacy bodies can replace a mesh while the same actor is alive.
+    // Name that lifetime without retaining a retired actor in the pools.
+    const tokens = this._legacyMarks ||= new WeakMap();
+    let token = tokens.get(live);
+    if (!token) tokens.set(live, token = Symbol());
+    return token;
   }
 
   _captureTargetLocal(targetId, x, y, z, nx, ny, nz, sx = 0, sy = 0, sz = 0, beam = null) {

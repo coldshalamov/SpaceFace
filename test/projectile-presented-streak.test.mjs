@@ -78,6 +78,34 @@ test('committed bolts use their presented position once and keep a fixed velocit
   }
 });
 
+test('a rising round points along its 3-D velocity and a diving motor stays at the missile tail', () => {
+  const { scene, state, presenter, camera } = presenterHarness();
+  const shot = committedPulse(21);
+  shot.vel = { x: 240, y: 180, z: 0 };
+  shot.latestPos.y = shot.pos.y = 32;
+  state.weaponVfxProjectiles = [shot];
+  const draw = () => {
+    state.simTime += 1 / 60;
+    presenter.update(1 / 60, { state, camera, viewportHeight: 720 });
+  };
+  draw();
+  const { head, tail, mesh } = boltAttributes(scene);
+  const axis = mesh.geometry.getAttribute('aBoltAxis');
+  assert.ok(Math.abs(axis.getY(0) - .6) < 1e-6);
+  assert.equal(head.getY(0), 32);
+  assert.equal(tail.getY(0), 32 - 180 / 60 * 1.25);
+  assert.equal(tail.getX(0), 21 - 240 / 60 * 1.25);
+  shot.occupantGeneration++;
+  shot.visualRecipe = resolveWeaponRecipe('wpn_missile_rack_m');
+  shot.vel = { x: 0, y: -80, z: 0 };
+  draw();
+  assert.equal(axis.getY(0), -1);
+  assert.equal(head.getX(0), 21);
+  assert.equal(head.getY(0), 32 + shot.radius);
+  assert.equal(tail.getY(0), head.getY(0));
+  presenter.dispose();
+});
+
 test('a fresh bolt streak is clamped to the distance travelled since spawn', () => {
   const { scene, state, presenter, camera } = presenterHarness();
   const shot = committedPulse(1.5, { travel: 1.5 });
@@ -357,7 +385,7 @@ test('one swept card reaches the committed hit, then the same id starts without 
   const view = frame.projectiles;
   state.weaponVfxProjectiles = view.entities;
   const table = createCombatTable();
-  const shot = { ...committedPulse(-2000), vel: { x: 120000, y: 0, z: 0 },
+  const shot = { ...committedPulse(-2000), vel: { x: 120000, y: 600, z: 0 },
     data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' } };
   const show = (tick, entityList) => {
     view.applyTable(table.publish({ tick, simTime: tick / 60, playerId: 9,
@@ -368,17 +396,20 @@ test('one swept card reaches the committed hit, then the same id starts without 
     return presenter.bolts.writeCount;
   };
   assert.equal(show(10, [shot]), 0);
-  frame.noteOutcome({ kind: 'projectile:hit', tick: 11, payload: { projectileId: shot.id, pos: { x: 1800, z: 0 } } });
+  frame.noteOutcome({ kind: 'projectile:hit', tick: 11, payload: { projectileId: shot.id, pos: { x: 1800, y: 9.5, z: 0 } } });
   assert.equal(show(11, []), 1, 'the segment crosses the view even with both ends outside');
   assert.equal(presenter.projectileSample.rows[0].terminal, true);
   const { head, tail } = boltAttributes(scene);
   assert.equal(head.getX(0), 1800);
   assert.equal(tail.getX(0), -2000);
+  assert.equal(head.getY(0), 9.5);
+  assert.equal(tail.getY(0), 0);
   assert.equal(show(12, []), 0);
   assert.equal(presenter.projectileSample.byId.size, 0, 'the contact interval owns the last retained row');
   shot.occupantGeneration++;
   shot.pos.x = -3;
   assert.equal(show(13, [shot]), 1);
   assert.equal(tail.getX(0), -3);
+  assert.equal(head.getY(0), 0, 'a reused row forgets the retirement height');
   presenter.dispose();
 });

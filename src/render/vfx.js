@@ -944,26 +944,26 @@ function holdKillPicture(host, rec, p) {
   const hit = body?.strike.lethal && body.strike.active ? body.strike : null;
   const weapon = hit?.weaponId ?? (p.provenance?.kind === 'weapon'
     ? p.provenance.weaponId ?? p.provenance.id : null);
-  const x = hit?.contactX ?? p.presentation?.position?.x;
-  const z = hit?.contactZ ?? p.presentation?.position?.z;
-  const dx = hit?.ax ?? p.presentation?.direction?.x;
-  const dz = hit?.az ?? p.presentation?.direction?.z;
-  const len = Math.hypot(dx, dz);
+  const x = hit?.contactX ?? p.presentation?.position?.x, z = hit?.contactZ ?? p.presentation?.position?.z;
+  const dy = hit?.shotY ?? p.presentation?.direction?.y ?? 0;
+  const flat = hit ? Math.sqrt(Math.max(0, 1 - dy * dy)) : 1;
+  const dx = (hit?.ax ?? p.presentation?.direction?.x) * flat;
+  const dz = (hit?.az ?? p.presentation?.direction?.z) * flat;
+  const len = Math.hypot(dx, dy, dz);
   if (!weapon || !(len > 0) || !Number.isFinite(x) || !Number.isFinite(z)) return;
-  const shot = rec.shot;
+  const { shot } = rec;
   shot.visualRecipe = resolveWeaponRecipe(weapon);
   if (!(shot.visualRecipe.flight.dashLength > 0)) return;
   shot.projectileId = hit?.projectileId;
   shot.ownerId = hit?.attacker ?? p.killerId;
   shot.team = host.state.entities?.get(shot.ownerId)?.team ?? p.killerTeam;
-  shot.pos.x = x;
-  shot.pos.y = hit?.contactY ?? .35;
-  shot.pos.z = z;
-  const dash = shot.visualRecipe.flight.dashLength / len;
-  shot.sweepFrom.x = x - dx * dash;
-  shot.sweepFrom.z = z - dz * dash;
-  shot.vel.x = dx / len;
-  shot.vel.z = dz / len;
+  const y = hit?.contactY ?? p.presentation?.position?.y ?? .35;
+  shot.pos.x = x; shot.pos.y = y; shot.pos.z = z;
+  shot.vel.x = dx / len; shot.vel.y = dy / len; shot.vel.z = dz / len;
+  const dash = shot.visualRecipe.flight.dashLength;
+  shot.sweepFrom.x = x - shot.vel.x * dash;
+  shot.sweepFrom.y = y - shot.vel.y * dash;
+  shot.sweepFrom.z = z - shot.vel.z * dash;
   rec.showShot = true;
 }
 
@@ -14015,21 +14015,20 @@ export const vfx = {
   },
 
   _executeProjectileTrailPlan(plan, diag, exceptionalSpeed = 0) {
-    const cls = plan.class || 'kinetic';
-    const { x: bx, z: bz } = plan.origin;
-    const { x: vx, z: vz } = plan.vel;
-    const { x: backX, z: backZ } = plan.backVel;
-    const trailAxis = plan.trailAxis;
+    const { class: cls = 'kinetic', origin, vel, backVel, trailAxis } = plan;
+    const bx = origin.x, by = origin.y || 0, bz = origin.z;
+    const vx = vel.x, vy = vel.y || 0, vz = vel.z;
+    const backX = backVel.x, backY = backVel.y || 0, backZ = backVel.z;
     const exceptional = clamp01Finite(exceptionalSpeed);
     const exceptionalLength = Math.min(1.4, 1 + exceptional * 0.4);
     const exceptionalOpacity = Math.min(1.15, 1 + exceptional * 0.15);
 
     if ((plan.mode === 'streak' || plan.mode === 'tracer') && plan.streak) {
       const streak = this._spawnProjectileTrailStreak(
-        bx, 0, bz, plan.life, plan.streak.width,
+        bx, by, bz, plan.life, plan.streak.width,
         plan.streak.length * exceptionalLength,
         exceptionalTrailOpacity(plan.streak.opacity, exceptionalOpacity),
-        plan.coreColor, vx * 0.12, vz * 0.12,
+        plan.coreColor, vx * 0.12, vz * 0.12, -backX, -backZ, undefined, vy * 0.12, -backY,
       );
       if (streak) {
         diag.streaksSpawned++;
@@ -14038,7 +14037,7 @@ export const vfx = {
         const fb = plan.streak.fallback || {};
         this._c0.set(plan.coreColor); this._c1.set(plan.tailColor);
         this._spawnParticle(bx, bz, vx * 0.06, vz * 0.06, plan.life, fb.size0 || 0.28, 0.0,
-          this._c0, this._c1, plan.drag, 0, 0, trailAxis, fb.stretch || 2.2);
+          this._c0, this._c1, plan.drag, by, vy * 0.06, trailAxis, fb.stretch || 2.2);
         diag.particlesSpawned++;
         this._recordProjectileTrailClass(diag, cls, 'particles');
       }
@@ -14050,17 +14049,17 @@ export const vfx = {
       // sampled at one-third cadence and stretched down-axis, so it overlaps into a coherent wake
       // instead of a row of independent smoke beads.
       const exhaust = this._spawnProjectileTrailStreak(
-        bx, 0.12, bz, Math.min(0.12, plan.life * 0.4), plan.streak.width,
+        bx, by + 0.12, bz, Math.min(0.12, plan.life * 0.4), plan.streak.width,
         plan.streak.length * exceptionalLength,
         exceptionalTrailOpacity(plan.streak.opacity, exceptionalOpacity), plan.coreColor,
-        vx * 0.04, vz * 0.04, backX, backZ,
+        vx * 0.04, vz * 0.04, backX, backZ, undefined, vy * 0.04, backY,
       );
       if (exhaust) {
         diag.streaksSpawned++;
         this._recordProjectileTrailClass(diag, cls, 'streaks');
       }
       if (plan.emitSmoke) {
-        this._spawnSprite(SPR_PUFF, bx + backX * 0.45, 0, bz + backZ * 0.45,
+        this._spawnSprite(SPR_PUFF, bx + backX * 0.45, by + backY * 0.45, bz + backZ * 0.45,
           plan.life, plan.sprite.size0, plan.sprite.size1,
           0.22, 0.0, plan.tailColor, backX * 7, backZ * 7,
           plan.sprite.aspect || 2.5, Math.atan2(backZ, backX));
@@ -14075,15 +14074,15 @@ export const vfx = {
       // projectile axis and retire before gaps can form at the 45 Hz emitter cadence; unlike the
       // former point-particle recipe, neither layer can become a detached ball or bead trail.
       const inner = this._spawnProjectileTrailStreak(
-        bx, 0.17, bz, plan.life, plan.streak.width, plan.streak.length * exceptionalLength,
+        bx, by + 0.17, bz, plan.life, plan.streak.width, plan.streak.length * exceptionalLength,
         exceptionalTrailOpacity(plan.streak.opacity, exceptionalOpacity),
-        plan.coreColor, vx * 0.055, vz * 0.055, backX, backZ,
+        plan.coreColor, vx * 0.055, vz * 0.055, backX, backZ, undefined, vy * 0.055, backY,
       );
       const sheath = this._spawnProjectileTrailStreak(
-        bx + backX * 0.22, 0.12, bz + backZ * 0.22, plan.life * 1.25,
+        bx + backX * 0.22, by + 0.12 + backY * 0.22, bz + backZ * 0.22, plan.life * 1.25,
         plan.streak.width * 1.85, plan.streak.length * 0.72 * exceptionalLength,
         exceptionalTrailOpacity(plan.streak.opacity * 0.32, exceptionalOpacity), plan.tailColor,
-        vx * 0.035, vz * 0.035, backX, backZ,
+        vx * 0.035, vz * 0.035, backX, backZ, undefined, vy * 0.035, backY,
       );
       if (inner) {
         diag.streaksSpawned++;
@@ -14102,7 +14101,7 @@ export const vfx = {
         this._c0.set(plan.coreColor); this._c1.set(plan.tailColor);
         this._spawnParticle(bx + j, bz + j, vx * 0.03, vz * 0.03, plan.life,
           plan.particle.size0, plan.particle.size1,
-          this._c0, this._c1, plan.drag, 0, 0, trailAxis, plan.particle.stretch);
+          this._c0, this._c1, plan.drag, by, vy * 0.03, trailAxis, plan.particle.stretch);
         diag.particlesSpawned++;
         this._recordProjectileTrailClass(diag, cls, 'particles');
       }
@@ -14158,17 +14157,17 @@ export const vfx = {
     }
     seekerTellClampJaws(maxUrgency, jaws.rec);
     const rot = Number.isFinite(player.rot) ? player.rot : 0;
-    const rx = -Math.sin(rot);
-    const rz = Math.cos(rot);
+    const rx = -Math.sin(rot), rz = Math.cos(rot);
     const pr = Number.isFinite(player.radius) && player.radius > 0 ? player.radius : 10;
+    const wy = (player.pos.y || 0) + 0.35;
     const halfW = Math.max(16, pr * 2.4) * jaws.rec.offsetFrac;
     const life = SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1);
-    for (const [rec, s] of [[jaws.left, -1], [jaws.right, 1]]) {
-      const wx = player.pos.x + rx * halfW * s;
-      const wz = player.pos.z + rz * halfW * s;
+    for (let s = -1; s <= 1; s += 2) {
+      const rec = s < 0 ? jaws.left : jaws.right;
+      const wx = player.pos.x + rx * halfW * s, wz = player.pos.z + rz * halfW * s;
       let sprite = rec.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== rec.serial) {
-        sprite = this._spawnSprite(SPR_FLASH, wx, 0.35, wz, life,
+        sprite = this._spawnSprite(SPR_FLASH, wx, wy, wz, life,
           pr * 1.6, pr * 3.0, SEEKER_TELL_GAIN_YOU, 0, SEEKER_TELL_COLOR_YOU, 0, 0, 1, 0);
         if (!sprite) continue;
         rec.sprite = sprite;
@@ -14176,7 +14175,7 @@ export const vfx = {
         rec.slot = this._activeSprites[this._liveSpriteCount - 1];
       }
       const local = this._toLocalXZ(wx, wz, this._spawnLocalXZ);
-      sprite.x = local.x; sprite.z = local.z;
+      sprite.x = local.x; sprite.y = wy; sprite.z = local.z;
       sprite.age = 0; // held open while the break window is open; retired when it closes
     }
   },
@@ -14210,8 +14209,7 @@ export const vfx = {
       const sample = huntsYou ? frame.pursuingPlayer[i] : frame.otherSeekers[i - pursuing];
       const e = sample.guidance;
       if (!e?.alive || this._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
-      const ex = sample.x;
-      const ez = sample.z;
+      const ex = sample.x, ez = sample.z;
       const dx = px - ex, dz = pz - ez;
       if (dx * dx + dz * dz > range2) continue;
       retained++;
@@ -14245,10 +14243,11 @@ export const vfx = {
       if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
         this._retireSeekerTell(entry); continue;
       }
+      const ey = (sample.y || 0) + 0.35;
       let sprite = entry.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
         seekerTellSizes(e.radius, sizes, urgency);
-        sprite = this._spawnSprite(SPR_FLASH, ex, 0.35, ez,
+        sprite = this._spawnSprite(SPR_FLASH, ex, ey, ez,
           SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
           sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
           huntsYou ? SEEKER_TELL_COLOR_YOU : SEEKER_TELL_COLOR_OTHER, 0, 0, 1, 0);
@@ -14259,7 +14258,7 @@ export const vfx = {
       }
       // Attach to the current presented projectile pose.
       const local = this._toLocalXZ(ex, ez, this._spawnLocalXZ);
-      sprite.x = local.x; sprite.z = local.z;
+      sprite.x = local.x; sprite.y = ey; sprite.z = local.z;
       if (flashReduced) sprite.age = 0;
       anyLit = true;
     }
@@ -14322,7 +14321,7 @@ export const vfx = {
       const e = sample.entity;
       const bodyRec = stepProjectileBody(frame.bodies, e, dt);
       if (!sample.onFrame || bodyRec.reset || bodyRec.stopped) continue;
-      const plan = buildProjectileTrailSpawnPlan(sample.recipe.trail, e, burst, this._projectileTrailPlanScratch);
+      const plan = buildProjectileTrailSpawnPlan(sample.recipe.trail, e, burst, this._projectileTrailPlanScratch, sample);
       if (plan.skip) continue;
       if (plan.mode === 'propelled') {
         // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve

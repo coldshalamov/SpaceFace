@@ -70,17 +70,35 @@ function seatDischarge(uniforms, owner, drive) {
 // and leaves a bright crescent visible even when the pilot looks straight down.
 const THROAT_VERT = /* glsl */`
   varying vec2 vUv;
-  varying float vBank;
+  varying vec3 vBank;
+  uniform float uDrive;
+  uniform float uBoost;
+  uniform float uRadiance;
   void main() {
     vUv = uv;
-    vBank = float(gl_InstanceID);
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    // A pressure sleeve moves within the bolted outer ring. The gas
+    // opens the iris and drives it aft. Neither the hub nor the flange
+    // moves, so the plume always exits the very same measured socket.
+    float sleeve = smoothstep(0.25, 0.625, uv.y) * (1.0 - smoothstep(0.75, 1.0, uv.y));
+    float pressure = clamp(0.78 * uDrive + 0.22 * uBoost, 0.0, 1.0);
+    vec3 seat = position;
+    seat.xy *= 1.0 + sleeve * (pressure * 0.15 - 0.10);
+    seat.z += sleeve * (0.16 + pressure * 0.26);
+    mat4 bell = modelViewMatrix * instanceMatrix;
+    // The discharge is seen edge-on from overhead. Compensate only the
+    // thin pilot arc, leaving full thrust and the chase exposure alone.
+    float cosine = abs(dot(normalize(bell[2].xyz), normalize(bell[3].xyz)));
+    float edge = 1.0 - smoothstep(0.06, 0.78, cosine);
+    float cold = 1.0 - smoothstep(0.0, 0.45, uDrive);
+    vBank = vec3(float(gl_InstanceID), 1.0 - 0.28 * cold,
+      (0.26 + 0.62 * uDrive + 0.24 * uBoost + 0.35 * edge * cold) * uRadiance);
+    gl_Position = projectionMatrix * (bell * vec4(seat, 1.0));
   }
 `;
 const THROAT_FRAG = /* glsl */`
-  precision mediump float;
+  precision highp float;
   varying vec2 vUv;
-  varying float vBank;
+  varying vec3 vBank;
   uniform vec4 uStator;
   uniform vec2 uBellLoss;
   uniform vec3 uColor;
@@ -88,7 +106,6 @@ const THROAT_FRAG = /* glsl */`
   uniform float uDrive;
   uniform float uBoost;
   uniform float uOpacity;
-  uniform float uRadiance;
 
   void main() {
     // v is the profile station. Fine collector marks belong on the metal
@@ -112,8 +129,8 @@ const THROAT_FRAG = /* glsl */`
     float spill = 0.38 / (1.0 + 2.8 * channel * channel) + skirt * (0.08 + 0.29 * fins);
     // Stable pilot discharge where the gas and the hull lamp have cooled.
     // A lit ring is hardware. Full white still belongs to ignition.
-    float lit = 0.72 + 0.28 * smoothstep(0.0, 0.45, uDrive);
-    float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * uRadiance;
+    float lit = vBank.y;
+    float energy = vBank.z;
     float white = 1.0 - smoothstep(0.12 + 0.14 * uBoost, 0.6, channel);
     vec3 discharge = mix(uColor, uCoreColor, white * (0.46 + 0.4 * uDrive));
     // A recessed hub, metal contacts interrupting the arc and one bright
@@ -130,7 +147,7 @@ const THROAT_FRAG = /* glsl */`
     // parked and never blinks on a reduced-flash frame.
     float breach = abs(fract(azimuth + 0.16 + station * 0.008) - 0.5);
     float width = uBellLoss.x * 0.23;
-    float exposed = smoothstep(0.0,0.30,uBellLoss.x) * (1.0 - step(0.5,vBank)) * smoothstep(2.5,4.5,station);
+    float exposed = smoothstep(0.0,0.30,uBellLoss.x) * (1.0 - step(0.5,vBank.x)) * smoothstep(2.5,4.5,station);
     float scorched = exposed * (1.0 - smoothstep(width, width + 0.019, breach));
     float copper = exposed * (1.0 - smoothstep(0.005,0.025,abs(breach-width)));
     col *= (1.0 - 0.94 * scorched) * (1.0 - 0.91 * uBellLoss.y);

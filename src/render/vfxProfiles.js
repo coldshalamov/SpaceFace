@@ -855,10 +855,10 @@ export function createProjectileTrailSpawnPlanScratch() {
     class: 'kinetic',
     mode: 'tracer',
     emitCount: 0,
-    origin: { x: 0, z: 0 },
+    origin: { x: 0, y: 0, z: 0 },
     trailAxis: 0,
-    backVel: { x: 0, z: 0 },
-    vel: { x: 0, z: 0 },
+    backVel: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 0 },
     coreColor: '#ffffff',
     tailColor: '#ffffff',
     life: 0,
@@ -873,12 +873,13 @@ export function createProjectileTrailSpawnPlanScratch() {
   };
 }
 
-export function buildProjectileTrailSpawnPlan(profile, entity, burst = 1, out = null) {
+export function buildProjectileTrailSpawnPlan(profile, entity, burst = 1, out = null, presented = null) {
   const prof = profile;
   const plan = out || createProjectileTrailSpawnPlanScratch();
   const vx = (entity && entity.vel && entity.vel.x) || 0;
   const vz = (entity && entity.vel && entity.vel.z) || 0;
-  const speed = Math.hypot(vx, vz);
+  const vy = entity?.vel?.y || 0;
+  const speed = vy ? Math.hypot(vx, vy, vz) : Math.hypot(vx, vz);
   plan.reason = !validTrail(prof) ? 'unprofiled' : speed < 2 ? 'slow' : null;
   plan.skip = plan.reason !== null;
   plan.emitCount = plan.life = 0;
@@ -892,19 +893,23 @@ export function buildProjectileTrailSpawnPlan(profile, entity, burst = 1, out = 
   const backX = -vx / speed;
   const backZ = -vz / speed;
   const tailOff = ((entity && entity.radius) || 0.5) * 0.65;
-  const bx = entity.pos.x + backX * tailOff;
-  const bz = entity.pos.z + backZ * tailOff;
+  const backY = vy ? -vy / speed : 0;
+  // The leading face of the wake must meet the interpolated bolt on the glass.
+  const pos = presented || entity.pos;
   const emitCount = Math.max(1, Math.floor((prof.particleCount || 1) * (prof.spawnMul || 1) * burst));
 
   plan.class = prof.class || 'kinetic';
   plan.mode = prof.mode || 'spark';
   plan.emitCount = emitCount;
-  plan.origin.x = bx;
-  plan.origin.z = bz;
+  plan.origin.x = pos.x + backX * tailOff;
+  plan.origin.y = (pos.y || 0) + backY * tailOff;
+  plan.origin.z = pos.z + backZ * tailOff;
   plan.trailAxis = trailAxis;
   plan.backVel.x = backX;
+  plan.backVel.y = backY;
   plan.backVel.z = backZ;
   plan.vel.x = vx;
+  plan.vel.y = vy;
   plan.vel.z = vz;
   // One faction -> bolt-hue rule for every presenter. The wake keeps its class-driven shape
   // (thermal wake, tracer, propelled sprite); only the colour family follows the shooter.

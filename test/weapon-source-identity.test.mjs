@@ -20,6 +20,7 @@ import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.j
 import { globalProjectileMotion } from '../src/render/projectileMotionPresentation.js';
 import {
   EnergyBoltPool,
+  BOLT_VARIANT,
   FLIGHT_MODE,
   RIBBON_PROFILE,
   WeaponRibbonPool,
@@ -335,12 +336,19 @@ test('a released wake unravels from the head, and idle slots stop re-uploading',
   pool.dispose();
 });
 
-test('projectile drawn extent is a directional smear, never a damage footprint', () => {
+test('moving rounds show travel in their sweep or a separate wake behind a rigid body', () => {
   for (const [variant, recipe] of Object.entries(RECIPES)) {
     if (recipe.flight.mode !== FLIGHT_MODE.ENERGY_CARD) continue;
     const { dashLength, width } = recipe.flight;
-    assert.ok(dashLength / Math.max(width, 1e-6) >= 2,
-      `${variant} must stay an elongated moving body (${dashLength} x ${width})`);
+    if (recipe.flight.boltVariant >= BOLT_VARIANT.DISC) {
+      // Discs, glaives and carried payloads keep a rigid head. Their
+      // separate wake must carry direction even on a slow frame.
+      assert.ok(recipe.flight.ribbon && recipe.flight.ribbonWidth < width
+        && recipe.flight.ribbonWidth > 0 && recipe.flight.ribbonLinger > 0, variant);
+    } else {
+      assert.ok(dashLength / Math.max(width, 1e-6) >= 2,
+        `${variant} must stay an elongated moving body (${dashLength} x ${width})`);
+    }
     assert.ok(dashLength > PROJECTILE_COLLISION_RADIUS * 4,
       `${variant} dash ${dashLength} must not sit at the collision radius and read as its reach`);
   }
@@ -349,6 +357,7 @@ test('projectile drawn extent is a directional smear, never a damage footprint',
   // Axial extent grows with the distance actually travelled this frame (the swept segment); lateral
   // extent never does. That asymmetry keeps the envelope a motion cue instead of a hazard boundary.
   assert.match(shader, /float swept = length\(axis\);/);
+  assert.match(shader, /if \(aBoltSize\.w > 9\.5\)[^]*?dash = width;[^]*?mid = curr - axis/);
   assert.match(shader, /float dash = max\(head, swept\);/);
   assert.doesNotMatch(shader, /float width = [^;]*swept/);
   assert.match(shader, /never a hazard boundary/);

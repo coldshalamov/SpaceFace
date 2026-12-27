@@ -80,7 +80,12 @@ test('heavy aftermath retires on a replacement life while legacy unkeyed meshes 
     h.state.render.scene.add(replacement); h.state.render.meshes.set(2, replacement);
     h.update(.3);
     assert.equal(h.presenter.heavyImpacts.live, keyed ? 0 : 1);
-    if (!keyed) assert.ok(h.presenter.heavyImpacts.batch.attributes[0].getX(0) > 100);
+    if (!keyed) {
+      assert.ok(h.presenter.heavyImpacts.batch.attributes[0].getX(0) > 100);
+      h.state.entities.set(2, { ...h.body });
+      h.update(.4);
+      assert.equal(h.presenter.heavyImpacts.live, 0, 'a new actor cannot inherit the burn even when reusing the mesh');
+    }
     h.presenter.dispose();
   }
 });

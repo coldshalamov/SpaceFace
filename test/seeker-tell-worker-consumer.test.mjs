@@ -71,9 +71,10 @@ test('canonical guided round and countermeasure changes reach the actual main po
     assert.equal(JSON.stringify({ data: mirror.data, pos: mirror.pos, vel: mirror.vel }), before, 'presentation writes no projectile truth');
 
     // Controlled mirror-pose fixture through the existing main pose owner, without extrapolation.
-    applyFacadePose(main, missile.id, { x: mirror.pos.x + 50, y: 0, z: 0, rot: 0 });
+    applyFacadePose(main, missile.id, { x: mirror.pos.x + 50, y: 21, z: 0, rot: 0 });
     presentWarnings(h);
     assert.equal(lamp(h, missile.id).x, mirror.pos.x);
+    assert.equal(lamp(h, missile.id).y, 21.35, 'the existing light climbs with the missile');
     assert.equal(lamp(h, missile.id).z, mirror.pos.z);
 
     player.data.fittings = ['mod_decoy_buoy_s'];

@@ -110,7 +110,7 @@ const BACKTRACK_MAX_S = BACKTRACK_MAX_TICKS * TICK_S;
 function createTrack() {
   return {
     entity: { type: 'projectile', alive: true, pos: {}, prevPos: {}, latestPos: {}, vel: {}, sweepFrom: {} },
-    projectedAt: NaN, hitX: NaN, hitZ: NaN, retainPose: false,
+    projectedAt: NaN, hitX: NaN, hitY: NaN, hitZ: NaN, retainPose: false,
     samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
     start: 0, count: 0,
     generation: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
@@ -201,7 +201,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     return clockTimes[oldest] - (clockTicks[oldest] - tick) * TICK_S;
   }
 
-  function pushSample(track, time, rows, at, snap, previous = false) {
+  function pushSample(track, time, rows, at, snap, previous = false, y = rows[at + ROW.Y]) {
     const { samples } = track;
     let slot;
     if (track.count > 0 && samples[((track.start + track.count - 1) % TRACK_SAMPLES) * SAMPLE] >= time) {
@@ -219,7 +219,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const o = slot * SAMPLE;
     samples[o] = time;
     samples[o + 1] = rows[at + (previous ? PREV_X : ROW.X)];
-    samples[o + 2] = rows[at + ROW.Y];
+    samples[o + 2] = y;
     samples[o + 3] = rows[at + (previous ? PREV_Z : ROW.Z)];
     samples[o + 4] = rows[at + ROW.VX];
     samples[o + 5] = rows[at + ROW.VY];
@@ -262,7 +262,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         track.start = track.count = 0;
         track.generation = generation;
         track.endTick = track.impactTick = -1;
-        track.projectedAt = track.hitX = track.hitZ = NaN;
+        track.projectedAt = track.hitX = track.hitY = track.hitZ = NaN;
         const birthTick = Math.min(tick, Math.max(rows[at + ROW.BIRTH_TICK], tick - BACKTRACK_MAX_TICKS));
         const sinceBirth = Math.max(0, time - timeAtTick(birthTick));
         track.fromTick = birthTick;
@@ -280,11 +280,15 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       if (span > 0 && span <= 1 && !snap && (!sameLife || span < 1)) {
         const startTime = time - tickDuration * span;
         if (!sameLife || startTime > track.lastTimeS + 1e-8) {
-          pushSample(track, startTime, rows, at, false, true);
+          // During this last straight segment (after any bank), height
+          // advances by vy * dt. The draw row already carries both.
+          const startY = rows[at + ROW.Y] - finite(rows[at + ROW.VY]) * tickDuration * span;
+          pushSample(track, startTime, rows, at, false, true, startY);
           if (!sameLife && (span < 1 || track.fromTick === tick)) {
             // Weapons spawn before physics. The first publication already
             // includes a step of travel. Its previous position is the socket.
             track.originX = rows[at + PREV_X];
+            track.originY = startY;
             track.originZ = rows[at + PREV_Z];
             if (span === 1 && tickDuration > 0) track.fromTick = tick - 1;
           }
@@ -349,6 +353,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     track.impactTick = tick;
     if (track.endTick >= 0) track.endTick = tick;
     track.hitX = pos?.x;
+    track.hitY = pos?.y;
     track.hitZ = pos?.z;
     projectionDirty = true;
   }
@@ -385,8 +390,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const { pos, prevPos, latestPos, vel } = entity;
     if (entity.terminal) {
       pos.x = track.hitX;
+      pos.y = Number.isFinite(track.hitY) ? track.hitY : samples[from + 2];
       pos.z = track.hitZ;
-      pos.y = samples[from + 2];
     } else if (from === newest && track.impactTick > track.lastTick
         && Number.isFinite(track.hitX) && Number.isFinite(track.hitZ)) {
       // The sweep stopped partway through this step. Extrapolating at
@@ -395,7 +400,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const k = span <= 0 ? 1 : Math.min(1, (timeS - samples[from]) / span);
       pos.x = samples[from + 1] + (track.hitX - samples[from + 1]) * k;
       pos.z = samples[from + 3] + (track.hitZ - samples[from + 3]) * k;
-      pos.y = samples[from + 2];
+      pos.y = Number.isFinite(track.hitY)
+        ? samples[from + 2] + (track.hitY - samples[from + 2]) * k : samples[from + 2];
     } else if (to >= 0) {
       const k = (timeS - samples[from]) / (samples[to] - samples[from]);
       pos.x = samples[from + 1] + (samples[to + 1] - samples[from + 1]) * k;
@@ -449,6 +455,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const swept = timeS > track.projectedAt;
       if (swept) {
         entity.sweepFrom.x = entity.pos.x;
+        entity.sweepFrom.y = entity.pos.y;
         entity.sweepFrom.z = entity.pos.z;
       }
       place(track, timeS);
@@ -456,6 +463,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
         const launch = !Number.isFinite(track.projectedAt) && track.firstTimeS === track.lastTimeS
           && timeS <= track.firstTimeS && track.fromTick === track.lastTick - 1;
         entity.sweepFrom.x = launch ? track.originX : entity.pos.x;
+        entity.sweepFrom.y = launch ? track.originY : entity.pos.y;
         entity.sweepFrom.z = launch ? track.originZ : entity.pos.z;
       }
       track.projectedAt = timeS;

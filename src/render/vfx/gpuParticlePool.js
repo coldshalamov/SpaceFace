@@ -406,19 +406,26 @@ const STREAK_VERTEX = /* glsl */`
       return;
     }
     float t = age / life;
-    vec3 pos = gpPosition(age);
+    // No gravity or drag on this family. The straight flight drops the
+    // damped-step branch and its acceleration attribute from this shader.
+    vec3 pos = aGp0.xyz + aGp1.xyz * age;
+    pos.xz += uGpShift;
     float erode = t < 0.55 ? 1.0 : 1.0 - smoothstep(0.0, 1.0, (t - 0.55) / 0.45);
     vTrailUv = uv;
     vTrailColor = aGp4.rgb;
     vTrailOpacity = max(0.0, aGp4.w * (1.0 - t * 0.85) * erode) * gpRetireFade() * gpDistanceFade(pos);
-    // Same transform the legacy instance matrix carried: scale (width, 1, length), yaw about +Y.
+    // The fixed-width streak has no end-size animation. Its second size
+    // lane stores the elevation of the unit axis. Roll only the narrow
+    // dimension towards the eye so a dive never turns the plane invisible.
     float width = max(0.01, aGp3.x * 0.42);
     float len = max(0.01, aGp3.x * aGp3.w);
-    float yaw = -aGp3.z - 1.5707963267948966;
-    float c = cos(yaw), s = sin(yaw);
-    vec3 local = vec3(position.x * width, position.y, position.z * len);
-    vec3 world = pos + vec3(c * local.x + s * local.z, local.y, -s * local.x + c * local.z);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+    float xzLen = sqrt(max(0.0, 1.0 - aGp3.y * aGp3.y));
+    vec3 axis = mat3(modelViewMatrix) * vec3(cos(aGp3.z) * xzLen, aGp3.y, sin(aGp3.z) * xzLen);
+    vec4 center = modelViewMatrix * vec4(pos, 1.0);
+    vec3 across = cross(axis, projectionMatrix[2][3] == 0.0 ? vec3(0.0, 0.0, 1.0) : -center.xyz);
+    across *= inversesqrt(max(dot(across, across), 0.000001));
+    center.xyz += across * (position.x * width) - axis * (position.z * len);
+    gl_Position = projectionMatrix * center;
   }
 `;
 
@@ -906,7 +913,14 @@ export class GpuParticlePool {
     let dx = Math.cos(axis), dy = 0, dz = Math.sin(axis);
     let length = Math.abs(Number(stretch) || 0), width = peak, fill = 1, back = 0.5;
     if (id === 'shard') fill = SHARD_FILL;
-    else if (id === 'streak') { width = start * 0.42; length *= start; back = 0; }
+    else if (id === 'streak') {
+      width = start * 0.42; length *= start; back = 0;
+      if (size1) {
+        dy = size1; // streaks reuse end-size for unit axis Y
+        const flat = Math.sqrt(Math.max(0, 1 - dy * dy));
+        dx *= flat; dz *= flat;
+      }
+    }
     else {
       const speed = Math.hypot(vx, vy, vz);
       length = Math.max(0.65, Math.min(5, speed * 0.035));
@@ -926,7 +940,8 @@ export class GpuParticlePool {
     const h = GPU_PARTICLE_REFERENCE_STEP;
     const x = d[o] + h * (d[o + 4] * s + d[o + 8] * h * ss) + this.shiftX;
     const z = d[o + 2] + h * (d[o + 6] * s + d[o + 10] * h * ss) + this.shiftZ;
-    this._projectCover(family.id, x, d[o + 1], z, d[o + 4], d[o + 5], d[o + 6],
+    const y = family.id === 'streak' ? d[o + 1] + age * d[o + 5] : d[o + 1];
+    this._projectCover(family.id, x, y, z, d[o + 4], d[o + 5], d[o + 6],
       d[o + 12], d[o + 13], d[o + 14], d[o + 15]);
   }
 
@@ -947,7 +962,7 @@ export class GpuParticlePool {
     // Shrinking only helps where size0 is the peak. A billow is drawn as authored or not at all.
     if (id === 'streak' || (id === 'shard' && size0 > size1)) {
       const small = size0 * GPU_PARTICLE_COVER_CLAMP;
-      this._projectCover(id, x, y, z, vx, vy, vz, small, id === 'streak' ? small : size1, axis, stretch);
+      this._projectCover(id, x, y, z, vx, vy, vz, small, size1, axis, stretch);
       if (ledger.admits(lane)) return GPU_PARTICLE_COVER_CLAMP;
     }
     this.stats.coverDropped++;
@@ -1168,15 +1183,15 @@ export class GpuParticlePool {
   }
 
   /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
-  spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority) {
-    const factor = this._coverFactor('streak', x, y, z, vx, 0, vz, baseSize, baseSize, axisAngle, stretch, priority);
+  spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority, vy = 0, axisY = 0) {
+    const factor = this._coverFactor('streak', x, y, z, vx, vy, vz, baseSize, axisY, axisAngle, stretch, priority);
     if (factor < 0) return -1;
     const family = this.families.streak;
     const slot = this._claim(family, priority);
     if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments, life, priority); return -1; }
     const size = baseSize * factor;
-    this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
-      size, size, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, 0, life,
+      size, axisY, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
     if (factor < 1) this.stats.coverClamped++;
     return slot;
   }
@@ -1662,7 +1677,9 @@ export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, 
     out.b = data[o + 18] + (data[o + 22] - data[o + 18]) * t;
   } else if (id === 'streak') {
     out.size = data[o + 12];
-    out.ax = Math.cos(data[o + 14]); out.az = Math.sin(data[o + 14]);
+    out.ay = data[o + 13];
+    const flat = Math.sqrt(Math.max(0, 1 - out.ay * out.ay));
+    out.ax = Math.cos(data[o + 14]) * flat; out.az = Math.sin(data[o + 14]) * flat;
     out.r = data[o + 16]; out.g = data[o + 17]; out.b = data[o + 18];
     out.opacity = Math.max(0, trailStreakOpacity(data[o + 19], t));
   } else if (hot) {
