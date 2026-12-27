@@ -64,7 +64,7 @@ function previousPositionOf(state, entityId) {
     : null;
   const prev = entity && entity.prevPos;
   return prev && Number.isFinite(prev.x) && Number.isFinite(prev.z)
-    ? { x: prev.x, z: prev.z }
+    ? prev // observeCapitalBody takes the snapshot, including vertical motion.
     : null;
 }
 

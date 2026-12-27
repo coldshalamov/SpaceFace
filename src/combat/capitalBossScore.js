@@ -1,7 +1,7 @@
 // LAST_ARGUMENT_INTEGRATION_V1
 
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
-import { resolveBossShapes, bodyIntersectsBossShapes, sweptCircleIntersectsBossShape } from './capitalBossGeometry.js';
+import { resolveBossShapes, bodyIntersectsBossShapes, sweptCircleIntersectsBossShape, bodyIntersectsKrakenJet } from './capitalBossGeometry.js';
 import { ironKrakenTransitMotion } from './ironKraken.js';
 import { jsonClone } from '../core/jsonTree.js';
 
@@ -248,7 +248,9 @@ export function stepCapitalBossFight(r,o) {
         const k=key(body.id);
         // On the first live tick, test current geometry only: motion completed while the tell
         // was harmless must not retroactively count as a hit. Later active ticks use a sweep.
-        if(!c.hitKeys.includes(k) && bodyIntersectsBossShapes(body,c.shapes,age>b.tellTicks)) {
+        if(!c.hitKeys.includes(k) && (b.id === 'siphon_jet'
+          ? bodyIntersectsKrakenJet(body,c.shapes,boss,age>b.tellTicks)
+          : bodyIntersectsBossShapes(body,c.shapes,age>b.tellTicks))) {
           c.hitKeys.push(k);r.telemetry.hits++;
           // SWARM-BOSSES-1 — a beat authored `packetSource: 'mirror'` fires the fight
           // owner's recorded copy of the last gun that hit the hull instead of its own

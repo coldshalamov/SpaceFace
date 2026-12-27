@@ -8,6 +8,7 @@ import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullF
 import { carryFractureSocket } from './attachmentWorlds.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
 import { hasSwarmIronMawMouth, ironMawPart, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
@@ -93,7 +94,7 @@ export function observeCapitalBody(entity,capabilityView=null,previousPos=null) 
   if(!entity) return null;
   const capabilities=capabilityView?.capabilities||{};
   return {id:entity.id,alive:entity.alive!==false,hull:entity.hull,hullMax:entity.hullMax,
-    pos:{x:entity.pos.x,z:entity.pos.z},previousPos:previousPos?{...previousPos}:null,
+    pos:combatEventPosition(entity.pos),previousPos:previousPos?combatEventPosition(previousPos,entity.pos.y):null,
     radius:entity.radius||0,rot:entity.rot||0,laneWidth:Number(entity.data?.capitalLaneWidth)||0,
     // Temporary statuses may block an action family without destroying its subsystem.
     blockedActionTags:[...(capabilityView?.blockedActionTags||[])],
@@ -101,7 +102,7 @@ export function observeCapitalBody(entity,capabilityView=null,previousPos=null) 
 }
 /**
  * Simulation system. Required ports are owned by existing mission/world/lifecycle systems:
- *   observe(record,state,helpers) -> {boss,target,active,targets?}; positions are XZ.
+ *   observe(record,state,helpers) -> {boss,target,active,targets?}; positions are XZ with optional height.
  *   spawnWing(command,record,ctx) -> IDs, synchronously (max two, no retry/reward side effects).
  * No transform, hull, wallet, subsystem, or AI data write occurs here.
  */

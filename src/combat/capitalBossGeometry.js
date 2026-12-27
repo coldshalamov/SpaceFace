@@ -83,6 +83,37 @@ export function bodyIntersectsBossShapes(body, shapes, useSweep=true) {
     : circleIntersectsBossShape(body.pos,r,s));
 }
 
+// The Kraken's pressure jet is a single closed volume. Its XZ lane locks
+// during the tell, but its center height follows the root, not the bobbing mantle.
+export function bodyIntersectsKrakenJet(body, shapes, boss, useSweep) {
+  const lane = shapes[0];
+  const end = body.pos, start = (useSweep && body.previousPos) || end;
+  const y = (end.y ?? 0) - (boss.pos.y ?? 0);
+  const y0 = useSweep ? (start.y ?? end.y ?? 0) - (boss.previousPos?.y ?? boss.pos.y ?? 0) : y;
+  if ((!y && !y0) || lane?.kind !== 'lane') return bodyIntersectsBossShapes(body, shapes, useSweep);
+  const radius = lane.radius + Math.max(0, body.radius || 0);
+  if (Math.min(y0, y) > radius || Math.max(y0, y) < -radius) return false;
+
+  // Work in lane coordinates. Find the closest approach to its infinite
+  // axis, then constrain to the nearest rounded end if outside the lane.
+  const lx = lane.b.x - lane.a.x, lz = lane.b.z - lane.a.z;
+  const length = Math.hypot(lx, lz);
+  const c = length ? lx / length : 1, s = length ? lz / length : 0;
+  const x = start.x - lane.a.x, z = start.z - lane.a.z;
+  const dx = end.x - start.x, dz = end.z - start.z, dy = y - y0;
+  const along = x*c + z*s, side = z*c - x*s;
+  const da = dx*c + dz*s, ds = dz*c - dx*s;
+  const radial2 = ds*ds + dy*dy, dot = side*ds + y0*dy;
+  let t = clampNumber(-dot / (radial2 || 1), 0, 1);
+  const u = along + da*t;
+  if (u < 0 || u > length) {
+    const cap = u < 0 ? 0 : length;
+    t = clampNumber(-(dot + (along - cap)*da) / (radial2 + da*da || 1), 0, 1);
+  }
+  const axial = along + da*t;
+  return sq(side + ds*t) + sq(y0 + dy*t) + sq(axial - clampNumber(axial, 0, length)) <= sq(radius) + EPS;
+}
+
 /** W-2 2026-12-06: the one Maw predicate. The Iron Maw is a Swarm fight by its record, never by its wave. */
 export function isSwarmIronMawFight(record) {
   return !!record && record.encounterId === IRON_MAW.id

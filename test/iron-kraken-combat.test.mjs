@@ -11,6 +11,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
+import { observeCapitalBody } from '../src/systems/capitalBossEncounters.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { capitalOrderKey, guardCapitalBossActionPort } from '../src/ai/capitalBossOrders.js';
 import { SWARM_ROSTER, SWARM_RULESET, SWARM_DEBUT_TICKS, resetSwarmPressureState } from '../src/data/swarmMode.js';
@@ -348,6 +349,42 @@ test('rake and ink ring keep usable gaps; a locked jet can be dodged and broken 
   assert.equal(h.fight.cast, null);
   assert.equal(cancelled.some(c => c.type === 'countered' && c.reason === 'subsystem_disabled'), true);
   assert.equal(cancelled.some(c => c.type === 'damage'), false);
+});
+
+function lockedJet() {
+  const h = scoreHarness();
+  for (let i = 0; i < 2000 && !(h.fight.cast?.beatId === 'siphon_jet' && h.fight.cast.locked); i++) h.step();
+  assert.equal(h.fight.cast?.beatId, 'siphon_jet');
+  assert.equal(h.fight.cast.locked, true);
+  return h;
+}
+
+test('the locked pressure jet can be cleared vertically but catches a live crossing only once', () => {
+  const h = lockedJet();
+  const locked = clone(h.fight.cast.shapes);
+  const hit = commands => commands.some(c => c.type === 'damage' && c.targetId === h.target.id);
+  const move = (y, previousY) => Object.assign(h.target, observeCapitalBody(
+    { ...h.target, pos: { x: 75, y, z: 0 } }, null, { x: 75, y: previousY, z: 0 }));
+  move(45, 0);
+  while (h.fight.phase !== 'active') assert.equal(hit(h.step()), false, 'no sweep through the harmless tell');
+  assert.deepEqual(h.fight.cast.shapes, locked);
+  move(45, 45);
+  assert.equal(hit(h.step()), false);
+  move(-45, 45);
+  assert.equal(hit(h.step()), true, 'the hull passed through the jet between ticks');
+  move(0, -45);
+  assert.equal(hit(h.step()), false);
+});
+
+test('jet tangency includes both hull radius and the Kraken root height', () => {
+  const h = lockedJet();
+  const tangent = h.fight.cast.shapes[0].radius + h.target.radius;
+  h.target.pos.y = 45;
+  h.boss.pos.y = 45 - tangent - 0.01;
+  while (h.fight.phase !== 'active') h.step();
+  assert.equal(h.fight.cast.hitKeys.length, 0);
+  h.boss.pos.y = 45 - tangent;
+  assert.ok(h.step().some(c => c.type === 'damage' && c.targetId === h.target.id));
 });
 
 function damageHarness() {
