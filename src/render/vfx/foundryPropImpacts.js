@@ -9,7 +9,7 @@ import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vf
 // Only the two physical receipts own a travelling front. The collision
 // receipt also reaches the normal contact renderer, and a nearby kill can
 // earn the crowd response even when no one actually struck the gong.
-export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SPR_COMBUSTION }) {
+export function bindFoundryPropImpacts(owner, on, { SPR_PRESSURE, SPR_FLASH, SPR_COMBUSTION }) {
   function canDraw(pos) {
     return owner._scene && Number.isFinite(pos?.x) && Number.isFinite(pos?.z)
       && getLoadSession(owner.state?.render)?.holds.vfxFrozen !== true
@@ -26,7 +26,7 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
       radius * 1.45, reach * 2, opacity * gain, 0, color, 0, 0, 1, angle, 1);
   }
 
-  add(PL66_DETONATED_EVENT, p => {
+  on(PL66_DETONATED_EVENT, p => {
     // The barrel can be gone or its id reused before this frame. Its
     // detonation carries the actual origin, even on delayed chain hits.
     if (!canDraw(p?.pos)) return;
@@ -113,7 +113,7 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
   }
   // Patched steel letting go. Torn weld seams fly with the slabs, grit hangs where the wall stood,
   // and a blast lights the hole it made. The two slabs themselves are real bodies drawn by the hall.
-  add('survivalArena:breach', p => {
+  on('survivalArena:breach', p => {
     if (!canDraw(p?.pos)) return;
     const { x, z } = p.pos;
     const settings = owner.state.settings;
@@ -132,9 +132,9 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
     owner._eventLight({ x, z }, 'collision', { color: '#ffb070', height: 12, distance: 90, ttl: .22, priority: 1 });
     pressure(p.pos, radius * .6, radius * 2.4, .3, '#ffb27a', way);
   });
-  add(PL67_RING_EVENT, p => strike(p, false));
-  add('plants:rung', p => strike(p, true));
-  add(PL68_SNAPPED_EVENT, p => {
+  on(PL67_RING_EVENT, p => strike(p, false));
+  on('plants:rung', p => strike(p, true));
+  on(PL68_SNAPPED_EVENT, p => {
     const state = owner.state;
     const jaw = state.entities?.get(p?.jawId);
     if (!jaw?.data?.pl68IronMawJaw || jaw.alive === false || !Number.isFinite(p.snap)) return;
