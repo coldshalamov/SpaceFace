@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Raycaster, Vector3 } from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -8,6 +9,7 @@ import { generateDrillField, tileIndex, EMPTY_TILE } from '../src/systems/drill.
 import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../src/data/sites.js';
 import { addSlag, sayStall, stepYardSlag } from '../src/systems/yardSlag.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 const sectorId = 'sector_helios_prime';
 const dt = 1 / 60;
@@ -104,6 +106,8 @@ test('a fed Smelter pours a puck per four units, stalls at ten with one ledger l
     assert.equal(puck.type, 'prop');
     assert.equal(puck.mass, 8);
     assert.equal(puck.radius, 5);
+    assert.equal(puck.physicsBody.mass, puck.mass);
+    assert.equal(puck.physicsBody.radius, puck.radius);
     assert.equal(puck.data.masslineTetherable, true);
     assert.equal(puck.data.combatProfileId, 'combat_profile_tether_anchor');
     assert.equal(puck.data.scanLabel, 'SLAG');
@@ -209,41 +213,60 @@ test('two claims whose refineries share a machine number keep separate heat and 
   assert.equal(lines.filter(l => l.siteId === 'site_a').length, 2);
 });
 
-test('a poured puck resolves to a visible puck visual, hot glowing and cold dark', () => {
+test('a poured puck resolves to a visible puck visual, hot glowing and cold dark', (t) => {
+  resetWorldFrame();
+  t.after(resetWorldFrame);
+  const { radius, hotS } = SITE_MACHINE_BY_ID.get('sm_refinery').slag;
+  const start = 20, hotUntil = start + hotS;
+  beginWorldFrame({ presentedS: start });
   const factory = createVisualFactory();
-  const meshesOf = (root) => {
-    const out = [];
-    root.traverse(o => { if (o.isMesh) out.push(o); });
-    return out;
-  };
-  const build = (tag) => factory.build({
-    id: `puck-${tag.hotUntil}-${tag.loose ? 'loose' : 'apron'}`, type: 'prop', radius: 5,
-    data: { yardSlag: tag },
-  });
+  function build(tag) {
+    // Use the unturned casting so the same rays sample the pour and the rim after a throw.
+    const root = factory.build({ id: 11, type: 'prop', radius, data: { yardSlag: tag } });
+    assert.ok(root.visible && !root.userData.visualBuildFailed);
+    assert.equal(root.userData.roomToy, 'yard_slag');
+    let meshes = 0;
+    root.traverse(o => { if (o.isMesh) meshes++; });
+    assert.equal(meshes, 2, 'one crust and one pour');
+    root.updateMatrixWorld(true);
+    function surface(origin, direction) {
+      const ray = new Raycaster(new Vector3(...origin).multiplyScalar(radius), new Vector3(...direction));
+      const [hit] = ray.intersectObject(root);
+      assert.ok(hit?.object.visible && hit.object.material.visible, `missing face from ${origin}`);
+      return hit;
+    }
 
-  const hotRoot = build({ siteId: 'site_a', machineId: 'm1', hotUntil: 50 });
-  assert.notEqual(hotRoot.visible, false, 'hot puck is not the hidden fallback');
-  assert.notEqual(hotRoot.userData.visualBuildFailed, true);
-  const hotMeshes = meshesOf(hotRoot);
-  assert.ok(hotMeshes.length >= 3, 'puck body, rim and core');
-  assert.ok(
-    hotMeshes.some(m => (m.material?.emissiveIntensity || 0) > 1),
-    'fresh puck glows',
-  );
-  assert.ok(
-    hotMeshes.some(m => typeof m.onBeforeRender === 'function'),
-    'hot puck cools in place',
-  );
+    // The raised crust and the cooled sidewall now share the shell's draw.
+    const foot = surface([0, -2, 0], [0, 1, 0]);
+    const wall = surface([0, 0, 2], [0, 0, -1]);
+    const crust = surface([.2, 2, .4], [0, -1, 0]);
+    const core = surface([0, 2, 0], [0, -1, 0]);
+    const spill = surface([2, 0, 0], [-1, 0, 0]);
+    assert.ok(foot.point.y < -.2 * radius && wall.point.z > .85 * radius);
+    assert.ok(crust.point.y > core.point.y && core.point.y > .15 * radius);
+    assert.ok(foot.object === wall.object && wall.object === crust.object);
+    assert.ok(core.object !== crust.object && spill.object === core.object);
+    assert.equal(crust.object.material.emissiveIntensity, 0, 'the rim stays cool');
+    return core.object;
+  }
 
-  const looseRoot = build({ loose: true, hotUntil: 50 });
-  assert.notEqual(looseRoot.visible, false, 'a thrown puck stays visible');
-  assert.ok(meshesOf(looseRoot).length >= 3);
+  const apron = { siteId: 'site_a', machineId: 'm1' };
+  const poured = build({ ...apron, hotUntil });
+  const fresh = poured.material.emissiveIntensity;
+  assert.ok(fresh > 1 && poured.material.emissive.r > 0, 'fresh puck glows');
+  const cold = build({ ...apron, hotUntil: 0 });
+  assert.equal(cold.material.emissiveIntensity, 0);
 
-  const coldRoot = build({ siteId: 'site_a', machineId: 'm1', hotUntil: 0 });
-  assert.notEqual(coldRoot.visible, false, 'cold puck is not the hidden fallback');
-  assert.ok(meshesOf(coldRoot).length >= 3, 'cold puck keeps its body');
-  const coldGlow = meshesOf(coldRoot)
-    .filter(m => m.material?.emissive && m.material.emissive.getHex() !== 0)
-    .reduce((max, m) => Math.max(max, m.material.emissiveIntensity || 0), 0);
-  assert.ok(coldGlow < 0.5, 'cold puck stays dark');
+  beginWorldFrame({ presentedS: start + hotS / 2 });
+  poured.onBeforeRender();
+  const half = poured.material.emissiveIntensity;
+  assert.ok(half > 0 && half < fresh, 'the hot core cools in place');
+  const loose = build({ loose: true, hotUntil });
+  assert.equal(loose.material.emissiveIntensity, half, 'throwing cannot reheat the spill');
+  beginWorldFrame({ presentedS: hotUntil });
+  for (const core of [poured, loose]) {
+    core.onBeforeRender();
+    assert.equal(core.material.emissiveIntensity, 0);
+    assert.ok(core.material.color.equals(cold.material.color));
+  }
 });

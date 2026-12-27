@@ -9,6 +9,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { physics } from '../src/core/physics.js';
+import { floorBodyHalfExtents } from '../src/core/physics/bodyRecord.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { KILN_CRANE_LINE } from '../src/data/barks.js';
 import { FOUNDRY_ESCAPEMENT } from '../src/data/environmentalMachinery.js';
@@ -27,7 +28,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
-import { Color, Scene } from 'three';
+import { Box3, Color, Raycaster, Scene, Vector3 } from 'three';
 import { crusherPhase } from '../src/data/arenaModuleLibrary.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
@@ -274,11 +275,36 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
     assert.equal(visual.userData.roomToy, 'billet', 'the crane hangs the steel billet, not an invisible fallback');
     const meshes = [];
     visual.traverse(node => { if (node.isMesh) meshes.push(node); });
-    assert.equal(meshes.length, 2, 'the ingot and its one hot rim');
-    // The ingot's box is baked into its geometry at the collider's half extents
-    // (0.78 x 0.8 x 0.86 of the radius, foundryBillet.js), so measure world width.
-    const ingotWidth = meshes[0].scale.x * meshes[0].geometry.parameters.width;
-    assert.ok(Math.abs(ingotWidth - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
+    assert.equal(meshes.length, 2, 'one casting and one bank of hot shoes');
+    const body = meshes.find(m => m.material.isMeshStandardMaterial);
+    const vents = meshes.find(m => m.material.isMeshBasicMaterial);
+    assert.ok(visual.visible && body?.visible && vents?.visible);
+    assert.equal(load.radius, FOUNDRY_BILLET.radius);
+    assert.equal(load.physicsBody.radius, load.radius);
+
+    // The bevelled casting has no BoxGeometry parameters. Measure the actual steel, excluding
+    // the thin vent inlays, against both faces of each axis of the live floor collider.
+    visual.updateMatrixWorld(true);
+    const { hx, hy, hz } = floorBodyHalfExtents(load, load.physicsBody);
+    const half = new Vector3(hx, hy, hz);
+    const bounds = new Box3().setFromObject(body, true);
+    assert.ok(bounds.max.distanceTo(half) < 1e-5 && bounds.min.distanceTo(half.negate()) < 1e-5,
+      'the steel fills its floor box and stays centered on the clamp');
+
+    // Each shoe exposes an amber ridge above the steel and on its outer cheek.
+    assert.ok(vents.material.vertexColors && vents.material.color.r > vents.material.color.b);
+    function hotFace(origin, direction) {
+      const [hit] = new Raycaster(origin, direction).intersectObject(visual);
+      assert.ok(hit?.object === vents, 'the steel must not hide the vent');
+      const { a, b, c } = hit.face;
+      const colors = vents.geometry.attributes.color;
+      const red = new Vector3(colors.getX(a), colors.getX(b), colors.getX(c));
+      assert.ok(red.dot(hit.barycoord) > .5, 'a hot ridge, clear of the dark lip');
+    }
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      hotFace(new Vector3(x * .72 * hx, 2 * hy, z * .418 * hz), new Vector3(0, -1, 0));
+      hotFace(new Vector3(x * 2 * hx, .67 * hy, z * .58 * hz), new Vector3(-x, 0, 0));
+    }
     installed = structuredClone(seen.installed);
     [clock] = seen.clocks;
   } finally { sim.dispose(); }
