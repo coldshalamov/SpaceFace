@@ -27,6 +27,7 @@ export const CONTACT_ROLE_GLYPHS = Object.freeze({
   civilian: Object.freeze({ id: 'civilian', label: 'Traffic', word: 'Traffic', directional: true, size: 1.0, cost: 0 }),
   station: Object.freeze({ id: 'station', label: 'Station', word: 'Station', directional: false, size: 1.0, cost: 0 }),
   gate: Object.freeze({ id: 'gate', label: 'Gate', word: 'Gate', directional: false, size: 1.0, cost: 0 }),
+  machine: Object.freeze({ id: 'machine', label: 'Machine', word: 'Machine', directional: false, size: 1.0, cost: 0 }),
   loot: Object.freeze({ id: 'loot', label: 'Salvage', word: 'Salvage', directional: false, size: 0.95, cost: 0 }),
   wreck: Object.freeze({ id: 'wreck', label: 'Wreck', word: 'Wreck', directional: false, size: 1.0, cost: 0 }),
 });
@@ -131,6 +132,7 @@ export function classifyContactRole(entity) {
   const data = entity.data || {};
   if (type === 'station') return data.isGate ? 'gate' : 'station';
   if (type === 'wreck') return 'wreck';
+  if (type === 'beacon' && (data.siteBankPlate || data.swarmFortify?.deviceId)) return 'machine';
   if (type === 'pickup' || type === 'beacon' || type === 'payload' || type === 'cargo_pod') return 'loot';
   if (type !== 'ship' && type !== 'drone') return 'civilian';
 
@@ -299,6 +301,11 @@ export function drawRoleGlyph(g, role, stance, x, y, screenAngle = 0, {
     g.moveTo(0, -6.2); g.lineTo(0, -4.0);
     g.moveTo(0, 4.0); g.lineTo(0, 6.2);
     g.stroke();
+  } else if (role === 'machine') {
+    // Fixed hardware keeps its allegiance, without the collectible glint.
+    g.beginPath();
+    g.rect(-4.5, -3, 9, 6);
+    paintClosed();
   } else if (role === 'loot') {
     g.beginPath();
     g.moveTo(0, -4.8);

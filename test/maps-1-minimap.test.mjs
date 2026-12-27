@@ -24,7 +24,7 @@ import {
   solveMinimapLabelPlacement,
 } from '../src/ui/map/tacticalMapGrammar.js';
 import { ENEMY_JOBS } from '../src/data/enemyJobs.js';
-import { contactDisplayName, createChartMinimap, intersectChamferRim, isRockRecord } from '../src/ui/chart/chartMinimap.js';
+import { censusMinimapContacts, contactDisplayName, createChartMinimap, createMinimapCensus, intersectChamferRim, isRockRecord } from '../src/ui/chart/chartMinimap.js';
 import { gunRangeForEntity, resolveMinimapTargetRange } from '../src/ui/chart/chartMinimap.js';
 import { lineReachForEntity } from '../src/ui/line/model.js';
 
@@ -66,6 +66,24 @@ test('every fighting kind draws by its job, with a distinct hue per job off the 
   assert.equal(classifyContactRole({ type: 'station', data: { isGate: true } }), 'gate');
   assert.equal(classifyContactRole({ type: 'pickup', data: {} }), 'loot');
   assert.equal(classifyContactRole({ type: 'wreck', data: {} }), 'wreck');
+});
+
+test('bank plates are fixed hardware, claim beacons keep their public name and Swarm guns stay off the scope', () => {
+  const player = { id: 1, team: 1, pos: { x: 0, z: 0 } };
+  const beacon = (id, data) => ({ id, type: 'beacon', alive: true, pos: { x: 20 * id, z: 0 }, data });
+  const plate = beacon(2, { siteBankPlate: { machineId: 'p' }, name: 'Bank Plate' });
+  const claim = beacon(3, { claimBeaconId: 'claim-1', scanLabel: 'Claim beacon' });
+  const gun = beacon(4, { swarmFortify: { deviceId: 'kinetic_turret', operational: false } });
+  const scope = state => censusMinimapContacts(createMinimapCensus(), {
+    player, state, contacts: [plate, claim, gun], range: 300, hostileOf: () => false,
+  });
+  assert.equal(scope({}).neutral[0].entity, plate);
+  assert.equal(classifyContactRole(plate), 'machine');
+  assert.equal(contactDisplayName(plate, classifyContactRole(plate)), 'Bank Plate');
+  assert.equal(contactDisplayName(claim, classifyContactRole(claim)), 'Claim beacon');
+  assert.equal(classifyContactRole(gun), 'machine');
+  assert.equal(scope({ run: { kind: 'survival', phase: 'active' } }).neutral.length, 0);
+  assert.equal(contactDisplayName({ type: 'wreck', data: { scanLabel: 'Private' } }, 'wreck'), 'Wreck');
 });
 
 test('labels fit whole or become a plain role word; nothing is clipped or ends in an ellipsis', () => {

@@ -703,6 +703,9 @@ export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
 
 function contactNameSource(entity) {
   const data = entity?.data;
+  // The deployable carries its public name as a scan label. Other contacts'
+  // scan labels can contain private intel and are not hover names.
+  if (entity?.type === 'beacon' && data?.claimBeaconId != null) return data.scanLabel || 'Claim beacon';
   return data?.boss?.name || data?.name || data?.callsign || data?.enemyName || data?.label || entity?.name || '';
 }
 
@@ -1944,7 +1947,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         && !(entity.data && (entity.data.ownerId === player.id || entity.data.runCohort || entity.data.circuitEscort))) {
         continue;
       }
-      if (!selected && (role === 'loot' || role === 'wreck')
+      const nearbyOnly = role === 'loot' || role === 'wreck' || role === 'machine';
+      if (!selected && nearbyOnly
         && Math.hypot(at.x - cx, at.y - cy) > nearLootPx) continue;
       const cell = `${Math.floor(at.x / NEUTRAL_CLUSTER_CELL_PX)}:${Math.floor(at.y / NEUTRAL_CLUSTER_CELL_PX)}`;
       const held = neutralCells.get(cell);
@@ -1963,7 +1967,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
       // Velocity tail showing heading of travel
       const vel = entity.vel;
-      if (vel && (role !== 'loot' && role !== 'wreck')) {
+      if (vel && !nearbyOnly) {
         const speed = Math.hypot(vel.x || 0, vel.z || 0);
         if (speed >= VELOCITY_MIN_SPEED) {
           const tailPx = clamp(speed * scale * 0.45, 5, 10);
