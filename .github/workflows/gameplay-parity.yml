@@ -9,9 +9,11 @@ permissions:
   contents: read
 
 # Each line keeps its pre-optimization checkpoint across pushes. A rolling parent
-# comparison would turn green again on the push after a regression.
+# comparison would turn green again on the push after a regression. Shared master
+# includes deliberate flight and tether changes. Run 52105848333 verified this
+# reference through the combined build and separately across the foundation import.
 env:
-  BASE: ${{ (github.ref_name == 'foundation/repair-26' || github.ref_name == 'qa/repair-26') && '95e53603e38b84682b2e0c4085b45438a66d2558' || '4f4c27974e4741c98ff504e82ae2a4f976eba84b' }}
+  BASE: ${{ (github.ref_name == 'master' || github.ref_name == 'foundation/integration') && '015611f005e82361630821a93ea30cb59d386cb0' || (github.ref_name == 'foundation/repair-26' || github.ref_name == 'qa/repair-26') && '95e53603e38b84682b2e0c4085b45438a66d2558' || '4f4c27974e4741c98ff504e82ae2a4f976eba84b' }}
 
 jobs:
   replay:
