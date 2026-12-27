@@ -1,14 +1,9 @@
-// Victim-scaled hostile kill burst recipes (Arcade Core AC-01).
-//
-// Pure data + pure helpers. Runtime owners:
-//   lootShards — rolls the burst on a player-earned hostile kill
-//   mining     — materializes pickups and settles credit chips
-//   visualFactory — distinct 3D credit-chip object
-//
-// Materials come from hull class / identity / cargo only. Kill style is ignored here
-// on purpose: credits stay equal across gun and physics kills. PQ-155.03 pays stunts
-// as salvage-rights chits on a separate helper — never as extra credit chips.
+// Adventure pays a single hull recovery fee. Price the former salvage at the same
+// full-hold rate as legacy pickups. A real freight manifest never increases the fee,
+// and neither the hold nor the kill style has any bearing on the amount.
+import { COMMODITY_BY_ID } from './commodities.js';
 
+export const LOOT_OVERFLOW_SCRAP_RATE = 0.08;
 export const CREDIT_CHIP_KIND = 'credit_chip';
 export const SALVAGE_RIGHTS_KIND = 'salvage_rights';
 
@@ -37,14 +32,10 @@ const TOKEN_SETS = Object.freeze({
 const ACE_ID_RE = /(?:^|_)ace(?:_|$)/i;
 const NAMED_ID_RE = /(?:^|_)named(?:_|$)/i;
 
-/**
- * Per-tier burst recipe. `pickups` is how many separate physical pickups that line
- * produces; each pickup rolls qty in [qtyMin, qtyMax]. Credit chips are physical
- * currency, never cargo.
- */
+// The same economic weights also describe old saves' physical chip and salvage yields.
 export const KILL_REWARD_RECIPES = Object.freeze({
   light: Object.freeze({
-    id: 'light',
+    id: 'light', tier: 1,
     materials: Object.freeze([
       Object.freeze({
         commodityId: 'cmdty_scrap_metal', pickups: 4, qtyMin: 12, qtyMax: 18,
@@ -59,7 +50,7 @@ export const KILL_REWARD_RECIPES = Object.freeze({
     creditChips: Object.freeze({ count: 1, amountMin: 40, amountMax: 90 }),
   }),
   medium: Object.freeze({
-    id: 'medium',
+    id: 'medium', tier: 2,
     materials: Object.freeze([
       Object.freeze({
         commodityId: 'cmdty_scrap_metal', pickups: 3, qtyMin: 14, qtyMax: 20,
@@ -77,7 +68,7 @@ export const KILL_REWARD_RECIPES = Object.freeze({
     creditChips: Object.freeze({ count: 2, amountMin: 60, amountMax: 120 }),
   }),
   heavy: Object.freeze({
-    id: 'heavy',
+    id: 'heavy', tier: 3,
     materials: Object.freeze([
       Object.freeze({
         commodityId: 'cmdty_scrap_metal', pickups: 3, qtyMin: 16, qtyMax: 22,
@@ -98,7 +89,7 @@ export const KILL_REWARD_RECIPES = Object.freeze({
     creditChips: Object.freeze({ count: 3, amountMin: 90, amountMax: 180 }),
   }),
   ace: Object.freeze({
-    id: 'ace',
+    id: 'ace', tier: 4,
     materials: Object.freeze([
       Object.freeze({
         commodityId: 'cmdty_scrap_metal', pickups: 2, qtyMin: 18, qtyMax: 24,
@@ -262,6 +253,21 @@ function rollInclusive(rng, min, max) {
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return 0;
   if (hi <= lo) return Math.max(0, lo);
   return lo + Math.floor(rng() * (hi - lo + 1));
+}
+
+/** Price one hull without constructing loot, touching a hold, or reading the cargo manifest. */
+export function rollHullRecoveryCredits(rng, recipe) {
+  let credits = 0;
+  for (const line of recipe.materials) {
+    const price = COMMODITY_BY_ID.get(line.commodityId)?.basePrice ?? 10;
+    for (let i = 0; i < line.pickups; i++) {
+      const qty = rollInclusive(rng, line.qtyMin, line.qtyMax);
+      credits += Math.max(1, Math.floor(qty * price * LOOT_OVERFLOW_SCRAP_RATE));
+    }
+  }
+  const fee = recipe.creditChips;
+  for (let i = 0; i < fee.count; i++) credits += rollInclusive(rng, fee.amountMin, fee.amountMax);
+  return credits;
 }
 
 function victimGrantKey(victim) {

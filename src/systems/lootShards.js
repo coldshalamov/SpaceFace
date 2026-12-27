@@ -1,17 +1,9 @@
 // Loot shards (Wave M2 §4.3, design/revamp/MASSLINE_PHYSICS_IDENTITY.md).
 //
-// The finding that reframed this feature: pickup MAGNETISM already ships (mining._updatePickups —
-// homing vacuum: inherits player velocity + relative approach, pickups only). The real chore was
-// that a ship kill drops ONLY a salvage wreck you must sit on with the beam. So: on a player kill
-// of a hostile ship, ALSO emit the shipped `loot:drop` seam with an immediate victim-scaled burst —
-// materials from hull class/cargo, plus physical credit chips. Mining spawns each entry as its own
-// pickup; cargo still owns commodity collection, and credit chips settle through economy on scoop.
-// The bulk salvage wreck (and the whole salvage career) is untouched.
-//
-// Deterministic: each victim gets a stateless roll derived from the CURRENT run seed plus durable
-// victim identity. There is no private cursor to serialize or accidentally carry across New Game.
-// The core sim PRNG is never consumed by reward selection; pickup presentation still owns its
-// ordinary placement draws downstream.
+// A hostile hull pays its recovery value directly through the Adventure wallet. A
+// snapshot of the kill travels with that payment so the display can draw the flight
+// home without spawning cargo or delaying the grant. Physical wrecks remain salvageable.
+// Pricing is stateless and seeded by durable victim identity, independent of the sim RNG.
 //
 // D2 — civilian manifest cargo body (AQUARIUM-REPAIRS):
 // A destroyed manifest-carrying civilian hull used to leave only cargoManifest strings on a dead
@@ -60,7 +52,8 @@ import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
-import { rollKillRewardItems } from '../data/killRewards.js';
+import { killRewardRecipeFor, rollHullRecoveryCredits, rollKillRewardItems } from '../data/killRewards.js';
+import { killRewardOrigin } from '../combat/killPayout.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
@@ -159,6 +152,7 @@ const _fieldBase = { ax: 0, az: 0 };
 const _denseProfile = { mass: 1, type: 'payload', id: null, fieldResponseMult: 1 };
 const _baseProfile = { mass: 1, type: 'payload', id: null, fieldResponseMult: 1 };
 
+// Legacy physical recipe for the offline balance comparison.
 export function lootShardItemsFor(seed, victim) {
   const rng = createVictimRewardRng(seed, victim, SHARD_REWARD_SALT);
   return rollKillRewardItems(rng, victim);
@@ -687,6 +681,7 @@ export const lootShards = {
     this._catchNetsQuiet = null;
     this._fuseQuiet = null;
     this._breakingRacks = new WeakSet();
+    this._paidHulls = new WeakSet();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));
@@ -1222,8 +1217,7 @@ export const lootShards = {
     if (victim.data && victim.data.practiceYardTarget) return;
     // Contracts own contract-target rewards. Fail closed for mission hulls.
     if (missionOwnsReward(victim)) return;
-    // Survival bodies drop their own run-wallet chip through survivalRewards. A second campaign
-    // shard burst on the same hull would pay the Adventure purse mid-run (PQ-133 CRU-015).
+    // Run bodies only pay through survivalRewards, even at a phase transition.
     if (runOwnsReward(victim)) return;
 
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
@@ -1280,26 +1274,18 @@ export const lootShards = {
       return;
     }
 
-    // Hostile path: player-earned shard burst only.
-    if (payload.killerId !== state.playerId) return;
-    if (!player) return;
-    const pos = (victim && victim.pos) || payload.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-
-    const items = lootShardItemsFor(state.meta && state.meta.seed, victim);
-    const vel = victim.vel && typeof victim.vel === 'object'
-      ? {
-        x: Number.isFinite(victim.vel.x) ? victim.vel.x : 0,
-        z: Number.isFinite(victim.vel.z) ? victim.vel.z : 0,
-      }
-      : { x: 0, z: 0 };
-    // Credits stay inside the physical chip items. A top-level credits field would look like
-    // the authored combat grant-at-death receipt; AC-01 settles only on collection.
-    this.bus.emit('loot:drop', {
-      pos: { x: pos.x, z: pos.z },
-      items,
-      vel,
-      source: 'kill_burst',
+    // Claim this life before the synchronous grant. A replay cannot pay twice, and a
+    // fresh body reusing the numeric id remains eligible. Leave no entity references
+    // in the event, since presentation may run after the wreck or sector is gone.
+    if (!player || victim.alive !== false || payload.killerId !== state.playerId) return;
+    if (this._paidHulls.has(victim)) return;
+    this._paidHulls.add(victim);
+    const rng = createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT);
+    const recipe = killRewardRecipeFor(victim);
+    this.bus.emit('economy:grantCredits', {
+      amount: rollHullRecoveryCredits(rng, recipe),
+      reason: 'kill:recovery',
+      killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),
     });
   },
 

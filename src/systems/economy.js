@@ -1,3 +1,4 @@
+import { confirmKillReward } from '../combat/killPayout.js';
 import {
   economyReadMethods, INSURANCE_DEFAULTS, serviceUnitCr, stationServiceOutage,
   starvedIndustryNeedFor, commodityDef, sealedSellFree, BASE_EQ_DEFAULT, SIZE_FACTOR, clamp,
@@ -1436,7 +1437,7 @@ export const economy = {
     this._unsubs.push(bus.on('mission:accepted', () => recordEconomyPulse(state.economy, state.simTime, { accepts: 1 })));
 
     // ---- SOLE credits writer (§0.6) -------------------------------------------------------
-    this._unsubs.push(bus.on('economy:grantCredits', (p) => this.grantCredits((p && p.amount) || 0, p && p.reason)));
+    this._unsubs.push(bus.on('economy:grantCredits', (p) => this.grantCredits(p?.amount, p?.reason, p?.killReward)));
     // The site emits this only after committing the completed physical brace. Economy
     // authenticates that receipt and owns the one-time wage, including save/replay.
     this._unsubs.push(bus.on('worldSite:operationReceipt', (p) => this.settleCeresBraceWage(p)));
@@ -3521,20 +3522,19 @@ export const economy = {
     return result;
   },
 
-  // -------------------------------------------------------------------------------------------
-  // CREDITS — SOLE WRITER (§0.6). Everyone else emits economy:grant/chargeCredits.
-  // -------------------------------------------------------------------------------------------
-  grantCredits(amount, reason) {
+  // Sole writer of campaign credits. Other systems request grants or charges.
+  grantCredits(amount, reason, killReward) {
     amount = Math.round(amount || 0);
     if (!Number.isSafeInteger(amount) || amount <= 0) return this.state.player.credits;
     const p = this.state.player;
     const before = normalizeCredits(p.credits);
     p.credits = normalizeCredits(before + amount);
     recordEconomyCash(this.state.economy, this.state.simTime, p.credits - before, reason);
-    // Per-save earnings total (ZERO_TO_HERO Phase 5.5: the demo end card reads it). Grants only —
-    // the New Game stake is a direct assignment, never a grant, so it is not counted as earned.
+    // The opening stake is assigned, so only actual grants count toward career earnings.
     if (p.stats) p.stats.creditsEarned = (p.stats.creditsEarned || 0) + (p.credits - before);
-    this.bus.emit('credits:changed', { delta: p.credits - before, reason: reason || 'grant', total: p.credits });
+    const delta = p.credits - before;
+    this.bus.emit('credits:changed', { delta, reason: reason || 'grant', total: p.credits });
+    if (killReward) confirmKillReward(this.bus, this.state.playerId, killReward, 'adventure', delta);
     return p.credits;
   },
 

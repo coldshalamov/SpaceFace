@@ -109,7 +109,7 @@ test('trickPay prices a real recognition; names alone stay worthless', () => {
     STUNT_SALVAGE_RIGHTS_BY_RARITY.uncommon + STUNT_SALVAGE_RIGHTS_BY_RARITY.legendary);
 });
 
-test('an adventure trick posts rep, emits the claim, and mints a physical chit at the contact', () => {
+test('an Adventure trick posts rep and immediately files the claim without a cargo pickup', () => {
   const { state, bus, grammar, events } = boot({ survival: false });
   bus.emit('combat:collisionConsequence', receipt({}, SWING));
 
@@ -124,13 +124,11 @@ test('an adventure trick posts rep, emits the claim, and mints a physical chit a
   assert.equal(claim.p.trickId, 'bolas');
   assert.equal(claim.p.salvageRights, STUNT_SALVAGE_RIGHTS_BY_RARITY.uncommon);
 
-  const drop = events.find((e) => e.name === 'loot:drop');
-  assert.ok(drop, 'a claim chit mints into the world');
-  assert.equal(drop.p.source, 'stunt_claim');
-  const chit = drop.p.items[0];
-  assert.equal(chit.kind, SALVAGE_RIGHTS_KIND);
-  assert.equal(chit.salvageRights, STUNT_SALVAGE_RIGHTS_BY_RARITY.uncommon);
-  assert.equal(drop.p.pos.x, 12, 'the chit ejects at the terminal contact, not at the player');
+  assert.equal(events.some(e => e.name === 'loot:drop'), false);
+  assert.equal(state.player.salvageRights, STUNT_SALVAGE_RIGHTS_BY_RARITY.uncommon);
+  const [paid] = events.filter(e => e.name === 'stunt:salvageRightsClaimed');
+  assert.equal(paid.p.pickupId, null);
+  assert.equal(paid.p.salvageRights, state.player.salvageRights);
   grammar.destroy();
 });
 
@@ -163,6 +161,7 @@ test('the same episode cannot pay twice; an amendment pays only the upgrade delt
   assert.equal(st.pay.reputation - repBefore, STUNT_REP_BY_RARITY.legendary,
     'a reclassification pays the uncommon price once, then only the delta');
   assert.equal(st.pay.salvageRights - rightsBefore, STUNT_SALVAGE_RIGHTS_BY_RARITY.legendary);
+  assert.equal(state.player.salvageRights, st.pay.salvageRights);
   const claims = events.filter((e) => e.name === 'stunt:salvageRights');
   assert.equal(claims.at(-1).p.salvageRights,
     STUNT_SALVAGE_RIGHTS_BY_RARITY.legendary - STUNT_SALVAGE_RIGHTS_BY_RARITY.uncommon);

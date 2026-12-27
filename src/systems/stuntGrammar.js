@@ -178,8 +178,7 @@ export const stuntGrammar={
   },
   /** PQ-155.03 — an authoritative recognition posts Pitborn standing plus a salvage-rights claim,
    *  never credits. An amendment pays only the upgrade delta over the episode's previous name.
-   *  Outside scored runs the right mints as a physical claim chit at the contact site; inside a
-   *  run it stays on the session ledger (the run wallet keeps run rewards out of campaign). */
+   *  Adventure files the claim immediately. Scored runs only update the session ledger. */
   _payTrick(st,trick,prevTrick,tick) {
     const pay=trickPay(trick),prev=trickPay(prevTrick);
     const rep=Math.max(0,pay.reputation-prev.reputation),rights=Math.max(0,pay.salvageRights-prev.salvageRights);
@@ -207,12 +206,9 @@ export const stuntGrammar={
     const s=this.state;
     if(s.run?.kind==='survival'&&s.run.phase!=='inactive')return;
     const chit=makeSalvageRightsItem(rights,`${trick.trickId}:${trick.episodeId}`);
-    const pos=trick.terminalPos||s.entities?.get?.(s.playerId)?.pos||null;
-    if(!chit||!pos||!Number.isFinite(pos.x)||!Number.isFinite(pos.z))return;
-    this.bus?.emit('loot:drop',{pos:{x:pos.x,z:pos.z},vel:{x:0,z:0},source:'stunt_claim',items:[chit]});
+    if(chit)this._collectRightsChit({...chit,collectorId:s.playerId});
   },
-  /** A scooped claim chit settles into the player's redeemable balance. The shared payload's
-   *  acceptance fields are the synchronous commit receipt (the cargo.js convention). */
+  /** Direct claims and physical chits from old saves share one settlement. */
   _collectRightsChit(p) {
     const s=this.state;
     if(p.collectorId!==s.playerId)return;
@@ -226,7 +222,7 @@ export const stuntGrammar={
     const player=s.player||(s.player={});
     player.salvageRights=Math.max(0,Math.floor(Number(player.salvageRights)||0))+amount;
     this.bus?.emit('stunt:salvageRightsClaimed',{salvageRights:amount,pickupId:p.pickupId??null,grantReason:data?.grantReason??p.grantReason??null,tick:s.tick});
-    noteSalvageRightsReceipt(s,{id:`srclaim:${p.pickupId??'hand'}:${s.tick}`,kind:'claim',at:s.tick,
+    noteSalvageRightsReceipt(s,{id:`srclaim:${p.pickupId??p.grantReason??'hand'}:${s.tick}`,kind:'claim',at:s.tick,
       amount,grantReason:data?.grantReason??p.grantReason??null});
   },
   _event(event,p) {

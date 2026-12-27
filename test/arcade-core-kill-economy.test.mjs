@@ -1,4 +1,4 @@
-// AC-01: victim-scaled hostile kill bursts and physical credit chips.
+// Hostile kills pay instantly. Older campaign and world pickups remain readable.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -8,9 +8,6 @@ import {
   classifyKillRewardVictim,
   creditChipItemsOf,
   CREDIT_CHIP_KIND,
-  isCreditChipItem,
-  KILL_BURST_EJECT_SPEED_MIN,
-  KILL_BURST_VEL_INHERIT,
   materialItemsOf,
 } from '../src/data/killRewards.js';
 import { cargo } from '../src/systems/cargo.js';
@@ -101,7 +98,8 @@ function bootKill({
     target.data.missionPinned = true;
   }
 
-  const grants = [];
+  const grants = [], paid = [];
+  bus.on('combat:rewardPaid', p => paid.push(p));
   const lootDrops = [];
   const cargoChanged = [];
   bus.on('economy:grantCredits', (payload) => grants.push(structuredClone(payload)));
@@ -118,15 +116,7 @@ function bootKill({
     registry.get('combat').kill(target, npc.id);
   }
 
-  return { sim, state, bus, player, target, grants, lootDrops, cargoChanged };
-}
-
-function shardDropOf(run) {
-  return run.lootDrops.find((drop) => (
-    Array.isArray(drop.items)
-      && drop.items.length > 0
-      && drop.items.every((item) => item.commodityId || isCreditChipItem(item))
-  )) || null;
+  return { sim, state, bus, player, target, grants, paid, lootDrops, cargoChanged };
 }
 
 test('victim tiers produce materially different bursts', () => {
@@ -228,7 +218,8 @@ test('mission and civilian kills stay fail-closed', () => {
   const mission = bootKill({ missionTarget: true, shipClass: 'gunship' });
   assert.equal(missionOwnsReward(mission.target), true);
   assert.equal(mission.lootDrops.length, 0);
-  assert.equal(mission.grants.some((grant) => String(grant.reason || '').startsWith('kill:credit_chip')), false);
+  assert.deepEqual(mission.paid, []);
+  assert.deepEqual(mission.grants, []);
   assert.equal(mission.state.entityList.some((entity) => entity.type === 'pickup'), false);
   mission.sim.dispose();
 
@@ -239,82 +230,53 @@ test('mission and civilian kills stay fail-closed', () => {
   civilian.sim.dispose();
 });
 
-test('death drops physical chips without granting credits; collection grants once', () => {
+test('a full hold, duplicate death and immediate departure cannot lose or duplicate the recovery fee', () => {
+  const cargoItems = { cmdty_alloys: 8 };
   const run = bootKill({
-    authored: false,
-    shipClass: 'fighter',
-    extraData: { worldRecordId: 'ac01-collect' },
-    cargoCap: 0,
+    cargoCap: 0, cargoItems, extraData: {
+      worldRecordId: 'ac01-collect', bountyCr: 99999,
+      loot: { creditsRange: [99999, 99999], guaranteed: [
+        { id: 'wpn_autocannon_s', qtyRange: [1, 1] },
+        { id: 'cmdty_impulse_charge', qtyRange: [9, 9] },
+      ] },
+    },
   });
-  const drop = shardDropOf(run);
-  assert.ok(drop);
-  assert.equal(drop.credits, undefined);
-  const chips = creditChipItemsOf(drop.items);
-  assert.equal(chips.length, 1);
-  assert.ok(chips[0].credits > 0);
-  assert.equal(run.grants.length, 0, 'no economy grant at death');
-  assert.equal(run.state.player.credits, 0);
-
-  const chipPickup = run.state.entityList.find((entity) => (
-    entity.type === 'pickup' && entity.data?.kind === CREDIT_CHIP_KIND
-  ));
-  assert.ok(chipPickup);
-  assert.equal(chipPickup.data.commodityId, undefined);
-  const cargoBefore = structuredClone(run.state.player.cargo.items);
-
-  chipPickup.pos = { x: run.player.pos.x + 4, z: run.player.pos.z };
-  chipPickup.vel = { x: 0, z: 0 };
-  run.sim.step();
-
-  const chipGrants = run.grants.filter((grant) => String(grant.reason || '').startsWith('kill:credit_chip'));
-  assert.equal(chipGrants.length, 1);
-  assert.equal(chipGrants[0].amount, chips[0].credits);
-  assert.equal(chipGrants[0].reason, chips[0].grantReason);
-  assert.equal(run.state.player.credits, chips[0].credits);
-  assert.equal(chipPickup.alive, false);
-  assert.deepEqual(run.state.player.cargo.items, cargoBefore);
-  assert.equal(run.cargoChanged.length, 0);
-
-  run.sim.step();
-  assert.equal(run.grants.filter((grant) => String(grant.reason || '').startsWith('kill:credit_chip')).length, 1);
+  const paid = run.state.player.credits;
+  assert.ok(paid > 100 && paid < 250);
+  assert.equal(run.grants.length, 1);
+  assert.equal(run.grants[0].amount, paid);
+  assert.equal(run.paid.length, 1);
+  assert.deepEqual(run.lootDrops, []);
+  assert.equal(run.state.entityList.some(e => e.type === 'pickup'), false);
+  run.bus.emit('entity:killed', { id: run.target.id, killerId: run.player.id, targetHostileToPlayer: true });
+  run.bus.emit('player:docked', {});
+  run.bus.emit('world:sectorChanged', {});
+  assert.equal(run.state.player.credits, paid);
+  assert.equal(run.grants.length, 1);
+  assert.equal(run.paid.length, 1);
+  assert.deepEqual(run.state.player.cargo.items, cargoItems);
+  assert.deepEqual(run.cargoChanged, []);
   run.sim.dispose();
 });
 
-test('kill-burst pickups inherit victim velocity plus radial ejection', () => {
+test('confirmed payout snapshots the death and ignores hold capacity and victim freight', () => {
   const vel = { x: 90, z: -30 };
-  const run = bootKill({
-    shipClass: 'fighter',
-    extraData: { worldRecordId: 'ac01-eject' },
-    vel,
-  });
-  const drop = shardDropOf(run);
-  assert.ok(drop);
-  assert.equal(drop.vel.x, vel.x);
-  assert.equal(drop.vel.z, vel.z);
-
-  const pickups = run.state.entityList.filter((entity) => entity.type === 'pickup' && entity.data?.kind !== undefined);
-  const burst = run.state.entityList.filter((entity) => (
-    entity.type === 'pickup'
-      && (entity.data?.commodityId || entity.data?.kind === CREDIT_CHIP_KIND)
-  ));
-  assert.ok(burst.length >= 7);
-  const inheritX = vel.x * KILL_BURST_VEL_INHERIT;
-  const inheritZ = vel.z * KILL_BURST_VEL_INHERIT;
-  let ejectCount = 0;
-  for (const pickup of burst) {
-    const rx = pickup.vel.x - inheritX;
-    const rz = pickup.vel.z - inheritZ;
-    const eject = Math.hypot(rx, rz);
-    assert.ok(eject + 1e-6 >= KILL_BURST_EJECT_SPEED_MIN, `eject ${eject} must include radial impulse`);
-    ejectCount += 1;
-  }
-  assert.ok(ejectCount === burst.length);
-  const headings = new Set(burst.map((pickup) => (
-    Math.round(Math.atan2(pickup.vel.z - inheritZ, pickup.vel.x - inheritX) * 8)
-  )));
-  assert.ok(headings.size > 1, 'radial ejection must fan out, not share one heading');
-  void pickups;
+  const extraData = { worldRecordId: 'ac01-eject' };
+  const run = bootKill({ shipClass: 'gunship', extraData, vel, cargoCap: 0 });
+  const credits = run.state.player.credits;
+  run.target.vel.x = 0;
+  run.target.pos.x = 0;
+  assert.deepEqual(run.paid, [{
+    victimId: run.target.id, playerId: run.player.id, wallet: 'adventure', credits, xp: 0,
+    pos: { x: 40, y: 0, z: 0 }, vel, tier: 3, count: 1,
+  }]);
   run.sim.dispose();
+  const other = bootKill({ shipClass: 'gunship', extraData: {
+    ...extraData, cargoManifest: { lines: [{ commodityId: 'cmdty_alloys', qty: 1000 }] },
+  } });
+  assert.equal(other.state.player.credits, credits, 'a valuable manifest cannot inflate recovery pay');
+  assert.equal(other.state.entityList.some(e => e.type === 'pickup'), false);
+  other.sim.dispose();
 });
 
 test('renderer selects a distinct minted credit-chip object', () => {

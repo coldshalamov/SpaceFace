@@ -461,15 +461,16 @@ test('U10: kill shard EV is substantial; Sensor Array L scanRpBonus is wired thr
     story: { beatIndex: 0 },
   };
   lootShards.init({ state, bus });
-  bus.on('loot:drop', (p) => drops.push(p));
+  bus.on('economy:grantCredits', (p) => { if (p.reason === 'kill:recovery') drops.push(p); });
+  state.entities.get(2).alive = false;
   bus.emit('entity:killed', {
     id: 2,
     killerId: 1,
     type: 'ship',
     targetHostileToPlayer: true,
   });
-  assert.ok(drops.length >= 1, 'hostile kill emits immediate magnetized loot:drop burst');
-  assert.ok((drops[0].items || []).length >= 3, 'burst carries multiple pickups');
+  assert.equal(drops.length, 1);
+  assert.ok(drops[0].amount > 100 && drops[0].killReward?.victimId === 2);
 
   const missionSys = Object.create(missions);
   missionSys.init({ state, bus, helpers: {} });
@@ -629,27 +630,13 @@ test('portfolio composition: continuous freeflight situation exercises ≥5 unit
     observed.add('U5');
 
     const drops = [];
-    bus.on('loot:drop', (p) => drops.push(p));
-    // lootShards already listening from init; re-emit hostile kill against raider snapshot
+    bus.on('economy:grantCredits', (p) => { if (p.reason === 'kill:recovery') drops.push(p); });
+    raider.alive = false;
     bus.emit('entity:killed', {
-      id: raider.id,
-      killerId: player.id,
-      type: 'ship',
-      targetHostileToPlayer: true,
+      id: raider.id, killerId: player.id, type: 'ship', targetHostileToPlayer: true,
     });
-    // Force loot path if entity still alive in map (system reads entity for type/pos)
-    if (drops.length === 0) {
-      const victim = {
-        id: 9001, type: 'ship', team: 1,
-        pos: { x: player.pos.x + 5, z: player.pos.z },
-        data: { worldRecordId: 'wr_composition_hostile' },
-      };
-      state.entities.set(9001, victim);
-      bus.emit('entity:killed', {
-        id: 9001, killerId: player.id, type: 'ship', targetHostileToPlayer: true,
-      });
-    }
-    assert.ok(drops.length >= 1, 'hostile kill sprays magnetized shard burst in-composition');
+    assert.equal(drops.length, 1, 'the hostile kill pays once in the freeflight composition');
+    assert.equal(drops[0].killReward.victimId, raider.id);
     observed.add('U10');
 
     // U10 scan RP + U9 wake sample (presentation language available in freeflight)

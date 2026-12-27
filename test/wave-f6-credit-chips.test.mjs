@@ -1,16 +1,6 @@
-// Wave F §22.8 row F6 — "Credit chips can be thrown."
-//
-// The credit reward of a hostile kill is a physical chip body, not a number that appears.
-// A bounded count of chip pickups bursts out of the wreck on eject velocity; each chip is a
-// light Massline-latchable body for a short life (finite despawn, never save-persisted).
-// The Massline can latch, swing and release a chip; the credit amount is unchanged until
-// the chip is collected, and the ledger pays exactly once however the receipt repeats.
-//
-// This fixture drives the real sim path end to end at a fixed seed:
-//   combat.kill → lootShards kill burst (loot:drop) → mining._spawnLootBurstPickup
-//   → physics integrate/contact → mining._collectCreditChip → economy:grantCredits.
-// The latch/swing/release clause runs under the production SG-02 dynamic authority
-// (mode 'rapier-dynamic'), the same runtime the live tether attachment service drives.
+// Regression coverage for legacy chips and authored physical currency. Enemy kills
+// now pay the wallet immediately, so seed this older pickup directly on the loot bus.
+// Keep the production dynamic body, throw, scoop and once-only settlement checks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -44,9 +34,8 @@ function creditChipGrants(grants) {
   return grants.filter((g) => String(g && g.reason || '').startsWith('kill:credit_chip'));
 }
 
-// The kill lands far outside the 800 WU magnet so the burst's flight is pure eject
-// ballistics until the fixture chooses to bring a chip home.
-async function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victim' } = {}) {
+// Spawn beyond magnet range so we can measure the initial free flight.
+async function bootLegacyChip({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victim' } = {}) {
   const sim = createSimulation({
     seed: SEED,
     systems: [economy, lootShards, mining, cargo, combat, physics],
@@ -73,21 +62,16 @@ async function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6
   const grants = [];
   bus.on('economy:grantCredits', (p) => grants.push(structuredClone(p)));
 
-  const victim = sim.spawn({
-    type: 'ship', team: 1, factionId: 'faction_reach',
-    pos: { x: victimPos.x, z: victimPos.z }, vel: { x: 80, z: 20 },
-    hull: 40, hullMax: 40,
-    data: { shipClass: 'fighter', encounter: true, worldRecordId },
+  bus.emit('loot:drop', {
+    source: 'kill_burst', pos: victimPos, vel: { x: 80, z: 20 },
+    items: [{ kind: CREDIT_CHIP_KIND, amount: 70, credits: 70, grantReason: 'kill:credit_chip:' + worldRecordId }],
   });
-  registry.get('combat').kill(victim, player.id);
-  return { sim, state, bus, registry, player, victim, grants };
+  return { sim, state, bus, registry, player, grants };
 }
 
-test('a kill throws a bounded count of physical credit chips that fly and settle into the ledger exactly once', async () => {
-  const { sim, state, bus, player, grants } = await bootKill();
+test('a legacy physical credit chip flies and settles into the ledger exactly once', async () => {
+  const { sim, state, bus, player, grants } = await bootLegacyChip();
 
-  // Bounded count, never per-credit: the light recipe throws exactly one chip body, and the
-  // richest recipe on the table still throws at most three for a payout of hundreds.
   const chips = chipPickupsOf(state);
   assert.equal(chips.length, KILL_REWARD_RECIPES.light.creditChips.count);
   assert.ok(chips.length <= 3);
@@ -101,7 +85,7 @@ test('a kill throws a bounded count of physical credit chips that fly and settle
     `chip amount ${chipAmount} inside the recipe band`);
   assert.equal(chip.data.amount, chipAmount);
 
-  // Nothing is paid at the kill: the reward is the body, not a ledger write.
+  // A legacy chip is still paid only at collection.
   assert.equal(state.player.credits, 0);
   assert.equal(creditChipGrants(grants).length, 0);
 
@@ -155,9 +139,9 @@ test('a kill throws a bounded count of physical credit chips that fly and settle
 });
 
 test('a latched chip is not vacuumed, survives the swing, and still pays once on collection', async () => {
-  const { sim, state, bus, player, grants } = await bootKill({ worldRecordId: 'wave-f6-victim-throw' });
+  const { sim, state, bus, player, grants } = await bootLegacyChip({ worldRecordId: 'wave-f6-victim-throw' });
   const chip = chipPickupsOf(state)[0];
-  assert.ok(chip, 'the kill must throw a chip');
+  assert.ok(chip, 'the legacy chip must exist');
   const chipAmount = chip.data.credits;
   assert.equal(state.player.credits, 0);
 

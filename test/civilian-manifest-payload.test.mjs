@@ -273,16 +273,18 @@ test('D2: live payload cap disposes oldest excess', () => {
   }
 });
 
-test('D2: hostile kills still take the shard path (no civilian payload)', () => {
+test('D2: hostile kills still pay recovery credits (no civilian payload)', () => {
   const h = bootLoot();
   try {
     const drops = [];
-    h.bus.on('loot:drop', (p) => drops.push(p));
+    h.bus.on('economy:grantCredits', (p) => drops.push(p));
     const hostile = h.spawnCivilian();
     hostile.team = 1;
     h.kill(hostile, { targetHostileToPlayer: true });
     assert.equal(h.payloads().length, 0, 'hostiles do not spawn civilian cargo bodies');
-    assert.equal(drops.length, 1, 'hostile player kill still emits loot:drop shards');
+    assert.equal(drops.length, 1);
+    assert.equal(drops[0].reason, 'kill:recovery');
+    assert.ok(drops[0].amount > 0);
   } finally {
     h.restore();
   }

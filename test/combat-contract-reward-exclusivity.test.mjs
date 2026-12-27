@@ -4,12 +4,10 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { missionOwnsReward } from '../src/combat/rewardEligibility.js';
-import { COMMODITIES } from '../src/data/commodities.js';
 import { cargo } from '../src/systems/cargo.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { economy } from '../src/systems/economy.js';
-import { isCreditChipItem, materialItemsOf } from '../src/data/killRewards.js';
 import { lootShardItemsFor, lootShards } from '../src/systems/lootShards.js';
 import { mining } from '../src/systems/mining.js';
 import { missions } from '../src/systems/missions.js';
@@ -22,36 +20,7 @@ import {
   upsertRecord,
 } from '../src/world/worldRecords.js';
 
-const BASE_PRICE = new Map(COMMODITIES.map((commodity) => [commodity.id, commodity.basePrice]));
 const REWARD_TEST_SECTOR = 'sector_reward_test';
-
-function commodityValue(items) {
-  return (items || []).reduce((total, item) => (
-    total + (BASE_PRICE.get(item.commodityId) || 0) * (item.qty || 0)
-  ), 0);
-}
-
-function isKillBurstItem(item) {
-  if (!item) return false;
-  if (item.id && !item.commodityId && !isCreditChipItem(item)) return false;
-  return !!(item.commodityId || isCreditChipItem(item));
-}
-
-function shardDropsOf(run) {
-  return run.lootDrops.filter((drop) => (
-    Array.isArray(drop.items)
-      && drop.items.length > 0
-      && drop.items.every(isKillBurstItem)
-  ));
-}
-
-function creditChipCount(items) {
-  return (items || []).filter(isCreditChipItem).length;
-}
-
-function authoredDropsOf(run) {
-  return run.lootDrops.filter((drop) => drop.items?.some((item) => item.id));
-}
 
 // A pilot kill leaves the beam-salvage wreck plus the hull plate(s) it sheds as physical
 // pieces; reward exclusivity below is about credits, loot and pickups, not those pieces.
@@ -61,16 +30,6 @@ function wrecksOf(run) {
 
 function salvageWrecksOf(run) {
   return wrecksOf(run).filter((entity) => entity.data?.label === 'Salvage Wreck');
-}
-
-function authoredPickupReceipts(run) {
-  return run.state.entityList
-    .filter((entity) => entity.type === 'pickup' && entity.data?.commodityId === 'cmdty_ore')
-    .map((entity) => ({
-      pos: { x: entity.pos.x, z: entity.pos.z },
-      vel: { x: entity.vel.x, z: entity.vel.z },
-      amount: entity.data.amount,
-    }));
 }
 
 function bootRewardScenario({
@@ -268,63 +227,29 @@ test('pinned-only mission ownership survives saved world-record rematerializatio
   run.sim.dispose();
 });
 
-test('ambient hostile player kill pays only through the collectible shard burst', () => {
+test('an ambient hostile pays one fee regardless of authored loot or remapped entity id', () => {
   const run = bootRewardScenario({ missionTarget: false });
-  const repeat = bootRewardScenario({ missionTarget: false, preSpawnCount: 3 });
-
-  // AC-01: death does not grant; collection does. A shard-owned hostile kill pays no instant
-  // bounty or loot credits, emits no authored drop or authored pickup, and publishes bountyCr:0
-  // so the "+N CR" toast never promises money that only exists inside the burst.
-  assert.equal(run.state.player.credits, 0);
-  assert.deepEqual(run.creditEvents, []);
-  assert.equal(run.killedEvents[0]?.bountyCr, 0,
-    'a shard-owned kill publishes no bounty figure the floater/toast would promise');
-  assert.equal(run.lootDrops.length, 1, 'the shard burst is the only loot:drop');
-  assert.equal(authoredDropsOf(run).length, 0, 'authored loot is reserved by the shard owner');
-  assert.equal(authoredPickupReceipts(run).length, 0, 'authored pickups are reserved by the shard owner');
-
-  const shardDrop = shardDropsOf(run)[0];
-  const repeatShardDrop = shardDropsOf(repeat)[0];
-  assert.ok(shardDrop, 'live lootShards listener emits through loot:drop');
-  assert.equal(shardDrop.credits, undefined, 'shards never mint credits directly');
-  assert.equal(materialItemsOf(shardDrop.items).length, 6, 'light fighter burst keeps a visible material spray');
-  assert.equal(creditChipCount(shardDrop.items), 1, 'light fighter also ejects one physical credit chip');
-  assert.equal(shardDrop.items.length, 7, 'accepted hostile kill creates a visible multi-pickup burst');
-  assert.notEqual(run.target.id, repeat.target.id, 'rematerialized identity is not coupled to a live entity id');
-  assert.deepEqual(shardDrop.items, repeatShardDrop?.items,
-    'same seed plus durable victim identity produces the same bounded burst after rematerialization');
-  assert.equal(shardDrop.items.filter((item) => item.commodityId === 'cmdty_scrap_metal').length, 4);
-  assert.equal(shardDrop.items.filter((item) => item.commodityId === 'cmdty_salvage_electronics').length, 1);
-  assert.equal(shardDrop.items.filter((item) => item.commodityId === 'cmdty_alloys').length, 1);
-  for (const item of shardDrop.items.filter((entry) => entry.commodityId === 'cmdty_scrap_metal')) {
-    assert.ok(item.qty >= 12 && item.qty <= 18, `scrap shard quantity ${item.qty} stays bounded`);
-  }
-  assert.equal(shardDrop.items.find((item) => item.commodityId === 'cmdty_salvage_electronics')?.qty, 5);
-  assert.equal(shardDrop.items.find((item) => item.commodityId === 'cmdty_alloys')?.qty, 3);
-  assert.ok(commodityValue(shardDrop.items) >= 1000, 'burst base commodity value is at least 1000cr');
-  assert.ok(commodityValue(shardDrop.items) <= 1400, 'burst base commodity value is at most 1400cr');
-
-  const pickups = run.state.entityList.filter((entity) => entity.type === 'pickup');
-  assert.equal(pickups.length, 7, 'the shard pickups are the only pickups the kill spawns');
-  assert.equal(pickups.filter((entity) => (
-    entity.data?.commodityId === 'cmdty_scrap_metal'
-      || entity.data?.commodityId === 'cmdty_salvage_electronics'
-      || entity.data?.commodityId === 'cmdty_alloys'
-  )).length, 6);
-  assert.equal(pickups.filter((entity) => entity.data?.kind === 'credit_chip').length, 1);
+  const repeat = bootRewardScenario({ missionTarget: false, preSpawnCount: 3, authoredReward: false });
+  assert.equal(run.killedEvents[0]?.bountyCr, 0);
+  assert.equal(run.creditEvents.length, 1);
+  const [fee] = run.creditEvents;
+  assert.equal(fee.reason, 'kill:recovery');
+  assert.ok(fee.delta > 100 && fee.delta < 220);
+  assert.equal(run.state.player.credits, fee.delta);
+  assert.deepEqual(run.creditEvents, repeat.creditEvents);
+  assert.deepEqual(run.lootDrops, []);
+  assert.equal(run.state.entityList.some(e => e.type === 'pickup'), false);
   assert.equal(salvageWrecksOf(run).length, 1,
-    'instant shards do not replace beam salvage');
+    'recovery pay preserves beam salvage');
   assert.equal(wrecksOf(run).length, 2, 'the shed hull plate is the only other wreck');
 
-  // The burst reads for its 0.5 s homing beat before it falls toward the hull.
   run.sim.runTicks(36);
-  assert.ok(run.state.miningRuntime.diagnostics.pickupsMagnetized >= 7,
-    'the live mining path magnetizes the shard burst toward the player');
+  assert.equal(run.creditEvents.length, 1, 'no second payment on a delayed collect or sweep');
   run.sim.dispose();
   repeat.sim.dispose();
 });
 
-test('dynamic Rapier craft contact death enters the same multi-pickup reward fountain', async (t) => {
+test('dynamic Rapier craft contact death earns the same automatic recovery fee', async (t) => {
   const run = bootRewardScenario({
     collisionRoute: true,
     deferKill: true,
@@ -337,13 +262,13 @@ test('dynamic Rapier craft contact death enters the same multi-pickup reward fou
     hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0 });
   assert.equal(await run.sim.registry.get('physics').prepareBackend(run.state), true);
   for (let i = 0; i < 8 && run.killedEvents.length === 0; i++) run.sim.step();
-  const shardDrop = shardDropsOf(run)[0];
 
   assert.equal(run.killedEvents.length, 1, 'collision consequence crosses combat death once');
   assert.equal(run.killedEvents[0].killerId, run.player.id,
     'pre-contact player approach survives through the death receipt');
-  assert.ok(shardDrop, 'hostile collision death remains reward eligible');
-  assert.equal(shardDrop.items.length, 7, 'the accepted kill creates the bounded visible burst');
+  assert.deepEqual(run.creditEvents.map(e => e.reason), ['kill:recovery']);
+  assert.ok(run.creditEvents[0].delta > 0);
+  assert.deepEqual(run.lootDrops, []);
   const wrecks = run.state.entityList.filter((entity) => entity.type === 'wreck');
   assert.equal(wrecks.filter((entity) => !entity.data.hullPlate).length, 1,
     'a small ship you ram yourself leaves one whole wreck; only a throw parts it');
@@ -384,14 +309,9 @@ test('stateless shard rolls follow current New Game seed and replay durable iden
       encounter: true,
     },
   });
-  run.bus.emit('entity:killed', {
-    id: newRunVictim.id,
-    killerId: run.player.id,
-    type: newRunVictim.type,
-    pos: { ...newRunVictim.pos },
-  });
-  assert.deepEqual(shardDropsOf(run).at(-1)?.items, lootShardItemsFor(nextSeed, newRunVictim),
-    'the already-initialized system reads the replacement New Game seed instead of an old cursor');
+  run.sim.registry.get('combat').kill(newRunVictim, run.player.id);
+  const fee = run.creditEvents.at(-1).delta;
+  assert.notEqual(fee, run.creditEvents[0].delta, 'new games immediately use the current seed');
 
   run.bus.emit('save:loaded', { slot: 'reward-test' });
   const loadedVictim = run.sim.spawn({
@@ -403,55 +323,41 @@ test('stateless shard rolls follow current New Game seed and replay durable iden
       encounter: true,
     },
   });
-  run.bus.emit('entity:killed', {
-    id: loadedVictim.id,
-    killerId: run.player.id,
-    type: loadedVictim.type,
-    pos: { ...loadedVictim.pos },
-  });
-  assert.deepEqual(shardDropsOf(run).at(-1)?.items, lootShardItemsFor(nextSeed, loadedVictim),
-    'save/load replay needs no private RNG continuation and reproduces the identity-bound roll');
+  run.sim.registry.get('combat').kill(loadedVictim, run.player.id);
+  assert.equal(run.creditEvents.at(-1).delta, fee, 'the same durable identity and seed replay the fee');
+  assert.equal(run.creditEvents.filter(e => e.reason === 'kill:recovery').length, 3);
   run.sim.dispose();
 });
 
-test('authored combat loot follows current run seed and saved durable victim identity', () => {
-  const originalSeed = 0x47a;
-  const nextSeed = 0x47b;
-  const stableIdentity = 'authored-reward-durable-victim';
-  // The authored bounty/loot path stays live for NON-hostile player kills: hostile kills are
-  // shard-owned (AC-01), so pinning the seed/identity contract requires neutral victims.
-  const original = bootRewardScenario({ seed: originalSeed, stableIdentity, hostile: false });
-  const freshNext = bootRewardScenario({ seed: nextSeed, stableIdentity, hostile: false });
-
-  const changed = bootRewardScenario({
-    seed: originalSeed,
-    stableIdentity,
-    hostile: false,
-    deferKill: true,
+test('authored money follows the current seed and durable identity without granting rolled equipment', () => {
+  const boot = (seed, deferKill = false) => bootRewardScenario({
+    seed, deferKill, hostile: false, stableIdentity: 'authored-reward-durable-victim',
+    rewardMarker: { data: { loot: {
+      creditsRange: [20, 475],
+      guaranteed: [{ id: 'wpn_autocannon_s', qtyRange: [1, 1] }, { id: 'cmdty_ore', qtyRange: [3, 3] }],
+    } } },
   });
+  const originalSeed = 0x47a, nextSeed = 0x47b;
+  const original = boot(originalSeed);
+  const freshNext = boot(nextSeed);
+  const changed = boot(originalSeed, true);
   changed.state.meta.seed = nextSeed;
   changed.bus.emit('game:newGame', { seed: nextSeed });
   changed.state.player.credits = 0;
   changed.creditEvents.length = 0;
   changed.sim.registry.get('combat').kill(changed.target, changed.player.id);
 
-  assert.deepEqual(authoredDropsOf(changed), authoredDropsOf(freshNext),
-    'an initialized combat system reads the replacement New Game seed');
-  assert.deepEqual(authoredPickupReceipts(changed), authoredPickupReceipts(freshNext));
-  assert.notDeepEqual(authoredPickupReceipts(changed), authoredPickupReceipts(original),
-    'changed run seed changes the identity-bound authored pickup roll');
+  const amounts = run => run.creditEvents.filter(e => e.reason === 'loot').map(e => e.delta);
+  assert.equal(amounts(changed).length, 1);
+  assert.deepEqual(amounts(changed), amounts(freshNext));
+  assert.notDeepEqual(amounts(changed), amounts(original));
 
-  const loaded = bootRewardScenario({
-    seed: nextSeed,
-    stableIdentity,
-    hostile: false,
-    deferKill: true,
-  });
+  const loaded = boot(nextSeed, true);
   const decoy = loaded.sim.spawn({
-    type: 'ship', team: 1, factionId: 'faction_reach', pos: { x: -120, z: 0 },
+    type: 'ship', team: 2, factionId: 'faction_reach', pos: { x: -120, z: 0 },
     hull: 20, hullMax: 20,
     data: {
-      shipClass: 'fighter', encounter: true, worldRecordId: 'authored-reward-decoy',
+      shipClass: 'fighter', worldRecordId: 'authored-reward-decoy',
       bountyCr: 1, lootTableId: 'test_contract_loot',
       loot: {
         creditsRange: [1, 9],
@@ -461,31 +367,16 @@ test('authored combat loot follows current run seed and saved durable victim ide
     },
   });
   loaded.sim.registry.get('combat').kill(decoy, loaded.player.id);
-  const priorPickupIds = new Set(
-    loaded.state.entityList.filter((entity) => entity.type === 'pickup').map((entity) => entity.id),
-  );
   const rematerialized = rematerializeAuthoredRewardTarget(loaded);
   assert.notEqual(rematerialized.id, loaded.target.id);
   loaded.bus.emit('save:loaded', { slot: 'reward-test' });
-  const dropCountBefore = loaded.lootDrops.length;
   loaded.sim.registry.get('combat').kill(rematerialized, loaded.player.id);
-  const loadedAuthoredDrop = loaded.lootDrops
-    .slice(dropCountBefore)
-    .find((drop) => drop.items?.some((item) => item.id));
-  const loadedPickupReceipts = loaded.state.entityList
-    .filter((entity) => entity.type === 'pickup'
-      && !priorPickupIds.has(entity.id)
-      && entity.data?.commodityId === 'cmdty_ore')
-    .map((entity) => ({
-      pos: { x: entity.pos.x, z: entity.pos.z },
-      vel: { x: entity.vel.x, z: entity.vel.z },
-      amount: entity.data.amount,
-    }));
-
-  assert.deepEqual(loadedAuthoredDrop, authoredDropsOf(freshNext)[0],
-    'save/rematerialization reproduces the durable victim authored loot roll after unrelated rewards');
-  assert.deepEqual(loadedPickupReceipts, authoredPickupReceipts(freshNext),
-    'pickup presentation also remains independent of a private combat RNG cursor');
+  assert.deepEqual(amounts(loaded).slice(-1), amounts(freshNext));
+  assert.equal(amounts(loaded).length, 2);
+  for (const run of [original, freshNext, changed, loaded]) {
+    assert.deepEqual(run.lootDrops, []);
+    assert.equal(run.state.entityList.some(e => e.type === 'pickup'), false);
+  }
 
   original.sim.dispose();
   freshNext.sim.dispose();
@@ -542,16 +433,14 @@ test('a hostile station pays its bounty once without a shard burst', () => {
   run.sim.dispose();
 });
 
-test('hostile drone kills retain multi-pickup shard eligibility', () => {
+test('hostile drones pay recovery directly without adding ship wrecks', () => {
   const run = bootRewardScenario({ targetType: 'drone' });
   assert.equal(run.killedEvents[0]?.bountyCr, 0);
-  assert.deepEqual(run.creditEvents, []);
-  assert.equal(run.lootDrops.length, 1);
-  const shardDrop = shardDropsOf(run)[0];
-
-  assert.ok(shardDrop);
-  assert.equal(shardDrop.items.length, 7);
-  assert.equal(run.state.entityList.filter((entity) => entity.type === 'pickup').length, 7);
+  assert.equal(run.creditEvents.length, 1);
+  assert.equal(run.creditEvents[0].reason, 'kill:recovery');
+  assert.ok(run.creditEvents[0].delta > 0);
+  assert.deepEqual(run.lootDrops, []);
+  assert.equal(run.state.entityList.some(e => e.type === 'pickup'), false);
   assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 0,
     'drone rewards do not broaden the ship-only beam-salvage wreck owner');
   run.sim.dispose();

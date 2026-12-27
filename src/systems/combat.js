@@ -11,6 +11,7 @@ import { isSwarmRun } from '../core/runState.js';
 import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
+import { killRewardOrigin } from '../combat/killPayout.js';
 import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
@@ -1041,10 +1042,8 @@ export const combat = {
       ? lethal.factionLawful
       : !!(d.ai && d.ai.lawful);
     const presentation = buildKillPresentationReceipt(state, t, killerId, lethal);
-    // lootShards owns the physical kill burst (chips + materials) for player-authored hostile
-    // kills. Granting bounty/loot here, spawning authored pickups, or emitting a second loot:drop
-    // would pay the same hull twice (AC-01: death does not grant; collection does).
-    const shardsOwnKillBurst = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
+    // The recovery fee replaces both bounty and authored loot on hostile ships and drones.
+    const recoveryOwns = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
@@ -1055,7 +1054,7 @@ export const combat = {
       // body pays no campaign credits, so publishing its archetype bounty here would promise the
       // player money they never receive; the run chip is what they actually collect. A
       // shard-owned hostile kill is the same case — the collectible chip carries the money.
-      factionId: t.factionId, factionLawful, bountyCr: (missionOwns || runOwns || shardsOwnKillBurst) ? 0 : (d.bountyCr || 0),
+      factionId: t.factionId, factionLawful, bountyCr: (missionOwns || runOwns || recoveryOwns) ? 0 : (d.bountyCr || 0),
       lootTableId: d.lootTableId || null, victimClass: d.shipClass || t.type,
       targetHostileToPlayer,
       baseKind: d.baseKind || null,
@@ -1098,40 +1097,30 @@ export const combat = {
         pos: { x: t.pos.x, z: t.pos.z },
       });
     }
+    if (missionOwns || runOwns || recoveryOwns) return;
     const bounty = Math.max(0, Math.round(d.bountyCr || 0));
-    if (bounty > 0 && authoredRewardEligible && !shardsOwnKillBurst) {
-      bus.emit('economy:grantCredits', { amount: bounty, reason: 'bounty' });
-    }
-    if (d.loot && !missionOwns && !shardsOwnKillBurst) {
-      // Current run seed + durable victim identity makes authored rewards stable across entity-id
-      // rematerialization and save/load without a private combat cursor to serialize or reset.
-      const rewardRng = createVictimRewardRng(
-        state.meta && state.meta.seed,
-        t,
-        'combat_authored_loot_v1',
-      );
-      const { credits, items } = this.rollLoot(d.loot, rewardRng);
-      const creditedLoot = authoredRewardEligible ? credits : 0;
-      if (creditedLoot > 0) bus.emit('economy:grantCredits', { amount: creditedLoot, reason: 'loot' });
-      // NPC-on-NPC kills still publish the deterministic world receipt used by observers, but
-      // authored credits and physical pickups remain player-earned. Commodity cargo continues to
-      // materialize only through its owning loot/custody systems, never this metadata-only receipt.
-      bus.emit('loot:drop', {
-        pos: { x: t.pos.x, z: t.pos.z },
-        credits: creditedLoot,
-        items,
+    if (bounty > 0 && authoredRewardEligible) {
+      bus.emit('economy:grantCredits', {
+        amount: bounty, reason: 'bounty',
+        ...(targetHostileToPlayer ? { killReward: killRewardOrigin(t) } : {}),
       });
-      if (authoredRewardEligible) {
-        for (const it of items) {
-          const ang = rewardRng() * Math.PI * 2, sp = 18 + rewardRng() * 28;
-          const kind = lootPickupKind(it.id);
-          this.helpers.spawnEntity({
-            type: 'pickup', pos: { x: t.pos.x + Math.cos(ang) * 8, z: t.pos.z + Math.sin(ang) * 8 },
-            vel: { x: Math.cos(ang) * sp, z: Math.sin(ang) * sp }, radius: 2.2,
-            data: { kind, commodityId: it.id, amount: it.qty, despawnAt: state.simTime + 30 },
-          });
-        }
+    }
+    if (d.loot) {
+      const rewardRng = createVictimRewardRng(state.meta?.seed, t, 'combat_authored_loot_v1');
+      if (!authoredRewardEligible) {
+        // Keep the deterministic world receipt for observers of NPC battles. These entries
+        // are metadata only and must never become pickup entities or player earnings.
+        const { items } = this.rollLoot(d.loot, rewardRng);
+        bus.emit('loot:drop', { pos: { x: t.pos.x, z: t.pos.z }, credits: 0, items });
+        return;
       }
+      // Preserve authored money for other destructibles, without rolling guns, modules,
+      // ammunition or commodities. Physical manifests belong to the custody systems.
+      const credits = authoredCredits(d.loot, rewardRng);
+      if (credits > 0) bus.emit('economy:grantCredits', {
+        amount: credits, reason: 'loot',
+        ...(targetHostileToPlayer && !bounty ? { killReward: killRewardOrigin(t) } : {}),
+      });
     }
   },
 
@@ -1454,9 +1443,7 @@ export const combat = {
     // or advances such a cursor.
     r = typeof r === 'function' ? r : (this && typeof this.rng === 'function' ? this.rng : null);
     if (!r) throw new TypeError('rollLoot requires an injected deterministic RNG');
-    const cr0 = (loot.creditsRange && loot.creditsRange[0]) || 0;
-    const cr1 = (loot.creditsRange && loot.creditsRange[1]) || 0;
-    const credits = Math.round(cr0 + (cr1 - cr0) * r());
+    const credits = authoredCredits(loot, r);
     const items = [];
     for (const g of (loot.guaranteed || [])) items.push({ id: g.id, qty: qrange(g.qtyRange, r) });
     for (const drop of (loot.drops || [])) if (r() < (drop.chance ?? 0)) items.push({ id: drop.id, qty: qrange(drop.qtyRange, r) });
@@ -1855,8 +1842,9 @@ function resetCombatDiagnostics(diag) {
   diag.beamCandidates = 0;
 }
 
-function lootPickupKind(id) {
-  return (typeof id === 'string' && id.startsWith('cmdty_')) ? 'cargo' : 'module';
+function authoredCredits(loot, rng) {
+  const [lo = 0, hi = 0] = loot.creditsRange || [];
+  return Math.round(lo + (hi - lo) * rng());
 }
 
 function isLiveLabSession(state) {

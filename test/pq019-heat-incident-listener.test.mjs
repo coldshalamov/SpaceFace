@@ -15,7 +15,6 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { lootShards } from '../src/systems/lootShards.js';
-import { CREDIT_CHIP_KIND } from '../src/data/killRewards.js';
 import {
   captureEntityRecord,
   createEmptyRecordsBag,
@@ -80,7 +79,7 @@ function bootCombat(systems = [combat, heat]) {
   state.playerId = player.id;
   const damageEvents = [];
   const killedEvents = [];
-  const lootDrops = [];
+  const grants = [];
   // combat:damage refills one pooled record (src/combat/damage.js). Copy the fields
   // this file asserts so a later hit cannot rewrite an earlier receipt.
   bus.on('combat:damage', (payload) => damageEvents.push({
@@ -88,8 +87,8 @@ function bootCombat(systems = [combat, heat]) {
     targetHostileToPlayer: payload.targetHostileToPlayer,
   }));
   bus.on('entity:killed', (payload) => killedEvents.push(payload));
-  bus.on('loot:drop', (payload) => lootDrops.push(payload));
-  return { sim, state, bus, player, damageEvents, killedEvents, lootDrops, combat: sim.registry.get('combat') };
+  bus.on('economy:grantCredits', (payload) => grants.push(payload));
+  return { sim, state, bus, player, damageEvents, killedEvents, grants, combat: sim.registry.get('combat') };
 }
 
 // The witness gate (law adjudication) needs real eyes on a crime: a lawful hull inside the
@@ -102,22 +101,8 @@ function lawfulWitness(run, pos) {
   });
 }
 
-function isKillBurstItem(item) {
-  if (!item) return false;
-  if (typeof item.commodityId === 'string' && item.commodityId) return true;
-  // AC-01 moved campaign kill credits onto physical chips. They ride the same loot:drop burst
-  // as scrap and have no commodityId — requiring every item to carry one silently dropped the
-  // whole hostile burst after that change.
-  return item.kind === CREDIT_CHIP_KIND && Number(item.credits || item.amount) > 0;
-}
-
-function shardDropsOf(run) {
-  return run.lootDrops.filter((drop) => (
-    drop && drop.source === 'kill_burst'
-    && Array.isArray(drop.items) && drop.items.length > 0
-    && drop.items.every(isKillBurstItem)
-    && drop.items.some((item) => item.commodityId)
-  ));
+function recoveriesOf(run) {
+  return run.grants.filter(p => p.reason === 'kill:recovery' && p.amount > 0);
 }
 
 function playerHit(run, target, damage) {
@@ -379,7 +364,7 @@ test('generic ship pricing does not criminalize a hostile-faction kill', () => {
   assert.equal(state.player.heat, 0, 'legitimate hostile combat remains heat-free');
 });
 
-test('production-order combat keeps encounter kills heat-free and eligible for hostile shards', () => {
+test('production-order combat keeps encounter kills heat-free and eligible for recovery pay', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   run.state.factions.faction_reach = { rep: -50, aggro: false };
   const wasp = run.sim.spawn({
@@ -402,12 +387,12 @@ test('production-order combat keeps encounter kills heat-free and eligible for h
     'entity:killed preserves the same canonical hostility');
   assert.equal(run.state.player.heat, 0,
     'authorized encounter defense is not piracy even before faction-wide aggro');
-  assert.equal(shardDropsOf(run).length, 1,
-    'the explicit hostile receipt preserves the earned shard burst');
+  assert.equal(recoveriesOf(run).length, 1,
+    'the explicit hostile receipt preserves the earned recovery fee');
   run.sim.dispose();
 });
 
-test('production-order clean authored trader kill becomes WANTED and earns no hostile shards', () => {
+test('production-order clean authored trader kill becomes WANTED and earns no recovery pay', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   run.state.factions.faction_free = { rep: 40, aggro: false };
   const trader = run.sim.spawn(makeEnemySpawnSpec('mule_trader', 1, { x: 80, z: 0 }, {
@@ -430,7 +415,7 @@ test('production-order clean authored trader kill becomes WANTED and earns no ho
   assert.equal(run.killedEvents[0].victimClass, 'frigate');
   assert.ok(run.state.player.heat >= WANTED_THRESHOLD,
     `clean authored trader kill heat ${run.state.player.heat} must cross WANTED ${WANTED_THRESHOLD}`);
-  assert.equal(shardDropsOf(run).length, 0,
+  assert.equal(recoveriesOf(run).length, 0,
     'a clean victim cannot become a hostile reward source by retaliating synchronously');
   run.sim.dispose();
 });
@@ -467,7 +452,7 @@ test('player-initiated Rapier craft contact routes through combat into a clean-c
     'a witnessed civilian ram still convicts through the law-signed receipt');
   assert.ok(run.state.player.heat < WANTED_THRESHOLD,
     `clean civilian ram heat ${run.state.player.heat} stays below WANTED ${WANTED_THRESHOLD} on a single ram`);
-  assert.equal(shardDropsOf(run).length, 0, 'civilian contact death cannot mint hostile rewards');
+  assert.equal(recoveriesOf(run).length, 0, 'civilian contact death cannot mint hostile rewards');
   assert.equal(run.player.hull, 200, 'player collision hull immunity remains intact');
   run.sim.dispose();
 });
@@ -495,7 +480,7 @@ test('an NPC striking a stationary player never assigns player legal causality t
     'pre-contact closing contribution, not player involvement or a fitted plate, owns the hit');
   assert.equal(run.killedEvents[0]?.killerId, trader.id);
   assert.equal(run.state.player.heat, 0, 'NPC-caused contact cannot make a stationary player WANTED');
-  assert.equal(shardDropsOf(run).length, 0, 'NPC-caused contact cannot enter the player reward fountain');
+  assert.equal(recoveriesOf(run).length, 0, 'NPC-caused contact cannot enter the player reward fountain');
   assert.equal(run.player.hull, 200, 'player collision hull immunity remains intact');
   run.sim.dispose();
 });
@@ -533,7 +518,7 @@ test('production-order multi-hit trader kill preserves first-hit clean provenanc
   assert.equal(run.killedEvents[0].targetHostileToPlayer, false);
   assert.ok(run.state.player.heat >= WANTED_THRESHOLD,
     `multi-hit clean trader kill heat ${run.state.player.heat} must cross WANTED ${WANTED_THRESHOLD}`);
-  assert.equal(shardDropsOf(run).length, 0,
+  assert.equal(recoveriesOf(run).length, 0,
     'self-defense retaliation cannot turn a clean multi-hit victim into a shard reward');
   run.sim.dispose();
 });
@@ -565,8 +550,8 @@ test('production-order multi-hit hostile keeps first-hit reward eligibility', ()
     'retaliation bookkeeping cannot erase genuine first-hit hostility');
   assert.equal(run.killedEvents[0].targetHostileToPlayer, true);
   assert.equal(run.state.player.heat, 0);
-  assert.equal(shardDropsOf(run).length, 1,
-    'a genuine hostile-at-first-hit remains eligible for its shard burst');
+  assert.equal(recoveriesOf(run).length, 1,
+    'a genuine hostile-at-first-hit remains eligible for its recovery fee');
   run.sim.dispose();
 });
 

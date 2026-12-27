@@ -84,6 +84,7 @@ import {
   KILL_BURST_EJECT_SPEED_MAX,
   KILL_BURST_EJECT_SPEED_MIN,
   KILL_BURST_VEL_INHERIT,
+  LOOT_OVERFLOW_SCRAP_RATE,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
 import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, noteParts, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
@@ -185,11 +186,7 @@ const PICKUP_TTL = 90;          // s before an uncollected pickup despawns
 export const NPC_MINING_SPILL_CAP = 12;
 // Hull-burst overhaul slice A (combat.arcadeLoot, design doc section 7). Placeholders; untuned.
 const LOOT_HOMING_BEAT_S = 0.5;          // the burst reads before it starts to fall toward the hull
-// Refused combat ore pays this share of its reference value. Deliberately deep: a light kill's
-// materials are worth ~1,200 cr at reference against a ~65 cr chip (hauled ore is this economy's real
-// payoff, chips are the points), so 8% keeps a fully refused burst at CHIP scale (~100 cr) and a full
-// hold never turns combat into the dominant income. Untuned; design doc section 11.6.
-const LOOT_OVERFLOW_SCRAP_RATE = 0.08;
+// Legacy combat ore uses the same recovery rate as a newly defeated hostile hull.
 // F6: a credit-chip body pays exactly once, however its collection receipt repeats. The
 // settled-receipt ledger below is session-scoped (reset in init) and capped; each settled
 // chip records its grant reason plus its body id for receipts that carry no reason.
@@ -2672,7 +2669,7 @@ export const mining = {
     const inheritX = (Number.isFinite(p.vel && p.vel.x) ? p.vel.x : 0) * KILL_BURST_VEL_INHERIT;
     const inheritZ = (Number.isFinite(p.vel && p.vel.z) ? p.vel.z : 0) * KILL_BURST_VEL_INHERIT;
     const burst = p.source === 'kill_burst' || (Array.isArray(p.items) && p.items.some(isCreditChipPickup));
-    // Only the player's own kill burst (lootShards) is combat loot: it homes and converts overflow.
+    // Old physical kill bursts and scored-run chips keep their original homing and settlement.
     const combatLoot = p.source === 'kill_burst';
     for (const it of (p.items || [])) {
       if (!it) continue;

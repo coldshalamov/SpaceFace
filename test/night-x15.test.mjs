@@ -19,6 +19,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { COMMODITY_BY_ID } from '../src/data/commodities.js';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import {
@@ -84,7 +85,7 @@ function lootBoot() {
   };
   lootShards.init({ state, bus, helpers, registry: null });
   bus.emit('game:newGame'); // reset magnet/fuse transient latches on the singleton
-  bus.on('loot:drop', (p) => drops.push(p));
+  bus.on('economy:grantCredits', (p) => drops.push(p));
   bus.on('loot:manifestPayload', (p) => manifests.push(p));
 
   function hostileVictim(id, defId, mass, pos, vel, extraData = {}) {
@@ -152,7 +153,14 @@ const EXPECTED_105 = [
   { kind: 'credit_chip', credits: 82, amount: 82, grantReason: 'kill:credit_chip:ent:105:0' },
 ];
 
-test('mass-kill storm: exact seeded drop set per victim, order-independent (R079/F)', () => {
+// Price the historical fixtures independently. The new fee preserves the old full-hold
+// cash value without exposing the player to a roll for gear or commodities.
+function fullHoldValue(items) {
+  return items.reduce((sum, item) => sum + (item.credits ??
+    Math.max(1, Math.floor(item.qty * COMMODITY_BY_ID.get(item.commodityId).basePrice * 0.08))), 0);
+}
+
+test('mass-kill storm: exact seeded recovery pay per victim, order-independent (R079/F)', () => {
   const specs = [
     [101, 'wasp_fighter', 12, EXPECTED_101, {}],
     [102, 'corvette_brawler', 40, EXPECTED_102, {}],
@@ -170,15 +178,16 @@ test('mass-kill storm: exact seeded drop set per victim, order-independent (R079
     for (const v of ordered) t.killHostile(v);
     assert.equal(t.drops.length, 5, 'one burst per player kill, no dup or loss in the storm');
     assert.deepEqual(
-      t.drops.map((d) => d.items),
-      ordered.map((v) => specs.find((s) => s[0] === v.id)[3]),
+      t.drops.map((d) => d.amount),
+      ordered.map((v) => fullHoldValue(specs.find((s) => s[0] === v.id)[3])),
       reverse ? 'reversed kill order emits the same per-victim literals reversed' : 'kill order emits the seeded literals in order',
     );
     for (let i = 0; i < t.drops.length; i++) {
       const v = ordered[i];
-      assert.deepEqual(t.drops[i].pos, v.pos, `drop ${i} bursts at its victim`);
-      assert.deepEqual(t.drops[i].vel, v.vel, `drop ${i} inherits its victim velocity`);
-      assert.equal(t.drops[i].source, 'kill_burst');
+      assert.deepEqual(t.drops[i].killReward.pos, { ...v.pos, y: 0 });
+      assert.deepEqual(t.drops[i].killReward.vel, v.vel);
+      assert.equal(t.drops[i].killReward.victimId, v.id);
+      assert.equal(t.drops[i].reason, 'kill:recovery');
     }
     // Claimant gate: a non-player killer and a mission hull pay no burst.
     const npcKill = t.hostileVictim(106, 'wasp_fighter', 12, { x: 0, z: 900 }, { x: 0, z: 0 });
