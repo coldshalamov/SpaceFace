@@ -137,9 +137,11 @@ export function silhouetteRadius(x, y, z, variantIndex = 0) {
 
 export function commonRockRelief(x, y, z, variantIndex) {
   const profile = faultProfile(x, y, z, variantIndex);
+  const sample = sampleAt(x, y, z, profile);
   return {
     radius: radiusAt(x, y, z, profile),
-    displacement: sampleAt(x, y, z, profile).height * profile.variant.displace,
+    displacement: sample.height * profile.variant.displace,
+    sample,
   };
 }
 
@@ -391,16 +393,32 @@ function blendRoleProperty(weights, property, channel = null) {
 
 /** Macro/mid-scale material response stored once in shared vertex attributes at geometry build. */
 export function surfaceResponse(x, y, z, variantIndex = 0) {
-  const sample = sampleGeology(x, y, z, variantIndex);
+  return responseForSample(sampleGeology(x, y, z, variantIndex));
+}
+
+// The band follows the very bedding that displaces the stone. Exposed
+// graphite, rust, silt, chalk and blue slate break at the fracture wall.
+const beds = {
+  'slab-strata': [0.44, 0.53, 0.62],
+  'shear-fault': [1.12, 0.66, 0.41],
+  'blocky-regolith': [0.68, 0.57, 0.46],
+  'layered-ledge': [1.35, 1.28, 1.13],
+  'cross-jointed': [0.48, 0.65, 0.81],
+};
+
+export function responseForSample(sample) {
   const weights = materialRoleWeights(sample);
   const heightTone = Math.max(0.78, Math.min(1.08, 0.93 + sample.height * 0.55));
+  const bed = beds[sample.variantName];
+  const band = smoothstep(.48, .55, sample.strata) * (1 - smoothstep(.59, .69, sample.strata))
+    * (weights.matrix + .38 * weights.regolith);
   return {
     ...sample,
     roleWeights: weights,
     baseColor: [0, 1, 2].map((channel) => (
-      blendRoleProperty(weights, 'color', channel) * heightTone
+      blendRoleProperty(weights, 'color', channel) * heightTone * (1 + band * (bed[channel] - 1))
     )),
-    ao: blendRoleProperty(weights, 'ao'),
+    ao: blendRoleProperty(weights, 'ao') * (1 - .24 * weights.fracture),
     roughness: blendRoleProperty(weights, 'roughness'),
     metalness: blendRoleProperty(weights, 'metalness'),
     normalStrength: blendRoleProperty(weights, 'normalStrength'),

@@ -10,7 +10,7 @@ import {
   COMMON_ROCK_VARIANTS,
   commonRockRelief,
   familySilhouette as geologyFamilySilhouette,
-  surfaceResponse as geologySurfaceResponse,
+  responseForSample,
 } from './objectSpaceGeology.js';
 
 // IcosahedronGeometry repeats corners across triangles. The unmodified
@@ -172,8 +172,8 @@ export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
     v.multiplyScalar(Math.max(0.5, scale));
     for (const i of group) pos.setXYZ(i, v.x, v.y, v.z);
     if (isCommonRock) {
-      surfaceNormal.copy(v).normalize();
-      const response = geologySurfaceResponse(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx);
+      // Radial displacement leaves the sample direction unchanged.
+      const response = responseForSample(relief.sample);
       for (const i of group) {
         colors.set(response.baseColor, i * 3);
         geologyPbr[i * 4] = response.ao;
@@ -203,7 +203,7 @@ export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
   const surfaced = toCreasedNormals(geo, THREE.MathUtils.degToRad(creaseDegrees));
   surfaced.userData.spacefaceGeology = isCommonRock ? {
     schema: 'spaceface.commonRockGeology.v4',
-    surfaceRevision: 'pooled-fracture-mineral-v5',
+    surfaceRevision: 'bedded-fracture-mineral-v6',
     variantIndex: variantIdx,
     variantName: COMMON_ROCK_VARIANTS[variantIdx].name,
     materialRoles: Object.keys(COMMON_ROCK_MATERIAL_ROLES),
