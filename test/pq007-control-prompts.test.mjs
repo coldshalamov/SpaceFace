@@ -133,6 +133,22 @@ test('held-fire and detonation hints follow the live pad and omit an unbound tri
   } finally { setGamepadPromptBindings(null); }
 });
 
+test('Left-handed touch swaps fly and aim prompts without changing either gamepad stick', () => {
+  const touch = { layout: 'lefty' };
+  const state = { camera: { zoomView: 'racing' }, settings: { gameplay: {}, controls: { touch } } };
+  const tutorial = controlPrompt('tutorialFlight', 'touch', state);
+  assert.match(tutorial, /Drag on the right to cruise.*Hold Back to brake.*Aim on the left/);
+  assert.ok(tutorial.length <= 128);
+  assert.match(controlPrompt('flight', 'touch', state), /Hold the left side to fire/);
+  assert.match(controlPrompt('firstFlight', 'gamepad', state), /Move left stick.*Right stick aims/);
+  state.camera.zoomView = 'overhead';
+  assert.equal(controlPrompt('firstFlight', 'touch', state), 'Drag the right side to fly. Drag the left side to aim.');
+  assert.match(controlPrompt('mining', 'touch', state), /Drag the left side to aim/);
+  assert.match(controlPrompt('combat', 'touch', state), /Hold the left side.*Flick the right side/);
+  touch.layout = 'compact';
+  assert.equal(controlPrompt('firstFlight', 'touch', state), PRESERVED_NON_KBM.touch.firstFlight);
+});
+
 test('classic, gamepad, and touch prompts show the current controls', () => {
   assert.deepEqual(CONTROL_PROMPTS.kbm, CLASSIC_KBM);
   assert.deepEqual(CONTROL_PROMPTS.gamepad, PRESERVED_NON_KBM.gamepad);

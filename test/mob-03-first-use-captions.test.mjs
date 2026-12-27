@@ -200,6 +200,27 @@ test('MOB-03: Pause key gets a visible MENU label under the glyph', () => {
   } finally { w.dispose(); }
 });
 
+test('First-use captions and the guide follow the active thumb zones', () => {
+  const w = mount({ config: { layout: 'lefty' } });
+  try {
+    const caption = w.q('.mf-caption');
+    const stick = w.doc.body.querySelector('[data-guide-stick]');
+    const gun = w.doc.body.querySelector('[data-guide-gun]');
+    assert.deepEqual([stick.textContent, gun.textContent], ['right', 'left']);
+    w.finger.down(1, 75, 320);
+    assert.equal(caption.textContent, 'Left side: hold to fire · drag to aim');
+    w.finger.up(1, 75, 320);
+    w.finger.down(2, 650, 335);
+    w.finger.move(2, 615, 350);
+    assert.equal(caption.textContent, 'Right side: drag to fly · hold still: brake');
+    w.finger.up(2, 615, 350);
+    w.cfg.layout = 'compact';
+    w.view.applyConfig();
+    assert.deepEqual([stick.textContent, gun.textContent], ['left', 'right']);
+    assert.match(caption.textContent, /^Left side: drag to fly/);
+  } finally { w.dispose(); }
+});
+
 test('MOB-03: First-use captions appear for each control and show once per player', () => {
   const w = mount();
   try {

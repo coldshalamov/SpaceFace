@@ -193,12 +193,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   guide.setAttribute('aria-label', 'Touch flight guide');
   guide.innerHTML = `<h2>Your thumbs. Your ship.</h2>
     <ul class="mg-list">
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>Drag on the left to fly. Overhead, push farther for more thrust. Hold the stick at its center to brake.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>Drag on the <span data-guide-stick>left</span> to fly. Overhead, push farther for more thrust. Hold the stick at its center to brake.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14l10-6 10 6M12 8v10"/></svg><div><b>3D chase</b>Pinch two fingers together on the stick side past the closest zoom. Spread to return. Drag left or right to bank, up to dive and down to climb. Steering starts cruise. Lift to level out. Races keep throttle and steering.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>Hold the <span data-guide-gun>right</span> side to fire. Drag to aim. The beam shows where the shots go.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Whatever you swung keeps flying.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>TK, Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. TK is Telekinesis: tap it to box what you aim at, or drag two fingers apart on the gun side. Then drag Fire to throw.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVERSE_GLYPH}"/></svg><div><b>Back</b>Overhead, hold Back to brake and then reverse. In 3D chase, switch off Boost and hold Back for a full stop.</div></li>
       <li>${icon('pick')}<div><b>Mine</b>In Adventure, Mine sits beside the gun. Hold it to run the mining beam and slide your thumb on it to aim the beam at a rock.</div></li>
     </ul>
@@ -210,10 +210,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   doc.body.append(guide);
 
   const CAPTIONS = {
-    gun: 'Right side: hold to fire · drag to aim',
     tether: 'Tap: latch / let go · hold + slide: reel',
     powers: 'Tap a power on the arc',
-    stick: 'Left side: drag to fly · hold still: brake',
     boost: 'Tap: boost · tap again: stop',
     reverse: 'Hold: back away · nose holds',
     mine: 'Hold: mining beam · slide to aim',
@@ -409,7 +407,15 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     const cfg = config();
     const layout = cfg.layout === 'lefty' || cfg.layout === 'compact' ? cfg.layout : 'standard';
     root.dataset.layout = layout;
-    root.dataset.lefty = layout === 'lefty' ? '1' : '0';
+    const lefty = layout === 'lefty';
+    root.dataset.lefty = lefty ? '1' : '0';
+    guide.querySelector('[data-guide-stick]').textContent = lefty ? 'right' : 'left';
+    guide.querySelector('[data-guide-gun]').textContent = hand();
+    CAPTIONS.gun = (lefty ? 'Left' : 'Right') + ' side: hold to fire · drag to aim';
+    CAPTIONS.stick = (lefty ? 'Right' : 'Left') + ' side: drag to fly · hold still: brake';
+    if (!caption.hidden && (caption.dataset.control === 'gun' || caption.dataset.control === 'stick')) {
+      caption.textContent = CAPTIONS[caption.dataset.control];
+    }
     const { w, h } = size();
     const scale = clamp(Number(cfg.scale) || 1, 0.8, h <= 500 ? Math.max(.8, (h - 164) / 220) : 1.6);
     root.style.setProperty('--mf-scale', scale);

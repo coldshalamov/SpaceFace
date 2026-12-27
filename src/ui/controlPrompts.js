@@ -129,21 +129,26 @@ function buildPadPrompts(helm) {
   }).map(([key, line]) => [key, dropUnboundHints(line)])));
 }
 
-const TOUCH_FLIGHT_ACTIONS = 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions';
-const TOUCH_PROMPTS = Object.freeze({
-  flight: 'Left side: drag to fly  •  ' + TOUCH_FLIGHT_ACTIONS,
-  mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
-  combat: 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the left side sideways twice to dodge',
-  station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
-  gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
-  tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',
-  tutorialMine: 'The Hitch is armed: Hold your thumb on the right side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.',
-  tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the 47-A sample back before someone edits it out.',
-  firstFlight: 'Drag the left side to fly. Drag the right side to aim.',
-  firstCombat: 'Hold the right side to fire. Drag to aim.',
-  firstStation: 'Review Departure Check, then tap Undock.',
-  firstGate: 'Tap More, then Star map. Plot a gate route.',
-});
+function buildTouchPrompts(stick, aim) {
+  const flightActions = `Hold the ${aim} side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions`;
+  const prompts = Object.freeze({
+    flight: (stick === 'left' ? 'Left' : 'Right') + ' side: drag to fly  •  ' + flightActions,
+    mining: `Drag the ${aim} side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it`,
+    combat: `Hold the ${aim} side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the ${stick} side sideways twice to dodge`,
+    station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
+    gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
+    tutorialFlight: `Follow the yellow nav arrow to the bad reading. Drag the ${stick} side to fly and the ${aim} side to aim.`,
+    tutorialMine: `The Hitch is armed: Hold your thumb on the ${aim} side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.`,
+    tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the 47-A sample back before someone edits it out.',
+    firstFlight: `Drag the ${stick} side to fly. Drag the ${aim} side to aim.`,
+    firstCombat: `Hold the ${aim} side to fire. Drag to aim.`,
+    firstStation: 'Review Departure Check, then tap Undock.',
+    firstGate: 'Tap More, then Star map. Plot a gate route.',
+  });
+  return { stick, aim, flightActions, prompts };
+}
+const standardTouch = buildTouchPrompts('left', 'right');
+const leftyTouch = buildTouchPrompts('right', 'left');
 
 // Active kbm scheme — uiRoot keeps this current from settings (boot + settings:changed).
 let _kbmScheme = 'pilot';
@@ -177,7 +182,7 @@ export const CONTROL_PROMPTS = Object.freeze({
     }
     return padPrompts;
   },
-  touch: TOUCH_PROMPTS,
+  touch: standardTouch.prompts,
 });
 
 // Presence is not activity. The UI router already arbitrates accepted device
@@ -252,14 +257,14 @@ export function telekinesisStage(state) {
   return Array.isArray(tk.boxes) && tk.boxes.length ? 'holding' : 'drawing';
 }
 
-function chaseHelm(state, device, tutorial) {
+function chaseHelm(state, device, tutorial, touch) {
   const lead = tutorial ? 'Follow the yellow nav arrow. ' : '';
   if (device === 'gamepad' || device === 'touch') {
     const pad = device === 'gamepad';
     const brake = pad ? padGlyph('brake') : 'Back';
-    const start = pad ? 'Move left stick' : 'Drag on the left';
+    const start = pad ? 'Move left stick' : 'Drag on the ' + touch.stick;
     return lead + `${start} to cruise. Push to dive, pull to climb.`
-      + (brake ? ` Hold ${brake} to brake.` : '') + (pad ? ' Right stick aims.' : ' Aim on the right.');
+      + (brake ? ` Hold ${brake} to brake.` : '') + (pad ? ' Right stick aims.' : ` Aim on the ${touch.aim}.`);
   }
   const words = ['Steer to start cruising.'];
   const dive = firstKey(state, 'forward'), climb = firstKey(state, 'reverse');
@@ -278,10 +283,11 @@ export function controlPrompt(key, modality = getPromptDevice(), state = null) {
     return actionKey(state || _promptState || defaultPromptState(_kbmScheme), key, modality);
   }
   const live = state || _promptState;
+  const touch = modality === 'touch' && live?.settings?.controls?.touch?.layout === 'lefty' ? leftyTouch : standardTouch;
   if (live && (key === 'tutorialFlight' || key === 'firstFlight' || key === 'flight') && isChaseFlight(live)) {
-    const helm = chaseHelm(live, modality, key === 'tutorialFlight');
+    const helm = chaseHelm(live, modality, key === 'tutorialFlight', touch);
     if (key !== 'flight') return helm;
-    if (modality === 'touch') return helm + '  •  ' + TOUCH_FLIGHT_ACTIONS;
+    if (modality === 'touch') return helm + '  •  ' + touch.flightActions;
     return modality === 'gamepad' ? buildPadPrompts(helm).flight : buildKbmPrompts(live, helm).flight;
   }
   if (modality === 'gamepad') return CONTROL_PROMPTS.gamepad[key] || CONTROL_PROMPTS.kbm[key] || '';
@@ -290,7 +296,7 @@ export function controlPrompt(key, modality = getPromptDevice(), state = null) {
     const built = buildKbmPrompts(live);
     if (built[key]) return built[key];
   }
-  const prompts = CONTROL_PROMPTS[modality] || CONTROL_PROMPTS.kbm;
+  const prompts = modality === 'touch' ? touch.prompts : CONTROL_PROMPTS[modality] || CONTROL_PROMPTS.kbm;
   return prompts[key] || CONTROL_PROMPTS.kbm[key] || '';
 }
 

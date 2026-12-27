@@ -266,6 +266,7 @@ const CHASE_VERBS = { forward: 'Pitch down', reverse: 'Pitch up', yawLeft: 'Bank
 
 export function controlSections(state) {
   const chase = isChaseFlight(state);
+  const lefty = state?.settings?.controls?.touch?.layout === 'lefty';
   const viewNote = chase
     ? 'Bank or pitch to start cruising. Release to level out. Brake to stop.'
     : 'In 3D chase, the thrust keys pitch down and up. The turn keys bank.';
@@ -400,10 +401,10 @@ export function controlSections(state) {
     ]],
     ['Gamepad (Xbox / PlayStation)', helpPadRows],
     ['Touch (phone / tablet)', [
-      [chase ? CHASE_STICK : 'Drag to fly', null, 'Left side'],
+      [chase ? CHASE_STICK : 'Drag to fly', null, lefty ? 'Right side' : 'Left side'],
       ['Brake / full stop', null, chase ? 'Back or hold the stick still' : 'Hold the stick still'],
-      ['Aim weapons', null, 'Right side: drag to aim'],
-      ['Fire', null, 'Hold your thumb on the right side'],
+      ['Aim weapons', null, lefty ? 'Left side: drag to aim' : 'Right side: drag to aim'],
+      ['Fire', null, lefty ? 'Hold your thumb on the left side' : 'Hold your thumb on the right side'],
       ['Rope: latch and let go', null, 'Rope key: tap to rope, tap again to let go, hold and slide up to reel in'],
       ['Boost', null, 'Boost key'],
       ['Target', null, 'Tap an enemy or an object to target it (your guns lead it); tap empty space to let go'],
