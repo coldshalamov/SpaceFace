@@ -1,6 +1,7 @@
 import { freezeMotionDocument, verifiedMotionReceipt } from './motionBank.js';
 export { loadMotionBank } from './motionBank.js';
 import { createStormshiftCollectorMotionDriver } from './stormshiftCollectorMotion.js';
+import { installDistantGate } from './distantGate.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { createOrchardVisualDriver } from './anvilOrchardVisuals.js';
 // LAST_ARGUMENT_INTEGRATION_V1
@@ -364,6 +365,8 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   }
   // Ambient/attach clips arm on the first update so their anchor lands on the real clock.
   const updateStormshiftCollector = createStormshiftCollectorMotionDriver(entity, live);
+  const updateGate = entity?.type === 'station' && root.userData.placeId === 'place_gate_jump_ring'
+    ? installDistantGate(root) : null;
   let attachFired = false;
   if (!driverBank.length && !updateStormshiftCollector
       && live.every(controller => typeof controller.resetForNewLife === 'function')) {
@@ -382,6 +385,7 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
     if (registered && state) flushPendingDoctrineByState.get(state)?.(liveEntity, live);
     updateStormshiftCollector?.(liveEntity, simNow);
     for (const controller of live) controller.update(simNow, a11y);
+    updateGate?.();
     updatePhysical?.(liveEntity, a11y);
     tallyDriver?.update(liveEntity, simNow, a11y, state);
     redKiteDriver?.update(liveEntity, simNow, a11y, state);

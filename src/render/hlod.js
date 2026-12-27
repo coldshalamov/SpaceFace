@@ -1,6 +1,6 @@
 // Stable station LOD ownership. Render-only: collision, physics, and gameplay radius stay unchanged.
 import * as THREE from 'three';
-import { attachLodState, LOD_THRESHOLDS, projectedShipDiameterPx } from './lod.js';
+import { attachLodState, LOD_THRESHOLDS } from './lod.js';
 
 function stationVisualRadius(entity) {
   const data = entity && entity.data || {};
@@ -78,6 +78,20 @@ export function applyProjectedDetailLod(root, level) {
 // Track just those roots, handing each off at the first ordinary LOD write.
 const distantStations = new WeakMap();
 const stationClip = new THREE.Matrix4(), stationView = new THREE.Frustum(), stationSphere = new THREE.Sphere();
+const viewCenter = new THREE.Vector3();
+
+// Exact horizontal and vertical tangent spans of the station's bounding
+// sphere. At the edge of a chase shot the sum of axial and lateral extents
+// kept sites ten kilometres away on the medium tier.
+function projectedStationDiameter(pos, r, camera, viewport) {
+  const { x, y, z } = viewCenter.copy(pos).applyMatrix4(camera.matrixWorldInverse);
+  const p = camera.projectionMatrix.elements;
+  const sx = Math.abs(p[0]) * (viewport.width || viewport.height), sy = Math.abs(p[5]) * viewport.height;
+  if (camera.isOrthographicCamera) return r * Math.max(sx, sy);
+  if (-z <= r + camera.near) return Infinity;
+  const span = z*z - r*r;
+  return r * Math.max(sx * Math.sqrt(span + x*x), sy * Math.sqrt(span + y*y)) / span;
+}
 
 function watchStation(root) {
   let scene;
@@ -128,10 +142,18 @@ function updateDistantStations(roots, camera, viewport) {
     // An off-axis contact turning out of view mustn't promote on the way
     // behind the camera. The mounted station is a direct child of the scene.
     if (!stationView.intersectsSphere(stationSphere.set(root.position, radius))) continue;
-    const diameter = projectedShipDiameterPx(root.position, radius, camera, viewport);
+    const hull = data.hull?.userData;
+    // The gate fits inside its mast sweep. The empty corners of a yawed
+    // bounding box can be twice as far out as the outer ring.
+    const drawn = hull?.gateDistanceCut && hull.authoredWorldScale > 0
+      ? Math.max(hlod.visualRadius, 57 * hull.authoredWorldScale) : radius;
+    const diameter = projectedStationDiameter(root.position, drawn, camera, viewport);
+    // The armoured circle covers about 80% of the mast-to-keel span.
+    // The 21k-triangle medium ring still carries both platforms and all coils.
+    const medium = hull?.gateDistanceCut ? 154 : LOD_THRESHOLDS.LOD1_BELOW;
     const previous = hlod.lastDetailLevel;
     const level = diameter < LOD_THRESHOLDS.LOD2_BELOW + (previous === 'lod2' ? 16 : 0) ? 'lod2'
-      : diameter < LOD_THRESHOLDS.LOD1_BELOW + (previous && previous !== 'lod0' ? 25 : 0) ? 'lod1'
+      : diameter < medium + (previous && previous !== 'lod0' ? 25 : 0) ? 'lod1'
       : 'lod0';
     if (level !== previous) data.updateLod(level);
   }
