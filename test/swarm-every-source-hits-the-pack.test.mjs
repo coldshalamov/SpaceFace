@@ -178,7 +178,10 @@ const guns = ['wpn_pulse_laser_s', ...cardGuns].map((id) => ({
     if (i % 30 === 5) commands.push(key('keyup', 'Digit4'));
     return commands;
   },
-  end: async () => { player().data.combat.targetId = null; await h.send(0, mouse('mouseup'), key('keyup', 'Digit4')); },
+  end: async () => {
+    player().data.combat.targetId = null; await h.send(0, mouse('mouseup'), key('keyup', 'Digit4'));
+    h.registry.get('input').acknowledgeFlightActions(Infinity); // as the game does with every reply
+  },
 }));
 
 // ---- everything else --------------------------------------------------------------------------

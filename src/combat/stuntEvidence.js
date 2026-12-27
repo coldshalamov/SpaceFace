@@ -213,6 +213,7 @@ export function constraintJournal(attachment, state = activeState) {
   return state && attachment.ownerId === state.playerId ? journalFor(state) : null;
 }
 
+const BUCK_TICKS = 6; // CAPTURE_SLACK_S in attachmentSprings.js
 export function observeConstraint(attachment, before, after, tick, state = activeState) {
   const j = constraintJournal(attachment, state);
   if (!j) return;
@@ -231,11 +232,13 @@ export function observeConstraint(attachment, before, after, tick, state = activ
   c.attached = true;
   c.lastTick = tick;
   if (!(tension > 0) || !before || !after) {
+    // A taut line bucks. It is the same swing until it has hung slack long enough to be caught afresh.
+    if (c.loadedTicks > 0 && (c.slackTicks = (c.slackTicks || 0) + 1) <= BUCK_TICKS) { c.loadedTicks++; return; }
     c.loadedTicks = 0; c.sweep = 0; c.angle = angle; c.start.x=target.pos.x; c.start.z=target.pos.z;c.sourceStart=point(source.pos);c.startTick=tick;c.displacement=0; return;
   }
   const root = observeAppliedImpulse(target, before, after, { actorId: source.id, weaponId: attachment.defId,attachmentId:attachment.id }, tick, 'constraint', state);
   if (root) c.rootId = root.id;
-  c.loadedTicks++;
+  c.loadedTicks++; c.slackTicks = 0;
   c.sweep += Math.abs(Math.atan2(Math.sin(angle - c.angle), Math.cos(angle - c.angle))) * 180 / Math.PI;
   c.angle = angle;
   c.displacement = Math.hypot(target.pos.x - c.start.x, target.pos.z - c.start.z);

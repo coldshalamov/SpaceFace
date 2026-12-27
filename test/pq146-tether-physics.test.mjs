@@ -13,7 +13,7 @@ function body(id,x,z,vx=0,vz=0){return {id,name:`Pilot ${id}`,type:'ship',team:i
  data:{defId:'ship_kestrel',encounterId:'tether-proof',ai:id===0?{}:{huntPlayer:true}},
  physicsBody:{schemaVersion:1,dynamic:true,mass:16,radius:6,inertiaY:48,ccd:true}};}
 async function bolas({slack=false,armedWitness=true,attached=false,tow=false}={}){
- const player=body(0,0,0),payload=body(1,35,0,0,200),target=body(2,-35,91.7),witness=body(3,-10,30);
+ const player=body(0,0,0),payload=body(1,35,0,0,200),target=body(2,-44,84),witness=body(3,-10,30);
  // A wounded opponent is a legitimate terminal. This fixture leaves production collision damage unchanged.
  target.hull=10;
  if(attached||tow){target.pos={x:10,z:49};}

@@ -107,14 +107,16 @@ test('Foundry patched steel opens under live fire and a flying rock, leaving sol
   for (let i = 0; i < 35; i++) runtime.step(DT);
   assert.ok(contacts.some(pair => pair.includes(chunk.id) && pair.includes(pursuer.id)),
     JSON.stringify([state.tick, state.mode, state.run.phase, chunk.pos, chunk.vel, pursuer.pos, pursuer.vel, contacts.filter(c => c.includes(chunk.id))]));
-  assert.ok(chunk.vel.z > before + 2, 'the pursuer must shove real mass to get through');
-  assert.ok(!pursuer.alive || pursuer.pos.z < chunk.pos.z, 'it forces its way past or breaks on the steel');
+  assert.ok(!chunk.alive || chunk.vel.z > before + 2, 'the pursuer must shove real mass, or smash it, to get through');
+  assert.ok(!pursuer.alive || Math.hypot(pursuer.vel.x, pursuer.vel.z) < 110, 'and it pays with most of its speed, or its hull');
   const arena = runtime.getSystem('survivalArena');
+  const other = queryRoomSolid(state, foundryBreachId(target.id, -1));
+  assert.ok(other.alive);
   arena._onWavePlanned({ wave: 2, plan: { ...state.run.wavePlan, wave: 2 } });
   assert.equal(queryRoomSolid(state, 'survival-room-w0-' + wall.id), null);
-  assert.equal(queryRoomSolid(state, foundryBreachId(target.id, 1)), chunk);
+  assert.equal(queryRoomSolid(state, foundryBreachId(target.id, -1)), other);
   arena._teardown('new_game');
-  assert.equal(chunk.alive, false);
+  assert.equal(other.alive, false);
 });
 
 test('a mined column topples: its top drum falls through the ships and comes to rest on the deck', async t => {

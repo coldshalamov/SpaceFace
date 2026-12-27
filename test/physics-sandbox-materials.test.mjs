@@ -63,8 +63,9 @@ test('a hard common-rock slam crumbles into moving mass without breaking anchore
   assert.equal(fragments.length, 4);
   assert.equal(rock.alive, false);
   assert.equal(landmark.alive, true);
+  // The break throws the pieces apart. Their shared mass and momentum below stay the rock's own.
   assert.ok(fragments.every(e => e.data.material === 'rock'
-    && Math.hypot(e.vel.x - velocity.x, e.vel.z - velocity.z) < 1e-6));
+    && (e.vel.x - velocity.x) * (e.pos.x - rock.pos.x) + (e.vel.z - velocity.z) * (e.pos.z - rock.pos.z) > 0));
   assert.ok(Math.abs(fragments.reduce((sum, e) => sum + resolvePhysicsBodySpec(e).mass, 0) - initialMass) < 1e-6);
   for (const axis of ['x', 'z']) {
     const momentum = fragments.reduce((sum, e) => sum + e.mass * e.vel[axis], 0);
@@ -163,10 +164,11 @@ test('heated production crystal makes four physical moving shards and preserves 
   assert.equal(shards.reduce((sum, e) => sum + e.data.yieldU, 0), 15);
   const native = await createSg02DynamicBodyOwner();
   native.syncFromEntities(shards); native.step(1 / 60);
+  const mean = (axis) => shards.reduce((sum, e) => sum + e.vel[axis], 0) / shards.length;
+  assert.ok(Math.hypot(mean('x') - velocity.x, mean('z') - velocity.z) < 1e-4, 'together they carry the parent velocity');
   for (const shard of shards) {
     assert.ok(native.records.get(shard.id)?.body, 'the shard is a native collider');
-    assert.ok(Math.hypot(shard.vel.x - velocity.x, shard.vel.z - velocity.z) < 1e-5,
-      'the physical fragment carries the parent velocity');
+    assert.ok(Math.hypot(shard.vel.x - velocity.x, shard.vel.z - velocity.z) > 5, 'and each one leaves the break');
     assert.equal(shard.flags.persistent, true, 'flying fragments survive Continue');
   }
   native.dispose?.();

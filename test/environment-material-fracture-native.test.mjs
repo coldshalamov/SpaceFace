@@ -17,6 +17,7 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import { rockBurst } from '../src/combat/coverBreak.js';
 
 const DT = 1 / 60;
 const pocket = JSON.parse(fs.readFileSync(new URL('./fixtures/environment-material-pocket.json', import.meta.url)));
@@ -73,16 +74,17 @@ async function stationaryGrit() {
   const { pool, fx, presenter } = fracturePresenter(h.state);
   try {
     solve(h);
-    h.sim.bus.on('asteroid:chunked', p => presenter._onAsteroidShatter(p, true));
+    let first;
+    h.sim.bus.on('asteroid:chunked', p => { first ??= h.state.entities.get(p.chunkId); presenter._onAsteroidShatter(p, true); });
     addEnvironmentHeat(h.state, h.state.entities.get(50), 48);
     h.materials.update(DT);
     assert.ok(pool.liveCount('ice') > 0);
-    return pool.families.ice.data.slice(0, 32);
+    return { grit: pool.families.ice.data.slice(0, 32), vel: { ...first.vel } };
   } finally { fx.dispose(); pool.dispose(); h.sim.dispose(); }
 }
 
-test('a rotating native parent fractures without birth overlap or an invented radial kick', async () => {
-  const rest = await stationaryGrit();
+test('a rotating native parent fractures without birth overlap, and its pieces only burst evenly apart', async () => {
+  const { grit: rest, vel: still } = await stationaryGrit();
   const h = await boot([{ entity: crystal({ id: 50 }), generation: 999 }]);
   try {
     const parent = h.state.entities.get(50), rec = h.native.records.get(50);
@@ -111,8 +113,8 @@ test('a rotating native parent fractures without birth overlap or an invented ra
       const batch = pool.families.ice;
       // Grit starts at the center, so only translation and yaw rate differ.
       const child = h.state.entities.get(breaks[0].chunkId);
-      assert.ok(Math.abs(batch.data[4] - rest[4] - child.vel.x) < 0.001);
-      assert.ok(Math.abs(batch.data[6] - rest[6] - child.vel.z) < 0.001);
+      assert.ok(Math.abs(batch.data[4] - rest[4] - (child.vel.x - still.x)) < 0.001);
+      assert.ok(Math.abs(batch.data[6] - rest[6] - (child.vel.z - still.z)) < 0.001);
       assert.ok(Math.abs(batch.data[15] - rest[15] + child.angVel) < 0.001);
       for (let i = 0; i < pool.liveCount('ice'); i++) assert.ok(batch.data[i * 32 + 12] < 2);
       pool.clear();
@@ -126,10 +128,11 @@ test('a rotating native parent fractures without birth overlap or an invented ra
     const inertia = children.reduce((sum, e) => sum + e.physicsBody.inertiaY + e.mass * ((e.pos.x-actual.pos.x)**2+(e.pos.z-actual.pos.z)**2), 0);
     const inheritedAngular = actual.angular * actual.inertia / inertia;
     assert.ok(Math.abs(inheritedAngular) < Math.abs(actual.angular));
-    for (const child of children) {
+    const burst = rockBurst(children.map(e => e.pos), actual.pos);
+    for (const [i, child] of children.entries()) {
       const dx = child.pos.x - actual.pos.x, dz = child.pos.z - actual.pos.z;
-      assert.ok(Math.abs(child.vel.x - (actual.vel.x - inheritedAngular * dz)) < 1e-5);
-      assert.ok(Math.abs(child.vel.z - (actual.vel.z + inheritedAngular * dx)) < 1e-5);
+      assert.ok(Math.abs(child.vel.x - (actual.vel.x - inheritedAngular * dz) - burst[i].x) < 1e-5);
+      assert.ok(Math.abs(child.vel.z - (actual.vel.z + inheritedAngular * dx) - burst[i].z) < 1e-5);
       assert.ok(Math.abs(child.angVel - inheritedAngular) < 1e-8);
       assert.equal(child.data.materialFragmentOf.occupantGeneration, 999);
       assert.equal(child.data.seams.length, 2);
@@ -158,7 +161,8 @@ test('a rotating native parent fractures without birth overlap or an invented ra
       `native solve angular momentum ${angularMomentum}, expected after authored damping ${expectedAfterDamping}`);
     const relativeEnergy = children.reduce((sum,e)=>sum+0.5*e.physicsBody.inertiaY*e.angVel**2
       +0.5*e.mass*((e.vel.x-actual.vel.x)**2+(e.vel.z-actual.vel.z)**2),0);
-    assert.ok(relativeEnergy <= 0.5*actual.inertia*actual.angular**2+0.1);
+    const burstEnergy = burst.reduce((sum, b, i) => sum + 0.5 * children[i].mass * (b.x ** 2 + b.z ** 2), 0);
+    assert.ok(relativeEnergy <= 0.5*actual.inertia*actual.angular**2+burstEnergy+0.1);
     h.materials.update(DT);
     assert.equal(chunks, 4); assert.equal(destroyed, 1);
   } finally { h.sim.dispose(); }
