@@ -11,6 +11,37 @@ import { createCrowdRange } from '../src/render/instanceLayer/instanceLayer.js';
 import { render } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 
+test('a packed hull range follows motion and tail removal in both cameras without releasing its rows', t => {
+  const scene = new THREE.Scene(), box = new THREE.BoxGeometry(), finish = new THREE.MeshStandardMaterial();
+  const range = createCrowdRange(scene, box, finish, 'Hull', {});
+  t.after(() => { range.dispose(); finish.dispose(); box.dispose(); });
+  assert.ok(range.reserve(2) >= 2);
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.PerspectiveCamera(60, 1, .1, 200).projectionMatrix);
+  const right = new THREE.PerspectiveCamera(60, 1, .1, 200);
+  right.position.x = 50;
+  right.updateMatrixWorld();
+  const side = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(right.projectionMatrix, right.matrixWorldInverse));
+  function pose(i, x) {
+    range.mesh.setMatrixAt(i, new THREE.Matrix4().setPosition(x, 0, -10));
+    range.poses.mark(i);
+  }
+  pose(0, 50);
+  pose(1, 52);
+  range.publish(2, true);
+  const { mesh } = range;
+  assert.equal(mesh.frustumCulled, true);
+  assert.equal(view.intersectsObject(mesh), false);
+  assert.equal(side.intersectsObject(mesh), true);
+  pose(1, 0);
+  range.publish(2, true);
+  assert.equal(view.intersectsObject(mesh), true);
+  range.publish(1, true);
+  assert.equal(view.intersectsObject(mesh), false);
+  assert.equal(side.intersectsObject(mesh), true);
+  range.publish(1, false);
+  assert.equal(mesh.frustumCulled, false);
+});
+
 // Run the game's upload, version and disposal paths. Only the GL driver is fake.
 const vendor = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 function webgl(name) {

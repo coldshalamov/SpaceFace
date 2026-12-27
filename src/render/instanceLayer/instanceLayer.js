@@ -239,7 +239,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     mesh.count = 0;
     mesh.visible = false;
     mesh.matrixAutoUpdate = false;
-    mesh.frustumCulled = false; // rows have already passed the owner's visibility test
+    mesh.frustumCulled = false; // the first published poses establish the live bounds
     mesh.receiveShadow = range.receive;
     mesh.castShadow = range.cast;
     mesh.renderOrder = range.order;
@@ -365,11 +365,12 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     return ready(range.mesh) ? range.capacity : 0;
   };
 
-  range.publish = (count) => {
+  range.publish = (count, cullable = false) => {
     const mesh = range.mesh;
     if (!mesh) return;
     const stream = mesh[surfaceStream];
-    if (mesh.count !== count) {
+    const resized = mesh.count !== count;
+    if (resized) {
       mesh.userData.instanceCountChanged = true;
       mesh.count = count;
     }
@@ -380,7 +381,15 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     if (mesh.visible !== (count > 0)) mesh.visible = count > 0;
     if (count) {
       range.finishes?.flush();
+      const poseVersion = mesh.instanceMatrix?.version;
       range.poses.flush();
+      // A traffic contact can be outside the lens for seconds. Keep its
+      // seat and let each camera test the actual occupied span independently.
+      // BatchedMesh already tests each submesh. Ghosts have no source bound.
+      if (cullable && (!mesh.frustumCulled || resized || poseVersion !== mesh.instanceMatrix.version)) {
+        mesh.computeBoundingSphere();
+      }
+      mesh.frustumCulled = cullable;
     }
   };
 

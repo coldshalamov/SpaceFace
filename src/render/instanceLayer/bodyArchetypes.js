@@ -1275,15 +1275,17 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         continue;
       }
       const mesh = range.mesh;
+      let cullable = mesh.isInstancedMesh && !carrier;
       for (let i = 0; i < written; i++) {
         const row = rows[i];
+        if (!row.leaf.frustumCulled) cullable = false;
         if (!row.loan && row.privateFinish) clearDirectFinish(row, true);
         writeCrowdPart(mesh, i, row);
         transitionSlot(row, true);
       }
       const total = carrier ? written + flying : written;
       if (carrier) stats.chips = written + ghostCount;
-      range.publish(total);
+      range.publish(total, cullable);
       stats.instances += total;
       stats.drawCalls += Array.isArray(range.material) ? range.geometry.groups.length : 1;
     }
