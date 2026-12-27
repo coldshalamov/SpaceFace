@@ -19690,7 +19690,7 @@ class WebGLRenderer {
 			for ( let i = 0; i < children.length; i ++ ) {
 
 				const child = children[ i ];
-				if ( ! child.visible || ! child.layers.test( camera.layers ) || child.material !== material ||
+				if ( ! child.isMesh || ! child.visible || ! child.layers.test( camera.layers ) || child.material !== material ||
 					child.geometry !== batch.geometry || child.renderOrder !== batch.renderOrder ||
 					child.receiveShadow !== batch.receiveShadow || child.matrixAutoUpdate ||
 					Object.hasOwn( child, 'onBeforeRender' ) || Object.hasOwn( child, 'onAfterRender' ) ) return false;
@@ -19798,7 +19798,8 @@ class WebGLRenderer {
 				for ( let i = 0, l = children.length; i < l; i ++ ) {
 					const child = children[ i ];
 					const row = rows[ i ];
-					if ( row?.object === child && child.parent === object && child.children.length === 0 &&
+					// A pooled prop keeps the same parent and resources when it hands off its draw.
+					if ( row?.object === child && child.isMesh && child.parent === object && child.children.length === 0 &&
 						child.geometry === row.geometry && child.material === row.material ) {
 						if ( child.visible !== false && child.layers.test( camera.layers ) ) {
 							projectMesh( child, groupOrder, sortObjects, row.material, covered );

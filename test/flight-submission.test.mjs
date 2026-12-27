@@ -6,6 +6,7 @@ import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFaile
 import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
+import { poolStaticPropLeaves, syncAuthoredInstancePools, unpoolStaticPropLeaves } from '../src/render/partsLibrary.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { canonicalizeAuthoredProgramState } from '../src/render/programCanon.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
@@ -619,10 +620,17 @@ test('a rigid assembly uses one bound and one draw, retaining live visibility an
   draw();
   assert.equal(draws.length, 3);
   leaf.visible = true;
+  leaf.isMesh = false;
+  draw();
+  assert.deepEqual(counts, [4], 'a part handed to another draw owner cannot stay in the rigid batch');
+  assert.equal(draws.length, 6, 'only the three direct siblings remain');
+  leaf.isMesh = true;
+  draw();
+  assert.deepEqual(counts, [4, 4], 'handback restores the complete batch');
   leaf.position.x = 100;
   leaf.updateMatrix();
   draw();
-  assert.equal(draws.length, 6, 'editing a plate retires the stale aggregate and copy matrices');
+  assert.equal(draws.length, 9, 'editing a plate retires the stale aggregate and copy matrices');
   const hull = new THREE.Group();
   hull.add(assembly);
   scene.add(hull);
@@ -928,6 +936,47 @@ test('ordinary projection retains fifty rows across append and repairs a swapped
   assert.equal(group[key][1], original[2]);
   assert.equal(group[key][14].object, changed);
   assert.equal(group[key][49].object, extra);
+});
+
+test('frozen prop rows submit only their live pool on the first draw and resume after handback', () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry(), material = new THREE.MeshBasicMaterial();
+  const previous = globalThis.window;
+  globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
+  try {
+    const lamps = [-1, 1].map(x => {
+      const owner = new THREE.Group(), prop = new THREE.Group(), lamp = new THREE.Mesh(geometry, material);
+      owner.position.set(x, 0, -5);
+      owner.userData.authoredAssetState = 'authored';
+      prop.userData.staticPropPoolEligible = true;
+      prop.userData.placeId = 'place_rock_slag_pebble';
+      lamp.name = 'LOD0_Beacon_Amber';
+      prop.add(lamp, new THREE.Object3D(), new THREE.Object3D(), new THREE.Object3D());
+      owner.add(prop);
+      scene.add(owner);
+      freezeStaticChildMatrices(owner);
+      poolStaticPropLeaves(scene, owner);
+      return { owner, lamp };
+    });
+    syncAuthoredInstancePools(scene, {});
+    assert.ok(lamps.every(({ lamp }) => lamp.isMesh === false && lamp.userData.spacefaceInstanceProxy));
+    const draw = () => {
+      const observation = beginOpeningFirstDrawObservation(renderer, { plan: { scene } });
+      renderer.render(scene, camera);
+      return observation.finish().draws.map(row => row.object.id);
+    };
+    const carrier = scene.children.find(child => child.isInstancedMesh);
+    assert.equal(carrier?.count, 2);
+    assert.deepEqual(draw(), [carrier.id]);
+    for (const { owner } of lamps) unpoolStaticPropLeaves(scene, owner);
+    assert.deepEqual(draw(), lamps.map(({ lamp }) => lamp.id));
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+    renderer.dispose();
+  }
 });
 
 test('retained group projection preserves draw sequence with live visibility, layers and stale rows', async () => {
