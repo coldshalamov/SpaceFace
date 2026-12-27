@@ -23,3 +23,15 @@ test('partial evidence stays incomplete and a failure wins over a queued check',
   assert.equal(code([...runs, {...runs[0], databaseId: 10, conclusion: 'timed_out'}]), 1);
   assert.equal(code([...runs, {...runs[0], workflowName: 'drawing proof', conclusion: 'failure'}]), 1);
 });
+
+test('the core result keeps the rest visible and never credits another revision', () => {
+  const backlog = runs.map((row, i) => i < 3 ? row : { ...row, conclusion: 'failure' });
+  assert.equal(code(backlog), 1);
+  const core = rows => snapshot(rows, 'master', 'abc', true);
+  assert.equal(core(backlog).code, 0);
+  assert.ok(core(backlog).lines.some(line => line.includes('context  all-tests  failure')));
+  assert.equal(core(change({conclusion: 'failure'})).code, 1);
+  assert.equal(core(change({headSha: 'old'})).code, 2);
+  assert.equal(core(runs.slice(0, 2)).code, 2);
+  assert.equal(core(change({status: 'queued'})).code, 2);
+});

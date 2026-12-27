@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reason, verdict } from '../scripts/engine/render-port/review.mjs';
+import { reason, verdict, reviewPages } from '../scripts/engine/render-port/review.mjs';
 
 test('batch ordinary edits but ask early at risky boundaries or on a short final batch', () => {
   assert.equal(reason(4, ['src/ui/paint.js'], 900, false), 'building');
@@ -22,4 +22,15 @@ test('a missing result, ambiguity, a CLI error or a different reviewer cannot co
     {result: ''}, {result: 'Maybe PASS'}, {result: 'INCOMPLETE\nMissing test'}]) {
     assert.equal(verdict({...pass, ...change}), 'INCOMPLETE');
   }
+});
+
+test('large reviews keep every byte and prefer file and hunk boundaries', () => {
+  const a = 'diff --git a/a b/a\n@@ x @@\n+' + 'a'.repeat(9) + '\n';
+  const b = 'diff --git a/b b/b\n@@ y @@\n+' + 'b'.repeat(22) + '\n';
+  assert.deepEqual(reviewPages(a + b, 63), [a, b]);
+  const change = a + b + '@@ z @@\n+' + '🚀'.repeat(25000);
+  const pages = reviewPages(change);
+  assert.ok(pages.length > 2);
+  assert.ok(pages.every(p => p && Buffer.byteLength(p) <= 48000));
+  assert.equal(pages.join(''), change);
 });

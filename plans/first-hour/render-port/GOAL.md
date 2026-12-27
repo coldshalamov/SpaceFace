@@ -1,31 +1,26 @@
-# SpaceFace performance sprint
+# SpaceFace · make Adventure draw faster
 
-Execute the whole program. Aim for two days. Keep going until the work is resolved. Make Swarm and Adventure start sooner, respond immediately and hold a smooth 60 Hz at full authored quality. Preserve simulation, saves, art, effects, cameras, HUD, device support and recovery. No cuts to resolution, actors, LOD, effects, simulation rate or frames.
+Give this job to one senior engineer with authority to change the renderer. Keep the old optimization branch intact. Pause the 20-job sprint. A0–A6, C0 and R0–R11 are references. Their order, schedules and completion counts do not apply. Do not start another renderer port, raise shader concurrency or tune simulation while this experiment is open.
 
-## Start or resume
+## First experiment
 
-Read the root and relevant AGENTS files. Continue the active work in a dedicated `foundation/ember-<id>` checkout. Set it up once using [Sonnet checkpoints](CHECKS.md#sonnet-checkpoints-and-promotion). Never switch the shared checkout or push directly to master. Keep the original BASE, open work, checked commits and other builders' changes. On a fresh start only, run `node scripts/engine/render-port/queue.mjs --start` and put the printed SHA in your first commit body. On resumption use the last job and commit messages. Never bootstrap again just because a helper restarted.
+Make one repeatable improvement to the slow frames in **moving Adventure at 720p Balanced**, keeping the same camera, geometry, lighting, effects, controls and simulation. Retain WebGL for this comparison. Use [CHECKS](CHECKS.md) for commands.
 
-`node scripts/engine/render-port/queue.mjs --list` shows 20 jobs. Read one with `node scripts/engine/render-port/queue.mjs --job=A1`. [CHECKS](CHECKS.md) has the commands. Start editing. Work first on the dependency delaying the next correct picture in each mode.
+1. Start from the clean published game at `757a11e0de` plus this plan, on a separate candidate branch. Pin the actual starting SHA. Keep other builders' edits and the old `foundation/ember-perf` experiments out of both arms. Preserve them for later assessment.
+2. Use the Helios traffic frame at tick 800. Measure preparation, draw submission and GPU passes on the same machine. Start with 60 measured frames. Check the effective device, resolution and scene population. If frozen drawing is cheap, switch to a short live Adventure profile. Do not optimize an unrepresentative still.
+3. Select the single most expensive demonstrated dependency. With GPU headroom, trace CPU traversal, state changes and repeated submissions. With measured GPU pressure, isolate the heaviest pass and its redundant work. When GPU timing is unavailable, use a matched resolution diagnostic or a CPU profile to distinguish them. Keep all final comparisons at full quality.
+4. Change one production path and test its invariant. Rerun the same small comparison. Inspect matched frames for losses. A diagnostic that disables objects, an effect or a pass cannot ship. If a change fails, remove only that experiment and take the next measured cost. Never delete a useful change or test to fit a review prompt.
 
-## Three people working at once
+## What counts as progress
 
-Use exactly two native subagents, both `muse-ember-1.1` when available. Reuse them. No nested delegation, extra paid launches or competing pushes. If unavailable, say so once and rotate the roles yourself while GitHub works.
+The historical 20-second Adventure capture (`ember-a0-a6-adv-cadence`) had 27.2 submissions/s, 1.02× world pace, 66.54 ms p95 submission gaps and 97.78 ms p99. Main draw p95 was 32.27 ms, preparation 12.37 ms and UI 11.19 ms. These costs overlap. Draw includes possible driver waits. These figures select a first target. Remeasure the actual baseline for comparisons.
 
-1. **Lead and builder** · Own A0, A6, integration, shared interfaces, boot and the highest-impact serial bottleneck. Give each helper one clear outcome, paths, comparison and stop condition. Implement while they work. Only the lead commits and pushes these changes to the candidate branch. Confirm the diff against the actual remote parent contains only checked owned work. Never push an unrelated local backlog.
-2. **Second builder** · Take one independent hot loop, transport boundary, asset path or renderer family at a time. Own disjoint files plus a direct test. No shared exports or changes outside the assignment. Return changed paths, result and first remaining gap. Immediately take the next eligible job.
-3. **Reviewer and tester** · Start with the current baseline failures. Review only the changed paths for behavior, lifetime, determinism and performance risks. Write a focused reproducer only in an assigned test file. Own GitHub results for each exact pushed SHA. Return the job, first useful failure, smallest reproduction and affected owner. Run the Sonnet checkpoint command after each pushed batch. No broad log dumps, idle polling, production edits or approvals based on another SHA.
+Use the small run to discard obvious losses. A promising result must survive matched moving play with `npm run flight -- $base` in an isolated checkout. Compare both modes. Repeat in reverse order for a candidate worth keeping. A win must improve the Adventure p95 gap or materially reduce long stalls beyond run-to-run variation in both orders. Require the changed cost to fall too. Preserve world pace, visuals, input and Swarm. Record both numbers and any remaining shortfall against 18 ms. A smaller reproducible win is useful. A good still or a one-off launch time cannot establish it.
 
-## Execution order
+The 198 ms figure came from eight completed thrust-to-submission observations and four timeouts. The sample failed its cadence requirement. Keep the misses visible. Retest responsiveness after improving drawing. Do not call that figure physical display latency or change the indicator to make it score better.
 
-- **Day 1** · A0 and the A6 baseline immediately. A1 publication and A2 serial kernels can run together. Prepare A3's equivalence fixture while A2 lands. Measure persistent workers against the optimized serial version. A4 removes main-thread waste. Try A5 only for remaining contention.
-- **Graphics and loading** · Reuse R0 when unchanged. R1–R2 replay a real frame. R3–R5 and C0 can proceed as inputs stabilize. Coordinate A4 and R6. Give each agent a bounded comparison. Check equal work before broad conversion.
-- **Day 2** · Complete the winning CPU and loading work. Expand competitive graphics through R7–R9. If the candidate loses on matched work, keep portable wins on WebGL. Reserve the last quarter for A6, R10 and R11. Remove superseded code.
+## How to work
 
-## Keep moving until done
+The lead owns the production change and decision. One helper may reproduce a specific issue or review the changed path. No parallel games. No new framework, broad housekeeping or weekly checklist. Before spending another session on probes, identify the production function and the cost it can remove. If two independent attempts fail, stop expanding the change and explain which measured cost remains and what evidence would change the decision.
 
-One packet is a coherent change and its test in one commit. Start with 2–4 related edits per check. After two clean batches try six. Test synchronization, authority, controls, saves and device changes separately. On red isolate the named test, halve the batch or use `--since`. Fix the first divergence and rerun the original group.
-
-Commit by exact path with job ID, scope, result and next gap. Push checked isolated slices regularly. Give the reviewer the full pushed SHA and branch. Start independent work immediately. Hold dependent integration on a regression. Use the [GitHub loop](CHECKS.md#github-loop). Every five packets or sooner for sensitive changes, request one independent Sonnet xhigh review. Do not expand a rejected design. Finish the last short batch and require `review.mjs --ready` before recommending integration. One local game through game-lock. No full suite locally, Play changes, releases or report files.
-
-Finish each applicable card against its exit condition. A measured rejection can close an experiment. An unrun check, deadline, missing device or passing smoke cannot. When blocked, do the independent work. If no work remains possible, give the exact blocker, last passing SHA and resume command. Return active path, fallback, matched results in both modes, visual and control evidence, failures and unverified claims. Distinguish a performance win from a complete port.
+Use the [GitHub loop](CHECKS.md#github-loop) for regressions and get an independent review of the actual patch before integration. Old unrelated failures belong to their owners. Never waive a new failure. Keep work isolated and use exact-path commits. Return the measured before and after, what was removed, what remains uncertain and the exact candidate SHA. No direct master, Play or release promotion.
