@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Scene } from 'three';
+import { PerspectiveCamera, Scene } from 'three';
+import { killRewardOrigin } from '../src/combat/killPayout.js';
 import { CombatRewardFlight, REWARD_FLECK_LIMIT } from '../src/render/combat/combatRewardFlight.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 
@@ -71,6 +72,32 @@ test('the last facet follows the displayed pilot through a dive and lands once e
     assert.equal(receipts[before], paid);
     assert.equal(fx.count, 0);
   }
+});
+
+test('drift preserves kill height and offscreen bursts catch up without drawing a frame outside view', t => {
+  const { fx, player, state, receipts } = rig();
+  t.after(() => fx.dispose());
+  const camera = new PerspectiveCamera(50, 16 / 9, .1, 3000);
+  camera.position.set(0, 146, 200);
+  camera.lookAt(0, 20, 0);
+  camera.updateMatrixWorld(true);
+  state.render = { camera, viewport: { height: 900 }, frameRecord: { fallbackAlpha: .5 } };
+  player.prevPos = { x: -20, y: -20, z: 21 };
+  player.pos.y = 60;
+  const enemy = { id: 10, pos: { x: 710, y: 6, z: -40 }, vel: { x: 0, y: -70, z: 0 } };
+  const receipt = { ...paid, ...killRewardOrigin(enemy, enemy.pos, 1, 2) };
+  enemy.vel.y = 120;
+  fx.burst(receipt, state);
+  fx.update(.18, state);
+  assert.equal(fx.target.y, 20 + player.radius * .21);
+  assert.ok(fx.flecks[0].vy < 0 && fx.count > 0);
+  assert.equal(fx.mesh.geometry.drawRange.count, 0);
+  assert.equal(fx.mesh.visible, false);
+  fx.update(.44, state);
+  assert.ok(fx.mesh.visible && fx.mesh.geometry.drawRange.count > 0);
+  assert.equal(receipts.length, 0);
+  fx.update(.25, state);
+  assert.deepEqual(receipts, [receipt]);
 });
 
 test('the last flight reels in during the round break even with a short slow-motion tail', () => {

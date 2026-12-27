@@ -5,10 +5,12 @@ import { killRewardRecipeFor } from '../data/killRewards.js';
 export function killRewardOrigin(victim, pos = victim?.pos, count = 1, tier = null) {
   if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) return null;
   const vel = victim?.vel;
+  const drift = { x: Number.isFinite(vel?.x) ? vel.x : 0, z: Number.isFinite(vel?.z) ? vel.z : 0 };
+  if (Number.isFinite(vel?.y) && vel.y !== 0) drift.y = vel.y;
   return {
     victimId: victim?.id ?? null,
     pos: { x: pos.x, y: Number.isFinite(pos.y) ? pos.y : 0, z: pos.z },
-    vel: { x: Number.isFinite(vel?.x) ? vel.x : 0, z: Number.isFinite(vel?.z) ? vel.z : 0 },
+    vel: drift,
     tier: tier ?? killRewardRecipeFor(victim).tier,
     count,
   };

@@ -2,10 +2,9 @@
 // floats for a beat, then threads a bright, narrowing wake into the moving
 // hull. No pickup bodies, timers in the simulation or claims on the hold.
 import * as THREE from 'three';
-import { presentedAnchorXZ } from '../presentedAnchor.js';
 import { glowMaterial } from '../ships/shipKit.js';
 import { createDynamicStream, publishDynamicPrefix } from '../dynamicBufferRanges.js';
-import { presentedAlpha } from '../presentedFrameRecord.js';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 
 export const REWARD_FLECK_LIMIT = 72;
@@ -90,14 +89,14 @@ function point(out, f, age, target, calm) {
   const curl = calm ? 0 : Math.sin(flight * Math.PI) * f.bow;
   const dx = reach * f.dx + f.vx * split - f.dz * curl;
   const dz = reach * f.dz + f.vz * split + f.dx * curl;
-  const dy = f.lift * split * (1 - .44 * split) + .26 * curl;
+  const dy = (f.vy + f.lift * (1 - .44 * split)) * split + .26 * curl;
   out.x = (f.x + dx) * (1 - pull) + target.x * pull;
   out.z = (f.z + dz) * (1 - pull) + target.z * pull;
   out.y = (f.y + dy) * (1 - pull) + target.y * pull;
 }
 
 function fleck() {
-  return { x: 0, y: 0, z: 0, dx: 0, dz: 0, vx: 0, vz: 0, lift: 0, reach: 0, bow: 0,
+  return { x: 0, y: 0, z: 0, dx: 0, dz: 0, vx: 0, vy: 0, vz: 0, lift: 0, reach: 0, bow: 0,
     age: 0, wait: 0, duration: 0, phase: 0, run: false, lead: false, receipt: null };
 }
 
@@ -110,7 +109,10 @@ export class CombatRewardFlight {
     this.flecks = Array.from({ length: REWARD_FLECK_LIMIT }, fleck);
     this.count = 0;
     this.serial = 0;
-    this.target = new THREE.Vector3();
+    this.target = { x: 0, y: 0, z: 0, rot: 0 };
+    this.frustum = new THREE.Frustum();
+    this.viewProjection = new THREE.Matrix4();
+    this.extent = new THREE.Sphere();
     this.head = new THREE.Vector3();
     this.trail = new THREE.Vector3();
     this.origin = { x: 0, z: 0 };
@@ -145,15 +147,16 @@ export class CombatRewardFlight {
     if (!n) { this.landed?.(p); return; }
     const bearing = (++this.serial * GOLDEN_ANGLE) % TURN;
     const vx = Number.isFinite(p.vel?.x) ? p.vel.x : 0;
+    const vy = Number.isFinite(p.vel?.y) ? p.vel.y : 0;
     const vz = Number.isFinite(p.vel?.z) ? p.vel.z : 0;
-    const drift = Math.min(.066, 11 / Math.max(1, Math.hypot(vx, vz))) * (calm ? .25 : 1);
+    const drift = Math.min(.066, 11 / Math.max(1, Math.hypot(vx, vy, vz))) * (calm ? .25 : 1);
     for (let i = 0; i < n; i++) {
       const f = this.flecks[this.count++];
       const a = bearing + i * GOLDEN_ANGLE;
       const wave = (i * .617 + bearing / TURN) % 1;
       f.x = source.x; f.y = Number.isFinite(source.y) ? source.y : 0; f.z = source.z;
       f.dx = Math.cos(a); f.dz = Math.sin(a);
-      f.vx = vx * drift; f.vz = vz * drift;
+      f.vx = vx * drift; f.vy = vy * drift; f.vz = vz * drift;
       f.lift = calm ? 6 : 9 + 22 * wave;
       f.reach = calm ? 6 : (15 + 17 * wave) * (.95 + tier * .1);
       f.bow = (i % 2 ? -1 : 1) * (19 + 18 * wave);
@@ -184,10 +187,7 @@ export class CombatRewardFlight {
     const { target, head, trail, origin } = this;
     // Read all three axes from the same displayed pose. The newest simulation
     // height can already be above or below the hull during a climb or dive.
-    if (!state.render?.frameRecord?.presented?.(state.playerId, target)) {
-      presentedAnchorXZ(player, presentedAlpha(state), target, -1, state);
-      target.y = player.pos.y || 0;
-    }
+    readPresentedPose(player, state, target);
     target.y += Math.min(4, (player.radius || 10) * .21);
     this.localize?.(0, 0, origin);
     const camera = state.render?.camera;
@@ -196,6 +196,9 @@ export class CombatRewardFlight {
     // the catch so the luminous hole stays distinct from incoming fire.
     const chase = v ? clamp01(state.camera?.viewMix || 0) : 0;
     const bearing = v ? Math.atan2(-v[8], -v[10]) : 0;
+    const face = v ? Math.acos(Math.max(-1, Math.min(1, v[9]))) : 0;
+    const clip = camera?.isCamera && this.frustum.setFromProjectionMatrix(
+      this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const scale = 2 / ((camera?.projectionMatrix?.elements[5] || 2) * (state.render?.viewport?.height || 900));
     const vertices = this.stream.array;
     const calm = motionReducedFromSettings(state.settings);
@@ -224,24 +227,34 @@ export class CombatRewardFlight {
       const pixel = Math.min(.85, depth * scale);
       const flash = ease(clamp01(f.age / .092)) * ease(clamp01(until / .11));
       const radius = Math.min(13 * pixel, Math.max(6.15 * pixel, 1.8)) * (f.lead ? 1.45 : 1) * (.35 + .65 * flash);
+      const ceiling = calm ? 0 : pixel * (f.lead ? 86 : 60);
+      // Skip the expensive facet and wake writes only once even the far tip
+      // is outside. Offscreen receipts keep exactly the same arrival time.
+      if (clip && !clip.intersectsSphere(this.extent.set(head, ceiling + 1.4 * radius))) continue;
       const energy = intensity * flash * (f.lead ? 1.28 : .9) * (this.count > 32 ? .72 : 1);
       const offset = visible++ * VERTICES * 6;
       const spin = f.phase + (calm ? 0 : f.age * 7.5);
-      const tilt = bearing + (.97 - .54 * chase) * Math.sin(spin);
+      // The front token turns its open face towards the pilot just before
+      // the catch. The smaller pieces keep tumbling all the way into the hull.
+      const seat = f.lead && !calm && v ? ease(clamp01((.22 - until) / .13)) : 0;
+      const tilt = bearing + (1 - seat) * (.97 - .54 * chase) * Math.sin(spin);
+      const pitch = .38 + .63 * chase + (.56 - .33 * chase) * Math.sin(spin * 1.4);
       writeHead(vertices, offset, head.x, head.y, head.z, radius, tilt,
-        .38 + .63 * chase + (.56 - .33 * chase) * Math.sin(spin * 1.4), spin * .81, energy, f.run);
+        pitch + (face - pitch) * seat, spin * .81, energy, f.run);
 
       // A short history of the same curling path, with a triangular section.
       // Clamp its reach in screen pixels even if the kill was behind us.
       const feather = calm ? 0 : .09 * clamp01(f.age / .15);
-      const ceiling = pixel * (f.lead ? 86 : 60);
       let shrink = 1;
       for (let j = RIBS - 1; j >= 0; j--) {
         const t = j / (RIBS - 1);
-        point(trail, f, f.age - t * feather, target, calm);
-        trail.x += origin.x; trail.z += origin.z;
-        if (j === RIBS - 1) shrink = Math.min(1, ceiling / Math.max(.01, trail.distanceTo(head)));
-        trail.lerp(head, 1 - shrink);
+        if (j && feather) {
+          point(trail, f, f.age - t * feather, target, false);
+          trail.x += origin.x; trail.z += origin.z;
+          const d2 = trail.distanceToSquared(head);
+          if (d2 * shrink * shrink > ceiling * ceiling) shrink = ceiling / Math.sqrt(d2);
+          if (shrink < 1) trail.lerp(head, 1 - shrink);
+        } else trail.copy(head);
         const thickness = (calm ? 0 : radius * .42) * (1 - t);
         const k = energy * (1 - t) * (1 - .68 * t);
         for (let h = 0; h < 3; h++) {
