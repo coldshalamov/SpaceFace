@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_EFFECT_CAPACITY } from '../src/core/renderTable.js';
 import { createCombatEffectView, writeCombatEffects } from '../src/runtime/combatEffectFrames.js';
 import { createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
+import { reserveProjectileCapacity, PROJECTILE_LIVE_CAP } from '../src/combat/projectileFlight.js';
 import { EMERGENT_HOST_FIELDS, EMERGENT_POOL } from '../src/data/emergentPrimitives.js';
 
 function setup() {
@@ -69,6 +70,27 @@ test('the actor clock carries active ordnance and warning rows between the slowe
   assert.equal(page.swarmBrood, null);
 });
 
+test('hostile cap retirements follow the presented tick and expire without adding idle rows', () => {
+  const { state, page, publish, draw } = setup();
+  state.swarmBrood = state.emergent = state.hullBurst = null;
+  assert.equal(publish().effectCount, 0);
+  const shot = { id: 15, type: 'projectile', alive: true, team: 1, occupantGeneration: 9001 };
+  state.entityList.push(shot);
+  assert.equal(reserveProjectileCapacity(state, PROJECTILE_LIVE_CAP), 1);
+  const packet = publish();
+  assert.equal(packet.effectCount, 5);
+  packet.effects.fill(0);
+  draw(1.5);
+  assert.ok(!page.boltRetirements);
+  draw(2);
+  const { rows, start, end } = page.boltRetirements;
+  assert.deepEqual(Array.from(rows.slice(start, end)), [15, 9001, 1 / 60]);
+  for (let i = 3; i <= 10; i++) publish();
+  assert.equal(publish().effectCount, 0);
+  draw(11);
+  assert.equal(page.boltRetirements, null);
+});
+
 test('slot reuse and new admissions cannot stretch the previous battle into this one', () => {
   const { state, page, shot, publish, draw, view } = setup();
   publish();
@@ -107,9 +129,13 @@ test('simultaneous full ordnance, hardware, beam flash and ram fit alongside a f
     state.capitalBossEncounters.fights[id] = { fightId: 'swarm' + id, encounterId: 'alpha', bossId: id, wave: 2,
       started: true, clock: 22, phase: 'tell', actIndex: 0, cast: { id: 'attack', beatId: 'wave', startedAt: 14 } };
   }
+  state.simTime = 0;
+  for (let i = 0; i < 100; i++) state.entityList.push({ id: 100 + i, type: 'projectile', alive: true, team: 1, occupantGeneration: 10 + i });
+  assert.equal(reserveProjectileCapacity(state, PROJECTILE_LIVE_CAP), 100);
   const packet = publish();
   assert.ok(packet.effectCount + 1660 <= RENDER_EFFECT_CAPACITY);
   draw(1);
+  assert.equal(page.boltRetirements.end - page.boltRetirements.start, 64 * 3);
   assert.equal(page.capitalDrawClocks.count, 3);
   const p = page.emergent.picture;
   assert.equal(p.projectiles.length, 96);

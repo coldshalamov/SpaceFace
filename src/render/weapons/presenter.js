@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { POOL_CAPS } from '../../core/poolCaps.js';
+import { recentBoltRetirements, RETIRED_BOLT_CELLS, RETIRED_BOLT_SECONDS } from '../../combat/projectileRetirements.js';
 import {
   IMPACT_KIND,
   SURFACE_ROLE,
@@ -232,6 +233,53 @@ function seatProjectile(sample, index, id) {
   rows[index] = row;
   row.index = index;
   return row;
+}
+
+// Snapshot only budget retirements actually in the preceding published instance
+// buffer. beginFrame recycles it before we know which lives remain on screen.
+const FADE_STRIDE = 12;
+const fadeIdentity = { id: 0, occupantGeneration: 0 };
+function collectRetiredBolts(presenter, book) {
+  const { bolts, projectileSample } = presenter;
+  let n = 0;
+  const now = worldNowFor(presenter.state);
+  for (let i = book.start; i < book.end; i += 3) {
+    const age = now - book.rows[i + 2];
+    if (age >= RETIRED_BOLT_SECONDS) continue;
+    const id = book.rows[i], life = book.rows[i + 1];
+    const row = projectileSample.byId.get(id);
+    if (!row?.onFrame || row.terminal || row.life !== life) continue;
+    fadeIdentity.id = id;
+    fadeIdentity.occupantGeneration = life;
+    const slot = bolts._presentedBodyIndex(fadeIdentity);
+    if (slot < 0) continue;
+    const dest = presenter._boltFades ??= new Float64Array(RETIRED_BOLT_CELLS / 3 * FADE_STRIDE);
+    const local = presenter.toLocalXZ(row.x, row.z, _local);
+    dest[n++] = id; dest[n++] = life;
+    dest[n++] = local.x + (bolts.pos.getX(slot) - row.lx);
+    dest[n++] = bolts.pos.getY(slot);
+    dest[n++] = local.z + (bolts.pos.getZ(slot) - row.lz);
+    dest[n++] = bolts.size.getY(slot) / .42;
+    dest[n++] = Math.max(bolts.size.getX(slot), bolts.size.getY(slot));
+    dest[n++] = Math.atan2(bolts.axis.getZ(slot), bolts.axis.getX(slot));
+    dest[n++] = bolts.axis.getY(slot);
+    dest[n++] = bolts.sheath.getX(slot); dest[n++] = bolts.sheath.getY(slot); dest[n++] = bolts.sheath.getZ(slot);
+  }
+  return n;
+}
+
+function fadeRetiredBolts(presenter, n, profile) {
+  const pool = gpuParticlePoolForScene(presenter.scene);
+  if (!pool) return;
+  const data = presenter._boltFades;
+  for (let i = 0; i < n; i += FADE_STRIDE) {
+    if (presenter.projectileSample.byId.get(data[i])?.life === data[i + 1]) continue;
+    const size = data[i + 5];
+    // Stationary, cosmetic only. Never evict a stronger tell or replay a late birth.
+    pool.spawnStreak(data[i + 2], data[i + 3], data[i + 4], 0, 0, RETIRED_BOLT_SECONDS,
+      size, data[i + 6] / size, data[i + 7], data[i + 9], data[i + 10], data[i + 11],
+      .55 * (profile?.flashOpacityScale ?? 1), .3, 0, data[i + 8], false);
+  }
 }
 
 export class WeaponVfxPresenter {
@@ -838,6 +886,8 @@ export class WeaponVfxPresenter {
   }
 
   _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y(), heldShots = null, tableDrawWu) {
+    const retired = this.state?.boltRetirements ?? recentBoltRetirements(this.state);
+    const fades = retired ? collectRetiredBolts(this, retired) : 0;
     // Rank width (fh2-feel-swarm-curve-08): one uniform, set from the live run record each
     // sync so the first shot after a rank-up already draws fatter. Hostile bolts ignore it.
     this.bolts.setTotalRanks(this._rankTotal());
@@ -1102,6 +1152,7 @@ export class WeaponVfxPresenter {
     }
     if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
     this._publishProjectileSample(count, pursuing, other, trails);
+    if (fades) fadeRetiredBolts(this, fades, accessibilityProfile);
     for (const entityId of this.ribbons.byEntity.keys()) {
       if (!sample.byId.get(entityId)?.ribbon) this.ribbons.release(entityId);
     }

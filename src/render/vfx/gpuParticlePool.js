@@ -1115,11 +1115,12 @@ export class GpuParticlePool {
     }
   }
 
-  _claim(family, priority) {
+  _claim(family, priority, allowOverflow = true) {
     if (!family || family.owner?.invalid || family.owner?.disposed) return -1;
     if (family.owner) assertDynamicBufferOwnerWritable(family.owner);
     const p = Number.isFinite(priority) ? priority : DEFAULT_PRIORITY;
     let slot = allocate(family, this.clock);
+    if (slot < 0 && !allowOverflow) return -1;
     if (slot < 0) {
       // Maximum-priority danger lines can immediately reclaim
       // even a fading decoration. A break never cuts a warning's authored life.
@@ -1183,12 +1184,12 @@ export class GpuParticlePool {
   }
 
   /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
-  spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority, vy = 0, axisY = 0) {
+  spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority, vy = 0, axisY = 0, queue = true) {
     const factor = this._coverFactor('streak', x, y, z, vx, vy, vz, baseSize, axisY, axisAngle, stretch, priority);
     if (factor < 0) return -1;
     const family = this.families.streak;
-    const slot = this._claim(family, priority);
-    if (slot < 0) { this._queueSpawn('spawnStreak', family, arguments, life, priority); return -1; }
+    const slot = this._claim(family, priority, queue);
+    if (slot < 0) { if (queue) this._queueSpawn('spawnStreak', family, arguments, life, priority); return -1; }
     const size = baseSize * factor;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, 0, life,
       size, axisY, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);

@@ -3,8 +3,9 @@
 import { createBroodFrameView, writeBroodFrame } from './broodDrawFrames.js';
 import { createEmergentFrameView, writeEmergentFrame } from './emergentDrawFrames.js';
 import { createCapitalClockView, interpolateCapitalClocks, writeCapitalClocks } from './capitalDrawClocks.js';
+import { recentBoltRetirements, RETIRED_BOLT_CELLS } from '../combat/projectileRetirements.js';
 
-const BROOD = 1, SHOTS = 2, BURST = 4, CLOCKS = 8;
+const BROOD = 1, SHOTS = 2, BURST = 4, CLOCKS = 8, RETIRED = 16;
 const BURSTS = ['gravity', 'lance', 'grip', 'saucer_horizon'];
 
 export function writeCombatEffects(state, dest) {
@@ -25,6 +26,12 @@ export function writeCombatEffects(state, dest) {
   }
   const afterClocks = writeCapitalClocks(state, dest, at);
   if (afterClocks !== at) { flags |= CLOCKS; at = afterClocks; }
+  const book = recentBoltRetirements(state);
+  if (book && at + book.end - book.start < dest.length) {
+    flags |= RETIRED;
+    for (let i = book.start; i < book.end; i++) dest[at++] = book.rows[i];
+    dest[at++] = book.end - book.start;
+  }
   if (!flags || at > dest.length) return 0;
   dest[0] = flags;
   return at;
@@ -35,8 +42,19 @@ function reader() {
   const active = { picture: weapons.picture }, clocks = createCapitalClockView();
   const wedge = { phase: 'active', kind: null, hits: 0, grip: false };
   const result = { swarmBrood: null, emergent: null, hullBurst: null };
+  const retired = { rows: null, start: 0, end: 0 };
   result.read = ({ data, count }) => {
     const flags = count ? data[0] : 0;
+    result.boltRetirements = null;
+    if (flags & RETIRED) {
+      const n = data[--count];
+      if (n > 0 && n <= RETIRED_BOLT_CELLS && n % 3 === 0 && n < count) {
+        retired.rows = data;
+        retired.end = count;
+        retired.start = count -= n;
+        result.boltRetirements = retired;
+      }
+    }
     let at = 1;
     if (flags & BROOD) at = brood.read(data, at);
     if (flags & SHOTS && at > 0) at = weapons.read(data, at);
@@ -99,7 +117,7 @@ export function createCombatEffectView() {
     epoch = generation = undefined;
     shown = next = null;
     presented = NaN;
-    if (state) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = null;
+    if (state) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
     seen = false;
   }
   function accept(frame) {
@@ -128,7 +146,7 @@ export function createCombatEffectView() {
     const old = moment < latest.time && Number.isFinite(previous.time);
     const src = old ? previous : latest;
     if (!src.count) {
-      if (seen) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = null;
+      if (seen) state.swarmBrood = state.emergent = state.hullBurst = state.capitalDrawClocks = state.boltRetirements = null;
       seen = false;
       return;
     }
@@ -149,6 +167,7 @@ export function createCombatEffectView() {
     state.emergent = shown.emergent;
     state.hullBurst = shown.hullBurst;
     state.capitalDrawClocks = shown.capitalDrawClocks;
+    state.boltRetirements = shown.boltRetirements;
     seen = true;
   }
   return { accept, present, clear };

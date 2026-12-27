@@ -19,6 +19,7 @@
 import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
+import { noteBoltRetirement } from './projectileRetirements.js';
 
 /** Minimum time a fired round keeps its collision body, in seconds. */
 export const PROJECTILE_FLIGHT_SECONDS = 16;
@@ -261,6 +262,7 @@ function retireHostile(state, count, lane = liveProjectiles(state), player = pla
     for (const e of lane) {
       if (retired >= count) return retired;
       if (!isHostileProjectile(state, e, player) || (e.data?.targetId != null) !== aimed) continue;
+      noteBoltRetirement(state, e);
       e.alive = false;
       retired++;
     }

@@ -56,7 +56,7 @@ test('the last drawn hostile leaves fading light for 150 ms, never a second live
   const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
   const fire = () => gun._spawnProjectile(enemy, { ...def, defId: def.id }, def, 0, null, false, state, {});
   const scene = new THREE.Scene();
-  const pool = createGpuParticlePool(scene);
+  const pool = createGpuParticlePool(scene, { streakCapacity: 1 });
   const owner = Object.assign(Object.create(vfx), {
     state, _scene: scene, _leanEffects: pool, _trailStreakColor: new THREE.Color(),
     _weaponPresenterLocalizer: (x,z,out) => Object.assign(out,{ x,z }),
@@ -67,19 +67,40 @@ test('the last drawn hostile leaves fading light for 150 ms, never a second live
   t.after(() => { presenter.dispose(); pool.dispose(); sim.dispose(); });
   const draw = () => presenter._syncBolts(state.entityIndex.projectiles, 1, null, 1 / 60);
   for (let i = 0; i < 400; i++) fire();
-  draw();
   const old = state.entityIndex.projectiles[0];
+  old.pos.y = 25;
+  old.vel.y = 30;
+  draw();
   assert.ok(presenter.bolts.byEntity.has(old.id));
+  const drawn = presenter.bolts.axis.getY(presenter.bolts.byEntity.get(old.id));
+  assert.ok(drawn > 0);
+  old.pos.y = 90; // Live pose moved ahead after the last presented frame.
   fire();
   draw();
   assert.equal(old.alive, false);
+  assert.ok(!presenter.bolts.byEntity.has(old.id));
+  assert.equal(presenter.projectileSample.count, 400);
   assert.equal(pool.liveCount('streak'), 1);
-  const start = pool.evaluate('streak', 0).opacity;
+  const { opacity: start, x, y, z, ay } = pool.evaluate('streak', 0);
+  assert.equal(y, 25);
+  assert.equal(ay, drawn);
+  draw();
+  assert.equal(pool.liveCount('streak'), 1, 'another draw cannot replay the eviction');
   pool.advance(.075);
-  const mid = pool.evaluate('streak', 0).opacity;
+  const light = pool.evaluate('streak', 0), mid = light.opacity;
+  assert.deepEqual([light.x, light.y, light.z], [x, y, z], 'the light never advances like a projectile');
   assert.ok(start > mid && mid > 0);
+  fire();
+  draw();
   pool.advance(.08);
-  assert.equal(pool.evaluate('streak', 0), null);
+  assert.equal(pool.evaluate('streak', 0), null, 'a full pool never backlogs a second retirement');
+  state.entityIndex.projectiles[2].alive = false;
+  draw();
+  assert.equal(pool.liveCount('streak'), 0, 'ordinary removal under pressure is not a cap eviction');
+  fire();
+  fire();
+  draw();
+  assert.equal(pool.liveCount('streak'), 1, 'a fresh retirement can use the freed slot');
 });
 
 test('ambient streak turnover respects birth order after low slot reuse and preserves a thrown hull', () => {
