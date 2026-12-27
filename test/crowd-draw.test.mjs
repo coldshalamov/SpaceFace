@@ -88,8 +88,8 @@ function partShape(geometry, span) {
     hash.update(name).update(values);
   }
   if (geometry.index) {
-    const indices = new Uint32Array(span?.indexCount ?? geometry.index.count);
-    for (let i = 0; i < indices.length; i++) indices[i] = geometry.index.array[(span?.indexStart || 0) + i] - start;
+    const indices = new Uint32Array(span?.indexCount ?? Math.min(geometry.index.count, geometry.drawRange.count));
+    for (let i = 0; i < indices.length; i++) indices[i] = geometry.index.array[(span?.indexStart ?? geometry.drawRange.start) + i] - start;
     hash.update(indices);
   }
   return hash.digest('hex');
@@ -658,7 +658,7 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   const ships = [];
   for (let id = 1; id <= 5; id++) {
     const player = id === 1;
-    const ship = { id, type: 'ship', team: player ? 0 : 2, isPlayer: player, alive: true,
+    const ship = { id, type: 'ship', team: player ? 0 : 1, isPlayer: player, alive: true, hullMax: 100, hull: 100,
       radius: 12, occupantGeneration: 10 + id, pos: { x: 40 * id, y: 0, z: id }, vel: { x: 0, y: 0, z: 0 },
       data: player ? { defId: 'ship_kestrel' } : { defId: 'ship_wasp', lootTableId: 'wasp_swarmer' } };
     const boundary = new THREE.Group();
@@ -760,6 +760,27 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   draw();
   assert.equal(plate.layers.mask, 0, 'repair returns the moving plate to its shared fitting');
   assert.equal(privateShader.uniforms.sfBreakTier.value, 0);
+
+  const wasp = ships[1].children[0];
+  const weapon = wasp.getObjectByName('AttackCarriage_wasp_swarmer');
+  const sibling = ships[2].getObjectByName(weapon.name);
+  const home = weapon.matrixWorld.clone();
+  assert.ok(owner._crowdDraw.shares(weapon) && owner._crowdDraw.shares(sibling));
+  wasp.userData.hull.userData.setAttackStroke(1);
+  compare();
+  assert.ok(!home.equals(weapon.matrixWorld));
+  assert.ok(owner._crowdDraw.shares(weapon), 'a windup can move without leaving the shared draw');
+  const enemy = state.entities.get(2);
+  enemy.hullMax = 100;
+  enemy.hull = 7;
+  wasp.userData.updateDamageState(enemy, 7);
+  compare();
+  assert.equal(owner._crowdDraw.shares(weapon), false, 'the broken carriage draws just its surviving frame');
+  assert.ok(owner._crowdDraw.shares(sibling));
+  enemy.hull = 100;
+  wasp.userData.updateDamageState(enemy, 8);
+  compare();
+  assert.ok(owner._crowdDraw.shares(weapon));
 });
 
 test('a planned Wasp cohort and a dressed boss reuse their actual admitted fittings through retirement', async t => {

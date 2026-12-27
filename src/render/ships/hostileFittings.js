@@ -197,7 +197,9 @@ function makeCarriage(tool) {
       g.boundingSphere = whole.boundingSphere;
     }
     g.userData.spacefaceSharedAsset = true;
-    g.setDrawRange(0, count);
+    // Keep the intact fitting eligible for shared draws. Only a broken
+    // panel needs a partial draw of the same index buffer on its own ship.
+    if (i) g.setDrawRange(0, count);
     return g;
   });
 }

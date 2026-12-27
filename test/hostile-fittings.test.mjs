@@ -136,14 +136,15 @@ test('a Wasp winds back on the attack clock, closes on capture and sheds only it
   assert.equal(wingman.position.x, 0);
   show(1.52, { tetherActive: true, tetherTargetId: 7 });
   assert.equal(carriage.position.length(), 0);
-  let count = wingman.geometry.drawRange.count;
+  assert.equal(wingman.geometry.drawRange.count, Infinity);
+  let count = wingman.geometry.index.count;
   for (const hull of [50, 20, 7]) {
     root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 2);
     assert.equal(carriage.geometry.index, wingman.geometry.index);
     assert.ok(carriage.geometry.drawRange.count < count);
     count = carriage.geometry.drawRange.count;
   }
-  assert.ok(count > wingman.geometry.drawRange.count / 2);
+  assert.ok(count > wingman.geometry.index.count / 2);
 });
 
 test('the Wasp keeps two yellow bars per wing astern and the Reaver sheds a single pale port patch', () => {
@@ -153,7 +154,7 @@ test('the Wasp keeps two yellow bars per wing astern and the Reaver sheds a sing
   const aft = ({ carriage }, side, matches) => {
     const { index, drawRange, attributes: { normal, position, color } } = carriage.geometry;
     const hits = new Set();
-    for (let i = 0; i < drawRange.count; i++) {
+    for (let i = 0, end = Math.min(drawRange.count, index.count); i < end; i++) {
       const v = index.getX(i);
       if (normal.getX(v) > -.5 || position.getZ(v) * side <= 0) continue;
       if (matches(color.getX(v), color.getY(v), color.getZ(v))) hits.add(v);
