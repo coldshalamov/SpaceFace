@@ -10,7 +10,7 @@ import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldO
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
 import { entityVisualCullRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
-import { presentedCamera } from '../render/frameView.js';
+import { frameViewOf, presentedCamera } from '../render/frameView.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isMasslineObstructed } from '../world/asteroidField.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -141,7 +141,9 @@ function createPointerPicker(state, viewport) {
     return false;
   }
 
+  const surface = { x: 0, y: 0, z: 0, id: null };
   function pick(x, y) {
+    surface.id = null;
     crossingUntil = 0;
     const { camera: liveCamera, meshes, scene } = state.render;
     const camera = presentedCamera(state) || liveCamera;
@@ -194,7 +196,16 @@ function createPointerPicker(state, viewport) {
     }
     // The renderer's leaf picker resolves the nearest visible surface in depth order.
     const hit = ray.pick(x, y, projectedLeaves);
-    if (hit && !hit.approx) return hit.entity;
+    if (hit && !hit.approx) {
+      if (hit.point && hit.entity.id !== state.playerId) {
+        const origin = frameViewOf(state)?.origin;
+        surface.id = hit.entity.id;
+        surface.x = hit.point.x + (origin?.x || 0);
+        surface.y = hit.point.y;
+        surface.z = hit.point.z + (origin?.z || 0);
+      }
+      return hit.entity;
+    }
     let best = null, distance = LINE_EDGE_PX ** 2;
     for (const [id, root] of nearby) {
       let parent = root.parent;
@@ -217,7 +228,7 @@ function createPointerPicker(state, viewport) {
     }
     return closest;
   }
-  return { pick, crossed, expired: () => crossingUntil > 0 && performance.now() >= crossingUntil };
+  return { pick, surface, crossed, expired: () => crossingUntil > 0 && performance.now() >= crossingUntil };
 }
 
 // The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
@@ -1018,6 +1029,14 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   return {
     tick,
     pointerPick,
+    // Only a real hull contact can supply depth. An acquisition margin may
+    // offer a convenient rope catch, but never bends a manually aimed bolt.
+    pointerSurface(x, y) {
+      if (!sampled || sampled.frame !== state.render.worldSubmittedFrames
+          || Math.floor(sampled.x) !== Math.floor(x) || Math.floor(sampled.y) !== Math.floor(y)
+          || picker.surface.id == null || sampled.entity?.id !== picker.surface.id) return null;
+      return picker.surface;
+    },
     presentLinePointer,
     hoverCardBounds: () => tag && !tag.el.hidden ? hoverBounds : null,
     destroy,

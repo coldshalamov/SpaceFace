@@ -44,6 +44,7 @@ import { createSimLaneJournal } from './simLaneJournal.js';
 import { readWorldRunState } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
 import { getWorldFrame } from '../render/worldFrame.js';
+import { isChaseFlight } from './flight/chaseFlight.js';
 import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
 import {
   setActivePoseFeed,
@@ -60,7 +61,7 @@ import {
 } from '../runtime/simWorkerChannel.js';
 import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
-import { createPointerRay } from './pointerRay.js';
+import { createPointerRay, displayedPointerPick } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { racingSnapshot } from '../save/store/racingStorage.js';
 import { syncSettingToLane } from '../save/profileSettings.js';
@@ -1811,7 +1812,7 @@ function buildLane({
   let lastEdgeWorld = null;
   let blurReleasePending = false;
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
-  let lastCursorX = null, lastCursorZ = null, lastCursorGeneration = -1;
+  let lastCursorX = null, lastCursorY = null, lastCursorZ = null, lastCursorGeneration = -1;
   let lastTetherX = null, lastTetherZ = null;
   let lastPickId, lastPickGeneration;
   let lastCameraFrame = null, lastCameraGeneration = -1;
@@ -2809,10 +2810,16 @@ function buildLane({
     const hit = raycastCursor(sx, sy);
     if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return null;
     const world = { x: hit.x, z: hit.z, active: true, screenX: sx, screenY: sy };
+    if (Number.isFinite(hit.y)) world.y = hit.y;
     if (over && !state.input?.autoFire && !state.input?.blocked
         && !state.ui?.screenStack?.length && !modalInputActive()) {
-      const pick = registry?.get?.('ui')?.worldObject?.pointerPick?.(sx, sy);
+      const objects = registry?.get?.('ui')?.worldObject;
+      const pick = objects?.pointerPick?.(sx, sy);
       if (pick) Object.assign(world, pick);
+      const surface = isChaseFlight(state) && objects?.pointerSurface?.(sx, sy);
+      if (surface) {
+        world.x = surface.x; world.y = surface.y; world.z = surface.z;
+      }
     }
     return world;
   }
@@ -2823,56 +2830,39 @@ function buildLane({
     return capturePointerWorld() || { active: false };
   }
 
-  function displayedPointerPick() {
-    // The displayed mark painted for this picture owns the pick; a pointer move after the
-    // last picture carries its captured pick on the descriptor. Never run a fresh mesh pick
-    // here: a newer view may already be in flight and must not compete with the press.
-    const x = cursorScreen.x, y = cursorScreen.y;
-    const markAim = state.render?.linePointerAcquisition?.aim;
-    if (markAim && markAim.active === true && 'pickId' in markAim
-        && Number.isFinite(markAim.screenX) && Math.floor(markAim.screenX) === Math.floor(x)
-        && Math.floor(markAim.screenY) === Math.floor(y)) {
-      const out = { pickId: markAim.pickId ?? null, pickGeneration: markAim.pickGeneration ?? null };
-      if (Number.isFinite(markAim.pickDistance)) out.pickDistance = markAim.pickDistance;
-      return out;
-    }
-    const edge = lastEdgeWorld;
-    if (edge && edge.frame === presentedFrameId(state)
-        && Math.floor(edge.screenX) === Math.floor(x) && Math.floor(edge.screenY) === Math.floor(y)
-        && 'pickId' in edge) {
-      const out = { pickId: edge.pickId ?? null, pickGeneration: edge.pickGeneration ?? null };
-      if (Number.isFinite(edge.pickDistance)) out.pickDistance = edge.pickDistance;
-      return out;
-    }
-    return null;
-  }
-
   function projectionTetherPointer(projected) {
     if (!tetherPointerOnCanvas || state.mode !== 'flight' || state.input?.autoFire || state.input?.blocked
       || state.render?.contextRecovery?.simPaused || state.ui?.screenStack?.length || modalInputActive()) return { active: false };
     const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
     if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return { active: false };
-    const pick = displayedPointerPick();
+    const pick = displayedPointerPick(cursorScreen, state.render?.linePointerAcquisition?.aim,
+      lastEdgeWorld, presentedFrameId(state));
     return { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y,
       ...(pick || {}) };
   }
 
   function appendCursorProjection(force) {
-    const hit = raycastCursor();
+    const projected = raycastCursor();
+    const tetherPointer = projectionTetherPointer(projected ?? null);
+    const contact = tetherPointer.active && isChaseFlight(state)
+      && registry?.get?.('ui')?.worldObject?.pointerSurface?.(cursorScreen.x, cursorScreen.y);
+    const hit = contact || projected;
     const x = Number.isFinite(hit?.x) ? hit.x : null;
+    const y = Number.isFinite(hit?.y) ? hit.y : null;
     const z = Number.isFinite(hit?.z) ? hit.z : null;
-    const tetherPointer = projectionTetherPointer(hit ?? null);
     const tetherX = tetherPointer.x ?? null;
     const tetherZ = tetherPointer.z ?? null;
-    if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
-    if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === x && lastCursorZ === z
+    if (x == null && z == null && lastCursorY == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
+    if (!force && lastCursorGeneration === lifecycleGeneration && lastCursorX === x && lastCursorY === y && lastCursorZ === z
       && lastTetherX === tetherX && lastTetherZ === tetherZ
       && lastPickId === tetherPointer.pickId && lastPickGeneration === tetherPointer.pickGeneration) return;
-    envelopeRing.pushControl({ type: 'cursorProjection', x, z, tetherPointer });
+    const command = { type: 'cursorProjection', x, z, tetherPointer };
+    if (y != null) command.y = y;
+    envelopeRing.pushControl(command);
     lastPickId = tetherPointer.pickId;
     lastPickGeneration = tetherPointer.pickGeneration;
     lastTetherX = tetherX; lastTetherZ = tetherZ;
-    lastCursorX = x; lastCursorZ = z; lastCursorGeneration = lifecycleGeneration;
+    lastCursorX = x; lastCursorY = y; lastCursorZ = z; lastCursorGeneration = lifecycleGeneration;
   }
 
   function freezeSnapshot() {

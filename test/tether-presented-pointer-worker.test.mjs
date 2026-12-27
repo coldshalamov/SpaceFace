@@ -190,6 +190,27 @@ async function pointerScene(t, populate, zoom = 1) {
     move, draw, press, release, turn, flush, dispatch, events, canvas, camera, receipts, get mark() { return mark; } };
 }
 
+test('a displayed hull supplies gun elevation without changing the worker rope pick', async t => {
+  const scene = await pointerScene(t, spawn => ({ target: spawn('asteroid', 120, 0, 13) }));
+  const { main, state, targets, draw, move, press, flush, ui, helpers } = scene;
+  main.camera.zoomView = 'racing';
+  draw();
+  move(120, 0);
+  draw();
+  const p = helpers.worldToScreen(targets.target.pos);
+  const hit = ui.worldObject.pointerSurface(p.x, p.y);
+  assert.equal(hit?.id, targets.target.id);
+  assert.ok(Math.abs(hit.y - 1) < .001, 'a real hit on the roof of the box');
+  await flush();
+  assert.ok(Math.abs(state.input.aimWorld.y - 1) < .001, 'pointer height reached the worker');
+  await press();
+  assert.equal(state.player.tether.targetId, targets.target.id);
+  move(-190, 180);
+  draw();
+  await flush();
+  assert.equal(state.input.aimWorld.y, 0, 'the overhead test ray sees the open flight plane beyond the roof');
+});
+
 test('Helios cargo stays on the solved line through blur and F lets go over the next HUD pick', async t => {
   const scene = await pointerScene(t, (spawn, pilot, state) => {
     state.world.currentSectorId = 'sector_helios_prime';

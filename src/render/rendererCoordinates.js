@@ -1,6 +1,7 @@
 // Live renderer coordinates for the HUD, input and VFX. The camera and
 // mesh matrices are frame-local. External callers use global XZ and CSS pixels.
 import { Vector3, Quaternion } from 'three';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { createFlightPlaneProjection } from './flightPlaneProjection.js';
 
@@ -140,12 +141,12 @@ export const rendererCoordinates = {
   // retained object is safe (membrane path already returns the shared _rayGlobalXZ scratch).
   raycastToPlane(ndc, out) {
     const cam = this._syncProjectionCamera();
-    const hit = projectFlightPlane(cam, ndc, null, _rayLocalXZ);
-    if (!hit) return writePlaneXZ(out, 0, 0);
-    const membrane = this._frameMembrane;
-    if (!membrane) return writePlaneXZ(out, hit.x, hit.z);
-    const g = membrane.toGlobal(hit, _rayGlobalXZ);
-    return out ? writePlaneXZ(out, g.x, g.z) : g;
+    const hit = projectFlightPlane(cam, ndc, null, _rayLocalXZ, isChaseFlight(this.state));
+    const g = hit && this._frameMembrane ? this._frameMembrane.toGlobal(hit, _rayGlobalXZ) : hit;
+    const world = writePlaneXZ(out, g?.x ?? 0, g?.z ?? 0);
+    if (Number.isFinite(hit?.y)) world.y = hit.y;
+    else if ('y' in world) delete world.y;
+    return world;
   },
 
   // Unit screen axes flattened onto flight's XZ plane. The real camera yaw carries the

@@ -24,7 +24,25 @@ export function createPointerRay(project) {
       sampleY = ndc.y;
       sampled.x = point.x;
       sampled.z = point.z;
+      if (Number.isFinite(point.y)) sampled.y = point.y;
+      else if ('y' in sampled) delete sampled.y;
       return sampled;
     },
   };
+}
+
+function samePixel(p, cursor) {
+  return p && 'pickId' in p && Number.isFinite(p.screenX)
+    && Math.floor(p.screenX) === Math.floor(cursor.x) && Math.floor(p.screenY) === Math.floor(cursor.y);
+}
+
+// The mark on the glass owns this press. A move since the last picture
+// carries its own sample. Never run another pick against a newer camera.
+export function displayedPointerPick(cursor, mark, edge, frame) {
+  const picked = mark?.active === true && samePixel(mark, cursor) ? mark
+    : edge?.frame === frame && samePixel(edge, cursor) ? edge : null;
+  if (!picked) return null;
+  const out = { pickId: picked.pickId ?? null, pickGeneration: picked.pickGeneration ?? null };
+  if (Number.isFinite(picked.pickDistance)) out.pickDistance = picked.pickDistance;
+  return out;
 }

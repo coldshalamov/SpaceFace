@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { representativeActorForId } from './representativeCombatActors.js';
 import { worldRasterPlan } from '../core/videoSettingsDefaults.js';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { createFlightPlaneProjection } from './flightPlaneProjection.js';
 
 // CSS coordinates belong to the camera, HUD and pointer. The display buffer and
@@ -123,7 +124,7 @@ export function presentedFrameId(state) {
 export function presentedRaycast(state, ndc, out) {
   const snap = presentedCameras.get(state);
   if (!snap || !snap.valid) return null;
-  const hit = projectPresentedPlane(snap.view, ndc, snap.origin, out || { x: 0, z: 0 });
+  const hit = projectPresentedPlane(snap.view, ndc, snap.origin, out || { x: 0, z: 0 }, isChaseFlight(state));
   return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : null;
 }
 

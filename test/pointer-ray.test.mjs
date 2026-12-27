@@ -1,12 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { capturePresentedCamera, presentedRaycast } from '../src/render/frameView.js';
 import { createPointerRay } from '../src/core/pointerRay.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
+
+test('chase ray distinguishes a ground intercept from sky on the same cached camera', () => {
+  const camera = new THREE.PerspectiveCamera(60, 16/9, .1, 4000);
+  camera.position.set(0, 17, 30);
+  camera.lookAt(0, 17, 0);
+  camera.updateMatrixWorld();
+  const state = { render: { camera }, camera: { zoomView: 'racing' } };
+  capturePresentedCamera(state);
+  const ray = createPointerRay((ndc, out) => presentedRaycast(state, ndc, out));
+  const aim = y => ray.screenToGround(640, y, 1280, 720, state, true, 1);
+  const ground = aim(540);
+  assert.equal(ground.y, 0);
+  assert.ok(ground.z < 0);
+  assert.equal(aim(540).y, 0);
+  assert.equal(aim(180).y, undefined);
+  state.camera.zoomView = 'overhead';
+  assert.equal(aim(540).y, undefined);
+});
 
 test('free aim and the Line follow the physical cursor regardless of combat stick calibration', () => {
   let seed = 893;
