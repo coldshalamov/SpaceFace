@@ -1,4 +1,5 @@
 import { rigFinishSheet } from './rigFinishSheets.js';
+import { custodyMark } from '../custodyMark.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // Paint, welds and a laid cable, all at the scale of the tug's deck fittings.
@@ -10,6 +11,13 @@ const palette = [0x203443, 0x92a1a1, 0xe0dac4, 0x167c82, 0xe97032, 0x12232a, 0xe
   0x718488, 0xd6ccaa, 0x40dfe5, 0x606f54, 0xd7d5be, 0xdedac4, 0xbf5334, 0x596367];
 const colors = Object.fromEntries(Object.entries(tiles).map(([key, tile]) => [key, palette[tile]]));
 export function hitchUv(uv, tile, u, v) {
+  // Split the old pennant square between the rolled saddle and the one
+  // readable face of the starboard work plate.
+  if (tile === 'intake' || tile === 'pennant') {
+    const y = tile === 'intake' ? 20 + 41 * v : 3 + 13 * v;
+    uv.push((3 + 58 * u) / 256, (192 + y) / 256);
+    return;
+  }
   const k = tiles[tile];
   uv.push(((k % 4) * 64 + 3 + 58 * u) / 256, ((k >> 2) * 64 + 3 + 58 * v) / 256);
 }
@@ -17,13 +25,26 @@ export function hitchUv(uv, tile, u, v) {
 function sheet() {
   const map = new Uint8Array(256 * 256 * 4), orm = new Uint8Array(map.length);
   const lamps = new Uint8Array(map.length), normal = new Uint8Array(map.length);
+  const transfer = new Uint32Array(24 * 24).fill(colors.pennant);
+  custodyMark((x, y, w, h, color) => {
+    for (let i = y; i < y + h; i++) transfer.fill(color, i * 24 + x, i * 24 + x + w);
+  }, false, colors.recess, 0xe34f19, colors.pennant);
   const cut = ['01110011111', '11011000011', '11011000110', '10001000110', '11011001100', '11011001100', '01110001100'];
   for (let i = 0; i < 65536; i++) {
     const x = i & 63, y = (i >> 8) & 63, k = ((i >> 6) & 3) + 4 * Math.floor(i / (64 * 256)), j = 4 * i;
     const u = Math.min(x, 63 - x), v = Math.min(y, 63 - y), edge = Math.min(u, v);
     const grain = Math.imul(Math.imul(i, 0x91ac7461) ^ (i >> 1), 0xd8f091c9) >>> 15;
     let color = palette[k], rough = 171, metal = 46, slope = 0;
-    if (k === tiles.pennant && (y < 24 || y > 49)) color = colors.teal;
+    if (k === tiles.pennant) {
+      if (y < 18) color = y < 8 || y > 13 ? colors.teal : colors.pennant;
+      else if (y < 22 || y > 59 || u < 6) color = colors.recess;
+      else if (x >= 10 && x < 54 && y >= 23 && y < 59) {
+        // +X runs up the ship. +V runs towards starboard.
+        const col = Math.floor((y - 23) * 24 / 36);
+        const row = Math.floor((53 - x) * 24 / 44);
+        color = transfer[row * 24 + col];
+      }
+    }
     if (k === tiles.number && cut[Math.floor((48 - y) / 5)]?.[Math.floor((x - 10) / 4)] === '1') color = colors.navy;
     if (k === tiles.stripe && (x + Math.floor(.61 * y)) % 26 < 13) color = colors.recess;
     if (k === tiles.pod && (x < 14 || x > 47)) color = colors.navy;

@@ -4765,7 +4765,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   if (staticBatches) yield* staticBatches.flushSteps();
   yield;
   normalizePlacePropBindings(bindings);
-  if (placeId === 'place_habitat_pod') fitCrewHabitat(root);
+  if (placeId === 'place_habitat_pod') fitCrewHabitat(root, entity);
   if (instancePalette?.rescueRockSurface && placeId === 'place_rock_silicate_boulder') fitRescueBoulder(root, record.bounds, scale);
   yield;
   centerAuthoredPlaceRoot(root, record, scale, originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));

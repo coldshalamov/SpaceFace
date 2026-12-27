@@ -78,6 +78,17 @@ for (const lod of [0, 1, 2]) {
     assert.deepEqual(pixel('arc', winch.material.emissiveMap), [15, 188, 214]);
     assert.deepEqual(pixel('stop', winch.material.emissiveMap), [255, 55, 16]);
     assert.deepEqual(pixel('number', winch.material.emissiveMap), [0, 0, 0]);
+    if (lod < 2) {
+      // This press has four sides. The custody stamp belongs only on the
+      // starboard deck face, where the player can actually see the strike.
+      const ray = new THREE.Raycaster(new THREE.Vector3(3.09, 4, 4.4), new THREE.Vector3(0, -1, 0));
+      const [plate] = ray.intersectObject(winch);
+      const center = [];
+      hitchUv(center, 'intake', .5, .5);
+      assert.ok(plate.uv.distanceTo(new THREE.Vector2(...center)) < .002);
+      const [red, green, blue] = pixel('intake', winch.material.map);
+      assert.ok(red > 180 && green < 115 && blue < 70);
+    }
     const box = new THREE.Box3().setFromObject(winch, true);
     assert.ok(box.min.x > -14.15 && box.max.x < 12.1 && box.max.y < 3.78);
     assert.ok(box.min.z > -6.61 && box.max.z < 6.61);

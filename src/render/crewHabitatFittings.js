@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { custodyMark } from './custodyMark.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 // The crew habitat has its own windows, solar wings, feet and nav light. Only
@@ -48,6 +49,7 @@ function pressureShell(source) {
   }
   const geo = new THREE.BufferGeometry().setIndex(indices);
   geo.setAttribute('position', p).setAttribute('normal', n).setAttribute('uv', uv);
+  geo.computeBoundingBox();
   geo.userData.spacefaceSharedAsset = true;
   geo.userData.spacefaceBatchKey = source.userData.spacefaceBatchKey + '|crew-pressure-shell';
   shells.set(source, geo);
@@ -79,7 +81,7 @@ function paintCladding() {
   const relief = new Uint8Array(pixels).fill(12);
   function strip(x, y, w, h, color, z) {
     for (let i = y; i < y + h; i++) {
-      const start = i * SIZE + x;
+      const start = ((i + SIZE) % SIZE) * SIZE + x;
       hue.fill(color, start, start + w);
       relief.fill(z, start, start + w);
     }
@@ -114,19 +116,32 @@ function paintCladding() {
     strip(79, i, 4, 30, amber, 17);
     for (const x of [40, 49, 55, 74, 85, 90]) strip(x, i + 3, 1, 2, iron, 13);
   }
-  strip(54, 65, 22, 27, 0x9aafa9, 18);
-  // Upper and port-side radiators. Leave the other flank to the five real
-  // cabin lights, with a dark inset behind their frames.
-  for (const [x, y, w] of [[41, 56, 15], [72, 56, 17], [42, 23, 27]]) {
-    strip(x - 1, y - 1, w + 2, 18, rim, 19);
-    strip(x, y, w, 16, joint, 7);
-    for (let j = 2; j < w - 1; j += 3) strip(x + j, y + 2, 1, 12, iron, 13);
+  // Two tenants have made homes of the old cells. The barrel can be fitted
+  // either way up. Register the five cabin recesses with the same lights on
+  // either roll, with the opposite row serving as the unused window blanks.
+  for (const y of [0, 64]) {
+    const patched = y === 0;
+    const panel = patched ? 0x23494f : bone;
+    const frame = patched ? 0x80928b : rim;
+    strip(35, y - 15, 28, 30, joint, 12);
+    strip(36, y - 14, 26, 28, frame, 18);
+    strip(37, y - 13, 24, 26, panel, 17);
+    custodyMark((x, row, w, h, color) => strip(37 + x, y - 12 + row, w, h, color, 17),
+      true, patched ? bone : joint, patched ? amber : 0xc54924, panel);
+    // The second berth has a repaired corner, including one replaced fastener.
+    if (patched) {
+      strip(35, y + 9, 7, 4, iron, 20);
+      strip(36, y + 10, 2, 2, rim, 22);
+      strip(39, y + 10, 2, 2, amber, 22);
+    }
+    strip(64, y - 14, 9, 28, patched ? 0x9aafa9 : bone, 17);
+    strip(73, y - 11, 17, 22, rim, 19);
+    strip(74, y - 10, 15, 20, joint, 7);
+    for (let j = 76; j < 88; j += 3) strip(j, y - 8, 1, 16, iron, 13);
+    strip(33, y + 23, 62, 11, joint, 8);
+    strip(33, y + 34, 62, 1, rim, 19);
+    for (let i = 0; i < 5; i++) strip(34 + 13 * i, y + 24, 8, 9, iron, 13);
   }
-  strip(33, 87, 62, 11, joint, 8);
-  strip(33, 98, 62, 1, rim, 19);
-  for (let i = 0; i < 5; i++) strip(34 + 13 * i, 88, 8, 9, iron, 13);
-  strip(54, 12, 21, 5, joint, 10);
-  for (const x of [55, 59, 63, 67]) strip(x, 13, 2, 3, amber, 12);
 
   const paint = new Uint8Array(pixels * 4), normal = new Uint8Array(pixels * 4);
   const surface = new Uint8Array(pixels * 4);
@@ -167,11 +182,35 @@ function crewFinish(base) {
   return mat;
 }
 
-export function fitCrewHabitat(root) {
+export function fitCrewHabitat(root, entity) {
+  const berth = String(entity?.data?.lanternWardSceneryId ?? entity?.id ?? '');
+  const inverted = berth.charCodeAt(berth.length - 1) & 1;
+  let shell, lamp;
   root.traverse(mesh => {
+    if (!mesh.isMesh) return;
     const mat = mesh.material;
-    if (!mesh.isMesh || !mat?.map || mat.userData.spacefaceAuthoredMaterialName !== 'esk_paint_civic_bone') return;
+    const name = mat?.userData?.spacefaceAuthoredMaterialName;
+    if (name === 'esk_light_nav_green') lamp = mesh;
+    if (name !== 'esk_paint_civic_bone' || !mat.map || mat.map === cladding?.map) return;
     mesh.geometry = pressureShell(mesh.geometry);
     mesh.material = crewFinish(mat);
+    shell = mesh;
+    // The meshopt collar frame is slightly off centre. Roll just its
+    // symmetric ceramic insert, leaving the windows and solar mast fixed.
+    if (inverted) {
+      const { min, max } = mesh.geometry.boundingBox;
+      mesh.rotation.x = Math.PI;
+      mesh.position.y += min.y + max.y;
+      mesh.position.z += min.z + max.z;
+      mesh.updateMatrix();
+    }
   });
+  // The green dome shared the old, smaller barrel's seat, buried a metre
+  // inside the hoop. Sink its lower third in the new rib, in collar space.
+  if (lamp && shell && lamp.parent === shell.parent) {
+    if (!lamp.geometry.boundingBox) lamp.geometry.computeBoundingBox();
+    const { min, max } = lamp.geometry.boundingBox;
+    lamp.position.y = shell.geometry.boundingBox.max.y - min.y - (max.y - min.y) / 3;
+    lamp.updateMatrix();
+  }
 }
