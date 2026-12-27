@@ -260,6 +260,21 @@ export async function listHulls(page) {
     .map((b) => ({ id: b.dataset.starterId, face: b.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), locked: b.dataset.locked === '1' || !!b.disabled })));
 }
 
+/** The way a player starts Swarm: the title's Swarm door, Launch round 1, then the wager card's Fly key. */
+async function launchPlayerSwarm(page, step) {
+  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
+  await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(60000) });
+  const fly = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
+  await page.waitForFunction((ok) => !!document.querySelector(ok) || !!(window.SF?.state?.mode && window.SF.state.mode !== 'menu'),
+    fly, { timeout: T(120000) });
+  const card = page.locator(fly);
+  if (await card.isVisible()) await card.click({ timeout: T(60000) });
+  await page.waitForFunction(() => window.SF?.state?.run?.kind === 'survival' && window.SF.state.run.phase !== 'inactive',
+    null, { timeout: T(300000) });
+  step('mode select', true, 'Swarm door · Launch round 1');
+  return { arenas: null, seedSet: false, seed: null, runSeed: await readLaunchedRunSeed(page), hull: null, hulls: null, doorPrep: null };
+}
+
 export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHull = null }, step, hooks = {}) {
   // The Swarm door itself launches round 1 in one press now; the setup screen is its
   // "Customize Swarm" key. Older builds without that key still open the door from Swarm.
@@ -269,6 +284,7 @@ export async function launchCrucible(page, { ruleset, arena, seed, hull: wantHul
     : page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first();
   // TITLE-02: "Customize Swarm" is a lab verb, hidden on a player's title; press it through its own handler.
   if (await modeAction.isVisible()) await modeAction.click({ timeout: T(60000) });
+  else if (!arena && !wantHull && ['swarm', 'scored'].includes(ruleset)) return launchPlayerSwarm(page, step);
   else await modeAction.evaluate((b) => b.click());
   await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'crucible', null, { timeout: T(60000) });
   if (ruleset === 'scored') ruleset = 'swarm';
@@ -459,7 +475,14 @@ export async function adventureToFlight(page, step, { seed = null } = {}) {
   step('mode select', true, `New Game (Adventure) · tutorial hints ${tutorials}`);
   if (seed != null) {
     if (!Number.isSafeInteger(seed) || seed <= 0 || seed > 0xffffffff) throw new Error('Invalid universe seed');
-    await page.locator('#sf-ng-seed').fill(String(seed));
+    // The seed row folds away on a player's screen; open whatever holds it first.
+    const row = page.locator('#sf-ng-seed');
+    await row.evaluate((el) => { for (let n = el.closest('details'); n; n = n.parentElement?.closest('details')) n.open = true; });
+    if (await row.isVisible()) await row.fill(String(seed));
+    else {
+      step('seed', true, 'the seed row is not on a player\'s screen; flying the seed it dealt');
+      seed = null;
+    }
   }
   await clickText(page, 'Launch', { exact: true });
   await waitUntilFlight(page, { timeout: T(600000) });
