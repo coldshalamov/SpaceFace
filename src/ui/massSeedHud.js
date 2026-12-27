@@ -21,6 +21,7 @@
 // living in SHAPE (dashed when offscreen/reduced-motion), never in a second hue.
 
 import { ensureStyle } from './kit/style.js';
+import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import {
   MSEED_LANE_BASE,
   LANE_PRIORITY,
@@ -92,9 +93,7 @@ function resolveWorldBearingEdge(width, height, playerPos, targetPos, margin) {
   const length = Math.hypot(worldDx, worldDz);
   if (!Number.isFinite(worldDx) || !Number.isFinite(worldDz) || length < 0.001) return null;
 
-  // The chase camera keeps a fixed world orientation. Match the radar/objective contract: +X is
-  // left and +Z is up. A perspective projection of a behind-camera point is mirrored, so its raw
-  // screen coordinate must never choose the edge direction when world positions are available.
+  // Legacy projectors without depth use the fixed overhead bearing.
   const dx = -worldDx / length;
   const dy = -worldDz / length;
   const mx = Math.max(24, width / 2 - margin);
@@ -118,7 +117,7 @@ export function resolveMassSeedLockCue(projection, options = {}) {
   const viewportWidth = Math.max(320, Number(options.viewportWidth) || 1440);
   const viewportHeight = Math.max(240, Number(options.viewportHeight) || 900);
   const margin = Math.max(24, Number(options.margin) || 24);
-  const offscreen = projection.onScreen === false
+  const offscreen = projection.behind === true || projection.onScreen === false
     || rawX < 0 || rawX > viewportWidth || rawY < 0 || rawY > viewportHeight;
   if (!offscreen) {
     return {
@@ -131,6 +130,13 @@ export function resolveMassSeedLockCue(projection, options = {}) {
     };
   }
 
+  if (typeof projection.behind === 'boolean') {
+    const edge = resolveFlightEdgePlacement(viewportWidth, viewportHeight, projection, margin);
+    if (edge) return {
+      visible: true, x: edge.x, y: edge.y, offscreen: true, direction: edge.edge,
+      ariaLabel: `Pin lock point offscreen ${edge.edge}`,
+    };
+  }
   const worldEdge = resolveWorldBearingEdge(
     viewportWidth,
     viewportHeight,
@@ -235,7 +241,7 @@ export const massSeedHud = {
       if (this._markVisible) { dom.mark.style.display = 'none'; this._markVisible = false; }
       return;
     }
-    const proj = w2s({ x: ms.lockPos.x, y: 0, z: ms.lockPos.z });
+    const proj = w2s({ x: ms.lockPos.x, y: Number.isFinite(ms.lockPos.y) ? ms.lockPos.y : 0, z: ms.lockPos.z });
     if (!proj || !Number.isFinite(proj.x) || !Number.isFinite(proj.y)) {
       if (this._markVisible) { dom.mark.style.display = 'none'; this._markVisible = false; }
       return;

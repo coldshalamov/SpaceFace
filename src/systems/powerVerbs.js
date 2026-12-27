@@ -207,9 +207,11 @@ export function chargeHostEligible(state, host, ownerId, age) {
 }
 
 /** Clear distance from a Bomb's centre to the host's skin. A wall is measured to its face. */
-export function chargeHostGap(host, x, z) {
+export function chargeHostGap(host, x, z, y = 0) {
   const box = wallBoxOf(host);
-  return box ? wallGap(host, box, x, z) : Math.hypot(x - host.pos.x, z - host.pos.z) - (host.radius || 6);
+  if (box) return wallGap(host, box, x, z);
+  const dx = x - host.pos.x, dz = z - host.pos.z, dy = y - (host.pos.y || 0);
+  return (dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz)) - (host.radius || 6);
 }
 
 export function chargeCombo(d, ownerId, state) {
@@ -228,11 +230,14 @@ export function chargeCombo(d, ownerId, state) {
 // The owner's aft plate measures surface distance. All other loads use centre distance.
 // Anchor Kick channels the share of the blast along the line before the physics budget.
 export function chargeLoad(ent, pos, player, { radius, impulse, impulseMult, combo,
-  ownerId, aftDrop, propulsionImpulseMult }) {
+  ownerId, aftDrop, propulsionImpulseMult, spatial = true }) {
   const dx = ent.pos.x - pos.x, dz = ent.pos.z - pos.z;
   const dist = Math.hypot(dx, dz);
+  // Only the plate has altitude. The shove solver and room walls are planar.
+  const dy = spatial ? (ent.pos.y || 0) - (pos.y || 0) : 0;
+  const reach = dy && !wallBoxOf(ent) ? Math.hypot(dist, dy) : dist;
   const propulsionOwner = !!(aftDrop && ent.id === ownerId);
-  const distance = propulsionOwner ? Math.max(0, dist - (ent.radius || 0)) : dist;
+  const distance = propulsionOwner ? Math.max(0, reach - (ent.radius || 0)) : reach;
   const falloff = radius > 0 ? Math.max(0, 1 - distance / radius) : 0;
   if (!(falloff > 0)) return null;
   let dirX = dist > 1e-4 ? dx / dist : 0, dirZ = dist > 1e-4 ? dz / dist : 1;

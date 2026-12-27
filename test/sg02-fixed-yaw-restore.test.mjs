@@ -36,3 +36,26 @@ test('a saved record for a fixed body whose authored pose changed is ignored, th
     assert.equal(destination.records.size, 1);
   });
 });
+
+test('a fixed Pin carries its flight height through frame lock, rebase and pose sync', async () => {
+  const sim = createSimulation();
+  const owner = await createSg02DynamicBodyOwner({ ready: true });
+  try {
+    const pin = sim.spawn({ type: 'massSeed', pos: { x: 12, y: 21, z: 8 }, radius: 3, collides: true,
+      physicsBody: { dynamic: false, ccd: false, radius: 3, mass: 20, material: 'projectile' } });
+    const height = () => owner.records.get(pin.id).body.translation().y;
+    owner.syncFromEntities(sim.state.entityList);
+    assert.equal(height(), 21);
+    pin.pos.x += 70;
+    pin.physicsBody = { ...pin.physicsBody, material: 'rock', revision: 2 };
+    owner.syncFromEntities(sim.state.entityList);
+    owner.step(1 / 60);
+    assert.equal(owner.records.get(pin.id).spec.dynamic, false);
+    assert.equal(height(), 21);
+    owner.setFrameOrigin({ x: 77, z: -10 }, 1);
+    assert.equal(height(), 21);
+    pin.pos.y = 0;
+    owner.resyncEntityPose(pin);
+    assert.equal(height(), 0);
+  } finally { owner.dispose(); sim.dispose(); }
+});

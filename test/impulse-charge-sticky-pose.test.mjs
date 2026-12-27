@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   impulseCharges,
+  chargeThrowPlan,
   resolveImpulseChargeCapacity,
 } from '../src/systems/impulseCharges.js';
+import { makeEntity } from '../src/core/entity.js';
+import { shouldSyncPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
+import { chargeLoad } from '../src/systems/powerVerbs.js';
 import {
   buildStepSpatialQuery,
   hasStepSpatialQuery,
@@ -19,6 +23,66 @@ function entity(id, type, x, z, rot = 0) {
     radius: type === 'charge' ? 1.2 : 6,
   };
 }
+
+test('the plate keeps its launch speed aiming down at zero, while wake drops stay level', () => {
+  const pilot = entity(1, 'ship', 0, 0);
+  const state = { input: { aimWorld: { x: 40, z: 0 }, actions: {} }, player: {} };
+  const flat = chargeThrowPlan(state, pilot);
+  assert.deepEqual(flat.pos, { x: 6, z: 0 });
+  assert.deepEqual(flat.vel, { x: flat.throwSpeed, z: 0 });
+  pilot._chaseFlight = true;
+  pilot.pos.y = 30; pilot.vel.y = 7; pilot.pitch = 0.2;
+  state.input.aimWorld.y = 0;
+  const { pos, vel, throwSpeed } = chargeThrowPlan(state, pilot);
+  const plate = makeEntity({ type: 'charge', pos, vel });
+  assert.ok(Math.abs(plate.pos.y - 26.4) < 1e-6);
+  assert.equal(plate.prevPos.y, plate.pos.y);
+  assert.ok(Math.abs(plate.vel.y - (7 - throwSpeed * 0.6)) < 1e-6);
+  assert.ok(Math.abs(Math.hypot(plate.vel.x, plate.vel.y - 7) - throwSpeed) < 1e-6);
+  state.input.actions.brake = true;
+  const fittings = ['mod_repulsion_trap_s'];
+  state.player.ownedShips = [{ fittings }];
+  const trap = chargeThrowPlan(state, pilot);
+  assert.equal(trap.pos.y, 30);
+  assert.equal(trap.vel.y, 0);
+  fittings[0] = 'mod_charge_vector_rack';
+  state.player.researchedNodes = ['tech_impulse_ballistics'];
+  const aft = chargeThrowPlan(state, pilot);
+  assert.equal(aft.pos.y, 30);
+  assert.equal(aft.vel.y, 7);
+});
+
+test('a plate clears a high hull, follows a close one and keeps its climb on release', () => {
+  const host = entity(1, 'ship', 0, 0);
+  const plate = entity(2, 'charge', 4, 0);
+  host.pos.y = 35;
+  plate.pos.y = 3;
+  const d = plate.data = { chargeId: 'charge_standard', ownerId: 99, hostId: null, armed: false };
+  const state = { simTime: 1, entityList: [host, plate], entities: new Map([[1, host], [2, plate]]) };
+  const system = Object.create(impulseCharges);
+  system._stickScratch = [];
+  system.bus = { emit() {} };
+  system._tryStick(plate, d, state);
+  assert.equal(d.hostId, null);
+  assert.equal(chargeLoad(host, plate.pos, null, { radius: 30, impulse: 1, impulseMult: 1 }), null);
+  host.pos.y = 5;
+  system._tryStick(plate, d, state);
+  assert.equal(d.localOffset.y, -2);
+  host.pos.y = 18; host.vel.y = 6;
+  system._tickCharges(1 / 60, state);
+  assert.equal(plate.pos.y, 16);
+  let blast;
+  system.bus.emit = (topic, p) => { if (topic === 'charge:detonated') blast = p; };
+  system._blastVictims = () => ({ hits: [], shoves: [] });
+  system._detonateOne({ ...plate }, d, 99, state);
+  assert.equal(blast.pos.y, 16);
+  assert.equal(blast.hostVelocity.y, 6);
+  host.alive = false;
+  system._tickCharges(0.5, state);
+  assert.equal(d.hostId, null);
+  assert.equal(plate.pos.y, 19);
+  assert.equal(plate.vel.y, 6);
+});
 
 test('a sticky impulse charge preserves local orientation as its host turns', () => {
   const host = entity(1, 'asteroid', 20, -5, 0.35);
@@ -120,6 +184,24 @@ function throwWithFit(fittings, activeCount) {
   system._handleThrow(player, { throwCdT: 0 }, state);
   return { charges, state };
 }
+
+test('the charge system owns flight alone before and after a save', () => {
+  const { state } = throwWithFit([], 0);
+  const system = Object.create(impulseCharges);
+  system.state = state;
+  const plate = state.entities.get(500);
+  assert.equal(shouldSyncPhysicsBodyEntity(plate), false);
+  plate.pos.y = 15;
+  plate.vel.y = -6;
+  const saved = system.serialize();
+  let restored;
+  system.helpers = { spawnEntity(spec) { restored = makeEntity(spec); } };
+  system.deserialize(saved);
+  system._applyRestoredChain(system._pendingRestoredChain);
+  assert.equal(shouldSyncPhysicsBodyEntity(restored), false);
+  assert.equal(restored.pos.y, 15);
+  assert.equal(restored.vel.y, -6);
+});
 
 test('Impulse Charge Rack raises the live deployment limit from four to eight', () => {
   const storedOnly = {

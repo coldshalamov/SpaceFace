@@ -75,13 +75,13 @@ export function createPowerPreview({ THREE, scene }) {
   };
   const marks = createVerbMarks(THREE, group, loc, MAX_QUADS, { y: Y, depthTest: true, toneMapped: true });
   const rgb = new THREE.Color();
-  let ax, az, bx, bz;
-  function edge(join, x0, z0, x1, z1, opacity) {
-    if (join) marks.quad(bx, bz, x1, z1, x0, z0, ax, az, rgb.r, rgb.g, rgb.b, opacity, opacity, opacity, opacity);
-    ax = x0; az = z0; bx = x1; bz = z1;
+  let ax, az, bx, bz, lastY;
+  function edge(join, x0, z0, x1, z1, opacity, y) {
+    if (join) marks.quad(bx, bz, x1, z1, x0, z0, ax, az, rgb.r, rgb.g, rgb.b, opacity, opacity, opacity, opacity, lastY, y);
+    ax = x0; az = z0; bx = x1; bz = z1; lastY = y;
   }
 
-  function placeRing({ stepCount, directions }, x, z, r, half, hex, opacity) {
+  function placeRing({ stepCount, directions }, x, z, r, half, hex, opacity, height = 0) {
     rgb.setHex(hex);
     const inner = Math.max(0, r - half), outer = r + half;
     for (let corner = 0, i = 0; corner < 4; corner++) {
@@ -89,21 +89,22 @@ export function createPowerPreview({ THREE, scene }) {
         const c = directions[i++], s = directions[i++];
         const tip = j === 0 || j === stepCount;
         const near = tip ? r : inner, far = tip ? r : outer;
-        edge(j > 0, x + c * near, z + s * near, x + c * far, z + s * far, opacity);
+        edge(j > 0, x + c * near, z + s * near, x + c * far, z + s * far, opacity, Y + height);
       }
     }
   }
 
-  function writeRibbon(pts, count, dx, dz, half, closed, opacity) {
+  function writeRibbon(pts, count, dx, dz, half, closed, opacity, height = 0, heights = null) {
     if (count < 2) return;
     const n = count + (closed ? 1 : 0);
     for (let i = 0; i < n; i++) {
       const a = (Math.max(0, i - 1) % count) * 2, b = (Math.min(n - 1, i + 1) % count) * 2;
-      const tx = pts[b] - pts[a], tz = pts[b + 1] - pts[a + 1];
+      let tx = pts[b] - pts[a], tz = pts[b + 1] - pts[a + 1];
+      if (heights && Math.abs(tx) + Math.abs(tz) < 1e-6) { tx = 0; tz = 1; }
       const width = half / (Math.hypot(tx, tz) || 1);
       const at = (i % count) * 2;
       const x = pts[at] + dx, z = pts[at + 1] + dz;
-      edge(i > 0, x - tz * width, z + tx * width, x + tz * width, z - tx * width, opacity);
+      edge(i > 0, x - tz * width, z + tx * width, x + tz * width, z - tx * width, opacity, Y + (heights?.[i] ?? height));
     }
   }
 
@@ -131,7 +132,7 @@ export function createPowerPreview({ THREE, scene }) {
       return writeRibbon(shape, 4, 0, 0, OUTLINE_HALF_WU, true, opacity);
     }
     const pts = a.points || EMPTY; // route: an open polyline
-    return writeRibbon(pts, Math.min(pts.length / 2, OUTLINE_POINTS), 0, 0, OUTLINE_HALF_WU, false, opacity);
+    return writeRibbon(pts, Math.min(pts.length / 2, OUTLINE_POINTS), 0, 0, OUTLINE_HALF_WU, false, opacity, 0, a.heights);
   }
 
   // The dashes keep their distance from the ball, so they ride along with it. `seat` puts the path at
@@ -167,7 +168,7 @@ export function createPowerPreview({ THREE, scene }) {
     }
   }
 
-  function bodyPath(m, dx, dz, hex, opacity) {
+  function bodyPath(m, dx, dz, hex, opacity, height) {
     rgb.setHex(hex);
     const path = m.path || shape;
     if (!m.path) { shape[0] = m.x; shape[1] = m.z; shape[2] = m.toX; shape[3] = m.toZ; }
@@ -181,9 +182,9 @@ export function createPowerPreview({ THREE, scene }) {
     let ul = Math.hypot(ux, uz);
     if (ul < 1e-6) { ux = ex - sx; uz = ez - sz; ul = Math.hypot(ux, uz) || 1; }
     ux /= ul; uz /= ul;
-    writeRibbon(path, count, dx, dz, PATH_HALF_WU, false, opacity);
+    writeRibbon(path, count, dx, dz, PATH_HALF_WU, false, opacity, height);
     marks.arrow(ex + ux * ARROW_LEN_WU * 0.35, ez + uz * ARROW_LEN_WU * 0.35, ux, uz,
-      ARROW_LEN_WU, ARROW_HALF_WU, rgb.r, rgb.g, rgb.b, Math.min(1, opacity + 0.15));
+      ARROW_LEN_WU, ARROW_HALF_WU, rgb.r, rgb.g, rgb.b, Math.min(1, opacity + 0.15), Y + height);
   }
 
   return {
@@ -216,18 +217,19 @@ export function createPowerPreview({ THREE, scene }) {
         const live = entities ? entities.get(m.id) : null;
         const dx = live && live.pos ? live.pos.x - m.x : 0;
         const dz = live && live.pos ? live.pos.z - m.z : 0;
+        const height = plan.power === 'bomb' ? live?.pos?.y ?? m.y ?? 0 : 0;
         const color = m.shrug ? SHRUG_HEX : hex;
         const ringOpacity = (m.shrug ? 0.45 : m.marked ? 1 : 0.85) * dim;
         const r = Math.max(4, (m.radius || 8) * (m.marked ? 1.35 : 1.2) + 1.5);
         // A Rig arrow predicts travel. Only the live held set earns a grip.
-        if (plan.power !== 'rig') placeRing(BODY, m.x + dx, m.z + dz, r, m.marked ? MARKED_RING_HALF_WU : BODY_RING_HALF_WU, color, ringOpacity);
-        bodyPath(m, dx, dz, color, (m.shrug ? 0.4 : 0.75) * dim);
+        if (plan.power !== 'rig') placeRing(BODY, m.x + dx, m.z + dz, r, m.marked ? MARKED_RING_HALF_WU : BODY_RING_HALF_WU, color, ringOpacity, height);
+        bodyPath(m, dx, dz, color, (m.shrug ? 0.4 : 0.75) * dim, height);
       }
       if (plan.host) {
         const h = plan.host;
         const live = entities ? entities.get(h.id) : null;
         const hx = live && live.pos ? live.pos.x : h.x, hz = live && live.pos ? live.pos.z : h.z;
-        placeRing(BODY, hx, hz, Math.max(4, h.radius * 1.3 + 1.5), MARKED_RING_HALF_WU, hex, 0.9 * dim);
+        placeRing(BODY, hx, hz, Math.max(4, h.radius * 1.3 + 1.5), MARKED_RING_HALF_WU, hex, 0.9 * dim, live?.pos?.y ?? h.y);
       }
 
       let ri = 0, oi = 0;
@@ -246,7 +248,7 @@ export function createPowerPreview({ THREE, scene }) {
           ri += 2;
         } else if (ri++ < RING_POOL) {
           if (a.role === 'mite-motion') placeRing(DASHED, a.x, a.z, a.r, AREA_RING_HALF_WU, TINT_HEX.white, 0.7 * dim);
-          else placeRing(AREA, a.x, a.z, Math.max(1, a.r), AREA_RING_HALF_WU, hex, opacity);
+          else placeRing(AREA, a.x, a.z, Math.max(1, a.r), AREA_RING_HALF_WU, hex, opacity, a.y);
         }
       }
       marks.flush();

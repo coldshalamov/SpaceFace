@@ -258,6 +258,16 @@ function moveRow(e, path, extra = null) {
 }
 
 function ring(role, x, z, r) { return { kind: 'ring', role, x, z, r }; }
+function flightRing(role, pos, r) {
+  const area = ring(role, pos.x, pos.z, r);
+  if (pos.y) area.y = pos.y;
+  return area;
+}
+function pinRoute(from, to) {
+  const route = { kind: 'route', role: 'route', points: [from.x, from.z, to.x, to.z] };
+  if (from.y || to.y) route.heights = [from.y || 0, to.y || 0];
+  return route;
+}
 
 function fieldArea(role, spec) {
   if (spec.kind === 'cone') {
@@ -317,7 +327,7 @@ function fieldMoves(state, player, spec, opts) {
  * player's own hull is one of them (blasts are friendly-fire: a plate or bomb next to you shoves
  * you too); field tugs leave the player out, since the pilot's thrust owns that path.
  */
-function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excludeId = null, tangentRatio = 0, charge = null }) {
+function blastKicks(state, player, { x, y, z, radius, impulse, falloff, t = 0, excludeId = null, tangentRatio = 0, charge = null }) {
   const out = [];
   const reach = t > 0 ? radius + BLAST_LOOKAHEAD_WU : radius + (charge?.aftDrop ? player.radius || 0 : 0);
   const panels = hasBlockingPanels(state);
@@ -341,7 +351,7 @@ function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excl
         dirX = (dirX - dirZ * tangentRatio) / norm; dirZ = (dirZ + ox * tangentRatio) / norm;
       }
     } else {
-      const load = chargeLoad(e, { x, z }, player, charge);
+      const load = chargeLoad(e, { x, y, z }, player, charge);
       if (!load || !(impulse > 0)) continue;
       dirX = load.dirX; dirZ = load.dirZ;
       scale = load.magnitude / impulse;
@@ -405,14 +415,16 @@ function planBombDetonate(state, player) {
     if (!c || !c.alive || c.type !== 'charge' || !c.data || !c.data.armed || c.data.ownerId !== player.id || !c.pos) continue;
     const def = IMPULSE_CHARGES[c.data.chargeId] || IMPULSE_CHARGES.charge_standard;
     const radius = def.radius * (c.data.radiusScale > 0 ? c.data.radiusScale : 1);
-    if (!firstCenter) { firstCenter = { x: c.pos.x, z: c.pos.z }; firstRadius = radius; }
-    areas.push(ring('blast', c.pos.x, c.pos.z, radius));
+    const center = { x: c.pos.x, z: c.pos.z };
+    if (c.pos.y || player._chaseFlight) center.y = c.pos.y || 0;
+    if (!firstCenter) { firstCenter = center; firstRadius = radius; }
+    areas.push(flightRing('blast', center, radius));
     const combo = chargeCombo(c.data, player.id, state);
     const charge = { ...c.data, combo, radius, impulse: def.impulse,
       impulseMult: (combo?.combo === 'slingBomb' ? combo.def.impulseMult : 1)
         * (c.data.strengthScale > 0 ? c.data.strengthScale : 1) };
     kicks.push(...blastKicks(state, player, {
-      x: c.pos.x, z: c.pos.z, radius, impulse: def.impulse, falloff: 'linear', excludeId: c.id, charge,
+      x: c.pos.x, y: c.pos.y, z: c.pos.z, radius, impulse: def.impulse, falloff: 'linear', excludeId: c.id, charge,
     }));
   }
   const bombList = entityIndexLane(state, 'bombs') || (state.entityList || []);
@@ -465,11 +477,13 @@ function planPin(state, player, rail) {
   const pick = massSeedPick(player, state);
   const stake = pick?.target || pick?.rejected;
   if (stake) {
+    const center = { x: stake.pos.x, z: stake.pos.z };
+    if (stake.pos.y || player._chaseFlight) center.y = stake.pos.y || 0;
     return {
-      center: { x: stake.pos.x, z: stake.pos.z }, radius: stake.radius || FIELD_DEFS.seed.radius,
+      center, radius: stake.radius || FIELD_DEFS.seed.radius,
       areas: [
-        { kind: 'route', role: 'route', points: [player.pos.x, player.pos.z, stake.pos.x, stake.pos.z] },
-        ring('lock', stake.pos.x, stake.pos.z, (stake.radius || 0) + 6),
+        pinRoute(player.pos, center),
+        flightRing('lock', center, (stake.radius || 0) + 6),
       ],
       moves: [],
       target: stake,
@@ -480,8 +494,8 @@ function planPin(state, player, rail) {
   }
   const { spawnPos, lockPos } = massSeedLaunchPlan(player, state);
   const areas = [
-    { kind: 'route', role: 'route', points: [spawnPos.x, spawnPos.z, lockPos.x, lockPos.z] },
-    ring('lock', lockPos.x, lockPos.z, FIELD_DEFS.seed.radius),
+    pinRoute(spawnPos, lockPos),
+    flightRing('lock', lockPos, FIELD_DEFS.seed.radius),
   ];
   // Pin in empty space moves nothing: the bolt locks into a fixed post the Line latches to.
   return {
@@ -499,11 +513,11 @@ function planChargeThrow(state, player) {
   // A01-05 Wide Bore: the thrown plate stamps this scale at the throw; draw the resolved reach.
   const def = { ...plan.def, radius: plan.def.radius * swarmFieldRadiusScale(state) * pilotPowerReachScale(state) };
   if (plan.trap) {
-    const areas = [ring('trap', plan.pos.x, plan.pos.z, numberOr(def.triggerRadius, def.radius)), ring('armed', plan.pos.x, plan.pos.z, def.radius)];
+    const areas = [flightRing('trap', plan.pos, numberOr(def.triggerRadius, def.radius)), flightRing('armed', plan.pos, def.radius)];
     return { center: plan.pos, radius: def.radius, areas, moves: [], blocked, note: 'Repulsion trap — it fires when a hull comes close' };
   }
   // The plate flies straight (no drag) until it touches a hull, a rock or the live tow.
-  const vx = plan.vel.x, vz = plan.vel.z;
+  const vx = plan.vel.x, vy = plan.vel.y || 0, vz = plan.vel.z;
   const reach = Math.hypot(vx, vz) * THROW_HORIZON_S;
   const mid = { x: plan.pos.x + vx * THROW_HORIZON_S / 2, z: plan.pos.z + vz * THROW_HORIZON_S / 2 };
   // The owner's stick query (impulseCharges.stickCandidatesNear): the spatial hash, else the
@@ -516,24 +530,31 @@ function planChargeThrow(state, player) {
   for (const h of near) {
     if (chargeHostEligible(state, h, player.id, THROW_HORIZON_S)) hosts.push(h);
   }
-  const route = [plan.pos.x, plan.pos.z];
-  let stuck = null, sx = plan.pos.x, sz = plan.pos.z;
+  const route = { kind: 'route', role: 'route', points: [plan.pos.x, plan.pos.z] };
+  if (plan.pos.y || vy) route.heights = [plan.pos.y || 0];
+  let stuck = null, sx = plan.pos.x, sy = plan.pos.y || 0, sz = plan.pos.z;
   const steps = Math.round(THROW_HORIZON_S / STEP_S);
   for (let i = 1; i <= steps && !stuck; i++) {
     const t = i * STEP_S;
-    sx = plan.pos.x + vx * t; sz = plan.pos.z + vz * t;
+    sx = plan.pos.x + vx * t; sy = (plan.pos.y || 0) + vy * t; sz = plan.pos.z + vz * t;
     let bestD = Infinity;
     for (const h of hosts) {
       if (!chargeHostEligible(state, h, player.id, t)) continue;
       const hx = h.pos.x + numberOr(h.vel && h.vel.x) * t, hz = h.pos.z + numberOr(h.vel && h.vel.z) * t;
-      const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z);
+      const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z, sy - numberOr(h.vel?.y) * t);
       if (gap <= CHARGE_RADIUS + def.stickRadius && gap < bestD) { bestD = gap; stuck = h; }
     }
-    if (i % PATH_EVERY === 0 || stuck) route.push(sx, sz);
+    if (i % PATH_EVERY === 0 || stuck) {
+      route.points.push(sx, sz);
+      route.heights?.push(sy);
+    }
   }
-  const areas = [{ kind: 'route', role: 'route', points: route }, ring('armed', sx, sz, def.radius)];
+  const center = { x: sx, z: sz };
+  if (plan.pos.y != null) center.y = sy;
+  const areas = [route, flightRing('armed', center, def.radius)];
   const host = stuck ? { id: stuck.id, targetGeneration: stuck.occupantGeneration ?? null, x: stuck.pos.x, z: stuck.pos.z, radius: numberOr(stuck.radius, 10) || 10 } : null;
-  return { center: { x: sx, z: sz }, radius: def.radius, areas, moves: [], host, blocked, note: 'Sticks — press Bomb again to detonate' };
+  if (stuck?.pos.y) host.y = stuck.pos.y;
+  return { center, radius: def.radius, areas, moves: [], host, blocked, note: 'Sticks — press Bomb again to detonate' };
 }
 
 function planDriftBomb(state, player, rail) {

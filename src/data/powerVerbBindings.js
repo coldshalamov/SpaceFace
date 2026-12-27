@@ -11,7 +11,9 @@ export const POWER_VERBS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']
 export function powerPressPoint(state, power) {
   const actions = state?.input?.actions;
   const x = actions?.[`${power}AimX`], z = actions?.[`${power}AimZ`];
-  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const y = actions[`${power}AimY`];
+  return Number.isFinite(y) ? { x, y, z } : { x, z };
 }
 
 /** Old (internal) action name → the power that now owns its key. */

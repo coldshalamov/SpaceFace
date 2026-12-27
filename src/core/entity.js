@@ -294,8 +294,8 @@ export function makeEntity(spec = {}, transforms = null) {
   const prevPos = slot >= 0 ? transforms.vec('prevPos', slot) : new SimVector3();
   // Guided rounds and special ordnance use this constructor instead of
   // makeGunBoltView. Retain their explicitly authored 3D launch segment.
-  const airborne = spec.type === 'vectormine' || (spec.type === 'projectile'
-    && (spec.data?.spawnPos?.y != null || velocity?.y));
+  const airborne = spec.type === 'vectormine' || spec.type === 'charge' || spec.type === 'massSeed'
+    || (spec.type === 'projectile' && (spec.data?.spawnPos?.y != null || velocity?.y));
   pos.set(start?.x || 0, airborne ? start?.y || 0 : 0, start?.z || 0);
   vel.set(velocity?.x || 0, airborne ? velocity?.y || 0 : 0, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);

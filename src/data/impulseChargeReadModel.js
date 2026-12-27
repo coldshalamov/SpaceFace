@@ -6,6 +6,7 @@ import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULE_BY_ID } from './modules.js';
 import { powerPressPoint } from './powerVerbBindings.js';
+import { emergentPicture } from './emergentPrimitives.js';
 import { isSwarmRun } from '../core/runState.js';
 
 // A Swarm draft supplies new charges. Adventure pilots can refill a fitted
@@ -43,7 +44,7 @@ export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command =
   }
   const bombs = countArmedBombs(state, nowS, command, bay);
   let plants = 0;
-  const stickies = state && state.emergent && state.emergent.stickies;
+  const stickies = emergentPicture(state)?.stickies;
   if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) {
     plants++;
     command?.plants.add(s);
@@ -123,8 +124,7 @@ export function activePlayerFittings(state) {
   return Array.isArray(playerEntity?.data?.fittings) ? playerEntity.data.fittings : [];
 }
 
-function aimDir(player, state) {
-  const aw = powerPressPoint(state, 'bomb') ?? state.input?.aimWorld;
+function aimDir(player, state, aw) {
   if (aw) {
     const dx = aw.x - player.pos.x, dz = aw.z - player.pos.z;
     const len = Math.hypot(dx, dz);
@@ -132,6 +132,17 @@ function aimDir(player, state) {
   }
   const input = state.input;
   return (input && input.aimAngle != null) ? input.aimAngle : (player.rot || 0);
+}
+
+// An echo repeats the bearing, from the firing hull's new position and velocity.
+export function chargeLaunchPose(player, { cf, sf, rise, spawnDistance, throwSpeed, trap }) {
+  const pos = { x: player.pos.x + cf * spawnDistance, z: player.pos.z + sf * spawnDistance };
+  const vel = { x: trap ? 0 : cf * throwSpeed + player.vel.x, z: trap ? 0 : sf * throwSpeed + player.vel.z };
+  if (rise != null || player.pos.y || player.vel.y) {
+    pos.y = (player.pos.y || 0) + (rise || 0) * spawnDistance;
+    vel.y = trap ? 0 : (rise || 0) * throwSpeed + (player.vel.y || 0);
+  }
+  return { pos, vel };
 }
 
 export function repulsionTrapFitted(state) {
@@ -172,8 +183,27 @@ export function chargeThrowPlan(state, player) {
   const aftDrop = bombPropulsionAvailable(state) && braking;
   const heading = Math.hypot(player.vel.x, player.vel.z) > 12
     ? Math.atan2(player.vel.z, player.vel.x) : (player.rot || 0);
-  const dir = trap ? heading + Math.PI : aftDrop ? (player.rot || 0) + Math.PI : aimDir(player, state);
-  const cf = Math.cos(dir), sf = Math.sin(dir);
+  const pointer = state.input?.aimWorld;
+  const pressed = powerPressPoint(state, 'bomb');
+  const aim = pressed ?? pointer;
+  const dir = trap ? heading + Math.PI : aftDrop ? (player.rot || 0) + Math.PI : aimDir(player, state, aim);
+  let cf = Math.cos(dir), sf = Math.sin(dir), rise;
+  if (player._chaseFlight || player.pos.y || player.vel.y || player.pitch || aim?.y) {
+    // A sampled edge has priority. Never borrow height from a different live
+    // pointer position. Wake drops stay level even while pitching the nose.
+    rise = 0;
+    if (!trap && !aftDrop) {
+      const aimY = aim?.y ?? (aim && aim.x === pointer?.x && aim.z === pointer?.z ? pointer?.y : undefined);
+      const run = aim ? Math.hypot(aim.x - player.pos.x, aim.z - player.pos.z) : 0;
+      const dy = Number.isFinite(aimY) ? aimY - (player.pos.y || 0) : 0;
+      const pitch = Number.isFinite(aimY) && (run > 1e-4 || dy)
+        ? Math.atan2(dy, run) : player.pitch || 0;
+      const level = Math.cos(pitch);
+      cf *= level;
+      sf *= level;
+      rise = Math.sin(pitch);
+    }
+  }
   const noseR = player.radius || 6;
   const spawnDistance = trap ? noseR + 22 : aftDrop
     ? Math.max(
@@ -185,9 +215,7 @@ export function chargeThrowPlan(state, player) {
     )
     : noseR;
   const throwSpeed = aftDrop ? BOMB_PROPULSION_DIALS.relativeDropSpeed : def.throwSpeed;
-  return {
-    braking, trap, chargeId, def, aftDrop, dir, cf, sf, spawnDistance, throwSpeed,
-    pos: { x: player.pos.x + cf * spawnDistance, z: player.pos.z + sf * spawnDistance },
-    vel: { x: trap ? 0 : cf * throwSpeed + player.vel.x, z: trap ? 0 : sf * throwSpeed + player.vel.z },
-  };
+  const plan = { braking, trap, chargeId, def, aftDrop, dir, cf, sf, spawnDistance, throwSpeed };
+  if (rise != null) plan.rise = rise;
+  return Object.assign(plan, chargeLaunchPose(player, plan));
 }

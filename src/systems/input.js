@@ -632,8 +632,12 @@ export function applyFlightKeyEvent(host, event = {}) {
   if (!pressed && action !== 'tether' && action !== 'fire') return true;
   if (action === 'fire' && (host._m0 || host._heldExcept?.(host.state, action, code))) return true;
   const edge = { code, pressed, action, capturedAt: event.capturedAt };
-  if (event.cursorWorld && (action === 'pull' || action === 'pin' || action === 'bomb'
-    || action === 'tether' || action === 'fire')) {
+  const sampledPower = action === 'pull' || action === 'pin' || action === 'bomb';
+  if (sampledPower && event.cursorWorld) {
+    // Either queue may outlive the source sample. Keep only the cast coordinates.
+    const { x, y, z } = event.cursorWorld;
+    if (Number.isFinite(x) && Number.isFinite(z)) edge.cursorWorld = Number.isFinite(y) ? { x, y, z } : { x, z };
+  } else if (event.cursorWorld && (action === 'tether' || action === 'fire')) {
     edge.cursorWorld = event.cursorWorld;
   }
   if (action === 'tether') {
@@ -670,7 +674,7 @@ export function applyFlightKeyEvent(host, event = {}) {
       && shouldNeutralizeFlightInput(host.state, modalInputActive())) {
     const nowS = Number.isFinite(host.state.simTime) ? host.state.simTime : 0;
     if (!host._edgeBuffer) host._edgeBuffer = createInputEdgeBuffer();
-    host._edgeBuffer.record(action, nowS, code);
+    host._edgeBuffer.record(action, nowS, code, sampledPower ? edge.cursorWorld : null);
     return true;
   }
   return appendFlightEdge(host, edge);
@@ -2340,7 +2344,8 @@ export const input = {
         if (Array.isArray(queue)) for (const e of queue) { if (e && e.action) activeSet.add(e.action); }
         const due = this._edgeBuffer.consumeDue(nowS, activeSet);
         for (const press of due) {
-          appendFlightEdge(this, { code: press.code || '', pressed: true, action: press.action, buffered: true });
+          appendFlightEdge(this, { code: press.code || '', pressed: true, action: press.action, buffered: true,
+            cursorWorld: press.cursorWorld });
         }
       }
     }
@@ -2419,6 +2424,7 @@ export const input = {
     });
     acts.tetherPreview = null;
     acts.pullAimX = acts.pullAimZ = acts.pinAimX = acts.pinAimZ = acts.bombAimX = acts.bombAimZ = null;
+    acts.pullAimY = acts.pinAimY = acts.bombAimY = null;
     const masslineGrammar = this._masslineGrammar || (this._masslineGrammar = createMasslineInputGrammar());
     const flightInputNeutralized = shouldNeutralizeFlightInput(state, modalInputActive());
     if (flightInputNeutralized) {
@@ -2951,6 +2957,7 @@ export const input = {
       // Keep simultaneous casts independent of each other and of continuous gun aim.
       if (sampled && sample.cursorWorld && !powerUsesReleasePreview(state, action)) {
         acts[`${action}AimX`] = sample.cursorWorld.x;
+        if (Number.isFinite(sample.cursorWorld.y)) acts[`${action}AimY`] = sample.cursorWorld.y;
         acts[`${action}AimZ`] = sample.cursorWorld.z;
       }
       // Worker touch tap edges were captured at descriptor ingest. Keep their final

@@ -61,7 +61,7 @@ import {
   pilotPowerReachScale,
 } from './powerVerbs.js';
 import {
-  activePlayerFittings, bombCommand, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeThrowPlan,
+  activePlayerFittings, bombCommand, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeLaunchPose, chargeThrowPlan,
   repulsionTrapFitted, resolveImpulseChargeCapacity,
 } from '../data/impulseChargeReadModel.js';
 
@@ -140,18 +140,29 @@ function freezeImpulseShoves(shoves) {
   return Object.freeze(out);
 }
 
-function worldOffset(host, local) {
-  const cos = Math.cos(host.rot || 0), sin = Math.sin(host.rot || 0);
-  return {
-    x: host.pos.x + local.x * cos - local.z * sin,
-    z: host.pos.z + local.x * sin + local.z * cos,
-  };
+// Planar v1 saves use the same zero-height default as old live charges.
+function chargeVector(v) {
+  const out = { x: Number(v?.x) || 0, z: Number(v?.z) || 0 };
+  if (Number.isFinite(v?.y) && v.y) out.y = v.y;
+  return out;
 }
 
-function toLocalOffset(host, wx, wz) {
-  const dx = wx - host.pos.x, dz = wz - host.pos.z;
+function worldOffset(host, local, charge) {
+  const cos = Math.cos(host.rot || 0), sin = Math.sin(host.rot || 0);
+  charge.pos.x = host.pos.x + local.x * cos - local.z * sin;
+  charge.pos.z = host.pos.z + local.x * sin + local.z * cos;
+  charge.vel.x = host.vel.x;
+  charge.vel.z = host.vel.z;
+  if (charge.pos.y != null || host.pos.y || local.y) charge.pos.y = (host.pos.y || 0) + (local.y || 0);
+  if (charge.vel.y != null || host.vel.y) charge.vel.y = host.vel.y || 0;
+}
+
+function toLocalOffset(host, pos) {
+  const dx = pos.x - host.pos.x, dz = pos.z - host.pos.z;
   const cos = Math.cos(-(host.rot || 0)), sin = Math.sin(-(host.rot || 0));
-  return { x: dx * cos - dz * sin, z: dx * sin + dz * cos };
+  const local = { x: dx * cos - dz * sin, z: dx * sin + dz * cos };
+  if (pos.y || host.pos.y) local.y = (pos.y || 0) - (host.pos.y || 0);
+  return local;
 }
 
 function normalizeAngle(angle) {
@@ -361,8 +372,8 @@ export const impulseCharges = {
         const d = e.data;
         if (!d || typeof d !== 'object') continue;
         charges.push({
-          pos: { x: e.pos.x, z: e.pos.z },
-          vel: { x: e.vel ? e.vel.x : 0, z: e.vel ? e.vel.z : 0 },
+          pos: chargeVector(e.pos),
+          vel: chargeVector(e.vel),
           rot: Number.isFinite(e.rot) ? e.rot : 0,
           radius: e.radius,
           mass: e.mass,
@@ -373,8 +384,8 @@ export const impulseCharges = {
             // honestly records hostId:null and falls off at the boundary.
             ownerId: durableSaveId(state, d.ownerId),
             hostId: durableSaveId(state, attachedHost(state, d)?.id ?? null),
-            localOffset: d.localOffset ? { x: d.localOffset.x, z: d.localOffset.z } : null,
-            spawnPos: d.spawnPos ? { x: d.spawnPos.x, z: d.spawnPos.z } : null,
+            localOffset: d.localOffset ? chargeVector(d.localOffset) : null,
+            spawnPos: d.spawnPos ? chargeVector(d.spawnPos) : null,
           },
         });
       }
@@ -408,8 +419,8 @@ export const impulseCharges = {
       ? payload.charges
         .filter((c) => c && c.pos && c.data && typeof c.data === 'object')
         .map((c) => ({
-          pos: { x: Number(c.pos.x) || 0, z: Number(c.pos.z) || 0 },
-          vel: { x: c.vel ? Number(c.vel.x) || 0 : 0, z: c.vel ? Number(c.vel.z) || 0 : 0 },
+          pos: chargeVector(c.pos),
+          vel: chargeVector(c.vel),
           rot: Number.isFinite(c.rot) ? c.rot : 0,
           radius: Number.isFinite(c.radius) ? c.radius : 1.2,
           mass: Number.isFinite(c.mass) ? c.mass : 0.5,
@@ -462,12 +473,13 @@ export const impulseCharges = {
         if (data.hostId != null) attachedHost(state, data);
         spawn({
           type: 'charge',
-          pos: { x: c.pos.x, z: c.pos.z },
-          vel: { x: c.vel.x, z: c.vel.z },
+          pos: chargeVector(c.pos),
+          vel: chargeVector(c.vel),
           rot: c.rot,
           radius: c.radius,
           mass: c.mass,
           collides: false,
+          physicsBody: false,
           team: c.team,
           ownerId: data.ownerId,
           data,
@@ -1395,7 +1407,7 @@ export const impulseCharges = {
         if (age >= trapDef.lifetimeS) { e.alive = false; continue; }
         if (!d.armed && age >= trapDef.armingDelayS) {
           d.armed = true;
-          this.bus.emit('charge:armed', { chargeId: e.id, pos: { x: e.pos.x, z: e.pos.z } });
+          this.bus.emit('charge:armed', { chargeId: e.id, pos: chargeVector(e.pos) });
         }
         if (d.armed) {
           const request = trapCandidates?.get(e);
@@ -1435,11 +1447,7 @@ export const impulseCharges = {
           d.localOffset = null;
           d.localRot = null;
         } else {
-          const w = worldOffset(host, d.localOffset || { x: 0, z: 0 });
-          e.pos.x = w.x;
-          e.pos.z = w.z;
-          e.vel.x = host.vel.x;
-          e.vel.z = host.vel.z;
+          worldOffset(host, d.localOffset || { x: 0, z: 0 }, e);
           if (!Number.isFinite(d.localRot)) {
             // Old sticky saves preserve their visible pose on the first tick, then follow the host.
             d.localRot = normalizeAngle((e.rot || 0) - (host.rot || 0));
@@ -1451,6 +1459,7 @@ export const impulseCharges = {
       }
 
       e.pos.x += e.vel.x * dt;
+      if (e.vel.y) e.pos.y = (e.pos.y || 0) + e.vel.y * dt;
       e.pos.z += e.vel.z * dt;
       this._tryStick(e, d, state);
     }
@@ -1515,7 +1524,7 @@ export const impulseCharges = {
     for (const target of candidates) {
       if (target && target.alive && target.pos && target.id !== ownerId
         && (target.type === 'ship' || target.type === 'drone') && target.team !== charge.team
-        && Math.hypot(target.pos.x - charge.pos.x, target.pos.z - charge.pos.z)
+        && Math.hypot(target.pos.x - charge.pos.x, target.pos.z - charge.pos.z, (target.pos.y || 0) - (charge.pos.y || 0))
           <= def.triggerRadius + (target.radius || 0)) {
         return true;
       }
@@ -1540,9 +1549,9 @@ export const impulseCharges = {
       for (const ship of haul.ships) {
         const body = state.entities.get(ship.id);
         if (!body || body.alive === false || !body.pos) continue;
-        const dx = charge.pos.x - body.pos.x, dz = charge.pos.z - body.pos.z;
-        const surface = (body.radius || 6) + (charge.radius || 1);
-        if (Math.hypot(dx, dz) <= surface + r) { best = core; break; }
+        if (chargeHostGap(body, charge.pos.x, charge.pos.z, charge.pos.y) <= (charge.radius || 1) + r) {
+          best = core; break;
+        }
       }
     }
     for (const host of candidates) {
@@ -1550,7 +1559,7 @@ export const impulseCharges = {
       if (!host.alive || host.id === charge.id) continue;
       if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
       if (!chargeHostEligible(state, host, d.ownerId, state.simTime - (d.spawnedAt || 0))) continue;
-      const gap = chargeHostGap(host, charge.pos.x, charge.pos.z);
+      const gap = chargeHostGap(host, charge.pos.x, charge.pos.z, charge.pos.y);
       if (gap > (charge.radius || 1) + r) continue;
       if (gap < bestDist) { bestDist = gap; best = host; }
     }
@@ -1570,15 +1579,11 @@ export const impulseCharges = {
 
     d.hostId = best.id;
     bindHost(d, best);
-    d.localOffset = toLocalOffset(best, charge.pos.x, charge.pos.z);
+    d.localOffset = toLocalOffset(best, charge.pos);
     d.localRot = normalizeAngle((charge.rot || 0) - (best.rot || 0));
     d.armed = true;
-    charge.vel.x = best.vel.x;
-    charge.vel.z = best.vel.z;
-    const w = worldOffset(best, d.localOffset);
-    charge.pos.x = w.x;
-    charge.pos.z = w.z;
-    this.bus.emit('charge:stuck', { chargeId: charge.id, hostId: best.id, pos: { x: w.x, z: w.z } });
+    worldOffset(best, d.localOffset, charge);
+    this.bus.emit('charge:stuck', { chargeId: charge.id, hostId: best.id, pos: chargeVector(charge.pos) });
   },
 
   _handleThrow(player, rt, state) {
@@ -1625,15 +1630,15 @@ export const impulseCharges = {
 
     const charge = this.helpers.spawnEntity({
       type: 'charge',
-      pos: { x: player.pos.x + cf * spawnDistance, z: player.pos.z + sf * spawnDistance },
-      vel: {
-        x: trap ? 0 : cf * throwSpeed + player.vel.x,
-        z: trap ? 0 : sf * throwSpeed + player.vel.z,
-      },
+      pos: plan.pos,
+      vel: plan.vel,
       rot: dir,
       radius: 1.2,
       mass: 0.5,
       collides: false,
+      // _tickCharges alone integrates the plate and seats it on contact.
+      // collides:false by itself still admits a solid body to the solver.
+      physicsBody: false,
       team: player.team,
       ownerId: player.id,
       data: {
@@ -1652,7 +1657,7 @@ export const impulseCharges = {
         aftDrop,
         propulsionImpulseMult: !trap && aftDrop ? BOMB_PROPULSION_DIALS.selfImpulseMult : 1,
         spawnedAt: state.simTime,
-        spawnPos: { x: player.pos.x + cf * spawnDistance, z: player.pos.z + sf * spawnDistance },
+        spawnPos: chargeVector(plan.pos),
       },
     });
 
@@ -1665,7 +1670,7 @@ export const impulseCharges = {
 
     rt.throwCdT = def.armTimeS * swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state, 'charge');
     powerOutcome(this.bus, state, 'bomb', 'thrown', { target: charge, readyAt: simNow(state) + rt.throwCdT });
-    this.bus.emit('charge:thrown', { chargeId: charge.id, ownerId: player.id, pos: { x: charge.pos.x, z: charge.pos.z } });
+    this.bus.emit('charge:thrown', { chargeId: charge.id, ownerId: player.id, pos: chargeVector(charge.pos) });
     // AE-124: the lure is registered at the throw point — where the charge leaves the hull.
     if (heatLureFitted(state)) {
       this.bus.emit('alienEcology:lureDropped', {
@@ -1679,10 +1684,10 @@ export const impulseCharges = {
       const root = state.massline2 || (state.massline2 = {});
       root.bombPropulsion = { lastDropTick: state.tick, chargeId: charge.id, standoff: spawnDistance };
       this.bus.emit('charge:aftDropped', {
-        chargeId: charge.id, ownerId: player.id, pos: { x: charge.pos.x, z: charge.pos.z },
+        chargeId: charge.id, ownerId: player.id, pos: chargeVector(charge.pos),
         standoff: spawnDistance,
       });
-      this.bus.emit('audio:cue', { id: 'massline.bombDrop', position: { x: charge.pos.x, z: charge.pos.z } });
+      this.bus.emit('audio:cue', { id: 'massline.bombDrop', position: chargeVector(charge.pos) });
     }
     // OVH-01c2 conjurer_echo — the plain aimed throw fires twice: the second charge leaves 0.5 s
     // of sim time later along the same aim at half strength (drained in update; the trap and the
@@ -1690,13 +1695,13 @@ export const impulseCharges = {
     if (!trap && !aftDrop && pilotHas(state, 'conjurer_echo')) {
       const queue = this._pilotEcho || (this._pilotEcho = []);
       if (queue.length >= 4) queue.shift();
-      queue.push({ at: simNow(state), cf, sf, dir, spawnDistance, throwSpeed });
+      queue.push({ at: simNow(state), cf, sf, rise: plan.rise, dir, spawnDistance, throwSpeed });
     }
   },
 
   /**
    * conjurer_echo — the Bomb key's second fire: one charge along the remembered aim, at half
-   * strength, consuming cargo exactly like a thrown one (no echo when the hold is empty).
+   * strength, with no second cargo debit.
    */
   _drainPilotEcho(state, player, rt) {
     const queue = this._pilotEcho;
@@ -1717,18 +1722,15 @@ export const impulseCharges = {
         const oldest = active.shift();
         if (oldest) oldest.alive = false;
       }
-      const spawnPos = { x: player.pos.x + rec.cf * rec.spawnDistance, z: player.pos.z + rec.sf * rec.spawnDistance };
+      const { pos, vel } = chargeLaunchPose(player, rec);
       const charge = this.helpers.spawnEntity({
         type: 'charge',
-        pos: { x: spawnPos.x, z: spawnPos.z },
-        vel: {
-          x: rec.cf * rec.throwSpeed + player.vel.x,
-          z: rec.sf * rec.throwSpeed + player.vel.z,
-        },
+        pos, vel,
         rot: rec.dir,
         radius: 1.2,
         mass: 0.5,
         collides: false,
+        physicsBody: false,
         team: player.team,
         ownerId: player.id,
         data: {
@@ -1744,13 +1746,13 @@ export const impulseCharges = {
           aftDrop: false,
           propulsionImpulseMult: 1,
           spawnedAt: state.simTime,
-          spawnPos: { x: spawnPos.x, z: spawnPos.z },
+          spawnPos: chargeVector(pos),
           pilotEcho: true,
         },
       });
       if (!charge) continue;
       this.bus.emit('charge:thrown', {
-        chargeId: charge.id, ownerId: player.id, pos: { x: charge.pos.x, z: charge.pos.z }, echo: true,
+        chargeId: charge.id, ownerId: player.id, pos: chargeVector(charge.pos), echo: true,
       });
     }
   },
@@ -1804,11 +1806,15 @@ export const impulseCharges = {
 
   _detonateOne(charge, d, ownerId, state, trigger = 'manual', contacts = null) {
     const def = chargeDef(d.chargeId);
-    const pos = { x: charge.pos.x, z: charge.pos.z };
     // Presentation reads the carrying body's pre-blast footprint and momentum.
     const host = attachedHost(state, d);
+    const pos = chargeVector(charge.pos);
     const hostRadius = Math.max(0, Number(host?.radius) || 0);
-    const hostVelocity = { x: Number(host?.vel?.x) || 0, z: Number(host?.vel?.z) || 0 };
+    const hostVelocity = chargeVector(host?.vel);
+    if (pos.y || hostVelocity.y || charge.vel?.y || host?._chaseFlight || state.entities?.get(state.playerId)?._chaseFlight) {
+      pos.y ??= 0;
+      hostVelocity.y ??= 0;
+    }
 
     // Rung 16 — massline combo for THIS charge. slingBomb amplifies the whole blast; anchorKick
     // channels the anchor's share of it along the tether line instead of the radial direction.
@@ -1825,7 +1831,7 @@ export const impulseCharges = {
     const result = this._blastVictims(state, {
       pos,
       ownerId,
-      radius: blastRadius, contacts,
+      radius: blastRadius, contacts, spatial: true,
       fullRadius: (def.fullDamageRadius || 0) * (Number(d.radiusScale) > 0 ? Number(d.radiusScale) : 1),
       impulse: def.impulse,
       damage: def.damage,
@@ -1927,7 +1933,7 @@ export const impulseCharges = {
       if (opts.excludeId != null && ent.id === opts.excludeId) return;
       if (opts.excludeTeam != null && ent.team != null && ent.team === opts.excludeTeam
         && (ent.type === 'ship' || ent.type === 'drone')) return;
-      const load = chargeLoad(ent, pos, player, { radius, impulse, impulseMult, combo,
+      const load = chargeLoad(ent, pos, player, { radius, impulse, impulseMult, combo, spatial: opts.spatial === true,
         ownerId, aftDrop: opts.aftDrop, propulsionImpulseMult: opts.propulsionImpulseMult });
       if (!load) return;
       const { dirX, dirZ, falloff, propulsionOwner } = load;

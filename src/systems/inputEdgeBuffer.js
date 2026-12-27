@@ -17,13 +17,15 @@ export const BUFFERED_FLIGHT_VERBS = Object.freeze([
 const VERB_SET = new Set(BUFFERED_FLIGHT_VERBS);
 
 export function createInputEdgeBuffer({ windowS = INPUT_EDGE_BUFFER_WINDOW_S, maxQueued = 4 } = {}) {
-  // Oldest-first presses: { action, at, code }. Repeats stay distinct entries; the cap drops the
+  // Oldest-first presses: { action, at, code, cursorWorld? }. Repeats stay distinct entries; the cap drops the
   // oldest press, never the newest.
   const entries = [];
 
-  function record(action, nowS, code = null) {
+  function record(action, nowS, code = null, cursorWorld = null) {
     if (!VERB_SET.has(action) || !Number.isFinite(nowS)) return false;
-    entries.push({ action, at: nowS, code });
+    const entry = { action, at: nowS, code };
+    if (cursorWorld) entry.cursorWorld = cursorWorld;
+    entries.push(entry);
     while (entries.length > maxQueued) entries.shift();
     return true;
   }
@@ -48,7 +50,9 @@ export function createInputEdgeBuffer({ windowS = INPUT_EDGE_BUFFER_WINDOW_S, ma
     const out = [];
     for (const entry of entries) {
       if (activeSet && activeSet.has(entry.action)) continue;
-      out.push({ action: entry.action, code: entry.code });
+      const press = { action: entry.action, code: entry.code };
+      if (entry.cursorWorld) press.cursorWorld = entry.cursorWorld;
+      out.push(press);
     }
     entries.length = 0;
     return out;

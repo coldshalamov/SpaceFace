@@ -93,6 +93,11 @@ export { SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT };
 export { mayRapierIslandSleep, shouldSkipSleepingKinematics } from './physics/sleepPolicy.js';
 export { SG02_DYNAMIC_BODY_OWNER_QUANTUM } from './sg02NativeWorldLifecycle.js';
 const POSE_RESYNC_EPS2 = 1e-4;
+// Pin flies as a fixed ghost and rebuilds as a solid post. Both phases
+// own their altitude. Ordinary fixed scenery stays in the room plane.
+function fixedPostY(entity, spec) {
+  return !spec.dynamic && entity.type === 'massSeed' ? finite(entity.pos?.y) : 0;
+}
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
 const POST_READ_FULL = POST_READ_BODY | BODY_ROTATION;
@@ -1930,7 +1935,7 @@ export class Sg02DynamicBodyOwner {
         } else {
           desc = spec.dynamic ? R.RigidBodyDesc.dynamic()
             : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed();
-          desc.setTranslation(posX, 0, posZ)
+          desc.setTranslation(posX, fixedPostY(entity, spec), posZ)
             .setRotation(quatFromYaw(finite(entity.rot)))
             .setLinvel(vel.x, 0, vel.z)
             .setAngvel({ x: 0, y: -yawRate, z: 0 })
@@ -2890,13 +2895,17 @@ export class Sg02DynamicBodyOwner {
       return false;
     }
     const noInterp = !!(entity.flags && entity.flags.noInterp);
+    // The pose mirror tracks XZ only. Only a fixed Pin can change its
+    // authored altitude without moving on either mirrored axis.
+    const postMoved = !rec.spec.dynamic && entity.type === 'massSeed'
+      && Math.fround(fixedPostY(entity, rec.spec)) !== bodyTranslation(rec.body, _vecReadScratch).y;
     // The body table's pose columns mirror the body's stored f32 translation (maintained at
     // every setTranslation site and refreshed post-step by floorPhysics.enforcePlane), so this comparison
     // usually avoids a WASM object allocation entirely. Falls back to a live read for a record
     // the table does not hold or whose mirror is not known.
     const table = this._bodyTable;
     const known = row >= 0 && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0;
-    if (!noInterp && known) {
+    if (!noInterp && known && !postMoved) {
       // The owner normalizes its origin on creation and rebase. Compare in the same subtraction
       // order as globalToFrame without writing the scratch position used by actual repairs.
       // A column-backed position is read straight from its transform columns (no getters).
@@ -2924,7 +2933,7 @@ export class Sg02DynamicBodyOwner {
       if (row >= 0) table.setPose(row, px, pz);
       const dx = local.x - finite(px);
       const dz = local.z - finite(pz);
-      if (!noInterp && dx * dx + dz * dz <= POSE_RESYNC_EPS2) return false;
+      if (!noInterp && !postMoved && dx * dx + dz * dz <= POSE_RESYNC_EPS2) return false;
     }
     // Continue marks restored entities noInterp even when a fixed authored root is
     // already exact. Rapier's setter normalizes the descriptor's f32 quaternion again;
@@ -2965,7 +2974,7 @@ export class Sg02DynamicBodyOwner {
     const keepHeight = floorBody || rec.depthBox != null;
     if (keepHeight) this._batchIO.readRow(this.world, table.handle, row, staged, BODY_TRANSLATION | BODY_LINVEL);
     staged[o + PLANAR_TX] = resyncX;
-    staged[o + PLANAR_TY] = keepHeight ? finite(staged[o + PLANAR_TY]) : 0;
+    staged[o + PLANAR_TY] = keepHeight ? finite(staged[o + PLANAR_TY]) : fixedPostY(entity, rec.spec);
     staged[o + PLANAR_TZ] = resyncZ;
     staged[o + PLANAR_VX] = vx;
     staged[o + PLANAR_VY] = keepHeight ? finite(staged[o + PLANAR_VY]) : 0;
@@ -3007,7 +3016,8 @@ export class Sg02DynamicBodyOwner {
         rec.mount.x = local.x;
         rec.mount.z = local.z;
       } else {
-        const y = rec.floorBody || rec.depthBox != null ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
+        const y = rec.floorBody || rec.depthBox != null
+          ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : fixedPostY(rec.entity, rec.spec);
         setBodyTranslationXYZ(rec.body, local.x, y, local.z, !this._bodyTable.resting(rec._row));
       }
       this._setBodyPose(rec, local.x, local.z);

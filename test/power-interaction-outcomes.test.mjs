@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { powerPressPoint } from '../src/data/powerVerbBindings.js';
 import { runSession } from '../src/systems/runSession.js';
 import { uniqueLootAbilities } from '../src/systems/uniqueLootAbilities.js';
 import { swarmLegendaryByOfferId, ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../src/data/swarmDraft.js';
@@ -255,6 +256,54 @@ fieldTest('a press-mode Pull in Swarm deploys at its press world point through a
     'the nearby loose asteroid receives inward force from the well');
   assert.ok(Math.abs(t.state.input.aimWorld.x + 140) < 1e-6,
     'continuous aiming still follows the newer projection');
+});
+
+fieldTest('sampled powers retain independent heights through a worker batch and queued taps', () => {
+  const t = boot({ powerFire: 'press' });
+  const commands = createSimCommandRing();
+  const tap = (code, point) => {
+    commands.pushControl(flightKeyDownDescriptor(t.state, { code }, () => ({ ...point, active: true })));
+    commands.pushControl(flightKeyUpDescriptor({ code }));
+  };
+  const high = { x: 140, y: 35, z: 10 };
+  const low = { x: 110, y: -19, z: 20 };
+  const zero = { x: 10, y: 0, z: 120 };
+  const planar = { x: 90, z: 30 };
+  tap('Digit1', high);
+  tap('Digit3', low);
+  tap('Digit4', zero);
+  tap('Digit3', planar);
+  commands.pushControl({ type: 'cursorProjection', x: -140, y: 80, z: 0 });
+  drainSimCommandEnvelopes(structuredClone(commands.drain()), {
+    state: t.state, ingestDomEvent: d => t.host.ingestLaneDomEvent(d),
+  });
+  t.step();
+  assert.deepEqual(powerPressPoint(t.state, 'pull'), high);
+  assert.deepEqual(powerPressPoint(t.state, 'pin'), low);
+  assert.deepEqual(powerPressPoint(t.state, 'bomb'), zero);
+  t.step();
+  assert.deepEqual(powerPressPoint(t.state, 'pin'), planar, 'an older XZ-only sample inherits no height');
+  assert.equal(powerPressPoint(t.state, 'pull'), null);
+  assert.equal(powerPressPoint(t.state, 'bomb'), null);
+});
+
+fieldTest('a briefly deferred power keeps its own sampled point and blur still cancels it', () => {
+  const t = boot({ powerFire: 'press' });
+  const cursorWorld = { x: 80, y: -35, z: 10 };
+  t.state.input.blocked = true;
+  t.key('Digit3', true, { cursorWorld });
+  t.key('Digit3', false);
+  cursorWorld.y = 70;
+  t.state.input.blocked = false;
+  t.step();
+  assert.deepEqual(powerPressPoint(t.state, 'pin'), { x: 80, y: -35, z: 10 });
+  t.state.input.blocked = true;
+  t.key('Digit3', true, { cursorWorld });
+  t.host.ingestLaneDomEvent({ type: 'blur' });
+  t.state.input.blocked = false;
+  t.step();
+  assert.equal(powerPressPoint(t.state, 'pin'), null);
+  assert.equal(t.state.input.actions.pin.pressed, false);
 });
 
 fieldTest('Pin and sticky Bomb keep separate press points in the same Swarm tick', () => {

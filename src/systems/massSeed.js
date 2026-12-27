@@ -66,7 +66,7 @@ export function ballastStakedBody(target) {
   };
   target.mass = mass;
   if (target.data) target.data.masslineAnchor = true;
-  if (target.vel) { target.vel.x = 0; target.vel.z = 0; }
+  if (target.vel) { target.vel.x = 0; target.vel.y = 0; target.vel.z = 0; }
   target.angVel = 0;
   return keep;
 }
@@ -145,6 +145,10 @@ function pinAim(state) {
   return aim.targetId != null ? aim : powerPressPoint(state, 'pin') ?? aim;
 }
 
+function pinPosition(pos) {
+  return { x: pos.x, y: finite(pos.y), z: pos.z };
+}
+
 /**
  * Where a Pin would launch and lock right now: the deploy's own published, exact rule (lockPos is
  * a pure function of spawn, direction, speed and travel time). The deploy and the held-key preview
@@ -156,6 +160,7 @@ export function massSeedLaunchPlan(player, state) {
   const spawnDistance = finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
   const spawnPos = {
     x: player.pos.x + dir.x * spawnDistance,
+    y: finite(player.pos.y),
     z: player.pos.z + dir.z * spawnDistance,
   };
   // OVH-01c2 conjurer_wide_bore — the pin's reach: ×1.4 with the node, in the SAME plan the
@@ -169,6 +174,7 @@ export function massSeedLaunchPlan(player, state) {
   const travelTimeS = travelDistance / travelSpeed;
   const lockPos = {
     x: spawnPos.x + dir.x * travelDistance,
+    y: spawnPos.y,
     z: spawnPos.z + dir.z * travelDistance,
   };
   return { dir, spawnPos, lockPos, travelSpeed, travelTimeS, reach };
@@ -381,7 +387,7 @@ export const massSeed = {
     const warnAt = expireAt - MASS_SEED_DEF.warningS;
     const entity = spawnEntity({
       type: 'massSeed',
-      pos: { x: spawnPos.x, z: spawnPos.z },
+      pos: { ...spawnPos },
       vel: { x: 0, z: 0 },
       rot: Math.atan2(dir.z, dir.x),
       radius: MASS_SEED_DEF.radius,
@@ -479,13 +485,13 @@ export const massSeed = {
       endAt: now + flightS + PIN_V2_HOLD_S * pilotPowerDepthScale(state, 'pin'),
       maxAccel,
       started: false,
-      pos: { x: target.pos.x, z: target.pos.z },
+      pos: pinPosition(target.pos),
     };
     stakes.list.push(rec);
     ps.cooldownUntil = now + MASS_SEED_DEF.stake.cooldownS * pilotPowerCooldownScale(state, 'pin');
     this.bus.emit('massSeed:stakeCast', {
       targetId: target.id, targetGeneration: rec.targetGeneration, ownerId: player.id,
-      from: { x: player.pos.x, z: player.pos.z }, to: { x: target.pos.x, z: target.pos.z },
+      from: pinPosition(player.pos), to: { ...rec.pos },
       startAt: rec.startAt, endAt: rec.endAt, mass: finite(target.mass, 0),
     });
   },
@@ -516,6 +522,7 @@ export const massSeed = {
       if (!rec.started) {
         rec.started = true;
         rec.pos.x = target.pos.x;
+        rec.pos.y = finite(target.pos.y);
         rec.pos.z = target.pos.z;
         const contact = powerContact(target, -finite(target.vel?.x), -finite(target.vel?.z), 'stake');
         rec.frozen = ballastStakedBody(target);
@@ -535,15 +542,18 @@ export const massSeed = {
       const springOmega = PIN_V2_OMEGA;
       const springCap = PIN_V2_MAX_ACCEL;
       const ex = target.pos.x - rec.pos.x;
+      const ey = finite(target.pos.y) - rec.pos.y;
       const ez = target.pos.z - rec.pos.z;
       const vx = finite(target.vel && target.vel.x);
+      const vy = finite(target.vel && target.vel.y);
       const vz = finite(target.vel && target.vel.z);
       let ax = -springOmega * springOmega * ex - 2 * springOmega * vx;
+      let ay = -springOmega * springOmega * ey - 2 * springOmega * vy;
       let az = -springOmega * springOmega * ez - 2 * springOmega * vz;
-      const a = Math.hypot(ax, az);
-      if (a > springCap) { ax *= springCap / a; az *= springCap / a; }
+      const a = Math.hypot(ax, ay, az);
+      if (a > springCap) { ax *= springCap / a; ay *= springCap / a; az *= springCap / a; }
       const mass = stakeBodyMass(target);
-      queuePhysicsImpulse(target, { x: ax * step * mass, z: az * step * mass },
+      queuePhysicsImpulse(target, { x: ax * step * mass, y: ay * step * mass, z: az * step * mass },
         { tick: state.tick, provenance: 'pin_stake' });
     }
   },
@@ -593,6 +603,7 @@ export const massSeed = {
         const elapsed = Math.max(0, Math.min(now - ms.deployedAt, ms.travelTimeS));
         const d = ms.travelSpeed * elapsed;
         entity.pos.x = ms.spawnPos.x + ms.dir.x * d;
+        entity.pos.y = ms.spawnPos.y;
         entity.pos.z = ms.spawnPos.z + ms.dir.z * d;
         entity.rot = Math.atan2(ms.dir.z, ms.dir.x) + elapsed * MASS_SEED_DEF.travelSpinRadS;
         if (now >= ms.lockAt) this._beginFrameLock(state, ms, entity);
@@ -608,7 +619,7 @@ export const massSeed = {
           selectRopePivot(state, entity, ms.ownerId);
           this.bus.emit('massSeed:locked', {
             seedId: ms.seedId,
-            pos: { x: entity.pos.x, z: entity.pos.z },
+            pos: pinPosition(entity.pos),
             expireAt: ms.expireAt,
           });
           // FB-010: the lock lands as the authored sfx_massseed_lock_chord (audioSystem routing);
@@ -619,7 +630,7 @@ export const massSeed = {
             particles: 18,
             lights: 1,
             magnitude: 0.8,
-            position: { x: entity.pos.x, z: entity.pos.z },
+            position: pinPosition(entity.pos),
             material: 'energy',
             sourceId: ms.seedId,
             targetId: null,
@@ -662,8 +673,10 @@ export const massSeed = {
     // point with zero residual velocity, then the physics owner rebuilds the body as a solid
     // fixed anchor (ghost → rock triggers the record rebuild through the ordinary spec match).
     entity.pos.x = ms.lockPos.x;
+    entity.pos.y = ms.lockPos.y;
     entity.pos.z = ms.lockPos.z;
     entity.vel.x = 0;
+    entity.vel.y = 0;
     entity.vel.z = 0;
     entity.angVel = 0;
     entity.rot = Math.atan2(ms.dir.z, ms.dir.x);
@@ -673,7 +686,7 @@ export const massSeed = {
     if (seedState) seedState.phase = 'locking';
     this.bus.emit('massSeed:locking', {
       seedId: ms.seedId,
-      pos: { x: entity.pos.x, z: entity.pos.z },
+      pos: pinPosition(entity.pos),
       activeAt: ms.activeAt,
     });
   },
@@ -735,7 +748,7 @@ export const massSeed = {
       particles: 24,
       lights: 1,
       magnitude: 0.9,
-      position: { x: entity.pos.x, z: entity.pos.z },
+      position: pinPosition(entity.pos),
       material: 'energy',
       sourceId: oldId,
       targetId: null,
@@ -829,7 +842,7 @@ export const massSeed = {
         particles: 24,
         lights: 1,
         magnitude: 0.9,
-        position: { x: entity.pos.x, z: entity.pos.z },
+        position: pinPosition(entity.pos),
         material: 'energy',
         sourceId: ms.seedId,
         targetId: null,
@@ -936,6 +949,7 @@ export function massSeedLatchPreview(entity) {
     phase,
     word: seedStateWord(phase, eligible),
     x: entity.pos && entity.pos.x,
+    y: finite(entity.pos?.y),
     z: entity.pos && entity.pos.z,
   };
 }

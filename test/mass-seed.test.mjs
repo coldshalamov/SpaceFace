@@ -43,6 +43,7 @@ import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../src/data/massSeed.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { save } from '../src/save/saveSystem.js';
 import { DEFAULT_SECTOR_ID } from '../src/data/sectorCoordinates.js';
 import { massSeedHud, resolveMassSeedLockCue } from '../src/ui/massSeedHud.js';
@@ -187,8 +188,8 @@ test('lifecycle: exact phase order, event order, and tick boundaries', () => {
   const baseEntities = t.state.entityList.length;
   deployNow(t);
   const deployed = eventsNamed(t, 'massSeed:deployed').at(-1).p;
-  assert.deepEqual(deployed.spawnPos, { x: SPAWN_OFFSET, z: 0 });
-  assert.deepEqual(deployed.lockPos, { x: SPAWN_OFFSET + TRAVEL_DISTANCE, z: 0 });
+  assert.deepEqual(deployed.spawnPos, { x: SPAWN_OFFSET, y: 0, z: 0 });
+  assert.deepEqual(deployed.lockPos, { x: SPAWN_OFFSET + TRAVEL_DISTANCE, y: 0, z: 0 });
 
   // Phase order sampled after every step: travel → locking → active → warning → collapsing → idle.
   const phases = [t.state.massSeed.phase];
@@ -313,6 +314,54 @@ test('post-lock: latch through ordinary acquisition; anchor body stays fixed und
 });
 
 // ── 4. deterministic lock position and timing ─────────────────────────────────────────────
+test('a free Pin keeps its launch altitude through travel and frame lock as the pilot dives', () => {
+  const t = boot();
+  t.player.pos.y = 45;
+  deployNow(t);
+  const deployed = eventsNamed(t, 'massSeed:deployed')[0].p;
+  assert.equal(deployed.spawnPos.y, 45);
+  assert.equal(deployed.lockPos.y, 45);
+  assert.equal(seedEntity(t).prevPos.y, 45);
+  t.player.pos.y = -20;
+  t.sim.step();
+  assert.equal(seedEntity(t).pos.y, 45);
+  assert(runUntil(t, () => t.state.massSeed.phase === 'active', TICKS.travel + TICKS.locking + 4));
+  assert.equal(seedEntity(t).pos.y, 45);
+  for (const name of ['massSeed:locking', 'massSeed:locked']) {
+    assert.deepEqual(eventsNamed(t, name)[0].p.pos, deployed.lockPos);
+  }
+});
+
+test('a stake captures target height at impact and releases at that point', () => {
+  const t = boot();
+  const rock = t.sim.spawn({
+    type: 'asteroid', pos: { x: 180, z: 0 }, radius: 10, mass: 400, collides: true, data: {},
+    physicsBody: { dynamic: true, radius: 10, mass: 400, inertiaY: 5000, material: 'rock', revision: 0 },
+  });
+  const receipts = {};
+  for (const name of ['stakeCast', 'staked', 'stakeReleased']) {
+    t.bus.on('massSeed:' + name, p => { receipts[name] = p; });
+  }
+  t.player.pos.y = 45;
+  rock.pos.y = 0;
+  deployNow(t, { x: 180, z: 0 });
+  assert.equal(receipts.stakeCast.from.y, 45);
+  assert.equal(receipts.stakeCast.to.y, 0);
+  rock.pos.y = -12;
+  rock.vel.y = -4;
+  assert(runUntil(t, () => receipts.staked, TICKS.travel));
+  assert.equal(receipts.staked.pos.y, -12);
+  assert.equal(rock.vel.y, 0);
+  assert.equal(receipts.stakeCast.to.y, 0);
+  rock.pos.y = -10;
+  t.sim.step();
+  assert.ok(consumePhysicsCommand(rock).impulses.some(i => i.provenance === 'pin_stake' && i.y < 0),
+    'the stake pulls a displaced body back toward impact height');
+  t.state.simTime = receipts.staked.endAt;
+  t.massSeedSys.update(DT, t.state);
+  assert.deepEqual(receipts.stakeReleased.pos, receipts.staked.pos);
+});
+
 test('determinism: lock position/timing exact across runs and independent of rng seed', () => {
   function lockProfile(seed) {
     const t = boot(seed);
@@ -337,7 +386,7 @@ test('determinism: lock position/timing exact across runs and independent of rng
     assert.equal(other.activeTick, a.activeTick);
   }
   // Independent contract values: spawn offset 22 (12 hull + 7 seed + 3 gap), travel 416 (260×1.6).
-  assert.deepEqual(a.deployed.lockPos, { x: 438, z: 0 }, 'lockPos = spawn(22,0) + dir×416');
+  assert.deepEqual(a.deployed.lockPos, { x: 438, y: 0, z: 0 }, 'lockPos = spawn(22,0) + dir×416');
   assert.deepEqual(a.entityPosAtLock, { x: 438, z: 0 }, 'frame lock lands EXACTLY on the published point');
   assert.deepEqual(a.velAtLock, { x: 0, z: 0, angVel: 0 }, 'velocity reconciled to zero at lock');
   withinTick(a.lockingTick, a.deployed.lockAt, 'lock lands at the published time (deploy + 416/900 s)');
@@ -871,12 +920,11 @@ test('manual override: cursor paint beats the seed — and can deliberately pick
 });
 
 // ── 17. reduced settings / presentation ───────────────────────────────────────────────────
-test('presentation: an offscreen lock cue follows world bearing instead of mirrored projection', () => {
+test('presentation: the lock cue follows camera depth with a world bearing for legacy projections', () => {
   const viewport = { viewportWidth: 1440, viewportHeight: 900 };
   const playerPos = { x: 0, z: 0 };
 
-  // Perspective projection mirrors points behind the fixed chase camera. The projected X says
-  // right, while the authoritative world/radar bearing for +X is left.
+  // Without a depth flag the legacy overhead bearing for +X is left.
   const behind = resolveMassSeedLockCue({ x: 1520, y: 450, onScreen: false }, {
     ...viewport,
     playerPos,
@@ -887,6 +935,14 @@ test('presentation: an offscreen lock cue follows world bearing instead of mirro
   assert.equal(behind.direction, 'left');
   assert.equal(behind.x, 24);
   assert.match(behind.ariaLabel, /offscreen left/);
+
+  for (const mirrored of [false, true]) {
+    const cue = resolveMassSeedLockCue({
+      x: viewport.viewportWidth / 2, y: -120, onScreen: false, behind: mirrored,
+    }, { ...viewport, playerPos, targetPos: { x: 416, y: 180, z: 0 } });
+    assert.equal(cue.direction, mirrored ? 'bottom' : 'top');
+    assert.equal(Math.round(cue.y), mirrored ? viewport.viewportHeight - 24 : 24);
+  }
 
   const onscreen = resolveMassSeedLockCue({ x: 640, y: 360, onScreen: true }, {
     ...viewport,
@@ -948,8 +1004,11 @@ test('presentation: floating Pin status pill stays retired while world lock mark
     assert.doesNotThrow(() => hud.update(DT, t.state), 'DOM-guarded headless no-op');
     globalThis.document = doc;
 
-    hud.init({ state: t.state, helpers: { worldToScreen: () => ({ x: 640, y: 360 }) } });
+    const project = point => ({ x: 640, y: 360 - point.y, onScreen: true, behind: false });
+    hud.init({ state: t.state, helpers: { worldToScreen: project } });
+    t.player.pos.y = 45;
     deployNow(t);
+    t.player.pos.y = -20;
     hud.update(DT, t.state);
     const dom = hud._dom;
     assert(dom, 'DOM built under the fake document');
@@ -958,10 +1017,10 @@ test('presentation: floating Pin status pill stays retired while world lock mark
     assert.equal(dom.pill.style.display, 'none', 'floating SEED -> LOCK pill stays hidden');
     assert.equal(dom.pillText.textContent, '', 'floating pill prints no jargon text');
     assert.equal(dom.mark.style.display, 'block', 'lock marker visible during travel');
+    assert.equal(dom.mark.style.transform, 'translate3d(640px, 315px, 0)', 'marker stays at the published lock height');
     assert(/^LOCK \d+\.\ds$/.test(dom.markLabel.textContent), `marker label has seconds: "${dom.markLabel.textContent}"`);
 
-    // A behind-camera projection can point to the wrong screen edge. The live marker uses the
-    // seed/player world bearing instead, and carries the direction in text plus the ARIA channel.
+    // Legacy projectors without a depth flag still use the seed/player world bearing.
     hud.helpers.worldToScreen = () => ({ x: 1520, y: 450, onScreen: false });
     hud.update(DT, t.state);
     assert.equal(dom.mark.attrs['data-direction'], 'left');
@@ -972,8 +1031,11 @@ test('presentation: floating Pin status pill stays retired while world lock mark
 
     // Locking: floating pill stays retired.
     assert(runUntil(t, () => t.state.massSeed.phase === 'locking', TICKS.travel + 4));
+    hud.helpers.worldToScreen = project;
     hud.update(DT, t.state);
     assert.equal(dom.pill.style.display, 'none');
+    assert.equal(dom.mark.style.transform, 'translate3d(640px, 315px, 0)');
+    assert.equal(dom.markLabel.textContent, 'LOCKING');
 
     // Active: floating pill stays retired and lock marker retires once the anchor exists.
     assert(runUntil(t, () => t.state.massSeed.phase === 'active', TICKS.locking + 4));
