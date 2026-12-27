@@ -36,6 +36,7 @@ import { SECTOR_ZONES } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { burnsUp, burnUp } from '../combat/burnUp.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { ANVIL_ORCHARD, createOrchardRecord, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase } from '../data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY, orchardFrameBodySpec } from '../data/anvilOrchardBody.js';
@@ -670,10 +671,15 @@ export const planetRuntime = {
     // micro-packets (dps·dt ≈ 0.1) would be silently erased by any armorFlat > 0 — a defect the
     // live route capture caught (node's seam recorder had no armor model). Batching keeps the
     // authored dps truthful against armored hulls; the schedule derives from simTime (no drift).
+    const falling = inHot && !isPlayer && burnsUp(state, e);
+    if (falling) this._setStage(rt, e, rec, 'descent', now, isPlayer);
     const dps = rec.stage === 'descent' ? p.descentDps : rec.stage === 'breakup' ? p.burnDps : 0;
-    if (dps > 0 && e.alive !== false) {
+    if ((dps > 0 || falling) && e.alive !== false) {
       if (!(rec.burnNextAt > 0)) rec.burnNextAt = now + 0.5;
-      if (now >= rec.burnNextAt) {
+      if (falling) {
+        const kernel = this._combatKernel();
+        if (kernel && burnUp(kernel, state, e, { kind: 'planet_reentry', id: rt.entityId })) rt.telemetry.burnsRouted++;
+      } else if (now >= rec.burnNextAt) {
         rec.burnNextAt = now + 0.5;
         this._routeBurn(state, rt, e, dps * 0.5);
       }
@@ -715,10 +721,15 @@ export const planetRuntime = {
     });
   },
 
-  _routeBurn(state, rt, e, damage) {
+  _combatKernel() {
     const combat = this.registry && this.registry.get ? this.registry.get('combat') : null;
     const kernel = combat && (combat.kernel || (typeof combat.ensureKernel === 'function' ? combat.ensureKernel() : null));
-    if (!kernel || typeof kernel.routeDamage !== 'function') return;
+    return kernel && typeof kernel.routeDamage === 'function' ? kernel : null;
+  },
+
+  _routeBurn(state, rt, e, damage) {
+    const kernel = this._combatKernel();
+    if (!kernel) return;
     // damageType 'plasma' is the real damage vocabulary member (src/combat/damage.js channel
     // table) — reentry burn IS plasma; the reentry NAME travels in source.kind/origin.kind so
     // attribution/telemetry can distinguish it from weapon plasma.

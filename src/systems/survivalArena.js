@@ -72,6 +72,7 @@ import { ensureCombatant } from '../combat/runtime.js';
 import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
+import { burnsUp, burnUp } from '../combat/burnUp.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -2175,6 +2176,8 @@ export const survivalArena = {
           const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
           if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
           if (!roomBurns(state, entity)) continue;
+          if (burnsUp(state, entity)) burnUp(kernel, state, entity, { kind: 'planet_reentry', id: LAGRANGE_ARENA_ID });
+          if (entity.alive === false) continue;
           const runtime = ensureCombatant(state, entity, kernel.catalog);
           if (!runtime || runtime.statuses?.[BURNING_STATUS_ID]
             || runtime.pendingStatuses?.some(status => status?.id === BURNING_STATUS_ID)) continue;
