@@ -1,5 +1,5 @@
-// The seams of a hull are its gauge. One term of light, across the hull at four seams from stern to bow:
-//   level  - how close it is to coming apart: hull left, and the pull on the Rope it is tied to;
+// The seams of a hull are its gauge. A loaded rope heats four joints. A failing
+// hull splits across two of them and the hot metal shows through scorched paint.
 //   charge - an attack winding up: the seams light one after another from the stern, all four at the
 //            catch, and go dark as it lets fly.
 // The value rides one float of the hull's own instance row (`packSeam`), so it costs no draw and no
@@ -40,7 +40,7 @@ export function hullLoadLevel(load) {
 }
 
 /**
- * What the seams of this ship show now, written into `out` as `{ level, charge, dim, half }`.
+ * What the seams of this ship show now, written into `out` as `{ level, torn, charge, dim, half }`.
  * `rec` is the ship's micro-motion record. Null when they are dark.
  */
 export function readHullSeam(entity, rec, now, a11y, out) {
@@ -49,6 +49,7 @@ export function readHullSeam(entity, rec, now, a11y, out) {
   const load = rec ? hullLoadLevel(rec.lineLean) * (a11y.reducedFlash ? 0.5 : 1) : 0;
   const tick = woundTickLevel(bodyDamageTier(entity.hull, entity.hullMax), now, entity.id, a11y.reducedFlash);
   out.level = Math.min(1, Math.max(strain, load) + tick);
+  out.torn = strain > 0 || tick > 0;
   out.charge = rec ? rec.windupCharge || 0 : 0;
   if (!(out.level > 0.02) && !(out.charge > 0)) return null;
   out.dim = a11y.reducedFlash === true;
@@ -56,15 +57,15 @@ export function readHullSeam(entity, rec, now, a11y, out) {
   return out;
 }
 
-/** One exact float, zero for a dark hull: 4 low bits free for the row's own kind, 6 for the level,
+/** One exact float, zero for a dark hull: 4 low bits free for the row's own kind, 5 for the level, one for a tear,
  *  5 for the charge and one for its dimmer, 8 for the half length in half units. */
 export function packSeam(seam) {
   if (!seam) return 0;
-  const level = Math.round(Math.max(0, Math.min(1, seam.level)) * 63);
+  const level = Math.round(Math.max(0, Math.min(1, seam.level)) * 31);
   const charge = Math.round(Math.max(0, Math.min(1, seam.charge)) * 31) + (seam.dim ? 32 : 0);
   if (!level && !(charge & 31)) return 0;
   const half = Math.max(1, Math.min(255, Math.round(seam.half * 2)));
-  return 16 * (level + 64 * (charge + 64 * half));
+  return 16 * (level + (seam.torn ? 32 : 0) + 64 * (charge + 64 * half));
 }
 
 export const SEAM_HURT = Object.freeze([1, 0.10, 0.02]);
@@ -72,31 +73,54 @@ export const SEAM_WOUND_UP = Object.freeze([1, 0.42, 0.03]);
 const vec3 = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 // `seamKind` holds the packed value, `seamCentre` the hull's place on the table, `bodyAt` this vertex
-// and `bodyAxis` the part's own forward, both on the table. `seam` leaves as: along the hull in seams
-// (0 stern, 4 bow), level, and charge (negative when dimmed).
+// and `bodyAxis` the part's own forward, both on the table. The same three lanes
+// carry the forward and lateral positions in seam widths plus the 12 state bits.
 export const SEAM_VERTEX = `
   vec3 seam = vec3(0.0);
   if (seamKind > 15.5) {
     float seamBits = floor(seamKind / 16.0);
     float seamHalf = floor(seamBits / 4096.0);
-    seamBits -= seamHalf * 4096.0;
-    float seamCharge = floor(seamBits / 64.0);
-    seam.y = (seamBits - seamCharge * 64.0) / 63.0;
-    float seamDim = step(31.5, seamCharge);
-    seam.z = (seamCharge - seamDim * 32.0) / 31.0 * (1.0 - 2.0 * seamDim);
+    seam.z = seamBits - seamHalf * 4096.0;
     vec2 seamAxis = normalize(bodyAxis.xz + vec2(0.00001, 0.0));
-    seam.x = clamp(dot(bodyAt.xz - seamCentre, seamAxis) * 4.0 / seamHalf + 2.0, 0.0, 3.999);
+    vec2 seamPoint = (bodyAt.xz - seamCentre) * (4.0 / seamHalf);
+    seam.x = clamp(dot(seamPoint, seamAxis) + 2.0, 0.0, 3.999);
+    seam.y = dot(seamPoint, vec2(-seamAxis.y, seamAxis.x));
   }
 `;
 export const SEAM_FRAGMENT = `
-  if (abs(vBodyWear.z) + abs(vBodyWear.w) > 0.0) {
+  if (vBodyWear.w > 0.5) {
+    float seamBits = floor(vBodyWear.w + 0.5);
+    float seamLevel = mod(seamBits, 32.0) / 31.0;
+    float seamCharge = mod(floor(seamBits / 64.0), 32.0) / 31.0;
+    float seamDim = step(2047.5, seamBits);
     float seamAt = abs(fract(vBodyWear.y) - 0.5);
     float seamPx = fwidth(vBodyWear.y);
     float seamCut = 1.0 - smoothstep(max(0.035, seamPx * 0.4), max(0.07, seamPx * 1.1), seamAt);
-    float seamLit = step((floor(vBodyWear.y) + 0.4) * 0.25, abs(vBodyWear.w)) * (vBodyWear.w < 0.0 ? 0.45 : 1.0);
-    // The cut is a gap in the plate: the light in it keeps its own colour, not the paint's.
-    diffuseColor.rgb *= 1.0 - seamCut * max(vBodyWear.z, seamLit);
-    totalEmissiveRadiance += ${vec3(SEAM_HURT)} * (vBodyWear.z * (seamCut * 1.6 + 0.03))
+    float seamLit = step((floor(vBodyWear.y) + 0.4) * 0.25, seamCharge) * (1.0 - 0.55 * seamDim);
+    float seamHeat = seamLevel * (seamCut * 1.6 + 0.03);
+    float seamShade = seamCut * seamLevel;
+    if (mod(seamBits, 64.0) > 31.5) {
+      // The forward starboard joint unzips first. A smaller, opposing
+      // fracture opens aft. Neither the grain nor the edge wanders in flight.
+      vec2 p = vBodyWear.zy - vec2(0.34, 2.36);
+      vec2 q = vBodyWear.zy - vec2(-0.27, 1.29);
+      bool aft = dot(p,p) > dot(q,q) * 1.7;
+      if (aft) p = q * vec2(-1.30, 1.30);
+      vec3 chips = abs(fract(p.xxx * vec3(3.7, 10.3, 24.2) + vec3(.44,.12,.38)) - .5);
+      float fold = p.y + p.x * .41 + dot(chips - .25, vec3(.21,.12,.068));
+      float ash = length(vec2(p.x * .89, fold * 1.64)) + .12 * chips.z;
+      float openWidth = .019 + .081 * chips.x + .048 * chips.z;
+      float aa = min(.09, max(.006, seamPx * .64));
+      float split = 1.0 - smoothstep(openWidth - aa, openWidth + aa, abs(fold));
+      float fork = 1.0 - smoothstep(.006, .024 + aa, abs(fold - p.x * .54 + .09));
+      float vent = 1.0 - smoothstep(.09, .52, ash);
+      float hot = (split + .54 * fork) * vent * (.64 + 1.7 * chips.y);
+      seamHeat = seamLevel * (hot * (aft ? 1.85 : 3.65) + vent * .24);
+      seamShade = (1.0 - smoothstep(.08, .58, ash)) * min(.96, 1.82 * seamLevel);
+    }
+    // The four-step attack cue remains independent of the damaged skin.
+    diffuseColor.rgb *= 1.0 - max(seamShade, seamCut * seamLit);
+    totalEmissiveRadiance += ${vec3(SEAM_HURT)} * seamHeat
       + ${vec3(SEAM_WOUND_UP)} * (seamLit * (seamCut * 1.7 + 0.02));
   }
 `;

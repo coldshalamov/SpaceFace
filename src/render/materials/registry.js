@@ -637,7 +637,7 @@ export function createSurfaceMaterial(source, role) {
     sfFlightBeforeRender: { value: material.onBeforeRender },
     sfPassUniforms: { value: hook.sfPassUniforms },
   });
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v6';
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v7';
   material.needsUpdate = true;
   return material;
 }

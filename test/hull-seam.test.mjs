@@ -48,6 +48,7 @@ test('hull left, the Rope and a wind-up reach the ship\'s own instance row and l
   ship.hull = 20;
   assert.equal(show(null), 0, 'seams are not a flash');
   assert.ok(values[15] > 15);
+  assert.equal(values[15] & 512, 512, 'a damaged hull splits across the stressed joints');
   assert.equal(values[13], 40);
   assert.equal(values[14], -8);
   assert.ok(Number.isInteger(values[15]), 'the packed lane is exact in a float');
@@ -62,10 +63,11 @@ test('hull left, the Rope and a wind-up reach the ship\'s own instance row and l
   show({ lineLean: 1, windupCharge: 0 }, 4);
   const pulled = values[15];
   assert.ok(pulled > 15);
+  assert.equal(pulled & 512, 0, 'a sound hull under load keeps its four intact seams');
   show({ lineLean: 0, windupCharge: 1 }, 4);
   assert.ok(values[15] > 15 && values[15] !== pulled);
   show({ lineLean: 0, windupCharge: 0 }, 5);
   assert.equal(values[15], 0);
   assert.equal(values[13], 0);
-  assert.equal(packSeam({ level: 1, charge: 1, dim: true, half: 999 }) + 15 < 2 ** 24, true);
+  assert.equal(packSeam({ level: 1, torn: true, charge: 1, dim: true, half: 999 }) + 15, 2 ** 24 - 1);
 });
