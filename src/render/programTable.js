@@ -301,7 +301,11 @@ function programRecipe(p) {
   if (p.batching && p.flightLayout && !p.vertexShader.includes('batchingFinishTexture')) recipe.batchingColor = true;
   if (p.shaderID === 'physical') {
     recipe.defines = { ...p.defines, STANDARD: '', PHYSICAL: '' };
-    if (p.flightSurface) recipe.clearcoat = true;
+    // Mixed fleets share one program for bare and lacquered plates. Instanced
+    // Standard carriers, geology and parallax have no second lighting lobe.
+    // Leave an explicitly requested coat intact on any new surface.
+    const family = p.flightSurface;
+    if (family === 'body' || family === 'illustrated' || family === 'prism') recipe.clearcoat = true;
     if (p.flightNormals) recipe.vertexTangents = true;
   }
   return recipe;

@@ -459,6 +459,20 @@ test('shared surface sources retain their layout, normals and per-material unifo
   assert.equal(painted.flightMaterialBlock, plain.flightMaterialBlock);
 });
 
+test('bare flight carriers skip coat lighting without splitting lacquered families', () => {
+  const bare = new Set(['body-instance', 'illustrated-instance', 'triplanar-instance', 'triplanar', 'parallax']);
+  for (const p of flightProgramFactory.declaredPrograms()) {
+    if (p.shaderID !== 'physical' || !p.surface) continue;
+    if (bare.has(p.surface)) assert.ok(!p.clearcoat, p.surface);
+    if (p.surface === 'body' || p.surface === 'illustrated') assert.ok(p.clearcoat, p.surface);
+  }
+  for (const flightSurface of bare) {
+    const p = { shaderID: 'physical', flightOutput: true, flightSurface };
+    assert.ok(!flightProgramFactory.sourceParameters(p).clearcoat, flightSurface);
+    assert.equal(flightProgramFactory.sourceParameters({ ...p, clearcoat: true }).clearcoat, true);
+  }
+});
+
 test('physical flight programs reuse the mapped view sample while lighting base and coat independently', () => {
   const programs = flightProgramFactory.declaredPrograms().filter(p => p.shaderID === 'physical' && p.surface);
   assert.ok(programs.some(p => p.surface === 'body'));
