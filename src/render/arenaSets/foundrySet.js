@@ -3,6 +3,7 @@ import { assembleDeckProps, coalesceMaterialBuckets, mergeStaticChunkGeometries 
 import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
+import { BELT_LENGTH, CONVEYORS, CRATES_PER_BELT, sampleCargoFeed } from './foundryFeed.js';
 import {
   FOUNDRY_CRUSHER_PRESS,
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
@@ -118,9 +119,6 @@ function releaseDisposedBodyTint({ target }) {
 /** The factory floor's top (FOUNDRY-HALL-1): one height for the deck, the props and the sim. */
 export const FOUNDRY_DECK_Y = FOUNDRY_FLOOR_TOP_Y;
 const BAY = 130;
-const BELT_LENGTH = 314;
-const BELT_HEIGHT = 13;
-const CRATES_PER_BELT = 6;
 const BANK_CAPACITY = 8;
 const PROP_ROOT = 'assets/ships/parts/places/';
 const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';
@@ -129,13 +127,6 @@ const FLOOR_APRON_X = 700;
 const FLOOR_APRON_NORTH = 650;
 const FLOOR_APRON_SOUTH = 520;
 
-// Two recessed conveyors carry cargo across the wing floors at the middle partition gaps (belt
-// top flush with the floor, so ships hover over them and nothing on them pokes through the play
-// plane); the bays' own conveyor runs stand on the floor as solid machines.
-const CONVEYORS = [-1, 1].map(side => ({
-  x: side * 1525, z: -60, yaw: Math.PI / 2, fit: BELT_LENGTH,
-  y: FOUNDRY_DECK_Y - BELT_HEIGHT + 1, height: BELT_HEIGHT,
-}));
 // Tall authored machinery stands past the far (south) wall, where the camera sees it over the
 // wall (the camera sits on the north side: +z is screen up).
 const RACKS = [
@@ -1870,7 +1861,10 @@ function* createFoundrySetSteps(scene, {
     for (const map of [grateMaterial.map, rackMaterial.map]) if (map) renderer.initTexture?.(map);
   });
 
+  const cargoZ = new Float64Array(CONVEYORS.length * CRATES_PER_BELT);
+  let reducedFeed = false;
   function updateCargo() {
+    if (cargoVisibility && cargo.length) sampleCargoFeed(cargoZ, elapsed, cargoVisibility, reducedFeed);
     for (const { batch, poses, primitive } of cargo) {
       if (!cargoVisibility) {
         batch.count = 0;
@@ -1880,10 +1874,8 @@ function* createFoundrySetSteps(scene, {
       for (let i = 0; i < poses.length; i++) {
         const beltIndex = Math.floor(i / CRATES_PER_BELT);
         if (!(cargoVisibility & (1 << beltIndex))) continue;
-        const belt = CONVEYORS[beltIndex];
-        const phase = (elapsed * 11 + (i % CRATES_PER_BELT) * BELT_LENGTH / CRATES_PER_BELT) % BELT_LENGTH;
         matrix.copy(poses[i]);
-        matrix.elements[14] += belt.z + (belt.x < 0 ? 1 : -1) * (phase - BELT_LENGTH / 2);
+        matrix.elements[14] += cargoZ[i];
         batch.setMatrixAt(count++, primitive ? matrix.multiply(primitive) : matrix);
       }
       batch.count = count;
@@ -2307,6 +2299,7 @@ function* createFoundrySetSteps(scene, {
         color.setHex(hex);
         for (let i = fixture.first; i < fixture.end; i++) heat.setRow(i, color);
       }
+      reducedFeed = options.motionReduce;
       updateCargo();
       updateDoorMotion(dt, elapsed, flashReduce);
       updateGateLenses(gateDoor);
