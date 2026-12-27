@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "gate_emitter_index",
  "sourceAssetId": "SF_PLACE_GATE_JUMP_RING",
- "sourceGlbSha256": "6f7024a479f2af34e778f5a4f8e56281574cd9b7984d2aba3033b1ce9afd98f0",
+ "sourceGlbSha256": "05c78d3dda72916a621e9901f1c6612f8048447af334877a64396ae4d3a64903",
  "fps": 60,
  "bindings": [
   {

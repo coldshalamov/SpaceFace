@@ -475,7 +475,8 @@
       "layout": "place",
       "file": "place_gate_jump_ring",
       "asset_id": "SF_PLACE_GATE_JUMP_RING",
-      "part_id": "place_gate_jump_ring"
+      "part_id": "place_gate_jump_ring",
+      "note": "Helios Massline Gate — jump_gate_landmark. Four primary coil banks, insulated returns, service locks, crew galleries and twelve sliding emitter tips. Shared Forge finishes at all three detail levels."
     },
     "place_lane_beacon": {
       "layout": "place",

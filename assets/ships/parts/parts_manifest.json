@@ -3354,8 +3354,8 @@
       "category": "places",
       "priority": "P0",
       "file": "places/place_gate_jump_ring.glb",
-      "tris": 54052,
-      "bytes": 6259948,
+      "tris": 54522,
+      "bytes": 6327784,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -3364,7 +3364,7 @@
         "accent": "Material_Accent",
         "canopy": "Material_Canopy"
       },
-      "note": "Helios Massline Gate — jump_gate_landmark; authored station family, PBR, explicit LOD0/1/2. LOD0 40808 tris / 5 draw groups.",
+      "note": "Helios Massline Gate — jump_gate_landmark. Four primary coil banks, insulated returns, service locks, crew galleries and twelve sliding emitter tips. Shared Forge finishes at all three detail levels.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",

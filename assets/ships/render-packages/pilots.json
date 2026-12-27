@@ -4679,8 +4679,8 @@
       "slot": "place",
       "releaseAssetId": "place_gate_jump_ring",
       "sourceUrl": "assets/ships/release/parts/places/place_gate_jump_ring.glb",
-      "releaseSha256": "ac1ce95152c1d41823d3cc664ba4936e140b6ea604cd073e63a1a91f2f0cc166",
-      "releaseBytes": 1961588,
+      "releaseSha256": "7ae7346bc3a06c11d380751e3415173198d9bc7ed22beb84fa8c7d3f1a9aecbe",
+      "releaseBytes": 1969868,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",

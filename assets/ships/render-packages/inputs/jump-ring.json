@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/jump-ring/render-package.json",
     "outputDir": "assets/ships/release/render-packages/jump-ring",
     "releaseAssetId": "place_gate_jump_ring",
-    "releaseBytes": 1961588,
-    "releaseSha256": "ac1ce95152c1d41823d3cc664ba4936e140b6ea604cd073e63a1a91f2f0cc166",
+    "releaseBytes": 1969868,
+    "releaseSha256": "7ae7346bc3a06c11d380751e3415173198d9bc7ed22beb84fa8c7d3f1a9aecbe",
     "runtimeAssetId": "SF_PLACE_GATE_JUMP_RING",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 425,
     "release": "assets/ships/release/parts/places/place_gate_jump_ring.glb",
-    "releaseBytes": 1961588,
-    "releaseSha256": "ac1ce95152c1d41823d3cc664ba4936e140b6ea604cd073e63a1a91f2f0cc166",
+    "releaseBytes": 1969868,
+    "releaseSha256": "7ae7346bc3a06c11d380751e3415173198d9bc7ed22beb84fa8c7d3f1a9aecbe",
     "source": "assets/ships/parts/places/place_gate_jump_ring.glb",
-    "sourceBytes": 6259948,
-    "sourceSha256": "18ed7ba83ec13be873fec17503c4be1dd32077edeb69fa89e4b9dd561cb081d7",
+    "sourceBytes": 6327784,
+    "sourceSha256": "05c78d3dda72916a621e9901f1c6612f8048447af334877a64396ae4d3a64903",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -78,7 +78,7 @@
     "motionBank": {
       "bytes": 60305,
       "rigId": "gate_emitter_index",
-      "sha256": "93facefa4a50294f0684a1a68109e6f914864b8f0e6f8e328333dcf40d7e03b0",
+      "sha256": "6306598cde440dbe3cfb40f078de6cf65aab4a8127a3a12d27f178b0a3e1f780",
       "uri": "assets/ships/motions/jump-ring.motion.json"
     },
     "slot": "place",
@@ -1691,8 +1691,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1961588,
-    "sha256": "ac1ce95152c1d41823d3cc664ba4936e140b6ea604cd073e63a1a91f2f0cc166",
+    "bytes": 1969868,
+    "sha256": "7ae7346bc3a06c11d380751e3415173198d9bc7ed22beb84fa8c7d3f1a9aecbe",
     "uri": "assets/ships/release/parts/places/place_gate_jump_ring.glb"
   }
 }

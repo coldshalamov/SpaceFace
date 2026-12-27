@@ -22,8 +22,9 @@ SHIP_ID = 'place_gate_jump_ring'
 COLORS = {
     'paint': '#6e695c',       # Helios ivory
     'paint2': '#23282e',      # charcoal: coil housings, clamp towers
-    'stripe': '#1b4d5e',      # Massline blue
-    'hazard': '#6e5214',
+    'stripe': '#185264',      # enamelled power trunking
+    'hazard': '#ad6b22',      # kiln-orange maintenance hardware
+    'glow_cyan': '#52c7d7',
     'dark': '#14171b',
 }
 
@@ -45,9 +46,8 @@ def boxes(s, name, items, material, bevel=0.0):
     return s.add(F._new_object(name, bm, s.slots([material]), bevel=bevel, smooth_angle=30.0))
 
 
-def sector(s, name, r0, r1, a0, a1, x0, x1, material='paint', steps=None, bevel=0.06, side_material=None):
-    """Local helper: an annular sector of the ring (radial r0..r1, angle a0..a1 in the Y-Z plane,
-    axial x0..x1). side_material paints the two axial faces (the faces the chase camera rakes)."""
+def sector(s, name, r0, r1, a0, a1, x0, x1, material='paint', steps=None, bevel=0.06):
+    """An annular sector of the ring (radial r0..r1, angle a0..a1 in the Y-Z plane, axial x0..x1)."""
     steps = steps or max(2, int(abs(a1 - a0) / math.radians(2.5)))
     bm = bmesh.new()
     rings = []
@@ -56,31 +56,75 @@ def sector(s, name, r0, r1, a0, a1, x0, x1, material='paint', steps=None, bevel=
         a = a0 + (a1 - a0) * i / steps
         c, sn = math.cos(a), math.sin(a)
         rings.append([bm.verts.new((x, r * c, r * sn)) for (x, r) in prof])
-    faces = []
     for i in range(steps):
         for j in range(4):
             k = (j + 1) % 4
-            faces.append((bm.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j])), j))
+            bm.faces.new((rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j]))
     bm.faces.new(list(reversed(rings[0])))
     bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mats = [material] + ([side_material] if side_material else [])
-    if side_material:
-        for f, j in faces:
-            if j in (1, 3):   # x1 face and x0 face
-                f.material_index = 1
-    return s.add(F._new_object(name, bm, s.slots(mats), bevel=bevel, smooth_angle=30.0))
+    return s.add(F._new_object(name, bm, s.slots([material]), bevel=bevel, smooth_angle=30.0))
 
 
 def polar(r, a, x=0.0):
     return (x, r * math.cos(a), r * math.sin(a))
 
 
+def port_lights(s, panes):
+    # Recessed glass only needs the exposed face. The backing channel carries
+    # the depth, freeing the budget of hundreds of closed light-boxes.
+    bm = bmesh.new()
+    for corners in panes:
+        f = bm.faces.new([bm.verts.new(v) for v in corners])
+        f.normal_update()
+        if f.normal.dot(f.calc_center_median()) < 0:
+            f.normal_flip()
+    s.add(F._new_object('Windows', bm, s.slots(['glow_warm']), bevel=0))
+
+
+def service_bay(parts, i, gc, am, ro):
+    """Inner coil access, emitter busbars and the outward-facing exchanger.
+
+    The maintenance bay alternates at each pair of coils. The crossheads are
+    visible down the throat when the flight camera cannot see the front face.
+    """
+    def pad(mat, a, r, x, z, span, depth, height):
+        px, py, pz = polar(r, a, x)
+        p = (px, py - z * math.sin(a), pz + z * math.cos(a))
+        parts.setdefault(mat, []).append((p, (span, depth, height), (a, 0, 0)))
+
+    side = -1 if i % 3 == 2 else 1
+    # The dark slot runs through the inner wall, with paired heat pipes set
+    # below its lip. A repaired bank has an orange bolted bypass on the slot.
+    pad('dark', gc, 31.96, 0, 0, 12.7, .23, 3.35)
+    for z in (-.68, .68):
+        pad('gunmetal', gc, 31.66, -.8 * side, z, 10.9, .52, .48)
+    for x in (-4.9, .8):
+        pad('stripe', gc, 31.46, x * side, 0, .83, .63, 2.9)
+    pad('hazard' if i % 3 else 'paint', gc, 31.37, 4.2 * side, 0, 3.1, 1.12, 3.32)
+    pad('paint2', gc, 30.77, 4.2 * side, 0, 1.85, .19, 2.20)
+    pad('glow_amber', gc, 30.62, 4.2 * side, -.50, 1.16, .16, .29)
+    # Pale rails flank the sliding emitters. A replacement shield covers one
+    # feed on every third bank, well clear of the moving tip.
+    for d in (-1, 1):
+        x = d * 3.62
+        pad('dark', am, 32.23, x, 0, 1.26, .33, 6.8)
+        pad('gunmetal', am, 31.99, x, 0, .50, .53, 6.0)
+        pad('hazard' if d == side else 'stripe', am, 31.71, x, d * 2, 1.47, .56, 1.25)
+    if i % 3 == 1:
+        pad('paint', am, 31.68, -3.62, .37, 1.86, .42, 2.6)
+    # Worn, contrasting locks sit outside the vent, not behind the grille.
+    for d in (-1, 1):
+        pad('hazard' if d == side else 'gunmetal', gc, ro + .04, d * 5.37, 0, 1.10, .18, 3.1)
+        pad('dark', gc, ro + .15, d * 5.37, 0, .42, .10, 1.64)
+    pad('stripe', gc, ro + .04, -.72, side * 1.96, 7.44, .12, .59)
+
+
 def build():
     F.reset_scene()
     s = F.Ship(SHIP_ID, COLORS)
     step = 2 * math.pi / N_SEG
-    win, strips, glow_tips = [], [], []
+    panes, service, glow_tips = [], {}, []
     coil_glow, coil_clamp, ribs, hatches = [], [], [], []
 
     for i in range(N_SEG):
@@ -88,19 +132,23 @@ def build():
         a0, a1 = gc + GAP / 2, gc + step - GAP / 2
         am = (a0 + a1) / 2
         # armour segment: ivory body, charcoal-banded faces
-        sector(s, f'Seg{i}', R_IN, R_OUT, a0, a1, -HX, HX, material='paint', side_material='paint')
+        sector(s, f'Seg{i}', R_IN, R_OUT, a0, a1, -HX, HX, material='paint')
         # raised outer armour cap, teal band down the middle of the outer face
         sector(s, f'SegCap{i}', R_OUT - 0.1, R_OUT + 0.9, a0 + 0.03, a1 - 0.03, -HX + 1.2, HX - 1.2,
                material='paint', bevel=0.12)
-        sector(s, f'SegBand{i}', R_OUT + 0.85, R_OUT + 1.05, a0 + 0.03, a1 - 0.03, -0.6, 0.6, material='stripe',
+        sector(s, f'SegBand{i}', R_OUT + 0.85, R_OUT + 1.05, a0 + 0.03, a1 - 0.03, -0.6, 0.6,
+               material='hazard' if i in (1, 7) else 'stripe',
                bevel=0.0)
         # inner face liner (dark) so the aperture edge reads as depth
         sector(s, f'SegLiner{i}', R_IN - 0.35, R_IN + 0.05, a0 + 0.01, a1 - 0.01, -HX + 0.6, HX - 0.6,
                material='paint2', bevel=0.04)
-        # cyan light strips on both axial faces
+        # A directional charge rail terminates at a cutoff box instead of
+        # outlining the full perimeter in neon.
         for sx in (1, -1):
             xa, xb = (HX - 0.05, HX + 0.12) if sx > 0 else (-HX - 0.12, -HX + 0.05)
-            sector(s, f'Strip{i}{sx}', 34.6, 35.4, a0 + 0.05, a1 - 0.05, xa, xb, material='glow_cyan', bevel=0.0)
+            split = am + (0.053 if i % 3 else -0.035)
+            sector(s, f'Strip{i}{sx}', 34.7, 35.26, a0 + 0.05, split, xa, xb, material='glow_cyan', bevel=0.0)
+            sector(s, f'Cutoff{i}{sx}', 34.5, 35.45, split + .014, a1 - .05, xa, xb, material='stripe', bevel=0)
             # panel seams on the faces: raised charcoal ribs
             for t in (0.33, 0.66):
                 a = a0 + (a1 - a0) * t
@@ -109,15 +157,24 @@ def build():
             for tt in (0.165, 0.5, 0.835):
                 a = a0 + (a1 - a0) * tt
                 hatches.append((polar(37.6, a, sx * (HX + 0.02)), (0.12, 2.3, 2.0), (a - math.pi / 2, 0.0, 0.0)))
+            sector(s, f'Gallery{i}{sx}', 39.08, 40.02, a0 + .046, a1 - .046, xa, xb, material='dark', bevel=0)
             for k in range(9):
-                a = a0 + 0.02 + (a1 - a0 - 0.04) * (k + 0.5) / 9
-                win.append((polar(39.6, a, sx * (HX + 0.02)), (0.12, 0.7, 0.34), (a - math.pi / 2, 0.0, 0.0)))
-        # crew corridor: two rows of lit windows round the outer cap
-        n = 7
-        for k in range(n):
-            a = a0 + 0.06 + (a1 - a0 - 0.12) * (k + 0.5) / n
-            for xw in (-2.9, 2.9):
-                win.append((polar(R_OUT + 0.93, a, xw), (0.9, 0.55, 0.12), (a - math.pi / 2, 0.0, 0.0)))
+                if (k + i + sx) % 7 in (0, 4):
+                    continue
+                a = a0 + .046 + (a1 - a0 - .092) * (k + .5) / 9
+                panes.append([polar(r, a + d, sx * (HX + .16)) for r, d in (
+                    (39.34, -.010), (39.77, -.010), (39.77, .010), (39.34, .010))])
+        # Paired crew corridors have intermittent occupied compartments,
+        # recessed within a cool shadow line on the sunward armour.
+        for xw in (-2.9, 2.9):
+            sector(s, f'Sill{i}{xw}', R_OUT + .85, R_OUT + .97, a0 + .05, a1 - .05,
+                   xw - .81, xw + .81, material='paint2', bevel=0)
+            for k in range(7):
+                if (k + 2 * i + int(xw)) % 6 == 1:
+                    continue
+                a = a0 + .06 + (a1 - a0 - .12) * (k + .5) / 7
+                panes.append([polar(R_OUT + 1.015, a + d, xw + u)
+                              for u, d in ((-.45, -.008), (.45, -.008), (.45, .008), (-.45, .008))])
         # emitter prong: tapered block aimed at the aperture, lit tip and cyan fins
         F.box(s, f'Emitter{i}', polar(30.6, am), (3.2, 2.6, 5.0), material='paint2', rot=(am + math.pi / 2, 0, 0),
               taper=0.45, bevel=0.1)
@@ -139,9 +196,12 @@ def build():
         # field coils: rectangular collars wound round the ring body either side of the housing,
         # glowing cyan between charcoal clamp collars
         for d in (-1, 1):
-            for k, (off, fin) in enumerate(((1.4, 'glow'), (2.6, 'glow'), (3.8, 'clamp'))):
+            # Keep both exposed windings only on the four primary banks.
+            # The other banks have an insulated return and a mounting collar.
+            for off, fin in ((1.4, 'glow'), (2.6, 'glow' if big else 'return'), (3.8, 'clamp')):
                 ac = gc + d * (GAP / 2 + math.radians(off))
-                lst = coil_glow if fin == 'glow' else coil_clamp
+                lst = (coil_glow if fin == 'glow' else coil_clamp if fin == 'clamp'
+                       else service.setdefault('hazard' if i % 3 == 1 and d > 0 else 'gunmetal', []))
                 e = 0.28 if fin == 'glow' else 0.45
                 w = 0.38 if fin == 'glow' else 1.0
                 lst += [(polar(R_OUT + 1.05 + e / 2, ac), (2 * HX + 2 * e, e, w), (ac, 0.0, 0.0)),
@@ -149,9 +209,9 @@ def build():
                 for sx in (1, -1):
                     lst.append((polar((R_IN - 0.35 + R_OUT + 1.05) / 2, ac, sx * (HX + e / 2)),
                                 (e, R_OUT + 1.4 - R_IN + 2 * e, w), (ac, 0.0, 0.0)))
-        # hazard band across the housing's outer face
-        # louvred vent in the housing's outer face
+        # Louvred vent in the housing's outer face
         ro = R_OUT + (2.6 if big else 1.8)
+        service_bay(service, i, gc, am, ro)
         hatches.append((polar(ro + 0.02, gc), (9.0, 2.2, 0.12), (gc - math.pi / 2, 0.0, 0.0)))
         for k in range(7):
             xk = -3.9 + k * 1.3
@@ -169,7 +229,9 @@ def build():
         glow_tips.append((polar(26.4, gc), (1.4, 1.0, 1.0), (gc + math.pi / 2, 0.0, 0.0)))
         for sx in (1, -1):
             glow_tips.append((polar(29.4, gc, sx * 1.75), (0.1, 0.6, 4.6), (gc + math.pi / 2, 0.0, 0.0)))
-    boxes(s, 'Windows', win, 'glow_warm')
+    port_lights(s, panes)
+    for finish, pieces in service.items():
+        boxes(s, 'Service_' + finish, pieces, finish)
     boxes(s, 'EmitterGlow', glow_tips, 'glow_cyan')
     boxes(s, 'FieldCoils', coil_glow, 'glow_cyan')
     boxes(s, 'CoilClamps', coil_clamp, 'paint2', bevel=0.0)
@@ -177,12 +239,12 @@ def build():
     boxes(s, 'FaceHatches', hatches, 'dark', bevel=0.0)
     # aperture rims: two thin light lines on the inner edge of the ring
     for sx in (1, -1):
-        F.ring(s, f'ApertureRim{sx}', (sx * (HX - 0.5), 0, 0), R_IN - 0.45, 0.18, axis=(1, 0, 0),
-               material='glow_cyan', segments=128, sides=5)
+        F.ring(s, f'ApertureRim{sx}', (sx * (HX - 0.5), 0, 0), R_IN - 0.45, 0.14, axis=(1, 0, 0),
+               material='glow_cyan', segments=96, sides=4)
 
     # --- control tower on the crown ---------------------------------------------------------------
     F.plate(s, 'TowerBase', [(7.5, 5.5), (-7.5, 5.5), (-7.5, -5.5), (7.5, -5.5)], z0=41.0, thickness=7.0,
-            material='paint2', chamfer=0.6, side_material='paint2')
+            material='paint2', chamfer=0.6)
     F.plate(s, 'TowerDeck', [(8.8, 4.0), (6.0, 7.0), (-6.0, 7.0), (-8.8, 4.0), (-8.8, -4.0), (-6.0, -7.0),
                              (6.0, -7.0), (8.8, -4.0)], z0=48.0, thickness=3.6, material='paint', chamfer=0.7,
             top_material='paint')
