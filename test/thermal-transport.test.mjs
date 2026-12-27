@@ -126,6 +126,30 @@ test('the combat loader supplies a single linear motion field for fire and smoke
 import { vfx } from '../src/render/vfx.js';
 import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 
+test('volatile faults vent in opposite directions and keep the measured normal in a bank', () => {
+  const fired = [];
+  const camera = new THREE.PerspectiveCamera();
+  camera.rotation.set(-Math.PI / 2, 0, Math.PI / 2, 'XYZ');
+  camera.updateMatrixWorld();
+  const h = Object.assign(Object.create(vfx), {
+    state: { settings: {}, render: { camera } }, _scene: new THREE.Scene(),
+    _ent: () => null, _admitAndSpawnArcadeStructural() {}, _eventLight() {},
+    _explosions: new PhasedExplosionLifecycle(), _spawnSprite: (...args) => fired.push(args),
+  });
+  const input = { type: 'volatile', id: 712, radius: 12, rot: 1, targetVelocity: { x: 3, z: -5 } };
+  const bearing = (id, rot = 1) => h._destructionInput({ ...input, id, rot }, { x: 0, z: 0 }, 12, 'fuel').angle;
+  assert.notEqual(bearing(712), bearing(713));
+  assert.ok(Math.abs(bearing(712, 2) - bearing(712) - 1) < 1e-6);
+  h._onEnvironmentDetonated({ ...input, pos: { x: 4, z: 9 }, normal: { x: 1, z: 0 } });
+  for (let i = 0; i < 42; i++) h._explosions.update(.01, h._emitExplosionPhase.bind(h));
+  const films = fired.filter(args => args[0] === 4);
+  assert.equal(films.length, 3);
+  const [core, jet, returnJet] = films;
+  assert.ok(Math.abs(core[13] + Math.PI / 2) < 1e-6);
+  assert.ok(jet[10] > core[10] && returnJet[10] < core[10]);
+  assert.ok(jet[12] > returnJet[12] && returnJet[12] > 1);
+});
+
 test('FX-41 fuel film survives a paused origin shift and restore clears the live pools', t => {
   const scene = new THREE.Scene();
   const pool = createGpuParticlePool(scene, { fragments:true, smokeSheet:new THREE.Texture() });

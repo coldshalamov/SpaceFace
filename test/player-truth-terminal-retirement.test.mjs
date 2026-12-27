@@ -31,7 +31,15 @@ test('actual native cook-off and room release retain terminal meaning through im
     const rockLife = rock.occupantGeneration;
     const mainCues = [];
     runtime.bus.on('environment:detonated', payload => mainCues.push({ ...payload }));
+    rock.rot = 1.4;
+    rock.angVel = -0.3;
+    rock.vel.x = 22;
+    rock.vel.z = -5;
     runtime.getSystem('environmentMaterials')._detonate(rock, {});
+    rock.vel.x = 0;
+    assert.deepEqual(mainCues[0].targetVelocity, { x: 22, z: -5 });
+    assert.equal(mainCues[0].rot, 1.4);
+    assert.equal(mainCues[0].angVel, -0.3);
     assert.equal(mainCues[0]?.type, 'asteroid', 'the main bus gets terminal type without worker enrichment');
     assert.equal(mainCues[0]?.occupantGeneration, rockLife, 'the main bus gets the dying life');
     assert.equal(mainCues[0]?.simTime, 7.8, 'the main bus gets the authoritative terminal time');

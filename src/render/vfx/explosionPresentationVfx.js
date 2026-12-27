@@ -29,7 +29,11 @@ function destructionInput(p, center, radius, materialId, entity) {
   const power = Math.min(1.6, 0.55 + 0.45 * Math.sqrt(energy / (4 * extent)));
   const axis = normal || point(cue.direction) || point(p.direction) || point(p.approach);
   const length = axis ? Math.hypot(axis.x, axis.z) : 0;
-  const angle = axis ? Math.atan2(axis.z, axis.x) : 0;
+  // A cooked pocket opens along a fault in the spinning rock. Use the
+  // dying body's orientation when there is no measured impact direction.
+  const angle = length > 1e-8 ? Math.atan2(axis.z, axis.x)
+    : p.type === 'volatile' ? (p.rot || 0) + 2 * Math.PI
+      * explosionPattern01(p.id ?? center.x, 'ignition', p.occupantGeneration ?? center.z, 7) : 0;
   const kick = length > 1e-8 ? Math.min(32, 3 + extent * 0.6) * power / length : 0;
   const failure = cue.secondaryFailure ?? p.secondaryFailure;
   return {
@@ -41,6 +45,15 @@ function destructionInput(p, center, radius, materialId, entity) {
     impulseX: (targetVelocity?.x || 0) + (axis?.x || 0) * kick,
     impulseZ: (targetVelocity?.z || 0) + (axis?.z || 0) * kick,
   };
+}
+
+// The film is a camera-facing quad. Its long edge follows the projected
+// direction of the vent at release, including in the banked chase view.
+function ventRoll(camera, angle) {
+  const m = camera?.matrixWorldInverse?.elements;
+  if (!m) return angle;
+  const x = Math.cos(angle), z = Math.sin(angle);
+  return Math.atan2(x * m[1] + z * m[9], x * m[0] + z * m[8]);
 }
 
 // Direct phase authors supply an ignition cue without a lifecycle clock.
@@ -256,6 +269,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
       const warhead = entry.sourceType === 'warhead';
       const reservoir = entry.fuelBlastRadius > 0;
+      const seam = entry.sourceType === 'volatile' && !reservoir && !motionReducedFromSettings(settings);
       const span = Math.min(cap / 1.35, reservoir ? entry.fuelBlastRadius * .59
         : Math.min(warhead ? 57 : 38, Math.max(3, extent * power * 1.42)));
       const x = entry.x + vx * age, z = entry.z + vz * age;
@@ -286,7 +300,8 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         const lit = this._flashSize ? this._flashSize(span) : span;
         this._spawnSprite(SPR_COMBUSTION, x, y + 0.75, z, remaining(0.36),
           lit * (warhead ? 0.55 : 0.18), lit, 0.96 * fade(0.36), 0,
-          '#fff2d2', vx, vz, 1.14, angle, entry.priority);
+          '#fff2d2', vx, vz, seam ? 1.38 + 0.67 * explosionPattern01(serial, phase, 0, 6) : 1.14,
+          seam ? ventRoll(this.state?.render?.camera, angle) : angle, entry.priority);
         // The station has already applied one blast. Send one skin of
         // compressed gas to that radius from the centre, then vent the
         // remaining fuel out of the split casing. This is purely visual.
@@ -355,6 +370,21 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         const opacity = fade(second ? 0.71 : outer ? 0.63 : 0.54);
         if (opacity <= 0) return;
         const seed = explosionPattern01(serial, phase, 0, 4);
+        // The same two fuel lobes now escape from opposite lips of the
+        // fault. The first jet outruns the plug, the backwash cools close in.
+        if (seam && !second) {
+          const turn = angle + (outer ? Math.PI : 0) + (seed - .5) * .72
+            + Math.max(-.55, Math.min(.55, (entry.angVel || 0) * entry.phaseAt));
+          const dx = Math.cos(turn), dz = Math.sin(turn);
+          const offset = span * (outer ? .31 : .39);
+          const speed = span * (outer ? .43 : .85);
+          const size = span * (outer ? .48 : .64);
+          this._spawnSprite(SPR_COMBUSTION, x + dx * offset, y + .52, z + dz * offset,
+            life, size * .35, size, .56 * opacity, 0, outer ? '#ff7035' : '#ffbb68',
+            vx + dx * speed, vz + dz * speed, outer ? 1.85 : 2.65,
+            ventRoll(this.state?.render?.camera, turn), entry.priority);
+          return;
+        }
         const turn = angle + (outer ? -1 : 1) * (second ? 2.6 : 1.1 + seed * 0.55);
         const offset = span * (second ? 0.39 : outer ? 0.32 : 0.24);
         const size = span * (second ? reservoir ? .65 : .41 : outer ? .55 : .69);

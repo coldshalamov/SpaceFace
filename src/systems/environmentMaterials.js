@@ -325,6 +325,12 @@ export const environmentMaterials = {
     const p = { id: body.id, type: body.type, occupantGeneration: body.occupantGeneration,
       simTime: this.state.simTime, pos: { ...body.pos }, x: body.pos.x, z: body.pos.z, radius: body.radius, material: body.data.material,
       substance: body.data.substance, vfxFamily: body.data.impactVfx, count };
+    if (kind === 'detonated') {
+      // The slot may be gone by the time the fuel film opens on the display.
+      p.rot = num(body.rot);
+      p.angVel = num(body.angVel);
+      p.targetVelocity = { x: num(body.vel?.x), z: num(body.vel?.z) };
+    }
     this.bus?.emit(`environment:${kind}`, p);
     this.bus?.emit(kind === 'fractured' ? 'asteroid:destroyed' : 'bomb:exploded', p);
     this.bus?.emit('emergent:audio', { id: kind === 'fractured' ? 'sfx_emergent_crumple' : 'sfx_emergent_cook', x: p.x, z: p.z, gain: 0.8, impulse: 900 });
