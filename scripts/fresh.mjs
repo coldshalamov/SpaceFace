@@ -175,6 +175,18 @@ export const products = [
     inputs: ['scripts/build-code-index.mjs', 'scripts/lib/eventSurfaceScan.mjs', 'src/**'],
     render: async () => (await import('./build-code-index.mjs')).renderCodeIndex(),
   }),
+  // The hall declines a stale pack and rebuilds it during launch. Track the
+  // four mounted kits here so an art change recooks it before the pilot flies.
+  product('foundry-props', ['assets/background/foundry-props.bin'], 'scripts/bake-foundry-props.mjs', {
+    after: ['asset-index'],
+    inputs: ['scripts/bake-foundry-props.mjs', 'src/data/foundryHall.js', 'src/render/packagedPrimitives.js',
+      ...['foundryFeed', 'foundryGantrySteel', 'foundryLevelArchitecture', 'foundryPropBake', 'foundrySet',
+        'foundryStaticIndexPrefix', 'foundryStaticSectors', 'staticDeckGeometry']
+        .map(name => `src/render/arenaSets/${name}.js`),
+      ...['conveyor-truss', 'container-rack', 'maintenance-gantry', 'cargo-pod-standard']
+        .flatMap(key => ['render-package.json', 'render.glb'].map(file => `assets/ships/release/render-packages/${key}/${file}`))],
+    seconds: 5,
+  }),
   product('foundry-light-bake', ['assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json'],
     'scripts/bake-foundry-light.mjs', {
       inputs: ['scripts/bake-foundry-light.mjs', 'src/render/arenaSets/foundryLightBake.js',

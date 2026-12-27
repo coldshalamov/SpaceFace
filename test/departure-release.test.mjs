@@ -149,6 +149,12 @@ test('the shipped Foundry matches its current room and reuses only immutable ver
   const { bindFoundryStaticGeometry } = await import('../src/render/arenaSets/foundryStaticIndexPrefix.js');
   const { foundryPropJobs, foundryStaticKey, foundryProductKey } = await import('../src/render/arenaSets/foundrySet.js');
   const jobs = foundryPropJobs();
+  const { products } = await import('../scripts/fresh.mjs');
+  const packed = products.find(row => row.id === 'foundry-props');
+  for (const file of new Set(jobs.map(job => job[0]))) {
+    const kit = lookupAsset(`assets/ships/release/parts/places/${file}.glb`);
+    assert.ok(packed.inputs.includes(kit.releaseGlb) && packed.inputs.includes(kit.metadataUrl), file);
+  }
   const key = foundryProductKey(foundryStaticKey(new Set(jobs.map(job => job[0]))), jobs);
   const data = readFileSync(new URL('../assets/background/foundry-props.bin', import.meta.url));
   const start = performance.now();

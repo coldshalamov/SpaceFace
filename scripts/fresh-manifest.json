@@ -14,12 +14,12 @@
    "outputs": "c947d77d50fc45d8efa4979a3581c29936f7bf67724a5b2aa5fd0d1f18fad988"
   },
   "world-site-bindings": {
-   "inputs": "ba50e4018d7a206446ef50108223aac33fa49918d1cefb5d322d260e1be70f83",
+   "inputs": "d1f2e61bdb4aed70fdde290bf576a7b0d3dc567e8dd8b497744849f0d79074bc",
    "outputs": "e25aabc28a0925bf48302be15951223d26d6861cfd45f562d4d6d727bc48e1ca"
   },
   "asset-index": {
-   "inputs": "6c2675c9db91192dd3036277a6cdcf16e1da7cf49036f8bea5f82778d6f2ff5e",
-   "outputs": "96e070952c4899af5f92e75ce303c3986bfaad9b0b3b2c134c1585233b5074cc"
+   "inputs": "47c9411049cadc009a546289d7c1cfe57a187685b4b7dfa8c66a195f809ab20d",
+   "outputs": "80a84eba4ff57af7336101a9c5a662ea8c12bb3349a84378cd80af6b00c9a279"
   },
   "archetypes": {
    "inputs": "70587152b49ea2b76b807f05ab25b5b5731f6bc1e6eac8e109de10161e3f1f004f47e90c6f9b8aca89e629994e5c679567f2b2fffd1259498d7ae8c8501e52c2",
@@ -46,8 +46,8 @@
    "outputs": "d06192395674e44fffff7186d85f03b0b4f9aba9dc94d255858627a739a8418e"
   },
   "ui-css": {
-   "inputs": "f3eac5d78785c257a0f96619bde21aa6399144b8e6b6d3c695ecd126c3d5e351",
-   "outputs": "d83d468df2857d97591999593cbab996762cbb4644c8fdb0eaf04e3958fe0a97"
+   "inputs": "9dab2e355cf2de7cf1c2147df6d8ce6da1ab3bfa76d4dd596fe8c679c63cf78b",
+   "outputs": "3968c4ff5fe269250c987b0e4c23942c21b7a436fe21de0bd3d1a7a9e69535a3"
   },
   "save-schema": {
    "inputs": "4ab4643d6bd7aada1640a8bf7af12d574a573497d4fa91066c2065ea3a42e65b",
@@ -80,6 +80,10 @@
   "code-index": {
    "inputs": "e204bfcdb1ce8b16bff5392974c4e00baeb696e0c370bc88c0edc623ad7e121f",
    "outputs": "ca2814ec8611a96505c24fb2a17bfe6604d27c743decda11ffc6751eb84ba350"
+  },
+  "foundry-props": {
+   "inputs": "ed7c37ab6218f924b48493bb469594f6a50e41f00a06f1d876994da1b9107627",
+   "outputs": "7fce3cd22f0a370799502e852a97a3b0f6c0eb4f2a7e2fdf802a3046e0f0b700"
   },
   "foundry-light-bake": {
    "inputs": "f3d96628349bd357568e68cd990c7e40bdf97b11312e557d50bb3feccd759a8d",
