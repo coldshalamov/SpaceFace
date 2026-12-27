@@ -51,6 +51,13 @@ export const BEACON_LAMP_COLORS = Object.freeze({
 // Bounded slots: claim beacons cap at 2 active by design; scenery buoys in one sector are few.
 export const BEACON_LAMP_CAP = 12;
 
+// Fortify devices and site Bank Plates share the beacon entity type. Their
+// own emitters show power and damage. They have no buoy mast to seat a bead.
+function hasBeaconMast(entity) {
+  return entity?.type === 'beacon' && entity.alive !== false && !!entity.pos
+    && !entity.data?.swarmFortify?.deviceId && !entity.data?.siteBankPlate;
+}
+
 /** Deterministic per-entity phase in [0,1): the same low-discrepancy hash habit the motion tracker uses. */
 export function beaconLampPhase(entityId) {
   let hash = 2166136261;
@@ -74,7 +81,7 @@ export function resolveBeaconLampPlan(entity, now, reduced = false, out = {}) {
   out.mode = 'running';
   out.glow01 = 0;
   out.colorHex = BEACON_LAMP_COLORS.running;
-  if (!entity || entity.type !== 'beacon' || entity.alive === false || entity.data?.laneBeaconDead || !entity.pos
+  if (!hasBeaconMast(entity) || entity.data?.laneBeaconDead
     || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return out;
   const t = finite(now);
   const phase = beaconLampPhase(entity.id);
@@ -164,7 +171,7 @@ function createBeaconLens() {
 
 /** Is this entity a beacon the lamp layer should track? Caller scans with this predicate. */
 export function isLampBeacon(entity) {
-  return !!(entity && entity.type === 'beacon' && entity.alive !== false && entity.id != null && entity.pos);
+  return hasBeaconMast(entity) && entity.id != null;
 }
 
 function createBeaconLampMaterial() {

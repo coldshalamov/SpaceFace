@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
+import { buildSiteBankPlateVisual, buildSwarmFortifyVisual } from '../src/render/swarmFortifyVisuals.js';
 
 import {
   BEACON_LAMP_CAP,
@@ -162,6 +163,34 @@ test('the layer mounts one bead per beacon on its view root and releases it with
   assert.equal(roots.get('b-b').children.length, 0, 'a gone beacon takes its lamp with it');
   assert.equal(roots.get('b-a').children.length, 1);
   layer.dispose();
+});
+
+test('Fortify hardware and site mirrors keep their own power read and leave slots for real buoys', () => {
+  const layer = new BeaconLampLayer();
+  try {
+    const lane = buoy({ data: {}, view: { root: new THREE.Group() } });
+    layer.update([lane], NOW);
+    assert.equal(lane.view.root.children.length, 1);
+    const devices = ['gravity_beacon', 'repulsor_pylon', 'tesla_pair', 'kinetic_turret', 'reflector_fin'];
+    const structures = devices.map(deviceId => buoy({
+      id: deviceId, data: { swarmFortify: { deviceId, offline: deviceId === 'kinetic_turret' } },
+    }));
+    // The plate replaces a previous buoy with the same id.
+    structures.push(buoy({ id: lane.id, shield: 1, data: { siteBankPlate: { machineId: 19 } } }));
+    for (const actor of structures) {
+      actor.view.root = buildSiteBankPlateVisual(actor) || buildSwarmFortifyVisual(actor);
+      assert.equal(isLampBeacon(actor), false);
+      assert.equal(resolveBeaconLampPlan(actor, NOW).live, false);
+    }
+    const claims = Array.from({ length: BEACON_LAMP_CAP }, (_, i) =>
+      buoy({ id: 'claim-' + i, view: { root: new THREE.Group() } }));
+    layer.update([...structures, ...claims], NOW + .1, true);
+    assert.equal(lane.view.root.children.length, 0, 'free the previous buoy');
+    for (const actor of structures) assert.equal(actor.view.root.children.length, 3, 'casing, fittings, emitter');
+    for (const claim of claims) assert.ok(layer.slots.has(claim.id));
+  } finally {
+    layer.dispose();
+  }
 });
 
 test('the running light sits on the caged buoy and its amber shutter blinks independently', async () => {

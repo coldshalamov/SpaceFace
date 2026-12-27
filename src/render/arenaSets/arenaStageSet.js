@@ -228,10 +228,13 @@ function buildLagrangeCrucible(ctx) {
   // Heavy transverse calibration ribs spanning the central saddle trench (Dead Space rib-cut abyss).
   for (let x = -456; x <= 456; x += 76) {
     const centerRib = Math.abs(x) < 40;
+    // The two inboard indicators cross the 3.2-high anchor beds. Let only
+    // the cap of each rib emerge through the bed beneath its glass.
+    const capTop = Math.abs(x) === 152 ? 3.7 : 1.4;
     steelRows.push([x, -2.5, 0, centerRib ? 28 : 14, 4.5, 114, centerRib ? 0x384660 : 0x232d40]);
-    steelRows.push([x, 0.5, 0, centerRib ? 16 : 6, 1.8, 108, 0x4b5d7a]);
+    steelRows.push([x, capTop - .9, 0, centerRib ? 16 : 6, 1.8, 108, 0x4b5d7a]);
     if (Math.abs(x) === 152 || Math.abs(x) === 304) {
-      hdrAuxRows.push([x, 1.8, 0, 2.6, 0.8, 64]);
+      hdrAuxRows.push([x, capTop + .4, 0, 2.6, 0.8, 64]);
     }
   }
   // Twin parallel magnetic saddle guide rails flanking the central trench (z = ±56) with segmented vernier ticks.
@@ -241,9 +244,12 @@ function buildLagrangeCrucible(ctx) {
     steelRows.push([0, 5.0, rz, 1040, 1.6, 4.2, 0x526584]);
     // Stepped precision rail stanchions & segmented cyan calibration strips (industrial, not continuous neon bars).
     for (let x = -450; x <= 450; x += 90) {
-      steelRows.push([x, 6.5, side * 66, 12, 13, 14, 0x1d2536]);
-      steelRows.push([x, 13.5, side * 66, 14, 2, 16, 0x495b78]);
-      hdrAuxRows.push([x, 15.0, side * 66, 6, 1.0, 2.4]);
+      // At the anchors, key these shorter posts into the outboard faces
+      // of the tall pylon pair so both calibration marks stay visible.
+      const postZ = side * (Math.abs(x) === 180 ? 78 : 66);
+      steelRows.push([x, 6.5, postZ, 12, 13, 14, 0x1d2536]);
+      steelRows.push([x, 13.5, postZ, 14, 2, 16, 0x495b78]);
+      hdrAuxRows.push([x, 15.0, postZ, 6, 1.0, 2.4]);
       if (x < 450) hdrHotRows.push([x + 45, 6.2, rz, 28, 0.8, 1.6]);
     }
   }
@@ -387,16 +393,18 @@ function buildCryoDrift(ctx) {
     for (let f = 0; f < 4; f++) {
       steelRows.push([tx, 7 + f * 7, tz, 34 - f * 3, 2.2, 34 - f * 3, trimHex]);
     }
-    if (isCold) hdrHotRows.push([tx, 33, tz, 14, 1.8, 14]);
-    else hdrAuxRows.push([tx, 33, tz, 14, 1.8, 14]);
+    const glass = isCold ? hdrHotRows : hdrAuxRows;
+    glass.push([tx, 32.7, tz, 14, 1.8, 14]);
     // Bolted industrial thermal manifold pipe trunks with short recessed sight-glass windows (not flat neon bars!).
-    const pipeYaw = sx * sz > 0 ? -Math.PI / 4 : Math.PI / 4;
+    // Local +Z is the trunk's long axis. Each 8-wide band is followed
+    // by a 16-wide window along the same run, with a one-unit land.
+    const pipeYaw = sx * sz * Math.PI / 4;
     steelRows.push([sx * 115, 2.0, sz * 115, 14, 3.6, 122, darkHex, pipeYaw]);
     for (const u of [-42, 0, 42]) {
-      const px = sx * 115 + sx * u * 0.707;
-      const pz = sz * 115 + sz * u * 0.707;
-      steelRows.push([px, 3.8, pz, 17, 2.4, 8, trimHex, pipeYaw]);
-      (isCold ? hdrHotRows : hdrAuxRows).push([px, 4.4, pz, 4.2, 0.8, 16, null, pipeYaw]);
+      const band = 115 + (u - 7) * Math.SQRT1_2;
+      const lens = 115 + (u + 6) * Math.SQRT1_2;
+      steelRows.push([sx * band, 3.8, sz * band, 17, 2.4, 8, trimHex, pipeYaw]);
+      glass.push([sx * lens, 4.05, sz * lens, 4.2, 0.8, 16, null, pipeYaw]);
     }
   }
   pulse(accentMat, 1.1, 0.28, 0.9);
