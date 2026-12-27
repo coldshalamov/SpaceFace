@@ -74,9 +74,10 @@ ${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0;
 ${WX}:not(.is-choosing) .sx-sw-circuit > :is(.sx-sw-circuit__identity,.sx-sw-circuit__legend,.sx-sw-circuit__flows,.sx-sw-circuit__core) { display:none !important; }
 ${WX} .sx-sw-stats-fold summary { padding:12px 0; min-height:44px; font-weight:700; cursor:pointer; }
 @layer base {
-${KEY(`${WX} .sx-rig-fit__open:first-child`)}
+${KEY(`${WX}:not(.is-choosing) .sx-rig-fit__open:first-child`)}
+${QUIET(`${WX}.is-choosing .sx-rig-fit__open:first-child`)}
 ${WX} .sx-rig-fit__open { margin-bottom:10px !important; width:100% !important; min-height:44px !important; }
-${WX} .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
+${WX}:not(.is-choosing) .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
 ${QUIET(`${WX} .sx-sw-preset--save`)}
 ${WX} .sx-sw-preset--save::before { display:none !important; }
 ${WX} .sx-sw-preset--save > span { color:inherit !important; }
@@ -134,11 +135,11 @@ ${W} .sx-sw-circuit.is-reading > .sx-sw-reading { display:block; }
 ${W} .sx-sw-circuit.is-reading > :not(.sx-sw-reading):not(.sx-rig-fit):not(.sx-sw-rack) { visibility:hidden !important; }
 ${W} .sx-sw-circuit.is-reading-all > :not(.sx-sw-reading) { visibility:hidden !important; }
 ${W} .sx-sw-circuit.is-reading-all > .sx-sw-reading { top:0; bottom:0; }
-${W} .sx-sw-reading__name { margin:0 0 7px; font-size:14.5px; font-weight:650; line-height:1.25; color:rgb(248 244 234); }
+${W} .sx-sw-reading__name { margin:0 0 7px; font-size:clamp(16px,1vw,20px); font-weight:750; line-height:1.2; color:#ffcf5c; }
 ${W} .sx-sw-reading .sx-reading { margin:0 0 6px; }
-${W} .sx-sw-reading .sx-reading--copy { font-size:13px; line-height:1.32; color:rgb(${BONE} / .9); }
-${W} .sx-sw-reading .sx-reading--figures { font-size:12px; line-height:1.32; color:rgb(${BONE} / .66); font-variant-numeric:tabular-nums; }
-${W} .sx-sw-reading .sx-reading--note { font-size:12px; line-height:1.32; color:rgb(${BONE} / .62); }
+${W} .sx-sw-reading .sx-reading--copy { font-size:clamp(14px,.84vw,16px); line-height:1.32; color:rgb(${BONE} / .96); }
+${W} .sx-sw-reading .sx-reading--figures { font-size:14px; line-height:1.32; color:#bde6ff; font-variant-numeric:tabular-nums; }
+${W} .sx-sw-reading .sx-reading--note { font-size:14px; line-height:1.32; color:rgb(${BONE} / .82); }
 ${W} .sx-sw-reading .sx-reading--is-refusal,
 ${W} .sx-sw-reading .sx-reading--is-advice { color:var(--dp-hand, #f2b950); }
 /* the row being read wears the flat system's chosen mark: a gold edge on its rail over a flat gold tint */
@@ -156,7 +157,15 @@ ${WX} .sx-chooser__head .sx-chooser__title { flex:1 0 100%; display:flex !import
 ${WX} .sx-chooser__head .sx-chooser__title::after { content:none !important; }
 ${WX} .sx-chooser__count { flex:none; margin-left:12px; letter-spacing:.08em !important; line-height:1.5; color:rgb(${BONE} / .6) !important; white-space:nowrap; }
 ${WX} .sx-chooser__head:has(> .sx-chooser__title) { margin-bottom:10px !important; }
-${WX} .sx-chooser__head:has(> .sx-chooser__title) .sf-rig__strip { padding-block:10px 0 !important; margin:0 !important; }
+${WX} .sx-chooser__head:has(> .sx-chooser__title) .sf-rig__strip {
+  padding-block:7px !important; margin:0 !important; text-wrap:pretty; }
+/* Keep the shop's live quote on a line of its own above the three gauges. */
+${WX} .sf-rig__strip:has(.sf-rig__reading) {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px 3px;
+  background-size:100% 2px; font-size:clamp(14px,.82vw,16px); line-height:1.2; }
+${WX} .sf-rig__status { grid-column:1 / -1; color:#b8f9fa; overflow-wrap:anywhere; }
+${WX} .sf-rig__reading { color:#d2d4d8; font-size:14px; font-weight:500; }
+${WX} .sf-rig__reading strong { display:block; margin-top:2px; color:#fff9e7; font-weight:750; text-wrap:balance; }
 ${WX} .sx-chooser__panel > .sx-chooser__kicker { margin-top:12px !important; }
 
 /* ---- purchase rationale & pinned savings goal (CONTENT-MID-SHELF-GOAL) ------------------------ */

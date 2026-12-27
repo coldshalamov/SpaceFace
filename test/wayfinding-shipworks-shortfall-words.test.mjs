@@ -28,7 +28,7 @@ test('the live Rig strip requotes allied hardware, shortage and funded install w
   const fitted = { sheet: shipStatSheet({ shipId: hull.id, fittings, player: state.player }) };
   const header = document.createElement('header');
   const rig = createRigShelf({
-    host: header, fitted,
+    host: header, fitted, columns: true,
     preview(quote) {
       const testFit = fittings.slice();
       testFit[slotIndex] = part.id;
@@ -51,6 +51,9 @@ test('the live Rig strip requotes allied hardware, shortage and funded install w
   // on "· Handling"; the wording is read without it.
   const words = () => strip.textContent.replace(/\u2060/g, '');
   assert.match(words(), /88,000 cr · Need 103 cr more.*Mass.*→.*Handling/);
+  assert.match(strip.querySelector('.sf-rig__status').textContent, /Need 103 cr more/);
+  assert.deepEqual([...strip.querySelectorAll('.sf-rig__reading')].map(cell => cell.textContent.split(' ')[0]),
+    ['Mass', 'Handling', 'DPS']);
   assert.equal(strip.textContent.split('·').length - 1, (strip.textContent.match(/ \u2060· /g) || []).length);
   state.player.credits += 103;
   assert.equal(prices.stale(), true);

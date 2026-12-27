@@ -28,7 +28,7 @@ function isRefusedOutcome(result) {
 
 // The same focus strip sits by the dock's projected hardpoints and the door's free socket.
 // No prices are inferred here. Only the station's live quote or a physical refusal speaks.
-export function createRigShelf({ host, fitted, preview, paint }) {
+export function createRigShelf({ host, fitted, preview, paint, columns = false }) {
   const doc = host.ownerDocument;
   injectRigLayouts(doc);
   const existing = typeof host.querySelector === 'function' ? host.querySelector('.sf-rig__strip') : null;
@@ -50,7 +50,28 @@ export function createRigShelf({ host, fitted, preview, paint }) {
   const paintLine = (pose, stats, trying) => {
     if (disposed) return;
     const text = paint(pose, trying);
-    el.textContent = [text, stats].filter(Boolean).join(' · ').replace(/ · /g, ' \u2060· ');
+    if (columns && stats) {
+      // Group the already formatted readings. A refusal or price may contain
+      // its own separators, so it always occupies a separate full-width line.
+      const status = doc.createElement('span');
+      status.className = 'sf-rig__status';
+      status.textContent = (text || '').replace(/ · /g, ' \u2060· ') + ' ';
+      const readings = stats.split(/\s+·\s+/).map(reading => {
+        const cell = doc.createElement('span');
+        cell.className = 'sf-rig__reading';
+        const label = doc.createElement('span');
+        const split = reading.indexOf(' ') + 1;
+        label.textContent = reading.slice(0, split);
+        const value = doc.createElement('strong');
+        value.textContent = reading.slice(split) + ' ';
+        cell.appendChild(label);
+        cell.appendChild(value);
+        return cell;
+      });
+      el.replaceChildren(status, ...readings);
+    } else {
+      el.textContent = [text, stats].filter(Boolean).join(' · ').replace(/ · /g, ' \u2060· ');
+    }
     el.dataset.rigState = trying && pose !== baseline ? 'preview' : 'fitted';
   };
 

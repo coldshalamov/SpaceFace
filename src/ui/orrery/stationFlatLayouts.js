@@ -20,6 +20,7 @@ const S = `${TOP} > :is(.sx-berth.orr-station, .sf-ship)`;
 const ST = `${TOP} > .sx-berth.orr-station`;
 // desktop (the phone layout is mobileScreenLayouts.js's)
 const D = S.replace('html', 'html:not([data-sf-mobile="1"])');
+const GEAR = `${ST} .sx-sw__chooser [data-rig="adventure"]`;
 
 // the palette is the deckplate's (--dp-flat-* in deckplate/tokens.js); this sheet names it, it does not spell it
 const PANEL = 'var(--dp-flat-panel)';
@@ -303,12 +304,44 @@ ${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__name,
 ${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__name .sf-entity-link {
   min-width:0 !important; white-space:normal !important; overflow-wrap:anywhere; line-height:1.22 !important; }
 ${S} .sx-sw__chooser [data-rig="adventure"] .sx-modrow__why { -webkit-line-clamp:3; line-height:1.36 !important; }
+/* Keep the hardpoint, current readings and the first offer in one sightline. */
+${GEAR} .sx-chooser__head {
+  display:flex !important; flex-wrap:wrap; align-items:center; gap:4px 10px;
+  margin-bottom:0 !important; }
+${GEAR} .sx-chooser__head > .sx-chooser__title {
+  flex:1 1 165px; gap:4px; margin:0 !important; color:${INK} !important;
+  font-size:clamp(15px,1vw,19px) !important; letter-spacing:.02em !important; }
+${GEAR} .sx-chooser__count { font-size:14px !important; letter-spacing:.02em !important; margin-left:0; }
+${GEAR} .sx-goal-slot:empty { display:none; }
+${GEAR} > .k-words, ${GEAR} > .sx-chooser__list { margin-top:6px !important; }
+${GEAR} :is(.sx-chooser__x,.sx-chooser__unfit) {
+  padding:4px 9px !important; font-size:14px !important; min-height:32px !important; white-space:normal !important; }
+${GEAR} .sx-chooser__terms {
+  list-style:none; padding:12px 6px; margin:8px 0 0; border-top:1px solid ${LINE};
+  font-size:14px !important; line-height:1.35; color:#c8c6be; }
+${GEAR} .sx-chooser__list .sx-chooser__kicker > span:only-child {
+  font:400 clamp(15px,.94vw,18px)/1.2 var(--dp-face-stencil) !important; letter-spacing:.03em !important; }
+${GEAR} .sx-modrow .sx-modrow__name, ${GEAR} .sx-modrow .sx-modrow__name .sf-entity-link {
+  font-size:clamp(16px,1vw,20px) !important; font-weight:750 !important; color:#fff8e8 !important; }
+${GEAR} .sx-modrow :is(.sx-modrow__why,.sx-modrow__role,.sx-modrow__metrics,.sx-modrow__chip,.sx-modrow__eq,.sx-modrow__lock) {
+  font-size:14px !important; line-height:1.3 !important; }
+${GEAR} .sx-modrow .sx-modrow__why { color:#e0e1de !important; }
+${GEAR} .sx-modrow .sx-modrow__role { color:#bbc6ca !important; }
+${GEAR} .sx-modrow .sx-modrow__metrics {
+  display:flex !important; flex-wrap:wrap; gap:2px 12px; font-weight:700; font-variant-numeric:tabular-nums; }
+${GEAR} .sx-modrow .sx-modrow__chip.is-up, ${GEAR} .sx-modrow .sx-modrow__eq { color:#9ce8ff !important; }
+${GEAR} .sx-modrow .sx-modrow__chip.is-down { color:#ffad92 !important; }
+${GEAR} .sx-modrow .sx-modrow__meta .sx-modrow__chip { color:#e6c8a4 !important; }
+${GEAR} .sx-modrow .sx-modrow__act :is([data-buyfit],[data-fit-inv]) {
+  min-height:44px !important; font-size:clamp(14px,.84vw,16px) !important; letter-spacing:.02em !important; }
+${GEAR} .sx-modrow .sx-modrow__act [data-buyfit] small { font-size:1em !important; font-variant-numeric:tabular-nums; }
 @media (min-width:1450px) and (min-height:701px) {
-  ${D} .orr-sw--jig.is-choosing { grid-template-columns:clamp(268px, 16.5vw, 350px) minmax(0, 1fr) 285px !important; }
+  ${D} .orr-sw--jig.is-choosing { grid-template-columns:var(--chooser-width,clamp(268px, 16.5vw, 350px)) minmax(0, 1fr) 285px !important; }
+  ${D} .orr-sw--jig.is-choosing:has([data-rig="adventure"]) { --chooser-width:clamp(290px, 20vw, 396px); }
 }
 /* On short displays a fixed description used to squeeze the actual parts into a few
    lines. Fit the heading, the pricing rule and the controls in the same scroll area. */
-@media (max-height:660px) and (min-width:561px) {
+@media (max-height:768px) and (min-width:561px) {
   ${S} .sx-sw__chooser.dp-work__index.dp-frame__scroll { padding:8px !important; }
   ${S} .sx-sw__chooser .sx-chooser__panel[data-rig="adventure"] {
     overflow-y:auto !important; overscroll-behavior:contain; scroll-padding-block:10px;

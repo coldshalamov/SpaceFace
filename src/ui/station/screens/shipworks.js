@@ -1295,7 +1295,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   function chooserScrollers() {
-    const short = chooserEl.ownerDocument?.defaultView?.matchMedia?.('(max-height:660px) and (min-width:561px)').matches;
+    // Match the one-piece parts list in stationFlatLayouts on short screens.
+    const short = chooserEl.ownerDocument?.defaultView?.matchMedia?.('(max-height:768px) and (min-width:561px)').matches;
     const panel = short && chooserEl.querySelector('.sx-chooser__panel[data-rig="adventure"]');
     return panel ? [panel] : Array.from(chooserEl.querySelectorAll('.sx-chooser__list'));
   }
@@ -4761,7 +4762,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       .filter((row) => row.delta !== 0)
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
       .slice(0, 3);
-    if (!rows.length) return '<span class="sx-modrow__unchanged">No change to the six</span>';
+    if (!rows.length) return '<span class="sx-modrow__unchanged">Core stats unchanged</span>';
     return rows.map((row) => {
       const sign = row.delta > 0 ? '+' : '\u2212';
       const amount = (Math.abs(row.delta) / 10).toFixed(1);
@@ -4956,7 +4957,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<li data-gear="${collection ? 'collection' : 'spare'}" data-rig-word="${escapeHtml(equipped ? 'Owned · Fitted' : blockedText || (availability.outfitEnabled ? 'Owned · Fit free' : availability.outfitLabel))}" class="k-row sx-modrow sx-modrow--hold${blocked ? ' is-locked' : ''}"${headConflict ? '' : ` data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${iconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
             `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
-            `<span class="k-row__sub sx-modrow__metrics">${chips}</span>` +
+            (equipped ? '' : `<span class="k-row__sub sx-modrow__metrics">${chips}</span>`) +
             `<span class="sx-modrow__long">${readingHtml([
               ['copy', facts ? facts.sentence : ''],
               ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
@@ -5124,17 +5125,17 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : '') +
         (availability.outfitEnabled ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.outfitLabel)}</p>`) +
         (fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
-        '<p class="k-sentence sx-muted">Buy once. Swap free at any shipyard. Gear uses no cargo space.</p>' +
         '<ul class="k-rows sx-chooser__list">' +
           (holdList ? `<li class="k-caps sx-chooser__kicker sx-chooser__hold"><span>Your gear</span></li>${holdList}` : '') +
           (list || refusedList ? `<li class="k-caps sx-chooser__kicker"><span>For sale</span></li>${list}${refusedList}` : '') +
           (!holdList && !list && !refusedList ? '<li class="k-sentence sx-muted">No compatible modules.</li>' : '') +
+          '<li class="k-sentence sx-chooser__terms">Buy once. Swap free at any shipyard. Gear uses no cargo space.</li>' +
         '</ul>' +
       `</div>`;
     dressChooser();
     const head = chooserEl.querySelector('.sx-chooser__head');
     const preview = head && createRigShelf({
-      host: head, fitted: { sheet: liveSheet },
+      host: head, fitted: { sheet: liveSheet }, columns: host === 'dock',
       preview(row) {
         const id = row.getAttribute('data-preview-module');
         const ghost = id && id !== fittedId ? applyModuleGhost(id, slotIndex) : null;
@@ -6388,7 +6389,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (ev.target !== row) return;
     requestUiFrame(() => {
       if (!row.isConnected || chooserEl.hidden || document.activeElement !== row) return;
-      const list = row.closest('.sx-chooser__list');
+      const list = chooserScrollers().at(-1);
       const name = row.querySelector('.sx-modrow__name');
       if (!list || !name || !list.isConnected) return;
       const listRect = list.getBoundingClientRect();
