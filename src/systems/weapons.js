@@ -634,12 +634,20 @@ function targetCrossSpeed(e, target) {
   if (!e || !target || !e.pos || !target.pos) return 0;
   const dx = (Number(target.pos.x) || 0) - (Number(e.pos.x) || 0);
   const dz = (Number(target.pos.z) || 0) - (Number(e.pos.z) || 0);
+  const rvx = (Number(target.vel && target.vel.x) || 0) - (Number(e.vel && e.vel.x) || 0);
+  const rvz = (Number(target.vel && target.vel.z) || 0) - (Number(e.vel && e.vel.z) || 0);
+  const dy = (target.pos.y || 0) - (e.pos.y || 0);
+  const rvy = (target.vel?.y || 0) - (e.vel?.y || 0);
+  if (dy || rvy) {
+    // Perpendicular speed is |sight x relative velocity| / distance. A climb
+    // across the bore counts as a dodge, a climb directly along it does not.
+    const range = Math.hypot(dx, dy, dz);
+    return range > 1e-6 ? Math.hypot(dy * rvz - dz * rvy, dz * rvx - dx * rvz, dx * rvy - dy * rvx) / range : 0;
+  }
   const dist = Math.hypot(dx, dz);
   if (!(dist > 1e-6)) return 0;
   const ux = dx / dist;
   const uz = dz / dist;
-  const rvx = (Number(target.vel && target.vel.x) || 0) - (Number(e.vel && e.vel.x) || 0);
-  const rvz = (Number(target.vel && target.vel.z) || 0) - (Number(e.vel && e.vel.z) || 0);
   return Math.abs(rvx * -uz + rvz * ux);
 }
 
@@ -1842,9 +1850,10 @@ export const weapons = {
         effectiveProjectileSpeed(state, e, w, def, { fallback: 1 })) : e.rot;
       this._stepTurretBearing(e, w, def, turretSolution, dt);
     }
-    // A six-tick cone must not gain a seventh tick from 0.1 - six binary 1/60 steps.
-    // Other weapons retain their existing cadence exactly.
-    if ((w._cooldown || 0) > (def.coneHalfAngleDeg > 0 ? 1e-9 : 0)) return capLeft;
+    // A 6 Hz NPC gun has ten 60 Hz steps between shots. Treat binary subtraction
+    // residue like the cone and player clocks without borrowing a real tick.
+    const tolerance = def.coneHalfAngleDeg > 0 || (!isPlayer && !isMissile) ? 1e-9 : 0;
+    if ((w._cooldown || 0) > tolerance) return capLeft;
     if (this._releaseMomentumSinkIfReady(e, w, def, state, misfireChance)) return capLeft;
 
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0;

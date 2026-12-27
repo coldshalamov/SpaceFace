@@ -165,6 +165,49 @@ test('CW-WPN quiver - aim and target crossing both widen the NPC spread; a stand
   assert.ok(NPC_QUIVER_AIM_SCALE > 0 && NPC_QUIVER_FLOOR_DEG > 0);
 });
 
+test('CW-WPN cadence - held NPC guns release on each whole-tick boundary, never a tick early', () => {
+  for (const [defId, facing] of [['wpn_pulse_laser_m', 'front'], ['wpn_autocannon_m', 'turret']]) {
+    for (const extra of [0, 1e-6]) {
+      const { state, system, shooter, bus } = rig({ defId, facing, targetPos: { x: 260, z: 0 } });
+      const mount = shooter.data.weapons[0];
+      const period = 1 / npcWeaponDef(defOf(defId)).rof + extra;
+      if (extra) mount.rof = 1 / period;
+      const spacing = Math.ceil(period / DT);
+      const releases = [];
+      bus.on('combat:fire', () => releases.push(state.tick));
+      // Four shots lie inside the first uninterrupted burst, before either gun vents.
+      for (let tick = 0; tick <= 3 * spacing; tick++) {
+        state.tick = tick;
+        state.simTime = tick * DT;
+        system.update(DT, state);
+      }
+      assert.deepEqual(releases, [0, spacing, spacing * 2, spacing * 3], defId);
+    }
+  }
+});
+
+test('CW-WPN quiver - chase crossings widen the released shot while radial climbs stay predictable', () => {
+  for (const facing of ['front', 'turret']) {
+    const launch = (y, vy, vz = 0) => {
+      const { state, shooter, target, system, spawned } = rig({
+        facing, targetPos: { x: 0, y, z: -260 }, targetVel: { x: 0, y: vy, z: vz },
+      });
+      target._chaseFlight = true;
+      shooter.rot = shooter.data.intent.aimAngle = -Math.PI / 2;
+      system.update(DT, state);
+      assert.equal(spawned.length, 1);
+      const { vel } = spawned[0];
+      return { vy: vel.y, error: Math.abs(Math.atan2(vel.x, -vel.z)) };
+    };
+    const still = launch(0, 0);
+    const up = launch(0, 60), down = launch(0, -60);
+    assert.ok(Math.abs(up.vy - 60) < 1e-8 && Math.abs(down.vy + 60) < 1e-8, 'pitch leads both dodges');
+    assert.ok(up.error > still.error && Math.abs(up.error - down.error) < 1e-8, 'same seed, equal transverse speeds');
+    const radial = launch(130, 30, -60);
+    assert.ok(Math.abs(radial.error - still.error) < 1e-8, 'velocity parallel to the elevated sightline adds no quiver');
+  }
+});
+
 test('CW-WPN quiver - through the real owner a standing target is still hit and a crossing target is missed more by a low-aim pilot', () => {
   const still = aimRun({ doctrine: 'interceptor_flyby', targetVel: { x: 0, z: 0 } });
   assert.ok(still.shots.length >= 100, `sanity: the mount fired (${still.shots.length} shots)`);
