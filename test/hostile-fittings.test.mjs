@@ -61,3 +61,26 @@ test('a Wasp winds back on the attack clock, closes on capture and sheds only it
   }
   assert.ok(count > wingman.geometry.drawRange.count / 2);
 });
+
+test('the Wasp keeps two yellow bars per wing astern and the Reaver sheds a single pale port patch', () => {
+  const wasp = assemble('wasp_swarmer');
+  const reaver = assemble('reaver_pirate');
+  assert.equal(wasp.carriage.material, reaver.carriage.material);
+  const aft = ({ carriage }, side, matches) => {
+    const { index, drawRange, attributes: { normal, position, color } } = carriage.geometry;
+    const hits = new Set();
+    for (let i = 0; i < drawRange.count; i++) {
+      const v = index.getX(i);
+      if (normal.getX(v) > -.5 || position.getZ(v) * side <= 0) continue;
+      if (matches(color.getX(v), color.getY(v), color.getZ(v))) hits.add(v);
+    }
+    return hits.size;
+  };
+  const gold = (r, g, b) => r > .2 && g > .35 * r && b < .05 * r;
+  const bone = (r, g, b) => r > .1 && g > .75 * r && b > .55 * r && b < r;
+  for (const side of [-1, 1]) assert.equal(aft(wasp, side, gold), 8);
+  assert.equal(aft(reaver, -1, bone), 4);
+  assert.equal(aft(reaver, 1, bone), 0);
+  reaver.root.userData.updateDamageState({ ...reaver.entity, hull: 50, hullMax: 100 }, 2);
+  assert.equal(aft(reaver, -1, bone), 0);
+});

@@ -6,6 +6,7 @@ import { HABITATION_KIT_MODEL_BY_ID, ROCK_INTERIOR_KIT_MODEL_BY_ID } from '../da
 import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit.js';
 import { buildAlienGrowthProp } from './faunaVisuals.js';
 import { buildMachineProp } from './machineVisuals.js';
+import { fitWorkfleetWreck } from './workfleetWrecks.js';
 
 // ── Sector wreck landmarks (fh2-u-sector-landmarks) ──────────────────────────────────────
 // Four named wreck POIs draw the shape their name promises instead of the shared dead
@@ -21,6 +22,7 @@ function getSectorLandmarkMaterials() {
       color, roughness, metalness, emissive, emissiveIntensity,
     });
     sectorLandmarkMaterials = {
+      enamel: Object.assign(std(0xffffff, .57, .49), { vertexColors: true }),
       hull: std(0x3d4652, 0.5, 0.72),
       dark: std(0x22282f, 0.68, 0.55),
       worn: std(0x565e66, 0.62, 0.6),
@@ -101,67 +103,9 @@ function buildSectorWreckLandmarkProp(landmark, radius) {
   root.name = `SF_SectorLandmark_${landmark.shape}`;
   root.rotation.y = -Number(landmark.yawRad) || 0;
 
-  if (landmark.shape === 'driller') {
-    // A. bore rig: aft housing, ringed drill mast, tapered bore cone, stabiliser arms.
-    const housing = boxMesh('driller_housing', mats.hull, root, r, 0.95, 0.46, 0.62);
-    housing.position.set(-0.3 * r, 0.12 * r, 0);
-    const rear = boxMesh('driller_rear', mats.dark, root, r, 0.3, 0.44, 0.5);
-    rear.position.set(-0.88 * r, 0.14 * r, 0);
-    const mast = sectorLandmarkMesh('driller_mast', sectorLandmarkGeo('lm_driller_mast', () => {
-      const g = new THREE.CylinderGeometry(0.11, 0.14, 0.62, 10);
-      g.rotateZ(-Math.PI / 2);
-      return g;
-    }), mats.worn, root);
-    mast.scale.setScalar(r);
-    mast.position.set(0.32 * r, 0.12 * r, 0);
-    const bore = sectorLandmarkMesh('driller_bore', sectorLandmarkGeo('lm_driller_bore', () => {
-      const g = new THREE.ConeGeometry(0.37, 1.05, 12);
-      g.rotateZ(-Math.PI / 2);
-      return g;
-    }), mats.dark, root);
-    bore.scale.setScalar(r);
-    bore.position.set(0.72 * r, 0.12 * r, 0);
-    for (let i = 0; i < 3; i += 1) {
-      const ring = sectorLandmarkMesh(`driller_bore_ring_${i}`, sectorLandmarkGeo('lm_driller_ring', () => {
-        const g = new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12);
-        g.rotateZ(-Math.PI / 2);
-        return g;
-      }), mats.worn, root);
-      ring.scale.setScalar(r * (1 - i * 0.22));
-      ring.position.set((0.28 + i * 0.16) * r, 0.12 * r, 0);
-    }
-    for (const side of [-1, 1]) {
-      const arm = boxMesh(`driller_arm_${side}`, mats.dark, root, r, 0.72, 0.12, 0.18);
-      arm.position.set(-0.55 * r, 0.08 * r, side * 0.48 * r);
-      arm.rotation.y = side * 0.55;
-      const pad = boxMesh(`driller_pad_${side}`, mats.worn, root, r, 0.34, 0.1, 0.3);
-      pad.position.set(-0.82 * r, 0.05 * r, side * 0.66 * r);
-      pad.rotation.y = side * 0.55;
-    }
-    sectorLandmarkTickRow(root, 'driller_ticks', mats.glowAmber, r, -0.72, 0.1, 0.31, 0.31, 6, 0.07);
-    sectorLandmarkTickRow(root, 'driller_ticks_b', mats.glowAmber, r, -0.72, 0.1, -0.31, 0.31, 6, 0.07);
-  } else if (landmark.shape === 'freighter') {
-    // B. long freighter snapped at the cargo spine: two hulls, exposed ribs, engine bell.
-    const fwd = boxMesh('freighter_fwd', mats.hull, root, r, 0.85, 0.46, 0.54);
-    fwd.position.set(0.58 * r, 0.12 * r, 0);
-    const aft = boxMesh('freighter_aft', mats.hull, root, r, 0.72, 0.46, 0.58);
-    aft.position.set(-0.62 * r, 0.12 * r, 0);
-    const bell = sectorLandmarkMesh('freighter_bell', sectorLandmarkGeo('lm_freighter_bell', () => {
-      const g = new THREE.CylinderGeometry(0.34, 0.15, 0.34, 12);
-      g.rotateZ(Math.PI / 2);
-      return g;
-    }), mats.dark, root);
-    bell.scale.setScalar(r);
-    bell.position.set(-1.02 * r, 0.12 * r, 0);
-    for (let i = 0; i < 3; i += 1) {
-      const rib = boxMesh(`freighter_rib_${i}`, mats.worn, root, r, 0.07, 0.44, 0.64);
-      rib.position.set((-0.12 + i * 0.11) * r, 0.12 * r, 0);
-    }
-    const bridge = boxMesh('freighter_bridge', mats.dark, root, r, 0.3, 0.3, 0.34);
-    bridge.position.set(0.72 * r, 0.36 * r, 0);
-    sectorLandmarkTickRow(root, 'freighter_ticks', mats.glowCyan, r, -0.82, 0.85, 0.24, 0.39, 9, 0.07);
-    sectorLandmarkTickRow(root, 'freighter_ticks_b', mats.glowCyan, r, -0.82, 0.85, -0.24, 0.39, 9, 0.07);
-    sectorLandmarkTickRow(root, 'freighter_rib_ticks', mats.glowAmber, r, -0.14, 0.14, 0, 0.44, 3, 0.11);
+  if (landmark.shape === 'driller' || landmark.shape === 'freighter') {
+    const kit = placeParts(root, landmark.shape + '_', r);
+    fitWorkfleetWreck(landmark.shape, kit, sectorLandmarkGeo, mats);
   } else if (landmark.shape === 'cut_runner') {
     // C. a runner sheared in two: nose half and engine half drifted apart, cut rims lit.
     const fwdGroup = new THREE.Group();

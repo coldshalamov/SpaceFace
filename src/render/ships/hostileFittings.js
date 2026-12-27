@@ -20,6 +20,9 @@ const tools = {
     ribs: [[58, -116, 327, 88], [183, -167, 262, 89], [388, -325, 75, 119],
       [453, -379, 12, 133], [584, -498, -207, 169], [649, -540, -400, 192]],
     paint: [COAL, GOLD, COAL, GOLD, BONE],
+    // The swept bars wrap around the trailing edge. Leave a dark cuff
+    // beside the motor so the two wings stay separate at chase distance.
+    aft: [COAL, GOLD, COAL, GOLD, IRON],
   },
   // Two thick explosive lobes, porcelain caps and a black retaining hoop.
   // Leave the lamp aft of the split warhead, even as the arming shoe slides.
@@ -67,6 +70,9 @@ const tools = {
     ribs: [[99, -489, 214, 135], [201, -510, 146, 176], [318, -608, 94, 155],
       [354, -619, 24, 140], [452, -659, -225, 98], [477, -641, -271, 73]],
     paint: [COAL, RUST, COAL, VERMILION, STEEL],
+    // Only the port outrigger has a pale replacement shoe.
+    aft: [COAL, RUST, COAL, VERMILION, IRON],
+    portPatch: 3,
   },
 };
 const stock = new Map();
@@ -98,7 +104,12 @@ function makeCarriage(tool) {
       face([a[1], b[1], b[2], a[2]], color === COAL ? IRON : BONE, .89);
       face([a[2], b[2], b[3], a[3]], color, 1, [1.2, 1, .46, .43]);
       face([a[3], b[3], b[4], a[4]], color, .39);
-      face([a[4], b[4], b[0], a[0]], IRON, .65);
+      const stern = [a[4], b[4], b[0], a[0]];
+      if (tool.aft) {
+        // Shade the underside and keep the replacement enamel below white.
+        const patch = side < 0 && tool.portPatch === i;
+        face(stern, patch ? BONE : tool.aft[i], patch ? .56 : 1, [.26, .4, 1.09, .91]);
+      } else face(stern, IRON, .65);
       a = b;
     }
     face(a.reverse(), seal);
