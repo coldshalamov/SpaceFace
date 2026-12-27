@@ -30,20 +30,23 @@ test('velocity vectoring on the real path: the band keeps B1/B2 and redirects so
       `${EARNED} — with no main drive the assist can never be live: ${r.variant} must match the unassisted ship exactly (${r.earnedHandsOffSwung.speedAt10s} vs ${off.earnedHandsOffSwung.speedAt10s})`);
   }
 
-  // B2 clauses 1 and 2 are untouched by construction (no vectoring without main thrust; a flip is
-  // not a turn): the numbers must be identical to the unassisted ship within one tick.
+  // The coast-and-flip must be identical before the first powered tick. Once the
+  // throttle opens, low-speed grip can finish the reversal earlier.
   assert.ok(Math.abs(band.restToCruiseS - off.restToCruiseS) <= TICK_S + 1e-9,
     `${B2} — rest to cruise must not move (${band.restToCruiseS} vs ${off.restToCruiseS})`);
+  assert.ok(band.burnStart && off.burnStart, 'both pilots finish the unpowered flip');
+  assert.deepEqual(band.burnStart, off.burnStart, 'same flip duration, speed and drift before thrust');
   assert.ok(band.velocity180TimeS != null && off.velocity180TimeS != null
-    && Math.abs(band.velocity180TimeS - off.velocity180TimeS) <= TICK_S + 1e-9,
-  `${B2} — the flip-and-burn reversal must not move (${band.velocity180TimeS} vs ${off.velocity180TimeS})`);
+    && band.velocity180TimeS <= off.velocity180TimeS + TICK_S + 1e-9,
+  `${B2} — the powered reversal must not slow down (${band.velocity180TimeS} vs ${off.velocity180TimeS})`);
+  assert.ok(band.reversalMinSpeed >= off.reversalMinSpeed, 'the powered turn preserves at least as much speed');
   assert.ok(band.restToCruiseS <= 1.5, `${B2} — rest to cruise ${band.restToCruiseS} s`);
   assert.ok(band.velocity180TimeS <= 3.0, `${B2} — reversal ${band.velocity180TimeS} s`);
 
-  // B2 clause 3 — the assist must not widen the turn (the bar itself is judged by
-  // feel.reversal_course; here the guard is "no regression beyond noise").
+  // B2 clause 3 — the assisted turn fits on screen and does not widen.
   assert.ok(band.turnRadius.radiusScreenDepths != null && off.turnRadius.radiusScreenDepths != null,
     'both turn sweeps must complete');
+  assert.ok(band.turnRadius.radiusScreenDepths <= 1, B2);
   assert.ok(band.turnRadius.radiusScreenDepths <= off.turnRadius.radiusScreenDepths * 1.05,
     `${B2} — turn radius must not regress beyond 5% (${band.turnRadius.radiusScreenDepths} vs ${off.turnRadius.radiusScreenDepths} screens)`);
 

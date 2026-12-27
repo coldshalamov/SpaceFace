@@ -79,12 +79,17 @@ async function measureReversal(seed, hullId, variant) {
     const startHeading = heading(player);
     const startRot = player.rot || 0;
     let t0 = null;
+    let burnStart = null;
     let measured = null;
     let minSpeed = Infinity;
     host.step(SWEEP_TICKS, {
       before: ({ state, host: h }) => {
         const err = wrapAngle((startRot + Math.PI) - (h.player.rot || 0));
         const aligned = Math.abs(err) < 0.06;
+        if (aligned && !burnStart) {
+          burnStart = { timeS: state.simTime - t0, speed: planarSpeed(h.player),
+            drift: wrapAngle(heading(h.player) - startHeading) };
+        }
         writeRealPathInput(state, {
           moveZ: aligned ? 1 : 0,
           turnIntent: aligned ? 0 : Math.max(-1, Math.min(1, err / 0.32)),
@@ -101,7 +106,7 @@ async function measureReversal(seed, hullId, variant) {
         }
       },
     });
-    return { velocity180TimeS: measured, minSpeed };
+    return { velocity180TimeS: measured, minSpeed, burnStart };
   } finally {
     host.dispose();
   }
@@ -233,6 +238,7 @@ export async function measureVelocityVectoring({ seed = DEFAULT_SEED, hullId = D
       restToCruiseS: rest.restToCruiseS,
       velocity180TimeS: reversal.velocity180TimeS,
       reversalMinSpeed: reversal.minSpeed,
+      burnStart: reversal.burnStart,
       turnRadius: turn,
       redirect90: redirect,
       twitch90: twitch,
