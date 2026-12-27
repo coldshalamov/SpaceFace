@@ -15,7 +15,8 @@ import { BLUEPRINTS, BLUEPRINT_BY_ID, LEGACY_MATERIAL_OUTPUTS } from '../data/bl
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { MODULE_BY_ID } from '../data/modules.js';
 import { techDisplayName } from '../data/tech.js';
-import { packItemsIntoSlots, slotCountForCargoCap } from '../data/cargoSlots.js';
+import { slotCountForCargoCap } from '../data/cargoSlots.js';
+import { inShipStores, storeCapacity } from './shipStores.js';
 import { addCargo, ensureSlots, removeCargo, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from './cargo.js';
 import { getDerivedStats } from './ships.js';
 import { instanceIdentityText } from './shipLedger.js';
@@ -70,7 +71,11 @@ function cargoCanFit(state, commodityId, qty) {
 
 /** Slots a hypothetical commodity→qty map needs once packed under slot law. */
 function packedSlotsFor(state, items) {
-  return packItemsIntoSlots(items, (id) => unitsPerSlotFor(state, id)).length;
+  let count = 0;
+  for (const [id, qty] of Object.entries(items)) {
+    if (qty > 0 && !inShipStores(id)) count += Math.ceil(qty / unitsPerSlotFor(state, id));
+  }
+  return count;
 }
 
 /** Instant refine consumes inputs first. Slot law: the post-swap contents must still pack into the
@@ -87,6 +92,7 @@ function cargoCanFitBlueprintSwap(state, bp) {
     if (left > 0) items[id] = left; else delete items[id];
   }
   items[out.id] = (Number(items[out.id]) || 0) + (Number(out.qty) || 0);
+  if (inShipStores(out.id)) return items[out.id] <= storeCapacity(out.id);
   return packedSlotsFor(state, items) <= (Number(cargo.slotCount) || 0);
 }
 

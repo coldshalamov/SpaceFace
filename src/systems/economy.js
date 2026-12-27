@@ -71,6 +71,7 @@ import { drawSeeded, hash32 } from '../core/rng.js';
 import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE } from '../core/dockAccess.js';
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { addCargo, removeCargo, removeSalvageBayCargo, reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';
+import { MAGAZINE_SIZE, storeRoom } from './shipStores.js';
 import { boundCommittedIntents, ensureCommittedIntents } from './cargoCustody.js';
 import { outpostCommodity } from './outpostOperations.js';
 import { queryLane } from '../core/entityQuery.js';
@@ -250,7 +251,7 @@ export const ECONOMY_PRICE_TUNING = Object.freeze({
             // cr per fuel unit
           // cr per hull/armor point restored
            // cr per munition
-export const AMMO_BATCH = 100;     // munitions per ammo purchase — the dock verb's default fill
+export const AMMO_BATCH = MAGAZINE_SIZE;
            // cosmetic berth service; history survives the wash
 
 /**
@@ -4454,11 +4455,11 @@ export const economy = {
         this.bus.emit('toast', { text: 'No munitions requested', kind: 'info', ttl: 2 });
         return;
       }
-      const cost = round(units * AMMO_UNIT_CR);
+      const fill = Math.min(units, storeRoom(state.player.cargo?.items, 'cmdty_munitions'));
+      const cost = round(fill * AMMO_UNIT_CR);
       if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: this.shortAtCounter(cost, 'Munitions', 'Not enough credits for munitions'), kind: 'error', ttl: 2 }); return; }
-      // ammo is tracked as a cargo commodity (cmdty_munitions) so it integrates with the hold.
-      const added = this.addToCargo(this.registryGet && this.registryGet('cargo'), state, 'cmdty_munitions', units);
-      if (added <= 0) { this.bus.emit('toast', { text: 'Cargo hold full', kind: 'error', ttl: 2 }); return; }
+      const added = this.addToCargo(this.registryGet && this.registryGet('cargo'), state, 'cmdty_munitions', fill);
+      if (added <= 0) { this.bus.emit('toast', { text: 'Magazine full', kind: 'info', ttl: 2 }); return; }
       const realCost = round(added * AMMO_UNIT_CR);
       this.chargeCredits(realCost, 'service:ammo');
       this.bus.emit('toast', { text: `Bought ${added} munitions (${realCost} cr)`, kind: 'success', ttl: 2 });

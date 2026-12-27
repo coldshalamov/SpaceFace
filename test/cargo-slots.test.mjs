@@ -26,6 +26,8 @@ import {
   slotFitFor,
 } from '../src/systems/cargo.js';
 import { MIGRATIONS, OLDEST_SUPPORTED_SAVE_VERSION } from '../src/save/migrations.js';
+import { save } from '../src/save/saveSystem.js';
+import { bagSections, slotsNeededForHold, selectedJettisonLot } from '../src/systems/cargo.js';
 
 const ORDINARY = 'cmdty_ore_iron';      // stack 20
 const BULKY = 'cmdty_ice_water';        // stack 10
@@ -134,16 +136,80 @@ test('bulky goods stack at 10; never-stack goods take a slot each', () => {
   assert.equal(addCargo(state, NEVER, 1), 0, 'three slots hold exactly three never-stack units');
 });
 
-test('persistent story items are never refused and land as the over-cap tail', () => {
+test('persistent story items stay aboard without taking space or blocking freight', () => {
   const { state } = createHarness();
   const cargo = state.player.cargo;
   cargo.slotCount = 1;
   cargo.slots = [{ commodityId: ORDINARY, qty: 20 }];
+  cargo.items = { [ORDINARY]: 20 };
+  state.story = { ...state.story, persistentCargo: [PERSISTENT] };
   assert.equal(slotFitFor(state, PERSISTENT), Infinity);
   const accepted = addCargo(state, PERSISTENT, 2);
   assert.equal(accepted, 2);
-  assert.equal(cargo.slots.length, 3, 'over-cap tail keeps the whole grant aboard');
-  assert.equal(addCargo(state, ORDINARY, 1), 0, 'over-cap hold refuses new adds until it drains');
+  assert.equal(cargo.slots.length, 1);
+  assert.equal(cargo.items[PERSISTENT], 2);
+  assert.equal(removeCargo(state, PERSISTENT, 1), 0);
+  assert.equal(addCargo(state, ORDINARY, 1), 0);
+  assert.equal(removeCargo(state, ORDINARY, 1), 1);
+  assert.equal(addCargo(state, ORDINARY, 1), 1);
+  assert.equal(cargo.items[PERSISTENT], 2);
+});
+
+test('a full hold still takes flight supplies, samples and quest keys without jettisoning them', () => {
+  const { state, bus } = createHarness();
+  const owner = Object.create(cargo);
+  owner.init({ state, bus, helpers: {} });
+  const hold = state.player.cargo;
+  hold.slotCount = 1;
+  addCargo(state, ORDINARY, 20);
+  const { usedVolume, usedMass } = hold;
+  const rejects = [];
+  bus.on('cargo:full', event => rejects.push(event));
+  assert.equal(addCargo(state, 'cmdty_impulse_charge', 16), 10);
+  assert.equal(addCargo(state, 'cmdty_munitions', 100), 100);
+  assert.equal(slotFitFor(state, 'cmdty_munitions'), 0);
+  assert.equal(removeCargo(state, 'cmdty_impulse_charge', 3), 3);
+  assert.equal(slotFitFor(state, 'cmdty_impulse_charge'), 3);
+  assert.equal(addCargo(state, 'cmdty_cyst_resin', 5), 5);
+  assert.equal(addCargo(state, 'cmdty_gate_handshake', 1), 1);
+  assert.equal(addCargo(state, PERSISTENT, 1), 1);
+  owner.recompute();
+  assert.equal(slotsNeededForHold(state, hold), 1);
+  assert.equal(hold.usedMass, usedMass);
+  assert.equal(hold.usedVolume, usedVolume);
+  assert.equal(bagSections(state).stores.slots.length, 5);
+  assert.deepEqual(rejects, []);
+  assert.equal(selectedJettisonLot(state), ORDINARY);
+  assert.equal(removeCargo(state, ORDINARY, 20), 20);
+  assert.equal(selectedJettisonLot(state), null);
+  assert.equal(hold.items.cmdty_impulse_charge, 7);
+  assert.equal(removeCargo(state, 'cmdty_gate_handshake', 1), 1);
+  assert.equal(hold.items.cmdty_gate_handshake, undefined);
+});
+
+test('legacy mixed stacks separate and round trip without capping, doubling or losing supplies', () => {
+  const { state, bus } = createHarness();
+  const owner = Object.create(cargo);
+  owner.init({ state, bus, helpers: {} });
+  const io = Object.assign(Object.create(save), { state });
+  const ammo = 'cmdty_munitions';
+  let record = { items: { [ammo]: 999 }, slots: [
+    { commodityId: ammo, qty: 70 }, { commodityId: ORDINARY, qty: 12 },
+    { commodityId: PERSISTENT, qty: 1 }, { commodityId: ammo, qty: 53 }
+  ], slotCount: 1 };
+  for (let i = 0; i < 2; i++) {
+    io._restoreCargo(record);
+    owner.recompute();
+    const hold = state.player.cargo;
+    assert.deepEqual(hold.items, { [ORDINARY]: 12, [PERSISTENT]: 1, [ammo]: 123 });
+    assert.deepEqual(hold.slots, [{ commodityId: ORDINARY, qty: 12 }]);
+    assert.equal(slotFitFor(state, ammo), 0);
+    record = io._serializeCargo();
+    assert.equal(record.slots.filter(s => s.commodityId === ammo).length, 1);
+    assert.equal(hold.slots.length, 1);
+  }
+  assert.equal(removeCargo(state, ammo, 30), 30);
+  assert.equal(slotFitFor(state, ammo), 7);
 });
 
 test('an over-slot hold drains first: removal frees real capacity again', () => {

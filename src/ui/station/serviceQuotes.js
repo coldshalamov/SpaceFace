@@ -1,7 +1,7 @@
 // Shared dock service quotes and readiness data.
 // Live dock controls are rendered by stationApp.
 
-import { COMMODITY_BY_ID } from '../../data/commodities.js';
+import { storeRoom } from '../../systems/shipStores.js';
 import { presenceServiceForStation } from '../../data/factionPresence.js';
 import { SERVICE_PRICES, INSURANCE_DEFAULTS, loanLimitFor, cargoPolicyQuoteFor, serviceUnitCr, stationOffersService, stationServiceOutage, stationConditionsFor, stationRefuelRation, AMMO_BATCH, EMERGENCY_FUEL_U, emergencyRepairReserve } from '../../systems/economy.js';
 import { planSurveyFix, openSurveyFix, soldBearingOpen, bearingCharted, SURVEY_FIX_PRICE } from '../../systems/surveyFix.js';
@@ -93,7 +93,6 @@ export function runFactionPresenceDockAction(bus, state, stationId, serviceId) {
 }
 
 export { AMMO_BATCH };                    // munitions per ammo purchase — owned by economy now
-const MUNITIONS = COMMODITY_BY_ID.get('cmdty_munitions') || { volPerU: 1 };
 
 const FUEL_WARN_FRAC = 0.45;
 const FUEL_BAD_FRAC = 0.25;
@@ -127,11 +126,6 @@ function repairMissing(e) {
 
 function playerCredits(state) {
   return Math.max(0, Math.floor((state && state.player && state.player.credits) || 0));
-}
-
-function cargoFreeVolume(state) {
-  const cargo = state && state.player && state.player.cargo || {};
-  return Math.max(0, ((cargo.capVolume || 0) - (cargo.usedVolume || 0)));
 }
 
 function afterCreditsChip(credits, cost) {
@@ -563,24 +557,23 @@ function baseServiceQuote(type, state, entity) {
     };
   }
   if (type === 'ammo') {
-    const vol = MUNITIONS.volPerU > 0 ? MUNITIONS.volPerU : 1;
-    const holdUnits = Math.max(0, Math.floor(cargoFreeVolume(state) / vol));
+    const open = storeRoom(p.cargo?.items, 'cmdty_munitions');
     const affordUnits = Math.max(0, Math.floor(credits / SERVICE_PRICES.ammoCrPerUnit));
-    const units = Math.max(0, Math.min(AMMO_BATCH, holdUnits, affordUnits));
-    if (holdUnits <= 0) {
-      return { amount: 0, cost: 0, detail: '0/' + AMMO_BATCH + ' units · hold full', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'hold full', chips: [{ text: 'hold full', kind: 'bad' }] };
+    const units = Math.min(open, affordUnits);
+    if (open <= 0) {
+      return { amount: 0, cost: 0, detail: 'Magazine full · no freight slots used', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'magazine full', chips: [{ text: 'full', kind: 'ok' }] };
     }
     if (affordUnits <= 0) {
       return { amount: 0, cost: 0, detail: '0/' + AMMO_BATCH + ' units · ' + fmtCr(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', buttonLabel: 'Buy Munitions', disabled: true, disabledReason: 'need credits', chips: [{ text: 'need ' + fmtCr(SERVICE_PRICES.ammoCrPerUnit) + ' cr/u', kind: 'bad' }] };
     }
     const cost = Math.round(units * SERVICE_PRICES.ammoCrPerUnit);
-    const limited = units < AMMO_BATCH;
-    const limitReason = limited ? (holdUnits < AMMO_BATCH && holdUnits <= affordUnits ? 'hold-limited' : 'wallet-limited') : '';
+    const limited = units < open;
+    const limitReason = 'wallet-limited';
     return {
       amount: units,
       cost,
-      detail: units + '/' + AMMO_BATCH + ' units · uses ' + fmtCr(units * vol) + 'u hold',
-      buttonLabel: limited ? 'Buy ' + units : 'Buy Munitions',
+      detail: 'Magazine ' + (AMMO_BATCH - open) + ' → ' + (AMMO_BATCH - open + units) + ' · no freight slots used',
+      buttonLabel: 'Buy ' + units,
       disabled: false,
       chips: [{ text: fmtCr(cost) + ' cr', kind: 'cost' }, ...(limited ? [{ text: limitReason, kind: 'warn' }] : []), afterCreditsChip(credits, cost)],
     };

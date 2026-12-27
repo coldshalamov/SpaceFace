@@ -26,6 +26,14 @@ function renderTrade({ mode = 'buy', qty, detail, canAct }) {
 
 const goTag = (html) => html.match(/<button[^>]*data-go[^>]*>/)?.[0] || '';
 
+test('a full flight rack names the rack even when the freight hold has empty slots', () => {
+  for (const [commodityId, sentence] of [['cmdty_munitions', 'Magazine full.'], ['cmdty_impulse_charge', 'Impulse rack full.']]) {
+    const { limiting, html } = renderTrade({ qty: 1, detail: { maxAffordable: 0, holdCap: 0, stockCap: 3, commodityId }, canAct: false });
+    assert.equal(limiting.sentence, sentence);
+    assert.ok(html.includes(sentence));
+  }
+});
+
 test('credits binder: names credits, offers the affordable maximum, verb stays disabled', () => {
   const { limiting, html } = renderTrade({
     qty: 10, canAct: false,

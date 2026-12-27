@@ -2,6 +2,7 @@ import { localPortraitForContact } from '../../../data/localPortraits.js';
 import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../../data/pilotWork.js';
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
+import { inShipStores } from '../../../systems/shipStores.js';
 import { maxAffordableQuantity, fullQuantityQuote } from '../../../economy/tradePlanning.js';
 import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
@@ -1659,7 +1660,7 @@ export function createMarketScreen(ctx) {
         return quote;
       },
     });
-    return { maxAffordable, stockCap, holdCap, creditCap };
+    return { maxAffordable, stockCap, holdCap, creditCap, commodityId: row.id };
   }
 
   function tradeQuantityLimit(state, row) {
@@ -2444,7 +2445,7 @@ export function createMarketScreen(ctx) {
       (quoteReady && quote.shortagePremium ? rowKV('Shortage premium', 'Included in sale price', 'gain') : '') +
       rowKV('You hold', fmt(held)) + rowKV('Credits', fmt(cr) + ' cr') +
       (quoteReady ? rowKV('Credits after', fmt(mode === 'buy' ? cr - total : cr + total) + ' cr') : '') +
-      (free !== Infinity ? rowKV('Open slots', fmt(free)) : '') +
+      (inShipStores(r.id) ? rowKV('Ship stores', 'No freight space needed') : free !== Infinity ? rowKV('Open slots', fmt(free)) : '') +
       intelRows.map((intelRow) => rowKV(intelRow.label, intelRow.value,
         intelRow.tone === 'good' ? 'gain' : (intelRow.tone === 'danger' || intelRow.tone === 'warn' ? 'loss' : ''))).join('');
     // Priority matters: with no quote yet (qty 0, or nothing affordable) creditReady is false by

@@ -1,4 +1,5 @@
 // Shared hold and salvage-bay math. Lazy slot adoption also handles pre-slot saves.
+import { copyShipStores, inShipStores, storeRoom, unpackShipStores } from './shipStores.js';
 import { frozenIndex } from '../data/rowIndex.js';
 import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
@@ -26,14 +27,14 @@ export function volumePerUnit(def) {
     acceptance math uses. Exported for quote paths that must predict what the hold takes. */
 export function cargoUnitVolume(state, commodityId) {
   const def = defOf(state, commodityId);
-  return def ? volumePerUnit(def) : 1;
+  return inShipStores(commodityId) ? 0 : def ? volumePerUnit(def) : 1;
 }
 
 // ---- CARGO-BUILD-1: the slot bag --------------------------------------------------------------
 // `cargo.slots` is a dense list of stacks [{commodityId, qty}] and `cargo.slotCount` the bag's
 // bound, derived from the hull cargoCap (slotCountForCargoCap). Entries beyond slotCount are the
 // over-cap tail: they stay aboard, block all adds, and drain first on removal. `cargo.items`
-// remains the commodity→total mirror every read site consumes; the cargo system owns both.
+// includes the pilot's ship stores. Only the freight rows need bag space.
 
 /** Units of `commodityId` one slot holds (20 ordinary / 10 bulky / 1 never-stack). */
 export function unitsPerSlotFor(state, commodityId) {
@@ -51,6 +52,7 @@ export function ensureSlots(state, cargo) {
   if (!Array.isArray(cargo.slots)) {
     cargo.slots = packItemsIntoSlots(cargo.items || {}, (id) => unitsPerSlotFor(state, id));
   }
+  unpackShipStores(cargo);
   return cargo;
 }
 
@@ -68,12 +70,12 @@ export function cargoFreeSlotCount(cargo) {
 
 /** The ONE admission helper (packet Part A): how many more units of `commodityId` the hold
  *  accepts right now — partial in-bag stacks first, then empty slots. Over-cap → 0. Persistent
- *  story items can never be refused, so they report Infinity and land as the over-cap tail. */
+ *  effects and the ship's supply racks are independent of that count. */
 export function slotFitFor(state, commodityId) {
   const cargo = state && state.player && state.player.cargo;
   const def = defOf(state, commodityId);
   if (!cargo || !def) return 0;
-  if (def.persistent) return Infinity;
+  if (inShipStores(commodityId)) return storeRoom(cargo.items, commodityId);
   // A route preview may inspect a legacy hold before the first transaction.
   // Pack only that case on a copy. Ordinary slot reads stay allocation-free.
   const slots = Array.isArray(cargo.slots) && Number.isFinite(cargo.slotCount) && cargo.slotCount > 0
@@ -88,7 +90,7 @@ export function slotsNeededForHold(state, cargoLike) {
   if (!cargo || !Array.isArray(cargo.slots)) return 0;
   const totals = new Map();
   for (const s of cargo.slots) {
-    if (s && s.qty > 0) totals.set(s.commodityId, (totals.get(s.commodityId) || 0) + s.qty);
+    if (s && s.qty > 0 && !inShipStores(s.commodityId)) totals.set(s.commodityId, (totals.get(s.commodityId) || 0) + s.qty);
   }
   let need = 0;
   for (const [id, qty] of totals) need += Math.ceil(qty / unitsPerSlotFor(state, id));
@@ -108,6 +110,7 @@ export function bagSections(state) {
       freeSlots: cargoFreeSlotCount(cargo),
       overCapacity: cargoOverCapacity(cargo),
     },
+    stores: { slots: Object.entries(copyShipStores(cargo?.items)).map(([commodityId, qty]) => ({ commodityId, qty })) },
     gear: { slots: gear.map((m) => ({ kind: 'module', defId: m && m.defId, instanceId: m && m.instanceId })), slotCount: null },
     salvage: bay ? { slots: bay.slots, slotCount: bay.slotCount, freeSlots: cargoFreeSlotCount(bay) } : null,
   };

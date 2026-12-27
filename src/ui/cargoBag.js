@@ -3,7 +3,7 @@
 // One key opens a small panel at the right edge — it never pauses a calm flight and never covers
 // the ship or the aim point. Square slots four across; each filled slot shows the item's icon, its
 // count in the corner and a thin bar when the stack is partial; bulky goods, sealed contract
-// freight and illegal goods carry a small mark. Three tabs: Cargo, Gear, Salvage. The header reads
+// freight and illegal goods carry a small mark. Separate freight, supplies, spares and salvage. The header reads
 // slots used of total, the hold's value at the market in reach, and its mass.
 //
 // Hands: drag a stack off the panel and let go to drop it as a crate beside the ship (Shift-drag
@@ -23,6 +23,7 @@ import { COMMODITY_BY_ID as CMDTY } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { CARGO_SLOTS } from '../data/cargoSlots.js';
 import { bagSections, salvageScrapValue, unitsPerSlotFor } from '../systems/cargoHold.js';
+import { storeCapacity } from '../systems/shipStores.js';
 import { reservedCargoQty } from '../systems/cargoReservations.js';
 import { bestKnownSellFor, calculateHoldWorth, resolveCargoSellPrice } from './market/tradeLogic.js';
 import { itemThumbHtml, injectItemThumbnailStyles } from './icons/itemThumbnails.js';
@@ -43,7 +44,8 @@ function moduleDef(id) {
 
 export const BAG_TABS = Object.freeze([
   { id: 'cargo', label: 'Cargo' },
-  { id: 'gear', label: 'Gear' },
+  { id: 'stores', label: 'Stores' },
+  { id: 'gear', label: 'Spares' },
   { id: 'salvage', label: 'Salvage' },
 ]);
 
@@ -97,7 +99,7 @@ export function bagModel(state, tab = 'cargo') {
   const sections = bagSections(state);
   if (tab === 'gear') {
     const gear = sections.gear.slots || [];
-    const count = Math.max(COLS * 2, Math.ceil(gear.length / COLS) * COLS);
+    const count = gear.length;
     const slots = [];
     for (let i = 0; i < count; i++) {
       const g = gear[i];
@@ -105,16 +107,18 @@ export function bagModel(state, tab = 'cargo') {
     }
     return { tab, slots, slotCount: count, used: gear.length, overCapacity: false, droppable: false };
   }
-  const sec = tab === 'salvage' ? sections.salvage : sections.cargo;
+  const stores = tab === 'stores';
+  const sec = stores ? sections.stores : tab === 'salvage' ? sections.salvage : sections.cargo;
   if (!sec) return { tab, slots: Array(COLS * 2).fill(null), slotCount: 0, used: 0, overCapacity: false, droppable: false, empty: true };
   const list = Array.isArray(sec.slots) ? sec.slots : [];
-  const count = Math.max(sec.slotCount || 0, list.length);
+  const bound = stores ? list.length : sec.slotCount || 0;
+  const count = Math.max(bound, list.length);
   const slots = [];
   for (let i = 0; i < count; i++) {
     const s = list[i];
     if (!s || !(s.qty > 0)) { slots.push(null); continue; }
     const def = CMDTY.get(s.commodityId);
-    const cap = Math.max(1, unitsPerSlotFor(state, s.commodityId) || CARGO_SLOTS.stackOrdinary);
+    const cap = stores ? storeCapacity(s.commodityId) : Math.max(1, unitsPerSlotFor(state, s.commodityId) || CARGO_SLOTS.stackOrdinary);
     const purity = tab === 'cargo' ? lotPurityTag(state, s.commodityId) : null;
     slots.push({
       index: i,
@@ -126,23 +130,23 @@ export function bagModel(state, tab = 'cargo') {
       purityTag: purity ? purity.tag : null,
       purityPct: purity ? purity.pct : null,
       purityYieldMult: purity ? purity.yieldMult : null,
-      bulky: cap === CARGO_SLOTS.stackBulky,
+      bulky: !stores && cap === CARGO_SLOTS.stackBulky,
       sealed: tab === 'cargo' && reservedCargoQty(state, s.commodityId) > 0,
       illegal: !!(def && def.legality && def.legality !== 'legal'),
-      over: i >= (sec.slotCount || 0),
+      over: i >= bound,
     });
   }
   return {
-    tab, slots, slotCount: sec.slotCount || 0,
-    used: Math.min(list.length, sec.slotCount || 0),
-    overCapacity: list.length > (sec.slotCount || 0),
+    tab, slots, slotCount: bound,
+    used: Math.min(list.length, bound),
+    overCapacity: list.length > bound,
     droppable: tab === 'cargo',
   };
 }
 
 const CSS = `
 .sf-bag { position:absolute; z-index:40; top:calc(92px + var(--sf-safe-inset-top, 0px)); right:calc(20px + var(--sf-safe-inset-right, 0px));
-  width:262px; min-height:220px;
+  width:min(322px, 92vw); min-height:220px;
   /* Ends above the minimap at every size (the minimap grows with the viewport). */
   max-height:calc(100% - 92px - 262px - max(0px, (100vh - 720px) * .1) - var(--sf-safe-inset-top, 0px)); display:none; flex-direction:column; gap:8px; padding:10px 12px 12px;
   color:#eef4f4; font:500 13px/1.25 var(--visor-font, var(--dp-face-read, sans-serif));
@@ -151,13 +155,15 @@ const CSS = `
 .sf-bag, .sf-bag button { text-transform:none; letter-spacing:.01em; }
 .sf-bag__gridwrap { flex:1 1 auto; min-height:118px; }
 .sf-bag.is-open { display:flex; }
+/* The passive flight HUD disables hits on its direct children. Only the open bag is interactive. */
+#hud > .sf-bag.is-open { pointer-events:auto; }
 .sf-bag__head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .sf-bag__title { font-weight:700; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:#fff1cf; }
 .sf-bag__close { min-height:28px; padding:2px 9px; border:1px solid rgb(188 222 234 / .4); background:rgb(16 34 46 / .7);
   color:#dfeaee; font:600 12px/1 inherit; cursor:pointer; }
 .sf-bag__close kbd { margin-left:6px; font:700 12px/1 inherit; color:#15202b; background:#faf0d0; padding:1px 4px; border-radius:2px; }
 .sf-bag__tabs { display:flex; gap:4px; }
-.sf-bag__tab { flex:1 1 0; min-height:30px; border:1px solid rgb(188 222 234 / .26); background:rgb(12 26 36 / .6);
+.sf-bag__tab { flex:1 1 0; min-height:34px; border:1px solid rgb(188 222 234 / .26); background:rgb(12 26 36 / .6);
   color:#b9cbd2; font:600 13px/1 inherit; cursor:pointer; }
 .sf-bag__tab[aria-selected="true"] { color:#15202b; background:#e8d3a4; border-color:#e8d3a4; }
 .sf-bag__meta { font-size:12px; color:#b9cbd2; display:flex; flex-wrap:wrap; gap:2px 10px; }
@@ -231,7 +237,13 @@ body .sf-bag__title kbd { display:inline-grid; place-items:center; min-width:20p
 body .sf-bag__close { display:inline-flex; align-items:center; background:#1c1f26; border:1px solid rgb(242 240 234 / .16); border-radius:2px; color:#f4f2ec; padding:3px 9px; }
 body .sf-bag__close:is(:hover, :focus-visible) { background:#272b34; border-color:rgb(242 240 234 / .3); }
 body .sf-bag__close kbd { background:#0c0e12; color:rgb(242 240 234 / .78); border-radius:4px; box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); }
-body .sf-bag__tab { background:#1a1d23; border:1px solid rgb(242 240 234 / .14); border-radius:2px; color:rgb(242 240 234 / .78); }
+.sf-bag__grid.is-list { grid-template-columns:minmax(0,1fr); }
+.sf-bag__grid.is-list .sf-bag__slot { display:grid; grid-template-columns:40px minmax(0,1fr) auto; gap:8px; align-items:center; justify-items:start; min-height:52px; max-height:none; aspect-ratio:auto; padding:5px 10px 5px 6px; text-align:left; }
+.sf-bag__grid.is-list .sf-bag__slot.is-picked { transform:none; }
+.sf-bag__grid.is-list .sf-bag__name { font-size:13px; line-height:1.2; letter-spacing:0; overflow-wrap:anywhere; }
+.sf-bag__grid.is-list .sf-bag__count { position:static; justify-self:end; color:#ffda8e; font-variant-numeric:tabular-nums; }
+.sf-bag__grid.is-list .sf-bag__mark { left:1px; right:auto; }
+body .sf-bag__tab { min-width:0; padding:3px 1px; font:600 12px/1.1 var(--visor-font, sans-serif); letter-spacing:0; background:#1a1d23; border:1px solid rgb(242 240 234 / .14); border-radius:2px; color:rgb(242 240 234 / .78); }
 body .sf-bag__tab:hover { background:#242830; color:#f4f2ec; }
 body .sf-bag__tab[aria-selected="true"] { background:rgb(242 185 80 / .16); border-color:#f2b950; color:#ffd98c; }
 body .sf-bag__meta { color:rgb(242 240 234 / .68); font-size:12px; padding-bottom:2px; border-bottom:1px solid rgb(255 255 255 / .08); }
@@ -363,6 +375,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
   function render() {
     if (!open) return;
     model = bagModel(state, tab);
+    grid.classList.toggle('is-list', tab === 'stores' || tab === 'gear');
     for (const [id, b] of tabBtns) b.setAttribute('aria-selected', String(id === tab));
     // Header: slots used of total, value at the market in reach, mass.
     if (tab === 'cargo') {
@@ -375,7 +388,9 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       meta.append(used, val, m);
       if (model.overCapacity) meta.appendChild(el(doc, 'span', 'is-over', 'Over capacity: drop a stack'));
     } else if (tab === 'gear') {
-      meta.textContent = model.used ? `${counted(model.used, 'unfitted part')} · fit them at a station` : 'No unfitted parts aboard';
+      meta.textContent = `${counted(model.used, 'spare part')} · Swap owned gear in the Shipyard`;
+    } else if (tab === 'stores') {
+      meta.textContent = model.used ? 'Supplies and effects · No cargo space used' : 'No supplies or personal effects aboard';
     } else {
       meta.textContent = model.empty ? 'No salvage bay on this hull' : `Salvage bay · ${model.slots.filter(Boolean).length} / ${model.slotCount} slots · cash in at any station`;
     }
@@ -391,7 +406,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
   }
 
   function paintSlot(b, i, s) {
-    const sig = s ? `${s.kind}|${s.commodityId || s.defId}|${s.qty}|${s.cap}|${s.sealed}|${s.illegal}|${s.over}|${s.purityTag || ''}` : 'empty';
+    const sig = s ? `${tab}|${s.kind}|${s.commodityId || s.defId}|${s.qty}|${s.cap}|${s.sealed}|${s.illegal}|${s.over}|${s.purityTag || ''}` : 'empty';
     if (slotSig[i] === sig) return;
     const prevQty = slotSig[i] && slotSig[i] !== 'empty' ? Number(slotSig[i].split('|')[2]) : null;
     slotSig[i] = sig;
@@ -412,11 +427,14 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       : { id: s.commodityId, kind: 'commodity', category: def && def.category, legality: def && def.legality };
     try { b.insertAdjacentHTML('beforeend', itemThumbHtml(thumbInput, { size: 'md', showPips: false })); }
     catch { b.appendChild(el(doc, 'span', null, s.name.slice(0, 3))); }
+    const list = tab === 'stores' || tab === 'gear';
+    if (list) b.appendChild(el(doc, 'span', 'sf-bag__name', s.name));
     if (s.cap > 1) {
-      const count = el(doc, 'span', 'sf-bag__count', String(s.qty));
+      const qty = list && Number.isFinite(s.cap) ? `${s.qty}/${s.cap}` : String(s.qty);
+      const count = el(doc, 'span', 'sf-bag__count', qty);
       if (prevQty != null && prevQty !== s.qty) count.classList.add('is-tick');
       b.appendChild(count);
-      if (s.qty < s.cap) {
+      if (Number.isFinite(s.cap) && s.qty < s.cap) {
         const fill = el(doc, 'span', 'sf-bag__fill');
         const bar = el(doc, 'i');
         bar.style.transform = `scaleX(${Math.max(0.04, s.qty / s.cap).toFixed(3)})`;
@@ -438,7 +456,8 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       b.appendChild(tagEl);
     }
     const marks = [s.sealed && 'sealed for a contract', s.bulky && 'bulky', s.illegal && 'illegal here', s.over && 'over capacity', s.purityTag].filter(Boolean).join(', ');
-    b.setAttribute('aria-label', `${s.name}${s.cap > 1 ? `, ${s.qty} of ${s.cap}` : ''}${marks ? `, ${marks}` : ''}`);
+    const amount = !Number.isFinite(s.cap) ? `, ${s.qty}` : s.cap > 1 ? `, ${s.qty} of ${s.cap}` : '';
+    b.setAttribute('aria-label', `${s.name}${amount}${marks ? `, ${marks}` : ''}`);
   }
 
   function showCard(i) {
@@ -449,10 +468,15 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     card.textContent = '';
     card.appendChild(el(doc, 'b', null, s.kind === 'module' ? s.name : `${s.name} · ${s.qty}`));
     if (s.kind === 'module') {
-      card.appendChild(el(doc, 'div', null, 'Unfitted part. Fit it at a station Shipworks.'));
+      card.appendChild(el(doc, 'div', null, 'Unfitted part. Fit it in the Shipyard at a station.'));
       return;
     }
-    if (model.tab === 'salvage') {
+    if (model.tab === 'stores') {
+      const rack = s.commodityId === 'cmdty_munitions' ? 'Magazine' : 'Impulse rack';
+      card.appendChild(el(doc, 'div', null, Number.isFinite(s.cap)
+        ? `${rack} · ${s.qty} / ${s.cap} · Separate from cargo`
+        : 'Travels with you when you change ships.'));
+    } else if (model.tab === 'salvage') {
       // The bay is never sold at market: docking cashes it in at the scrap rate (cargo.js
       // cashInSalvage), so the card quotes the dock's own number, not a market ask.
       const stack = salvageScrapValue(state, s.commodityId, s.qty);
@@ -515,8 +539,8 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     }
     if (s) showCard(picked);
     hint.hidden = !card.hidden && !!s;
-    hint.textContent = s
-      ? (droppable ? 'Pick another slot to move it there, or Drop to set it outside.' : 'Parts and salvage stay aboard until a station.')
+    hint.textContent = tab === 'stores' ? 'These stay with you when you change ships.' : s
+      ? (droppable ? 'Pick another slot to move it there, or Drop to set it outside.' : 'This item stays aboard.')
       : (model && model.droppable ? 'Drag a stack out of the bag to drop it in space. Shift-drag drops half.' : 'Open Cargo to move or drop stacks.');
   }
 
@@ -580,11 +604,12 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
   // --- keyboard -------------------------------------------------------------------------------
   function onSlotKey(ev, i) {
     const n = model ? model.slots.length : 0;
+    const stride = tab === 'stores' || tab === 'gear' ? 1 : COLS;
     let to = -1;
     if (ev.key === 'ArrowRight') to = Math.min(n - 1, i + 1);
     else if (ev.key === 'ArrowLeft') to = Math.max(0, i - 1);
-    else if (ev.key === 'ArrowDown') to = Math.min(n - 1, i + COLS);
-    else if (ev.key === 'ArrowUp') to = Math.max(0, i - COLS);
+    else if (ev.key === 'ArrowDown') to = Math.min(n - 1, i + stride);
+    else if (ev.key === 'ArrowUp') to = Math.max(0, i - stride);
     else if (ev.key === 'Delete' || ev.key === 'Backspace') {
       ev.preventDefault(); ev.stopPropagation();
       if (picked >= 0) dropPicked(false); else dropStack(i, ev.shiftKey);

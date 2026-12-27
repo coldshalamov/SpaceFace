@@ -6,6 +6,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { core } from '../src/core/coreSystem.js';
 import { economy, AMMO_BATCH } from '../src/systems/economy.js';
 import { stationServices } from '../src/systems/stationServices.js';
+import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
+import { addCargo } from '../src/systems/cargo.js';
 
 // §1.8 unreadable-feedback edge: every docked service verb answers its player — the repair
 // bench says "Hull already intact", the wash says "already clean", the note says "No note on
@@ -54,14 +56,34 @@ test('a refuel at a full tank says so instead of doing nothing', () => {
   assert.equal(state.player.credits, 10_000, 'a full tank costs nothing');
 });
 
-test('a munitions ask with no amount buys like the dock button does — batch, hold permitting', () => {
+test('a munitions ask with no amount buys like the dock button does — a magazine at a time', () => {
   const { econ, state, toasts } = dockedSim({ credits: 100_000 });
   econ.handleService({ type: 'ammo' });
   const bought = toasts.find((t) => /Bought \d+ munitions/.test(t.text));
   assert.ok(bought, JSON.stringify(toasts));
   const count = Number(/Bought (\d+) munitions/.exec(bought.text)[1]);
-  assert.ok(count > 0 && count <= AMMO_BATCH, `default fill is batch-sized, hold-clamped (${count})`);
+  assert.ok(count > 0 && count <= AMMO_BATCH, `default fill is magazine-sized (${count})`);
   assert.equal(state.player.credits, 100_000 - count * 12, 'the charge matches the voiced count');
+});
+
+test('the magazine quote and service both top off with a completely full freight hold', () => {
+  const { state, econ, player, toasts } = dockedSim();
+  const hold = state.player.cargo;
+  hold.slotCount = 1;
+  addCargo(state, 'cmdty_ore_iron', 20);
+  addCargo(state, 'cmdty_munitions', AMMO_BATCH - 2);
+  hold.capVolume = hold.usedVolume;
+  const quote = serviceQuote('ammo', state, player);
+  assert.equal(quote.amount, 2);
+  assert.match(quote.detail, /Magazine/);
+  state.player.credits = quote.cost;
+  econ.handleService({ type: 'ammo' });
+  assert.equal(hold.items.cmdty_munitions, AMMO_BATCH);
+  assert.equal(state.player.credits, 0);
+  assert.equal(hold.slots.length, 1);
+  assert.equal(serviceQuote('ammo', state, player).disabledReason, 'magazine full');
+  econ.handleService({ type: 'ammo' });
+  assert.ok(toasts.some(t => /Magazine full/.test(t.text)));
 });
 
 test('an explicit zero munitions ask is answered, not swallowed', () => {

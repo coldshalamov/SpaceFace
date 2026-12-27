@@ -16,6 +16,7 @@ import { quoteProvenance } from '../marketIntelligence.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
 import { SECTORS } from '../../data/sectors.js';
 import { effectiveSectorFor } from '../../systems/sectorForecast.js';
+import { inShipStores } from '../../systems/shipStores.js';
 import { isUnsellableCargo, sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { slotFitFor } from '../../systems/cargoHold.js';
 import { formatCount } from '../numberFormat.js';
@@ -238,13 +239,17 @@ export function explainDeniedLoad(denial) {
 }
 
 /** Keep the entered amount intact until the pilot explicitly picks the smaller order. */
-export function marketLimitingFactor({ mode, qty, maxAffordable, creditCap, stockCap, holdCap } = {}) {
+export function marketLimitingFactor({ mode, qty, maxAffordable, creditCap, stockCap, holdCap, commodityId } = {}) {
   const max = Math.max(0, Math.floor(Number(maxAffordable) || 0));
   if (max && qty <= max) return null;
   const units = max.toLocaleString('en-US') + (max === 1 ? ' unit' : ' units');
   const reason = (factor, sentence) => ({ factor, sentence, maxAffordable: max });
   if (mode === 'sell') return reason('held', max ? units + ' available to sell.' : 'No sellable cargo aboard.');
   if (max === stockCap) return reason('stock', max ? 'Station can spare ' + units + '.' : 'Station stock depleted.');
+  if (max === holdCap && inShipStores(commodityId)) {
+    const rack = commodityId === 'cmdty_munitions' ? 'Magazine' : 'Impulse rack';
+    return reason('stores', max ? rack + ' has room for ' + units + '.' : rack + ' full.');
+  }
   if (max === holdCap) return reason('hold', max ? 'Room for ' + units + '.' : 'Hold full.');
   if (max === creditCap) return reason('credits', max ? 'Credits cover ' + units + '.' : 'Short on credits.');
   return reason('quote', max ? 'Station can quote ' + units + '.' : 'Live quote unavailable.');
@@ -577,6 +582,7 @@ export function computeBestTrades(state, hereStationId, options = {}) {
     });
   };
   for (const cmdtyId in hereMarket) {
+    if (inShipStores(cmdtyId)) continue; // Bulk freight suggestions never ask the pilot to fill a supply rack.
     const entry = hereMarket[cmdtyId];
     if (!entry || !(Number(entry.lastBuy) > 0)) continue;
     const def = COMMODITY_BY_ID.get(cmdtyId);
@@ -771,6 +777,7 @@ export function calculateHoldWorth(state, ctx) {
   let hasUnsellable = false;
 
   for (const [cmdtyId, qtyVal] of Object.entries(items)) {
+    if (inShipStores(cmdtyId)) continue;
     const qty = Math.max(0, Math.floor(Number(qtyVal) || 0));
     if (qty <= 0) continue;
     const freeQty = sellableCargoQuantity(s, cmdtyId);

@@ -1,5 +1,5 @@
 // CARGO-BAG-UI: the bag's read model — square slots four across, counts and partial fills,
-// Bulky / illegal / over-capacity marks, three tabs — and the gestures speak only owner intents.
+// Bulky / illegal / over-capacity marks, separate stores — and the gestures speak only owner intents.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bagModel, bagItemName, BAG_TABS } from '../src/ui/cargoBag.js';
@@ -14,8 +14,17 @@ function stateWith(slots, slotCount = 8, extra = {}) {
   };
 }
 
-test('three tabs: Cargo, Gear, Salvage', () => {
-  assert.deepEqual(BAG_TABS.map((t) => t.label), ['Cargo', 'Gear', 'Salvage']);
+test('ship stores and spares are separate from removable freight', () => {
+  assert.deepEqual(BAG_TABS.map((t) => t.label), ['Cargo', 'Stores', 'Spares', 'Salvage']);
+  const state = stateWith([{ commodityId: 'cmdty_ore_iron', qty: 20 }], 1);
+  Object.assign(state.player.cargo.items, { cmdty_impulse_charge: 2, cmdty_unclassified_composite: 1 });
+  const stores = bagModel(state, 'stores');
+  assert.equal(stores.droppable, false);
+  assert.equal(stores.overCapacity, false);
+  assert.equal(stores.slots[0].cap, 10);
+  assert.equal(stores.slots[0].bulky, false);
+  assert.equal(stores.slots[1].cap, Infinity);
+  assert.equal(bagModel(state).used, 1);
 });
 
 test('a stack shows its count, its stack size and whether it is partial; empty slots stay slots', () => {

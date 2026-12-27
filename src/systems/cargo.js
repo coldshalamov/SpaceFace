@@ -1,3 +1,4 @@
+import { copyShipStores, inShipStores, storeRoom } from './shipStores.js';
 import {
   unitsPerSlotFor, ensureSlots, ensureBaySlots, defOf, volumePerUnit, SALVAGE_BAY,
   salvageBayCap, commodityName, salvageBaySlotCount, FOOTPRINTS, PERSISTENT_FOOTPRINT,
@@ -10,12 +11,8 @@ export {
 import { runIds } from '../core/runIdentity.js';
 import { receiveCinderglassPod } from '../features/cinderglassJob/ownerSeams.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
-// Cargo system (ARCHITECTURE §0.6 single-writer, §0.12/§0.13 cargo shape, spec 02-mining-ores-cargo).
-// Owns state.player.cargo = { slots:[{commodityId,qty}], slotCount, items:{[cmdtyId]:qty} (derived
-// mirror), usedVolume, usedMass, capVolume, capMass } — CARGO-BUILD-1 slot-bag law (R22, 06 §5.5).
-// SLOTS are the only hard admission cap; usedVolume/usedMass stay computed readouts for handling,
-// customs and HUD. All cargo mutation funnels through addCargo/removeCargo so the items mirror and
-// the usedVolume/usedMass caches never desync. The salvage bay joins the same shape.
+// The pilot's manifest combines slotted freight and independent ship stores.
+// Only freight adds hold mass and volume. Parked stores and salvage use raw slots.
 
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
@@ -25,7 +22,6 @@ import {
 import { spawnJettisonedCargoPod, volatileThrowSpeedScale } from './lootShards.js';
 import { KESSLER_SCALE } from '../data/kessler.js';
 import { kesslerPadPosition } from './kesslerScaleWorksite.js';
-import { getDerivedStats } from './shipSpec.js';
 import { shipworksStationAccess } from './shipworksAccess.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeSource, tallyThreeFingerprint } from '../data/tallyThree.js';
 import { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
@@ -250,9 +246,9 @@ function writeDockSpill(state, commodityId, count) {
   cargo.dockSpill = { commodityId, count: qty };
 }
 
-/** Rebuild the derived items mirror from the slot list. */
-export function syncItemsFromSlots(cargo) {
-  const items = {};
+/** Rebuild freight totals, retaining the pilot's supplies only on the active hold. */
+export function syncItemsFromSlots(cargo, pilot = true) {
+  const items = pilot ? copyShipStores(cargo.items) : {};
   if (Array.isArray(cargo.slots)) {
     for (const s of cargo.slots) {
       if (s && s.qty > 0 && typeof s.commodityId === 'string') {
@@ -327,7 +323,7 @@ export function selectedJettisonLot(state) {
     return sellableCargoQuantity(state, focus, claimsCtx) > 0 ? focus : null;
   }
   const ids = Object.keys(items)
-    .filter((id) => Number(items[id]) > 0 && sellableCargoQuantity(state, id, claimsCtx) > 0)
+    .filter((id) => !inShipStores(id) && Number(items[id]) > 0 && sellableCargoQuantity(state, id, claimsCtx) > 0)
     .sort();
   return ids[0] || null;
 }
@@ -335,7 +331,7 @@ export function selectedJettisonLot(state) {
 function jettisonRefusalText(state) {
   const items = state && state.player && state.player.cargo && state.player.cargo.items;
   if (!items || typeof items !== 'object') return 'Hold is empty';
-  const held = Object.keys(items).some((id) => Number(items[id]) > 0);
+  const held = Object.keys(items).some((id) => !inShipStores(id) && Number(items[id]) > 0);
   return held ? 'That lot is sealed — it stays aboard' : 'Hold is empty';
 }
 
@@ -539,11 +535,7 @@ function richLotSourcesForQty(cargo, commodityId, qty) {
   return allocations;
 }
 
-/** Add `qty` units of `commodityId` to the player hold. Clamps to remaining SLOTS (the only
- *  hard admission cap): partial in-bag stacks fill first, then empty slots. Persistent story
- *  items can never be refused — they land as the over-cap tail if the bag is already full.
- *  Updates the usedVolume/usedMass caches incrementally (so back-to-back adds in one tick respect
- *  the cap and the emitted totals are accurate). Returns the amount actually accepted. */
+/** Freight fills partial stacks first. Personal effects and supplies go straight to stores. */
 export function addCargo(state, commodityId, qty, lotSource = null) {
   const cargo = state.player.cargo;
   const def = defOf(state, commodityId);
@@ -551,19 +543,23 @@ export function addCargo(state, commodityId, qty, lotSource = null) {
   if (!def || requested <= 0 || !cargo) return 0;
   ensureSlots(state, cargo);
   const ups = unitsPerSlotForDef(def);
-  const fit = def.persistent ? requested
-    : slotUnitsFit(cargo.slots, cargo.slotCount, commodityId, ups);
+  const supply = inShipStores(commodityId);
+  const fit = supply ? storeRoom(cargo.items, commodityId) : slotUnitsFit(cargo.slots, cargo.slotCount, commodityId, ups);
   const accepted = Math.max(0, Math.min(requested, fit));
   if (accepted > 0) {
-    fillSlots(cargo.slots, cargo.slotCount, commodityId, accepted, ups, { overflow: !!def.persistent });
-    syncItemsFromSlots(cargo);
-    cargo.usedVolume += accepted * volumePerUnit(def);
-    cargo.usedMass += accepted * def.mass;
+    if (supply) {
+      cargo.items[commodityId] = (cargo.items[commodityId] || 0) + accepted;
+    } else {
+      fillSlots(cargo.slots, cargo.slotCount, commodityId, accepted, ups);
+      syncItemsFromSlots(cargo);
+      cargo.usedVolume += accepted * volumePerUnit(def);
+      cargo.usedMass += accepted * def.mass;
+    }
     if (lotSource) appendRichLot(cargo, lotSource, commodityId, accepted);
     emitChanged(state, cargo);
   }
   const bus = busForState(state);
-  if (accepted < requested && bus) bus.emit('cargo:full', { commodityId });
+  if (!supply && accepted < requested && bus) bus.emit('cargo:full', { commodityId });
   return accepted;
 }
 
@@ -573,7 +569,7 @@ function ensureBay(state) {
     player.salvageBay = { slots: [], slotCount: salvageBaySlotCount(state), items: {}, usedVolume: 0 };
   }
   const bay = ensureBaySlots(state, player);
-  if (!bay.items || typeof bay.items !== 'object') syncItemsFromSlots(bay);
+  if (!bay.items || typeof bay.items !== 'object') syncItemsFromSlots(bay, false);
   return bay;
 }
 
@@ -589,7 +585,7 @@ export function addSalvage(state, commodityId, qty) {
   const accepted = Math.max(0, Math.min(requested, fit));
   if (accepted > 0) {
     fillSlots(bay.slots, bay.slotCount, commodityId, accepted, ups);
-    syncItemsFromSlots(bay);
+    syncItemsFromSlots(bay, false);
     bay.usedVolume = (Number(bay.usedVolume) || 0) + accepted * volPerU;
     const bus = busForState(state);
     if (bus) bus.emit('salvage:changed', { used: Math.round(bay.usedVolume), cap: Math.round(salvageBayCap(state)) });
@@ -669,7 +665,7 @@ export function removeSalvageBayCargo(state, commodityId, requested) {
   if (!amount) return 0;
   const removed = removeUnitsFromSlots(bay, commodityId, amount);
   if (removed <= 0) return 0;
-  syncItemsFromSlots(bay);
+  syncItemsFromSlots(bay, false);
   bay.usedVolume = Math.max(0, (Number(bay.usedVolume) || 0) - removed * (def.vol || 1));
   return removed;
 }
@@ -722,6 +718,14 @@ export function removeCargo(state, commodityId, qty) {
   const def = defOf(state, commodityId);
   const requested = finiteWholePickupAmount(qty);
   if (!def || requested <= 0 || have <= 0) return 0;
+  if (inShipStores(commodityId)) {
+    const removed = Math.min(requested, have);
+    if (removed === have) delete cargo.items[commodityId];
+    else cargo.items[commodityId] = have - removed;
+    decrementRichLots(cargo, commodityId, removed);
+    emitChanged(state, cargo);
+    return removed;
+  }
   const removed = removeUnitsFromSlots(cargo, commodityId, Math.min(requested, have));
   if (removed <= 0) return 0;
   settleRemoval(state, cargo, commodityId, removed, def);
@@ -807,26 +811,16 @@ export function moveCargoStack(state, from, to) {
 /** Sort the bag: consolidate each commodity into full stacks (sorted id order), partial stacks
  *  merge into one. The over-cap tail stays aboard — sorting never deletes units. */
 export function sortCargoBag(state) {
-  const cargo = state && state.player && state.player.cargo;
+  const cargo = state?.player?.cargo;
   if (!ensureSlots(state, cargo)) return 0;
-  const totals = new Map();
+  const totals = {};
   for (const s of cargo.slots) {
-    if (s && s.qty > 0) totals.set(s.commodityId, (totals.get(s.commodityId) || 0) + s.qty);
+    if (s?.qty > 0) totals[s.commodityId] = (totals[s.commodityId] || 0) + s.qty;
   }
-  const slots = [];
-  for (const id of [...totals.keys()].sort()) {
-    const ups = unitsPerSlotFor(state, id);
-    let left = totals.get(id);
-    while (left > 0) {
-      const take = Math.min(left, ups);
-      slots.push({ commodityId: id, qty: take });
-      left -= take;
-    }
-  }
-  cargo.slots = slots;
+  cargo.slots = packItemsIntoSlots(totals, id => unitsPerSlotFor(state, id));
   syncItemsFromSlots(cargo);
   emitChanged(state, cargo);
-  return slots.length;
+  return cargo.slots.length;
 }
 
 export const cargo = {
@@ -1185,7 +1179,7 @@ export const cargo = {
     cargo.usedMass = mass;
     const bay = ensureBaySlots(state, state.player);
     if (bay) {
-      syncItemsFromSlots(bay);
+      syncItemsFromSlots(bay, false);
       let bayVol = 0;
       for (const s of bay.slots) {
         if (!s || s.qty <= 0) continue;
@@ -1235,13 +1229,13 @@ export const cargo = {
     if (!Array.isArray(store.slots)) {
       store.slots = packItemsIntoSlots(store.items || {}, (id) => unitsPerSlotFor(state, id));
     }
-    if (!store.items || typeof store.items !== 'object') syncItemsFromSlots(store);
+    if (!store.items || typeof store.items !== 'object') syncItemsFromSlots(store, false);
     if (!Array.isArray(store.richLots)) store.richLots = [];
     return store;
   },
 
   _syncParkedCaches(state, store) {
-    syncItemsFromSlots(store);
+    syncItemsFromSlots(store, false);
     let vol = 0;
     let mass = 0;
     for (const s of store.slots || []) {
@@ -1283,6 +1277,7 @@ export const cargo = {
     const claimsCtx = beginCargoClaims();
     let mustCarrySlots = 0;
     for (const id of Object.keys(live.items)) {
+      if (inShipStores(id)) continue;
       const held = Math.floor(Number(live.items[id]) || 0);
       const keep = Math.min(held, reservedCargoQuantity(state, id, claimsCtx));
       if (keep <= 0) continue;
@@ -1296,6 +1291,7 @@ export const cargo = {
 
     const store = this._parkedStore(from, state);
     for (const id of Object.keys(live.items)) {
+      if (inShipStores(id)) continue;
       const held = Math.floor(Number(live.items[id]) || 0);
       const keep = Math.min(held, reservedCargoQuantity(state, id, claimsCtx));
       const parkedQty = held - keep;
@@ -1303,7 +1299,7 @@ export const cargo = {
       // Parked holds are uncapped: every parked unit lands as stacks on that hull's record.
       fillSlots(store.slots, Infinity, id, parkedQty, unitsPerSlotFor(state, id), { overflow: true });
       removeUnitsFromSlots(live, id, parkedQty);
-      syncItemsFromSlots(store);
+      syncItemsFromSlots(store, false);
       for (const lot of richLotSourcesForQty(live, id, parkedQty)) appendRichLot(store, lot, id, lot.richQty);
       decrementRichLots(live, id, parkedQty);
     }
@@ -1367,9 +1363,6 @@ export const cargo = {
     const source = dir === 'load' ? (owned.cargo ? this._parkedStore(owned, state) : null) : live;
     if (!source) return false;
     const target = dir === 'load' ? live : this._parkedStore(owned, state);
-    const targetSlotCount = dir === 'load'
-      ? Math.max(0, Math.floor(Number(live.slotCount) || 0))
-      : slotCountForCargoCap(Math.max(0, Number(getDerivedStats(owned.defId, owned.fittings || [], p).cargoCap) || 0));
     const ids = (commodityId ? [commodityId] : Object.keys(source.items))
       .filter((id) => Math.floor(Number(source.items[id]) || 0) > 0)
       .sort();
@@ -1383,22 +1376,19 @@ export const cargo = {
       if (dir === 'stow') want = Math.min(want, sellableCargoQuantity(state, id, claimsCtx));
       if (qty != null) want = Math.min(want, Math.max(0, Math.floor(Number(qty) || 0)));
       if (want <= 0) continue;
-      const ups = unitsPerSlotForDef(def);
-      const fit = target === live
-        ? slotUnitsFit(target.slots, targetSlotCount, id, ups)
-        : want; // parked holds are uncapped — the deck crew stows whatever the pilot releases
-      const accepted = Math.min(want, fit);
-      if (accepted <= 0) continue;
-      fillSlots(target.slots, target === live ? targetSlotCount : Infinity, id, accepted, ups, { overflow: target !== live });
-      syncItemsFromSlots(target);
-      target.usedVolume = (Number(target.usedVolume) || 0) + accepted * volumePerUnit(def);
-      target.usedMass = (Number(target.usedMass) || 0) + accepted * def.mass;
+      if (source === live && inShipStores(id)) continue;
+      const accepted = target === live ? addCargo(state, id, want) : want;
+      if (!accepted) continue;
+      if (target !== live) {
+        fillSlots(target.slots, Infinity, id, accepted, unitsPerSlotForDef(def), { overflow: true });
+        syncItemsFromSlots(target, false);
+      }
       removeUnitsFromSlots(source, id, accepted);
       for (const lot of richLotSourcesForQty(source, id, accepted)) appendRichLot(target, lot, id, lot.richQty);
       decrementRichLots(source, id, accepted);
       moved += accepted;
     }
-    syncItemsFromSlots(source);
+    syncItemsFromSlots(source, source === live);
     this._syncParkedCaches(state, dir === 'load' ? source : target);
     if (owned.cargo && owned.cargo.items && !Object.keys(owned.cargo.items).length) delete owned.cargo;
     this.recompute(state);
@@ -1893,7 +1883,8 @@ export const cargo = {
           // the units land back as stacks (over-cap tail included), never as a written total.
           const hold = state.player.cargo;
           const retDef = defOf(state, commodityId);
-          fillSlots(hold.slots, hold.slotCount, commodityId, retained,
+          if (inShipStores(commodityId)) hold.items[commodityId] = (hold.items[commodityId] || 0) + retained;
+          else fillSlots(hold.slots, hold.slotCount, commodityId, retained,
             retDef ? unitsPerSlotForDef(retDef) : 20, { overflow: true });
           for (const source of richSources) {
             const amount = source.richQty - (acceptedRich.get(source.lotId) || 0);

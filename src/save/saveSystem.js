@@ -1,3 +1,4 @@
+import { appendStoresToManifest } from '../systems/shipStores.js';
 import { normalizeGearCollection } from '../systems/stationGear.js';
 import { freeProjectileSlot, projectileStoreFor } from '../core/projectileFlight.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
@@ -851,14 +852,13 @@ export const save = {
 
   _serializeCargo() {
     const c = this.state.player.cargo || {};
-    // CARGO-BUILD-1: the slot list is the hold; items stays serialized alongside as the derived
-    // mirror so older tooling and v23 fallback reads still see the same totals.
+    // One manifest on disk. Cargo separates stores from freight when the hold is restored.
     const out = {
       items: clonePlain(c.items || {}),
       capVolume: c.capVolume,
       capMass: c.capMass,
     };
-    if (Array.isArray(c.slots)) out.slots = clonePlain(c.slots);
+    if (Array.isArray(c.slots)) out.slots = appendStoresToManifest(clonePlain(c.slots), c.items);
     if (Number.isFinite(c.slotCount)) out.slotCount = c.slotCount;
     if (Array.isArray(c.richLots) && c.richLots.length) out.richLots = clonePlain(c.richLots);
     // Hull-burst overhaul slice D: the salvage bay rides the cargo record as an OPTIONAL key (absent = empty), so old
