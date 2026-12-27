@@ -159,7 +159,7 @@ import {
   tableOpeningCompositionWu,
   tableTravelSpeed,
 } from './tabletopPolicy.js';
-import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
+import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, isAutopilotGate, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
@@ -6231,7 +6231,7 @@ export function authoredUpgradePriority(job) {
   }
   if (isCriticalHubInCurrentSector(entity, live && live.world && live.world.currentSectorId)) return 1;
   const gate = boundPacketGate(job, live);
-  if (gate && gateNeedsArrivalAdmission(gate, live)) return 1.25;
+  if (gate && (isAutopilotGate(gate, live) || entityIsOnAuthoredGlassBand(gate, live))) return 1.25;
   const background = backgroundUpgradePriority(job);
   // A sector arrival hands this queue the destination's whole authored population in one burst, and
   // steady-flight admission is serial, so queue order decides what the player sees first. Staged
@@ -6453,15 +6453,6 @@ function firstFlightReadableGlassJob(job) {
     && entity && entity.alive !== false
     && (firstFlightReadableContactKind(entity) || firstFlightAuthoredPoiJob(job, live))
     && (entityIsOnReadableGlass(entity) || entity.mesh?.visible === true));
-}
-
-function gateNeedsArrivalAdmission(gate, live) {
-  if (entityIsOnAuthoredGlassBand(gate, live)) return true;
-  const autopilot = live.nav?.autopilot;
-  if (autopilot?.active !== true) return false;
-  if (autopilot.targetEntityId != null) return autopilot.targetEntityId === gate.id;
-  const target = autopilot.target;
-  return !!(target && gate.pos && target.x === gate.pos.x && target.z === gate.pos.z);
 }
 
 // Once the first paint has narrowed the hold to dressing, anything the player can hit passes

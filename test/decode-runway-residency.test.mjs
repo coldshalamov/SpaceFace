@@ -7,6 +7,7 @@ import { core } from '../src/core/coreSystem.js';
 import { shouldAutoTriggerAuthoredUpgrade } from '../src/render/partsLibrary.js';
 import {
   holdFirstFlightStreaming,
+  isHoldExemptMeshBuild,
   isEntityAuthoredUpgradeRelevant,
   isEntityMeshExpected,
   isEntityRenderRelevant,
@@ -63,6 +64,29 @@ test('evict stays farther than admit so a lip oscillation does not thrash', () =
   assert.ok(TABLE_RESIDENCY_EVICT_SECONDS > TABLE_RESIDENCY_PREFETCH_SECONDS);
   assert.ok(residencyEvictRadius() > residencyPrefetchRadius());
   assert.equal(authoredPrefetchRadius(), TABLE_AUTHORED_DECODE_SECONDS * TABLE_REFERENCE_SPEED_WU);
+});
+
+test('plotting a distant gate starts its mesh and decode before the opening hold ends', () => {
+  const { state } = boot();
+  const gate = { id: 164, type: 'station', alive: true, collides: true, radius: 32,
+    pos: { x: 4380, z: 110 }, data: { isGate: true, gateTo: 'sector_ceres_belt' } };
+  const empty = new Set();
+  state.render.activityFrame = { complete: true, renderGlassIds: empty, renderRunwayIds: empty };
+  const ap = { active: true, target: { ...gate.pos } };
+  state.nav = { autopilot: ap };
+  const admitted = (expected) => {
+    assert.equal(isHoldExemptMeshBuild(gate, state, empty), expected, 'first flight');
+    assert.equal(isEntityRenderRelevant(gate, state), expected, 'mesh creation');
+    assert.equal(isEntityAuthoredUpgradeRelevant(gate, state), expected, 'model admission');
+    assert.equal(willEntityEnterAuthoredUpgradeRunway(gate, state), expected, 'ongoing decode');
+  };
+  admitted(true);
+  ap.targetEntityId = 165;
+  admitted(false);
+  ap.targetEntityId = gate.id;
+  admitted(true);
+  ap.active = false;
+  admitted(false);
 });
 
 test('decode runway sees an inbound far hull and can request promote', () => {

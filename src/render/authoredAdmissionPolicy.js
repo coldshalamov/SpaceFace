@@ -48,6 +48,17 @@ export function authoredRunwayHorizonSeconds(entity) {
   return entity && entity.type === 'station' ? TABLE_DECODE_RUNWAY_SECONDS : TABLE_PROMOTE_HORIZON_SECONDS;
 }
 
+// Start the chosen gate's model when the course commits. Waiting for the first turn
+// to put it in the velocity cone can leave an empty objective marker at jump range.
+export function isAutopilotGate(entity, state) {
+  if (entity?.type !== 'station' || entity.data?.isGate !== true || entity.alive === false) return false;
+  const autopilot = state?.nav?.autopilot;
+  if (autopilot?.active !== true) return false;
+  if (autopilot.targetEntityId != null) return autopilot.targetEntityId === entity.id;
+  const target = autopilot.target;
+  return !!(target && entity.pos && target.x === entity.pos.x && target.z === entity.pos.z);
+}
+
 // Declared drawn footprint — the single read for both stamp slots: live writers go through
 // entity.data.placeTargetRadius while makeEntity spec keys land top-level. Reading only one
 // under-covers whichever carrier carries the other; top-level wins when both stamp.
@@ -82,6 +93,7 @@ export function willEntityEnterAuthoredUpgradeRunway(entity, state, {
   if (!entity || entity.alive === false) return false;
   if (entity.id === state?.playerId || entity.isPlayer === true) return true;
   if (entity.flags?.forceRender || entity.flags?.neverCull) return true;
+  if (isAutopilotGate(entity, state)) return true;
 
   const player = ctx ? ctx.player : playerEntity(state);
   const targetId = state?.player?.targetId != null
