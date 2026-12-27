@@ -6706,9 +6706,7 @@ _stepAnimation(now, dtSec = 0) {
     const zone = sectorId ? zoneAt(sectorId, localPos.x, localPos.z) : null;
     const zoneMeta = zone ? zoneTypeMeta(zone.type) : null;
     const zoneThreatLvl = zone ? zoneThreat(zone.type) : 0;
-    const zoneLine = zone
-      ? `${zone.name} · ${String(zoneMeta ? zoneMeta.label : zone.type).toLowerCase()}${zoneThreatLvl ? ` · ${zoneThreatLvl >= 3 ? 'dangerous' : zoneThreatLvl >= 2 ? 'some danger' : 'low danger'}` : ''}`
-      : 'Open sector space';
+    const zoneName = zone ? zone.name : 'Open sector space', zoneKind = zone ? `${String(zoneMeta ? zoneMeta.label : zone.type).toLowerCase()}${zoneThreatLvl ? ` · ${zoneThreatLvl >= 3 ? 'dangerous' : zoneThreatLvl >= 2 ? 'some danger' : 'low danger'}` : ''}` : ''; // kind and danger: a quiet second line
     // inf-lane-chatter-chart: flying inside a lane the boards still flag says so under the zone
     // row — the live talk only; a cooled warning stays on the zone's own record.
     const hereChatter = zone && sectorId ? laneChatterForZone(state, sectorId, zone.id) : null;
@@ -6759,8 +6757,8 @@ _stepAnimation(now, dtSec = 0) {
       </div>
       <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
         <div class="gm-ins-title">${remote ? escapeMapHtml(`Ship · ${sectorName}`) : 'You are here'}</div>
-        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
-        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
+        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span></span></div><div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
+        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneName)}${zoneKind ? `<span class="gm-ins-row-sub">${escapeMapHtml(zoneKind)}</span>` : ''}</span></div>
         ${hereChatterHtml}
         ${careersInner}
       </div>`;
@@ -9040,6 +9038,7 @@ _onCanvasDblClick(ev) {
         viewport: this._cameraViewport(w, h),
         layers: this._layers,
         factionNameOf,
+        holderLiftPx: this._view && this._view.level === 'galaxy' && this._galaxyTokenR > 0 ? Math.round(this._galaxyTokenR * 1.2 + 16) : 0, holderTopPx: this._clearField(w, h).y, // holder names clear their token and the veil
         state,
         // Fog comes from this screen's own charted check (the token layer's
         // law): uncharted sectors get ghost basins only. The terrain key
@@ -9153,7 +9152,7 @@ _draw() {
     const rail = rectOf('.gm-left-rail');
     const insp = rectOf('.gm-right-inspector');
     const ribbon = rectOf('#gm-route-ribbon');
-    const lever = rectOf('.gm-rail');
+    const lever = rectOf('.gm-rail'), head = rectOf('.gm-head'); // the field starts below the whole header plate
     // No chrome laid out (a headless fixture, or the frame before layout): the whole canvas.
     if (!rail && !insp && !lever) return fallback;
     // The wide chart's lens rail is a dock that opens OVER the map: the field is fitted to its grid
@@ -9169,6 +9168,7 @@ _draw() {
     if (lever && lever.bottom < h * 0.5) top = Math.max(top, lever.bottom + 12);
     bottom = Math.min(bottom, h - 62);
     if (ribbon && ribbon.top > h * 0.5 && ribbon.left < (left + right) / 2) bottom = Math.min(bottom, ribbon.top - 14);
+    if (head && head.top < h * 0.25 && head.bottom < h * 0.5 && head.width > w * 0.5 && bottom - (head.bottom + 12) > 160) top = Math.max(top, head.bottom + 12);
     let rect = { x: left, y: top, width: right - left, height: bottom - top };
     if (!(rect.width > 220 && rect.height > 160)) rect = fallback;
     let veilRight = null;

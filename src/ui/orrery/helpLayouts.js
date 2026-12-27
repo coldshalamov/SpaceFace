@@ -761,14 +761,19 @@ ${HF} .orr-hreg__secword:is(:hover, :focus-visible) { color:#f2f0ea !important; 
 ${HF} .orr-hreg__secword[aria-current="true"]:is(:hover, :focus-visible) { color:#ffd98c !important; }
 ${HF} .orr-hreg__sec { color:rgb(242 240 234 / .64) !important; font-weight:600 !important; font-size:12px !important; }
 /* keycaps: shared outdented HUD keycap finish */
-${HF} .orr-hreg__row .orr-hkey, ${HF} .orr-hkey--word, ${HF} .orr-hkey--small.orr-hkey--word {
+${HF} .orr-hreg__row .orr-hkey:not(.orr-hkey--text), ${HF} .orr-hkey--word:not(.orr-hkey--text), ${HF} .orr-hkey--small.orr-hkey--word:not(.orr-hkey--text) {
   background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
   border-radius:4px !important; box-shadow:var(--dp-fin-key) !important; color:#f4f5f7 !important;
   font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
   letter-spacing:0 !important; text-transform:none !important;
   padding:3px 8px !important; font-size:12px !important; font-weight:600 !important; }
 ${HF} .orr-hreg__row .orr-hkey::before, ${HF} .orr-hreg__row .orr-hkey::after { content:none !important; display:none !important; }
-${HF} .orr-hreg__row.is-echo .orr-hkey { color:#141414 !important; background:var(--dp-fin-lit), #f2b950 !important; border-color:#f2b950 !important; }
+/* a how-to sentence (Rope directional control, the touch rows) reads as the row's second line, not a keycap */
+${HF} .orr-hreg__row > .orr-hkey--text { background:none !important; border:0 !important; box-shadow:none !important; padding:0 !important;
+  font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif !important; font-size:13px !important; font-weight:500 !important;
+  line-height:1.35 !important; color:rgb(242 240 234 / .7) !important; white-space:normal !important; }
+${HF} .orr-hreg__row.is-echo > .orr-hkey--text { color:#f2f0ea !important; background:none !important; }
+${HF} .orr-hreg__row.is-echo .orr-hkey:not(.orr-hkey--text) { color:#141414 !important; background:var(--dp-fin-lit), #f2b950 !important; border-color:#f2b950 !important; }
 ${HF} .orr-hrig__kb .orr-hrig__key { background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
   border-radius:4px !important; box-shadow:var(--dp-fin-key) !important; color:#f4f5f7 !important;
   font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
@@ -777,6 +782,8 @@ ${HF} .orr-hrig__kb .orr-hrig__key { background:var(--dp-fin-key-face), #15171d 
 ${HF} .orr-hrig__kb::before, ${HF} .orr-hrig__kb::after { content:none !important; display:none !important; }
 ${HF} .orr-hrig__kb { padding:0 2px !important; }
 ${HF} .orr-hrig__dev { background:none !important; padding-bottom:0 !important; gap:8px !important; }
+/* the ruler's pegs went with the ruler: the tab's own underline marks the chosen device */
+${HF} .orr-hrig__devword::after { content:none !important; display:none !important; }
 /* reading card on sub-tabs: raised machined plate, upright lore (no synthesized italics) */
 ${HF} .orr-help-reading { background:var(--dp-fin-sheen), #141416 !important; border:1px solid rgb(255 255 255 / .12) !important;
   box-shadow:var(--dp-fin-plate) !important; }
