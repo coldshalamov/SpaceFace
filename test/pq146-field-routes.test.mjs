@@ -80,8 +80,9 @@ test('the standard Well captures a thrown light hull instead of releasing it: no
   }finally{s.close();}
 });
 // A loaded 100-degree swing releases the pirate along a corridor that its unloaded path never
-// shared; the ring bends it 44 degrees and the curved exit ends on terrain within two seconds.
-async function slingshot({slack=false,field={x:-250,z:93},rock={x:-390,z:-110}}={}){
+// shared. The short-catch line exits toward -Z, so the ring sits above that approach
+// and bends it another 40 degrees onto terrain within two seconds of leaving the field.
+async function slingshot({slack=false,field={x:-250,z:62},rock={x:-372,z:-158}}={}){
   const s=await scene({player:{pos:{x:0,z:0},radius:8,mass:400}});
   const a=s.hostile({x:35,z:0},{x:0,z:110},{mass:28,radius:8});s.rock(rock);s.field('repulsor',field);
   s.step(1);
