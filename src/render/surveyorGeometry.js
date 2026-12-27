@@ -1,45 +1,117 @@
 // Native Surveyor instrument: formed prism cladding, supported receivers and an articulated scanner.
 // Final shared geometry only; no external asset or original triangle-order dependency.
 const cache=new WeakMap();
-const sub=(a,b)=>a.map((x,i)=>x-b[i]);
+const sub=(a,b)=>[a[0]-b[0], a[1]-b[1], a[2]-b[2]];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
-function writer(THREE,name) {
-  const positions=[],normals=[],colors=[];
-  function face(points,hint,color=0xffffff,vertexNormals=null) {
-    let pts=points,ns=vertexNormals,n=cross(sub(pts[1],pts[0]),sub(pts[2],pts[0]));
-    if(dot(n,hint)<0) {pts=[...pts].reverse();if(ns)ns=[...ns].reverse();n=n.map(x=>-x);}
-    const len=Math.hypot(...n);
-    if(!len||!Number.isFinite(len)) return;
-    const c=new THREE.Color(color);
-    for(let i=1;i<pts.length-1;i++) {
-      const raw=cross(sub(pts[i],pts[0]),sub(pts[i+1],pts[0])),length=Math.hypot(...raw);
-      if(!length||!Number.isFinite(length)) continue;
-      const normal=raw.map(x=>x/length);
-      for(const k of [0,i,i+1]) {positions.push(...pts[k]);normals.push(...(ns?ns[k]:normal));colors.push(c.r,c.g,c.b);}
-    }
-  }
-  function pack() {
-    // Exact float-bit deduplication shares coplanar corners while retaining every hard edge/tone.
-    const data=[positions,normals,colors].map(a=>new Float32Array(a));
-    const bits=data.map(a=>new Uint32Array(a.buffer)),packed=[[],[],[]],indices=[],seen=new Map();
-    for(let i=0;i<data[0].length;i+=3){
-      const key=bits.map(a=>`${a[i]},${a[i+1]},${a[i+2]}`).join('|');
-      let index=seen.get(key);
-      if(index===undefined){index=packed[0].length/3;seen.set(key,index);data.forEach((a,k)=>packed[k].push(a[i],a[i+1],a[i+2]));}
-      indices.push(index);
-    }
+const dot=(a,b)=>a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+// Each material lane compacts its own float32 corners in order. The lookup
+// chooses a bucket only. All nine float32 values must match bit for bit, including
+// signed zero, so a coincident edge never borrows another face's normal or tint.
+function writer(THREE, name) {
+  // Write whole triangles directly to float32 scratch. Reserve enough for
+  // the largest authored part, then grow if the design changes.
+  let positions = new Float32Array(2048 * 9);
+  let normals = new Float32Array(positions.length), colors = new Float32Array(positions.length);
+  let end = 0;
+  const palette = new Map();
 
-    const uv=[];
-    for(let i=0;i<packed[0].length;i+=3){
-      const [x,y,z]=packed[0].slice(i,i+3),[nx,ny,nz]=packed[1].slice(i,i+3).map(Math.abs);
-      // Stable planar UVs on formed upper cladding: smooth normal tilt must not switch projection planes.
-      const pair=name.endsWith('panels')?[x,z]:ny>=nx&&ny>=nz?[x,z]:nx>=nz?[z,y]:[x,y];
-      uv.push(pair[0]*1.05+.5,pair[1]*1.05+.5);
-    }
-    return {packed,uv,indices};
+  function grow(data) {
+    const next = new Float32Array(data.length * 2);
+    next.set(data);
+    return next;
   }
-  return {face,pack};
+
+  function vertex(point, nx, ny, nz, tint) {
+    const i = end;
+    positions[i] = point[0]; positions[i+1] = point[1]; positions[i+2] = point[2];
+    normals[i] = nx; normals[i+1] = ny; normals[i+2] = nz;
+    colors[i] = tint.r; colors[i+1] = tint.g; colors[i+2] = tint.b;
+    end += 3;
+  }
+
+  function face(points, hint, color = 0xffffff, vertexNormals = null) {
+    let a = points[0], b = points[1], c = points[2];
+    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+    const acx = c[0] - a[0], acy = c[1] - a[1], acz = c[2] - a[2];
+    const hx = aby * acz - abz * acy, hy = abz * acx - abx * acz, hz = abx * acy - aby * acx;
+    if (!(hx || hy || hz) || !Number.isFinite(hx + hy + hz)) return;
+    const reverse = hx * hint[0] + hy * hint[1] + hz * hint[2] < 0;
+    const start = reverse ? points.length - 1 : 0, step = reverse ? -1 : 1;
+    a = points[start];
+    let tint = palette.get(color);
+    if (!tint) palette.set(color, tint = new THREE.Color(color));
+    for (let k = 1, i = start + step; k < points.length - 1; k++, i += step) {
+      b = points[i]; c = points[i + step];
+      let nx = hx, ny = hy, nz = hz;
+      if (k > 1 || reverse) {
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx;
+      }
+      const length = Math.hypot(nx, ny, nz);
+      if (!length || !Number.isFinite(length)) continue;
+      if (end === positions.length) {
+        positions = grow(positions); normals = grow(normals); colors = grow(colors);
+      }
+      if (vertexNormals) {
+        const na = vertexNormals[start], nb = vertexNormals[i], nc = vertexNormals[i + step];
+        vertex(a, na[0], na[1], na[2], tint);
+        vertex(b, nb[0], nb[1], nb[2], tint);
+        vertex(c, nc[0], nc[1], nc[2], tint);
+      } else {
+        const x = nx / length, y = ny / length, z = nz / length;
+        vertex(a, x, y, z, tint);
+        vertex(b, x, y, z, tint);
+        vertex(c, x, y, z, tint);
+      }
+    }
+  }
+
+  function pack() {
+    const p = positions, n = normals, c = colors;
+    const pb = new Uint32Array(p.buffer), nb = new Uint32Array(n.buffer), cb = new Uint32Array(c.buffer);
+    const count = end / 3, uv = new Float32Array(count * 2);
+    const indices = count < 65535 ? new Uint16Array(count) : new Uint32Array(count);
+    const buckets = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
+    const mask = buckets.length - 1;
+    const panels = name.endsWith('panels'), frame = name.endsWith('frame');
+    let used = 0;
+    for (let i = 0; i < end; i += 3) {
+      const hash = Math.imul(pb[i], 31) ^ Math.imul(pb[i+1], 131) ^ Math.imul(pb[i+2], 521)
+        ^ nb[i] ^ nb[i+1] ^ nb[i+2];
+      let slot = (hash ^ hash >>> 16) & mask;
+      let j;
+      while (buckets[slot]) {
+        j = buckets[slot] - 1;
+        if (pb[j] === pb[i] && pb[j+1] === pb[i+1] && pb[j+2] === pb[i+2]
+          && nb[j] === nb[i] && nb[j+1] === nb[i+1] && nb[j+2] === nb[i+2]
+          && cb[j] === cb[i] && cb[j+1] === cb[i+1] && cb[j+2] === cb[i+2]) break;
+        slot = (slot + 1) & mask;
+      }
+      if (!buckets[slot]) {
+        // Compact in place. Every source corner that follows i is untouched.
+        j = used * 3;
+        buckets[slot] = j + 1;
+        for (let k = 0; k < 3; k++) {
+          p[j+k] = p[i+k]; n[j+k] = n[i+k]; c[j+k] = c[i+k];
+        }
+        // Keep a single projection plane across smooth panel normals and
+        // the frame's fixed neutral sample under the shared cladding material.
+        if (frame) {
+          uv[used*2] = .873046875; uv[used*2+1] = .349609375;
+        } else {
+          const nx = Math.abs(n[j]), ny = Math.abs(n[j+1]), nz = Math.abs(n[j+2]);
+          const top = panels || (ny >= nx && ny >= nz);
+          uv[used*2] = (!top && nx >= nz ? p[j+2] : p[j]) * 1.05 + .5;
+          uv[used*2+1] = (top ? p[j+2] : p[j+1]) * 1.05 + .5;
+        }
+        used++;
+      }
+      indices[i / 3] = j / 3;
+    }
+    return { packed: [p, n, c].map(a => a.subarray(0, used * 3)), uv: uv.subarray(0, used * 2), indices };
+  }
+  return { face, pack };
 }
 const rotate=(p,angle)=>[p[0]*Math.cos(angle)-p[2]*Math.sin(angle),p[1],p[0]*Math.sin(angle)+p[2]*Math.cos(angle)];
 function panel(w,poly,bottom,top,bevel,angle=0,tint=0xc4d0c9,grade=0) {
@@ -453,23 +525,24 @@ export function getSurveyorGeometries(THREE) {
   // Constant neutral albedo sample keeps the chassis dark under the shared cladding material.
   // Calibration belongs to the shipped 256px surface; regenerate together if the map changes.
   const sample=new THREE.Color().setRGB(158/255,156/255,154/255,THREE.SRGBColorSpace);
-  const tint=new THREE.Color(0x34453e),channels=['r','g','b'];
-  frame.packed[2]=frame.packed[2].map((v,i)=>v*tint[channels[i%3]]/sample[channels[i%3]]);
-  frame.uv=frame.uv.map((_,i)=>i%2?.349609375:.873046875);
-  const offset=panels.packed[0].length/3;
-  const body=finish(THREE,'surveyor-prism-body',{
-    packed:panels.packed.map((a,i)=>a.concat(frame.packed[i])),uv:panels.uv.concat(frame.uv),
-    indices:panels.indices.concat(frame.indices.map(i=>i+offset)),
-  });
-  const armGeometry=finish(THREE,'surveyor-prism-scanner',scanner);
-  // buildToolArm scales by length/1.6. Preserve reviewed dimensions and UVs at the shorter endpoint.
+  const tint = new THREE.Color(0x34453e), color = frame.packed[2];
+  for (let i = 0; i < color.length; i += 3) {
+    color[i] = color[i] * tint.r / sample.r;
+    color[i+1] = color[i+1] * tint.g / sample.g;
+    color[i+2] = color[i+2] * tint.b / sample.b;
+  }
+  const body = finish(THREE, 'surveyor-prism-body', panels, frame);
+  measure(THREE, body);
+  const armGeometry = finish(THREE, 'surveyor-prism-scanner', scanner);
+  // Apply the authored scale once, before measuring the final bounds.
   armGeometry.scale(14/6.65,14/6.65,14/6.65);
+  measure(THREE, armGeometry);
   const result=Object.freeze({body,arm:armGeometry,tip:createSurveyorTipGeometry(THREE)});
   cache.set(THREE,result);return result;
 }
-const add = (a,b) => a.map((v,i)=>v+b[i]);
-const mul = (a,s) => a.map(v=>v*s);
-const unit = a => mul(a,1/Math.hypot(...a));
+const add = (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const mul = (a,s) => [a[0]*s, a[1]*s, a[2]*s];
+const unit = a => mul(a,1/Math.hypot(a[0], a[1], a[2]));
 const mix = (a,b,t) => add(mul(a,1-t),mul(b,t));
 const mean = pts => mul(pts.reduce(add,[0,0,0]),1/pts.length);
 
@@ -507,11 +580,52 @@ function drawPrismCore(frame) {
 }
 
 
-function finish(THREE,name,{packed,uv,indices}) {
-  const g=new THREE.BufferGeometry();
-  ['position','normal','color'].forEach((name,k)=>g.setAttribute(name,new THREE.Float32BufferAttribute(packed[k],3)));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
-  g.name=name;g.userData.spacefaceSharedAsset=true;g.computeBoundingBox();g.computeBoundingSphere();return g;
+// Both bounds use the final float positions. There are no morphs; measuring
+// these directly avoids another box scan inside computeBoundingSphere().
+function measure(THREE, geometry) {
+  const p = geometry.attributes.position.array;
+  const box = geometry.boundingBox = new THREE.Box3();
+  const min = box.min, max = box.max;
+  for (let i = 0; i < p.length; i += 3) {
+    min.x = Math.min(min.x, p[i]);     max.x = Math.max(max.x, p[i]);
+    min.y = Math.min(min.y, p[i+1]);   max.y = Math.max(max.y, p[i+1]);
+    min.z = Math.min(min.z, p[i+2]);   max.z = Math.max(max.z, p[i+2]);
+  }
+  const sphere = geometry.boundingSphere = new THREE.Sphere();
+  const center = box.getCenter(sphere.center);
+  let maxDistanceSq = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i] - center.x, y = p[i+1] - center.y, z = p[i+2] - center.z;
+    maxDistanceSq = Math.max(maxDistanceSq, x*x + y*y + z*z);
+  }
+  sphere.radius = Math.sqrt(maxDistanceSq);
+}
+
+function finish(THREE, name, first, second = null) {
+  const g = new THREE.BufferGeometry();
+  const offset = first.packed[0].length / 3;
+  function joined(a, b) {
+    if (!b) return a.slice();
+    const data = new Float32Array(a.length + b.length);
+    data.set(a);
+    data.set(b, a.length);
+    return data;
+  }
+  ['position', 'normal', 'color'].forEach((key, k) => {
+    g.setAttribute(key, new THREE.BufferAttribute(joined(first.packed[k], second?.packed[k]), 3));
+  });
+  g.setAttribute('uv', new THREE.BufferAttribute(joined(first.uv, second?.uv), 2));
+  let indices = first.indices;
+  if (second) {
+    const length = first.indices.length + second.indices.length;
+    indices = g.attributes.position.count < 65535 ? new Uint16Array(length) : new Uint32Array(length);
+    indices.set(first.indices);
+    for (let i = 0; i < second.indices.length; i++) indices[first.indices.length + i] = second.indices[i] + offset;
+  }
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  g.name = name;
+  g.userData.spacefaceSharedAsset = true;
+  return g;
 }
 function tipWriter(THREE, name, uvDensity=0.5) {
   const p=[],n=[],uv=[];
@@ -537,7 +651,7 @@ function tipWriter(THREE, name, uvDensity=0.5) {
     g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     g.name=name;
     g.userData.spacefaceSharedAsset=true;
-    g.computeBoundingBox(); g.computeBoundingSphere();
+    measure(THREE, g);
     return g;
   }
   return {face,finish};

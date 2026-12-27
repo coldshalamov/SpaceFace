@@ -1,7 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { getSurveyorGeometries } from '../src/render/surveyorGeometry.js';
 import { buildMachineMesh } from '../src/render/machineVisuals.js';
 import { disposeObjectNode } from '../src/render/renderer.js';
+
+test('Surveyor packs the calibrated frame and cladding separately and measures the final scanner pose', () => {
+  const { body, arm, tip } = getSurveyorGeometries(THREE);
+  for (const [geometry, vertices, corners] of [[body, 6327, 9138], [arm, 3078, 4440], [tip, 612, 0]]) {
+    const { position, normal, color, uv } = geometry.attributes;
+    assert.equal(position.count, vertices);
+    assert.equal(normal.count, vertices);
+    assert.equal(uv.count, vertices);
+    if (corners) {
+      assert.equal(color.count, vertices);
+      assert.ok(color.array.every(Number.isFinite));
+      assert.equal(geometry.index.count, corners);
+      assert.ok(geometry.index.array.every(index => index < vertices));
+    } else assert.equal(geometry.index, null);
+
+    // Compare without mutating the shared geometries used by the motion test.
+    const reference = new THREE.BufferGeometry().setAttribute('position', position);
+    reference.computeBoundingBox();
+    reference.computeBoundingSphere();
+    assert.ok(geometry.boundingBox.equals(reference.boundingBox));
+    assert.ok(geometry.boundingSphere.equals(reference.boundingSphere));
+  }
+
+  const { position, uv } = body.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const panel = i < 2060;
+    assert.equal(uv.getX(i), panel ? Math.fround(position.getX(i) * 1.05 + .5) : .873046875);
+    assert.equal(uv.getY(i), panel ? Math.fround(position.getZ(i) * 1.05 + .5) : .349609375);
+  }
+});
 
 function entity() {
   return { type: 'machine', data: { machine: { kind: 'surveyor_prism', sweepT: 0 } } };
