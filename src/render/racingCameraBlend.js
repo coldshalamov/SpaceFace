@@ -55,7 +55,7 @@ export function followFlightHeight(pose, anchor, pitch, mix, reduced) {
 }
 
 export function createRacingCameraBlend() {
-  return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0, launch: 0 };
+  return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0, launch: 0, reach: 0, turned: 0, swing: null };
 }
 
 /**
@@ -69,15 +69,49 @@ export function launchCameraHeading(memory, dt, ride, anchor, origin, rig) {
   if (!spinning && !(memory.launch > 0.001)) { memory.launch = 0; return null; }
   const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
   memory.launch += ((spinning ? 1 : 0) - memory.launch) * -Math.expm1(-step * 5);
-  if (ride) { memory.postX = ride.x; memory.postZ = ride.z; }
+  if (ride) { memory.postX = ride.x; memory.postZ = ride.z; memory.reach = ride.reach || 0; }
   const k = memory.launch;
   anchor.x += (memory.postX - origin.x - anchor.x) * k;
   anchor.z += (memory.postZ - origin.z - anchor.z) * k;
-  rig.distance *= 1 + 1.1 * k;
-  rig.height *= 1 + 1.6 * k;
+  rig.distance = rig.distance * (1 + 1.1 * k) + memory.reach * 0.9 * k;
+  rig.height = rig.height * (1 + 1.6 * k) + memory.reach * 0.6 * k;
   if (!ride) return null;
   const way = Math.atan2(ride.dz, ride.dx);
   return spinning && Number.isFinite(memory.yaw) ? memory.yaw + angleDelta(memory.yaw, way) * 0.3 : way;
+}
+
+// A swing this quick would whirl the view, rad/s. It stops counting as one below the second figure.
+const SWING_FAST = 1.9, SWING_SLOW = 1.2;
+// Turn a swing must make at that pace first, rad. A slingshot round a rock is let go before then.
+const SWING_SETTLED = 3.5;
+
+/**
+ * The Rope spins ship and load round each other as fast as a totem does. Past a half turn of that the eye stops
+ * going round with the ship: it stands back from the point they turn about and holds the way it was looking, so
+ * the room stays still and the pilot can see where a let-go will send them. Returns a ride for
+ * launchCameraHeading, or null.
+ */
+export function swingRide(memory, state, pilot, alpha, dt) {
+  const tether = state?.player?.tether;
+  const load = tether?.active === true && tether.phase !== 'slack' ? state.entities.get(tether.targetId) : null;
+  const held = memory.swing;
+  if (!pilot?.pos || !load?.pos || !load.vel || !Number.isFinite(memory.yaw)) {
+    memory.turned = 0;
+    return memory.swing = null;
+  }
+  const at = (body, axis) => (body.prevPos ? lerp(body.prevPos[axis], body.pos[axis], alpha) : body.pos[axis]);
+  const x = at(pilot, 'x'), z = at(pilot, 'z'), dx = at(load, 'x') - x, dz = at(load, 'z') - z;
+  const gap = Math.hypot(dx, dz) || 1;
+  const rate = Math.abs(dx * (load.vel.z - pilot.vel.z) - dz * (load.vel.x - pilot.vel.x)) / (gap * gap);
+  memory.turned = rate > (held ? SWING_SLOW : SWING_FAST) ? memory.turned + rate * Math.min(0.1, dt || 0) : 0;
+  if (memory.turned < SWING_SETTLED) return memory.swing = null;
+  const mass = body => body.physicsBody?.mass || body.mass || 1;
+  const share = mass(load) / (mass(load) + mass(pilot));
+  const ride = held || { phase: 'spin', dx: Math.cos(memory.yaw), dz: Math.sin(memory.yaw) };
+  ride.x = x + dx * share;
+  ride.z = z + dz * share;
+  ride.reach = gap * Math.max(share, 1 - share);
+  return memory.swing = ride;
 }
 
 export function stepRacingCameraBlend(memory, dt, enabled, anchor, yaw, speed, rig,

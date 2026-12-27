@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { runLaunchDark } from '../src/core/runState.js';
 import { SIM_DT } from '../src/core/sim.js';
-import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend } from '../src/render/racingCameraBlend.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, swingRide } from '../src/render/racingCameraBlend.js';
 import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { LAUNCH_TOTEM, LAUNCH_TOTEM_ROOMS } from '../src/data/launchTotems.js';
@@ -225,6 +225,46 @@ test('the page sees every turn of it, and from behind the ship the eye does not 
   assert.ok(fastest < 3, `it pans, ${fastest} a second`);
   assert.ok(Math.abs(memory.yaw - Math.PI / 2) < 0.05, 'and looks along the arrow');
   assert.ok(out.eyeZ < -100 && Math.abs(out.eyeX) < 5, 'from behind the post');
+});
+
+test('from behind, the eye stops going round with a fast swing on the Rope, sees both ends, and runs after him when he lets go', () => {
+  const memory = createRacingCameraBlend(), out = {}, overhead = { eyeX: 0, eyeY: 180, eyeZ: -60, lookX: 0, lookZ: 0 };
+  const pilot = { pos: { x: 90, z: 0 }, vel: { x: 0, z: 0 }, mass: 24 }, load = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 5000 };
+  const state = { player: { tether: { active: true, phase: 'loaded', targetId: 2 } }, entities: new Map([[2, load]]) };
+  const frame = (nose, vx, vz) => {
+    Object.assign(pilot.vel, { x: vx, z: vz });
+    const rig = { distance: 60, height: 28, lookAhead: 28 }, anchor = { ...pilot.pos };
+    const heading = launchCameraHeading(memory, 1 / 60, swingRide(memory, state, pilot, 1, 1 / 60), anchor, { x: 0, z: 0 }, rig) ?? nose;
+    const was = memory.yaw;
+    stepRacingCameraBlend(memory, 1 / 60, true, anchor, heading, 340, rig, overhead, false, out);
+    return Math.abs(memory.yaw - was) * 60;
+  };
+  let fastest = 0;
+  for (let i = 0, a = 0; i < 360; i++, a += 3.6 / 60) {
+    Object.assign(pilot.pos, { x: Math.cos(a) * 90, z: Math.sin(a) * 90 });
+    const turned = frame(a + Math.PI / 2, -Math.sin(a) * 324, Math.cos(a) * 324);
+    if (i < 180) continue;
+    fastest = Math.max(fastest, turned);
+    const ax = out.lookX - out.eyeX, az = out.lookZ - out.eyeZ, flat = Math.hypot(ax, az), pitch = Math.atan2(out.eyeY, flat);
+    for (const { pos } of [pilot, load]) {
+      const ex = pos.x - out.eyeX, ez = pos.z - out.eyeZ, along = (ex * ax + ez * az) / flat, side = Math.abs(ex * az - ez * ax) / flat;
+      const depth = along * Math.cos(pitch) + out.eyeY * Math.sin(pitch), down = out.eyeY * Math.cos(pitch) - along * Math.sin(pitch);
+      const half = depth * Math.tan(25 * Math.PI / 180);
+      assert.ok(depth > 0 && Math.abs(down) < half && side < half * 1.6, `both ends in the picture on frame ${i}`);
+    }
+  }
+  assert.ok(fastest < 0.05, `the room stands still, ${fastest} a second`);
+  state.player.tether.active = false;
+  for (let i = 0; i < 90; i++) { pilot.pos.x += 324 / 60; frame(0, 324, 0); }
+  assert.ok(Math.abs(Math.sin(memory.yaw)) < 0.05 && Math.cos(memory.yaw) > 0, 'behind him again');
+  assert.ok(Math.abs(pilot.pos.x - out.eyeX) < 110, 'and close');
+
+  // A slingshot is let go before half a turn: the ordinary view flies it.
+  const quick = createRacingCameraBlend();
+  quick.yaw = 0;
+  state.player.tether.active = true;
+  Object.assign(pilot, { pos: { x: 90, z: 0 }, vel: { x: 0, z: 324 } });
+  for (let i = 0; i < 40; i++) assert.equal(swingRide(quick, state, pilot, 1, 1 / 60), null);
 });
 
 test('a wall gives him back, and he never leaves the room', async t => {

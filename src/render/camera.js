@@ -30,7 +30,7 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
-import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight } from './racingCameraBlend.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight, swingRide } from './racingCameraBlend.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -1565,7 +1565,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;
       _racingMotion.vz = p && p.vel ? p.vel.z : NaN;
       // Follow the heading drawn with this anchor, including while climbing back out.
-      const behind = p && (stern || _racingBlend.mix > 0), ride = behind ? state.player?.launchTotem : null;
+      const behind = p && (stern || _racingBlend.mix > 0);
+      const ride = behind ? state.player?.launchTotem || swingRide(_racingBlend, state, p, playerPoseAlpha, frameDt) : null;
       _racingAnchor.x = _playerLocalScratch.x; _racingAnchor.z = _playerLocalScratch.z;
       const launching = behind ? launchCameraHeading(_racingBlend, frameDt, ride, _racingAnchor,
         readFrameOrigin(state, _frameOriginScratch), _racingRig) : null;

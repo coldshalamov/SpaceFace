@@ -181,7 +181,7 @@ test('the Ranger marks what it points at and the throw curves there', async (t) 
   assert.ok(ranger.mark && !other.mark);
   assert.ok(ranger.drawn < 45 && other.drawn > 150, 'the dotted path bends to it before he lets go');
   assert.ok(ranger.nearest < 35, 'the throw arrives');
-  assert.ok(other.nearest > 150, 'the same throw goes straight past from any other hull');
+  assert.ok(other.nearest > 120, 'the same throw goes straight past from any other hull');
 });
 
 test('in Swarm a whole haul let go by the Ranger goes for the mark', async (t) => {

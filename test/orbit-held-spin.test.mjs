@@ -207,6 +207,21 @@ for (const radius of [60, 120]) test('boost winds up and F launches along the fl
   assert.ok((v.x * player.vel.x + v.z * player.vel.z) / (boosted * speed()) > .98);
 });
 
+// The Hornet, the Warden and the Hawser each have another kind of drive. Held thrust winds a swing up in all of them.
+for (const [ship, cruise] of [['ship_hornet', 168], ['ship_warden', 139], ['ship_hawser', 200], ['ship_kestrel', 195]]) for (const enemy of [false, true]) {
+  test(`${ship} winds ${enemy ? 'a Wasp' : 'a great rock'} up past its own cruise and holds it there`, async t => {
+    const { sim, player, anchor, key } = await flightFixture(t, { ship, enemy, radius: 90, speed: 40 });
+    const round = () => Math.hypot(player.vel.x - anchor.vel.x, player.vel.z - anchor.vel.z);
+    key('KeyW', true); key('KeyD', true);
+    const seen = [];
+    for (let i = 1; i <= 300; i++) { sim.step(SIM_DT); if (i % 60 === 0) seen.push(round()); }
+    t.diagnostic(seen.map(Math.round).join(' → '));
+    assert.ok(seen[4] > cruise * 1.4, `${seen[4]} against a cruise of ${cruise}`);
+    assert.ok(Math.abs(seen[4] - seen[3]) < 0.05 * seen[4], 'and it holds');
+    assert.ok(Math.hypot(player.pos.x - anchor.pos.x, player.pos.z - anchor.pos.z) < 100, 'on a line that does not stretch');
+  });
+}
+
 test('straight powered boost continues accelerating past rated speed', async t => {
   const { sim, player, key, profile } = await flightFixture(t, { tethered: false, speed: 400 });
   key('KeyW', true);

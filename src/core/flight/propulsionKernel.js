@@ -592,23 +592,7 @@ function stepReaction(hull, input, profile, environment, dt, preset) {
   combined.lateral = clampNumber(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
 
   const accel = localToWorld(combined, axes, _reactionAcceleration);
-  if (orbit) {
-    // Drive the relative tangent, leaving centripetal force to the actual
-    // joint. An anchor in translation must not steal the pilot's thrust.
-    // Ease off as the line's rotation approaches the hull's tracking rate.
-    const headroom = orbitDriveHeadroom(orbit, profile, input.boost);
-    // PLAY-SWING: on a loaded line the forward drive runs ~15% above free
-    // flight; the headroom/ceiling cap below is unchanged, so the bonus only
-    // spends room the ceiling already allowed.
-    const drive = Math.min(manualLocal.forward * ORBIT_ON_LINE_ACCEL_MULT, headroom / .38);
-    const alignment = Math.max(0, Math.cos(orbit.headingError));
-    const thrust = drive * alignment;
-    const tangent = orbit.tangent;
-    const outward = clampNumber(-orbit.radialSpeed * .8, -limits.strafe, limits.strafe);
-    const lateral = clampNumber(manualLocal.lateral - orbit.direction * outward, -limits.strafe, limits.strafe);
-    accel.x = Math.cos(tangent) * thrust - Math.sin(tangent) * lateral;
-    accel.z = Math.sin(tangent) * thrust + Math.cos(tangent) * lateral;
-  }
+  if (orbit) swingAcceleration(accel, orbit, profile, input.boost, manualLocal.forward, manualLocal.lateral, limits.strafe);
   const environmental = environmentalDragAcceleration(body, environment, stepResult.telemetry.environmentalAcceleration);
   accel.x = finite(accel.x) + finite(environmental.x);
   accel.z = finite(accel.z) + finite(environmental.z);
@@ -632,6 +616,25 @@ function stepReaction(hull, input, profile, environment, dt, preset) {
   else if (telemetry.thrustHeading !== undefined) delete telemetry.thrustHeading;
 
   return makeResult(hull, profile, input, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), preset);
+}
+
+/** What the drive does on a loaded line: it pushes along the swing and winds it up, whatever kind of drive it is. */
+function swingAcceleration(accel, orbit, profile, boost, forward, side, strafeLimit) {
+  // Drive the relative tangent, leaving centripetal force to the actual
+  // joint. An anchor in translation must not steal the pilot's thrust.
+  // Ease off as the line's rotation approaches the hull's tracking rate.
+  const headroom = orbitDriveHeadroom(orbit, profile, boost);
+  // PLAY-SWING: on a loaded line the forward drive runs ~15% above free
+  // flight; the headroom/ceiling cap below is unchanged, so the bonus only
+  // spends room the ceiling already allowed.
+  const drive = Math.min(forward * ORBIT_ON_LINE_ACCEL_MULT, headroom / .38);
+  const alignment = Math.max(0, Math.cos(orbit.headingError));
+  const thrust = drive * alignment;
+  const tangent = orbit.tangent;
+  const outward = clampNumber(-orbit.radialSpeed * .8, -strafeLimit, strafeLimit);
+  const lateral = clampNumber(side - orbit.direction * outward, -strafeLimit, strafeLimit);
+  accel.x = Math.cos(tangent) * thrust - Math.sin(tangent) * lateral;
+  accel.z = Math.sin(tangent) * thrust + Math.cos(tangent) * lateral;
 }
 
 // Assisted-mode speed governor: any positive translation command is a speed command toward
@@ -773,6 +776,8 @@ function poweredTurnLead(body, input, profile, dt) {
   return clampNumber(Math.sign(rate) * Math.min(Math.abs(rate), Math.abs(demand)) * profile.turnLeadS, -0.2, 0.2);
 }
 
+// Share of a gravimetric drive that may push across a swing, about what other hulls have in side jets.
+const SWING_TRIM_SHARE = 0.4;
 function stepGravimetric(body, input, profile, environment, dt) {
   const axes = body.axes;
   const reverseCap = manualReverseCap(input, profile);
@@ -837,6 +842,10 @@ function stepGravimetric(body, input, profile, environment, dt) {
     ? positive(profile.maxBrakeAccel, positive(profile.maxAccel, 80)) * channelScale('reverse')
     : positive(profile.maxAccel, 80) * channelScale('forward');
   clampMagnitude(raw, accelLimit, _gravClampScratch);
+  // The velocity servo would hold a swing at cruise. On a loaded line the drive winds it up instead.
+  const orbit = input.orbitDrive;
+  if (orbit) swingAcceleration(_gravClampScratch, orbit, profile, input.boost,
+    Math.max(0, desiredX) * accelLimit, desiredZ * accelLimit * SWING_TRIM_SHARE, accelLimit * SWING_TRIM_SHARE);
   environmentalDragAcceleration(body, environment, _envVecScratch);
   add2(_gravClampScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;
@@ -851,7 +860,7 @@ function stepGravimetric(body, input, profile, environment, dt) {
   telemetry.coastHelm = !!yaw.coastHelm;
   telemetry.desiredHeading = null;
   telemetry.boostFraction = input.boost ? 1 : 0;
-  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, Math.min(reverseCap > 0 ? reverseCap : maxSpeed * 1.04, finiteOrInfinity(profile.solverSpeedLimit)));
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, orbit ? Infinity : Math.min(reverseCap > 0 ? reverseCap : maxSpeed * 1.04, finiteOrInfinity(profile.solverSpeedLimit)));
 }
 
 function stepPulsePlate(body, input, profile, runtime, environment, dt) {
@@ -985,9 +994,11 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   const assist = reactionAssistAcceleration(body, input, effective, false,
     input.brake || effective.boostAccelMult === 1 ? controlLimits : null);
   const manualLocal = manualThrustLocal(input, limits, effective, _torchThrust);
-  const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, effective, dt);
+  const orbit = input.orbitDrive;
+  const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, effective, dt);
   clampLocalInto(manualLocal.forward + assist.local.forward, manualLocal.lateral + assist.local.lateral, controlLimits, _localClampScratch);
   localToWorld(_localClampScratch, axes, _worldVecScratch);
+  if (orbit) swingAcceleration(_worldVecScratch, orbit, profile, input.boost, manualLocal.forward, manualLocal.lateral, limits.strafe);
   environmentalDragAcceleration(body, environment, _envVecScratch);
   add2(_worldVecScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;

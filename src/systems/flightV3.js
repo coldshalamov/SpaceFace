@@ -722,7 +722,7 @@ export const flightV3 = {
     const wasBurning = Number.isFinite(entity.boost?._burnDir);
     const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
       swing: orbitAssist.active ? orbitAssist.telemetry : null,
-      swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
+      swingRoom: orbitAssist.active && !saucer && SWING_DRIVES.has(profile.family)
         ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
       suppressDash: autoBoost || veil || saucer || pinballBoostActive,
       suppressRegen: requestedTravelBurn || veilBusy,
@@ -797,7 +797,7 @@ export const flightV3 = {
       );
       // The orbit governor works in the anchor's frame. Scaling the stick
       // here also scaled the speed limit, starving short swings twice.
-      if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
+      if (!saucer && SWING_DRIVES.has(profile.family)) input.orbitDrive = orbitAssist.telemetry;
       else input.throttle *= orbitSwingScale;
     }
     if (!saucer && !gridHeld) applyRoll(entity, body, state, stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus }));
@@ -1574,6 +1574,8 @@ function travelDriveCooldownInput(drive) {
 const _npcBody = { vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1 };
 const _craftResults = new WeakMap();
 const _lineDrive = { x: 0, z: 0 };
+// Drives that wind a swing up. A pulse plate and a sail push in their own time.
+const SWING_DRIVES = new Set([DRIVE_FAMILIES.REACTION, DRIVE_FAMILIES.GRAVIMETRIC, DRIVE_FAMILIES.TORCH]);
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };

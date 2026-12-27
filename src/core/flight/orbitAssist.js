@@ -48,7 +48,7 @@ export function lineDriveForce(orbit, profile, { hostMass, loadMass, throttle, b
   const aligned = Math.max(0, Math.cos(orbit.headingError));
   const share = clamp(loadMass / (hostMass * 2), 1, LINE_DRIVE.maxShare);
   const force = Math.min(loadMass * LINE_DRIVE.maxLoadAccel,
-    hostMass * positive(profile.mainAccel) * share) * Math.min(1, throttle) * room * aligned;
+    hostMass * positive(profile.mainAccel, positive(profile.maxAccel)) * share) * Math.min(1, throttle) * room * aligned;
   if (!(force > 0)) return 0;
   out.x = -Math.cos(orbit.tangent) * force;
   out.z = -Math.sin(orbit.tangent) * force;
@@ -152,7 +152,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 export function orbitDriveHeadroom(orbit, profile, boost) {
   // A pilot still has to see and shoot through the spin, so a short line stops winding sooner.
   const tracking = Math.min((boost ? .97 : .88) * orbit.yawCeiling, boost ? 5.2 : 4.3) * orbit.radius;
-  const cruise = positive(profile.combatSpeed, 195);
+  const cruise = positive(profile.combatSpeed, positive(profile.maxSpeed, 195));
   const limit = Math.min(tracking, cruise * SWING_SPEED_OF_CRUISE * (boost ? positive(profile.boostSpeedMult, 1.55) : 1));
   return Math.max(0, limit - orbit.direction * orbit.orbitalYawRate * orbit.radius);
 }
