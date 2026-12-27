@@ -16085,9 +16085,20 @@ _m.set( -1, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 );
 function WebGLMaterials( renderer ) {
 
 	const textureUpdateMatrix = Texture.prototype.updateMatrix;
-	const identityUV = new Matrix3();
+	function isIdentityUV( matrix ) {
+
+		const e = matrix.elements;
+		return e[ 0 ] === 1 && e[ 1 ] === 0 && e[ 2 ] === 0 &&
+			e[ 3 ] === 0 && e[ 4 ] === 1 && e[ 5 ] === 0 &&
+			e[ 6 ] === 0 && e[ 7 ] === 0 && e[ 8 ] === 1;
+
+	}
 
 	function refreshTransformUniform( map, uniform, flight ) {
+
+		// Only SpaceFace's immutable blank textures carry this flag. After
+		// a map swap the outgoing UV transform must still be cleared once.
+		if ( flight && map.isSpacefaceNeutralMap === true && isIdentityUV( uniform.value ) ) return;
 
 		if ( map.matrixAutoUpdate === true ) {
 
@@ -16097,7 +16108,7 @@ function WebGLMaterials( renderer ) {
 			if ( flight && map.updateMatrix === textureUpdateMatrix &&
 				map.rotation === 0 && map.offset.x === 0 && map.offset.y === 0 &&
 				map.repeat.x === 1 && map.repeat.y === 1 &&
-				map.matrix.equals( identityUV ) && uniform.value.equals( identityUV ) ) return;
+				isIdentityUV( map.matrix ) && isIdentityUV( uniform.value ) ) return;
 
 			map.updateMatrix();
 
@@ -19824,11 +19835,12 @@ class WebGLRenderer {
 			if ( rows ) {
 				for ( let i = 0, l = children.length; i < l; i ++ ) {
 					const child = children[ i ];
+					if ( child.visible === false ) continue;
 					const row = rows[ i ];
 					// A pooled prop keeps the same parent and resources when it hands off its draw.
 					if ( row?.object === child && child.isMesh && child.parent === object && child.children.length === 0 &&
 						child.geometry === row.geometry && child.material === row.material ) {
-						if ( child.visible !== false && child.layers.test( camera.layers ) ) {
+						if ( child.layers.test( camera.layers ) ) {
 							projectMesh( child, groupOrder, sortObjects, row.material, covered );
 						}
 					} else {

@@ -460,6 +460,19 @@ test('folded paint writes its block once and keeps live UV controls, texture swa
   draw();
   assert.equal(uv.elements[6], .125);
 
+  const neutral = new THREE.DataTexture();
+  neutral.isSpacefaceNeutralMap = true;
+  material.map = neutral;
+  draw();
+  assert.ok(uv.equals(new THREE.Matrix3()), 'an empty slot clears the last custom UV transform');
+  const priorCount = copies.length;
+  draw();
+  assert.equal(copies.length, priorCount, 'the immutable neutral binding needs no repeated matrix copy');
+  material.map = replacement;
+  draw();
+  assert.equal(uv.elements[6], .125, 'streamed detail can replace a blank without a material version bump');
+  neutral.dispose();
+
   material.onBeforeRender = () => material.color.setRGB(0, 0, 1);
   draw();
   assert.ok(uniforms.diffuse.value.equals(material.color), 'custom hooks retain classic values');
@@ -925,8 +938,12 @@ test('ordinary projection retains fifty rows across append and repairs a swapped
   assert.ok(original.every((row, i) => row === group[key][i]));
   assert.equal(group[key][50].object, extra);
   const changed = group.children[15];
+  changed.visible = false;
   changed.material = mat.clone();
   changed.geometry = geo.clone();
+  renderer.render(scene, camera);
+  assert.equal(group[key][15], original[15], 'a hidden part defers resource checks');
+  changed.visible = true;
   renderer.render(scene, camera);
   assert.equal(group[key][15].material, changed.material);
   assert.equal(group[key][15].geometry, changed.geometry);

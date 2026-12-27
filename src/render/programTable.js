@@ -1,5 +1,5 @@
 import {
-  DataTexture, NeutralToneMapping, ShaderChunk, SRGBColorSpace,
+  DataTexture, NeutralToneMapping, ShaderChunk, SRGBColorSpace, Texture,
 } from 'three';
 
 import { collection, effects, surfaces, fingerprint as generatedFingerprint } from './flightPrograms.generated.js';
@@ -500,7 +500,10 @@ function createBindFlightProgram(maps) {
       p.fragmentShader = surface.fragmentShader;
       p.flightSurface = surface.name;
       fillSamplers(p.uniforms, surface, maps);
-      if (p.shaderID === 'physical') p.uniforms.sfOrmMap = { value: white };
+      if (p.shaderID === 'physical') p.uniforms.sfOrmMap = {
+        value: white,
+        sameUv: p.roughnessMapUv === p.metalnessMapUv && p.roughnessMapUv === p.aoMapUv,
+      };
     }
   }
   if (!p.flightOutput) {
@@ -650,16 +653,27 @@ function writeMaterialBlock(block, material, u) {
   const features = u.sfMaterialFeatures?.value;
   let singleOrm = features?.[0] || 0;
   if (u.sfOrmMap) {
-    const orm = realMap(material.roughnessMap) || realMap(material.metalnessMap) || realMap(material.aoMap);
-    u.sfOrmMap.value = orm || white;
-    roughness = packedOrm(material, 'roughnessMap', orm, roughness);
-    metalness = packedOrm(material, 'metalnessMap', orm, metalness);
-    ao = packedOrm(material, 'aoMap', orm, ao);
-    // Geology variants rotate and offset the geometry's UVs. When the three
-    // slots are the same Texture they also share its channel and transform,
-    // so the roughness lookup already contains the other two channels.
-    if (features?.[1] && roughness && metalness && ao && orm
-        && material.roughnessMap === orm && material.metalnessMap === orm && material.aoMap === orm) singleOrm = 1;
+    // Check this on binding, not material creation. Streaming can replace
+    // any channel or rotate one copy's UVs without a material version bump.
+    const shared = material.roughnessMap;
+    if (shared && shared === material.metalnessMap && shared === material.aoMap) {
+      if (shared.isSpacefaceNeutralMap) {
+        u.sfOrmMap.value = white;
+        roughness = metalness = ao = 0;
+      } else {
+        u.sfOrmMap.value = shared;
+        if (roughness && metalness && ao && u.sfOrmMap.sameUv
+            && (!shared.matrixAutoUpdate || shared.updateMatrix === Texture.prototype.updateMatrix)) singleOrm = 1;
+      }
+    } else {
+      const orm = realMap(shared) || realMap(material.metalnessMap) || realMap(material.aoMap);
+      u.sfOrmMap.value = orm || white;
+      roughness = packedOrm(material, 'roughnessMap', orm, roughness);
+      metalness = packedOrm(material, 'metalnessMap', orm, metalness);
+      ao = packedOrm(material, 'aoMap', orm, ao);
+      // A former one-fetch surface can acquire a private UV transform.
+      singleOrm = 0;
+    }
   } else if (material.aoMap?.isSpacefaceNeutralMap) ao = 0;
   const normal = material.normalMap?.isSpacefaceNeutralMap ? 0 : detail[1];
   const changed = block.version !== material.version || data[13] !== +!!material.toneMapped

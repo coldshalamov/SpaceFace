@@ -793,6 +793,32 @@ test('rock materials that carry their own normal map chunk fold into programs th
   assert.deepEqual(tbnScopeErrors(foldedFragment(new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }))), []);
 });
 
+test('flight steel shares the ORM sample until the artist changes one texture binding', () => {
+  const sheet = new THREE.Texture();
+  const steel = new THREE.MeshStandardMaterial({ roughnessMap: sheet, metalnessMap: sheet, aoMap: sheet });
+  const p = foldedProgram(steel, true);
+  const data = new Float32Array(64);
+  const block = { data, ints: new Int32Array(data.buffer) };
+  const write = () => flightProgramFactory.writeMaterialBlock(block, steel, p.uniforms);
+  assert.ok(write());
+  assert.equal(p.uniforms.sfOrmMap.value, sheet);
+  assert.deepEqual([data[6], data[7], data[8], data[16]], [1, 1, 1, 1]);
+  sheet.offset.x = .32;
+  assert.equal(write(), false, 'shared offset changes are applied in the UV transform');
+  steel.aoMap = sheet.clone();
+  steel.aoMap.offset.y = .24;
+  assert.ok(write());
+  assert.equal(data[16], 0, 'same image, separate UV transforms');
+  const neutral = new THREE.DataTexture();
+  neutral.isSpacefaceNeutralMap = true;
+  steel.roughnessMap = steel.aoMap = steel.metalnessMap = neutral;
+  assert.ok(write());
+  assert.deepEqual([data[6], data[7], data[8]], [0, 0, 0]);
+  steel.roughnessMap = steel.aoMap = steel.metalnessMap = sheet;
+  assert.ok(write());
+  assert.deepEqual([data[6], data[7], data[8], data[16]], [1, 1, 1, 1]);
+});
+
 test('geological rocks share one ORM lookup across every UV variant until a slot gets its own transform', async () => {
   const { orm } = await preloadRockSurfaceLibrary({ initTexture() {} }, { loadTexture: async () => new THREE.Texture() });
   const chunk = createVisualFactory().build({ id: 17, type: 'asteroid', radius: 12,
