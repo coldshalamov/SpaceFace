@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import {
   smoothstep,
+  BOOST_EXHAUST,
   PLAYER_PLASMA_STREAM_RECIPE,
 } from '../src/render/thruster/recipes/plasmaStreamRecipe.js';
 import { createPathSampler } from '../src/render/thruster/systems/pathSampler.js';
@@ -91,6 +92,38 @@ test('a slow wall slide retracts the burn without drawing a new sideways rod', t
     assert.equal(stream._ribbons.mesh.visible, false);
     assert.ok(stream._contrail.samplePositions().every(p => p.drive === 0));
   }
+});
+
+test('a fitted burn splits at its own bells and swaps signatures without new draws or geometry', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 10, hull: 100, hullMax: 100, radius: 16 };
+  const bells = [-3, 3].map(z => ({ x: 0, y: 0, z, ax: 1, az: 0, bellRadiusWU: 1 }));
+  const { mesh, material, geometry } = stream._ribbons;
+  const { uPressure, uPressureColor } = material.uniforms;
+  const sample = (engine, boost, reducedMotion = false) => {
+    for (let i = 0; i < 36; i++) {
+      for (const bell of bells) bell.x += 2;
+      stream.update(1 / 60, bells, { ...THRUST, boost }, { reducedMotion }, owner, i / 60, engine);
+    }
+    assert.equal(mesh.count, 2);
+    assert.equal(mesh.geometry, geometry);
+    assert.equal(mesh.material, material);
+    return uPressure.value.x;
+  };
+  assert.equal(sample('engine_ion_small', 0), 0);
+  const signatures = new Set();
+  for (const id of Object.keys(BOOST_EXHAUST)) {
+    assert.ok(sample(id, 1) > 0.97, id);
+    const { spread, twist, cells, edge } = BOOST_EXHAUST[id];
+    assert.deepEqual(uPressure.value.toArray().slice(1), [spread, twist, cells]);
+    assert.equal(uPressureColor.value.getHexString(), edge.slice(1));
+    signatures.add([spread, twist, cells].join('/'));
+  }
+  assert.equal(signatures.size, Object.keys(BOOST_EXHAUST).length);
+  assert.ok(sample('engine_vector', 1, true) < 0.7);
+  assert.ok(sample('engine_vector', 0) < 0.02, 'releasing Shift leaves a normal live jet');
 });
 
 test('a fitted bell keeps its stator and local burn mark across idle, boost, disable and repair', t => {

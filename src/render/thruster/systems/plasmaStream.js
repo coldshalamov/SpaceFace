@@ -30,7 +30,7 @@ import {
   resolveJetHandoff,
 } from '../ribbon/driveEnvelope.js';
 import { createPlumeSlug, resetPlumeSlug, stepPlumeSlug } from '../ribbon/plumeSlug.js';
-import { PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
+import { BOOST_EXHAUST, PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
 import { resolveThrusterRecipes } from '../recipes/registry.js';
 import { sustainedDriveLoad } from './throttleResponse.js';
 import { resolveDyingDrive } from './dyingDrive.js';
@@ -521,6 +521,9 @@ export class PlasmaStreamSystem {
       if (this._fittedDrive !== profileId) {
         this._fittedDrive = profileId;
         const profile = getEngineProfileBase(profileId);
+        const pressure = BOOST_EXHAUST[profile.id] || BOOST_EXHAUST.engine_ion_small;
+        jet.uPressure.value.set(0, pressure.spread, pressure.twist, pressure.cells);
+        jet.uPressureColor.value.set(pressure.edge);
         // Keep the pressure-dependent hot sheath from the engine recipe. The
         // luminous gas and its cooling filaments match the light on the hull.
         for (const layer of resolveThrusterRecipes(profileId).main.layers) {
@@ -697,6 +700,12 @@ export class PlasmaStreamSystem {
     pShape.throatRadius = rShape.throatRadius * this._filamentScale * 1.18;
     pShape.spread = rShape.spread * this._filamentScale * 1.26;
     pShape.radiance = slug.radiance * flareMul * dying.dim;
+    // The pressure front follows the paid thrust, including the brief dash.
+    // A cold bell and the idle/retro rigs never receive a second ignition.
+    const pressure = this._ribbons.material.uniforms.uPressure.value;
+    pressure.x = profileId && slug.live && !driveInfo?.retroOnly
+      ? Math.min(1, Math.max(this._env.dash, boostSm)) * (a11y?.reducedMotion ? 0.58 : 1)
+        * (1 + ignition * 0.42) * Math.min(1, jetLen / 7) : 0;
     pShape.opacity = rShape.opacity;
     // The shock-cell diamonds are standing waves AT THE LIP; a detached slug has left the lip.
     this._shock.amplitude = this._shockBaseAmp

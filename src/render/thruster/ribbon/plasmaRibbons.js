@@ -161,6 +161,7 @@ const RIBBON_VERT = /* glsl */`
   uniform float uShockBoostGain;
   // Petal clumping: pull the sheet fan toward a few coarse lobes. 0 restores the even fan.
   uniform float uClump;
+  uniform vec4 uPressure;  // opening, radius, twist, cell count
 
   varying float vAxial;         // 0 at the lip, 1 at the designed tip — absolute, for temperature
   varying float vLife;          // 0 at the lip, 1 at THIS sheet's own end — for its run-out
@@ -168,6 +169,7 @@ const RIBBON_VERT = /* glsl */`
   varying float vTongue;        // 0..1 which structures are currently alight
   varying float vSide;
   varying vec3  vWorldPos;
+  varying vec2 vPressure;
   varying vec3  vNormal;
 
   ${NOISE_GLSL}
@@ -208,6 +210,81 @@ const RIBBON_VERT = /* glsl */`
     float seed = hash11(ribbon * 2.71 + 0.37);
     float wander = 0.86 + 0.14 * vnoise2(vec2(uTime * 0.5, seed * 61.0));
     return (0.34 + seed * 0.66) * wander;
+  }
+
+  vec3 jetFrame(float s, out vec3 sideAxis, out vec3 upAxis) {
+    // WHERE THE SPINE LIVES. Analytic (default): straight off the current bell axis — the shock
+    // structure of a real nozzle stands still relative to the bell. Lagged (uUseLag): the spine is
+    // the world-space centerline the stream integrated from the bell's heading history, so the far
+    // jet still points where the gas in it was actually emitted, and the jet flows back onto the
+    // bell through a turn instead of swinging rigidly with the hull.
+    vec3 base;
+    if (uUseLag > 0.5) {
+      float stationF = s * (uCenterCount - 1.0);
+      vec3 spine = lagCenter(stationF);
+      vec3 spinePrev = lagCenter(max(stationF - 1.0, 0.0));
+      vec3 spineNext = lagCenter(min(stationF + 1.0, uCenterCount - 1.0));
+      vec3 tanLag = normalize(spineNext - spinePrev + vec3(1e-5, 1e-5, 1e-5));
+      // The radial fan stands perpendicular to the LOCAL flow, so a bent jet's cross-sections
+      // stay round instead of shearing against the chord.
+      sideAxis = normalize(cross(tanLag, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0));
+      upAxis = cross(sideAxis, tanLag);
+      // Exhaust is born inside the throat: the root sits uEmbed back up the local flow.
+      base = spine - tanLag * uEmbed;
+    } else {
+      base = uNozzlePos + uAft * (uJetLength * s - uEmbed);
+      sideAxis = uSideRef;
+      upAxis = cross(uSideRef, uAft);
+    }
+    return base;
+  }
+
+  // During a burn six of the twelve folded sheets become the outer layer
+  // of the plume. This path uses one spine sample frame per vertex instead
+  // of deforming three points and evaluating three octaves at each.
+  void pressureSheet(float life) {
+    float pair = floor(aRibbon * 0.5);
+    float hand = mod(aRibbon, 2.0) * 2.0 - 1.0;
+    float kick = uPressure.x;
+    float s = life * (1.0 - 0.112 * pair);
+    vec3 sideAxis, upAxis;
+    vec3 center = jetFrame(s, sideAxis, upAxis);
+    float mouth = uThroatRadius;
+    #ifdef USE_INSTANCING
+      mouth *= uSeatScale[gl_InstanceID];
+    #endif
+    // The near wave is pinned to the nozzle. The hot knots run down the
+    // outside of the burn, breaking up as they cool. Pair two is the inner
+    // compression train. Paired sides meet in a point at each pinch.
+    float clock = uTime * (1.42 + 0.21 * pair);
+    float phase = life * uPressure.w;
+    float flow = cos(6.283185 * (phase - clock + pair * 0.21));
+    float cells = abs(sin(3.141593 * phase));
+    float edge = sin(3.141593 * (0.63 * life + 0.37 * sqrt(life)));
+    float shear = pair > 1.5 ? 0.58 * cells : (1.0 - pair * 0.32) * (0.86 + 0.14 * flow);
+    float opening = smoothstep(0.0, 0.095, life);
+    float flare = min(uJetLength * 0.29, uPressure.y) * kick;
+    float radius = mouth * (0.87 - 0.28 * life) + flare * edge * shear;
+    float theta = uPressure.z * (s + flow * 0.053) + (pair - 0.5) * 0.45 * opening;
+    float cs = cos(theta), sn = sin(theta);
+    vec3 wing = (sideAxis * cs + upAxis * sn) * hand;
+    vec3 normal = upAxis * cs - sideAxis * sn;
+    // A glass-thin fin and a wider skirt of ionized gas share the same fold.
+    float width = (0.17 + edge * (0.59 - 0.11 * pair)) * (0.89 + 0.19 * flow);
+    vec3 world = center + wing * (radius + width * aSide)
+      + normal * (width * (0.40 - aSide * aSide) + (pair - 0.8) * edge * flare * 0.22);
+    #ifdef USE_INSTANCING
+      if (uUseLag < 1.5) world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
+    #endif
+    vAxial = s;
+    vLife = life;
+    vRadiusRatio = 1.0;
+    vTongue = 0.5 + flow * 0.5;
+    vSide = aSide;
+    vNormal = normal;
+    vWorldPos = world;
+    vPressure = vec2(kick, pair);
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
 
   /**
@@ -283,31 +360,8 @@ const RIBBON_VERT = /* glsl */`
 
     radiusRatio = radius / max(lipR * 0.62, 1e-3);
 
-    // WHERE THE SPINE LIVES. Analytic (default): straight off the current bell axis — the shock
-    // structure of a real nozzle stands still relative to the bell. Lagged (uUseLag): the spine is
-    // the world-space centerline the stream integrated from the bell's heading history, so the far
-    // jet still points where the gas in it was actually emitted, and the jet flows back onto the
-    // bell through a turn instead of swinging rigidly with the hull.
-    vec3 base;
-    vec3 sideAxis;
-    vec3 upAxis;
-    if (uUseLag > 0.5) {
-      float stationF = s * (uCenterCount - 1.0);
-      vec3 spine = lagCenter(stationF);
-      vec3 spinePrev = lagCenter(max(stationF - 1.0, 0.0));
-      vec3 spineNext = lagCenter(min(stationF + 1.0, uCenterCount - 1.0));
-      vec3 tanLag = normalize(spineNext - spinePrev + vec3(1e-5, 1e-5, 1e-5));
-      // The radial fan stands perpendicular to the LOCAL flow, so a bent jet's cross-sections
-      // stay round instead of shearing against the chord.
-      sideAxis = normalize(cross(tanLag, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0));
-      upAxis = cross(sideAxis, tanLag);
-      // Exhaust is born inside the throat: the root sits uEmbed back up the local flow.
-      base = spine - tanLag * uEmbed;
-    } else {
-      base = uNozzlePos + uAft * (uJetLength * s - uEmbed);
-      sideAxis = uSideRef;
-      upAxis = cross(uSideRef, uAft);
-    }
+    vec3 sideAxis, upAxis;
+    vec3 base = jetFrame(s, sideAxis, upAxis);
     return base
       + sideAxis * (cos(theta) * radius)
       + upAxis * (sin(theta) * radius);
@@ -316,6 +370,11 @@ const RIBBON_VERT = /* glsl */`
   void main() {
     float ds = 1.0 / max(uStationCount - 1.0, 1.0);
     float life = aStation * ds;
+    if (uPressure.x > 0.02 && aRibbon < 6.0) {
+      pressureSheet(life);
+      return;
+    }
+    vPressure = vec2(0.0);
     float reach = sheetReach(aRibbon);
 
     float rr, tongue, ra, rb, ta, tb;
@@ -400,6 +459,7 @@ const RIBBON_FRAG = /* glsl */`
   uniform vec3  uEdgeColor;
   uniform float uRadiance;
   uniform float uOpacity;
+  uniform vec3 uPressureColor;
   uniform float uGrazeGain;
   uniform float uGrazeFloor;
   uniform vec3  uCamPos;
@@ -414,9 +474,23 @@ const RIBBON_FRAG = /* glsl */`
   varying float vTongue;
   varying float vSide;
   varying vec3  vWorldPos;
+  varying vec2 vPressure;
   varying vec3  vNormal;
 
   void main() {
+    if (vPressure.x > 0.0) {
+      float pair = vPressure.y;
+      float fin = 1.0 - abs(vSide);
+      float spine = fin * fin;
+      float heat = vTongue * vTongue;
+      float gas = smoothstep(0.0, 0.055, vLife) * (1.0 - smoothstep(0.52, 1.0, vLife));
+      float crest = smoothstep(0.38, 0.98, fin) * (0.38 + 0.62 * heat);
+      vec3 ink = mix(uPressureColor, uMidColor, min(1.0, pair * 0.42 + 0.19 * spine));
+      ink = mix(ink, uCoreColor, (0.065 + 0.18 * heat) * crest);
+      float energy = (0.42 * fin + 2.25 * crest) * gas * vPressure.x;
+      gl_FragColor = vec4(ink * uRadiance * 1.65, min(1.0, uOpacity * 3.75 * energy));
+      return;
+    }
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 N = normalize(vNormal);
 
@@ -610,6 +684,8 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       uCurve: { value: 1.55 },
       uDrive: { value: 0 },
       uBoost: { value: 0 },
+      uPressure: { value: new T.Vector4(0, 0, 0, 0) },
+      uPressureColor: { value: new T.Color() },
       uDash: { value: 0 },
       uFlicker: { value: 1 },
       uCoreColor: { value: new T.Color(core[0], core[1], core[2]) },
