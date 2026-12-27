@@ -1,4 +1,4 @@
-import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { registerGeometryPreservingShaderHook, preserveIllustratedPass } from './shaderPoseProvenance.js';
 import { resolveSurfaceDescriptor, ROCK_TRIPLANAR_TOKEN } from './materials/registry.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
@@ -524,6 +524,7 @@ export function installTriplanarRock(material, family, options = {}) {
   Object.assign(triplanarRockShader, previousHook);
   registerGeometryPreservingShaderHook(triplanarRockShader, previousHook);
   material.onBeforeCompile = triplanarRockShader;
+  preserveIllustratedPass(material, previousHook);
   material.customProgramCacheKey = () => `${previousKey}|${ROCK_TRIPLANAR_TOKEN}`;
   material.userData = { ...(material.userData || {}), spacefaceTriplanarRock: family, sfRockFactors: stone };
   material.needsUpdate = true;

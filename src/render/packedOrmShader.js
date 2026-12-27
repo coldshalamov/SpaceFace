@@ -1,5 +1,5 @@
 import { canonicalizeSurfaceProgramFamilyKey } from './illustratedSurface.js';
-import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { registerGeometryPreservingShaderHook, preserveIllustratedPass } from './shaderPoseProvenance.js';
 
 // The same packed pass can wrap stock, illustrated or custom fragment text.
 // Key only by the complete input after upstream hooks, never by a program ID.
@@ -76,6 +76,7 @@ export function installSingleSamplePackedOrmShader(material) {
     packedSources.set(input, shader.fragmentShader);
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, originalOnBeforeCompile);
+  preserveIllustratedPass(material, originalOnBeforeCompile);
   material.customProgramCacheKey = () => canonicalizeSurfaceProgramFamilyKey(
     originalProgramCacheKey,
     'spaceface-packed-orm-single-sample-v1',

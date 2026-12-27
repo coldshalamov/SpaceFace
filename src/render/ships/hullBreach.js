@@ -1,4 +1,5 @@
 import { Matrix4, Vector4 } from 'three';
+import { preserveIllustratedPass } from '../shaderPoseProvenance.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 // Blowout and secondary tear for each pressurised hull, centred on a real
@@ -125,6 +126,7 @@ function skin(mesh, hull, uniforms, owned) {
     shader.fragmentShader = FRAG + shader.fragmentShader.replace('#include <opaque_fragment>',
       'if (sfBreakTier > .5) outgoingLight = sfBreach(outgoingLight);\n#include <opaque_fragment>');
   };
+  preserveIllustratedPass(material, before);
   material.customProgramCacheKey = () => key + '|sf-plating-breach-1';
   rememberIntactPlate(material, mesh.material, uniforms.sfBreakTier);
   mesh.material = material;

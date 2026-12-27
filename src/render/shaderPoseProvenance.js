@@ -17,6 +17,17 @@ export function isKnownGeometryPreservingShaderHook(hook) {
   return typeof hook === 'function' && geometryPreservingShaderHooks.has(hook);
 }
 
+// A wrapper adding its own uniforms may keep the numeric pass bindings
+// when it leaves both the stock material values and draw hook alone.
+// Do not infer this from pose provenance, names, or copyable userData.
+export function preserveIllustratedPass(material, previous) {
+  if (!previous?.sfPassUniforms || previous.sfFlightBeforeRender !== material.onBeforeRender) return;
+  Object.defineProperties(material.onBeforeCompile, {
+    sfFlightBeforeRender: { value: material.onBeforeRender },
+    sfPassUniforms: { value: previous.sfPassUniforms },
+  });
+}
+
 // Rigid groups may share a draw only when the material wrapper reads the rim alone.
 const rimOnlyRenderHooks = new WeakSet();
 export function registerIllustratedRimHook(hook) {

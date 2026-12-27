@@ -14,7 +14,7 @@ import {
   installIllustratedSurface,
 } from '../illustratedSurface.js';
 import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
-import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
+import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook, preserveIllustratedPass } from '../shaderPoseProvenance.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
 
 export const ROCK_TRIPLANAR_TOKEN = 'spaceface-rock-triplanar-v1';
@@ -649,10 +649,7 @@ export function createSurfaceMaterial(source, role) {
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
   // The carrier reads paint from the seat. It adds no aliases of stock
   // material uniforms, so it can keep the illustrated pass bindings.
-  if (hook.sfFlightBeforeRender === material.onBeforeRender) Object.defineProperties(material.onBeforeCompile, {
-    sfFlightBeforeRender: { value: material.onBeforeRender },
-    sfPassUniforms: { value: hook.sfPassUniforms },
-  });
+  preserveIllustratedPass(material, hook);
   material.customProgramCacheKey = () => key + '|sf-body-surface-v7';
   material.needsUpdate = true;
   return material;

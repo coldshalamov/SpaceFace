@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { hash32 } from '../../core/rng.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { intactPlateFinish, rememberIntactPlate } from '../ships/hullBreach.js';
-import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
+import { registerGeometryPreservingShaderHook, preserveIllustratedPass } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
 import { BOW_REFLECTORS, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
@@ -681,6 +681,7 @@ function bindBodyLight(material, source, lighting) {
   // Keep a real program-family token through the ordinary and retained material clone paths.
   material.customProgramCacheKey = () => `${source.customProgramCacheKey()}|${FOUNDRY_BODY_LIGHT_PROGRAM}`;
   bodyLightHookOwners.set(material.onBeforeCompile, lighting);
+  preserveIllustratedPass(material, compileSurface);
   if (registerGeometryPreservingShaderHook(material.onBeforeCompile, compileSurface)
       && ownerKey !== undefined) {
     retainedHookOwners.set(material.onBeforeCompile, ownerKey);
