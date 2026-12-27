@@ -1,19 +1,25 @@
-// Owner polish list: the shop shows rate, punch, reach and kick, plus how long a gun fires before it
-// overheats. weaponShopFigures is the one read the shop and draft cards share.
+// The shop and draft describe the same trigger the player holds in flight.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weaponShopFigures } from '../src/data/gunFamilies.js';
+import { formatWeaponShopFigures, weaponShopFigures } from '../src/data/gunFamilies.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
-test('every gun has rate/punch/reach/kick, and either a sustain time or a plain reason', () => {
+test('shop figures distinguish continuous fire, locks and automatic recharge without NPC heat limits', () => {
   for (const def of WEAPONS.filter((w) => w.slotType === 'weapon')) {
     const f = weaponShopFigures(def);
     assert.ok(f, def.id);
     for (const k of ['punch', 'reach', 'kick']) assert.ok(Number.isFinite(f[k]), `${def.id} ${k}`);
-    assert.ok(f.sustainS > 0 || typeof f.sustainReason === 'string', `${def.id}: sustain time or a reason`);
+    assert.equal(f.sustainS, null, def.id);
+    assert.ok(f.sustainReason, def.id);
+    const card = formatWeaponShopFigures(def);
+    if (card) assert.doesNotMatch(card.summary, /\boverheat|[\d.]s burst/i, def.id);
   }
   const pulse = weaponShopFigures(WEAPONS.find((w) => w.id === 'wpn_pulse_laser_s'));
   assert.equal(pulse.family, 'pew');
-  // Wave B raised the starter to 7.5 shots/s, so it now burns its heat in ~4 s of held fire.
-  assert.ok(pulse.sustainS > 3 && pulse.sustainS < 5, `the starter fires ~4 s before it overheats (${pulse.sustainS})`);
+  assert.equal(pulse.rate, 7.5);
+  const line = id => formatWeaponShopFigures(WEAPONS.find(w => w.id === id)).sustainText;
+  assert.equal(line('wpn_pulse_laser_s'), 'Hold to fire');
+  assert.equal(line('wpn_beam_laser_m'), 'Hold for beam');
+  assert.equal(line('wpn_missile_rack_m'), 'Lock to launch');
+  assert.equal(line('wpn_singularity_mortar_m'), 'Recharges automatically');
 });

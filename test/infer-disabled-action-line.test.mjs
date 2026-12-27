@@ -37,7 +37,7 @@ test('a tumble, cooked guns, and a jam do not claim the part is wrecked', () => 
   assert.equal(rope.text, 'Can\'t use the rope — the ship is tumbling');
   assert.equal(rope.hint, 'Wait until the tumble stops');
   const guns = combatDenialToastSpec({ reason: 'disabled:tag:weapon' });
-  assert.equal(guns.text, 'Guns won\'t answer — out, tumbling, or cooked');
+  assert.equal(guns.text, 'Guns offline');
   assert.equal(guns.hint, 'Wait it out, or repair the battery');
   const sensors = combatDenialToastSpec({ reason: 'disabled:capability:sensor' });
   assert.equal(sensors.text, 'Sensors aren\'t answering — jammed or out');
@@ -49,5 +49,5 @@ test('an unknown disabled token stays readable and a mystery reason stays silent
   assert.equal(combatDenialToastSpec({ reason: 'disabled:capability:mystery' }).hint, '');
   assert.equal(combatDenialToastSpec({ reason: 'mystery_snake_reason' }), null);
   assert.equal(formatCombatActionRejectLine('heat_limit'), 'Too hot to act');
-  assert.equal(combatDenialToastSpec({ reason: 'heat_limit' }).hint, 'Ease off until heat falls');
+  assert.equal(combatDenialToastSpec({ reason: 'heat_limit' }).hint, 'Cooling is automatic');
 });

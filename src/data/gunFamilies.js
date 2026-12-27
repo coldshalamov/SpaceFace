@@ -8,6 +8,7 @@
 import { INERTIAL_SHUNT_TUNING } from './combatDefs.js';
 import { WEAPON_IDENTITIES } from './vfxProfiles.js';
 import { EMERGENT_TUNING } from './emergentPrimitives.js';
+import { usesOrdnance } from './weapons.js';
 
 /** The screen-depth unit FEEL_CONTRACT B5 prices shove displacement in: the visible chase-camera
  * depth. Canonical value is combatDefs' INERTIAL_SHUNT_TUNING.screenDepthWu ("FEEL_CONTRACT B3:
@@ -133,11 +134,8 @@ export function rockKickSpeed(def, radius) {
   return base * rockSizeClass(radius).scale;
 }
 
-// Owner polish list: the shop shows rate, punch, reach and kick, plus how long the gun fires
-// before it overheats. One pure read the shop screen and the draft cards can share. Heat pacing
-// mirrors src/systems/weapons.js (player dissipation runs 15 % hot). `sustainS` is null for a
-// gun that never overheats when held (the reason is `sustainReason`).
-const PLAYER_HEAT_PACING = 1.15;
+// The shop and the draft describe the pilot's trigger. The thermal fields on
+// a weapon definition govern NPCs and never limit a player's sustained fire.
 export const GUN_FAMILY_LABELS = Object.freeze({
   hose: 'Stream',
   pew: 'Pulse',
@@ -171,8 +169,7 @@ export function formatWeaponShopFigures(def) {
         : figs.kick >= 400 ? 'Impact damage' : 'No direct damage';
   const reachText = `${Math.round(figs.reach)} m`;
   const kickText = figs.kick >= 400 ? 'Heavy kick' : figs.kick >= 80 ? 'Med kick' : figs.kick > 0 ? 'Light kick' : 'No kick';
-  // "Cool" read as a temperature beside "Med kick"; this says the fact a buyer sorts by.
-  const sustainText = figs.sustainS != null ? `${figs.sustainS}s burst` : 'No overheat';
+  const sustainText = figs.sustainReason;
   return Object.freeze({
     family: figs.family,
     familyLabel: GUN_FAMILY_LABELS[figs.family] || figs.family,
@@ -195,15 +192,10 @@ export function weaponShopFigures(def) {
   const dps = continuous ? punch : n(def.dps) || punch * rof;
   const reach = n(def.range);
   const kick = n(def.impulsePerHit);
-  const heatMax = n(def.heatMax);
-  const heatIn = continuous ? n(def.heatPerSec) : n(def.heatPerShot) * rof;
-  const heatOut = n(def.heatDissip) * PLAYER_HEAT_PACING;
-  let sustainS = null;
-  let sustainReason = null;
-  if (!(heatMax > 0) || !(heatIn > 0)) sustainReason = 'no heat';
-  else if (heatIn <= heatOut) sustainReason = 'cools faster than it heats';
-  else sustainS = Math.round((heatMax / (heatIn - heatOut)) * 10) / 10;
+  const sustainReason = def.tracking === 'homing' ? 'Lock to launch'
+    : usesOrdnance(def) ? 'Recharges automatically'
+      : continuous ? 'Hold for beam' : 'Hold to fire';
   return Object.freeze({
-    family: gunFamilyOf(def.id), rate, punch, dps: Math.round(dps * 10) / 10, reach, kick, sustainS, sustainReason,
+    family: gunFamilyOf(def.id), rate, punch, dps: Math.round(dps * 10) / 10, reach, kick, sustainS: null, sustainReason,
   });
 }

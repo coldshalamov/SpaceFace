@@ -818,7 +818,7 @@ export function formatCombatActionRejectLine(reason) {
  */
 const REJECT_HINT = Object.freeze({
   insufficient_capacitor: 'Let the capacitor refill',
-  heat_limit: 'Ease off until heat falls',
+  heat_limit: 'Cooling is automatic',
   target_required: 'Lock a contact first',
   target_missing: 'Lock a contact first',
   target_out_of_range: 'Close the range',
@@ -866,11 +866,9 @@ function disabledActionLine(rest) {
     if (name === 'tether') return 'Can\'t use the rope — the ship is tumbling';
     if (name === 'weapon' || name === 'burst') {
       if (cause === 'status_tumbling') return 'Guns won\'t answer — the ship is tumbling';
-      if (cause === 'status_overheated') return 'Guns won\'t answer — cooked';
+      if (cause === 'status_overheated') return 'Guns temporarily overheated';
       if (cause === 'subsystem_weapon') return 'Guns won\'t answer — the battery is dark';
-      return name === 'burst'
-        ? 'Guns won\'t answer — cooked or out'
-        : 'Guns won\'t answer — out, tumbling, or cooked';
+      return 'Guns offline';
     }
     if (name === 'sensor' || name === 'lock') return 'Sensors aren\'t answering — jammed or out';
     return '';
@@ -888,7 +886,7 @@ function disabledActionHint(reason) {
   const cause = parts.slice(2).join(':');
   if (kind === 'tag' && (name === 'dash' || name === 'tether')) return 'Wait until the tumble stops';
   if (kind === 'tag' && cause === 'status_tumbling') return 'Wait until the tumble stops';
-  if (kind === 'tag' && cause === 'status_overheated') return 'Ease off until heat falls';
+  if (kind === 'tag' && cause === 'status_overheated') return 'Cooling is automatic';
   if (kind === 'tag' && cause === 'subsystem_weapon') return 'Repair the battery';
   if (kind === 'tag' && (name === 'weapon' || name === 'burst')) return 'Wait it out, or repair the battery';
   if (name === 'sensor' || name === 'lock') return 'Wait out the jam, or repair the sensors';

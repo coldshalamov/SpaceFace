@@ -30,8 +30,8 @@ test('seed 4242 a refused gun names the gate that fired', () => {
   const cooked = actionBlockedByCombatant(runtime('status_overheated'), WEAPON);
   assert.equal(cooked, 'tag:weapon:status_overheated');
   const cookedToast = combatDenialToastSpec({ reason: `disabled:${cooked}` });
-  assert.equal(cookedToast.text, 'Guns won\'t answer — cooked');
-  assert.equal(cookedToast.hint, 'Ease off until heat falls');
+  assert.equal(cookedToast.text, 'Guns temporarily overheated');
+  assert.equal(cookedToast.hint, 'Cooling is automatic');
 
   const tumble = actionBlockedByCombatant(runtime('status_tumbling'), WEAPON);
   assert.equal(tumble, 'tag:weapon:status_tumbling');
@@ -47,7 +47,7 @@ test('seed 4242 a refused gun names the gate that fired', () => {
   );
 
   const unnamed = combatDenialToastSpec({ reason: 'disabled:tag:weapon' });
-  assert.equal(unnamed.text, 'Guns won\'t answer — out, tumbling, or cooked');
+  assert.equal(unnamed.text, 'Guns offline');
 
   const both = actionBlockedByCombatant(runtime('both'), WEAPON);
   assert.equal(both, 'tag:weapon:status_overheated');
