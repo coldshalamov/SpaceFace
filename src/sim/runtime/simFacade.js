@@ -611,7 +611,7 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
  * fraction (the table is ahead of the vitals); the next vitals row puts the exact value back.
  * Returns true when anything changed.
  */
-export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction, throttle) {
+export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction, throttle, boost) {
   if (!row || !row.pos) return false;
   let changed = false;
   if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
@@ -646,6 +646,12 @@ export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, ang
   // when the table supplied one; a caller without the column leaves the row untouched.
   if (Number.isFinite(throttle) && row.presentationThrottle !== throttle) {
     row.presentationThrottle = throttle;
+    changed = true;
+  }
+  // A held key can outlive the capacitor. Send the achieved burn and its
+  // falling edge to the camera, engine and cockpit with the same pose.
+  if ((boost === 1 || boost === 0) && (row.flags?.boosting === true) !== (boost === 1)) {
+    (row.flags ??= {}).boosting = boost === 1;
     changed = true;
   }
   return changed;

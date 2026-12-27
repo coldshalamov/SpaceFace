@@ -1162,7 +1162,7 @@ function buildLane({
       if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
       applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
         rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
-        undefined, undefined, rows[o + RENDER_ROW.THROTTLE]);
+        undefined, undefined, rows[o + RENDER_ROW.THROTTLE], rows[o + RENDER_ROW.BOOST]);
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;

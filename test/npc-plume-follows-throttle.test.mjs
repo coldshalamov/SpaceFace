@@ -73,7 +73,14 @@ function liveFacade(cmdThrottle, vel) {
   transport.adoptJournalRange(0, 1);
   transport.readTable();
   const copied = transport.copyTableToFacade();
-  return { facade, copied };
+  return { facade, copied, burn(active) {
+    ship.flags.boosting = active;
+    state.tick++;
+    state.simTime += DT;
+    writer.writeTick(state, state.tick, state.simTime, 0);
+    transport.readTable();
+    return transport.copyTableToFacade();
+  } };
 }
 
 function driveSystem(facade) {
@@ -90,6 +97,24 @@ function driveSystem(facade) {
   system._plumeDashPending = false;
   return system;
 }
+
+test('the worker burn lights and cuts the pilot jet even at unchanged throttle and speed', () => {
+  const { facade, burn } = liveFacade(1, { x: 180, z: 0 });
+  const system = driveSystem(facade);
+  system.state.playerId = facade.id;
+  facade.isPlayer = true;
+  facade.flags.invuln = true;
+  const drive = () => system._engineDriveFor(facade).boost;
+  assert.equal(drive(), 0);
+  assert.ok(burn(true));
+  assert.equal(facade.flags.boosting, true);
+  assert.equal(drive(), 1);
+  system.state.input.boost = true;
+  assert.ok(burn(false));
+  assert.equal(facade.flags.boosting, false);
+  assert.equal(drive(), 0, 'an empty drive cuts despite a held button');
+  assert.equal(facade.flags.invuln, true);
+});
 
 test('an NPC under throttle at low speed gets a full plume drive off the worker row', () => {
   const { facade, copied } = liveFacade(1, { x: 5, z: 0 });
