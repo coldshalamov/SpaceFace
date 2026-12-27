@@ -11,7 +11,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | runSession | [systems/runSession.js](../src/systems/runSession.js) | worker | — | — | 40 | 22 |
 | survivalWave | [systems/survivalWave.js](../src/systems/survivalWave.js) | worker | 189 | table | 26 | 9 |
 | survivalRewards | [systems/survivalRewards.js](../src/systems/survivalRewards.js) | worker | — | — | 10 | 0 |
-| survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 42 | 13 |
+| survivalDraft | [systems/survivalDraft.js](../src/systems/survivalDraft.js) | worker | — | — | 43 | 13 |
 | survivalResults | [systems/survivalResults.js](../src/systems/survivalResults.js) | worker | 196 | table | 4 | 30 |
 | killReplay | [systems/killReplay.js](../src/systems/killReplay.js) | worker | 194 | table | 0 | 5 |
 | chainKills | [combat/chainKills.js](../src/combat/chainKills.js) | worker | — | — | 2 | 6 |
@@ -57,7 +57,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
 | flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 13 |
 | cruise | [systems/cruise.js](../src/systems/cruise.js) | worker | 31 | table | 6 | 6 |
-| weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 30 | 13 |
+| weapons | [systems/weapons.js](../src/systems/weapons.js) | worker | 38 | table | 29 | 13 |
 | countermeasures | [systems/countermeasures.js](../src/systems/countermeasures.js) | worker | 39 | table | 5 | 3 |
 | impulseCharges | [systems/impulseCharges.js](../src/systems/impulseCharges.js) | worker | 43 | table | 28 | 10 |
 | hullBurst | [systems/hullBurst.js](../src/systems/hullBurst.js) | worker | 44 | table | 17 | 7 |
@@ -289,7 +289,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | special500Spectacle | [systems/special500Spectacle.js](../src/systems/special500Spectacle.js) | worker | 223 | calendar / 30 | 4 | 3 |
 | special500Question | [systems/special500Question.js](../src/systems/special500Question.js) | worker | 224 | calendar / 30 | 2 | 2 |
 | special500Invoice | [systems/special500Invoice.js](../src/systems/special500Invoice.js) | worker | 225 | calendar / 30 | 12 | 2 |
-| special500PortraitBuoys | [systems/special500PortraitBuoys.js](../src/systems/special500PortraitBuoys.js) | worker | 226 | calendar / 30 | 4 | 1 |
+| special500PortraitBuoys | [systems/special500PortraitBuoys.js](../src/systems/special500PortraitBuoys.js) | worker | 226 | calendar / 30 | 4 | 2 |
 | special500Sommelier | [systems/special500Sommelier.js](../src/systems/special500Sommelier.js) | worker | 227 | calendar / 30 | 7 | 2 |
 | special500DockLedger | [systems/special500DockLedger.js](../src/systems/special500DockLedger.js) | worker | — | — | 7 | 1 |
 | special500HullLog | [systems/special500HullLog.js](../src/systems/special500HullLog.js) | worker | — | — | 2 | 2 |
