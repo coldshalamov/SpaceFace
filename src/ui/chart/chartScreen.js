@@ -1017,11 +1017,7 @@ function sectorRecordById(state, id) {
   return SECTOR_BY_ID.get(id) || null;
 }
 
-/**
- * The toll a one-hop jump into `sectorId` will charge. Live security wins; the
- * catalog fills a chart node that has not copied the number yet. Same law as
- * world `_gateToll` (`gateTollFor`): security must be above 0.6.
- */
+/** Apply the world's toll to live security, falling back to the catalog. */
 export function jumpTollCr(state, sectorId) {
   if (!sectorId) return 0;
   const live = sectorRecordById(state, sectorId);
@@ -1038,6 +1034,14 @@ function attachJumpToll(state, action) {
   action.tollCr = tollCr;
   action.tollLine = tollCr > 0 ? `${tollCr} cr toll` : '';
   return action;
+}
+
+// Set Course & Jump uses the gate. Plot Course has a separate flight plan and fuel estimate.
+function mapGateCost(state, sectorId) {
+  if (!isOneHopNeighbor(state, sectorId)) return '';
+  if (gateTransitClosed(state, currentSectorId(state), sectorId)) return 'Closed';
+  const toll = jumpTollCr(state, sectorId);
+  return `${toll ? toll + ' cr' : 'No toll'} · 0 fuel`;
 }
 
 /** Expected exposure before the jump owner rolls a departure scan. */
@@ -6059,6 +6063,7 @@ _stepAnimation(now, dtSec = 0) {
       // Cost of a course to this mark. The plotted legs stay on the ribbon and the Travel
       // tab — reprinting them here answered "what is the route" a second time.
       const curSec = currentSectorId(state);
+      const gateCost = mapGateCost(state, t.id);
       let routeInfo = 'Select to plot route';
       if (curSec && curSec !== t.id) {
         const routePlan = this._previewRouteTo(t.id);
@@ -6111,8 +6116,9 @@ _stepAnimation(now, dtSec = 0) {
 
         <div class="gm-ins-section">
           <div class="gm-ins-title">Navigation Cost</div>
+          ${gateCost ? `<div class="gm-ins-row"><span>Gate</span><span class="gm-ins-row-val">${gateCost}</span></div>` : ''}
           <div class="gm-ins-row">
-            <span>Route</span>
+            <span>${gateCost ? 'Plot' : 'Route'}</span>
             <span class="gm-ins-row-val">${routeInfo}</span>
           </div>
         </div>
@@ -6282,7 +6288,7 @@ _stepAnimation(now, dtSec = 0) {
       }
 
       if (relevantMission) {
-        html += missionChartBlockHtml(relevantMission, 'Active job',
+        html += missionChartBlockHtml(relevantMission, 'Active Mission',
           missionMapGeometry(state, relevantMission), chartGoal(state));
       }
 
@@ -6471,20 +6477,12 @@ _stepAnimation(now, dtSec = 0) {
     }
   },
 
-  // ═══ SLICE C — tab bodies ══════════════════════════════════════════════════════════════════
-  //
-  // Each returns HTML for ONE tab. `selectionHtml` is the existing per-kind detail block, passed
-  // in rather than recomputed — the shipped inspector markup for sectors/stations/contacts is
-  // working, checked content and this packet reorganises where it appears, not what it says.
-
+  // Each tab receives the selected object's detail block once.
   _tabHtml(state, selectionHtml) {
     const avail = resolveInspectorTabAvailability(state, this._selectedTarget);
     this._activeTab = normalizeInspectorTab(this._activeTab) || 'place';
     const info = avail[this._activeTab];
     if (info && !info.available) {
-      // A tab with nothing behind it says so in words. This is the same contract as a disabled
-      // action carrying its reason: an empty panel that explains itself teaches, a blank one does
-      // not, and a fabricated one lies.
       return `<div class="gm-ins-section"><div class="gm-ins-title">${escapeMapHtml(
         ([...MAP_INSPECTOR_TABS, MAP_INSPECTOR_LOG_TAB].find((t) => t.id === this._activeTab) || {}).label || '')}</div>
         <div class="gm-ins-note">${escapeMapHtml(info.reason)}</div></div>`;
@@ -6500,8 +6498,6 @@ _stepAnimation(now, dtSec = 0) {
     };
     const placeHtml = () => join(
       this._overviewTabHtml(state, selectionHtml),
-      // With nothing selected Here stays compact; a selection brings its services, its prices
-      // (the old Trade tab) and its danger.
       selectionHtml && avail2.services.available ? this._servicesTabHtml(state) : '',
       // Trade lanes (the old Trade tab) join a selected station once you hold a price to rank:
       // before the first market visit there is nothing to show, so nothing is shown.
@@ -6951,13 +6947,13 @@ _stepAnimation(now, dtSec = 0) {
         <div class="gm-ins-note"><b style="color:var(--k-text-live);">RESPONSE:</b> ${law.response}</div>
       </div>
       <div class="gm-ins-section">
-        <div class="gm-ins-title">Regional ecology dossier</div>
+        <div class="gm-ins-title">Ecology</div>
         <div class="gm-ins-row"><span>Family</span><span class="gm-ins-row-val">${escapeMapHtml(ecology ? ecology.familyLabel : 'Unknown')}</span></div>
         <div class="gm-ins-row"><span>Danger drift</span><span class="gm-ins-row-val">${ecology ? `${Math.round(ecology.danger.effective * 100)}% (base ${Math.round(ecology.danger.baseline * 100)}%)` : 'Unknown'}</span></div>
         <div class="gm-ins-row"><span>Hazard mix</span><span class="gm-ins-row-val">${escapeMapHtml(ecologyHazards)}</span></div>
       </div>
       <div class="gm-ins-section">
-        <div class="gm-ins-title">Regional economy dossier</div>
+        <div class="gm-ins-title">Economy</div>
         <div class="gm-ins-row"><span>Identity</span><span class="gm-ins-row-val">${escapeMapHtml(economyProfile && economyProfile.identityKey ? mapIdWords(economyProfile.identityKey) : 'Unknown')}</span></div>
         <div class="gm-ins-row"><span>Role stack</span><span class="gm-ins-row-val">${escapeMapHtml(profileRole)}</span></div>
         <div class="gm-ins-row"><span>Produces</span><span class="gm-ins-row-val">${escapeMapHtml(weightedCommodityLabel(economyProfile && economyProfile.produces))}</span></div>
@@ -7035,7 +7031,8 @@ _stepAnimation(now, dtSec = 0) {
     const vestaCards = vestaOreCacheMapReadouts(state, sectorId);
     const pallasCards = pallasHiddenCacheMapReadouts(state, sectorId);
     const pct = confidence && Number.isFinite(confidence.value) ? Math.round(confidence.value * 100) : null;
-    const siteButtons = worldSiteMapMarkers(state, sectorId).map((marker) => `
+    const sites = worldSiteMapMarkers(state, sectorId);
+    const siteButtons = sites.map((marker) => `
       <button ${mapControlAttrs('world-site')} class="gm-site-row" type="button" data-world-site-id="${escapeMapHtml(marker.id)}"
         data-world-site-sector="${escapeMapHtml(marker.sectorId)}"
         aria-label="Inspect World Site ${escapeMapHtml(marker.name)}"
@@ -7095,7 +7092,7 @@ _stepAnimation(now, dtSec = 0) {
       ${rumorRows}
       ${vestaRows}
       ${pallasRows}
-      ${siteButtons ? `<div class="gm-ins-section"><div class="gm-ins-title">World Sites</div>${siteButtons}</div>` : ''}`;
+      ${siteButtons ? `<div class="gm-ins-section" data-gm-summary="${sites.length} recorded"><div class="gm-ins-title">World Sites</div>${siteButtons}</div>` : ''}`;
   },
 
   _historyTabHtml() {
@@ -8067,9 +8064,11 @@ _stepAnimation(now, dtSec = 0) {
       if (conflict.wars > 0) rows.push({ k: 'Front', v: 'At war', hot: true });
       else if (conflict.tense > 0) rows.push({ k: 'Front', v: 'Tense', warm: true });
       if (!t.current) {
+        const gateCost = mapGateCost(state, id);
         const plan = this._previewPathTo(id);
         const cost = plan ? formatRoutePlanCost(plan.route, plan.ids) : null;
-        if (cost) rows.push({ k: 'Route', v: cost.replace(/\s*\(.*\)$/, '').toLowerCase().replace(/^./, (c) => c.toUpperCase()) + (cost.includes('Fuel:') ? ` · ${cost.match(/Fuel: (\d+)/)[1]} fuel` : '') });
+        if (gateCost) rows.push({ k: 'Gate', v: gateCost });
+        else if (cost) rows.push({ k: 'Route', v: cost.replace(/\s*\(.*\)$/, '').toLowerCase().replace(/^./, (c) => c.toUpperCase()) + (cost.includes('Fuel:') ? ` · ${cost.match(/Fuel: (\d+)/)[1]} fuel` : '') });
       }
       return {
         eyebrow: `Sector${t.current ? ' · you are here' : ''}`,

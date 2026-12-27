@@ -130,6 +130,8 @@ chartScreen._selectedTarget = {
 chartScreen._updateInspector();
 assert.match(details.innerHTML, /1 Jump \(Fuel unavailable\)/,
   'the graph-only fallback reports hop reachability while refusing to invent fuel cost');
+assert.match(details.innerHTML, /194 cr · 0 fuel/,
+  'the immediate Ceres gate crossing charges its toll without consuming flight-plan fuel');
 assert.doesNotMatch(details.innerHTML, /Fuel: 10 Units/);
 
 const helios = {

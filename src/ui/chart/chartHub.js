@@ -141,9 +141,11 @@ ${C} .gm-ins-section.gmh-acc { padding-top:0 !important; padding-bottom:2px !imp
 ${C} .gm-ins-section.gmh-acc > .gmh-acc-head { display:flex !important; align-items:center; gap:12px; width:100%; min-height:32px; padding:4px 0 4px 14px; margin:0; cursor:pointer; position:relative; color:rgb(${BONE} / .8); }
 ${C} .gm-ins-section.gmh-acc > .gmh-acc-head:is(:hover, :focus-visible) { color:rgb(255 252 244); ${SEG()} }
 ${C} .gm-ins-section.gmh-acc > .gmh-acc-head:focus-visible { outline:none; }
-${C} .gmh-acc-title { flex:0 0 auto; white-space:nowrap; }
-${C} .gmh-acc-sum { flex:1 1 0; min-width:0; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--dp-face-read, "Instrument Sans"); font-size:14px; font-stretch:100%; font-variation-settings:normal; letter-spacing:0; text-transform:none; font-weight:500; color:var(--dp-phos, #dfeeff); transition:opacity .15s linear; }
-${C} .gm-ins-section.gmh-acc:not(.is-collapsed) .gmh-acc-sum { opacity:0; }
+${C} :is(.gmh-acc-title, .gmh-acc-sum) { min-width:0; white-space:normal; overflow-wrap:anywhere; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:100%; font-variation-settings:normal; letter-spacing:0; text-transform:none; line-height:1.25; }
+${C} .gmh-acc-title { flex:0 0 auto; max-width:43%; font-size:13px; }
+${C} .gm-ins-section.gmh-acc:not(.is-collapsed) .gmh-acc-title { max-width:calc(100% - 36px); }
+${C} .gmh-acc-sum { flex:1 1 0; text-align:right; font-size:14px; font-weight:500; color:var(--dp-phos, #dfeeff); transition:opacity .15s linear; }
+${C} .gm-ins-section.gmh-acc:not(.is-collapsed) .gmh-acc-sum { opacity:0; white-space:nowrap; overflow:hidden; }
 ${C} .gmh-acc-chev { flex:none; width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; transition:transform .2s var(--dp-ease-out, ease); }
 ${C} .gm-ins-section.gmh-acc.is-collapsed .gmh-acc-chev { transform:rotate(-90deg); }
 ${C} .gm-ins-section.gmh-acc.is-collapsed > :not(.gmh-acc-head) { display:none !important; }
@@ -205,6 +207,7 @@ function accSummary(section, head) {
 
 /** A section's short name on its row: the part before a dot, without its qualifiers. */
 function accTitle(title) {
+  if (title === 'Active Mission') return 'Job';
   return String(title || '').split(' · ')[0].replace(/\s*&\s*jurisdiction/i, '').replace(/^Trade lanes.*/i, 'Trade lanes').trim();
 }
 

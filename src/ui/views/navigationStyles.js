@@ -324,6 +324,8 @@ export const CSS = `
 }
 #sf-galaxymap .gm-frame-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(8px * var(--k-s)) var(--k-gap); }
 #sf-galaxymap .gm-frame-reason, #sf-galaxymap .gm-plot-reason, #sf-galaxymap .gm-engage-reason, #sf-galaxymap .gm-ribbon-reason { flex-basis: 100%; max-width: var(--k-measure); }
+/* Only wrapped rows need a full line. A 100% basis in the vertical action bar crushes both flight controls. */
+#sf-galaxymap .gm-inspector-actions > * { flex: 0 0 auto; }
 #sf-galaxymap .gm-frame-reason:empty, #sf-galaxymap .gm-plot-reason:empty, #sf-galaxymap .gm-engage-reason:empty, #sf-galaxymap .gm-ribbon-reason:empty { display: none; }
 #sf-galaxymap .gm-inspector-details { min-height: 0; }
 #sf-galaxymap .gm-inspector-empty { color: var(--k-bone-62); max-width: var(--k-measure); }
