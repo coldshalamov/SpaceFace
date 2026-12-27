@@ -74,9 +74,9 @@ function writeHead(vertices, offset, x, y, z, radius, angle, pitch, bank, energy
     vertices[n + 1] = y + b * sp + c * cp;
     vertices[n + 2] = z + t * ca - a * sa;
     const k = energy * cut[3];
-    vertices[n + 3] = k * (run && i < KEEL ? .76 : 1.2);
+    vertices[n + 3] = k * (run && i < KEEL ? .36 : 1.2);
     vertices[n + 4] = k * (i >= KEEL ? 1.28 : run ? 1.06 : .54);
-    vertices[n + 5] = k * (i >= KEEL ? .53 : run ? .032 : .009);
+    vertices[n + 5] = k * (i >= KEEL ? .76 : run ? .076 : .012);
   }
 }
 
@@ -134,7 +134,10 @@ export class CombatRewardFlight {
     if (!Number.isFinite(source?.x) || !Number.isFinite(source?.z)) return;
     const calm = motionReducedFromSettings(state.settings);
     const tier = Math.min(4, Math.max(1, p.tier | 0));
-    const size = Math.min(13, 4 + tier * 2 + Math.min(3, (p.count | 0) - 1));
+    // Leave room for the next kill in the same burst. Once the air is
+    // full the lead facets from different deaths matter more than extras.
+    const crowd = clamp01((this.count - 8) / 28);
+    const size = Math.ceil(Math.min(13, 4 + tier * 2 + Math.min(3, (p.count | 0) - 1)) * (1 - .56 * crowd));
     const wanted = calm ? 2 : state.settings?.video?.particleQuality === 'low' ? Math.ceil(size * .6) : size;
     const n = Math.min(wanted, REWARD_FLECK_LIMIT - this.count);
     // At saturation the existing visual stream is already full. Keep
@@ -155,8 +158,11 @@ export class CombatRewardFlight {
       f.reach = calm ? 6 : (15 + 17 * wave) * (.95 + tier * .1);
       f.bow = (i % 2 ? -1 : 1) * (19 + 18 * wave);
       f.age = 0;
-      f.wait = calm ? .2 : .24 + i * .024;
-      f.duration = calm ? .52 : .42 + i * .016;
+      // Stagger an entire boss payout inside a short volley. The last
+      // piece trails the first by the same amount at every quality.
+      const stagger = i / Math.max(1, n - 1);
+      f.wait = calm ? .2 : .24 - .09 * crowd + stagger * .068;
+      f.duration = calm ? .52 : .42 - .046 * crowd + stagger * .044;
       f.phase = a;
       f.run = p.wallet === 'run';
       f.lead = i === 0;
@@ -189,7 +195,12 @@ export class CombatRewardFlight {
     const vertices = this.stream.array;
     const calm = motionReducedFromSettings(state.settings);
     const intensity = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale;
-    const step = Math.max(0, Number.isFinite(dt) ? dt : 0);
+    // The draft pauses the world. Round-ending slow motion can leave only
+    // a handful of steps for the last catch. Reel it in during cleanup,
+    // without moving in a held frame or skipping a burst on a long frame.
+    const elapsed = Math.max(0, Number.isFinite(dt) ? dt : 0);
+    const reel = !calm && state.run?.kind === 'survival' && state.run.phase === 'cleanup';
+    const step = reel ? elapsed + Math.min(.08, elapsed * 3) : elapsed;
     let visible = 0;
     for (let i = 0; i < this.count;) {
       const f = this.flecks[i];
@@ -207,7 +218,7 @@ export class CombatRewardFlight {
       if (depth <= 1) continue;
       const pixel = Math.min(.85, depth * scale);
       const flash = ease(clamp01(f.age / .092)) * ease(clamp01(until / .11));
-      const radius = Math.min(14 * pixel, Math.max(5.6 * pixel, 1.72)) * (f.lead ? 1.27 : 1) * (.35 + .65 * flash);
+      const radius = Math.min(13 * pixel, Math.max(6.15 * pixel, 1.8)) * (f.lead ? 1.45 : 1) * (.35 + .65 * flash);
       const energy = intensity * flash * (f.lead ? 1.28 : .9) * (this.count > 32 ? .72 : 1);
       const offset = visible++ * VERTICES * 6;
       const spin = f.phase + (calm ? 0 : f.age * 7.5);
@@ -217,8 +228,8 @@ export class CombatRewardFlight {
 
       // A short history of the same curling path, with a triangular section.
       // Clamp its reach in screen pixels even if the kill was behind us.
-      const feather = calm ? 0 : .074 * clamp01(f.age / .15);
-      const ceiling = pixel * 62;
+      const feather = calm ? 0 : .09 * clamp01(f.age / .15);
+      const ceiling = pixel * (f.lead ? 86 : 60);
       let shrink = 1;
       for (let j = RIBS - 1; j >= 0; j--) {
         const t = j / (RIBS - 1);
@@ -226,16 +237,16 @@ export class CombatRewardFlight {
         trail.x += origin.x; trail.z += origin.z;
         if (j === RIBS - 1) shrink = Math.min(1, ceiling / Math.max(.01, trail.distanceTo(head)));
         trail.lerp(head, 1 - shrink);
-        const thickness = (calm ? 0 : radius * .28) * (1 - t);
-        const k = energy * (1 - t) ** 2;
+        const thickness = (calm ? 0 : radius * .42) * (1 - t);
+        const k = energy * (1 - t) * (1 - .68 * t);
         for (let h = 0; h < 3; h++) {
           const at = offset + (WAKE + 3 * j + h) * 6;
           vertices[at] = trail.x + thickness * (h === 0 ? 1 : -.5);
           vertices[at + 1] = trail.y + thickness * (h === 1 ? 1 : -.5);
           vertices[at + 2] = trail.z + thickness * (h === 2 ? 1 : -.5);
-          vertices[at + 3] = k * (f.run ? .25 : 1.02);
+          vertices[at + 3] = k * (f.run ? .105 : 1.08);
           vertices[at + 4] = k * (f.run ? .82 : .42);
-          vertices[at + 5] = k * (f.run ? .18 : .035);
+          vertices[at + 5] = k * (f.run ? .3 : .048);
         }
       }
     }

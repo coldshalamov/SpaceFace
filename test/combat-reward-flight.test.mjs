@@ -45,6 +45,31 @@ test('one moving reward fan leaves the blast, homes into the new rendered hull a
   assert.equal(scene.children.length, 0);
 });
 
+test('the last flight reels in during the round break even with a short slow-motion tail', () => {
+  const { fx, state, receipts } = rig();
+  state.run = { kind: 'survival', phase: 'cleanup' };
+  fx.burst(paid, state);
+  fx.update(0, state);
+  assert.equal(fx.flecks[0].age, 0);
+  for (let i = 0; i < 10; i++) fx.update(.02, state);
+  assert.deepEqual(receipts, [paid]);
+  assert.equal(fx.count, 0);
+  fx.dispose();
+});
+
+test('a whole Swarm wave can pay together before the upgrade deck opens', () => {
+  const { fx, state, receipts } = rig();
+  for (let i = 0; i < 12; i++) fx.burst({ ...paid, tier: i ? 1 : 4, count: 3, victimId: i }, state);
+  assert.ok(fx.count < REWARD_FLECK_LIMIT);
+  fx.update(.17, state);
+  assert.equal(receipts.length, 0);
+  assert.equal(fx.flecks.filter(f => f.receipt).length, 12);
+  fx.update(.62, state);
+  assert.equal(fx.count, 0);
+  assert.equal(new Set(receipts.map(p => p.victimId)).size, 12);
+  fx.dispose();
+});
+
 test('overflow preserves settled amounts, and a boundary cannot carry a pending fan into a new run', () => {
   const { fx, state, receipts, scene } = rig();
   fx.burst({ ...paid, playerId: 99 }, state);
