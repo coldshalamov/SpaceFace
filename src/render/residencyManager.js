@@ -9060,8 +9060,16 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     const accept = draw => {
       if (drawn.has(draw.uuid) && attach(draw, life, missing)) drawn.delete(draw.uuid);
     };
-    if (openingDraws) openingDraws.forEach(accept);
-    else root.traverse(accept);
+    if (openingDraws) {
+      openingDraws.forEach(accept);
+      // The census excludes pooled proxies. A pool can collapse before
+      // submission and return a draw to this exact fitted root. Look up
+      // only IDs actually drawn and absent from the initial selection.
+      if (drawn.size > (missing?.length ?? 0)) {
+        const selected = new Set(openingDraws);
+        root.traverse(draw => { if (!selected.has(draw)) accept(draw); });
+      }
+    } else root.traverse(accept);
     // A missing owner or removed draw invalidates the receipt. Only live leaves
     // with incomplete layout/buffer proof can be prepared for a fresh draw.
     if (missing && drawn.size !== missing.length) missing.length = 0;
@@ -9759,7 +9767,10 @@ export function createExactSubjectSubmitter(renderer, {
       // reservation: overlapping root/descendant jobs must never capture each other's
       // temporary visibility/count/range and restore that warm state into live flight.
       const restore = revealSubjectWithAncestors(subject);
-      try { return touchExactTargetSubject(subject, programOptions); }
+      try {
+        programOptions?.beforeExactDraw?.();
+        return touchExactTargetSubject(subject, programOptions);
+      }
       finally { restore(); }
     };
     const submitOffFrame = () => serial

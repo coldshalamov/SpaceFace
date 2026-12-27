@@ -9418,8 +9418,10 @@ export const render = {
           const frame = await readOpeningFrame(() => ownsPackage(subject), [subject], false);
           if (!frame) throw ownerInactiveTouchError();
           openingDraws = frame.select([subject]);
-          for (const draw of openingDraws) bindOpeningEnvironment(draw, this._envMap);
         } else if (!missingLeaves) await stampSubjectEnvAsync(subject);
+        if (openingDraws) {
+          for (const draw of missingLeaves || openingDraws) bindOpeningEnvironment(draw, this._envMap);
+        }
         if (!ownsPackage(subject)) throw ownerInactiveTouchError();
         const urgentUpload = deadlineLane || (state.mode === 'flight'
           && Number.isFinite(getLoadSession(state).paint.firstPlayableFrameAt)
@@ -9471,9 +9473,9 @@ export const render = {
             // state — the same touch the opening plan runs — so any residual variant links here,
             // behind the pending latch, instead of inside a presented bloom frame.
             try {
-              const touch = () => submitExactSubjectTouch(
+              const touch = beforeExactDraw => submitExactSubjectTouch(
                 subject, admissionOptions.isActive, deadlineLane, menuSliced,
-                openingDraws ? { openingDraws } : undefined,
+                openingDraws || beforeExactDraw ? { openingDraws, beforeExactDraw } : undefined,
               );
               const touchReceipt = await touch();
               if (touchReceipt?.skipped || touchReceipt?.incomplete || touchReceipt?.contextLost) {
@@ -9489,9 +9491,9 @@ export const render = {
                 // lanes yield. Reconcile just those live leaves once. Never attach the
                 // old draw after compiling or accept a redraw that omitted a failed leaf.
                 if (!exactTargetReady && missing?.length) {
-                  const { fresh, drawn, omitted } = await rebindAuthoredDraws(scene, life, missing, prepare, () => {
+                  const { fresh, drawn, omitted } = await rebindAuthoredDraws(scene, life, missing, prepare, beforeExactDraw => {
                     beginLeg('exact-target');
-                    return touch();
+                    return touch(beforeExactDraw);
                   });
                   exactTargetReady = !omitted && gpuPass.attachSubject(subject, life, fresh, null, openingDraws);
                   if (!exactTargetReady) {

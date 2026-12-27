@@ -177,7 +177,7 @@ test('rows hold a lifecycle state and nothing else: owners and bytes come from t
 // ---------------------------------------------------------------------------------------------
 import * as THREE from 'three';
 import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
-import { captureGpuResidencyPass, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
+import { captureGpuResidencyPass, createExactSubjectSubmitter, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 import { prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
 import { authoredInstancePoolProbeSeam, rebindAuthoredDraws } from '../src/render/partsLibrary.js';
 
@@ -308,6 +308,87 @@ test('a pooled Wasp part can move during rebind, but an omitted direct draw stil
   await handle.release();
   assert.equal((await rebindAuthoredDraws(scene, life, missing, async () => {}, redraw)).omitted, hook,
     'a retired slot no longer covers the same node');
+});
+
+test('a pooled Wasp lamp returned to its hull during a queued redraw needs its own new draw', async () => {
+  const { scene, draw, pass, link, upload, renderer } = gpuFixture();
+  const root = new THREE.Group(), peer = new THREE.Group();
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  lamp.name = 'LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT_1';
+  root.add(draw, lamp);
+  scene.add(root, peer);
+  const color = pass(), life = color.life(root);
+  await link(color);
+  await upload(color);
+  lamp.material = new THREE.MeshStandardMaterial();
+  const missing = [];
+  assert.equal(color.attachSubject(root, life, { drawnLeafIds: [draw.uuid, lamp.uuid] }, missing), false);
+  assert.deepEqual(missing, [lamp]);
+
+  const pool = (owner, object) => {
+    const candidate = { owner, object, geometry: object.geometry, material: object.material, label: 'nav' };
+    const handle = authoredInstancePoolProbeSeam.allocateInstance(
+      scene, owner, object, object.geometry, object.material, candidate.label, {
+        packageCandidate: candidate,
+        activateProxy() {
+          object.isMesh = false;
+          object.userData.spacefaceRenderPackagePooled = object.userData.spacefaceInstanceProxy = true;
+        },
+      });
+    candidate.key = handle.slot.chunk.pool.key;
+    return handle;
+  };
+  const other = lamp.clone();
+  peer.add(other);
+  const here = pool(root, lamp), there = pool(peer, other);
+  const touches = [], prepared = [];
+  const submit = createExactSubjectSubmitter(renderer, {
+    revealSubjectWithAncestors: () => () => {},
+    touchExactTargetSubject(subject) {
+      const drawnLeafIds = [];
+      subject.traverse(node => { if (node.isMesh) drawnLeafIds.push(node.uuid); });
+      touches.push(drawnLeafIds);
+      if (!lamp.isMesh) {
+        // The last peer goes away after submission but before the queued
+        // result reaches admission. The original slot no longer exists.
+        there.release();
+        peer.removeFromParent();
+        assert.equal(here.slot.released, true);
+        assert.equal(lamp.isMesh, true);
+      }
+      return { drawnLeafIds };
+    },
+  });
+  const result = await rebindAuthoredDraws(scene, life, missing, async leaves => {
+    prepared.push(leaves.map(node => node.uuid));
+    await link(color);
+    await upload(color);
+  }, beforeExactDraw => submit(root, null, true, false, { beforeExactDraw }));
+  assert.deepEqual(touches, [[draw.uuid], [draw.uuid, lamp.uuid]]);
+  assert.deepEqual(prepared, [[lamp.uuid]]);
+  assert.equal(result.omitted, undefined);
+  assert.equal(color.attachSubject(root, life, result.fresh), true);
+  assert.equal(color.attached(lamp), true);
+});
+
+test('opening selection can age out when an instance returns to direct drawing', async () => {
+  const { scene, draw, pass, link, upload } = gpuFixture();
+  const color = pass(), life = color.life(scene);
+  const selected = [draw];
+  await link(color);
+  await upload(color);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  scene.add(lamp);
+  const touch = { drawnLeafIds: [draw.uuid, lamp.uuid] };
+  const missing = [];
+  assert.equal(color.attachSubject(scene, life, touch, missing, selected), false);
+  assert.deepEqual(missing.map(node => node.uuid), [lamp.uuid]);
+  await link(color);
+  await upload(color);
+  assert.equal(color.attachSubject(scene, life, touch, null, selected), true);
+  lamp.removeFromParent();
+  assert.equal(color.attachSubject(scene, life, touch, missing, selected), false);
+  assert.deepEqual(missing, [], 'a removed draw cannot be recovered from the stale census');
 });
 
 test('a replacement renderer generation must upload even with a surviving geometry stamp', async () => {

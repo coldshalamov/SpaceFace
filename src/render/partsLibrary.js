@@ -7302,25 +7302,38 @@ export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw)
     }) === true;
   };
   const direct = missing.filter(draw => !transferred(draw));
-  // The first draw lost its upload. Keep its exact package bytes from
-  // retiring again until the retry draws. Otherwise binding another copy
-  // of the same wreck can refill them and invalidate this upload mid-turn.
-  const lease = direct.length
-    ? await preparePackageGeometryForBinding(direct.map(draw => draw.geometry)) : null;
-  try {
-    if (direct.length) {
-      try { await prepare(direct); }
-      catch (error) {
-        // Three selected the view while the parts were Meshes but visited
-        // only proxies. A failed link or even one remaining mesh is fatal.
-        if (error?.message !== 'No flight program selected' || !direct.every(transferred)) throw error;
+  let pooledAtDraw;
+  const bind = async (leaves, beforeExactDraw) => {
+    // A second copy can refill a detached wreck and invalidate its
+    // buffers mid-turn. Retain its exact bytes through the retry draw.
+    const lease = leaves.length
+      ? await preparePackageGeometryForBinding(leaves.map(draw => draw.geometry)) : null;
+    try {
+      if (leaves.length) {
+        try { await prepare(leaves); }
+        catch (error) {
+          // Three selected the view while the parts were Meshes but visited
+          // only proxies. A failed link or even one remaining mesh is fatal.
+          if (error?.message !== 'No flight program selected' || !leaves.every(transferred)) throw error;
+        }
       }
-    }
-    const fresh = await redraw();
-    const drawn = new Set(fresh?.drawnLeafIds);
-    const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
-    return { fresh, drawn, omitted };
-  } finally { lease?.release(); }
+      const fresh = await redraw(beforeExactDraw);
+      const drawn = new Set(fresh?.drawnLeafIds);
+      const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
+      // The last peer can leave between the queued submission and its result.
+      // Only a published slot observed at submission can explain an absent
+      // leaf becoming direct again. Keep the other bytes through its new draw.
+      if (beforeExactDraw && omitted && pooledAtDraw?.includes(omitted) && drawn.size
+          && !fresh.skipped && !fresh.contextLost && !fresh.incomplete) {
+        const returned = missing.filter(draw => !drawn.has(draw.uuid) && !transferred(draw));
+        if (returned.every(draw => draw.isMesh && life.current(draw) && pooledAtDraw.includes(draw))) {
+          return await bind(returned);
+        }
+      }
+      return { fresh, drawn, omitted };
+    } finally { lease?.release(); }
+  };
+  return bind(direct, () => { pooledAtDraw = missing.filter(transferred); });
 }
 
 // During admission a packaged body has no scene parent. Keep the live
