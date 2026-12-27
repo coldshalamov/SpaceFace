@@ -26,7 +26,7 @@ import {
 // The full census is a fetched JSON asset instead of a multi-megabyte bundled JS string.
 // Pin the LF bytes of modelTruthCensus.json in both page and worker builds.
 // Node consumers initialize from the canonical source JSON during import.
-const CENSUS_SHA256 = 'afb2d71c58219749b747c660291c172d039d3cac5b5cae79c2deb15db4ed54a7';
+const CENSUS_SHA256 = 'ce2bf6399144d221a283a1e627138ec21d2f2c6d20d30166e3997a06e1ed79c5';
 
 /** A plain object whose real contents are built synchronously on first property access. */
 function deferredObject(build) {
@@ -508,7 +508,7 @@ export function modelTruthSlideOutside(entities, x, z, margin = CAMERA_NEAR_MARG
         }
         return { ...primitive, x: primitive.x - ex, z: primitive.z - ez };
       });
-      const outer = colliderRadiusAt(angle, local, Math.max(planar, 1));
+      const outer = colliderRadiusAt(angle, local);
       const target = outer + margin;
       if (dist >= target - 1e-3) continue;
       if (dist <= 1e-6) {

@@ -49,7 +49,8 @@ import { resolveCraftProportions } from '../src/core/sg02DynamicBodyOwner.js';
 import { displacementScalar, silhouetteRadius as geologySilhouetteRadius } from '../src/render/objectSpaceGeology.js';
 import { liveSolidGlbCatalog } from './lib/liveSolidGlbCatalog.mjs';
 import { PART_LIBRARY_CONTRACT} from '../src/render/partsLibrary.js';
-import { HABITATION_KIT_IDS, ROCK_INTERIOR_KIT_IDS } from '../src/data/everydaySpaceKitDressing.js';
+import { HABITATION_KIT_IDS, ROCK_INTERIOR_KIT_MODELS } from '../src/data/everydaySpaceKitDressing.js';
+import { measureRockInteriorRow } from './lib/modelTruthRockInterior.mjs';
 import { NEST_BAFFLE_PLACE_ID } from '../src/data/nestVisit.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -808,7 +809,9 @@ async function measureRow(row) {
 }
 
 async function buildCensus() {
-  const fullCatalog = liveSolidGlbCatalog();
+  const fullCatalog = liveSolidGlbCatalog().concat(
+    ROCK_INTERIOR_KIT_MODELS.map(model => ({ id: model.id, family: 'place', rockInterior: model })),
+  );
   if (APPEND_SELECTED) {
     const id = [...ONLY_IDS][0];
     if (fullCatalog.filter(row => row.id === id).length !== 1 || fullCatalog.some(row => row.family === id)) {
@@ -824,6 +827,10 @@ async function buildCensus() {
   for (const row of catalog) {
     index += 1;
     process.stderr.write(`\r[model-truth] ${index}/${catalog.length} ${row.id}`.padEnd(80));
+    if (row.rockInterior) {
+      rows.push(measureRockInteriorRow(row.rockInterior));
+      continue;
+    }
     try {
       rows.push(await measureRow(row));
     } catch (error) {
@@ -839,8 +846,7 @@ async function buildCensus() {
     }
   }
   process.stderr.write('\n');
-  // Procedural habitation parts (fh2-u-habitation-kit fix round), rock-interior
-  // parts (fh2-u-rock-interior-kit fix round) and the Nest bay baffle
+  // Procedural habitation parts (fh2-u-habitation-kit fix round) and the Nest bay baffle
   // (fh2-u-nest-baffle) have no GLB to measure: their census rows carry authored
   // footprint skins and are preserved verbatim from the previous census on a
   // full rebuild, so --check stays honest instead of silently dropping their
@@ -848,7 +854,7 @@ async function buildCensus() {
   if (!ONLY) {
     try {
       const previous = JSON.parse(readFileSync(OUT, 'utf8'));
-      const authoredIds = new Set([...HABITATION_KIT_IDS, ...ROCK_INTERIOR_KIT_IDS, NEST_BAFFLE_PLACE_ID]);
+      const authoredIds = new Set([...HABITATION_KIT_IDS, NEST_BAFFLE_PLACE_ID]);
       for (const row of previous.rows || []) {
         if (authoredIds.has(row.id) && !rows.some((entry) => entry.id === row.id)) rows.push(row);
       }

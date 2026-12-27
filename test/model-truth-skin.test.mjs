@@ -14,10 +14,13 @@ import {
 } from '../src/data/modelTruth.js';
 import {
   CAMERA_NEAR_MARGIN_WU,
+  colliderRadiusAt,
   flightPlaneToleranceWu,
   radialGap,
   skinContains,
 } from '../src/data/modelTruthMath.js';
+import { ROCK_INTERIOR_KIT_MODELS } from '../src/data/everydaySpaceKitDressing.js';
+import { measureRockInteriorGeometry } from '../scripts/lib/modelTruthRockInterior.mjs';
 
 const SEEDS = [4242, 8008];
 
@@ -58,6 +61,40 @@ function referenceOf(row) {
   if (row.gameplay && row.gameplay.dockRadius) return row.gameplay.dockRadius;
   return (row.gameplay && row.gameplay.entityRadius) || row.shell.silhouetteRadius || 1;
 }
+
+test('box rays reach the exact far face, including parallels, grazes and a rotated interior origin', () => {
+  const box = { kind: 'obb', x: 5, z: 2, hx: 1, hz: 1, rot: 0 };
+  assert.equal(colliderRadiusAt(0, [box]), 0, 'parallel outside');
+  assert.equal(colliderRadiusAt(0, [{ ...box, z: 1 }]), 6, 'along the near edge');
+  assert.equal(colliderRadiusAt(Math.PI, [{ ...box, z: 0 }]), 0, 'entirely behind');
+  const graze = Math.atan2(1, 6);
+  assert.ok(Math.abs(colliderRadiusAt(graze, [box]) - Math.hypot(6, 1)) < 1e-9);
+  assert.equal(colliderRadiusAt(graze - 1e-6, [box]), 0);
+  const rotated = { ...box, x: 0, z: 0, hx: 3, rot: .6 };
+  assert.ok(Math.abs(colliderRadiusAt(.6, [rotated]) - 3) < 1e-9);
+  assert.ok(Math.abs(colliderRadiusAt(.6 + Math.PI / 2, [rotated]) - 1) < 1e-9);
+});
+
+test('rock-interior skins follow the projected physical models at reference and sector scale', () => {
+  for (const model of ROCK_INTERIOR_KIT_MODELS) {
+    const row = modelTruthRows().find(item => item.id === model.id);
+    const reference = measureRockInteriorGeometry(model.id, row.gameplay.entityRadius);
+    assert.deepEqual(row.collider.outline, reference.outline, model.id);
+    const entity = entityFor(row, 4242);
+    entity.radius = model.radius;
+    const skin = modelTruthSkinPrimitives(entity);
+    assert.ok(skin.length <= 3, model.id);
+    const live = measureRockInteriorGeometry(model.id, model.radius, 1440);
+    const scale = model.radius / row.gameplay.entityRadius;
+    assert.ok(Math.abs(modelTruthPlanarRadius(entity) - live.silhouetteRadius) < 1e-5, model.id);
+    const gap = radialGap(live.outline, skin, row.collider.toleranceWu * scale);
+    assert.ok(gap.gapWu / scale <= 2.5, model.id);
+    if (model.stem === 'baffle_wall') {
+      assert.ok(skinContains(.98 * model.radius, .34 * model.radius, skin), 'brass foot');
+      assert.ok(!skinContains(0, .18 * model.radius, skin), 'clear of the thin louvres');
+    }
+  }
+});
 
 test('measured skins cover the outline, keep openings, and hold the camera outside', () => {
   const rows = modelTruthRows().filter((row) => row.solid !== false && row.proposedSkin && row.proposedSkin.adopted === true);

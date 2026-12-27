@@ -261,24 +261,43 @@ function rayCapsuleOuter(directionX, directionZ, capsule) {
   return far;
 }
 
-export function colliderRadiusAt(angle, primitives, maxRadius) {
+// Clip the ray against the two slabs in box space. A fixed radial step can
+// skip a narrow corner altogether, even with the camera inside the footprint.
+function rayBoxOuter(directionX, directionZ, box) {
+  const c = Math.cos(box.rot || 0), s = Math.sin(box.rot || 0);
+  const dx = directionX * c + directionZ * s, dz = directionZ * c - directionX * s;
+  const x = box.x * c + box.z * s, z = box.z * c - box.x * s;
+  const epsilon = 1e-12;
+  let enter = 0, exit = Infinity;
+  if (Math.abs(dx) < epsilon) {
+    if (Math.abs(x) > box.hx + epsilon) return 0;
+  } else {
+    const a = (x - box.hx) / dx, b = (x + box.hx) / dx;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.max(a, b);
+  }
+  if (Math.abs(dz) < epsilon) {
+    if (Math.abs(z) > box.hz + epsilon) return 0;
+  } else {
+    const a = (z - box.hz) / dz, b = (z + box.hz) / dz;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+  }
+  return exit > 0 && exit + epsilon >= enter ? exit : 0;
+}
+
+export function colliderRadiusAt(angle, primitives) {
   const directionX = Math.cos(angle);
   const directionZ = Math.sin(angle);
   let outer = 0;
-  let needsSample = false;
   for (const primitive of primitives || []) {
     if (primitive.kind === 'circle') {
       outer = Math.max(outer, rayCircleOuter(directionX, directionZ, primitive));
     } else if (primitive.kind === 'capsule') {
       outer = Math.max(outer, rayCapsuleOuter(directionX, directionZ, primitive));
-    } else needsSample = true;
-  }
-  if (!needsSample) return outer;
-  const cap = Math.max(1, (maxRadius || outer || 1) * 1.35, outer);
-  const steps = 96;
-  for (let i = 0; i <= steps; i += 1) {
-    const radius = (cap * i) / steps;
-    if (skinContains(directionX * radius, directionZ * radius, primitives)) outer = Math.max(outer, radius);
+    } else if (primitive.kind === 'obb') {
+      outer = Math.max(outer, rayBoxOuter(directionX, directionZ, primitive));
+    }
   }
   return outer;
 }
@@ -292,7 +311,7 @@ export function radialGap(visualRadii, primitives, toleranceWu, opening = null) 
   for (let i = 0; i < bins; i += 1) {
     const angle = -Math.PI + ((i + 0.5) / bins) * Math.PI * 2;
     const visual = visualRadii[i] || 0;
-    const collider = colliderRadiusAt(angle, primitives, Math.max(silhouette, visual, 1));
+    const collider = colliderRadiusAt(angle, primitives);
     colliderRadii[i] = collider;
     if (visual <= 0) continue;
     if (opening && Number.isFinite(opening.bearing) && angleDelta(angle, opening.bearing) <= opening.half) continue;
