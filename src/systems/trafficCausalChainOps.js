@@ -104,7 +104,7 @@ function cloneTrafficPlain(value, depth = 0, seen = null, skipKeys = null) {
   return out;
 }
 
-function encodeTrafficPlain(value, depth = 0, seen = null) {
+function encodeTrafficPlain(value, depth = 0, seen = null, skipKeys = null) {
   if (typeof value === 'number') {
     if (Number.isFinite(value)) return value;
     return { __trafficNumber: value === Infinity ? 'Infinity' : value === -Infinity ? '-Infinity' : 'NaN' };
@@ -114,8 +114,8 @@ function encodeTrafficPlain(value, depth = 0, seen = null) {
   if (Array.isArray(value)) {
     const out = [];
     for (let i = 0; i < value.length; i++) {
-      const item = encodeTrafficPlain(value[i], depth + 1, seen);
-      if (item !== undefined) out.push(item);
+      const item = encodeTrafficPlain(value[i], depth + 1, seen, skipKeys);
+      out.push(item === undefined ? null : item);
     }
     return out;
   }
@@ -125,8 +125,9 @@ function encodeTrafficPlain(value, depth = 0, seen = null) {
   seen.add(value);
   const out = {};
   for (const key of Object.keys(value)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
-    const child = encodeTrafficPlain(value[key], depth + 1, seen);
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype'
+      || (skipKeys && skipKeys.has(key))) continue;
+    const child = encodeTrafficPlain(value[key], depth + 1, seen, skipKeys);
     if (child !== undefined) out[key] = child;
   }
   seen.delete(value);
@@ -198,7 +199,7 @@ function normalizeRestoredViolenceMemory(raw) {
 function serializeTrafficCausalLedger(chain) {
   if (!chain || typeof chain !== 'object' || Array.isArray(chain)) return null;
   const active = Array.isArray(chain.active)
-    ? chain.active.map((live) => cloneTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS))
+    ? chain.active.map((live) => encodeTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS))
     : [];
   if (Array.isArray(chain.active) && active.some((live) => !live || typeof live.eventId !== 'string')) return null;
   for (const live of active) {
@@ -246,7 +247,7 @@ function normalizeRestoredTrafficCausalLedger(raw, sectorId) {
     if (!live || typeof live !== 'object' || Array.isArray(live)) return null;
     if (typeof live.eventId !== 'string' || !spec.byId.has(live.eventId)) return null;
     if (!Number.isFinite(live.phaseEndsAt) || !Array.isArray(live.actorSlotIds)) return null;
-    const copy = cloneTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS);
+    const copy = decodeTrafficPlain(cloneTrafficPlain(live, 0, null, CAUSAL_LEDGER_LIVE_REF_KEYS));
     if (!copy) return null;
     if (Array.isArray(copy.redirectedSlots)) {
       copy.redirectedSlots = copy.redirectedSlots.map((row) => {
@@ -3183,7 +3184,7 @@ export const trafficCausalChainOps = {
       ),
       ...(heliosFreightTallies.length ? { heliosFreightTallies } : {}),
       ...(this.state.traffic.lastDistressCall && typeof this.state.traffic.lastDistressCall === 'object'
-        ? { lastDistressCall: cloneTrafficPlain(this.state.traffic.lastDistressCall) } : {}),
+        ? { lastDistressCall: encodeTrafficPlain(this.state.traffic.lastDistressCall) } : {}),
       ...pocketDeadlines(this.state.traffic),
       freighters: serializeTrafficFreighterRows(this.state.traffic.freighters),
       ...(Array.isArray(this._violenceRing)

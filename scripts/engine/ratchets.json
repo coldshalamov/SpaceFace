@@ -1225,7 +1225,7 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6487,
+        "src/save/saveSystem.js": 6488,
         "src/systems/aftermathWrecks.js": 3992,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
@@ -1243,7 +1243,7 @@
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6698,
         "src/systems/npcJobsRuntime.js": 7470,
-        "src/systems/onboarding.js": 4559,
+        "src/systems/onboarding.js": 4566,
         "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4283,
         "src/systems/traffic.js": 5114,
@@ -3368,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "F11 Continue packet: finite transient world rows and the traffic roster/causal ledgers ride the save envelope so restored owners adopt their exact bodies (saveSystem 6452->6487, onboarding 4546->4559, economy 5431->5433). Deliberate growth for deterministic continuation; straight play byte-identical at the save boundary."
+  "changeReason": "F11 review repair: drop machine transient admission (shared site keys collapsed multi-machine sites), narrow plant props to adopting owners, cap transient admissions at the import limit (saveSystem 6487->6488, onboarding 4559->4566). Restored training/power-sit props re-stage; roster pruning re-opens adoption. Straight play unchanged."
 }

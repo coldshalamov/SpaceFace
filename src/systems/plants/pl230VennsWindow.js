@@ -169,6 +169,8 @@ export function createPl230VennsWindow() {
       if (!s || !Array.isArray(s.entityList)) return false;
       const list = s.entityList.filter((e) => e && e.alive !== false && e.data?.plantsPl230Window === true);
       if (!list.length) return false;
+      this._pendingLit = [];
+      this._pendingDark = [];
       const station = this._station ? this._station(s) : null;
       if (station?.pos) {
         const spots = crescentFor(station.pos, VENNS_WINDOW_TUNING);

@@ -635,7 +635,14 @@ export const onboarding = {
       this._pendingFlownBefore = false;
       // A real restore already brought back the saved cast rows (rescue pocket, raid cast):
       // keep them standing so the resume pass can adopt their exact ids and poses.
-      this._teardown({ removeActors: this.state?.restoreInProgress !== true });
+      const restoring = this.state?.restoreInProgress === true;
+      this._teardown({ removeActors: !restoring });
+      if (restoring) {
+        // The restored cast stays standing for adoption below; training actors and
+        // power-sit props are adopted by nothing, so they re-stage as before.
+        this._removeTrainingActors();
+        this._despawnPowerSituation(null);
+      }
       this._dockControlInRange = false;
       this._dockCorrectionSpoken = false;
       this._fitFeltOwed = false;

@@ -241,6 +241,8 @@ export function createCoffeeHatch() {
       const hatch = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Hatch === true);
       if (!hatch || hatch.id == null) return false;
       this._hatchId = hatch.id;
+      this._tosses?.clear();
+      this._refillAt = null;
       const mug = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl274Mug === true) || null;
       this._mug = mug;
       this._mugFor = mug ? (mug.data?.plantsPl274Bearer ?? null) : null;

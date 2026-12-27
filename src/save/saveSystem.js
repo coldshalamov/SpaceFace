@@ -1140,7 +1140,8 @@ export const save = {
       // optic cells, ecology/machine props, reactive/spectrum bodies) carry live state the
       // sector rebuild cannot regenerate byte-identically. Save them as transient rows so
       // Continue reclaims their ids and their owners adopt rather than respawn them.
-      const transientWorldBody = !isPlayer && isTransientSavedEntity(e);
+      const transientWorldBody = !isPlayer && persistent.length < SAVE_IMPORT_MAX_PERSISTENT_ENTITIES
+        && isTransientSavedEntity(e);
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !transientWorldBody && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
@@ -5694,11 +5695,10 @@ function boundedVital(value, max, fallback, allowZero = false) {
 function isPlantStoryPropEntity(entity) {
   const d = entity && entity.data;
   if (!d) return false;
-  if (d.pl16Mark === true) return true;
-  if (typeof d.storyPropKind === 'string' && d.storyPropKind.startsWith('plants_')) return true;
-  return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl273Sill === true
-    || d.plantsPl273Bell === true || d.plantsPl273Dish === true || d.plantsPl264Light === true
-    || d.plantsPl180Board === true || d.plantsPl205Hull === true || d.plantsPl230Window === true;
+  // Only the four owners that adopt restored prop rows on Continue (coffee hatch,
+  // fixed X, lit hull, Venn windows); other plant props keep their lazy re-stage.
+  return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl274Mug === true
+    || d.plantsPl205Hull === true || d.plantsPl230Window === true;
 }
 
 function isTransientSavedEntity(entity) {
@@ -5711,7 +5711,8 @@ function isTransientSavedEntity(entity) {
   if (isPlantStoryPropEntity(entity)) return true;
   if (d.persistenceOwner === 'reactiveMatter' || d.persistenceOwner === 'spectrum') return true;
   if (type === 'fauna' && d.ecology && d.ecology.faunaKey != null) return true;
-  if (type === 'machine' && d.machine && d.machine.siteId != null) return true;
+  // Machines stay placer-regenerated: several share one siteId/stable key, so saved
+  // rows would collapse to a single machine per site on restore.
   if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
   if (d.killMachineAnvilId != null) return true;
   return false;
