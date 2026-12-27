@@ -136,7 +136,7 @@ function shapeBuilder(alpha) {
   const n = alpha ? 4 : 3;
   function tri(...corners) {
     if (alpha) {
-      // Floor marks are seen from above only: wind every face up, so one pass draws them.
+      // Keep the flight plane's upper face consistent across all marks.
       const [[ax, , az], [bx, , bz], [cx, , cz]] = corners;
       if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) corners.reverse();
     }
@@ -187,6 +187,8 @@ function buildBroodBodyGeometry() {
 function markMaterial(color, opacity, additive = false) {
   return new THREE.MeshBasicMaterial({
     color, opacity, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false,
+    // Chase can dive below the attack plane. Each mark is a single sheet.
+    side: THREE.DoubleSide, forceSinglePass: true,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
 }
@@ -594,7 +596,8 @@ export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
           if (beamN < LINE_CAP) writeBeam(beamN++, beam, beam.a1, 0.35, 1.2);
         } else {
           const t = beam.total > 0 ? Math.min(1, beam.t / beam.total) : 1;
-          writeBeam(beamN++, beam, beam.a0 + (beam.a1 - beam.a0) * t, 0.45, Math.max(0.14, beam.width));
+          // The sim adds beam.width to the hull radius. The strip spans -0.5 to +0.5.
+          writeBeam(beamN++, beam, beam.a0 + (beam.a1 - beam.a0) * t, 0.45, Math.max(0.14, 2 * beam.width));
         }
       }
     }
