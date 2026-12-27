@@ -85,7 +85,9 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     assert.equal(sky.layerMaterial.uniforms.uSkyBaseStrength.value, 1);
     state.mode = 'flight';
     const frame = { gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60, lifecycleGeneration: 1 };
-    const yard = sky._harbourUnderlay;
+    const yard = sky._underlay.harbour;
+    assert.equal(yard.group.parent, scene);
+    assert.equal(yard.group.visible, true);
     const inFrame = ({ first, end }, mesh) => {
       const p = new THREE.Vector3(), m = new THREE.Matrix4();
       for (let i = first; i < end; i++) {
@@ -130,7 +132,8 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     }
     assert.equal(camera.lookState().active, null, 'the look settles on the pilot');
     runtime.getSystem('world').enterSector('sector_ceres_belt');
-    assert.equal(sky._harbourUnderlay, null);
+    assert.equal(yard.group.parent, null, 'the freight line leaves with Helios');
+    assert.equal(sky._underlay.harbour, null, 'Ceres has its own mine underlay');
   });
 }
 

@@ -230,7 +230,9 @@ test('an authored Fuse crosses real flight commit coverage without the compatibi
     main.entities.set(source.id, replacement);
     const cueSource = resolveDoctrineDangerTellSource(main, event);
     assert.equal(cueSource.occupantGeneration, event.sourceGeneration);
-    assert.deepEqual(cueSource.pos, { x: 68, z: 19 });
+    assert.deepEqual(cueSource.pos, { x: 68, y: 0, z: 19 }, 'explicit deck height survives source replacement');
+    const lifted = resolveDoctrineDangerTellSource(main, { ...event, sourceY: 23 });
+    assert.deepEqual(lifted.pos, { x: 68, y: 23, z: 19 });
     consumer.accept(pending);
     assert.equal(sparks.length, 7, 'the retained retry is never a second presentation');
     assert.deepEqual(consumer.acknowledgement(), { epoch: 4, sequence: 1 });

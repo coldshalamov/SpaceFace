@@ -240,7 +240,12 @@ test('FX-CARD-FACE prints only the strip, poster, rule, optional pair and foot o
     assert.deepEqual(parts(strip), ['pc__stamp', 'pc__branch', ...(face.rank ? ['pc__pips'] : [])]);
     assert.deepEqual(parts(art), ['pc__underprint', 'pc__poster']);
     assert.deepEqual(parts(body), ['pc__name', 'pc__text', ...(face.composes || face.bend || face.prospect ? ['pc__composes'] : [])]);
-    assert.deepEqual(parts(foot), ['pc__key', 'pc__take', ...(face.volley ? ['pc__volley'] : [])]);
+    const suffix = face.volley ? ['pc__volley'] : face.change ? ['pc__change'] : [];
+    assert.deepEqual(parts(foot), ['pc__key', 'pc__take', ...suffix]);
+    if (face.change && !face.volley) {
+      assert.equal(foot.children[2].textContent, face.change);
+      assert.ok(card.getAttribute('aria-label').includes(face.change.replace('→', 'to')));
+    }
     if (face.rank) assert.ok(card.getAttribute('aria-label').includes(face.tag));
   }
 });
