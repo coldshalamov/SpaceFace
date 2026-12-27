@@ -37,7 +37,7 @@ ${FLIGHT} #sf-touch-overlay .mf-power.is-cooling::before {
   content:attr(data-readiness); font:700 14px/1 var(--mf-face); color:#a9edf4;
 }
 ${FLIGHT} #sf-touch-overlay :is(.mf-power,.mf-tether).is-current { box-shadow:inset 0 -4px #ffcf75; }
-${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a; }
+${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ffbd38; color:#ffdc92; }
 @media (forced-colors:active) {
   ${FLIGHT} #sf-touch-overlay :is(.mf-power,.mf-tether).is-current { outline:2px solid Highlight; }
 }

@@ -327,6 +327,28 @@ test('a settled Cluster frame writes nothing: springs at rest ignore a repeat ta
   }
 });
 
+test('flight optics follow the displayed camera and wait for the Adventure encounter', () => {
+  const dom = installHudDom();
+  const { state, player } = fakeState();
+  state.run = { kind: 'adventure' };
+  state.player.pointerBond = { awake: false };
+  state.camera = { viewKind: 'racing', viewMix: 0 };
+  const hud = mountOrreryCluster(dom.hudRoot, state);
+  const read = () => {
+    hud.update(state, player, false, 1 / 60, false, false);
+    return hud.host.getAttribute('data-optic');
+  };
+  try {
+    assert.equal(read(), 'pilot');
+    state.player.pointerBond.awake = true;
+    assert.equal(read(), 'companion');
+    state.camera.viewMix = 0.49;
+    assert.equal(read(), 'companion');
+    state.camera.viewMix = 0.5;
+    assert.equal(read(), 'pilot');
+  } finally { hud.dispose(); dom.restore(); }
+});
+
 test('the cable gauge keeps its working load and marks the true limit by place, width and word', () => {
   const dom = installHudDom();
   const { state, player } = fakeState();
@@ -339,6 +361,11 @@ test('the cable gauge keeps its working load and marks the true limit by place, 
     assert.equal(at('.orr-cluster__notch').hidden, false);
     assert.equal(at('.orr-cluster__notch').style.transform, 'translateX(50%)');
     assert.equal(at('.orr-cluster__payload').classList.contains('is-near-limit'), false);
+    state.player.tether.load = 0.95;
+    hud.update(state, player, false, 1 / 60, false, false);
+    assert.equal(at('.orr-cluster__payload').classList.contains('is-strained'), false,
+      'a strong swing at half the rated load does not warn of a break');
+    state.player.tether.load = 0.2;
 
     state.player.tether.tensionEstimate = .9;
     hud.update(state, player, false, 1 / 60, false, false);

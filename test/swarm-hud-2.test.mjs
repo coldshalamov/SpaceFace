@@ -272,6 +272,18 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     assert.equal(d.roundName.textContent, 'The Charge');
     assert.equal(d.roundNum.textContent, '12');
     assert.equal(d.roundUnit.textContent, 'left');
+    assert.equal(d.quota.hidden, false);
+    assert.equal(d.quotaFill.style.transform, 'scaleX(0.75)');
+    assert.equal(d.quota.style.maskSize, '100% 100%', 'large cohorts get a continuous strip');
+    state.camera = { viewMix: 1 };
+    present(state);
+    assert.equal(d.root.attrs['data-optic'], 'pilot');
+    state.camera.viewMix = 0;
+    bus.emit('run:waveProgress', { wave: 6, completionKind: 'cohort', remaining: 4, total: 10 });
+    present(state);
+    assert.equal(d.root.attrs['data-optic'], 'companion');
+    assert.equal(d.quota.style.maskSize, '10% 100%');
+    assert.equal(d.quotaFill.style.transform, 'scaleX(0.4)');
 
     // The wave owner's final cohort progress wins over a paced census facade: when the round
     // clear banner lands in the same beat as the last resolution, the plate must not keep
@@ -280,6 +292,7 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     bus.emit('run:waveProgress', { wave: 6, completionKind: 'cohort', remaining: 0, total: 16, durationTicks: 0 });
     present(state);
     assert.equal(d.roundNum.textContent, '0');
+    assert.equal(d.quotaFill.style.transform, 'scaleX(0)');
     assert.equal(d.roundUnit.textContent, 'left');
 
     // Between rounds (cleanup): same plate shows NEXT ROUND countdown
@@ -287,6 +300,7 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     present(state);
     assert.equal(d.round.dataset.mode, 'between');
     assert.equal(d.roundKicker.textContent, 'NEXT ROUND');
+    assert.equal(d.quota.hidden, true);
     assert.equal(d.roundName.textContent, 'Long Shots');
     assert.equal(d.roundNum.textContent, '0:03');
     // With the wave's plan known, the countdown is the plan's own cleanup (Swarm: 45 ticks), so it

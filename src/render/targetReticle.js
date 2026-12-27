@@ -30,6 +30,8 @@ import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
+import { pilotViewMix, pointerAsleep } from '../presentation/flightOptics.js';
+export { pointerAsleep };
 import {
   PALETTE, REACH_IN, REACH_OUT, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
   sigilRadius,
@@ -62,12 +64,6 @@ const HIT_COLOR = {
 const GRIP_CLEAR = 7;
 const GRIP_FAR = 0.6;
 const ABOARD_MAX = 8;
-
-/** Has the pilot found it? Only Adventure keeps it from you, and only until you have. */
-export function pointerAsleep(state) {
-  const bond = state?.player?.pointerBond;
-  return !!bond && bond.awake !== true && (state.run?.kind ?? 'adventure') === 'adventure';
-}
 
 export function createTargetReticle({
   scene = null,
@@ -464,8 +460,7 @@ export function createTargetReticle({
     F.asleep = pointerAsleep(state);
     // Match the camera's actual blend. Flying from the stern retracts the
     // companion into a pilot sight; grip, powers and exact aim still work.
-    const mix = state.camera?.viewMix;
-    F.pilotView = Number.isFinite(mix) ? Math.min(1, Math.max(0, mix)) : state.camera?.viewKind === 'racing' ? 1 : 0;
+    F.pilotView = pilotViewMix(state);
     if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) { F.width = window.innerWidth; F.height = window.innerHeight; }
     readCamera(camera);
     const toolAim = state.player.telekinesis?.phase === 'aim';

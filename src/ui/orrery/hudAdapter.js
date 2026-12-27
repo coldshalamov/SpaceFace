@@ -14,6 +14,7 @@
 //   tether              masslineInstrumentLoad(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
 import { finite } from '../../core/math.js';
+import { flightOptics } from '../../presentation/flightOptics.js';
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
@@ -522,7 +523,7 @@ function bindTouchInstruments(root) {
   return {
     root,
     update(model, motionReduced, flashReduced) {
-      setClass(root, 'is-strained', model.tether?.strain >= .85 || model.tether?.nearLimit === true);
+      setClass(root, 'is-strained', model.tether?.nearLimit === true);
       if (model.ordnance !== last || model.arrivalLive) {
         for (const { button, id } of keys) {
           paintToolArrival(button, model.ordnance[id], model.simTime, motionReduced, flashReduced);
@@ -843,6 +844,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         return;
       }
 
+      setAttr(host, 'data-optic', flightOptics(liveState));
       const acts = liveState && liveState.input && liveState.input.actions;
       const held = heldPower(liveState);
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();

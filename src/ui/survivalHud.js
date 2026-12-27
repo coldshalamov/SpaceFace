@@ -1028,6 +1028,7 @@ export const survivalHud = {
     const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry' : 'Arena';
 
     v.bossBuildName = simTime < this._bossBuildUntil ? this._bossBuildName : '';
+    v.roundTotal = 0;
     // Event lines only draw in flight, so outside it none can hold the chain's seat.
     v.bannerOwnsTop = inFlight && !!(swarmChainBridge.bannerActive || liveTeachVerb.mechanic);
     v.subCallActive = inFlight && !!swarmChainBridge.subCallActive;
@@ -1173,7 +1174,9 @@ export const survivalHud = {
           v.roundNum = `${waveProgress.found || 0}/${waveProgress.total}`;
           v.roundUnit = 'cores';
         } else if (cohortBased) {
-          v.roundNum = String(waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : threatCensus(run).remaining);
+          const quota = waveProgress?.completionKind === 'cohort' ? waveProgress : threatCensus(run);
+          v.roundNum = String(quota.remaining);
+          v.roundTotal = quota.total;
           v.roundUnit = 'left';
         } else if (waveProgress && Number.isInteger(waveProgress.durationTicks) && waveProgress.durationTicks > 0) {
           const surviving = objectiveKind === 'survive';

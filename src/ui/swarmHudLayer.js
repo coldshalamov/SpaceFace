@@ -25,6 +25,7 @@
 //     no flash, pulse, or climb pop; all words still update immediately.
 
 import { SHIP_BY_ID } from '../data/ships.js';
+import { flightOptics } from '../presentation/flightOptics.js';
 import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setHidden, setScaleX, setStyle, setText } from './kit/bind.js';
@@ -145,6 +146,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.roundKicker;
     out[i++] = v.roundName;
     out[i++] = v.roundNum;
+    out[i++] = v.roundTotal;
     out[i++] = v.roundUnit;
     out[i++] = v.roundMode;
     out[i++] = v.chainVisible;
@@ -396,6 +398,9 @@ export function createSwarmHudLayer(onNextShip = null) {
     const roundStat = mk('div', 'sf-swhud__round-stat', round);
     const roundNum = mk('span', 'sf-swhud__round-num', roundStat);
     const roundUnit = mk('span', 'sf-swhud__round-unit', roundStat);
+    const quota = mk('span', 'sf-swhud__quota', roundStat);
+    quota.setAttribute('aria-hidden', 'true');
+    const quotaFill = mk('span', 'sf-swhud__quota-fill', quota);
 
     const boss = mk('div', 'sf-swhud__boss', centre);
     boss.setAttribute('role', 'meter');
@@ -469,7 +474,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       xpRail, xpFill, xpTipRail, xpFlash,
       lv, lvN, lvRide, pilotFace, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
-      centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
+      centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit, quota, quotaFill,
       boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossWindow, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, roomMult, award, scrapNum,
@@ -515,6 +520,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     const freshMount = lastStateRef !== state || d.root.hidden;
     lastStateRef = state;
     setHidden(d.root, false);
+    setAttr(d.root, 'data-optic', flightOptics(state));
 
     // The chain drains on the sim clock even when every word stays put.
     const showChain = !view.bannerOwnsTop && !view.subCallActive && !!view.chainVisible;
@@ -590,6 +596,15 @@ export function createSwarmHudLayer(onNextShip = null) {
       const hasStat = !!view.roundNum;
       setHidden(d.roundSep, !hasStat);
       setHidden(d.roundStat, !hasStat);
+      const total = view.roundTotal;
+      const count = Number(view.roundNum);
+      const showQuota = hasStat && total > 0 && count >= 0 && count <= total;
+      setHidden(d.quota, !showQuota);
+      if (showQuota) {
+        // One tooth per ship while it fits. Crowds read as a continuous strip.
+        setStyle(d.quota, 'maskSize', total <= 12 ? `${100 / total}% 100%` : '100% 100%');
+        setScaleX(d.quotaFill, count / total);
+      }
       if (hasStat) {
         // Kills can outpace the title fade. Keep the count visible beside its unit.
         setText(d.roundNum, view.roundNum);
@@ -1036,6 +1051,8 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 
 /* Keep the round name and counter together above the fight. */
 .sf-swhud__round {
+  --round-accent:var(--visor-ice, #a5eeed);
+  position:relative;
   display: inline-flex;
   align-items: center;
   gap: 16px;
@@ -1044,11 +1061,27 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   width: max-content;
   max-width: 100%;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
-  background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
+  background:linear-gradient(90deg,transparent,#07131dd9 13%,#07131deb 50%,#07131dd9 87%,transparent);
 }
 .sf-swhud__round[hidden] { display: none; }
+.sf-swhud[data-optic="companion"] .sf-swhud__round[data-mode="fight"] { --round-accent:#7fe4ff; }
 .sf-swhud__round[data-mode="between"] {
-  border-top: 2px solid color-mix(in srgb, var(--dp-lamp, #f2b950) 78%, transparent);
+  --round-accent:var(--dp-lamp-hot, #ffd98c);
+}
+/* Leave the centre of the plate open. The pilot has two engraved sights.
+   Overhead their cuts follow the split crest of the companion's hand. */
+@media (min-width:761px) and (min-height:671px) {
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__round::before,
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__round::after {
+    content:""; position:absolute; width:14px; height:34px; left:11px; opacity:.83;
+    background:var(--round-accent);
+    clip-path:polygon(100% 0,100% 5%,14% 5%,14% 46%,54% 46%,54% 54%,14% 54%,14% 95%,100% 95%,100% 100%,0 100%,0 0);
+  }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud__round::after { left:auto; right:11px; transform:scaleX(-1); }
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud[data-optic="companion"] .sf-swhud__round::before,
+  :root:not([data-sf-mobile-flight="1"]) .sf-swhud[data-optic="companion"] .sf-swhud__round::after {
+    clip-path:polygon(97% 0,40% 40%,82% 50%,40% 60%,97% 100%,0 59%,42% 50%,0 41%);
+  }
 }
 .sf-swhud__round-id {
   display: flex;
@@ -1064,7 +1097,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   line-height: 1.1;
   letter-spacing: .06em;
   text-transform: uppercase;
-  color: var(--visor-ice, var(--dp-phos));
+  color: var(--round-accent);
   white-space: nowrap;
 }
 .sf-swhud__round-name {
@@ -1079,6 +1112,7 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
 }
 .sf-swhud__round-sep[hidden] { display: none; }
 .sf-swhud__round-stat {
+  position:relative;
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
@@ -1086,6 +1120,21 @@ html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-st
   white-space: nowrap;
 }
 .sf-swhud__round-stat[hidden] { display: none; }
+.sf-swhud__quota {
+  position:absolute; inset:auto 0 -6px; height:3px; background:#294653;
+  mask-image:linear-gradient(90deg,#000 calc(100% - 1px),transparent calc(100% - 1px));
+}
+.sf-swhud__quota-fill {
+  display:block; height:100%; background:var(--round-accent); transform-origin:0 50%;
+}
+.sf-swhud[data-optic="companion"] .sf-swhud__quota { transform:skewX(-30deg); }
+@media (min-width:761px) {
+  .sf-swhud__round-stat:has(.sf-swhud__quota:not([hidden])) { min-width:64px; justify-content:center; }
+}
+@media (forced-colors:active) {
+  .sf-swhud__quota { background:Canvas; border:1px solid CanvasText; }
+  .sf-swhud__quota-fill { background:Highlight; forced-color-adjust:none; }
+}
 .sf-swhud__round-num {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;

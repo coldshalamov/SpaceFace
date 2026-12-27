@@ -567,7 +567,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     // `limit` is the line's share of its true rating (1 parts it); `strain` is only the working load.
     const limit = tethered && Number.isFinite(d.tether.limit) ? Math.max(0, Math.min(1, d.tether.limit)) : null;
     const nearLimit = tethered && d.tether.nearLimit === true;
-    const strained = load >= .85 || nearLimit;
+    const strained = nearLimit || (limit === null && load >= .85);
     setHidden(payload, !tethered);
     setClass(payload, 'is-near-limit', nearLimit);
     setClass(payload, 'is-strained', strained);

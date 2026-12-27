@@ -62,8 +62,9 @@ export const VISOR_INSTRUMENTS_CSS = `
   text-transform:uppercase; letter-spacing:.05em;
 }
 .orr-cluster__weight:not(:empty) { background:var(--backing); padding-inline:5px; }
-.orr-cluster__strain { display:block; margin:3px auto 0; width:78%; height:5px;
-  background:#142838; outline:1px solid #03080c; transform:skewX(-30deg); }
+.orr-cluster__strain { position:relative; display:block; margin:3px auto 0; width:78%; height:5px;
+  background:repeating-linear-gradient(90deg,#142838 0 calc(25% - 1px),#627f88 calc(25% - 1px) 25%);
+  outline:1px solid #03080c; transform:skewX(-30deg); }
 /* The cable thins as it nears its rating, and its notch closes on the fixed stop at the end of the
    track. Width, place and the gap to the stop carry the danger without the colour. */
 .orr-cluster__pulse { display:block; height:100%; background:currentColor; transform-origin:0 50%; scale:1 var(--cable,1); }
@@ -74,8 +75,14 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__notch::before { content:""; position:absolute; top:0; bottom:0; left:-1px; width:2px;
   background:#f2f3ee; box-shadow:0 0 0 1px #03080c; }
 .orr-cluster__payload.is-near-limit .orr-cluster__notch::before { left:-4px; width:4px; }
-.orr-cluster--visor .orr-cluster__payload.is-strained { color:var(--dp-danger-hot,#ff947e); }
-.orr-cluster--visor.is-strained .orr-cluster__key[data-power="line"] { --orr-power-col:#ff7356; }
+.orr-cluster--visor .orr-cluster__payload.is-strained { color:#ffcf75; }
+@media (forced-colors:none) {
+.orr-cluster--visor .orr-cluster__payload.is-near-limit .orr-cluster__strain {
+  background:repeating-linear-gradient(90deg,#331d09 0 4px,#91580e 4px 7px);
+  box-shadow:0 0 0 2px #ffbd38;
+}
+}
+.orr-cluster--visor.is-strained .orr-cluster__key[data-power="line"] { --orr-power-col:#ffbd38; }
 
 .orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
   --si-blue:var(--visor-ice); --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
@@ -174,6 +181,28 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__reading[data-meter="hull"] .orr-visor__meter::after {
   content:""; position:absolute; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#09121b calc(25% - 2px) 25%);
+}
+/* Keep the same vitals in both cameras. From the stern, read the scale
+   square on. A strike cuts two teeth out of the side that took the hit. */
+.orr-hud-cluster[data-optic="pilot"] :is(.orr-visor__meter,.orr-cluster__strain) { transform:none; }
+@media (forced-colors:none) {
+.orr-hud-cluster[data-optic="pilot"] .orr-visor__meter-fill {
+  background:linear-gradient(180deg,#ffffff42 0 18%,transparent 18% 77%,#08233452 77%),var(--visor-fill);
+}
+.orr-hud-cluster[data-optic="pilot"] .orr-visor__integrity[data-struck] .orr-visor__reading[data-meter="shield"] .orr-visor__meter::after {
+  content:""; position:absolute; top:0; bottom:0; left:0; width:14px;
+  background:#051016;
+  clip-path:polygon(0 0,25% 0,50% 50%,25% 100%,0 100%,25% 50%,0 0,50% 0,75% 0,100% 50%,75% 100%,50% 100%,75% 50%,50% 0);
+}
+.orr-hud-cluster[data-optic="pilot"] .orr-visor__integrity[data-struck="starboard"] .orr-visor__reading[data-meter="shield"] .orr-visor__meter::after {
+  left:auto; right:0; transform:scaleX(-1);
+}
+.orr-hud-cluster[data-optic="companion"] .orr-visor__reading[data-meter="shield"]:not(.has-critical) {
+  --visor-fill:#81e5ff;
+}
+.orr-hud-cluster[data-optic="companion"] .orr-visor__reading[data-meter="shield"] .orr-visor__meter-fill {
+  background:linear-gradient(90deg,#05305761,transparent 38%,#d7faff4f 92%,#eefeff),var(--visor-fill);
+}
 }
 .orr-cluster__keys { display:flex; align-items:stretch; gap:1px; padding-top:6px; width:fit-content; max-width:100%; }
 .orr-cluster__key, .orr-visor__more {
