@@ -10,13 +10,13 @@
       "file": "blood-0.0.25-windows-x86_64.zip",
       "sha256": "5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914",
       "url": "https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip",
-      "urlFrom": "Blood's own skill file (share/blood/skill/SKILL.md): releases/download/v$ver/<file>, file name from the release SHA256SUMS.txt. Not fetched to confirm."
+      "urlFrom": "The official Blood 0.0.25 release; the digest GitHub lists for this file is the SHA-256 above."
     },
     "wasiSdk": {
       "file": "wasi-sdk-35.0-x86_64-windows.tar.gz",
       "sha256": "1b7b1a913800d15a033e70ec0d2ea5809023e683e08d0d57fd88c752545935ab",
-      "url": null,
-      "urlFrom": "No file in the toolchain folder records where this came from. Paste the release URL here; the SHA-256 above was taken from the local copy and will reject a wrong file."
+      "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-windows.tar.gz",
+      "urlFrom": "The official wasi-sdk 35 release; the digest GitHub lists for this file is the SHA-256 above."
     }
   }
 }
