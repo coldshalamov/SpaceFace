@@ -89,6 +89,7 @@ import { attachNestBayIndicators } from './nestBayVisuals.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { ironKrakenWreckProfileFor } from './ironKrakenWreckVisuals.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { finishQuarriedStone, getReadyRockSurfaceTextures } from './rockSurfaceLibrary.js';
 import { protectSharedGpuResource } from './residencyManager.js';
 
 const KESTREL_HERO_ASSET_ID = 'SF_K0_KESTREL_BORROWED_TIME';
@@ -1218,17 +1219,17 @@ const PACKAGED_FIT_CENTER = new THREE.Vector3();
 const PACKAGED_FIT_SIZE = new THREE.Vector3();
 const PACKAGED_FIT_SCRATCH = new THREE.Box3();
 const SCENARIO_PROP_KEEP_VISIBLE = new Set(['HandoffBeacon_Zone_Disc']);
-// A family band shares its source package's lifetime, not an individual pod's.
+// A finish variant shares its source package's lifetime, including on repeat visits.
 // Weak keys also let abandoned context-loss packages and their variants be collected.
-const CARGO_FAMILY_MATERIALS = new WeakMap();
+const PACKAGE_FINISHES = new WeakMap();
 
-function cargoSharedMaterial(source, key, configure) {
-  let variants = CARGO_FAMILY_MATERIALS.get(source);
+function packageFinish(source, key, configure) {
+  let variants = PACKAGE_FINISHES.get(source);
   if (!variants) {
     variants = new Map();
-    CARGO_FAMILY_MATERIALS.set(source, variants);
+    PACKAGE_FINISHES.set(source, variants);
     const retire = () => {
-      CARGO_FAMILY_MATERIALS.delete(source);
+      PACKAGE_FINISHES.delete(source);
       source.removeEventListener('dispose', retire);
       for (const entry of variants.values()) entry.dispose.call(entry.material);
       variants.clear();
@@ -1238,7 +1239,7 @@ function cargoSharedMaterial(source, key, configure) {
   let entry = variants.get(key);
   if (!entry) {
     const material = configure(cloneMaterialPreservingShaderHooks(source));
-    material.userData.spacefaceBatchKey = `${source.uuid}|cargo:${key}`;
+    material.userData.spacefaceBatchKey = `${source.uuid}|${key}`;
     entry = { material, dispose: material.dispose };
     protectSharedGpuResource(material);
     variants.set(key, entry);
@@ -1246,8 +1247,27 @@ function cargoSharedMaterial(source, key, configure) {
   return entry.material;
 }
 
+function dressQuarryCut(group, entity, spec) {
+  // Scaled place rocks keep their fitted bodies and material groups. Leave
+  // triplanar rocks, small props and the shared Forge source alone.
+  const role = entity.data?.ninthMouthRole;
+  if (!role && !(spec.radius >= 85)) return;
+  if (!/^places\/place_asteroid_rock_[abc]\.glb$/.test(spec.file)) return;
+  const maps = getReadyRockSurfaceTextures();
+  if (!maps) return;
+  const cool = role === 'shoulder_south' || role === 'fallen_rock';
+  group.traverse(node => {
+    const source = node.material;
+    if (!node.isMesh || !node.geometry?.attributes?.uv || !source?.isMeshStandardMaterial
+      || !source.map || !source.normalMap || !source.aoMap || source.userData?.spacefaceTriplanarRock) return;
+    const name = source.userData?.spacefaceAuthoredMaterialName || source.name;
+    if (!/^Material_Stone(?:_deep|_quarry|_strata)?$/.test(name)) return;
+    node.material = packageFinish(source, cool ? 'cut:slate' : 'cut:iron', mat => finishQuarriedStone(mat, maps, cool));
+  });
+}
+
 function cargoFamilyMaterial(source, family, color) {
-  return cargoSharedMaterial(source, `family:${family}:${color}`,
+  return packageFinish(source, `cargo:family:${family}:${color}`,
     material => applyAuthoredSurfaceTint(material, color, 'accent', true));
 }
 
@@ -1299,7 +1319,7 @@ function prepareGenericCargoMaterials(packaged, root, entity, spec) {
     }
   });
   if (!source) return null;
-  const signal = cargoSharedMaterial(source, 'signal', material => {
+  const signal = packageFinish(source, 'cargo:signal', material => {
     // Leave room for the existing claim gain without saturating the cyan ring.
     material.emissiveIntensity = 0.12;
     return material;
@@ -1646,7 +1666,7 @@ function dressFloorOffer(group, pad, file) {
       if (!source?.isMeshStandardMaterial || !name) return;
       const paint = FORGE_SHOP_FINISH[name];
       if (!paint) return;
-      node.material = cargoSharedMaterial(source, 'forge-shop', mat => {
+      node.material = packageFinish(source, 'cargo:forge-shop', mat => {
         mat.color.setHex(paint[0]);
         mat.roughness = paint[1];
         mat.metalness = paint[2];
@@ -1913,6 +1933,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           return false;
         }
         dressFloorOffer(packaged, pad, spec.file);
+        dressQuarryCut(packaged, liveEntity, spec);
         claimLamp = prepareGenericCargoMaterials(packaged, root, liveEntity, spec);
         // One released latch's painted shell; clone before tinting so shared steel and
         // every other salvage clamp retain their authored materials.

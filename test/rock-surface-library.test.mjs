@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import {
   ROCK_SURFACE_ASSETS,
   ROCK_SURFACE_TEXTURE_REPEAT,
+  finishQuarriedStone,
   getReadyRockSurfaceTextures,
   preloadRockSurfaceLibrary,
 } from '../src/render/rockSurfaceLibrary.js';
@@ -26,6 +27,22 @@ function attributeFingerprint(attribute) {
   }
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
+
+test('quarry pockets, saw cuts and bedding reuse the loaded scan and one packed ORM', () => {
+  const maps = { baseColor: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() };
+  const face = (name, cool = false) => finishQuarriedStone(new THREE.MeshStandardMaterial({ name }), maps, cool);
+  const saw = face('Material_Stone_quarry'), deep = face('Material_Stone_deep');
+  const bed = face('Material_Stone_strata'), south = face('Material_Stone_strata', true);
+  for (const mat of [saw, deep, bed, south]) {
+    assert.equal(mat.map, maps.baseColor);
+    assert.equal(mat.normalMap, maps.normal);
+    for (const slot of ['aoMap', 'roughnessMap', 'metalnessMap']) assert.equal(mat[slot], maps.orm);
+  }
+  assert.ok(saw.color.r > deep.color.r && saw.normalScale.x > deep.normalScale.x);
+  assert.ok(bed.color.r > bed.color.b && south.color.r < bed.color.r && south.color.b > bed.color.b);
+  assert.equal(face('Material_Stone_vein').map, null);
+  assert.equal(finishQuarriedStone(new THREE.MeshStandardMaterial({ name: 'Material_Stone' }), {}).map, null);
+});
 
 test('common-rock runtime maps are sourced from the packaged release tree', () => {
   for (const [role, assetUrl] of Object.entries(ROCK_SURFACE_ASSETS)) {

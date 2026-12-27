@@ -108,6 +108,31 @@ async function loadRockSurfaces(renderer, options) {
   return Object.freeze({ baseColor, normal, orm });
 }
 
+// The quarry kit's four authored faces have area-correct UVs even on the
+// 240-unit shoulders. Reuse the field scan in the existing PBR slots. Dark
+// pockets, iron-rich bedding and pale saw cuts keep their distinct finishes.
+const QUARRY_FACES = Object.freeze({
+  Material_Stone:        [0.84, 0.83, 0.83, 0.95, 1.23],
+  Material_Stone_deep:   [0.43, 0.40, 0.39, 1.00, 1.12],
+  Material_Stone_quarry: [1.00, 0.92, 0.78, 0.84, 1.53],
+  Material_Stone_strata: [1.04, 0.77, 0.49, 0.86, 1.34],
+});
+
+export function finishQuarriedStone(material, maps, cool) {
+  const name = material.userData?.spacefaceAuthoredMaterialName || material.name;
+  const face = QUARRY_FACES[name];
+  if (!face || !maps?.baseColor || !maps.normal || !maps.orm) return material;
+  material.map = maps.baseColor;
+  material.normalMap = maps.normal;
+  material.aoMap = material.roughnessMap = material.metalnessMap = maps.orm;
+  material.color.setRGB(face[0] * (cool ? 0.69 : 1), face[1], face[2] * (cool ? 1.19 : 1));
+  material.normalScale.setScalar(face[4]);
+  material.roughness = face[3];
+  material.metalness = 0;
+  material.aoMapIntensity = 0.93;
+  return material;
+}
+
 export function getReadyRockSurfaceTextures() {
   return readyTextures;
 }
