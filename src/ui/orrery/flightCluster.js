@@ -539,7 +539,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
   let hadArrival = false;
   function update(d, entity, dt, motionReduced, flashReduced) {
-    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0);
+    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0, d?.altitude);
     if (!d) return;
     if (ratchetChanged(d)) ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);

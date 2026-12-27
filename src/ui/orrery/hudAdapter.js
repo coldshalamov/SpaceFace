@@ -35,6 +35,7 @@ import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCust
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
+import { chaseBounds, isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { clearAttr, setAttr, setClass } from '../kit/bind.js';
@@ -419,7 +420,21 @@ function readPayload(model, state, p, tether) {
 
 // The mounted cluster reuses its own record. Never retain sim-owned rows in a
 // snapshot cache: the worker mirror can update any of these inputs in place.
+function chaseIntro(state) {
+  const device = state?.input?.promptDevice || getPromptDevice();
+  if (device === 'touch') return 'Left stick flies · Pull back to climb · Back brakes';
+  if (device === 'gamepad') return 'Left stick rolls and pitches · Pull back to climb';
+  const key = action => formatBindingCode(resolveActionCodes(state, action)?.[0]) || '–';
+  return `${key('yawLeft')}/${key('yawRight')} roll · ${key('forward')} dive · ${key('reverse')} climb · ${key('brake')} stop`;
+}
+
 function fillCluster(model, state, p, ordnance, tether, full) {
+  model.altitude = null;
+  if (p?.pos && isChaseFlight(state)) {
+    const { floorY, ceilingY } = chaseBounds(state, p);
+    const h = finite(p.pos.y);
+    model.altitude = h / Math.max(1, h < 0 ? -floorY : ceilingY);
+  }
   const drive = travelDriveOf(state);
   model.hull = finite(p.hull);
   model.hullMax = finite(p.hullMax, 1);
@@ -448,7 +463,7 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   if (!p) return null;
   const vx = finite(p.vel && p.vel.x);
   const vz = finite(p.vel && p.vel.z);
-  const speed = Math.hypot(vx, vz);
+  const speed = Math.hypot(vx, vz, finite(p.vel?.y));
   let drift = 0;
   if (speed > 8 && Number.isFinite(p.rot)) {
     let rel = (Math.atan2(vz, vx) - p.rot) * 180 / Math.PI;
@@ -645,6 +660,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   let lastPhase, lastDevice, lastHeld, lastLineHeld, lastHooked;
   // First-use power caption strip: 2.5 s one-shot timer (no rAF loop).
   let activeCaption = null;
+  let shownChase = false;
   let captionUntilWall = 0;
   let captionTimer = null;
   let cachedProfile = null;
@@ -698,12 +714,12 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     cluster.setPowerCaption?.(null);
   };
 
-  const showPowerCaption = (shown) => {
+  const showPowerCaption = (shown, duration = POWER_CAPTION_DURATION_MS) => {
     const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     activeCaption = shown;
-    captionUntilWall = nowWall + POWER_CAPTION_DURATION_MS;
+    captionUntilWall = nowWall + duration;
     if (captionTimer) clearTimeout(captionTimer);
-    captionTimer = setTimeout(clearPowerCaption, POWER_CAPTION_DURATION_MS);
+    captionTimer = setTimeout(clearPowerCaption, duration);
     cluster.setPowerCaption?.(activeCaption);
   };
 
@@ -905,7 +921,13 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         || ((activeCaption.result === 'empty' || activeCaption.result === 'cooldown') && liveState.tick > activeCaption.tick
           && ['ready', 'armed'].includes(ordnance[VERB_TO_SLOT[activeCaption.power]]?.state)))) clearPowerCaption();
       fillCluster(model, liveState, p, ordnance, tether, false);
-      model.speed = fightGlassOn(liveState, root) ? null : Math.hypot(finite(p.vel?.x), finite(p.vel?.z));
+      if (model.altitude == null && activeCaption?.chase) clearPowerCaption();
+      if (model.altitude != null && !shownChase && !activeCaption && !liveState.input?.blocked
+          && liveState.mode === 'flight' && !liveState.ui?.screenStack?.length && !liveState.ui?.docked) {
+        shownChase = true;
+        showPowerCaption({ chase: true, name: 'Chase', text: chaseIntro(liveState) }, 5200);
+      }
+      model.speed = fightGlassOn(liveState, root) ? null : Math.hypot(finite(p.vel?.x), finite(p.vel?.z), finite(p.vel?.y));
       model.moreKey = moreKey(liveState);
       model.simTime = liveState.simTime;
       if (painted !== ordnance) {

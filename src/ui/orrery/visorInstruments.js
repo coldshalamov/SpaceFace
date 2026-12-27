@@ -99,6 +99,22 @@ export const VISOR_INSTRUMENTS_CSS = `
   height:calc(var(--visor-dial-size) * .52); width:calc(var(--visor-dial-size) * .52); margin:0;
   background:none; pointer-events:none;
 }
+.orr-visor__altimeter {
+  position:absolute; width:9px; left:calc(var(--visor-dial-size) - 5px);
+  height:calc(var(--visor-dial-size) * .57); top:calc(var(--visor-dial-size) * .18);
+  pointer-events:none; box-sizing:border-box; border-block:1px solid #71949a;
+  color:#abfcff; background:
+    linear-gradient(transparent calc(50% - 1px), #c6e4e7 0 calc(50% + 1px), transparent 0),
+    repeating-linear-gradient(#69979c 0 1px, transparent 1px 12.5%) left / 3px 100% no-repeat,
+    linear-gradient(90deg,transparent 3px,#60868c 3px 4px, transparent 4px), #081115bd;
+}
+.orr-visor__altimeter[hidden] { display:none; }
+.orr-visor__altimeter[data-limit] { color:#ffbd50; border-color:currentColor; }
+.orr-visor__alt-pointer { position:absolute; inset:0; }
+.orr-visor__alt-pointer::after {
+  content:""; position:absolute; left:-2px; top:calc(50% - 4px); width:13px; height:8px;
+  background:currentColor; clip-path:polygon(0 37%,46% 37%,100% 0,100% 100%,46% 65%,0 65%);
+}
 .orr-visor__velocity {
   grid-area:1 / 2; align-self:center; text-align:right; white-space:normal; width:min-content; justify-self:end;
   font:500 var(--visor-type)/1.15 var(--visor-font); font-variant-numeric:tabular-nums;
@@ -445,7 +461,13 @@ export function createVisorReadouts(instrument, shipId) {
 
   const velocity = el('span', 'orr-visor__velocity');
   condition.appendChild(velocity);
-  root.append(instrument, condition);
+  const height = el('span', 'orr-visor__altimeter');
+  const needle = el('span', 'orr-visor__alt-pointer');
+  height.hidden = true;
+  height.setAttribute('aria-hidden', 'true');
+  height.appendChild(needle);
+  root.append(instrument, condition, height);
+  let lastHeight = null;
   const hullTrack = createMeterTrack(condition.querySelector('.sf-integrity__bar-fill--hull'));
   const shieldTrack = createMeterTrack(condition.querySelector('.sf-integrity__bar-fill--shield'));
   let lastSpeed;
@@ -454,7 +476,15 @@ export function createVisorReadouts(instrument, shipId) {
   return {
     el: root,
     // `struck` is the side the last shield hit landed on: -1 port, 1 starboard, 0 not known.
-    updateCondition(entity, dt, motionReduced, flashReduced, speed, struck = 0) {
+    updateCondition(entity, dt, motionReduced, flashReduced, speed, struck = 0, altitude) {
+      const stop = Number.isFinite(altitude) ? Math.max(-25, Math.min(25, Math.round(altitude * 25))) : null;
+      if (stop !== lastHeight) {
+        height.hidden = stop == null;
+        if (stop != null) setStyle(needle, 'transform', `translateY(${-2 * stop}%)`);
+        if (Math.abs(stop) >= 23) setAttr(height, 'data-limit', stop > 0 ? 'ceiling' : 'floor');
+        else clearAttr(height, 'data-limit');
+        lastHeight = stop;
+      }
       // Share the drift sample. A steady reading needs neither a string nor a DOM write.
       const rounded = Number.isFinite(speed) ? Math.round(speed) : null;
       if (rounded !== lastSpeed) {

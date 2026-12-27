@@ -53,6 +53,34 @@ test('every rail slot lands in exactly one group, keyed by its rail index', () =
   }
 });
 
+test('chase uses the visor for deck clearance and one key reminder, keeping clear in overhead', () => {
+  const { document: doc, restore } = installDom();
+  const { state, player } = fakeState({ mode: 'flight', camera: { zoomView: 'racing' } });
+  player.pos = { x: 0, y: 44, z: 0 };
+  player.vel = { x: 0, y: 30, z: 40 };
+  const root = doc.createElement('div');
+  let mounted;
+  try {
+    mounted = mountOrreryCluster(root, state);
+    mounted.update(state, player, false);
+    const meter = root.querySelector('.orr-visor__altimeter');
+    const hint = root.querySelector('.orr-visor__caption');
+    assert.equal(meter.hidden, false);
+    assert.equal(meter.getAttribute('data-limit'), 'ceiling');
+    assert.match(root.querySelector('.orr-visor__caption-text').textContent, /roll.*dive.*climb.*stop/);
+    assert.equal(root.querySelector('.orr-visor__velocity').textContent, '50 m/s');
+    state.camera.zoomView = 'overhead';
+    mounted.update(state, player, false);
+    assert.equal(meter.hidden, true);
+    assert.equal(hint.hidden, true);
+    state.camera.zoomView = 'racing';
+    player.pos.y = -44;
+    mounted.update(state, player, false);
+    assert.equal(meter.getAttribute('data-limit'), 'floor');
+    assert.equal(hint.hidden, true, 'the live hint does not repeat on every switch');
+  } finally { mounted?.dispose(); restore(); }
+});
+
 test('the mounted cluster shows actual speed under the hull, including coasting and rest', () => {
   const { document: doc, restore } = installDom();
   const { state, player } = fakeState();
