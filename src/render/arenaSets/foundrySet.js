@@ -42,6 +42,7 @@ import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
+import { fitFoundryGantry } from './foundryGantrySteel.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
 import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
@@ -970,6 +971,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   model.name = name;
   const mountedRecord = recordAtPreferredLod(record, preferredLod);
   instantiatePackagedPrimitives(mountedRecord, model);
+  if (!root && staticChunks && record.assetId === 'place_maintenance_gantry') fitFoundryGantry(model);
   const moving = name === 'Foundry cargo';
   const poses = assembleDeckProps(model, placements, moving ? null : staticChunks, FOUNDRY_DECK_Y);
   if (!poses.length || !model.children.length) return false;
@@ -1013,7 +1015,7 @@ export function foundryStaticKey(files) {
     if (!hash) return '';
     hashes.push(hash);
   }
-  return 'foundry-props-v1|' + hashes.join('|');
+  return 'foundry-props-v2|' + hashes.join('|');
 }
 
 export function foundryProductKey(key, jobs) {
