@@ -117,8 +117,13 @@ function minigun(c) {
 /** The missile rack into three hulls: the casing, the flame behind it, the turn in, the hit. */
 function missiles(c) {
   const { pl } = clearDeck(c, 0, 60);
-  for (let i = -1; i < 2; i++) c.spawn({ ...makeEnemySpawnSpec('bruiser_brawler', 1, { x: pl.pos.x + i * 45, z: pl.pos.z - 230 }), rot: Math.PI / 2 });
-  c.pilot(() => ({ keys: keys(), aim: { x: pl.pos.x, z: pl.pos.z - 230 }, fire: true }));
+  const foes = [-1, 0, 1].map((i) => c.spawn({ ...makeEnemySpawnSpec('bruiser_brawler', 1, { x: pl.pos.x + i * 45, z: pl.pos.z - 230 }), rot: Math.PI / 2 }));
+  c.pilot(() => {
+    // The rack wants a second of lock on the ship you picked.
+    c.state.player.targetId = (foes.find((f) => f.alive) || foes[1]).id;
+    return { keys: keys(), aim: { x: pl.pos.x, z: pl.pos.z - 230 }, fire: true };
+  });
+  c.step(56);
   return { events: [], holdFrames: 108, strip: 9 };
 }
 
