@@ -653,7 +653,7 @@ import {
 } from './tabletopPolicy.js';
 import { PRESENTATION_TIER } from '../world/activityClassification.js';
 import { getRenderActivityFrame } from '../core/worldActivityManager.js';
-import { warmPaths } from './load/warmPaths.js';
+import { warmPaths, isOrdinaryOpeningWarmCohortTag } from './load/warmPaths.js';
 import {
   cruciblePlayerShipExemplarSpec,
   foundryCourse,
@@ -12997,8 +12997,7 @@ export const render = {
             if (this.state && this.state.mode !== 'loading') {
               try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
               const tag = boundary.userData?.rosterPrewarm;
-              if (typeof tag === 'string'
-                  && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:'))) {
+              if (isOrdinaryOpeningWarmCohortTag(tag)) {
                 try { this._releaseOrdinaryOpeningWarm?.('opening-cohort-settled'); }
                 catch (_) { /* release is best-effort; first-paint remains authoritative */ }
               }
