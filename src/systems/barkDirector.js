@@ -2283,11 +2283,12 @@ export const barkDirector = {
     const limit = AFTERMATH_CONTACT_WU * AFTERMATH_CONTACT_WU;
     let pressing = 0;
     forEachLivingWorldActor(state, (entity) => {
-      if (!entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
-      if (!isHostileToPlayer(entity, team, state)) return;
+      // One is enough: every caller only asks whether anybody still is.
+      if (pressing || !entity || entity === player || entity.id === exceptId || entity.alive === false || !entity.pos) return;
       const dx = Number(entity.pos.x) - Number(player.pos.x);
       const dz = Number(entity.pos.z) - Number(player.pos.z);
       if (!(dx * dx + dz * dz <= limit)) return;
+      if (!isHostileToPlayer(entity, team, state)) return;
       const ai = (entity.data && entity.data.ai) || {};
       if (isAttackingPlayer(entity, state, String(ai.fsm || ai.state || ai.mode || '').toLowerCase())) pressing++;
     });
@@ -3758,11 +3759,9 @@ function resolveNamedCargoIncident(state, payload, eventName) {
     if (!identity || !identity.ownerName) {
       const list = queryLane(state, 'payloads', _barkPodScratch, plantWalkOrder(state));
       for (let i = 0; i < list.length; i++) {
-        const pod = namedPodIdentity(list[i]);
-        if (pod && (list[i].data && list[i].data.sourceVictimId === (victim && victim.id))) {
-          identity = pod;
-          break;
-        }
+        if (!list[i].data || list[i].data.sourceVictimId !== (victim && victim.id)) continue;
+        identity = namedPodIdentity(list[i]) || identity;
+        if (identity && identity.ownerName) break;
       }
       _barkPodScratch.length = 0;
     }

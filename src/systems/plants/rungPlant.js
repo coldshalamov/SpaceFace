@@ -76,18 +76,24 @@ export const rungPlant = {
   _reset() {
     this._rungWave = 0;
     this._roarUntil = 0;
+    this._gongTick = null;
   },
 
+  // Every kill asks, and a Bomb kills dozens in one step: look through the arena once a step.
   _findGong() {
     const s = this.state;
     if (!s) return null;
+    if (this._gongTick === s.tick && s.tick != null) return this._gong;
+    this._gongTick = s.tick;
+    this._gong = null;
     const ents = plantMapOrder(s);
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i];
       if (e?.data?.[RUNG_TUNING.gongFlag] !== true || !e.pos || !plantOwnsBody(s, e)) continue;
-      return e;
+      this._gong = e;
+      break;
     }
-    return null;
+    return this._gong;
   },
 
   _onKilled(payload) {

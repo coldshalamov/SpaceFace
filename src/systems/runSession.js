@@ -605,8 +605,9 @@ export const runSession = {
     if (scorePoints > 0 && !swarmPilotHasActed(this.state)) scorePoints = 0;
     const score = Math.round(scorePoints * swarmScoreScale(run));
     if (credits === 0 && xp === 0 && score === 0) return false;
-    const next = forkRun(run, 'telemetry', 'pilot');
-    if (!next) return false;
+    // Every kill lands here, so a sub-record is copied only by the branch that writes it.
+    const next = { ...run };
+    const copied = [];
     next.credits += credits;
     if (credits > 0 && isSwarmRuleset(run.ruleset)) {
       const refunds = runLifetime(run)?.creditRefunds;
@@ -617,7 +618,8 @@ export const runSession = {
         : reason === 'swarm:theft' ? Math.min(credits, toNonNegativeInt(request.runOnly))
         : (runOnlyAward(reason) || REFUND_REASONS.has(reason) ? credits : 0);
       if (restricted > 0) {
-        next.telemetry ??= {};
+        next.telemetry = { ...run.telemetry };
+        copied.push('telemetry');
         next.telemetry.nonBankableCredits = nonBankableRunCredits(run) + restricted;
       }
     }
@@ -634,7 +636,8 @@ export const runSession = {
     // picks than cards left to take (a promise of a pick that never comes is worse than none).
     let picksBanked = 0;
     if (levelsGained > 0) {
-      next.pilot ??= createPilotProgress();
+      next.pilot = run.pilot ? { ...run.pilot } : createPilotProgress();
+      copied.push('pilot');
       const room = Math.max(0, pilotPicksRemaining(next.pilot, pilotDoorForRun(next), next.ruleset) - next.pilot.banked);
       picksBanked = Math.min(levelsGained, room);
       next.pilot.banked += picksBanked;
@@ -651,7 +654,7 @@ export const runSession = {
       bankActs: toBankActs(request && request.bankActs),
       causePhrase: toCausePhrase(request && request.causePhrase),
       ...(Number.isFinite(request?.roomPay) && request.roomPay >= 1 ? { roomPay: request.roomPay } : {}),
-    }, ['telemetry', 'pilot']);
+    }, copied);
     if (committed && request.killReward) {
       confirmKillReward(this.bus, this.state.playerId, request.killReward, 'run', credits, xp);
     }
