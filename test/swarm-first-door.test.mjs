@@ -93,6 +93,7 @@ const oneFinishedRun = (profile) => {
 function assertSimpleDoor(door) {
   const front = door.$('.sf-play');
   assert.equal(front.dataset.first, 'true');
+  assert.equal(door.screen.stage().scene, 'held-world', 'the opaque pit owns the picture while the first arena warms');
   for (const selector of ['.sf-play__picks', '.sf-play__more', '.sf-play__practice']) {
     assert.equal(door.$(selector).hidden, true, `${selector} is not drawn`);
     assert.equal(door.$(selector).inert, true, `${selector} takes no input`);

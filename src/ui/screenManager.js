@@ -595,8 +595,13 @@ export function createScreenManager(ctx) {
     if (stageOwnerId === topId && state.ui.stageRequest
       && state.ui.stageRequest.scene === spec.scene) return;
     stageOwnerId = topId;
-    ensureStagePlate(topEl);
-    applyStageStatus(topEl, 'loading');
+    // A held world keeps the previous canvas. Its screen supplies the entire
+    // foreground, so no lit set will arrive to replace a temporary backdrop.
+    if (spec.scene === 'held-world') applyStageStatus(topEl, 'plate');
+    else {
+      ensureStagePlate(topEl);
+      applyStageStatus(topEl, 'loading');
+    }
     state.ui.stageRequest = {
       scene: spec.scene,
       hullFile: spec.hullFile || null,

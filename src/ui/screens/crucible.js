@@ -781,10 +781,9 @@ function warmRunOverLift() {
 export const crucibleScreen = {
   id: 'crucible',
 
-  // The foundry running hot behind the door (design/frontend/direction/approved/frames/
-  // frame-crucible-door.png). ScreenManager turns this into state.ui.stageRequest while the door is
-  // on top, and owns this root's data-k-ready with it — the door is ready when the arena is lit.
-  stage: { scene: 'arena-foundry' },
+  // The illustrated bay and its rig fill the window. Keep a stage identity for
+  // Foundry geology preparation, without drawing another hangar underneath.
+  stage() { return { scene: this._front ? 'held-world' : 'arena-foundry' }; },
 
   mount(rootEl, ctx) {
     this._embarkSpecActive = false;
@@ -2816,10 +2815,7 @@ export const crucibleScreen = {
     // chosen tile (the tiles keep their art, their words, aria-pressed and their handlers).
     if (!preparation) this._stations = [modes, hulls, arenas].map((row) => createStationRow({ row }));
     this._regions = { title, stage, foot, enter };
-    // data-k-ready belongs to the ScreenManager on a screen that declares `stage`: the door is not
-    // ready to photograph when its words are built, it is ready when the arena behind them is lit.
-    // Writing '1' here raced the stage and produced a capture of a door with nothing behind it.
-
+    // The manager owns readiness for both the authored bay and the fallback stage.
     if (this._front) this._front.focus();
     else if (preparation) preparation.focus();
     else if (typeof enter.focus === 'function') {
