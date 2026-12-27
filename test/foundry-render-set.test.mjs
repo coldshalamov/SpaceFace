@@ -258,6 +258,16 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const picture = shader.uniforms.foundryPicture.value;
   assert.deepEqual([picture.x, picture.y], [1040, 800]);
   assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, picture.y + picture.w]);
+  // Chipped paint, brush grain and the hot channels share a periodic tile
+  // inside the roof map. Both seams need a real neighbour for bilinear taps.
+  const grain = (x, z) => warmed[0].image.data[4 * ((picture.y + z) * picture.x + x) + 1];
+  const samples = new Set();
+  for (let i = 0; i <= 71; i++) {
+    assert.equal(grain(i, 0), grain(i, 71));
+    assert.equal(grain(0, i), grain(71, i));
+    samples.add(grain(i, i));
+  }
+  assert.ok(samples.size > 24, 'the stored steel grain has variation');
   assert.match(shader.fragmentShader, /vec2 reflection = foundryDeckXZ \+ away \* invRange/);
   assert.match(shader.fragmentShader, /foundryLightAt\(reflection\)/);
   assert.match(shader.fragmentShader, /sfLampView \* sfReach \* sfLens \* sfFace/);

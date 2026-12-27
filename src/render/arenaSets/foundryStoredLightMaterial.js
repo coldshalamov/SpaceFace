@@ -98,11 +98,11 @@ vec4 foundrySample(vec2 at, float crane) {
   vec4 span = foundryPicture;
   vec4 texel = clamp(uv.xyxy * span, vec4(0.5), span - 0.5);
   vec2 whole = vec2(span.x, span.y + span.w);
-  vec4 layers = texture2D(foundryLayers, texel.xy / whole);
+  vec4 layers = textureLod(foundryLayers, texel.xy / whole, 0.0);
   vec3 light = layers.rgb * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
   vec3 warm = foundryRamp(light);
   // The panes of night: fire drowns them.
-  float night = texture2D(foundryLayers, vec2(texel.z, texel.w + span.y) / whole).r * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
+  float night = textureLod(foundryLayers, vec2(texel.z, texel.w + span.y) / whole, 0.0).r * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
   return vec4((warm + ${glslVec3(FOUNDRY_NIGHT_LIGHT)} * night) * crane, layers.a);
 }
 vec3 foundryLightAt(vec2 at) {
@@ -117,7 +117,9 @@ uniform vec4 foundryEventRect;
 vec3 foundryEventAt(vec2 at) {
   vec2 uv = (at - foundryEventRect.xy) * foundryEventRect.zw;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
-  return texture2D(foundryEvent, uv).rgb;
+  // The map has just one level. No implicit derivatives inside the
+  // line-of-sight branches, so an unlit plate can skip all eight probes.
+  return textureLod(foundryEvent, uv, 0.0).rgb;
 }`;
 
 const hemisphereGlsl = /* glsl */`
@@ -167,7 +169,7 @@ const occupancyGlsl = /* glsl */`
 uniform sampler2D foundryOccupancy;
 vec2 foundryOcc(vec2 at) {
   vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
-  return texture2D(foundryOccupancy, clamp(uv, 0.0, 1.0)).rg;
+  return textureLod(foundryOccupancy, clamp(uv, 0.0, 1.0), 0.0).rg;
 }`;
 
 // Line of sight for the splat. The CPU write already refuses a texel whose segment to its source crosses a solid
@@ -223,6 +225,7 @@ vec2 foundryHallXZ = foundryHallPosition.xz;
 
 const smoothstep = THREE.MathUtils.smoothstep;
 const NIGHT_TEXEL_WU = 8;
+const GRAIN_PERIOD = 71;
 /**
  * The roof monitors: long panes of cold night lying aslant the plates, cut by their mullions. They never move, so they
  * are laid once into a small map; worked out per pixel they cost the floor as much again as its pools.
@@ -254,6 +257,18 @@ function makeLightPicture({ layers, width, height, minX, minZ, maxX, maxZ }) {
   for (let j = 0; j < nightRows; j++) for (let i = 0; i < nightWidth; i++) {
     bytes[4 * ((height + j) * width + i)] = Math.round(255 * foundryNightAt(
       minX + (i + 0.5) * (maxX - minX) / nightWidth, minZ + (j + 0.5) * (maxZ - minZ) / nightRows));
+  }
+  // The roof uses red alone. Store the original periodic steel noise in
+  // green next to it, including the first row/column again for wrapping.
+  // Match the shader's two single-precision products before quantisation.
+  const scale = Math.fround(0.0010513748);
+  for (let z = 0; z <= GRAIN_PERIOD && z < nightRows; z++) {
+    const b = (z % GRAIN_PERIOD + 161) ** 2;
+    for (let x = 0; x <= GRAIN_PERIOD && x < width; x++) {
+      const a = (x % GRAIN_PERIOD + 26) ** 2;
+      const n = Math.fround(Math.fround(a * b) * scale);
+      bytes[4 * ((height + z) * width + x) + 1] = Math.round(255 * (n - Math.floor(n)));
+    }
   }
   const texture = new THREE.DataTexture(bytes, width, height + nightRows);
   texture.name = 'Foundry stored light';
@@ -300,7 +315,7 @@ const PLATE_RIM_WU = 12;
 // All of the floor (plates, joints, channels, paint, stencils) is ONE program, so the room links no more than it did:
 // the plate is the floor that answers the light above 1, and a channel is a corner carrying `foundryWork`, which every
 // other floor mesh leaves unset (zero).
-const floorVertexPars = /* glsl */`varying vec4 foundryPlate; varying vec3 foundryPaint;
+const floorVertexPars = /* glsl */`varying vec4 foundryPlate; varying vec4 foundryPaint;
 ${underfloorVertexPars}`;
 const floorVertex = /* glsl */`
 #ifdef USE_INSTANCING
@@ -312,12 +327,18 @@ foundryPlate.xy *= foundryPlate.zw;
 // vColor carries a row's colour only on a mesh that also has vertex colours (the floor paint). The plates have none, so
 // their own colour comes across here; without this lane every plate is one colour.
 #ifdef USE_INSTANCING_COLOR
-  foundryPaint = instanceColor;
+  foundryPaint.rgb = instanceColor;
 #else
-  foundryPaint = vec3(1.0);
+  foundryPaint.rgb = vec3(1.0);
 #endif
+// Finish and cut are constant across the entire plate. A negative mask
+// marks bare steel and bypasses the three chipped-paint scales.
+float peak = max(foundryPaint.r, max(foundryPaint.g, foundryPaint.b));
+float low = min(foundryPaint.r, min(foundryPaint.g, foundryPaint.b));
+foundryPaint.a = low > 0.7 * max(peak, 1e-4) ? -1.0
+  : fract(foundryPlate.z * 0.317 + foundryPlate.w * 0.731);
 ${underfloorVertex}`;
-const floorFragmentPars = /* glsl */`varying vec4 foundryPlate; varying vec3 foundryPaint;
+const floorFragmentPars = /* glsl */`varying vec4 foundryPlate; varying vec4 foundryPaint;
 float foundryPlateAxis(float at, float size) {
   float rim = min(${PLATE_RIM_WU.toFixed(1)}, size * 0.3);
   float fromEdge = size * 0.5 - abs(at);
@@ -325,21 +346,21 @@ float foundryPlateAxis(float at, float size) {
   float tile = fromEdge < rim ? fromEdge : rim + (fromEdge - rim) / inner;
   return 0.5 + sign(at) * (0.5 - tile / ${PLATE_TILE_WU.toFixed(1)});
 }
-vec3 foundryPlatePaint(vec3 paint) {
-  float dye = max(paint.r, max(paint.g, paint.b));
-  dye = 1.0 - min(paint.r, min(paint.g, paint.b)) / max(dye, 1e-4);
-  if (dye < 0.3) return paint;
+vec3 foundryPlatePaint(vec3 paint, vec2 footprint) {
+  float job = foundryPaint.a;
+  if (job < 0.0) return paint;
   // Shop paint: laid on in one big shape with a bare margin, then dragged, dropped on and scraped back to the plate.
-  float job = fract(foundryPlate.z * 0.317 + foundryPlate.w * 0.731);
   vec2 fromRim = foundryPlate.zw * 0.5 - abs(foundryPlate.xy);
   float margin = min(fromRim.x, fromRim.y) - 13.0;
   float shape = job < 0.4 ? margin : job < 0.75 ? min(margin, foundryPlate.x * 0.8 + foundryPlate.y - 12.0)
     : min(margin, 26.0 - margin);
   vec3 bare = max(vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), vec3(0.46)) * vec3(1.0, 0.99, 0.98);
   if (shape <= 0.0) return bare;
-  float grit = 0.5 * foundryGrain(foundryDeckXZ * vec2(0.055, 0.032)) + 0.3 * foundryGrain(foundryDeckXZ * vec2(0.55, 0.16))
-    + 0.2 * foundryGrain(foundryDeckXZ * 1.4);
-  float coat = smoothstep(0.0, 1.2, shape) * smoothstep(0.60, 0.54, grit);
+  vec2 middle = footprint * vec2(0.55, 0.16);
+  float grit = 0.5 * foundryGrain(foundryDeckXZ * vec2(0.055, 0.032))
+    + 0.3 * foundryFinish(foundryDeckXZ * vec2(0.55, 0.16), max(middle.x, middle.y))
+    + 0.2 * foundryFinish(foundryDeckXZ * 1.4, 1.4 * max(footprint.x, footprint.y));
+  float coat = smoothstep(0.0, 1.2, shape) * (1.0 - smoothstep(0.54, 0.60, grit));
   return mix(bare, paint * (0.75 + 0.5 * grit), coat);
 }
 ${underfloorFragmentPars}`;
@@ -360,7 +381,7 @@ const floorColor = /* glsl */`
   vec3 foundryFire = vec3(0.0);
   vec2 foundryPixel = fwidth(foundryDeckXZ);
   #include <color_fragment>
-  if (foundryFloorLightResponse > 1.0) diffuseColor.rgb *= foundryPlatePaint(foundryPaint);
+  if (foundryFloorLightResponse > 1.0) diffuseColor.rgb *= foundryPlatePaint(foundryPaint.rgb, foundryPixel);
   if (vFoundryWork.x > 0.5) {
     foundryUnderfloor((foundryWorldToHall * vec4(cameraPosition, 1.0)).xyz, 0.75 * max(foundryPixel.x, foundryPixel.y) + 0.05,
       diffuseColor.rgb, foundryOpen, foundryFire);
@@ -400,11 +421,14 @@ varying vec2 foundryDeckXZ;
 float foundryGrain(vec2 at) {
   vec2 cell = floor(at), f = fract(at);
   f *= f * (3.0 - 2.0 * f);
-  // The four corners' random numbers at once and without a sine: this covers the screen on laptop graphics.
-  vec4 h = mod(vec4(cell, cell + 1.0), 71.0) + vec4(26.0, 161.0, 26.0, 161.0);
-  h *= h;
-  h = fract(h.xzxz * h.yyww * 0.0010513748);
-  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  vec2 texel = mod(cell, ${GRAIN_PERIOD.toFixed(1)}) + f + vec2(0.5, foundryPicture.y + 0.5);
+  return textureLod(foundryLayers, texel / vec2(textureSize(foundryLayers, 0)), 0.0).g;
+}
+// Only suppress a scale once it falls between pixels in the low camera.
+// Keep the big paint shapes, bolt heads and gasket edges at every distance.
+float foundryFinish(vec2 at, float footprint) {
+  if (footprint >= 1.75) return 0.5;
+  return mix(foundryGrain(at), 0.5, smoothstep(0.65, 1.75, footprint));
 }
 ${floorFragmentPars}${shader.fragmentShader}`
         .replace('#include <map_fragment>', floorMap)
@@ -431,7 +455,8 @@ ${floorFragmentPars}${shader.fragmentShader}`
               float above = max(.1, eye.y - (${FOUNDRY_FLOOR_TOP_Y.toFixed(1)}));
               float invRange = inversesqrt(max(1.0, dot(away, away) + above * above));
               float grazing = 1.0 - min(1.0, above * invRange);
-              float brush = foundryGrain(foundryDeckXZ * vec2(0.051, 0.30));
+              float brush = foundryFinish(foundryDeckXZ * vec2(0.051, 0.30),
+                max(foundryPixel.x * 0.051, foundryPixel.y * 0.30));
               float polish = smoothstep(0.052, 0.21, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
               wear = mix(0.58, 1.52, polish) * (0.78 + 0.44 * brush);
               vec2 reflection = foundryDeckXZ + away * invRange * (92.0 + 12.0 * (brush - 0.5));
