@@ -158,8 +158,8 @@ function shortBlockLabel(bp, r) {
 function ownsModule(state, defId) {
   const player = state && state.player;
   if (!player || !defId) return false;
-  if ((player.moduleInventory || []).some((module) => module && module.defId === defId)) return true;
-  return (player.ownedShips || []).some((ship) => (ship && ship.fittings || []).includes(defId));
+  if ((player.moduleInventory || []).some((module) => module && !module.stationCopy && module.defId === defId)) return true;
+  return (player.ownedShips || []).some((ship) => (ship && ship.fittings || []).some((id, i) => id === defId && !ship.fittedInstances?.[i]?.stationCopy));
 }
 
 export function industryReadiness(bp, state, stnType) {

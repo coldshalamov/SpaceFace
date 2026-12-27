@@ -96,13 +96,13 @@ function cargoCanFitBlueprintSwap(state, bp) {
  *  { owned, shipIndex, slotIndex }, or null when a loose instance (or nothing) would go. */
 function fittedSourcePick(p, defId) {
   for (const m of (p && p.moduleInventory) || []) {
-    if (m && m.defId === defId) return null;
+    if (m && !m.stationCopy && m.defId === defId) return null;
   }
   const ships = Array.isArray(p && p.ownedShips) ? p.ownedShips : [];
   for (let shipIndex = 0; shipIndex < ships.length; shipIndex++) {
     const owned = ships[shipIndex];
     if (!owned || !Array.isArray(owned.fittings)) continue;
-    const slotIndex = owned.fittings.indexOf(defId);
+    const slotIndex = owned.fittings.findIndex((id, i) => id === defId && !owned.fittedInstances?.[i]?.stationCopy);
     if (slotIndex >= 0) return { owned, shipIndex, slotIndex };
   }
   return null;
@@ -432,8 +432,10 @@ export const crafting = {
   /** Count instances of a module def in inventory + currently fitted across owned ships. */
   countOwnedModule(p, defId) {
     let n = 0;
-    for (const m of (p.moduleInventory || [])) if (m.defId === defId) n++;
-    for (const s of (p.ownedShips || [])) for (const fid of (s.fittings || [])) if (fid === defId) n++;
+    for (const m of (p.moduleInventory || [])) if (m.defId === defId && !m.stationCopy) n++;
+    for (const s of (p.ownedShips || [])) {
+      (s.fittings || []).forEach((id, i) => { if (id === defId && !s.fittedInstances?.[i]?.stationCopy) n++; });
+    }
     return n;
   },
 
@@ -449,12 +451,12 @@ export const crafting = {
     let idx = -1;
     if (selectedId != null) {
       idx = inv.findIndex((m) => m && m.instanceId === selectedId);
-      if (idx < 0 || inv[idx].defId !== defId) return null; // the selection must name a live instance of this def
+      if (idx < 0 || inv[idx].stationCopy || inv[idx].defId !== defId) return null; // the selection must name a live instance of this def
     } else {
       let firstMatch = -1;
       for (let i = 0; i < inv.length; i++) {
         const m = inv[i];
-        if (!m || m.defId !== defId) continue;
+        if (!m || m.stationCopy || m.defId !== defId) continue;
         if (firstMatch < 0) firstMatch = i;
         if (!instanceIdentityText(m)) { idx = i; break; }
       }
@@ -469,8 +471,8 @@ export const crafting = {
       if (!Array.isArray(fittings)) continue;
       const fitted = s.fittedInstances || null;
       const slot = selectedId != null
-        ? fittings.findIndex((fid, i) => fid === defId && fitted && fitted[i] && fitted[i].instanceId === selectedId)
-        : fittings.indexOf(defId);
+        ? fittings.findIndex((fid, i) => fid === defId && fitted && fitted[i] && !fitted[i].stationCopy && fitted[i].instanceId === selectedId)
+        : fittings.findIndex((id, i) => id === defId && !fitted?.[i]?.stationCopy);
       if (slot < 0) continue;
       // Consume through the fitted-instance record — the craft eats the same record the
       // ships owner minted; a bare fittings write would orphan identity on a null slot.
