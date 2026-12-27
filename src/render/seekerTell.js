@@ -13,6 +13,7 @@
 // duty floor (the beacon-lamp floor law: a dark beacon reads as a dead one). The adapter owns
 // the per-round emit cadence and the sprite pool; sprites age on the presentation clock, so a
 // frozen sim freezes the lamp with everything else.
+import { finite } from '../core/math.js';
 
 /** Blink period: a hard, urgent pulse — this is a threat read, not ambient life. */
 export const SEEKER_TELL_PERIOD_S = 0.36;
@@ -46,23 +47,43 @@ export const SEEKER_TELL_SIZE1_FRAC = 2.8;
 export const SEEKER_TELL_URGENT_S = 1.2;
 export const SEEKER_TELL_URGENT_FLOOR_DIV = 4;
 
-/** Seconds until the round reaches the ship's hull disc, or Infinity when not closing. */
-export function seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
-  const rx = sx - px;
-  const rz = sz - pz;
-  const dist = Math.hypot(rx, rz);
+// Use radial closing speed, not a straight-line intersection test. A live
+// seeker can still turn onto the pilot during the break window.
+function closingTime(rx, ry, rz, vx, vy, vz, radiusSum) {
+  const dist = ry ? Math.hypot(rx, ry, rz) : Math.hypot(rx, rz);
   if (!(dist > 0) || !Number.isFinite(dist)) return Infinity;
-  const closing = ((pvx - svx) * rx + (pvz - svz) * rz) / dist;
+  const closing = (vx * rx + vz * rz + vy * ry) / dist;
   if (!(closing > 0)) return Infinity;
   const gap = dist - (Number.isFinite(radiusSum) && radiusSum > 0 ? radiusSum : 0);
   return gap <= 0 ? 0 : gap / closing;
 }
 
-/** 0..1 urgency for a round hunting the pilot: 1 inside SEEKER_TELL_URGENT_S of impact. */
-export function seekerTellUrgency(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
-  const t = seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum);
+/** Seconds until the round reaches the ship's hull disc, or Infinity when not closing. */
+export function seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
+  return closingTime(sx - px, 0, sz - pz, pvx - svx, 0, pvz - svz, radiusSum);
+}
+
+function urgencyAt(t) {
   if (!Number.isFinite(t) || t >= SEEKER_TELL_URGENT_S) return 0;
   return Math.min(1, Math.max(0, 1 - t / SEEKER_TELL_URGENT_S));
+}
+
+export function seekerTellUrgency(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
+  return urgencyAt(seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum));
+}
+
+/** Use the velocity of the displayed segment. The guidance mirror can already
+ * be turning away on the far side of a catch-up packet. */
+export function seekerSampleUrgency(sample, player, playerPos = player.pos) {
+  const drawn = sample.entity?.vel, guide = sample.guidance, velocity = guide?.vel;
+  const pilot = player.vel;
+  return urgencyAt(closingTime(
+    playerPos.x - sample.x, finite(playerPos.y) - finite(sample.y), playerPos.z - sample.z,
+    finite(drawn?.x, finite(velocity?.x)) - finite(pilot?.x),
+    finite(drawn?.y, finite(velocity?.y)) - finite(pilot?.y),
+    finite(drawn?.z, finite(velocity?.z)) - finite(pilot?.z),
+    finite(guide?.radius, finite(sample.entity?.radius)) + finite(player.radius),
+  ));
 }
 
 /**

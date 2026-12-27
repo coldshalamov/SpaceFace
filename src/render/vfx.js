@@ -56,7 +56,7 @@ import {
   seekerTellLit,
   seekerTellPhase,
   seekerTellSizes,
-  seekerTellUrgency,
+  seekerSampleUrgency,
   seekerTellClampJaws,
   seekerTellDangerTone,
 } from './seekerTell.js';
@@ -14143,7 +14143,7 @@ export const vfx = {
   // closing like a clamp as the most urgent pursuer nears — the break window is when the
   // jaws meet. World-space sprites on the existing SPR_FLASH pool (same retire shape as a
   // seeker entry), held steady while the window is open and retired when it closes.
-  _syncSeekerClampJaws(player, maxUrgency, reduced) {
+  _syncSeekerClampJaws(player, maxUrgency, reduced, pose) {
     const jaws = this._seekerJaws || (this._seekerJaws = {
       left: { sprite: null, slot: -1, serial: -1 },
       right: { sprite: null, slot: -1, serial: -1 },
@@ -14155,15 +14155,15 @@ export const vfx = {
       return;
     }
     seekerTellClampJaws(maxUrgency, jaws.rec);
-    const rot = Number.isFinite(player.rot) ? player.rot : 0;
+    const rot = Number.isFinite(pose.rot) ? pose.rot : 0;
     const rx = -Math.sin(rot), rz = Math.cos(rot);
     const pr = Number.isFinite(player.radius) && player.radius > 0 ? player.radius : 10;
-    const wy = (player.pos.y || 0) + 0.35;
+    const wy = (pose.y || 0) + 0.35;
     const halfW = Math.max(16, pr * 2.4) * jaws.rec.offsetFrac;
     const life = SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1);
     for (let s = -1; s <= 1; s += 2) {
       const rec = s < 0 ? jaws.left : jaws.right;
-      const wx = player.pos.x + rx * halfW * s, wz = player.pos.z + rz * halfW * s;
+      const wx = pose.x + rx * halfW * s, wz = pose.z + rz * halfW * s;
       let sprite = rec.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== rec.serial) {
         sprite = this._spawnSprite(SPR_FLASH, wx, wy, wz, life,
@@ -14193,9 +14193,10 @@ export const vfx = {
     const reduced = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     const flashReduced = !!(state.settings?.accessibility?.flashReduce || state.settings?.video?.flashReduce);
     const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(state.playerId);
-    const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : NaN;
-    const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : NaN;
-    if (player?.alive === false || !Number.isFinite(px) || !Number.isFinite(pz)) { this._clearSeekerTells(); return false; }
+    if (player?.alive === false || !Number.isFinite(player?.pos?.x) || !Number.isFinite(player.pos.z)) {
+      this._clearSeekerTells(); return false;
+    }
+    const pose = readPresentedPose(player, state, this._seekerPilotPose ||= { x: 0, y: 0, z: 0, rot: 0 });
     const next = this._seekerTellNext || (this._seekerTellNext = new Map());
     const stamp = (this._seekerTellStamp = (this._seekerTellStamp + 1) >>> 0);
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
@@ -14209,8 +14210,8 @@ export const vfx = {
       const e = sample.guidance;
       if (!e?.alive || this._ent(sample.id) !== e || (e.occupantGeneration ?? 0) !== sample.life) continue;
       const ex = sample.x, ez = sample.z;
-      const dx = px - ex, dz = pz - ez;
-      if (dx * dx + dz * dz > range2) continue;
+      const dx = pose.x - ex, dy = pose.y - (sample.y || 0), dz = pose.z - ez;
+      if (dx * dx + dy * dy + dz * dz > range2) continue;
       retained++;
       let entry = next.get(e.id);
       if (entry && (entry.entity !== e || entry.generation !== e.occupantGeneration || entry.worldEpoch !== sample.worldEpoch)) {
@@ -14229,15 +14230,7 @@ export const vfx = {
       }
       // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
       // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
-      const urgency = huntsYou
-        ? seekerTellUrgency(ex, ez,
-          e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0,
-          e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0,
-          px, pz,
-          player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0,
-          player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0,
-          (Number.isFinite(e.radius) ? e.radius : 0) + (Number.isFinite(player.radius) ? player.radius : 0))
-        : 0;
+      const urgency = huntsYou ? seekerSampleUrgency(sample, player, pose) : 0;
       if (urgency > maxUrgency) maxUrgency = urgency;
       if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
         this._retireSeekerTell(entry); continue;
@@ -14269,7 +14262,7 @@ export const vfx = {
     // side of the hull (racing steering view only) and the climbing danger tone on the
     // audio:cue seam (same seam as the lock-transition cues above). seekerTell.js owns
     // both reads; this adapter owns cadence and the sprite pool.
-    this._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced);
+    this._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced, pose);
     if (maxUrgency > 0 && this.bus) {
       const tone = seekerTellDangerTone(maxUrgency);
       this._seekerDangerAcc = (this._seekerDangerAcc || 0) + (Number.isFinite(dt) ? dt : 0);

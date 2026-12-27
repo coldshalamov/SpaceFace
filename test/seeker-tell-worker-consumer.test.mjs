@@ -182,6 +182,28 @@ test('committed missile poses join guidance from their own life and retire with 
   assert.equal(lamp(h, 2), undefined, 'a retained mirror cannot keep a retired draw alive');
 });
 
+test('chase clamp closes on the displayed pilot when a missile dives down the same vertical', () => {
+  const main = createReadModel();
+  applySpawnInfos(main, [
+    { entityId: 1, occupantGeneration: 1, type: 'ship', alive: true, x: 0, y: 10, z: 0, radius: 8, data: {} },
+    { entityId: 2, occupantGeneration: 4, type: 'projectile', alive: true, x: 0, y: 40, z: 0,
+      radius: 2, data: { weaponId: 'wpn_missile_rack_m', kind: 'missile', turnRate: 1.5, targetId: 1, targetGeneration: 1 } },
+  ]);
+  const h = renderer(main, 1), pilot = main.entities.get(1), missile = main.entities.get(2);
+  h.state.camera.zoomView = 'racing';
+  h.state.render.frameRecord = { fallbackAlpha: .5 };
+  pilot.prevPos = { x: 0, y: -30, z: 0 };
+  pilot.pos.y = 10;
+  missile.pos.y = 40;
+  missile.vel = { x: 0, y: -120, z: 0 };
+  presentWarnings(h);
+  assert.equal(h.system._seekerJaws.left.sprite?.y, -9.65);
+  assert.equal(h.system._seekerJaws.right.sprite?.y, -9.65);
+  missile.vel.y = 120;
+  presentWarnings(h);
+  assert.ok(!h.system._seekerJaws.left.sprite?.alive && !h.system._seekerJaws.right.sprite?.alive);
+});
+
 test('steady accessible pooled marks are bounded, life-owned and cleared by canonical scene/save boundaries', () => {
   const main = createReadModel();
   const infos = [{ entityId: 1, occupantGeneration: 1, type: 'ship', alive: true, x: 0, z: 0, data: {} }];
