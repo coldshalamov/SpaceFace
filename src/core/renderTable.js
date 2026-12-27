@@ -56,7 +56,7 @@ export const RENDER_ROW_STRIDE = 49;
 // Combat groups. Strides equal COMBAT_DRAW_BEAM / COMBAT_DRAW_ATTACHMENT / COMBAT_DRAW_ROW STRIDE in
 // runtime/combatDrawPacket.js (a test pins that); this module imports nothing so both realms load it.
 export const RENDER_BEAM_STRIDE = 12;
-export const RENDER_TETHER_STRIDE = 29;
+export const RENDER_TETHER_STRIDE = 31;
 export const RENDER_PROJECTILE_STRIDE = 25;
 export const RENDER_BEAM_CAPACITY = 64;
 export const RENDER_TETHER_CAPACITY = 2;

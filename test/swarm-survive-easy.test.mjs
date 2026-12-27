@@ -297,12 +297,15 @@ test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying',
 
   const hullMax = player.hullMax;
   // The steel nearest the pocket gives way to the first ram, so the walls behind it are a longer run.
-  for (let tick = 0; tick < 44 * 60 && slams.length < 2; tick++) {
+  let slamLeg = true, legEnds = 8 * 60;
+  for (let tick = 0; tick < 60 * 60 && slams.length < 2; tick++) {
     if (player.alive === false) break;
-    const leg = Math.floor((tick * DT) / 5);
-    // Odd legs coast back to the start pocket (boost released, so it recharges) and every even
-    // leg boosts into the +x solids again.
-    const slamLeg = leg % 2 === 0;
+    // Boost into the +x solids until one is hit, whatever is knocked aside on the way, then coast
+    // back to the start pocket (boost released, so it recharges).
+    if (tick >= legEnds || (slamLeg && slams.length && tick < legEnds && state.simTime - slams.at(-1).t < DT * 1.5)) {
+      slamLeg = !slamLeg;
+      legEnds = tick + (slamLeg ? 8 : 5) * 60;
+    }
     const targetX = slamLeg ? 1600 : 0;
     const targetZ = slamLeg ? 260 : 0;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
