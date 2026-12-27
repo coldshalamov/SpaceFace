@@ -279,6 +279,55 @@ test('live prepare advances once and VFX publishes through the zero-time flush',
   h.system.destroy(); h.runtime.dispose();
 });
 
+test('bow reflectors fit the player skin once, stay on the projector and yield to an authored socket', () => {
+  const { runtime, scene, camera } = harness();
+  const root = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(16, 6, 32), new THREE.MeshStandardMaterial());
+  root.userData.hull = hull;
+  root.add(hull); scene.add(root);
+  root.position.set(95, 7, -180); root.rotation.y = .83;
+  const membrane = { toLocal(p, q) { return Object.assign(q, p); } };
+  const meshes = new Map([[1, root]]);
+  const { lantern, playerHeadlight } = runtime;
+  const before = census(scene);
+  try {
+    runtime.prepare(.25, camera, membrane, meshes);
+    assert.ok(lantern.visible && lantern.parent === scene);
+    assert.deepEqual(census(scene), before);
+    const seat = root.worldToLocal(lantern.position.clone());
+    assert.ok(seat.x > 8 && seat.x < 9, 'wings are twice as wide as the body is long');
+    assert.ok(lantern.position.distanceTo(playerHeadlight.position) < 1e-8);
+    const lens = lantern.geometry.attributes.color;
+    const peak = Math.max(...lens.array);
+    const housing = lens.array[0];
+    camera.position.copy(playerHeadlight.target.position);
+    runtime.prepare(.25, camera, membrane, meshes);
+    assert.ok(Math.max(...lens.array) > peak * 1.5, 'light catches the camera looking into the cups');
+    assert.equal(lens.array[0], housing);
+    hull.raycast = () => assert.fail('refitted a live socket');
+    root.rotation.set(.38, -1.61, -.09);
+    root.position.set(-36, 13, 429);
+    runtime.prepare(.1, camera, membrane, meshes);
+    assert.ok(root.localToWorld(seat).distanceTo(lantern.position) < 1e-8);
+    assert.ok(lantern.position.distanceTo(playerHeadlight.position) < 1e-8);
+    assert.ok(playerHeadlight.target.position.y < playerHeadlight.position.y);
+    runtime.prepare(.1, camera, membrane, meshes, false);
+    assert.equal(lantern.visible, false);
+    const socket = new THREE.Group();
+    socket.name = 'HOOK_HEADLIGHT'; socket.position.x = 11;
+    hull.add(socket); root.userData.__socketCache = new Map();
+    runtime.prepare(.1, camera, membrane, meshes);
+    assert.equal(lantern.visible, false);
+    assert.ok(socket.getWorldPosition(seat).distanceTo(playerHeadlight.position) < 1e-8);
+    runtime.clear();
+    assert.equal(playerHeadlight.intensity, 0);
+  } finally {
+    runtime.dispose();
+    hull.geometry.dispose(); hull.material.dispose();
+  }
+  assert.ok(!lantern.parent);
+});
+
 test('a solar pass cannot cancel the bow projector and the laptop profile can skip all live maps', () => {
   const { runtime, scene, renderer, state, camera } = harness();
   const video = state.settings.video;

@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from 'three';
+import { seatBowLantern } from './bowLantern.js';
 
 const _box = new Box3();
 const _size = new Vector3();
@@ -48,6 +49,7 @@ export class NocturneHeadlightSources {
     this.look = look;
     this.rows = Array.from({ length: capacity }, (_, i) => ({
       entity: null, root: null, socket: null, socketCache: null, distance: Infinity, halfLength: 0,
+      lampSeat: new Vector3(), lampSize: 0, pilot: false,
       source: registry.register(`headlight:${i}`, { type: 'spot', intensity: look.intensity,
         color: look.colorHex, range: look.range, decay: look.decay,
         angle: look.angle, penumbra: look.penumbra, enabled: false, priority: 2,
@@ -102,17 +104,22 @@ export class NocturneHeadlightSources {
       if (!source.enabled) continue;
       const root = meshes?.get(e.id) || e.view?.root || null;
       const socketCache = root?.userData?.__socketCache ?? null;
-      if (root !== row.root || socketCache !== row.socketCache || (row.socket && !socketVisibleUnderRoot(row.socket, root))) {
+      if (root !== row.root || socketCache !== row.socketCache || row.pilot !== isPlayer
+          || (row.socket && !socketVisibleUnderRoot(row.socket, root))) {
         row.root = root; row.socket = null;
+        row.pilot = isPlayer;
         row.socketCache = socketCache;
         row.socket = findVisibleSocket(root);
-        // No authored HOOK_HEADLIGHT (no hull has one yet): the default lamp rides the drawn hull's own
-        // bounds, not a guess from the sim radius. World box of the frame-local root, measured once.
-        row.halfLength = 0;
+        // An explicit socket takes precedence. Reserve a fitted pair of
+        // reflectors for the pilot, and a bounds-only proxy for traffic.
+        row.halfLength = row.lampSize = 0;
         if (root && !row.socket && root.parent) {
           root.updateWorldMatrix(true, true);
-          _box.setFromObject(root);
-          if (!_box.isEmpty()) { _box.getSize(_size); row.halfLength = Math.max(_size.x, _size.z) * 0.5; }
+          if (isPlayer) row.lampSize = seatBowLantern(root, row.lampSeat);
+          if (!row.lampSize) {
+            _box.setFromObject(root);
+            if (!_box.isEmpty()) { _box.getSize(_size); row.halfLength = Math.max(_size.x, _size.z) * 0.5; }
+          }
         }
       }
       source.critical = isPlayer;
@@ -137,6 +144,12 @@ export class NocturneHeadlightSources {
         source.position.setFromMatrixPosition(row.socket.matrixWorld);
         this._forward.set(1, 0, 0).transformDirection(row.socket.matrixWorld);
         source.target.copy(this._forward).multiplyScalar(look.aimDistance).add(source.position);
+      } else if (row.lampSize) {
+        source.position.copy(row.lampSeat).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
+        // The boot banks with the ship. The dipped reflector is gimballed
+        // so pitching under a hit does not throw the pool onto the roof.
+        source.target.set(source.position.x + fx * look.aimDistance,
+          source.position.y + look.aimHeight - look.height, source.position.z + fz * look.aimDistance);
       } else {
         const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
         const y = root?.parent ? root.position.y : (Number.isFinite(e.pos.y) ? e.pos.y : 0);
