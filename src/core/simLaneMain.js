@@ -67,7 +67,7 @@ import { syncSettingToLane } from '../save/profileSettings.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  createRenderTable, createRenderTableReader, RENDER_ROW,
+  createRenderTable, createRenderTableReader, RENDER_ROW, renderRowMatchesLife,
 } from './renderTable.js';
 import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -1155,10 +1155,9 @@ function buildLane({
     for (let i = 0, o = 0; i < snap.count; i++, o += stride) {
       const row = entities.get(rows[o + RENDER_ROW.ID]);
       if (!row || row.alive === false || !row.pos) continue;
-      const occupant = rows[o + RENDER_ROW.OCCUPANT];
-      if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
-      const life = leanActive && lean.lifeOf(row.id);
-      if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
+      const life = leanActive ? lean.lifeOf(row.id) : null;
+      if (!renderRowMatchesLife(rows[o + RENDER_ROW.OCCUPANT], rows[o + RENDER_ROW.GENERATION],
+        row.occupantGeneration || 0, life ? life.gen : 0)) continue;
       if (!applyRenderTableRow(row, rows, o, stride)) continue;
       touched++;
     }

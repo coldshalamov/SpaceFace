@@ -3,6 +3,7 @@
 
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { renderRowMatchesLife } from '../core/renderTable.js';
 import { finite } from '../core/math.js';
 
 export const PRESENTATION_DIRTY = Object.freeze({
@@ -816,7 +817,7 @@ export function createPresentationWorld(options = {}) {
         const source = world.sourceGenerations[slot];
         // Rebuilds remint journal generations. An exact occupant wins.
         const exact = occupant > 0 && life > 0;
-        if (exact ? occupant === life : generation === source || (source === 0 && life === occupant)) {
+        if (renderRowMatchesLife(occupant, generation, life, source)) {
           poseSlots.push(slot);
           if (writeSharedPose(slot, rows, o)) applied++;
           // An unstamped local can borrow a pose while the journal catches

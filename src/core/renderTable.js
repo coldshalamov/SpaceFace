@@ -116,6 +116,16 @@ const PRESENT = Object.freeze({
   COLLIDES: 1 << 16, PLAYER: 1 << 17, SLEEPING: 1 << 18, REMOTE: 1 << 19,
 });
 
+/**
+ * One ownership rule for a render-table row against a displayed life: an exact positive
+ * occupantGeneration wins over a journal generation reminted by a rebuild; the journal generation
+ * is the fallback when either side has no occupant stamp.
+ */
+export function renderRowMatchesLife(occupant, generation, lifeOccupant, sourceGeneration) {
+  if (occupant > 0 && lifeOccupant > 0) return occupant === lifeOccupant;
+  return generation === sourceGeneration || (sourceGeneration === 0 && lifeOccupant === occupant);
+}
+
 export function applyRenderVitals(row, rows, o) {
   if (!row || row.id !== rows[o] || row.alive === false
       || (row.occupantGeneration ?? 0) !== rows[o + RENDER_ROW.OCCUPANT]) return false;

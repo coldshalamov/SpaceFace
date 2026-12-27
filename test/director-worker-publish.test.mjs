@@ -35,7 +35,7 @@ import {
   writeLeanTurnRecords,
 } from '../src/core/leanTurnPublish.js';
 import { createLeanTransport } from '../src/core/leanTransport.js';
-import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 
 const JOURNAL_STRIDE = 18;
 const KIND_CODES = Object.freeze({

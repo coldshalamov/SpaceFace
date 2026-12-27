@@ -12,10 +12,11 @@ import { createSimEventRing, EVENT_KIND, SimEventRingConsumer, SimEventRingProdu
 import { LEAN_DURABLE_KIND, leanPayload } from '../src/core/simGameplayFactChannel.js';
 import {
   createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_ROW, RENDER_ROW_STRIDE,
+  renderRowMatchesLife,
 } from '../src/core/renderTable.js';
 import { POSE_ROW_STRIDE } from '../src/core/simPoseTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
-import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
@@ -776,6 +777,15 @@ test('the live row routine writes exact pose, motion, vertical velocity, throttl
   assert.deepStrictEqual([noVelFull.hull, noVelFull.hullMax, noVelFull.shield, noVelFull.shieldMax], [8, 10, 2, 4]);
 });
 
+test('render-row life matching lets an exact occupant beat a reminted journal generation and rejects stale lives', () => {
+  assert.equal(renderRowMatchesLife(5, 3, 5, 4), true, 'same occupant applies after a journal rebuild remints generation');
+  assert.equal(renderRowMatchesLife(4, 3, 5, 4), false, 'stale occupant is rejected even when the table generation is older');
+  assert.equal(renderRowMatchesLife(4, 4, 5, 4), false, 'stale occupant is rejected even when the journal generation matches');
+  assert.equal(renderRowMatchesLife(0, 4, 0, 3), false, 'journal fallback rejects an older generation without occupants');
+  assert.equal(renderRowMatchesLife(0, 4, 0, 4), true, 'journal fallback accepts the matching generation without occupants');
+  assert.equal(renderRowMatchesLife(0, 1, 2, 0), false, 'an unstamped source never accepts a different occupant');
+});
+
 // ---- a compact live table lane ------------------------------------------------------------------
 
 function livePoseLane(t) {
@@ -921,12 +931,13 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
     const probe = [...h.state.entities.values()].find((e) => e?.alive !== false && e?.pos
       && e.pos.x !== undefined && e.id !== h.state.playerId);
     assert.ok(probe, `${label}: a facade row to probe`);
+    assert.ok(probe.prevPos, `${label}: a table-applied facade row keeps previous pose`);
     const before = probe.pos.x;
-    const prevBefore = probe.prevPos?.x;
+    const prevBefore = probe.prevPos.x;
     probe.pos.x = before + 123.456;
     h.pump();
     assert.equal(probe.pos.x, before + 123.456, label);
-    if (probe.prevPos) assert.equal(probe.prevPos.x, prevBefore, `${label}: previous pose untouched`);
+    assert.equal(probe.prevPos.x, prevBefore, `${label}: previous pose untouched`);
     probe.pos.x = before;
   };
   let booted = null;
@@ -991,6 +1002,7 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   assert.equal(after.lean.transport.lastPostApplied, after.lean.transport.lastDurableArrived);
   assert.ok(h.state.entities.size > 50, `the new world is on the facade (${h.state.entities.size})`);
   assert.ok(after.poseTable.frames > framesBefore, 'the pose feed survives the world change');
+  assert.ok(after.poseTable.facadeRows > 0, 'table rows apply after the reboot remints journal generations');
   unchangedPublicationDoesNotRewritePose('an unchanged publication after a reboot does not rewrite the pose');
   const second = createRenderTableReader(init.renderTable).latest().slot;
   let moved = 0;

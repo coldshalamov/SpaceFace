@@ -11,7 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
-import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simFacade.js';
 import { vfx } from '../src/render/vfx.js';
 import { resolveActuatorScale } from '../src/render/rcsJets.js';
 
