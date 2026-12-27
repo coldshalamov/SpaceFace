@@ -93,6 +93,31 @@ test('a slow wall slide retracts the burn without drawing a new sideways rod', t
   }
 });
 
+test('a fitted bell keeps its stator and local burn mark across idle, boost, disable and repair', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 9, data: { defId: 'ship_kestrel' }, hull: 23, hullMax: 100, radius: 14 };
+  const ports = [{ x: 0, y: 0, z: 0, ax: 1, az: 0, bellRadiusWU: 1.2 }];
+  const row = { entity: owner, plume: { poses: ports, count: 1 } };
+  const u = stream._throat.material.uniforms;
+  stream.presentIdleBells(row);
+  assert.equal(u.uStator.value.x, 4);
+  assert.deepEqual(u.uBellLoss.value.toArray(), [2 / 3, 0]);
+  runFrames(stream, ports, { ...THRUST, boost: 1 }, 16, owner);
+  assert.deepEqual(u.uBellLoss.value.toArray(), [2 / 3, 0]);
+  stream.reset();
+  row.drive = { driveSubsystem: { destroyed: true } };
+  stream.presentIdleBells(row);
+  assert.equal(u.uBellLoss.value.y, 1);
+  row.drive.driveSubsystem = null;
+  owner.hull = 100;
+  owner.data.defId = 'ship_wasp';
+  stream.presentIdleBells(row);
+  assert.equal(u.uStator.value.x, 3);
+  assert.deepEqual(u.uBellLoss.value.toArray(), [0, 0]);
+});
+
 test('discharge channels stay seated on canted engine axes through a camera switch, boost and release', t => {
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SAUCER_DRIVE, SAUCER_ID } from '../../data/saucer.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 
 // Both the metal and the field see the same sampled thrust and phase. XY is the direction
 // in hull space, Z the present drift load and W the transient from a change of momentum.
@@ -11,6 +12,7 @@ function fieldUniforms() {
     uDiscLoad: { value: new THREE.Vector4(1, 0, 0, 0) },
     // Phase, sustained boost, accessibility gain and a preview-only rotation weight.
     uDiscLife: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uDiscScar: { value: 0 },
   };
 }
 
@@ -20,6 +22,7 @@ const LENS_GLSL = /* glsl */`
   varying vec2 vDiscPanel;
   uniform vec4 uDiscLoad;
   uniform vec4 uDiscLife;
+  uniform float uDiscScar;
   float sfDiscLine(float d, float w) {
     float pixel = max(fwidth(d), 0.0001);
     return (1.0 - smoothstep(max(0.0, w - pixel * 0.5), w + pixel * 0.5, abs(d)))
@@ -62,6 +65,23 @@ const LENS_FINISH = /* glsl */`
     float etch = sfDiscLine((blade - 0.89) * r, 0.006) * smoothstep(0.48, 0.62, r);
     totalEmissiveRadiance += acid * (ridge * (0.39 + 0.61 * blade) + filigree * 0.76 + etch * 0.41) * mid * charge;
     totalEmissiveRadiance += vec3(0.14, 1.15, 1.65) * prow * (0.62 + 0.38 * charge);
+    // The port-aft electrode fails first. A fork in the interference
+    // film advances from the rim and opens onto a cold, violet interior.
+    if (uDiscScar > 0.0) {
+      vec2 q = vec2(dot(p, vec2(-0.8,-0.6)), dot(p, vec2(0.6,-0.8)));
+      float crack = q.y - (0.032 - abs(q.x - 0.82) * 0.48 + 0.93 * max(0.68 - q.x, 0.0));
+      float fork = q.y - 0.0128 + (0.78 - q.x) * 0.81 - max(0.63 - q.x, 0.0) * 1.37;
+      float tip = 1.01 - uDiscScar * 0.63;
+      float branch = max(0.0, q.x - 0.78) + abs(fork);
+      float split = min(abs(crack), branch);
+      float lengthwise = smoothstep(tip, tip + 0.054, q.x);
+      float fissure = sfDiscLine(split, 0.016 + 0.019 * uDiscScar) * lengthwise;
+      diffuseColor.rgb *= 1.0 - 0.94 * fissure;
+      roughnessFactor = mix(roughnessFactor, 0.87, fissure);
+      totalEmissiveRadiance *= 1.0 - fissure;
+      totalEmissiveRadiance += vec3(0.47, 0.21, 1.92) * sfDiscLine(split, 0.006)
+        * lengthwise * (0.72 + pressure * 0.48) * uDiscLife.z;
+    }
   }
 `;
 
@@ -121,6 +141,7 @@ function causticGeometry() {
 const FIELD_VERTEX = /* glsl */`
   uniform vec4 uDiscLoad;
   uniform vec4 uDiscLife;
+  uniform float uDiscScar;
   varying vec4 vField;
   varying vec3 vLight;
   void main() {
@@ -144,12 +165,16 @@ const FIELD_VERTEX = /* glsl */`
     float width = (0.41 + 0.24 * load) * (0.35 + 0.65 * arch);
     float radius = 9.71 + arch * (bow + load * (0.86 + rail * 0.47)) + uv.y * width;
     float drop = 0.19 + arch * (0.48 + 0.62 * rail + 0.21 * beat + 0.53 * load);
+    float loss = smoothstep(0.96 - uDiscScar * 0.34, 0.99, dot(ray, vec2(-0.8,-0.6))) * uDiscScar;
+    radius -= loss * arch * (0.83 + rail * 0.38);
+    drop += loss * arch * (0.39 + rail * 0.73);
     vec3 world = vec3(ray.x * radius, -drop + uv.y * width * (rail * 2.0 - 0.9), ray.y * radius);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
     float swept = 0.5 + 0.5 * sin(phase * 3.4 + dot(ray, vec2(2.4, 4.8)) + t * 3.6);
     vField = vec4(t, uv.y, rail, swept);
     vLight = vec3(0.34 + 0.30 * swept + thrust * (0.30 + 0.61 * front) + 0.56 * boost + 1.0 * kick,
       front * thrust + kick, arch);
+    vLight.x *= (1.0 - loss) * (1.0 - loss);
   }
 `;
 
@@ -251,6 +276,7 @@ export function installSaucerDrive(root, hull, entity, ownedMaterials) {
     motion?.(live, now, a11y, state);
     field.visible = live?.alive !== false && !live?.flags?.docked && !live?.data?.disabled;
     if (!Number.isFinite(now)) return;
+    uniforms.uDiscScar.value = bodyDamageTier(live?.hull, live?.hullMax) / 3;
     const dt = Number.isFinite(last) ? Math.max(0, Math.min(0.1, now - last)) : 0;
     const vx = live?.vel?.x || 0, vz = live?.vel?.z || 0;
     const speed = Math.hypot(vx, vz);

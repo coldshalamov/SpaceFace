@@ -36,20 +36,53 @@ import { sustainedDriveLoad } from './throttleResponse.js';
 import { resolveDyingDrive } from './dyingDrive.js';
 import { entityPhaseOffset } from './continuousPlume.js';
 import { resolveShipHullLengthWU, MAX_BOOST_TRAIL_HULL_MULT } from '../thrusterAllocator.js';
+import { bodyDamageTier } from '../../vfx/bodyHitRead.js';
+
+// Number of stator shoes, half-width of the insulator between them, width
+// of the discharge bed and clocking of the first shoe in turns of a pitch.
+// Keep the fitted engine's colour. A replacement motor still seats in the
+// tug's cast cross, the Shiv's three slim blades or the Mule's heavy cage.
+const STATOR = {
+  ship_kestrel:   [4, .076, 1.00, .50],
+  ship_wasp:      [3, .052,  .78, .25],
+  ship_mule:      [6, .123, 1.18, .00],
+  ship_pelican:   [5, .086,  .90, .50],
+  ship_hornet:    [7, .061,  .85, .12],
+  ship_drifter:   [4, .122,  .82, .00],
+  ship_hawser:    [5, .112, 1.13, .25],
+  ship_ironback:  [8, .145, 1.14, .50],
+  ship_atlas:     [4, .072, 1.21, .00],
+  ship_ranger:    [3, .088,  .91, .50],
+  ship_bastion:   [6, .069, 1.05, .50],
+  ship_warden:    [5, .089, 1.05, .16],
+  ship_colossus:  [8, .104,  .87, .00],
+  ship_leviathan: [3, .147, 1.20, .00],
+};
+
+function seatDischarge(uniforms, owner, drive) {
+  uniforms.uStator.value.fromArray(STATOR[owner?.data?.defId] ?? STATOR.ship_kestrel);
+  uniforms.uBellLoss.value.set(bodyDamageTier(owner?.hull, owner?.hullMax) / 3,
+    drive?.destroyed ? 1 : drive?.effectiveDisabled ? 0.76 : 0);
+}
 
 // The cathode, hub, channel and outer wall are one surface of revolution. The
 // white line is a raised discharge channel: it foreshortens with the actual bell
 // and leaves a bright crescent visible even when the pilot looks straight down.
 const THROAT_VERT = /* glsl */`
   varying vec2 vUv;
+  varying float vBank;
   void main() {
     vUv = uv;
+    vBank = float(gl_InstanceID);
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `;
 const THROAT_FRAG = /* glsl */`
   precision mediump float;
   varying vec2 vUv;
+  varying float vBank;
+  uniform vec4 uStator;
+  uniform vec2 uBellLoss;
   uniform vec3 uColor;
   uniform vec3 uCoreColor;
   uniform float uDrive;
@@ -61,7 +94,16 @@ const THROAT_FRAG = /* glsl */`
     // v is the profile station. Fine collector marks belong on the metal
     // outside the continuous channel and disappear before they can alias.
     float station = vUv.y * 8.0;
-    float channel = abs(station - 5.5);
+    float azimuth = vUv.x + 0.5;
+    float pitch = azimuth * uStator.x + uStator.w;
+    float shoe = abs(fract(pitch + 0.5) - 0.5);
+    float aa = clamp(fwidth(pitch), 0.008, 0.26);
+    float cut = 1.0 - smoothstep(uStator.y - aa, uStator.y + aa, shoe);
+    float bevel = 1.0 - smoothstep(0.012, 0.06 + aa, abs(shoe - uStator.y));
+    float visible = 1.0 - smoothstep(0.10, 0.29, aa);
+    cut *= visible;
+    bevel *= visible;
+    float channel = abs(station - 5.45 - uDrive * 0.14) / uStator.z;
     float ring = 1.0 - smoothstep(0.46, 1.1, channel);
     float cathode = 1.0 - smoothstep(0.9, 1.7, station);
     float fins = 0.5 + 0.5 * cos(vUv.x * 87.96459);
@@ -74,8 +116,26 @@ const THROAT_FRAG = /* glsl */`
     float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * uRadiance;
     float white = 1.0 - smoothstep(0.12 + 0.14 * uBoost, 0.6, channel);
     vec3 discharge = mix(uColor, uCoreColor, white * (0.46 + 0.4 * uDrive));
-    vec3 col = discharge * ring + uCoreColor * cathode * 0.85 + uColor * spill;
-    gl_FragColor = vec4(col * energy, lit * uOpacity);
+    // A recessed hub, metal contacts interrupting the arc and one bright
+    // pilot-current loop behind them. Only the gas heats up under thrust.
+    float liner = smoothstep(1.5, 2.4, station) * (1.0 - smoothstep(3.2, 4.4, station));
+    float pilot = 1.0 - smoothstep(0.03, 0.30, abs(station - 3.12));
+    float bridge = cut * smoothstep(3.4, 4.7, station);
+    vec3 alloy = mix(vec3(0.12,0.16,0.20), vec3(0.25,0.15,0.085), smoothstep(0.08,0.14,uStator.y));
+    vec3 metal = alloy * (0.14 * liner + bridge * 0.64 + bevel * 1.33 * smoothstep(3.5,5.25,station));
+    vec3 col = discharge * ring + uCoreColor * cathode * 0.85 + uColor * (spill + 0.49 * pilot);
+    col = col * energy * (1.0 - bridge * 0.95) + metal;
+    // Hull wear chars one sector on the first motor. Only an actual
+    // drive failure cuts power to the bank. The same cut remains when
+    // parked and never blinks on a reduced-flash frame.
+    float breach = abs(fract(azimuth + 0.16 + station * 0.008) - 0.5);
+    float width = uBellLoss.x * 0.23;
+    float exposed = smoothstep(0.0,0.30,uBellLoss.x) * (1.0 - step(0.5,vBank)) * smoothstep(2.5,4.5,station);
+    float scorched = exposed * (1.0 - smoothstep(width, width + 0.019, breach));
+    float copper = exposed * (1.0 - smoothstep(0.005,0.025,abs(breach-width)));
+    col *= (1.0 - 0.94 * scorched) * (1.0 - 0.91 * uBellLoss.y);
+    col += vec3(0.66,0.12,0.025) * (copper * ring + 0.14 * scorched * fins);
+    gl_FragColor = vec4(col, mix(0.97, lit * uOpacity, smoothstep(3.8,5.2,station)));
   }
 `;
 
@@ -107,6 +167,8 @@ export function createPlasmaThroatMesh(T = THREE, color = PLAYER_PLASMA_STREAM_R
     uniforms: {
       uColor: { value: new T.Color(color[0], color[1], color[2]) },
       uCoreColor: { value: new T.Color(1, 0.99, 0.97) },
+      uStator: { value: new T.Vector4().fromArray(STATOR.ship_kestrel) },
+      uBellLoss: { value: new T.Vector2() },
       uDrive: { value: 0 },
       uBoost: { value: 0 },
       uOpacity: { value: 0.9 },
@@ -685,6 +747,7 @@ export class PlasmaStreamSystem {
     if (this._throat.visible) {
       const throatCfg = this.recipe.throat;
       const tu = this._throat.material.uniforms;
+      seatDischarge(tu, owner, driveSubsystem);
       tu.uDrive.value = this._throatGlow;
       tu.uBoost.value = boostSm;
       tu.uOpacity.value = (throatCfg?.opacity ?? 0.9) * flashScale;
@@ -825,6 +888,7 @@ export class PlasmaStreamSystem {
     const changed = this._writeNozzles(plume.poses, count);
     if (!this._pilotOnly || changed || !this._throat.visible) this._poseChannels(count);
     const u = this._throat.material.uniforms;
+    seatDischarge(u, row.entity, row.drive?.driveSubsystem);
     if (!this._pilotOnly || this._idleProfile !== row.profileId) {
       this._idleProfile = row.profileId;
       const profile = row.profileId && getEngineProfileBase(row.profileId);

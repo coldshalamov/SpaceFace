@@ -55,6 +55,19 @@ test('one shared caustic mesh and independent, headlight-responsive paint on eac
   assert.equal(a.uDiscLife.value.w, 1, 'preview phase follows the turntable until the live clock arrives');
 });
 
+test('the broken lens and its pressure field share a reversible port-aft failure', t => {
+  const { tick, entity, lens, uDiscScar } = fixture(t);
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  lens.material.onBeforeCompile(shader);
+  assert.ok(shader.uniforms.uDiscScar === uDiscScar);
+  entity.hullMax = 100;
+  for (const [health, tier] of [[100, 0], [59, 1], [25, 2], [8, 3], [100, 0]]) {
+    entity.hull = health;
+    tick(1, { reducedMotion: true, reducedFlash: true });
+    assert.equal(uDiscScar.value, tier / 3);
+  }
+});
+
 test('drift and impulse follow world motion independently of facing, with a held clock and reduced cues', t => {
   const { tick, ticks, entity, field, uDiscLoad, uDiscLife, rim } = fixture(t);
   tick(10);
