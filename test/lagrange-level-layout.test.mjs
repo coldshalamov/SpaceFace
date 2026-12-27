@@ -477,6 +477,25 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     assert.equal(core.children.length, 3, 'the well, the wrecks and whatever is falling in');
     assert.equal(wrecks.material.transparent, false);
     const heights = wrecks.geometry.getAttribute('position');
+    const { index, attributes } = wrecks.geometry;
+    assert.ok(index.array instanceof Uint16Array);
+    assert.deepEqual([...index.array.subarray(0, 6)], [0, 2, 1, 2, 3, 1], 'keep the two ordered triangles of a box face');
+    const bytes = Object.values(attributes).reduce((n, attr) => n + attr.array.byteLength, index.array.byteLength);
+    assert.ok(bytes < index.count * 44 * 0.8, 'save at least a fifth of the expanded position, normal, paint and motion stream');
+    const { normal, color, uv } = attributes;
+    assert.equal(index.count % 3, 0);
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.array[i];
+      for (let j = i + 1; j < i + 3; j++) {
+        const b = index.array[j];
+        if (a >= heights.count || b >= heights.count || a === b
+          || normal.getX(a) !== normal.getX(b) || normal.getY(a) !== normal.getY(b) || normal.getZ(a) !== normal.getZ(b)
+          || color.getX(a) !== color.getX(b) || color.getY(a) !== color.getY(b) || color.getZ(a) !== color.getZ(b)
+          || uv.getX(a) !== uv.getX(b) || uv.getY(a) !== uv.getY(b)) {
+          assert.fail('wreck face crosses a flat normal, paint or orbit seam at corner ' + i);
+        }
+      }
+    }
     let highest = -Infinity;
     for (let i = 0; i < heights.count; i++) highest = Math.max(highest, heights.getY(i));
     assert.ok(highest <= WRECK_CEILING_Y, 'nothing solid-looking comes up to flight height: ' + highest);

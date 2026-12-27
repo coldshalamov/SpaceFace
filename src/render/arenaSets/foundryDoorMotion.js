@@ -1,4 +1,5 @@
 import { Color, Object3D } from 'three';
+import { createRowPublisher } from '../dynamicBufferRanges.js';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 
 export function foundryDoorStroke(open, opening) {
@@ -31,10 +32,10 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
   const leaf = new Color(leafColor);
   const band = new Color(hazardColor);
   const published = doors.map(() => ({ open: undefined, lit: undefined }));
+  const leafRows = createRowPublisher(leaves.instanceMatrix);
+  const lampRows = createRowPublisher(doorLamps.instanceMatrix);
   let firstFrame = true;
   return (dt, elapsed, flashReduce = false) => {
-    let leavesChanged = false;
-    let lampsChanged = false;
     for (let index = 0; index < doors.length; index++) {
       const state = doors[index];
       const prior = published[index];
@@ -62,7 +63,6 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
       const eased = state.aperture = foundryDoorStroke(state.open, state.target === 1);
       if (eased !== prior.open || settled) {
         prior.open = eased;
-        leavesChanged = true;
         const h = state.top - FOUNDRY_FLOOR_TOP_Y - 8;
         const alongX = Math.abs(door.along.x) > 0.5;
         const lift = door.opening === true;
@@ -70,6 +70,9 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
         const pitch = w / n;
         for (let panel = 0; panel < n; panel++) {
           let slot = panel === 0 ? index * 4 : (doors.length + panel - 1) * 4;
+          // Each panel owns two shutters and two rails. The lift's nested
+          // panels sit after the ordinary doors, separate from its first row.
+          leafRows.mark(slot, 4);
           const depth = lift ? 5.4 - 1.5 * panel : 3;
           const width = lift ? pitch + (panel === 0 ? -.12 : .34) : w + 1;
           const thick = lift ? .94 : 5;
@@ -100,8 +103,8 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
       const lit = (state.open > 0.001 || warning) && (flashReduce || Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0);
       if (lit !== prior.lit) {
         prior.lit = lit;
-        lampsChanged = true;
         let slot = index * 2;
+        lampRows.mark(slot, 2);
         for (let side = -1; side <= 1; side += 2) {
           pose.position.set(door.local.x + door.along.x * side * (w + 12) + door.normal.x * 6, state.top + 2,
             door.local.z + door.along.z * side * (w + 12) + door.normal.z * 6);
@@ -111,8 +114,8 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
         }
       }
     }
-    if (leavesChanged) leaves.instanceMatrix.needsUpdate = true;
-    if (lampsChanged) doorLamps.instanceMatrix.needsUpdate = true;
+    leafRows.flush();
+    lampRows.flush();
     if (firstFrame && leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     firstFrame = false;
   };

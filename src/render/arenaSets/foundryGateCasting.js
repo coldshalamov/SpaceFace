@@ -72,7 +72,9 @@ export function buildGateCasting() {
     plate([[0.2, top - 7.6], [55, top - 7.6], [72, top + 0.2], [7, top + 0.2]], 7.9, 9.6, STEEL.rail);
     plate([[42, top + 1], [84, top + 5], [90, top + 1], [89, top - 11], [75, top - 16], [57, top - 10]],
       6.45, 10.2, STEEL.flange, 1.33);
-    plate([[51, top - 3], [70, top - 6], [80, 20], [73, 15], [69, 25]], 7.4, 11.8, STEEL.cheek, 1.4);
+    // Mirroring swaps the first and last fan anchors. Both must see past
+    // the notch at [69, 25] or the last triangle folds over the cheek.
+    plate([[80, 20], [73, 15], [69, 25], [51, top - 3], [70, top - 6]], 7.4, 11.8, STEEL.cheek, 1.4);
     plate([[78, 22], [86, 7], [89.6, 14], [89.6, top + 1], [81, top + 2]], 8.8, 12.6, STEEL.cheekSide, 1.42);
     for (let i = 0; i < 3; i++) {
       const u = 43 + i * 6.8;

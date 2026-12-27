@@ -183,8 +183,8 @@ export function sharedDeckPlateGeometry() {
     const ex = b[0] - a[0], ez = b[1] - a[1];
     const len = Math.hypot(ex, ez) || 1;
     const nx = ez / len, nz = -ex / len;
-    pushTri(a[0], -h, a[1], b[0], -h, b[1], b[0], h, b[1], nx, 0, nz);
-    pushTri(a[0], -h, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
+    pushTri(a[0], -h, a[1], b[0], h, b[1], b[0], -h, b[1], nx, 0, nz);
+    pushTri(a[0], -h, a[1], a[0], h, a[1], b[0], h, b[1], nx, 0, nz);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -225,8 +225,8 @@ export function sharedHexPlateGeometry() {
     const ex = b[0] - a[0], ez = b[1] - a[1];
     const len = Math.hypot(ex, ez) || 1;
     const nx = ez / len, nz = -ex / len;
-    pushTri(a[0], -h, a[1], b[0], -h, b[1], b[0], h, b[1], nx, 0, nz);
-    pushTri(a[0], -h, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
+    pushTri(a[0], -h, a[1], b[0], h, b[1], b[0], -h, b[1], nx, 0, nz);
+    pushTri(a[0], -h, a[1], a[0], h, a[1], b[0], h, b[1], nx, 0, nz);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

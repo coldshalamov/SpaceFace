@@ -23,6 +23,7 @@ import { markWideReceiver } from '../opaqueStateSort.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH, stencilCellUv } from './foundryStencils.js';
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
+import { gateApronGeometry } from './spaceGateApron.js';
 import { addCryoIcePrecompile } from './cryoIce.js';
 import { addCryoCathedralPrecompile } from './cryoCathedral.js';
 import { addLagrangeWellPrecompile } from './lagrangeWell.js';
@@ -357,6 +358,10 @@ function loadStencilAtlas() {
   return _stencilAtlasPromise;
 }
 
+function gateApronMaterial() {
+  return new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+}
+
 function circuitSignageMaterial() {
   // Unlit: no light reaches the perimeter, and lit paint there would read black.
   return new THREE.MeshBasicMaterial({
@@ -409,20 +414,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
 
   const hdrRows = [];
   const thresholdRows = [];
-  const platingRows = [];
+  const room = circuitArenaForGates(gates);
   for (const gate of gates) {
-    const { plate, dir, perp } = thresholdForGate(gate);
+    const { plate, dir } = thresholdForGate(gate);
     thresholdRows.push([plate.x, plate.y, plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
       THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, plate.yaw]);
-    const lay = (rows, across, inward, y, w, h, d) => rows.push([
-      gate.pos.x + perp.x * across + dir.x * inward, y, gate.pos.z + perp.z * across + dir.z * inward,
-      w, h, d, null, plate.yaw]);
-    // Deck plates with dark seams between them, then one gear tooth to each half plate along the lip.
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 3; j++) lay(platingRows, (i - 1.5) * 44, 21 + j * 42, THRESHOLD_TOP_Y, 41, 1, 39);
-    }
-    for (let i = 0; i < 8; i++) lay(platingRows, (i - 3.5) * 22, THRESHOLD_FAR_WU + 5, plate.y, 11, THRESHOLD_THICKNESS, 10);
-    lay(hdrRows, 0, THRESHOLD_FAR_WU - 3, THRESHOLD_TOP_Y + 1, 168, 1, 2);
+    const lip = THRESHOLD_FAR_WU - 3;
+    hdrRows.push([gate.pos.x + dir.x * lip, THRESHOLD_TOP_Y + 1, gate.pos.z + dir.z * lip,
+      168, 1, 2, null, plate.yaw]);
   }
   const corridor = opts.markedCorridor;
   if (corridor) {
@@ -441,13 +440,11 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     }
   }
   if (thresholdRows.length) {
-    // Unlit steel: no light reaches the perimeter, and the sill must read as the surface its number is
-    // painted on, not as a hole in the dark. The numeral decal above it is unlit for the same reason.
-    for (const [name, hex, rows] of [['thresholds', 0x070a0e, thresholdRows], ['plating', 0x161d26, platingRows]]) {
-      buildInstancedBlocks(group, `space-arena-gate-${name}`, sharedSimpleBoxGeometry(),
-        ctx.own(new THREE.MeshBasicMaterial({ color: hex, fog: false })), rows,
-        { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
-    }
+    // No light reaches the perimeter. Bake the lamp spill into the same
+    // unlit casting as the clamps and rack, under the existing circuit mark.
+    buildInstancedBlocks(group, 'space-arena-gate-thresholds', ctx.own(gateApronGeometry(room === 'cryo_drift')),
+      ctx.own(gateApronMaterial()), thresholdRows,
+      { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
   }
   if (hdrRows.length) {
     const gatePipMat = ctx.own(hdrMaterial(accentHex, 2.4));
@@ -480,7 +477,6 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   }
 
   // Kiln's circuit: this room's number on every gate.
-  const room = circuitArenaForGates(gates);
   if (room) {
     mountCircuitSignage(ctx, group, circuitSignageRows({
       arenaId: room, gates, landmarks: spaceLevelFor(room).landmarks,
@@ -512,7 +508,7 @@ export function createSpaceArenaPrecompileGroup() {
   addLagrangeWellPrecompile(add);
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
-  add('SF_Precompile_SpaceArenaSill', sharedSimpleBoxGeometry(), new THREE.MeshBasicMaterial({ fog: false }), { instanced: true });
+  add('SF_Precompile_SpaceArenaSill', gateApronGeometry(false), gateApronMaterial(), { instanced: true });
   // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry, and so
   // do the launch totem's (launchTotemVfx.js), which stands in every room.
   group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup(), createLaunchTotemPrewarmGroup());

@@ -426,21 +426,49 @@ function wreckPlaces(rand) {
 const VARIANTS = Object.freeze({ rock: 6, plate: 4, crate: 5, gear: 2, hulk: 2 });
 const REACH = Object.freeze({ rock: 1.6, plate: 14, crate: 14, gear: 30, hulk: 26 });
 
-/** One body's parts as flat triangles. */
+// The plates are bent and turned before their face normals are measured.
+// Preserve that exact flat shading. Reuse a corner only when every triangle
+// which names it got the same result, never averaging across a crease.
+function flatWreckPart(part) {
+  const flat = part.index ? part.toNonIndexed() : part;
+  flat.computeVertexNormals();
+  if (!part.index) return flat;
+  const order = part.index.array;
+  const faces = flat.attributes.normal, normals = part.attributes.normal;
+  for (let i = 0; i < order.length; i++) normals.copyAt(order[i], faces, i);
+  for (let i = 0; i < order.length; i++) {
+    const v = order[i];
+    if (normals.getX(v) !== faces.getX(i) || normals.getY(v) !== faces.getY(i) || normals.getZ(v) !== faces.getZ(i)) {
+      part.dispose();
+      return flat;
+    }
+  }
+  flat.dispose();
+  return part;
+}
+
+/** Resolve the faces once per variant, before stamping it around the well. */
 function bakeBody(parts) {
-  const flat = parts.map(([part, hex]) => {
-    const g = part.index ? part.toNonIndexed() : part;
-    g.computeVertexNormals();
-    return { position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, colour: new THREE.Color(hex) };
-  });
-  const length = flat.reduce((sum, part) => sum + part.position.length, 0);
-  const body = { position: new Float32Array(length), normal: new Float32Array(length), paint: new Float32Array(length) };
-  let to = 0;
-  for (const { position, normal, colour } of flat) {
+  const pieces = parts.map(([part]) => flatWreckPart(part));
+  const length = pieces.reduce((sum, g) => sum + g.attributes.position.array.length, 0);
+  const corners = pieces.reduce((sum, g) => sum + (g.index?.count ?? g.attributes.position.count), 0);
+  const body = {
+    position: new Float32Array(length), normal: new Float32Array(length),
+    paint: new Float32Array(length), index: new Uint32Array(corners),
+  };
+  const colour = new THREE.Color();
+  let to = 0, corner = 0;
+  for (let j = 0; j < pieces.length; j++) {
+    const g = pieces[j], position = g.attributes.position.array, normal = g.attributes.normal.array;
+    colour.setHex(parts[j][1]);
+    const order = g.index?.array;
+    const count = order?.length ?? position.length / 3;
+    for (let i = 0; i < count; i++) body.index[corner++] = to / 3 + (order ? order[i] : i);
     body.position.set(position, to);
     body.normal.set(normal, to);
     for (let i = 0; i < position.length; i += 3) colour.toArray(body.paint, to + i);
     to += position.length;
+    g.dispose();
   }
   return body;
 }
@@ -462,11 +490,15 @@ export function lagrangeWreckGeometry() {
     return { body: bodies[name][i % VARIANTS[name]], m: pose.toArray(), scale, tone: 0.75 + rand() * 0.5, rate: 0.032 * (500 / r) ** 1.5, lean: -y * LEAN };
   });
   const count = seats.reduce((sum, seat) => sum + seat.body.position.length / 3, 0);
+  const corners = seats.reduce((sum, seat) => sum + seat.body.index.length, 0);
+  const Index = count > 65535 ? Uint32Array : Uint16Array;
+  const order = new Index(corners);
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
   const paint = new Float32Array(count * 3), move = new Float32Array(count * 2);
-  let v = 0;
+  let v = 0, corner = 0;
   for (const { body, m, scale, tone, rate, lean } of seats) {
     const { position: p, normal: n, paint: c } = body;
+    for (let i = 0; i < body.index.length; i++) order[corner++] = v + body.index[i];
     for (let i = 0; i < p.length; i += 3, v++) {
       for (let k = 0; k < 3; k++) {
         position[v * 3 + k] = m[k] * p[i] + m[4 + k] * p[i + 1] + m[8 + k] * p[i + 2] + m[12 + k];
@@ -478,6 +510,7 @@ export function lagrangeWreckGeometry() {
     }
   }
   const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(new THREE.BufferAttribute(order, 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(paint, 3));

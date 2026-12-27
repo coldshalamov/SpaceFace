@@ -22,6 +22,7 @@ function createFakeDocument({ allowContext = true } = {}) {
     createElement(tag) {
       assert.equal(tag, 'canvas');
       const draws = [];
+      const stamps = [];
       let currentDraw = null;
       const context = {
         fillStyle: '',
@@ -31,17 +32,19 @@ function createFakeDocument({ allowContext = true } = {}) {
         textBaseline: '',
         font: '',
         fillRect(x, y, w, h) {
-          if (x === 0 && y === 0) {
-            currentDraw = { texts: [], litArcs: 0, unlitArcs: 0, rects: 0 };
+          if (x === 144 && y === 14) {
+            currentDraw = { texts: [], litArcs: 0, unlitArcs: 0, rects: [] };
             draws.push(currentDraw);
           }
-          if (currentDraw) currentDraw.rects++;
+          if (currentDraw) currentDraw.rects.push([x, y, w, h]);
         },
         strokeRect() {},
-        fillText(text, x, y) {
-          if (currentDraw) currentDraw.texts.push({ text, x, y, font: this.font });
+        fillText(text, x, y, maxWidth) {
+          if (currentDraw) currentDraw.texts.push({ text, x, y, maxWidth, font: this.font });
         },
         beginPath() {},
+        moveTo(x, y) { stamps.push({ x, y, color: this.fillStyle }); },
+        lineTo() {},
         arc(_x, _y, r) {
           if (!currentDraw) return;
           if (this.fillStyle === '#f5a651' && r >= 7) currentDraw.litArcs++;
@@ -53,6 +56,7 @@ function createFakeDocument({ allowContext = true } = {}) {
         width: 0,
         height: 0,
         draws,
+        stamps,
         getContext(kind) {
           assert.equal(kind, '2d');
           return allowContext ? context : null;
@@ -243,6 +247,9 @@ test('texture filtering, dirty-check redraw gating, input clamping and disposal 
   assert.equal(canvas.draws[0].texts[0].text, '–');
   assert.equal(canvas.draws[0].litArcs, 0);
   assert.equal(canvas.draws[0].unlitArcs, 40);
+  const stamped = canvas.stamps.length;
+  assert.ok(canvas.stamps.some(mark => mark.x < 144 && mark.color === '#db8732'));
+  assert.ok(canvas.stamps.some(mark => mark.x > 368 && mark.color === '#db8732'));
   const v0 = texture.version;
 
   // Non-finite or zero-equivalent inputs do not thrash redraws.
@@ -281,6 +288,12 @@ test('texture filtering, dirty-check redraw gating, input clamping and disposal 
   assert.equal(canvas.draws[3].texts[0].text, '28');
   assert.equal(canvas.draws[3].litArcs, 0);
   assert.equal(canvas.draws[3].unlitArcs, 40);
+  assert.equal(canvas.stamps.length, stamped, 'the safety cartoons are stamped once at mount');
+  for (const { texts, rects } of canvas.draws) {
+    assert.ok(texts[0].maxWidth <= 224, 'long round numbers stay inside the drum');
+    assert.ok(rects.every(([x, y, w]) => y >= 165 || (x >= 144 && x + w <= 368)),
+      'a tally change cannot paint over either cheek plate');
+  }
 
   // Disposal releases canvas backing and freezes further updates.
   for (const resource of owned) resource.dispose();

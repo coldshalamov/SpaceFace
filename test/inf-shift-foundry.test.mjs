@@ -3,8 +3,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
-import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
-import { createFoundryDoorMotion, foundryDoorStroke } from '../src/render/arenaSets/foundryDoorMotion.js';
+import { FOUNDRY_FLOOR_TOP_Y, foundryHallDefinition } from '../src/data/foundryHall.js';
+import { createFoundryDoorMotion, doorLeafCount, foundryDoorStroke } from '../src/render/arenaSets/foundryDoorMotion.js';
 import { warningLevel } from '../src/render/arenaSets/foundrySet.js';
 
 // --- SHIFT-27: safety stencil cell 14 reads KEEP HANDS. / CLEAR. ---
@@ -128,6 +128,49 @@ test('foundry doors ratchet: three teeth open, two teeth and a drop shut', () =>
   close(foundryDoorStroke(0.1, false), (1 / 3) * (1 - 0.25), 'closing 0.1');
   close(foundryDoorStroke(0, false), 0, 'closing 0');
 });
+test('Foundry door uploads retain skipped shutters, lift panels and warning lamps until drawn', () => {
+  const doors = foundryHallDefinition().doors.map(door => ({
+    door, open: 0, target: 0, closeAt: 20, lampsAt: 0, top: FOUNDRY_FLOOR_TOP_Y + 48,
+  }));
+  const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
+  const leaves = new InstancedMesh(geometry, material, doorLeafCount(doors));
+  const doorLamps = new InstancedMesh(geometry, material, doors.length * 2);
+  const motion = createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor: 0x222222, hazardColor: 0xffaa00 });
+  const panels = leaves.instanceMatrix, lamps = doorLamps.instanceMatrix;
+  motion(0, 0, true);
+  const drawn = [panels, lamps].map(attr => {
+    attr.onUploadCallback();
+    return attr.array.slice();
+  });
+  const versions = () => [panels.version, lamps.version];
+  const seated = versions();
+  motion(0, 1, true);
+  assert.deepEqual(versions(), seated);
+  doors[2].target = 1;
+  motion(.03, 1.03, true);
+  assert.deepEqual(panels.updateRanges, [{ start: 8 * 16, count: 4 * 16 }]);
+  assert.deepEqual(lamps.updateRanges, [{ start: 4 * 16, count: 2 * 16 }]);
+  // Skip the draw. The lift starts before the previous door reaches its stop.
+  doors.find(d => d.door.opening).target = 1;
+  motion(.03, 1.06, true);
+  motion(1, 2.06, true);
+  for (const [i, attr] of [panels, lamps].entries()) {
+    let sent = 0;
+    for (const { start, count } of attr.updateRanges) {
+      drawn[i].set(attr.array.subarray(start, start + count), start);
+      sent += count;
+    }
+    assert.equal(sent, (i ? 4 : 20) * 16);
+    assert.deepEqual(drawn[i], attr.array);
+    attr.onUploadCallback();
+  }
+  const open = versions();
+  motion(.03, 2.09, true);
+  assert.deepEqual(versions(), open);
+  assert.deepEqual(panels.updateRanges, []);
+  assert.deepEqual(lamps.updateRanges, []);
+});
+
 // --- SHIFT-29: last safety tooth settles on the frame open hits 0 ---
 
 test('SHIFT-29: tooth bands publish seated on the close frame open reaches 0', () => {

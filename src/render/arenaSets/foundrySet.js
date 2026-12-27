@@ -508,7 +508,7 @@ function buildSimpleBoxGeometry() {
   return geometry;
 }
 
-function buildDeckPlateGeometry() {
+export function buildDeckPlateGeometry() {
   // One top fan and four straight edges. Reuse corners within each face, never across
   // the hard normal seam between steel and grout.
   const c = 0.03;
@@ -536,7 +536,7 @@ function buildDeckPlateGeometry() {
     const first = positions.length / 3;
     positions.push(a[0], -h, a[1], b[0], -h, b[1], b[0], h, b[1], a[0], h, a[1]);
     for (let j = 0; j < 4; j++) normals.push(nx, 0, nz);
-    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    indices.push(first, first + 2, first + 1, first, first + 3, first + 2);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(indices);
