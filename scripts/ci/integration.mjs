@@ -143,6 +143,16 @@ export function compare(reference, candidate) {
   return [...extra, ...added];
 }
 
+// Keep the last actionable failures visible while the next candidate is in
+// flight. A busy checkout may otherwise erase them before an owner sees them.
+export function statusText(value, previous = '') {
+  const prior = previous.indexOf('\nPrevious batch: ');
+  if (prior >= 0 && value.startsWith('wait |') && !value.includes('\nPrevious batch: ')) {
+    return value + previous.slice(prior).trimEnd();
+  }
+  return value;
+}
+
 function inspect(folder, reference, candidate) {
   const blocked = [];
   for (const row of candidate) {
@@ -161,8 +171,11 @@ function inspect(folder, reference, candidate) {
       const prior = evidence(folder, before);
       const delta = compare(prior, now);
       console.log(name, id, prior.cases.length, '->', now.cases.length, 'failures, new or different:', delta.length);
-      if (delta.length) blocked.push(name + ' ' + id + ': ' + delta.length + ' differences\n' +
-        delta.slice(0, 8).map(x => x.join(' ').slice(0, 180)).join('\n'));
+      if (delta.length) {
+        const locations = new Set(delta.map(x => x[0]?.startsWith('test/') ? x[0] : x.slice(0, 2).join(' ')));
+        blocked.push(name + ' ' + id + ': ' + delta.length + ' differences\n' +
+          [...locations].join('\n'));
+      }
     }
   }
   return blocked;
@@ -228,7 +241,10 @@ function main(args) {
   mkdirSync(state, { recursive: true });
   const publish = value => {
     console.log(value);
-    if (write) writeFileSync(summary, new Date().toISOString() + ' ' + value + '\n');
+    if (write) {
+      const prior = existsSync(summary) ? readFileSync(summary, 'utf8') : '';
+      writeFileSync(summary, new Date().toISOString() + ' ' + statusText(value, prior) + '\n');
+    }
   };
   try {
     assert(git('remote', 'get-url', '--push', '--all', 'origin') === 'https://github.com/' + repo + '.git', 'Unexpected push destination');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assessJobs, compare, failures, nextAction, selectRuns, verifyCensus } from '../scripts/ci/integration.mjs';
+import { assessJobs, compare, failures, nextAction, selectRuns, statusText, verifyCensus } from '../scripts/ci/integration.mjs';
 import { createHash } from 'node:crypto';
 
 test('verify exact committed model bytes, including the final line ending', () => {
@@ -21,6 +21,16 @@ test('a busy checkout can advance without replacing the commit under test', () =
   assert.equal(nextAction({ ...refs, status: 'blocked' }), 'stage');
   assert.equal(nextAction({ ...refs, master: 'b' }), 'stage');
   assert.equal(nextAction({ ...refs, master: 'c' }), 'current');
+});
+
+test('a new run cannot erase a blocked batch while repairs are in flight', () => {
+  const problems = '\nPrevious batch: check 42\nstatic check-controls';
+  const previous = 'timestamp Testing a' + problems + '\n';
+  const waiting = 'wait | master b | candidate c';
+  assert.equal(statusText(waiting, previous), waiting + problems);
+  assert.equal(statusText(waiting, statusText(waiting, previous)), waiting + problems);
+  assert.equal(statusText('Published c', previous), 'Published c');
+  assert.equal(statusText('hold | failed 43', previous), 'hold | failed 43');
 });
 
 test('a manual run, another branch or an old green SHA cannot approve this push', () => {
