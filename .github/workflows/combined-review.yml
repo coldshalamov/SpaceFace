@@ -1,33 +1,64 @@
-name: Integration follow-up
+name: Combined runtime review
 on:
   push:
     branches: [qa/combined-245]
 permissions:
   contents: read
 jobs:
-  clean:
+  replay:
+    name: ${{ matrix.batch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: Post-census baseline
+            before: c8a22f5c0ef48dfea3fb610dca4e64f99922d1a7
+            after: bf2e3aa0fc60887697de87e22c6f9cd8565a5807
+          - batch: Post-weapon integration
+            before: 35c9760800f1e1d88142bea4855b4c4e562618c4
+            after: 0ee333764faa70b496bce53a24fe1b81e7d2914e
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
+    env:
+      CASES: swarm-tether-throw,swarm-restart,boss-the_anvil,adv-sector-traffic
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ matrix.before }}
+          path: previous
           persist-credentials: false
-          ref: 0ee333764faa70b496bce53a24fe1b81e7d2914e
+          sparse-checkout-cone-mode: false
+          sparse-checkout: &source |
+            /*
+            !/*/
+            /src/
+            /scripts/
+            /test/
+            /vendor/
+            /design/program/engine/replays/
+            /plans/first-hour/fh2-jobs.json
+            /assets/cooked/archetypes.index.json
+            /assets/wreck-court/variants.json
+            /assets/ui/generated/achievements/manifest.json
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.after }}
+          path: integrated
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *source
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: |
-          node scripts/fresh.mjs --write --only=landing-profile
-          node scripts/fresh.mjs --only=landing-profile
-          node --import ./scripts/test-kit/register.mjs --test test/landing-profile.test.mjs
-          git diff --binary -- scripts/fresh-manifest.json test/fixtures/landing-profile > "$RUNNER_TEMP/landing.patch"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: landing
-          path: ${{ runner.temp }}/landing.patch
-      - if: always()
-        run: node scripts/check-bundle.mjs
-      - if: always()
-        run: node --import ./scripts/test-kit/register.mjs --test test/m6-packaging-parity.test.mjs
+          node-version: '22'
+      - name: Check unchanged replay harness and contract
+        run: |
+          cmp previous/scripts/engine/behaviour-lock.mjs integrated/scripts/engine/behaviour-lock.mjs
+          cmp previous/design/program/engine/replays/manifest.json integrated/design/program/engine/replays/manifest.json
+      - name: Run both revisions against identical input, event floors, persistence and reload checks
+        run: |
+          cd previous
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/engine/behaviour-lock.mjs record --jobs=1 --only="$CASES" --candidate="$(git rev-parse HEAD)" --dir="$RUNNER_TEMP/expected"
+          cd ../integrated
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/engine/behaviour-lock.mjs check --jobs=1 --only="$CASES" --candidate="$(git rev-parse HEAD)" --dir="$RUNNER_TEMP/expected"
