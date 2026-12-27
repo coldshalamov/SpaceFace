@@ -50,8 +50,8 @@ export function resolveHudAttention(state, { lastPlayerHullHitAt = -Infinity, we
 // `calm` above cannot carry the dim: resolveHudAttention returns 'fight' for a
 // whole live Swarm round, so a dim keyed on it would never fire there. Quiet is
 // its own definition, keyed on the live vitals actually changing — hull, shield
-// and armor on the player entity, the power pool (cap) and boost energy, weapon
-// heat, the impulse charges aboard (cargo, via powerVerbs.playerImpulseCharges)
+// and armor on the player entity, the power pool (cap) and boost energy,
+// the impulse charges aboard (cargo, via powerVerbs.playerImpulseCharges)
 // and their throw cooldown, and the target lock (state.player.targetId). True
 // once nothing in that signature has changed for
 // HUD_QUIET_AFTER_S seconds, and no hull hit landed inside the same window.
@@ -68,16 +68,6 @@ function quietInt(value) {
 function hudQuietSignature(state) {
   const p = state && state.entities && typeof state.entities.get === 'function' && state.playerId != null
     ? state.entities.get(state.playerId) : null;
-  let heatBand = 0;
-  const weapons = p && p.data && Array.isArray(p.data.weapons) ? p.data.weapons : null;
-  if (weapons) {
-    for (const w of weapons) {
-      if (!w) continue;
-      const max = Number.isFinite(w.heatMax) && w.heatMax > 0 ? w.heatMax : 100;
-      const frac = Math.max(0, Math.min(1, (Number(w._heat) || 0) / max));
-      heatBand = Math.max(heatBand, Math.floor(frac * 10));
-    }
-  }
   const lock = state && state.player ? state.player.targetId : null;
   return [
     quietInt(p && p.hull),
@@ -85,7 +75,6 @@ function hudQuietSignature(state) {
     quietInt(p && p.armorHp),
     quietInt(p && p.cap),
     quietInt(p && p.boost && p.boost.energy),
-    heatBand,
     // Ammo, live: the impulse charges aboard are cargo-owned (powerVerbs reads
     // state.player.cargo.items.cmdty_impulse_charge); a throw also starts the
     // hull's throwCdT cooldown, which wakes the cluster even if stock is unmoved.

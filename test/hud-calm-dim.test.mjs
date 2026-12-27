@@ -1,5 +1,5 @@
 // A calm flight eases the meter fill back slightly after
-// 2.5 s with no hull/shield/armor/energy/heat/charge/lock change, and rises the
+// 2.5 s with no hull/shield/armor/energy/charge/lock change, and rises the
 // moment any of them changes. Drives the real resolveHudQuiet/tracker from
 // hudAttention.js (the one quiet definition hud.js ticks), never a reimplementation.
 import test from 'node:test';
@@ -76,13 +76,19 @@ test('a hull hit inside the window holds the dim off even when the hull value se
   assert.equal(resolveHudQuiet(flightState(5.5), tracker, { lastPlayerHullHitAt: 3 }), true);
 });
 
-test('shield, armor, energy (power), boost and heat changes each wake the cluster', () => {
+test('a retired gun heat stamp cannot flash the flight instruments', () => {
+  const tracker = createHudQuietTracker();
+  resolveHudQuiet(flightState(0), tracker);
+  const legacy = { p: { data: { weapons: [{ _heat: 80, heatMax: 100 }] } } };
+  assert.equal(resolveHudQuiet(flightState(3, legacy), tracker), true);
+});
+
+test('shield, armor, energy (power) and boost changes each wake the cluster', () => {
   const cases = [
     ['shield', { p: { shield: 12 } }],
     ['armor', { p: { armorHp: 9 } }],
     ['power pool (cap)', { p: { cap: 41 } }],
     ['boost energy', { p: { boost: { energy: 55, max: 100 } } }],
-    ['weapon heat', { p: { data: { weapons: [{ _heat: 80, heatMax: 100 }] } } }],
   ];
   for (const [name, patch] of cases) {
     const tracker = createHudQuietTracker();

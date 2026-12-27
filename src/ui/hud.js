@@ -110,7 +110,7 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { inSwarmRun, isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
-import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount } from './fightGlass.js';
+import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount, aimedGunWarning, gunRecoveryFraction, reticleScreenPoint } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { flightViewYaw } from '../systems/racingSteer.js';
@@ -3331,37 +3331,18 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   lockMassTag.innerHTML = '<span class="sf-aimtag__text"></span>';
   const lockMassText = lockMassTag.querySelector('.sf-aimtag__text');
   root.appendChild(lockMassTag);
-  // 'No shot': beside the reticle, only while fire is held and the straight shot to the hull the
-  // guns address is blocked (gunLineDenial). Nothing speaks while the trigger is off.
+  // One place for a firing obstruction or the pause between heavy volleys.
+  // Keep the pointer and the active lock bracket clear in either camera.
   const noShotTag = document.createElement('div');
   noShotTag.className = 'sf-aimtag sf-noshot';
   noShotTag.setAttribute('aria-hidden', 'true');
-  noShotTag.innerHTML = '<span class="sf-aimtag__text">No shot</span>';
+  noShotTag.innerHTML = '<span class="sf-aimtag__text"></span>' +
+    '<span class="sf-noshot__cycle"><i></i></span>';
+  const noShotText = noShotTag.querySelector('.sf-aimtag__text');
+  const cycleFill = noShotTag.querySelector('i');
   root.appendChild(noShotTag);
   const noShotWorld = { x: 0, y: 0, z: 0 };
   const noShotScreen = { x: 0, y: 0, onScreen: false };
-  // Where the sight is drawn: the centred combat-stick sight, the pad's projected aim point, else
-  // the mouse pointer (the same order uiRoot's reticle uses). Null when there is no sight on screen.
-  function reticleScreenPoint() {
-    const input = state.input;
-    if (!input) return null;
-    const w = projections.width, h = projections.height;
-    if (input.autoFire) { noShotScreen.x = w / 2; noShotScreen.y = h / 2; return noShotScreen; }
-    const aim = input.aimWorld;
-    if ((input.aimFromStick || input.viewAimHeld) && aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
-      noShotWorld.x = aim.x; noShotWorld.y = 0; noShotWorld.z = aim.z;
-      const at = projections.project(noShotWorld, noShotScreen);
-      if (!at || at.behind || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
-      // The sight pins to the glass edge when the pad aims past it (uiRoot): the words follow it.
-      at.x = Math.min(Math.max(0, at.x), Math.max(0, w));
-      at.y = Math.min(Math.max(0, at.y), Math.max(0, h));
-      return at;
-    }
-    const ptr = input.pointerScreen;
-    if (!ptr || !ptr.active || !Number.isFinite(ptr.x) || !Number.isFinite(ptr.y)) return null;
-    noShotScreen.x = ptr.x; noShotScreen.y = ptr.y;
-    return noShotScreen;
-  }
   // fix-tab-select: a Tab (or Shift-Tab) that finds nothing of its kind in sensor range says so for
   // a beat under the hull, in the same aimtag voice as the lock's own tags, instead of doing
   // nothing. The sim sends the miss (targetSelect -> autoTargetAssist -> target:noneInReach).
@@ -3422,8 +3403,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   }
   // Both tags prefer below. A blocked seat retires immediately, a missing projection gets
   // the usual grace window. The mass word must leave the GUNS tag's side free.
-  function seatAimTag(node, text, x, y, hullPx, occupied = null) {
-    const width = WORLD_TAG_PAD_PX + text.length * WORLD_TAG_CHAR_PX;
+  function seatAimTag(node, text, x, y, hullPx, occupied = null, width = WORLD_TAG_PAD_PX + text.length * WORLD_TAG_CHAR_PX) {
     const left = x - width / 2;
     const below = y + hullPx;
     const above = y - hullPx - WORLD_TAG_H_PX;
@@ -3442,30 +3422,44 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   }
 
   let checkedGunTarget = null;
-  let gunLineBlocked = false;
+  let gunWarning = '';
   function updateGunTags(player, truth, overlayTick) {
     const firing = state.input?.fire === true;
     const showGuns = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET
       && helpers.worldToScreen && !(isSwarmGlass(state) && state.run?.telemetry?.newPilot !== 1);
     // The rope's gun target is also the lead hull. Reuse the contact panel's live reads,
     // falling back to the presentation tables for a target outside the entity map.
-    const id = truth.leadTargetId;
+    const id = truth.effectiveGunTargetId;
     const hull = id == null || !(firing || showGuns) ? null
       : id === truth.selectedId ? frameContact.selection
       : frameContact.engaged || resolveWorldPresentationEntity(state, id);
 
-    // Only a held trigger can show No shot. Sample on press or target change, then at
-    // the ordinary 30 Hz cadence, using the same shield and occluder rules as the shot.
+    // Sample on press or target change, then at the normal overlay cadence.
     if (!firing || !hull?.alive) {
       checkedGunTarget = null;
-      gunLineBlocked = false;
+      gunWarning = '';
     } else if (overlayTick || checkedGunTarget !== id) {
       checkedGunTarget = id;
-      gunLineBlocked = !!gunLineDenial(state, player, hull);
+      gunWarning = aimedGunWarning(player, hull, truth, gunLineDenial(state, player, hull));
     }
-    const at = gunLineBlocked && reticleScreenPoint();
-    if (at) setHudScreenTransform(noShotTag, at.x + 26, at.y, { offset: 'translate(0,-50%)' });
-    setClass(noShotTag, 'visible', !!at);
+    const recovery = firing && !gunWarning ? gunRecoveryFraction(player) : null;
+    const at = (gunWarning || recovery != null) && reticleScreenPoint(state.input, projections, noShotWorld, noShotScreen);
+    let seated = false;
+    if (at) {
+      const cycling = recovery != null;
+      setClass(noShotTag, 'is-cycling', cycling);
+      if (cycling) setStyle(cycleFill, 'transform', 'scaleX(' + recovery.toFixed(2) + ')');
+      else setText(noShotText, gunWarning);
+      const half = cycling ? 26 : (WORLD_TAG_PAD_PX + gunWarning.length * WORLD_TAG_CHAR_PX) / 2;
+      const margin = WORLD_TAG_MARGIN_PX + half;
+      const x = Math.max(margin, Math.min(projections.width - margin, at.x));
+      const nearLock = player.data?.combat?.lockProgress > 0 && Math.abs(x - projections.width / 2) < half + 44
+        && Math.abs(at.y - projections.height / 2) < 54;
+      const y = nearLock ? projections.height / 2 : at.y;
+      const occupied = nearLock ? (at.y < y ? 'below' : 'above') : null;
+      seated = !!seatAimTag(noShotTag, gunWarning, x, y, nearLock ? 62 : 24, occupied, half * 2);
+    }
+    if (!seated) setClass(noShotTag, 'visible', false);
 
     const anchor = showGuns && hull?.alive && presentedEntityAnchor(hull);
     if (anchor) {
@@ -3676,7 +3670,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     .sf-tells { position:absolute; inset:0; z-index:36; pointer-events:none; overflow:hidden; }
     .sf-objarrow--overrun :is(.sf-objarrow__chev, .sf-objarrow__mark) { fill:var(--k-red, #ff2a3d); }
     .sf-objarrow--overrun .sf-objarrow__mark-bloom { stroke:var(--k-red, #ff2a3d); opacity:.4; }
-    .sf-aimtag.sf-noshot { color:var(--k-red, #ff2a3d); letter-spacing:.04em; font-weight:700; }
+    .sf-aimtag.sf-noshot { color:var(--k-bone, #fff8e6); letter-spacing:.04em; font-weight:700;
+      padding:1px 6px; border-left:2px solid var(--k-red, #ff2a3d); background:rgb(6 12 20 / .85); }
+    .sf-noshot__cycle, .sf-noshot.is-cycling .sf-aimtag__text { display:none; }
+    .sf-aimtag.sf-noshot.is-cycling { padding:2px; border:0; }
+    .sf-noshot.is-cycling .sf-noshot__cycle { display:block; width:40px; height:3px; background:rgb(220 240 255 / .23); }
+    .sf-noshot__cycle i { display:block; height:100%; transform-origin:0 50%; background:var(--dp-lamp, #f2b950); }
     .sf-tell-link { position:absolute; left:0; top:0; height:1px; background:var(--k-red);
       opacity:.7; transform-origin:0 50%; pointer-events:none; }
     .sf-tell {
@@ -4284,10 +4283,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     });
   }
 
-  // No weapons:vent toast: player guns never vent (Wave B deleted player heat), and this
-  // handler only ever listened for the player. NPC vent feedback keeps its own owners
-  // (vfx _onWeaponVent, audioSystem's railgun sag, ships.js).
-
   // ---------------------------------------------------------------------------
   // Combat HUD update — lock ring + target lock diamond
   // ---------------------------------------------------------------------------
@@ -4445,6 +4440,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       setClass(lineTargetTag, 'visible', false);
       setClass(noShotTag, 'visible', false);
       checkedGunTarget = null;
+      gunWarning = '';
       setClass(lockMassTag, 'visible', false);
       lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
@@ -4454,7 +4450,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
 
     const combat = p.data && p.data.combat;
-    const weapons = p.data && p.data.weapons;
 
     // ---- Lock-on progress ring ----
     // Show when the player has a lock-requiring weapon and is building/holding a lock.

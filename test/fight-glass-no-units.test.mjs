@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RANGE_PIP_CLOSING_FAST, EDGE_ARROW_FAR_WU, fightGlassOn, gunRangeWu,
-  ropeReachWu, rangePipCount, edgeArrowLengthPx,
+  ropeReachWu, rangePipCount, edgeArrowLengthPx, aimedGunWarning, gunRecoveryFraction, reticleScreenPoint,
 } from '../src/ui/fightGlass.js';
 
 const attrEl = (value) => ({ getAttribute: (name) => (name === 'data-hud-attention' ? value : null) });
@@ -50,6 +50,51 @@ test('gun range is the fitted weapons reach, unclamped, else the 320 starter rea
     'the largest positive stamped range wins');
   assert.equal(gunRangeWu({ data: { weapons: [{ range: 0 }, { range: -5 }] } }), 320,
     'a zero-range fitting (stuck rubble, not a gun) never drags the reach down');
+});
+
+test('the sight cue follows each live input and never projects through the camera', () => {
+  const projection = { width: 800, height: 450, project: p => ({ x: p.x, y: p.z, behind: p.z < 0 }) };
+  const at = input => reticleScreenPoint(input, projection, {}, {});
+  assert.deepEqual(at({ autoFire: true }), { x: 400, y: 225 });
+  assert.deepEqual(at({ pointerScreen: { active: true, x: 31, y: 52 } }), { x: 31, y: 52 });
+  assert.deepEqual(at({ aimFromStick: true, aimWorld: { x: 820, z: 90 } }), { x: 800, y: 90, behind: false });
+  assert.equal(at({ viewAimHeld: true, aimWorld: { x: 30, z: -20 } }), null);
+  assert.equal(at({}), null);
+});
+
+test('the firing warning follows the actual gun solution, never a free-aim selection', () => {
+  const pilot = { pos: { x: 0, z: 0 }, data: { weapons: [{ range: 320 }] } };
+  const target = { id: 9, pos: { x: 322, z: 0 }, radius: 5, alive: true };
+  const truth = { effectiveGunTargetId: target.id, leadTargetId: target.id };
+  const warning = by => aimedGunWarning(pilot, target, truth, by && { by });
+  assert.equal(warning(), '', 'shot reaches the near hull');
+  assert.equal(warning('shield-panel'), 'Shield wall');
+  assert.equal(warning('body'), 'Shot blocked');
+  target.pos.x += 10;
+  assert.equal(warning(), 'Close in');
+  truth.manualAimAuthoritative = true;
+  assert.equal(warning('body'), '', 'stick points elsewhere');
+  truth.manualAimAuthoritative = false;
+  truth.effectiveGunTargetId = null;
+  assert.equal(warning('body'), '', 'an old lead pip cannot own a warning');
+});
+
+test('only a genuine pause across the whole gun bank shows recovery', () => {
+  const slow = { defId: 'wpn_concussion_cannon_s', _shotInterval: 0.6, _cooldown: 0.3 };
+  const pilot = { cap: 4, data: { weapons: [slow] } };
+  assert.equal(gunRecoveryFraction(pilot), 0.5);
+  pilot.data.weapons.push({ _shotInterval: 0.8, _cooldown: 0.2 });
+  assert.equal(gunRecoveryFraction(pilot), 0.75, 'the earliest shot wins');
+  pilot.data.weapons.push({ defId: 'wpn_pulse_laser_s', _shotInterval: 0.12, _cooldown: 0.1 });
+  assert.equal(gunRecoveryFraction(pilot), null, 'no flickering meter on rapid guns');
+  pilot.data.weapons = [{ defId: 'wpn_missile_rack_m', energyCost: 8 }];
+  assert.equal(gunRecoveryFraction(pilot), null, 'a launcher still seeking is silent');
+  pilot.data.combat = { lockProgress: 1 };
+  assert.equal(gunRecoveryFraction(pilot), 0.5);
+  pilot.cap = 8;
+  assert.equal(gunRecoveryFraction(pilot), null);
+  pilot.data.weapons = [slow, { defId: 'wpn_beam_laser_m' }];
+  assert.equal(gunRecoveryFraction(pilot), null, 'the beam is still firing');
 });
 
 test('rope reach is the standard line effective length', () => {
