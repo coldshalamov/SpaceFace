@@ -1,13 +1,13 @@
 # SpaceFace performance checks
 
-[Current assignment](GOAL.md) · [CPU reference](CPU.md) · [Renderer reference](WORK.md). Use PowerShell from the isolated checkout. Run only the check that decides the next edit.
+[Current assignment](GOAL.md) · [CPU reference](CPU.md) · [Renderer reference](WORK.md). Run only the check that decides the next edit.
 
 ## Adventure drawing
 
-Keep the old experiment and the shared checkout intact. Start a dedicated `foundation/` branch at the published game plus the updated tools. Pin the actual SHA once. Never repin after an edit.
+Start in the shared local master checkout. Pin the actual starting commit once per experiment. Isolate measurements from concurrent edits. Use the same base for both arms, with only your change added to the candidate.
 
 ```powershell
-$base = git rev-parse HEAD
+$base = git rev-parse refs/heads/master
 $port = 'scripts/engine/render-port'
 node "$port/queue.mjs" --start --ref=$base
 ```
@@ -59,18 +59,22 @@ node "$port/check.mjs" A1 --since=$green
 
 ## GitHub loop
 
-Use a separate candidate branch matching `foundation/**`. The lead pushes checked, owned changes only. Keep other builders' unpublished history out. Assign one independent reviewer to the actual gameplay or rendering risk. Preserve the existing five-launch Continue procedure for changes to that route.
+Commit only your checked paths to local master. Set `$change` to your exact commit. The queue batches those commits on `foundation/integration`. If the candidate predates your change, continue independent work and check the next batch. Preserve the five-launch Continue procedure when that route changes.
 
 ```powershell
-$sha = git rev-parse HEAD
-$candidateBranch = git branch --show-current
+node scripts/ci/integration.mjs --status
+if (!$change) { throw 'Set $change to your commit first' }
+$candidateBranch = 'foundation/integration'
+$sha = (git ls-remote origin refs/heads/foundation/integration) -split '\s+' | Select-Object -First 1
+git merge-base --is-ancestor $change $sha
+if ($LASTEXITCODE) { throw 'Change absent from candidate or missing locally' }
 node "$port/ci.mjs" --ref=$sha --branch=$candidateBranch --focus
-node "$port/ci.mjs" --ref=757a11e0de --branch=master
+node scripts/ci/integration.mjs --review $sha
 ```
 
-Use the branch and SHA that ran the reference jobs. For the historical baseline use `--ref=757a11e0de --branch=master`. The focused result covers boot, gameplay parity and architecture only. Full status without `--focus` still reports all jobs. Missing, skipped, cancelled and queued jobs are incomplete. Treat the broader results as follows.
+Focus covers boot, gameplay parity and architecture. The read-only queue review compares the full batch against published master. Missing, cancelled and queued checks are incomplete.
 
-1. The starting commit `757a11e0de` already failed check, all-tests and endurance. A matching workflow name does not identify the same defect. Compare the failing test and reason, using the `failures-all` artifact for the full suite. Examine changes in touched systems first.
+1. Published master has historical failures in check, all-tests and endurance. Compare the failing test and reason. Examine changes in touched systems first.
 2. If unclear, rerun just the named case on both revisions under equal conditions. A repeatable identical unrelated failure belongs to the existing backlog. Do not fix the entire backlog in a drawing change.
 3. A new failure, a changed symptom in the affected area or an incomplete critical check holds that patch out of integration. Isolate the first regression. Work on an independent hypothesis while GitHub runs. Do not call the entire suite green from a focused result.
 
@@ -84,10 +88,11 @@ gh run view $run --job $job --log-failed | Select-String 'FAIL|diverging tick|no
 Review the measured patch before integration. Use the lead and a second engineer, or the authorized Sonnet reviewer. A separate paid process is optional. Review directly if the CLI is unavailable. Resolve concrete defects before expanding the approach. No new paid sessions without authorization. Never shrink the implementation or delete tests for a review tool.
 
 ```powershell
-$range = @("--base=$base","--ref=$sha","--branch=$candidateBranch")
+$parent = git rev-parse "$change^"
+$range = @("--base=$parent","--ref=$change","--branch=$candidateBranch")
 node "$port/review.mjs" @range
-# Only with authorization for a paid review of this pushed revision
-node "$port/review.mjs" @range --run --final
+# Only with authorization and when your commit is the exact pushed tip
+# if ($change -eq $sha) { node "$port/review.mjs" @range --run --final }
 ```
 
 The first call is a free preview. Ordinary `--run` triggers at five commits, 30 KB or a sensitive boundary. `--final` requests an early review. The 48,000-byte size applies to a single prompt. A larger diff is paged. One invocation makes at most one paid call. Accepted partial pages resume on the same SHA. A new patch requires fresh review of changed work. If context spans pages, review the whole change directly. The optional `--ready` readout checks the automated Sonnet marker and focused CI only. It cannot establish a speedup, clear a new failure or authorize a push.
@@ -99,7 +104,7 @@ The first call is a free preview. Ordinary `--run` triggers at five commits, 30 
 | Architecture and check | Dependency boundaries, controls, simulation, scenarios and browser checks. |
 | All-tests and endurance | Sharded tests, longer campaigns, residency and visuals. For many failures use the combined `failures-all` artifact. Compare exact cases with the starting commit. |
 
-Gameplay parity runs on master, main and foundation pushes. The workflow holds master at `4f4c27974e` before CPU changes and the isolated repair line at `95e53603e3`. It records only the reference in temporary storage. The candidate must match. Never refresh expected results from the candidate to get green. The two QA branches run parity alone. They cannot earn a complete push verdict.
+Gameplay parity uses fixed references in `.github/workflows/gameplay-parity.yml`. Shared master and integration use the same per-mode references. Compare against the last intentional gameplay change for each mode. Never refresh expected results from the candidate to get green. Parity alone cannot earn a complete push verdict.
 
 Swarm checks tether latch, release, whip impact, kills, restart sequencing and a boss encounter over 2,300 ticks. Adventure checks 900 ticks of sector traffic including combat, saving at tick 450, repeated reload and cargo retention. The existing LIFE-W10 exception can leave a difference between uninterrupted and reloaded play. Inspect its TODO. A passing comparison establishes repeatability against the reference only for these cases.
 
