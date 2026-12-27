@@ -281,6 +281,23 @@ function haulBoot({ settings = {}, obstacles = [], glass = GLASS, scale = 1 } = 
   };
 }
 
+test('the haul word stays off a raised load in a chase view along world X', (t) => {
+  const h = haulBoot();
+  t.after(() => swarmJuiceHud.destroy());
+  h.state.render = { camera: { matrixWorld: { elements: [0, 0, 1] } } };
+  h.core.pos.y = 60;
+  h.core.pos.z = 95;
+  swarmJuiceHud.helpers.worldToScreen = (v, out = {}) => {
+    out.x = 640 + v.z * 2; out.y = 360 - (v.y || 0) * 2; out.onScreen = true; out.behind = false;
+    return out;
+  };
+  h.grew(3);
+  h.tick();
+  assert.equal(h.word(), haulWordAt(3));
+  assert.ok(Math.abs(h.at().left - (640 + 190 + 1.1 * REACH * 2)) <= 1);
+  assert.ok(Math.abs(h.at().y - 240) <= 1);
+});
+
 test('a word is spent only where it can be seen, praise cannot hold the glass, and a refused word hushes nobody', (t) => {
   const h = haulBoot();
   t.after(() => swarmJuiceHud.destroy());

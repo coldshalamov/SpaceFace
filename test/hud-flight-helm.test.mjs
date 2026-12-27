@@ -288,11 +288,52 @@ test('the berth prompt seats from an observed border box, with no after-write la
     assert.match(chip.style.transform, /translate3d\(944px,/);
     draw();
     assert.equal(observed.size, 0, 'steady frames reuse the measured size');
+    // A station behind and to the right projects left before the perspective correction.
+    Object.assign(at, { x: 300, y: 360, behind: true });
+    helm.resize();
+    draw();
+    deliver([{ target: chip, borderBoxSize: [{ inlineSize: 312, blockSize: 32 }] }]);
+    assert.match(chip.style.transform, /translate3d\(944px,/);
+    const arrow = root.querySelector('.sf-helm-offer__arrow');
+    assert.equal(arrow.style.transform, 'rotate(0deg)');
+    at.x = 640;
+    draw();
+    assert.equal(arrow.style.transform, 'rotate(90deg)', 'a station directly astern points down');
     helm.resize();
     draw();
     assert.equal(observed.size, 1);
     helm.destroy();
     assert.equal(observed.size, 0, 'teardown retires a pending prompt');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('the approach lane clears behind the camera and returns at the station height', () => {
+  const dom = installDom();
+  try {
+    const root = dom.document.createElement('div');
+    const hub = station(10, 3000, 0, { collisionProxy: 'station_ring_hub', corridorBearingDeg: 135 });
+    hub.pos.y = 24;
+    hub.radius = 90;
+    hub.rot = 0;
+    const state = world({ stations: [hub], berthRun: 10, autopilot: { active: true, targetEntityId: 10 } });
+    let behind = true;
+    const helm = createFlightHelm(root, state, {
+      worldToScreen(pos, out) {
+        const rear = pos.x > 1000 && behind;
+        return Object.assign(out, { x: 640 + pos.x / 10, y: 360 - pos.y, behind: rear, onScreen: !rear });
+      },
+    });
+    const lane = root.querySelector('.sf-helm-lane');
+    helm.frame(1 / 60, 1280, 720);
+    assert.ok(lane.hasAttribute('hidden'));
+    behind = false;
+    helm.frame(1 / 60, 1280, 720);
+    assert.equal(lane.hasAttribute('hidden'), false);
+    assert.equal(root.querySelector('.sf-helm-lane__berth').getAttribute('cy'), '336');
+    assert.equal(root.querySelector('.sf-helm-lane__mouth').getAttribute('cy'), '336');
+    helm.destroy();
   } finally {
     dom.restore();
   }

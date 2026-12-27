@@ -98,6 +98,28 @@ test('Pilot prompts contain no rejected pursuit-slot teaching; a stored helm-ass
   }
 });
 
+test('the Chase flight card teaches cruise, pitch and a separate brake on each device', () => {
+  const bindings = { forward: ['KeyI'], reverse: ['KeyK'], brake: ['KeyZ'] };
+  const state = { camera: { zoomView: 'racing' }, settings: { gameplay: {}, controls: { bindings } } };
+  for (const controlScheme of ['classic', 'pilot']) {
+    state.settings.gameplay.controlScheme = controlScheme;
+    for (const key of ['tutorialFlight', 'firstFlight', 'flight']) {
+      const keys = controlPrompt(key, 'kbm', state);
+      assert.match(keys, /start cruising\. I dives\. K climbs\. A\/D bank\. Z brakes\./);
+      assert.doesNotMatch(keys, /thrust|K brakes/);
+      const pad = controlPrompt(key, 'gamepad', state);
+      const touch = controlPrompt(key, 'touch', state);
+      assert.match(pad, /Move left stick to cruise\. Push to dive, pull to climb\. Hold → to brake/);
+      assert.match(touch, /Drag on the left to cruise\. Push to dive, pull to climb\. Hold Back to brake/);
+      if (key === 'tutorialFlight') {
+        for (const line of [keys, pad, touch]) assert.ok(line.length <= 128, line);
+      }
+    }
+  }
+  state.camera.zoomView = 'overhead';
+  assert.match(controlPrompt('tutorialFlight', 'kbm', state), /I thrusts/);
+});
+
 test('held-fire and detonation hints follow the live pad and omit an unbound trigger', () => {
   try {
     setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, fire: ['alt'], bomb: ['r2'] });

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 import { masslineHud, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
 import { resolveOrbitAssistRing } from '../src/ui/line/model.js';
+import { masslineMarkRecord, drawMasslineMarks } from '../src/ui/markerCanvas.js';
 
 function fakeEl() {
   const classes = new Set();
@@ -116,6 +117,37 @@ test('_updateOrbitRing marks the held radius with four corner ticks, never a cir
   player._flightFrame.orbitAssist = { active: false, reason: 'assist-off' };
   masslineHud._updateOrbitRing(dom, player, state, w2s);
   assert.equal(dom.orbitSvg.style.display, 'none', 'idle assist hides the ring');
+});
+
+test('vertical separation and screen-right width survive a turn down world X in both marker paths', () => {
+  const { state, player } = fixture();
+  const camera = { matrixWorld: { elements: [0, 0, 1] } };
+  state.render = { camera };
+  state.entities.get(7).pos.y = -17;
+  player.pos.y = 21;
+  const project = (p, out = {}) => Object.assign(out, { x: p.z + 720, y: 450 - p.y, onScreen: true });
+  const dom = fakeDom();
+  masslineHud._updateOrbitRing(dom, player, state, project);
+  assert.equal(dom.orbitSvg.style.transform, 'translate3d(520px, 467px, 0)');
+  assert.match(dom.orbitCircle.attrs.d, /^M-140\.0 /);
+  const lean = { _lean: true };
+  const oldCloak = { ...masslineMarkRecord.cloak }, oldOrbit = { ...masslineMarkRecord.orbit };
+  try {
+    masslineHud._updateCloakRing.call(lean, null, { active: true, radius: 22 }, player, project, camera);
+    masslineHud._updateOrbitRing.call(lean, null, player, state, project);
+    const centers = [], widths = [];
+    const ctx = {
+      save() {}, restore() {}, beginPath() {}, stroke() {}, moveTo() {},
+      translate(x, y) { centers.push([x, y]); },
+      lineTo(x, y) { if (x === y && x < 0) widths.push(-x); },
+    };
+    drawMasslineMarks(ctx, { colors: {} }, { ...masslineMarkRecord, active: true }, project, 0, camera);
+    assert.deepEqual(centers, [[520, 429], [520, 467]]);
+    assert.deepEqual(widths, [22, 140]);
+  } finally {
+    Object.assign(masslineMarkRecord.cloak, oldCloak);
+    Object.assign(masslineMarkRecord.orbit, oldOrbit);
+  }
 });
 
 test('headless update returns without a DOM', () => {

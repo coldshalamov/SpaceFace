@@ -70,7 +70,7 @@ export function createTargetReticle({
   eventTarget = (typeof window !== 'undefined' ? window : null),
   raycast = null,        // helpers.raycastToPlane(ndc, out) -> { x, z } global world, or falsy
   cursorRay = createPointerRay(raycast), pointerScreen = null,
-  resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, z, radius, klass} | null
+  resolve = resolveSelectionSigil, // who is selected: (state) => {id, x, y, z, radius, klass} | null
   onLockCue = null,      // (phase, {id, klass}) on a lock transition: 'sweep' | 'land' | 'break'
 } = {}) {
   // The hand-open / death hide (frameMarks.js): one fade for everything the pointer is.
@@ -89,11 +89,11 @@ export function createTargetReticle({
   const ndc = cursorRay.ndc;
   const hit2 = { x: 0, z: 0 };
   const cursor = { x: 0, z: 0, nx: 0, ny: 0, ok: false, wpp: 0.5 }; // ground hit, and the ray's own NDC
-  const at = { x: 0, z: 0 };
+  const at = { x: 0, y: 0, z: 0 };
   const pl = { x: 0, z: 0 };       // pointer, local frame
   const tl = { x: 0, z: 0 };       // target, local frame
   const eye = new THREE.Vector3();
-  const subject = { id: null, x: 0, z: 0, radius: 6, klass: SIGIL_CLASS.CARGO, hailGlyph: false };
+  const subject = { id: null, x: 0, y: 0, z: 0, radius: 6, klass: SIGIL_CLASS.CARGO, hailGlyph: false };
   let stateRef = null;
   let toLocal = null;
   function onMove(e) {
@@ -211,7 +211,7 @@ export function createTargetReticle({
     subject.hailGlyph = s.hailGlyph === true;
     subject.fKey = s.fKey === true; // the F is drawn only when F is the key the player can press
     toLocal(s.x, s.z, tl);
-    subject.x = tl.x; subject.z = tl.z;
+    subject.x = tl.x; subject.y = Number.isFinite(s.y) ? s.y : 0; subject.z = tl.z;
     return subject;
   }
 
@@ -359,7 +359,7 @@ export function createTargetReticle({
       && Math.hypot(at.x - F.ship.gx, at.z - F.ship.gz) < 1100);
     if (c.on) {
       toLocal(at.x, at.z, tl);
-      c.x = tl.x; c.z = tl.z; c.vx = Number(prey.vel?.x) || 0; c.vz = Number(prey.vel?.z) || 0; c.r = Math.max(3, Number(prey.radius) || 6);
+      c.x = tl.x; c.y = at.y; c.z = tl.z; c.vx = Number(prey.vel?.x) || 0; c.vz = Number(prey.vel?.z) || 0; c.r = Math.max(3, Number(prey.radius) || 6);
     }
   }
 
@@ -395,7 +395,7 @@ export function createTargetReticle({
     if (!sub) return;
     if (m.id !== sub.id || m.klass !== sub.klass || m.scout) swarm.reseatMark();
     m.id = sub.id; m.klass = sub.klass; m.scout = false;
-    m.x = sub.x; m.z = sub.z; m.r = Math.max(2, Number(sub.radius) || 6);
+    m.x = sub.x; m.y = sub.y; m.z = sub.z; m.r = Math.max(2, Number(sub.radius) || 6);
     m.radius = hoopRadius(sub.radius, sub.klass);
     m.out = sub.reach === REACH_OUT;
     m.letter = sub.reach === REACH_IN && sub.fKey === true;
@@ -403,7 +403,7 @@ export function createTargetReticle({
     // A throw that will hit what is marked: it closes tighter.
     const s = stateRef.massline2?.throw?.solution;
     m.ready = !!(sub.klass === SIGIL_CLASS.HOSTILE && F.grip.on && s && s.valid && s.onSolution && !s.decisionStale && !s.degraded);
-    m.wpp = wppAt(camera, m.x, m.z);
+    m.wpp = wppAt(camera, m.x, m.z, m.y);
     ink.setHex((PALETTE[sub.klass] || PALETTE[SIGIL_CLASS.CARGO]).primary);
     m.r0 = ink.r; m.g0 = ink.g; m.b0 = ink.b;
   }
@@ -423,9 +423,9 @@ export function createTargetReticle({
     if (scoutT > 1.4 + RETICLE.scoutS || !e || e.alive === false || !presentedXZ(state, e, at)) { scoutT = -1; return; }
     toLocal(at.x, at.z, tl);
     const m = F.mark;
-    m.on = m.scout = true; m.id = scoutId; m.klass = SIGIL_CLASS.HOSTILE; m.x = tl.x; m.z = tl.z;
+    m.on = m.scout = true; m.id = scoutId; m.klass = SIGIL_CLASS.HOSTILE; m.x = tl.x; m.y = at.y; m.z = tl.z;
     m.r = Math.max(2, Number(e.radius) || 6); m.radius = hoopRadius(m.r, m.klass);
-    m.out = m.letter = m.hail = m.ready = false; m.wpp = wppAt(camera, m.x, m.z);
+    m.out = m.letter = m.hail = m.ready = false; m.wpp = wppAt(camera, m.x, m.z, m.y);
     ink.setHex(PALETTE.hostile.primary); m.r0 = ink.r; m.g0 = ink.g; m.b0 = ink.b;
   }
 
@@ -563,7 +563,9 @@ export function createTargetReticle({
     F.glyph.on = !!sub && !toolAim;
     if (sub) {
       F.glyph.x = sub.x + (led ? led.dx : 0); F.glyph.z = sub.z + (led ? led.dz : 0);
-      F.glyph.clear = !!led && Math.hypot(led.dx, led.dz) > F.mark.r;
+      // aimY is an absolute intercept altitude. Unled marks follow the drawn hull.
+      F.glyph.y = Number.isFinite(led?.aimY) ? led.aimY : sub.y;
+      F.glyph.clear = !!led && Math.hypot(led.dx, F.glyph.y - sub.y, led.dz) > F.mark.r;
     }
     const t = F.tick;
     t.alpha = 0;
@@ -572,11 +574,13 @@ export function createTargetReticle({
       if (hitT < span) {
         t.alpha = F.reduced ? 1 : 1 - (hitT / span) * 0.6;
         t.x = sub ? F.glyph.x : cx; t.z = sub ? F.glyph.z : cz; t.color = HIT_COLOR[hitKind];
+        const aim = state.input?.aimWorld;
+        t.y = sub ? F.glyph.y : !cursor.ok && Number.isFinite(aim?.y) ? aim.y : 0;
       } else hitKind = null;
     }
     const pull = Math.hypot(leanX, leanZ), s = F.strand;
     s.on = mode === 'locked' && !!sub && !toolAim && !F.asleep && pull > 0.35 * cursor.wpp;
-    if (s.on) { s.x = F.glyph.x; s.z = F.glyph.z; s.dx = leanX; s.dz = leanZ; s.load = Math.min(1, pull / (6 * cursor.wpp + 1e-6)); }
+    if (s.on) { s.x = F.glyph.x; s.y = F.glyph.y; s.z = F.glyph.z; s.dx = leanX; s.dz = leanZ; s.load = Math.min(1, pull / (6 * cursor.wpp + 1e-6)); }
 
     F.cast.pose(opts?.preview?.blocked ? null : opts?.preview?.power, F);
     swarm.draw(F);

@@ -74,6 +74,7 @@ import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { liveTeachVerb } from './powerRail.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
+import { projectHullRim } from './flightViewProjection.js';
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
 // slower real-time cadence when bullet time reduces sim updates to ~21 Hz.
@@ -1209,7 +1210,7 @@ export const masslineHud = {
       masslineMarkRecord.reducedMotion = reducedMotion;
     }
     this._updateThreatMark(dom, state, w2s);
-    this._updateCloakRing(dom, ml2.cloak, player, w2s);
+    this._updateCloakRing(dom, ml2.cloak, player, w2s, state.render?.camera);
     this._updateOrbitRing(dom, player, state, w2s);
     // Swarm glass (S2 task 3) + X3 Adventure glass: the massline's physical marks stay —
     // they are how the Line is aimed and thrown — but its telemetry words do not draw.
@@ -1994,13 +1995,13 @@ export const masslineHud = {
     return true;
   },
 
-  _updateCloakRing(dom, cloakState, player, w2s) {
+  _updateCloakRing(dom, cloakState, player, w2s, camera) {
     if (this._lean) {
       // Corner ticks drawn by the canvas from the world centre and radius, re-projected each frame.
       const ring = masslineMarkRecord.cloak;
       ring.show = !!(cloakState && cloakState.active && cloakState.radius > 0
         && player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z));
-      if (ring.show) { ring.x = player.pos.x; ring.z = player.pos.z; ring.radius = cloakState.radius; }
+      if (ring.show) { ring.x = player.pos.x; ring.y = player.pos.y || 0; ring.z = player.pos.z; ring.radius = cloakState.radius; }
       return;
     }
     if (!cloakState || !cloakState.active || !(cloakState.radius > 0)) {
@@ -2008,7 +2009,7 @@ export const masslineHud = {
       return;
     }
     const center = projectWorld(w2s, player.pos.x, player.pos.z, player.pos.y);
-    const edge = projectWorld(w2s, player.pos.x + cloakState.radius, player.pos.z, player.pos.y);
+    const edge = projectHullRim(camera, w2s, player, player.pos, cloakState.radius, SCREEN_QUERY);
     if (!center || !Number.isFinite(center.x) || !edge || !Number.isFinite(edge.x)) {
       setStyle(dom.ringSvg, 'display', 'none');
       return;
@@ -2031,7 +2032,7 @@ export const masslineHud = {
     if (this._lean) {
       const orbit = masslineMarkRecord.orbit;
       orbit.show = !!(ring && Number.isFinite(ring.x) && Number.isFinite(ring.z) && ring.radius > 0);
-      if (orbit.show) { orbit.x = ring.x; orbit.z = ring.z; orbit.radius = ring.radius; }
+      if (orbit.show) { orbit.x = ring.x; orbit.y = ring.y || 0; orbit.z = ring.z; orbit.radius = ring.radius; }
       return;
     }
     if (!ring) {
@@ -2039,7 +2040,7 @@ export const masslineHud = {
       return;
     }
     const center = projectWorld(w2s, ring.x, ring.z, ring.y);
-    const edge = projectWorld(w2s, ring.x + ring.radius, ring.z, ring.y);
+    const edge = projectHullRim(state.render?.camera, w2s, null, ring, ring.radius, SCREEN_QUERY);
     if (!center || !Number.isFinite(center.x) || !edge || !Number.isFinite(edge.x)) {
       setStyle(dom.orbitSvg, 'display', 'none');
       return;

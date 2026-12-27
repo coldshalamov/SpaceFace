@@ -980,7 +980,7 @@ export function createFloatingText(ctx, shared = null) {
       if (Number.isFinite(lead?.aimX) && Number.isFinite(lead?.aimZ)) {
         const calm = state.settings?.accessibility?.flashReduce === true;
         spawn('', 'sf-ft--hitmark sf-ft--critical' + (calm ? ' sf-ft--pip-calm' : ''),
-          lead.aimX, lead.aimZ, null, { life: calm ? 0.3 : 0.18, vy: 0, controlReceipt: 'hitmark' });
+          lead.aimX, lead.aimZ, null, { life: calm ? 0.3 : 0.18, vy: 0, y: lead.aimY, controlReceipt: 'hitmark' });
       }
     }
     if (amount <= 0 || state.settings?.gameplay?.damageNumbers === false) return;

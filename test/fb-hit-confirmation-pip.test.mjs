@@ -250,6 +250,18 @@ function hit(targetId, fields = {}) {
   };
 }
 
+test('a hit confirmation follows the three-dimensional intercept, separate from the impact', () => {
+  const samples = [];
+  const world = makeWorld({ helpers: { worldToScreen: (pos) => {
+    samples.push({ ...pos });
+    return { x: 400 + pos.x, y: 220 - pos.y, onScreen: true };
+  } } });
+  world.state.player = { aimLead: { aimX: 73, aimY: -26, aimZ: 12 } };
+  world.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 12 }));
+  world.ft.update(0.016);
+  assert.ok(samples.some(p => p.x === 73 && p.z === 12 && p.y === -26));
+});
+
 test('FB-019: shield-layer damage paints the ring pip at the target', () => {
   const world = makeWorld();
   world.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 12 }));

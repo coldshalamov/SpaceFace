@@ -292,6 +292,58 @@ function liveLock(radius, targetKind, as = {}) {
   return { reticle, state, run, move, lock };
 }
 
+test('the mark rides the presented hull while the diamond and hit tick share absolute intercept height', () => {
+  const { reticle, state, run, move, lock } = liveLock(10, 'hostile', { pos: { x: 0, y: 92, z: 0 } });
+  let height = 45;
+  state.render.frameRecord = {
+    frame: 8, alpha: .5,
+    presented(id, out) {
+      out.x = id === 7 ? 40 : 0;
+      out.z = id === 7 ? -20 : 0;
+      if ('y' in out) out.y = id === 7 ? height : 0;
+      return out;
+    },
+  };
+  move(800, 300); lock(); run(.3);
+  const { aAt, aGlass } = reticle.mesh.geometry.attributes;
+  const anchor = shape => aAt.getY(drawn(reticle, shape)[0].i);
+  assert.equal(anchor(4), 45);
+  assert.equal(anchor(2), 45);
+  const facets = drawn(reticle, 0).filter(p => aGlass.getZ(p.i) === 2);
+  assert.ok(facets.length && facets.every(p => Math.abs(aAt.getY(p.i) - 45) < 10));
+  state.player.aimLead = { targetId: 7, valid: true, dx: 1, dz: -2, aimY: 0 };
+  reticle.noteDamage({ attackerId: 1, targetId: 7, applied: 5 });
+  run(STEP);
+  const diamond = drawn(reticle, 2)[0];
+  assert.deepEqual([diamond.x, anchor(2), diamond.z], [41, 0, -22]);
+  assert.equal(aGlass.getW(diamond.i), 1, 'a vertical lead alone clears the hull');
+  assert.equal(anchor(3), 0);
+  height = -30;
+  state.player.aimLead.aimY = -65;
+  run(STEP);
+  assert.equal(anchor(4), -30);
+  assert.equal(anchor(2), -65);
+  assert.equal(anchor(3), -65);
+  state.player.aimLead.targetId = 8;
+  run(STEP);
+  assert.equal(anchor(2), -30, 'a different target cannot lend its intercept');
+  assert.equal(anchor(3), -30);
+  assert.ok(Math.abs(centre(reticle).nx - .6) < 1e-6 && Math.abs(centre(reticle).ny - .25) < 1e-6);
+  reticle.dispose();
+});
+
+test('the pilot sight draws its twelve corners at the hull height without moving the mouse', () => {
+  const { reticle, state, run, move, lock } = liveLock(10, 'hostile', { pos: { x: 0, y: 35, z: 0 } });
+  state.camera = { viewMix: 1 };
+  move(650, 200); lock(); run(.3);
+  const { aAt } = reticle.mesh.geometry.attributes;
+  const corners = drawn(reticle, 0);
+  assert.equal(corners.length, 12);
+  assert.ok(corners.every(p => aAt.getY(p.i) === 35));
+  assert.ok(Math.abs(centre(reticle).nx - .3) < 1e-6 && centre(reticle).ny === .5);
+  reticle.dispose();
+});
+
 test('the drawn circle hugs the pick: two radii on a ship, 1.6 on a cargo pod, inside 6 to 80', () => {
   for (const [radius, kind, size] of [
     [12, 'hostile', 24], [10, 'object', 16],

@@ -1140,7 +1140,9 @@ test('anchored markers wait for the presented hull and track its drawn pose', ()
     'a held-back root (runway / pending decode / publication gap) draws no marker over empty space');
 
   mesh.visible = true;
+  mesh.position.y = 32;
   const anchored = presentedEntityAnchorPos(state, entity, out);
+  assert.equal(anchored.y, 32, 'bars ride the displayed hull through a banked climb');
   assert.equal(anchored, out);
   assert.equal(anchored.x, 1400, 'frame-local 400 re-globalized by origin 1000');
   assert.equal(anchored.z, 1200);

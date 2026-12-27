@@ -52,6 +52,20 @@ function boot({ kind = 'survival' } = {}) {
 const linesOf = (moment) => FREIGHT_SAYINGS[moment].flat();
 const done = () => swarmJuiceHud.destroy();
 
+test('freight dialogue clears the raised haul even looking straight along world X', (t) => {
+  t.after(done);
+  const h = boot();
+  h.state.render = { camera: { matrixWorld: { elements: [0, 0, 1] } } };
+  h.state.entities.get(9).pos.y = 35;
+  swarmJuiceHud.helpers.worldToScreen = (v, out = {}) => {
+    out.x = 400 + v.z * 2; out.y = 300 - v.y * 2; out.onScreen = true; return out;
+  };
+  h.grew(1);
+  h.tick();
+  assert.ok(h.shown());
+  assert.equal(Number.parseFloat(h.tape().style.top), 300 - 70 + 40 + 16);
+});
+
 test('the first wreck aboard speaks once, and the next waits out the quiet', (t) => {
   t.after(done);
   const h = boot();

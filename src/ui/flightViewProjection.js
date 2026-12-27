@@ -3,6 +3,21 @@
 import { flightViewYaw } from '../systems/racingSteer.js';
 import { getFrameInsets } from '../core/frameInsets.js';
 
+// Project a radius perpendicular to the sight line. A world-X sample instead
+// collapses to almost zero when a chase camera looks down that axis.
+export function projectHullRim(camera, projections, entity, pos, radius, world, screen) {
+  const basis = camera?.matrixWorld?.elements;
+  const dx = basis ? basis[0] * radius : radius;
+  const dy = basis ? basis[1] * radius : 0;
+  const dz = basis ? basis[2] * radius : 0;
+  world.x = pos.x + dx;
+  world.y = (pos.y || 0) + dy;
+  world.z = pos.z + dz;
+  return typeof projections === 'function'
+    ? projections(world, screen)
+    : projections.project(world, screen, entity, dx, dz, dy);
+}
+
 export function flightBearingAngle(state, player, target) {
   if (!player?.pos || !target) return null;
   const dx = Number(target.x) - Number(player.pos.x);

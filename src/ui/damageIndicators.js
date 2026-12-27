@@ -307,11 +307,9 @@ export function createDamageIndicators() {
       }
 
       const projected = projections.project(marker.sourcePoint, _diScreen);
-      // A failed or behind-camera projection returns the {0,0} sentinel or mirrored coords; the
-      // old `|| half-viewport` fallback turned the sentinel into a dead-centre marker and the
-      // mirrored coords flipped the wedge 180°. Latch the last valid on-screen direction and
-      // hold it across bad ticks — never feed either failure through the direction math.
-      if (projected && !projected.behind && projected.onScreen !== false
+      // A forward projection beyond the viewport still carries the camera's bearing.
+      // Reject the failed {0,0} sentinel and keep the latch through a camera crossing.
+      if (projected && !projected.behind && (projected.onScreen !== false || projected.x || projected.y)
         && Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
         const rawDx = projected.x - originX;
         const rawDy = projected.y - originY;

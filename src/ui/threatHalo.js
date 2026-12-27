@@ -310,6 +310,16 @@ export function offscreenShooterMarker({
   return { side: shooterSide(screenX, screenY, frameWidth, frameHeight) };
 }
 
+// A contact exactly astern projects at screen centre. Give it the same downward
+// bearing as the flight edge marker before ranking sides or seating the glyph.
+function threatScreenY(projected, width, height) {
+  if (!projected.behind) return projected.y;
+  if (Math.abs(projected.x - width * .5) < .001 && Math.abs(projected.y - height * .5) < .001) {
+    return height * .5 + 1;
+  }
+  return height - projected.y;
+}
+
 function shooterSide(screenX, screenY, frameWidth, frameHeight) {
   const w = Math.max(1, Number(frameWidth) || 1280);
   const h = Math.max(1, Number(frameHeight) || 720);
@@ -1373,7 +1383,7 @@ export function createThreatHalo(root, bus) {
       // viewport centre so an edge mark crossed during a hard turn names the side the contact
       // actually sits on instead of teleporting to the opposite edge.
       const sx = projected.behind === true ? frameW - projected.x : projected.x;
-      const sy = projected.behind === true ? frameH - projected.y : projected.y;
+      const sy = threatScreenY(projected, frameW, frameH);
       const side = swarm ? shooterSide(sx, sy, frameW, frameH) : null;
       if (!wasEligible || slot.side !== side) rank = true;
       slot.side = side;
@@ -1437,10 +1447,11 @@ export function createThreatHalo(root, bus) {
 
       // Same behind-camera un-mirror as the hostile arcs (see collectHostiles).
       const sx = projected.behind === true ? (viewportW || 1280) - projected.x : projected.x;
-      const sy = projected.behind === true ? (viewportH || 720) - projected.y : projected.y;
+      const sy = threatScreenY(projected, viewportW || 1280, viewportH || 720);
       const dx = entity.pos.x - player.pos.x;
+      const dy = (entity.pos.y || 0) - (player.pos.y || 0);
       const dz = entity.pos.z - player.pos.z;
-      const dist = Math.hypot(dx, dz);
+      const dist = Math.hypot(dx, dy, dz);
       const row = seekers[count] ??= {};
       if (row.id !== entity.id || row.life !== entity.occupantGeneration) rank = true;
       row.id = entity.id;

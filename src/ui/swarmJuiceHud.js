@@ -24,6 +24,7 @@ import { CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { cancelHudSize, flightWarningByState, invalidateAvoidRects, requestHudSize } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { subjectHullScreenRect } from './masslineHud.js';
+import { projectHullRim } from './flightViewProjection.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
@@ -610,7 +611,7 @@ export const swarmJuiceHud = {
     const entity = champion?.entity;
     if (!entity?.pos
       || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return setHidden(plate, true);
-    _world.x = entity.pos.x; _world.y = 0; _world.z = entity.pos.z;
+    _world.x = entity.pos.x; _world.y = entity.pos.y || 0; _world.z = entity.pos.z;
     const screen = project(_world, _screen);
     const onScreen = screen && screen.onScreen !== false
       && Number.isFinite(screen.x) && Number.isFinite(screen.y);
@@ -643,7 +644,7 @@ export const swarmJuiceHud = {
     if (!project || !this._popups.length) return;
     let anyVisible = false;
     for (const p of this._popups) {
-      _world.x = p.pos.x; _world.z = p.pos.z;
+      _world.x = p.pos.x; _world.y = p.pos.y || 0; _world.z = p.pos.z;
       const screen = project(_world, _screen);
       // The pilot's own big throw may land past the edge: its word stands at the edge nearest to it.
       const onScreen = screen && (screen.onScreen !== false || (p.kind === 'hero' && !screen.behind))
@@ -709,9 +710,8 @@ export const swarmJuiceHud = {
     const project = this.helpers?.worldToScreen;
     if (!word || !node || !project) return;
     const core = word.burst ? null : this.state.entities?.get?.(word.coreId)?.pos;
-    if (core) { word.pos.x = core.x; word.pos.z = core.z; }
-    _world.x = word.pos.x; _world.z = word.pos.z;
-    const at = project(_world, _screen);
+    if (core) { word.pos.x = core.x; word.pos.y = core.y || 0; word.pos.z = core.z; }
+    const at = project(word.pos, _screen);
     // Off the glass it is held at the edge: a long Rope carries the lump out there, and the view goes home
     // while the burst's word is still up.
     const drawn = at && Number.isFinite(at.x) && Number.isFinite(at.y) && (word.burst || !at.behind);
@@ -746,12 +746,11 @@ export const swarmJuiceHud = {
     if (word.burst) {
       if (behind) { x = width - x; y = height - y; }
     } else {
-      _world.x = word.pos.x + word.reach;
-      const rim = project(_world, _screen);
-      const reach = Math.hypot(rim.x - x, rim.y - y);
+      const rim = projectHullRim(this.state.render?.camera, project, null, word.pos, word.reach, _world, _screen);
+      const reach = rim && Number.isFinite(rim.x) && Number.isFinite(rim.y) ? Math.hypot(rim.x - x, rim.y - y) : 0;
       if (!word.side) {
         const pilot = this.state.entities?.get?.(this.state.playerId)?.pos;
-        if (pilot) { _world.x = pilot.x; _world.z = pilot.z; }
+        if (pilot) { _world.x = pilot.x; _world.y = pilot.y || 0; _world.z = pilot.z; }
         const home = pilot && project(_world, _screen);
         // Away from the pilot, and it stays on that side until it goes. Toward the open half, if it must slide.
         word.side = home && Math.round(x) < Math.round(home.x) ? -1 : 1;
@@ -860,7 +859,7 @@ export const swarmJuiceHud = {
       && !claimVoice('sj:haul', CHANNEL_PRIORITY.tutorial, ttl * 1000)) return;
     if (!this._claimWord('haul', HAUL_WORD_RANK, now, ttl)) return;
     this._clearImpactPopups();
-    this._haul = { text, burst, until: now + ttl, coreId: p.coreId, pos: { x: p.x, z: p.z }, reach: p.lumpRadius,
+    this._haul = { text, burst, until: now + ttl, coreId: p.coreId, pos: { x: p.x, y: p.y ?? this.state.entities?.get?.(p.coreId)?.pos?.y ?? 0, z: p.z }, reach: p.lumpRadius,
       side: 0, turn: 0, width: 0, height: 0, x: NaN, y: NaN };
   },
 
@@ -931,7 +930,7 @@ export const swarmJuiceHud = {
   _onGlass(pos) {
     const project = this.helpers?.worldToScreen;
     if (!project) return true;
-    _world.x = pos.x; _world.z = pos.z;
+    _world.x = pos.x; _world.y = pos.y || 0; _world.z = pos.z;
     return project(_world, _screen)?.onScreen !== false;
   },
 

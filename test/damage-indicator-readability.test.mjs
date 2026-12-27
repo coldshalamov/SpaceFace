@@ -173,6 +173,29 @@ class FakeDocument {
   }
 }
 
+test('a forward hit outside the Chase viewport keeps its projected bearing through a failed sample', t => {
+  const doc = globalThis.document, win = globalThis.window;
+  globalThis.document = new FakeDocument();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  t.after(() => { globalThis.document = doc; globalThis.window = win; });
+  const pilot = { id: 1, pos: { x: 0, y: 45, z: 0 } };
+  const indicators = createDamageIndicators().bind(() => pilot, 1);
+  indicators.onDamage({ targetId: 1, attackerId: 2, attackerPos: { x: 80, y: 45, z: 0 }, amount: 5 });
+  const ship = { x: 640, y: 510, onScreen: true };
+  const sample = { x: 1600, y: 510, onScreen: false, behind: false };
+  const helpers = { worldToScreen(point, out) {
+    assert.equal(point.y, 45);
+    return Object.assign(out, sample);
+  } };
+  indicators.tick(.1, helpers, null, ship);
+  const wedge = indicators.el.children.find(el => el.style.display === 'flex');
+  assert.match(wedge.style.transform, /translate3d\(1101px,360px/);
+  const first = wedge.style.transform;
+  sample.x = sample.y = 0;
+  indicators.tick(.1, helpers, null, ship);
+  assert.equal(wedge.style.transform, first);
+});
+
 test('damage copies its source and holds the last bearing behind the camera', t => {
   const doc = globalThis.document, win = globalThis.window;
   globalThis.document = new FakeDocument();

@@ -294,6 +294,24 @@ test('HUD destroy releases every event-bus subscription owned by the instance', 
   }
 });
 
+test('an already moving ship enters the visor at rest and only its own acceleration moves it', () => {
+  const fx = mountTestFixture();
+  try {
+    fx.player.vel.x = 320;
+    fx.step(1 / 60);
+    assert.deepEqual(fx.hud.getGLagOffset(), { x: 0, y: 0 });
+    fx.player.vel.x = 400;
+    fx.step(1 / 60);
+    assert.ok(fx.hud.getGLagOffset().x < 0);
+    fx.player.occupantGeneration = 2;
+    fx.player.vel.x = -400;
+    fx.step(1 / 60);
+    assert.deepEqual(fx.hud.getGLagOffset(), { x: 0, y: 0 });
+  } finally {
+    fx.restore();
+  }
+});
+
 test('HUD elements experience optical G-lag during violent bank turns and recover at rest', () => {
   const fx = mountTestFixture();
   try {

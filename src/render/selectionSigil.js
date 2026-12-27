@@ -51,7 +51,7 @@ export function classifySelectionSubject(entity, hostile, focus = false) {
 /** Object circles are smaller than a hostile's: one graduated ring at about 0.8x. */
 export const SIGIL_OBJECT_SCALE = 0.8;
 const _truth = createTargetTruth();
-const _drawn = { x: 0, z: 0 };
+const _drawn = { x: 0, y: 0, z: 0 };
 
 /**
  * The live subject entity, or null. The live SELECTION wins, and the engaged gun target only
@@ -77,7 +77,7 @@ function resolveSubjectEntity(state) {
  * Who is marked, and where the hull is DRAWN this frame (the frame record's presented pose, never
  * the sim position). A body that is not drawn gets no mark. An active swarm fight returns null.
  *
- * @returns {{id, x, z, radius, klass}|null} world-space subject, or null when unmarked.
+ * @returns {{id, x, y, z, radius, klass}|null} world-space subject, or null when unmarked.
  */
 export function resolveSelectionSigil(state) {
   const r = resolveSelectionSigilSubject(state);
@@ -111,7 +111,7 @@ function ropeKeyIsF(state) {
 
 /**
  * The one drop rule for "is this lock still drawn": the sigil subject without the reach read. The
- * camera pull uses this so it releases on the same frame the mark does. Returns {id,x,z,radius,klass}
+ * camera pull uses this so it releases on the same frame the mark does. Returns {id,x,y,z,radius,klass}
  * at the drawn pose, or null.
  */
 export function selectionSigilDrawn(state) {
@@ -162,7 +162,7 @@ function resolveSelectionSigilSubject(state) {
       try { hostile = isHostileToPlayer(hailBody, player.team, state); } catch (e) { hostile = true; }
       if (!hostile) {
         return {
-          id: hailBody.id, x: _drawn.x, z: _drawn.z,
+          id: hailBody.id, x: _drawn.x, y: _drawn.y, z: _drawn.z,
           radius: Math.max(2, Number(hailBody.radius) || 6),
           klass: SIGIL_CLASS.FRIENDLY,
           hailGlyph: true,
@@ -181,7 +181,7 @@ function resolveSelectionSigilSubject(state) {
       && body.data && body.data.onboardingTraining === true && body.data.trainingFocusEligible === true
       && presentedXZ(state, body, _drawn)) {
       return {
-        id: body.id, x: _drawn.x, z: _drawn.z,
+        id: body.id, x: _drawn.x, y: _drawn.y, z: _drawn.z,
         radius: Math.max(2, Number(body.radius) || 6),
         klass: SIGIL_CLASS.FRIENDLY,
         hailGlyph: false,
@@ -202,6 +202,7 @@ function resolveSelectionSigilSubject(state) {
   return {
     id: subject.id,
     x: _drawn.x,
+    y: _drawn.y,
     z: _drawn.z,
     radius: Math.max(2, Number(subject.radius) || 6),
     hailGlyph,

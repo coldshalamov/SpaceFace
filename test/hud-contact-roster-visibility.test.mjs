@@ -311,6 +311,55 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
   }
 });
 
+test('the chase sight follows an elevated target and projects a rim even when looking down X', () => {
+  const samples = [];
+  const fixture = mountHudFixture({
+    worldToScreen(point) {
+      samples.push({ ...point });
+      return { x: 400 + point.z, y: 300 - (point.y || 0), onScreen: true };
+    },
+  });
+  try {
+    const target = fixture.contacts[0];
+    target.radius = 14;
+    const position = { x: 2870, y: 30, z: 62 };
+    fixture.state.render = {
+      camera: { matrixWorld: { elements: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1] } },
+      meshes: new Map([[target.id, { visible: true, position }]]),
+    };
+    fixture.hud.frame(.02);
+    const bars = hudMarkerSource(fixture).targetBars;
+    assert.deepEqual([bars.visible, bars.x, bars.y, bars.width], [true, 462, 302, 29]);
+    assert.ok(samples.some(p => p.x === 2870 && p.y === 30 && p.z === 82));
+    position.y = -15;
+    fixture.hud.frame(.02);
+    assert.equal(bars.y, 347);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('climb and dive prograde ticks start at the displayed ship and follow vertical velocity', () => {
+  const fixture = mountHudFixture({
+    targetId: null,
+    worldToScreen(point) { return { x: 960 + point.x, y: 540 - (point.y || 0), onScreen: true }; },
+  });
+  try {
+    const ship = fixture.player;
+    Object.assign(ship.vel, { x: 0, y: 18, z: 0 });
+    fixture.state.render = { meshes: new Map([[ship.id, { visible: true, position: { x: 71, y: 25, z: 0 } }]]) };
+    for (const sign of [1, -1]) {
+      ship.vel.y = sign * 18;
+      fixture.hud.frame(.1);
+      const tick = hudMarkerSource(fixture).proTick;
+      assert.ok(tick.opacity > 0);
+      assert.deepEqual([tick.x, tick.y, tick.rotateDeg], [1031, 515 - sign * 40, -90 * sign]);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
 test('selected-target projections retain exact per-HUD center and radius records at high refresh', () => {
   const identitiesFromPriorHud = new Set();
   for (const fps of [60, 144, 240]) {
@@ -508,9 +557,8 @@ test('moving waypoint marker retains its projection record and exact edge presen
         edge: 'top',
         edgeClass: true,
         onScreenClass: false,
-        // Tests follow df01ea648d: plain units — the goal line prints km, not the "k u" shorthand.
-        // TIDY-3: an unknown ETA is hidden instead of printing the placeholder dash.
-        label: 'GOAL · TEST VECTOR · 1.0 km',
+        // The tracker already owns distance. Screen readers still need the full bearing receipt.
+        label: 'GOAL · TEST VECTOR',
         aria: 'Current objective: TEST VECTOR, 1.0 km',
       });
       if (expectedPresentation == null) expectedPresentation = presentation;

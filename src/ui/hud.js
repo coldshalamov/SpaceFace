@@ -112,7 +112,7 @@ import { createThreatHalo } from './threatHalo.js';
 import { inSwarmRun, isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
 import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount, aimedGunWarning, gunRecoveryFraction, reticleScreenPoint } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
-import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
+import { createScreenProjectionMemo, projectHullRim, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { flightViewYaw } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
@@ -244,12 +244,8 @@ export function visorUtilityRowShown(doc, win) {
 export function stepHudGLagSpring(spring, targetX, targetY, dt, reducedMotion = false) {
   if (!spring) return { x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 };
   if (reducedMotion) {
-    spring.x = 0;
-    spring.y = 0;
-    spring.vx = 0;
-    spring.vy = 0;
-    spring.targetX = 0;
-    spring.targetY = 0;
+    spring.x = spring.y = spring.vx = spring.vy = 0;
+    spring.targetX = spring.targetY = 0;
     return spring;
   }
   const clampedDt = Math.min(0.05, Math.max(0.001, dt || 1 / 60));
@@ -281,12 +277,11 @@ export function stepHudGLagSpring(spring, targetX, targetY, dt, reducedMotion = 
   return spring;
 }
 
-export function calculateHudGLagTarget(player, dt, lastVel, isBoosting = false) {
+export function calculateHudGLagTarget(player, dt, lastVel, isBoosting = false, out = {}) {
   if (!player) return { x: 0, y: 0 };
   const curVelX = Number.isFinite(player.vel?.x) ? player.vel.x : 0;
   const curVelZ = Number.isFinite(player.vel?.z) ? player.vel.z : 0;
-  const lastVx = lastVel ? (Number.isFinite(lastVel.x) ? lastVel.x : curVelX) : curVelX;
-  const lastVz = lastVel ? (Number.isFinite(lastVel.z) ? lastVel.z : curVelZ) : curVelZ;
+  const lastVx = Number.isFinite(lastVel?.x) ? lastVel.x : curVelX, lastVz = Number.isFinite(lastVel?.z) ? lastVel.z : curVelZ;
   const safeDt = Math.min(0.05, Math.max(0.001, dt || 1 / 60));
 
   const accelX = (curVelX - lastVx) / safeDt;
@@ -310,7 +305,8 @@ export function calculateHudGLagTarget(player, dt, lastVel, isBoosting = false) 
   tx = Math.max(-5.5, Math.min(5.5, tx));
   ty = Math.max(-5.5, Math.min(5.5, ty));
 
-  return { x: tx, y: ty };
+  out.x = tx; out.y = ty;
+  return out;
 }
 
 export function calculateGLocIntensity(sustainedTime) {
@@ -2164,7 +2160,7 @@ export function presentedEntityAnchorPos(state, entity, out, requireCurrentLife 
     if (!requireCurrentLife && mesh.userData?.asteroidInstanceBody) return readPresentedWorldPosition(state, entity, out);
     const origin = state.world && state.world.frameOrigin;
     out.x = pos.x + (origin && Number.isFinite(origin.x) ? origin.x : 0);
-    out.y = requireCurrentLife && Number.isFinite(pos.y) ? pos.y + (Number.isFinite(origin?.y) ? origin.y : 0) : 0;
+    out.y = Number.isFinite(pos.y) ? pos.y + (Number.isFinite(origin?.y) ? origin.y : 0) : entity.pos?.y || 0;
     out.z = pos.z + (origin && Number.isFinite(origin.z) ? origin.z : 0);
     return out;
   }
@@ -2964,7 +2960,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // sleeps — the old instant display:none cut the vignette off at the sustained-turn boundary.
   let _glocHideTimer = null;
   let _glocFraction = 0;
-  const lastPlayerVel = { x: 0, z: 0 };
+  const lastPlayerVel = { id: null, generation: null, x: 0, z: 0 }, lagTarget = { x: 0, y: 0 };
   let gLocSustainedTime = 0;
   let disruptionTimeout = null;
   // One shield break is one disruption: the sim's combat:damage brokeShield event is the only caller, and
@@ -3098,7 +3094,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
   function projectTargetCenter(pos, entity) {
     targetProjectionWorld.x = pos.x;
-    targetProjectionWorld.y = 0;
+    targetProjectionWorld.y = pos.y || 0;
     targetProjectionWorld.z = pos.z;
     return projections.project(targetProjectionWorld, targetProjectionScreen, entity);
   }
@@ -3110,23 +3106,22 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function noseScreenBearing(p) {
     if (!p || !p.pos || !Number.isFinite(p.rot) || typeof helpers.worldToScreen !== 'function') return '';
     const anchor = presentedEntityAnchor(p) || p.pos;
-    noseProjectionWorld.x = anchor.x; noseProjectionWorld.y = 0; noseProjectionWorld.z = anchor.z;
-    const a = projections.project(noseProjectionWorld, noseProjectionScreen, p);
+    const a = projections.project(anchor, noseProjectionScreen, p);
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return '';
     const ax = a.x, ay = a.y;
-    const dx = Math.cos(p.rot) * 40, dz = Math.sin(p.rot) * 40;
+    const pitch = p.pitch || 0, span = Math.cos(pitch) * 40;
+    const dx = Math.cos(p.rot) * span, dy = Math.sin(pitch) * 40, dz = Math.sin(p.rot) * span;
     noseProjectionWorld.x = anchor.x + dx;
+    noseProjectionWorld.y = (anchor.y || 0) + dy;
     noseProjectionWorld.z = anchor.z + dz;
-    const b = projections.project(noseProjectionWorld, noseProjectionScreen, p, dx, dz);
+    const b = projections.project(noseProjectionWorld, noseProjectionScreen, p, dx, dz, dy);
     if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return '';
     return String(Math.round(Math.atan2(b.y - ay, b.x - ax) * 180 / Math.PI));
   }
 
   function targetPixelRadius(pos, worldRadius, center, entity, offScreen = worldRadius * 3) {
-    targetRadiusWorld.x = pos.x + worldRadius;
-    targetRadiusWorld.y = 0;
-    targetRadiusWorld.z = pos.z;
-    const edge = projections.project(targetRadiusWorld, targetRadiusScreen, entity, worldRadius);
+    const edge = projectHullRim(state.render?.camera, projections, entity, pos, worldRadius,
+      targetRadiusWorld, targetRadiusScreen);
     if (!edge.onScreen) return offScreen;
     return Math.max(1, Math.abs(edge.x - center.x));
   }
@@ -3364,7 +3359,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     let x = (typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280) / 2;
     let y = (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720) / 2;
     if (anchor && helpers && typeof helpers.worldToScreen === 'function') {
-      tabCueWorld.x = anchor.x; tabCueWorld.y = 0; tabCueWorld.z = anchor.z;
+      tabCueWorld.x = anchor.x; tabCueWorld.y = anchor.y || 0; tabCueWorld.z = anchor.z;
       const at = projections.project(tabCueWorld, tabCueScreen, player);
       if (at && at.onScreen) { x = at.x; y = at.y; }
     }
@@ -5911,6 +5906,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
     if (!p || isMotionReduced) {
+      lastPlayerVel.id = null;
       stepHudGLagSpring(opticalGLag, 0, 0, frameDt, true);
       gLocSustainedTime = 0;
       if (glocVignette && leanGlocDue(0, 0)) {
@@ -5920,11 +5916,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
     } else {
       const isBoosting = !!(p.boost && p.boost.energy > 0 && state.input && state.input.actions && state.input.actions.boost);
-      const target = calculateHudGLagTarget(p, frameDt, lastPlayerVel, isBoosting);
-      stepHudGLagSpring(opticalGLag, target.x, target.y, frameDt, false);
-
-      lastPlayerVel.x = Number.isFinite(p.vel && p.vel.x) ? p.vel.x : 0;
-      lastPlayerVel.z = Number.isFinite(p.vel && p.vel.z) ? p.vel.z : 0;
+      // Joining a ship already in motion isn't an impulse. Never borrow a previous occupant's drift.
+      const generation = p.occupantGeneration ?? p.generation;
+      const continuous = p.id === lastPlayerVel.id && generation === lastPlayerVel.generation;
+      calculateHudGLagTarget(p, frameDt, continuous ? lastPlayerVel : null, isBoosting, lagTarget);
+      stepHudGLagSpring(opticalGLag, lagTarget.x, lagTarget.y, frameDt, !continuous);
+      lastPlayerVel.id = p.id; lastPlayerVel.generation = generation;
+      lastPlayerVel.x = p.vel?.x; lastPlayerVel.z = p.vel?.z;
 
       // G-LOC sustained turn detection
       let angVel = 0;
@@ -5989,7 +5987,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       // 2 wu/s so a stationary ship shows nothing (never animates at rest).
       {
         const vel = p.vel;
-        const spd = frameSpeed;
+        const vy = vel?.y || 0;
+        const spd = vy ? Math.hypot(frameSpeed, vy) : frameSpeed;
         const wantA = spd > 2 ? 0.9 : 0;
         _proAlpha += (wantA - _proAlpha) * (1 - Math.exp(-6 * frameDt));
         if (_proAlpha <= 0.02 || !helpers.worldToScreen || !p.pos) {
@@ -5997,16 +5996,16 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         } else {
           const k = (p.radius || 6) * 3;
           const inv = 1 / (spd || 1);
-          const ux = vel.x * inv, uz = vel.z * inv;
+          const ux = vel.x * inv, uy = vy * inv, uz = vel.z * inv;
           const pAnchor = presentedEntityAnchor(p) || p.pos;
           progradeWorldA.x = pAnchor.x;
-          progradeWorldA.y = 0;
+          progradeWorldA.y = pAnchor.y || 0;
           progradeWorldA.z = pAnchor.z;
           progradeWorldB.x = pAnchor.x + ux * k;
-          progradeWorldB.y = 0;
+          progradeWorldB.y = progradeWorldA.y + uy * k;
           progradeWorldB.z = pAnchor.z + uz * k;
           const A = projections.project(progradeWorldA, progradeScreenA, p);
-          const B = projections.project(progradeWorldB, progradeScreenB, p, ux * k, uz * k);
+          const B = projections.project(progradeWorldB, progradeScreenB, p, ux * k, uz * k, uy * k);
           let dx = B.x - A.x, dy = B.y - A.y;
           const dl = Math.hypot(dx, dy);
           if (A.onScreen && dl > 0.001) {
@@ -6067,7 +6066,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     // --- Target Arcs: update every frame for smooth 3D tracking ---
     updateTargetBars();
-    flightMarkerSource.reducedMotion = isMotionReduced || flashReduced;
+    flightMarkerSource.reducedMotion = isMotionReduced || flashReduced; flightMarkerSource.camera = state.render?.camera;
     paintFlightMarkers(markerCanvas, flightMarkerSource);
 
   }

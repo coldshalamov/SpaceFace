@@ -945,6 +945,25 @@ test('zoomed in, the words stand off the ball as it is drawn', () => {
   } finally { h.close(); }
 });
 
+test('in chase the release prompt clears the projected haul when world X points into the picture', () => {
+  const chase = { worldToScreen(v, out = {}) {
+    out.x = 640 + v.z * 2; out.y = 360 - v.y * 2; out.onScreen = true; return out;
+  } };
+  const load = crate(20, 12, -95);
+  load.pos.y = 12;
+  const h = rig(1, [load], chase);
+  try {
+    h.state.render = { camera: { matrixWorld: { elements: [0, 0, 1] } } };
+    h.wave(1);
+    frames(48);
+    h.grew(1); h.grew(2); h.grew(3);
+    frames(24);
+    assert.equal(said(h), 'F lets go.');
+    assert.equal(px(h.pin()) + PIN.w, 640 - 190 - 80 - 30);
+    assert.equal(py(h.pin()) + PIN.h / 2, 360 - 24);
+  } finally { h.close(); }
+});
+
 test('the words never cover a danger tell', () => {
   const h = rig(1, [crate(20, 0, 0)]);
   const tell = { placement: null };

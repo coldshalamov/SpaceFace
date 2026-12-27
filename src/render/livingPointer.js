@@ -315,18 +315,18 @@ export function createPointerFrame() {
     core: { on: false, nx: 0, ny: 0, x: 0, z: 0, wpp: 0.5 },
     cast: createCompanionGesture(),
     ship: { on: false, x: 0, z: 0, gx: 0, gz: 0, r: 8, stowing: false, nx: 0, ny: 0 },
-    mark: { on: false, id: null, x: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
+    mark: { on: false, id: null, x: 0, y: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
-    glyph: { on: false, x: 0, z: 0, clear: false }, // clear: off the hull
-    tick: { alpha: 0, x: 0, z: 0, color: null },
-    strand: { on: false, x: 0, z: 0, dx: 0, dz: 0, load: 0 },
+    glyph: { on: false, x: 0, y: 0, z: 0, clear: false }, // clear: off the hull
+    tick: { alpha: 0, x: 0, y: 0, z: 0, color: null },
+    strand: { on: false, x: 0, y: 0, z: 0, dx: 0, dz: 0, load: 0 },
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
     // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
     grip: { on: false, id: null, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, wpp: 0.5, reach: 100,
       load: 0, hot: 0, heavy: 0 },
-    chase: { on: false, x: 0, z: 0, vx: 0, vz: 0, r: 6 },
+    chase: { on: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 6 },
   };
 }
 
@@ -529,7 +529,7 @@ export function createLivingPointer() {
   }
   function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the mark, px
     const px = m.wpp, low = -(pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN + m.r * 0.3) - 11 * px;
-    plane(m.x, 0, m.z, x * px, low + y * px, pilotSight() ? 0 : -m.r * 1.2);
+    plane(m.x, m.y, m.z, x * px, low + y * px, pilotSight() ? 0 : -m.r * 1.2);
     lay(dx * px, dy * px, 0); W = w; DEEP = false;
     tint(WHITE, 1, 0.9); INK = 9;
   }
@@ -549,7 +549,7 @@ export function createLivingPointer() {
     const x1 = reach - (k === 0 ? cut : 0);
     const y0 = height - (k === 2 ? cut : 0);
     const y1 = height - (k === 2 ? length : k === 1 ? cut : 0);
-    plane(m.x, 0, m.z, side * (x0 + x1) * px * 0.5, top * (y0 + y1) * px * 0.5, 0);
+    plane(m.x, m.y, m.z, side * (x0 + x1) * px * 0.5, top * (y0 + y1) * px * 0.5, 0);
     lay(side * (x1 - x0) * px * 0.5, top * (y1 - y0) * px * 0.5, 0);
     DEEP = false; W = k === 1 ? 1.24 : 0.94; HEAT = k === 1 ? 0.54 : 0.22;
     A = m.scout ? 0.46 : m.out ? (k === 1 ? 0 : 0.53) : 0.96;
@@ -559,7 +559,7 @@ export function createLivingPointer() {
   function facet(m, side, r, ax, ay, bx, by, width, alpha, heat) {
     const deep = Math.min(16, m.r * 0.86);
     const y = (ay + by) * 0.5, dy = (by - ay) * 0.5;
-    plane(m.x, 0, m.z, side * r * (ax + bx) * 0.5, r * LEAN * y - markDrop, deep * y);
+    plane(m.x, m.y, m.z, side * r * (ax + bx) * 0.5, r * LEAN * y - markDrop, deep * y);
     lay(side * r * (bx - ax) * 0.5, r * LEAN * dy, deep * dy);
     W = width; A = alpha; HEAT = heat;
   }
@@ -633,10 +633,10 @@ export function createLivingPointer() {
         // Somebody will answer: a point with two arcs going out from it, over the top of the mark.
         const px = m.wpp, high = (pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN - m.r * 0.3) + 9 * px;
         const depth = pilotSight() ? 0 : -m.r * 1.2;
-        if (extra === 0) { plane(m.x, 0, m.z, 0, high, depth); lay(0, 0, 0); W = 1.9; }
+        if (extra === 0) { plane(m.x, m.y, m.z, 0, high, depth); lay(0, 0, 0); W = 1.9; }
         else {
           const n = (extra - 1) % 5, wide = extra > 5 ? 11 : 6.2, ang = Math.PI / 2 + (n - 2) * 0.42;
-          plane(m.x, 0, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, depth);
+          plane(m.x, m.y, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, depth);
           lay(-Math.sin(ang) * wide * 0.2 * px, Math.cos(ang) * wide * 0.2 * px, 0); W = 1;
         }
         DEEP = false; tint(WHITE, 1, 0.8); INK = 9;
@@ -751,12 +751,12 @@ export function createLivingPointer() {
     if (lapT < 0) {
       const ux = speed > 1 ? c.vx / speed : 0, uz = speed > 1 ? c.vz / speed : 1;
       const back = c.r + 5 + j * 5.5, side = Math.sin(F.t * 10 + j * 1.35) * (3 + j * 0.8);
-      X = c.x - ux * back - uz * side; Z = c.z - uz * back + ux * side; Y = 0;
+      X = c.x - ux * back - uz * side; Z = c.z - uz * back + ux * side; Y = c.y;
       HX = ux * 2.6; HZ = uz * 2.6; HY = 0;
     } else {
       const ang = lapT / 0.6 * TAU - j * 0.34, rad = c.r * 1.35 + 4;
       const x = Math.cos(ang), z = Math.sin(ang);
-      X = c.x + x * rad; Z = c.z + z * rad; Y = 0;
+      X = c.x + x * rad; Z = c.z + z * rad; Y = c.y;
       HX = -z * 2.8; HZ = x * 2.8; HY = 0;
     }
   }
@@ -789,7 +789,7 @@ export function createLivingPointer() {
   function placeStrand(j) {
     // Pulled off the aim point, bowed a little, with light running back toward it.
     const s = F.strand, k = (j + 0.5) / 14, bow = Math.sin(k * Math.PI) * 0.1;
-    X = s.x + s.dx * (1 - k) - s.dz * bow; Z = s.z + s.dz * (1 - k) + s.dx * bow; Y = 0;
+    X = s.x + s.dx * (1 - k) - s.dz * bow; Z = s.z + s.dz * (1 - k) + s.dx * bow; Y = s.y;
     HX = s.dx * 0.03; HZ = s.dz * 0.03; HY = 0;
     const wave = F.reduced ? 0.5 : 0.5 + 0.5 * Math.cos(TAU * k - F.t * 6);
     DEEP = false; W = 0.9 + 0.3 * k; INK = 6;
@@ -1039,7 +1039,7 @@ export function createLivingPointer() {
       const lead = owner[MARK][0], r = markSpan;
       const focus = smooth((r / m.wpp - 15) / 21) * (1 - smooth(F.pilotView * 2));
       const settled = lead < 0 ? 0 : smooth((run[lead] - 0.60) / 0.40);
-      put(SHAPE_ORBIT, m.x, 0, m.z, m.ready && !F.calm ? 1 : 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
+      put(SHAPE_ORBIT, m.x, m.y, m.z, m.ready && !F.calm ? 1 : 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
         m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), markDrop);
     }
     for (let layer = 1; layer <= 3; layer++) {
@@ -1050,8 +1050,8 @@ export function createLivingPointer() {
       }
       if (layer === 2) {
         const g = F.glyph, t = F.tick;
-        if (g.on) put(SHAPE_GLYPH, g.x, 0, g.z, 0, 0, OVER, g.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
-        if (t.alpha > 0) put(SHAPE_TICK, t.x, 0, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
+        if (g.on) put(SHAPE_GLYPH, g.x, g.y, g.z, 0, 0, OVER, g.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
+        if (t.alpha > 0) put(SHAPE_TICK, t.x, t.y, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
       }
     }
     // The sight is last, so nothing the swarm does can ever cover it.

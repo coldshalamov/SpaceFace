@@ -6,6 +6,7 @@
 // loudspeaker), a round card, a lesson or the pilot cards, and is cut at once if one arrives.
 // What happens to them (a wall, a press, being let go) talks over their small talk, never the reverse.
 import { ensureStyle } from './kit/style.js';
+import { projectHullRim } from './flightViewProjection.js';
 import { visibleTeachingCardId, swarmRoundLessonState } from './swarmTeaching.js';
 import { flightWarningByState } from './hudAvoidRects.js';
 import { swarmOpenerId } from './swarmGlass.js';
@@ -51,7 +52,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   let coreId = null;
   let lumpRadius = 0;
   let boardedAt = 0;
-  const lastPos = { x: 0, z: 0 };
+  const lastPos = { x: 0, y: 0, z: 0 };
   let lookAt = 0;
   let pending = null;
   let saying = null;
@@ -144,14 +145,12 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   function place(layer, word) {
     if (!helpers?.worldToScreen) return hide();
     const pos = state.entities?.get?.(coreId)?.pos || lastPos;
-    lastPos.x = pos.x; lastPos.z = pos.z;
-    world.x = pos.x; world.z = pos.z;
-    const centre = helpers.worldToScreen(world, screen);
-    if (!centre || centre.onScreen === false || !Number.isFinite(centre.x)) return hide();
+    lastPos.x = pos.x; lastPos.y = pos.y || 0; lastPos.z = pos.z;
+    const centre = helpers.worldToScreen(lastPos, screen);
+    if (!centre || centre.onScreen === false || centre.behind || !Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return hide();
     const cx = centre.x, cy = centre.y;
-    world.x = pos.x + lumpRadius;
-    const rim = helpers.worldToScreen(world, screen);
-    const r = rim && Number.isFinite(rim.x) ? Math.hypot(rim.x - cx, rim.y - cy) : 0;
+    const rim = projectHullRim(state.render?.camera, helpers.worldToScreen, null, lastPos, lumpRadius, world, screen);
+    const r = rim && Number.isFinite(rim.x) && Number.isFinite(rim.y) ? Math.hypot(rim.x - cx, rim.y - cy) : 0;
     node.hidden = false;
     // Measured once a line: its words do not change while it is up.
     if (!width) { width = node.offsetWidth || 260; height = node.offsetHeight || 26; }

@@ -55,6 +55,7 @@
 
 import { bindToolUses, loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { ensureStyle } from './kit/style.js';
+import { projectHullRim } from './flightViewProjection.js';
 import {
   swarmTeachingVerb,
   isPlayerThrowTag,
@@ -1030,10 +1031,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   /** Project a world point to the viewport. Null off screen, behind the camera, or with no projector. */
-  function project(x, z) {
+  function project(x, z, y = 0) {
     const w2s = helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen : null;
     if (!w2s) return null;
-    projIn.x = x; projIn.y = 0; projIn.z = z;
+    projIn.x = x; projIn.y = y; projIn.z = z;
     projOut.onScreen = false;
     let p = null;
     try { p = w2s(projIn, projOut); } catch { p = null; }
@@ -1047,13 +1048,13 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
 
   /** The subject's centre now (alive members only), projected; null when none is on screen. */
   function subjectPoint(ids) {
-    let x = 0, z = 0, n = 0;
+    let x = 0, y = 0, z = 0, n = 0;
     for (const id of ids || []) {
       const e = state?.entities?.get?.(id);
       if (!e || e.alive === false || !e.pos) continue;
-      x += e.pos.x; z += e.pos.z; n++;
+      x += e.pos.x; y += e.pos.y || 0; z += e.pos.z; n++;
     }
-    return n ? project(x / n, z / n) : null;
+    return n ? project(x / n, z / n, y / n) : null;
   }
 
   function paintLesson(rl) {
@@ -1090,8 +1091,17 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
 
   /** How far from `pt`, where `body` is drawn, its rim is drawn when it is `wide` WU across half. */
   function drawnReach(body, pt, wide) {
-    const rim = project(body.pos.x + wide, body.pos.z) || project(body.pos.x - wide, body.pos.z);
-    return rim ? Math.hypot(rim.x - pt.x, rim.y - pt.y) : 0;
+    // When the near edge is off screen a clipped projector can still see the opposite edge.
+    for (let side = 1; side >= -1; side -= 2) {
+      let rim;
+      try {
+        rim = projectHullRim(state.render?.camera, helpers.worldToScreen, body, body.pos, side * wide, projIn, projOut);
+      } catch { continue; }
+      if (rim && !rim.behind && rim.onScreen !== false && Number.isFinite(rim.x) && Number.isFinite(rim.y)) {
+        return Math.hypot(rim.x - pt.x, rim.y - pt.y);
+      }
+    }
+    return 0;
   }
 
   /** How far from `pt` the words start, px: thirty, and more where the body is drawn wider than that. */
@@ -1109,7 +1119,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const hold = state?.lineProgression?.presentationHold;
     if (!(hold?.lumpRadius > 0) || rl.subjectIds.includes(hold.targetId)) return null;
     const ball = state.entities?.get?.(hold.targetId);
-    const at = ball?.pos && ball.alive !== false ? project(ball.pos.x, ball.pos.z) : null;
+    const at = ball?.pos && ball.alive !== false ? project(ball.pos.x, ball.pos.z, ball.pos.y) : null;
     const half = at ? drawnReach(ball, at, hold.lumpRadius) + 8 : 0;
     return at && { left: at.x - half, right: at.x + half, top: at.y - half, foot: at.y + half };
   }
@@ -1122,7 +1132,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const tell = flightWarningByState.get(state)?.placement;
     if (tell) add(tell.x, tell.y, tell.width / 2, tell.height / 2, true);
     const ship = state?.entities?.get?.(state.playerId);
-    const at = ship?.pos && ship.alive !== false ? project(ship.pos.x, ship.pos.z) : null;
+    const at = ship?.pos && ship.alive !== false ? project(ship.pos.x, ship.pos.z, ship.pos.y) : null;
     if (at) {
       const half = Math.max(SHIP_CLEAR_PX, drawnReach(ship, at, Number(ship.radius) || 0));
       add(at.x, at.y, half, half, false);
@@ -1286,7 +1296,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         const player = state.entities.get(state.playerId);
         if (ropedId(state) != null || telekinesisStage(state) !== 'enemies' || !player?.pos || player.alive === false) return null;
         if (rl.visible && isLooseWreck(state.entities.get(rl.subjectIds[0])) && subjectPoint(rl.subjectIds)) return rl.subjectIds;
-        const near = nearest(state.entities.values(), player, e => isLooseWreck(e) && project(e.pos.x, e.pos.z));
+        const near = nearest(state.entities.values(), player, e => isLooseWreck(e) && project(e.pos.x, e.pos.z, e.pos.y));
         return near ? [near.id] : [];
       }
       case 'bouncedOff': {

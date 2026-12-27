@@ -1,6 +1,7 @@
 import { BINDINGS, missionLogPadRoute, gamepadGlyphForAction, getGamepadPromptRevision, getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 
 function defaultPromptState(scheme) {
   return {
@@ -45,14 +46,14 @@ function dropUnboundHints(text) {
   return out;
 }
 
-function buildKbmPrompts(state) {
-  const built = buildKbmPromptsRaw(state);
+function buildKbmPrompts(state, helm) {
+  const built = buildKbmPromptsRaw(state, helm);
   const out = {};
   for (const [k, v] of Object.entries(built)) out[k] = dropUnboundHints(v);
   return out;
 }
 
-function buildKbmPromptsRaw(state) {
+function buildKbmPromptsRaw(state, helm) {
   const scheme = schemeOf(state);
   const forward = promptKey(state, 'forward');
   const forwardFirst = firstKey(state, 'forward');
@@ -77,7 +78,7 @@ function buildKbmPromptsRaw(state) {
   const mapChart = `${BINDINGS.localmap.label} map  •  ${BINDINGS.starmap.label} chart`;
 
   const classic = {
-    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${roll} roll  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
+    flight: `${helm || `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim`}  •  Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${roll} roll  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
     mining: `${mine} select · hold to mine  •  ${beam} site beam  •  Release to cool  •  Fly through cargo drift  •  ${tether} rope, then ${BINDINGS.drill.label} enter asteroid  •  Tab next signal`,
     combat: `Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${roll} roll to dodge`,
     station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
@@ -94,7 +95,7 @@ function buildKbmPromptsRaw(state) {
   if (scheme === 'pilot') {
     return {
       ...classic,
-      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  Hold ${fire} to fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${roll} roll  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
+      flight: `${helm || `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim`}  •  Hold ${fire} to fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${roll} roll  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
       combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Hold ${fire} to fire  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${roll} roll to dodge`,
       tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Rope: tap to latch, tap again to let go.`,
       firstFlight: `${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop. ${yaw} turn. Mouse aims.`,
@@ -108,12 +109,12 @@ function padGlyph(action) {
   return gamepadGlyphForAction(action) || '';
 }
 
-function buildPadPrompts() {
+function buildPadPrompts(helm) {
   const fire = padGlyph('fire');
   const heldFire = fire && `Hold ${fire} to fire`;
   const target = padGlyph('cycleTarget');
   return Object.freeze(Object.fromEntries(Object.entries({
-  flight: `Left stick fly  •  Right stick aim  •  ${heldFire}  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
+  flight: `${helm || 'Left stick fly  •  Right stick aim'}  •  ${heldFire}  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${helm ? '' : `${padGlyph('brake')} brake  •  `}${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
   mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
   combat: `${heldFire}  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb, again to detonate  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,
@@ -128,8 +129,9 @@ function buildPadPrompts() {
   }).map(([key, line]) => [key, dropUnboundHints(line)])));
 }
 
+const TOUCH_FLIGHT_ACTIONS = 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions';
 const TOUCH_PROMPTS = Object.freeze({
-  flight: 'Left side: drag to fly  •  Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
+  flight: 'Left side: drag to fly  •  ' + TOUCH_FLIGHT_ACTIONS,
   mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
   combat: 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the left side sideways twice to dodge',
   station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
@@ -250,10 +252,37 @@ export function telekinesisStage(state) {
   return Array.isArray(tk.boxes) && tk.boxes.length ? 'holding' : 'drawing';
 }
 
+function chaseHelm(state, device, tutorial) {
+  const lead = tutorial ? 'Follow the yellow nav arrow. ' : '';
+  if (device === 'gamepad' || device === 'touch') {
+    const pad = device === 'gamepad';
+    const brake = pad ? padGlyph('brake') : 'Back';
+    const start = pad ? 'Move left stick' : 'Drag on the left';
+    return lead + `${start} to cruise. Push to dive, pull to climb.`
+      + (brake ? ` Hold ${brake} to brake.` : '') + (pad ? ' Right stick aims.' : ' Aim on the right.');
+  }
+  const words = ['Steer to start cruising.'];
+  const dive = firstKey(state, 'forward'), climb = firstKey(state, 'reverse');
+  const left = firstKey(state, 'yawLeft'), right = firstKey(state, 'yawRight');
+  const brake = firstKey(state, 'brake');
+  if (dive) words.push(`${dive} dives.`);
+  if (climb) words.push(`${climb} climbs.`);
+  if (left && right) words.push(`${left}/${right} bank.`);
+  if (brake) words.push(`${brake} brakes.`);
+  return lead + words.join(' ') + ' Mouse aims.';
+}
+
 export function controlPrompt(key, modality = getPromptDevice(), state = null) {
   if (key === 'rope') key = 'tether';
   if (Object.hasOwn(TOUCH_ACTION, key)) {
     return actionKey(state || _promptState || defaultPromptState(_kbmScheme), key, modality);
+  }
+  const live = state || _promptState;
+  if (live && (key === 'tutorialFlight' || key === 'firstFlight' || key === 'flight') && isChaseFlight(live)) {
+    const helm = chaseHelm(live, modality, key === 'tutorialFlight');
+    if (key !== 'flight') return helm;
+    if (modality === 'touch') return helm + '  •  ' + TOUCH_FLIGHT_ACTIONS;
+    return modality === 'gamepad' ? buildPadPrompts(helm).flight : buildKbmPrompts(live, helm).flight;
   }
   if (modality === 'gamepad') return CONTROL_PROMPTS.gamepad[key] || CONTROL_PROMPTS.kbm[key] || '';
   if (modality === 'kbm' || !CONTROL_PROMPTS[modality]) {

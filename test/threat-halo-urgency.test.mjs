@@ -163,6 +163,26 @@ test('harmless contacts never surface and mass still anchors the top slot', () =
   }
 });
 
+test('seeker slots use flight distance and put a missile directly astern on the bottom edge', t => {
+  const previous = globalThis.document;
+  globalThis.document = mockDocument().document;
+  t.after(() => { globalThis.document = previous; });
+  const halo = createThreatHalo(document.createElement('div'), busOf());
+  t.after(() => halo.destroy());
+  const p = player();
+  p.pos.y = 45;
+  const seeker = (x, y) => ({ id: x, alive: true, type: 'projectile', pos: { x, y, z: 0 },
+    data: { kind: 'missile', targetId: p.id } });
+  const state = { tick: 10, simTime: 10 / 60, playerId: p.id,
+    entityList: [p, seeker(1, 0), seeker(10, 45), seeker(20, 45), seeker(30, 45)] };
+  halo.update(p, state, (point, out) => {
+    assert.equal(point.y, point.x === 1 ? 0 : 45);
+    return Object.assign(out, { x: point.x === 20 ? 100 : point.x === 30 ? -50 : 640,
+      y: point.x === 1 ? -50 : 360, behind: point.x === 10 || point.x === 20, onScreen: false });
+  });
+  assert.deepEqual(halo.records.missiles.filter(m => m.show).map(m => m.edge), ['bottom', 'right', 'left']);
+});
+
 test('no arc lands on the projected objective marker', () => {
   const mock = mockDocument();
   const oldDoc = globalThis.document;

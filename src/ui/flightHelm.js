@@ -20,6 +20,7 @@ import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js'
 import { resolveAutopilotTarget } from '../core/flight/flightPresentationReads.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
 import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, stationDisplayName } from './berthOffer.js';
+import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
 import { promptLabel } from './bindings.js';
 import { inSwarmRun } from './swarmGlass.js';
@@ -227,6 +228,7 @@ export function createFlightHelm(root, state, hooks = {}) {
   const sMouth = { x: 0, y: 0, onScreen: false };
   const sBerth = { x: 0, y: 0, onScreen: false };
   const sOffer = { x: 0, y: 0, onScreen: false };
+  const offerEdge = {};
 
   function updateMode(shared) {
     const who = resolveFlightSteerer(state);
@@ -302,7 +304,7 @@ export function createFlightHelm(root, state, hooks = {}) {
       setHidden(offer, false);
       offerShown = true;
       // The lane may reuse the projector's output before delivery.
-      const point = { x: at.x, y: at.y, onScreen: at.onScreen };
+      const point = { x: at.x, y: at.y, onScreen: at.onScreen, behind: at.behind };
       if (requestHudSize(offer, (width, height) => {
         offerW = Math.round(width);
         offerH = Math.round(height);
@@ -321,7 +323,7 @@ export function createFlightHelm(root, state, hooks = {}) {
     const bottom = h - 268;
     const left = 24;
     const right = w - 24;
-    const onScreen = at.onScreen !== false && at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
+    const onScreen = !at.behind && at.onScreen !== false && at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
     const column = Math.min(380, w * 0.3);
     const COLUMN_DEPTH = 320;
     const STATION_CLEARANCE = 34;
@@ -386,8 +388,11 @@ export function createFlightHelm(root, state, hooks = {}) {
       // Edge of the safe field toward the station, the arrow pointing at it.
       const cx = w / 2;
       const cy = (top + bottom) / 2;
-      const dx = at.x - cx;
-      const dy = at.y - cy;
+      // Behind the camera, undo the mirrored perspective divide about the viewport centre
+      // before intersecting the bearing with the smaller, asymmetric prompt area.
+      const rear = at.behind && resolveFlightEdgePlacement(w, h, at, 34, offerEdge);
+      const dx = rear ? Math.cos(rear.angleRad) : at.x - cx;
+      const dy = rear ? Math.sin(rear.angleRad) : at.y - cy;
       const len = Math.hypot(dx, dy) || 1;
       const sx = dx === 0 ? Infinity : ((dx > 0 ? right - offerW / 2 : left + offerW / 2) - cx) / dx;
       const sy = dy === 0 ? Infinity : ((dy > 0 ? bottom - offerH / 2 : top + offerH / 2) - cy) / dy;
@@ -471,8 +476,9 @@ export function createFlightHelm(root, state, hooks = {}) {
     const ship = project(view.pilot.pos, sShip);
     scratchWorld.x = view.berth.pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = view.berth.pos.z;
     const berth = project(scratchWorld, sBerth);
+    if (mouthWorld) mouthWorld.y = scratchWorld.y;
     const mouth = mouthWorld ? project(mouthWorld, sMouth) : null;
-    if (!ship || !berth) { hideLane(); return; }
+    if (!ship || !berth || ship.behind || berth.behind || mouth?.behind) { hideLane(); return; }
     setAttr(lane, 'viewBox', `0 0 ${w} ${h}`);
     // Start a little ahead of the ship so the lane never draws over the hull.
     const firstX = mouth ? mouth.x : berth.x;

@@ -1,5 +1,6 @@
 import { HUD_TEXT_FLOOR_PX } from './hudSize.js';
 import { watchPalette } from './accessibility.js';
+import { projectHullRim } from './flightViewProjection.js';
 // One full-screen 2D canvas for non-interactive flight world markers.
 // The HUD writes CSS-pixel geometry; this module owns resizing, DPR scaling and the palette.
 export function createMarkerCanvas(host, { before = null, label = 'Flight world markers' } = {}) {
@@ -1018,14 +1019,14 @@ export const masslineMarkRecord = {
   ghost: { show: false, hot: false, count: 0, points: [] },
   threat: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
   snag: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
-  cloak: { show: false, x: 0, z: 0, radius: 0 },
-  orbit: { show: false, x: 0, z: 0, radius: 0 },
+  cloak: { show: false, x: 0, y: 0, z: 0, radius: 0 },
+  orbit: { show: false, x: 0, y: 0, z: 0, radius: 0 },
 };
 
 const ML_PROJECT_WORLD = { x: 0, y: 0, z: 0 };
 const ML_PROJECT_SCREEN = { x: 0, y: 0, onScreen: false };
-function mlProject(project, x, z) {
-  ML_PROJECT_WORLD.x = x; ML_PROJECT_WORLD.y = 0; ML_PROJECT_WORLD.z = z;
+function mlProject(project, x, z, y = 0) {
+  ML_PROJECT_WORLD.x = x; ML_PROJECT_WORLD.y = y; ML_PROJECT_WORLD.z = z;
   const s = project(ML_PROJECT_WORLD, ML_PROJECT_SCREEN);
   return s && Number.isFinite(s.x) && Number.isFinite(s.y) ? s : null;
 }
@@ -1036,7 +1037,7 @@ function strokeWorldPath(ctx, project, points, count = points ? points.length : 
   for (let i = 0; i < count; i++) {
     const p = points[i];
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-    const s = mlProject(project, p.x, p.z);
+    const s = mlProject(project, p.x, p.z, p.y);
     if (!s) continue;
     const x = Math.round(s.x * 10) / 10;
     const y = Math.round(s.y * 10) / 10;
@@ -1047,12 +1048,12 @@ function strokeWorldPath(ctx, project, points, count = points ? points.length : 
   return n;
 }
 
-function cornerTicks(ctx, project, ring, color, width, alpha) {
-  const center = mlProject(project, ring.x, ring.z);
+function cornerTicks(ctx, project, camera, ring, color, width, alpha) {
+  const center = mlProject(project, ring.x, ring.z, ring.y);
   if (!center) return;
   const cx = center.x, cy = center.y;
-  const edge = mlProject(project, ring.x + ring.radius, ring.z);
-  if (!edge) return;
+  const edge = projectHullRim(camera, project, null, ring, ring.radius, ML_PROJECT_WORLD, ML_PROJECT_SCREEN);
+  if (!edge || !Number.isFinite(edge.x)) return;
   const r = Math.max(6, Math.abs(edge.x - cx));
   const k = Math.max(6, Math.min(18, r * 0.28));
   ctx.save();
@@ -1080,7 +1081,7 @@ export function tweenedMarkPoint(mark, now, reduced) {
 }
 
 /** Massline world marks (ghost, cut/snag glyphs, cloak and orbit ticks), from masslineHud.js lean records. */
-export function drawMasslineMarks(ctx, layer, ml, project, now) {
+export function drawMasslineMarks(ctx, layer, ml, project, now, camera) {
   if (!ml || !ml.active || typeof project !== 'function') return;
   const reduced = !!ml.reducedMotion;
   if (ml.ghost.show && ml.ghost.count >= 2) {
@@ -1124,8 +1125,8 @@ export function drawMasslineMarks(ctx, layer, ml, project, now) {
     ctx.beginPath(); ctx.moveTo(21, 0); ctx.lineTo(21, 22); ctx.stroke();
     ctx.restore();
   }
-  if (ml.cloak.show) cornerTicks(ctx, project, ml.cloak, layer.colors.bone62, 1.4, .62);
-  if (ml.orbit.show) cornerTicks(ctx, project, ml.orbit, 'rgba(140,190,235,0.52)', 1.2, 1);
+  if (ml.cloak.show) cornerTicks(ctx, project, camera, ml.cloak, layer.colors.bone62, 1.4, .62);
+  if (ml.orbit.show) cornerTicks(ctx, project, camera, ml.orbit, 'rgba(140,190,235,0.52)', 1.2, 1);
 }
 
 export function paintFlightMarkers(layer, source = {}) {
@@ -1138,7 +1139,7 @@ export function paintFlightMarkers(layer, source = {}) {
   // layer under the markers (z6), the threat halo over them (z13).
   if (source.floorPads) drawFloorPadDots(ctx, layer, source.floorPads);
   const project = source.projections?.active ? source.projections.project : source.worldToScreen;
-  if (source.massline && project) drawMasslineMarks(ctx, layer, source.massline, project, now);
+  if (source.massline && project) drawMasslineMarks(ctx, layer, source.massline, project, now, source.camera);
   drawThreatRing(ctx, layer, source.threatRing, layer.width, layer.height);
   if (source.contactMarkRecs) {
     const recs = source.contactMarkRecs;
