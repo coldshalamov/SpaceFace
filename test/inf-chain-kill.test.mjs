@@ -9,6 +9,7 @@ import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createGameState } from '../src/core/gameState.js';
+import { WEAPONS } from '../src/data/weapons.js';
 import { readFileSync } from 'node:fs';
 import { createBus } from '../src/core/eventBus.js';
 import { combat } from '../src/systems/combat.js';
@@ -89,8 +90,17 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
     assert.equal(witness.firstId,first.id); assert.equal(witness.firstGeneration,first.occupantGeneration);
     assert.equal(witness.wreckId,wreck.id); assert.equal(witness.wreckGeneration,wreck.occupantGeneration);
     assert.ok(Object.isFrozen(witness));
-    fighter.onHit({targetId:wreck.id,ownerId:h.state.playerId,weaponId:'wpn_autocannon_s',
-      damagePacket:{channels:{kinetic:0},impulse:{x:100,z:0},source:{kind:'weapon',weaponId:'wpn_autocannon_s',impulseProvenance:'weapon_hit'}}});
+    // Shedding a shard kicks the wreck sideways. Spend the transverse part
+    // of one concussion round cancelling that drift, then send the rest forward.
+    const gun = WEAPONS.find(w => w.id === 'wpn_concussion_cannon_s');
+    const dx = second.pos.x - wreck.pos.x, dz = second.pos.z - wreck.pos.z;
+    const distance = Math.hypot(dx, dz), ux = dx / distance, uz = dz / distance;
+    const side = wreck.mass * (wreck.vel.x * uz - wreck.vel.z * ux);
+    assert.ok(Math.abs(side) < gun.environmentImpulsePerHit, 'one authored shove can correct the drift');
+    const along = Math.sqrt(gun.environmentImpulsePerHit ** 2 - side ** 2);
+    const impulse = { x: along * ux - side * uz, z: along * uz + side * ux };
+    fighter.onHit({targetId:wreck.id,ownerId:h.state.playerId,weaponId:gun.id,
+      damagePacket:{channels:{kinetic:0},impulse,source:{kind:'weapon',weaponId:gun.id,impulseProvenance:gun.impulseProvenance}}});
     assert.equal(readRecentImpulseProvenance(wreck,h.state.tick)?.actorId,h.state.playerId,'actual combat impulse records ownership');
     h.step(240,{after(){if(second.alive===false)return false;}});
     const deaths=events.filter(e=>e.type==='entity:killed'); const chains=events.filter(e=>e.type==='combat:chainKill');

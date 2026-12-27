@@ -19,7 +19,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
-import { circleIntersectsBossShape, readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
+import { circleIntersectsBossShape, ironMawPart, readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import { capitalBossReadouts } from '../src/presentation/capitalBossPresentation.js';
@@ -599,7 +599,13 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const previousRecoveryEnd = fight.nextAt;
       const openedRecovery = fight.recovery;
       const previousRecoveryDuration = openedRecovery?.durationTicks;
-      if (lethal) boss.hull = boss.hullMax * 0.25;
+      if (lethal) {
+        // This fixture jumps past two parts between score ticks. Stamp the
+        // final part as the score would, without advancing the open jaw.
+        boss.hull = boss.hullMax * 0.25;
+        boss.data.hullPartEnd = ironMawPart(boss).end;
+        assert.equal(boss.data.hullPartEnd, 0);
+      }
       const hullBefore = boss.hull;
       const incomingSpeed = 160;
       // Let go two ticks before it touches the far rim, so it is known as a throw when the jaw has it.
