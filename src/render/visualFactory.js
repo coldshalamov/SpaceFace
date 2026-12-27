@@ -3115,7 +3115,7 @@ function blinkerFixture(color, scale, phase, blinkers) {
 // absolutes here would stomp the approach-reactive spins every render pass.
 function animateStation(host, blinkers) {
   if (!host || !blinkers.length) return;
-  host.frustumCulled = false; // keep blinkers ticking while the core is on-screen
+  if (blinkers.length !== 1 || blinkers[0] !== host) host.frustumCulled = false; // A remote host drives its visible lamps.
   host.onBeforeRender = () => {
     const t = nowSec();
     for (let i = 0; i < blinkers.length; i++) {
@@ -6948,14 +6948,20 @@ function buildCircuitZone(e, ringRadius) {
 // Route/nav buoy: a mast + fins + head lens scaled to the entity radius (lane beacons ~14,
 // story buoys ~5). Lane beacons carry data.laneBeaconDead — the OFFLINE tell is a dark unlit
 // lens so the dropout reads before the drive drops, matching the scanner label's contract.
-// Live beacons blink amber via the shared animateStation driver hosted on the mast mesh.
+// The live optic blinks on its own draw. The whole housing can share the hardware instance pool.
+function enamelledHardware() {
+  return getMaterial('payload:volatile:containment', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: true, roughness: 0.5, metalness: 0.68,
+  }), SHARED_MATERIAL_ROLE.HULL));
+}
+
 function buildBeacon(e) {
   const ringRadius = e && e.data && e.data.circuitMark === true ? Number(e.data.ringRadius) : 0;
   if (ringRadius > 4) return buildCircuitZone(e, ringRadius);
   const R = Math.max(1, (e && e.radius) || 10);
   const dead = !!(e && e.data && e.data.laneBeaconDead);
   const g = new THREE.Group();
-  const mast = buildBuoyHousing(g);
+  buildBuoyHousing(g, enamelledHardware());
   const lens = new THREE.Mesh(
     getGeometry('beacon:lens', buoyOptic),
     dead
@@ -6970,7 +6976,7 @@ function buildBeacon(e) {
   if (!dead) {
     lens.userData.blink = { phase: (hashId(e && e.id) % 97) / 97, hz: 0.55, base: 3.2 };
     lens.userData.spacefaceTags = { damageRole: 'navLight', vfxRole: 'navBlinker' };
-    animateStation(mast, [lens]);
+    animateStation(lens, [lens]);
   }
   g.scale.setScalar(R);
   g.userData.kind = 'beacon';
@@ -7113,10 +7119,7 @@ function buildVolatilePod(e) {
   );
   bottle.name = 'VolatilePod_Bottle';
   // Motion owns child zero, so keep the containment fittings under the bottle.
-  const cage = new THREE.Mesh(volatileContainmentGeometry(lamp),
-    getMaterial('payload:volatile:containment', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0xffffff, vertexColors: true, roughness: 0.5, metalness: 0.68,
-    }), SHARED_MATERIAL_ROLE.HULL)));
+  const cage = new THREE.Mesh(volatileContainmentGeometry(lamp), enamelledHardware());
   cage.name = 'VolatilePod_ContainmentAndValve';
   bottle.add(cage);
   g.add(bottle);

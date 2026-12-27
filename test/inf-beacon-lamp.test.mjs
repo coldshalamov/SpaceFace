@@ -171,10 +171,25 @@ test('the running light sits on the caged buoy and its amber shutter blinks inde
   const a = factory.build(entity), b = factory.build({ ...entity, id:71 });
   const mast = a.getObjectByName('RouteBuoy_mast');
   const optic = a.getObjectByName('RouteBuoy_optic');
-  assert.ok(mast && optic && a.getObjectByName('RouteBuoy_vanes'));
-  assert.equal(a.children.length, 4, 'three blades share one finish and draw');
+  assert.ok(mast && optic);
+  assert.equal(a.children.length, 2, 'mast, ballast and vanes share one rigid draw');
+  assert.equal(mast.geometry, b.getObjectByName('RouteBuoy_mast').geometry);
+  assert.equal(mast.material, b.getObjectByName('RouteBuoy_mast').material);
+  assert.equal(mast.material.userData.spacefaceSharedMaterialRole, 'hull');
+  assert.equal(mast.onBeforeRender, THREE.Mesh.prototype.onBeforeRender);
+  assert.notEqual(optic.onBeforeRender, THREE.Mesh.prototype.onBeforeRender);
+  assert.ok(mast.geometry.index.count / 3 <= 928);
+  const pos = mast.geometry.getAttribute('position');
+  for (let blade = 0; blade < 3; ++blade) {
+    const a = blade * Math.PI * 2 / 3;
+    let span = 0;
+    for (let i = 0; i < pos.count; ++i) if (Math.abs(pos.getY(i)) < .35) {
+      span = Math.max(span, pos.getX(i) * Math.cos(a) + pos.getZ(i) * Math.sin(a));
+    }
+    assert.ok(span > .49, 'the folded vanes keep their full span');
+  }
   const { min, max } = mast.geometry.boundingBox;
-  assert.ok(min.y < 0 && max.y > 1);
+  assert.ok(min.y < -.87 && max.y > 1);
   const service = new BeaconLampLayer();
   const lane = buoy({ ...entity, view:{root:a} });
   service.update([lane], NOW, false);

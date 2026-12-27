@@ -151,7 +151,9 @@ test('live lane beacons receive a lit nav-buoy visual instead of failing hidden'
   assert.equal(root.visible, true);
   assert.equal(root.userData.visualLanguage, 'route-nav-buoy');
   assert.equal(root.userData.animated, true);
-  assert.ok(receipt.geometryTypes.length >= 4, 'beacon needs mast, base, fins, and lens');
+  assert.deepEqual(receipt.meshNames, ['RouteBuoy_mast', 'RouteBuoy_optic']);
+  const body = root.getObjectByName('RouteBuoy_mast').geometry.boundingBox;
+  assert.ok(body.min.y < -.87 && body.max.y > 1 && body.max.x > .49, 'full ballast, mast and fin reach');
   assert.ok(!root.userData.visualBuildFailed, 'beacon must not render as an invisible failure root');
 });
 
@@ -165,7 +167,9 @@ test('dead lane beacons read as unlit props', () => {
   const receipt = inspect(root);
   assert.equal(root.visible, true);
   assert.equal(root.userData.animated, false);
-  assert.ok(receipt.geometryTypes.length >= 4);
+  assert.deepEqual(receipt.meshNames, ['RouteBuoy_mast', 'RouteBuoy_optic']);
+  const lens = root.getObjectByName('RouteBuoy_optic');
+  assert.ok(lens.material.emissiveIntensity < .25 && !lens.userData.blink);
 });
 
 test('lane traffic freighters receive a hauler visual instead of failing hidden', () => {
