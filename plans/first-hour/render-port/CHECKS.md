@@ -2,7 +2,11 @@
 
 [Current assignment](GOAL.md) · [CPU reference](CPU.md) · [Renderer reference](WORK.md). Use PowerShell from the isolated checkout. Run only the check that decides the next edit.
 
-## Adventure drawing
+## Optional speed experiments only
+
+Foundation changes use the structural and behavior checks in [GOAL](GOAL.md). No timing threshold, AB/BA run or quiet machine is required to accept a refactor. Inconclusive timings never require reverting one.
+
+### Adventure drawing
 
 Keep the old experiment and the shared checkout intact. Start a dedicated `foundation/` branch at the published game plus the updated tools. Pin the actual SHA once. Never repin after an edit.
 
@@ -12,7 +16,7 @@ $port = 'scripts/engine/render-port'
 node "$port/queue.mjs" --start --ref=$base
 ```
 
-Startup only prints the experiment and the pinned SHA. It never reserves memory or boots a game. Use the A4 and R6 checks for presentation bindings and GPU timing attribution alongside the test for the actual edit. On exit 75 let the machine recover and use focused GitHub checks. The other cards are references.
+Startup prints the active foundation assignment and the pinned SHA. It never reserves memory or boots a game. Use the A4 and R6 checks for presentation bindings and GPU timing attribution alongside the test for the actual edit. On exit 75 let the machine recover and use focused GitHub checks. The other cards are references.
 
 **Before one production edit** use the frozen frame. Start at 720p. If a recent comparable timing already exists, use it. The GPU command takes its resolution from the environment. Run it only if it distinguishes a costly pass from CPU work or a driver wait.
 
@@ -81,7 +85,7 @@ gh run view $run --job $job --log-failed | Select-String 'FAIL|diverging tick|no
 
 ## Independent review
 
-Review the measured patch before integration. Use the lead and a second engineer, or the authorized Sonnet reviewer. A separate paid process is optional. Review directly if the CLI is unavailable. Resolve concrete defects before expanding the approach. No new paid sessions without authorization. Never shrink the implementation or delete tests for a review tool.
+Review the structural outcome and direct tests before integration. For speed-only work include matched timings. Use the lead and a second engineer, or the authorized Sonnet reviewer. A separate paid process is optional. Review directly if the CLI is unavailable. Resolve concrete defects before expanding the approach. No new paid sessions without authorization. Never shrink the implementation or delete tests for a review tool.
 
 ```powershell
 $range = @("--base=$base","--ref=$sha","--branch=$candidateBranch")

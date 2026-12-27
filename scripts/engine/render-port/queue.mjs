@@ -19,8 +19,8 @@ if (list || begin || job !== undefined) {
   else {
     if (begin) {
       const base = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], { encoding: 'utf8' }).trim();
-      console.log('Adventure drawing baseline', base, '| committed modules only');
-      console.log('Start with the Helios traffic frame. Focused tests for this slice: node scripts/engine/render-port/check.mjs A4 R6');
+      console.log('Foundation starting revision', base, '| committed modules only');
+      console.log('Follow GOAL.md. Check the live writer and its callers. No timing gate.');
     }
     console.log(card.trim());
   }

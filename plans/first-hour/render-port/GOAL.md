@@ -1,38 +1,38 @@
-# Adventure performance · active assignment
+# SpaceFace · professional game-code foundation
 
-Resume on `foundation/ember-perf` in this checkout. This file supersedes earlier sprint prompts, HANDOFF-EMBER.md and the 20-card queue. Preserve existing commits, tests and unfinished changes. Do not reset, replay the backlog, stop for review size or switch branches. The small model implements. Use **Claude Sonnet xhigh or zcode GLM 5.4 max** to review the measured proposal before a risky edit, after five ordinary packets, and the last candidate before integration. One independent reviewer at a time, no reviewer of the reviewer. No need to discover or benchmark models.
+Resume in the existing `foundation/ember-perf` checkout. Preserve all work. This replaces the drawing assignment, the old 20-card queue and HANDOFF-EMBER.md as operating instructions. Do not repeat the hull sort experiment. No new profiling campaign. Run `node scripts/engine/render-port/queue.mjs --start` for the active job.
 
-## First experiment
+## Make one path own the displayed simulation state
 
-Get a measurable improvement in moving Adventure at 720p Balanced. Use the current branch as A, including its current art. Pin `$base = git rev-parse HEAD` before the first game edit. Keep this fixed. Ensure A and B differ only in the intended experiment. Leave the two old runtime changes separate from any recommendation to integrate. Your current goal is faster gameplay, not completing cards.
+**Finish line** · Only one implementation copies an accepted render-table row into the displayed entity. Gameplay and tests exercise the same implementation. Preserve the wire format, generation checks, exact vitals and motion history. No timing threshold and no game launch required.
 
-Run the two paired probes below on a free machine. Each runs the whole picture first and then isolates a group. If already run on the same revision, reuse the results. Use one game at a time. Each invocation replaces `gpu-bench.json`, so read its output before continuing.
+In `src/core/simLaneMain.js`, `readPoseFeed` accepts the snapshot. The live path calls `applyPoseFeedToFacade`. A separate `copyTableToFacade` in `src/core/leanTransport.js` has only test callers in this checkout. It handles several fields differently. Keep the live path authoritative.
+
+1. Run `git grep -n copyTableToFacade -- src scripts test`. If another builder added a runtime caller, migrate it before removing anything. Read the nearest AGENTS files. Keep test fixtures and other builders' edits.
+2. In `test/lean-transport-facade.test.mjs`, start with the existing live lean lane example. Pin an accepted row, an unchanged publication and reuse of an entity ID with a new occupant. Check exact position, previous pose, vertical velocity, throttle, hull and shield. Include a stale generation and a late vital update. Express the existing contract with observable results. Keep these fixtures small.
+3. Give the live loop a single row application routine shared with the tests. Prefer an existing owner. Keep the publication clock, lifecycle checks and pose scheduling in the lane. Use named `RENDER_ROW` fields instead of the numeric column offsets in `applyPoseFeedToFacade` and its `posePlayer` diagnostic. Retain the snapshot's stride and the existing fallback. Never interpret a short pose row as a full vitals row. Keep partial fields absent. Avoid per-entity objects, slicing or a new event hop.
+4. Move the old copy-path tests in `test/lean-transport-facade.test.mjs`, `test/npc-plume-follows-throttle.test.mjs` and `test/director-worker-publish.test.mjs` onto the live routine or real lane harness. Keep their original outcomes, including the NPC plume and torn-read/rebuild scenario. Replace the zero-copy counter assertions with a direct check that a repeated publication does not rewrite the pose. Do not delete an assertion without an equivalent check.
+5. Remove `copyTableToFacade` and the state, counters, invalidations and imports only it used. Keep `tableSlot` for event time and lag. Preserve `applyRenderVitals` as the full-row authority. Confirm whether any real caller still supplies the two fraction arguments of `applyFacadeHotFields`. If none does, retire that obsolete fractional reconstruction without losing coverage of exact health, shield, motion history or absent velocity. Keep exported interfaces with live consumers.
+6. Run the named tests below. Fix behavior conflicts before landing. Repeat the caller search to confirm there is no parallel writer. Commit by owned paths with the actual structural outcome. Never reset the checkout.
+
+## Cheap checks
+
+Use `npm test --` with the modules you edited and the most relevant test while working. For the integrated branch, the reviewer can run this focused job on GitHub after pushing the checked patch.
 
 ```powershell
-$base = git rev-parse HEAD
-$scene = 'adv-helios-traffic-t800'
-$env:WS_RESOLUTION = '720'
-$env:WS_VIEWPORT = '1920x1080'
-node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs gpu $scene --hide=actors
-node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs gpu $scene --hide=particles
+$branch = git branch --show-current
+$tests = 'test/lean-transport-facade.test.mjs test/npc-plume-follows-throttle.test.mjs test/director-worker-publish.test.mjs test/lean-transport-table.test.mjs test/render-table-history.test.mjs'
+gh workflow run all-tests.yml --ref $branch -f "tests=$tests"
 ```
 
-For each run subtract the hidden sample's `graphScene` median from its own control. Check total GPU time moved in the same direction across the three 80-frame windows. Ignore a zero hidden count, disjoint queries, software rendering or a changing draw list within an arm. Require a signal bigger than control variation. Hiding identifies a cost ceiling, never a shippable change. If the host defers, review the relevant code and prepare the direct test while waiting. Do not repeatedly launch.
+Check the exact revision and actual cases. Reuse the push's deterministic replay and boot jobs. Compare wider failures with the pre-change revision by case and reason. Fix any regression introduced here. Never treat a new failure as inherited just because the workflow was already red.
 
-## Follow the result
+## How to accept foundation work
 
-Take just the largest supported opportunity. Ask the reviewer to challenge the specific choice and check that the affected objects really participate. If the prerequisite fails, skip the edit. No other performance agent owns this branch.
+- **Structural change** · Keep it when a specific defect or duplication is gone, the remaining path is easier to maintain, and its behavior is preserved. Confirm an eliminated copy with a write count, a bounded pool with a capacity test, ordering with recorded events, and lifecycle cleanup with repeated create/dispose. Do not claim FPS from those properties. The removed test-only writer above is a maintenance win.
+- **Player behavior change** · Test the affected interaction, save compatibility or artwork directly. A changed visual needs a matched view. An unchanged internal refactor does not need a screenshot ritual.
+- **Speed-only experiment** · Compare at a quiet batch checkpoint. A busy machine or overlapping timings mean unknown. Do not adopt speculative complexity without a demonstrated win. Never undo a sound structural change because a run was slower. If a repeated material regression is attributable to the change, fix the cause or isolate that change alone.
 
-**Actors dominate.** In `src/render/opaqueStateSort.js`, inspect the tick-800 opaque segments in `createOpaqueStateSort`. Check whether differently shaded near hulls are behind farther ones in submission order within the same renderOrder, wide-receiver class and shader program. Confirm the affected group contains real overlapping hulls, not only transparent draws or a single batch. If present, test ordering **contiguous whole material runs** by their nearest depth inside that group. Reuse the existing sorted list. Keep a run intact, keep the original order on equal depths and never increase program or material switches. Restrict the trial to ordinary depth-writing opaque hulls. Preserve all barriers, author order, sky, underlays, stencil, prepasses, transparent ordering and mixed instance variants. Keep the existing default intact outside the proven case. No new per-frame allocations. Test near/far, ties and barriers in `test/opaque-state-sort.test.mjs`. Do not weaken any existing assertion. Reject changed coplanar surfaces or flicker.
+Use the inexpensive builder for implementation and a second helper for the direct test or a disjoint owner. Keep exactly one writer per file. At high-risk boundaries, after about five ordinary packets and before integration, use the authorized independent Claude Sonnet xhigh or zcode GLM 5.4 max reviewer. Give them the diff, old and new behavior, and focused results. No paid calls to check availability. Review size is a paging concern only. Never delete code or tests for it.
 
-**Particles dominate.** Verify that stretched sparks are actually drawing and consuming meaningful coverage. The particles switch hides more than sparks. If sparks contribute materially, target only the spark geometry in `src/render/vfx/gpuParticlePool.js`. The fragment has zero intensity outside `abs(2*v-1) <= 0.14+0.86*u`. Keep the four vertices, indices and head. At the tail (`u=0`), narrow local Y to ±0.075 and set UV.y to local Y + 0.5. Keep the existing vertex and fragment equations and leave the ember, puff and streak geometries untouched. This trims transparent corners with a small margin. Confirm the geometry survives resizing. Add a support-bound test to `test/gpu-particle-spark-ember.test.mjs` and compare a live spark burst. A smaller polygon is not itself a speed win.
-
-**Neither dominates or both edits are inapplicable.** Stop these hypotheses. Use one moving Adventure capture with `--frame-ledger` to distinguish draw, CPU preparation, UI and stalls. Give the reviewer the slowest actual stack and the two probe deltas. Request one concrete replacement with a named function, invariant and cheap check. Implement that one change. Do not return to generic micro-optimizations, broad port work or new tooling.
-
-## Keep or reject
-
-1. Run the involved test with the edited module using `npm test -- src/path.js test/name.test.mjs`. Re-run the frozen Helios comparison with no hiding. For CPU cost use `node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs time --only=$scene --resolution=720 --frames=60`. Compare a matched picture at play size. Keep the authored count, quality and controls.
-2. Only when the affected cost falls beyond measurement noise, run `npm run flight -- $base --order=AB`. If promising, repeat with `--order=BA`. Compare the same settings and machine. The same Adventure p95 gap or hitch measure must improve outside normal variation in both orders. Require no material regression in p99, pace, input, startup, visuals or Swarm. The historical 66.54 ms p95 is a clue, not this run's baseline. The long-term target is 18 ms.
-3. Keep useful work and tests. Reject a losing candidate by removing only your own unshipped experiment. Do not delete prior work for review size. After two failed independent experiments, get one senior diagnosis before further changes. Never churn indefinitely on the same approach.
-4. Commit checked changes by exact path. Push only owned work to the candidate branch. Use `node scripts/engine/render-port/ci.mjs --ref=<pushed-SHA> --branch=foundation/ember-perf --focus`. Boot, gameplay parity and architecture are the core checks. Review wider failures against the same named cases on A. Fix new regressions. Older unrelated failures do not block progress. Never claim full CI is green unless it is.
-5. Use direct review in the authorized senior model's terminal or `review.mjs` for Sonnet. Its limit is per page. Partial review remains partial. A direct independent review is valid without an automated marker. No direct master, Play or release pushes. Report the winning SHA, actual A/B numbers and unresolved limitations. Then repeat only against the next measured bottleneck.
+After this slice, continue with the next concrete structural defect in the same handoff. Require a live caller, a named source of duplicated ownership or avoidable work, and an observable exit condition before editing. If a proposed defect is absent, skip it. Use [CHECKS](CHECKS.md) as a reference. The timing commands, renderer migration and backend cutover rules apply only to explicit performance experiments. No full local suite, overlapping games, direct master push, Play or release changes.
