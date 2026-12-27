@@ -164,6 +164,34 @@ test('the layer mounts one bead per beacon on its view root and releases it with
   layer.dispose();
 });
 
+test('the running light sits on the caged buoy and its amber shutter blinks independently', async () => {
+  const {createVisualFactory} = await import('../src/render/visualFactory.js');
+  const factory = createVisualFactory();
+  const entity = { id: 61, type:'beacon', radius:14, data:{ laneId:'lane_helios_tethys' } };
+  const a = factory.build(entity), b = factory.build({ ...entity, id:71 });
+  const mast = a.getObjectByName('RouteBuoy_mast');
+  const optic = a.getObjectByName('RouteBuoy_optic');
+  assert.ok(mast && optic && a.getObjectByName('RouteBuoy_vanes'));
+  assert.equal(a.children.length, 4, 'three blades share one finish and draw');
+  const { min, max } = mast.geometry.boundingBox;
+  assert.ok(min.y < 0 && max.y > 1);
+  const service = new BeaconLampLayer();
+  const lane = buoy({ ...entity, view:{root:a} });
+  service.update([lane], NOW, false);
+  const light = service.slots.get(entity.id)?.bead;
+  assert.ok(light);
+  const contact = new THREE.Box3().setFromObject(light).min.y;
+  assert.ok(contact < max.y * a.scale.y && contact > .98 * a.scale.y);
+  assert.ok(optic.geometry === b.getObjectByName('RouteBuoy_optic').geometry);
+  assert.ok(optic.material !== b.getObjectByName('RouteBuoy_optic').material);
+  assert.equal(optic.userData.spacefaceTags.vfxRole, 'navBlinker');
+  service.dispose();
+  const offline = factory.build({ ...entity, id:72, data:{ ...entity.data, laneBeaconDead:true } });
+  assert.equal(offline.getObjectByName('RouteBuoy_optic').userData.blink, undefined);
+  assert.equal(optic.position.y, .86);
+  assert.ok(optic.geometry.boundingBox.max.y + optic.position.y < max.y);
+});
+
 test('a re-grafted view root keeps the bead on the live root', () => {
   const layer = new BeaconLampLayer();
   const oldRoot = { children: [], add(c) { this.children.push(c); }, remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); } };

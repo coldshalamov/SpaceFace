@@ -60,6 +60,7 @@ import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { isBerthTank, buildBerthTank } from './berthTank.js';
+import { buildBuoyHousing, buoyOptic } from './routeBuoy.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import {
   COMMON_ROCK_MATERIAL_ROLES,
@@ -6996,38 +6997,16 @@ function buildBeacon(e) {
   const R = Math.max(1, (e && e.radius) || 10);
   const dead = !!(e && e.data && e.data.laneBeaconDead);
   const g = new THREE.Group();
-  const hull = getMaterial('beacon:hull', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2c343c, roughness: 0.55, metalness: 0.7,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const mast = new THREE.Mesh(
-    getGeometry('beacon:mast', () => new THREE.CylinderGeometry(0.07, 0.11, 1.5, 8)),
-    hull,
-  );
-  g.add(mast);
-  const base = new THREE.Mesh(
-    getGeometry('beacon:base', () => new THREE.CylinderGeometry(0.3, 0.42, 0.2, 8)),
-    hull,
-  );
-  base.position.y = -0.72;
-  g.add(base);
-  for (const side of [-1, 1]) {
-    const fin = new THREE.Mesh(
-      getGeometry('beacon:fin', () => new THREE.BoxGeometry(0.04, 0.3, 0.5)),
-      getMaterial('beacon:fin', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-        color: 0x1d2733, roughness: 0.4, metalness: 0.85, emissive: 0x16324a, emissiveIntensity: 0.2,
-      }), SHARED_MATERIAL_ROLE.HULL)),
-    );
-    fin.position.set(side * 0.26, 0.05, 0);
-    g.add(fin);
-  }
+  const mast = buildBuoyHousing(g);
   const lens = new THREE.Mesh(
-    getGeometry('beacon:lens', () => new THREE.SphereGeometry(0.24, 12, 10)),
+    getGeometry('beacon:lens', buoyOptic),
     dead
       ? getMaterial('beacon:lens:dead', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
           color: 0x23272c, roughness: 0.6, metalness: 0.3, emissive: 0x11151a, emissiveIntensity: 0.2,
         }), SHARED_MATERIAL_ROLE.HULL))
       : cloneMaterialPreservingShaderHooks(emissiveMaterial('#ffb03a', 3.2)),
   );
+  lens.name = 'RouteBuoy_optic';
   lens.position.y = 0.86;
   g.add(lens);
   if (!dead) {
