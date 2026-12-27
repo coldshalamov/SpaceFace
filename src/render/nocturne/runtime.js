@@ -183,10 +183,14 @@ export class NocturneRuntime {
     // The light budget favours what is near the player's hull (the action), not the high camera.
     const hero = this.state?.entities?.get?.(this.state.playerId);
     const heroRoot = hero ? meshes?.get?.(hero.id) : null;
-    if (heroRoot?.position) this.director.setFocus(heroRoot.position.x, 0, heroRoot.position.z);
+    // The floating origin shifts XZ only. Ranking against y=0 would favour
+    // a floor flash over an equally bright hit beside a climbing ship.
+    const height = Number.isFinite(heroRoot?.position?.y) ? heroRoot.position.y
+      : Number.isFinite(hero?.pos?.y) ? hero.pos.y : 0;
+    if (heroRoot?.position) this.director.setFocus(heroRoot.position.x, height, heroRoot.position.z);
     else if (hero?.pos && membrane?.toLocal) {
       membrane.toLocal(hero.pos, this._focusScratch);
-      this.director.setFocus(this._focusScratch.x, 0, this._focusScratch.z);
+      this.director.setFocus(this._focusScratch.x, height, this._focusScratch.z);
     } else this.director.setFocus(NaN, 0, 0);
     const direct = this._directorOptions;
     direct.enabled = enabled; direct.shadowEnabled = this.shadowsEnabled;

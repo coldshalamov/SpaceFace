@@ -89,16 +89,20 @@ export class NocturneHeadlightSources {
     if (this._playerId !== state.playerId) { this._playerId = state.playerId; this._clock = Infinity; }
     this._clock += Math.max(0, Number.isFinite(dt) ? dt : 0);
     const player = state.entities.get(state.playerId);
-    if (this._clock >= 0.25) {
+    // The worker can replace a pilot's life without changing its numeric id.
+    // Rebind before the old row goes dark for the rest of the selection interval.
+    if (this._clock >= 0.25 || (this._chosen[0] !== player && powered(player, state.playerId))) {
       this._clock = 0;
       this._chosen.fill(null); this._distances.fill(Infinity);
       if (powered(player, state.playerId)) { this._chosen[0] = player; this._distances[0] = -1; }
+      const playerY = Number.isFinite(player?.pos?.y) ? player.pos.y : 0;
       const list = state.entityList || state.entities.values();
       for (const e of list) {
         if (this.rows.length < 2) break;
         if (!player?.pos || !powered(e, state.playerId) || e === player
           || state.entities.get(e.id) !== e) continue;
-        const d = (e.pos.x - player.pos.x) ** 2 + (e.pos.z - player.pos.z) ** 2;
+        const dy = (Number.isFinite(e.pos.y) ? e.pos.y : 0) - playerY;
+        const d = (e.pos.x - player.pos.x) ** 2 + (e.pos.z - player.pos.z) ** 2 + dy * dy;
         if (!Number.isFinite(d) || d > this.look.npcReach ** 2) continue;
         let worst = 1;
         for (let i = 2; i < this.rows.length; i++) if (this._distances[i] > this._distances[worst]) worst = i;
