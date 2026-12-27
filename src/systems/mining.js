@@ -101,6 +101,7 @@ import {
 export { BULK_HAUL_MIN_U, beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
 import {
   SMALL_PICKUP_MAGNET_RANGE_WU,
+  isCargoCanisterEntity,
   isSmallMagnetPickup,
 } from '../core/pickupKind.js';
 import { finite } from '../core/math.js';
@@ -1932,6 +1933,12 @@ export const mining = {
       // direct collect on overlap (physics also emits pickup:collected on contact; idempotent via alive guard)
       const effectiveRadius = collectRadius + (e.radius || 0);
       if (dist <= effectiveRadius) {
+        // A flyby must reach the freight in height too. Keep deliberate tow release
+        // and the planar arrival of homing rewards independent of chase altitude.
+        const physicalFreight = e.type === 'payload' || (!magnetEligible && !combatLoot
+          && !isCreditChipPickup(pickupData) && (pickupData.commodityId || isCargoCanisterEntity(e)));
+        if (physicalFreight && e !== releasedCargo
+          && Math.hypot(dx, finite(player.pos.y) - finite(e.pos.y), dz) > effectiveRadius) continue;
         if (e.type === 'payload') {
           // Flying past or inspecting another pilot's cargo is never consent.
           // F can unload this tow on release even if no witness saw the latch.

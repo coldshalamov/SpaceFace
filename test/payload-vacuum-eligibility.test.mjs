@@ -273,6 +273,55 @@ test('real cargo pods from the shipped spawn seams are never pulled; overlap sti
   }
 });
 
+test('a high pass leaves physical freight in place until descent into the padded scoop', () => {
+  const { state, player, collected } = boot({ withCargo: true });
+  const pod = spawnPod(state, {
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 5,
+    salvagePool: { cmdty_scrap_metal: 3 },
+  });
+  pod.pos.y = 8;
+  const cargoPickup = {
+    id: 99, type: 'pickup', alive: true, radius: 5, mass: 20,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    data: { kind: 'cargo', commodityId: 'cmdty_ore_iron', amount: 2 },
+  };
+  state.entities.set(cargoPickup.id, cargoPickup);
+  state.entityList.push(cargoPickup);
+  player.pos.y = 53;
+  mining._updatePickups(DT, state);
+  assert.equal(pod.alive, true);
+  assert.equal(cargoPickup.alive, true);
+  assert.equal(collected.length, 0);
+  assert.deepEqual(state.player.cargo.items, {});
+
+  player.pos.y = pod.pos.y + player.radius + 14 + pod.radius;
+  mining._updatePickups(DT, state);
+  assert.equal(pod.alive, false, 'scoop includes the padded boundary at the actual pod height');
+  assert.equal(cargoPickup.alive, true, 'the lower crate is still out of reach');
+  player.pos.y = 0;
+  mining._updatePickups(DT, state);
+  assert.equal(cargoPickup.alive, false);
+  assert.equal(collected.length, 2);
+  assert.equal(state.player.cargo.items.cmdty_scrap_metal, 3);
+  assert.equal(state.player.cargo.items.cmdty_ore_iron, 2);
+});
+
+test('combat chips can still finish homing while the pilot is high above them', () => {
+  const { state, player, collected } = boot();
+  player.pos.y = 45;
+  const chip = {
+    id: 98, type: 'pickup', alive: true, radius: 1, mass: 1,
+    pos: { x: 1, z: 0 }, vel: { x: 0, z: 0 },
+    data: { kind: 'credit_chip', amount: 7, combatLoot: true, homeAt: 0 },
+  };
+  state.entities.set(chip.id, chip);
+  state.entityList.push(chip);
+  mining._updatePickups(DT, state);
+  assert.equal(collected.length, 1);
+  assert.equal(collected[0].credits, 7);
+  assert.equal(chip.alive, false);
+});
+
 test('a payload forged with combat-loot stamps is never attracted as a combat drop', () => {
   const { state, collected } = boot({ withCargo: true });
   const pod = spawnPod(state, {

@@ -165,13 +165,13 @@ function spawnMissile(t, owner, {
   });
 }
 
-function spawnNestbreakerShot(t) {
+function spawnNestbreakerShot(t, y, vy, vx = 320) {
   return t.sim.spawn({
     type: 'projectile',
     team: t.player.team,
     ownerId: t.player.id,
-    pos: { x: 20, z: -5 },
-    vel: { x: 320, z: 0 },
+    pos: y == null ? { x: 20, z: -5 } : { x: 20, y, z: -5 },
+    vel: vy == null ? { x: vx, z: 0 } : { x: vx, y: vy, z: 0 },
     rot: 0,
     radius: 0.7,
     mass: 0.1,
@@ -190,7 +190,7 @@ function spawnNestbreakerShot(t) {
       armed: true,
       splashRadius: 40,
       splashDmg: 24.5,
-      spawnPos: { x: 20, z: -5 },
+      spawnPos: y == null ? { x: 20, z: -5 } : { x: 20, y, z: -5 },
       maxDistance: 900,
     },
   });
@@ -332,6 +332,7 @@ test('Nestbreaker turns one authored launch into exactly two real deterministic 
       assert.equal(new Set(projectiles.map((entry) => entry.id)).size, 2);
       assert.deepEqual(projectiles.map((entry) => entry.data.nestbreakerSubmunition).sort(), [1, 2]);
       for (const projectile of projectiles) {
+        assert.equal(projectile.data.spawnPos.y, undefined, 'flat launches keep level seeker guidance');
         assert.equal(projectile.data.damage, NESTBREAKER_SUBMUNITION_DAMAGE);
         closeTo(packetDamage(projectile.data.damagePacket), NESTBREAKER_SUBMUNITION_DAMAGE,
           'damage packet remains canonical');
@@ -362,6 +363,23 @@ test('Nestbreaker turns one authored launch into exactly two real deterministic 
   };
 
   assert.deepEqual(run(), run(), 'split geometry is deterministic across identical runs');
+});
+
+test('Nestbreaker keeps the muzzle height, dive and guidance mode on both missiles', () => {
+  for (const [x, y, vy] of [[256, 36, -192], [0, -18, 320], [320, 0, 0]]) {
+    const t = bootAbilities(['unique_nestbreaker_rack']);
+    try {
+      spawnNestbreakerShot(t, y, vy, x);
+      const pair = t.state.entityList.filter(e => e.type === 'projectile');
+      assert.equal(pair.length, 2);
+      for (const missile of pair) {
+        assert.equal(missile.pos.y, y);
+        assert.equal(missile.vel.y, vy);
+        assert.equal(missile.data.spawnPos.y, y);
+        closeTo(Math.hypot(missile.vel.x, missile.vel.y, missile.vel.z), 320, 'split preserves launch speed');
+      }
+    } finally { t.dispose(); }
+  }
 });
 
 test('a player Nestbreaker split survives a full hostile pool and never buys space by erasing incoming fire', () => {

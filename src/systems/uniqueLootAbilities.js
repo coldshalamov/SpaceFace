@@ -434,26 +434,35 @@ export const uniqueLootAbilities = {
     const center = { x: finite(projectile.pos?.x), z: finite(projectile.pos?.z) };
     const firstAngle = baseAngle - NESTBREAKER_DIVERGENCE_RAD;
     const secondAngle = baseAngle + NESTBREAKER_DIVERGENCE_RAD;
-    const launchSpeed = speed > 1e-6 ? speed : Math.max(1, finite(data.projSpeed, 320));
+    // Split only the horizontal heading. In a vertical dive neither round
+    // should acquire a second motor's worth of lateral velocity.
+    const vy = finite(projectile.vel?.y);
+    const launchSpeed = speed > 1e-6 || vy ? speed : Math.max(1, finite(data.projSpeed, 320));
 
     projectile.pos.x = center.x - perpendicularX * NESTBREAKER_SEPARATION * 0.5;
     projectile.pos.z = center.z - perpendicularZ * NESTBREAKER_SEPARATION * 0.5;
     projectile.vel.x = Math.cos(firstAngle) * launchSpeed;
     projectile.vel.z = Math.sin(firstAngle) * launchSpeed;
     projectile.rot = firstAngle;
-    projectile.data = nestbreakerData(data, 1, projectile.pos);
+    const spatial = data.spawnPos?.y != null || !!projectile.pos?.y || !!vy;
+    projectile.data = nestbreakerData(data, 1, projectile.pos, spatial);
 
     const childPos = {
       x: center.x + perpendicularX * NESTBREAKER_SEPARATION * 0.5,
       z: center.z + perpendicularZ * NESTBREAKER_SEPARATION * 0.5,
     };
+    const childVel = { x: Math.cos(secondAngle) * launchSpeed, z: Math.sin(secondAngle) * launchSpeed };
+    if (projectile.data.spawnPos.y != null) {
+      childPos.y = projectile.data.spawnPos.y;
+      childVel.y = vy;
+    }
     // The weapon has reserved the original round. The spawn listener owns
     // only the extra body and must reserve its slot before publishing it.
     reserveProjectileCapacity(this.state, 1, projectile);
     this.helpers.spawnEntity({
       type: 'projectile',
       pos: childPos,
-      vel: { x: Math.cos(secondAngle) * launchSpeed, z: Math.sin(secondAngle) * launchSpeed },
+      vel: childVel,
       rot: secondAngle,
       radius: projectile.radius,
       mass: projectile.mass,
@@ -463,7 +472,7 @@ export const uniqueLootAbilities = {
       ttl: projectile.ttl,
       collides: projectile.collides,
       collisionMask: projectile.collisionMask,
-      data: nestbreakerData(data, 2, childPos),
+      data: nestbreakerData(data, 2, childPos, spatial),
     });
     this.bus.emit('uniqueLoot:nestbreakerSplit', {
       ownerId,
@@ -720,7 +729,7 @@ function missileEncounterId(projectile, state) {
   return safeEncounterId(owner?.data?.ai?.encounterId || owner?.data?.encounterId);
 }
 
-function nestbreakerData(source, index, pos) {
+function nestbreakerData(source, index, pos, spatial) {
   const data = clonePlain(source);
   data.nestbreakerSubmunition = index;
   data.damage = NESTBREAKER_SUBMUNITION_DAMAGE;
@@ -730,6 +739,7 @@ function nestbreakerData(source, index, pos) {
     source: { kind: 'weapon', weaponId: NESTBREAKER_ID },
   });
   data.spawnPos = { x: finite(pos?.x), z: finite(pos?.z) };
+  if (spatial) data.spawnPos.y = finite(pos?.y, finite(source.spawnPos?.y));
   return data;
 }
 
