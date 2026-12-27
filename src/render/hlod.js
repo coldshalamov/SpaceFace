@@ -1,6 +1,6 @@
 // Stable station LOD ownership. Render-only: collision, physics, and gameplay radius stay unchanged.
 import * as THREE from 'three';
-import { attachLodState } from './lod.js';
+import { attachLodState, LOD_THRESHOLDS, projectedShipDiameterPx } from './lod.js';
 
 function stationVisualRadius(entity) {
   const data = entity && entity.data || {};
@@ -25,6 +25,20 @@ export function applyProjectedDetailLod(root, level) {
   const hide = level === 'lod2';
   let changed = 0;
   root.traverse((object) => {
+    // At a few dozen pixels the opaque surfaces write their own depth more
+    // cheaply than submitting the station a second time. Leave tier and
+    // damage visibility to the authored bindings, including merged casters.
+    if (object.userData?.spacefaceDepthRole === 'station-occluder') {
+      const data = object.userData;
+      if (level !== 'lod0' && data._stationDepthLayers === undefined) {
+        data._stationDepthLayers = object.layers.mask;
+        object.layers.disableAll();
+      } else if (level === 'lod0' && data._stationDepthLayers !== undefined) {
+        object.layers.mask = data._stationDepthLayers;
+        delete data._stationDepthLayers;
+      }
+      return;
+    }
     if (!isFarDetailSurface(object)) return;
     // A pool-adopted asteroid detail leaf keeps `visible=false` for the direct draw its
     // instanced chunk replaces; hlod then toggles the poolLeafVisible proxy flag the
@@ -57,6 +71,70 @@ export function applyProjectedDetailLod(root, level) {
     }
   });
   return changed;
+}
+
+// A chase camera can see through to the next sector. Its stations can be
+// mounted and drawn long before the XZ presentation query first visits them.
+// Track just those roots, handing each off at the first ordinary LOD write.
+const distantStations = new WeakMap();
+const stationClip = new THREE.Matrix4(), stationView = new THREE.Frustum(), stationSphere = new THREE.Sphere();
+
+function watchStation(root) {
+  let scene;
+  function unbind() {
+    if (!scene) return;
+    const roots = distantStations.get(scene);
+    roots.delete(root);
+    if (!roots.size) {
+      distantStations.delete(scene);
+      delete scene.userData.updateDistantStations;
+    }
+    scene = null;
+  }
+  function bind() {
+    if (!root.parent?.isScene) return;
+    scene = root.parent;
+    let roots = distantStations.get(scene);
+    if (!roots) {
+      roots = new Set();
+      distantStations.set(scene, roots);
+      scene.userData.updateDistantStations = (camera, viewport) => updateDistantStations(roots, camera, viewport);
+    }
+    roots.add(root);
+  }
+  root.addEventListener('added', bind);
+  root.addEventListener('removed', unbind);
+  bind();
+  return unbind;
+}
+
+function updateDistantStations(roots, camera, viewport) {
+  if (!camera?.isCamera || !(viewport?.height > 0)) return;
+  camera.updateWorldMatrix(true, false);
+  stationClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  stationView.setFromProjectionMatrix(stationClip, camera.coordinateSystem, camera.reversedDepth);
+  for (const root of roots) {
+    const data = root.userData;
+    if (data._appliedLodLevel != null) {
+      data.hlod.endDistantWatch();
+      continue;
+    }
+    if (!root.visible || data.authoredAssetState !== 'authored') continue;
+    const { hlod, visualBounds } = data;
+    const size = visualBounds?.size;
+    const center = visualBounds?.center;
+    const radius = size ? Math.max(hlod.visualRadius,
+      Math.hypot(size[0], size[1], size[2]) * .5 + Math.hypot(center?.[0] || 0, center?.[2] || 0)) : hlod.visualRadius;
+    // An off-axis contact turning out of view mustn't promote on the way
+    // behind the camera. The mounted station is a direct child of the scene.
+    if (!stationView.intersectsSphere(stationSphere.set(root.position, radius))) continue;
+    const diameter = projectedShipDiameterPx(root.position, radius, camera, viewport);
+    const previous = hlod.lastDetailLevel;
+    const level = diameter < LOD_THRESHOLDS.LOD2_BELOW + (previous === 'lod2' ? 16 : 0) ? 'lod2'
+      : diameter < LOD_THRESHOLDS.LOD1_BELOW + (previous && previous !== 'lod0' ? 25 : 0) ? 'lod1'
+      : 'lod0';
+    if (level !== previous) data.updateLod(level);
+  }
 }
 
 /**
@@ -98,6 +176,9 @@ export function attachStationHlod(root, entity) {
     root.userData.hlod.detailedVisible = level === 'lod2' ? 0 : 1;
   };
   attachLodState(root);
+  if (entity.type === 'station' && root.userData.authoredAssetState) {
+    root.userData.hlod.endDistantWatch = watchStation(root);
+  }
   return root;
 }
 
