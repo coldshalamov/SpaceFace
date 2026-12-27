@@ -1199,6 +1199,32 @@ test('station publication invokes its swap callback only after the authored root
   assert.equal(entity.presentationAdmission, 'ready');
 });
 
+test('a ring leans toward its approach on the same service supports before and after admission', async () => {
+  for (const bearing of [-32, 158]) {
+    const entity = { id: 700 + bearing, alive: true, type: 'station', radius: 32, pos: { x: 0, z: 0 },
+      data: { isGate: true, dockRadius: 70, corridorBearingDeg: bearing, collisionProxy: 'skin:place_gate_jump_ring' } };
+    const record = {
+      url: 'assets/ships/release/parts/places/place_gate_jump_ring.glb',
+      assetId: 'place_gate_jump_ring', slot: 'place', bounds: { size: [18, 105, 101], center: [0, 4, 0] },
+      primitives: [{ name: 'LOD0_Service', key: 'lod0:service', tags: { lod: 'lod0' },
+        geometry: new THREE.BoxGeometry(18, 105, 101), material: new THREE.MeshStandardMaterial(),
+        matrix: new THREE.Matrix4() }], markers: [],
+    };
+    const boundary = buildAuthoredStationArchetype(entity, { releaseMode: true, loadAuthoredPart: async () => record });
+    const first = boundary.userData.hull.quaternion.clone();
+    const scene = new THREE.Scene();
+    scene.add(boundary);
+    const receipt = await boundary.userData.requestAuthoredUpgrade({}, scene);
+    assert.equal(receipt.error, null);
+    const arm = boundary.userData.hull;
+    assert.ok(first.angleTo(arm.quaternion) < 1e-6);
+    const normal = new THREE.Vector3(1, 0, 0).applyQuaternion(arm.quaternion);
+    assert.ok(Math.abs(normal.y) > 0.5 && normal.y * Math.cos(bearing * Math.PI / 180) > 0);
+    const end = new THREE.Vector3(0, 0, 63);
+    assert.ok(end.clone().applyQuaternion(arm.quaternion).distanceTo(end) < 1e-6);
+  }
+});
+
 test('the claim relay keeps exact closed surfaces while sampling its packed ORM once', async () => {
   const entity = {
     id: 28,
