@@ -3317,6 +3317,7 @@
         "src/render/packedOrmShader.js": 1,
         "src/render/parallaxLayers.js": 1,
         "src/render/rockTriplanar.js": 1,
+        "src/render/ships/hullBreach.js": 1,
         "src/render/ships/saucerDrive.js": 1,
         "src/render/spaceBackground.js": 2,
         "src/render/toolConduit.js": 1,
@@ -3369,5 +3370,5 @@
       }
     }
   },
-  "changeReason": "Articulate the fitted player battery with one vertex hook shared by all fifteen hulls. Keep metal and lenses in their existing two draws and preserve immutable cached geometry."
+  "changeReason": "Project soot, torn lips and exposed hot lines onto the pilot's existing skin draws. One hook shares the same wound coordinates across all metal plates, preserving clean release materials and the flight template."
 }

@@ -173,6 +173,7 @@ import { fitDrifterHearse } from './ships/drifterHearse.js';
 import { installLeviathanCrown } from './ships/leviathanCrown.js';
 import { installFittedGuns } from './fittedGuns.js';
 import { installFittedGunMotion } from './fittedGunMotion.js';
+import { fitServicePlates } from './ships/servicePlates.js';
 import { fitDriveSeats } from './ships/driveSeats.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -13553,6 +13554,9 @@ function finishComposedShip(authored, entity) {
   if (authored?.wholeShip && entity.isPlayer) {
     installFittedGunMotion(authored.root, authored.ownerLocalMaterials);
   }
+  if (authored?.wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
+    fitServicePlates(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
   const root = authored.root;
   const hull = root.userData.hull;
@@ -17031,7 +17035,7 @@ function installAuthoredLod(root, bindings, safetyCore, authoredHullLevels, whol
       safetyCore.visible = !wholeShip && !authoredHullLevels.has(visibleAuthoredHullLevel);
     }
     if (root.userData.damageState === 'critical') {
-      for (const secondary of bindings.secondary) secondary.visible = false;
+      for (const secondary of root.userData.damageParts?.secondary ?? bindings.secondary) secondary.visible = false;
     }
   };
 }

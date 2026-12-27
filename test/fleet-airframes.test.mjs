@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import * as fleet from '../src/data/wholeShipVisualIdentity.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { fitServicePlates } from '../src/render/ships/servicePlates.js';
+import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { vfx } from '../src/render/vfx.js';
 
 await MeshoptDecoder.ready;
@@ -100,6 +102,91 @@ test('first-hour mounted hardware, ribbon and plasma sit on their own hull', asy
 });
 
 const outlets = count => Array.from({ length: count }, (_, i) => 'Engine_Bank_' + i);
+test('the pilot and refit keep their own service panels through damage, death and repair', async () => {
+  for (const defId of Object.keys(fleet.WHOLE_SHIP_FILE_BY_DEF_ID)) {
+    const { entity, root } = await assemble({ defId }, true);
+    const name = 'ServicePlates_' + defId;
+    const hardware = root.getObjectByName(name);
+    if (defId === 'ship_saucer') {
+      assert.equal(hardware, undefined, 'the saucer has a field, no human machinery');
+      continue;
+    }
+    assert.ok(hardware, defId);
+    const refit = new THREE.Group();
+    fitServicePlates(refit, refit, entity);
+    const clean = refit.getObjectByName(name).geometry;
+    assert.equal(hardware.geometry, clean);
+    assert.ok(clean.drawRange.count < 12000, defId);
+    assert.ok(clean.boundingSphere.radius > 0 && clean.boundingSphere.radius < 600, defId);
+    const standard = THREE.ShaderLib.standard;
+    const shader = { vertexShader: standard.vertexShader, fragmentShader: standard.fragmentShader, uniforms: {} };
+    hardware.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.sfBreakTier.value, 0);
+    assert.ok(Math.abs(shader.uniforms.sfBreakFrame.value.elements[0] - .001) < .00001);
+    assert.notEqual(hardware.material, refit.getObjectByName(name).material);
+    let before = clean;
+    for (const [hull, tier] of [[60, 1], [30, 2], [10, 3], [0, 3], [100, 0]]) {
+      root.userData.updateDamageState({ ...entity, hull, hullMax: 100 }, 1);
+      assert.equal(shader.uniforms.sfBreakTier.value, tier);
+      const current = hardware.geometry;
+      if (hull === 100) assert.equal(current, clean, defId);
+      else if (hull === 0) assert.equal(current, before, 'a kill cannot put the panels back on');
+      else assert.ok(current.drawRange.count > 0 && current.drawRange.count < before.drawRange.count, defId);
+      assert.equal(current.index, clean.index);
+      assert.equal(current.attributes.position, clean.attributes.position);
+      assert.equal(refit.getObjectByName(name).geometry, clean);
+      before = current;
+    }
+  }
+  const { root } = await assemble({ defId: 'ship_ranger' }, false);
+  assert.equal(root.getObjectByName('ServicePlates_ship_ranger'), undefined);
+});
+
+test('a confirmed contact opens the critical tear on its own plate and keeps it there through later fire', t => {
+  const scene = new THREE.Scene(), root = new THREE.Group(), hull = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(1, 1, .75), new THREE.MeshStandardMaterial());
+  const original = panel.material;
+  panel.name = 'LOD0_Hull';
+  root.userData.hull = hull;
+  hull.add(panel);
+  scene.add(root.add(hull));
+  const player = { id: 7, isPlayer: true, alive: true, type: 'ship', radius: 1, occupantGeneration: 4,
+    hull: 80, hullMax: 100, data: { defId: 'ship_wasp' } };
+  const state = { playerId: 7, entities: new Map([[7, player]]),
+    render: { meshes: new Map([[7, root]]), scene }, settings: {}, simTime: 0 };
+  const owned = [], presenter = new WeaponVfxPresenter({ state, scene });
+  t.after(() => {
+    presenter.dispose();
+    panel.geometry.dispose();
+    original.dispose();
+    for (const material of owned) material.dispose();
+  });
+  fitServicePlates(root, hull, player, owned);
+  root.updateMatrixWorld(true);
+  const standard = THREE.ShaderLib.standard;
+  const shader = { vertexShader: standard.vertexShader, fragmentShader: standard.fragmentShader, uniforms: {} };
+  panel.material.onBeforeCompile(shader);
+  const spot = shader.uniforms.sfBreakB.value, base = spot.clone();
+  const hit = (generation, shield = false, z = .12) => presenter.handleHit({
+    targetId: 7, targetGeneration: generation, weaponId: 'wpn_autocannon_s', damage: 25,
+    pos: { x: -1, z }, normal: { x: -1, z: 0 }, approach: { x: 1, z: 0 },
+  }, shield);
+  hit(3);
+  hit(4, true);
+  assert.deepEqual(spot, base);
+  hit(4);
+  assert.ok(Math.abs(spot.x + .5) < .01, 'the actual struck face, inside the collision circle');
+  assert.ok(Math.abs(spot.z - .12) < .01);
+  const latched = spot.clone();
+  player.hull = 17;
+  root.userData.updateDamageState(player, 1);
+  hit(4, false, -.2);
+  assert.deepEqual(spot, latched);
+  player.hull = 100;
+  root.userData.updateDamageState(player, 2);
+  assert.deepEqual(spot, base);
+});
+
 test('Bastion seats the small centre bell above the two larger outboard mouths', async () => {
   const { point } = await assemble({ defId: 'ship_bastion' }, true);
   const [center, port, starboard] = outlets(3).map(point);

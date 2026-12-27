@@ -475,6 +475,10 @@ export class WeaponVfxPresenter {
       fan.z = pos.z + (plate.sceneZ - world.z);
     }
     const targetEntity = this.state?.entities?.get?.(payload.targetId);
+    if (seated && payload.targetId === this.state?.playerId && payload.damage > 0
+        && (payload.targetGeneration == null || payload.targetGeneration === targetEntity?.occupantGeneration)) {
+      markAnchor(this._mesh(payload.targetId))?.userData?.scoreHullBreach?.(plate);
+    }
     if (hitShield && recipe.shield.contact) {
       const splash = planPlayerShieldSplash(payload, targetEntity, { x: nx, z: nz }, { x: ax, z: az });
       if (splash) addShieldContact(payload.targetId, nx, 0.12, nz, 1, splash);
@@ -1515,6 +1519,7 @@ export class WeaponVfxPresenter {
     const at = this.toLocalXZ(worldX, worldZ, _local);
     const seat = this._captureTargetLocal(targetId, at.x, 0.35, at.z, nx, 0, nz);
     if (!seat.attached || !seat.part?.isMesh) return -1;
+    if (targetId === this.state?.playerId) markAnchor(this._mesh(targetId))?.userData?.scoreHullBreach?.(seat);
     const slots = this.scorches.slots;
     const near = findScarSeat(slots, targetId, seat.boundKey, seat.x, seat.y, seat.z);
     if (near >= 0 && slots[near].part === seat.part) {
