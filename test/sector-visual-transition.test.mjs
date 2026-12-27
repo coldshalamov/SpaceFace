@@ -42,6 +42,34 @@ import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { updateTravelSky } from '../src/render/sectorVisualTransition.js';
 import { resolveWorldCueReceipt } from '../src/render/vfx/worldCueRecipes.js';
 
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
+
+test('worker jump reaches the flight sky, holds the departure axis and releases on arrival', () => {
+  const from = 'sector_helios_prime', to = 'sector_ceres_belt';
+  const source = { jump: { state: 'IDLE', via: null, targetSectorId: null, chargeNeeded: 0, chargeT: 0 } };
+  const differ = createDomainDiffer(), domains = new Map();
+  let serial = 0;
+  const send = change => {
+    Object.assign(source.jump, change);
+    const updates = differ.diff(source, ++serial).updates.filter(update => update.segs[0] === 'jump');
+    for (const update of updates) applyDomainPathUpdate(domains, update);
+    return updates.length;
+  };
+  assert.equal(send({}), 1);
+  const state = { jump: domains.get('jump'), world: { currentSectorId: from } };
+  const sky = { state, _sectorId: from };
+  assert.equal(send({}), 0, 'idle flights send no repeated jump packets');
+  assert.equal(send({ state: 'CHARGING', via: 'gate', targetSectorId: to, chargeT: 1, chargeNeeded: 2 }), 1);
+  assert.equal(updateTravelSky(sky, 1/60).amount, 0.225);
+  assert.equal(send({ state: 'JUMPING', blend: 0.5, _departedSectorId: from }), 1);
+  state.world.currentSectorId = to;
+  assert.ok(updateTravelSky(sky, 1/60).amount > 0.6);
+  assert.equal(send({ state: 'IDLE', targetSectorId: null, via: null, blend: 0 }), 1);
+  sky._sectorId = to;
+  assert.equal(updateTravelSky(sky, 1/60).amount, 0);
+  assert.equal(state.jump.state, 'IDLE');
+});
+
 test('gate spool releases on abort and neither crossing inherits departure streaks', () => {
   const state = createGameState(9871);
   state.mode = 'flight';

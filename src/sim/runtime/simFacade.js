@@ -992,7 +992,7 @@ export function applyAuxRemovals(readModel, ids) {
 //   render/ui/meshes/camera/perfRuntime/assets/pools/diagnostics/stats/slots
 //   (render-local — they move WITH the render lane), bus (event bridge),
 //   rng (worker-only — a main-side draw would fork the stream), timeScale /
-//   flight / jump / scenario / traffic / claims / crafting / careers /
+//   flight / scenario / traffic / claims / crafting / careers /
 //   conflicts / aiEncounter / interventions (outside the census set).
 // ---------------------------------------------------------------------------
 
@@ -1129,6 +1129,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'encounterDirector.stats.fences',
   // Which bodies are still the pilot's throw: the tail behind them and the size of their hits.
   'thrownCarryBodies',
+  // The spool and transit drive the travel sky, controls and interdiction bearing in worker flight.
+  'jump',
 ]);
 
 export const DOMAIN_COLD_BYTES = 4 * 1024;
