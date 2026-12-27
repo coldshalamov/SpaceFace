@@ -314,6 +314,33 @@ test('the cross-owner rock voice survives a deferred drain and a destroyed targe
   }
 });
 
+test('a missile goes off with a bang on rock and on a ship, and a bullet still chips', () => {
+  const h = bootAudio();
+  const realClock = audio._wallClockMs;
+  let now = 1000;
+  audio._wallClockMs = () => now;
+  const strike = (targetId, over = {}) => {
+    now += 1000; h.state.tick += 60;
+    h.played.length = 0;
+    h.bus.emit('projectile:hit', { targetId, projectileId: 500, pos: { x: 30, z: 0 },
+      weaponId: 'wpn_missile_rack_m', damageType: 'explosive', bolt: { kind: 'missile' }, ...over });
+    return h.played.map((entry) => entry.recipeId);
+  };
+  try {
+    h.addTarget(target('t-rock', 'asteroid', { data: { material: 'rock' } }));
+    h.addTarget(target('t-ship', 'ship'));
+    assert.deepEqual(strike('t-rock'), ['sfx_explosion_small'], 'the blast replaces the chip');
+    assert.deepEqual(strike('t-ship'), ['sfx_explosion_small']);
+    assert.deepEqual(strike('t-rock', { weaponId: 'wpn_torpedo_l' }), ['sfx.chargeDetonate']);
+    assert.deepEqual(strike('t-ship', { bounced: true }), [], 'a round that skips off has not gone off');
+    assert.deepEqual(strike('t-rock', { weaponId: 'wpn_autocannon_m', damageType: 'kinetic', bolt: { kind: 'bullet' } }),
+      ['sfx_mining_impact']);
+  } finally {
+    audio._wallClockMs = realClock;
+    h.restore();
+  }
+});
+
 test('a declared structural event takes its authored voice over the material', () => {
   const h = bootAudio();
   try {

@@ -200,7 +200,8 @@ export const combatHandlers = {
     const target = p.impactTarget || (p.targetId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.targetId) : null);
     const type = target && target.type || p.type;
-    if (type !== 'asteroid') return;
+    const warhead = this._playWarhead(p, target, type === 'asteroid');
+    if (type !== 'asteroid' || warhead) return;
     // An optic lattice cell answers a bolt or missile through `optic:contact` — the response
     // cue (thud / ping / split) IS the hit voice, so the generic rock chip would only blur
     // which answer the field gave. Kinetic rounds keep the chip: no optic response claimed
@@ -229,6 +230,20 @@ export const combatHandlers = {
       velocity: p.targetVelocity || target?.vel,
       playerOwned: !!(p.ownerId != null && this.state && p.ownerId === this.state.playerId),
     });
+  },
+
+  // The charge goes off on whatever stopped it. The layer voice still says what it struck on a
+  // ship; on rock the blast takes the one contact voice in place of the chip.
+  _playWarhead(p, target, onRock) {
+    if (p.bolt?.kind !== 'missile' || p.damageType !== 'explosive' || p.bounced || p.pierceThrough) return false;
+    if (target && opticMaterialOf(target)) return false;
+    if (onRock) this._claimImpactVoice(target?.id ?? p.targetId, this._wallClockMs(), p.pos, 'hit');
+    const torpedo = String(p.weaponId || '').includes('torpedo');
+    this.play(torpedo ? 'sfx.chargeDetonate' : 'sfx_explosion_small', {
+      position: p.pos, gain: torpedo ? 1 : 0.75, rate: torpedo ? 0.85 : 1.1,
+      playerOwned: p.ownerId != null && p.ownerId === this.state?.playerId,
+    });
+    return true;
   },
 
   _onDamage(p) {
