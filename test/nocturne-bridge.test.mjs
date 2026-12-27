@@ -359,3 +359,46 @@ test('a solar pass cannot cancel the bow projector and the laptop profile can sk
     runtime.dispose();
   }
 });
+
+test('suspended metal only enters a wreck passage or an active hazard and follows the live burn', () => {
+  const { runtime, scene, camera, state } = harness();
+  const membrane = { toLocal(p, q) { q.x=p.x-4096; q.z=p.z+8192; } };
+  const present = () => runtime.prepare(.016,camera,membrane,new Map());
+  const dust = runtime.fragments;
+  try {
+    present();
+    assert.ok(!dust.mesh);
+    const zone = { id:'hazard_ashfall_burn', type:'radiation', center:{ x:4118,z:-8152 }, radius:840,
+      intensity:.8, intensityScale:1 };
+    state.world = { currentSectorId:'sector_ashfall_reach', activeSector:{ hazards:[zone] } };
+    present();
+    const mesh = dust.mesh;
+    assert.ok(mesh?.visible && mesh.parent.parent===scene && mesh.material.isMeshBasicMaterial);
+    assert.deepEqual(mesh.position.toArray(),[22,0,40]);
+    const full = mesh.geometry.drawRange.count;
+    assert.ok(full > 0 && full <= 4*3*320);
+    zone.center.x += 3;
+    zone.intensityScale=.15;
+    present();
+    assert.ok(dust.mesh === mesh && mesh.position.x===25);
+    assert.ok(mesh.geometry.drawRange.count < full && mesh.geometry.drawRange.count > 0);
+    state.world.currentSectorId = 'sector_sedna_dark';
+    present();
+    assert.ok(!mesh.parent && dust.mesh.material.isMeshStandardMaterial && dust.mesh.receiveShadow);
+    state.settings.video.nocturneAtmosphere = false;
+    present();
+    assert.ok(!dust.mesh.visible);
+    const volume = { center:new THREE.Vector3(110,8,90) };
+    const content = { wreck:{ volume }, media:[volume] };
+    dust.update(state,content,camera,membrane,true,true);
+    assert.ok(dust.mesh.visible && dust.mesh.receiveShadow);
+    assert.deepEqual(dust.mesh.position.toArray(),[110,8,90]);
+    const batch=dust.mesh;
+    content.media.length=0;
+    state.world.currentSectorId='sector_ceres_belt';
+    dust.update(state,content,camera,membrane,true,false);
+    assert.equal(batch.visible,false);
+    runtime.clear();
+    assert.ok(!batch.parent && !dust.mesh);
+  } finally { runtime.dispose(); }
+});

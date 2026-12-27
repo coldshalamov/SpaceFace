@@ -7,6 +7,7 @@ import { DynamicLightPool } from '../dynamicLightPool.js';
 import { NocturneContent } from './content.js';
 import { NocturneHeadlightSources } from './headlightSources.js';
 import { bowLantern, poseBowLantern } from './bowLantern.js';
+import { SuspendedFragments } from './suspendedFragments.js';
 import { createNocturneAtmosphere } from './atmosphere.js';
 import { NOCTURNE_GPU_POINTS, bindNocturneScene, createLogicalLight, unbindNocturneScene } from './bridge.js';
 import { noteShadowCensusLightMutation } from '../shadowAdmission.js';
@@ -57,7 +58,8 @@ export class NocturneRuntime {
     this.playerHeadlight.shadow.needsUpdate = false;
     this.playerHeadlight.shadow.intensity = 0;
     this.lantern = bowLantern();
-    scene.add(this.playerHeadlight, this.playerHeadlight.target, this.lantern);
+    this.fragments = new SuspendedFragments();
+    scene.add(this.playerHeadlight, this.playerHeadlight.target, this.lantern, this.fragments.root);
     this.shadowLight = this.playerHeadlight;
     this.shadowConfigured = true;
     this._headlightLevel = 0;
@@ -165,6 +167,8 @@ export class NocturneRuntime {
     camera?.updateMatrixWorld();
     this.content.probes.enabled = enabled;
     this.content.update(this.state, step, membrane, options);
+    this.fragments.update(this.state, this.content, camera, membrane,
+      enabled && video.nocturneAtmosphere !== false, options.reducedFlash || video.motionReduce);
     this.headlights.update(this.state, step, membrane, options);
     this._updateBeamMedium();
     if (membrane?.toLocal) {
@@ -280,6 +284,7 @@ export class NocturneRuntime {
   clear() {
     this.headlights.clear(); this.content.clear(); this.director.clear();
     this.lantern.visible = false;
+    this.fragments.clear();
     this._headlightLevel = this.playerHeadlight.intensity = 0;
     this._projectorBudget.invalidate();
     for (const proxy of this._proxies.values()) proxy.intensity = 0;
@@ -297,6 +302,8 @@ export class NocturneRuntime {
     this.content.dispose({ disposeGpu }); this.headlights.dispose();
     this._projectorBudget.dispose({ disposeGpu });
     this._projector = null;
+    this.fragments.clear(disposeGpu);
+    this.fragments.root.removeFromParent();
     this.lantern.removeFromParent();
     if (disposeGpu) this.lantern.geometry.dispose();
     this.lantern = null;
