@@ -98,7 +98,10 @@ function skin(mesh, hull, uniforms, owned) {
     before.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.uniforms.sfBreakFrame = { value: local };
-    shader.vertexShader = 'uniform mat4 sfBreakFrame; varying vec3 vBreakPosition;\n' + shader.vertexShader
+    // Keep the hall's lighting functions in a common prefix across all
+    // plated and intact surfaces when the baker combines their hooks.
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform mat4 sfBreakFrame;\nvarying vec3 vBreakPosition;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBreakPosition = (sfBreakFrame * vec4(position,1.)).xyz;');
     shader.fragmentShader = FRAG + shader.fragmentShader.replace('#include <opaque_fragment>',
       'if (sfBreakTier > .5) outgoingLight = sfBreach(outgoingLight);\n#include <opaque_fragment>');

@@ -147,6 +147,26 @@ test('multi-draw links each paired crowd finish once while keeping both live inp
   }
 });
 
+test('the direct pilot shares each hull program without duplicating the hall light or dropping joint motion', () => {
+  const programs = flightProgramFactory.declaredPrograms();
+  for (const family of ['basic', 'body', 'illustrated']) {
+    const matches = programs.filter(p => p.surface === family);
+    assert.equal(matches.length, 1, family);
+    const [{ vertexShader, fragmentShader }] = matches;
+    if (family !== 'basic') {
+      assert.equal(vertexShader.match(/vec3 foundryLightAt\(/g)?.length, 1, family);
+      assert.equal(vertexShader.match(/vec3 foundryEventAt\(/g)?.length, 1, family);
+      assert.match(vertexShader, /vBreakPosition = \(sfBreakFrame \*/);
+      assert.match(fragmentShader, /if \(sfBreakTier > .5\) outgoingLight = sfBreach\(outgoingLight\)/);
+    }
+    if (family !== 'illustrated') {
+      assert.match(vertexShader.slice(0, vertexShader.indexOf('void main()')), /int sfSlot;/);
+      assert.match(vertexShader, /sfSlot = int\(sfGunJoint.x\)/);
+      assert.match(vertexShader, /transformed \+= uGunKick\[sfSlot\]/);
+    }
+  }
+});
+
 test('plasma trails share a declared array sized for the longest authored spine', async () => {
   const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
   const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
@@ -1784,7 +1804,8 @@ test('every Swarm hull, its wreck, starter and Foundry rock carrier is already i
       const before = unresolved;
       renderer.compile(scene, camera);
       if (renderer.info.programs.length !== linked || unresolved !== before) {
-        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + (draw.material?.name ?? ''));
+        missing.push(label + (draw.isBatchedMesh ? ' batched ' : draw.isInstancedMesh ? ' instanced ' : ' direct ')
+          + (draw.material?.name ?? ''));
       }
       scene.remove(draw);
     }
@@ -1801,6 +1822,22 @@ test('every Swarm hull, its wreck, starter and Foundry rock carrier is already i
       assert.ok(crowd.draws.some(tinted), ship.label + ' has no carrier wearing the hall light');
       cover(ship.label, crowd.draws);
       crowd.dispose();
+      if (ship.group === 'pilot') {
+        const direct = [];
+        ship.root.traverse(node => {
+          if (!node.isMesh || !node.userData.keepSeparate) return;
+          if (node.material.isMeshStandardMaterial || node.material.isMeshBasicMaterial) {
+            direct.push(new THREE.Mesh(node.geometry, node.material));
+          }
+        });
+        assert.ok(direct.some(draw => draw.geometry.hasAttribute('sfGunJoint')), ship.label);
+        assert.ok(direct.some(draw => draw.material.customProgramCacheKey().includes('sf-plating-breach')), ship.label);
+        cover(ship.label, direct);
+        const release = hall.tintExemplars(direct);
+        assert.ok(direct.some(tinted), ship.label);
+        cover(ship.label + ' in the hall', direct);
+        release();
+      }
     }
   }
   // The loads round one opens with: steel, and a sprayed tag. Drawn as crowd carriers and as themselves.

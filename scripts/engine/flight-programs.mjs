@@ -1225,6 +1225,32 @@ export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposa
   for (const ship of bodies) bindEnvironmentToStandardMaterials(ship.root, sky);
   const reflectiveByGroup = new Map();
   for (const [group, ships] of groups) reflectiveByGroup.set(group, crowdProgramLayouts(ships.map(ship => ship.root), { foundry: hall }));
+  // Moving guns and individually damaged plates deliberately stay out of a
+  // crowd carrier. Use the actual pilot assemblies for these direct draws,
+  // both at the fitting bench and under the Foundry's stored light.
+  const pilotDraws = [];
+  if (!givenCast) {
+    const hooks = new Set();
+    for (const ship of cast.ships) {
+      if (ship.group !== 'pilot') continue;
+      ship.root.traverse(draw => {
+        const material = draw.material;
+        if (!draw.isMesh || !draw.userData.keepSeparate
+            || !(material?.isMeshStandardMaterial || material?.isMeshBasicMaterial)) return;
+        const key = materialHookKey(material);
+        if (hooks.has(key)) return;
+        hooks.add(key);
+        const direct = { material, geometry: draw.geometry, label: `pilot:${ship.label}:${material.name}`,
+          sourceKind: 'fitted', kind: 'mesh', pass: 'world' };
+        pilotDraws.push(direct);
+        if (material.isMeshStandardMaterial && !material.transparent && !material.wireframe && foundryLighting) {
+          const lit = makeFoundryBodyLightMaterial(material, foundryLighting);
+          pilotDraws.push({ ...direct, material: lit, label: 'foundry-lit:' + direct.label });
+          disposables.push(() => lit.dispose());
+        }
+      });
+    }
+  }
   // The private cast has yielded both carrier sets. Only a caller-supplied
   // cast (room census) needs to keep the entire assembled ship graph.
   if (!givenCast) cast.ships.length = cast.wrecks.length = 0;
@@ -1246,6 +1272,7 @@ export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposa
   }
   return [
     ...hullScenarios,
+    ...pilotDraws,
     ...rocks.map(draw => scenario(draw, `crowd:rock:${draw.name}`, 'rock')),
   ];
 }

@@ -33,19 +33,27 @@ export function tagGunJoints(geometry, parts, channel) {
   return geometry;
 }
 
+// The baked vertex shader switches the colour, normal and position inserts
+// independently. Keep their joint state in one scope per vertex.
 const HEADER = /* glsl */`
   attribute vec4 sfGunJoint;
   uniform vec4 uGunSeat[${SLOTS}];
   uniform vec4 uGunCycle[${SLOTS}];
   uniform vec3 uGunKick[${SLOTS}];
+  int sfSlot;
+  int sfPart;
+  vec4 sfSeat;
+  vec4 sfCycle;
+  vec2 sfSide;
+  float sfGap;
 `;
 const READ = /* glsl */`
-  int sfSlot = int(sfGunJoint.x);
-  int sfPart = int(sfGunJoint.y);
-  vec4 sfSeat = uGunSeat[sfSlot];
-  vec4 sfCycle = uGunCycle[sfSlot];
-  vec2 sfSide = vec2(-sfSeat.y, sfSeat.x);
-  float sfGap = 1.0;
+  sfSlot = int(sfGunJoint.x);
+  sfPart = int(sfGunJoint.y);
+  sfSeat = uGunSeat[sfSlot];
+  sfCycle = uGunCycle[sfSlot];
+  sfSide = vec2(-sfSeat.y, sfSeat.x);
+  sfGap = 1.0;
   if (sfPart == ${GUN_JOINT.COIL}) {
     float start = sfGunJoint.w * 0.22;
     sfGap = 1.0 - smoothstep(start, start + 0.34, sfCycle.z);
@@ -92,7 +100,8 @@ function bindGunMaterial(mesh, uniforms, owned, lenses) {
         if (sfPart == ${GUN_JOINT.COIL}) vColor.rgb *= 1.65 - 1.56 * sfGap;
       #endif
     ` : '';
-    shader.vertexShader = HEADER + shader.vertexShader
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + HEADER)
       .replace('#include <color_vertex>', '#include <color_vertex>\n' + READ + lens)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + NORMAL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + POSE);

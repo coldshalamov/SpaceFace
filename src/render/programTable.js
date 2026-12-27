@@ -209,7 +209,8 @@ export function selectFlightProgram(p) {
 
 // Three's fallback scan counts inactive skin, morph and UV declarations. The
 // flight layouts use at most 5 instance slots, position/normal/tangent/UV/colour,
-// and six authored channels on painted hulls (16 locations total).
+// and up to six authored channels on painted hulls or the basic surface
+// with articulated gun lenses (16 locations total).
 function stockVertexLayout(p) {
   return p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s;
 }
@@ -219,7 +220,8 @@ function flightVertexLayout(p) {
   const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
   const paintedHull = p.vertexShader.includes('attribute vec3 sfHullPosition;')
     && p.vertexShader.includes('attribute vec4 sfBodyPaint;');
-  return declarations.length <= (paintedHull ? 6 : 5) && declarations.every(s => !/\bmat|,|\[/.test(s));
+  const gunLenses = p.flightSurface === 'basic' && p.vertexShader.includes('attribute vec4 sfGunJoint;');
+  return declarations.length <= (paintedHull || gunLenses ? 6 : 5) && declarations.every(s => !/\bmat|,|\[/.test(s));
 }
 
 // Authored vertex hooks which follow a stock <project_vertex> must use the
