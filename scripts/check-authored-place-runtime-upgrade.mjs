@@ -123,6 +123,22 @@ for (const fixture of CASES) {
       ?? authoredScale ?? 1);
   const expectedAuthoredSize = new THREE.Vector3(...records.get(fixture.id).bounds.size).multiplyScalar(expectedScale);
   const expectedVisibleSize = new THREE.Vector3(...records.get(fixture.id).visibleBounds.size).multiplyScalar(expectedScale);
+  let visibleInSourceAxes = authoredSize;
+  if (fixture.id === 'place_gate_jump_ring') {
+    // Rotating packed batches changes their axis-aligned boxes. Check release
+    // metres in the authored axes, then the published box in the installed pose.
+    assert.equal(authoredRoot.rotation.z, Math.PI / 5);
+    const untilted = new THREE.Box3();
+    const undoTilt = new THREE.Matrix4().makeRotationZ(-Math.PI / 5);
+    authoredRoot.traverse(node => {
+      if (node.geometry?.boundingBox) untilted.union(node.geometry.boundingBox.clone()
+        .applyMatrix4(undoTilt.clone().multiply(node.matrixWorld)));
+    });
+    visibleInSourceAxes = untilted.getSize(new THREE.Vector3());
+    assertVectorRelativeNear(visibleInSourceAxes, expectedAuthoredSize, 1e-5,
+      'gate keeps the source dimensions before approach rotation');
+    expectedAuthoredSize.copy(authoredSize);
+  }
   const publishedVisualSize = new THREE.Vector3(...authoredRoot.userData.visualBounds.size);
   assert.ok(Math.min(authoredSize.x, authoredSize.y, authoredSize.z) > 0,
     `${fixture.id}: authored AABB is non-degenerate`);
@@ -136,7 +152,7 @@ for (const fixture of CASES) {
   // collision helpers, sockets, and inactive LOD tiers are deliberately non-rendering. It may never
   // exceed that envelope or collapse toward the tiny fallback proxy. This tests the real runtime
   // contract instead of requiring invisible authoring helpers to contribute visible pixels.
-  assertVectorWithinEnvelope(authoredSize, expectedVisibleSize,
+  assertVectorWithinEnvelope(visibleInSourceAxes, expectedVisibleSize,
     `${fixture.id}: visible authored body remains dominant inside its published visual envelope`);
   assertVectorNear(boundarySize, authoredSize, `${fixture.id}: boundary AABB is authored-dominant`);
   if (fixture.type === 'station') {
