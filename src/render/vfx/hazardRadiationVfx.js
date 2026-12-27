@@ -8,6 +8,7 @@
 // Cosmetic motion is a function of the sim clock only, never Math.random.
 
 import * as THREE from 'three';
+import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
 import { RADIATION_SOURCE } from '../../data/hazardTotems.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
@@ -134,10 +135,12 @@ function shared() {
 /** PURE-ish builder: the source's cask, sized to the entity's collider, with its field attached. */
 export function buildRadiationSourceVisual(entity) {
   const previous = roots.get(entity.id);
+  const mode = previous && sameHazardOwner(previous.root, entity) ? previous.mode : null;
   if (previous) previous.root.userData.disposeOwned();
   const s = shared();
   const r = Number(entity.radius) > 0 ? Number(entity.radius) : RADIATION_SOURCE.radius;
   const root = new THREE.Group();
+  bindHazardOwner(root, entity);
   root.name = 'HazardRadiationSource';
   const foot = -0.5 * r;
   const top = 0.36 * r;
@@ -224,7 +227,7 @@ export function buildRadiationSourceVisual(entity) {
   canonicalizeObjectSurfaceProgramKeys(root);
   const fx = { group, field, fieldMat, pulse, pulseMat, glowMat, charge: 0, reach: RADIATION_SOURCE.dormant.reachWu,
     lastNow: NaN, pulseAt: NaN, pulseUntil: NaN, pulseBit: 0, pulseArmed: null };
-  roots.set(entity.id, { root, fx, mode: null, detachedAt: 0 });
+  roots.set(entity.id, { root, fx, mode });
   return root;
 }
 
@@ -318,11 +321,10 @@ export function updateRadiationVisuals(host, simNow, dt, a11y) {
   const reduced = !!(a11y && (a11y.reducedFlash || a11y.flashReduce || a11y.reducedMotion || a11y.motionReduce));
   for (const [id, rec] of roots) {
     if (!rec.root.parent || !inScene(rec.root, host.scene)) {
-      // The body was retired: release this source's materials.
-      rec.root.userData.disposeOwned();
+      if (!sameHazardOwner(rec.root, host.state?.entities?.get(id))) rec.root.userData.disposeOwned();
+      else rec.fx.pulseArmed = null;
       continue;
     }
-    rec.detachedAt = 0;
     tickRadiationFx(rec.root, rec.fx, rec.mode, now, reduced);
   }
 }

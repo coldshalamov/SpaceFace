@@ -8,6 +8,7 @@
 // a rank-3 Flame hull, combat/statuses.js) leaves a chain of white-hot toothed slag rings on the
 // deck that cool to orange and go out. One additive program draws all of it, so one prewarm covers it.
 import * as THREE from 'three';
+import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
 import { INDUCTION_CRUCIBLE } from '../../data/hazardTotems.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
@@ -243,7 +244,10 @@ function updateCrucible(body, now, charged, reduced) {
 
 /** Called by the totem facade (hazardArcVfx.js) on the package boundary for every 'fire' body. */
 export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
-  roots.get(entity.id)?.userData.disposeOwned();
+  const previous = roots.get(entity.id);
+  const handoff = previous && sameHazardOwner(previous, entity);
+  if (previous && !handoff) previous.userData.disposeOwned();
+  bindHazardOwner(root, entity);
   const radius = Number(entity.radius) > 0 ? Number(entity.radius) : INDUCTION_CRUCIBLE.radius;
   const k = radius / INDUCTION_CRUCIBLE.radius;
   root.name = 'HazardInductionCrucible';
@@ -297,14 +301,11 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
     if (roots.get(entity.id) !== root) return;
     roots.delete(entity.id);
     modes.delete(entity.id);
-    const wake = wakes.get(entity.id);
-    if (wake) {
-      releaseWake(wake);
-      wakes.delete(entity.id);
-    }
+    clearWake(entity.id);
   };
   canonicalizeObjectSurfaceProgramKeys(root);
   roots.set(entity.id, root);
+  if (handoff && previous !== root) previous.userData.disposeOwned();
   return root;
 }
 
@@ -330,6 +331,11 @@ export function createFireHazardPrewarmGroup() {
 function releaseWake(wake) {
   wake.mesh?.removeFromParent();
   wake.mesh?.dispose();
+}
+
+function clearWake(id) {
+  const wake = wakes.get(id);
+  if (wake) { releaseWake(wake); wakes.delete(id); }
 }
 
 function bind(bus) {
@@ -448,7 +454,11 @@ export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
   for (const [id, root] of roots) {
     let ancestor = root.parent;
     while (ancestor && ancestor !== host.scene) ancestor = ancestor.parent;
-    if (!ancestor) { root.userData.disposeOwned(); continue; }
+    if (!ancestor) {
+      if (!sameHazardOwner(root, host.state?.entities?.get(id))) root.userData.disposeOwned();
+      else clearWake(id);
+      continue;
+    }
     if (root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced);
   }
   if (wakes.size === 0) return;

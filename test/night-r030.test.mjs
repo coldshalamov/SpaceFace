@@ -72,7 +72,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
-import { buildArcCoilVisual, updateHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
+import { buildArcCoilVisual, updateHazardTotemVisuals, installHazardTotemVisuals, hazardTotemVisualDiagnostics } from '../src/render/vfx/hazardArcVfx.js';
+import { FlowEnvironment } from '../src/render/forceLanguage/flowEnvironment.js';
 
 const posOf = (mesh) => mesh.geometry.attributes.position;
 const versOf = (meshes) => meshes.map((m) => posOf(m).version);
@@ -147,15 +148,22 @@ test('B R030 storm: detach freezes, reattach gates, fresh-root slot reuse re-fla
     h.setMode('charged');
     h.tick(21);
     assert.deepEqual(versOf(h.c.swirls), [1, 1, 1]);
+    const drawn = h.c.swirls.map(bytesOf);
     h.root.removeFromParent();
     h.tick(22);
     assert.deepEqual(versOf(h.c.swirls), [1, 1, 1], 'detached root is skipped: versions frozen');
+    assert.deepEqual(h.c.swirls.map(bytesOf), drawn);
+    assert.equal(h.scene.getObjectByName('hazard_arc_fx'), undefined, 'detached coil leaves no scene-level strike pool');
     h.scene.add(h.root);
     h.tick(21);
     assert.deepEqual(versOf(h.c.swirls), [1, 1, 1], 'reattached at the last written simNow: gate still hits');
     assert.ok(h.c.swirls.every((m) => m.visible));
     h.tick(21 + 1 / 60);
     assert.deepEqual(versOf(h.c.swirls), [2, 2, 2], 'reattached advancing frame writes again');
+    h.c.swirls.forEach((mesh, i) => {
+      assert.ok(mesh.visible && mesh.parent === h.root);
+      assert.notDeepEqual(bytesOf(mesh), drawn[i], 'each visible spiral actually moved');
+    });
     // Device replacement CPU seam: a new scene (fresh attributes cache in the live
     // renderer) would createBuffer from exactly this array (vendor lines in header).
     const scene2 = new THREE.Scene();
@@ -176,9 +184,97 @@ test('B R030 storm: detach freezes, reattach gates, fresh-root slot reuse re-fla
     updateHazardTotemVisuals({ scene: scene2, bus: h.bus, state: h.host.state }, 21 + 1 / 60, 1 / 60, {});
     assert.deepEqual(versOf(c2.swirls), [1, 1, 1], 'fresh sentinel forces the first charged write on the reused slot');
     assert.deepEqual(c2.swirls.map(bytesOf), sourceBytes, 'same entity/simNow recompose byte-identical swirls');
+    assert.ok(c2.swirls.every(m => m.visible));
+    root2.removeFromParent();
+    h.setMode('dormant');
+    h.tick(22);
+    scene2.add(root2);
+    h.tick(23);
+    assert.ok(c2.swirls.every(m => !m.visible), 'a mode edge while off-scene supersedes the old charge');
   } finally {
     if (root2) disposeRoot(root2);
     disposeRoot(h.root);
+  }
+});
+
+test('a new coil occupant does not inherit a recycled slot’s charge', () => {
+  const h = makeCoil(9112);
+  const replacement = new THREE.Group();
+  try {
+    h.tick(1);
+    h.setMode('charged');
+    h.tick(2);
+    const next = { ...h.entity, occupantGeneration: 2 };
+    h.host.state.entities.set(next.id, next);
+    buildArcCoilVisual(next, replacement);
+    h.root.removeFromParent();
+    h.scene.add(replacement);
+    h.tick(3);
+    assert.ok(replacement.userData.hazardCoil.swirls.every(m => !m.visible));
+    h.setMode('charged');
+    h.bus.emit('hazard:arcDischarge', { coilId: next.id, serial: 2, charged: true,
+      segments: [{ hop: 1, ax: 0, az: 0, bx: 80, bz: 0 }] });
+    disposeRoot(h.root);
+    h.tick(4);
+    assert.ok(replacement.userData.hazardCoil.swirls.every(m => m.visible));
+    assert.equal(hazardTotemVisualDiagnostics().liveBolts, 1, 'late disposal leaves the new strike alone');
+    replacement.removeFromParent();
+    h.host.state.entities.delete(next.id);
+    h.tick(4.01);
+    assert.equal(hazardTotemVisualDiagnostics().liveBolts, 0);
+    assert.equal(hazardTotemVisualDiagnostics().modes[next.id], undefined);
+    assert.equal(h.scene.getObjectByName('hazard_arc_fx'), undefined);
+  } finally { disposeRoot(replacement); disposeRoot(h.root); }
+});
+
+test('live hazards suspend local effects and resume at the current charge and reach', () => {
+  const scene = new THREE.Scene(), bus = createBus();
+  const state = { entities: new Map(), entityList: [], world: { frameOrigin: { x: 0, z: 0 } } };
+  const host = { scene, bus, state };
+  const factory = installHazardTotemVisuals({ build: () => new THREE.Group() });
+  const flow = new FlowEnvironment();
+  const tick = t => {
+    state.simTime = t;
+    updateHazardTotemVisuals(host, t, 1 / 60, {});
+    return flow.update(state, 0, 0, 320, null).count;
+  };
+  for (const kind of ['gravity', 'heat', 'fire', 'radiation']) {
+    const entity = { id: 9113, alive: true, radius: 24, type: 'prop', pos: { x: 0, z: 0 },
+      data: { [HAZARD_TOTEM_TAG]: kind } };
+    state.entities.set(entity.id, entity);
+    let root = factory.build(entity);
+    const mode = charged => bus.emit('hazard:totemMode', { coilId: entity.id, kind,
+      mode: charged ? 'charged' : 'dormant', latched: charged, reachWu: charged ? 300 : 120 });
+    const verifyMode = charged => {
+      if (kind === 'fire') {
+        assert.equal(root.userData.hazardCrucible.charged, charged);
+        return;
+      }
+      const lens = root.getObjectByName('hazard-gravity-lens');
+      const reach = lens ? lens.scale.x * lens.material.uniforms.uFieldRatio.value / 2
+        : root.getObjectByName(kind === 'heat' ? 'hazard-heat-shimmer' : 'hazard-radiation-field').scale.x / 2;
+      assert.ok(Math.abs(reach - (charged ? 300 : 120)) < 1e-6, kind);
+    };
+    try {
+      scene.add(root);
+      tick(1);
+      mode(true);
+      tick(2);
+      verifyMode(true);
+      root.removeFromParent();
+      assert.equal(tick(3), 0, 'no detached gravity source in the shared flow sample');
+      mode(false);
+      scene.add(root);
+      assert.equal(tick(4), kind === 'gravity' ? 1 : 0);
+      verifyMode(false);
+      mode(true);
+      const previous = root;
+      root = factory.build(entity);
+      disposeRoot(previous);
+      scene.add(root);
+      tick(5);
+      verifyMode(true);
+    } finally { disposeRoot(root); }
   }
 });
 

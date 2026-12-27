@@ -16,11 +16,13 @@
 
 import * as THREE from 'three';
 import { faceRibbonEye } from '../ribbonFacing.js';
+import { bindHazardOwner, sameHazardOwner } from './hazardVisualOwner.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
 import { buildInductionCrucibleVisual, updateInductionCrucibleVisuals } from './hazardFireVfx.js';
 import { attachGravityFx, tickGravityFx, disposeGravityFx } from './hazardGravityVfx.js';
+import { releaseGravityBend } from '../forceLanguage/flowEnvironment.js';
 import { attachHeatFx, tickHeatFx, disposeHeatFx } from './hazardHeatVfx.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
@@ -242,7 +244,11 @@ const coilRoots = new Map(); // entity id -> root
 const coreRoots = new Map(); // gravity / heat core entity id -> { root, kind, fx }: each kind is its own module
 
 export function buildArcCoilVisual(entity, root) {
-  if (coilRoots.has(entity.id)) retireCoil(entity.id);
+  coreRoots.get(entity.id)?.root.userData.disposeOwned();
+  const previous = coilRoots.get(entity.id);
+  const handoff = previous && sameHazardOwner(previous, entity);
+  if (previous && !handoff) previous.userData.disposeOwned();
+  bindHazardOwner(root, entity);
   const s = shared();
   const kind = hazardTotemKind(entity.data[HAZARD_TOTEM_TAG]) || hazardTotemKind('arc');
   const r = Number(entity.radius) > 0 ? Number(entity.radius) : kind.radius;
@@ -283,20 +289,31 @@ export function buildArcCoilVisual(entity, root) {
   root.userData.hazardCoil = {
     entityId: entity.id, kind, r, top, foot, hull: null, bandMat: null, crawls, swirls, feelAt: 0, feelStep: 0,
     crawlNextAt: 0, crawlUntil: 0, crawlStep: 0, warmFrames: WARM_FRAMES,
-    stormGateNow: NaN, stormGateReduced: false,
+    stormGateNow: NaN, stormGateReduced: false, suspended: false,
   };
+  let disposed = false;
   root.userData.disposeOwned = () => {
+    if (disposed) return;
+    disposed = true;
     root.userData.hazardCoil.bandMat?.dispose();
     if (coilRoots.get(entity.id) === root) retireCoil(entity.id);
     for (const g of ownedGeometries) g.dispose();
   };
   canonicalizeObjectSurfaceProgramKeys(root);
   coilRoots.set(entity.id, root);
+  // Dispose the outgoing geometry after registry transfer so live strikes survive.
+  if (handoff && previous !== root) previous.userData.disposeOwned();
   return root;
 }
 
 function buildCoreVisual(entity, root) {
-  coreRoots.get(entity.id)?.root.userData.disposeOwned();
+  coilRoots.get(entity.id)?.userData.disposeOwned();
+  const previous = coreRoots.get(entity.id);
+  const mode = previous && previous.kind === entity.data[HAZARD_TOTEM_TAG] && sameHazardOwner(previous.root, entity)
+    ? modes.get(entity.id) : null;
+  previous?.root.userData.disposeOwned();
+  if (mode) modes.set(entity.id, mode);
+  bindHazardOwner(root, entity);
   const heat = entity.data[HAZARD_TOTEM_TAG] === 'heat';
   root.name = heat ? 'HeatCore' : 'GravityCore';
   root.userData.kind = 'prop';
@@ -689,7 +706,11 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
     const t = Number.isFinite(simNow) ? simNow : simClock + (Number(dt) || 0);
     const calm = !!(a11y && (a11y.reducedFlash || a11y.flashReduce || a11y.reducedMotion || a11y.motionReduce));
     for (const [id, c] of coreRoots) {
-      if (!inScene(c.root, host.scene)) { c.root.userData.disposeOwned(); continue; }
+      if (!inScene(c.root, host.scene)) {
+        if (!sameHazardOwner(c.root, host.state?.entities?.get(id))) c.root.userData.disposeOwned();
+        else if (c.kind === 'gravity') releaseGravityBend(c.fx.bend);
+        continue;
+      }
       if (c.kind === 'heat') tickHeatFx(c.root, c.fx, modes.get(id), t, calm);
       else {
         c.fx.flowState = host.state;
@@ -704,13 +725,26 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   simClock = now;
   const still = !!(a11y?.reducedMotion || a11y?.motionReduce);
   const reduced = still || !!(a11y?.reducedFlash || a11y?.flashReduce);
-  const f = ensureFx(scene);
-  placeInFrame(f.root, origin);
+  let f = null;
   for (const [id, root] of coilRoots) {
-    if (!inScene(root, scene)) { retireCoil(id); continue; }
+    if (!inScene(root, scene)) {
+      if (!sameHazardOwner(root, host.state?.entities?.get(id))) root.userData.disposeOwned();
+      else {
+        const coil = root.userData.hazardCoil;
+        if (!coil.suspended || queue.length) disconnect(id);
+        coil.suspended = true;
+      }
+      continue;
+    }
+    root.userData.hazardCoil.suspended = false;
+    if (!f) {
+      f = ensureFx(scene);
+      placeInFrame(f.root, origin);
+    }
     tickCoil(root, now, reduced);
     feel(f, root, host.state, now, reduced);
   }
+  if (!f) { fx?.root.removeFromParent(); return; }
   while (queue.length) {
     const p = queue.shift();
     if (!coilRoots.has(p.coilId)) continue;
