@@ -353,10 +353,10 @@ export function tryRushBreakDir(state, entity, playerId, pass = null) {
   return latToMissile >= 0 ? -1 : 1;
 }
 
-// Boost/dash tuning. The dash IS the press — the impulse fires on the keydown tick, and an
-// 80 ms pre-kick window (FOV / plume / audio) plus a 1.35x acceleration overshoot give the
-// onset its anticipation-and-punch envelope. Holding the key past the press is just boost.
+// One paid dash on the press. In free flight the first 80 ms of forward thrust hit with the
+// plume, then settle through the ordinary 200 ms overshoot into the fitted drive's boost.
 const BOOST_PREKICK_S = 0.08;
+const BOOST_LAUNCH_GAIN = 2.8;
 const BOOST_ACCEL_OVERSHOOT = 1.35;
 const BOOST_ACCEL_OVERSHOOT_S = 0.2;
 // SWING DRIVE: a tangent-redirected dash carries this uprate over the straight dash — the line
@@ -725,7 +725,16 @@ export const flightV3 = {
       input.strafe = 0;
       input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
     }
-    profile = boostProfile(profile, entity, state, dt, boosting);
+    // Only the live manual helm owns back-thrust and can light the main engine on a centred
+    // stick. Leave a deliberate reverse or strafe alone. The rope, travel and locked burns
+    // each own their own line of thrust, even on a tick with no stick deflection.
+    const manualHelm = !saucer && !gridHeld && !heroManeuverActive
+      && !autoBoost && playerFlightControlsActive(state, entity);
+    input.manualReverse = manualHelm;
+    const freeBoost = boosting && manualHelm && !input.brake && !requestedTravelBurn
+      && !tether?.active && !Number.isFinite(entity.boost._burnDir);
+    if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
+    profile = boostProfile(profile, entity, state, dt, boosting, freeBoost && input.throttle > 0);
     applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
     // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
@@ -770,10 +779,6 @@ export const flightV3 = {
       input.brake = true;
       input.travelDrive = undefined;
     }
-    // Only the live manual helm opts into bounded back-thrust. Automatic/path/hero
-    // controllers retain their own counterthrust and brake leases; NPC packets never inherit it.
-    input.manualReverse = !saucer && !gridHeld && !heroManeuverActive
-      && !(autopilot && autopilot.active) && playerFlightControlsActive(state, entity);
     // A non-orbiting tethered player still flies the assisted cruise governor. The tether
     // disables vectoring, and without this bound a held W+A can cross 90 degrees of slip and aim
     // full thrust backwards — the repeated retro-burn stop the owner reported. The orbit assist
@@ -1442,14 +1447,18 @@ function finiteNonNeg(value, fallback) {
 // Only a changing boost multiplier needs a new profile. Preserve the
 // authored order of burner, lantern and pilot bonuses.
 const BOOST_PROFILES = new WeakMap();
-function boostProfile(profile, entity, state, dt, boosting) {
+function boostProfile(profile, entity, state, dt, boosting, freeThrust) {
   const runUp = pilotHas(state, 'juggernaut_run_up');
   if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
   if (!boosting) return profile;
 
   const now = finite(state.simTime);
   const boost = entity.boost;
-  const overshoot = now < finite(boost._overshootUntil);
+  // The paid dash starts the cooldown. A second press during that wait cannot restart
+  // this kick. It is ordinary forward force, subject to the governor and drive damage.
+  const launch = freeThrust && boost.dashCdT > 0 && boost.dashCd - boost.dashCdT < BOOST_PREKICK_S;
+  const overshoot = now < finite(boost._overshootUntil)
+    ? (launch ? BOOST_LAUNCH_GAIN : BOOST_ACCEL_OVERSHOOT) : 0;
   const burner = finite(boost.topSpeedPct);
   const charged = entity.flags?.lumenCharged && now < finite(entity.flags.lumenChargeUntil);
   const rising = runUp && entity._pilotRunUpS > 0;
@@ -1462,7 +1471,7 @@ function boostProfile(profile, entity, state, dt, boosting) {
   const last = BOOST_PROFILES.get(profile);
   if (last && last.overshoot === overshoot && last.speed === speed) return last.shaped;
   const shaped = { ...profile };
-  if (overshoot) shaped.boostAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
+  if (overshoot) shaped.boostAccelMult = positive(profile.boostAccelMult, 1) * overshoot;
   if (burner > 0 || charged || rising) shaped.boostSpeedMult = speed;
   if (Object.isFrozen(profile)) {
     Object.freeze(shaped);
