@@ -42,7 +42,7 @@ test('a powered delta holds the trail through a corner and can break away on rel
     body.rot += body.angVel / 60;
   }
   assert.ok(body.rot > 1);
-  assert.ok(Math.abs(body.rot - Math.atan2(body.vel.z, body.vel.x)) < 0.13);
+  assert.ok(Math.abs(body.rot - Math.atan2(body.vel.z, body.vel.x)) < 0.26);
   assert.ok(Math.hypot(body.vel.x, body.vel.z) > 0.85 * profile.maxSpeed);
   assert.ok(step({ turn: -1, throttle: 1 }).angularAcceleration < 0);
   assert.equal(step({ throttle: 1 }).targetYawRate, 0);

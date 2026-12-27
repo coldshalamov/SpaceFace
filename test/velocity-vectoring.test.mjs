@@ -16,7 +16,7 @@ import { applyFeelEnvelope } from '../src/data/flightFeelEnvelopes.js';
 import {
   OVERCAP_ASSIST_BLEND_WU_S,
   VELOCITY_VECTORING_DEFAULTS,
-  VECTORING_SLIP_LEAD_RAD,
+  VECTORING_SLIP_LEAD_FAST_RAD,
   createPropulsionRuntime,
   stepPropulsion,
 } from '../src/core/flight/propulsionKernel.js';
@@ -69,7 +69,8 @@ function expectedVectoringRate(profile, speed, { boost = false, forward = null, 
       : d.boostYawFrac * boostCap / speed;
   const nominal = profile.mainAccel * (boost ? profile.boostAccelMult : 1);
   const f = forward == null ? nominal : forward;
-  const rate = profile.maxYawRate * frac * Math.min(1, f / nominal);
+  // Grip: the path bends no harder than a fixed multiple of the drive's own push.
+  const rate = Math.min(profile.maxYawRate * frac * Math.min(1, f / nominal), d.gripMult * f / Math.max(speed, 1));
   if (!legacyFloor) return rate;
   const cap = combat * (boost ? profile.boostSpeedMult : 1);
   const legacy = Math.min(lerp(1.6, 0.9, clamp01(speed / cap)), 2 * Math.asin(Math.min(1, f * DT / (2 * speed))) / DT);
@@ -300,6 +301,16 @@ test('SF-2b #3 turn targets: W+turn at cruise is 0.57 of max yaw, at the boost c
   assert.ok(k > 1.45 && k < 1.55 && kestrel.combatSpeed / k > 120 && kestrel.combatSpeed / k < 140, `Kestrel cruise ${k}`);
 });
 
+test('a fast nose does not buy a fast corner: the starter turns tight slow and runs wide at cruise', () => {
+  const base = hitchPlayerProfile();
+  const quickNose = { ...base, maxYawRate: base.maxYawRate * 1.75 };
+  const rate = (speed) => step(quickNose, body({ vel: { x: speed, z: 0 }, rot: Math.PI / 3 }),
+    { throttle: 1, velocityVectoring: true }).telemetry.vectoring.rateRadS;
+  const radius = base.combatSpeed / rate(base.combatSpeed);
+  assert.ok(radius > 115 && radius < 140, `cruise corner radius ${radius}`);
+  assert.ok(rate(60) > 2.5, `slow corner rate ${rate(60)}`);
+});
+
 test('SF-2b #3 floor: a slow-yaw hull never turns slower than the pre-#3 schedule; legacyFloor:false applies the fractions strictly', () => {
   const profile = applyFeelEnvelope(resolvePropulsionProfile({ isPlayer: true, driveId: 'drive_torch_l' }, null), 'ship_hawser');
   const runtime = { ...createPropulsionRuntime(profile), spool: 1 };
@@ -499,7 +510,7 @@ test(`a sustained turn welds the nose to the path: the hull never parks off its 
   // Regression: the yaw controller could spin the nose at maxYawRate (~2.6 rad/s) while the
   // vectoring assist bent the path at ~0.9 rad/s, so a held turn ratcheted the nose-vs-velocity
   // slip open to 40-80 deg and parked there — a clean circle in the exhaust trail with the hull
-  // visibly pointing out of it. The lead bound (VECTORING_SLIP_LEAD_RAD) caps the yaw command at
+  // visibly pointing out of it. The lead bound (VECTORING_SLIP_LEAD_FAST_RAD) caps the yaw command at
   // the rate the drive can actually rotate the velocity once the allowance is spent.
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
@@ -515,9 +526,9 @@ test(`a sustained turn welds the nose to the path: the hull never parks off its 
       if (i >= 6 * 60) maxSlip = Math.max(maxSlip, Math.abs(wrap(bb.rot - h)));
       return false;
     });
-    assert.ok(maxSlip <= VECTORING_SLIP_LEAD_RAD + 0.06,
+    assert.ok(maxSlip <= VECTORING_SLIP_LEAD_FAST_RAD + 0.06,
       `held turn ${turn}: steady nose-vs-path lead ${deg(maxSlip).toFixed(1)} deg must stay within the `
-      + `${deg(VECTORING_SLIP_LEAD_RAD).toFixed(0)} deg lead allowance (was parking at 40-80 deg)`);
+      + `${deg(VECTORING_SLIP_LEAD_FAST_RAD).toFixed(0)} deg lead allowance (was parking at 40-80 deg)`);
     assert.ok(swept > Math.PI * 2,
       `held turn ${turn}: the welded carve still turns — swept ${deg(swept).toFixed(0)} deg in 14 s`);
   }
@@ -561,7 +572,7 @@ test(`boost press and release are one continuous arc — a cap crossing never sw
   // Boost is a translational modifier: it may change the speed budget, never how the ship turns.
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
-  const allowance = VECTORING_SLIP_LEAD_RAD + 0.08;
+  const allowance = VECTORING_SLIP_LEAD_FAST_RAD + 0.08;
   const b = cruiseBody(profile);
   // Settle into the steady coordinated turn first.
   simulate(profile, b, () => ({ throttle: 1, turn: 1, velocityVectoring: true }), 240);
@@ -629,7 +640,7 @@ test('pilot W+A/D is a yaw turn: the nose does not park out of the trail, and re
 
   const profile = hitchPlayerProfile();
   const deg = (r) => r * 180 / Math.PI;
-  const allowance = VECTORING_SLIP_LEAD_RAD + 0.08;
+  const allowance = VECTORING_SLIP_LEAD_FAST_RAD + 0.08;
   const b = cruiseBody(profile);
   let held = 0;
   simulate(profile, b, () => ({

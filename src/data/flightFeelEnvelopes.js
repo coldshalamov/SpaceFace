@@ -68,7 +68,7 @@ export const PLAYER_FEEL_ENVELOPES = Object.freeze({
   // Teaching hull: answers immediately, still carries like a small hauler-adjacent scout.
   ship_kestrel: freezeEnv({
     id: 'hitch',
-    yawRiseS: 0.095,
+    yawRiseS: 0.125,
     turnLeadS: 0.026,
     translation: 1.55,
     strafe: 1.22,
