@@ -5879,6 +5879,12 @@ function isPlantStoryPropEntity(entity) {
     || d.plantsPl264Light === true || d.plantsPl180Board === true || d.pl16Mark === true;
 }
 
+// Roadside scenes restart on a load and restage these; a saved hull has no owner left and piles up.
+function isRestagedRoadsideShip(d) {
+  return d.plantsPl103Bus === true || d.plantsFarBerthTug === true || d.plantsWreckTug === true
+    || d.plantsWorseOne === true || d.plantsWrongWayTug === true;
+}
+
 function isTransientSavedEntity(entity) {
   const d = entity && entity.data;
   const type = entity && entity.type;
@@ -5895,7 +5901,7 @@ function isTransientSavedEntity(entity) {
   if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
   if (type === 'drone' && typeof d.identityKey === 'string' && d.identityKey.startsWith('character_')) return true;
   if (d.storyPropKind === 'portrait_buoy' || d.portraitBuoy === true) return true;
-  if (type === 'ship' && (d.trafficRole != null || d.worldRecordId != null)) return true;
+  if (type === 'ship' && (d.trafficRole != null || d.worldRecordId != null)) return !isRestagedRoadsideShip(d);
   if (type === 'fauna' && d.ecology && d.ecology.faunaKey != null && d.ecology.faunaKey === d.ecology.siteId) return true;
   if (type === 'machine' && d.machine && d.machine.siteId != null) return true;
   if (type === 'station') return true;

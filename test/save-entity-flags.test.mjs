@@ -118,3 +118,22 @@ test('a serialized gyre ball rides the save but restores transient — never fla
     'a restored gyre ball stays transient like a projectile — a persistent flag would let it survive sector regen as an out-of-timeline marked body and stick forever on a handed-back core');
   assert.equal(restored.flags.noInterp, true);
 });
+
+test('a roadside scene brings its own ship out again after a load, so the save leaves that ship out', () => {
+  const state = makeState();
+  const ship = (id, data) => ({ id, type: 'ship', alive: true, pos: { x: 90 + id, z: 0 }, vel: { x: 0, z: 0 }, flags: {}, data });
+  const extras = [
+    ship(20, { trafficRole: 'courier' }),
+    ship(21, { trafficRole: 'bus', plantsPl103Bus: true }),
+    ship(22, { trafficRole: 'tug', plantsFarBerthTug: true }),
+    ship(23, { trafficRole: 'tug', plantsWreckTug: true }),
+    ship(24, { trafficRole: 'hauler', plantsWorseOne: true }),
+    ship(25, { trafficRole: 'tug', plantsWrongWayTug: true }),
+    ship(26, { trafficRole: 'tug', plantsSweepSquad: true }),
+  ];
+  for (const e of extras) { state.entityList.push(e); state.entities.set(e.id, e); }
+  save.state = state;
+  save.registry = { get: () => null };
+  assert.deepEqual(save.serializeData().entities.persistent.map((row) => row.id), [8, 20, 26],
+    'ordinary traffic and the sweep tug traffic takes over stay; each restaged ship would be left behind on every load');
+});
