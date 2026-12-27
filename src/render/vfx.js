@@ -27,7 +27,7 @@ import { BombDetonationVfx } from './vfx/bombDetonationVfx.js';
 import { createDoctrineTellMethods } from './vfx/doctrineTellVfx.js';
 import { createTetherCableEventMethods } from './vfx/tetherCableEventMethods.js';
 import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
-import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSockets.js';
+import { createPresentedSockets, buildPresentedSockets, tumbleVentPose } from './vfx/presentedSockets.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
 import { wearHaulRims, wreckIsHauled } from './haulPresentation.js';
@@ -103,7 +103,8 @@ import {
 import { presentedAlpha, readPresentedLinePose, readPresentedPose } from './presentedFrameRecord.js';
 import { structuralActorIsSuperseded, representativeActorForId } from './representativeCombatActors.js';
 import { drawnBody } from './frameView.js';
-const _hitDrawnBody = { pos: { x: 0, z: 0 } };
+const _hitDrawnBody = { pos: { x: 0, y: 0, z: 0 } };
+const _tumbleVent = { x: 0, y: 0, z: 0, ax: 0, ay: 0, az: 0 };
 const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
@@ -10419,33 +10420,30 @@ export const vfx = {
     const reduced = this._isReduced();
     const tick = (this.state && this.state.tick | 0) || 0;
     const hullScale = Math.max(0.9, Math.min(2.4, r / 12));
-    // Failing-thruster sputter at the aft drive.
-    const rot = Number(tgt.rot) || 0;
-    const cf = Math.cos(rot);
-    const sf = Math.sin(rot);
-    const aftX = tgt.pos.x - cf * r * 0.85;
-    const aftZ = tgt.pos.z - sf * r * 0.85;
+    const { x: aftX, y: aftY, z: aftZ, ax, ay, az } = tumbleVentPose(this, tgt, p.hitSide, _tumbleVent);
     const svx = (tgt.vel && Number(tgt.vel.x)) || 0;
+    const svy = (tgt.vel && Number(tgt.vel.y)) || 0;
     const svz = (tgt.vel && Number(tgt.vel.z)) || 0;
     this._spawnSprite(
-      SPR_PUFF, aftX, 0.12, aftZ,
+      SPR_PUFF, aftX, aftY, aftZ,
       0.38, r * 0.34, r * 0.95,
       reduced ? 0.34 : 0.62, 0, '#857d76',
-      svx * 0.25 - cf * 18, svz * 0.25 - sf * 18,
+      svx * 0.25 - ax * 18, svz * 0.25 - az * 18,
+      1, null, undefined, svy * 0.25 - ay * 18,
     );
     this._c0.set('#ffb464');
     this._c1.set('#302a26');
     const coughCount = reduced ? 2 : 4;
     for (let k = 0; k < coughCount; k++) {
       const spread = seedSigned(tgt.id, tick + k, 241) * 0.55;
-      const ea = rot + Math.PI + spread;
+      const c = Math.cos(spread), s = Math.sin(spread);
       const esp = (18 + seed01(tgt.id, tick + k, 251) * 28) * (0.75 + hullScale * 0.25);
       this._spawnParticle(
         aftX, aftZ,
-        svx * 0.2 + Math.cos(ea) * esp,
-        svz * 0.2 + Math.sin(ea) * esp,
+        svx * 0.2 + (az * s - ax * c) * esp,
+        svz * 0.2 - (az * c + ax * s) * esp,
         0.30 + k * 0.05, 1.55 * hullScale, 0.3 * hullScale,
-        this._c0, this._c1, 2.2, 0.12, 0.5,
+        this._c0, this._c1, 2.2, aftY, 0.5 + svy * 0.2 - ay * esp,
       );
     }
   },

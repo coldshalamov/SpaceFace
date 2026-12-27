@@ -254,6 +254,36 @@ function readPlumeSockets(host, row, entity) {
   return count;
 }
 
+// A tumble knocks out one drive. Use the same bell and pitched axis as the
+// flame, including on asymmetric hulls. Only resolve sockets on an impact.
+export function tumbleVentPose(host, body, side, out) {
+  const row = host._presentedSockets?.rowFor(body.id);
+  const plume = row?.alive && row.life === (body.occupantGeneration ?? 0) ? row.plume : null;
+  if (plume?.count) {
+    const pose = plume.poses[side === -1 ? 0 : plume.count - 1];
+    out.x = pose.x;
+    out.z = pose.z;
+    if (host._frameMembrane) host._frameMembrane.toGlobal(out, out);
+    out.y = pose.y;
+    out.ax = pose.ax;
+    out.ay = pose.ay;
+    out.az = pose.az;
+    return out;
+  }
+  // The impact can precede the first draw, or fall between two occupants.
+  const ship = host.state.entities?.get(body.id);
+  const attitude = ship?.occupantGeneration === body.occupantGeneration ? ship : null;
+  projectHullSocket(out, 1, 0, body.rot || 0, attitude?.presentation?.tumble || attitude);
+  const reach = Math.max(4, body.radius || 10) * .85;
+  out.ax = out.x;
+  out.ay = out.y;
+  out.az = out.z;
+  out.x = body.pos.x - reach * out.ax;
+  out.y = body.pos.y - reach * out.ay + .12;
+  out.z = body.pos.z - reach * out.az;
+  return out;
+}
+
 function readWakeSocket(host, row, entity) {
   const wake = row._wake;
   const pose = typeof host._wakeTrailSocketWorldPose === 'function'

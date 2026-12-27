@@ -14,7 +14,6 @@ import * as THREE from 'three';
 import { bootRealPath } from '../realPath.mjs';
 import { writeNpcIntent } from './feel.hitstun_curve.mjs';
 import { queuePhysicsImpulse, readPhysicsTelemetry, requestPhysicsTelemetry } from '../../../../src/core/physicsAuthority.js';
-import { resolveFlightProfile } from '../../../../src/core/flightDynamics.js';
 import { tumbleStates } from '../../../../src/systems/tumbleStates.js';
 import { vfx } from '../../../../src/render/vfx.js';
 import { updateShipPitchPresentation } from '../../../../src/render/shipPitchPresentation.js';
@@ -115,8 +114,8 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
     profileId: 'production',
     systems: SCENARIO_SYSTEMS,
     hulls: [
-      { defId: 'ship_drifter', id: 1, pos: { x: 0, z: 0 }, isPlayer: true, loadoutId: 'massline_rig' },
-      { defId: 'ship_ironback', id: 2, pos: { x: 100, z: 0 } },
+      { hullId: 'ship_drifter', pos: { x: 0, z: 0 }, isPlayer: true },
+      { hullId: 'ship_ironback', pos: { x: 100, z: 0 } },
     ],
   });
 
@@ -125,14 +124,15 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
     throw new Error(`feel.tumble_trail: fail-closed: backend is ${proof.backend}, expected rapier-dynamic`);
   }
 
-  const victim = host.state.entities.get(2);
-  if (!victim) throw new Error('feel.tumble_trail: victim entity 2 not found');
+  const victim = host.hulls[1];
+  if (victim?.data?.defId !== 'ship_ironback' || !(victim.mass > 0)) {
+    throw new Error('feel.tumble_trail: missing physical Ironback');
+  }
   requestPhysicsTelemetry(victim);
-  victim.radius = 24; // ribbon-eligible medium-large ship
 
   const scene = new THREE.Scene();
   host.state.render = { scene };
-  host.state.player = { cruise: null, targetId: victim.id };
+  host.state.player.targetId = victim.id;
 
   // Production-style trail socket: marked spacefaceSocket on local -X, matching
   // ensureStandardSockets() axis/role and the shipping fallback distance (-0.88 * radius).
@@ -157,7 +157,7 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
     }
   });
 
-  const hullMass = resolveFlightProfile('ship_ironback')?.mass || 90;
+  const hullMass = victim.mass;
 
   let maxPeakCrossTrack = 0;
   let peakMeanCrossTrack = 0;
@@ -183,14 +183,20 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
   let driveSum = 0;
   let peakAppliedThrust = 0;
   const sampleSocket = vfxSys._trailSocketPoseFromObject;
-  vfxSys._trailSocketPoseFromObject = function (object) {
-    if (object === socket) socketSamplerHits += 1;
-    return sampleSocket.call(this, object);
+  let markedWake = false;
+  vfxSys._trailSocketPoseFromObject = function (object, view) {
+    const pose = sampleSocket.call(this, object, view);
+    if (object === socket && pose) markedWake = true;
+    return pose;
   };
-  const sampleWorldSocket = vfxSys._trailSocketWorldPose;
-  vfxSys._trailSocketWorldPose = function (entity) {
+  const sampleWorldSocket = vfxSys._wakeTrailSocketWorldPose;
+  vfxSys._wakeTrailSocketWorldPose = function (entity) {
+    markedWake = false;
     const pose = sampleWorldSocket.call(this, entity);
-    if (entity === victim && !pose) fallbackSamplerHits += 1;
+    if (entity === victim) {
+      if (pose && markedWake) socketSamplerHits += 1;
+      else fallbackSamplerHits += 1;
+    }
     return pose;
   };
 
@@ -225,7 +231,7 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
     lastYaw = curYaw;
 
     updateShipPitchPresentation(host.state, 1 / 60);
-    root.position.set(victim.pos.x, 0, victim.pos.z);
+    root.position.set(victim.pos.x, victim.pos.y ?? 0, victim.pos.z);
     root.rotation.y = -curYaw;
     // renderer.js applies the presentation owner's entity.bank/pitch, not view-only fields.
     hull.rotation.x = victim.bank || 0;
@@ -267,7 +273,9 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
       if (trail.getMesh().visible && rendered >= 3) {
         frameMaxDev = 0;
         const pts = [];
-        for (let i = 0; i < rendered; i++) {
+        // The fleet shares one geometry. Read only this ship's strip.
+        const first = stats.slot * stats.capacity;
+        for (let i = first; i < first + rendered; i++) {
           pts.push({
             x: (posAttr[i * 6] + posAttr[i * 6 + 3]) * 0.5,
             z: (posAttr[i * 6 + 2] + posAttr[i * 6 + 5]) * 0.5,
@@ -367,6 +375,7 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
       }
     }
   } finally {
+    vfxSys.destroy();
     host.dispose();
   }
 

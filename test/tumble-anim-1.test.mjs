@@ -274,36 +274,45 @@ test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry t
     `Atlas ramps slowest within 200 ms (${atlasCfg.inDurationS})`);
 
   (() => {
-    const victim = makeShip(2, { mass: 16, radius: 12, pos: { x: 0, z: 0 }, vel: { x: 75, z: 0 } });
+    const victim = makeShip(2, { mass: 16, radius: 12, pos: { x: 0, y: 23, z: 0 }, vel: { x: 75, y: 8, z: 0 } });
     const h = createSimHarness([victim]);
     hullHitFlashBook.clear();
 
     const vfxSystem = Object.create(vfx);
     h.state.render = { scene: new THREE.Scene() };
     vfxSystem.init({ state: h.state, bus: h.bus, helpers: {} });
-    let sparkStreaks = 0;
-    let puffSprites = 0;
-    const origTrail = vfxSystem._spawnProjectileTrailStreak;
-    const origSprite = vfxSystem._spawnSprite;
-    vfxSystem._spawnProjectileTrailStreak = function (...args) {
-      sparkStreaks++;
-      return origTrail.apply(this, args);
-    };
-    vfxSystem._spawnSprite = function (...args) {
-      puffSprites++;
-      return origSprite.apply(this, args);
-    };
+    const sparks = [], shards = [], puffs = [];
+    const pool = vfxSystem._leanEffects;
+    for (const [owner, method, calls] of [
+      [pool, 'spawnSpark', sparks], [pool, 'spawnShard', shards], [vfxSystem, '_spawnSprite', puffs],
+    ]) {
+      const spawn = owner[method];
+      owner[method] = function (...args) {
+        calls.push(args);
+        return spawn.apply(this, args);
+      };
+    }
 
     try {
-      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
-        source: 'gun', victimId: 2, attackerId: 1, attackerMass: 18, victimMass: 16,
-        deltaV: 58, dirX: -1, dirZ: 0, hitSide: 1, leverArm: 0.75, tick: h.state.tick,
+      // The impulse starts the tumble. Only settled damage knows which plate to flash.
+      const hit = h.kernel.routeDamage({
+        attackerId: 1, targetId: victim.id,
+        packet: {
+          channels: { kinetic: 32 }, impulse: { x: -58 * victim.mass, z: 0 },
+          hit: { pos: { x: 8, y: 23, z: 9 }, normal: { x: 1, z: 0 }, approach: { x: -1, z: 0 } },
+          source: { kind: 'weapon', weaponId: 'wpn_autocannon_s' },
+        },
       });
-
-      assert.ok(hullHitFlashBook.level(2, h.state.simTime, false) > 0.4,
-        'entry jolt flashes the struck hull through HIT-FEEL-1');
-      assert.ok(sparkStreaks >= 4, `entry jolt spawns directional hit sparks (got ${sparkStreaks})`);
-      assert.ok(puffSprites >= 1, `entry jolt puffs failing aft thruster (got ${puffSprites})`);
+      assert.ok(hit.impulseApplied);
+      const level = hullHitFlashBook.level(victim.id, h.state.simTime, false);
+      const spot = {};
+      assert.ok(hullHitFlashBook.strike(victim.id, level, false, spot));
+      assert.deepEqual([spot.x, spot.z], [8, 9]);
+      assert.ok(spot.power > 0.4 && spot.power > level, 'the struck plate flashes brighter than the rest of the hull');
+      assert.equal(sparks.length, 7, 'one directional spark fan for the settled hit');
+      assert.ok(sparks.every(([x, y, z, vx]) => x === 8 && y === 23.3 && z === 9 && vx > 0));
+      assert.ok(puffs.some(p => p[1] < 0 && p[2] === 23.12 && p[15] === 2), 'aft puff inherits altitude and drift');
+      assert.ok(shards.some(([x, y, , , vy]) => x < 0 && y === 23.12 && vy === 2.1), 'aft sputter follows the same ship');
 
       h.step(1);
       const statusStart = readTumbleStatus(h.state, victim);
@@ -320,9 +329,42 @@ test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry t
       assert.equal(statusOver.data.phase, 'over', 'after ramp duration, tumble coasts in phase "over"');
     } finally {
       vfxSystem.destroy?.();
+      hullHitFlashBook.clear();
       h.destroy();
     }
   })();
+});
+
+test('a failing drive spits from its presented bell through origin shifts and ignores a recycled socket', () => {
+  const hull = makeShip(12, { radius: 10, pos: { x: 1000, y: 29, z: -71 }, vel: { x: 0, y: 0, z: 0 } });
+  hull.occupantGeneration = 14;
+  const row = { life: 14, alive: true, plume: { count: 2, poses: [
+    { x: 3, y: 18, z: 6, ax: .8, ay: .6, az: 0 },
+    { x: 4, y: 19, z: 2, ax: .8, ay: .6, az: 0 },
+  ] } };
+  const puffs = [], shards = [];
+  const host = {
+    state: { simTime: 0, entities: new Map([[hull.id, hull]]) },
+    _scene: {}, _c0: new THREE.Color(), _c1: new THREE.Color(),
+    _presentedSockets: { rowFor: id => id === hull.id ? row : null },
+    _frameMembrane: { toGlobal(p, out) { out.x = p.x + 993; out.z = p.z - 75; } },
+    _isReduced: () => false,
+    _spawnSprite(...args) { puffs.push(args); },
+    _spawnParticle(...args) { shards.push(args); },
+  };
+  const tumble = hitSide => vfx._onCombatTumbled.call(host, { victimId: hull.id, hitSide });
+  tumble(-1);
+  assert.deepEqual(puffs[0].slice(1, 4), [996, 18, -69]);
+  assert.ok(Math.abs(puffs[0][15] + 10.8) < 1e-6);
+  assert.equal(shards.length, 4);
+  assert.ok(shards.every(args => args[0] === 996 && args[1] === -69 && args[10] === 18 && args[11] < 0));
+  tumble(1);
+  assert.deepEqual(puffs[1].slice(1, 4), [997, 19, -73]);
+  assert.equal(row.plume.poses[0].x, 3, 'origin conversion leaves the shared pose untouched');
+  row.life--;
+  hull.pitch = Math.PI / 6;
+  tumble(1);
+  assert.ok(Math.abs(puffs[2][2] - (29 - 4.25 + .12)) < 1e-6);
 });
 
 test('Phase 2 (Over): end-over-end angular momentum decays naturally and bowling-ball Bruiser tumbles a pin Wasp', () => {
