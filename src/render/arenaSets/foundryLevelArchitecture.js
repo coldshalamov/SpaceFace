@@ -189,25 +189,36 @@ function patchedSteelRows(o, rows) {
   const length = Math.max(o.halfX, o.halfZ);
   const depth = Math.min(o.halfX, o.halfZ);
   const h = o.top - FLOOR;
+  const pallet = o.obstacle === 'ingots';
   function add(t, across, y, w, height, d, color, angle = 0, top = 0, side = 0) {
     rows.push([o.local.x + (alongX ? t : across), y, o.local.z + (alongX ? across : t),
       w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5), top, side]);
   }
   for (const s of [-1, 1]) {
     // Seen from the fight camera +x runs left, so the -1 cheek is the right-hand one. It carries the crew's grin.
-    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, 0x803829, 0, s < 0 ? STEEL.cheekTagged : STEEL.cheek, STEEL.cheekSide);
-    add(s * offset, s * (r * 0.86 - 2.8), o.top + 0.85, r * 1.98, 1.7, 5, 0x2c2b2b, 0, STEEL.strap);
+    const height = pallet ? r * 1.6 : h;
+    add(s * offset, 0, o.top - height / 2, r * (pallet ? 1.56 : 1.96), height, r * 1.72,
+      0x803829, 0, s < 0 ? STEEL.cheekTagged : STEEL.cheek, STEEL.cheekSide);
+    add(s * offset, pallet ? r * .32 : s * (r * .86 - 2.8), o.top + .85,
+      r * (pallet ? 1.58 : 1.98), 1.7, pallet ? 4 : 5, 0x2c2b2b, 0, STEEL.strap);
   }
   const mid = offset - r;
-  // Compact crates need broad supports under the throwables. On full-length
-  // bed sections the cheek reaches the edge and only needs an end cover.
-  const saddle = depth > r * 1.5;
-  const end = saddle ? length - mid : length - offset - r;
+  const end = length - offset - r;
   for (const s of [-1, 1]) {
-    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85,
-      0x3a211c, 0, STEEL.column, STEEL.tooth);
-    add(0, s * depth * 0.47, FLOOR + h * 0.47, mid * 2 - 0.5, h * 0.94, depth * 0.87,
-      0x64291d, 0, saddle ? STEEL.toothOchre : STEEL.flange, saddle ? STEEL.column : STEEL.rail);
+    if (pallet) {
+      // Two exposed red cells in a fork cradle. They keep their loose
+      // dimensions on the pallet. Only the black shoes and rails fly off.
+      const shoe = h - 1.6 * r;
+      add(s * length * .5, 0, FLOOR + shoe / 2, length - .6, shoe, depth * 1.98,
+        0x3a211c, 0, STEEL.column, STEEL.spoke);
+      add(0, s * depth * .69, FLOOR + shoe + 4.2, length * 2, 8.6, depth * .49,
+        0x85602f, 0, STEEL.flange, STEEL.rail);
+    } else {
+      add(s * (length - end / 2), 0, FLOOR + h * .46, end - .5, h * .92, depth * 1.85,
+        0x3a211c, 0, STEEL.column, STEEL.tooth);
+      add(0, s * depth * .47, FLOOR + h * .47, mid * 2 - .5, h * .94, depth * .87,
+        0x64291d, 0, STEEL.flange, STEEL.rail);
+    }
     add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x3d3f41, s * 0.71, STEEL.strap);
   }
 }
@@ -333,21 +344,27 @@ function obstacleRows(o, rows, lamps, props) {
     }
     case 'ingots':
     default: {
-      const [dark, edge] = INGOT_TINTS[hash32(o.id) % INGOT_TINTS.length];
+      const mark = hash32(o.id);
+      const [dark, edge] = INGOT_TINTS[mark % INGOT_TINTS.length];
+      const shift = mark & 1 ? -1 : 1;
       // Recessed fork slots between the skids and the three removable
       // weights. Two grab bands wrap the whole bundle. Reserve crossed
       // straps and red oxide for the breakable sheets.
       for (const side of [-1, 1]) {
-        rows.push([x, FLOOR + 4.6, z + side * hz * 0.58, hx * 1.92, 9.2, hz * 0.54,
+        rows.push([x, FLOOR + 4.6, z + side * hz * .64, hx * 1.86, 9.2, hz * .51,
           0x4c5861, 0, STEEL.foot, STEEL.foot]);
-        rows.push([x + side * hx * 0.49, FLOOR + 14, z, hx * 0.94, 9.8, hz * 1.94,
+        rows.push([x + side * hx * .50, FLOOR + 14, z, hx * .91, 9.8, hz * 1.83,
           dark, 0, STEEL.flange, STEEL.spoke]);
-        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 4.6, 27, hz * 2,
-          0x7e6a48, 0, STEEL.strap, STEEL.toothOchre]);
+        const replacement = side === shift && (mark & 2);
+        rows.push([x + side * hx * (replacement ? .56 : .69), FLOOR + 14.5, z,
+          replacement ? 7 : 5.4, 27, hz * 2, 0x7e6a48, 0, STEEL.strap, replacement ? STEEL.column : STEEL.toothOchre]);
       }
       for (let i = -1; i <= 1; i++) {
-        rows.push([x, FLOOR + 22.9, z + i * (hz * 2 / 3), hx * 2, 8.2, hz * 2 / 3 - 2,
-          i ? edge : dark, 0, i ? STEEL.flange : STEEL.rail, i ? STEEL.ring : STEEL.rolled]);
+        // The merchant bars have slipped in opposite directions against
+        // the bindings. The middle one still carries its lifting pockets.
+        rows.push([x + i * shift * 1.55, FLOOR + 22.9, z + i * (hz * 2 / 3),
+          hx * 2 - (i ? 3.1 : 1.2), 8.2, hz * 2 / 3 - 2,
+          i ? edge : dark, 0, i ? STEEL.flange : STEEL.spoke, i ? STEEL.rail : STEEL.ring]);
       }
       break;
     }
