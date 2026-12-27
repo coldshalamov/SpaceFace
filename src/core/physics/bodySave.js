@@ -257,9 +257,11 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       // Fixed scenery keeps its authored pose on a scalar rebuild, but a body whose
       // yaw the live world rotated (doors, gates, fixtures) saved its true pose in
       // the row: re-apply translation and yaw so the restored world matches it.
-      const local0 = globalToFrame(saved, owner._frameOrigin, {});
       const floorBody0 = rec.floorBody === true, f0 = saved.floor;
       const staged0 = rec.entity;
+      // Already standing where it was saved: leave the pose its own builder gave it, to the last bit.
+      if (!floorBody0 && staged0.pos.x === saved.x && staged0.pos.z === saved.z && staged0.rot === saved.yaw) continue;
+      const local0 = globalToFrame(saved, owner._frameOrigin, {});
       staged0.pos.x = saved.x; staged0.pos.z = saved.z;
       if (staged0.prevPos && typeof staged0.prevPos === 'object') {
         staged0.prevPos.x = saved.x; staged0.prevPos.z = saved.z;
