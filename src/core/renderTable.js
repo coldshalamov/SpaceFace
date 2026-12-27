@@ -1023,8 +1023,12 @@ export function createRenderTableReader(descriptor, options = {}) {
     let n = 0;
     let epoch = null, life = null;
     let lastTime = Infinity;
-    for (let k = 0; k < HISTORY_TICKS; k++) {
+    // A single combat turn can fill the four newest headers while its
+    // events are still on the way. Keep looking for an eligible pair
+    // in the same ring. Leave the writer one slot and never cross a lap.
+    for (let k = 0; k < HISTORY_TICKS || (n < 2 && k < slotCount - 1); k++) {
       const q = (p - k) & PUBLISH_MASK;
+      if (k >= HISTORY_TICKS && !untorn(seq1, q)) break;
       const index = q % slotCount;
       const base = index * stride;
       if (slots[base + S_PUBLISH] !== q) continue;
@@ -1071,6 +1075,31 @@ export function createRenderTableReader(descriptor, options = {}) {
       if (untorn(Atomics.load(header, H_SEQ), candidates[n - 1])) {
         out.count = n;
         break;
+      }
+    }
+    // Replies can release a pose in read() after the frame clock has
+    // sampled. A busy worker may lap it again before the next callback.
+    // The display still owns that complete, untorn copy. Let the clock
+    // catch up to it without treating a held picture as a new publication.
+    const s = pose.snapshot;
+    if (!out.count && s.valid && prefixReady) {
+      const p = Atomics.load(header, H_NEWEST);
+      const base = (p % slotCount) * stride;
+      if (slots[base + S_PUBLISH] === p && slots[base + S_EPOCH] === s.epoch
+          && slots[base + S_LIFECYCLE] === s.lifecycleGeneration
+          && s.epoch === Atomics.load(header, H_EPOCH)
+          && untorn(Atomics.load(header, H_SEQ), p)
+          && prefixReady(s.requiredDurableSequence, s.ringSeq,
+            s.combat?.epoch || 0, s.combat?.outcomeSequence || 0)) {
+        const stamp = ticks[0] ??= {};
+        stamp.publish = s.publish;
+        stamp.simTime = s.simTime;
+        stamp.tick = s.tick;
+        stamp.rate = s.rate;
+        stamp.deadlineMs = s.deadlineMs;
+        stamp.epoch = s.epoch;
+        stamp.lifecycleGeneration = s.lifecycleGeneration;
+        out.count = 1;
       }
     }
     return out;
@@ -1156,8 +1185,12 @@ export function createRenderTableReader(descriptor, options = {}) {
         return out;
       }
       const { publishA, publishB, timeA, timeB } = selection;
-      if (publishA == null || publishB == null || !acquire(publishA, publishB, timeA, timeB)) return null;
-      const slotA = cache[publishA % slotCount], slotB = cache[publishB % slotCount];
+      if (publishA == null || publishB == null) return null;
+      const held = publishA === publishB && pose.snapshot.valid && pose.snapshot.publish === publishA
+        && pose.snapshot.simTime === timeA && timeA === timeB;
+      if (!held && !acquire(publishA, publishB, timeA, timeB)) return null;
+      const slotA = held ? pose.snapshot : cache[publishA % slotCount];
+      const slotB = held ? pose.snapshot : cache[publishB % slotCount];
       if (slotA.tick !== selection.a || slotB.tick !== selection.b || slotA.epoch !== slotB.epoch
           || slotA.lifecycleGeneration !== slotB.lifecycleGeneration) return null;
       out.slotA = slotA;
