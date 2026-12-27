@@ -3,8 +3,8 @@
 // row under the instruments (a second row clips off the bottom of a 720-high screen). Reads a cluster model; writes nothing.
 
 const HULL_BREAK = 'Hull critical — disengage';
-// An arena has nowhere to disengage to: say the state, not an order that cannot be followed.
-const HULL_BREAK_SWARM = 'Hull critical';
+// An arena has nowhere to disengage to, and the banner, the bar and the red edge already say it.
+const HULL_BREAK_SWARM = '';
 const SHIELD_DOWN = 'Shield down — protect the hull';
 
 export const NEXT_DECISION_CLASS = 'orr-cluster__next';

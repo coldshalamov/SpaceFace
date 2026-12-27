@@ -19,7 +19,7 @@ test('the round tally reads as plain counts, never a multiplier or a duplicated 
 
 test('a Swarm hull warning does not order a disengage the arena cannot offer', () => {
   const model = { hull: 20, hullMax: 100, shield: 40, shieldMax: 50, heat: 0.2 };
-  assert.equal(nextFlightDecision(model, { swarm: true }), 'Hull critical');
+  assert.equal(nextFlightDecision(model, { swarm: true }), '', 'the banner, the bar and the red edge already say it');
   assert.equal(nextFlightDecision(model), nextFlightDecision(model, {}), 'Adventure keeps its own line');
 });
 
