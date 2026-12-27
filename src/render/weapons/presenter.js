@@ -200,6 +200,13 @@ function reducedMotionProfile(profile) {
   return id === 'reduced-motion' || id === 'reduced-motion-and-flash';
 }
 
+// The small active list also carries lanes, cones and repulsors. Entries
+// can change in place, so the wake check and the writer share this filter.
+function lensEligible(rec) {
+  return rec?.kind === FIELD_KINDS.WELL && (rec.radius ?? rec.distortionRadius) > 0
+    && (rec.distortionStrength ?? rec.strength ?? 1) > 0;
+}
+
 function hexColor(hex, target) {
   target.set(hex || '#ffffff');
   return target;
@@ -351,10 +358,8 @@ export class WeaponVfxPresenter {
     this._graph = null;
     this._disposed = false;
     this._nearMissAcc = 0;
-    // Quiet settled flight: empty well bag still paid a11y resolve + CAP slot zero +
-    // DistortionField.update (uTime write before live early-out) every tick. Latch after
-    // first empty sync when fields.active is empty; wake on active ref/len. Soft-GPU fps
-    // not claimed. Picture unchanged (already empty/hidden).
+    // Once the last lens retires, skip slot clears and distortion uploads
+    // until the field list changes or one of its entries becomes visible.
     this._wellDistortionQuietEmpty = false;
     this._wellDistortionQuietActiveLen = -1;
     this._wellDistortionQuietActiveRef = null;
@@ -815,7 +820,7 @@ export class WeaponVfxPresenter {
     );
     this._syncBolts(entities, alpha, camera, dt, accessibilityProfile, context.heldShots, context.tableDrawWu);
     this.scorches.update(dt, this._scorchPoseCallback);
-    this._syncWellDistortion();
+    this._syncWellDistortion(accessibilityProfile);
     if (reducedMotionProfile(accessibilityProfile)) {
       if (this.distortion.hasLive) this.distortion.clear();
     } else this.distortion.update(dt, now);
@@ -868,19 +873,21 @@ export class WeaponVfxPresenter {
     if (shieldContactsActiveCount() > 0) return true;
     const version = entityIndexVersion(this.state);
     if (version !== this._presenterQuietIndexVersion) return true;
-    const active = this.state && this.state.fields && this.state.fields.active;
+    const active = this.state?.fields?.active ?? null;
     const activeLen = active ? active.length : 0;
     if (active !== this._presenterQuietFieldsRef || activeLen !== this._presenterQuietFieldsLen) {
       return true;
     }
+    if (activeLen && active.some(lensEligible) && !reducedMotionProfile(this._a11y())) return true;
     const index = this.state && this.state.entityIndex;
-    if (Array.isArray(this.state && this.state.weaponVfxProjectiles)
-      && this.state.weaponVfxProjectiles.length > 0) {
-      return true;
-    }
-    if (entityIndexMarked(index) && Array.isArray(index.projectiles)
-      && index.projectiles.length > 0) {
-      return true;
+    // Match update's source precedence. Without either lane, an entity can
+    // become a projectile in place without changing membership or list length.
+    const published = this.state?.weaponVfxProjectiles;
+    if (Array.isArray(published)) return published.length > 0;
+    if (entityIndexMarked(index) && Array.isArray(index.projectiles)) return index.projectiles.length > 0;
+    const list = this.state?.entityList;
+    if (list) for (let i = 0; i < list.length; i++) {
+      if (list[i]?.alive && list[i].type === 'projectile') return true;
     }
     return false;
   }
@@ -1159,46 +1166,38 @@ export class WeaponVfxPresenter {
     this.bolts.commit();
   }
 
-  _syncWellDistortion() {
+  _syncWellDistortion(accessibilityProfile) {
     const field = this.wellDistortion;
-    const active = this.state && this.state.fields && this.state.fields.active;
+    const active = this.state?.fields?.active ?? null;
     const activeLen = active ? active.length : 0;
-    // Quiet empty-active residual: a11y resolve + CAP zero + DistortionField.update
-    // (uTime write before live early-out) every idle tick. Latch only when the active
-    // bag is empty so reduced-motion + live wells keep syncing. Soft-GPU fps not claimed.
     if (this._wellDistortionQuietEmpty
       && active === this._wellDistortionQuietActiveRef
       && activeLen === this._wellDistortionQuietActiveLen
       && field.live === 0
-      && !(field.mesh && field.mesh.count > 0)) {
+      && !(field.mesh && field.mesh.count > 0)
+      && (!activeLen || !active.some(lensEligible) || reducedMotionProfile(accessibilityProfile ?? this._a11y()))) {
       return;
     }
     const slots = field.slots;
     let live = 0;
-    if (!reducedMotionProfile(this._a11y())) {
-      if (active) {
-        const cap = field.capacity;
-        for (let i = 0; i < active.length && live < cap; i++) {
-          const rec = active[i];
-          if (!rec || rec.kind !== FIELD_KINDS.WELL) continue;
-          const radius = rec.radius ?? rec.distortionRadius;
-          const strength = rec.distortionStrength ?? rec.strength ?? 1;
-          if (!(radius > 0) || !(strength > 0)) continue;
-          const local = this.toLocalXZ(rec.center.x, rec.center.z, this._wellLocal);
-          const s = slots[live];
-          s.alive = 1;
-          s.x = local.x;
-          s.y = WELL_DISTORTION_Y;
-          s.z = local.z;
-          s.radius = radius;
-          s.strength = wellDistortionGpuStrength(radius, strength);
-          s.mode = DISTORTION_MODE.LENS;
-          s.maxPixels = POWER_LENS_MAX_PIXELS;
-          s.life = Infinity;
-          s.age = 0;
-          live++;
-        }
-      }
+    const count = activeLen && !reducedMotionProfile(accessibilityProfile ?? this._a11y()) ? activeLen : 0;
+    for (let i = 0; i < count && live < field.capacity; i++) {
+      const rec = active[i];
+      if (!lensEligible(rec)) continue;
+      const radius = rec.radius ?? rec.distortionRadius;
+      const strength = rec.distortionStrength ?? rec.strength ?? 1;
+      const local = this.toLocalXZ(rec.center.x, rec.center.z, this._wellLocal);
+      const s = slots[live++];
+      s.alive = 1;
+      s.x = local.x;
+      s.y = WELL_DISTORTION_Y;
+      s.z = local.z;
+      s.radius = radius;
+      s.strength = wellDistortionGpuStrength(radius, strength);
+      s.mode = DISTORTION_MODE.LENS;
+      s.maxPixels = POWER_LENS_MAX_PIXELS;
+      s.life = Infinity;
+      s.age = 0;
     }
     for (let i = live; i < field.capacity; i++) slots[i].alive = 0;
     // Keep DistortionField.live in sync — well slots are written here, not via spawn().
@@ -1206,7 +1205,7 @@ export class WeaponVfxPresenter {
     // The well lens is re-synced from scratch each frame, so dt is 0; hand it the simulation clock
     // directly or its shader has no time at all. Reduced motion already zeroes every well above.
     field.update(0, this.state && worldNowFor(this.state));
-    if (live === 0 && activeLen === 0) {
+    if (live === 0) {
       this._wellDistortionQuietEmpty = true;
       this._wellDistortionQuietActiveLen = activeLen;
       this._wellDistortionQuietActiveRef = active;

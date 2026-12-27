@@ -168,6 +168,77 @@ test('dirty-wake: fields.active push wakes (well path)', () => {
   clearShieldContacts();
 });
 
+test('idle lanes and absent fields sleep, pooled wells wake in place even at a held clock', () => {
+  clearShieldContacts();
+  const state = quietState({ fields: undefined });
+  const presenter = makePresenter(state);
+  const field = presenter.wellDistortion;
+  let bolts = 0, lenses = 0;
+  const begin = presenter.bolts.beginFrame.bind(presenter.bolts);
+  presenter.bolts.beginFrame = (...args) => { bolts++; return begin(...args); };
+  const update = field.update.bind(field);
+  field.update = (...args) => { lenses++; return update(...args); };
+  const step = () => presenter.update(0, { state });
+  function settled() {
+    const before = [bolts, lenses];
+    for (let i = 0; i < 5; i++) step();
+    assert.deepEqual([bolts, lenses], before);
+    assert.equal(field.mesh.count, 0);
+  }
+  try {
+    step();
+    settled();
+    const row = { kind: FIELD_KINDS.LANE, center: { x: 4, z: 12 }, radius: 42, strength: 0 };
+    state.fields = { active: [row] };
+    step();
+    settled();
+    row.kind = FIELD_KINDS.WELL;
+    settled();
+    row.strength = 20;
+    step();
+    assert.equal(field.mesh.count, 1);
+    state.settings.video.motionReduce = true;
+    step();
+    settled();
+    state.settings.video.motionReduce = false;
+    step();
+    assert.equal(field.mesh.count, 1);
+    state.fields.active[0] = { ...row, kind: FIELD_KINDS.CONE };
+    step();
+    settled();
+    presenter.resetTransientMatter();
+    step();
+    settled();
+    state.fields.active[0] = { ...row, radius: 91 };
+    step();
+    assert.equal(field.mesh.count, 1);
+    assert.equal(field.radius.getX(0), 91);
+  } finally {
+    presenter.dispose();
+    clearShieldContacts();
+  }
+});
+
+test('a recycled projectile in the fallback list wakes the presenter without fields or an index', () => {
+  clearShieldContacts();
+  const row = { id: 99, type: 'projectile', alive: false, occupantGeneration: 1,
+    pos: { x: 1, z: 2 }, prevPos: { x: 0, z: 0 },
+    vel: { x: 10, z: 0 }, data: { weaponId: 'pulse-cannon' } };
+  const state = quietState({ fields: undefined, entityIndex: null, entityList: [row] });
+  const presenter = makePresenter(state);
+  try {
+    presenter.update(1 / 60, { state });
+    assert.equal(presenter._presenterQuietEmpty, true);
+    row.alive = true;
+    row.occupantGeneration++;
+    presenter.update(1 / 60, { state });
+    assert.equal(presenter.projectileSample.count, 1);
+  } finally {
+    presenter.dispose();
+    clearShieldContacts();
+  }
+});
+
 test('dirty-wake: entityIndexVersion / projectiles lane wakes', () => {
   clearShieldContacts();
   const projectiles = [];
