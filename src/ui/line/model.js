@@ -16,12 +16,12 @@ export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // bracket and readout, so they sit on the hull even while the sim is stalled. Null when the body is
 // not drawn. The overlay reads through to the entity; one scratch per id, reused every frame.
 const _drawnOverlays = new Map();
-const _drawnXZ = { x: 0, z: 0 };
+const _drawnPoint = { x: 0, y: 0, z: 0 };
 export function drawnBodyForId(state, id) {
   if (id == null) return null;
   const entity = resolveWorldPresentationEntity(state, id);
   if (!entity || entity.alive === false || !entity.pos) return null;
-  if (!presentedXZ(state, entity, _drawnXZ)) return null;
+  if (!presentedXZ(state, entity, _drawnPoint)) return null;
   let ov = _drawnOverlays.get(id);
   if (!ov || Object.getPrototypeOf(ov) !== entity) {
     if (_drawnOverlays.size > 256) _drawnOverlays.clear();
@@ -29,9 +29,9 @@ export function drawnBodyForId(state, id) {
     ov.pos = { x: 0, y: 0, z: 0 };
     _drawnOverlays.set(id, ov);
   }
-  ov.pos.x = _drawnXZ.x;
-  ov.pos.y = Number.isFinite(entity.pos.y) ? entity.pos.y : 0;
-  ov.pos.z = _drawnXZ.z;
+  ov.pos.x = _drawnPoint.x;
+  ov.pos.y = _drawnPoint.y;
+  ov.pos.z = _drawnPoint.z;
   return ov;
 }
 export const drawnPlayer = (state) => drawnBodyForId(state, state?.playerId);
@@ -335,6 +335,7 @@ export function resolveThrowMarkWorldPoint(throwState, state) {
       && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
       return {
         x: entity.pos.x + finite(entity.vel && entity.vel.x) * MARK_PREDICTION_S,
+        y: finite(entity.pos.y) + finite(entity.vel?.y) * MARK_PREDICTION_S,
         z: entity.pos.z + finite(entity.vel && entity.vel.z) * MARK_PREDICTION_S,
         targetKind: releaseTarget && releaseTarget.kind === 'waypoint' ? 'waypoint' : 'entity',
       };
@@ -344,6 +345,7 @@ export function resolveThrowMarkWorldPoint(throwState, state) {
     && Number.isFinite(releaseTarget.pos.x) && Number.isFinite(releaseTarget.pos.z)) {
     return {
       x: releaseTarget.pos.x,
+      y: finite(releaseTarget.pos.y),
       z: releaseTarget.pos.z,
       targetKind: releaseTarget.kind === 'waypoint' ? 'waypoint' : 'point',
     };
@@ -353,6 +355,7 @@ export function resolveThrowMarkWorldPoint(throwState, state) {
   if (!payload || !payload.pos || !solution || !Number.isFinite(solution.interceptAngle)) return null;
   return {
     x: payload.pos.x + Math.cos(solution.interceptAngle) * 220,
+    y: finite(payload.pos.y),
     z: payload.pos.z + Math.sin(solution.interceptAngle) * 220,
     targetKind: 'point',
   };
@@ -416,6 +419,7 @@ export function resolveOrbitAssistRing(state, player) {
   return {
     radius: Number(oa.targetRadius ?? oa.radius),
     x: anchor.pos.x,
+    y: finite(anchor.pos.y),
     z: anchor.pos.z,
     direction: oa.direction,
     reason: oa.reason,

@@ -64,7 +64,7 @@ export function createDisplaySample() {
       // A packet socket may precede mesh admission. It can use the
       // accepted pair only for the same life, never a global reader.
       if (!(slot >= 0) && occupant > 0 && this.reader) {
-        const pose = sampleRenderPose(this.reader, pair, id, occupant, out);
+        const pose = sampleRenderPose(this.reader, pair, id, occupant, out, true, -1, alpha);
         if (pose) pose.valid = true;
         return pose;
       }

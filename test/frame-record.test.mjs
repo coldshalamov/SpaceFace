@@ -32,6 +32,10 @@ test('presented(id,out) reads the drawn position at the record alpha and drops d
   assert.equal(rec.presented(7, out), out);
   assert.equal(out.x, 5);
   assert.equal(out.z, 10);
+  const actor = state.entities.get(7);
+  actor.prevPos.y = -10;
+  actor.pos.y = 34;
+  assert.equal(rec.presented(7, { y: 0 }).y, 12, 'a projected marker interpolates altitude on the same bracket as XZ');
   assert.equal(rec.presented(8, out), null);
   assert.equal(rec.presented(99, out), null);
   assert.ok(frameRecordOf(state) === rec);

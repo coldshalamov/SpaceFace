@@ -19,6 +19,18 @@ import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '
 
 const VP = { width: 1000, height: 800, left: 0, top: 0 };
 
+test('a high hover anchor follows the presented hull, then falls back to the new occupant', () => {
+  const root = new THREE.Group();
+  root.position.set(-8, 31, 6);
+  root.userData.presentationOccupantGeneration = 2;
+  const entity = { id: 4, occupantGeneration: 2, pos: { x: 53, y: 35, z: -3 } };
+  const state = { render: { meshes: new Map([[4, root]]) }, world: { frameOrigin: { x: 60, z: -10 } } };
+  const out = {};
+  assert.deepEqual(readPresentedWorldPosition(state, entity, out), { x: 52, y: 31, z: -4 });
+  entity.occupantGeneration++;
+  assert.deepEqual(readPresentedWorldPosition(state, entity, out), entity.pos);
+});
+
 function makeCamera() {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 4000);
   camera.position.set(0, 100, 0.0001);

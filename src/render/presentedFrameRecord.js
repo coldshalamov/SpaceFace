@@ -14,7 +14,7 @@
 //   fallbackAlpha   only for callers without a published pair
 //   cameraSolved true after the camera followed on `alpha` this frame
 //   camX, camZ   the camera position that solve produced (frame-local units)
-//   presented(id, out) -> out | null   {x, z, rot} drawn position of a live body, or null
+//   presented(id, out) -> out | null   {x, z, rot} plus y for 3D outputs, drawn position of a live body, or null
 
 import { getLatestSnapshotFence } from './snapshotFence.js';
 import { representativeActorForId } from './representativeCombatActors.js';
@@ -215,12 +215,14 @@ function readPresented(rec, id, out) {
   const state = rec._state;
   const entity = state && state.entities && state.entities.get(id);
   if (!entity || entity.alive === false) return null;
+  const height = 'y' in out;
   const pose = drawnPose(entity, -1, state);
   if (pose) {
     out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
+    if (height) out.y = pose.y || 0;
   } else {
     const alpha = presentedAlpha(rec._state);
-    fallbackPosition(entity, alpha, out);
+    fallbackPosition(entity, alpha, out, height);
     out.rot = fallbackHeading(entity, alpha);
   }
   return out;

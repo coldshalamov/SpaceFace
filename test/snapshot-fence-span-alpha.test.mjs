@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 
 const dt = 1 / 60;
@@ -26,6 +27,21 @@ test('a selected pair holds at the last commit across a stall, relocation or sec
   publish([boat(1000)], 4 * dt, 2);
   display.sample(3.5 * dt);
   assert.equal(display.presentedPose(7).x, 1000);
+});
+
+test('a socket awaiting its mesh uses the same height, attitude and sample time as the admitted body', () => {
+  const { display, publish, world } = displayFixture(createPresentationWorld({ capacity: 32 }));
+  const a = boat(0), b = boat(12);
+  a.pos.y = -5; a.pitch = 0; a.bank = 0;
+  b.pos.y = 35; b.pitch = .5; b.bank = -1;
+  publish([a], 0);
+  publish([b], 2 * dt);
+  display.sample(dt);
+  assert.ok(!(world.getSlotForEntityId(7) >= 0));
+  const out = { y: 91, pitch: 1, bank: 1 };
+  assert.equal(display.presentedPose(7, out, -1, .25, undefined, 3), out);
+  assert.deepEqual([out.x, out.y, out.z, out.pitch, out.bank], [3, 5, -3, .125, -.25]);
+  assert.equal(display.presentedPose(7, out, -1, .25, undefined, 4), null);
 });
 
 test('mesh, anchor and camera share the short angular path through a wrap', () => {

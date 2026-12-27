@@ -151,7 +151,7 @@ test('R3B HUD anchors fixed release targets at their captured world point', () =
   };
   assert.deepEqual(
     lineModel.resolveThrowMarkWorldPoint(pointThrow, state),
-    { x: -640, z: 220, targetKind: 'waypoint' },
+    { x: -640, y: 0, z: 220, targetKind: 'waypoint' },
     'fixed waypoints must not fall back to the payload intercept ray',
   );
 
@@ -162,7 +162,10 @@ test('R3B HUD anchors fixed release targets at their captured world point', () =
       kind: 'entity', source: 'pointer', targetId: movingTarget.id, pos: null, radius: 0,
     },
   };
+  movingTarget.pos.y = 18;
+  movingTarget.vel.y = -60;
   const entityPoint = lineModel.resolveThrowMarkWorldPoint(entityThrow, state);
+  assert.equal(entityPoint.y, 17.5);
   assert.equal(entityPoint.targetKind, 'entity');
   assert.ok(Math.abs(entityPoint.x - (movingTarget.pos.x + movingTarget.vel.x * (1 / 120))) < 1e-9);
   assert.ok(Math.abs(entityPoint.z - (movingTarget.pos.z + movingTarget.vel.z * (1 / 120))) < 1e-9);

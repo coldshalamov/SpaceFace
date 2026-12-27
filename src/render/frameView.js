@@ -143,6 +143,8 @@ export function presentedXZ(state, subject, out) {
   const rec = frameViewOf(state);
   const live = state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(subject.id) : null;
+  // A 3D output opts into altitude. Seed it for older records that only supply XZ.
+  if ('y' in out) out.y = subject.pos.y || 0;
   if (rec && live && live === subject) {
     const p = rec.presented(subject.id, out);
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
@@ -171,7 +173,7 @@ export function drawnBody(state, id, out, generation = null) {
     && (!live || live.occupantGeneration !== actor.occupantGeneration) ? actor : null;
   const entity = packetLife || live;
   if (!entity || !entity.pos) return null;
-  if (!out.pos) out.pos = { x: 0, z: 0 };
+  if (!out.pos) out.pos = { x: 0, y: 0, z: 0 };
   out.id = entity.id;
   out.alive = entity.alive;
   out.radius = entity.radius;
@@ -179,17 +181,20 @@ export function drawnBody(state, id, out, generation = null) {
   out.data = entity.data;
   out.occupantGeneration = entity.occupantGeneration;
   out.pos.x = entity.pos.x;
+  out.pos.y = entity.pos.y || 0;
   out.pos.z = entity.pos.z;
   out.rot = entity.rot;
   const rec = packetLife ? null : frameViewOf(state);
   if (rec) {
+    _drawnPose.y = out.pos.y;
     const pose = rec.presented(id, _drawnPose);
     if (pose && Number.isFinite(pose.x) && Number.isFinite(pose.z)) {
       out.pos.x = pose.x;
+      if (Number.isFinite(pose.y)) out.pos.y = pose.y;
       out.pos.z = pose.z;
       if (Number.isFinite(pose.rot)) out.rot = pose.rot;
     }
   }
   return out;
 }
-const _drawnPose = { x: 0, z: 0, rot: 0 };
+const _drawnPose = { x: 0, y: 0, z: 0, rot: 0 };

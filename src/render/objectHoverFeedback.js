@@ -14,10 +14,12 @@ function presentedRoot(state, entity, out = null) {
   }
   if (out) {
     const x = member ? _drawMatrix.elements[12] : root.position?.x;
+    const y = member ? _drawMatrix.elements[13] : root.position?.y;
     const z = member ? _drawMatrix.elements[14] : root.position?.z;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     const origin = state.world?.frameOrigin;
     out.x = x + (Number.isFinite(origin?.x) ? origin.x : 0);
+    out.y = Number.isFinite(y) ? y : entity.pos?.y || 0;
     out.z = z + (Number.isFinite(origin?.z) ? origin.z : 0);
   }
   return root;
@@ -29,9 +31,9 @@ const _drawMatrix = new THREE.Matrix4();
 export function readPresentedWorldPosition(state, entity, out) {
   if (!presentedRoot(state, entity, out)) {
     out.x = entity.pos.x;
+    out.y = entity.pos.y || 0;
     out.z = entity.pos.z;
   }
-  out.y = 0;
   return out;
 }
 

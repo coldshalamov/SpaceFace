@@ -353,7 +353,7 @@ function bracketWordSize(element, text, viewport, lifted) {
 
 function playerHullScreenRect(player, w2s) {
   if (!player || !player.pos || typeof w2s !== 'function') return null;
-  const screen = projectWorld(w2s, player.pos.x, player.pos.z);
+  const screen = projectWorld(w2s, player.pos.x, player.pos.z, player.pos.y);
   if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return null;
   const size = 64;
   return { x: screen.x - size / 2, y: screen.y - size / 2, w: size, h: size };
@@ -364,15 +364,15 @@ function playerHullScreenRect(player, w2s) {
 // reserve that footprint plus a small air gap for the caption layout.
 export function subjectHullScreenRect(subject, w2s) {
   if (!subject || !subject.pos || typeof w2s !== 'function') return null;
-  const center = projectWorld(w2s, subject.pos.x, subject.pos.z);
+  const center = projectWorld(w2s, subject.pos.x, subject.pos.z, subject.pos.y);
   if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y) || center.onScreen === false) return null;
   const radius = Number.isFinite(subject.radius) && subject.radius > 0 ? subject.radius : 8;
   let screenRadius = 0;
-  const edgeX = projectWorld(w2s, subject.pos.x + radius, subject.pos.z);
+  const edgeX = projectWorld(w2s, subject.pos.x + radius, subject.pos.z, subject.pos.y);
   if (edgeX && Number.isFinite(edgeX.x) && Number.isFinite(edgeX.y)) {
     screenRadius = Math.max(screenRadius, Math.hypot(edgeX.x - center.x, edgeX.y - center.y));
   }
-  const edgeZ = projectWorld(w2s, subject.pos.x, subject.pos.z + radius);
+  const edgeZ = projectWorld(w2s, subject.pos.x, subject.pos.z + radius, subject.pos.y);
   if (edgeZ && Number.isFinite(edgeZ.x) && Number.isFinite(edgeZ.y)) {
     screenRadius = Math.max(screenRadius, Math.hypot(edgeZ.x - center.x, edgeZ.y - center.y));
   }
@@ -658,9 +658,9 @@ export const MASSLINE_HUD_CSS = `
 
 const SCREEN_QUERY = { x: 0, y: 0, z: 0 };
 
-function projectWorld(w2s, x, z) {
+function projectWorld(w2s, x, z, y = 0) {
   SCREEN_QUERY.x = x;
-  SCREEN_QUERY.y = 0;
+  SCREEN_QUERY.y = y;
   SCREEN_QUERY.z = z;
   return w2s(SCREEN_QUERY);
 }
@@ -670,6 +670,7 @@ function appendEntityFields(fields, cursor, state, id, entity = state.entities?.
   fields[cursor++] = id;
   fields[cursor++] = entity && entity.alive !== false;
   fields[cursor++] = entity && entity.pos && entity.pos.x;
+  fields[cursor++] = entity && entity.pos && entity.pos.y;
   fields[cursor++] = entity && entity.pos && entity.pos.z;
   fields[cursor++] = entity && entity.vel && entity.vel.x;
   fields[cursor++] = entity && entity.vel && entity.vel.z;
@@ -724,6 +725,7 @@ function writeMasslineHudFields(fields, state, player) {
     return index;
   }
   fields[index++] = player && player.pos && player.pos.x;
+  fields[index++] = player && player.pos && player.pos.y;
   fields[index++] = player && player.pos && player.pos.z;
   fields[index++] = camera.zoom;
   fields[index++] = camera.tilt;
@@ -742,8 +744,10 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = snare.receiptId;
   fields[index++] = !!snare.valid;
   fields[index++] = snare.source && snare.source.x;
+  fields[index++] = snare.source && snare.source.y;
   fields[index++] = snare.source && snare.source.z;
   fields[index++] = snare.target && snare.target.x;
+  fields[index++] = snare.target && snare.target.y;
   fields[index++] = snare.target && snare.target.z;
   const remoteLine = playerState.remoteMassline;
   fields[index++] = !!(remoteLine && remoteLine.active);
@@ -867,10 +871,12 @@ function writeMasslineHudFields(fields, state, player) {
   const sweepCommit = playerState.masslineThreats && playerState.masslineThreats.sweepCommit;
   fields[index++] = sweepCommit ? sweepCommit.cutterId : null;
   fields[index++] = sweepCommit && sweepCommit.x;
+  fields[index++] = sweepCommit && sweepCommit.y;
   fields[index++] = sweepCommit && sweepCommit.z;
   const snag = playerState.tether && playerState.tether.snag;
   fields[index++] = snag ? snag.obstacleId : null;
   fields[index++] = snag && snag.x;
+  fields[index++] = snag && snag.y;
   fields[index++] = snag && snag.z;
   index = appendEntityFields(fields, index, state, sweepCommit && sweepCommit.cutterId);
   index = appendEntityFields(fields, index, state, snag && snag.obstacleId);
@@ -898,9 +904,9 @@ function paintFilament(dom, state, w2s) {
   const flow = body && filamentCurrent(state, body, currentScratch);
   if (flow) {
     const { x, z } = body.pos, r = Math.max(8, body.radius || 0);
-    const start = projectWorld(w2s, x, z);
+    const start = projectWorld(w2s, x, z, body.pos.y);
     const sx = start?.x, sy = start?.y;
-    const end = projectWorld(w2s, x + flow.x * r, z + flow.z * r);
+    const end = projectWorld(w2s, x + flow.x * r, z + flow.z * r, body.pos.y);
     const dx = end?.x - sx, dy = end?.y - sy, len = Math.hypot(dx, dy);
     if (Number.isFinite(len) && len > 0) {
       const distance = Math.max(14, len + 4) / len;
@@ -1328,7 +1334,7 @@ export const masslineHud = {
         const picked = acquisitionDisplayTarget(state, receipt.selected);
         if (!picked) return;
         const pose = readPresentedWorldPosition(state, picked, this._pointerWorld ||= {});
-        const screen = projectWorld(w2s, pose.x, pose.z);
+        const screen = projectWorld(w2s, pose.x, pose.z, pose.y);
         if (finiteProjection(screen) && screen.onScreen
           && !pointUnderHud(screen.x, screen.y, collectLiveHudPanelRects(this._flightTextObstacles), 18)) {
           return this._paintPointerCircle(dom, state, source, receipt, screen);
@@ -1375,12 +1381,13 @@ export const masslineHud = {
     // a real press are still painted by the earlier receipt path.
     if (!target || (!receipt.presentedPointer && openingHushesLatchVerb(state, target))) return this._hideAcquisitionPreview(dom);
     // The aim tag names a thing to grab: never the pilot's own hull, nor anything riding on it.
-    if (target.id === state.playerId || (player && player.pos && Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) < 16)) {
+    if (target.id === state.playerId || (player?.pos && Math.hypot(
+      target.pos.x - player.pos.x, (target.pos.y || 0) - (player.pos.y || 0), target.pos.z - player.pos.z) < 16)) {
       return this._hideAcquisitionPreview(dom);
     }
     const pose = receipt.presentedPointer
       ? readPresentedWorldPosition(state, target, this._pointerWorld ||= {}) : target.pos;
-    const targetScreen = projectWorld(w2s, pose.x, pose.z);
+    const targetScreen = projectWorld(w2s, pose.x, pose.z, pose.y);
     if (!targetScreen || !Number.isFinite(targetScreen.x) || !Number.isFinite(targetScreen.y)) {
       return this._hideAcquisitionPreview(dom);
     }
@@ -1536,7 +1543,7 @@ export const masslineHud = {
     const generation = line?.targetGeneration ?? joint?.targetGeneration;
     if (!held?.pos || held.id === state.playerId || line?.targetId !== held.id
         || (generation != null && held.occupantGeneration !== generation)) return this._hideAcquisitionPreview(dom);
-    const screen = projectWorld(w2s, held.pos.x, held.pos.z);
+    const screen = projectWorld(w2s, held.pos.x, held.pos.z, held.pos.y);
     if (!finiteProjection(screen) || !screen.onScreen) return this._hideAcquisitionPreview(dom);
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const hover = this.registry?.get?.('ui')?.worldObject?.hoverCardBounds?.();
@@ -1561,7 +1568,7 @@ export const masslineHud = {
   // VERB-25 — a mass seed under the cursor uses the same preview caption, not a second mark.
   _renderSeedLatchPreview(dom, state, player, w2s, preview, seed, source) {
     if (higherWorldPromptActive()) return this._hideAcquisitionPreview(dom);
-    const screen = projectWorld(w2s, seed.pos.x, seed.pos.z);
+    const screen = projectWorld(w2s, seed.pos.x, seed.pos.z, seed.pos.y);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
     const viewportHeight = viewportExtent('innerHeight', 'clientHeight', 900);
@@ -1628,7 +1635,7 @@ export const masslineHud = {
     const anchor = denied?.pos || aim || player.pos;
     const screen = Number.isFinite(aim?.screenX) && Number.isFinite(aim?.screenY)
       ? { x: aim.screenX, y: aim.screenY, onScreen: true }
-      : projectWorld(w2s, anchor.x, anchor.z);
+      : projectWorld(w2s, anchor.x, anchor.z, anchor.y);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
     const viewportHeight = viewportExtent('innerHeight', 'clientHeight', 900);
@@ -1699,7 +1706,7 @@ export const masslineHud = {
     const anchor = graded && graded.pos ? graded.pos
       : (Number.isFinite(verdict.atX) && Number.isFinite(verdict.atZ)
         ? { x: verdict.atX, z: verdict.atZ } : player.pos);
-    const screen = projectWorld(w2s, anchor.x, anchor.z);
+    const screen = projectWorld(w2s, anchor.x, anchor.z, anchor.y);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
     const viewportHeight = viewportExtent('innerHeight', 'clientHeight', 900);
@@ -1773,8 +1780,8 @@ export const masslineHud = {
   },
 
   _updateSnarePreview(dom, preview, w2s, state = null) {
-    const source = projectWorld(w2s, preview.source.x, preview.source.z);
-    const target = projectWorld(w2s, preview.target.x, preview.target.z);
+    const source = projectWorld(w2s, preview.source.x, preview.source.z, preview.source.y);
+    const target = projectWorld(w2s, preview.target.x, preview.target.z, preview.target.y);
     if (!finiteProjection(source) || !finiteProjection(target)) {
       this._hideAcquisitionPreview(dom);
       return;
@@ -1821,7 +1828,7 @@ export const masslineHud = {
       this._hideAcquisitionPreview(dom);
       return;
     }
-    const sourceScreen = projectWorld(w2s, sourceEntity.pos.x, sourceEntity.pos.z);
+    const sourceScreen = projectWorld(w2s, sourceEntity.pos.x, sourceEntity.pos.z, sourceEntity.pos.y);
     if (!finiteProjection(sourceScreen)) {
       this._hideAcquisitionPreview(dom);
       return;
@@ -1842,7 +1849,7 @@ export const masslineHud = {
       ? setup.lastDenial
       : null;
     const targetScreen = targetEntity && targetEntity.pos
-      ? projectWorld(w2s, targetEntity.pos.x, targetEntity.pos.z)
+      ? projectWorld(w2s, targetEntity.pos.x, targetEntity.pos.z, targetEntity.pos.y)
       : null;
     const hasTarget = finiteProjection(targetScreen) && !sameEndpoint;
     let anchorX = sx;
@@ -1942,7 +1949,7 @@ export const masslineHud = {
       if (rec) rec.show = false;
       return false;
     }
-    const screen = projectWorld(w2s, px, pz);
+    const screen = projectWorld(w2s, px, pz, point.y);
     if (!finiteProjection(screen)) {
       setStyle(markEl, 'display', 'none');
       if (rec) rec.show = false;
@@ -2000,8 +2007,8 @@ export const masslineHud = {
       setStyle(dom.ringSvg, 'display', 'none');
       return;
     }
-    const center = projectWorld(w2s, player.pos.x, player.pos.z);
-    const edge = projectWorld(w2s, player.pos.x + cloakState.radius, player.pos.z);
+    const center = projectWorld(w2s, player.pos.x, player.pos.z, player.pos.y);
+    const edge = projectWorld(w2s, player.pos.x + cloakState.radius, player.pos.z, player.pos.y);
     if (!center || !Number.isFinite(center.x) || !edge || !Number.isFinite(edge.x)) {
       setStyle(dom.ringSvg, 'display', 'none');
       return;
@@ -2031,8 +2038,8 @@ export const masslineHud = {
       setStyle(dom.orbitSvg, 'display', 'none');
       return;
     }
-    const center = projectWorld(w2s, ring.x, ring.z);
-    const edge = projectWorld(w2s, ring.x + ring.radius, ring.z);
+    const center = projectWorld(w2s, ring.x, ring.z, ring.y);
+    const edge = projectWorld(w2s, ring.x + ring.radius, ring.z, ring.y);
     if (!center || !Number.isFinite(center.x) || !edge || !Number.isFinite(edge.x)) {
       setStyle(dom.orbitSvg, 'display', 'none');
       return;

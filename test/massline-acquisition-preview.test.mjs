@@ -6,7 +6,7 @@ const { rankMasslineIntent } = scoring;
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
-import { masslineHud } from '../src/ui/masslineHud.js';
+import { masslineHud, masslineHudInputsUnchanged } from '../src/ui/masslineHud.js';
 import { resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
@@ -557,7 +557,7 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     const hud = Object.assign({}, masslineHud);
     hud.init({
       state,
-      helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) },
+      helpers: { worldToScreen: ({ x, y = 0, z }) => ({ x: x + 300, y: z + 200 - y, onScreen: true }) },
     });
     hud.update(1 / 60, state);
 
@@ -612,14 +612,21 @@ test('the acquisition preview marks the candidate itself and never draws a cable
 
     anchor.occupantGeneration = 41;
     drawn.selected.occupantGeneration = 41;
-    // The mark reads the one presented pose (frame record), not the sim position.
+    // The mark follows the same display sample on all three axes.
+    let displayHeight = 0;
     state.render.frameRecord = { frame: 1, presented: (id, out) => {
       if (id !== anchor.id) return null;
-      out.x = 60; out.z = 70; return out;
+      out.x = 60; out.y = displayHeight; out.z = 70; return out;
     } };
     submittedMark = hud.paintSubmittedLineMark(state);
     assert.equal(submittedMark?.selected.occupantGeneration, 41);
     assert.equal(mark.style.transform, 'translate3d(360px, 270px, 0)', 'the mark follows the presented pose');
+    masslineHudInputsUnchanged(state, p);
+    assert.equal(masslineHudInputsUnchanged(state, p), true);
+    displayHeight = 26;
+    assert.equal(masslineHudInputsUnchanged(state, p), false, 'a pure climb invalidates the projection');
+    submittedMark = hud.paintSubmittedLineMark(state);
+    assert.equal(mark.style.transform, 'translate3d(360px, 244px, 0)', 'the mark follows the drawn height');
     anchor.occupantGeneration = 42;
     submittedMark = hud.paintSubmittedLineMark(state, submittedMark);
     assert.equal(mark.style.display, 'none');
