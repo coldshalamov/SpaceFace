@@ -123,7 +123,7 @@ function drawnPose(entity, slotHint, state) {
   const actor = representativeAnchorPose(state, entity);
   const out = _fencePoseScratch;
   if (Number.isFinite(actor?.pos?.x) && Number.isFinite(actor?.pos?.z)) {
-    out.x = actor.pos.x; out.z = actor.pos.z; out.rot = actor.rot || 0;
+    out.x = actor.pos.x; out.y = actor.pos.y || 0; out.z = actor.pos.z; out.rot = actor.rot || 0;
     return out;
   }
   // A batched rock can still have a structural mesh from a previous draw.
@@ -134,6 +134,7 @@ function drawnPose(entity, slotHint, state) {
   if (root) {
     const origin = frame?.origin ?? readFrameOrigin(state, out);
     out.x = origin.x + root.position.x;
+    out.y = root.position.y || 0;
     out.z = origin.z + root.position.z;
     out.rot = Number.isFinite(root.rotation?.y) ? -root.rotation.y : entity.rot || 0;
     return out;
@@ -141,12 +142,13 @@ function drawnPose(entity, slotHint, state) {
   return null;
 }
 
-function fallbackPosition(entity, alpha, out) {
+function fallbackPosition(entity, alpha, out, includeHeight = false) {
   const pos = entity && entity.pos;
   const x = Number.isFinite(pos && pos.x) ? pos.x : 0;
   const z = Number.isFinite(pos && pos.z) ? pos.z : 0;
   out.x = x;
   out.z = z;
+  if (includeHeight) out.y = pos?.y || 0;
   if (!Number.isFinite(alpha) || alpha >= 1) return out;
   const prev = entity && entity.prevPos;
   if (!prev || !Number.isFinite(prev.x) || !Number.isFinite(prev.z)) return out;
@@ -155,6 +157,7 @@ function fallbackPosition(entity, alpha, out) {
   if (dx * dx + dz * dz > MAX_CONTINUITY_SPAN_WU * MAX_CONTINUITY_SPAN_WU) return out;
   out.x = prev.x + dx * alpha;
   out.z = prev.z + dz * alpha;
+  if (includeHeight && Number.isFinite(prev.y)) out.y = prev.y + (out.y - prev.y) * alpha;
   return out;
 }
 
@@ -193,7 +196,7 @@ export function readPresentedLinePose(entity, alpha, state, out) {
   const frame = state?.render?.frameRecord;
   const pose = drawnPose(entity, -1, state);
   if (pose) {
-    out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
+    out.x = pose.x; out.y = pose.y || 0; out.z = pose.z; out.rot = pose.rot;
     out.misses = 0;
   } else {
     if (frame?.display && !frame.transferring && out.misses < 3) {
@@ -202,7 +205,7 @@ export function readPresentedLinePose(entity, alpha, state, out) {
     }
     out.misses = 3;
     const t = frame?.transferring || frame?.display ? 1 : alpha;
-    fallbackPosition(entity, t, out);
+    fallbackPosition(entity, t, out, true);
     out.rot = fallbackHeading(entity, t);
   }
   return out;

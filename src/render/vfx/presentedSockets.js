@@ -243,7 +243,7 @@ function readPlumeSockets(host, row, entity) {
       out.ay = out.y;
       out.az = out.z;
       out.x = local.x;
-      out.y = -out.ay * back;
+      out.y = (source.pos?.y || 0) - out.ay * back;
       out.z = local.z;
     }
   }

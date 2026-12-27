@@ -79,10 +79,25 @@ test('tether endpoints present at the drawn hulls’ moment with the render alph
   assert.ok(out.chord > 0);
 });
 
+test('the Line interpolates height once and rotates the lever about the flying hull', () => {
+  const source = { id: 1, occupantGeneration: 3, radius: 8, prevPos: { x: 0, y: 20, z: 0 },
+    pos: { x: 0, y: 30, z: 0 }, rot: 0, pitch: Math.PI / 6, bank: 0.8, _chaseFlight: true };
+  const target = { id: 2, occupantGeneration: 1, radius: 20, prevPos: { x: 180, y: -7, z: 0 },
+    pos: { x: 200, y: -9, z: 0 }, rot: 0 };
+  const tether = { active: true, source, target, targetId: 2,
+    sourceAnchor: { x: 6, y: 30, z: 0 }, targetAnchor: { x: 197, y: -7, z: 0 } };
+  const out = {};
+  const state = { render: { combatLine: { managed: true, tether } } };
+  assert.equal(writeTetherVisualEndpoints(source, target, false, out, 0.5, state), true);
+  assert.ok(Math.abs(out.ay - 28) < 1e-8);
+  assert.equal(out.by, -6);
+  assert.equal(out.bx, 187);
+});
+
 test('a Line follows the represented source life and the legacy counterpart', () => {
   const player = { ...movingEntity({ x0: 0, x1: 4, radius: 6 }), id: 1, occupantGeneration: 3 };
   const rock = { ...movingEntity({ x0: 180, x1: 200, radius: 20 }), id: 2, occupantGeneration: 1 };
-  const actor = { id: 1, occupantGeneration: 3, worldEpoch: 4, pos: { x: 10, z: 12 }, rot: Math.PI / 2 };
+  const actor = { id: 1, occupantGeneration: 3, worldEpoch: 4, pos: { x: 10, y: 14, z: 12 }, rot: Math.PI / 2 };
   const view = {
     active: true,
     entities: new Map([[actor.id, actor]]),
@@ -93,6 +108,7 @@ test('a Line follows the represented source life and the legacy counterpart', ()
   assert.equal(writeTetherVisualEndpoints(player, rock, false, out, 0.5, state), true);
   assert.equal(out.ax, 10);
   assert.equal(out.az, 18);
+  assert.equal(out.ay, 14);
   assert.equal(out.dirX, 180 / Math.hypot(180, 18));
 
   player.occupantGeneration++;

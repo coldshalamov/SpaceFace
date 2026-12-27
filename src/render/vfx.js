@@ -9014,11 +9014,14 @@ export const vfx = {
     applyLineClassCableProfile(profile, lineVisual);
 
     const curve = cable.curveFrame;
-    // Only the drawn line drops under the ship (pilot or remote), and starts well in from
-    // its bow so its cut end is never seen; the lights stay on the hull.
-    const tuckX = (cable.sourcePose.x - axG) * ROPE_KEEL_TUCK, tuckZ = (cable.sourcePose.z - azG) * ROPE_KEEL_TUCK;
+    // Overhead hides the cut end below the keel. As the camera comes astern
+    // return it to the pitched fairlead so the lead cannot float below a climb.
+    const overhead = 1 - (this.state.camera?.viewMix || 0);
+    const tuck = ROPE_KEEL_TUCK * overhead;
+    const tuckX = (cable.sourcePose.x - axG) * tuck, tuckZ = (cable.sourcePose.z - azG) * tuck;
     curve.ax = ax + tuckX; curve.az = az + tuckZ;
-    curve.ay = Math.min(endpoints.ay, ROPE_KEEL_Y); curve.by = endpoints.by;
+    curve.ay = endpoints.ay + overhead * Math.min(0, cable.sourcePose.y + ROPE_KEEL_Y - endpoints.ay);
+    curve.by = endpoints.by;
     curve.dx = dx - tuckX; curve.dz = dz - tuckZ;
     curve.px = px; curve.pz = pz;
     curve.segments = profile.segments;
@@ -12840,7 +12843,7 @@ export const vfx = {
         out.ay = out.y;
         out.az = out.z;
         out.x = local.x;
-        out.y = -out.ay * back;
+        out.y = (player.pos.y || 0) - out.ay * back;
         out.z = local.z;
       }
     }
@@ -15535,7 +15538,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
     const yaw = end.rot ?? 0;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     x = c * dx + s * dz;
-    y = world.y;
+    y = (world.y || 0) - (end.pos.y || 0);
     z = c * dz - s * dx;
   } else {
     const a = state.combat?.attachments?.byId?.[line.attachmentId];
@@ -15579,7 +15582,7 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   let ax;
   let az;
   const socketA = presentedLineSocket(state, source, remote, true, a, cable);
-  out.ay = socketA?.y || 0;
+  out.ay = a.y + (socketA?.y || 0);
   if (socketA) {
     ax = sourceX + socketA.x;
     az = sourceZ + socketA.z;
@@ -15607,7 +15610,7 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
   const dirZ = targetDistance > 0 ? targetDz / targetDistance : 0;
   const targetRadius = tetherVisualRadius(target);
   const socketB = presentedLineSocket(state, target, remote, false, b, cable);
-  out.by = socketB?.y || 0;
+  out.by = b.y + (socketB?.y || 0);
   out.socket = !!socketB;
   const inset = cable ? Math.min(targetRadius * 0.88, targetDistance * 0.95) : targetRadius * 0.88;
   const bx = targetX + (socketB ? socketB.x : -dirX * inset);

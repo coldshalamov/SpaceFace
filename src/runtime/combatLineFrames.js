@@ -139,6 +139,7 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.REEL_STRENGTH] = finite(tether.reelStrength);
   attachments[A.STRAIN_GLOW] = finite(tether.strainGlow);
   attachments[A.SOURCE_X] = source.pos.x;
+  attachments[A.SOURCE_Y] = finite(source.pos.y);
   attachments[A.SOURCE_Z] = source.pos.z;
   attachments[A.SOURCE_ROT] = finite(source.rot);
   attachments[A.SOURCE_VX] = finite(source.vel?.x);
@@ -146,6 +147,7 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.SOURCE_RADIUS] = finite(source.radius);
   attachments[A.SOURCE_LINE_RADIUS] = tetherVisualRadius(source);
   attachments[A.TARGET_X] = target.pos.x;
+  attachments[A.TARGET_Y] = finite(target.pos.y);
   attachments[A.TARGET_Z] = target.pos.z;
   attachments[A.TARGET_ROT] = finite(target.rot);
   attachments[A.TARGET_LINE_RADIUS] = tetherVisualRadius(target);
@@ -168,12 +170,13 @@ export function createCommittedLineView() {
   // epoch) so the socket blends prev->curr at the hulls' alpha instead of sitting a tick ahead of
   // the drawn hull. A membership change (new id, recycled generation, new world epoch) snaps:
   // prev becomes curr, so nothing blends toward the previous body or the origin.
-  function advanceEndpoint(endpoint, id, generation, frame, x, z, rot) {
+  function advanceEndpoint(endpoint, id, generation, frame, x, y, z, rot) {
     const { epoch, tick } = frame;
     const sameLife = endpoint.id === id && endpoint.occupantGeneration === generation
       && endpoint.worldEpoch === epoch;
     if (!sameLife || lastTick == null || tick !== lastTick) {
       endpoint.prevPos.x = sameLife ? endpoint.pos.x : x;
+      endpoint.prevPos.y = sameLife ? endpoint.pos.y : y;
       endpoint.prevPos.z = sameLife ? endpoint.pos.z : z;
       if (rot !== undefined) endpoint.prevRot = sameLife ? endpoint.rot : rot;
     }
@@ -181,6 +184,7 @@ export function createCommittedLineView() {
     endpoint.occupantGeneration = generation;
     endpoint.worldEpoch = epoch;
     endpoint.pos.x = x;
+    endpoint.pos.y = y;
     endpoint.pos.z = z;
     if (rot !== undefined) endpoint.rot = rot;
   }
@@ -238,13 +242,13 @@ export function createCommittedLineView() {
       line.targetAnchor.y = attachments[A.BY];
       line.targetAnchor.z = attachments[A.BZ];
       advanceEndpoint(source, line.sourceId, line.sourceGeneration, frame,
-        attachments[A.SOURCE_X], attachments[A.SOURCE_Z], attachments[A.SOURCE_ROT]);
+        attachments[A.SOURCE_X], attachments[A.SOURCE_Y], attachments[A.SOURCE_Z], attachments[A.SOURCE_ROT]);
       source.vel.x = attachments[A.SOURCE_VX];
       source.vel.z = attachments[A.SOURCE_VZ];
       source.radius = attachments[A.SOURCE_RADIUS];
       source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
       advanceEndpoint(target, line.targetId, line.targetGeneration, frame,
-        attachments[A.TARGET_X], attachments[A.TARGET_Z], attachments[A.TARGET_ROT]);
+        attachments[A.TARGET_X], attachments[A.TARGET_Y], attachments[A.TARGET_Z], attachments[A.TARGET_ROT]);
       target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
       target.data.bolus = flags & BOLUS ? bolus : null;
       lastTick = frame.tick;

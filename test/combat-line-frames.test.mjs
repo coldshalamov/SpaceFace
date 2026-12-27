@@ -47,6 +47,22 @@ test('Line packet carries the exact solved endpoints and current reel state with
   assert.equal(view.tether, null);
 });
 
+test('a rising bow and a sinking tow keep their own elevations separate from socket height', () => {
+  const { state, source, target, columns } = attachedLine();
+  const view = createCommittedLineView();
+  state.combat.attachments.byId.att_000007.targetAnchorLocal.y = 2;
+  const publish = (tick, sy, ty) => {
+    source.pos.y = sy;
+    target.pos.y = ty;
+    view.apply({ epoch: 4, tick, attachments: columns.attachments, attachmentCount: fillCommittedLine(state, columns, 2) });
+  };
+  publish(5, 20, -7);
+  publish(6, 30, -9);
+  const line = view.tether;
+  assert.deepEqual([line.source.prevPos.y, line.source.pos.y, line.sourceAnchor.y], [20, 30, 30]);
+  assert.deepEqual([line.target.prevPos.y, line.target.pos.y, line.targetAnchor.y], [-7, -9, -7]);
+});
+
 test('a recycled endpoint cannot become the committed Line', () => {
   const { state, target, columns } = attachedLine();
   const view = createCommittedLineView();

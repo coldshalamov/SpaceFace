@@ -22,7 +22,7 @@ const priorAutoUpdate = new WeakMap();
 export function projectHullSocket(out, x, z, yaw, pose, local = null, y = 0) {
   const valid = local?.positionValid;
   rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
-    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || 'XYZ');
+    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || (pose?._chaseFlight ? 'ZYX' : 'XYZ'));
   position.set(x, y, z);
   if (valid) {
     position.x *= local.stretchX ?? 1;
@@ -51,7 +51,7 @@ export function composePoseOffset(body, pose) {
       priorAutoUpdate.set(body, owner);
     } else owner.pose = pose;
     position.set(pose.x, pose.y, pose.z);
-    rotation.set(pose.rx, pose.ry, pose.rz, body.rotation.order);
+    rotation.set(pose.rx, pose.ry, pose.rz, pose.rotationOrder || body.rotation.order);
     quaternion.setFromEuler(rotation);
     scale.set(pose.sx, pose.sy, pose.sz);
     body.matrix.compose(position, quaternion, scale);
