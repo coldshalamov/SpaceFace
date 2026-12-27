@@ -372,6 +372,37 @@ test('a pooled Wasp lamp returned to its hull during a queued redraw needs its o
   assert.equal(color.attached(lamp), true);
 });
 
+test('a directly drawn sibling changing material during a paced rebind needs its own upload and fresh draw', async () => {
+  const { scene, draw, pass, link, upload } = gpuFixture();
+  const root = new THREE.Group();
+  const sibling = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  root.add(draw, sibling);
+  scene.add(root);
+  const color = pass(), life = color.life(root);
+  await link(color);
+  await upload(color);
+  const receipt = { drawnLeafIds: [draw.uuid, sibling.uuid] };
+  draw.material = new THREE.MeshStandardMaterial();
+  const missing = [], prepared = [];
+  assert.equal(color.attachSubject(root, life, receipt, missing), false);
+  assert.deepEqual(missing, [draw]);
+  let submissions = 0;
+  const result = await rebindAuthoredDraws(scene, life, missing, async leaves => {
+    prepared.push(leaves.map(node => node.uuid));
+    await link(color);
+    await upload(color);
+  }, async beforeExactDraw => {
+    if (++submissions === 1) sibling.material = new THREE.MeshStandardMaterial();
+    beforeExactDraw?.();
+    return receipt;
+  }, { subject: root, gpuPass: color });
+  assert.deepEqual(prepared, [[draw.uuid], [sibling.uuid]]);
+  assert.equal(submissions, 2);
+  assert.equal(result.omitted, undefined);
+  assert.equal(color.attachSubject(root, life, result.fresh), true);
+  assert.equal(color.attached(sibling), true);
+});
+
 for (const omitReturn of [false, true]) {
   test(`a second Wasp lamp returning before queued submission ${omitReturn ? 'still owes its own draw' : 'gets its direct upload'}`, async () => {
     const { scene, draw, pass, link, upload } = gpuFixture();
