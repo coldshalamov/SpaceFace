@@ -15,6 +15,7 @@ import { pilotNodeReading, readPilotTree } from '../src/ui/screens/pilotTree.js'
 import { fittedRanksModel, sheetDeltaChipsHtml } from '../src/ui/station/screens/shipworks.js';
 import { shipStatSheet } from '../src/ui/ship/shipStats.js';
 import { fittingsFromDefaultModules } from '../src/systems/shipSpec.js';
+import { collectionHandle } from '../src/systems/stationGear.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 
 test('Twin Mount shows its volley gain on the shelf even when all six bars are unchanged', () => {
@@ -34,7 +35,7 @@ test('Twin Mount shows its volley gain on the shelf even when all six bars are u
   assert.match(sheetDeltaChipsHtml(live, live, null), /unchanged/);
 });
 
-test('a second paid rig stacks with the Yard rank, a third cannot charge, and removing one immediately changes the volley', () => {
+test('a rig bought once stacks with the Yard rank in a second slot for free, and removing both immediately changes the volley', () => {
   const state = createGameState(5);
   const bus = createBus();
   const helpers = { spawnEntity(spec) {
@@ -76,16 +77,14 @@ test('a second paid rig stacks with the Yard rank, a third cannot charge, and re
   assert.equal(volley(), 3);
   const quote = adventureRigQuote(state.player.pilot, hull.fittings, slots[1], rig);
   assert.equal(quote.text, 'Shots 3 → 4');
+  // Station gear is bought once; a second mount comes free from the locker.
   buy(1);
+  assert.deepEqual(refused, ['already_owned']);
+  assert.equal(state.player.credits, 8800);
+  bus.emit('ui:fitModule', { shipIndex: state.player.activeShipIndex, slotIndex: slots[1], instanceId: collectionHandle(rig.id) });
   assert.equal(shotRank(), quote.after);
   assert.equal(volley(), 4);
-  assert.equal(state.player.credits, 7600);
-  const inventory = state.player.moduleInventory.length;
-  buy(2);
-  assert.deepEqual(refused, ['no_rank_gain']);
-  assert.equal(state.player.credits, 7600);
-  assert.equal(state.player.moduleInventory.length, inventory);
-  assert.ok(!hull.fittings[slots[2]]);
+  assert.equal(state.player.credits, 8800);
   for (const slotIndex of slots.slice(0, 2)) bus.emit('ui:unfitModule', { shipIndex: state.player.activeShipIndex, slotIndex });
   assert.equal(volley(), 2);
   assert.equal(shotRank(), 1);
