@@ -7,5 +7,6 @@ A visible ship can be a procedural fallback. `getAuthoredAssetDiagnostic` tells 
 Consider `check:asset-reachability` for bundle coverage or `check:assets:live` for Chrome.
 `concept/` holds references only. Outside art needs a source and licence.
 
-[Forge](../tools/blender/forge/FORGE.md) covers models. For performance, consider batching,
-LOD, compression and culling before simplifying the art.
+[Forge graphics](../.claude/skills/forge-graphics/SKILL.md) covers building and previewing models.
+For a plasticky finish or blocky shape, try [form and materials](../.grok/skills/spaceface-blender-material-truth/SKILL.md).
+Batching, LOD, compression and culling can save frame time without simplifying the art.

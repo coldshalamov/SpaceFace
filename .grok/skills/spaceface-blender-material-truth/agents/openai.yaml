@@ -1,4 +1,4 @@
 interface:
-  display_name: "SpaceFace Blender Material Truth"
-  short_description: "Author SpaceFace hardware from fiction and material truth"
-  default_prompt: "Use $spaceface-blender-material-truth to author or remaster this SpaceFace asset as believable fabricated hardware."
+  display_name: "SpaceFace Blender Materials"
+  short_description: "Improve the shape and finish of SpaceFace hardware"
+  default_prompt: "Use $spaceface-blender-material-truth to identify what looks off at chase distance and suggest a repair."

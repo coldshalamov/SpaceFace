@@ -4,9 +4,8 @@ Design the ship you would build today from its job and the player's camera. Keep
 working sockets and damage behavior. Replace the entire body when the old shape is weak. The kit supplies
 materials and export tools. The existing mesh sets no limit on the new design.
 
-Around the kit: workflows (new places, interface art, merges, parallel agents), rules, budgets and
-the open backlog live in [`design/program/GRAPHICS_PROGRAM.md`](../../../design/program/GRAPHICS_PROGRAM.md);
-agent brief templates in [`briefs/`](./briefs/).
+For previews, new places and player hull artwork, see [Forge graphics](../../../.claude/skills/forge-graphics/SKILL.md).
+The [ship pipeline](../../../assets/ships/AGENTS.md) covers release and package issues.
 
 ## Why
 
