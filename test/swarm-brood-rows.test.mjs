@@ -114,7 +114,7 @@ test('the departure wall bursts what it has reached, and the rope swung fast kil
   const p = player();
   const near = rows.spawn('mite', p.pos.x + 60, p.pos.z), far = rows.spawn('mite', p.pos.x - 300, p.pos.z);
   await send(1);
-  rows.disc(p.pos.x, p.pos.z, 0, 120);
+  rows.disc(p.pos.x, p.pos.z, 0, 0, 120);
   await send(2);
   assert.equal(rows.pos(near), null);
   assert.ok(rows.pos(far));
