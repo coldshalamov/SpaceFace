@@ -9,7 +9,7 @@ import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import { ColumnVec3 } from '../transformTable.js';
 import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
+  setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody, wakeBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
 import { readBodySleep } from './sleepPolicy.js';
@@ -184,6 +184,10 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
         stage(entity.vel, 'z', scratch.vel.z);
         stage(entity, 'rot', scratch.rot);
         stage(entity, 'angVel', scratch.angVel);
+      } else if (source.restoredRot) {
+        // Fixed scenery: only the saved yaw mirrors back (its velocity mirror is
+        // not meaningful, and the full restored staging assumes a dynamic vel).
+        stage(entity, 'rot', scratch.rot);
       }
       if (rec._lines?.size) stage(entity, 'physicsIslandId', scratch.physicsIslandId);
       rec.entity = entity;
@@ -245,6 +249,7 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
         staged0.prevPos.x = saved.x; staged0.prevPos.z = saved.z;
       }
       staged0.rot = saved.yaw;
+      original.restoredRot = true;
       setBodyTranslationXYZ(rec.body, local0.x, 0, local0.z);
       if (!rec.floorBody) setBodyYaw(rec.body, saved.yaw);
       invalidatePreStepYaw(rec);
@@ -302,11 +307,17 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
       setBodyAngvelXYZ(rec.body, f.w[0], f.w[1], f.w[2], false);
     }
-    // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
-    const resting = saved.vx === 0 && saved.vz === 0 && saved.wy === 0
-      && (!f || (f.vy === 0 && f.w[0] === 0 && f.w[1] === 0 && f.w[2] === 0));
-    if (saved.sleeping === true && resting && (rec.floorBody === true || rec._createdCanSleep === true)
-      && typeof rec.body.isSleeping === 'function' && !rec.body.isSleeping()) sleepBody(rec.body);
+    // Align the rebuilt body's sleep state with the saved world. A body minted
+    // asleep at spawn but awake at save must wake (slow bodies froze after
+    // Continue); a body asleep at save must sleep even though its snapshot
+    // velocity mirror is the stale pre-sleep value Rapier itself zeroed —
+    // otherwise the first step applies a full penetration correction to a
+    // resting contact straight play never resolves.
+    if (typeof rec.body.isSleeping === 'function') {
+      if (saved.sleeping === true && (rec.floorBody === true || rec._createdCanSleep === true)
+        && !rec.body.isSleeping()) sleepBody(rec.body);
+      else if (saved.sleeping !== true && rec.body.isSleeping()) wakeBody(rec.body);
+    }
     if (entity.isPlayer !== true || saved.isPlayer !== true) continue;
     // A stale episode is still honest provenance: older envelopes serialized the world tick
     // as 0, so a real saved lastTick reads as "from the future" here, and an episode older

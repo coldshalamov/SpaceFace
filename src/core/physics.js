@@ -659,24 +659,47 @@ export const physics = {
     // would orphan and the rebuilt world would re-author their poses. Include any
     // dressing row the payload describes; sync ignores rows without a body spec.
     const dressingById = state.world?.dressing?.byId;
+    const admittedDressingRows = [];
+    const restoreAdmittedDressingRows = () => {
+      for (const saved of admittedDressingRows) {
+        saved.row.collides = saved.collides;
+        if (saved.hadPhysicsBody) saved.row.physicsBody = saved.physicsBody;
+        else delete saved.row.physicsBody;
+      }
+      admittedDressingRows.length = 0;
+    };
     if (dressingById && payload && typeof payload === 'object') {
       const savedRows = normalizePhysicsSavePayload(payload)?.rows;
       if (savedRows) {
         const included = new Set(entities);
         for (const savedId of savedRows.keys()) {
           const row = dressingById.get(Number(savedId)) || dressingById.get(savedId);
-          if (row && !included.has(row)) { included.add(row); entities.push(row); }
+          if (row && !included.has(row)) {
+            included.add(row); entities.push(row);
+            // Dormancy cleared the row's body admission (collides/physicsBody).
+            // Repair it for the rebuild only so its saved body record can mint
+            // and apply; the dormant stamps go back on afterwards (the retained
+            // record keeps the body either way, exactly like straight play).
+            if (row.physicsBody === false || row.collides === false) {
+              admittedDressingRows.push({
+                row, collides: row.collides,
+                hadPhysicsBody: Object.hasOwn(row, 'physicsBody'), physicsBody: row.physicsBody,
+              });
+              if (row.physicsBody === false) delete row.physicsBody;
+              if (row.collides === false) row.collides = true;
+            }
+          }
         }
       }
     }
-    if (!current()) return 'superseded';
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
     // Recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
-    if (!current()) return 'superseded';
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
     const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
-    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
+    if (orchardRestoreInputs === false) { restoreAdmittedDressingRows(); this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
     const inputs = {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
@@ -693,10 +716,11 @@ export const physics = {
       for (const step of owner.rebuildWorldFromEntitiesSteps(entities, inputs)) {
         yield step;
         // Closing the staged iterator disposes its scratch world before it can commit.
-        if (!current()) return 'superseded';
+        if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
       }
     } else owner.rebuildWorldFromEntities(entities, inputs);
-    if (!current()) return 'superseded';
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
+    restoreAdmittedDressingRows();
     owner.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
