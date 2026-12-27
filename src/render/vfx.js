@@ -3901,7 +3901,7 @@ export const vfx = {
       const hit = this._weaponContact = readWeaponContact(p, target, this._weaponContact);
       if (!hit.hasPoint || !hit.axisSigned || (target && hit.targetGeneration != null
         && hit.targetGeneration !== target.occupantGeneration)) return;
-      this._weaponPresenter?.handleBounce({ ...(bounce || p), x: hit.x, z: hit.z, nx: hit.nx, ny: hit.nz });
+      this._showBoltTurn(p, hit, bounce || p);
       contact.bouncePictured = true;
       p = { ...p, bounced: false };
     }
@@ -4226,9 +4226,7 @@ export const vfx = {
         }, _mortalBlowPlan);
         if (reported) {
           const ex = dx / distance, ez = dz / distance;
-          this._spawnProjectileTrailStreak(exit.x, 0.2, exit.z,
-            _mortalBlowPlan.pierceLife, 0.14, victimRadius * 1.15,
-            0.72, '#eaf6ff', ex * 30, ez * 30, ex, ez,
+          this._showBoltExit(p, exit, ex, ez, distance, victimRadius, _mortalBlowPlan.pierceLife,
             playerContact ? contactPriority : undefined);
         }
       }
@@ -5986,7 +5984,11 @@ export const vfx = {
     req.terrain = 0;
     const material = p.material || p.receipt?.material;
     const contactKind = material === 'mirror' ? 'mirror' : material === 'bank_stone' ? 'bank' : null;
-    return this._admitAndSpawnArcadeStructural(eventName, p, true, contactKind);
+    // Player bolts draw the measured turn at the committed contact. Keep
+    // the bank sound and material response, without a second random fan.
+    const measured = eventName === 'combat:bounceContinued' && p.projectileId != null
+      && p.ownerId === this.state?.playerId && p.outgoing;
+    return this._admitAndSpawnArcadeStructural(eventName, p, !measured, contactKind);
   },
 
   _onArcadeStructuralPresentationCue(p) {

@@ -173,6 +173,12 @@ test('a bounce contact claims exactly one discharge slot, at the presented conta
   const impactSlots = () => system._weaponPresenter.discharges.slots
     .filter((s) => s.alive && s.role === SURFACE_ROLE.IMPACT);
   const before = impactSlots().length;
+  const streaks = [];
+  const trail = system._spawnProjectileTrailStreak;
+  system._spawnProjectileTrailStreak = function (...args) {
+    streaks.push(args);
+    return trail.apply(this, args);
+  };
 
   // Main-thread replay order (worker lane): the ordinary projectile:bounced lands while the
   // matching projectile:hit waits for its committed presentation. Build the hit first so the
@@ -182,7 +188,7 @@ test('a bounce contact claims exactly one discharge slot, at the presented conta
   const hit = hitPayload(harness, 'wpn_pulse_laser_s', { x: 26, z: 4 });
   bus.emit('projectile:bounced', {
     tick: hit.tick, bolt: hit.bolt,
-    x: 24, z: 3, nx: -1, ny: 0,
+    x: 24, z: 3, nx: -1, ny: 0, outX: 0, outZ: 400,
     weaponId: 'wpn_pulse_laser_s', rank: 1,
     projectileId: PROJECTILE_ID, ownerId: PLAYER_ID, targetId: TARGET_ID,
   });
@@ -196,6 +202,11 @@ test('a bounce contact claims exactly one discharge slot, at the presented conta
   assert.ok(Math.abs(Math.cos(claimed[0].angle) + 1) < 1e-6
     && Math.abs(Math.sin(claimed[0].angle)) < 1e-6,
     'the flash is oriented by the bounce surface normal');
+  const turn = streaks.find(args => args[7] === 0xb650ff);
+  assert.ok(turn, 'the departing angle remains visible after the fan');
+  assert.deepEqual(turn.slice(10, 12), [0, 1], 'the assisted bank follows steering');
+  assert.equal(turn[0], 26);
+  assert.equal(turn[2] - turn[5] * .5, 4, 'the trail starts on the presented seat');
   system.destroy();
 });
 

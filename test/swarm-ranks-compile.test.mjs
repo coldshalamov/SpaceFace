@@ -64,6 +64,8 @@ test('two Bounce ranks bounce twice, and each bounce announces itself with the s
   assert.equal(events[0].nx, -1);
   assert.equal(events[0].ny, 0);
   assert.equal(events[0].weaponId, gun.id);
+  assert.ok(events[0].outX < 0 && events[1].outX > 0, 'each bank publishes its own returning leg');
+  assert.equal(Math.abs(events[1].outZ), 0);
   assert.deepEqual(events.map((e) => e.rank), [1, 2]);
   hit('h3', 58);
   assert.equal(events.length, 2, 'budget spent: no third announcement');

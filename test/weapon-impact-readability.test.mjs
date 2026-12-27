@@ -283,6 +283,9 @@ test('piercing fire draws the moving far face and reprojects both ends on commit
   }
   const far = streaks.filter(([x,,z]) => Math.abs(x - 52) < 1e-4 && Math.abs(z - farZ) < 1e-4);
   assert.equal(far.length, 1);
+  assert.equal(far[0][7], 0x2cfff2);
+  const bore = streaks.find(args => args[7] === 0xe1ffff);
+  assert.ok(bore && Math.abs(bore[10]) < 1e-4 && bore[11] > .99, 'a measured exit points along the presented chord');
 });
 
 for (const order of ['live', 'hit first', 'damage first']) {

@@ -2580,7 +2580,11 @@ export const weapons = {
       const n = (receipt && receipt.normal) || payload.normal || null;
       const at = payload.pos || projectile.pos;
       payload.bounced = true;
+      // The committed hit was captured before steering. Pair it with the
+      // actual departing leg, including hull returns and assisted banks.
+      const leg = result.bounce.velocity;
       this.bus.emit('projectile:bounced', {
+        outX: leg.x, outZ: leg.z,
         tick: payload.tick, bolt: payload.bolt,
         x: at ? at.x : 0, z: at ? at.z : 0,
         nx: n ? Number(n.x) || 0 : 0, ny: n ? Number(n.z) || 0 : 0,
