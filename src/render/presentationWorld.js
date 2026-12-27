@@ -762,16 +762,9 @@ export function createPresentationWorld(options = {}) {
     const slot = assertRecordSlot(record);
     // Only skip when the table already bound this exact slot's pose. A new or
     // uncovered row still falls back to its journal pose until the table row lands.
-    if (poseOwned && world.poseOffsets[slot] > 0) {
-      refreshMetadata(slot, entity);
-      world.revisions[slot] = sourceRevision(record);
-      world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
-        ? record.visualRevision >>> 0
-        : world.visualRevisions[slot];
-      return slot;
-    }
-    const changed = writePoseValues(slot, record);
-    refreshMetadata(slot, entity);
+    const poseSkipped = poseOwned && world.poseOffsets[slot] > 0;
+    const changed = poseSkipped ? false : writePoseValues(slot, record);
+    refreshMetadata(slot, entity, null, !changed);
     world.revisions[slot] = sourceRevision(record);
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
       ? record.visualRevision >>> 0
@@ -889,9 +882,6 @@ export function createPresentationWorld(options = {}) {
 
   function applyVisual(record, entity = null, poseOwned = false) {
     const slot = applyTransform(record, entity, poseOwned);
-    world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
-      ? record.visualRevision >>> 0
-      : world.visualRevisions[slot];
     markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
     return slot;
   }

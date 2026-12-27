@@ -36,15 +36,15 @@ Follow diffAuxTables, replyDetail, leanTransport and simLaneMain for an idle tur
 
 Follow inputCapture/inputRing -> simLaneCommands -> flightActionLedger -> liveFlightStep -> committedCombatFrame -> presented actors and HUD. Fix duplicate sampling, obsolete queues and any disagreement about commit identity. Preserve independent pointer aim, press/release edges, held inputs, pause, focus loss, controller reconnect and touch. Test stalls, reordered replies and ID reuse. An action resolves once, aim stays current, projectile, tether and actor agree on the presented tick. Use A6, combat-table-route and combat-one-clock-playout. A submission timestamp is not display latency.
 
-## F07 [ ] Reuse frame preparation without stale state - A4, R2
+## F07 [x] Reuse frame preparation without stale state - A4, R2
 
 Trace renderUpdatePhase -> renderer.prepareFrame -> presentationPublisher/presentationWorld -> drawPreparedFrame. Identify repeated membership, metadata, mesh or HUD work within one frame. Consolidate duplicate transform metadata updates in applyTransform and use existing revision keys where possible. Test a repeated frame, moving camera, recycled slot, same-life remint, missing table row, pose feed replacement and late mesh. Count binds, visits and actual writes. Keep motion, VFX update order, visibility and fallback. Use A4, presentation-world and presentation-query-pose-dirty-retain.
 
-## F08 [ ] Reduce drawing work in real scenes - R1, R6, R7
+## F08 [x] Reduce drawing work in real scenes - R1, R6, R7
 
 Start with Adventure Helios traffic, then Swarm combat. Use the existing replay or world-stills scene and submission counters to locate the highest repeated compatible work. Remove redundant state changes, uploads and compatible opaque submissions at their shared owner. Preserve per-instance appearance, draw order where meaningful, shadows, depth, transparency, culling, player identity and picking. Compare visible IDs, draw/instance counts and a matched view in motion. A hidden layer is diagnostic only. Follow remaining costly families with distinct causes. Do not retry the hull sort. Use R6/R7 and direct family tests.
 
-## F09 [ ] Share assets and own GPU resource lifetimes - R3, R8
+## F09 [x] Share assets and own GPU resource lifetimes - R3, R8
 
 Trace assetLoader, textureBank, residencyManager and renderer disposal for duplicate decode, upload and retention. Coalesce equal in-flight requests with correct variant keys. Keep per-consumer cancellation and refcounts. Test simultaneous users, one abort, failed retry, last release, sector change and context restore. Track live resources across repeated cycles. Shared users must survive and final release must free owned resources once. Use R3, R8 and gap-context-loss-recovery.
 
@@ -56,7 +56,7 @@ Follow opening submission, pipeline readiness and precompile through both doors.
 
 Follow saveSystem, save worker, workerContinueTransition and lane restore ownership. Verify current and old saves, failed write/retry, interrupted load and a second Continue in one session. Exercise seed, cargo, controls, pending events and first restored tick. Use bounded-autosave and gameplay parity. The known uninterrupted/reload split at tick 451 is separate from repeatability. Check the existing continuation builder's work first. Coordinate integration of a checked fix or leave the unresolved dependency explicit. Never copy another branch wholesale or bless drift.
 
-## F12 [ ] Stop lifetime leaks across transitions - A5, R8, R9
+## F12 [x] Stop lifetime leaks across transitions - A5, R8, R9
 
 Trace creation and teardown of workers, ports, listeners, scheduled callbacks, pools, shared slots and audio/visual owners across menu -> flight -> menu -> other mode. Remove leaks and duplicate disposal. Invalidate stale replies by generation. Test a late callback after close, resize, context loss, pause/resume, input recovery and repeated entry. Counts return to their steady bound and old state cannot mutate a fresh session. Use A5, R8, R9. A separate render thread is conditional on a measured main-thread bottleneck and preserved input/DOM behavior.
 
@@ -68,7 +68,7 @@ Use queue.mjs --lane=device and --lane=post plus the actual caller chain. Move d
 
 Separate portable foundation work from a platform bet. Use A0/R6 evidence to distinguish CPU simulation, preparation, submission, GPU passes and waiting. Check the existing R0/R1 comparison tools against equal content. A WebGPU trial requires a relevant constraint and a supported device. If justified, run R2-R6 on one representative live frame, then expand through R7-R11 only if it warrants it. Require image and behavior parity, repeatable end-to-end benefit, recovery and retained unsupported-device fallback before any default switch. Otherwise keep WebGL, state what remains untested and close the decision without claiming a port. Never leave a second unused production renderer.
 
-## F15 [ ] Remove superseded paths across the batch
+## F15 [x] Remove superseded paths across the batch
 
 Trace every replaced entry through browser, Electron, worker, headless, dynamic imports, fixtures and generated bindings. Remove dead branches, obsolete toggles, counters and adapters left by this work. Preserve supported fallback routes and migrate test-only parallel implementations to production callers. Run `node scripts/generate-system-bindings.mjs --check` if schedule/bindings changed. Compare the branch range for accidental reversions or skipped assertions. Check each affected path once through its real consumer.
 
