@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { foundryRowBlocksSightline } from '../src/render/foundrySightlineCutaway.js';
-import { createMachinerySightlineCutaway } from '../src/render/arenaSets/foundrySet.js';
+import { createFoundrySet, createMachinerySightlineCutaway } from '../src/render/arenaSets/foundrySet.js';
 
 const camera = { x: 0, y: 100, z: -100 };
 const player = { x: 0, y: 0, z: 0 };
@@ -67,6 +67,37 @@ test('Foundry machinery cutaway hides and restores the blocking instance in hall
   assert.equal(publish(testCamera, offAxis, null, testPlayer), false, 'retargeting the load keeps the opening stable');
   assert.equal(publish(testCamera, offAxis), true, 'release and unlock restore the beam');
   assert.deepEqual(mesh.instanceMatrix.array, authored);
+});
+
+test('a press lens clears the chase camera with the column and returns with its warning intact', async () => {
+  const set = createFoundrySet(new THREE.Scene());
+  try {
+    await set.ready;
+    set.root.updateMatrixWorld(true);
+    const lamp = set.root.getObjectByName('Foundry press lamps');
+    const original = new THREE.Matrix4();
+    lamp.getMatrixAt(0, original);
+    const eye = new THREE.PerspectiveCamera(65, 16 / 9, .1, 1000);
+    const centre = new THREE.Vector3().setFromMatrixPosition(original).applyMatrix4(lamp.matrixWorld);
+    const target = centre.clone().add(new THREE.Vector3(0, -centre.y, -48));
+    eye.position.copy(centre).add(new THREE.Vector3(0, centre.y / 6, 8));
+    eye.lookAt(target);
+    eye.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: 0, y: 0 }, eye);
+    const obstructed = () => ray.intersectObject(lamp, false).some(hit => hit.distance < eye.position.distanceTo(target));
+    assert.equal(obstructed(), true);
+    set.applyStaticSectorVisibility(eye, target);
+    assert.equal(obstructed(), false);
+    lamp.setColorAt(0, new THREE.Color(0xff3025));
+    set.applyStaticSectorVisibility(null);
+    const centreMatrix = new THREE.Matrix4();
+    lamp.getMatrixAt(0, centreMatrix);
+    assert.deepEqual(centreMatrix, original);
+    const colour = new THREE.Color();
+    lamp.getColorAt(0, colour);
+    assert.equal(colour.getHex(), 0xff3025);
+  } finally { set.dispose(); }
 });
 
 test('Foundry wall tag rides its wall row: found in the real rows, flagged cut exactly when the wall is cut', async () => {

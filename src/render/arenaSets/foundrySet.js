@@ -1584,6 +1584,9 @@ function* createFoundrySetSteps(scene, {
   });
   const pressLamps = own(blocks(root, 'Foundry press lamps', fixtures.lens, fixtures.lamp,
     enlargedPressLampRows, false, false));
+  // These lenses extend past their steel seats. At chase height the
+  // camera can pass through the lit glass after the column has lifted.
+  const publishBeaconCutaway = createMachinerySightlineCutaway(pressLamps, enlargedPressLampRows);
   // Four corner tell bars on every live press yoke, sharing fixtures.lamp and lamp state.
   // Give the tell bar geometry a constant vertex colour so it matches pressLamps' USE_COLOR program.
   const tellBarGeometry = own(simpleBox.clone());
@@ -1937,13 +1940,14 @@ function* createFoundrySetSteps(scene, {
       const ramChanged = publishRamCutaway(camera, focusWorld, load, lock);
       const frameChanged = publishFrameCutaway(camera, focusWorld, load, lock);
       const jawChanged = publishJawCutaway(camera, focusWorld, load, lock);
+      const beaconChanged = publishBeaconCutaway(camera, focusWorld, load, lock);
       const tellBarChanged = publishTellBarCutaway(camera, focusWorld, load, lock);
       if (ramChanged) syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld, load, lock);
       const railChanged = publishRailCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
       return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
-        || frameChanged || jawChanged || tellBarChanged
+        || frameChanged || jawChanged || beaconChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged || clampChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
