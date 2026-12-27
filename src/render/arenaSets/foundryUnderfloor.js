@@ -197,7 +197,10 @@ export function writeFoundryUnderfloor(geometry, BufferAttribute, base, plan = f
       seat.set([x, z, halfX, halfZ], v * 4);
       works.set([id, phase], v * 2);
     });
-    index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
+    // Channels stand above the sheet. Draw them first so early depth
+    // rejection leaves only exposed seams to shade on the large base.
+    const draw = i === 0 ? rects.length - 1 : i - 1;
+    index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), draw * 6);
   });
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('normal', new BufferAttribute(normal, 3));

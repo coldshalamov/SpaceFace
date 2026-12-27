@@ -284,6 +284,10 @@ test('Foundry deck shares one Lambert program when shadows are off on integrated
   const plating = set.root.getObjectByName('Foundry steel plating');
   const foundation = set.root.getObjectByName('Foundry deck foundation');
   assert.ok(plating && foundation);
+  const { index, attributes } = foundation.geometry;
+  const work = attributes.foundryWork;
+  assert.ok(work.getX(index.getX(0)) > 0, 'shade the raised channels before the sheet');
+  assert.equal(work.getX(index.getX(index.count - 1)), 0, 'the full foundation fills only the gaps');
   assert.equal(plating.material.isMeshLambertMaterial, true);
   assert.equal(typeof foundation.material.customProgramCacheKey, 'function');
   assert.equal(
