@@ -1,6 +1,5 @@
 // src/data/audioRecipes.js – audio synthesis recipes.
-// RECIPES: SFX synthesis parameter sets for runtime AudioContext nodes.
-// Pure data, no three/DOM deps.
+// RECIPES: SFX synthesis parameter sets for runtime AudioContext nodes. Pure data, no three/DOM deps.
 //
 // Distortion: a recipe that sets distortionAmount must also set distortionCurve.
 //   'softclip' — pre-QoL cheap clip (amounts authored against that formula)
@@ -24,6 +23,7 @@ import { DISCOVERY_AUDIO_RECIPES } from './discoveryAudio.js';
 import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
 import { HAUL_AUDIO_RECIPES } from './haulAudio.js';
+import { BARREL_AUDIO_RECIPES } from './barrelAudio.js';
 
 // A cable letting go of its load: the crack, the air it tears, the recoil in the drum and the drum ringing.
 const CABLE_RECOIL = [
@@ -100,6 +100,7 @@ export const RECIPES = [
   },
   ...IRON_KRAKEN_AUDIO_RECIPES,
   ...HAUL_AUDIO_RECIPES,
+  ...BARREL_AUDIO_RECIPES,
   ...STATION_LIFE_AUDIO_RECIPES,
   ...DISCOVERY_AUDIO_RECIPES,
   ...MORROW_AUDIO_RECIPES,

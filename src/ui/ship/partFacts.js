@@ -154,7 +154,7 @@ const WEAPON_ROLES = Object.freeze({
   // The hit changes what the target can do.
   wpn_emp_disruptor_m: 'Disabler', wpn_rcs_disruptor_m: 'Disabler', wpn_snarl_s: 'Web gun', tool_thruster_hijacker: 'Hijack dart',
   // Trick shots.
-  wpn_bank_stream_m: 'Ricochet gun', wpn_disc_launcher_m: 'Ricochet gun', wpn_glaive_s: 'Returning blade', wpn_arc_caster: 'Chain gun',
+  wpn_bank_stream_m: 'Minigun', wpn_disc_launcher_m: 'Ricochet gun', wpn_glaive_s: 'Returning blade', wpn_arc_caster: 'Chain gun',
   wpn_debris_orbit_s: 'Rock shield', wpn_thermal_cooker: 'Beam',
   // Tools that set a collision up.
   tool_grav_anchor: 'Link tool', tool_quantum_sympathy: 'Link tool', wpn_momentum_sink_s: 'Latch gun',

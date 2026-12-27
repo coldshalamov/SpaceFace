@@ -79,6 +79,7 @@ import {
 } from '../combat/attackSpec.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { publishBlastShove } from '../combat/blastShove.js';
+import { barrelSpin, turnBarrels } from '../combat/barrelSpin.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
 import {
@@ -551,8 +552,8 @@ export function playerProjectilePaysEnergyCost(def, w, isMissile) {
 
 // A mount may come due partway through this fixed step. Carry only that
 // fraction into the next held shot. Idling cannot bank a second discharge.
-function advancePlayerCooldown(w, dt, ship, def, state) {
-  if (def?.spinUpS) w._spinS = Math.max(0, Math.min(def.spinUpS, (w._spinS || 0) + (ship.data?._triggerHeld ? dt : -dt)));
+function advancePlayerCooldown(w, dt, ship, def, state, bus) {
+  turnBarrels(w, def, ship.data?._triggerHeld, dt, ship.pos, bus);
   if (w._cooldown > 0) {
     // Preserve the fraction earned when a rate upgrade or timed buff changes.
     // Only ordinary guns own this clock. Launchers keep their authored recovery.
@@ -579,9 +580,6 @@ function armedCooldown(playerGun, rof, fallback, state = null) {
 
 /** Rapid Fire 3: every gun winds up under a held trigger, as Adventure's Spin-Up does for a hose. */
 const everyGunSpins = (state) => swarmRunRank(state.run, SWARM_RANK_RAPID_ID) >= SWARM_RAPID_SPIN_RANK;
-
-/** Rotary barrels start slow, reach their full rate after spinUpS of held trigger and coast back down. */
-const barrelSpin = (def, w) => (def?.spinUpS ? 0.2 + 0.8 * (w._spinS || 0) / def.spinUpS : 1);
 
 function playerSpin(ship, w, state) {
   return everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
@@ -1003,7 +1001,7 @@ export const weapons = {
         const tracking = w.tracking || def?.tracking;
         if (tracking === 'homing' && firstSeeker === ws.length) firstSeeker = i;
         if (isPlayer) {
-          advancePlayerCooldown(w, dt, e, def, state);
+          advancePlayerCooldown(w, dt, e, def, state, this.bus);
           continue;
         }
         if (w._cooldown > 0) w._cooldown = Math.max(0, w._cooldown - dt);
