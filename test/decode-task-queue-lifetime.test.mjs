@@ -55,10 +55,11 @@ test('a queued package promotion takes the next byte grant without blocking text
 });
 
 test('a shipped meshopt package transfers aliased index ranges and padded quantized attributes once', async () => {
-  const file = readFileSync(new URL('../assets/ships/release/render-packages/aftermath-aft-weapon-spar/render.glb', import.meta.url));
+  const file = readFileSync(new URL('../assets/ships/release/render-packages/aftermath-aft-armor-slab/render.glb', import.meta.url));
   const glb = file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
   const json = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
   const [first, second] = json.meshes[0].primitives;
+  assert.ok(second && json.accessors[second.indices].byteOffset > 0, 'fixture must provide two distinct draw ranges');
   let result, detached;
   await replyToGlbPrepass({ id: 1, glb, keepPositions: true }, (message, transfer) => {
     result = structuredClone(message, { transfer });
