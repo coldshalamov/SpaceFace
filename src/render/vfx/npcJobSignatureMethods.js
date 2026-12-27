@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
@@ -11,6 +12,22 @@ import {
 } from '../npcJobSignatureVfx.js';
 import { worldNowFor } from '../worldFrame.js';
 import { motionReducedFromSettings } from '../vfxAccessibility.js';
+
+// Keep the job's XZ reach gates and beat cadence. The rendered hull supplies
+// elevation, including the interpolation between worker snapshots.
+const pose = { x: 0, y: 0, z: 0, rot: 0 };
+function drawnY(owner, body) {
+  return readPresentedPose(body, owner.state, pose).y;
+}
+
+// The streak pool takes full length and the vertical component of a unit
+// axis. Keep the existing horizontal span and centre the streak between seats.
+function workBeam(owner, x, y, z, endY, life, width, span, opacity, color, ux, uz) {
+  const rise = endY - y;
+  const length = rise ? Math.hypot(span, rise) : span;
+  return owner._spawnStationSideEventStreak(x, y + rise * .5, z, life, width, length,
+    opacity, color, 0, 0, ux, uz, rise ? rise / length : 0);
+}
 
 // The fallback remains local when the persisted route cannot resolve a live asteroid.
 const NPC_JOB_CUT_BEAM_FALLBACK = 26;
@@ -323,7 +340,7 @@ export function createNpcJobSignatureMethods({
       const r = Math.max(3, Number(ent.radius) || 6);
       const x = ent.pos.x, z = ent.pos.z;
       // Above the working deck. The old sub-WU flashes were often occluded by their own hull.
-      let y = Math.max(2, r * 0.38);
+      const lift = drawnY(this, ent), deck = Math.max(2, r * 0.38), y = lift + deck;
       const cadence = reducedMotion ? (profile.reducedCadenceHz || profile.cadenceHz) : profile.cadenceHz;
       const life = Math.min(3, Math.max(0.35, 1.35 / cadence));
       let emitted = 0;
@@ -361,12 +378,12 @@ export function createNpcJobSignatureMethods({
         const end = Math.max(r, distance - (Number(prey.radius) || 6) * 0.7);
         const start = r * 0.75;
         // One hostile hunt beam onto the live prey — not a patrol's cool searchlight, not a scan fan.
-        emitted += this._spawnStationSideEventStreak(
-          x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5,
-          life, r * 0.08, end - start, 0.62, '#ff6a4a', 0, 0, ux, uz,
+        const returnY = drawnY(this, prey) + deck;
+        emitted += workBeam(this, x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5, returnY,
+          life, r * 0.08, end - start, 0.62, '#ff6a4a', ux, uz,
         );
         emitted += this._spawnStationSideEventStreak(
-          x + ux * end, y, z + uz * end, life, r * 0.05, r * 0.85,
+          x + ux * end, returnY, z + uz * end, life, r * 0.05, r * 0.85,
           0.55, '#ffb35c', 0, 0, -uz, ux,
         );
         const vx = ent.vel ? ent.vel.x : -ux;
@@ -375,11 +392,11 @@ export function createNpcJobSignatureMethods({
         const bx = -vx / speed, bz = -vz / speed;
         const nx = -bz, nz = bx;
         emitted += this._spawnStationSideEventStreak(
-          x + bx * r * 1.05 + nx * r * 0.28, y * 0.7, z + bz * r * 1.05 + nz * r * 0.28,
+          x + bx * r * 1.05 + nx * r * 0.28, lift + deck * 0.7, z + bz * r * 1.05 + nz * r * 0.28,
           life, r * 0.07, r * 1.15, 0.70, '#ff7a3a', 0, 0, bx, bz,
         );
         emitted += this._spawnStationSideEventStreak(
-          x + bx * r * 1.05 - nx * r * 0.28, y * 0.7, z + bz * r * 1.05 - nz * r * 0.28,
+          x + bx * r * 1.05 - nx * r * 0.28, lift + deck * 0.7, z + bz * r * 1.05 - nz * r * 0.28,
           life, r * 0.07, r * 1.15, 0.70, '#ff7a3a', 0, 0, bx, bz,
         );
         return emitted;
@@ -395,12 +412,12 @@ export function createNpcJobSignatureMethods({
         const ux = ax / distance, uz = az / distance;
         const end = Math.max(r, distance - (Number(player.radius) || 6) * 0.7);
         const start = r * 0.7;
-        emitted += this._spawnStationSideEventStreak(
-          x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5,
-          life, r * 0.055, end - start, 0.48, '#a8e4ff', 0, 0, ux, uz,
+        const returnY = drawnY(this, player) + deck;
+        emitted += workBeam(this, x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5, returnY,
+          life, r * 0.055, end - start, 0.48, '#a8e4ff', ux, uz,
         );
         emitted += this._spawnStationSideEventStreak(
-          x + ux * end, y, z + uz * end, life, r * 0.035, r * 0.7,
+          x + ux * end, returnY, z + uz * end, life, r * 0.035, r * 0.7,
           0.38, '#c7eaf5', 0, 0, -uz, ux,
         );
         return emitted;
@@ -416,7 +433,8 @@ export function createNpcJobSignatureMethods({
       if (gap > 100 || distance < 0.01) return 0;
       let ux = ax / distance, uz = az / distance;
       let end = Math.max(r, distance - targetR * 0.82);
-      let endY = y;
+      let endY = drawnY(this, target) + deck;
+      let railSegments = 1;
       const root = target.view && target.view.root;
       if (root) {
         // A wreck's centre may be an empty passage. Choose a real point on its currently visible
@@ -445,6 +463,8 @@ export function createNpcJobSignatureMethods({
           end = Math.hypot(hx, hz) - 0.2;
           ux = hx / (end + 0.2); uz = hz / (end + 0.2);
           endY = point.y + 0.15;
+          // Preserve the original subdivision budget for sampled plate contacts.
+          if (Math.abs(endY - deck) > 1) railSegments = 6;
         }
       }
       const nx = -uz, nz = ux;
@@ -455,14 +475,14 @@ export function createNpcJobSignatureMethods({
         // Parallel cargo rails + directed packets. Not a weld, not a cut.
         for (let side = -1; side <= 1; side += 2) {
           const offset = side * r * 0.28;
-          const segments = Math.abs(endY - y) > 1 ? 6 : 1;
+          const segments = railSegments;
           for (let i = 0; i < segments; i++) {
             const t = (i + 0.5) / segments;
             const along = start + length * t;
-            emitted += this._spawnStationSideEventStreak(
-              x + ux * along + nx * offset, y + (endY - y) * t,
-              z + uz * along + nz * offset,
-              life, r * 0.07, length / segments * 1.08, 0.55, '#e5ae64', 0, 0, ux, uz,
+            const midY = y + (endY - y) * t, halfRise = (endY - y) * .54 / segments;
+            emitted += workBeam(this, x + ux * along + nx * offset, midY - halfRise,
+              z + uz * along + nz * offset, midY + halfRise,
+              life, r * 0.07, length / segments * 1.08, 0.55, '#e5ae64', ux, uz,
             );
           }
         }
@@ -517,9 +537,8 @@ export function createNpcJobSignatureMethods({
       }
       if (kind === 'miner') {
         // Cutting beam into the rock plus ejecta — amber work cone, not a survey fan or a weld.
-        emitted += this._spawnStationSideEventStreak(
-          x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5,
-          life, r * 0.09, length, 0.72, '#ffcf7a', 0, 0, ux, uz,
+        emitted += workBeam(this, x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5, endY,
+          life, r * 0.09, length, 0.72, '#ffcf7a', ux, uz,
         );
         const hitX = x + ux * end, hitZ = z + uz * end;
         emitted += this._spawnStationSideEventStreak(
@@ -533,9 +552,8 @@ export function createNpcJobSignatureMethods({
         return emitted;
       }
       // Salvor / scavenger: one cutter into the wreck face plus scrap thrown off it.
-      emitted += this._spawnStationSideEventStreak(
-        x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5,
-        life, r * 0.10, length, 0.64, '#ffca89', 0, 0, ux, uz,
+      emitted += workBeam(this, x + ux * (start + end) * 0.5, y, z + uz * (start + end) * 0.5, endY,
+        life, r * 0.10, length, 0.64, '#ffca89', ux, uz,
       );
       const hitX = x + ux * end, hitZ = z + uz * end;
       const fling = reducedMotion ? 0.2 : 0.8;
@@ -618,8 +636,8 @@ export function createNpcJobSignatureMethods({
      */
     _emitNpcJobSignature(slot, profile, ent, job, reducedMotion) {
       const frame = slot.frame;
-      const x = ent.pos.x;
-      const z = ent.pos.z;
+      const x = ent.pos.x, z = ent.pos.z;
+      const y = drawnY(this, ent);
       const dx = frame.dirX;
       const dz = frame.dirZ;
       const nx = frame.normalX;
@@ -635,7 +653,7 @@ export function createNpcJobSignatureMethods({
           // "Bow lamp, midships, stern, one beat each." One lamp walks the keel; the hull's LENGTH is
           // the message, so the read is a travelling light rather than a flash in place.
           const along = (1 - beat) * r * 1.05;
-          emitted += this._spawnJobLamp(x + dx * along, 0.42, z + dz * along, r, 0.085, '#e8f0ff', reducedMotion);
+          emitted += this._spawnJobLamp(x + dx * along, y + 0.42, z + dz * along, r, 0.085, '#e8f0ff', reducedMotion);
           break;
         }
 
@@ -644,8 +662,8 @@ export function createNpcJobSignatureMethods({
           // a PAIR is what separates mass from every single-lamp code in the book.
           if (beat === 0) {
             const off = r * 0.92;
-            emitted += this._spawnJobLamp(x + nx * off, 0.46, z + nz * off, r, 0.12, '#ffb35c', reducedMotion);
-            emitted += this._spawnJobLamp(x - nx * off, 0.46, z - nz * off, r, 0.12, '#ffb35c', reducedMotion);
+            emitted += this._spawnJobLamp(x + nx * off, y + 0.46, z + nz * off, r, 0.12, '#ffb35c', reducedMotion);
+            emitted += this._spawnJobLamp(x - nx * off, y + 0.46, z - nz * off, r, 0.12, '#ffb35c', reducedMotion);
           }
           break;
         }
@@ -654,17 +672,17 @@ export function createNpcJobSignatureMethods({
           // "Three dim whites in a row" — hold open for hire. Deliberately dim and ventral: an empty
           // hull is announcing that it is not worth the interdiction maths.
           const lateral = (beat - 1) * r * 0.62;
-          emitted += this._spawnJobLamp(x + nx * lateral, 0.24, z + nz * lateral, r, 0.062, '#cfe4ff', reducedMotion, 0.5);
+          emitted += this._spawnJobLamp(x + nx * lateral, y + 0.24, z + nz * lateral, r, 0.062, '#cfe4ff', reducedMotion, 0.5);
           break;
         }
 
         case 'bow-final': {
           // Steady green bow lamp every beat — "green final is a promise" — plus one lateral thruster
           // tick that alternates sides, which is the stepped bleed-off the Code describes.
-          emitted += this._spawnJobLamp(x + dx * r * 1.15, 0.44, z + dz * r * 1.15, r, 0.105, '#7dffb0', reducedMotion);
+          emitted += this._spawnJobLamp(x + dx * r * 1.15, y + 0.44, z + dz * r * 1.15, r, 0.105, '#7dffb0', reducedMotion);
           const side = beat === 0 ? 1 : -1;
           emitted += this._spawnStationSideEventStreak(
-            x + nx * side * r * 0.7, 0.38, z + nz * side * r * 0.7,
+            x + nx * side * r * 0.7, y + 0.38, z + nz * side * r * 0.7,
             reducedMotion ? 0.34 : 0.22, r * 0.05, r * 0.38, 0.50, '#b8ccdd',
             -nx * side * 3, -nz * side * 3, -nx * side, -nz * side,
           );
@@ -681,6 +699,7 @@ export function createNpcJobSignatureMethods({
           let bx = dx;
           let bz = dz;
           let reach = NPC_JOB_CUT_BEAM_FALLBACK;
+          let hitY = y;
           let hitX = noseX;
           let hitZ = noseZ;
           if (!heliosCuttingPaused(ent, job)) {
@@ -701,13 +720,13 @@ export function createNpcJobSignatureMethods({
                 // Stop at the rock's surface, not its centre — a beam that vanishes inside the body
                 // reads as a bug, and the spall belongs on the face.
                 reach = Math.max(2, dist - (Number(rock.radius) || 6));
+                hitY = drawnY(this, rock);
               }
             }
             const midX = noseX + bx * reach * 0.5;
             const midZ = noseZ + bz * reach * 0.5;
-            emitted += this._spawnStationSideEventStreak(
-              midX, 0.40, midZ,
-              reducedMotion ? 0.34 : 0.20, r * 0.10, reach, 0.62, '#ffcf7a', 0, 0, bx, bz,
+            emitted += workBeam(this, midX, y + 0.40, midZ, hitY + 0.40,
+              reducedMotion ? 0.34 : 0.20, r * 0.10, reach, 0.62, '#ffcf7a', bx, bz,
             );
             // Spall off the face: thrown BACK along the beam, spreading. Contact is the channel that
             // proves the link is doing work rather than merely pointing.
@@ -718,12 +737,12 @@ export function createNpcJobSignatureMethods({
               const sx = -bx * Math.cos(spread) + bz * Math.sin(spread);
               const sz = -bz * Math.cos(spread) - bx * Math.sin(spread);
               emitted += this._spawnStationSideEventStreak(
-                hitX, 0.36, hitZ,
+                hitX, hitY + 0.36, hitZ,
                 0.62, r * 0.035, r * 0.28, 0.55, '#d8b083', sx * 11, sz * 11, sx, sz,
               );
             }
             if (this._spawnSprite(
-              SPR_FLASH, hitX, 0.42, hitZ,
+              SPR_FLASH, hitX, hitY + 0.42, hitZ,
               0.16, r * 0.10, r * 0.26, 0.62, 0, '#ffe0a8', 0, 0, 1.2, Math.atan2(bz, bx),
             )) emitted++;
           }
@@ -734,7 +753,7 @@ export function createNpcJobSignatureMethods({
           // The forbidden arc widens as the magnet arms come out — the cone you may not enter is
           // literally the reach of the deployed gear.
           const armed = 0.55 + 0.50 * (slot.deploy || 0);
-          emitted += this._spawnJobLamp(x + ax * r * armed, 0.50, z + az * r * armed, r, 0.10, '#ff6a5c', reducedMotion);
+          emitted += this._spawnJobLamp(x + ax * r * armed, y + 0.50, z + az * r * armed, r, 0.10, '#ff6a5c', reducedMotion);
           break;
         }
 
@@ -744,13 +763,13 @@ export function createNpcJobSignatureMethods({
           const sx = Math.cos(frame.sweepAngle);
           const sz = Math.sin(frame.sweepAngle);
           emitted += this._spawnStationSideEventStreak(
-            x + sx * r * 1.5, 0.52, z + sz * r * 1.5,
+            x + sx * r * 1.5, y + 0.52, z + sz * r * 1.5,
             reducedMotion ? 0.52 : 0.30, r * 0.045, r * 0.80, 0.60, '#9ed8ff', 0, 0, sx, sz,
           );
           // Mast lamp: identity survives after the sweep detail dies at range. The research is explicit
           // that nav lights should outlive job detail.
           if (beat === 0) {
-            emitted += this._spawnJobLamp(x, 0.62, z, r, 0.095, '#dceeff', reducedMotion);
+            emitted += this._spawnJobLamp(x, y + 0.62, z, r, 0.095, '#dceeff', reducedMotion);
           }
           break;
         }
@@ -762,11 +781,11 @@ export function createNpcJobSignatureMethods({
           const mouthX = x + nx * side * r * 0.85;
           const mouthZ = z + nz * side * r * 0.85;
           if (this._spawnSprite(
-            SPR_PUFF, mouthX, 0.38, mouthZ,
+            SPR_PUFF, mouthX, y + 0.38, mouthZ,
             0.90, r * 0.20, r * 0.46, 0.46, 0, '#ffcf9a', 0, 0, 1, 0,
           )) emitted++;
           emitted += this._spawnStationSideEventStreak(
-            mouthX + nx * side * r * 0.5, 0.44, mouthZ + nz * side * r * 0.5,
+            mouthX + nx * side * r * 0.5, y + 0.44, mouthZ + nz * side * r * 0.5,
             reducedMotion ? 0.62 : 0.42, r * 0.055, r * 0.85, 0.52, '#cbb89a',
             0, 0, nx * side, nz * side,
           );
@@ -779,9 +798,9 @@ export function createNpcJobSignatureMethods({
           const ring = (beat / 5) * Math.PI * 2;
           const tx = Math.cos(ring);
           const tz = Math.sin(ring);
-          emitted += this._spawnJobLamp(x + tx * r * 0.75, 0.58, z + tz * r * 0.75, r, 0.09, '#ff9a3c', reducedMotion);
+          emitted += this._spawnJobLamp(x + tx * r * 0.75, y + 0.58, z + tz * r * 0.75, r, 0.09, '#ff9a3c', reducedMotion);
           if (!reducedMotion && beat % 2 === 0 && this._spawnSprite(
-            SPR_PUFF, x - dx * r * 0.9, 0.30, z - dz * r * 0.9,
+            SPR_PUFF, x - dx * r * 0.9, y + 0.30, z - dz * r * 0.9,
             1.10, r * 0.16, r * 0.55, 0.32, 0, '#9a8570', -dx * 4, -dz * 4, 1, 0,
           )) emitted++;
           break;
@@ -791,9 +810,9 @@ export function createNpcJobSignatureMethods({
           // Load-strobe AND the chevron. Two amber lamps stacked, walked so the chevron has a
           // direction — "if the chevron points home, don't offer them a side job."
           const off = r * 0.92;
-          emitted += this._spawnJobLamp(x + nx * off, 0.46, z + nz * off, r, 0.12, '#ffb35c', reducedMotion);
-          emitted += this._spawnJobLamp(x - nx * off, 0.46, z - nz * off, r, 0.12, '#ffb35c', reducedMotion);
-          const rise = beat === 0 ? 0.56 : 0.76;
+          emitted += this._spawnJobLamp(x + nx * off, y + 0.46, z + nz * off, r, 0.12, '#ffb35c', reducedMotion);
+          emitted += this._spawnJobLamp(x - nx * off, y + 0.46, z - nz * off, r, 0.12, '#ffb35c', reducedMotion);
+          const rise = y + (beat === 0 ? 0.56 : 0.76);
           const back = r * (beat === 0 ? 0.35 : 0.75);
           emitted += this._spawnStationSideEventStreak(
             x - dx * back + nx * r * 0.34, rise, z - dz * back + nz * r * 0.34,
@@ -813,7 +832,7 @@ export function createNpcJobSignatureMethods({
           // boom. The whole read is the SILENCE between beats — a fast pulse means lost or lying —
           // so the ring is large and short-lived rather than bright and frequent.
           if (beat === 0 && this._spawnSprite(
-            SPR_RING, x, 0.44, z,
+            SPR_RING, x, y + 0.44, z,
             reducedMotion ? 1.30 : 0.86, r * 0.55, r * 3.4, 0.44, 0, '#8fe6ff', 0, 0, 1, 0,
           )) emitted++;
           // The survey pin sits off the nose on its boom, crabbed to one side — the dossier's
@@ -823,9 +842,9 @@ export function createNpcJobSignatureMethods({
           const swing = 0.18 + 1.07 * (slot.deploy || 0);
           const pinX = x + dx * r * 0.5 + nx * r * swing;
           const pinZ = z + dz * r * 0.5 + nz * r * swing;
-          emitted += this._spawnJobLamp(pinX, 0.58, pinZ, r, 0.075, '#bfe8ff', reducedMotion, 0.7);
+          emitted += this._spawnJobLamp(pinX, y + 0.58, pinZ, r, 0.075, '#bfe8ff', reducedMotion, 0.7);
           emitted += this._spawnStationSideEventStreak(
-            x + dx * r * 0.3 + nx * r * swing * 0.55, 0.54, z + dz * r * 0.3 + nz * r * swing * 0.55,
+            x + dx * r * 0.3 + nx * r * swing * 0.55, y + 0.54, z + dz * r * 0.3 + nz * r * swing * 0.55,
             reducedMotion ? 0.90 : 0.62, r * 0.035, r * (0.35 + 0.75 * (slot.deploy || 0)), 0.34,
             '#7fc4e0', 0, 0, nx, nz,
           );
@@ -841,7 +860,7 @@ export function createNpcJobSignatureMethods({
           const spread = 0.22 + 0.78 * (slot.deploy || 0);
           const hood = (beat % 3) - 1;
           emitted += this._spawnStationSideEventStreak(
-            x + nx * hood * r * 0.7 * spread + dx * r * 0.3, 0.55, z + nz * hood * r * 0.7 * spread + dz * r * 0.3,
+            x + nx * hood * r * 0.7 * spread + dx * r * 0.3, y + 0.55, z + nz * hood * r * 0.7 * spread + dz * r * 0.3,
             reducedMotion ? 0.74 : 0.52, r * 0.13, r * (0.28 + 0.42 * spread), 0.62, '#ffb35c', 0, 0, dx, dz,
           );
           // Cutter arc: short, bright, and off half the beats — a wreck fights back in a way a rock
@@ -849,13 +868,13 @@ export function createNpcJobSignatureMethods({
           if (beat % 2 === 0) {
             const bite = r * (0.9 + (beat / 6) * 0.5);
             if (this._spawnSprite(
-              SPR_FLASH, x + dx * bite, 0.40, z + dz * bite,
+              SPR_FLASH, x + dx * bite, y + 0.40, z + dz * bite,
               0.13, r * 0.08, r * 0.22, 0.78, 0, '#dff0ff', 0, 0, 1.4, Math.atan2(dz, dx),
             )) emitted++;
             if (!reducedMotion) {
               const fling = (beat === 0 ? 1 : -1) * 0.8;
               emitted += this._spawnStationSideEventStreak(
-                x + dx * bite, 0.36, z + dz * bite,
+                x + dx * bite, y + 0.36, z + dz * bite,
                 0.70, r * 0.03, r * 0.30, 0.46, '#9fb0bd',
                 (dx + nx * fling) * 9, (dz + nz * fling) * 9, dx + nx * fling, dz + nz * fling,
               );
@@ -869,7 +888,7 @@ export function createNpcJobSignatureMethods({
           // they read as continuous presence, not a warning flash. The welding stars carry the rhythm.
           for (const side of [1, -1]) {
             emitted += this._spawnJobLamp(
-              x + nx * side * r * 0.8 + dx * r * 0.55, 0.30,
+              x + nx * side * r * 0.8 + dx * r * 0.55, y + 0.30,
               z + nz * side * r * 0.8 + dz * r * 0.55,
               r, 0.07, '#ff4a3a', reducedMotion, 0.66,
             );
@@ -878,13 +897,13 @@ export function createNpcJobSignatureMethods({
           // ADDS material, and that absence is the channel separating this from a salvor's arc.
           const seam = (beat === 0 ? 0.5 : -0.5) * r;
           if (this._spawnSprite(
-            SPR_FLASH, x + dx * r * 1.05 + nx * seam, 0.46, z + dz * r * 1.05 + nz * seam,
+            SPR_FLASH, x + dx * r * 1.05 + nx * seam, y + 0.46, z + dz * r * 1.05 + nz * seam,
             reducedMotion ? 0.34 : 0.19, r * 0.06, r * 0.30, 0.88, 0, '#cfe4ff', 0, 0, 1, null,
           )) emitted++;
           // One drive cold: a tender on a call-out is a soft target by necessity, and the Code says
           // so with a "do not push" bar across the dead engine.
           emitted += this._spawnStationSideEventStreak(
-            x - dx * r * 1.0, 0.36, z - dz * r * 1.0,
+            x - dx * r * 1.0, y + 0.36, z - dz * r * 1.0,
             reducedMotion ? 0.80 : 0.58, r * 0.045, r * 0.62, 0.40, '#e8eef4', 0, 0, nx, nz,
           );
           break;
@@ -895,14 +914,14 @@ export function createNpcJobSignatureMethods({
           // signal in the Code, because its entire job is to break any rhythm the reader has locked on.
           const hot = beat === 0;
           if (this._spawnSprite(
-            SPR_FLASH, x, 0.46, z,
+            SPR_FLASH, x, y + 0.46, z,
             0.20, r * 0.45, r * 1.15, hot ? 0.82 : 0.68, 0,
             hot ? '#ff5a4a' : '#ffffff', 0, 0, 1, 0,
           )) emitted++;
           // Asymmetric plume: a wounded hull does not burn politely.
           const skew = frame.chatter * 0.5;
           emitted += this._spawnStationSideEventStreak(
-            x - dx * r * 1.1, 0.40, z - dz * r * 1.1,
+            x - dx * r * 1.1, y + 0.40, z - dz * r * 1.1,
             reducedMotion ? 0.40 : 0.26, r * 0.075, r * 0.9, 0.58, '#ffa070',
             0, 0, -dx + nx * skew, -dz + nz * skew,
           );
@@ -928,8 +947,8 @@ export function createNpcJobSignatureMethods({
       const t = slot.reactionT;
       if (!t || slot.reaction === NPC_JOB_REACTION.NONE) return 0;
       const frame = slot.frame;
-      const x = ent.pos.x;
-      const z = ent.pos.z;
+      const x = ent.pos.x, z = ent.pos.z;
+      const y = drawnY(this, ent);
       const dx = frame.dirX;
       const dz = frame.dirZ;
       const nx = frame.normalX;
@@ -951,10 +970,10 @@ export function createNpcJobSignatureMethods({
           const ux = ax / len;
           const uz = az / len;
           const reach = Math.min(len, r * 6);
-          emitted += this._spawnStationSideEventStreak(
-            x + ux * reach * 0.5, 0.56, z + uz * reach * 0.5,
+          const rise = (drawnY(this, player) - y) * (reach / len);
+          emitted += workBeam(this, x + ux * reach * 0.5, y + 0.56, z + uz * reach * 0.5, y + 0.56 + rise,
             reducedMotion ? 0.44 : 0.26, r * 0.03 * (0.6 + t), reach, 0.30 + 0.34 * t,
-            '#a8e4ff', 0, 0, ux, uz,
+            '#a8e4ff', ux, uz,
           );
           break;
         }
@@ -964,7 +983,7 @@ export function createNpcJobSignatureMethods({
           // hard — the Code's "men at work" turning from a notice into a warning.
           for (const side of [1, -1]) {
             emitted += this._spawnJobLamp(
-              x + nx * side * r * 0.8 + dx * r * 0.55, 0.32,
+              x + nx * side * r * 0.8 + dx * r * 0.55, y + 0.32,
               z + nz * side * r * 0.8 + dz * r * 0.55,
               r, 0.075 + 0.03 * t, '#ff3a2a', reducedMotion, 0.5 + 0.4 * t,
             );
@@ -980,7 +999,7 @@ export function createNpcJobSignatureMethods({
           const az = player.pos.z - z;
           const len = Math.hypot(ax, az) || 1;
           emitted += this._spawnStationSideEventStreak(
-            x + (ax / len) * r * 0.95, 0.24, z + (az / len) * r * 0.95,
+            x + (ax / len) * r * 0.95, y + 0.24, z + (az / len) * r * 0.95,
             reducedMotion ? 0.80 : 0.58, r * 0.09, r * 0.5, 0.34 + 0.30 * t,
             '#ffb35c', 0, 0, ax / len, az / len,
           );
@@ -992,7 +1011,7 @@ export function createNpcJobSignatureMethods({
           // so you can still see there is somebody there — going fully dark is a smuggler's move and
           // a licensed barge will not risk being read that way.
           if (t > 0.35) {
-            emitted += this._spawnJobLamp(x, 0.60, z, r, 0.05, '#7f93a6', reducedMotion, 0.30);
+            emitted += this._spawnJobLamp(x, y + 0.60, z, r, 0.05, '#7f93a6', reducedMotion, 0.30);
           }
           break;
         }
@@ -1001,8 +1020,8 @@ export function createNpcJobSignatureMethods({
           // An insured hull's defence is being boringly, expensively legitimate. Its running lamps go
           // UP, not down: look at me, I am exactly what my manifest says.
           const off = r * 1.05;
-          emitted += this._spawnJobLamp(x + nx * off, 0.50, z + nz * off, r, 0.09 + 0.04 * t, '#ffd9a0', reducedMotion, 0.55 + 0.35 * t);
-          emitted += this._spawnJobLamp(x - nx * off, 0.50, z - nz * off, r, 0.09 + 0.04 * t, '#ffd9a0', reducedMotion, 0.55 + 0.35 * t);
+          emitted += this._spawnJobLamp(x + nx * off, y + 0.50, z + nz * off, r, 0.09 + 0.04 * t, '#ffd9a0', reducedMotion, 0.55 + 0.35 * t);
+          emitted += this._spawnJobLamp(x - nx * off, y + 0.50, z - nz * off, r, 0.09 + 0.04 * t, '#ffd9a0', reducedMotion, 0.55 + 0.35 * t);
           break;
         }
 

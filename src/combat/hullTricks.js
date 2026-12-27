@@ -14,6 +14,7 @@
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, writePhysicsBodyResponse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { queryPhysicalBodies } from './physicalEffects.js';
+import { finite } from '../core/math.js';
 import { resolveAimPoint } from './aimPoint.js';
 
 const WORK = new WeakMap();
@@ -105,7 +106,7 @@ function sweepLine(state, player, load, rule, work, tick, helpers, credit) {
     if (!held || tick - held >= 30) {
       credit(body, Math.abs(line), 'trawl');
       work.swept.set(body, tick);
-      if (!held) fresh = { trick: 'trawl', targetId: body.id, x: body.pos.x, z: body.pos.z, dx: nx * Math.sign(line), dz: nz * Math.sign(line), speed: Math.abs(line), mass };
+      if (!held) fresh = { trick: 'trawl', targetId: body.id, x: body.pos.x, y: finite(body.pos.y), z: body.pos.z, dx: nx * Math.sign(line), dz: nz * Math.sign(line), speed: Math.abs(line), mass };
     }
   }
   if (fresh) fresh.count = carried;
@@ -191,7 +192,7 @@ export function broadsideShot(state, dir, helpers, credit) {
     credit(body, speed, 'broadside');
     count++;
   }
-  return { trick: 'broadside', targetId: null, x: player.pos.x, z: player.pos.z, dx: x, dz: z, speed: kick, charge, count };
+  return { trick: 'broadside', targetId: null, x: player.pos.x, y: finite(player.pos.y), z: player.pos.z, dx: x, dz: z, speed: kick, charge, count };
 }
 
 // ---- mark -----------------------------------------------------------------------------------------
@@ -224,7 +225,7 @@ function pointOut(state, player, rule, tick, helpers) {
   if (!same) record.hullMark = { targetId: marked.id, targetGeneration: generationOf(marked) };
   // It ticks on the target for as long as it is marked.
   return !same || tick % rule.tickEvery === 0
-    ? { trick: 'mark', targetId: marked.id, x: marked.pos.x, z: marked.pos.z, dx: 0, dz: 0, speed: 0, fresh: !same } : null;
+    ? { trick: 'mark', targetId: marked.id, x: marked.pos.x, y: finite(marked.pos.y), z: marked.pos.z, dx: 0, dz: 0, speed: 0, fresh: !same } : null;
 }
 
 /** The pilot let go of `targetId`: with a mark out, it is on its way there. */
@@ -234,7 +235,7 @@ export function hullLetGo(state, targetId) {
   if (!rule || !mark || !body || body.alive === false || !living(state, mark.targetId, mark.targetGeneration)) return null;
   if (!(Math.hypot(body.vel.x, body.vel.z) >= rule.minSpeed)) return null;
   workOf(state, player).thrown = { id: body.id, generation: generationOf(body), left: rule.steerS, ...mark };
-  return { trick: 'curve', targetId: body.id, markId: mark.targetId, x: body.pos.x, z: body.pos.z, dx: 0, dz: 0, speed: Math.hypot(body.vel.x, body.vel.z) };
+  return { trick: 'curve', targetId: body.id, markId: mark.targetId, x: body.pos.x, y: finite(body.pos.y), z: body.pos.z, dx: 0, dz: 0, speed: Math.hypot(body.vel.x, body.vel.z) };
 }
 
 /**

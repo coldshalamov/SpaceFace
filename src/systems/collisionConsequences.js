@@ -1640,7 +1640,7 @@ export const collisionConsequences = {
     }
     this.bus?.emit?.('blade:struck', {
       shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
-      speed: hit.speed, mass, pos: { x: finite(payload.pos.x), z: finite(payload.pos.z) }, tick,
+      speed: hit.speed, mass, pos: { x: finite(payload.pos.x), y: finite(payload.pos.y, finite(target.pos?.y)), z: finite(payload.pos.z) }, tick,
       impactNormal: { x: -Math.cos(finite(player.rot)), z: -Math.sin(finite(player.rot)) },
     });
     return hit;
