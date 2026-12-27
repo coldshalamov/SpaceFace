@@ -21,6 +21,8 @@ import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
   findSwarmArrival,
+  foundryBoostCrossing,
+  foundryBoostObstructed,
   noteSwarmPilotAction,
   swarmPilotIsActing,
 } from './swarmSafety.js';
@@ -123,11 +125,12 @@ const SWARM_FREIGHT_RIDE_STALE_TICKS = 30 * 60;
 export const SWARM_STALL_RELEASE_TICKS = 9 * 60;
 
 // PRI-11a — round one's opening beat: the authored three land alone, then the package the cast
-// owes to the beat follows on a kill or after this long, whatever the pilot is doing. The first
+// owes to the beat follows on a kill, a boost toward a crossing or obstacle, or this deadline. The first
 // minute decides everything: the seven have to be in the picture and diving by second eight, and a
 // pilot at boost is across the hall in three. The clock is `_elapsedSeconds()`, the file's own
 // active-time read, so a paused sim spends nothing.
 const SWARM_OPENING_BEAT_S = 1.5;
+const FOUNDRY_START_POCKET_WU = 140;
 
 // S7 — the reaver's pack call: the caller announces, then its Wasps ride the ordinary stream
 // through a lit gate. 48 ticks (0.8 s) keeps the tell inside the sheet's 0.6 s floor.
@@ -1743,9 +1746,23 @@ export const survivalWave = {
     return !!beat && beat.wave === wave;
   },
 
-  /** The beat's clock. Its other ending is a kill, resolved in `_resolveCohort`. */
+  /** A kill also ends the beat in `_resolveCohort`. */
   _updateOpeningBeat() {
-    if (this._openingBeat && this._elapsedSeconds() >= SWARM_OPENING_BEAT_S) this._endOpeningBeat('clock');
+    if (!this._openingBeat) return;
+    if (this._elapsedSeconds() >= SWARM_OPENING_BEAT_S) return this._endOpeningBeat('clock');
+    if (this._openingBeat.courseChecked || this._cursor < SWARM_SPAWN_RETRY_TICKS) return;
+    const player = this.state.entities?.get?.(this.state.playerId);
+    if (player?.flags?.boosting && player.pos) {
+      const hall = activeFoundryHall(this.state);
+      if (!hall) return;
+      if (!this._openingBeat.crossingChecked) {
+        this._openingBeat.crossingChecked = true;
+        if (foundryBoostCrossing(this.state, player, hall)) return this._endOpeningBeat('acted');
+      }
+      if (Math.hypot(player.pos.x - hall.start.x, player.pos.z - hall.start.z) <= FOUNDRY_START_POCKET_WU) return;
+      this._openingBeat.courseChecked = true;
+      if (foundryBoostObstructed(this.state, player, hall)) this._endOpeningBeat('acted');
+    }
   },
 
   /** Ends the beat once: owed packages become ordinary due work on the next dispatch. */

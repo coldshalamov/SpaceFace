@@ -7,6 +7,7 @@ import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
+  FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
@@ -253,14 +254,14 @@ const PILOT_BOOST_LEAD_WU_S = 1100;
  * Where the pilot is going (WU/s). On his boost that is the way he is pushing: a ship just turned round
  * for a run still drifts the old way, and a pack seated by its drift is left behind for good.
  */
-function pilotCourse(state, player) {
+function pilotCourse(state, player, boostSpeed = PILOT_BOOST_LEAD_WU_S) {
   const vel = { x: finite(player?.vel?.x), z: finite(player?.vel?.z) };
   if (player?.flags?.boosting !== true) return vel;
   const rot = finite(player.rot), ahead = finite(state.input?.moveZ), right = finite(state.input?.moveX);
   let x = Math.cos(rot) * ahead - Math.sin(rot) * right, z = Math.sin(rot) * ahead + Math.cos(rot) * right;
   let push = Math.hypot(x, z);
   if (push < 0.1) { x = Math.cos(rot); z = Math.sin(rot); push = 1; }
-  const speed = Math.max(PILOT_BOOST_LEAD_WU_S, Math.hypot(vel.x, vel.z));
+  const speed = Math.max(boostSpeed, Math.hypot(vel.x, vel.z));
   return { x: x / push * speed, z: z / push * speed };
 }
 
@@ -352,7 +353,51 @@ export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 const FOUNDRY_DOOR_LEAD_S = 1.2;
 /** The hall's cargo gives way to a ship on its boost, so it too crosses the room: count on this speed (WU/s). */
 const FOUNDRY_BOOST_LEAD_WU_S = 700;
+/** Beyond this crossing the opening pack starts at the inner edge of its doorway. */
+const FOUNDRY_LONG_CROSSING_WU = 1800;
 const DOOR_SEAT_SAMPLES = 96;
+
+// A pilot boosting away from the gatehouse can cross into a wing before
+// the tail catches up. Meet that run at a real passage, never the train slot.
+function openingCrossing(hall, pilot, course, margin) {
+  const side = Math.sign(course.x);
+  if (!side || !hall.gateDoor || side * (hall.gateDoor.pos.x - hall.start.x) >= 0) return null;
+  const wall = hall.at.x + side * FOUNDRY_PARTITION_X;
+  const seconds = (wall - pilot.x) / course.x;
+  if (seconds <= 0 || seconds > 2) return null;
+  const z = pilot.z + course.z * seconds - hall.at.z;
+  for (const gap of FOUNDRY_PARTITION_GAPS) {
+    if (gap.c === FOUNDRY_FREIGHT_LANE_Z || Math.abs(z - gap.c) > gap.h + margin) continue;
+    const crossingZ = hall.at.z + gap.c;
+    if (Math.abs(crossingZ - pilot.z) < FOUNDRY_PARTITION_X / 2) return null;
+    return { x: wall - side * FOUNDRY_DOOR_KNOT_WU, z: crossingZ };
+  }
+  return null;
+}
+
+export function foundryBoostCrossing(state, player, hall) {
+  if (Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) <= 60) return null;
+  return openingCrossing(hall, player.pos, pilotCourse(state, player), 0);
+}
+
+// Check once as the pilot boosts out of the start pocket. An obstacle in
+// this short stretch can kick the pilot sideways right as the doors open.
+export function foundryBoostObstructed(state, player, hall) {
+  const velocity = pilotCourse(state, player, FOUNDRY_BOOST_LEAD_WU_S);
+  // Only the north doors across the main floor have this long approach.
+  // The side doors need the normal beat for the pilot to finish turning.
+  if (velocity.z >= 0) return false;
+  const flight = (hall.at.z - FOUNDRY_HALL_HALF_Z - player.pos.z) / velocity.z;
+  if (Math.abs(player.pos.x + velocity.x * flight - hall.at.x) > FOUNDRY_PARTITION_X) return false;
+  const options = { velocity, clearance: 0 };
+  for (const e of state.entityList || []) {
+    if (e === player || !solidForSeat(e, true)) continue;
+    // A machine just cleared can still overlap its conservative disc.
+    if ((e.pos.x - player.pos.x) * velocity.x + (e.pos.z - player.pos.z) * velocity.z <= 0) continue;
+    if (sweptDiscsOverlap(player.pos, player.radius, e, options)) return true;
+  }
+  return false;
+}
 
 /**
  * FOUNDRY-HALL-1 — seat an arriving body at a blast door: the nearest that faces the pilot, or
@@ -365,10 +410,14 @@ const DOOR_SEAT_SAMPLES = 96;
 export function findFoundryDoorArrival(state, hall, proposed, radius, options = {}) {
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
-  // The nearest door is the one nearest where he will be, by his real course: the hall's walls turn a push early.
+  // A cargo impact can briefly kick the ship sideways as a pack picks its door.
+  // Lead a held boost along the pilot's push, still stopping at the hall's walls.
   const speed = pilot ? Math.hypot(finite(player.vel?.x), finite(player.vel?.z)) : 0;
-  const run = player?.flags?.boosting === true && speed > 60 ? Math.max(1, FOUNDRY_BOOST_LEAD_WU_S / speed) : 1;
-  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S * run) : hall.at;
+  const boosting = player?.flags?.boosting === true && speed > 60;
+  // A centred boost drives the nose, including Chase where W/S owns pitch.
+  const leadSpeed = state?.run?.wave === 1 ? PILOT_BOOST_LEAD_WU_S : FOUNDRY_BOOST_LEAD_WU_S;
+  const course = boosting ? pilotCourse(state, player, leadSpeed) : player?.vel;
+  const from = pilot ? foundryHallAhead(hall, pilot, course, FOUNDRY_DOOR_LEAD_S) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
@@ -405,12 +454,14 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
     if (seat) return seat;
   }
+  const crossing = boosting && state?.run?.wave === 1 && !capital && !options.foundryDoorId && !options.openingBay
+    ? openingCrossing(hall, pilot, course, FOUNDRY_DOOR_KNOT_WU) : null;
   const doors = options.foundryDoorId
     ? hall.doors.filter((door) => door.id === options.foundryDoorId)
     : (capital && pilot
       ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
-      : rankFoundryDoors(hall, from, proposed));
+      : rankFoundryDoors(hall, crossing || from, proposed));
   for (const door of doors) {
     // The gatehouse opens from its bay: the pack is lifted in behind the shut door and bursts out
     // together. Full bay, mates still in it: wait half a second and follow them, never a far door.
@@ -426,12 +477,17 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     // Across the doorway first, then deeper into the room. A pack stands in one tight knot; a hull
     // that finds no room in it takes the wider fan. A capital and a named door keep the fan alone.
     const tight = capital || options.foundryDoorId ? 0 : DOOR_SEAT_SAMPLES;
+    // For the longest crossing, seat the knot at the inner end of the same
+    // doorway. Both ends use the same fan, swept clearance and offscreen floor.
+    const advance = boosting && state.run?.wave === 1 && !options.openingBay && tight
+      && Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) > FOUNDRY_LONG_CROSSING_WU;
     for (let sample = 0; sample < tight + DOOR_SEAT_SAMPLES; sample++) {
       const knot = sample < tight;
       const k = knot ? sample : sample - tight;
       const t = k / (DOOR_SEAT_SAMPLES - 1);
       const across = Math.max(0, knot ? FOUNDRY_DOOR_KNOT_WU / 2 - r : door.halfWidth + 30 - r);
-      const depth = (knot ? Math.max(0, FOUNDRY_DOOR_KNOT_WU - 2 * r) : FOUNDRY_DOOR_SEAT_DEPTH_WU) * t * t;
+      const offset = (knot ? Math.max(0, FOUNDRY_DOOR_KNOT_WU - 2 * r) : FOUNDRY_DOOR_SEAT_DEPTH_WU) * t * t;
+      const depth = advance ? FOUNDRY_DOOR_SEAT_DEPTH_WU - offset : offset;
       const lane = ((k * 0.6180339887498949) % 1) * 2 - 1;
       const pos = probe ?? {};
       pos.x = mouthX + door.normal.x * depth + door.along.x * lane * across;
@@ -439,7 +495,10 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)
         || foundryHallOnPartition(hall, pos.x, pos.z, r + 4)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
-      if (canSeat(pos)) return pos;
+      if (canSeat(pos)) {
+        if (crossing && door === doors[0]) pos.openingCrossing = crossing;
+        return pos;
+      }
     }
   }
   return null;

@@ -70,7 +70,7 @@ import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmAre
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain, planSwarmLessonObjects, SWARM_ANSWER_ROCK } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
-import { foundryHallFieldSpot } from '../data/foundryHall.js';
+import { FOUNDRY_PARTITION_X, foundryHallFieldSpot } from '../data/foundryHall.js';
 import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
@@ -95,6 +95,7 @@ import {
   SWARM_BREATH_SECONDS,
   SWARM_BREATH_TICKS,
   SWARM_SPAWN_CAP,
+  SWARM_MIN_ARRIVAL_WU,
   bindSwarmPressureContext,
   noteSwarmPressureKills,
   resetSwarmPressureState,
@@ -766,7 +767,9 @@ function spaceFightSpot(room, pos, radius) {
 function fightRockSeat(state, room, pilot, radius, roundStart) {
   const pads = swarmFloorKeepClear(state.run.arenaId);
   const space = room.isSpaceLevel;
-  const keepClear = SWARM_DEBRIS_SAFE_RADIUS + (roundStart ? 0 : radius);
+  const ship = !space && !roundStart && state.run?.wave === 1 && state.entities.get(state.playerId);
+  const boost = ship?.flags?.boosting === true;
+  const keepClear = (boost ? SWARM_MIN_ARRIVAL_WU : SWARM_DEBRIS_SAFE_RADIUS) + (roundStart ? 0 : radius);
   const options = {
     reach: SWARM_DEBRIS_OUTER, clearance: 24, skipHallPieces: !space, useSpaceLevelBoxes: space,
     inside(pos) {
@@ -783,6 +786,18 @@ function fightRockSeat(state, room, pilot, radius, roundStart) {
     for (const side of [inward, -inward]) {
       const pos = { x: pilot.x + side * keepClear, z: pilot.z };
       if (options.inside(pos) && swarmPlacementIsClear(state, pos, radius, options)) return pos;
+    }
+  }
+  // Leave a throw beside the projected course, offscreen and clear of the
+  // moving hull. A rock behind a boosted ship falls out of reach immediately.
+  if (boost) {
+    const speed = Math.hypot(ship.vel.x, ship.vel.z);
+    if (speed > 0) {
+      const x = ship.vel.x / speed, z = ship.vel.z / speed;
+      for (const side of [1, -1]) {
+        const pos = { x: pilot.x + x * 240 - z * side * 160, z: pilot.z + z * 240 + x * side * 160 };
+        if (options.inside(pos) && swarmPlacementIsClear(state, pos, radius, options)) return pos;
+      }
     }
   }
   return findSwarmLocalSeat(state, pilot, radius, options);
@@ -1143,7 +1158,19 @@ export const swarmArena = {
     if (run.arenaId === LAGRANGE_ARENA_ID) this._lagrangeSlingshotTick(state);
     // The law's own machinery flips mid-wave off the same pure clocks — name each new state once.
     this._lawPhaseTick(state);
-    if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) return;
+    if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) {
+      // A boost into a wing can cross several Rope lengths between terrain
+      // checks. Only inspect loose stock while crossing the hall sideways.
+      if (run.wave === 1 && run.arenaId === FOUNDRY_ARENA_ID && state.tick % 30 === 0) {
+        const player = state.entities.get(state.playerId);
+        const hall = player?.flags?.boosting && activeFoundryHall(state);
+        if (hall && Math.hypot(player.vel.x, player.vel.z) > 260
+          && (Math.abs(player.vel.x) > 260 || Math.abs(player.pos.x - hall.at.x) > FOUNDRY_PARTITION_X / 2)) {
+          this._supplyFight(run, run.wave);
+        }
+      }
+      return;
+    }
     this._nextTerrainCheck = (state.simTime || 0) + 2;
     const spaceLevel = activeSwarmSpaceLevel(state);
     const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);

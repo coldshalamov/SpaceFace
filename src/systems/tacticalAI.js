@@ -410,6 +410,19 @@ export function createTacticalAISystem({
     // from it, and one that circles a lost fix in there never comes out.
     if (searching && !(hall && foundryGatehouseBay(hall, fromX, fromZ))) return false;
     if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
+    const crossing = actor?.data?.openingCrossing;
+    // The inbound pack can take the short route to its assigned passage.
+    // Yield to ordinary approach and tell logic on contact or a changed course.
+    if (hall && crossing && live.run?.wave === 1 && live.simTime < crossing.until) {
+      const player = live.entities.get(live.playerId);
+      if (player?.flags?.boosting && player.pos.x === toX && player.pos.z === toZ
+        && Math.hypot(toX - fromX, toZ - fromZ) > 225
+        && (crossing.x - toX) * player.vel.x + (crossing.z - toZ) * player.vel.z > 0) {
+        out.x = crossing.x;
+        out.z = crossing.z;
+        return true;
+      }
+    }
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).

@@ -488,6 +488,10 @@ export function materializeWaveBatch(ctx, request) {
           continue;
         }
         spec.pos = { x: open.x, z: open.z };
+        if (open.openingCrossing) {
+          open.openingCrossing.until = ctx.state.simTime + 4;
+          (spec.data ||= {}).openingCrossing = open.openingCrossing;
+        }
         if (open.starOrbit === true) (spec.data ||= {}).starOrbit = true;
       }
       spec.data = spec.data || {};
