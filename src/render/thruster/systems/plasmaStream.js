@@ -825,6 +825,10 @@ export class PlasmaStreamSystem {
     const slug = this._slug;
     const jetLen = slug.length;
     const pShape = this._plumeShape;
+    // Borrow these live draw buffers only for the current deck-light pass.
+    this._lightSource.spine = pShape;
+    this._lightSource.bells = nSock;
+    this._lightSource.nozzles = this._trailNozzles;
     const jetCfg = this.recipe.jet || {};
 
     // Multiple bells meet the same hot jet boundary. Consume its scratch

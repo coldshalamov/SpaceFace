@@ -10748,6 +10748,10 @@ export const vfx = {
   _onActionVfx(name, payload) {
     if (!this._scene) return false;
     if (name === 'bombs:detonated' && this._bombFlashDropped(payload)) return false;
+    // A second, generic ignition would lag behind the jets during a fast dash.
+    if (name === 'ship:boostPreKick' && payload?.shipId != null && payload.shipId === this.state?.playerId
+        && (this._energy?.plasmaStream || this._openingPlayerPlasma)
+        && this._ent(payload.shipId)?.data?.defId !== SAUCER_ID) return false;
     this._noteCauseSilhouette(name, payload);
     if (!this._actionVfx) {
       // A missing pre-cook warm must not compile a brand-new batch inside a presented flight
@@ -12709,6 +12713,7 @@ export const vfx = {
       // so the plasma stream's hull light was released every frame (the three event-light tests were
       // red on master for exactly this reason).
       alive: true,
+      jet: src,
       x: src.x,
       y: src.y + 1.0,
       z: src.z,
@@ -13770,11 +13775,13 @@ export const vfx = {
       && Number.isFinite(source.r) && Number.isFinite(source.g) && Number.isFinite(source.b)
       && Number.isFinite(source.intensity) && Number.isFinite(source.range)
       && source.intensity > 0.02 && source.range > 0;
-    if (!finiteSource) {
-      return false;
-    }
-    return this._sustainEffect(PLAYER_PLUME_EVENT_LIGHT_KEY, source.x, source.y, source.z,
-      this._effectRGB(source), source.intensity, source.range, PLAYER_PLUME_EVENT_LIGHT_PRIORITY);
+    if (!finiteSource) return false;
+    const resident = this._requestEffect({ effectRole: PLAYER_PLUME_EVENT_LIGHT_KEY,
+      x: source.x, y: source.y, z: source.z, color: this._effectRGB(source),
+      intensity: source.intensity, range: source.range,
+      priority: normalizeVfxAdmissionPriority(PLAYER_PLUME_EVENT_LIGHT_PRIORITY), ttl: 0.12 });
+    if (resident) resident.jet = source.jet || null;
+    return !!resident;
   },
 
   // FB-074 — every event light resolves its authored identity through the light director before

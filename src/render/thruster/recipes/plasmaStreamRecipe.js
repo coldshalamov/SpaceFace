@@ -22,7 +22,7 @@ export const BOOST_EXHAUST = freezeDeep({
   engine_ion_small:    { edge: '#8244ff', spread: 4.55, twist: 0.32, cells: 2.1 },
   engine_ion_twin:     { edge: '#2562ff', spread: 3.20, twist: 0.53, cells: 2.7 },
   engine_vector:       { edge: '#0affc2', spread: 3.05, twist: 0.14, cells: 3.3 },
-  engine_industrial:   { edge: '#ff390a', spread: 5.55, twist: 1.13, cells: 1.5 },
+  engine_industrial:   { edge: '#ff5708', spread: 3.65, twist: 0.82, cells: 1.5 },
   engine_plasma_ring:  { edge: '#ff267d', spread: 4.75, twist: 4.85, cells: 2.2 },
   engine_resonator:    { edge: '#16ffbc', spread: 4.15, twist: 6.28, cells: 3.0 },
   engine_field_sprint: { edge: '#0dff84', spread: 4.00, twist: 3.80, cells: 3.7 },
