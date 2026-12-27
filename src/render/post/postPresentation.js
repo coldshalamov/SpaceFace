@@ -589,8 +589,8 @@ export const BLOOM_PYRAMID_NORM = 1.32;
 
 // --- GLSL (inlined as strings; no external shader files) -------------------------------------
 
-// Thirteen taps per level. Only the first level extracts bright sources and
-// weights the overlapping boxes by luminance.
+// Only the first level extracts bright sources and weights the overlapping
+// boxes by luminance. Match the footprint to the actual reduction.
 export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
@@ -611,9 +611,9 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
     return c * scale;
   }
 
-  vec3 tap(vec2 uv) {
-    return max(texture2D(tDiffuse, uv).rgb, vec3(0.0));
-  }
+  // Both grids use whole source texel offsets. Let the sampler clamp
+  // both edges identically and keep the bilinear phase for odd sizes.
+  #define SF_BLOOM_TAP(x,y) max(textureOffset(tDiffuse, vUv, ivec2(x,y)).rgb, vec3(0.0))
 
   // Karis average (Brian Karis, "Real Shading in Unreal Engine 4"): on the first level each 2x2
   // group is weighted by 1/(1+luma), so a single sub-pixel spark cannot flash the whole halo on and
@@ -623,36 +623,31 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   }
 
   vec3 downsample() {
-    // LOOK-04: the 13-tap downsample from Jimenez, "Next Generation Post Processing in Call of Duty:
-    // Advanced Warfare" (SIGGRAPH 2014) — the filter Unreal and HDRP bloom are built on. Five
-    // overlapping 2x2 boxes (one centre box at 0.5, four corner boxes at 0.125) give a wide,
-    // round, alias-free footprint instead of a box that shimmers and squares off.
-    // Each target is allocated at its exact size, including odd levels.
-    // Share five coordinates per axis across the thirteen taps. ClampToEdge
-    // handles the low edge; the compact first pass stops a full texel inside
-    // the high edge, so retain its half-stride limit.
-    vec2 endUv = 1.0 - uTexel * 0.5;
-    vec2 lo = vUv - 2.0 * uTexel;
-    vec2 nearLo = vUv - uTexel;
-    vec2 midUv = min(vUv, endUv);
-    vec2 nearHi = min(vUv + uTexel, endUv);
-    vec2 hi = min(vUv + 2.0 * uTexel, endUv);
-    vec3 a = tap(lo);
-    vec3 b = tap(vec2(midUv.x, lo.y));
-    vec3 c = tap(vec2(hi.x, lo.y));
-    vec3 d = tap(nearLo);
-    vec3 e = tap(vec2(nearHi.x, nearLo.y));
-    vec3 f = tap(vec2(lo.x, midUv.y));
-    vec3 g = tap(midUv);
-    vec3 h = tap(vec2(hi.x, midUv.y));
-    vec3 i = tap(vec2(nearLo.x, nearHi.y));
-    vec3 j = tap(nearHi);
-    vec3 k = tap(vec2(lo.x, hi.y));
-    vec3 l = tap(vec2(midUv.x, hi.y));
-    vec3 m = tap(hi);
+    // Jimenez's 2:1 filter has a centre box and four corner boxes.
+    // Stretching its offsets for 4:1 left half the scene unsampled.
+    // Instead tile the central 4x4 pixels with four bilinear reads and
+    // extend by one pair on each side. Every 2x2 block now contributes
+    // twice at the centre and once to each of two adjacent output cells.
+    bool quarter = uTexel.x * float(textureSize(tDiffuse, 0).x) > 1.5;
+    vec3 d = SF_BLOOM_TAP(-1,-1);
+    vec3 e = SF_BLOOM_TAP( 1,-1);
+    vec3 i = SF_BLOOM_TAP(-1, 1);
+    vec3 j = SF_BLOOM_TAP( 1, 1);
+    vec3 a, b, c, f, g, h, k, l, m;
+    if (quarter) {
+      a = SF_BLOOM_TAP(-1,-3); b = SF_BLOOM_TAP( 1,-3);
+      c = SF_BLOOM_TAP( 3,-1); h = SF_BLOOM_TAP( 3, 1);
+      k = SF_BLOOM_TAP(-3, 1); f = SF_BLOOM_TAP(-3,-1);
+      l = SF_BLOOM_TAP(-1, 3); m = SF_BLOOM_TAP( 1, 3);
+      g = vec3(0.0);
+    } else {
+      a = SF_BLOOM_TAP(-2,-2); b = SF_BLOOM_TAP(0,-2); c = SF_BLOOM_TAP(2,-2);
+      f = SF_BLOOM_TAP(-2, 0); g = SF_BLOOM_TAP(0, 0); h = SF_BLOOM_TAP(2, 0);
+      k = SF_BLOOM_TAP(-2, 2); l = SF_BLOOM_TAP(0, 2); m = SF_BLOOM_TAP(2, 2);
+    }
     if (uBright > 0.5) {
       // Luminance is a convex combination of RGB, and the other term
-      // is only 82% of peak. Below the knee all thirteen outputs must
+      // is only 82% of peak. Below the knee all outputs must
       // be zero. Leave slack at the boundary for highp rounding.
       vec3 top = max(max(a, b), max(c, d));
       vec3 mid = max(max(e, f), max(g, h));
@@ -663,6 +658,14 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
       d = brightPass(d); e = brightPass(e); f = brightPass(f);
       g = brightPass(g); h = brightPass(h); i = brightPass(i);
       j = brightPass(j); k = brightPass(k); l = brightPass(l); m = brightPass(m);
+    }
+    if (quarter) {
+      vec3 south = (a + b + d + e) * .25;
+      vec3 east  = (c + h + e + j) * .25;
+      vec3 west  = (f + k + d + i) * .25;
+      vec3 north = (l + m + i + j) * .25;
+      vec4 w = vec4(karisWeight(south), karisWeight(east), karisWeight(west), karisWeight(north));
+      return (south*w.x + east*w.y + west*w.z + north*w.w) / max(dot(w, vec4(1.0)), 1e-5);
     }
     vec3 g0 = (d + e + i + j) * 0.25;
     vec3 g1 = (a + b + f + g) * 0.25;

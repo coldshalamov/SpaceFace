@@ -1,5 +1,5 @@
 // Reconstruct the world once at display resolution. Close scales use a
-// five-fetch cubic filter. Larger stretches use FidelityFX CAS.
+// five-fetch reconstruction. Larger stretches use FidelityFX CAS.
 // The build extracts the active FP32 filter from AMD's sources. CasSetup runs
 // on size changes and passes the same bit-cast constants to both modes.
 import { ShaderMaterial, GLSL3, LinearFilter } from 'three';
@@ -76,8 +76,8 @@ export function drawCas(renderer, pass, material, source, inW, inH, outW, outH, 
     size.outH = outH;
   }
   u.tSrc.value = source;
-  // A copied menu framebuffer can be nearest filtered. The compact cubic
-  // reconstruction relies on hardware interpolation of the two central taps.
+  // A copied menu framebuffer can be nearest filtered. The compact
+  // reconstruction relies on bilinear interpolation.
   u.uCubic.value = source.magFilter === LinearFilter && source.minFilter === LinearFilter
     && inW <= outW && inH <= outH && outW <= inW * 1.5 && outH <= inH * 1.5;
   try {
@@ -133,32 +133,33 @@ uniform highp uvec4 uConst0;
 uniform highp uvec4 uConst1;
 // GLSL3 materials declare their own output (three defines gl_FragColor only for GLSL1).
 layout(location = 0) out highp vec4 sfCasOut;
-// Close to native, reconstruct the four central texels with one bilinear
-// read. Keep the four signed side lobes, omit the tiny corner products and
-// renormalize. The phase comes from display pixel centres, so a stationary
-// rivet never alternates between two different source grids.
+// A flat patch beside a light should stay flat. Limit each pair by the
+// smaller difference: zero outside a step, but still room to define a
+// one-pixel cable (both neighbours different) or a sloping edge.
+vec3 pairDetail(vec3 c, vec3 a, vec3 b, float weight) {
+  vec3 da = c - a, db = c - b;
+  vec3 bound = min(abs(da), abs(db));
+  return clamp((da + db) * weight, -bound, bound);
+}
+
+// Keep the sample pairs symmetric around the actual display ray at every
+// scale. With fixed outer texels a shift across a texel centre used to
+// drop a neighbour on one side and pick up a different one on the other.
+// Here both positions and weights agree at either end of a phase. At half
+// phase the outer weights are .225 * .75 (the previous cubic's .17).
 vec3 reconstructNearNative(vec2 p) {
   vec2 texel = 1.0 / vec2(uInputSize);
-  vec2 base = floor(p) + .5;
   vec2 f = fract(p);
-  vec2 g = 1.0 - f;
-  vec2 left = .68 * f * g * g;
-  vec2 right = .68 * g * f * f;
-  vec2 middle = 1.0 + left + right;
-  vec2 t = (f*f*(3.0 - 2.0*f) + left) / middle;
-  vec2 uv = (base + t) * texel;
+  vec2 phase = f * (1.0 - f);
+  vec2 stepUv = (1.0 + phase) * texel;
+  vec2 weight = .115 + .44 * phase;
+  vec2 uv = (p + .5) * texel;
   vec3 c = textureLod(tSrc, uv, 0.0).rgb;
-  vec2 lo = (base - 1.0) * texel;
-  vec2 hi = (base + 2.0) * texel;
-  // Restore the mid-frequency contrast lost in the scene resolve. Balance
-  // the extra weights about the actual sample so a ramp stays a ramp.
-  left += .057 * (2.0 - t);
-  right += .057 * (1.0 + t);
-  vec3 dx = left.x * (c - textureLod(tSrc, vec2(lo.x,uv.y), 0.0).rgb)
-          + right.x * (c - textureLod(tSrc, vec2(hi.x,uv.y), 0.0).rgb);
-  vec3 dy = left.y * (c - textureLod(tSrc, vec2(uv.x,lo.y), 0.0).rgb)
-          + right.y * (c - textureLod(tSrc, vec2(uv.x,hi.y), 0.0).rgb);
-  vec3 detail = (dx * middle.y + dy * middle.x) / (1.0 - (middle.x-1.0)*(middle.y-1.0));
+  vec3 dx = pairDetail(c, textureLod(tSrc, uv - vec2(stepUv.x, 0.0), 0.0).rgb,
+                         textureLod(tSrc, uv + vec2(stepUv.x, 0.0), 0.0).rgb, weight.x);
+  vec3 dy = pairDetail(c, textureLod(tSrc, uv - vec2(0.0, stepUv.y), 0.0).rgb,
+                         textureLod(tSrc, uv + vec2(0.0, stepUv.y), 0.0).rgb, weight.y);
+  vec3 detail = dx + dy;
   // Keep bright exhaust from engraving a black outline into nearby steel.
   return c + clamp(detail, -min(c*.38,vec3(.072)), min((1.0-c)*.38,vec3(.072)));
 }
