@@ -101,6 +101,7 @@ export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
   const camLocal = new THREE.Vector3();
   const focusWorld = new THREE.Vector3();
   const focusLocal = new THREE.Vector3();
+  const loadLocal = new THREE.Vector3(), lockLocal = new THREE.Vector3();
   const currentM = new THREE.Matrix4();
   const stripM = new THREE.Matrix4();
   const row = [0, 0, 0, 1, 1, 1, 0, 0];
@@ -150,7 +151,7 @@ export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
     row[7] = Math.atan2(-presented[base + 2], presented[base]);
   }
 
-  return (camera, focus) => {
+  return (camera, focus, load = null, lock = null) => {
     const useCamera = !!(camera && focus);
     if (useCamera) {
       if (typeof camera.getWorldPosition === 'function') camera.getWorldPosition(camWorld);
@@ -161,6 +162,8 @@ export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
       inverse.copy(mesh.matrixWorld).invert();
       camLocal.copy(camWorld).applyMatrix4(inverse);
       focusLocal.copy(focusWorld).applyMatrix4(inverse);
+      if (load) loadLocal.copy(load).applyMatrix4(inverse);
+      if (lock) lockLocal.copy(lock).applyMatrix4(inverse);
     }
 
     const limit = Math.min(n, Number.isFinite(mesh.count) ? mesh.count : n);
@@ -183,7 +186,9 @@ export function createMovingRowSightlineCutaway(mesh, count, opts = {}) {
       }
       rowFromSnapshot(i);
       const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
-      const blocks = useCamera && foundryRowBlocksSightline(row, camLocal, focusLocal, test);
+      const blocks = useCamera && (foundryRowBlocksSightline(row, camLocal, focusLocal, test)
+        || (load && foundryRowBlocksSightline(row, camLocal, loadLocal, test))
+        || (lock && foundryRowBlocksSightline(row, camLocal, lockLocal, test)));
       if (blocks) hiddenCount++;
       if (blocks && (!wasHidden || clobbered)) {
         stripFor(i);

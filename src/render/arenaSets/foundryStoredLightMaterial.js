@@ -615,7 +615,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       varying vec3 foundryBodyFlare;
       ${shader.vertexShader}`
       .replace('#include <project_vertex>', /* glsl */`
-        vec4 seat = vec4(0.0, 0.0, 0.0, 1.0);
+        // Sample the actual steel and stone. A bow entering a pool, or a
+        // shot beside one cheek of a crate, must not light its far end too.
+        vec4 seat = vec4(transformed, 1.0);
         #ifdef USE_BATCHING
           seat = batchingMatrix * seat;
         #endif

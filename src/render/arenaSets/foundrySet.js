@@ -751,13 +751,14 @@ export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
   const cameraWorld = new THREE.Vector3();
   const cameraLocal = new THREE.Vector3();
   const focusLocal = new THREE.Vector3();
+  const loadLocal = new THREE.Vector3(), lockLocal = new THREE.Vector3();
   let hiddenCount = 0;
   // Per-row cut flags, readable by anything painted on a row (the wall tag hides with its wall).
   mesh.userData.sightlineHidden = hidden;
   mesh.userData.sightlineCutawayCount = 0;
   matrices.setUsage(THREE.DynamicDrawUsage);
 
-  return (camera, focusWorld) => {
+  return (camera, focusWorld, load = null, lock = null) => {
     const useCamera = !!(camera && focusWorld);
     if (!useCamera && !hiddenCount) return false;
     if (useCamera) {
@@ -765,12 +766,14 @@ export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
       inverse.copy(mesh.matrixWorld).invert();
       cameraLocal.copy(cameraWorld).applyMatrix4(inverse);
       focusLocal.copy(focusWorld).applyMatrix4(inverse);
+      loadLocal.copy(load || focusWorld).applyMatrix4(inverse);
+      lockLocal.copy(lock || focusWorld).applyMatrix4(inverse);
     }
 
-    const minX = useCamera ? Math.min(cameraLocal.x, focusLocal.x) : 0;
-    const maxX = useCamera ? Math.max(cameraLocal.x, focusLocal.x) : 0;
-    const minZ = useCamera ? Math.min(cameraLocal.z, focusLocal.z) : 0;
-    const maxZ = useCamera ? Math.max(cameraLocal.z, focusLocal.z) : 0;
+    const minX = useCamera ? Math.min(cameraLocal.x, focusLocal.x, loadLocal.x, lockLocal.x) : 0;
+    const maxX = useCamera ? Math.max(cameraLocal.x, focusLocal.x, loadLocal.x, lockLocal.x) : 0;
+    const minZ = useCamera ? Math.min(cameraLocal.z, focusLocal.z, loadLocal.z, lockLocal.z) : 0;
+    const maxZ = useCamera ? Math.max(cameraLocal.z, focusLocal.z, loadLocal.z, lockLocal.z) : 0;
     let changed = false;
     const sheared = mesh.userData.shearedRows;
     for (const group of groups) {
@@ -785,7 +788,9 @@ export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
         const cut = near && !sheared?.[i]
           && row[0] + r >= minX && row[0] - r <= maxX
           && row[2] + r >= minZ && row[2] - r <= maxZ
-          && foundryRowBlocksSightline(row, cameraLocal, focusLocal, test);
+          && (foundryRowBlocksSightline(row, cameraLocal, focusLocal, test)
+            || (!!load && foundryRowBlocksSightline(row, cameraLocal, loadLocal, test))
+            || (!!lock && foundryRowBlocksSightline(row, cameraLocal, lockLocal, test)));
         if (cut) group.cut = true;
         if (cut === wasHidden) continue;
         hidden[i] = cut ? 1 : 0;
@@ -1424,6 +1429,16 @@ function* createFoundrySetSteps(scene, {
   const matrix = new THREE.Matrix4();
   const cargo = [];
   const cargoFrustum = new THREE.Frustum();
+  const loadPoint = new THREE.Vector3(), lockPoint = new THREE.Vector3();
+  // Only lift upper works over a visible load or near lock. A remote target
+  // must never erase the wall separating the pilot from the next room.
+  function actionPoint(meshes, id, pilot, out) {
+    if (id == null || !pilot) return null;
+    const mesh = meshes?.get(id);
+    if (!mesh?.parent || !mesh.visible) return null;
+    out.setFromMatrixPosition(mesh.matrixWorld);
+    return out.distanceToSquared(pilot) <= 320 * 320 && cargoFrustum.containsPoint(out) ? out : null;
+  }
   const cargoProjection = new THREE.Matrix4();
   const cargoBounds = CONVEYORS.map(belt => new THREE.Box3(
     new THREE.Vector3(belt.x - 25, FOUNDRY_DECK_Y - 10, belt.z - BELT_LENGTH),
@@ -1488,7 +1503,7 @@ function* createFoundrySetSteps(scene, {
   const ramMesh = own(steelBlocks(root, 'Foundry press rams', simpleBox, steel, ramRows, true, false));
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
-  const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
+  const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length, { edgeWu: 0 });
   // Static industrial press superstructure (yokes, collars, bolsters, slide guide channels).
   const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
   let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses, machinery, frameMesh]);
@@ -1520,13 +1535,18 @@ function* createFoundrySetSteps(scene, {
     ];
   });
   jawMesh.userData.sightlineHidden = jawHidden;
-  const publishJawCutaway = (camera, focusWorld) => {
+  const jawLoad = new THREE.Vector3(), jawLock = new THREE.Vector3();
+  const jawBlocks = (bars, point, test) => foundryRowBlocksSightline(bars[0], jawCamLocal, point, test)
+    || foundryRowBlocksSightline(bars[1], jawCamLocal, point, test);
+  const publishJawCutaway = (camera, focusWorld, load, lock) => {
     const useCamera = !!(camera && focusWorld);
     if (useCamera) {
       camera.getWorldPosition(jawCamWorld);
       jawInvWorld.copy(jawMesh.matrixWorld).invert();
       jawCamLocal.copy(jawCamWorld).applyMatrix4(jawInvWorld);
       jawFocusLocal.copy(focusWorld).applyMatrix4(jawInvWorld);
+      if (load) jawLoad.copy(load).applyMatrix4(jawInvWorld);
+      if (lock) jawLock.copy(lock).applyMatrix4(jawInvWorld);
     }
     let changed = false;
     let hiddenCount = 0;
@@ -1538,8 +1558,8 @@ function* createFoundrySetSteps(scene, {
       const wasHidden = jawHidden[i] === 1;
       const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
       const blocksView = useCamera
-        && (foundryRowBlocksSightline(bars[0], jawCamLocal, jawFocusLocal, test)
-          || foundryRowBlocksSightline(bars[1], jawCamLocal, jawFocusLocal, test));
+        && (jawBlocks(bars, jawFocusLocal, test) || (!!load && jawBlocks(bars, jawLoad, test))
+          || (!!lock && jawBlocks(bars, jawLock, test)));
       if (blocksView) hiddenCount++;
       if (blocksView === wasHidden) continue;
       jawHidden[i] = blocksView ? 1 : 0;
@@ -1884,7 +1904,7 @@ function* createFoundrySetSteps(scene, {
 
   return {
     root, center, ready,
-    applyStaticSectorVisibility(camera, focusWorld = null, meshes = null) {
+    applyStaticSectorVisibility(camera, focusWorld = null, meshes = null, player = null) {
       const clampChanged = presentClamp(camera, focusWorld, meshes);
       let visibility = 3;
       if (camera) {
@@ -1912,14 +1932,16 @@ function* createFoundrySetSteps(scene, {
       }
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
-      const ramChanged = publishRamCutaway(camera, focusWorld);
-      const frameChanged = publishFrameCutaway(camera, focusWorld);
-      const jawChanged = publishJawCutaway(camera, focusWorld);
-      const tellBarChanged = publishTellBarCutaway(camera, focusWorld);
+      const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
+      const lock = actionPoint(meshes, player?.targetId, focusWorld, lockPoint);
+      const ramChanged = publishRamCutaway(camera, focusWorld, load, lock);
+      const frameChanged = publishFrameCutaway(camera, focusWorld, load, lock);
+      const jawChanged = publishJawCutaway(camera, focusWorld, load, lock);
+      const tellBarChanged = publishTellBarCutaway(camera, focusWorld, load, lock);
       if (ramChanged) syncPressRacks();
-      const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
-      const railChanged = publishRailCutaway(camera, focusWorld);
-      const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
+      const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld, load, lock);
+      const railChanged = publishRailCutaway(camera, focusWorld, load, lock);
+      const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
       return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged || clampChanged;

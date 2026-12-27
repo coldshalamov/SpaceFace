@@ -56,6 +56,9 @@ export class HeroRig {
     this.group.add(this.light);
     this.group.add(this.light.target);
     this._level = 0;
+    this._bearing = 0;
+    this._hallPull = 0;
+    this._cast = { awayX: 0, awayZ: 0, strength: 0, shear: 0 };
     this.scene = null;
     if (scene) {
       scene.add(this.group);
@@ -69,7 +72,7 @@ export class HeroRig {
    * converts galactic poses to frame-local XZ, and `meshes` (entity id -> presented root)
    * lets the rake ride the drawn, interpolated hull rather than the raw sim pose.
    */
-  update(state, dt, membrane, meshes) {
+  update(state, dt, membrane, meshes, hall = null) {
     if (!state || !membrane || typeof membrane.toLocal !== 'function') return;
     const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     const look = this.look;
@@ -106,7 +109,25 @@ export class HeroRig {
     const y = root?.parent && root.visible !== false ? (root.position.y || 0) : (player.pos.y || 0);
     const view = state.render?.camera?.matrixWorld?.elements;
     const mix = state.camera?.viewMix || 0;
-    const yawKey = view && mix > 0 ? Math.atan2(-view[8], -view[10]) * mix : 0;
+    // Unwrap the bearing during a blend. Multiplying atan2 by a fractional
+    // camera mix otherwise flips the light across the hull at +/- pi.
+    let yawKey = 0;
+    if (view && mix > 0) {
+      const yaw = Math.atan2(-view[8], -view[10]);
+      this._bearing = mix === 1 ? yaw : yaw + Math.round((this._bearing - yaw) / (2 * Math.PI)) * 2 * Math.PI;
+      yawKey = this._bearing * mix;
+    } else this._bearing = 0;
+    // Rake the painted side facing the same work lamp that lays the
+    // shadow. Ease across cell boundaries; leave a rim in an unlit bay.
+    let pull = 0;
+    if (hall?.lightDirectionField && hall.root.visible) {
+      const cast = this._cast;
+      hall.lightDirectionField.sample(x - hall.root.position.x, z - hall.root.position.z, cast);
+      const cross = cast.awayZ * Math.sin(yawKey) - cast.awayX * Math.cos(yawKey);
+      pull = cross * Math.min(1, cast.strength * 2.4);
+    }
+    this._hallPull += (pull - this._hallPull) * (1 - Math.exp(-step * 12));
+    yawKey += this._hallPull * 1.06;
     const dx = Math.sin(yawKey), dz = Math.cos(yawKey);
     this.light.position.set(x + look.offsetX * dz + look.offsetZ * dx, y + look.offsetY,
       z + look.offsetZ * dz - look.offsetX * dx);
@@ -119,6 +140,7 @@ export class HeroRig {
   /** Session/sector boundary: off at once, stays mounted. */
   clear() {
     this._level = 0;
+    this._bearing = this._hallPull = 0;
     this.light.intensity = 0;
   }
 

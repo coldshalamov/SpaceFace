@@ -60,6 +60,13 @@ test('Foundry machinery cutaway hides and restores the blocking instance in hall
   assert.equal(publish(testCamera, testPlayer), true);
   assert.equal(mesh.userData.sightlineCutawayCount, 0);
   assert.deepEqual(Array.from(mesh.instanceMatrix.array), Array.from(authored));
+  testCamera.position.x = 10;
+  testCamera.updateMatrixWorld(true);
+  const offAxis = new THREE.Vector3(210, 0, 5);
+  assert.equal(publish(testCamera, offAxis, testPlayer), true, 'a load in the lane clears overhead steel');
+  assert.equal(publish(testCamera, offAxis, null, testPlayer), false, 'retargeting the load keeps the opening stable');
+  assert.equal(publish(testCamera, offAxis), true, 'release and unlock restore the beam');
+  assert.deepEqual(mesh.instanceMatrix.array, authored);
 });
 
 test('Foundry wall tag rides its wall row: found in the real rows, flagged cut exactly when the wall is cut', async () => {

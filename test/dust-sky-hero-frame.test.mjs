@@ -309,6 +309,22 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   chase.updateMatrixWorld(true);
   rig.update({ ...state, camera: { viewMix: 1 }, render: { camera: chase } }, 1 / 60, membrane, null);
   assert.ok(rig.light.position.x > 10 + 40 && rig.light.target.position.x < 10, 'rake moves to the far side of a turn');
+  const half = { ...state, camera: { viewMix: .5 }, render: { camera: chase } };
+  chase.position.set(9.99, 20, 76);
+  chase.lookAt(10, 0, -4);
+  chase.updateMatrixWorld(true);
+  rig.update(half, 1 / 60, membrane, null);
+  const beforeWrap = rig.light.position.clone();
+  chase.position.x = 10.01;
+  chase.lookAt(10, 0, -4);
+  chase.updateMatrixWorld(true);
+  rig.update(half, 1 / 60, membrane, null);
+  assert.ok(rig.light.position.distanceTo(beforeWrap) < .1, 'crossing south mid-blend keeps the same lit cheek');
+  const hall = { root: new THREE.Group(), lightDirectionField: {
+    sample(x, z, out) { Object.assign(out, { awayX: 1, awayZ: 0, strength: .8 }); },
+  } };
+  rig.update(state, .25, membrane, null, hall);
+  assert.ok(rig.light.position.x < 10, 'a cast shadow to the right places the work light on the left');
   const inFlight = rig.light.intensity;
   rig.update({ ...state, entities: new Map() }, 1 / 60, membrane, null);
   assert.ok(rig.light.intensity > 0 && rig.light.intensity < inFlight,
