@@ -168,6 +168,7 @@ import { installSaucerDrive } from './ships/saucerDrive.js';
 import { prepareRigFinish } from './ships/rigFinishSheets.js';
 import { installShivFinish } from './ships/shivFinish.js';
 import { fitMuleRam } from './ships/muleRam.js';
+import { mountNestCarrierBays } from './nestCarrierBays.js';
 import { fitHitchTowRig } from './ships/hitchTowRig.js';
 import { fitIronbackCrusher } from './ships/ironbackCrusher.js';
 import { fitHawserTrawl } from './ships/hawserTrawl.js';
@@ -13578,6 +13579,9 @@ export function unpoolStaticPropLeaves(scene, boundary) {
 }
 
 function finishComposedShip(authored, entity) {
+  if (authored?.wholeShip && entity.data?.lootTableId === 'nest_carrier') {
+    mountNestCarrierBays(authored.root.userData.hull);
+  }
   if (authored?.wholeShip && entity.data?.defId === 'ship_leviathan') {
     installLeviathanCrown(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
   }

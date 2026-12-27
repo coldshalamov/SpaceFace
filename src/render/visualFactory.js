@@ -43,6 +43,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
+import { mountNestCarrierBays } from './nestCarrierBays.js';
 import { spillCrateSteel, spillCratePaint } from './foundrySpillCrate.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
@@ -4831,6 +4832,18 @@ function packagedBodyTemplateKey(relativeFile, entity) {
   return `${relativeFile}|${relativeFile === hulkPackagedFileForEntity(entity) ? 'dead' : 'normal'}`;
 }
 
+// A Nest and an ordinary Span can share the same prepared wreck. Fit the
+// conversion only to the acquired instance, never the neutral cache entry.
+function fitNestHulk(packaged, entity) {
+  const data = entity.data;
+  if (data?.fracturePiece && data.fracturePiece !== 'remainder') return;
+  if ((data?.hulkVisual ?? data?.fractureVisual)?.lootTableId !== 'nest_carrier') return;
+  const mesh = mountNestCarrierBays(packaged, wreckFitRadius(entity) / FLOWN_HALF_LENGTH / packaged.scale.x);
+  // fitPackagedGroupSteps centres the model by translating its scaled group.
+  mesh.position.copy(packaged.position).multiplyScalar(-1 / packaged.scale.x);
+  mesh.updateMatrix();
+}
+
 export function weatherWreckPaintMaterial(material) {
   if (!material || material.name !== 'Forge_ore_barge_paint' || !material.color
     || material.userData?.spacefaceWreckPaint === true) return false;
@@ -4914,6 +4927,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   root.userData.interactionKind = identity.kind;
   root.userData.visualLanguage = identity.hazardous ? 'mechanical-reactor-hazard' : 'mechanical-wreckage';
   try {
+    if (key.endsWith('|dead')) fitNestHulk(packaged, entity);
     if (controller) {
       attachAuthoredMotionDriver(root, entity, [controller]);
       if (entity.data?.fracturePiece && !ruptureClipAlreadyFired(entity, root)) {
@@ -5338,7 +5352,6 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       root.userData.authoredReadableFallbackRetained = false;
       root.userData.authoredAssetState = 'authored';
       root.userData.authoredVisualRoot = record.assetId || url;
-      installVisualBounds(root);
       // The roster's normal admission paid every geometry/program/motion preparation cost.
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
       captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
@@ -5362,6 +5375,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           });
         }
       }
+      if (deadHulk) fitNestHulk(packaged, entity);
+      installVisualBounds(root);
       if (entity?.data?.fracturePiece && !deadHulk) {
         snuffSplitPieceLamps(packaged, mat => {
           const copy = cloneMaterialPreservingShaderHooks(mat);
