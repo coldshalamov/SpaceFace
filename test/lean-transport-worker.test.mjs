@@ -133,7 +133,7 @@ function assertItemsEqual(actual, expected, label) {
 
 // ---- a worker module instance in this realm -----------------------------------------------------
 
-async function startWorker(tag, { tap = false } = {}) {
+async function startWorker(tag, { tap = false, internals = false } = {}) {
   const previousSelf = globalThis.self;
   const posts = [];
   // Rapier reads the worker's high-resolution clock during native stepping.
@@ -141,19 +141,26 @@ async function startWorker(tag, { tap = false } = {}) {
   const url = new URL(`${WORKER.href}?${tag}-${Date.now()}`);
   const taps = [];
   let hook = null;
-  if (tap) {
+  if (tap || internals) {
     // Capture the exact reply each lean turn fans out (the same projection legacy would post).
     hook = registerHooks({
       load(moduleUrl, context, next) {
         const loaded = next(moduleUrl, context);
         if (moduleUrl !== url.href) return loaded;
-        const source = Buffer.from(loaded.source).toString();
-        const anchor = 'publishLeanTurn(reply, replyDetail);';
-        assert.ok(source.includes(anchor), 'the lean publish call site exists');
-        return { ...loaded, source: source.replace(anchor, `globalThis.__sfLeanTap?.(structuredClone(reply)); ${anchor}`) };
+        let source = Buffer.from(loaded.source).toString();
+        if (tap) {
+          const anchor = 'publishLeanTurn(reply, replyDetail);';
+          assert.ok(source.includes(anchor), 'the lean publish call site exists');
+          source = source.replace(anchor, `globalThis.__sfLeanTap?.(structuredClone(reply)); ${anchor}`);
+        }
+        if (internals) {
+          source += '\nexport const __test = { localClock, renderTableOwner: () => renderTableWriter, '
+            + 'candidateOwner: () => renderTableCandidate, publishRenderRoster };\n';
+        }
+        return { ...loaded, source };
       },
     });
-    globalThis.__sfLeanTap = (reply) => taps.push(reply);
+    if (tap) globalThis.__sfLeanTap = (reply) => taps.push(reply);
   }
   let module;
   try {
@@ -164,6 +171,7 @@ async function startWorker(tag, { tap = false } = {}) {
   const onmessage = globalThis.self.onmessage;
   const send = (data) => onmessage({ data });
   let commandSequence = 0;
+  let shutDown = false;
   const ticks = () => posts.filter((message) => message.kind === 'clockTick');
   const durables = () => posts.filter((message) => message.kind === LEAN_DURABLE_KIND);
   const worker = {
@@ -176,15 +184,18 @@ async function startWorker(tag, { tap = false } = {}) {
       assert.equal(error, undefined, error?.message);
       return posts.find((message) => message.kind === 'ready');
     },
-    async turn(commands = [], steps = 0) {
+    async turn(commands = [], steps = 0, extra = {}) {
       const beforeTaps = taps.length;
       send({ kind: 'clockCommand', commandSequence: ++commandSequence, lifecycleGeneration: 0,
-        timeScale: 0, commands, steps });
+        timeScale: 0, commands, steps, ...extra });
       await waitFor(() => taps.length > beforeTaps || posts.some(message => message.kind === 'error'));
       const error = posts.find((message) => message.kind === 'error');
       assert.equal(error, undefined, error?.message);
+      return taps.at(-1);
     },
     async shutdown() {
+      if (shutDown) return;
+      shutDown = true;
       send({ kind: 'shutdown', seq: `${tag}-bye` });
       await waitFor(() => posts.some((message) => message.seq === `${tag}-bye`));
       delete globalThis.__sfLeanTap;
@@ -193,6 +204,37 @@ async function startWorker(tag, { tap = false } = {}) {
     },
   };
   return worker;
+}
+
+/** Stable table stamps: seqlock sequence, newest publish, epoch and overflow count (not completedSteps). */
+function tableStamps(descriptor) {
+  const header = new Int32Array(descriptor.buffer, 0, 16);
+  return {
+    seq: Atomics.load(header, 4),
+    newest: Atomics.load(header, 5),
+    epoch: Atomics.load(header, 6),
+    overflowed: Atomics.load(header, 7),
+  };
+}
+
+function latestSlot(descriptor) {
+  const slot = createRenderTableReader(descriptor).latest().slot;
+  return slot ? { publish: slot.publish, epoch: slot.epoch, tick: slot.tick,
+    rowCount: slot.rowCount, membership: slot.membership } : null;
+}
+
+function assertRowsMatchJournal(slot, journal) {
+  const active = journal.activePoseEntities();
+  let checked = 0;
+  for (let r = 0, o = 0; r < slot.rowCount; r++, o += RENDER_ROW_STRIDE) {
+    const id = slot.rows[o + RENDER_ROW.ID];
+    if (!active.has(id)) continue;
+    assert.equal(slot.rows[o + RENDER_ROW.GENERATION], journal.getActiveGeneration(id),
+      `entity ${id} table generation matches the journal`);
+    checked++;
+  }
+  assert.ok(checked > 0, 'checked at least one live row');
+  return checked;
 }
 
 const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'lean-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
@@ -597,8 +639,16 @@ test('new-game boot rebuilds the journal once and publishes rows with the post-r
     await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
     const host = worker.module.currentWorkerHost();
     assert.ok(host.liveStep, 'the live flight step owns the production table publication');
+    const initialStamps = tableStamps(table);
+    assert.deepStrictEqual(initialStamps, { seq: 0, newest: 0, epoch: 1, overflowed: 0 });
     // Main forwards game:new before its newGameBoot RPC; both belong to one boot.
-    await worker.turn([{ t: 'bus', seq: 0, p: { emit: 'game:new', payload: { seed: 4242 } } }], 0);
+    const prelude = await worker.turn([{ t: 'bus', seq: 0, p: { emit: 'game:new', payload: { seed: 4242 } } }], 0);
+    assert.equal(prelude.journalFullRebuild, false);
+    assert.equal(prelude.journalValid, false);
+    assert.equal(prelude.journalStart, prelude.journalEnd);
+    assert.equal(prelude.pack?.count ?? 0, 0, 'the held prelude ships an empty range');
+    assert.equal(prelude.clockDiagnostics.lean.table.writes, 0, 'the held prelude writes no table slot');
+    assert.deepStrictEqual(tableStamps(table), initialStamps, 'the held prelude advances no table sequence');
     assert.equal(createRenderTableReader(table).latest().slot, null,
       'the held prelude writes no old-world table rows');
     await worker.turn(BOOT, 0);
@@ -606,6 +656,9 @@ test('new-game boot rebuilds the journal once and publishes rows with the post-r
     assert.equal(bootReply.journalFullRebuild, true, 'the boot rebuild is reported');
     const afterBoot = host.journalRebuildCount;
     assert.equal(afterBoot, 1, 'the prelude game:new coalesces into the boot rebuild');
+    const bootSlot = createRenderTableReader(table).latest().slot;
+    assert.ok(bootSlot && bootSlot.rowCount > 50, 'the boot rebuild publishes the new roster');
+    assert.ok(assertRowsMatchJournal(bootSlot, host.journal) > 50, 'boot rows carry the rebuilt generations');
     await worker.turn(FLIGHT, 0);
     const flightReply = worker.taps.at(-1);
     assert.equal(flightReply.journalFullRebuild, false, 'game:started does not repeat the boot rebuild');
@@ -636,15 +689,36 @@ test('new-game boot rebuilds the journal once and publishes rows with the post-r
     const beforeSecondBoot = host.journalRebuildCount;
     const preludeReader = createRenderTableReader(table);
     const preludeSlot = preludeReader.latest().slot;
-    await worker.turn([{ t: 'bus', seq: 3, p: { emit: 'game:new', payload: { seed: 4243 } } }], 1);
+    const heldStamps = tableStamps(table);
+    const heldStats = { ...worker.taps.at(-1).clockDiagnostics.lean.table };
+    const heldWriteSequence = host.journal.getWriteSequence();
+    const steppedPrelude = await worker.turn([{ t: 'bus', seq: 3, p: { emit: 'game:new', payload: { seed: 4243 } } }], 1);
+    assert.equal(steppedPrelude.stepsExecuted, 1, 'the held prelude still steps the old world');
+    assert.equal(steppedPrelude.journalValid, false);
+    assert.equal(steppedPrelude.journalFullRebuild, false);
+    assert.equal(steppedPrelude.journalStart, steppedPrelude.journalEnd);
+    assert.equal(steppedPrelude.pack?.count ?? 0, 0, 'the stepped prelude ships an empty range');
     assert.equal(preludeReader.latest().slot?.publish, preludeSlot.publish,
       'the held prelude leaves the prior table picture intact');
+    assert.equal(preludeReader.latest().slot?.tick, preludeSlot.tick);
+    assert.deepStrictEqual(tableStamps(table), heldStamps, 'the held prelude advances no table sequence');
+    for (const key of ['writes', 'published', 'rows', 'membership', 'overflowHeld']) {
+      assert.equal(steppedPrelude.clockDiagnostics.lean.table[key], heldStats[key],
+        `the held prelude keeps ${key}`);
+    }
     assert.equal(host.journalRebuildCount, beforeSecondBoot, 'the stepped prelude does not rebuild the old roster');
+    assert.equal(host.journal.getWriteSequence(), heldWriteSequence, 'the held prelude appends no journal records');
     assert.equal(host.journal.needsRebuild(), true, 'the prelude rebuild waits for the boot');
     await worker.turn(BOOT, 0);
     const secondBoot = worker.taps.at(-1);
     assert.equal(secondBoot.journalFullRebuild, true, 'the second boot rebuilds the new roster');
     assert.equal(host.journalRebuildCount, beforeSecondBoot + 1, 'one boot rebuild after a stepped prelude');
+    const bootAfterHoldStamps = tableStamps(table);
+    assert.equal(bootAfterHoldStamps.seq, heldStamps.seq + 2, 'the boot publishes one new table sequence');
+    const bootAfterHoldSlot = createRenderTableReader(table).latest().slot;
+    assert.ok(bootAfterHoldSlot && bootAfterHoldSlot.rowCount > 50, 'the boot publishes the new roster');
+    assert.ok(assertRowsMatchJournal(bootAfterHoldSlot, host.journal) > 50,
+      'the boot replaces the held old-world picture with rebuilt rows');
     await worker.turn(FLIGHT, 0);
     assert.equal(host.journalRebuildCount, beforeSecondBoot + 1, 'game:started still adds no rebuild');
     await worker.turn([], 1);
@@ -662,6 +736,450 @@ test('new-game boot rebuilds the journal once and publishes rows with the post-r
     assert.ok(secondChecked > 50, `second boot rows carried the post-rebuild generation (${secondChecked})`);
   } finally {
     await worker.shutdown();
+  }
+});
+
+test('a non-flight step holds a pending rebuild before touching the table and recovers once with the rebuilt range', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('pending-step', { tap: true, internals: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring });
+    const host = worker.module.currentWorkerHost();
+    assert.equal(host.liveStep, null, 'the non-flight step caller publishes its own roster');
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const first = await worker.turn([], 1);
+    const journal = host.journal;
+    const rebuild = journal.rebuildFrom;
+    const before = {
+      stamps: tableStamps(table),
+      slot: latestSlot(table),
+      stats: first.clockDiagnostics.lean.table,
+      writeSequence: journal.getWriteSequence(),
+      rebuilds: host.journalRebuildCount,
+    };
+    assert.ok(before.slot && before.slot.rowCount > 50, 'the stepped turn published the roster');
+    assert.equal(before.slot.tick, host.state.tick);
+    journal.requestRebuild('non-flight-pending');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    const held = await worker.turn([], 1);
+    assert.equal(held.stepsExecuted, 1);
+    assert.equal(held.journalValid, false);
+    assert.equal(held.journalFullRebuild, false);
+    assert.equal(held.journalStart, held.journalEnd);
+    assert.equal(held.pack?.count ?? 0, 0, 'the held turn ships no stale range');
+    assert.deepStrictEqual(tableStamps(table), before.stamps, 'no new table sequence while held');
+    assert.deepStrictEqual(latestSlot(table), before.slot, 'readers keep the prior usable picture');
+    const heldStats = held.clockDiagnostics.lean.table;
+    for (const key of ['writes', 'published', 'rows', 'membership', 'overflowHeld', 'maxRows']) {
+      assert.equal(heldStats[key], before.stats[key], `${key} unchanged while held`);
+    }
+    assert.equal(journal.needsRebuild(), true);
+    assert.equal(journal.getWriteSequence(), before.writeSequence, 'the held step appends no journal records');
+    assert.equal(host.journalRebuildCount, before.rebuilds);
+    journal.rebuildFrom = rebuild;
+    const recovered = await worker.turn([], 1);
+    assert.equal(recovered.stepsExecuted, 1);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.journalValid, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.equal(host.journalRebuildCount, before.rebuilds + 1);
+    assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+    assert.equal(recovered.journalEnd, journal.getWriteSequence());
+    assert.ok(recovered.journalStart < recovered.journalEnd);
+    assert.equal(recovered.pack?.start, recovered.journalStart);
+    assert.equal(recovered.pack?.end, recovered.journalEnd);
+    const afterStats = recovered.clockDiagnostics.lean.table;
+    assert.equal(afterStats.writes, before.stats.writes + 1, 'recovery writes the table once');
+    assert.equal(afterStats.published, before.stats.published + 1, 'exactly one usable publication');
+    const afterStamps = tableStamps(table);
+    assert.equal(afterStamps.seq, before.stamps.seq + 2, 'one seqlock publication');
+    assert.equal(afterStamps.epoch, before.stamps.epoch, 'recovery keeps the table epoch');
+    assert.notEqual(afterStamps.newest, before.stamps.newest);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > 50);
+    assert.equal(slot.tick, host.state.tick, 'the recovered picture is the current tick');
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+  } finally { await worker.shutdown(); }
+});
+
+test('a zero-step detail turn rejects a pending roster before any table write and publishes once after recovery', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('zero-step-detail', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    assert.ok(host.tableVitals, 'the detail turn owns the table gauges');
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const first = await worker.turn([], 1);
+    const journal = host.journal;
+    const rebuild = journal.rebuildFrom;
+    const before = {
+      stamps: tableStamps(table),
+      slot: latestSlot(table),
+      stats: first.clockDiagnostics.lean.table,
+      tick: host.state.tick,
+      writeSequence: journal.getWriteSequence(),
+      rebuilds: host.journalRebuildCount,
+    };
+    assert.ok(before.slot && before.slot.rowCount > 50);
+    const spawn = [{ t: 'spawn', seq: 40, p: { token: 'repair-finish', spec: { type: 'asteroid', pos: { x: 24, z: 12 } } } }];
+    const retrySpawn = [{ t: 'spawn', seq: 41, p: { token: 'repair-finish-retry', spec: { type: 'asteroid', pos: { x: -28, z: 16 } } } }];
+    journal.requestRebuild('zero-step-pending');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    const held = await worker.turn(spawn, 0);
+    const ack = held.spawnAcks?.find((row) => row.token === 'repair-finish');
+    assert.ok(ack?.ok && Number.isSafeInteger(ack.id), 'the zero-step repair spawn applied');
+    assert.equal(held.stepsExecuted, 0, 'the repair turn runs no physics step');
+    assert.equal(host.state.entities.has(ack.id), true);
+    assert.equal(held.journalValid, false);
+    assert.equal(held.journalFullRebuild, false);
+    assert.equal(held.journalStart, held.journalEnd);
+    assert.equal(held.pack?.count ?? 0, 0);
+    assert.deepStrictEqual(tableStamps(table), before.stamps, 'no zero-step table sequence while held');
+    assert.deepStrictEqual(latestSlot(table), before.slot, 'the prior picture is untouched');
+    const heldStats = held.clockDiagnostics.lean.table;
+    for (const key of ['writes', 'published', 'rows', 'membership', 'overflowHeld']) {
+      assert.equal(heldStats[key], before.stats[key], `${key} unchanged while held`);
+    }
+    assert.equal(host.state.tick, before.tick);
+    assert.equal(journal.getWriteSequence(), before.writeSequence, 'the held repair writes no journal rows');
+    assert.equal(journal.needsRebuild(), true);
+    assert.equal(host.journalRebuildCount, before.rebuilds);
+    journal.rebuildFrom = rebuild;
+    const recovered = await worker.turn(retrySpawn, 0);
+    const retryAck = recovered.spawnAcks?.find((row) => row.token === 'repair-finish-retry');
+    assert.ok(retryAck?.ok && Number.isSafeInteger(retryAck.id), 'the recovered detail turn applied its spawn');
+    assert.equal(recovered.stepsExecuted, 0);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.journalValid, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.equal(host.journalRebuildCount, before.rebuilds + 1);
+    assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+    assert.equal(recovered.journalEnd, journal.getWriteSequence());
+    assert.ok(recovered.journalStart < recovered.journalEnd);
+    assert.equal(recovered.pack?.start, recovered.journalStart);
+    assert.equal(recovered.pack?.end, recovered.journalEnd);
+    const afterStats = recovered.clockDiagnostics.lean.table;
+    assert.equal(afterStats.writes, before.stats.writes + 1, 'the recovered detail turn writes one slot');
+    assert.equal(afterStats.published, before.stats.published + 1, 'and makes exactly one usable publication');
+    const afterStamps = tableStamps(table);
+    assert.equal(afterStamps.seq, before.stamps.seq + 2);
+    assert.equal(afterStamps.epoch, before.stamps.epoch);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > before.slot.rowCount, 'the rebuilt roster includes the repaired bodies');
+    assert.equal(slot.tick, host.state.tick);
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+    for (const id of [ack.id, retryAck.id]) {
+      let found = false;
+      for (let r = 0, o = 0; r < slot.rowCount; r++, o += RENDER_ROW_STRIDE) {
+        if (slot.rows[o + RENDER_ROW.ID] !== id) continue;
+        assert.equal(slot.rows[o + RENDER_ROW.GENERATION], journal.getActiveGeneration(id));
+        found = true;
+      }
+      assert.equal(found, true, `the repaired body ${id} is in the published roster`);
+    }
+  } finally { await worker.shutdown(); }
+});
+
+test('a pending rebuild leaves the active and expansion candidate tables untouched, then recovery publishes once to the candidate', { timeout: 120000 }, async () => {
+  const active = createRenderTable({ capacity: 8, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('candidate-hold', { tap: true, internals: true });
+  try {
+    await worker.init({ renderTable: active, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    const request = worker.posts.find((message) => message.kind === 'renderTableExpansionRequest');
+    assert.ok(request, 'the small active table requested a larger candidate');
+    const candidate = createRenderTable({ capacity: Math.max(request.needed.rows + 8, 256), shared: true });
+    worker.send({ kind: 'renderTableExpansionReady', generation: request.generation,
+      incarnation: request.incarnation, attemptId: request.attemptId, descriptor: candidate });
+    await worker.turn(FLIGHT, 0);
+    const first = await worker.turn([], 1);
+    assert.ok(first.clockDiagnostics.lean.renderExpansion.candidateGeneration > 0, 'a candidate owns the next writes');
+    assert.equal(first.clockDiagnostics.lean.renderExpansion.activations, 0, 'the candidate is not activated yet');
+    assert.ok(worker.posts.some((message) => message.kind === 'renderTableExpansionCandidate'),
+      'the fitted candidate acknowledged its first picture');
+    const journal = host.journal;
+    const rebuild = journal.rebuildFrom;
+    const activeOwner = worker.module.__test.renderTableOwner();
+    const candidateWriter = worker.module.__test.candidateOwner()?.writer;
+    assert.ok(activeOwner && candidateWriter && activeOwner !== candidateWriter);
+    assert.equal(latestSlot(active), null, 'the overflowing active writer never published a partial roster');
+    assert.ok(latestSlot(candidate), 'the fitted candidate published');
+    const before = {
+      activeStamps: tableStamps(active), activeSlot: latestSlot(active), activeStats: activeOwner.getStats(),
+      candidateStamps: tableStamps(candidate), candidateSlot: latestSlot(candidate),
+      candidateStats: candidateWriter.getStats(),
+      expansion: first.clockDiagnostics.lean.renderExpansion,
+      tableWriteFailures: first.clockDiagnostics.lean.tableWriteFailures,
+      posts: worker.posts.length,
+      diagnostics: host.liveStep.diagnostics(),
+    };
+    journal.requestRebuild('candidate-pending');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    const held = await worker.turn([], 1);
+    assert.equal(held.stepsExecuted, 1);
+    assert.equal(held.journalValid, false);
+    assert.equal(held.journalFullRebuild, false);
+    assert.equal(held.journalStart, held.journalEnd);
+    assert.equal(held.pack?.count ?? 0, 0);
+    assert.deepStrictEqual(tableStamps(active), before.activeStamps, 'the active table keeps its sequence');
+    assert.deepStrictEqual(latestSlot(active), before.activeSlot, 'the active picture is untouched');
+    assert.deepStrictEqual(activeOwner.getStats(), before.activeStats, 'the active writer advances nothing');
+    assert.deepStrictEqual(tableStamps(candidate), before.candidateStamps, 'the candidate table keeps its sequence');
+    assert.deepStrictEqual(latestSlot(candidate), before.candidateSlot, 'the candidate picture is untouched');
+    assert.deepStrictEqual(candidateWriter.getStats(), before.candidateStats, 'the candidate writer advances nothing');
+    assert.deepStrictEqual(held.clockDiagnostics.lean.renderExpansion, before.expansion, 'no expansion state moved');
+    assert.equal(held.clockDiagnostics.lean.tableWriteFailures, before.tableWriteFailures);
+    assert.deepStrictEqual(worker.posts.slice(before.posts)
+      .filter((message) => message.kind?.startsWith('renderTableExpansion')), []);
+    const heldDiag = host.liveStep.diagnostics();
+    assert.equal(heldDiag.publication, before.diagnostics.publication);
+    assert.equal(heldDiag.publicationFailures, before.diagnostics.publicationFailures);
+    assert.equal(heldDiag.gameplay, before.diagnostics.gameplay + 1);
+    journal.rebuildFrom = rebuild;
+    const recovered = await worker.turn([], 0);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.journalValid, true);
+    assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+    assert.equal(recovered.journalEnd, journal.getWriteSequence());
+    assert.ok(recovered.journalStart < recovered.journalEnd);
+    assert.deepStrictEqual(tableStamps(active), before.activeStamps, 'recovery leaves the active writer alone');
+    assert.deepStrictEqual(activeOwner.getStats(), before.activeStats, 'recovery writes no active slot');
+    const afterCandidate = candidateWriter.getStats();
+    assert.equal(afterCandidate.writes, before.candidateStats.writes + 1, 'recovery writes the candidate once');
+    assert.equal(afterCandidate.published, before.candidateStats.published + 1, 'exactly one usable publication');
+    const afterStamps = tableStamps(candidate);
+    assert.equal(afterStamps.seq, before.candidateStamps.seq + 2);
+    assert.equal(afterStamps.newest, before.candidateStamps.newest + 1);
+    assert.equal(afterStamps.epoch, before.candidateStamps.epoch);
+    const slot = createRenderTableReader(candidate).latest().slot;
+    assert.ok(slot && slot.rowCount > 50);
+    assert.equal(slot.tick, host.state.tick);
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+    const recoveredDiag = host.liveStep.diagnostics();
+    assert.equal(recoveredDiag.publication, before.diagnostics.publication + 1);
+    assert.equal(recoveredDiag.publicationFailures, before.diagnostics.publicationFailures);
+    assert.deepStrictEqual(worker.posts.slice(before.posts)
+      .filter((message) => message.kind?.startsWith('renderTableExpansion')), []);
+  } finally { await worker.shutdown(); }
+});
+
+test('a sealed Continue restore publishes while a late rebuild stays pending, and recovery keeps the sealed picture', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('sealed-restore', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true, bridgeAll: true,
+      attemptId: 'restore-attempt', incarnation: 3 });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const first = await worker.turn([], 1);
+    const journal = host.journal;
+    const realRebuild = journal.rebuildFrom;
+    const world = host.state.world;
+    const originalSector = world.currentSectorId;
+    const sectorDescriptor = Object.getOwnPropertyDescriptor(world, 'currentSectorId');
+    const before = {
+      stamps: tableStamps(table), slot: latestSlot(table), stats: first.clockDiagnostics.lean.table,
+      tick: host.state.tick, rebuilds: host.journalRebuildCount,
+    };
+    assert.ok(before.slot && before.slot.rowCount > 50);
+    // Trigger a late rebuild request from the world read inside restore world preparation,
+    // after the restore flushed its first rebuild and before the roster write.
+    let lateTriggered = false;
+    Object.defineProperty(world, 'currentSectorId', {
+      configurable: true, enumerable: true,
+      get() {
+        if (!lateTriggered && !journal.needsRebuild()) {
+          lateTriggered = true;
+          journal.requestRebuild('late-restore');
+        }
+        return originalSector;
+      },
+      set() { /* the restore read never writes the sector */ },
+    });
+    try {
+      journal.rebuildFrom = (entities, tick) => (lateTriggered ? realRebuild(null, 0) : realRebuild(entities, tick));
+      const save = host.registry.get('save');
+      save._restoreSequence = 0;
+      save.load = async (slot) => {
+        save._restoreSequence++;
+        host.bus.emit('save:loaded', { slot: slot || 'latest' });
+        host.bus.emit('save:restoreCommitted', { slot: slot || 'latest', restoredMotion: { tick: host.state.tick } });
+        return true;
+      };
+      const reply = await worker.turn([{ t: 'rpc', seq: 4, p: { id: 'continue-load', op: 'saveLoad',
+        payload: { slot: 'latest', continueAdmission: 7, attemptId: 'restore-attempt', incarnation: 3 } } }], 0,
+      { admissionGeneration: 7 });
+      assert.equal(lateTriggered, true, 'world preparation requested a late rebuild');
+      assert.equal(reply.stepsExecuted, 0);
+      assert.equal(reply.journalValid, false, 'the late rebuild stays pending');
+      assert.equal(reply.journalFullRebuild, false);
+      assert.equal(reply.journalStart, reply.journalEnd);
+      assert.equal(reply.pack?.count ?? 0, 0);
+      assert.equal(journal.needsRebuild(), true);
+      assert.equal(host.journalRebuildCount, before.rebuilds + 1, 'only the restore rebuild committed');
+      const restoredEvent = reply.events.find((event) => event.t === 'save:restoreCommitted');
+      assert.ok(restoredEvent, 'the restore receipt shipped in the reply');
+      assert.equal(restoredEvent.p?.continueAdmission, 7);
+      const staged = worker.posts.filter((message) => message.kind === 'continuePictureStaged');
+      assert.equal(staged.length, 1, 'the sealed Continue picture was staged');
+      const receipt = staged[0];
+      assert.equal(receipt.admission, 7);
+      const stamps = tableStamps(table);
+      assert.equal(stamps.seq, before.stamps.seq + 2, 'the restore wrote the active table once');
+      const stats = worker.taps.at(-1).clockDiagnostics.lean.table;
+      assert.equal(stats.writes, before.stats.writes + 1);
+      assert.equal(stats.published, before.stats.published + 1);
+      const slot = createRenderTableReader(table).latest().slot;
+      assert.ok(slot && slot.rowCount > 50);
+      assert.equal(slot.tick, host.state.tick);
+      assert.equal(slot.publish, receipt.tablePublish, 'the receipt names the restored active slot');
+      assert.equal(slot.epoch, receipt.tableEpoch);
+      assert.equal(slot.rows[RENDER_ROW.ID], host.state.playerId, 'the restored player heads the roster');
+      assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+      if (sectorDescriptor) Object.defineProperty(world, 'currentSectorId', sectorDescriptor);
+      else delete world.currentSectorId;
+      journal.rebuildFrom = realRebuild;
+      const recovered = await worker.turn([], 0);
+      assert.equal(recovered.journalFullRebuild, true);
+      assert.equal(recovered.journalValid, true);
+      assert.equal(journal.needsRebuild(), false);
+      assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+      assert.equal(recovered.journalEnd, journal.getWriteSequence());
+      assert.deepStrictEqual(tableStamps(table), stamps, 'recovery does not overwrite the sealed picture');
+      assert.deepStrictEqual(latestSlot(table), { publish: slot.publish, epoch: slot.epoch,
+        tick: slot.tick, rowCount: slot.rowCount, membership: slot.membership });
+    } finally {
+      Object.defineProperty(world, 'currentSectorId', sectorDescriptor ?? { configurable: true, enumerable: true, writable: true, value: originalSector });
+    }
+  } finally { await worker.shutdown(); }
+});
+
+test('a pending rebuild keeps the scheduled clock stepping within its step cap while holding the picture, and pause still stops it', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('clock-hold', { tap: true, internals: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const first = await worker.turn([], 1);
+    const journal = host.journal;
+    const rebuild = journal.rebuildFrom;
+    const before = {
+      tick: host.state.tick, stamps: tableStamps(table), slot: latestSlot(table),
+      stats: first.clockDiagnostics.lean.table, taps: worker.taps.length,
+      diagnostics: host.liveStep.diagnostics(),
+      rate: worker.module.__test.localClock.rate,
+      ringSeq: worker.module.__test.localClock.ringSeq,
+      durable: worker.module.__test.localClock.requiredDurableSequence,
+    };
+    journal.requestRebuild('clock-pending');
+    journal.rebuildFrom = () => rebuild(null, 0);
+    worker.send({ kind: 'clockControl', active: true, timeScale: 1, lifecycleGeneration: 0, generation: 1 });
+    await waitFor(() => host.state.tick >= before.tick + 6, 20000);
+    const heldTaps = worker.taps.slice(before.taps);
+    assert.ok(heldTaps.length > 0, 'the scheduled turns keep replying while the journal is pending');
+    for (const reply of heldTaps) {
+      assert.equal(reply.journalValid, false);
+      assert.equal(reply.journalFullRebuild, false);
+      assert.equal(reply.journalStart, reply.journalEnd);
+      assert.equal(reply.pack?.count ?? 0, 0);
+      assert.ok(reply.stepsExecuted <= 4, 'scheduled steps stay capped at four per wake');
+      if (reply.clockDiagnostics) {
+        assert.equal(reply.clockDiagnostics.lean.table.writes, before.stats.writes, 'no table writes while held');
+        assert.equal(reply.clockDiagnostics.lean.table.published, before.stats.published);
+        assert.equal(reply.clockDiagnostics.lean.table.membership, before.stats.membership);
+      }
+    }
+    assert.equal(worker.module.__test.localClock.scheduledSteps, 0, 'every scheduled slot was consumed');
+    assert.equal(worker.module.__test.localClock.stopped, false);
+    assert.equal(worker.module.__test.localClock.rate, before.rate, 'held turns do not rewrite the clock stamp');
+    assert.equal(worker.module.__test.localClock.ringSeq, before.ringSeq, 'held turns do not advance the ring stamp');
+    assert.equal(worker.module.__test.localClock.requiredDurableSequence, before.durable,
+      'held turns do not advance the durable stamp');
+    assert.deepStrictEqual(tableStamps(table), before.stamps, 'the held clock writes no table sequence');
+    assert.deepStrictEqual(latestSlot(table), before.slot, 'readers keep the prior picture while stepping');
+    const heldDiag = host.liveStep.diagnostics();
+    assert.equal(heldDiag.publication, before.diagnostics.publication);
+    assert.equal(heldDiag.publicationFailures, before.diagnostics.publicationFailures);
+    assert.ok(heldDiag.gameplay > before.diagnostics.gameplay, 'the world still steps while the picture is held');
+    worker.send({ kind: 'clockControl', active: false, timeScale: 0, lifecycleGeneration: 0, generation: 2 });
+    await sleep(120);
+    const pausedTick = host.state.tick;
+    const pausedTaps = worker.taps.length;
+    await sleep(150);
+    assert.equal(host.state.tick, pausedTick, 'pause stops scheduled steps');
+    assert.equal(worker.taps.length, pausedTaps, 'pause posts no further turns');
+    assert.equal(worker.module.__test.localClock.scheduledSteps, 0);
+    journal.rebuildFrom = rebuild;
+    const recovered = await worker.turn([], 0);
+    assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.journalValid, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+    assert.equal(recovered.journalEnd, journal.getWriteSequence());
+    assert.equal(worker.module.__test.localClock.scheduledSteps, 0);
+    const recoveredStats = worker.module.__test.renderTableOwner().getStats();
+    assert.equal(recoveredStats.writes, before.stats.writes + 1, 'recovery publishes exactly once');
+    assert.equal(recoveredStats.published, before.stats.published + 1);
+    const stamps = tableStamps(table);
+    assert.equal(stamps.seq, before.stamps.seq + 2);
+    assert.equal(stamps.epoch, before.stamps.epoch);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot);
+    assert.equal(slot.tick, pausedTick, 'the recovered picture is the frozen current tick');
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+    const recoveredDiag = host.liveStep.diagnostics();
+    assert.equal(recoveredDiag.publication, before.diagnostics.publication + 1);
+    assert.equal(recoveredDiag.publicationFailures, before.diagnostics.publicationFailures);
+    worker.send({ kind: 'clockControl', active: true, timeScale: 1, lifecycleGeneration: 0, generation: 3 });
+    await waitFor(() => createRenderTableReader(table).latest().slot?.tick >= pausedTick + 3, 20000);
+    worker.send({ kind: 'clockControl', active: false, timeScale: 0, lifecycleGeneration: 0, generation: 4 });
+    await sleep(100);
+    const resumedSlot = createRenderTableReader(table).latest().slot;
+    assert.ok(resumedSlot.tick >= pausedTick + 3, 'scheduled stepping and publication resume after recovery');
+    assert.ok(resumedSlot.rate > 0, 'scheduled publications carry a live clock stamp');
+    assert.equal(worker.module.__test.localClock.scheduledSteps, 0);
+  } finally { await worker.shutdown(); }
+});
+
+test('a stopped clock rejects roster and sealed restore publication before touching the table', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('stopped-clock', { tap: true, internals: true });
+  let shutDown = false;
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    await worker.turn([], 1);
+    const state = host.state;
+    const journal = host.journal;
+    const before = { stamps: tableStamps(table), slot: latestSlot(table),
+      stats: { ...worker.module.__test.renderTableOwner().getStats() } };
+    await worker.shutdown();
+    shutDown = true;
+    assert.equal(worker.module.__test.localClock.stopped, true);
+    assert.equal(worker.module.__test.publishRenderRoster(state, journal), false,
+      'a stopped clock rejects the roster');
+    assert.equal(worker.module.__test.publishRenderRoster(state, journal, { admission: 0 }), false,
+      'a stopped clock rejects even a sealed restore');
+    assert.deepStrictEqual(tableStamps(table), before.stamps, 'the stopped rejection leaves the table alone');
+    assert.deepStrictEqual(latestSlot(table), before.slot);
+    assert.deepStrictEqual({ ...worker.module.__test.renderTableOwner().getStats() }, before.stats);
+  } finally {
+    if (!shutDown) await worker.shutdown();
   }
 });
 

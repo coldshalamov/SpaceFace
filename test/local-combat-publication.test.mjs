@@ -56,23 +56,49 @@ test('worker keepalive steps publish their input snapshot but advance no gamepla
 });
 
 test('a failed rebuild withholds the flight picture until a successful retry', async () => {
-  let publishes = 0;
-  const host = await bootCombatHost(() => ++publishes);
+  const published = [];
+  const host = await bootCombatHost((_state, commits) => { published.push({ ...commits }); return published.length; });
   try {
     const journal = host.host.journal;
     const rebuild = journal.rebuildFrom;
+    const liveStep = host.host.liveStep;
+    const beforeDiag = liveStep.diagnostics();
+    const beforeWrite = journal.getWriteSequence();
     journal.requestRebuild('test-recovery');
     journal.rebuildFrom = () => rebuild(null, 0);
-    const before = publishes;
-    const held = await host.send(1);
-    assert.equal(held.stepsExecuted, 1);
-    assert.equal(held.journalStart, held.journalEnd);
-    assert.equal(publishes, before, 'no picture from uncommitted generations');
+    for (let i = 0; i < 2; i++) {
+      const held = await host.send(1);
+      assert.equal(held.stepsExecuted, 1);
+      assert.equal(held.journalStart, held.journalEnd, 'a held turn ships an empty range');
+      assert.equal(held.journalFullRebuild, false);
+      assert.equal(held.journalValid, false);
+      assert.equal(held.pack?.count ?? 0, 0);
+      assert.equal(published.length, 0, `held step ${i + 1} publishes no picture`);
+      assert.equal(journal.getWriteSequence(), beforeWrite, 'held steps append no journal records');
+    }
+    assert.equal(journal.needsRebuild(), true);
+    assert.equal(journal.getWriteSequence(), beforeWrite);
+    const heldDiag = liveStep.diagnostics();
+    assert.equal(heldDiag.gameplay, beforeDiag.gameplay + 2, 'the world still steps while the picture is held');
+    assert.equal(heldDiag.publication, beforeDiag.publication, 'held builds publish no committed picture');
+    assert.equal(heldDiag.publicationFailures, beforeDiag.publicationFailures, 'holding is not a failed publish');
     journal.rebuildFrom = rebuild;
-    const recovered = await host.send(1);
+    const recovered = await host.send(0);
+    assert.equal(recovered.stepsExecuted, 0);
     assert.equal(recovered.journalFullRebuild, true);
+    assert.equal(recovered.journalValid, true);
     assert.equal(journal.needsRebuild(), false);
-    assert.ok(publishes > before);
+    assert.equal(recovered.journalStart, journal.getLastRebuildStart());
+    assert.equal(recovered.journalEnd, journal.getWriteSequence());
+    assert.ok(recovered.journalStart < recovered.journalEnd);
+    assert.equal(recovered.pack?.start, recovered.journalStart);
+    assert.equal(recovered.pack?.end, recovered.journalEnd);
+    assert.equal(journal.hasRange(recovered.journalStart, recovered.journalEnd), true);
+    assert.equal(published.length, 1, 'recovery publishes exactly one usable picture');
+    assert.equal(published[0].gameplay, beforeDiag.gameplay + 2, 'the recovered picture is the last held commit');
+    const recoveredDiag = liveStep.diagnostics();
+    assert.equal(recoveredDiag.publication, beforeDiag.publication + 1);
+    assert.equal(recoveredDiag.publicationFailures, beforeDiag.publicationFailures);
   } finally { host.dispose(); }
 });
 
@@ -112,6 +138,8 @@ test('Continue restore rebuilds the journal before staging the restored table pi
       assert.equal(reply.journalValid, true);
       assert.ok(reply.journalStart < reply.journalEnd);
       assert.equal(reply.journalEnd, host.host.journal.getWriteSequence());
+      assert.equal(reply.pack?.start, reply.journalStart);
+      assert.equal(reply.pack?.end, reply.journalEnd);
     } finally { host.onDirective = null; }
   } finally { host.dispose(); }
 });
@@ -132,15 +160,29 @@ test('Continue reports a failed roster rebuild without staging a mismatched pict
       return true;
     };
     host.onDirective = directive => { directive.admissionGeneration = 7; };
-    await host.send(0, { kind: 'rpc', id: 'failure', op: 'saveLoad',
+    const failed = await host.send(0, { kind: 'rpc', id: 'failure', op: 'saveLoad',
       args: { slot: 'latest', continueAdmission: 7 } });
     assert.equal(pictures, 0);
+    const errorReceipt = failed.events.find((event) => event.t === 'save:error'
+      && event.p?.reason === 'restore_roster_failed');
+    assert.ok(errorReceipt, 'Continue settles through the restore error receipt');
+    assert.equal(errorReceipt.p.continueAdmission, 7);
+    assert.equal(failed.journalFullRebuild, false);
+    assert.equal(failed.journalValid, false);
+    assert.equal(failed.journalStart, failed.journalEnd);
+    assert.equal(failed.pack?.count ?? 0, 0);
     assert.equal(host.lane.inspectContinueAdmission({ admission: 7 }, 7), 'restore-failed');
     journal.rebuildFrom = rebuild;
     host.onDirective = directive => { directive.admissionGeneration = 8; };
-    await host.send(0, { kind: 'rpc', id: 'retry', op: 'saveLoad',
+    const retry = await host.send(0, { kind: 'rpc', id: 'retry', op: 'saveLoad',
       args: { slot: 'latest', continueAdmission: 8 } });
     assert.equal(pictures, 1, 'retry publishes the recovered roster');
+    assert.equal(retry.journalFullRebuild, true);
+    assert.equal(retry.journalValid, true);
+    assert.ok(retry.journalStart < retry.journalEnd);
+    assert.equal(retry.journalEnd, journal.getWriteSequence());
+    assert.equal(retry.pack?.start, retry.journalStart);
+    assert.equal(retry.pack?.end, retry.journalEnd);
   } finally { host.dispose(); }
 });
 

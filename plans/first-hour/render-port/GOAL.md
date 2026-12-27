@@ -12,7 +12,7 @@ Work in the existing `foundation/ember-perf` checkout. This file supersedes HAND
 
 **Decisions** - Keep simpler ownership, deleted copies, bounded work and deterministic outputs when verified directly. A noisy timing never cancels such work. Only speed claims and added speculative machinery need repeatable matched gains. No timing loop per edit. Use one controlled batch comparison if practical. If busy, report speed unknown and continue. Preserve fixed steps, ordering, RNG, native authority, saves, full resolution, art, controls and motion. No quality cuts, hidden work, disabled tests or moving targets. Use one game-lock at a time. No whole suite locally, master, Play, release or rewriting others' changes.
 
-## F01 [ ] One decision for publishing a coherent roster - A1
+## F01 [x] One decision for publishing a coherent roster - A1
 
 Start at `publishRenderRoster` in src/core/wholeSimBrowserWorker.js. The non-flight step and zero-step detail callers separately test a pending rebuild. Make the writer reject pending journals before changing stamps or touching active/candidate tables. Remove redundant caller guards only after testing. Preserve the host's beforePublish hold, Continue error receipt, sealed restore, stopped clock and scheduled-step accounting. Test pending -> failed -> recovered, zero-step repair, deferred boot and a replacement table. No new sequence or stale picture while held, exactly one usable publication on recovery. Extend lean-transport-worker and local-combat-publication.
 
