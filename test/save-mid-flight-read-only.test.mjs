@@ -98,7 +98,10 @@ test('saving under tow projects hot rocks, an unstamped wreck and a refused conv
   assert.ok(Object.keys(envelope.data.npcJobs.byId).length > 0);
   assert.equal(recordsForSector(envelope.data.world.records, sectorId)
     .filter(r => r.kind === RECORD_KIND.CONVOY && r.alive).length, MAX_ALIVE_CONVOY_RECORDS_PER_SECTOR);
-  assert.ok(!envelope.data.entities.persistent.some(e => e.id === refused.hull.id));
+  // The ledger has no room for it, but the pilot can see it: it rides along as passing traffic.
+  const passing = envelope.data.entities.persistent.filter(e => e.id === refused.hull.id);
+  assert.equal(passing.length, 1);
+  assert.notEqual(passing[0].flags?.persistent, true);
   assert.equal(refused.hull.data.worldRecordId, refused.recordId);
   assert.equal(state.entityList.length, before.length);
   for (const [i, entity] of state.entityList.entries()) {
