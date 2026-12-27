@@ -338,6 +338,7 @@ import {
   replaceDynamicBufferAttribute,
   unregisterDynamicBufferOwner,
 } from './dynamicBufferRanges.js';
+import { createSideJets } from './vfx/sideJets.js';
 import { resolveRcsFirings, resolveActuatorScale, mainDriveDemand } from './rcsJets.js';
 import { PROPULSION_PROFILES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
@@ -2318,7 +2319,7 @@ export const vfx = {
     if (this._energy) {
       add(this._energy.ribbon);
       add(this._energy.plasmaStream && this._energy.plasmaStream.group);
-      add(this._energy.retroVolume && this._energy.retroVolume.group);
+      add(this._energy.retroVolume?.group); add(this._energy.sideJets?.group);
       add(this._energy.plumeSystem && this._energy.plumeSystem.group);
       add(this._energy.rcsSystem && this._energy.rcsSystem.group);
       // Ceres and Latch are wrapper batches around dedicated ContinuousPlumeSystem instances;
@@ -2379,7 +2380,7 @@ export const vfx = {
       addProvider(this._energy.ceresWorkfleet?.plume);
       addProvider(this._energy.latchNine?.plume);
       addProvider(this._energy.plasmaStream);
-      addProvider(this._energy.retroVolume);
+      addProvider(this._energy.retroVolume); addProvider(this._energy.sideJets);
       addProvider(this._energy.fleet);
     }
     return resources;
@@ -11871,8 +11872,7 @@ export const vfx = {
     if (!energy) return false;
     const stream = energy.plasmaStream;
     if (stream && typeof stream.isFading === 'function' && stream.isFading()) return true;
-    const retro = energy.retroVolume;
-    return !!(retro && typeof retro.isFading === 'function' && retro.isFading());
+    return !!(energy.retroVolume?.isFading?.() || energy.sideJets?.isFading?.());
   },
 
   // Shared wake predicate for the energy entry: table membership (any hull thrusting/steering)
@@ -12511,7 +12511,7 @@ export const vfx = {
       plumeSystem: playerPlume,
       rcsSystem: playerRcs,
       plasmaStream,
-      retroVolume,
+      retroVolume, sideJets: createSideJets(THREE, this._scene),
       thrusterTextures: textures,
       engineProfileId: pack.profileId,
       recipePack: pack,
@@ -12913,8 +12913,8 @@ export const vfx = {
     this._ensurePresentedSockets();
     let playerRcsSystem = null;
     if (player?.data?.defId === SAUCER_ID || isCeresWorkfleetPropulsion(player)) {
-      this._energy?.retroVolume?.reset();
-      this._energy?.rcsSystem?.reset();
+      energy.retroVolume?.reset(); energy.sideJets?.reset();
+      energy.rcsSystem?.reset();
     } else {
       const playerRow = player && this._presentedRowFor(player);
       const acts = playerRow?.drive?.actuators === undefined ? this._actuatorsFor(player) : playerRow.drive.actuators;
@@ -12922,6 +12922,8 @@ export const vfx = {
       // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
       this._updateRetroVolume(player, acts, dt, a11y, alloc);
+      energy.sideJets?.stepSide(player, playerRow, acts, this._rcsScaleFor(player?._flightFrame).strafe, this.state.input?.moveX,
+        this._profileIdForRow(player), this._toLocalXZ(player?.pos?.x || 0, player?.pos?.z || 0, this._spawnLocalXZ), this.state.render?.camera, dt, a11y);
       // Player RCS rides the active family system (corner quads from least-squares allocation).
       const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
       if (rcsSystem) {
@@ -13199,7 +13201,7 @@ export const vfx = {
     if (energy.ceresWorkfleet) energy.ceresWorkfleet.reset();
     energy.latchNine?.reset();
     if (energy.plasmaStream) energy.plasmaStream.reset();
-    if (energy.retroVolume) energy.retroVolume.reset();
+    energy.retroVolume?.reset(); energy.sideJets?.reset();
     energy.fleet?.reset();
     energy.plumeDrive = 0;
     energy.boostBlend = 0;
@@ -13285,10 +13287,8 @@ export const vfx = {
       this._energy.plasmaStream.dispose();
       this._energy.plasmaStream = null;
     }
-    if (this._energy.retroVolume) {
-      this._energy.retroVolume.dispose();
-      this._energy.retroVolume = null;
-    }
+    this._energy.retroVolume?.dispose(); this._energy.sideJets?.dispose();
+    this._energy.retroVolume = this._energy.sideJets = null;
     this._energy.fleet?.dispose();
     if (this._energy.ribbon && this._energy.ribbon.parent) this._energy.ribbon.parent.remove(this._energy.ribbon);
     disposeEnergyVolumeMaterials(this._energy.ribbon);

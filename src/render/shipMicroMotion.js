@@ -91,6 +91,7 @@ import {
   integrateHullBank,
   targetHullBankRad,
 } from './thruster/hullBanking.js';
+import { createHullRock, hullRockAtRest, resetHullRock, stepHullRock } from './hullRock.js';
 import { hasWholeHulkGeometry, isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { WINDUP_POSES, WINDUP_TAIL_S, windupCharge, windupPose } from './windupPose.js';
@@ -283,7 +284,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if ((rec.flinchShudder || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.impactYaw) > SETTLED_SPRING_EPS || Math.abs(rec.impactVelYaw) > SETTLED_SPRING_EPS) return false;
   if ((rec.lineLean || 0) > SETTLED_SPRING_EPS || (rec.lineStrain || 0) > SETTLED_SPRING_EPS) return false;
-  if (Math.abs(rec.accelSurge || 0) > SETTLED_SPRING_EPS) return false;
+  if (Math.abs(rec.accelSurge || 0) > SETTLED_SPRING_EPS || !hullRockAtRest(rec.rock)) return false;
   if (Math.abs(rec.turnBank || 0) > SETTLED_SPRING_EPS) return false;
   if ((rec.tumbleLoft || 0) > 1e-2 || Math.abs(rec.critLean) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.gimbalYaw || 0) > SETTLED_SPRING_EPS || Math.abs(rec.gimbalPitch || 0) > SETTLED_SPRING_EPS) return false;
@@ -1201,6 +1202,7 @@ export function createShipMicroMotionTracker() {
         // Flight surge & settle
         prevSpeed: null,
         accelSurge: 0,
+        rock: createHullRock(),
         fwdAccel: 0,
         critLean: 0,
         prevBank: 0,
@@ -1699,6 +1701,7 @@ export function createShipMicroMotionTracker() {
     rec.subTumbleSpool = rec.subTumbleRcs = 0;
     rec.subTumbleSpoolNow = rec.subTumbleRcsNow = 0;
     rec.accelSurge = rec.fwdAccel = 0;
+    resetHullRock(rec.rock);
     rec.turnBank = 0;
     rec.breakRollT0 = -1;
     dropWindup(rec);
@@ -2784,6 +2787,16 @@ export function createShipMicroMotionTracker() {
     rec.accelSurge += (surgeTarget - rec.accelSurge)
       * (1 - Math.exp(-(surgeLoading ? LOAD_RATE : LOAD_RETURN_RATE) * loadDt));
     if (accelLoad === 0 && Math.abs(rec.accelSurge) < SETTLED_SPRING_EPS) rec.accelSurge = 0;
+    // Everything that moved the hull rocks it. A tumble or an admitted shove already owns the pose.
+    // A strafe leans over the way it is pushed, further from behind, where the turn bank is not drawn.
+    const rocked = rec.prevRot != null && !isTumblingPose && !pose?.externalShove;
+    const joltF = rocked ? dvx * cf + dvz * sf : 0, joltL = rocked ? dvz * cf - dvx * sf : 0;
+    // A sideways pull a hull could make itself is a turn, and the bank has that. On a Rope it is the Rope.
+    const unread = actuators === rec.actFallback, own = ACCEL_FULL * 2 * dt;
+    stepHullRock(rec.rock, loadDt, joltF, joltL,
+      unread ? clamp(joltF, -own, own) : rocked ? ((actuators.main || 0) - (actuators.reverse || 0)) * dt : 0,
+      unread || !((rec.lineLean || 0) > 0.02) ? clamp(joltL, -own, own) : rocked ? latRaw * dt : 0,
+      rocked && !unread ? latN * (piloted ? 1 : 0.5) * clamp01(1 - Math.abs(bank.pathTurn)) : 0);
 
     rec.prevVx = vx;
     rec.prevVz = vz;
@@ -3187,7 +3200,8 @@ export function createShipMicroMotionTracker() {
       + rec.critLean + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
     // The break roll itself: a full turn about the long axis (already reduced-motion scaled).
     motion.rx += breakRollAngle;
-    motion.rz += (rec.accelSurge + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
+    motion.rx += rec.rock.outRoll * (reducedMotion ? 0.3 : 1.0);
+    motion.rz += (rec.accelSurge + rcsPitchKick + rec.rock.outPitch) * (reducedMotion ? 0.3 : 1.0);
     motion.rx += hitRoll;
     motion.rz += hitPitch;
     const ownPose = reducedMotion ? 0.3 : 1;
