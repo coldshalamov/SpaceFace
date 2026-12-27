@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 
 const point = (x, y, z) => new Vector3(x, y, z);
 
-export function exposeKeel(values, indices, family) {
+export function exposeKeel(values, indices, family, hullWidth = 3) {
   const { position, normal, tangent, uv, sfHullPosition, color } = values;
   const axis = point(0, 0, 0), right = point(0, 0, 0), up = point(0, 0, 0);
   const ray = point(0, 0, 0);
@@ -26,7 +26,11 @@ export function exposeKeel(values, indices, family) {
         position.push(x + rad * ray.x, y + rad * ray.y, z + rad * ray.z);
         normal.push(ray.x, ray.y, ray.z);
         if (tangent) tangent.push(axis.x, axis.y, axis.z, -1);
-        if (sfHullPosition) sfHullPosition.push(x, y, z);
+        if (sfHullPosition) {
+          sfHullPosition.push(x, y, z);
+          // The broken ends weren't part of the intact hull's occlusion bake.
+          if (hullWidth === 4) sfHullPosition.push(0);
+        }
         if (uv) uv.push(0.3 + run, 0.12 + 0.09 * k / sides);
         if (color) color.push(tint, tint * 0.89, tint * 0.82);
         if (i) {

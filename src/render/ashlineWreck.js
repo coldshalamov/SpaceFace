@@ -74,7 +74,8 @@ function canForm({ geometry: g, quaternion, scale }) {
       || Math.abs(scale.x - scale.y) + Math.abs(scale.x - scale.z) > 0.0001) return false;
   if (formed.has(g)) return true;
   return g.index.array?.byteLength > 0 && Object.entries(g.attributes).every(([name, a]) =>
-    a.array?.byteLength > 0 && a.itemSize === lanes[name] && a.count === g.attributes.position.count);
+    a.array?.byteLength > 0 && (a.itemSize === lanes[name] || (name === 'sfHullPosition' && a.itemSize === 4))
+    && a.count === g.attributes.position.count);
 }
 
 // Clip a triangle against two oblique planes. Emit the exterior of the
@@ -184,7 +185,7 @@ function formPlate(part, [cx, cy, cz, scale, side], family) {
     p[k+2] += (flare - 0.48) * reach;
     indices.push(a,b,j);
   }
-  if (part.name.endsWith('_Mechanical')) exposeKeel(values, indices, family);
+  if (part.name.endsWith('_Mechanical')) exposeKeel(values, indices, family, source.attributes.sfHullPosition?.itemSize);
   for (const [name, data] of Object.entries(values)) {
     geo.setAttribute(name, new BufferAttribute(Float32Array.from(data), source.attributes[name].itemSize));
   }
