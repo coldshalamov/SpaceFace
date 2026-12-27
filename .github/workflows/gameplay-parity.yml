@@ -11,7 +11,8 @@ permissions:
 # Each line keeps its pre-optimization checkpoint across pushes. A rolling parent
 # comparison would turn green again on the push after a regression. Run 52110298326
 # isolates the weapon update. Run 52112129727 brackets the Swarm-only column
-# physics change. Keep Adventure on its independent save and traffic reference.
+# physics change. The following Swarm change aims enemy arrivals through
+# breakable cover. Keep Adventure on its independent save and traffic reference.
 
 jobs:
   replay:
@@ -24,7 +25,7 @@ jobs:
         include:
           - mode: Swarm
             cases: swarm-tether-throw,swarm-restart,boss-the_anvil
-            shared: 292344aa70b9ebffcb330883ca0705866c68c298
+            shared: b6255b1e0a62a38b498889c65c31efd65b03797a
           - mode: Adventure
             cases: adv-sector-traffic
             shared: 35c9760800f1e1d88142bea4855b4c4e562618c4
