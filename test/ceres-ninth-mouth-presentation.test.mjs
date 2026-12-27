@@ -211,6 +211,50 @@ test('four service-location HUD marks project authored coordinates, hide offscre
     marks.destroy(); marks.destroy(); assert.equal(root.children.length, 0);
   } finally { globalThis.document = previous; }
 });
+test('close Ceres marks keep the live pickup and berth apart at 960px without moving their diamonds', () => {
+  const previous = globalThis.document, view = globalThis.window, nodes = [];
+  globalThis.window = { innerWidth: 960, innerHeight: 540, devicePixelRatio: 2 };
+  globalThis.document = {
+    getElementById: () => ({ appendChild(node) { nodes.push(node); } }),
+    createElement: () => ({
+      style: {}, dataset: {}, label: { style: {} },
+      setAttribute(key, value) { this[key] = value; }, querySelector() { return this.label; }, remove() {},
+    }),
+  };
+  try {
+    const decision = { left: 642, top: 56, right: 945, bottom: 322 };
+    const marks = promptModule.createNinthMouthServiceMarks({
+      state: { mode: 'flight' },
+      helpers: { worldToScreen: (pos, out) => Object.assign(out, { x: pos.x, y: pos.z, onScreen: true }) },
+      registry: { get: () => ({ hud: { getFlightTextObstacles: () => [decision] } }) },
+    });
+    const offer = { guidance: { role: 'barge', stage: 'acquire' }, serviceMarks: [
+      { id: 'board', label: '9 IN / 8 OUT', radius: 10, pos: { x: 618, z: 152 } },
+      { id: 'barge', label: 'Receiving apron', radius: 46, pos: { x: 624, z: 150 }, readout: '349 m · load 0.0 / 2 m/s' },
+      { id: 'source', label: 'PICK UP · BARGE', radius: 8, pos: { x: 625.39, z: 155.15 } },
+    ] };
+    marks.update(offer);
+    assert.equal(nodes[2].style.transform, 'translate3d(625.5px,155px,0)');
+    assert.deepEqual(nodes.slice(0, 3).map(n => n.dataset.active), ['false', 'false', 'true']);
+    assert.equal(nodes[2].label.textContent, 'PICK UP · BARGE');
+    for (const stage of ['acquire', 'tow']) {
+      offer.guidance.stage = stage;
+      marks.update(offer);
+      const spans = offer.serviceMarks.map((mark, i) => {
+        const label = nodes[i].label;
+        const y = Math.round(mark.pos.z * 2) / 2 + parseFloat(label.style.top) - 8;
+        const x = Math.round(mark.pos.x * 2) / 2 + parseFloat(label.style.left) - 8;
+        assert.ok(x >= 0 && x < decision.left);
+        const lines = label.textContent.split('\n').length;
+        return { top: y, bottom: y + 8 + lines * 20 };
+      }).sort((a, b) => a.top - b.top);
+      assert.ok(spans[0].bottom < spans[1].top && spans[1].bottom < spans[2].top);
+    }
+    assert.deepEqual(nodes.slice(0, 3).map(n => n.dataset.active), ['false', 'true', 'false']);
+    assert.match(nodes[1]['aria-label'], /Active service mark · Receiving apron/);
+    marks.destroy();
+  } finally { globalThis.document = previous; globalThis.window = view; }
+});
 test('visual adapter claims cut and shoulder shade regions, tracks origin, guards loss, and releases on destroy', () => {
   globalThis.__ninthMouthShadeClaims = [];
   const north = { id: 10, alive: true, hull: 10000, pos: { x: 1000, z: 1875 },

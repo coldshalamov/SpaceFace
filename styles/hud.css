@@ -21,6 +21,37 @@
 #hud .sf-cargo-bar { text-wrap: balance; }
 #hud .sf-objarrow--edge .sf-objarrow__label { max-width: min(360px, calc(100vw - 80px)); }
 
+/* The projected coordinate is the centre of the 16px diamond. Give the
+   caption its own width, independent of the tiny anchor and its motion. */
+#hud .sf-service-mark { margin: -8px 0 0 -8px; }
+#hud .sf-service-mark .sf-objarrow__label {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 12px));
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+  background: rgba(8, 13, 17, .9);
+  border-left: 2px solid var(--k-hair);
+}
+#hud .sf-service-mark[data-active="false"] .sf-objarrow__mark {
+  fill: var(--dp-ink-deep, #101417);
+}
+#hud .sf-service-mark[data-active="true"] { z-index: 12; }
+#hud .sf-service-mark[data-active="true"] .sf-objarrow__label {
+  border-left-color: var(--k-signal);
+}
+#hud .sf-service-mark[data-active="true"] .sf-objarrow__label::first-line {
+  color: var(--k-signal);
+  font-weight: 700;
+}
+#hud .sf-service-mark[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1px solid var(--k-signal);
+  border-radius: 50%;
+}
+
 /* --- Hardware Acceleration & Compositor Layers --- */
 .sf-lockdiamond,
 .sf-target-arcs,
