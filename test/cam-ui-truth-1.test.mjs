@@ -9,6 +9,7 @@ import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { controlSections, rigStations, helpScreen } from '../src/ui/screens/help.js';
 import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { newGameScreen } from '../src/ui/screens/newGame.js';
+import { starterAirCard } from '../src/ui/starterAirCard.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
 function makeEnv(fn) {
@@ -36,6 +37,14 @@ function makeEnv(fn) {
       set(val) {
         rawInnerHtml = String(val);
         node.children = [];
+        // Detect writes to the heading after the template has mounted.
+        const heading = rawInnerHtml.match(/<p class="sfs__word">(.*?)<\/p>/);
+        if (heading) {
+          const title = doc.createElement('p');
+          title.className = 'sfs__word';
+          title.textContent = heading[1].replace(/<[^>]+>/g, '');
+          node.appendChild(title);
+        }
         if (rawInnerHtml.includes('orr-hrig__verb')) {
           const span = doc.createElement('span');
           span.className = 'orr-hrig__verb';
@@ -132,23 +141,26 @@ test('New Game: starter role labels match Shipyard shipRoleLattice, Drill Amp ca
       const diffDesc = findAll(root, (n) => n.id === 'sf-ng-difficulty-desc')[0];
       assert.equal(diffDesc.textContent, 'Standard — The balance the game is tuned for.');
 
-      // Starter picker sub-labels match Shipyard roleLattice verbatim.
+      // Keep the short role on the ring, and the fitted class and build on the selected sheet.
+      const sheetHost = findAll(root, (n) => n.classList && n.classList.contains('sf-ng-sheet'))[0];
+      assert.ok(sheetHost, 'compact ship sheet mounts on New Game');
       const starterSubs = findAll(root, (n) => n.classList && n.classList.contains('k-word-sub'))
         .map((n) => n.textContent);
       for (const starter of NEW_GAME_STARTERS) {
         const expectedRole = describeHullRole(starter.shipId)?.roleLabel;
         assert.ok(expectedRole, `lattice role exists for ${starter.shipId}`);
-        assert.ok(starterSubs.includes(expectedRole),
-          `starter picker must print Shipyard role "${expectedRole}" (got: ${starterSubs.join(', ')})`);
+        assert.ok(starterSubs.includes(starter.tag));
+        const card = starterAirCard(starter);
+        const expected = expectedRole + ' · ' + card.identity;
+        const button = findAll(root, n => n.dataset?.action === 'starter:' + starter.id)[0];
+        assert.ok(button.getAttribute('aria-label').includes(expected));
+        screen._setStarter(starter.id, { silent: true });
+        assert.equal(sheetHost.querySelector('.sfs__word').textContent, expected);
+        assert.ok(sheetHost.innerHTML.includes(card.massT + ' t loaded'));
       }
-
-      // Sheet role word names Hitch's starter role ("Balanced"); the ring name keeps the
-      // Shipyard role ("Starter Scout") and the build word ("Skirmisher") never leads.
-      const sheetHost = findAll(root, (n) => n.classList && n.classList.contains('sf-ng-sheet'))[0];
-      assert.ok(sheetHost, 'compact ship sheet mounts on New Game');
-      const newGameSrc = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
-      assert.match(newGameSrc, /sheetWordEl\.textContent = starter\.tag \|\| starterRoleLabel\(starter\)/,
-        'New Game prints the starter role word, with the Shipyard role as its fallback');
+      screen._setStarter('starter_wasp', { silent: true });
+      assert.ok(sheetHost.innerHTML.includes('2 × Autocannon S'));
+      screen._setStarter('starter_hitch', { silent: true });
 
       // Loadout: Drill Amp includes its size letter (S) and plain note.
       const loadoutList = findAll(root, (n) => n.getAttribute && n.getAttribute('aria-label') === 'Loadout')[0];

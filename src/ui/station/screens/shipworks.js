@@ -113,7 +113,7 @@ import {
   sanitizePresetSelectionMap,
   applyPresetRejection,
 } from '../../ship/loadoutPresets.js';
-import { roleLabelFor, shipSheetSentence, shipStatDelta, shipStatSheet, shipStatSheetFromDerived } from '../../ship/shipStats.js';
+import { roleLabelFor, shipSheetSentence, shipStatDelta, shipStatSheetFromDerived } from '../../ship/shipStats.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../../ship/shipSheet.js';
 import { compareParts, intentDiffersFromSlot, partFacts, sortIdsByIntent } from '../../ship/partFacts.js';
 import { fitHullInk, layoutHullCallouts, pointsBox, separateBeads } from '../../ship/calloutLayout.js';
@@ -328,6 +328,31 @@ export function fitOfferChipHtml(d, hints, purchase, equipped, credits, firstBuy
     return `<span class="sx-modrow__chip is-up">Named at the berth</span>`;
   }
   return '';
+}
+
+// Show the fit's actual gain and cost within three chips. A rig can add a
+// projectile without changing a single bar on the six-stat sheet.
+export function sheetDeltaChipsHtml(liveSheet, after, rank) {
+  if (!liveSheet || !after) return '';
+  const gain = rank && rank.after > rank.before;
+  const changes = shipStatDelta(liveSheet, after)
+    .filter(row => row.delta !== 0)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  const rows = changes.slice(0, gain ? 2 : 3);
+  // Keep the largest downside visible even when gains fill the row (and vice versa).
+  if (changes.length > rows.length) {
+    const missing = rows.every(row => row.delta > 0) ? 'loss'
+      : !gain && rows.every(row => row.delta < 0) ? 'gain' : null;
+    const other = missing && changes.find(row => row.tone === missing);
+    if (other) rows[rows.length - 1] = other;
+  }
+  const chips = rows.map(row => {
+    const sign = row.delta > 0 ? '+' : '\u2212';
+    const amount = (Math.abs(row.delta) / 10).toFixed(1);
+    return `<span class="sx-modrow__chip is-${row.tone === 'gain' ? 'up' : 'down'}">${sign}${amount} ${escapeHtml(row.label)}</span>`;
+  });
+  if (gain) chips.unshift(`<span class="sx-modrow__chip is-up">${escapeHtml(rank.text)}</span>`);
+  return chips.join(' ') || '<span class="sx-modrow__unchanged">Core stats unchanged</span>';
 }
 const shipName = (id) => { const s = SHIP_BY_ID.get(id); return s ? s.name : id; };
 const UI_SWITCH_DETENT_CUE = 'sfx_ui_switch_detent';
@@ -2340,10 +2365,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       (recordOpen ? '' : renderPresetRail(model, activePresetRailModel)) +
       renderPresetDrawer(activePresetRailModel);
     bindShipSheet(statsEl.querySelector('[data-sfs]'));
-    const sheetWordEl = statsEl.querySelector('.sfs__word');
-    if (sheetWordEl) {
-      sheetWordEl.textContent = describeHullRole(model.def.id)?.roleLabel || roleLabelFor(model.def.role);
-    }
     dressApron();
     paintPendingPresetRejection();
   }
@@ -4754,22 +4775,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (typeof requestAnimationFrame === 'function') requestUiFrame(place);
   }
 
-  // The six-stat reading of a candidate, from the same model the sheet above mounts. A row never
-  // prints a raw engineering number; it prints the tenths move the player will see on the bars.
-  function sheetDeltaChipsHtml(liveSheet, after) {
-    if (!liveSheet || !after) return '';
-    const rows = shipStatDelta(liveSheet, after)
-      .filter((row) => row.delta !== 0)
-      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
-      .slice(0, 3);
-    if (!rows.length) return '<span class="sx-modrow__unchanged">Core stats unchanged</span>';
-    return rows.map((row) => {
-      const sign = row.delta > 0 ? '+' : '\u2212';
-      const amount = (Math.abs(row.delta) / 10).toFixed(1);
-      return `<span class="sx-modrow__chip is-${row.tone === 'gain' ? 'up' : 'down'}">${sign}${amount} ${escapeHtml(row.label)}</span>`;
-    }).join(' ');
-  }
-
   // The role - Mk line. The intent is only repeated on the row when it is not the slot default;
   // the intent heading above the group already says what the player is browsing.
   function partMetaHtml(facts, id) {
@@ -4808,8 +4813,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     return out.join('');
   }
 
-  function moduleRiskChipsHtml(shipId, prospective, derived) {
-    const { risks } = moduleRiskStrip(prospective, { shipId, fittings: prospective, derived });
+  function moduleRiskChipsHtml(shipId, prospective, derived, swap) {
+    const { risks } = moduleRiskStrip(prospective, { shipId, fittings: prospective, derived, swap });
     return risks.slice(0, 3).map((risk) =>
       `<span class="sx-modrow__chip">Risk: ${escapeHtml(risk.label)}</span>`).join('');
   }
@@ -4878,7 +4883,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!opts.silent) emitUiCue(UI_SWITCH_DETENT_CUE);
     if (!opts.reprice) explodeOut(slotIndex);
     const fittings = s.fittings || [];
-    const liveSheet = shipStatSheet({ shipId: def.id, fittings, player: ctx.state.player });
+    const before = getDerivedStats(def.id, fittings, ctx.state.player);
+    const liveSheet = shipStatSheetFromDerived(def, fittings, before);
+    const swap = { slotIndex, before };
     const fittedId = fittings[slotIndex];
     const availability = shipworksActionAvailability(ctx.state);
     const shopStationId = ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
@@ -4901,9 +4908,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const prospective = fittings.slice();
       prospective[slotIndex] = d.id;
       const derived = getDerivedStats(def.id, prospective, ctx.state.player);
+      const rank = d.id !== fittedId && adventureRigQuote(ctx.state.player?.pilot, fittings, slotIndex, d);
       return {
-        prospective, derived,
-        chips: sheetDeltaChipsHtml(liveSheet, shipStatSheetFromDerived(def, prospective, derived)),
+        prospective, derived, rank,
+        chips: sheetDeltaChipsHtml(liveSheet, shipStatSheetFromDerived(def, prospective, derived), rank),
         budgetBlocker: outfitBudgetBlocker(def, prospective),
         headConflict: findMasslineHeadConflict(fittings, slotIndex, d),
       };
@@ -4988,7 +4996,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const replacedName = fittedDef ? (partFacts(fittedDef.id)?.name || fittedDef.name) : null;
     const viewingActiveHull = viewIdx === ((ctx.state.player && ctx.state.player.activeShipIndex) || 0);
     const list = intentGroupedHtml(compat, (d) => {
-      const { headConflict, budgetBlocker: selectedBudgetBlocker, chips, prospective, derived } = compareFit(d);
+      const { headConflict, budgetBlocker: selectedBudgetBlocker, chips, prospective, derived, rank } = compareFit(d);
       const equipped = d.id === fittedId;
       // NXI-127 — the fitted occupancy's instance record names THIS unit (recovered/worn) so the
       // selected instance does not read as a generic pristine catalog unit.
@@ -4999,13 +5007,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const equippedMark = equipped
         ? ((normalizeModuleProvenance((s.fittedInstances || {})[slotIndex], d) || {}).mark || null)
         : null;
-      const rank = !equipped && adventureRigQuote(ctx.state.player?.pilot, fittings, slotIndex, d);
       const offer = purchaseByDefId.get(d.id);
       const purchase = rank && rank.after <= rank.before && offer.unlocked
         ? { ...offer, disabled: true, state: 'locked', label: rank.text, title: 'This slot already gives you that rank or better.' }
         : offer;
       const selectedFit = !equipped && !purchase.disabled && !headConflict && !selectedBudgetBlocker;
-      const riskChips = moduleRiskChipsHtml(def.id, prospective, derived);
+      const riskChips = moduleRiskChipsHtml(def.id, prospective, derived, swap);
       // P2 — the ladder is Mk I/II/III and the role says what the part is. The intent lives in the
       // group heading above the row, not as a repeated middot on every line.
       const facts = partFacts(d.id);

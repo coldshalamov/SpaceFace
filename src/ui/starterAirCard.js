@@ -1,7 +1,8 @@
 // §22 F10 — the three starters say what they are for, in the numbers the sim already derives.
 
 import { fittingsFromDefaultModules, getDerivedStats } from '../systems/shipSpec.js';
-import { shipStatSheet } from './ship/shipStats.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { shipStatSheetFromDerived } from './ship/shipStats.js';
 
 const ROLE = Object.freeze({
   starter_hitch: 'Lives on the line',
@@ -17,10 +18,11 @@ export function starterAirCard(starter) {
   // P1 — the card carries the one stat sheet, so the starter choice and the ship screen speak the
   // same six numbers. Its rail label is the sheet's authored class beside its build word, exactly
   // as the dock and flight sheets print them, so two starters can never share a whole label.
-  const sheet = shipStatSheet({ shipId: starter.shipId, fittings });
+  const def = SHIP_BY_ID.get(starter.shipId);
+  const sheet = def ? shipStatSheetFromDerived(def, fittings, derived) : null;
   return {
     role,
-    // Read by the yard carousel's spin feel; never printed as a raw engineering reading.
+    // Both the carousel's spin and the loaded mass beside the guns use this fit.
     massT,
     sheet,
     identity: sheet ? sheet.identity.label : null,

@@ -238,7 +238,7 @@ function starterLoadoutRows(starter) {
     cargo: 'Cargo',
     utility: 'Utility',
   };
-  return ((starter && starter.fittedModules) || [])
+  return (starterStageFittings(starter) || [])
     .map((id) => FITTING_BY_ID.get(id))
     .filter(Boolean)
     .map((def) => [labels[def.slotType] || def.slotType, def.name, def.size || '', def.id]);
@@ -343,6 +343,7 @@ export const newGameScreen = {
     // updates the stage hull, the loadout, the caption and the launch payload together.
     const starterField = field('Start as');
     starterField.label.id = 'sf-ng-starter-label';
+    const starterCards = new Map(NEW_GAME_STARTERS.map(s => [s.id, starterAirCard(s)]));
     const starterWords = words(NEW_GAME_STARTERS.map((s) => ({
       action: 'starter:' + s.id,
       label: s.name,
@@ -353,7 +354,15 @@ export const newGameScreen = {
     });
     starterWords.setAttribute('aria-labelledby', starterField.label.id);
     starterWords.classList.add('of-pause');
-    for (const b of starterWords.querySelectorAll('.k-word')) railWord(b);
+    for (const b of starterWords.querySelectorAll('.k-word')) {
+      railWord(b);
+      const s = starterById(b.dataset.action.slice('starter:'.length));
+      const card = starterCards.get(s.id);
+      if (card.railLabel) {
+        const name = s.tag === card.sheet.roleLabel ? s.name : s.name + ' · ' + s.tag;
+        b.setAttribute('aria-label', name + ' · ' + card.railLabel);
+      }
+    }
     const starterDesc = el('p', 'k-sentence', '');
     starterDesc.id = 'sf-ng-starter-desc';
     starterWords.setAttribute('aria-describedby', starterDesc.id);
@@ -725,7 +734,7 @@ export const newGameScreen = {
     const sheetHost = el('div', 'sf-ng-sheet');
     caption.appendChild(sheetHost);
     this._paintStarterSheet = (starter) => {
-      const card = starterAirCard(starter);
+      const card = starterCards.get(starter.id);
       const guns = starterLoadoutRows(starter).filter(row => row[0] === 'Primary').map(row => row[1]);
       const armament = guns.length > 1 && guns.every(name => name === guns[0])
         ? guns.length + ' × ' + guns[0] : guns.join(' + ');
@@ -735,8 +744,6 @@ export const newGameScreen = {
         sentence: [armament, card.massT + ' t loaded'].filter(Boolean).join(' · '),
       });
       const rootSheet = sheetHost.querySelector('[data-sfs]');
-      const sheetWordEl = sheetHost.querySelector('.sfs__word');
-      if (sheetWordEl) sheetWordEl.textContent = starter.tag;
       const list = rootSheet && rootSheet.querySelector('.sfs__stats');
       const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
       const clearStatMeaning = () => {
@@ -779,7 +786,7 @@ export const newGameScreen = {
     stage.appendChild(heroBox);
     // SPIN THE YARD: drag the ring; each hull's mass sets how it answers; release settles and picks
     const mass = {};
-    for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
+    for (const [id, card] of starterCards) mass['starter:' + id] = card.massT;
     // Touch uses the same selection buttons with portraits instead of a model ring.
     if (phone) {
       starterWords.classList.add('sf-ng-ships');

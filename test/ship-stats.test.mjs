@@ -19,8 +19,10 @@ import { SHIPS } from '../src/data/ships.js';
 import { MODULES } from '../src/data/modules.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { getLatticeRow } from '../src/data/shipRoleLattice.js';
 import {
   buildSlotList,
+  fittingsFromDefaultModules,
   fits,
   getDerivedStats,
   outfitBudgetBlocker,
@@ -38,6 +40,7 @@ import {
 } from '../src/ui/ship/shipStats.js';
 import { bindShipSheet, shipSheetHtml } from '../src/ui/ship/shipSheet.js';
 import { starterAirCard } from '../src/ui/starterAirCard.js';
+import { moduleRiskStrip } from '../src/ui/panels/moduleRisk.js';
 
 const stat = (sheet, id) => sheet.stats.find((row) => row.id === id);
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
@@ -106,6 +109,8 @@ test('the sheet is exactly six stats, each bounded 1-10, and null input is safe'
     assert.ok(sheet, `sheet for ${shipDef.id}`);
     assert.equal(sheet.stats.length, 6);
     assert.ok(sheet.roleLabel && sheet.roleLabel.length > 1, `${shipDef.id} names its authored class`);
+    const role = getLatticeRow(shipDef.id)?.roleLabel;
+    if (role) assert.equal(sheet.roleLabel, role, `${shipDef.id} uses the Shipyard class`);
     for (const row of sheet.stats) {
       assert.ok(row.value >= 1 && row.value <= 10, `${shipDef.id}.${row.id} in 1..10 (got ${row.value})`);
       assert.ok(row.tenths >= 10 && row.tenths <= 100, `${shipDef.id}.${row.id} tenths in 10..100`);
@@ -369,6 +374,25 @@ test('the live sheet carries the rules the deleted handlingProfile bars pinned (
     assert.ok(sheet.detail.fightSpeed > 0 && stat(sheet, 'speed').raw >= sheet.detail.fightSpeed - 1,
       `${shipDef.id} speed raw is the governed fight speed plus any burner gain (detail rounds to whole wu)`);
   }
+});
+
+test('the Hitch shield shelf warns about the change, not an unrelated mining laser or an existing heavy fit', () => {
+  const { shipId, fittedModules } = NEW_GAME_STARTERS.find(s => s.id === 'starter_hitch');
+  const fittings = fittingsFromDefaultModules(shipId, fittedModules);
+  const slotIndex = fittings.indexOf('mod_shield_booster_s');
+  assert.ok(slotIndex >= 0);
+  const before = getDerivedStats(shipId, fittings, null);
+  const risks = (fit, derived, swap) => moduleRiskStrip(fit, { shipId, fittings: fit, derived, swap }).risks.map(r => r.id);
+  const liner = fittings.slice();
+  liner[slotIndex] = 'mod_shield_liner_s';
+  const lighter = getDerivedStats(shipId, liner, null);
+  assert.deepEqual(risks(liner, lighter).sort(), ['heavy_build', 'mining_noise']);
+  assert.deepEqual(risks(liner, lighter, { slotIndex, before }), []);
+  assert.deepEqual(risks(fittings, before, { slotIndex, before: lighter }), ['heavy_build']);
+  assert.deepEqual(risks(fittings, before, { slotIndex: fittings.indexOf('mod_mining_laser_s'), before }), ['mining_noise']);
+  const over = { ...before, continuousDrain: before.capRegen + 1 };
+  assert.deepEqual(risks(fittings, over, { slotIndex, before }), ['power_hungry']);
+  assert.deepEqual(risks(fittings, over, { slotIndex, before: over }), []);
 });
 
 test('every starter hull lands on a distinct, peaking shape and a unique rail label', () => {

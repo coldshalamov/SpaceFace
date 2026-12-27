@@ -12,7 +12,27 @@ import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureRigQuote, compileFittedAttackSpec } from '../src/combat/adventureAttackReaders.js';
 import { telekinesisMaxBoxes } from '../src/data/telekinesis.js';
 import { pilotNodeReading, readPilotTree } from '../src/ui/screens/pilotTree.js';
-import { fittedRanksModel } from '../src/ui/station/screens/shipworks.js';
+import { fittedRanksModel, sheetDeltaChipsHtml } from '../src/ui/station/screens/shipworks.js';
+import { shipStatSheet } from '../src/ui/ship/shipStats.js';
+import { fittingsFromDefaultModules } from '../src/systems/shipSpec.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+
+test('Twin Mount shows its volley gain on the shelf even when all six bars are unchanged', () => {
+  const { shipId, fittedModules } = NEW_GAME_STARTERS.find(s => s.id === 'starter_hitch');
+  const fittings = fittingsFromDefaultModules(shipId, fittedModules);
+  const slot = fittings.indexOf('mod_drill_amp');
+  assert.ok(slot >= 0);
+  const rig = MODULES.find(d => d.id === 'mod_twin_mount_mk1');
+  const rank = adventureRigQuote(null, fittings, slot, rig);
+  const after = fittings.slice();
+  after[slot] = rig.id;
+  const live = shipStatSheet({ shipId, fittings });
+  const preview = shipStatSheet({ shipId, fittings: after });
+  const chips = sheetDeltaChipsHtml(live, preview, rank);
+  assert.match(chips, /Shots 1 → 2/);
+  assert.doesNotMatch(chips, /unchanged/);
+  assert.match(sheetDeltaChipsHtml(live, live, null), /unchanged/);
+});
 
 test('a second paid rig stacks with the Yard rank, a third cannot charge, and removing one immediately changes the volley', () => {
   const state = createGameState(5);

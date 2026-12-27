@@ -30,6 +30,7 @@
 
 import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
+import { getLatticeRow } from '../../data/shipRoleLattice.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
@@ -329,7 +330,7 @@ export function shipStatSheetFromDerived(shipDef, fit, derived) {
     shipId: shipDef.id,
     hullName: shipDef.name,
     role: shipDef.role || 'ship',
-    roleLabel: roleLabelFor(shipDef.role),
+    roleLabel: getLatticeRow(shipDef.id)?.roleLabel || roleLabelFor(shipDef.role),
     stats: Object.freeze(stats),
     identity,
     // The engineering reading the whole sheet is built from, for the Details disclosure only.

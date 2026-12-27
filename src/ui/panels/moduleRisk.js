@@ -94,7 +94,10 @@ export function moduleRiskStrip(moduleIds = [], options = {}) {
   const explicit = Array.isArray(options.fittings);
   const fittings = explicit ? options.fittings
     : fittingsFromDefaultModules(shipId, (moduleIds || []).map(moduleById).filter(Boolean).map((def) => def.id));
-  const modules = fittings.map(moduleById).filter(Boolean);
+  // A shelf row answers "what will this swap do?". Keep the whole fit for
+  // engineering, but don't blame a shield for a mining head in another slot.
+  const swap = options.swap;
+  const modules = (swap ? [fittings[swap.slotIndex]] : fittings).map(moduleById).filter(Boolean);
   const derived = (explicit && options.derived) || getDerivedStats(shipId, fittings, options.player || null);
   const shipDef = SHIP_BY_ID.get(shipId) || SHIP_BY_ID.get('ship_kestrel');
   const baseMass = finite(shipDef && shipDef.mass, 1);
@@ -106,7 +109,12 @@ export function moduleRiskStrip(moduleIds = [], options = {}) {
   }));
   const aggregateRisks = [];
 
-  if (finite(derived.continuousDrain, 0) > finite(derived.capRegen, 0)) {
+  // Warn on crossing a limit or making an existing overrun worse. A lighter
+  // part may leave a ship heavy while still improving its handling.
+  const deficit = finite(derived.continuousDrain, 0) - finite(derived.capRegen, 0);
+  const before = swap?.before;
+  const priorDeficit = finite(before?.continuousDrain, 0) - finite(before?.capRegen, 0);
+  if (deficit > Math.max(0, priorDeficit)) {
     aggregateRisks.push(risk('power_hungry', {
       source: 'getDerivedStats.continuousDrain',
       continuousDrain: round1(derived.continuousDrain),
@@ -115,7 +123,7 @@ export function moduleRiskStrip(moduleIds = [], options = {}) {
     }));
   }
 
-  if (massRatio >= HEAVY_BUILD_MASS_RATIO) {
+  if (massRatio >= HEAVY_BUILD_MASS_RATIO && (!before || derived.mass > before.mass)) {
     aggregateRisks.push(risk('heavy_build', {
       source: 'getDerivedStats.mass',
       mass: round1(derived.mass),
