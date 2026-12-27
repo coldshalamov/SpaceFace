@@ -13,6 +13,27 @@ const entry = (extra = {}) => ({
 });
 const make = options => new ExplosionRupture(new THREE.Scene(), options);
 
+test('a late tear follows a moving, spinning breach through the scheduled beat and each branch delay', t => {
+  const still = make(), moving = make();
+  t.after(() => { still.dispose(); moving.dispose(); });
+  const hit = entry({ materialId: 'armor', centerX: 16, centerZ: -8, frameStart: .12, phaseAt: .16 });
+  still.emitPhase('internal', { ...hit, targetVelocityX: 0, targetVelocityZ: 0 });
+  moving.emitPhase('internal', { ...hit, targetVelocityX: 120, targetVelocityZ: -40, angVel: 3 });
+  assert.ok(moving.activeCount > 1);
+  for (let i = 0; i < moving.activeCount; i++) {
+    const a = still.records[i], b = moving.records[i];
+    const at = b.born + hit.frameStart;
+    const dx = a.x - hit.centerX, dz = a.z - hit.centerZ;
+    const x = Math.cos(3 * at) * dx - Math.sin(3 * at) * dz;
+    const z = Math.sin(3 * at) * dx + Math.cos(3 * at) * dz;
+    assert.ok(at >= hit.phaseAt);
+    assert.ok(Math.abs(b.x - hit.centerX - 120 * at - x) < 1e-6);
+    assert.ok(Math.abs(b.z - hit.centerZ + 40 * at - z) < 1e-6);
+    assert.ok(Math.abs(b.vx - 120 + 3 * z) < 1e-6);
+    assert.ok(Math.abs(b.vz + 40 - 3 * x) < 1e-6);
+  }
+});
+
 test('the dormant tear issues one loading draw without spawning an effect or altering a live pool', async t => {
   const { primeEmptyEventSurface } = await import('../src/render/flightCook.js');
   const owner = new ExplosionRupture(new THREE.Scene());

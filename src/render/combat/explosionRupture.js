@@ -196,6 +196,13 @@ export class ExplosionRupture {
     const maxActive = lowBudget ? Math.min(this.capacity, 24) : this.capacity;
     const radiusScale = entry.classId === 'capital' ? 1.12 : 1;
     const axis = ruptureAxis(entry);
+    const ax = Math.cos(axis), az = Math.sin(axis);
+    const vx = finite(entry.targetVelocityX), vz = finite(entry.targetVelocityZ);
+    const frameStart = finite(entry.frameStart);
+    const elapsed = Math.max(frameStart, finite(entry.phaseAt));
+    const omega = finite(entry.angVel);
+    const bx = finite(entry.x) - finite(entry.centerX, finite(entry.x));
+    const bz = finite(entry.z) - finite(entry.centerZ, finite(entry.z));
     this.scratch.x = finite(entry.x); this.scratch.z = finite(entry.z);
     if (this.localize) this.localize(this.scratch.x, this.scratch.z, this.scratch);
     for (let i = 0; i < count; i++) {
@@ -217,20 +224,26 @@ export class ExplosionRupture {
       let rec = this.records.find(row => !row.alive);
       if (!rec) break; // preserves admitted choreography rather than recycling live volumes
       const delay = i * (kind === 0 ? 0.014 : compact ? 0.036 + pick * 0.012 : 0.008);
-      const vx = finite(entry.targetVelocityX), vz = finite(entry.targetVelocityZ);
+      // The scheduler stores the original breach. Follow it to the moment
+      // this seam opens, then release each jet with the local rim velocity.
+      const at = elapsed + delay;
+      const spin = omega * at, c = Math.cos(spin), s = Math.sin(spin);
+      const ox = bx - az * seatSide * seat + ax * seatAlong;
+      const oz = bz + ax * seatSide * seat + az * seatAlong;
+      const rx = c * ox - s * oz, rz = s * ox + c * oz;
       Object.assign(rec, {
         alive: true, family, phase, serial: entry.serial,
-        born: this.time + delay,
+        born: this.time + (elapsed - frameStart) + delay,
         life: (kind === 0 ? 0.34 : kind === 1 ? 0.31 : 0.39) * (0.85 + pick * 0.3),
-        x: this.scratch.x + vx * delay + Math.cos(axis + Math.PI * 0.5) * seatSide * seat + Math.cos(axis) * seatAlong,
+        x: this.scratch.x - bx + vx * at + rx,
         y: -0.90 - i * 0.04,
-        z: this.scratch.z + vz * delay + Math.sin(axis + Math.PI * 0.5) * seatSide * seat + Math.sin(axis) * seatAlong,
+        z: this.scratch.z - bz + vz * at + rz,
         kind: ice ? -1 : kind, length: (ice ? 1.45 : 1) * r * phaseReach * radiusScale * (0.72 + seed * 0.48),
         width: r * (ice ? 0.135 : kind === 0 ? 0.25 : kind === 1 ? 0.22 : kind === 2 ? 0.27 : 0.30) * (0.85 + pick * 0.30),
         height: Math.min(2.0, r * (kind === 0 ? 0.12 : kind === 1 ? 0.15 : kind === 2 ? 0.18 : 0.16)),
-        angle, speed: r * (primary ? (compact ? 2.2 : 1.7) : 0.45)
+        angle: angle + spin, speed: r * (primary ? (compact ? 2.2 : 1.7) : 0.45)
           * (compact ? 0.55 + pick * 1.05 : 0.7 + pick * 0.6),
-        vx, vz,
+        vx: vx - omega * rz, vz: vz + omega * rx,
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
         alpha: kind === 0 ? 0.56 : 0.40,
