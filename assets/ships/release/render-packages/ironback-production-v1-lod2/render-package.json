@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "fa8051f3e55cb86d74716ed9a929afee575c790b4f691436abf3ab840fc6720a",
+  "contentHash": "00c22d575e905c17331fbcb8354fdd4bfdac255c9a357b813de9b28393c5e2b2",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -648,16 +648,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a11ea0c9e5db6edcf5bbea6712fad6e7dceb18a4072298b03ae826d27c2e1407",
+      "geometryHash": "b6feaaeaf36be0bff71e02fbf4ef4dcaf43486446019a500f7e12d5c7c9f5047",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 3270,
+      "indexCount": 3357,
       "indexed": true,
       "materialHash": "cfda2f2a6b5446520f68c6d22c56977849966902e167b1dc45869a5a29b174d7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1153
+      "vertexCount": 1194
     },
     {
       "bounds": {
@@ -912,27 +912,27 @@
     {
       "bounds": {
         "max": [
-          6.9496965408325195,
-          2.0000681552427615,
-          3.2557103503018525
+          6.9440388679504395,
+          1.990295753207202,
+          3.2554563450908613
         ],
         "min": [
           -8.499717712402344,
-          0.11975369124237623,
-          -3.2796554434567597
+          0.12009628084660029,
+          -3.2794014382457686
         ]
       },
       "drawMode": 4,
-      "geometryHash": "37f62f446d9800da80edbc1b25604a668bafcef57971b760d150e8461d5ad24c",
+      "geometryHash": "426ff06cfdc91cbf1fdd2fa727bcaade34536940999839a29b1b9e38e94303de",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 4839,
+      "indexCount": 2901,
       "indexed": true,
       "materialHash": "30480625fa5f9da9a5caec39f910641ff82b80472f2c15db750ef8778823168d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1343
+      "vertexCount": 971
     },
     {
       "bounds": {
@@ -988,76 +988,76 @@
       "bounds": {
         "max": [
           9.41900634765625,
-          0.876364847573027,
-          3.244222672336993
+          2.770233405496973,
+          3.243039189373988
         ],
         "min": [
           -9.970586776733398,
-          -0.6763647998893112,
-          -3.244222672336993
+          -0.7447109946273749,
+          -3.243039189373988
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c0971c716c1ceb30adf34e504a3f0b34bdfb016caa8aa30b46ec849d2047196c",
+      "geometryHash": "315c66f204288811f5ddf5e3b7653d644f9f89d1babe62354e167eec51d41429",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 4563,
+      "indexCount": 3765,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1484
+      "vertexCount": 1480
     },
     {
       "bounds": {
         "max": [
           7.876251697540283,
           1.7885619252988365,
-          3.337942124380818
+          3.3346741709262555
         ],
         "min": [
           -9.970586776733398,
           -0.7996572107144859,
-          -3.337942124380818
+          -3.3346741709262555
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3204a61435bf26c5e7dcbadc8dcaacce304a363f6022d653c4bf96b3506c0dc9",
+      "geometryHash": "27c4c99944a95f6132f026593c8e0730fff05684e99abf7881c17e449f6c70f8",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 7008,
+      "indexCount": 4212,
       "indexed": true,
       "materialHash": "be58dd553170ebb982eb96555febe9f43130cc62b273a3c20a919fe62b75f6e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2779
+      "vertexCount": 1906
     },
     {
       "bounds": {
         "max": [
-          7.457951545715332,
-          1.7981175122147683,
-          2.061581678592344
+          7.457888735535052,
+          1.7982710089293383,
+          2.944263219833374
         ],
         "min": [
-          1.7462217807769775,
-          -0.5448299584275369,
-          -2.891535825931211
+          1.746284590957257,
+          -0.5449834551421069,
+          -2.9434309005737305
         ]
       },
       "drawMode": 4,
-      "geometryHash": "706f918cd6d99eda4ea8febb0c4a7c19deb758165acfcb95fdb1226c4dde77c0",
+      "geometryHash": "f95f20b613e39f59e38b23255c8e6fdaf45ef161efd03d5fe729c574c1b30012",
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-warning.primitive.0",
-      "indexCount": 831,
+      "indexCount": 912,
       "indexed": true,
       "materialHash": "585b10c036ff9db7ba36a835644a1e4c638ef06e4516e9bd648cebf36c52ca19",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Warning.002",
       "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-warning",
       "primitiveIndex": 0,
-      "vertexCount": 289
+      "vertexCount": 324
     }
   ],
   "hlods": [],
@@ -1884,20 +1884,20 @@
     {
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
       "localTransform": [
-        7.724707126617432,
+        7.721878290176392,
         0,
         0,
         0,
         0,
-        7.724707126617432,
+        7.721878290176392,
         0,
         0,
         0,
         0,
-        7.724707126617432,
+        7.721878290176392,
         0,
-        -0.7750105857849121,
-        1.059910923242569,
+        -0.7778394222259521,
+        1.0551960170269012,
         -0.011972546577453613,
         1
       ],
@@ -1913,20 +1913,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
       "worldTransform": [
-        7.724707126617432,
+        7.721878290176392,
         0,
         0,
         0,
         0,
-        7.724707126617432,
+        7.721878290176392,
         0,
         0,
         0,
         0,
-        7.724707126617432,
+        7.721878290176392,
         0,
-        -0.7750105857849121,
-        1.059910923242569,
+        -0.7778394222259521,
+        1.0551960170269012,
         -0.011972546577453613,
         1
       ]
@@ -2047,7 +2047,7 @@
         9.694796562194824,
         0,
         -0.2757902145385742,
-        0.10000002384185791,
+        1.0127612054347992,
         0,
         1
       ],
@@ -2076,7 +2076,7 @@
         9.694796562194824,
         0,
         -0.2757902145385742,
-        0.10000002384185791,
+        1.0127612054347992,
         0,
         1
       ]
@@ -2134,21 +2134,21 @@
     {
       "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-warning",
       "localTransform": [
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         0,
         0,
         0,
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         0,
         0,
         0,
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         4.602086663246155,
         0.6266437768936157,
-        -0.4149770736694336,
+        0.00041615962982177734,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2163,21 +2163,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
       "worldTransform": [
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         0,
         0,
         0,
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         0,
         0,
         0,
-        2.8558648824691772,
+        2.9438470602035522,
         0,
         4.602086663246155,
         0.6266437768936157,
-        -0.4149770736694336,
+        0.00041615962982177734,
         1
       ]
     },
@@ -2295,7 +2295,7 @@
     }
   },
   "render": {
-    "bytes": 182268,
+    "bytes": 163188,
     "resources": [
       {
         "bytes": 5381,
@@ -2334,19 +2334,19 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "affc16f99f694c2f4ff2ed51c9e22b58ad3dac5e0f1f6dfd279f9e80586237c1",
+    "sha256": "401ce65dc251a00a6b5820dbd0fde05fd1ee3a0d676373b0902ee5a8d5054e03",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.01280355453491211,
-        0.7990468599234883,
+        0.8601629487981648,
         0.0001544952392578125
       ],
       "max": [
         9.944979667663574,
-        2.64800122774762,
+        2.770233405496973,
         3.3907299952871264
       ],
       "min": [
@@ -2356,7 +2356,7 @@
       ],
       "size": [
         19.915566444396973,
-        3.6979087356482636,
+        3.8201409133976165,
         6.781151000095737
       ]
     },
@@ -3782,20 +3782,20 @@
       {
         "canopy": false,
         "matrix": [
-          7.724707126617432,
+          7.721878290176392,
           0,
           0,
           0,
           0,
-          7.724707126617432,
+          7.721878290176392,
           0,
           0,
           0,
           0,
-          7.724707126617432,
+          7.721878290176392,
           0,
-          -0.7750105857849121,
-          1.059910923242569,
+          -0.7778394222259521,
+          1.0551960170269012,
           -0.011972546577453613,
           1
         ],
@@ -3879,7 +3879,7 @@
           9.694796562194824,
           0,
           -0.2757902145385742,
-          0.10000002384185791,
+          1.0127612054347992,
           0,
           1
         ],
@@ -3922,21 +3922,21 @@
       {
         "canopy": false,
         "matrix": [
-          2.8558648824691772,
+          2.9438470602035522,
           0,
           0,
           0,
           0,
-          2.8558648824691772,
+          2.9438470602035522,
           0,
           0,
           0,
           0,
-          2.8558648824691772,
+          2.9438470602035522,
           0,
           4.602086663246155,
           0.6266437768936157,
-          -0.4149770736694336,
+          0.00041615962982177734,
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Warning",
@@ -3949,17 +3949,743 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          9.944979667663574,
+          2.770233405496973,
+          3.3907299952871264
+        ],
+        "min": [
+          -10.070000648498535,
+          -1.0499075079006435,
+          -3.3904210048086107
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.581398844718933,
+            0.8622499704360962,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.581398844718933,
+            0.8622499704360962,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            -0.9999999403953552,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            -0.9999999403953552,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.699999809265137,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.699999809265137,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9.446205139160156,
+            0.7122499942779541,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9.446205139160156,
+            0.7122499942779541,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            0.8622499704360962,
+            -2.0339999198913574,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            0.8622499704360962,
+            -2.0339999198913574,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            0.8622499704360962,
+            2.0339999198913574,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            0.8622499704360962,
+            2.0339999198913574,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.393462657928467,
+            1.3872499465942383,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.393462657928467,
+            1.3872499465942383,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            -0.8474999666213989,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            -0.8474999666213989,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            0.8474999666213989,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.070000648498535,
+            0.10000000149011612,
+            0.8474999666213989,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            2.7244999408721924,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.011897563934326172,
+            2.7244999408721924,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ironback-production-v1-lod2.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9.546205520629883,
+            0.8622499704360962,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9.546205520629883,
+            0.8622499704360962,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanical",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanicaldark",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-lights-cyan",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red"
+            }
+          ],
+          "indexCount": 16797,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 204,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 68,
+              "vertexCount": 80
+            },
+            {
+              "hash": "30480625fa5f9da9a5caec39f910641ff82b80472f2c15db750ef8778823168d",
+              "indexCount": 2901,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 967,
+              "vertexCount": 971
+            },
+            {
+              "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+              "indexCount": 147,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 49,
+              "vertexCount": 76
+            },
+            {
+              "hash": "585b10c036ff9db7ba36a835644a1e4c638ef06e4516e9bd648cebf36c52ca19",
+              "indexCount": 912,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 304,
+              "vertexCount": 324
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 4401,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 1467,
+              "vertexCount": 1738
+            },
+            {
+              "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
+              "indexCount": 36,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
+              "indexCount": 216,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 72,
+              "vertexCount": 144
+            },
+            {
+              "hash": "9e1e328bd5e089957bf69513161a15870b5d0e066e6e6a4c962ac9786bb5794c",
+              "indexCount": 75,
+              "name": "Material_Emissive_Cyan_oxide",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 25,
+              "vertexCount": 61
+            },
+            {
+              "hash": "be58dd553170ebb982eb96555febe9f43130cc62b273a3c20a919fe62b75f6e2",
+              "indexCount": 4350,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 1450,
+              "vertexCount": 1975
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "cfda2f2a6b5446520f68c6d22c56977849966902e167b1dc45869a5a29b174d7",
+              "indexCount": 3357,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1119,
+              "vertexCount": 1194
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 90,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 30,
+              "vertexCount": 34
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-beacon-amber",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-canopy",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanical",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanicaldark",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-lights-cyan",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-lights-cyan-oxide",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-lights-warm",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
+            "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-warning"
+          ],
+          "primitiveCount": 17,
+          "range": {
+            "max": [
+              9.944979667663574,
+              2.770233405496973,
+              3.390000104904175
+            ],
+            "min": [
+              -9.970586776733398,
+              -1.0496784414170948,
+              -3.390000104904175
+            ]
+          },
+          "triangleCount": 5599,
+          "vertexCount": 6693
+        },
+        "lod1": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
   },
-  "runtimeHash": "141fb8fe2c993c7f9f306f7b532c106ca2883f9ebfe5978a614aaf065023b6db",
+  "runtimeHash": "7e72f16132f741de177719d2e99b5b52abebe33c6d9019383a7f324a8d931dfd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           9.944979667663574,
-          2.64800122774762,
+          2.770233405496973,
           3.3907299952871264
         ],
         "min": [

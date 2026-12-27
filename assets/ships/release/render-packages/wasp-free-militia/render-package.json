@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "306f31173ae6aa61099b27d890539ea5bee4ee221176c10e537132e536d161fb",
+  "contentHash": "6f1eef41826614ee7cfbaa585dac90451119f618310e6a1ae7ba5e8ebcfd9162",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-free-militia.node.lod0-hook-armor-flap-armor.dynamic",
@@ -1215,26 +1215,26 @@
       "bounds": {
         "max": [
           10.899992942810059,
-          1.748640679500361,
-          7.899819900974471
+          1.748640723923257,
+          7.898544331212779
         ],
         "min": [
           -10.000008583068848,
-          -0.8996581069448191,
-          -7.90003781555577
+          -0.8971067149434597,
+          -7.896210690160533
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3e103b0aef275ff8a947d764ca001d62fe5f6d1bb692fb0deaeb8b229d362368",
+      "geometryHash": "914b7fc46a69cc2baf2ab752f978a07fa1347b07318c2e4451d470c1a14651f4",
       "id": "sf.render.wasp-free-militia.node.lod1-hull.primitive.0",
-      "indexCount": 17817,
+      "indexCount": 9078,
       "indexed": true,
       "materialHash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 5023
+      "vertexCount": 3046
     },
     {
       "bounds": {
@@ -1265,51 +1265,51 @@
       "bounds": {
         "max": [
           10.134803771972656,
-          1.1643605887166566,
-          3.9970963469946335
+          1.1640594162603537,
+          4.360362190510037
         ],
         "min": [
-          -6.900099277496338,
-          -0.12286192022481612,
-          -3.9970961085760544
+          -7.490063667297363,
+          -0.12256074776851344,
+          -4.360362190510037
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3edad98af9c86d1626119ec39b42e891c802ab808bb99163b270291015ecbd8e",
+      "geometryHash": "930d2af28ffe0fd6aae1f0ca14ff4b46536cdce6bd44d55808f436125fcc8924",
       "id": "sf.render.wasp-free-militia.node.lod1-lights-cyan.primitive.0",
-      "indexCount": 3456,
+      "indexCount": 3579,
       "indexed": true,
       "materialHash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 1092
+      "vertexCount": 1178
     },
     {
       "bounds": {
         "max": [
           10.89993667602539,
           1.0700573576121697,
-          8.079352026969167
+          8.065496066748272
         ],
         "min": [
           -10.720000267028809,
           -0.8750573647647271,
-          -8.079352026969167
+          -8.074733356176983
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d8811021bc226afd641e22f05203a8281501aaea74e787e4611229076df6e48c",
+      "geometryHash": "ba23f80f20bbe9ee3760304e13f16ba0cac101b3c5e38f90c414eba4380bf717",
       "id": "sf.render.wasp-free-militia.node.lod1-mechanical.primitive.0",
-      "indexCount": 22824,
+      "indexCount": 11616,
       "indexed": true,
       "materialHash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.wasp-free-militia.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 7517
+      "vertexCount": 4537
     },
     {
       "bounds": {
@@ -1415,26 +1415,26 @@
       "bounds": {
         "max": [
           10.90002155303955,
-          1.7482029899796085,
+          1.747565170475062,
           7.8984346630102715
         ],
         "min": [
           -10.000139236450195,
-          -0.9001159772118168,
+          -0.8956510626755321,
           -7.898992085648211
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8eb7c98bf4574b466a2f2d8ea20d256cb90c8b1efc466e48f9ca4bd2a9887cb9",
+      "geometryHash": "c2f19c6138ba73ea6f51167775a771767e45f90473b5531a5d086f8b7a824b23",
       "id": "sf.render.wasp-free-militia.node.lod2-hull.primitive.0",
-      "indexCount": 9090,
+      "indexCount": 4722,
       "indexed": true,
       "materialHash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.wasp-free-militia.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2755
+      "vertexCount": 1683
     },
     {
       "bounds": {
@@ -1465,26 +1465,26 @@
       "bounds": {
         "max": [
           10.133886337280273,
-          1.164209672574809,
-          3.9981088900393655
+          1.1639180888426979,
+          4.360135336698173
         ],
         "min": [
-          -6.899877071380615,
-          -0.12292672074299138,
-          -3.995548751336973
+          -7.4900641441345215,
+          -0.12263513701088025,
+          -4.360135336698173
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a556d502d9482a5732f407dfe9de1888bea3786c7a987fdc1e17a5c2c53531d1",
+      "geometryHash": "691ceecafd30ceafa183903740203acd54edd0e189f2cc840e7a1125fe4385f4",
       "id": "sf.render.wasp-free-militia.node.lod2-lights-cyan.primitive.0",
-      "indexCount": 693,
+      "indexCount": 837,
       "indexed": true,
       "materialHash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan",
       "nodeId": "sf.render.wasp-free-militia.node.lod2-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 275
+      "vertexCount": 371
     },
     {
       "bounds": {
@@ -1500,16 +1500,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "72505213ca83cb29384d9d329e220a1328c8ed4a8fcb3f9ee859f41335707359",
+      "geometryHash": "3f8cdfb3b2f0bfcf8ef9cb66b8b653bbd5a9ab19f84e699e8376173a971dbb73",
       "id": "sf.render.wasp-free-militia.node.lod2-mechanical.primitive.0",
-      "indexCount": 9285,
+      "indexCount": 6039,
       "indexed": true,
       "materialHash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.wasp-free-militia.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3826
+      "vertexCount": 2872
     }
   ],
   "hlods": [],
@@ -2571,8 +2571,8 @@
         10.450000762939453,
         0,
         0.44999217987060547,
-        0.424491286277771,
-        -0.00010895729064941406,
+        0.4257670044898987,
+        0.0011668205261230469,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2599,8 +2599,8 @@
         10.450000762939453,
         0,
         0.44999217987060547,
-        0.424491286277771,
-        -0.00010895729064941406,
+        0.4257670044898987,
+        0.0011668205261230469,
         1
       ]
     },
@@ -2656,21 +2656,21 @@
     {
       "id": "sf.render.wasp-free-militia.node.lod1-lights-cyan",
       "localTransform": [
-        8.517451524734497,
+        8.81243371963501,
         0,
         0,
         0,
         0,
-        8.517451524734497,
+        8.81243371963501,
         0,
         0,
         0,
         0,
-        8.517451524734497,
+        8.81243371963501,
         0,
-        1.6173522472381592,
+        1.3223700523376465,
         0.5207493342459202,
-        1.1920928955078125e-7,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2684,21 +2684,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.wasp-free-militia.body",
       "worldTransform": [
-        8.517451524734497,
+        8.81243371963501,
         0,
         0,
         0,
         0,
-        8.517451524734497,
+        8.81243371963501,
         0,
         0,
         0,
         0,
-        8.517451524734497,
+        8.81243371963501,
         0,
-        1.6173522472381592,
+        1.3223700523376465,
         0.5207493342459202,
-        1.1920928955078125e-7,
+        0,
         1
       ]
     },
@@ -2719,7 +2719,7 @@
         0,
         0.08996820449829102,
         0.09749999642372131,
-        0,
+        -0.004618644714355469,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2747,7 +2747,7 @@
         0,
         0.08996820449829102,
         0.09749999642372131,
-        0,
+        -0.004618644714355469,
         1
       ]
     },
@@ -2963,7 +2963,7 @@
         10.450080394744873,
         0,
         0.44994115829467773,
-        0.4240435063838959,
+        0.425957053899765,
         -0.00027871131896972656,
         1
       ],
@@ -2991,7 +2991,7 @@
         10.450080394744873,
         0,
         0.44994115829467773,
-        0.4240435063838959,
+        0.425957053899765,
         -0.00027871131896972656,
         1
       ]
@@ -3048,21 +3048,21 @@
     {
       "id": "sf.render.wasp-free-militia.node.lod2-lights-cyan",
       "localTransform": [
-        8.516881704330444,
+        8.811975240707397,
         0,
         0,
         0,
         0,
-        8.516881704330444,
+        8.811975240707397,
         0,
         0,
         0,
         0,
-        8.516881704330444,
+        8.811975240707397,
         0,
-        1.617004632949829,
+        1.321911096572876,
         0.5206414759159088,
-        0.001280069351196289,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -3076,21 +3076,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.wasp-free-militia.body",
       "worldTransform": [
-        8.516881704330444,
+        8.811975240707397,
         0,
         0,
         0,
         0,
-        8.516881704330444,
+        8.811975240707397,
         0,
         0,
         0,
         0,
-        8.516881704330444,
+        8.811975240707397,
         0,
-        1.617004632949829,
+        1.321911096572876,
         0.5206414759159088,
-        0.001280069351196289,
+        0,
         1
       ]
     },
@@ -4041,7 +4041,7 @@
     }
   },
   "render": {
-    "bytes": 700368,
+    "bytes": 602492,
     "resources": [
       {
         "bytes": 5381,
@@ -4080,7 +4080,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "757f3e0db4d262e161d2a5d22cfd2eb26bc424e49beb7ac271afe97b1bf2dfbe",
+    "sha256": "94b0c8564117ea27d327121f033eb1e8ba09b66479d73a3cd7a71fbab8c79ba6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6096,8 +6096,8 @@
           10.450000762939453,
           0,
           0.44999217987060547,
-          0.424491286277771,
-          -0.00010895729064941406,
+          0.4257670044898987,
+          0.0011668205261230469,
           1
         ],
         "name": "LOD1_Hull",
@@ -6364,7 +6364,7 @@
           0,
           0.08996820449829102,
           0.09749999642372131,
-          0,
+          -0.004618644714355469,
           1
         ],
         "name": "LOD1_Mechanical",
@@ -6377,21 +6377,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.517451524734497,
+          8.81243371963501,
           0,
           0,
           0,
           0,
-          8.517451524734497,
+          8.81243371963501,
           0,
           0,
           0,
           0,
-          8.517451524734497,
+          8.81243371963501,
           0,
-          1.6173522472381592,
+          1.3223700523376465,
           0.5207493342459202,
-          1.1920928955078125e-7,
+          0,
           1
         ],
         "name": "LOD1_Lights_Cyan",
@@ -6417,7 +6417,7 @@
           10.450080394744873,
           0,
           0.44994115829467773,
-          0.4240435063838959,
+          0.425957053899765,
           -0.00027871131896972656,
           1
         ],
@@ -6587,21 +6587,21 @@
       {
         "canopy": false,
         "matrix": [
-          8.516881704330444,
+          8.811975240707397,
           0,
           0,
           0,
           0,
-          8.516881704330444,
+          8.811975240707397,
           0,
           0,
           0,
           0,
-          8.516881704330444,
+          8.811975240707397,
           0,
-          1.617004632949829,
+          1.321911096572876,
           0.5206414759159088,
-          0.001280069351196289,
+          0,
           1
         ],
         "name": "LOD2_Lights_Cyan",
@@ -6640,10 +6640,991 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          10.90018367767334,
+          1.7504227807077464,
+          8.079551247458697
+        ],
+        "min": [
+          -10.820000648498535,
+          -0.9004227568658885,
+          -8.079551247458697
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8195996284484863,
+            0.42500001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8195996284484863,
+            0.42500001192092896,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            -0.8499999642372131,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            -0.8499999642372131,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.5,
+            0.05000000074505806,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.5,
+            0.05000000074505806,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.399999618530273,
+            0.2750000059604645,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.399999618530273,
+            0.2750000059604645,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            -4.847877502441406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            -4.847877502441406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            4.847877502441406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            4.847877502441406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.7366269933496215,
+            -0.06284883687662521,
+            -4.297175495888515,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.7366269933496215,
+            -0.06284883687662521,
+            -4.297175495888515,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.7366269933496215,
+            -0.06284883687662521,
+            4.297175253946167,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.7366269933496215,
+            -0.06284883687662521,
+            4.297175253946167,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.66640043258667,
+            0.875,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.66640043258667,
+            0.875,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            -2.019948959350586,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            -2.019948959350586,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            2.019948959350586,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            2.019948959350586,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            1.7000000476837158,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            1.7000000476837158,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-free-militia.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.5,
+            0.42500001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.5,
+            0.42500001192092896,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-armor-flap-armor",
+              "nodeName": "LOD0_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-secondary-fin-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_FIN_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod0-hook-sensor-dome-lights-cyan",
+              "nodeName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan"
+            }
+          ],
+          "indexCount": 73650,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 332
+            },
+            {
+              "hash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
+              "indexCount": 33225,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 11075,
+              "vertexCount": 9055
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
+              "indexCount": 33612,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 11204,
+              "vertexCount": 11195
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
+              "indexCount": 5007,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 1669,
+              "vertexCount": 1713
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.wasp-free-militia.node.lod0-canopy",
+            "sf.render.wasp-free-militia.node.lod0-hook-armor-flap-armor",
+            "sf.render.wasp-free-militia.node.lod0-hook-drive-core",
+            "sf.render.wasp-free-militia.node.lod0-hook-nav-port",
+            "sf.render.wasp-free-militia.node.lod0-hook-nav-starboard",
+            "sf.render.wasp-free-militia.node.lod0-hook-secondary-fin-mechanical",
+            "sf.render.wasp-free-militia.node.lod0-hook-sensor-dome-lights-cyan",
+            "sf.render.wasp-free-militia.node.lod0-hull",
+            "sf.render.wasp-free-militia.node.lod0-lights-amber-beacon",
+            "sf.render.wasp-free-militia.node.lod0-lights-cyan",
+            "sf.render.wasp-free-militia.node.lod0-mechanical"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              10.899999618530273,
+              1.7504227807077464,
+              8.079258653501801
+            ],
+            "min": [
+              -10.720000267028809,
+              -0.9004227568658885,
+              -8.079258653501801
+            ]
+          },
+          "triangleCount": 24550,
+          "vertexCount": 22463
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-armor-flap-armor",
+              "nodeName": "LOD1_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-secondary-fin-mechanical",
+              "nodeName": "LOD1_HOOK_SECONDARY_FIN_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod1-hook-sensor-dome-lights-cyan",
+              "nodeName": "LOD1_HOOK_SENSOR_DOME_Lights_Cyan"
+            }
+          ],
+          "indexCount": 26667,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1338,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 446,
+              "vertexCount": 315
+            },
+            {
+              "hash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
+              "indexCount": 9456,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 3152,
+              "vertexCount": 3170
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
+              "indexCount": 11880,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 3960,
+              "vertexCount": 4641
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
+              "indexCount": 3615,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 1205,
+              "vertexCount": 1202
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.wasp-free-militia.node.lod1-canopy",
+            "sf.render.wasp-free-militia.node.lod1-hook-armor-flap-armor",
+            "sf.render.wasp-free-militia.node.lod1-hook-drive-core",
+            "sf.render.wasp-free-militia.node.lod1-hook-nav-port",
+            "sf.render.wasp-free-militia.node.lod1-hook-nav-starboard",
+            "sf.render.wasp-free-militia.node.lod1-hook-secondary-fin-mechanical",
+            "sf.render.wasp-free-militia.node.lod1-hook-sensor-dome-lights-cyan",
+            "sf.render.wasp-free-militia.node.lod1-hull",
+            "sf.render.wasp-free-militia.node.lod1-lights-amber-beacon",
+            "sf.render.wasp-free-militia.node.lod1-lights-cyan",
+            "sf.render.wasp-free-militia.node.lod1-mechanical"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              10.899992942810059,
+              1.748640723923257,
+              8.065496066748272
+            ],
+            "min": [
+              -10.720000267028809,
+              -0.8971067149434597,
+              -8.074733356176983
+            ]
+          },
+          "triangleCount": 8889,
+          "vertexCount": 9496
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-free-militia.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 12540,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 690,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 230,
+              "vertexCount": 172
+            },
+            {
+              "hash": "48a5b0f258a54e6a43f45bf43178ee9a13e959a3cd7eb63557b6deaab6fac933",
+              "indexCount": 4722,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1574,
+              "vertexCount": 1683
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
+              "indexCount": 6039,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2013,
+              "vertexCount": 2872
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d588c852e330110e4697c84860f3f6a51c15aa6116331e07c40cc959d28396a9",
+              "indexCount": 837,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 279,
+              "vertexCount": 371
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 144,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 48,
+              "vertexCount": 54
+            }
+          ],
+          "nodeIds": [
+            "sf.render.wasp-free-militia.node.lod2-canopy",
+            "sf.render.wasp-free-militia.node.lod2-hook-drive-core",
+            "sf.render.wasp-free-militia.node.lod2-hook-nav-port",
+            "sf.render.wasp-free-militia.node.lod2-hook-nav-starboard",
+            "sf.render.wasp-free-militia.node.lod2-hull",
+            "sf.render.wasp-free-militia.node.lod2-lights-amber-beacon",
+            "sf.render.wasp-free-militia.node.lod2-lights-cyan",
+            "sf.render.wasp-free-militia.node.lod2-mechanical"
+          ],
+          "primitiveCount": 8,
+          "range": {
+            "max": [
+              10.90002155303955,
+              1.747565170475062,
+              8.078171735134829
+            ],
+            "min": [
+              -10.720288276672363,
+              -0.8956510626755321,
+              -8.078171735134829
+            ]
+          },
+          "triangleCount": 4180,
+          "vertexCount": 5224
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_free_militia.glb"
   },
-  "runtimeHash": "203cb940c3053b360e5c5d6d7b18ef301a1828a9deb69b6fef84dde57221ff61",
+  "runtimeHash": "566a628b7caa9f01eb5f669e0fbae08296ebbea47635e4751072410a71636dfc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

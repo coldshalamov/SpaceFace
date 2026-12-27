@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4955f3b578f0f61da16f61a119361b8ddf6bb05108c9a50e7b688e6898ffdee8",
+  "contentHash": "df13e7688a575ffd0ec37d46798b53336edebb75d6224fe1921aefad9d3d67ea",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor.dynamic",
@@ -802,27 +802,27 @@
     {
       "bounds": {
         "max": [
-          10.899928092956543,
-          1.7486113486789634,
-          7.899753528587637
+          10.898652076721191,
+          1.7485305048511919,
+          7.896082263035496
         ],
         "min": [
           -9.99996280670166,
-          -0.8996734200023582,
-          -7.900020557396231
+          -0.8995925761745867,
+          -7.897624831242283
         ]
       },
       "drawMode": 4,
-      "geometryHash": "011f1b5e597a2de9c280582d9bef69959614e9804f48e0ac9026e7a4b56af6d8",
+      "geometryHash": "76cc1bf3d9b44e2c1e92191a0f35908c067df7fe7107cf94ebdeefe5ecac8f76",
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull.primitive.0",
-      "indexCount": 11316,
+      "indexCount": 8166,
       "indexed": true,
       "materialHash": "97bd5783dfac3a25acb87c9570ed25e5e6f1ae17d2e9dda2a9e0b706f0354f3c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3483
+      "vertexCount": 2790
     },
     {
       "bounds": {
@@ -888,16 +888,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7cd7568dde7413377b9294c97974e18d747a4250ccfd46a2fe8bd9500747504a",
+      "geometryHash": "5b06709803661eb567977c47d3036b835d0cceb950078ceae2f6a6129461f0ea",
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-mechanical.primitive.0",
-      "indexCount": 17064,
+      "indexCount": 12357,
       "indexed": true,
       "materialHash": "75ea8a5d4fceb1efeebcf9ba5cc6b378c2057346164173b961df97f162b2078e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 5740
+      "vertexCount": 4548
     }
   ],
   "hlods": [],
@@ -1407,21 +1407,21 @@
     {
       "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
       "localTransform": [
-        10.449945449829102,
+        10.449307441711426,
         0,
         0,
         0,
         0,
-        10.449945449829102,
+        10.449307441711426,
         0,
         0,
         0,
         0,
-        10.449945449829102,
+        10.449307441711426,
         0,
-        0.4499826431274414,
+        0.4493446350097656,
         0.4244689643383026,
-        -0.000133514404296875,
+        -0.0007712841033935547,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1435,21 +1435,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
       "worldTransform": [
-        10.449945449829102,
+        10.449307441711426,
         0,
         0,
         0,
         0,
-        10.449945449829102,
+        10.449307441711426,
         0,
         0,
         0,
         0,
-        10.449945449829102,
+        10.449307441711426,
         0,
-        0.4499826431274414,
+        0.4493446350097656,
         0.4244689643383026,
-        -0.000133514404296875,
+        -0.0007712841033935547,
         1
       ]
     },
@@ -2400,7 +2400,7 @@
     }
   },
   "render": {
-    "bytes": 206232,
+    "bytes": 179296,
     "resources": [
       {
         "bytes": 5381,
@@ -2439,14 +2439,14 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "4f84f86acb6d4524b374f0d6e3a37cb50b005d9ece0f7ee3ebbf75b62f2203a5",
+    "sha256": "f8068a8ed7049c097d907c8f5ea08e5516350c536a8b4c54af02cbd8a30bb481",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.08995819091796875,
-        0.4248790709078939,
+        0.42491949282177965,
         0
       ],
       "max": [
@@ -2456,12 +2456,12 @@
       ],
       "min": [
         -10.72028636932373,
-        -0.8996734200023582,
+        -0.8995925761745867,
         -8.079558375204297
       ],
       "size": [
         21.6204891204834,
-        2.6491049818205044,
+        2.6490241379927326,
         16.159116750408593
       ]
     },
@@ -3586,21 +3586,21 @@
       {
         "canopy": false,
         "matrix": [
-          10.449945449829102,
+          10.449307441711426,
           0,
           0,
           0,
           0,
-          10.449945449829102,
+          10.449307441711426,
           0,
           0,
           0,
           0,
-          10.449945449829102,
+          10.449307441711426,
           0,
-          0.4499826431274414,
+          0.4493446350097656,
           0.4244689643383026,
-          -0.000133514404296875,
+          -0.0007712841033935547,
           1
         ],
         "name": "LOD0_Hull",
@@ -3906,10 +3906,675 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          10.900202751159668,
+          1.749431561818146,
+          8.079558375204297
+        ],
+        "min": [
+          -10.820000648498535,
+          -0.8995925761745867,
+          -8.079558375204297
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8195996284484863,
+            0.42500001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.8195996284484863,
+            0.42500001192092896,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            -0.8499999642372131,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            -0.8499999642372131,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.5,
+            0.05000000074505806,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -9.5,
+            0.05000000074505806,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.399999618530273,
+            0.2750000059604645,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.399999618530273,
+            0.2750000059604645,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            -4.847877502441406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            -4.847877502441406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            4.847877502441406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            0.42500001192092896,
+            4.847877502441406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.66640043258667,
+            0.875,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -4.66640043258667,
+            0.875,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            -2.019948959350586,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            -2.019948959350586,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            2.019948959350586,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -10.820000648498535,
+            0.05000000074505806,
+            2.019948959350586,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            1.7000000476837158,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.08999967575073242,
+            1.7000000476837158,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.wasp-production-v1-lod1.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.5,
+            0.42500001192092896,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.5,
+            0.42500001192092896,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor",
+              "nodeName": "LOD0_HOOK_ARMOR_FLAP_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical",
+              "nodeName": "LOD0_HOOK_SECONDARY_FIN_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan",
+              "nodeName": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan"
+            }
+          ],
+          "indexCount": 25437,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1206,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 402,
+              "vertexCount": 285
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "75ea8a5d4fceb1efeebcf9ba5cc6b378c2057346164173b961df97f162b2078e",
+              "indexCount": 12621,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 4207,
+              "vertexCount": 4652
+            },
+            {
+              "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
+              "indexCount": 2688,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 896,
+              "vertexCount": 883
+            },
+            {
+              "hash": "97bd5783dfac3a25acb87c9570ed25e5e6f1ae17d2e9dda2a9e0b706f0354f3c",
+              "indexCount": 8544,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 2848,
+              "vertexCount": 2914
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 270,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 90,
+              "vertexCount": 96
+            }
+          ],
+          "nodeIds": [
+            "sf.render.wasp-production-v1-lod1.node.lod0-canopy",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan",
+            "sf.render.wasp-production-v1-lod1.node.lod0-hull",
+            "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon",
+            "sf.render.wasp-production-v1-lod1.node.lod0-lights-cyan",
+            "sf.render.wasp-production-v1-lod1.node.lod0-mechanical"
+          ],
+          "primitiveCount": 11,
+          "range": {
+            "max": [
+              10.898975372314453,
+              1.7485305048511919,
+              8.078992788590906
+            ],
+            "min": [
+              -10.720000267028809,
+              -0.8995925761745867,
+              -8.078992788590906
+            ]
+          },
+          "triangleCount": 8479,
+          "vertexCount": 8902
+        },
+        "lod1": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod1",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod2": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
   },
-  "runtimeHash": "639b695bf8e784fd055140b83d65746ce922fa096720146f3981506852eee5b6",
+  "runtimeHash": "d5d220041dc668b2becd73668ce3111f1e4bb7e32f77c27ab21fd8a83f019a68",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3921,7 +4586,7 @@
         ],
         "min": [
           -10.72028636932373,
-          -0.8996734200023582,
+          -0.8995925761745867,
           -8.079558375204297
         ]
       },

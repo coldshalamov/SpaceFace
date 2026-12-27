@@ -1,11 +1,20 @@
-import { BoxGeometry, CylinderGeometry, Matrix4, Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 
 // Forge's separate files can all use LOD0_* node names. Only the scene
-// contract identifies the tier. Never touch the player body or a variant.
+// contract identifies the tier. Variants below instead carry all three
+// tiers in one file, with independent finishes on the same tooling.
 const hornet = 'SF_HORNET_PRODUCTION_V1';
 const drifter = 'SF_DRIFTER_PRODUCTION_V1';
 const kestrel = 'SF_K0_KESTREL_BORROWED_TIME_V4';
+const wasp = 'SF_WASP_PRODUCTION_V1';
+const ironback = 'SF_IRONBACK_PRODUCTION_V1';
+const embedded = new Map([
+  ['SF_DRIFTER_HELIX_COURIER', drifter], ['SF_DRIFTER_ARCHIVE_CENSOR', drifter],
+  ['SF_KESTREL_UNDERSTORY_GROWTH', kestrel], ['SF_IRONBACK_PITBORN_JUNK', ironback],
+  ['SF_WASP_SCN_PATROL', wasp], ['SF_WASP_MTS_ESCORT', wasp],
+  ['SF_WASP_FREE_MILITIA', wasp], ['SF_WASP_QUIET_GHOST', wasp],
+]);
 
 // Retain the original normalized stream types and UV seams. Accessors may
 // be shared with another mesh, so never enlarge an original buffer in place.
@@ -64,8 +73,97 @@ function widenWingBands(node, p) {
   appendVertices(p, rows, indices);
 }
 
-// Fold low-sided profiles into existing fixed draws. No motion, hook,
-// lamp, collider, socket or damage node is repurposed.
+function expandPositionRange(p) {
+  const pos = p.getAttribute('POSITION'), xyz = new Float32Array(pos.getCount() * 3);
+  for (let i = 0; i < pos.getCount(); i++) xyz.set(pos.getElement(i, []), i * 3);
+  p.setAttribute('POSITION', pos.clone().setArray(xyz).setNormalized(false));
+}
+
+// The decimator flattened both Ironback hood bands to a single amber
+// triangle on port. Cut the two diagonal stripes into the surviving deck
+// faces, sharing their exact edges and UVs across both existing finishes.
+function cutHoodBands(nodes, prefix) {
+  const draws = ['Armor', 'Warning'].map(key => {
+    const node = nodes.get(prefix + key), p = node.getMesh().listPrimitives()[0];
+    const world = new Matrix4().fromArray(node.getWorldMatrix());
+    return { p, world, local: world.clone().invert(), indices: [], rows: [] };
+  });
+  expandPositionRange(draws[1].p);
+  const cuts = [4.815, 5.185, 5.565, 5.935];
+  function emit(draw, face) {
+    const base = draw.p.getAttribute('POSITION').getCount() + draw.rows.length;
+    for (const v of face) {
+      const point = new Vector3().fromArray(v.POSITION).applyMatrix4(draw.local);
+      draw.rows.push({ ...v, POSITION: point.toArray() });
+    }
+    for (let j = 2; j < face.length; j++) draw.indices.push(base, base + j - 1, base + j);
+  }
+  const distance = v => v.POSITION[0] - (.71 / .70) * (Math.abs(v.POSITION[2]) - 2);
+  let panels = 0;
+  for (const draw of draws) {
+    const { p, world, indices } = draw;
+    const pos = p.getAttribute('POSITION'), idx = p.getIndices().getArray();
+    for (let i = 0; i < idx.length; i += 3) {
+      const ids = [idx[i], idx[i + 1], idx[i + 2]];
+      const points = ids.map(j => new Vector3().fromArray(pos.getElement(j, [])).applyMatrix4(world));
+      if (!points.every(v => v.x > 4 && v.x < 7.2 && Math.abs(v.y - .77) < .005 && Math.abs(v.z) > 1)
+        || points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).y < .14) {
+        indices.push(...ids);
+        continue;
+      }
+      panels++;
+      let face = ids.map((j, k) => ({
+        POSITION: points[k].toArray(), NORMAL: p.getAttribute('NORMAL').getElement(j, []),
+        TEXCOORD_0: p.getAttribute('TEXCOORD_0').getElement(j, []),
+        TANGENT: p.getAttribute('TANGENT').getElement(j, []),
+      }));
+      for (const [band, cut] of cuts.entries()) {
+        const left = [], right = [];
+        for (let j = 0; j < face.length; j++) {
+          const a = face[j], b = face[(j + 1) % face.length];
+          const da = distance(a) - cut, db = distance(b) - cut;
+          if (da <= 0) left.push(a);
+          if (da >= 0) right.push(a);
+          if (da * db >= 0) continue;
+          const t = da / (da - db), split = {};
+          for (const key of Object.keys(a)) split[key] = a[key].map((x, k) => x + t * (b[key][k] - x));
+          left.push(split);
+          right.push(split);
+        }
+        emit(draws[band % 2], left);
+        face = right;
+      }
+      emit(draws[0], face);
+    }
+  }
+  if (panels !== 8) throw new Error('Ironback cutter hood layout changed');
+  for (const { p, rows, indices } of draws) appendVertices(p, rows, indices);
+}
+
+// Forge ironback.py pick_ring: three staggered courses of nine forward-
+// raked picks on each cutter. The fine steel draw disappears at LOD2,
+// so seat the short picks in the existing gunmetal drums.
+function addCutterPicks(add) {
+  const up = new Vector3(0, 1, 0);
+  for (const side of [-1, 1]) for (const [k, x] of [7.35, 8.1, 8.75].entries()) {
+    const r = k === 2 ? .512 : .608;
+    for (let i = 0; i < 9; i++) {
+      const angle = .35 * k + (side > 0 ? .17 : 0) + 2 * Math.PI * i / 9;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const base = new Vector3(x, .05 + r * .92 * s, side * (1.95 + r * .92 * c));
+      const end = new Vector3(x + .05, .05 + (r + .18) * s + .06 * c, side * (1.95 + (r + .18) * c - .06 * s));
+      const axis = end.clone().sub(base), mid = base.lerp(end, .5);
+      add(new CylinderGeometry(.025, .075, axis.length(), 3, 1, true)
+        .applyQuaternion(new Quaternion().setFromUnitVectors(up, axis.normalize())).translate(mid.x, mid.y, mid.z));
+    }
+  }
+  // The cab aerial sets the vertical fit. Omitting it also displaces
+  // the entire centred profile in chase view when the tier switches.
+  add(new CylinderGeometry(.025, .035, .82, 5).translate(4.6, 2.36, .7));
+}
+
+// Fold low-sided profiles into existing draws. No motion, hook, lamp,
+// collider, socket or damage node is repurposed.
 function fitFixtures(node, p, key, sockets) {
   const local = new Matrix4().fromArray(node.getWorldMatrix()).invert();
   const indices = Array.from(p.getIndices().getArray()), rows = [];
@@ -87,17 +185,31 @@ function fitFixtures(node, p, key, sockets) {
     }
     for (const index of geometry.index.array) indices.push(base + index);
   }
-  if (key === 'Warning' || key === 'Livery') {
+  if (key === 'Cutters') {
+    addCutterPicks(add);
+  } else if (key === 'Nacelle') {
+    // The four Wasp finishes still carry their own luminous material, but
+    // the two long engine channels disappear from both cheaper meshes.
+    // Follow the two pitches of the dark recess, not a level chord.
+    expandPositionRange(p);
+    for (const side of [-1, 1]) {
+      for (const [start, end, y0, y1] of [[-7.49, -3, .865, .9], [-3, .60, .9, .848]]) {
+        add(new BoxGeometry(end - start, .034, .12)
+          .rotateZ(Math.atan2(y1 - y0, end - start))
+          .translate((start + end) / 2, (y0 + y1) / 2, side * 4.3));
+      }
+    }
+  } else if (key === 'Lights_Cyan') {
+    // Understory keeps only the curved end caps of the bioluminescent
+    // stripe after simplification. Rejoin them on the same lamp draw.
+    add(new BoxGeometry(14.79, .038, .20).translate(-2.7, 2.31, 0));
+  } else if (key === 'Warning' || key === 'Livery') {
     // Forge ships/kestrel.py: the cyan and orange sponson bands are
     // lacquer, not lamps. Seat shallow strips through the 0.65 m deck.
     // The surviving warning paint is a single bow triangle with a tiny
     // quantization box. Decode it before the compiler refits that draw.
     const warning = key === 'Warning';
-    if (warning) {
-      const pos = p.getAttribute('POSITION'), xyz = new Float32Array(pos.getCount() * 3);
-      for (let i = 0; i < pos.getCount(); i++) xyz.set(pos.getElement(i, []), i * 3);
-      p.setAttribute('POSITION', pos.clone().setArray(xyz).setNormalized(false));
-    }
+    if (warning) expandPositionRange(p);
     for (const side of [-1, 1]) {
       add(new BoxGeometry(warning ? .18 : .90, .04, 2.5).translate(warning ? 1 : 0, .65, side * 4.525));
     }
@@ -120,25 +232,38 @@ function fitFixtures(node, p, key, sockets) {
 }
 
 export async function fitSeparateShipTier(document, assetId, reducePanel) {
-  if (assetId !== hornet && assetId !== drifter && assetId !== kestrel) return;
+  const family = embedded.get(assetId) || assetId;
+  if (![hornet, drifter, kestrel, wasp, ironback].includes(family)) return;
   const root = document.getRoot();
   const asset = root.getDefaultScene()?.getExtras().spacefaceAsset;
-  if (asset?.assetId !== assetId || !['lod1', 'lod2'].includes(asset.lod)) return;
-  const far = asset.lod === 'lod2';
+  if (asset?.assetId !== assetId) return;
+  const inFile = embedded.has(assetId);
+  if (!inFile && !['lod1', 'lod2'].includes(asset.lod)) return;
   const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
-  const prefix = assetId === kestrel ? (far ? 'LOD2_' : 'LOD1_')
-    : assetId === drifter ? 'LOD0_MOTION_HULL_CORE_' : 'LOD0_';
   await MeshoptSimplifier.ready;
+  for (const level of inFile ? [1, 2] : [Number(asset.lod[3])]) {
+    const tier = inFile || family === kestrel ? level : 0;
+    const core = family === drifter || family === ironback ? 'MOTION_HULL_CORE_' : '';
+    fitTier(nodes, family, 'LOD' + tier + '_' + core, level === 2, inFile, reducePanel);
+  }
+}
+
+function fitTier(nodes, assetId, prefix, far, inFile, reducePanel) {
   const keys = ['Hull', 'Mechanical'];
   if (assetId === kestrel) keys.push('Armor', 'MechanicalDark', 'Livery', 'Warning');
+  if ((assetId === kestrel || assetId === wasp) && inFile) keys.push('Lights_Cyan');
+  if (assetId === ironback) {
+    keys.push('MechanicalDark');
+    cutHoodBands(nodes, prefix);
+  }
   for (const key of keys) {
     const node = nodes.get(prefix + key), mesh = node?.getMesh();
     if (!mesh || node.getSkin() || node.getWeights().length || mesh.getWeights().length
       || mesh.listParents().some(p => p !== node && p.propertyType === 'Node')) continue;
     const [p] = mesh.listPrimitives();
     if (!p?.getIndices() || mesh.listPrimitives().length !== 1 || p.listTargets().length) continue;
-    if (key === 'Livery' || key === 'Warning') {
-      fitFixtures(node, p, key);
+    if (key === 'Livery' || key === 'Warning' || key === 'Lights_Cyan') {
+      fitFixtures(node, p, assetId === wasp ? 'Nacelle' : key);
       continue;
     }
     if (assetId === hornet && key === 'Hull') {
@@ -147,12 +272,13 @@ export async function fitSeparateShipTier(document, assetId, reducePanel) {
     }
     // The Drifter's distant engine bells have very few remaining sides.
     // Take more of its savings from the mid-range casing.
-    const error = assetId === drifter ? .002 : assetId === kestrel ? .003 : .004;
-    const fraction = !far ? .65 : assetId === drifter ? .84 : assetId === kestrel ? .70 : .60;
+    const error = assetId === drifter || assetId === wasp ? .002 : assetId === kestrel ? .003 : .004;
+    let fraction = !far ? .65 : assetId === drifter ? .84 : assetId === kestrel ? .70 : .60;
+    if (assetId === wasp) fraction = inFile ? (far ? .52 : .50) : (far ? .82 : .72);
     reducePanel(p, fraction, error, .45);
-    if (!far || key !== 'Mechanical' || assetId === drifter) continue;
+    if (!far || key !== 'Mechanical' || assetId === drifter || assetId === wasp) continue;
     const sockets = assetId === hornet
       ? ['Port', 'Starboard'].map(side => nodes.get('SOCKET_Weapon_' + side)) : null;
-    fitFixtures(node, p, key, sockets);
+    fitFixtures(node, p, assetId === ironback ? 'Cutters' : key, sockets);
   }
 }
