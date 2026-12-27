@@ -736,7 +736,8 @@ export function visualCameraRadius(mesh, footprint, entity = null) {
   const state = installed.get(mesh);
   if (state) return Math.max(footprint, state.cameraRadius);
   const box = data.hull?.userData?.visualBounds || data.visualBounds;
-  if (Array.isArray(box?.size)) return Math.max(footprint, cameraReach(box.center, box.size) + motionTravelPadFor(mesh));
+  const size = box?.size;
+  if (Array.isArray(size)) return Math.max(footprint, cameraReach(box.center, size) + motionTravelPadFor(mesh));
   const cached = data.drawnCullRadius;
   if (!cached) return data.launchPost ? launchPostReach(data.launchPost, footprint) : unmountedReach(entity, footprint);
   let reach = cached.cameraRadius || 0;
@@ -749,13 +750,19 @@ export function visualCameraRadius(mesh, footprint, entity = null) {
   return Math.max(footprint, reach + motionTravelPadFor(mesh));
 }
 
-/** Use authored XZ bounds for view culling without changing gameplay/collision radius. */
-export function entityVisualCullRadius(entity, mesh = null) {
+// A synchronous sweep can reuse both dimensions of a fit. The contact band
+// takes the planar radius, while a pitched camera also needs vertical reach.
+export function entityVisualCullRadius(entity, mesh = null, camera = null, slot = 0) {
   const handoff = handoffs.get(mesh);
   const presence = Math.max(entityPresenceRadius(entity), handoff?.radius || 0);
   const data = mesh && mesh.userData;
   const state = currentEnvelope(mesh, handoff !== undefined);
-  if (state) return Math.max(presence, liveRadius(mesh, state));
+  if (state) {
+    const radius = Math.max(presence, liveRadius(mesh, state));
+    if (camera) camera[slot] = handoff?.cameraRadius ?? state.cameraRadius;
+    return radius;
+  }
+  if (camera) camera[slot] = handoff?.cameraRadius || 0;
   const pad = motionTravelPadFor(mesh);
   const hull = data && data.hull;
   const bounds = hull && hull.userData && hull.userData.visualBounds
@@ -767,6 +774,7 @@ export function entityVisualCullRadius(entity, mesh = null) {
     // Envelope stamps can sit off-origin (a composed body's far parts extend past the
     // authored center); the cull radius must reach the far edge, not just half the size.
     const center = bounds.center;
+    if (camera && !handoff) camera[slot] = cameraReach(center, size) + pad;
     const cx = Array.isArray(center) ? Number(center[0]) || 0 : 0;
     const cz = Array.isArray(center) ? Number(center[2]) || 0 : 0;
     return Math.max(presence, Math.hypot(cx, cz) + Math.hypot(x, z) * 0.5 + pad);

@@ -911,9 +911,9 @@ function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass, rad
   let contact = false;
   if (!onGlass) {
     const rigidRadii = data?.resolvingMarker || data?.hull || data?.fieldPromotionPose ? null : radii;
-    // LOD, pooling and animated layout changes invalidate radii[slot].
+    // LOD, pooling and animated layout changes invalidate both dimensions.
     // Never reuse an earlier survey after that or across a paced yield.
-    const known = rigidRadii?.[slot] && contacts?.[slot];
+    const known = rigidRadii?.flat[slot] && contacts?.[slot];
     contact = known ? known === 1
       : entityInsideNearSolidDeadlineBand(entity, state, mesh, null, rigidRadii, slot);
   }
@@ -4626,7 +4626,7 @@ function entityIsOnDeadlineGlass(entity, state) {
 // per rigid body, only for the duration of a synchronous sweep.
 function sweepRadius(entity, mesh, radii, slot) {
   if (!radii || !mesh) return entityVisualCullRadius(entity, mesh || entity.mesh);
-  return radii[slot] || (radii[slot] = entityVisualCullRadius(entity, mesh));
+  return radii.flat[slot] || (radii.flat[slot] = entityVisualCullRadius(entity, mesh, radii.camera, slot));
 }
 
 /**
@@ -19084,8 +19084,9 @@ export const render = {
     let radii = null;
     if (!paced && world.capacity > 0) {
       radii = this._sweepRadii;
-      if (!radii || radii.length < world.capacity) radii = this._sweepRadii = new Float64Array(world.capacity);
-      else radii.fill(0);
+      if (!radii || radii.flat.length < world.capacity) {
+        radii = this._sweepRadii = { flat: new Float64Array(world.capacity), camera: new Float64Array(world.capacity) };
+      } else radii.flat.fill(0);
     }
     queryOptions.contactIds = collectContactHorizonIds(this, world, radii);
     const query = this._presentationQueries.query(queryOptions);
@@ -19219,7 +19220,9 @@ export const render = {
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
-        const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, visualCameraRadius(mesh, cullRadius));
+        const measured = radii?.flat[slot] ? radii.camera[slot] : 0;
+        const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position,
+          measured > 0 ? Math.max(cullRadius, measured) : visualCameraRadius(mesh, cullRadius));
         const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
           flags, onFrustum, radii, slot, contacts);
         const wantsVisible = mesh.visible !== false;
@@ -19301,7 +19304,7 @@ export const render = {
         // join the cross-owner instance pool once.
         if (this.scene && (userData.authoredAssetState === 'authored' || userData.broodRemainKind)) {
           if (userData.staticPropPooled !== true && userData.staticPropPoolChecked !== true) {
-            if (radii) radii[slot] = 0;
+            if (radii) radii.flat[slot] = 0;
             tryPresentedCall(this, 'static-prop-pool', () => {
               const pooled = poolStaticPropLeaves(this.scene, mesh);
               if (pooled === 0) userData.staticPropPoolChecked = true;
@@ -19309,10 +19312,11 @@ export const render = {
           }
         }
         if (this.scene && userData.retroIdleHotItems && userData.retroIdleHotPooled !== true) {
-          if (radii) radii[slot] = 0;
+          if (radii) radii.flat[slot] = 0;
           syncHostileRetroIdleHotPool(this.scene, mesh, true);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
+        const surveyed = radii?.flat[slot] ? contacts : null;
         const viewRadius = entity ? sweepRadius(entity, mesh, radii, slot) : 0;
         const actor = entity ? refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView) : null;
         const dirty = world.dirtyMasks[slot];
@@ -19432,7 +19436,7 @@ export const render = {
                 && userData.wholeShipLodActiveLevel !== desiredLod
                 && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
             userData.updateLod(desiredLod);
-            if (radii) radii[slot] = 0;
+            if (radii) radii.flat[slot] = 0;
             userData._appliedLodLevel = desiredLod;
           }
           lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
@@ -19440,7 +19444,7 @@ export const render = {
         // Keeper masks remain correctness at every LOD and decorative sleep cadence.
         if (entity && userData.updateCeresCradleLayout) {
           userData.updateCeresCradleLayout(entity, this.state);
-          if (radii) radii[slot] = 0;
+          if (radii) radii.flat[slot] = 0;
         }
         // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
         // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
@@ -19467,8 +19471,13 @@ export const render = {
         // The sim-side activity frame classifies glass/runway at the requested zoom and a fixed
         // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
-        const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
-        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius, mesh);
+        // LOD and animated layouts can replace the box after the approach
+        // check. Refit once for both camera and contact, dropping old marks.
+        const valid = radii?.flat[slot];
+        const refit = !valid && radii && entity ? sweepRadius(entity, mesh, radii, slot) : 0;
+        const glassRadius = Math.max(lodRadius, world.radii[slot] || 0, refit);
+        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius, mesh,
+          valid || refit ? radii.camera[slot] : 0);
         userData.livingMachineAwake = livingMachineAwake(isPlayer, onLiveGlass, typeName, entity,
           drawPosition, bounds, glassSpan);
         if (living) {
@@ -19500,7 +19509,7 @@ export const render = {
           userData.onGlassPendingSince = null;
         }
         const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
-          flags, onLiveGlass, radii, slot, contacts);
+          flags, onLiveGlass, radii, slot, valid ? surveyed : null);
         const wantsVisible = mesh.visible !== false;
         const contactHorizon = submission & SUBMIT_CONTACT;
         // Live-geometry admission, submitted roots only: this arm runs after the
