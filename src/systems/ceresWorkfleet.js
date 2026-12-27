@@ -1027,11 +1027,10 @@ export function stepCeresWorkfleet(owner,dt) {
       RECOVERY_NATIVE.set(job,native);
       const at={...head.pos,rot:head.rot};
       // The flush dock can make the last sub-unit cast touch the carrier even though the
-      // current pose is already within the existing physical docking tolerance. Accept only
-      // a native-clear current pose; tow_attach still validates and creates the real mount.
-      const dockReady=job.index===2&&!carrierReturning
-        &&ceresWorkfleetHeadReturnReady(breaker,head,waypoint,true)
-        &&ceresWorkfleetRecoveryClear(native,state,b,at,at,{headOnly:true}).ok;
+      // current pose is already within the existing physical docking tolerance. A hair of overlap
+      // there, left by a bump on the carrier, would hold for good: tow_attach drives the head off it
+      // onto the seat, then validates and creates the real mount.
+      const dockReady=job.index===2&&!carrierReturning&&ceresWorkfleetHeadReturnReady(breaker,head,waypoint,true);
       const route=dockReady?{ok:true,pose:at}:ceresWorkfleetHeadClearPrefix(native,state,b,at,point);
       if(route.ok)point=route.pose;
       if(!route.ok){headBlocked=true;point={...head.pos,rot:head.rot};job.blockedReason=`head-return-${route.reason}`;}
