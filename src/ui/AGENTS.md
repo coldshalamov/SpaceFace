@@ -1,36 +1,23 @@
-# src/ui/
+# Screens and HUD
 
-DOM/CSS overlay. It reads state and emits gameplay intents; the one direct write is selection it owns, such as `state.player.targetId`.
-Input and platforms: `docs/systems/input.md`, `docs/systems/platforms.md`.
+`uiRoot.js` and `screenManager.js` mount one screen at a time. The UI owns selection
+such as `state.player.targetId` and sends gameplay intents to the simulation.
 
-## Look
+## Look and controls
 
-Stencil, spray and riveted plate, not dark-SaaS cards. The guide is
-[`design/frontend/STATION_STANDARD.md`](../../design/frontend/STATION_STANDARD.md), with
-[`design/frontend/ORRERY.md`](../../design/frontend/ORRERY.md) for atmosphere. Treat their examples as help: what the screen is for, usable
-controls and readable text come first.
+[Station screens](../../design/frontend/STATION_STANDARD.md) use stencil, spray and riveted plate.
+The flight HUD is clear glass. For tight layouts, consider reflow before shrinking type.
+The floor is 12px. [UI bench](../../docs/UI_VISUAL_ITERATION.md) helps check layout and focus.
 
-- Shared tokens: `styles/deckplate.generated.css`, `src/ui/orrery/tokens.js`. Layouts: `src/ui/orrery/` (older ones in
-  the deckplate sheet, which is edited by hand now: nothing generates it). Station head, Market and Bar use `src/ui/orrery/stationStandard.js`.
-- Consider the existing panel treatments (`dp-plate`, `dp-glass`, `dp-mfd`) before a new one. No `backdrop-filter` in flight.
-- On narrow screens, reflow before shrinking type. `scripts/check-type-floor.mjs` enforces 12px.
-- The HUD is clean glass: no cockpit or visor framing, screen-edge arcs or pilot portraits.
-- Motion follows `motionReduce` / `flashReduce` in `src/ui/accessibility.js`. Player-facing text passes `check:player-facing-labels`.
+Shared tokens live in `styles/deckplate.generated.css` (hand-edited) and `orrery/tokens.js`.
+`accessibility.js` exposes `motionReduce` and `flashReduce`. Interactive children of
+`#ui-root` opt into pointer events.
 
-## Where flight messages go
+## Flight messages
 
-A timed decision with buttons goes to the prompt deck. A result goes to a receipt line (`src/ui/toasts.js` / `admitReceipt`). Ongoing state is a HUD
-instrument, an alarm goes to `src/ui/alerts.js`, and a big moment has its own presenter. See `design/HUD_FLIGHT_ATTENTION.md`.
+`promptDeck.js` handles timed choices, hotkeys and gamepad through `offerDecision`.
+Results go to `admitReceipt` in `toasts.js`, ongoing state to HUD instruments
+and alarms to `alerts.js`. [Flight attention](../../design/HUD_FLIGHT_ATTENTION.md) covers the tradeoffs.
 
-## Owners that are easy to miss
-
-- `uiRoot.js` / `screenManager.js`: mounting, one visible screen at a time.
-- `promptDeck.js`: the one flight decision surface (Digit1-9, gamepad, lifecycle). Encounter, inspection, parley, signal, recovery and customs
-  modules are adapters that turn their events into `offerDecision` specs; they own no DOM or keys. Styling is in `styles/prompt-deck.css`.
-- `input.js` here is UI input; `src/systems/input.js` owns the simulation's input.
-- `asteroid/` is the live Asteroid Works; `src/ui/screens/drill.js` is only a helper.
-- Help/Settings owns the list of key binds.
-- Layers: canvas 0 < vignette 5 < HUD and receipts 10–11 < prompt deck 20 < modal backdrop 90 < screens 100 < alerts 1100. `#ui-root` is
-  `pointer-events:none`; interactive children opt in.
-
-[See the changed screen](../../docs/UI_VISUAL_ITERATION.md) for layout, focus, control walks and live game commands.
+`input.js` handles UI input. `src/systems/input.js` handles flight.
+Asteroid Works lives in `asteroid/`. `screens/drill.js` is a helper.

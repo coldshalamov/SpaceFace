@@ -1,15 +1,11 @@
-# src/world/
+# World records
 
-Records, catch-up, and activity class for the sim. Not Three.js.
+`src/systems/world.js` manages sectors, fuel, jumps and discovery.
+`src/systems/factions.js` changes sector ownership during war.
 
-- `activityRuntime.js` publishes simulation and presentation tiers through `changeMembership`. The worker maintains ordered body arrays. The renderer collects sets and publishes changed lists once per pass. Preserve iteration order on retirement and ID reuse. `test/lean-presentation-activity.test.mjs` compares both paths on the same flight.
-- The registered owner is `src/systems/world.js` (sectors, fuel, jump, discovery).
-- This folder does not write credits, cargo, or reputation.
-- `src/systems/factions.js` may set `state.world.sectors[id].owner` on a war flip. Do not also write it here.
-- `stableRecordId` and schema ids are save keys. Bump `schemaVersion` and normalize; do not recycle an id.
-- `src/world/worldCatchup.js` never resolves a fight. Pass `simTime` in. No `Math.random`, no `Date`.
-- Far-row and per-sector caps evict reclaimable rows only. Durable, mission, and player rows stay.
-- `src/world/presentationSources.js` may choose meshes. It must not change outcomes.
-- `src/world/explorationJournal.js` only reads `state.world.discovery`.
+`stableRecordId` and schema IDs are save keys. Capacity limits evict reclaimable rows,
+preserving durable, mission and player records. `worldCatchup.js` leaves fights unresolved.
 
-See `docs/systems/world.md`, `docs/systems/exploration.md`, and `docs/systems/living-world.md`.
+`activityRuntime.js` shares activity tiers with the renderer. Retirement and ID reuse can
+disturb iteration order. `test/lean-presentation-activity.test.mjs` compares worker and
+renderer membership on the same flight.

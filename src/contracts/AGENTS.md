@@ -1,8 +1,6 @@
-# src/contracts/
+# Document contracts
 
-Not the mission board. Pure validators and codecs: combat-lab setup and build codes, sim and scenario documents, evidence and observatory records, render packages, motion banks, asset-release checks, content-factory lint. System pages: `docs/systems/architecture-guard.md` and `docs/systems/missions.md`.
+These pure validators and codecs handle setups, scenarios, evidence and assets.
+`combatLabSetupSchema.js` preserves seed zero. Motion banks animate declared pivots only.
 
-- No bus, registry, DOM, credits, cargo, or combat-kernel writes.
-- A schema-valid setup must still be reproducible. Seed 0 is not coerced to 1 (`combatLabSetupSchema`).
-- Motion banks move declared pivots only. Scale, camera, collider, and simulation-owned channels are rejected at validate time.
-- Player contract pay lives in `src/systems/missions.js` and `src/economy/economyMissionTerms.js`.
+For player contracts, look in `src/systems/missions.js` and `src/economy/economyMissionTerms.js`.

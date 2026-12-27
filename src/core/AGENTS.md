@@ -1,30 +1,18 @@
 # Core
 
-[gameState.js](gameState.js) sets defaults and backend flags. Keep them consistent with
-[save normalization](../save/AGENTS.md). System order and clocks live in the
-[schedule](../sim/AGENTS.md). Reuse `math.js` and the helpers indexed by `scripts/check-helper-copies.mjs`.
+`gameState.js` sets defaults shared with [save normalization](../save/AGENTS.md).
+`simLaneMain.js` sends input and clocks to `wholeSimBrowserWorker.js`.
+`presentationRunner.js` presents committed poses from `renderTable.js` and events from the shared ring.
 
-## Frame and time
+## Timing
 
-- `presentationRunner.js` drives requestAnimationFrame, visibility, restore, frame caps and
-  presentation of committed state. `simLaneMain.js` sends input and clock commands to
-  `wholeSimBrowserWorker.js`. Poses and combat pictures cross via `renderTable.js`, events
-  via the shared ring. Node fixtures use `scripts/test-kit/headlessLoop.mjs`.
-- Inspect live pacing with `window.__SF_WITNESS__` or clock decisions in `test/frame-clock-traces.test.mjs`.
-- Calendar systems run at authored phases even in catch-up. `partitionUpdateSystems(...).updateDt`
-  supplies elapsed simulation time. Table, near and glass use fixed dt. Keepalive runs separately.
-  New Game and restore reset calendar baselines.
-- `periodicClock.js` bounds work per call while preserving backlog. Repair invalid imports
-  separately from rejecting runtime corruption. A blanket time clamp loses valid elapsed time.
-  See `test/calendar-elapsed-time.test.mjs`, `test/sim-clock-catchup.test.mjs` and
-  `test/numeric-update-liveness.test.mjs`.
+For pacing, try `window.__SF_WITNESS__` or `test/frame-clock-traces.test.mjs`.
+Calendar systems use elapsed `updateDt`, including catch-up. Table, near and glass use fixed steps.
+New Game and restore reset calendar baselines. `periodicClock.js` limits work per call
+while carrying backlog forward. Clamping elapsed time can lose valid progress.
 
 ## Physics
 
-`physicsAuthority.js` and Rapier own live physics. `physicsBody` v1 holds shape, density,
-contact overrides, `impactDamageScale`, `fieldResponseMult` and the `collisionProxyManifest`
-shared with measured skins. Bump `physicsBody.revision` when mutating the spec to rebuild the body.
-
-Contact recovery compares solver changes with pre-solve counterpart motion. Repair position
-and velocity while retaining queued impulses and legitimate momentum in the prediction.
-See `test/sg02-contact-sanity-recovery.test.mjs` and `test/sg02-player-contact-give.test.mjs`.
+`physicsAuthority.js` and Rapier rebuild a changed body when `physicsBody.revision` advances.
+Contact recovery compares solver changes with pre-solve motion.
+`test/sg02-contact-sanity-recovery.test.mjs` covers retaining queued impulses and momentum.

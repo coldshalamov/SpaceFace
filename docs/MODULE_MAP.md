@@ -18,38 +18,38 @@
 
 | Folder | Owner / entry module | One-line purpose | Derivation source |
 |---|---|---|---|
-| `src/ai/` | `src/systems/tacticalAI.js` | This library supplies the live tactical AI used by `src/systems/tacticalAI.js` and executed through `src/systems/aiPorts.js`. | `src/ai/AGENTS.md` |
-| `src/audio/` | `src/audio/audioSystem.js` | Presentation; not in the sim update order. `src/audio/audioSystem.js` runs a gesture-started animation frame and never writes gameplay outcomes. | `src/audio/AGENTS.md` |
-| `src/careers/` | `src/careers/ladders/careerLadders.js` | System page: `docs/systems/careers.md`. | `src/careers/AGENTS.md` |
-| `src/characters/` | `src/characters/bellhopRules.js` | Pure rules for Bracket, Ravel, Rubric, Ruckus, Solstice, and Red Kite. | `src/characters/AGENTS.md` |
-| `src/chronicler/` | `src/systems/chronicler.js` | Evidence archive for `state.chronicler`. `src/systems/chronicler.js` is the only writer. | `src/chronicler/AGENTS.md` |
-| `src/combat/` | `src/systems/combat.js` | The shared mechanics library behind the registered `src/systems/combat.js`: weapons, attachments, damage, targeting, cues and contacts. | `src/combat/AGENTS.md` |
-| `src/contracts/` | `src/contracts/combatLabSetupSchema.js` | Not the mission board. | `src/contracts/AGENTS.md` |
-| `src/core/` | `src/core/math.js` | gameState.js sets defaults and backend flags. Keep them consistent with save normalization. | `src/core/AGENTS.md` |
-| `src/data/` | `src/data/factions/index.js` | Data-driven definitions and stable content ids. | `src/data/AGENTS.md` |
-| `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer. | `src/economy/AGENTS.md` |
+| `src/ai/` | `src/systems/tacticalAI.js` | `src/systems/tacticalAI.js` proposes actions and `src/systems/aiPorts.js` executes them. | `src/ai/AGENTS.md` |
+| `src/audio/` | `src/audio/audioSystem.js` | `audioSystem.js` starts one AudioContext after a gesture and mixes outside the simulation. | `src/audio/AGENTS.md` |
+| `src/careers/` | `src/careers/ladders/careerLadders.js` | `ladders/careerLadders.js` owns ladder progress and saves. | `src/careers/AGENTS.md` |
+| `src/characters/` | `src/characters/bellhopRules.js` | Character rules return forces, scores or decisions for the matching adapters in `src/systems/`. | `src/characters/AGENTS.md` |
+| `src/chronicler/` | `src/systems/chronicler.js` | `src/systems/chronicler.js` records facts in `state.chronicler`. | `src/chronicler/AGENTS.md` |
+| `src/combat/` | `src/systems/combat.js` | `src/systems/combat.js` uses these mechanics for weapons, hits and targeting. Duplicate events should leave damage, loot and cues unchanged. | `src/combat/AGENTS.md` |
+| `src/contracts/` | `src/contracts/combatLabSetupSchema.js` | These pure validators and codecs handle setups, scenarios, evidence and assets. `combatLabSetupSchema.js` preserves seed zero. | `src/contracts/AGENTS.md` |
+| `src/core/` | `src/core/gameState.js` | `gameState.js` sets defaults shared with save normalization. `simLaneMain.js` sends input and clocks to `wholeSimBrowserWorker.js`. | `src/core/AGENTS.md` |
+| `src/data/` | `src/data/factions/index.js` | Content IDs link definitions to saves, missions and manifests. Reusing an ID for a different thing can silently change an old save. | `src/data/AGENTS.md` |
+| `src/economy/` | `src/systems/economy.js` | `src/systems/economy.js` writes credits and stock. | `src/economy/AGENTS.md` |
 | `src/features/` | `src/features/proExperiencesBrowser.js` | The production browser's existing UI and prepared-frame owners drive these adapters. | `src/features/proExperiencesBrowser.js` |
 | `src/input/` | `src/input/textEntry.js` | src/input/textEntry.js — the one definition of "the player is typing". | `src/input/textEntry.js` |
 | `src/law/` | `src/law/authorityResponse.js` | Pure deterministic response policy for lawful-jurisdiction incidents. | `src/law/authorityResponse.js` |
-| `src/localization/` | `src/localization/runtime.js` | Copy and layout; not simulated state. | `src/localization/AGENTS.md` |
+| `src/localization/` | `src/localization/runtime.js` | `runtime.js` applies translated copy. | `src/localization/AGENTS.md` |
 | `src/matter/` | `src/matter/aggregateCapture.js` | The merge step of a capture, shared by Gyre Snare and the Pull collector (packet 05: "extract only the reusable pure calculations/transaction seam that the two owners actually need"). | `src/matter/aggregateCapture.js` |
-| `src/missions/` | `src/systems/missions.js` | Helpers for registered `src/systems/missions.js`. Not a tick. | `src/missions/AGENTS.md` |
-| `src/nemesis/` | `src/systems/nemesis.js` | Schema and inference for `state.nemesis`. `src/systems/nemesis.js` is the only writer. | `src/nemesis/AGENTS.md` |
-| `src/observability/` | `src/testing/lab/checkpoint.js` | Player diagnostics use the pure report here. | `src/observability/AGENTS.md` |
-| `src/onboarding/` | `src/systems/onboarding.js` | Pure first-hour predicates. `src/systems/onboarding.js` writes `state.onboarding` and speaks lines. | `src/onboarding/AGENTS.md` |
+| `src/missions/` | `src/systems/missions.js` | `src/systems/missions.js` runs heists after law, physics, tether and facilities. | `src/missions/AGENTS.md` |
+| `src/nemesis/` | `src/systems/nemesis.js` | `src/systems/nemesis.js` owns `state.nemesis`. | `src/nemesis/AGENTS.md` |
+| `src/observability/` | `src/observability/sessionReport.js` | `sessionReport.js` computes player diagnostics locally, without network calls or personal data. | `src/observability/AGENTS.md` |
+| `src/onboarding/` | `src/systems/onboarding.js` | `src/systems/onboarding.js` owns progress and dialogue. Completion comes from live positions and velocities. | `src/onboarding/AGENTS.md` |
 | `src/physicalCargo/` | `src/physicalCargo/breakaway/captureKernel.js` | BREAKAWAY — the capture-fork mechanical kernel, promoted from the BREAKAWAY implementation packet. WHAT THIS IS: a tiny fixed-tick state machine for ONE load entering ONE receiving fork. | `src/physicalCargo/breakaway/captureKernel.js` |
-| `src/presentation/` | `src/systems/presentationOrchestrator.js` | Pure cue data and classifiers; not a registered system. The system is `src/systems/presentationOrchestrator.js` plus `src/systems/presentationAdapters.js`. | `src/presentation/AGENTS.md` |
-| `src/render/` | `src/render/renderer.js` | Rendering · Camera · Visual assets | `src/render/AGENTS.md` |
+| `src/presentation/` | `src/systems/presentationOrchestrator.js` | `src/systems/presentationOrchestrator.js` consumes cue recipes and classifiers through `src/systems/presentationAdapters.js`. | `src/presentation/AGENTS.md` |
+| `src/render/` | `src/render/renderer.js` | `renderer.js` prepares the frame. `src/core/renderUpdatePhase.js` runs `vfx.update` before `drawPreparedFrame`. | `src/render/AGENTS.md` |
 | `src/response/` | `src/response/mercyService/runtime.js` | Mercy Service runtime. One fixed 60 Hz step. | `src/response/mercyService/runtime.js` |
-| `src/runtime/` | `src/runtime/authoritativeSystemManifest.js` | authoritativeSystemManifest.js selects profiles and binds the simulation schedule. Browser, worker and headless flights use `production`. | `src/runtime/AGENTS.md` |
-| `src/save/` | `src/data/saveVersion.js` | The versioned envelope. | `src/save/AGENTS.md` |
+| `src/runtime/` | `src/runtime/authoritativeSystemManifest.js` | `authoritativeSystemManifest.js` binds the schedule to profiles. | `src/runtime/AGENTS.md` |
+| `src/save/` | `src/save/saveSystem.js` | `saveSystem.js` handles save events. `pageSaveHost.js` owns the browser writer and `saveClient.js` connects the active simulation. | `src/save/AGENTS.md` |
 | `src/shipjack/` | `src/shipjack/componentProvenance.js` | Read-only component evidence and shop quotations. | `src/shipjack/componentProvenance.js` |
-| `src/sim/` | `src/sim/runtime/simCommandChannel.js` | Declare each system once in `SYSTEM_DECLARATIONS` in schedule.js. It owns init rank, update order, mode filters, clocks, lanes, capabilities, factories and aliases. | `src/sim/AGENTS.md` |
-| `src/story/` | `src/systems/story.js` | Narrative libraries. `src/systems/story.js` is the registered overlay. | `src/story/AGENTS.md` |
-| `src/systems/` | `src/sim/schedule.js` | Registered systems run in the order declared in `src/sim/schedule.js`. | `src/systems/AGENTS.md` |
+| `src/sim/` | `src/sim/schedule.js` | `schedule.js` declares system order, clocks, modes, factories and aliases in `SYSTEM_DECLARATIONS`. | `src/sim/AGENTS.md` |
+| `src/story/` | `src/systems/story.js` | `src/systems/story.js` presents the story. | `src/story/AGENTS.md` |
+| `src/systems/` | `src/sim/schedule.js` | `src/sim/schedule.js` lists registered updates. Other files here are helpers. | `src/systems/AGENTS.md` |
 | `src/testing/` | `src/testing/lab/index.js` | Deterministic Gameplay Lab — public surface (Phase 3 + Phase 4). | `src/testing/lab/index.js` |
-| `src/ui/` | `src/ui/uiRoot.js` | DOM/CSS overlay. It reads state and emits gameplay intents; the one direct write is selection it owns, such as `state.player.targetId`. | `src/ui/AGENTS.md` |
-| `src/world/` | `src/world/livingWorldViews.js` | Records, catch-up, and activity class for the sim. | `src/world/AGENTS.md` |
+| `src/ui/` | `src/ui/uiRoot.js` | `uiRoot.js` and `screenManager.js` mount one screen at a time. | `src/ui/AGENTS.md` |
+| `src/world/` | `src/systems/world.js` | `src/systems/world.js` manages sectors, fuel, jumps and discovery. | `src/world/AGENTS.md` |
 
 ## Read next
 

@@ -1,10 +1,7 @@
-# src/combat/
+# Combat
 
-The shared mechanics library behind the registered `src/systems/combat.js`: weapons, attachments, damage, targeting, cues and contacts. System
-pages: `docs/systems/combat.md`, `docs/systems/weapons.md`, `docs/systems/massline.md`.
+`src/systems/combat.js` uses these mechanics for weapons, hits and targeting.
+Duplicate events should leave damage, loot and cues unchanged. Adding a field
+to a hashed packet changes replay results.
 
-- Combat emits economy, cargo, reputation and heat intents; it doesn't change that state itself.
-- Damage, attribution, death, loot and cues are deterministic and safe to receive twice.
-- Rope changes usually also touch `src/systems/tetherGameplay.js`, physics and camera focus.
-- Sound and visual cue events are part of the mechanic; keep them when refactoring.
-- `schemas/` holds the JSON shapes for combat documents. Widening a packet the kernel already hashes changes the replay hash.
+For rope behavior, consider `src/systems/tetherGameplay.js`, physics and camera focus together.
