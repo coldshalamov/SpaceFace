@@ -48,6 +48,7 @@ import { hullPhysicsPartitionEpoch } from '../world/activityAdmission.js';
 import { isSwarmRun } from '../core/runState.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULE_BY_ID } from '../data/modules.js';
+import { isRedBarrel } from '../data/redBarrel.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
@@ -1877,6 +1878,15 @@ export const impulseCharges = {
     this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: pos, gain: 0.65 });
   },
 
+  /** Something else in the world went up (a red barrel): the same blast, in the name of whoever set it off. */
+  blastAt(state, { pos, ownerId = null, originId = null, weaponId, radius, fullRadius, impulse, damage, ownDamageCap }) {
+    const assistChain = isPlayerOwnedActor(state, ownerId) ? Object.freeze({
+      rootActorId: state.playerId, rootVerb: 'player_charge', startedAt: simNow(state), startedTick: state.tick | 0,
+      hasSimTime: Number.isFinite(state.simTime), hops: 0 }) : null;
+    return this._blastVictims(state, { pos, ownerId, originId, excludeId: originId, chargeId: weaponId, radius, fullRadius,
+      impulse, damage, ownDamageCap, assistChain, allowPrime: !!assistChain, trigger: 'environment' });
+  },
+
   /**
    * ONE blast body. A thrown plate, a slam-triggered plate and a hull cooking off all shove and
    * hurt through this single loop, so a chain link is the same physics as the verb that started
@@ -1983,7 +1993,7 @@ export const impulseCharges = {
         }
       }
 
-      if (BLAST_DAMAGE_TYPES.has(ent.type) && damage > 0) {
+      if ((BLAST_DAMAGE_TYPES.has(ent.type) || isRedBarrel(ent)) && damage > 0) {
         if (!delivery.accepted && opts.assistChain && ent.id !== state.playerId) {
           stampAssistChain(ent, opts.assistChain);
         }
@@ -1991,8 +2001,8 @@ export const impulseCharges = {
           ? Math.min(1, falloff * radius / (radius - opts.fullRadius)) : falloff;
         let packetDamage = damage * damageFalloff * damageMult;
         // SIM-BOMB-WORTH-A-KEY: your own Bomb can hurt you by at most 10. The push is not reduced.
-        if (ent.id === state.playerId && ownerId === state.playerId && opts.chargeId === 'charge_standard') {
-          packetDamage = Math.min(10, packetDamage);
+        if (ent.id === state.playerId && ownerId === state.playerId) {
+          packetDamage = Math.min(opts.ownDamageCap ?? (opts.chargeId === 'charge_standard' ? 10 : Infinity), packetDamage);
         }
         const packet = scalarHitToDamagePacket({
           damage: packetDamage,

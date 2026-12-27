@@ -9,6 +9,8 @@ import {
   entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, syncEntityTags, tagVersionKey,
 } from '../../core/entityQuery.js';
 import { entityIndexVersion } from '../../core/entityIndexRead.js';
+import { Masks } from '../../core/entity.js';
+import { RED_BARREL } from '../../data/redBarrel.js';
 
 export const PL65_FREED_EVENT = 'plants:pl65:freed';
 
@@ -18,7 +20,7 @@ export const PL65_TUNING = Object.freeze({
   popMinClosingWuS: 9,
   barrelCount: 3,
   barrelMass: 8,
-  barrelRadius: 7,
+  barrelRadius: 9,
   barrelScatterWu: 26,
 });
 
@@ -120,6 +122,7 @@ export const pl65LooseContainer = {
           type: 'debris',
           mass: PL65_TUNING.barrelMass,
           radius: PL65_TUNING.barrelRadius,
+          hull: RED_BARREL.hull, hullMax: RED_BARREL.hull, collisionMask: Masks.PROJECTILE,
           pos: {
             x: container.pos.x + Math.cos(angle) * PL65_TUNING.barrelScatterWu,
             z: container.pos.z + Math.sin(angle) * PL65_TUNING.barrelScatterWu,

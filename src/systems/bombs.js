@@ -46,6 +46,7 @@ import {
 import { bumpCollidesFlipEpoch, entityMembershipVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
+import { isRedBarrel } from '../data/redBarrel.js';
 import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const BOMB_TYPE = 'bomb';
@@ -1528,7 +1529,7 @@ export const bombs = {
         this._publishHitstun(state, ent, { dirX, dirZ, magnitude, ownerId, attackerMass, payloadId: def.id, trigger, hitPos });
       }
       if (isEnvironmentalBody(ent) && def.heat) addEnvironmentHeat(state, ent, def.heat * falloff, { actorId: ownerId });
-      if ((DAMAGE_TYPES.has(ent.type) || faunaBlastEligible(ent)) && (damage > 0 || def.statuses?.length)) {
+      if ((DAMAGE_TYPES.has(ent.type) || isRedBarrel(ent) || faunaBlastEligible(ent)) && (damage > 0 || def.statuses?.length)) {
         const packet = scalarHitToDamagePacket({
           damage: damage * falloff, damageType: def.damageType, pos,
           penetration: def.penetration || 0, heat: def.heat || 0,

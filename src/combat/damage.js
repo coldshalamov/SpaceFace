@@ -36,6 +36,7 @@ import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
 import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { isRedBarrel } from '../data/redBarrel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isLivePatrolPursuit } from '../systems/lawResponseReadModel.js';
@@ -410,7 +411,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       return rejectedResult;
     }
     if (isEnvironmentalBody(target)) addEnvironmentHeat(state, target, packet.heat + (packet.channels.thermal || 0) + (packet.channels.plasma || 0), mergedEnvHeatOrigin(input && input.attackerId, origin));
-    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target) && !isOrbitHeldPlateBody(target)) {
+    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target) && !isOrbitHeldPlateBody(target) && !isRedBarrel(target)) {
       // Same forward order the .filter() + forEach gave — statuses are post-normalize
       // objects, so the match test needs no array of its own.
       const statuses = packet.statuses;

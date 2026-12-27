@@ -42,7 +42,7 @@ function catalogSector(name) {
   return sector;
 }
 
-function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null } = {}) {
+function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null, systems = {} } = {}) {
   const state = {
     simTime: 0, mode, playerId: 1,
     meta: { seed: 4242 },
@@ -68,7 +68,7 @@ function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = 
     },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
-  inst.init({ state, bus, helpers, registry: { get: () => null } });
+  inst.init({ state, bus, helpers, registry: { get: (name) => systems[name] || null } });
   const player = helpers.spawnEntity({ id: 1, type: 'ship', team: 1, mass: 60, pos: { x: 0, z: 0 } });
   state.entities.set(1, player);
   return { state, bus, helpers, inst, player };
@@ -342,7 +342,9 @@ test('PL-63: live combat massline_whip and presentation collision kills trigger,
 
 test('PL-66: barrels spawn per round, detonate on hard impact, and chain into sisters', () => {
   const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 1 };
-  const { state, bus, helpers, inst } = boot(pl66RedBarrels, { mode: 'flight', run });
+  const blasts = [];
+  const { state, bus, inst } = boot(pl66RedBarrels, { mode: 'flight', run,
+    systems: { impulseCharges: { blastAt: (s, blast) => blasts.push(blast) } } });
   assert.equal(barrelSpots(4242, 'helios_core', 1).length, 3);
   tick(inst, state, 0.2);
   const barrels = state.entityList.filter((e) => e.data && e.data.volatileBarrel);
@@ -350,8 +352,6 @@ test('PL-66: barrels spawn per round, detonate on hard impact, and chain into si
   assert.equal(barrels[0].data.name, 'Volatile Barrel');
   // Move two sisters into chain range and hit one hard.
   barrels[1].pos.x = barrels[0].pos.x + 50; barrels[1].pos.z = barrels[0].pos.z;
-  // A wall in blast range: fixed bodies take no shove.
-  const wall = helpers.spawnEntity({ type: 'station', pos: { x: barrels[0].pos.x, z: barrels[0].pos.z + 60 }, radius: 16 });
   // The live receipt shape (physics.js emitPhysicsImpact): no closingSpeed field.
   bus.emit('physics:impact', { aId: barrels[0].id, bId: 1, impulse: 200, preSolveClosingSpeed: 25 });
   const bangs = bus.find(PL66_DETONATED_EVENT);
@@ -360,17 +360,22 @@ test('PL-66: barrels spawn per round, detonate on hard impact, and chain into si
   tick(inst, state, 0.3);
   assert.equal(barrels[1].alive, false, 'sister chain-detonates');
   assert.equal(barrels[2].alive !== false || true, true);
-  // The bang shoves its neighbours away on the live impulse seam: the sister 50 wu out takes
-  // 320 x (1 - 50 / 180) along the line away from the burst.
-  const blast = consumePhysicsCommand(barrels[1])?.impulses || [];
-  assert.equal(blast.length, 1, 'radial impulse queued on the sister in blast range');
-  assert.ok(Math.abs(blast[0].x - PL66_TUNING.blastImpulse * (1 - 50 / PL66_TUNING.blastRadiusWu)) < 1e-6
-    && Math.abs(blast[0].z) < 1e-6, 'the shove points away from the burst');
-  assert.equal(consumePhysicsCommand(wall), null, 'the wall is left standing still');
+  // Each bang is the Bomb's own blast, where the barrel stood, in the name of whoever set the first one off.
+  assert.deepEqual(blasts.map((b) => [b.originId, b.ownerId, b.damage]),
+    [barrels[0], barrels[1]].map((b) => [b.id, 1, PL66_TUNING.blastDamage]));
+  assert.equal(blasts[1].pos.x - blasts[0].pos.x, 50);
   // soft bump never detonates
   const soft = barrels[2];
   bus.emit('physics:impact', { aId: soft.id, bId: 1, impulse: 20, preSolveClosingSpeed: 4 });
   assert.equal(soft.alive !== false, true, 'soft contact survives');
+  // Shots add up. The one that makes the mark sets it off, for the pilot who fired it.
+  const shoot = (amount) => { soft.hull -= amount; bus.emit('combat:damage', { targetId: soft.id, attackerId: 7, origin: { kind: 'weapon' } }); tick(inst, state, 1 / 60); };
+  soft.pos.x = 5000;
+  shoot(PL66_TUNING.detonateDamage - 1);
+  assert.notEqual(soft.alive, false, 'a scratch does not');
+  shoot(1);
+  assert.equal(soft.alive, false);
+  assert.equal(blasts.at(-1).ownerId, 7);
   inst.destroy();
 });
 

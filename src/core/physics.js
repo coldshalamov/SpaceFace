@@ -35,6 +35,7 @@ import {
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
 import { arenaFloorLawFor, isFloorLawBody } from '../data/arenaFloorLaw.js';
+import { isRedBarrel } from '../data/redBarrel.js';
 import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
@@ -2562,7 +2563,10 @@ function copySegmentHit(out, hit) {
 // A proxy's broad circle can contain open mouths and corridors.
 function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius, entry, moving = false) {
   hit.y = hit.ny = undefined;
-  if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
+  // A red barrel lies under the overhead pilot's guns. What the pointer covers, a level shot hits.
+  if (isFloorLawBody(tgt) && owner && (start.y || end.y || !isRedBarrel(tgt))) {
+    return owner.sweepFloorBody(hit, tgt, start, end, radius);
+  }
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
   const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
     ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
