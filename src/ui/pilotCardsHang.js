@@ -47,25 +47,29 @@ html:not(.sf-reduce-motion) .pc__exits .pc__card:not([data-chosen]) { animation:
 
 // The last pick can unmount the modal synchronously. Put inert impressions
 // outside the screen stack before sending the intent. A refusal cancels them.
-export function sendHandAway(cards, doc) {
+export function sendHandAway(cards, doc, chosen) {
   const still = doc.documentElement?.classList?.contains('sf-reduce-motion');
   const layer = doc.createElement('div');
   layer.className = 'pc__exits';
   layer.setAttribute('aria-hidden', 'true');
   layer.inert = true;
+  // Read the whole hand before taking a plate out of the grid. Either
+  // geometry or CSS zoom can force layout after a live button changes.
   const plates = [];
   for (const card of cards) {
-    if (still && !card.dataset.chosen) continue;
-    const r = card.getBoundingClientRect?.();
+    if (still && card !== chosen) continue;
     const plate = card.firstElementChild;
-    if (!r?.width || !card.cloneNode || !plate) continue;
+    if (!card.cloneNode || !plate) continue;
+    const r = card.getBoundingClientRect?.();
+    if (r?.width) plates.push([card, plate, r, card.currentCSSZoom || 1]);
+  }
+  for (const [card, plate, r, z] of plates) {
     // Keep the decoded print under the stamp. Cloning an image can
     // start another load and leave solid paper for the entire strike.
     const copy = card.cloneNode(false);
-    plates.push([card, plate]);
+    if (card === chosen) copy.dataset.chosen = '1';
     copy.appendChild(plate);
     copy.tabIndex = -1;
-    const z = card.currentCSSZoom || 1;
     Object.assign(copy.style, {
       left: r.left / z + 'px', top: r.top / z + 'px',
       width: r.width / z + 'px', height: r.height / z + 'px',
@@ -75,9 +79,9 @@ export function sendHandAway(cards, doc) {
   if (!layer.children.length) return null;
   doc.body.appendChild(layer);
   const timer = setTimeout(() => layer.remove(), still ? 190 : 350);
-  return () => {
+  return (restore = false) => {
     clearTimeout(timer);
-    for (const [card, plate] of plates) card.appendChild(plate);
+    if (restore) for (const [card, plate] of plates) card.appendChild(plate);
     layer.remove();
   };
 }

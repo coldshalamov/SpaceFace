@@ -54,7 +54,9 @@ class FakeEl {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   append(...nodes) { for (const n of nodes) { if (typeof n === 'string') this._text += n; else this.appendChild(n); } }
-  appendChild(n) { n.parentNode = this; this.children.push(n); return n; }
+  get firstElementChild() { return this.children[0] || null; }
+  remove() { this.parentNode?.removeChild(this); }
+  appendChild(n) { n.parentNode?.removeChild(n); n.parentNode = this; this.children.push(n); return n; }
   removeChild(n) { this.children = this.children.filter((c) => c !== n); n.parentNode = null; return n; }
   replaceChildren() { for (const c of this.children) c.parentNode = null; this.children = []; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
@@ -235,10 +237,10 @@ test('FX-CARD-FACE prints only the strip, poster, rule, optional pair and foot o
     assert.deepEqual(parts(plate), ['pc__top', 'pc__art', 'pc__body', 'pc__foot']);
     const [strip, art, body, foot] = plate.children;
     const face = pilotCardFace(state, card.dataset.nodeId);
-    assert.deepEqual(parts(strip), face.rank ? ['pc__branch', 'pc__pips'] : ['pc__branch']);
-    assert.deepEqual(parts(art), ['pc__poster']);
+    assert.deepEqual(parts(strip), ['pc__stamp', 'pc__branch', ...(face.rank ? ['pc__pips'] : [])]);
+    assert.deepEqual(parts(art), ['pc__underprint', 'pc__poster']);
     assert.deepEqual(parts(body), ['pc__name', 'pc__text', ...(face.composes || face.bend || face.prospect ? ['pc__composes'] : [])]);
-    assert.deepEqual(parts(foot), ['pc__key', 'pc__take']);
+    assert.deepEqual(parts(foot), ['pc__key', 'pc__take', ...(face.volley ? ['pc__volley'] : [])]);
     if (face.rank) assert.ok(card.getAttribute('aria-label').includes(face.tag));
   }
 });
@@ -303,6 +305,34 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   assert.equal(second.bus.of('run:pilotCardChosen').length, 0);
 });
 
+test('a pick measures the intact hand, moves its prints and restores them on refusal', () => {
+  const { view, doc, bus } = mountView(runState());
+  const plates = view.cards.map(card => card.firstElementChild);
+  const intact = () => view.cards.every((c, i) => c.firstElementChild === plates[i] && !c.dataset.chosen);
+  for (const [i, card] of view.cards.entries()) {
+    card.cloneNode = () => doc.createElement('button');
+    card.getBoundingClientRect = () => {
+      assert.ok(intact(), 'all three prints are seated during measurement');
+      return { left: i * 202, top: 12, width: 200, height: 320 };
+    };
+    Object.defineProperty(card, 'currentCSSZoom', {
+      get() { assert.ok(intact(), 'zoom is also read before any writes'); return 2; },
+    });
+  }
+  assert.equal(view.choose(1), true);
+  const layer = doc.body.firstElementChild;
+  assert.equal(layer.children.length, 3);
+  assert.equal(layer.inert, true);
+  assert.deepEqual(layer.children.map(copy => copy.dataset.chosen), [undefined, '1', undefined]);
+  assert.deepEqual(layer.children.map(copy => copy.style.left), ['0px', '101px', '202px']);
+  assert.ok(layer.children.every((copy, i) => copy.firstElementChild === plates[i]));
+  assert.ok(layer.children[1].textContent.includes('Taken'));
+  bus.emit('run:pilotCardRejected', { reason: 'stale' });
+  assert.equal(doc.body.children.length, 0);
+  assert.ok(intact());
+  view.destroy();
+});
+
 test('the final strike survives a synchronous close without taking input', () => {
   const state = runState();
   const { view, doc, bus } = mountView(state);
@@ -315,13 +345,18 @@ test('the final strike survives a synchronous close without taking input', () =>
   const layer = doc.body.children[0];
   assert.equal(layer.inert, true);
   assert.equal(layer.children[1].dataset.chosen, '1');
-  layer.remove = () => doc.body.removeChild(layer);
+  assert.equal(layer.children[1].firstElementChild.className, 'pc__plate');
 });
 
 test('a second banked pick shows the fresh hand in place and restarts the breath', () => {
   const state = runState({ banked: 2 });
-  const { view, clock, closes } = mountView(state);
+  const { view, clock, closes, doc } = mountView(state);
+  for (const card of view.cards) {
+    card.getBoundingClientRect = () => ({ left: 0, top: 20, width: 300, height: 500 });
+    card.cloneNode = () => doc.createElement('button');
+  }
   view.key(key('1'));
+  assert.equal(doc.body.firstElementChild.className, 'pc__exits');
   state.run.pilot.banked = 1;
   state.run.pilot.offer = null;
   view.tick(clock.t + 100);
@@ -330,6 +365,7 @@ test('a second banked pick shows the fresh hand in place and restarts the breath
   clock.t += 5000;
   view.tick(clock.t);
   assert.deepEqual(view.cards.map((c) => c.dataset.nodeId), ['gunner_drum', 'ghost_cloak']);
+  assert.equal(doc.body.firstElementChild, null, 'the spent hand cannot cover the next offer');
   assert.equal(closes.length, 0, 'the fresh hand got a fresh breath');
   view.key(key('1'));
   assert.equal(view.elements.status.textContent, '');

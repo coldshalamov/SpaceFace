@@ -101,12 +101,10 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__foot,
 .pc__hand .pc__card:is(:hover,:focus-visible,[data-chosen]) .pc__foot { background:var(--pc-flood); color:#110f0a; }
 .pc__hand .pc__card:is(:hover,:focus-visible,[data-chosen]) .pc__foot::after { opacity:1; }
-@media (prefers-reduced-motion:no-preference) {
-  html:not(.sf-reduce-motion, .sf-reduce-flash) .pc__hand .pc__card:is(:hover,:focus-visible) .pc__foot::after {
-    animation:pc-engage 170ms ease-out both;
-  }
-  @keyframes pc-engage { from { translate:-9px 0; } 65% { translate:2px 0; } to { translate:0; } }
+html:not(.sf-reduce-motion, .sf-reduce-flash) .pc__hand .pc__card:is(:hover,:focus-visible) .pc__foot::after {
+  animation:pc-engage 170ms ease-out both;
 }
+@keyframes pc-engage { from { translate:-9px 0; } 65% { translate:2px 0; } to { translate:0; } }
 @container (max-width:305px) {
   .pc__top { gap:6px; }
   .pc__top .pc__pip { width:12px; }

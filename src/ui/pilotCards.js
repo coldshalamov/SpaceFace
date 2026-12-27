@@ -597,7 +597,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   }
 
   function clearChosenState() {
-    pending?.cancelStrike?.();
+    pending?.finishStrike?.(true);
     delete hand.dataset.struck;
     for (let i = 0; i < cards.length; i += 1) {
       delete cards[i].dataset.chosen;
@@ -663,7 +663,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
-      if (pending?.kind === 'reroll') sendHandAway(cards, doc);
+      // The next hand takes over this space. Only the final stamp rides
+      // back into flight. A reroll simply deals the replacements.
+      pending?.finishStrike?.();
       delete hand.dataset.struck;
       hand.replaceChildren();
       cardTakes = [];
@@ -714,15 +716,15 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (pending) return false;
     pending = { kind: 'card', at: now(), index };
     // Answer the press immediately while waiting for the owner.
+    pending.finishStrike = sendHandAway(cards, doc, cards[index]);
     cards[index].dataset.chosen = '1';
     cardTakes[index].textContent = 'Taken';
-    pending.cancelStrike = sendHandAway(cards, doc);
-    if (pending.cancelStrike) hand.dataset.struck = '1';
+    if (pending.finishStrike) hand.dataset.struck = '1';
     // The stamp comes down on the one you took. Swarm's rank receipt strikes it, heavier for each rank held;
     // a Tumbler refit is no rank, so nothing answers for it but this.
     if (state.run?.ruleset !== 'swarm' || current.faces[index].id === SWARM_TUMBLER_OFFER.id) emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
     // The others drop away on their chains, unless reduced motion leaves them out of the picture.
-    if (pending.cancelStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
+    if (pending.finishStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
       emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.36 });
     }
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
