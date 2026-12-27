@@ -81,11 +81,11 @@ function destructionCensus(system) {
 // The render loop advances the rupture immediately after the phase lifecycle (vfx.js update), which
 // is what resolves the fan's on-glass visibility. A test that skips it sees a latched fan as absent.
 function advanceExplosion(system, dt = 0.2) {
+  // Delayed fractures become visible on the world clock, even when this
+  // fixture advances the phase lifecycle without a full simulation tick.
+  system.state.simTime = (system.state.simTime ?? 0) + dt;
   system._explosions.update(dt, system._explosionEmitter);
-  system._explosionRupture?.update(
-    Number.isFinite(system.state && system.state.simTime) ? system.state.simTime : 0,
-    system.state && system.state.settings,
-  );
+  system._explosionRupture?.update(system.state.simTime, system.state.settings);
 }
 
 const asteroidPayload = {

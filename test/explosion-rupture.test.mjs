@@ -285,7 +285,14 @@ test('FX-41 environment detonation transports one authored burn from breach thro
   for(let i=0;i<80;i++) step(0.01);
   assert.deepEqual(phases.map(a=>a[1]),['ignition','roll','curl','secondary','debris','residue']);
   assert.deepEqual(sprites.map(a=>a[0]),[0,4,4,4,4,2]);
-  assert.ok(sprites.every(a=>a[10]===31 && a[11]===e.impulseZ && e.impulseZ > -6));
+  // Flash, plug, secondary and smoke ride the moving breach. The two jets
+  // escape opposite lips of the fault in that same moving frame.
+  assert.ok(e.impulseZ > -6);
+  for (const i of [0,1,4,5]) assert.deepEqual(sprites[i].slice(10,12), [31,e.impulseZ]);
+  const forward = sprites[2][11] - e.impulseZ, back = sprites[3][11] - e.impulseZ;
+  assert.ok(forward > 0 && back < 0 && forward > -back, 'vent outruns its backwash');
+  assert.ok(Math.abs(sprites[2][10] - 31) < forward && Math.abs(sprites[3][10] - 31) < -back,
+    'the breach normal sets the dominant axis of both jets');
   assert.ok(sprites.at(-1)[4] > sprites[1][4] && sprites.at(-1)[8]===0);
   assert.equal(h.activeEffectLights(),1);
   step(1);

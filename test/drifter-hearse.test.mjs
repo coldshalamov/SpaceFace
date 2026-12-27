@@ -61,7 +61,10 @@ test('the black hearse fits pilot and catalog without repainting the cab or repl
   assert.ok(donor.geometry !== fitted.geometry && donor.material !== fitted.material);
   assert.ok(leaf(catalog, 'BrushedMetal').geometry === fitted.geometry);
   assert.ok(leaf(catalog, 'BrushedMetal').material.map === fitted.material.map);
-  assert.equal(fitted.material.customProgramCacheKey(), donor.material.customProgramCacheKey());
+  const intact = donor.material.customProgramCacheKey();
+  assert.equal(leaf(catalog, 'BrushedMetal').material.customProgramCacheKey(), intact);
+  assert.equal(fitted.material.customProgramCacheKey(), intact + '|sf-plating-breach-1',
+    'only the live pilot adds plating damage to the original surface shader');
   assert.ok(fitted.material.map.isDataTexture && fitted.material.map.image.width === 256);
   assert.equal(coreDraws(pilot), coreDraws(traffic));
   assert.ok(fitted.geometry.index.count / 3 < 1700);

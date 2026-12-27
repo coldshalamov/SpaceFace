@@ -265,8 +265,16 @@ for (const [defId, bells, radii] of [
       const stations = u.uCenters.value;
       assert.ok(new THREE.Vector3().fromArray(stations, first).distanceTo(pos) < 0.001);
       const tangent = new THREE.Vector3().fromArray(stations, first + 4).sub(pos).normalize();
-      assert.ok(tangent.dot(new THREE.Vector3().copy(samples[1]).sub(pos).normalize()) > 0.999,
-        'each jet follows its own first recorded chord');
+      assert.ok(tangent.dot(aim) > 0.99, 'the hot jet leaves along its own bell axis');
+      // The hot throat blends into the trail over four bell radii. Check
+      // the first station past that blend, still on the first flown chord.
+      const spacing = u.uJetLength.value / (u.uCenterCount.value - 1);
+      const station = Math.ceil(4 * r / spacing);
+      const chord = new THREE.Vector3().copy(samples[1]).sub(pos);
+      assert.ok(station * spacing <= chord.length(), 'the fixture spans the join');
+      const joined = new THREE.Vector3().fromArray(stations, first + 4 * station).sub(pos);
+      assert.ok(joined.distanceTo(chord.setLength(station * spacing)) < .001,
+        'each jet rejoins its own first recorded chord');
       assert.ok(new THREE.Vector3().copy(samples[0]).distanceTo(pos) < 0.001, name);
       return samples[0];
     });

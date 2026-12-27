@@ -51,10 +51,12 @@ test('kinetic and rail recipes resolve to sharpened Mach-tracer flight', () => {
 test('bolt shader carries Mach-tracer cores for kinetic and rail', () => {
   const pool = new EnergyBoltPool(null, { capacity: 2 });
   const frag = pool.material.fragmentShader;
-  assert.match(frag, /machDiamonds/, 'kinetic shock-diamond flicker');
-  assert.match(frag, /machCore/, 'kinetic needle core');
-  assert.match(frag, /railNeedle/, 'rail white-hot needle');
-  assert.match(frag, /railHalo/, 'rail ionized halo');
+  const kinetic = frag.slice(frag.indexOf('vVariant < 2.5'), frag.indexOf('vVariant < 3.5'));
+  const rail = frag.slice(frag.indexOf('vVariant < 3.5')).split('} else')[0];
+  assert.match(kinetic, /diamonds = .*uBoltFlicker.*boltWave.*boltClock/, 'kinetic shock-diamond flicker');
+  assert.match(kinetic, /needle = core \* core;\s*body = .*needle.*diamonds/, 'kinetic needle core');
+  assert.match(rail, /needle = pow\(.*across.*10\.0\)/, 'rail white-hot needle');
+  assert.match(rail, /halo = pow\(.*across.*2\.6\)[\s\S]*body = .*needle.*halo/, 'rail ionized halo');
   pool.dispose();
 });
 
