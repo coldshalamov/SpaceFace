@@ -539,8 +539,8 @@ test('LIFE-63 scan A, save, Continue, scan B: known targets stay known, B earns 
       const a1Back = rState.entityList.find((e) => e.data?.worldRecordId === 'record_life63_a1');
       const a2Back = rState.entityList.find((e) => e.data?.worldRecordId === 'record_life63_a2');
       assert.ok(a1Back && a2Back, 'both scanned wrecks respawn after Continue');
-      assert.notEqual(a1Back.id, straight.wrecks.a1.id, 'fixture: Continue renumbers A1');
-      assert.notEqual(a2Back.id, straight.wrecks.a2.id, 'fixture: Continue renumbers A2');
+      assert.equal(a1Back.id, straight.wrecks.a1.id, 'Continue keeps the saved wreck id for A1');
+      assert.equal(a2Back.id, straight.wrecks.a2.id, 'Continue keeps the saved wreck id for A2');
       const rInvestigated = [];
       resumed.sim.bus.on('signal:investigated', (r) => rInvestigated.push(r.signalId));
 
@@ -552,13 +552,13 @@ test('LIFE-63 scan A, save, Continue, scan B: known targets stay known, B earns 
 
       const rOwn = rState.signalInvestigation;
       const rA1 = rOwn.records[sigOf(a1Back)];
-      assert.equal(rA1?.scanCount, straightA1.scanCount, 'A1 stays known: scan count survives renumbering');
+      assert.equal(rA1?.scanCount, straightA1.scanCount, 'A1 stays known: scan count survives Continue');
       assert.equal(rA1?.stage, straightA1.stage, 'A1 stays known: classification stage survives');
       assert.equal(rOwn.trackedId, sigOf(a1Back), 'tracking follows A1 to its current id');
-      assert.equal(rOwn.records[a1Sig], undefined, 'no record custody remains under the recycled numeric id');
-      assert.equal(rOwn.completed[a1Sig], undefined, 'no completed custody remains under the recycled numeric id');
-      assert.ok(rOwn.completed[sigOf(a2Back)], 'completed A2 custody follows the renumbered entity');
-      assert.equal(rOwn.completed[sigOf(a2Back)].signalId, sigOf(a2Back), 'A2 receipt repoints at the current signal id');
+      assert.equal(rOwn.records[a1Sig], rA1, 'A1 keeps its saved record under the saved id');
+      assert.equal(rOwn.completed[a1Sig], undefined, 'A1 was not completed before the save');
+      assert.ok(rOwn.completed[sigOf(a2Back)], 'completed A2 custody follows the saved entity');
+      assert.equal(rOwn.completed[sigOf(a2Back)].signalId, sigOf(a2Back), 'A2 receipt names the current signal id');
       assert.deepEqual(rInvestigated, [], 'completed A2 is not re-earned after Continue');
 
       const wreckBBack = resumed.addRecordWreck('record_life63_b', 600);
@@ -622,14 +622,14 @@ test('LIFE-63R transient persistent target rebinds via remap; sparse stamp fails
       const richBack = rState.entityList.find((e) => e.data?.name === 'MV Rich');
       const sparseBack = rState.entityList.find((e) => e.data?.fixtureTag === 'life63_sparse');
       assert.ok(richBack && sparseBack, 'both persistent targets respawn after Continue');
-      assert.notEqual(richBack.id, rich.id, 'fixture: Continue renumbers the rich target');
-      assert.notEqual(sparseBack.id, sparse.id, 'fixture: Continue renumbers the sparse target');
+      assert.equal(richBack.id, rich.id, 'Continue keeps the saved rich target id');
+      assert.equal(sparseBack.id, sparse.id, 'Continue keeps the saved sparse target id');
       const rOwn = rState.signalInvestigation;
-      // save:loaded already rebound the rich target — no pulse has run in this realm yet.
-      assert.equal(rOwn.records[sigOf(richBack)]?.scanCount, 2, 'rich custody rebinds via remap at save:loaded');
-      assert.equal(rOwn.records[richSig], undefined, 'no rich custody remains under the old number');
-      assert.equal(rOwn.trackedId, sigOf(richBack), 'rich tracking follows the renumbering');
-      assert.equal(rOwn.records[sparseSig], undefined, 'sparse custody purges fail-closed instead of migrating');
+      // Saved persistent rows reclaim their ids, so both records remain on their saved keys.
+      assert.equal(rOwn.records[sigOf(richBack)]?.scanCount, 2, 'rich custody stays on its saved id at save:loaded');
+      assert.equal(rOwn.records[richSig], rOwn.records[sigOf(richBack)], 'rich record stays under the saved id');
+      assert.equal(rOwn.trackedId, sigOf(richBack), 'rich tracking stays on the saved id');
+      assert.equal(rOwn.records[sparseSig], undefined, 'sparse custody still purges fail-closed without a descriptor');
       assert.equal(rOwn.records[sigOf(sparseBack)], undefined, 'sparse body starts unrecorded in the new realm');
 
       // Arrival finish runs on the rebound identity, never the stale pre-sweep id.

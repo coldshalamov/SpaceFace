@@ -232,3 +232,22 @@ test('a load into a corridor sector hangs the line fresh, and the record is re-r
   const ashfall = helpers.spawned.slice(3).filter((e) => e.data.portraitSectorId === 'sector_ashfall_reach');
   assert.equal(ashfall.length, 4, 'the famous hull joined the line');
 });
+
+test('Continue resets the transient line ledger and rebuilds once at the load boundary', () => {
+  const bus = stubBus();
+  const helpers = stubHelpers();
+  const state = fixtureState({ sectorId: 'sector_helios_prime' });
+  const system = boot(bus, state, helpers);
+  system.update(0.5, state);
+  assert.equal(helpers.spawned.length, 3, 'the line hangs in Helios');
+  // A restore clears every live body first; reused ids must not be removed by the stale ledger.
+  for (const ent of helpers.spawned) state.entities.delete(ent.id);
+  const reused = { id: helpers.spawned[0].id, alive: true };
+  state.entities.set(reused.id, reused);
+  helpers.spawned.length = 0;
+  bus.emit('save:loaded', {});
+  assert.equal(helpers.removed.length, 0, 'save:loaded never removes a stale id that now names another body');
+  assert.equal(helpers.spawned.length, 3, 'save:loaded rebuilds the line once');
+  system.update(0.5, state);
+  assert.equal(helpers.spawned.length, 3, 'the next update does not double-spawn the line');
+});

@@ -119,6 +119,18 @@ export const special500PortraitBuoys = {
     this.state = ctx.state || null;
     this._off = [
       this.bus.on('ui:talkContact', (payload) => this._onTalkContact(payload || {})),
+      // Transient line: a Continue clears the bodies and rebuilds them from the saved reads.
+      // The per-state ledger outlives the cleared entities, so reset it or the same-sector
+      // check thinks the line still stands and never materializes it again.
+      this.bus.on('save:loaded', () => {
+        const state = this.state || ctx.state;
+        const rt = runtime(state);
+        rt.lastSectorId = null;
+        rt.lineSectorId = null;
+        rt.entityIds.length = 0;
+        // Rebuild at the load boundary so the line is present on the first restored tick.
+        this.update(0, state);
+      }),
     ].filter((off) => typeof off === 'function');
   },
 

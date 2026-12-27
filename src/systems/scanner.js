@@ -292,7 +292,9 @@ function remappedEntityForRecord(state, record) {
   const remap = state && state.sessionEntityIdRemap;
   if (!remap || typeof remap.get !== 'function') return null;
   const mapped = remap.get(String(record.entityId)) ?? remap.get(record.entityId);
-  if (mapped == null || mapped === record.entityId) return null;
+  if (mapped == null) return null;
+  // Saved rows now reclaim their own ids, so a restore map can prove the same id with a
+  // fresh occupant generation; a descriptor match still has to prove it is the same body.
   const moved = liveEntityById(state, mapped);
   if (!moved) return null;
   const proofStamp = { ...stamp };
@@ -336,10 +338,13 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     const parked = isParkedSignalKey(id);
     if (!entityForm && !parked) continue;
     if (entityForm && Number(id.slice('signal:entity:'.length)) !== Number(record.entityId)) continue;
-    let entity = record.entityStable ? recordEntity(state, record) : null;
+    const current = record.entityStable ? recordEntity(state, record) : null;
+    let entity = current;
     if (!entity && record.entityStable) entity = remappedEntityForRecord(state, record);
     if (!entity) continue;
-    if (entityForm && entity.id === record.entityId) continue;
+    // A restored body keeps its saved id but is stamped with a fresh occupant generation;
+    // enter the plan so its stamp is refreshed instead of purging the custody as dead.
+    if (entityForm && entity.id === record.entityId && entity === current) continue;
     plan.push({ staleId: id, record, entity, parked, freshId: `signal:entity:${entity.id}` });
   }
   // Phase 2: detach every stale record/completed/tracked ref before attaching any.

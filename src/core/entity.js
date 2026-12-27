@@ -152,6 +152,9 @@ export function allocateEntityId(state) {
     throw new TypeError('allocateEntityId requires simulation state');
   }
   const entities = state.entities instanceof Map ? state.entities : null;
+  // Restore-scoped saved entity ids: a sector rebuild runs before the saved bodies are
+  // respawned, so it must not hand their numbers to a regenerated body.
+  const reserved = state.restoreReservedEntityIds;
   while (Array.isArray(state.freeIds) && state.freeIds.length > 0) {
     const recycled = state.freeIds.pop();
     // A recycled id is only free when it is a usable positive integer that no live entity
@@ -159,13 +162,14 @@ export function allocateEntityId(state) {
     if (!Number.isSafeInteger(recycled) || recycled < 1) continue;
     if (worldLedgerHoldsId(state.world, recycled)) continue;
     if (entities && entities.has(recycled)) continue;
+    if (reserved && reserved.has(recycled)) continue;
     return recycled;
   }
   if (!Number.isSafeInteger(state.nextEntityId) || state.nextEntityId < 1) {
     throw new TypeError('allocateEntityId requires a positive integer nextEntityId');
   }
   let id = state.nextEntityId;
-  while (worldLedgerHoldsId(state.world, id) || (entities && entities.has(id))) {
+  while (worldLedgerHoldsId(state.world, id) || (entities && entities.has(id)) || (reserved && reserved.has(id))) {
     id += 1;
     // An occupied MAX_SAFE_INTEGER must fail closed: past 2^53 an increment stops moving and
     // every publish would alias onto an unsafe integer.

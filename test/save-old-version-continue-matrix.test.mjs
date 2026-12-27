@@ -65,8 +65,9 @@ function assertRestored(state, envelope, attached) {
     const target = state.entityList.find(entity => entity.data?.fixtureMarker === 'continue-crate');
     assert.ok(target, 'saved cargo crate survives Continue');
     assert.equal(tether.active, true);
-    assert.equal(tether.targetId, target.id, 'first restored input sees the same remapped body as the line');
-    assert.notEqual(target.id, envelope.data.player.tether.targetId, 'case exercises an actual ID remap');
+    assert.equal(tether.targetId, target.id, 'first restored input sees the same body as the line');
+    assert.equal(target.id, envelope.data.player.tether.targetId, 'saved cargo crate keeps its saved id across Continue');
+    assert.notEqual(player.id, envelope.data.entities.player.id, 'case exercises an actual player ID remap');
     assert.equal(attachment.state, 'active');
     assert.equal(attachment.ownerId, player.id);
     assert.equal(attachment.targetId, target.id);

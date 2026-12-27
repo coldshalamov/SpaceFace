@@ -49,7 +49,13 @@ export function createBracket() {
       on('game:newGame', () => this.newGame());
       on('save:restoring', () => { this._restoring = true; this._cancel(false); });
       on('save:loaded', () => { this._removeAll(); this._reset(); this._sync(); });
-      on('sector:enter', () => { this._removeAll(); this._reset(); this._sync(); });
+      on('sector:enter', () => {
+        // A restore enters the sector before save:loaded rebuilds the court. Building here
+        // would spawn one court only to remove it and spawn a second, leaving extra births
+        // and stale bodies in the restored world.
+        if (this.state?.restoreInProgress === true) return;
+        this._removeAll(); this._reset(); this._sync();
+      });
       on('sector:exit', () => { this._removeAll(); this._reset(); });
     },
     _reset() {
