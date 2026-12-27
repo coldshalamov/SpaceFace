@@ -64,6 +64,30 @@ function texel(bake, x, z, direction = false) {
   return (direction ? bake.direction : bake.layers).subarray(index, index + 4);
 }
 
+test('each smelter lights the apron and its two shoulders without shining through the back wall', () => {
+  const hall = planFoundryHall();
+  const spec = buildFoundryLightBakeSpec(hall);
+  const furnaces = hall.solids.filter(piece => piece.obstacle === 'smelter');
+  assert.equal(furnaces.length, 12);
+  for (const { local: { x, z }, halfX, halfZ, id } of furnaces) {
+    // Isolate this mouth from neighbouring floor grates and work lamps.
+    const lamp = spec.lamps.find(l => l.layer === 1 && l.x === x && l.z === z + halfZ + 1);
+    const box = spec.occluders.find(b => b.x === x && b.z === z);
+    assert.ok(lamp && box, id);
+    const area = { minX: x - 100, maxX: x + 100, minZ: z - 100, maxZ: z + 100, lamps: [lamp] };
+    const baked = bakeFoundryLight({ ...area, occluders: [box] });
+    const clear = bakeFoundryLight({ ...area, occluders: [] });
+    for (const dx of [-halfX - 12, 0, halfX + 12]) {
+      const front = texel(baked, x + dx, z + halfZ + 20)[1];
+      assert.ok(front > 100, id);
+      assert.equal(front, texel(clear, x + dx, z + halfZ + 20)[1]);
+      assert.equal(texel(baked, x + dx, z - halfZ - 8)[1], 0, id);
+    }
+    assert.equal(texel(baked, x, z)[1], 0, id);
+    assert.equal(texel(baked, x, z - halfZ - 8, true)[3], 0, 'no phantom directional light');
+  }
+});
+
 const bounds = { minX: -240, minZ: -240, maxX: 240, maxZ: 240, texelWu: 2, directionTexelWu: 10 };
 
 test('three rectangular footprints cast finite shadows with softening away from the obstacle', () => {

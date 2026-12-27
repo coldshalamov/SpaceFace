@@ -17,7 +17,7 @@ const DIRECTION_TEXEL_WU = 20;
 const MAX_PIXELS = 1040 * 800;
 const SHADOW_SOFTNESS = 0.08;
 const DOOR_EDGE_RAD = Math.PI / 90;
-const BAKE_VERSION = 'foundry-light-v6';
+const BAKE_VERSION = 'foundry-light-v7';
 // Spec `feet` (the live presses' column footprints) ride in the layers alpha, which otherwise stays
 // 255: alpha is 0.5 at a footprint edge, 1 at 20 WU outside it, 0 at 20 WU inside. The stored-light
 // floor shader reads that one channel as close-in occlusion plus a cool edge peaking at the edge.
@@ -176,10 +176,19 @@ function shadowPolygon(lamp, box, length) {
     if (angle < low) { low = angle; first = corner; }
     if (angle > high) { high = angle; last = corner; }
   }
+  // A fire one unit from the smelter face sees almost 180 degrees of
+  // steel. Joining two equal-length corner rays cuts the shadow off
+  // just inside that face. If the throw covers the entire illuminated
+  // disc, put the closing chord beyond it, including the soft edge.
+  // The chord's nearest approach is at least R * cos(half span).
+  const minReach = length >= lamp.radius
+    ? lamp.radius * (1 + SHADOW_SOFTNESS) / Math.cos((high - low) * .5)
+    : 0;
   const extend = point => {
     const vx = point.x - lamp.x;
     const vz = point.z - lamp.z;
-    const scale = length / Math.hypot(vx, vz);
+    const distance = Math.hypot(vx, vz);
+    const scale = Math.max(length, minReach - distance) / distance;
     return { x: point.x + vx * scale, z: point.z + vz * scale };
   };
   return [first, extend(first), extend(last), last];
