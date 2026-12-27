@@ -231,11 +231,17 @@ export function runLaunchDark(run, id, now, longest) {
 }
 
 // Full validation, committed forks and live reads have one schema. A valid
-// read never builds a diagnostic list. Only the deep JSON walk is tick-cached.
+// read never builds a diagnostic list. Only the deep JSON walk is cached.
 const RUN_KEYS = [...Object.keys(createRunState()), 'pilot'];
 const PILOT_KEYS = new Set(Object.keys(createPilotProgress()));
 const VALID_RUN_RESULT = Object.freeze({ ok: true, issues: Object.freeze([]) });
 const RUN_STATE_TICK_CACHE = new WeakMap();
+// The run's ledgers grow with every pick and were most of the walk. A live read
+// walks one again only when its array or one of its rows is swapped, added or
+// removed. The one write inside a kept row counts a charge down, which cannot
+// stop being JSON; commits still walk whatever they copied.
+const HISTORY_KEYS = new Set(['modifiers', 'draftHistory', 'shopHistory']);
+const CLEAN_HISTORY_ROWS = new WeakMap();
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -379,7 +385,8 @@ function validateRun(run, copiedKeys, tick) {
       for (const key of copiedKeys) {
         if (run[key] !== undefined) collectNonJsonIssues(run[key], issues, [key], [run]);
       }
-    } else collectNonJsonIssues(run, issues, [], []);
+    } else if (tick !== null) collectLiveIssues(run, issues);
+    else collectNonJsonIssues(run, issues, [], []);
     if (tick !== null) RUN_STATE_TICK_CACHE.set(run, { tick, issues: issues.length ? issues.slice() : issues });
     else if (!copiedKeys) return { ok: issues.length === 0, issues };
     return issues.length ? { ok: false, issues } : VALID_RUN_RESULT;
@@ -566,6 +573,28 @@ function collectNonJsonIssues(value, issues, path, ancestors) {
     }
   }
   ancestors.pop();
+}
+
+function sameRows(rows, walked) {
+  if (walked === undefined || walked.length !== rows.length) return false;
+  for (let i = 0; i < rows.length; i++) if (rows[i] !== walked[i]) return false;
+  return true;
+}
+
+// collectNonJsonIssues over the whole run, skipping ledgers already found clean.
+function collectLiveIssues(run, issues) {
+  const proto = Object.getPrototypeOf(run);
+  if (proto !== Object.prototype && proto !== null) return collectNonJsonIssues(run, issues, [], []);
+  for (const key in run) {
+    if (!Object.hasOwn(run, key)) continue;
+    const child = run[key];
+    if (isJsonScalar(child)) continue;
+    const history = HISTORY_KEYS.has(key) && Array.isArray(child);
+    if (history && sameRows(child, CLEAN_HISTORY_ROWS.get(child))) continue;
+    const before = issues.length;
+    collectNonJsonIssues(child, issues, [key], [run]);
+    if (history && issues.length === before) CLEAN_HISTORY_ROWS.set(child, child.slice());
+  }
 }
 
 function valuesEqual(a, b) {

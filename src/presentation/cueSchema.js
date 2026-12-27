@@ -120,16 +120,11 @@ function stablePart(value) {
   return String(value).replace(/[:|]/g, '_');
 }
 
-export function presentationDedupeKey(event) {
-  if (event.dedupeKey) return String(event.dedupeKey);
-  return [
-    event.id,
-    stablePart(event.sourceId),
-    stablePart(event.targetId),
-    stablePart(event.subsystemId),
-    stablePart(event.material),
-    stablePart(event.sequence),
-  ].join('|');
+// `supplied` lets normalization pass the emitter's own key without copying the event to carry it.
+export function presentationDedupeKey(event, supplied = event.dedupeKey) {
+  if (supplied) return String(supplied);
+  return `${event.id ?? ''}|${stablePart(event.sourceId)}|${stablePart(event.targetId)}|`
+    + `${stablePart(event.subsystemId)}|${stablePart(event.material)}|${stablePart(event.sequence)}`;
 }
 
 export function validatePresentationEvent(raw) {
@@ -188,6 +183,6 @@ export function normalizePresentationEvent(raw, state, presentationTimeMs = 0) {
     tags: Array.isArray(raw.tags) ? [...new Set(raw.tags.filter((tag) => typeof tag === 'string'))] : [],
     payload: raw.payload && typeof raw.payload === 'object' ? raw.payload : raw,
   };
-  event.dedupeKey = presentationDedupeKey({ ...event, dedupeKey: raw.dedupeKey });
+  event.dedupeKey = presentationDedupeKey(event, raw.dedupeKey);
   return event;
 }
