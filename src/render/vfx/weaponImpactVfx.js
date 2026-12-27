@@ -65,6 +65,13 @@ export function createWeaponImpactVfxMethods({
     if (!origin) return;
     let base = this._dirAngle(p.dir, p.ownerId);
     const owner = p.ownerGeneration != null ? weaponReceiptOwner(this.state, p) : this._ent(p.ownerId);
+    if (owner && p.ownerId === this.state?.playerId) {
+      const view = this.state.render?.meshes?.get(p.ownerId) ?? owner.view?.root;
+      const life = view?.userData?.presentationOccupantGeneration;
+      if (life == null || p.ownerGeneration == null || life === p.ownerGeneration) {
+        view?.userData?.hull?.userData?.fireFittedGun?.(p);
+      }
+    }
     // Off-axis muzzle scatter while tumbling — guns whip with the thrash.
     const scatter = owner && owner.presentation && owner.presentation.tumble
       ? Math.max(0, owner.presentation.tumble.muzzleScatter || 0)

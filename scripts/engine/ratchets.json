@@ -3301,6 +3301,7 @@
         "src/render/characters/solsticeModel.js": 4,
         "src/render/combat/persistentBeams.js": 1,
         "src/render/deepFieldPresentation.js": 1,
+        "src/render/fittedGunMotion.js": 1,
         "src/render/forceLanguage/bombFlowSurface.js": 1,
         "src/render/forceLanguage/emergentPayloadPresentation.js": 1,
         "src/render/forceLanguage/emergentPrimitivePools.js": 1,
@@ -3368,5 +3369,5 @@
       }
     }
   },
-  "changeReason": "Isolate the volume and shadow samplers from ordinary VFX. Share a single shader for all sixteen Cryo ridges, removing 35,616 submitted triangles from the scene."
+  "changeReason": "Articulate the fitted player battery with one vertex hook shared by all fifteen hulls. Keep metal and lenses in their existing two draws and preserve immutable cached geometry."
 }

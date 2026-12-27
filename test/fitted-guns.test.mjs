@@ -7,6 +7,8 @@ import { fittedGunSocketName } from '../src/data/playerGunMounts.js';
 import { buildWeaponList } from '../src/systems/shipSpec.js';
 import { rendererCoordinates } from '../src/render/rendererCoordinates.js';
 import { fittedGunMounts, installFittedGuns } from '../src/render/fittedGuns.js';
+import { GUN_JOINT, installFittedGunMotion } from '../src/render/fittedGunMotion.js';
+import { createWeaponImpactVfxMethods } from '../src/render/vfx/weaponImpactVfx.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 
@@ -30,6 +32,99 @@ function fit(t, defId, fittings, radius = SHIP_BY_ID.get(defId).collisionRadius)
   t.after(() => releaseStaticBatchGeometryTree(root));
   return { entity, root, hull, meshes, refit, pose };
 }
+
+function activeFit(t, defId, fittings) {
+  const fitment = fit(t, defId, fittings);
+  const { entity, root, hull, meshes } = fitment;
+  root.userData.hull = hull;
+  root.userData.presentationOccupantGeneration = entity.occupantGeneration = 12;
+  const owned = [];
+  installFittedGunMotion(root, owned);
+  t.after(() => owned.forEach(mat => mat.dispose()));
+  assert.equal(owned.length, 2);
+  const shaders = owned.map(mat => {
+    const src = THREE.ShaderLib[mat.isMeshBasicMaterial ? 'basic' : 'standard'];
+    const shader = { ...src, uniforms: {} };
+    mat.onBeforeCompile(shader);
+    return shader;
+  });
+  assert.ok(shaders[0].uniforms.uGunCycle === shaders[1].uniforms.uGunCycle);
+  const uniforms = shaders[0].uniforms;
+  const state = { playerId: entity.id, entities: new Map([[entity.id, entity]]), render: { meshes } };
+  function tick(now, a11y = {}) { root.userData.updateAuthoredMotion(entity, now, a11y, state); }
+  tick(0);
+  return { ...fitment, uniforms, state, tick };
+}
+
+test('a committed rotary shot spins only the occupied wing and keeps its muzzle on the solver', t => {
+  const gun = 'wpn_autocannon_s';
+  const a = activeFit(t, 'ship_wasp', [gun, gun]);
+  const b = activeFit(t, 'ship_wasp', [gun, gun]);
+  const metal = fit => fit.root.getObjectByName('FittedGun_Hardware');
+  assert.equal(metal(a).geometry.id, metal(b).geometry.id);
+  assert.notEqual(metal(a).material.id, metal(b).material.id);
+  const motion = a.uniforms.uGunCycle.value, kick = a.uniforms.uGunKick.value;
+  const fire = createWeaponImpactVfxMethods({})._onFire;
+  const vfx = { state: a.state, _scene: {}, _dirAngle: () => 0, _muzzleProfile: () => ({}),
+    _weaponPresenter: { handleFire() {} }, _emitBallisticMuzzleExhaust() {} };
+  const receipt = { ownerId: a.entity.id, weaponId: gun, hardpointIdx: 1, origin: { x: 0, z: 0 } };
+  fire.call(vfx, { ...receipt, ownerGeneration: 11 });
+  a.tick(0.016);
+  assert.equal(kick[1].length(), 0);
+  fire.call(vfx, { ...receipt, ownerGeneration: 12 });
+  a.tick(0.033);
+  assert.ok(kick[1].x < 0);
+  assert.ok(Math.abs(motion[1].y) > 0 && motion[1].z > 0);
+  assert.equal(kick[0].length(), 0);
+  assert.equal(motion[0].y, 0);
+  assert.equal(b.uniforms.uGunKick.value[1].length(), 0);
+  const shot = modelTruthShotOrigin(a.entity, a.entity.data.weapons[1]);
+  assert.ok(new THREE.Vector3().copy(a.pose(a.entity.id, fittedGunSocketName(1))).distanceTo(shot) < 1e-5);
+  const spin = motion[1].y;
+  a.tick(0.033);
+  assert.equal(motion[1].y, spin, 'held clock');
+  a.tick(0.11, { reducedMotion: true, reducedFlash: true });
+  assert.equal(motion[1].y, spin, 'reduce motion keeps the shaft still');
+  a.tick(2);
+  assert.equal(kick[1].length(), 0);
+  assert.equal(motion[1].z, 0);
+});
+
+test('a mixed battery cycles its launch covers, rail contacts, piston and plasma independently', t => {
+  const rack = ['wpn_missile_rack_m', 'wpn_railgun_m', 'wpn_concussion_cannon_s', 'wpn_plasma_cannon_m'];
+  const a = activeFit(t, 'ship_colossus', rack);
+  const u = a.uniforms, cycle = u.uGunCycle.value;
+  assert.deepEqual(a.root.userData.fittedGuns.map(g => g.family), ['launcher', 'rail', 'concussion', 'plasma']);
+  const joints = new Set(), stages = new Set();
+  for (const mesh of a.hull.getObjectByName('FittedGuns').children) {
+    if (!mesh.isMesh) continue;
+    const attr = mesh.geometry.getAttribute('sfGunJoint');
+    assert.equal(attr.count, mesh.geometry.attributes.position.count);
+    for (let i = 0; i < attr.count; i++) {
+      joints.add(attr.getY(i));
+      if (attr.getY(i) === GUN_JOINT.COIL) stages.add(attr.getW(i));
+    }
+  }
+  assert.deepEqual([...stages], [0, 1, 2, 3]);
+  for (const id of [GUN_JOINT.DOOR, GUN_JOINT.PISTON, GUN_JOINT.FIELD]) assert.ok(joints.has(id));
+  const plasma = cycle[3].z;
+  a.tick(0.13);
+  assert.notEqual(cycle[3].z, plasma);
+  for (const [hardpointIdx, weaponId] of rack.entries()) a.hull.userData.fireFittedGun({ hardpointIdx, weaponId });
+  a.tick(0.15);
+  assert.equal(cycle[0].z, 1);
+  assert.equal(cycle[1].z, 0);
+  assert.ok(u.uGunKick.value[2].length() > 0);
+  assert.ok(cycle[3].z < -0.51);
+  a.tick(0.77);
+  assert.ok(cycle[1].z > 0 && cycle[1].z < 1);
+  a.tick(3);
+  assert.equal(cycle[0].z, 0);
+  assert.equal(cycle[1].z, 1);
+  a.entity.alive = false;
+  a.tick(4);
+  assert.ok(u.uGunSeat.value[0].w < 0.05);
+});
 
 test('actual occupied slots agree with the shot solver on a turned, resized player hull', t => {
   for (const def of SHIPS) {

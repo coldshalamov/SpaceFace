@@ -172,6 +172,7 @@ import { fitHawserTrawl } from './ships/hawserTrawl.js';
 import { fitDrifterHearse } from './ships/drifterHearse.js';
 import { installLeviathanCrown } from './ships/leviathanCrown.js';
 import { installFittedGuns } from './fittedGuns.js';
+import { installFittedGunMotion } from './fittedGunMotion.js';
 import { fitDriveSeats } from './ships/driveSeats.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -13548,6 +13549,9 @@ function finishComposedShip(authored, entity) {
   }
   if (authored?.wholeShip && entity.data?.defId === 'ship_saucer') {
     installSaucerDrive(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
+  if (authored?.wholeShip && entity.isPlayer) {
+    installFittedGunMotion(authored.root, authored.ownerLocalMaterials);
   }
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
   const root = authored.root;

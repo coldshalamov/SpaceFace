@@ -3,6 +3,7 @@
 // collars, inset apertures and hot contacts resolve as the pilot zooms in.
 import { Surface } from './machinedSurface.js';
 import { playerGunTip } from '../data/playerGunMounts.js';
+import { GUN_JOINT, tagGunJoints } from './fittedGunMotion.js';
 
 const BLACK = 0x070d16, CARBON = 0x19222a, STEEL = 0x364b5a, EDGE = 0x879eab;
 const OIL = 0x28333b, CAST = 0x435053, NICKEL = 0x8d9289, TEMPER = 0x56483d, ALLOY = 0x627984;
@@ -19,9 +20,15 @@ const TURNINGS = [8, 12, 16].map(n => Array.from({ length: n }, (_, i) => {
   return [Math.cos(a), Math.sin(a)];
 }));
 
-function station(mount, body, lamps) {
+function station(mount, body, lamps, joints) {
   const { tip, length, width, lift, forward, inset } = mount;
   const [dx, dz] = forward;
+  // A part starts at the next vertex in both surfaces. Its metal and its
+  // contacts travel together, even when a part has no glass of its own.
+  function part(joint = GUN_JOINT.FIXED, side = 0, stage = 0) {
+    joints?.push({ mount, joint, side, stage, metal: body.positions.length / 3, glass: lamps.positions.length / 3 });
+  }
+  part();
   function point(x, y, z) {
     const along = (x - 1) * length;
     const lateral = z * width + (1 - x) * inset;
@@ -76,7 +83,7 @@ function station(mount, body, lamps) {
     (hot ? lamps : body).face([point(a, y - d, z), point(b, y - d, z),
       point(b + skew, y + d, z), point(a + skew, y + d, z)], color, 1, hot ? null : SHADE);
   }
-  return { loft, box, barrel, turn, top, side, body, point };
+  return { loft, box, barrel, turn, top, side, body, point, part };
 }
 
 function carriage({ loft, point, body }, { tip, lift, width, length, deck, heel }) {
@@ -149,7 +156,7 @@ function breech(g, lamp, mount) {
   }
 }
 
-function pulse({ loft, box, barrel, top, side: flank, turn }, beam) {
+function pulse({ loft, box, barrel, top, side: flank, turn, part }, beam) {
   // A split induction jacket over the native bow barrels. Keep the long
   // flanks in shadow. Polished edges frame a narrow channel of exposed plasma.
   barrel(0.27, beam ? 0.93 : 0.83, 0.072, BLACK);
@@ -200,12 +207,14 @@ function pulse({ loft, box, barrel, top, side: flank, turn }, beam) {
   }
   if (beam) {
     for (let i = 0; i < 3; i++) barrel(0.46 + i * 0.11, 0.51 + i * 0.11, 0.116, BRASS);
+    part(GUN_JOINT.PISTON);
     barrel(0.78, 0.96, 0.127, BLACK);
     barrel(0.89, 0.918, 0.135, ICE, 0, 0, true);
     barrel(0.96, 0.988, 0.116, EDGE);
   } else {
     box(0.39, 0.927, 0.068, 0, 0.016, 0.019, ICE, true);
     for (const x of [0.474, 0.578, 0.682]) top(x, x + 0.026, 0.086, 0, 0.062, STEEL);
+    part(GUN_JOINT.PISTON);
     turn([[0.806, 0.063], [0.902, 0.062, STEEL], [0.915, 0.074, NICKEL],
       [0.942, 0.074, OIL], [0.958, 0.074, TEMPER], [0.976, 0.069, STEEL],
       [0.985, 0.061, EDGE], [0.985, 0.039, BLACK]]);
@@ -214,7 +223,7 @@ function pulse({ loft, box, barrel, top, side: flank, turn }, beam) {
   barrel(0.993, 1, beam ? 0.044 : 0.028, WHITE, 0, 0, true);
 }
 
-function rotary({ loft, turn, top, side }, flak, feedSide) {
+function rotary({ loft, turn, top, side, part }, flak, feedSide) {
   // Two-tone, rolled-edge clutch. The thin copper register continues onto
   // the angled feed block, leaving the dark spaces between tubes readable.
   turn([[0.116, 0.103], [0.231, 0.157, STEEL], [0.263, 0.162, OIL],
@@ -240,8 +249,18 @@ function rotary({ loft, turn, top, side }, flak, feedSide) {
     side(x, x + 0.023, 0.013, 0.23 * feedSide, 0.055, i === 0 ? OXIDE : ALLOY);
     side(x, x + 0.022, 0.052, 0.232 * feedSide, 0.008, BRASS);
   }
+  // Copper heat sink under a pair of retracting blast shutters. The feed
+  // and its belt stay on the gun bed while the five-barrel pack rotates.
+  for (const s of SIDES) {
+    top(0.343, 0.455, 0.161, s * 0.04, 0.031, FIRE, 0, true);
+    part(GUN_JOINT.VENT, s);
+    top(0.338, 0.464, 0.164, s * 0.041, 0.039, CARBON);
+    top(0.343, 0.355, 0.165, s * 0.041, 0.039, NICKEL);
+    part();
+  }
   // Blued steel tubes emerge from two barrel clamps. Turn each mouth
   // back on itself, keeping the bore dark inside the bright cut end.
+  part(flak ? GUN_JOINT.PISTON : GUN_JOINT.ROTOR);
   const count = flak ? 2 : 5;
   for (let i = 0; i < count; i++) {
     const angle = i * 2 * Math.PI / count, r = flak ? 0.064 : 0.035;
@@ -257,12 +276,13 @@ function rotary({ loft, turn, top, side }, flak, feedSide) {
     [0.897, 0.127, NICKEL]], 0, 12, CARBON);
   for (let i = 0; i < 3; i++) {
     const x = 0.83 + 0.014 * i;
-    top(x, x + 0.008, 0.137, 0, 0.033, BLACK);
+    top(x, x + 0.008, 0.137, 0, 0.033, i === 0 ? CERAMIC : BLACK);
   }
+  part();
   top(0.191, 0.253, 0.157, 0, 0.031, GOLD, 0, true);
 }
 
-function concussion({ turn, top, side }, flame, probeRadius) {
+function concussion({ turn, top, side, part }, flame, probeRadius) {
   // A clamped recoil cylinder between two scratched hydraulic rams. The
   // working end of each ram is polished. Seal carriers are blackened steel.
   turn([[0.239, 0.138], [0.313, 0.143, OIL], [0.326, 0.156, ALLOY],
@@ -289,6 +309,7 @@ function concussion({ turn, top, side }, flame, probeRadius) {
   }
   // Pressure bell. Only the register and the live seal are luminous. The
   // muzzle is a stepped ring with a carbon liner, not a painted end plate.
+  part(GUN_JOINT.PISTON);
   turn([[0.605, 0.129], [0.648, 0.16, CARBON], [0.684, 0.183, CAST],
     [0.704, 0.185, ALLOY], [0.716, 0.19, NICKEL], [0.735, 0.19, BLACK],
     [0.747, 0.19, FIRE, 1, true], [0.76, 0.19, BLACK], [0.771, 0.182, STEEL],
@@ -316,7 +337,7 @@ function concussion({ turn, top, side }, flame, probeRadius) {
     [1.002, probeRadius - 0.004, CARBON]], 0, 12, BLACK);
 }
 
-function rail({ loft, box, top, turn, side }, siege) {
+function rail({ loft, box, top, turn, side, part }, siege) {
   // The rails end *outside* the shot line. A tungsten shoe and the
   // hot switching strip sit in the slot between the two dark cheeks.
   const width = siege ? 0.121 : 0.087;
@@ -347,9 +368,11 @@ function rail({ loft, box, top, turn, side }, siege) {
       const x = 0.298 + i * 0.104;
       const h = 0.143 - i * 0.011;
       const r = (width + 0.039) * s;
+      part(GUN_JOINT.COIL, s, i);
       loft([[x, h * 0.79, 0.046, 0, r], [x + 0.012, h, 0.05, 0, r],
         [x + 0.05, h, 0.05, 0, r], [x + 0.066, h * 0.8, 0.037, 0, r]], CAST);
       top(x + 0.013, x + 0.037, h + 0.001, r, 0.039, i === 0 ? CERAMIC : BRASS);
+      top(x + 0.038, x + 0.049, h + 0.001, r, 0.039, hot, 0, true);
       side(x + 0.014, x + 0.047, 0, r + s * 0.051, h * 0.62, i ? BRASS : OXIDE);
       if (siege) {
         loft([[x - 0.025, 0.009, 0.007, h + 0.114, r * 1.26],
@@ -357,6 +380,7 @@ function rail({ loft, box, top, turn, side }, siege) {
           [x + 0.068, 0.019, 0.024, h - 0.022, r]], STEEL);
       }
     }
+    part();
   }
   if (siege) {
     turn([[0.31, 0.108], [0.44, 0.106, STEEL], [0.535, 0.094, OIL],
@@ -373,7 +397,7 @@ function rail({ loft, box, top, turn, side }, siege) {
   }
 }
 
-function launcher({ loft, box, barrel }, torpedo) {
+function launcher({ loft, box, barrel, top, part }, torpedo) {
   // The cells end inside a chamfered launch box. Recessed dark bores leave
   // the hot seeker heads distinct even edge-on.
   loft([[0.043, 0.095, 0.136], [0.164, 0.158, 0.215], [0.788, 0.158, 0.215],
@@ -386,6 +410,20 @@ function launcher({ loft, box, barrel }, torpedo) {
   box(0.63, 0.687, 0, 0, 0.192, 0.231, BLACK);
   box(0.15, 0.199, 0.181, 0, 0.008, 0.062, FIRE, true);
   box(0.921, 0.946, 0, 0, 0.133, 0.19, BLACK);
+  // Sliding pressure doors on the dorsal gas bypass. The forward tubes
+  // remain open at the launch plane while the exhaust escapes upward.
+  box(0.694, 0.916, 0.168, 0, 0.011, 0.15, BLACK);
+  for (let i = 0; i < 4; i++) {
+    const x = 0.704 + i * 0.05;
+    top(x, x + 0.027, 0.18, 0, 0.095, FIRE, 0, true);
+  }
+  for (const s of SIDES) {
+    part(GUN_JOINT.DOOR, s);
+    box(0.695, 0.928, 0.193, s * 0.086, 0.011, 0.084, ALLOY);
+    top(0.704, 0.911, 0.205, s * 0.025, 0.014, BRASS);
+    for (const x of [0.756, 0.825]) top(x, x + 0.022, 0.205, s * 0.097, 0.047, CARBON, s * 0.025);
+  }
+  part();
   const n = torpedo ? 2 : 6;
   for (let i = 0; i < n; i++) {
     const y = torpedo ? 0 : (i < 3 ? -0.059 : 0.059);
@@ -397,7 +435,7 @@ function launcher({ loft, box, barrel }, torpedo) {
   }
 }
 
-function projector({ barrel, loft, box }, plasma) {
+function projector({ barrel, loft, box, part }, plasma) {
   const color = plasma ? FIRE : ARC;
   barrel(0.22, 0.712, 0.119, CARBON);
   for (let i = 0; i < 3; i++) {
@@ -413,7 +451,9 @@ function projector({ barrel, loft, box }, plasma) {
   }
   barrel(0.67, 0.794, 0.137, BLACK);
   barrel(0.733, 0.773, 0.141, color, 0, 0, true);
-  barrel(0.792, 0.863, 0.069, color, 0, 0, true);
+  part(GUN_JOINT.FIELD);
+  loft([[0.792, 0.046, 0.046], [0.86, 0.078, 0.078], [0.934, 0.032, 0.032],
+    [0.973, 0.006, 0.006]], color, true, true);
 }
 
 // A single fit on the Shiv leaves a long, bare probe on the opposite
@@ -428,11 +468,11 @@ function pitot(tip, body, lamps) {
 }
 
 export function buildGunModels(mounts, hullId) {
-  const body = new Surface(), lamps = new Surface();
+  const body = new Surface(), lamps = new Surface(), joints = [];
   const shiv = hullId === 'ship_wasp';
   if (shiv && mounts.length === 1) pitot(playerGunTip(hullId, 1 - mounts[0].slotIndex), body, lamps);
   for (const mount of mounts) {
-    const g = station(mount, body, lamps);
+    const g = station(mount, body, lamps, joints);
     const f = mount.family;
     const lamp = f === 'projector' ? ARC : ['pulse', 'beam', 'rail'].includes(f) ? ICE : f === 'rotary' ? GOLD : FIRE;
     breech(g, lamp, mount);
@@ -447,5 +487,5 @@ export function buildGunModels(mounts, hullId) {
       default: projector(g, f === 'plasma');
     }
   }
-  return [body.geometry(true), lamps.geometry(false)];
+  return [tagGunJoints(body.geometry(true), joints, 'metal'), tagGunJoints(lamps.geometry(false), joints, 'glass')];
 }
