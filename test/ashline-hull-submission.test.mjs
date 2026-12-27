@@ -114,10 +114,18 @@ test('Ashline Rig and Dart seat count-one MOTION_HULL_CORE surfaces in crowd ran
     }
     // Native motion bank writes update the retained crowd carrier pose cleanly.
     const record = f.records[0], source = record.cold[0];
+    // The controller binds the pivot above these fitted surfaces. The
+    // steady draw must not poll every paint and parked LOD for a driver.
+    let leafPolls = 0;
+    for (const leaf of record.cold) Object.defineProperty(leaf.userData, 'authoredMotionControllers', {
+      configurable: true, get() { leafPolls++; return undefined; },
+    });
     const before = source.matrixWorld.clone();
     record.motion.handleEvent('ship:boostStart', {}, 0);
     record.motion.update(0.31);
     syncCrowd();
+    assert.equal(leafPolls, 0);
+    for (const leaf of record.cold) delete leaf.userData.authoredMotionControllers;
     assert.notDeepEqual(source.matrixWorld.elements, before.elements);
     const carriers = f.scene.children.filter(node => node.isInstancedMesh || node.isBatchedMesh);
     const mat = new THREE.Matrix4();
@@ -155,6 +163,13 @@ test('Ashline Rig and Dart seat count-one MOTION_HULL_CORE surfaces in crowd ran
     syncCrowd();
     assert.ok(peer.cold.every(leaf => leaf.layers.mask === 1),
       'overlapping motion writers restore direct appearance on the crowd path');
+
+    peer.root.userData.authoredMotionControllers.pop();
+    syncCrowd();
+    assert.ok(peer.cold.every(leaf => leaf.layers.mask === 0), 'single owner reseats the same hull');
+    peer.packageRoot.userData.authoredMotionControllers = [secondWriter];
+    syncCrowd();
+    assert.ok(peer.cold.every(leaf => leaf.layers.mask === 1), 'also detect an owner on the nested package');
 
     ticket.release();
     crowd.dispose();

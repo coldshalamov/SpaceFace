@@ -23,7 +23,7 @@ import {
 import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
 import { shadowCasterBand, syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
 import { BODY_HIDDEN, bodyPass, createBodyTable, releaseBodyTable, updateBodyTable } from '../staticChildMatrices.js';
-import { hasBoundRigidMotionNode, motionGroupIdFor } from '../../contracts/motionBank.js';
+import { hasBoundRigidMotionNode, motionGroupIdFor, MOTION_NODE_PREFIX } from '../../contracts/motionBank.js';
 
 // A hull reservation is a head start, never a gate. Boot, a wave and a
 // sector arrival wait at most this long for carriers before live growth.
@@ -701,22 +701,35 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       const data = node.userData || {};
       const tags = data.spacefaceTags;
       const groupId = hull ? hullMotionGroup(node, motionGroupId) : null;
+      // The motion bank binds a MOTION_* pivot under the controller's
+      // root. Only the pivot and its ancestors can acquire a writer for
+      // it. Its fitted leaves (including every parked LOD) inherit that
+      // pivot, without each needing a controller poll every frame.
+      if (motionAncestors && (node.name?.startsWith(MOTION_NODE_PREFIX) || data.authoredMotionControllers)) {
+        for (let current = node; current && !motionAncestors.has(current); current = current.parent) {
+          motionAncestors.add(current);
+          if (current === root) break;
+        }
+      }
       const nodeBlocked = blocked || (hull && isHullDirectNode(node, root, groupId));
       animated ||= !!(groupId || data.animated || tags?.animated || tags?.motionGroup
         || data.isTurret || data.fan === true || tags?.fan || tags?.turret || tags?.drive === 'fan');
       moving ||= node !== root && (node.matrixAutoUpdate || data.animated || tags?.motionGroup);
       if ((!geology || node.samplePickupPulse) && (node.isMesh || data.spacefaceInstanceProxy)) {
-        if (motionAncestors && typeof groupId === 'string' && groupId) {
-          for (let current = node; current; current = current.parent) {
-            motionAncestors.add(current);
-            if (current === root) break;
-          }
-        }
         const chipIndex = actor.chip ? CREDIT_CHIP_PART_NAMES.indexOf(node.name) : -1;
+        // Keep one layout through classification, seating, an impact
+        // and a return to private paint. A whole fitting visits these
+        // same fields on mixed hull, glass and hardware rows every frame.
         const row = { actor, leaf: node, node: at, ordered, moving, range: null, chipIndex, motionGroup: groupId,
           hidden: nodeHidden,
           blocked: nodeBlocked || (hull && hasConflictingMotionWriters(root, node, groupId)),
           index: -1, revision: -1, loan: null, driven: true, poseChanged: true,
+          mesh: false, mask: 0, geometry: null, material: null, version: undefined,
+          cast: false, receive: false, order: 0, before: null, after: null, direct: false, kind: '',
+          pulse: null, samplePulse: null, pulseIntensity: 0, source: null, surface: false, part: -1,
+          rangeStart: 0, rangeCount: Infinity, resources: null, cullBySource: false,
+          breachTier: null, privateFinish: null, original: null, flash: null, flashingRows: null,
+          directHit: null, savedLight: null, savedGain: 0, lampChannel: null, lampKey: null, lampPhase: null,
           adopt: (actor.pickup || actor.hardware) && node !== root && !node.children.length };
         row.kind = classify(row);
         const previous = !demand && actor.edits?.get(node);
