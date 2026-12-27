@@ -11,9 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
-import { createLeanTransport } from '../src/core/leanTransport.js';
-import { createSimEventRing } from '../src/core/simEventRing.js';
-import { PRESENTATION_JOURNAL_KINDS } from '../src/core/presentationJournal.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
 import { vfx } from '../src/render/vfx.js';
 import { resolveActuatorScale } from '../src/render/rcsJets.js';
 
@@ -34,17 +32,7 @@ function simShip(cmdThrottle, vel) {
   };
 }
 
-function stubLane() {
-  return {
-    lifecycleGeneration: () => 0,
-    applyOpen() {}, applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {},
-    applyWeaponVfx() {}, applyVitals() {}, applyPre() {}, reconcile() {},
-    takeEventBatch: () => ({ skip: null, stale: 0 }), beginEvents() {}, endEvents() {},
-    replayEvent() {}, applyPost() {}, closePost() {}, pushCompletedTick() {},
-  };
-}
-
-// Worker sim -> render table -> lean transport copy -> facade row -> vfx resolver.
+// Worker sim -> render table -> live facade row routine -> facade row -> vfx resolver.
 function liveFacade(cmdThrottle, vel) {
   const ship = simShip(cmdThrottle, vel);
   const state = { entities: new Map([[ship.id, ship]]), tick: 1, simTime: DT, playerId: 1 };
@@ -54,26 +42,13 @@ function liveFacade(cmdThrottle, vel) {
   writer.writeTick(state, 1, DT, 0);
 
   const facade = {
-    id: 7, type: 'ship', alive: true,
-    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    id: 7, type: 'ship', alive: true, occupantGeneration: 3,
+    pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0,
     hull: 100, hullMax: 100, shield: 0, shieldMax: 0, maxSpeed: 120, flags: {},
   };
-  const journal = {
-    applyPack() {}, applyRebuildPack() { return []; },
-    getWriteSequence: () => 0, getRebuildGeneration: () => 1,
-    visitRange(start, end, scratch, visit) {
-      visit({ kind: PRESENTATION_JOURNAL_KINDS.SPAWN, entityId: 7, generation: 3, revision: 1 });
-    },
-  };
-  const entities = new Map([[7, facade]]);
-  const transport = createLeanTransport({
-    consumer: createSimEventRing({ capacity: 1024, shared: false }).consumer, tableReader: reader, journal, entities,
-    lane: stubLane(), now: () => 0,
-  });
-  transport.adoptJournalRange(0, 1);
-  transport.readTable();
-  const copied = transport.copyTableToFacade();
-  return { facade, copied };
+  const slot = reader.latest({}).slot;
+  const applied = applyRenderTableRow(facade, slot.rows, 0);
+  return { facade, applied };
 }
 
 function driveSystem(facade) {
@@ -92,8 +67,8 @@ function driveSystem(facade) {
 }
 
 test('an NPC under throttle at low speed gets a full plume drive off the worker row', () => {
-  const { facade, copied } = liveFacade(1, { x: 5, z: 0 });
-  assert.ok(copied >= 1, 'the table row was copied onto the facade');
+  const { facade, applied } = liveFacade(1, { x: 5, z: 0 });
+  assert.equal(applied, true, 'the accepted table row was applied to the facade');
   assert.equal(facade._flightFrame, undefined, 'a worker facade row has no flight frame');
   assert.equal(facade.presentationThrottle, 1, 'the slewed command reached the facade row');
   const drive = driveSystem(facade)._engineDriveFor(facade);

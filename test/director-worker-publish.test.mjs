@@ -35,6 +35,7 @@ import {
   writeLeanTurnRecords,
 } from '../src/core/leanTurnPublish.js';
 import { createLeanTransport } from '../src/core/leanTransport.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
 
 const JOURNAL_STRIDE = 18;
 const KIND_CODES = Object.freeze({
@@ -544,7 +545,12 @@ test('createLeanTransport coalesces structural+visual packs, avoids single-type 
   tableWriter.writeTick(producerState, 3, 3 / 60, 120, pj, { rate: 1, lifecycleGeneration: 1, stepCount: 3, appliedCommandSequence: 2 });
   const slot3 = transport.readTable();
   assert.equal(slot3?.tick, 3);
-  transport.copyTableToFacade();
+  let row20Offset = -1;
+  for (let r = 0, o = 0; r < slot3.rowCount; r++, o += RENDER_ROW_STRIDE) {
+    if (slot3.rows[o + RENDER_ROW.ID] === 20) { row20Offset = o; break; }
+  }
+  assert.ok(row20Offset >= 0, 'reused id 20 is in the accepted row');
+  assert.equal(applyRenderTableRow(facadeEntities.get(20), slot3.rows, row20Offset), true);
   assert.equal(facadeEntities.get(20).pos.x, 150);
   assert.equal(facadeEntities.get(20).hull, 45);
 

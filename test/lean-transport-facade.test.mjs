@@ -7,10 +7,15 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
 import { createLeanTransport, LEAN_FRAME_BUDGET_MS, LEAN_PICTURE_BUDGET_MS } from '../src/core/leanTransport.js';
 import { createSimEventRing, EVENT_KIND, SimEventRingConsumer, SimEventRingProducer } from '../src/core/simEventRing.js';
-import { applyFacadeHotFields } from '../src/sim/runtime/simReadModel.js';
+import { LEAN_DURABLE_KIND, leanPayload } from '../src/core/simGameplayFactChannel.js';
+import {
+  createRenderTable, createRenderTableReader, createRenderTableWriter, RENDER_ROW, RENDER_ROW_STRIDE,
+} from '../src/core/renderTable.js';
+import { POSE_ROW_STRIDE } from '../src/core/simPoseTable.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
+import { applyRenderTableRow } from '../src/sim/runtime/simReadModel.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 const WORKER = new URL('../src/core/wholeSimBrowserWorker.js', import.meta.url);
@@ -217,6 +222,14 @@ function fakeTable() {
   return table;
 }
 
+/** Build one real accepted render-table row through the production writer. */
+function publishedRow(entity) {
+  const table = createRenderTable({ capacity: 1, shared: false });
+  const writer = createRenderTableWriter(table);
+  writer.writeTick({ entities: new Map([[entity.id, entity]]) }, 1, 1 / 60, 0);
+  return createRenderTableReader(table).latest({}).slot;
+}
+
 async function leanWorkerModule(t, tag) {
   const previousSelf = globalThis.self;
   globalThis.self = { performance, postMessage() {} };
@@ -362,8 +375,9 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
   const lane = stubLane({
     applySpawnInfo(info) {
       spawned.push(info.entityId);
-      entities.set(info.entityId, { id: info.entityId, type: info.type, alive: true, pos: { x: info.x, y: 0, z: info.z },
-        rot: 0, vel: { x: 0, z: 0 }, hull: 100, hullMax: 100, shield: 0, shieldMax: 0 });
+      entities.set(info.entityId, { id: info.entityId, type: info.type, alive: true, occupantGeneration: 1,
+        pos: { x: info.x, y: 0, z: info.z }, prevPos: { x: info.x, y: 0, z: info.z },
+        rot: 0, prevRot: 0, vel: { x: 0, y: 0, z: 0 }, hull: 100, hullMax: 100, shield: 0, shieldMax: 0 });
     },
     applyVitals(rows) { for (const [id, patch] of rows) Object.assign(entities.get(id), patch); },
   });
@@ -392,25 +406,27 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
   assert.equal(pack.scalars[1 * 18 + 5], 20, 'and its spawn pose');
   assert.equal(transport.hasPendingWork(), false);
 
-  // The table: one slot copied; an older vitals record drained after it does not stick.
+  // The table: one accepted row applied through the live routine; an older vitals record drained
+  // after it applies, then the newest accepted row goes back on top when applied again.
+  const accepted = publishedRow({
+    id: 1, type: 'asteroid', alive: true, occupantGeneration: 1,
+    pos: { x: 50, y: 0, z: 0 }, rot: 0, vel: { x: 0, y: 0, z: 0 },
+    hull: 50, hullMax: 100, shield: 0, shieldMax: 0,
+  });
   table.rowCount = 1;
-  table.rows = new Float64Array(RENDER_ROW_STRIDE);
-  table.rows[RENDER_ROW.ID] = 1;
-  table.rows[RENDER_ROW.GENERATION] = 1;
-  table.rows[RENDER_ROW.X] = 50;
-  table.rows[RENDER_ROW.HULL] = 0.5;
+  table.rows = accepted.rows.slice(0, RENDER_ROW_STRIDE);
   table.tick = 6;
   table.publish = 6;
   transport.readTable();
-  transport.copyTableToFacade();
+  assert.equal(applyRenderTableRow(entities.get(1), table.rows, 0), true);
   assert.equal(entities.get(1).hull, 50);
   producer.writeRecord(EVENT_KIND.VITALS, 5, leanPayload({ hull: 90, hullMax: 100 }, null, { entityId: 1 }));
   transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
   transport.drain(Infinity);
   assert.equal(entities.get(1).hull, 90, 'the older vitals record applied');
   transport.readTable();
-  transport.copyTableToFacade();
-  assert.equal(entities.get(1).hull, 50, 'the same slot is copied again on top of it');
+  assert.equal(applyRenderTableRow(entities.get(1), table.rows, 0), true);
+  assert.equal(entities.get(1).hull, 50, 'the newest accepted row goes back on top after vitals');
   assert.equal(entities.get(1).pos.x, 50);
 });
 
@@ -687,21 +703,178 @@ test('reused turn scratch: torn-rebuild timing, sliced lag and delivered packs s
   assert.deepEqual(destroyCalls, [[9]]);
 });
 
-test('applyFacadeHotFields writes pose like the pose feed and keeps exact vitals unless they moved', () => {
+test('the live row routine writes exact pose, motion, vertical velocity, throttle and vitals, and short pose rows stay partial', () => {
+  const accepted = publishedRow({
+    id: 7, type: 'ship', alive: true, occupantGeneration: 3,
+    pos: { x: 5, y: 2, z: -3 }, rot: 1.25, bank: 0.1, pitch: -0.2, angVel: 0.5,
+    vel: { x: 2, y: -1.5, z: -0.5 }, hull: 37, hullMax: 120, shield: 9, shieldMax: 40,
+    flags: {}, _flightFrame: { throttle: 0.4 },
+  });
   const row = {
-    pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0,
-    vel: { x: 0, z: 0 }, hull: 37, hullMax: 120, shield: 0, shieldMax: 0,
+    id: 7, alive: true, occupantGeneration: 3,
+    pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0, bank: 0, pitch: 0,
+    vel: { x: 0, y: 0, z: 0 }, angVel: 0, hull: 37, hullMax: 120, shield: 0, shieldMax: 40,
   };
-  applyFacadeHotFields(row, 5, 0, -3, 1.25, 0.1, 0.2, 2, -1, 0.5, 37 / 120, 0);
-  assert.deepStrictEqual([row.pos.x, row.pos.z, row.rot], [5, -3, 1.25]);
-  assert.deepStrictEqual([row.vel.x, row.vel.z], [2, -1]);
-  assert.equal(row.hull, 37, 'an unchanged fraction never rewrites the exact hull');
-  assert.equal(row.shield, 0, 'no shield max: the shield is left alone');
-  applyFacadeHotFields(row, 5, 0, -3, 1.25, 0.1, 0.2, 2, -1, 0.5, 0.5, 0);
-  assert.equal(row.hull, 60, 'a moved fraction writes hull from the max');
-  const noVel = { pos: { x: 0, y: 0, z: 0 }, rot: 0, hull: 1, hullMax: 1 };
-  applyFacadeHotFields(noVel, 1, 0, 1, 0, 0, 0, 9, 9, 0, 1, 0);
-  assert.equal(noVel.vel, undefined, 'a row without a velocity gets none');
+  assert.equal(applyRenderTableRow(row, accepted.rows, 0), true);
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [5, 2, -3]);
+  assert.deepStrictEqual([row.prevPos.x, row.prevPos.y, row.prevPos.z], [0, 0, 0], 'previous position is kept');
+  assert.equal(row.rot, 1.25);
+  assert.equal(row.prevRot, 0, 'previous rotation is kept');
+  assert.deepStrictEqual([row.bank, row.pitch, row.angVel], [0.1, -0.2, 0.5]);
+  assert.deepStrictEqual([row.vel.x, row.vel.y, row.vel.z], [2, -1.5, -0.5], 'vertical velocity rides the full row');
+  assert.equal(row.presentationThrottle, 0.4);
+  assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [37, 120, 9, 40]);
+
+  const short = new Float64Array(POSE_ROW_STRIDE * 4);
+  short[RENDER_ROW.ID] = 8;
+  short[RENDER_ROW.GENERATION] = 4;
+  short[RENDER_ROW.OCCUPANT] = 2;
+  short[RENDER_ROW.X] = 9;
+  short[RENDER_ROW.Y] = 1;
+  short[RENDER_ROW.Z] = -4;
+  short[RENDER_ROW.ROT] = 0.5;
+  short[RENDER_ROW.BANK] = 0.2;
+  short[RENDER_ROW.PITCH] = -0.1;
+  short[RENDER_ROW.VX] = 3;
+  short[RENDER_ROW.VZ] = 4;
+  short[RENDER_ROW.ANG] = 0.25;
+  // Columns past the pose are other rows of the short table; never read them as vitals/flags.
+  short[RENDER_ROW.FLAGS] = 0;
+  short[RENDER_ROW.THROTTLE] = 0.9;
+  short[RENDER_ROW.VY] = 7;
+  short[RENDER_ROW.VITALS] = 0xffff;
+  short[RENDER_ROW.HULL_VALUE] = 999;
+  const poseOnly = {
+    id: 8, alive: true, occupantGeneration: 2,
+    pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0,
+    vel: { x: 0, z: 0 }, hull: 77, hullMax: 100, shield: 33, shieldMax: 50,
+  };
+  assert.equal(applyRenderTableRow(poseOnly, short, 0, POSE_ROW_STRIDE), true);
+  assert.deepStrictEqual([poseOnly.pos.x, poseOnly.pos.y, poseOnly.pos.z], [9, 1, -4]);
+  assert.deepStrictEqual([poseOnly.prevPos.x, poseOnly.prevPos.y, poseOnly.prevPos.z], [0, 0, 0]);
+  assert.deepStrictEqual([poseOnly.rot, poseOnly.bank, poseOnly.pitch, poseOnly.angVel], [0.5, 0.2, -0.1, 0.25]);
+  assert.deepStrictEqual([poseOnly.vel.x, poseOnly.vel.z], [3, 4]);
+  assert.equal(poseOnly.vel.y, undefined, 'a short pose row does not invent vertical velocity');
+  assert.deepStrictEqual([poseOnly.hull, poseOnly.hullMax, poseOnly.shield, poseOnly.shieldMax], [77, 100, 33, 50]);
+  assert.equal(Object.hasOwn(poseOnly, 'presentationThrottle'), false, 'no throttle column in a short pose row');
+  assert.equal(poseOnly.alive, true, 'short rows never apply flags or vitals');
+
+  const noVel = { id: 8, alive: true, occupantGeneration: 2, pos: { x: 0, y: 0, z: 0 }, rot: 0, hull: 1, hullMax: 1 };
+  assert.equal(applyRenderTableRow(noVel, short, 0, POSE_ROW_STRIDE), true);
+  assert.equal(noVel.vel, undefined, 'a short row without a velocity gets none');
+
+  const acceptedNoVel = publishedRow({
+    id: 10, type: 'ship', alive: true, occupantGeneration: 4,
+    pos: { x: 2, y: 3, z: 4 }, rot: 0.5, vel: { x: 5, y: 6, z: 7 },
+    hull: 8, hullMax: 10, shield: 2, shieldMax: 4,
+  });
+  const noVelFull = { id: 10, alive: true, occupantGeneration: 4,
+    pos: { x: 0, y: 0, z: 0 }, rot: 0, hull: 1, hullMax: 1 };
+  assert.equal(applyRenderTableRow(noVelFull, acceptedNoVel.rows, 0), true);
+  assert.equal(noVelFull.vel, undefined, 'a full row does not add velocity to a row without one');
+  assert.deepStrictEqual([noVelFull.pos.x, noVelFull.pos.y, noVelFull.pos.z], [2, 3, 4]);
+  assert.deepStrictEqual([noVelFull.hull, noVelFull.hullMax, noVelFull.shield, noVelFull.shieldMax], [8, 10, 2, 4]);
+});
+
+// ---- a compact live table lane ------------------------------------------------------------------
+
+function livePoseLane(t) {
+  const parts = buildSimInitParts({ renderTableCapacity: 8 });
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
+  const source = { entities: new Map(), tick: 0, simTime: 0, playerId: 0 };
+  const state = {
+    entities: new Map(), entityList: [],
+    settings: { controls: { mouse: {} }, video: {} }, mode: 'flight', render: {},
+    meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
+    tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {},
+  };
+  let receive = null;
+  let init = null;
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus: createBus(),
+    flags: { lane: 'worker', warnings: [], sab: true, sabEnvelope: true },
+    clockMode: 'worker-local',
+    channelFactory: () => ({
+      simInitParts: parts, terminate() {},
+      post(msg) { init ??= msg; },
+      onMessage(handler) { receive = handler; },
+    }),
+  });
+  t.after(() => { try { lane.close(); } catch (_) { /* best-effort teardown */ } });
+  receive({ kind: 'ready', seq: init.seq,
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true } });
+  const lifecycleGeneration = lane.runner.getLifecycleGeneration();
+  const publish = (tick, entities, advance = true) => {
+    if (advance) {
+      source.entities = new Map(entities.map((e) => [e.id, e]));
+      source.tick = tick;
+      source.simTime = tick / 60;
+      writer.writeTick(source, tick, tick / 60, 0, null,
+        { lifecycleGeneration, rate: 1, stepCount: tick });
+      writer.completeSteps(tick);
+    }
+    lane.runner.prepareWithoutAdvance();
+  };
+  return { state, lane, parts, receive, publish };
+}
+
+test('a live table row owns pose, motion history, vertical velocity, throttle and exact vitals; unchanged rows and stale occupants do not rewrite it', (t) => {
+  const h = livePoseLane(t);
+  const row = {
+    id: 7, type: 'ship', alive: true, occupantGeneration: 5,
+    pos: { x: 1, y: 2, z: 3 }, prevPos: { x: 1, y: 2, z: 3 }, rot: 0.1, prevRot: 0.1,
+    bank: 0, pitch: 0, vel: { x: 0.1, y: 0.2, z: 0.3 }, angVel: 0.2,
+    hull: 100, hullMax: 100, shield: 50, shieldMax: 50, flags: {},
+  };
+  h.state.entities.set(row.id, row);
+  const ship = (over = {}) => ({
+    id: 7, type: 'ship', alive: true, occupantGeneration: 5,
+    pos: { x: 10, y: 4, z: -6 }, vel: { x: 2, y: 3, z: -1 }, rot: 0.75, bank: 0.1, pitch: -0.2, angVel: 0.4,
+    hull: 73, hullMax: 100, shield: 12, shieldMax: 30, flags: {}, _flightFrame: { throttle: 0.65 }, ...over,
+  });
+  h.publish(1, [ship()]);
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [10, 4, -6]);
+  assert.deepStrictEqual([row.prevPos.x, row.prevPos.y, row.prevPos.z], [1, 2, 3], 'previous pose kept');
+  assert.equal(row.rot, 0.75);
+  assert.equal(row.prevRot, 0.1, 'previous rotation kept');
+  assert.deepStrictEqual([row.bank, row.pitch, row.angVel], [0.1, -0.2, 0.4]);
+  assert.deepStrictEqual([row.vel.x, row.vel.y, row.vel.z], [2, 3, -1]);
+  assert.equal(row.presentationThrottle, 0.65);
+  assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [73, 100, 12, 30]);
+
+  row.pos.x = -999;
+  h.publish(1, [], false);
+  assert.equal(row.pos.x, -999, 'an unchanged publication does not rewrite the pose');
+  row.pos.x = 10;
+
+  const ring = new SimEventRingProducer(h.parts.leanRingBuffer);
+  ring.writeRecord(EVENT_KIND.VITALS, 2, leanPayload({ hull: 91, shield: 7 }, null, { entityId: 7, occupantGeneration: 5 }));
+  h.receive({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: ring.takeSpill() });
+  for (let i = 0; i < 20 && !(row.hull === 91 && row.shield === 7); i++) h.lane.runner.prepareWithoutAdvance();
+  assert.deepStrictEqual([row.hull, row.shield], [91, 7], 'a late vital update applies exactly');
+  assert.equal(row.pos.x, 10, 'late vitals do not rewrite the pose');
+
+  // Same entity id, new occupant: the old row cannot overwrite the new occupant.
+  row.occupantGeneration = 6;
+  h.publish(2, [ship({ pos: { x: 99, y: 0, z: 0 }, hull: 50, shield: 3 })]);
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [10, 4, -6], 'stale occupant row ignored');
+  assert.deepStrictEqual([row.hull, row.shield], [91, 7], 'stale occupant vitals ignored');
+
+  // The accepted row for the new occupant applies and keeps the displayed pose as history.
+  h.publish(3, [ship({
+    occupantGeneration: 6, pos: { x: 20, y: 5, z: -7 }, rot: 1.1, angVel: 0.9,
+    hull: 60, shield: 5, _flightFrame: { throttle: 0.2 },
+  })]);
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [20, 5, -7]);
+  assert.deepStrictEqual([row.prevPos.x, row.prevPos.y, row.prevPos.z], [10, 4, -6]);
+  assert.deepStrictEqual([row.rot, row.prevRot, row.angVel, row.presentationThrottle], [1.1, 0.75, 0.9, 0.2]);
+  assert.deepStrictEqual([row.vel.x, row.vel.y, row.vel.z], [2, 3, -1]);
+  assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [60, 100, 5, 30]);
+
+  // A stale generation row after the new occupant stays out too.
+  h.publish(4, [ship({ pos: { x: 123, y: 0, z: 0 }, hull: 1, shield: 1 })]);
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [20, 5, -7]);
+  assert.deepStrictEqual([row.hull, row.shield], [60, 5]);
 });
 
 // ---- a live lean lane ---------------------------------------------------------------------------
@@ -743,6 +916,19 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
   };
+  const unchangedPublicationDoesNotRewritePose = (label) => {
+    h.pump();
+    const probe = [...h.state.entities.values()].find((e) => e?.alive !== false && e?.pos
+      && e.pos.x !== undefined && e.id !== h.state.playerId);
+    assert.ok(probe, `${label}: a facade row to probe`);
+    const before = probe.pos.x;
+    const prevBefore = probe.prevPos?.x;
+    probe.pos.x = before + 123.456;
+    h.pump();
+    assert.equal(probe.pos.x, before + 123.456, label);
+    if (probe.prevPos) assert.equal(probe.prevPos.x, prevBefore, `${label}: previous pose untouched`);
+    probe.pos.x = before;
+  };
   let booted = null;
   laneRpc('newGameBoot', { opts: { seed: 4242 }, newGamePlus: null }).then((result) => { booted = result; },
     (error) => { booted = { ok: false, error: String(error) }; });
@@ -783,7 +969,7 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   assert.equal(d.poseTable.active, true);
   assert.equal(d.poseTable.mode, 'shared');
   assert.equal(d.poseTable.tick, slot.tick, 'the shared roster is the live pose feed');
-  assert.equal(d.lean.transport.tableCopies, 0, 'no second facade copy');
+  unchangedPublicationDoesNotRewritePose('an unchanged publication does not rewrite the pose');
 
   // A second new game on the same lane (a lifecycle change): the transport keeps up, the facade
   // repopulates from the new world and the table still drives it.
@@ -805,7 +991,7 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   assert.equal(after.lean.transport.lastPostApplied, after.lean.transport.lastDurableArrived);
   assert.ok(h.state.entities.size > 50, `the new world is on the facade (${h.state.entities.size})`);
   assert.ok(after.poseTable.frames > framesBefore, 'the pose feed survives the world change');
-  assert.equal(after.lean.transport.tableCopies, 0);
+  unchangedPublicationDoesNotRewritePose('an unchanged publication after a reboot does not rewrite the pose');
   const second = createRenderTableReader(init.renderTable).latest().slot;
   let moved = 0;
   for (let r = 0; r < second.rowCount; r++) {

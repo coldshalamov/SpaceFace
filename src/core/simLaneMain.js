@@ -28,7 +28,7 @@ import {
   noteMirrorLeaf,
   applyEntityVitals,
   applyFacadePose,
-  applyFacadeHotFields,
+  applyRenderTableRow,
   canonicalClone,
   configureDomainMirroring,
   createDomainMirroringProfile,
@@ -67,7 +67,7 @@ import { syncSettingToLane } from '../save/profileSettings.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  applyRenderVitals, createRenderTable, createRenderTableReader, RENDER_ROW,
+  createRenderTable, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -1150,19 +1150,16 @@ function buildLane({
   function applyPoseFeedToFacade(snap) {
     const rows = snap.rows;
     const entities = readModel.entities;
+    const stride = snap.stride ?? POSE_ROW_STRIDE;
     let touched = 0;
-    for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) {
-      const row = entities.get(rows[o]);
+    for (let i = 0, o = 0; i < snap.count; i++, o += stride) {
+      const row = entities.get(rows[o + RENDER_ROW.ID]);
       if (!row || row.alive === false || !row.pos) continue;
-      const occupant = rows[o + 2];
+      const occupant = rows[o + RENDER_ROW.OCCUPANT];
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
       const life = leanActive && lean.lifeOf(row.id);
       if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
-      if (!applyRenderVitals(row, rows, o)) continue;
-      if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
-      applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
-        rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
-        undefined, undefined, rows[o + RENDER_ROW.THROTTLE]);
+      if (!applyRenderTableRow(row, rows, o, stride)) continue;
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;
@@ -3511,13 +3508,14 @@ function buildLane({
       const posePlayer = (() => {
         const snap = poseFeed.snapshot;
         if (!snap || !snap.rows || !Number.isSafeInteger(snap.playerId)) return null;
-        for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) {
-          if (snap.rows[o] !== snap.playerId) continue;
+        const stride = snap.stride ?? POSE_ROW_STRIDE;
+        for (let i = 0, o = 0; i < snap.count; i++, o += stride) {
+          if (snap.rows[o + RENDER_ROW.ID] !== snap.playerId) continue;
+          const vx = snap.rows[o + RENDER_ROW.VX], vz = snap.rows[o + RENDER_ROW.VZ];
           return {
-            x: snap.rows[o + 3], z: snap.rows[o + 5],
-            vx: snap.rows[o + 9], vz: snap.rows[o + 10],
-            speed: Math.hypot(snap.rows[o + 9], snap.rows[o + 10]),
-            occupantGeneration: snap.rows[o + 2],
+            x: snap.rows[o + RENDER_ROW.X], z: snap.rows[o + RENDER_ROW.Z],
+            vx, vz, speed: Math.hypot(vx, vz),
+            occupantGeneration: snap.rows[o + RENDER_ROW.OCCUPANT],
           };
         }
         return null;

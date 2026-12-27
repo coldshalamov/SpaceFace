@@ -20,18 +20,16 @@
 //      the clock and the command watermark. Spawns, retirements and visual changes are also minted
 //      as presentation-journal records (SPAWN / DESTROY / VISUAL, local sequences continuing the
 //      init rebuild's), so the legacy renderer and publisher still see every birth and death;
-//   3. copies the newest table slot's hot fields (pose, velocity, spin, hull and shield) into the
-//      facade rows whose presented life matches the row.
+//   3. keeps the newest accepted table slot for event time and lag; the lane's pose feed owns
+//      applying its rows to the displayed facade.
 // Nothing here sends anything to the worker: there are no ACKs on this path.
 //
 // Pure of DOM and Three.js. Every lane-specific effect is a hook supplied by simLaneMain, so the
 // parity test can drive the same lane twice (legacy reply vs lean records) and compare.
 
 import { EVENT_KIND } from './simEventRing.js';
-import { RENDER_ROW, RENDER_ROW_STRIDE } from './renderTable.js';
 import { LEAN_RECORD, restoreLeanPayload } from './simGameplayFactChannel.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
-import { applyFacadeHotFields } from '../sim/runtime/simFacade.js';
 
 /** Wall budget per presented frame for the ring drain (ms) when no tick is waiting to be heard. */
 export const LEAN_FRAME_BUDGET_MS = 0.3;
@@ -165,8 +163,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   const tableOut = { slot: null };
   let tableSlot = null;
   let readPublish = -1;
-  let copiedPublish = -1;
-  let copiedEpoch = -1;
   const vitalsScratch = [null];
   // Small fixed rings so the wire-health report carries distributions, not just peaks:
   // one main-callback drain cost per presented frame and one mirror-age sample per drain
@@ -180,7 +176,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     heldForDurable: 0, budgetStops: 0, catchUpFrames: 0, maxDrainMs: 0, lastDrainMs: 0,
     eventsReplayed: 0, eventSlices: 0, spawnRecords: 0, retiredRecords: 0, visualRecords: 0,
     journalSpawns: 0, journalDestroys: 0, journalVisuals: 0, journalRebuilds: 0, staleMarkers: 0,
-    skippedRecords: 0, unpresentedDestroys: 0, tableCopies: 0, tableRowsCopied: 0, tableLifeMisses: 0, tableRecopies: 0,
+    skippedRecords: 0, unpresentedDestroys: 0,
     completedTicks: 0, cosmeticShed: 0, tornTurnHolds: 0, overflowHolds: 0,
   };
 
@@ -500,9 +496,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         turn.lg = lg;
         turn.ag = ag;
         lane.applySpawnInfo(info, lg, ag);
-        // The info's pose and vitals are this record's tick: the newest table slot goes back on
-        // top this frame (one copy per slot would leave the older values until the next publish).
-        copiedPublish = null;
         turn.spawnInfos.push(info);
         const jg = envelope ? envelope.jg : null;
         if (Number.isSafeInteger(jg) && info && Number.isSafeInteger(info.entityId)) {
@@ -531,7 +524,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         vitalsScratch[0] = row;
         lane.applyVitals(vitalsScratch, turnLifecycle());
         vitalsScratch[0] = null;
-        copiedPublish = null; // as for a spawn: the newest slot's hull and shield go back on top
 
         turn.vitals.push(row);
         break;
@@ -751,8 +743,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       if (!tableReader) return null;
       tableReader.latest(tableOut);
       const slot = tableOut.slot;
-      // Essential overflow never advances the facade copy source: the last
-      // accepted slot stays the copy source until a complete replacement
+      // Essential overflow never advances the accepted slot: the last good
+      // slot stays current for event time and lag until a complete replacement
       // pair lands. (The writer already holds such ticks; this guards any
       // directly published overflow slot.)
       if (slot?.valid && (slot.overflow || slot.groupOverflow)) {
@@ -766,13 +758,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       return slot;
     },
 
-    /** Swap in an activated expansion candidate's reader; copy cursors reset. */
+    /** Swap in an activated expansion candidate's reader; the accepted slot cursor resets. */
     setTableReader(reader) {
       tableReader = reader ?? null;
       tableSlot = null;
       readPublish = -1;
-      copiedPublish = null;
-      copiedEpoch = -1;
     },
 
     prefixReady,
@@ -801,45 +791,6 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       const lag = this.lagTicks();
       if (lag > 1) stats.catchUpFrames++;
       return Math.min(LEAN_PICTURE_BUDGET_MS, Math.max(LEAN_FRAME_BUDGET_MS, lag * LEAN_TICK_BUDGET_MS));
-    },
-
-    /**
-     * Copy the newest slot's hot fields into facade rows whose presented life matches the row.
-     * `skipRow(row)` lets the lane keep rows another owner draws (the committed combat packet).
-     */
-    copyTableToFacade(skipRow = null) {
-      const slot = tableSlot;
-      if (!slot || !slot.valid) return 0;
-      // Rows whose tick advanced: one copy per published slot.
-      if (slot.publish === copiedPublish && slot.epoch === copiedEpoch) return 0;
-      copiedPublish = slot.publish;
-      copiedEpoch = slot.epoch;
-      stats.tableCopies++;
-      const rows = slot.rows;
-      let copied = 0;
-      let misses = 0;
-      for (let r = 0, o = 0; r < slot.rowCount; r++, o += RENDER_ROW_STRIDE) {
-        const id = rows[o + RENDER_ROW.ID];
-        const life = lives.get(id);
-        if (!life || life.gen !== rows[o + RENDER_ROW.GENERATION]) { stats.tableLifeMisses++; misses++; continue; }
-        const row = entities.get(id);
-        if (!row || row.alive === false || !row.pos) continue;
-        if (skipRow && skipRow(row)) continue;
-        if (applyFacadeHotFields(row,
-          rows[o + RENDER_ROW.X], rows[o + RENDER_ROW.Y], rows[o + RENDER_ROW.Z],
-          rows[o + RENDER_ROW.ROT], rows[o + RENDER_ROW.BANK], rows[o + RENDER_ROW.PITCH],
-          rows[o + RENDER_ROW.VX], rows[o + RENDER_ROW.VZ], rows[o + RENDER_ROW.ANG],
-          rows[o + RENDER_ROW.HULL], rows[o + RENDER_ROW.SHIELD],
-          rows[o + RENDER_ROW.THROTTLE])) copied++;
-      }
-      stats.tableRowsCopied += copied;
-      // A row the ring has not presented yet (its spawn record is still unread) is copied on a
-      // later frame of this same slot: a paused worker publishes no newer slot to catch it.
-      if (misses && this.hasPendingWork()) {
-        copiedPublish = null;
-        stats.tableRecopies++;
-      }
-      return copied;
     },
 
     /** Adopt the lives a journal range presents (the init rebuild pack shipped on `ready`). */
