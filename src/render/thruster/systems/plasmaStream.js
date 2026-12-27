@@ -314,6 +314,9 @@ export class PlasmaStreamSystem {
     this._lag.reset();
     this._lightSource.on = false;
     if (this._throat) { this._throat.visible = false; this._throat.count = 0; }
+    // A parked bell makes this group visible again without a drive tick.
+    // Retire the collar too, including the last displaced warm-up pose.
+    this._forge?.updateNozzles(null, 0, null);
     if (this._ribbons) this._ribbons.reset();
     if (this._trails) {
       for (let i = 0; i < this._trails.length; i++) this._trails[i].reset();

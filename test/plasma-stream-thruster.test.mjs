@@ -47,6 +47,32 @@ function close(a, b, eps = 1e-4) {
   return Math.abs(a - b) <= eps;
 }
 
+test('opening warmup leaves no floating exhaust collar beside the parked bell', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 1, radius: 14 };
+  const ports = [{ x: 0, y: 0, z: 0, ax: 0, az: 1 }];
+  const warm = { drive: 1, throttle: 1, speed: 0.45, speedDrive: 0.45, boost: 0.4 };
+  for (let i = 0; i < 8; i++) {
+    ports[0].x -= 0.75;
+    stream.update(1 / 60, ports, warm, null, owner);
+  }
+  assert.equal(stream._forge.mesh.position.x, -6);
+  assert.equal(stream._forge.mesh.count, 1);
+  stream.reset();
+  ports[0].x = 0;
+  stream.presentIdleBells({ entity: owner, plume: { poses: ports, count: 1 } });
+  assert.equal(stream.group.visible, true);
+  assert.equal(stream._throat.count, 1);
+  assert.equal(stream._throat.position.x, 0);
+  assert.equal(stream._forge.mesh.visible, false);
+  assert.equal(stream._forge.mesh.count, 0);
+  for (let i = 0; i < 8; i++) stream.update(1 / 60, ports, THRUST, null, owner);
+  assert.equal(stream._forge.mesh.count, 1);
+  assert.equal(stream._forge.mesh.position.x, 0);
+});
+
 test('discharge channels stay seated on canted engine axes through a camera switch, boost and release', t => {
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());
