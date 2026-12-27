@@ -62,7 +62,15 @@ test('the crane clears the pilot underneath it and restores the full trolley and
     camera.updateMatrixWorld(true);
     set.applyStaticSectorVisibility(camera, pilot);
     assert.ok(trolley.instanceMatrix.array[0] < 0.001, 'the girder top face clears the view');
-    assert.ok(rail.userData.sightlineCutawayCount > 0);
+    assert.equal(rail.userData.sightlineCutawayCount, 2);
+    assert.deepEqual([...rail.userData.sightlineHidden], [0, 1, 0, 1, 0, 0, 0, 0],
+      'only the starboard rail and hoist roof cross the pilot sightline');
+    pilot.x -= 46;
+    camera.position.x -= 46;
+    camera.updateMatrixWorld(true);
+    set.applyStaticSectorVisibility(camera, pilot);
+    assert.deepEqual([...rail.userData.sightlineHidden], [0, 0, 0, 1, 0, 0, 0, 0],
+      'the rail returns while the roof stays cut away');
     pilot.x += 300;
     camera.position.x += 300;
     camera.updateMatrixWorld(true);
@@ -179,9 +187,12 @@ async function naturalDrop(set) {
     let closedJaw = 0;
     if (set) {
       const rail = set.root.getObjectByName('Foundry bridge crane');
-      const house = set.root.getObjectByName('Foundry crane hoist house');
       assert.equal(rail.visible, true);
-      assert.equal(house.visible, true);
+      assert.equal(rail.count, 8, 'one runway batch includes all five hoist house pieces');
+      const roof = new Matrix4();
+      rail.getMatrixAt(3, roof);
+      assert.equal(roof.elements[14], FOUNDRY_CRANE.stockZ, 'the house sits over the stock end');
+      assert.ok(rail.boundingSphere.containsPoint(new Vector3(78, 128, FOUNDRY_CRANE.stockZ + 46)));
       assert.equal(rail.position.x + hall.at.x, load.pos.x);
       assert.equal(rail.position.z + hall.at.z, dropZ);
       assert.ok(trolleyMatches(set, hall, load.pos.z));

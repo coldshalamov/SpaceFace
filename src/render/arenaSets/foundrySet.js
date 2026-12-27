@@ -393,17 +393,13 @@ function foundryEscapementPitRows() {
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
 // fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
-// The runway: two rails the length of the run and an amber stop tie at the near end.
 const CRANE_RUN = FOUNDRY_CRANE.railLength;
-const CRANE_RAIL_ROWS = [
+const CRANE_HOUSE_Z = FOUNDRY_CRANE.stockZ;
+const CRANE_FIXED_ROWS = [
+  // The runway: two rails the length of the run and an amber stop tie at the near end.
   [-46, 34, 0, 10, 12, CRANE_RUN, 0x586376], [46, 34, 0, 10, 12, CRANE_RUN, 0x586376],
   [0, 34, -CRANE_RUN / 2 - 5, 106, 14, 10, WORKS_AMBER],
-];
-// The hoist house at the far end of the run (`stockZ`): a dark steel box hung off the runway over the
-// flight deck, open toward the drop under an amber lintel. The trolley parks under its roof and takes
-// on each billet there, then rolls out of its mouth with it.
-const CRANE_HOUSE_Z = FOUNDRY_CRANE.stockZ;
-const CRANE_HOUSE_ROWS = [
+  // The trolley picks up billets under the hoist house roof and exits under the amber lintel.
   [0, 124, CRANE_HOUSE_Z, 156, 8, 92, 0x39404b],
   [-75, 76, CRANE_HOUSE_Z, 6, 98, 92, 0x586376], [75, 76, CRANE_HOUSE_Z, 6, 98, 92, 0x586376],
   [0, 76, CRANE_HOUSE_Z + 46, 156, 98, 6, 0x4a515c],
@@ -426,7 +422,7 @@ const CRANE_TROLLEY_ROWS = [
   // The legs stand either side of the jaws' swing.
   ...[-1, 1].flatMap(x => [-1, 1].map(z => [x * 46, 78, z * 15, 10, 60, 6, 0x39404b])),
 ];
-for (const row of [...CRANE_RAIL_ROWS, ...CRANE_HOUSE_ROWS, ...CRANE_TROLLEY_ROWS]) {
+for (const row of [...CRANE_FIXED_ROWS, ...CRANE_TROLLEY_ROWS]) {
   row.push(0, row[6] === WORKS_AMBER ? STEEL.strap : STEEL.flange, STEEL.rail);
 }
 const CRANE_JAW_ROWS = [5, 6];
@@ -691,8 +687,7 @@ export function foundryProceduralMeshes() {
     ['Foundry lift brake', buildGateCasting(), 1],
     ['Foundry floor paint', paintMark, paintRows.length],
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
-    ['Foundry bridge crane', simple, CRANE_RAIL_ROWS.length],
-    ['Foundry crane hoist house', simple, CRANE_HOUSE_ROWS.length],
+    ['Foundry bridge crane', simple, CRANE_FIXED_ROWS.length],
     ['Foundry crane trolley', simple, CRANE_TROLLEY_ROWS.length],
     ['Foundry billet drop zone', buildDropStencil().geometry, 1],
     ['Foundry escapement wheel', createFoundryEscapementGeometry(), 1],
@@ -1301,18 +1296,19 @@ function* createFoundrySetSteps(scene, {
     heatColor.setHex(machine.kind === 'hearth' ? HEARTH_HEX.idle : SMELTER_IDLE_HEX);
     for (let row = first; row < end; row++) heat.setRow(row, heatColor);
   }
-  // Runway, hoist house and trolley share the hall's steel.
-  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
-  const craneHouse = steelBlocks(root, 'Foundry crane hoist house', simpleBox, steel, CRANE_HOUSE_ROWS, false, false);
+  // The runway and hoist house share one local origin. Bound the full span before cutaway can
+  // park a row under the deck, using the tight box instead of spheres stretched by the long rails.
+  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_FIXED_ROWS, false, false);
+  crane.computeBoundingBox();
+  crane.boundingSphere = crane.boundingBox.getBoundingSphere(new THREE.Sphere());
   const craneTrolley = steelBlocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
   craneTrolley.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (const mesh of [crane, craneHouse, craneTrolley]) {
+  for (const mesh of [crane, craneTrolley]) {
     mesh.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z + (mesh === craneTrolley ? FOUNDRY_CRANE.stockZ : 0));
     mesh.updateMatrix();
   }
   // The rails and house are fixed. The trolley's jaws can open while cut away.
-  const publishRailCutaway = createMachinerySightlineCutaway(crane, CRANE_RAIL_ROWS);
-  const publishCraneHouseCutaway = createMachinerySightlineCutaway(craneHouse, CRANE_HOUSE_ROWS);
+  const publishCraneCutaway = createMachinerySightlineCutaway(crane, CRANE_FIXED_ROWS);
   const publishTrolleyCutaway = createMovingRowSightlineCutaway(craneTrolley, CRANE_TROLLEY_ROWS.length, { edgeWu: 0 });
   // The load the trolley takes home when a round clear takes the live billet off the clamp: the
   // billet's own build, hidden the rest of the time.
@@ -1875,7 +1871,7 @@ function* createFoundrySetSteps(scene, {
     // Everything the pilot steers around takes the shop fill, so it stands off the deck.
     const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
       { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
-    for (const mesh of [machinery, gateRoof, gateBrake, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
+    for (const mesh of [machinery, gateRoof, gateBrake, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneTrolley]) {
       mesh.material = tintedStructure;
     }
     tiles.material = deck;
@@ -1976,12 +1972,11 @@ function* createFoundrySetSteps(scene, {
       const beaconChanged = publishBeaconCutaway(camera, focusWorld, load, lock);
       const tellBarChanged = publishTellBarCutaway(camera, focusWorld, load, lock);
       if (ramChanged) syncPressRacks();
-      const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld, load, lock);
-      const railChanged = publishRailCutaway(camera, focusWorld, load, lock);
+      const craneChanged = publishCraneCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
       return rowsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
-        || craneHouseChanged || railChanged || trolleyChanged || clampChanged;
+        || craneChanged || trolleyChanged || clampChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },
