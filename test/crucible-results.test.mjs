@@ -901,6 +901,22 @@ const WAVE_6_DEATH = Object.freeze({
   ],
 });
 
+test('the last hits replace an empty lift readout without hiding surviving vitals', () => {
+  const result = { ...WAVE_6_DEATH, ruleset: 'swarm', stopReason: 'player_death', hullId: 'ship_hornet' };
+  const loss = mountResults(result).root;
+  const bars = findByClass(loss, 'sf-runover__hit');
+  assert.equal(bars.length, 5);
+  assert.equal(bars[0].style.height, '100%');
+  assert.equal(bars[3].style.height, '39%');
+  assert.equal(bars[4].style.height, '97%');
+  assert.deepEqual(textLines(findByClass(loss, 'sf-runover__hit-read')[0]), ['5 hits', '74 damage']);
+  assert.equal(findByClass(loss, 'sf-runover__vitals').length, 0);
+  const breach = mountResults({ ...result,
+    defeat: { ...result.defeat, vitalsPct: { shield: 20, armor: 0, hull: 0 } } }).root;
+  assert.equal(findByClass(breach, 'sf-runover__hit').length, 0);
+  assert.equal(findByClass(breach, 'sf-runover__vital-pct')[0].textContent, '20%');
+});
+
 test('a Gauntlet debrief never names the Swarm hangar wallet', () => {
   const result = { ...WAVE_6_DEATH, ruleset: 'scored', bankedBounty: 44, hangarBounty: 120 };
   const deposit = '44 cr added to the Swarm hangar.';

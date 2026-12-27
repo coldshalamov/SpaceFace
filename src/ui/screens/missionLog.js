@@ -2,6 +2,7 @@ import { nav } from '../screenNavigation.js';
 import { formatCredits } from '../../core/numberFormat.js';
 import { authoredCinderRoute, cinderJournalAction, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
+import { inShipStores } from '../../systems/shipStores.js';
 import { patrolPaperworkAction, patrolContractBrief } from '../../missions/patrolPaperwork.js';
 import { seedCharterOffer, SEED_CHARTER_STATION } from '../../systems/seedCharter.js';
 import { cinderglassJobJournalReceipt } from '../../features/cinderglassJob/integration.js';
@@ -523,6 +524,9 @@ function nextStepText(m, state) {
       const short = Math.max(0, Number(next.action.qty) || 0);
       const name = cmdtyName(next.action.commodityId);
       const partial = next.carry && next.carry.partialSettlement;
+      if (m.type === 'salvage_retrieval' && inShipStores(p.cmdtyId) && !partial?.deliverQty) {
+        return `Next: recover ${name} ×${short} for ${dest}. No hold space needed.`;
+      }
       return partial && partial.deliverQty > 0
         ? `Next: ${short} ${name} short — load the rest, or settle ${partial.deliverQty} at ${dest} for ${partial.payCr} cr.`
         : `Next: ${short} ${name} short — load the rest before ${dest}.`;
@@ -547,6 +551,11 @@ function nextStepText(m, state) {
     case 'works_contract':
       return worksNextStep(m);
     case 'salvage_retrieval':
+      if (inShipStores(p.cmdtyId)) {
+        return next?.phase === 'turn_in'
+          ? `Next: deliver ${cmdtyName(p.cmdtyId)} to ${dest}.`
+          : `Next: recover ${cmdtyName(p.cmdtyId)} for ${dest}. No hold space needed.`;
+      }
       return 'Next: recover the marked cargo, keep enough hold space, and deliver it to ' + dest + '.';
     case 'bounty_hunt': {
       const ram = starterRamSentence(p);

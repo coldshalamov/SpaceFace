@@ -27,6 +27,7 @@ import { stationBerthRefusal } from '../data/frontierRumors.js';
 import { forecastTransitFor, sectorSignalFor } from '../systems/sectorForecast.js';
 import { authoredTenderHaul } from '../missions/tenderHaul.js';
 import { slotFitFor, unitsPerSlotFor } from '../systems/cargoHold.js';
+import { inShipStores } from '../systems/shipStores.js';
 import { slotCountForCargoCap, slotUnitsFit } from '../data/cargoSlots.js';
 import { book4MissionChips } from './book4Choice.js';
 import {
@@ -910,7 +911,9 @@ export function missionPreflight(m, state) {
       if (!fits) blockers.push(`Need ${fmtHoldUnits(cargoNeed.qty)} units of hold space for this contract`);
       chips.push({
         kind: fits ? 'ok' : 'bad',
-        text: `${fmtHoldUnits(cargoNeed.qty)} units hold required`,
+        text: m.type === 'salvage_retrieval' && inShipStores(p.cmdtyId)
+          ? `${fmtHoldUnits(cargoNeed.qty)} ${cargoNeed.qty === 1 ? 'unit' : 'units'} · no hold space needed`
+          : `${fmtHoldUnits(cargoNeed.qty)} units hold required`,
       });
     } else {
       chips.push({ kind: 'info', text: `${cargoNeed.qty.toLocaleString('en-US')} units quota` });

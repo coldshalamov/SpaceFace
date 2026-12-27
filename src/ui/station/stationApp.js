@@ -1421,7 +1421,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   subscribe('module:unequipped', (p = {}) => {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
     app.dataset.acceptedOutcome = 'accepted';
-    showReceipt('Shipyard', 'Part removed', 'In your storage');
+    showReceipt('Shipyard', 'Part removed', 'Ready to refit · No cargo space used');
   });
   subscribe('ship:purchased', (p = {}) => {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }

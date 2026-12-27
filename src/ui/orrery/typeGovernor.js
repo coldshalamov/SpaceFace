@@ -33,7 +33,7 @@
 // While the loading shell owns the screen every write is an invalidation nobody can see, so a step
 // stands down until it lifts — the task stays queued and resumes on the next frame.
 
-import { afterLayout } from '../hudAvoidRects.js';
+import { afterLayout, writeHudPlacement } from '../hudAvoidRects.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { loadingShellVisible } from '../../localization/idleWarmPolicy.js';
 
@@ -47,7 +47,7 @@ export const TYPE_GOVERNOR = Object.freeze({
   maxWeight: 800,
   visibleBudgetMs: 8,     // per animation frame, for the screen the player is looking at
   idleBudgetMs: 3,        // per idle slice, for pre-built hidden screens
-  chunk: 48,              // elements read, then written, per step
+  chunk: 48,              // upper bound per tree walk before checking the queue
 });
 
 const READ_FACE = '"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -59,6 +59,10 @@ const installed = new WeakSet();
 let hiddenBacklogIntake = null;
 /** Injected by the title dwell runner's owner: take the hidden-root measure backlog into the runner, or return false. */
 export function setHiddenBacklogIntake(fn) { hiddenBacklogIntake = typeof fn === 'function' ? fn : null; }
+function noteCost(ms) {
+  stats.ms += ms;
+  if (ms > stats.maxSliceMs) stats.maxSliceMs = ms;
+}
 const stats = { roots: 0, elements: 0, changed: 0, slices: 0, ms: 0, maxSliceMs: 0,
   steps: 0, enqueued: 0, queueVisible: 0, queueHidden: 0 };
 
@@ -133,13 +137,11 @@ function skip(el) {
   return el.nodeType !== 1 || SKIP_TAGS.has(el.tagName) || governed.has(el) || el.namespaceURI === SVG_NS || el.dataset?.typeInk === 'keep';
 }
 
-/** Read up to cfg.chunk elements, then write their patches: one style pass per step. Returns true at the end of the tree. */
-function governStep(task, win, cfg) {
+// A style read can cost an entire frame on a crowded screen. Pause the
+// iterator directly after an expensive read, even in the middle of a row.
+function governStep(task, win, cfg, jobs, now, deadline) {
   stats.steps++;
-  // Covered by the loading shell: stay queued instead of invalidating styles nobody can see.
-  if (loadingShellVisible(win?.document)) return false;
   task.started = true;
-  const jobs = [];
   let finished = false;
   for (let i = 0; i < cfg.chunk; i++) {
     const next = task.it.next();
@@ -152,7 +154,14 @@ function governStep(task, win, cfg) {
     // one must never pay for the same getComputedStyle again.
     governed.add(el);
     if (m) { const patch = governType(m, cfg); if (patch) jobs.push([el, patch]); }
+    if (now && now() >= deadline) break;
   }
+  return finished;
+}
+
+// A screen can arrive as hundreds of sibling tasks. Complete this slice's
+// reads before changing any styles, so the next label sees a clean layout.
+function applyPatches(jobs) {
   for (const [el, patch] of jobs) {
     for (const [prop, value] of Object.entries(patch)) {
       // An identical !important declaration is already the rule — rewriting it only invalidates.
@@ -162,8 +171,6 @@ function governStep(task, win, cfg) {
     }
   }
   stats.changed += jobs.length;
-  task.changed += jobs.length;
-  return finished;
 }
 
 /** Govern every uppercase text element under `root`, synchronously (tests, tools). Returns how many changed. */
@@ -171,10 +178,12 @@ export function governTree(root, win = globalThis.window, cfg = TYPE_GOVERNOR) {
   if (!root || !win?.getComputedStyle) return 0;
   // The same veil guard keeps a covered tree from writing (and the step loop from never finishing).
   if (loadingShellVisible(win?.document)) return 0;
-  const task = { it: elementsOf(root), changed: 0 };
-  while (!governStep(task, win, cfg)) { /* keep stepping */ }
+  const task = { it: elementsOf(root) };
+  const jobs = [];
+  while (!governStep(task, win, cfg, jobs)) { /* keep stepping */ }
+  applyPatches(jobs);
   stats.roots++;
-  return task.changed;
+  return jobs.length;
 }
 
 function screenRoot(node) {
@@ -201,16 +210,23 @@ export function installTypeGovernor(doc = globalThis.document) {
   const run = (list, budgetMs) => {
     // The frame slice stands down while the shell owns the screen; the queue waits for the next frame.
     if (loadingShellVisible(win.document)) return;
-    const t0 = now();
-    while (list.length && now() - t0 < budgetMs) {
+    const t0 = now(), deadline = t0 + budgetMs;
+    const jobs = [];
+    while (list.length && now() < deadline) {
       const task = list[0];
       if (!task.root.isConnected) { list.shift(); continue; }
       let done = false;
-      try { done = governStep(task, win, cfg); } catch { done = true; /* cosmetic only */ }
+      try { done = governStep(task, win, cfg, jobs, now, deadline); } catch { done = true; /* cosmetic only */ }
       if (done) { list.shift(); stats.roots++; }
     }
-    const spent = now() - t0;
-    stats.slices++; stats.ms += spent; if (spent > stats.maxSliceMs) stats.maxSliceMs = spent;
+    const readsMs = now() - t0;
+    stats.slices++;
+    if (!jobs.length) { noteCost(readsMs); return; }
+    writeHudPlacement(doc, () => {
+      const t1 = now();
+      try { applyPatches(jobs); } catch { /* cosmetic only */ }
+      noteCost(readsMs + (now() - t1));
+    });
   };
   const pump = () => {
     stats.queueVisible = visible.length; stats.queueHidden = hidden.length;
@@ -261,7 +277,7 @@ export function installTypeGovernor(doc = globalThis.document) {
       watchedScreens.add(screen);
       visibilityObserver.observe(screen, { attributes: true, attributeFilter: ['class'] });
     }
-    const task = { root: node, it: elementsOf(node), changed: 0 };
+    const task = { root: node, it: elementsOf(node) };
     (isVisibleScreenRoot(node) ? visible : hidden).push(task);
   };
 

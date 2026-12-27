@@ -441,9 +441,9 @@ const TABS = ['Controls', 'Loops', 'Ships', 'Commodities', 'Ores', 'Factions'];
 
 const GAMEPLAY_LOOPS = [
   ['Dock and choose work', `${BINDINGS.dock.label} near a station → Missions or Bar → Accept + Track → Undock`, 'Contracts become Mission Log entries and tracked nav markers; rewards fund ship upgrades and supplies.'],
-  ['Trade for upgrades', 'Market → buy cheap cargo → Best Trades Set Nav → sell high', 'Cargo space turns into credits; credits buy hulls, modules, repairs, and fuel.'],
+  ['Trade for upgrades', 'Market → buy cheap cargo → Best Trades Set Nav → sell high', 'Trade profits and enemy hull payouts buy guns at the Shipyard. Guns and parts take no cargo space.'],
   ['Mine into economy', 'Asteroid field → mine ore → sell at mining/refinery markets or manufacture', 'Mining rewards cargo space and mining slots; refined goods feed modules and hull production.'],
-  ['Refit for a job', 'Shipyard for hull role → Outfitting for modules → Services before launch', 'Hull choice sets capacity and slots; modules decide whether the ship fights, hauls, mines, scans, or survives.'],
+  ['Refit for a job', 'Shipyard -> Pick a slot -> Buy & Fit or Fit free', 'In Adventure, buy a part once. The Shipyard keeps it on file for free refits on any hull with a matching slot.'],
   ['Recover from losses', 'Services → Hull Insurance → launch; a normal death puts you back beside a station, repaired, with your cargo lost', 'Ironman is final: Run over shows the cause and your sortie stats. Saves avoid death limbo. Save before quitting.'],
   ['Track objectives', `Mission Log (${BINDINGS.missionLog.label}) → Track Nav → HUD marker / local chart (${BINDINGS.localmap.label}) / galaxy chart (${BINDINGS.starmap.label})`, 'The log is the active objective home when you forget what the current flight is for.'],
 ];

@@ -20,6 +20,8 @@ import {
 import { causeFor } from './causeLedger.js';
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
+import { slotFitFor } from '../systems/cargoHold.js';
+import { inShipStores } from '../systems/shipStores.js';
 
 const STATION_TO_SECTOR = new Map();
 for (const sec of SECTORS) {
@@ -101,7 +103,7 @@ function buildIntel(input) {
   const knownVsLive = knownVsLiveView(hereQuote, liveBuy, liveSell, age);
   const cause = causeView(state, stationId);
   const risk = riskView(def);
-  const cargoFit = cargoFitView(state, def, qty);
+  const cargoFit = cargoFitView(state, commodityId, def, qty);
   const margin = marginView({
     side, liveBuy, liveSell, quoteUnit, bestSell, lane, qty, stationId, route: input.route,
   });
@@ -380,15 +382,28 @@ function riskView(def) {
   return { key: 'legal', label: 'clear', legality: 'legal', tone: 'muted', show: true, chip: false };
 }
 
-function cargoFitView(state, def, qty) {
+function cargoFitView(state, commodityId, def, qty) {
   const cargo = state && state.player && state.player.cargo;
   const cap = Math.max(0, Number(cargo && cargo.capVolume) || 0);
   const used = Math.max(0, Number(cargo && cargo.usedVolume) || 0);
   const free = Math.max(0, cap - used);
+  // Match the market quantity dial. Freight packs into stacks, while pilot stores
+  // have either a separate rack limit or no capacity limit at all.
+  const freeUnits = slotFitFor(state, commodityId);
+  const fits = qty <= freeUnits;
+  if (inShipStores(commodityId)) {
+    const rack = commodityId === 'cmdty_munitions' ? 'Magazine'
+      : commodityId === 'cmdty_impulse_charge' ? 'Impulse rack' : 'Ship stores';
+    const label = !Number.isFinite(freeUnits) ? 'No freight space needed'
+      : freeUnits === 0 ? rack + ' full'
+      : rack + (fits ? ' · ' : ' · only ') + freeUnits + ' free';
+    return {
+      freeU: Math.round(free * 10) / 10, needU: 0, freeUnits, fits, label, stores: true,
+      tone: !fits || freeUnits === 0 ? 'warn' : 'muted', show: true,
+    };
+  }
   const volPer = def && def.volPerU > 0 ? def.volPerU : 1;
   const need = Math.max(0, qty) * volPer;
-  const fits = need <= free + 1e-6;
-  const freeUnits = volPer > 0 ? Math.floor(free / volPer) : 0;
   if (qty <= 0) {
     return {
       freeU: Math.round(free * 10) / 10,
@@ -604,9 +619,9 @@ function assembleInspectorRows(fields) {
   if (fields.cargoFit && fields.cargoFit.show) {
     // The label already says whether the load fits; the only other reading a pilot wants is
     // how much more the hold would take. Volume-per-unit is an internal ratio, never a word.
-    add('cargo', 'CARGO FIT', fields.cargoFit.label
-      + ' · room for ' + fields.cargoFit.freeUnits,
-    fields.cargoFit.tone);
+    const fit = fields.cargoFit;
+    if (fit.stores) add('cargo', 'SHIP STORES', fit.label, fit.tone);
+    else add('cargo', 'CARGO FIT', fit.label + ' · room for ' + fit.freeUnits, fit.tone);
   }
   if (fields.margin && fields.margin.show) {
     add('margin', 'MARGIN',

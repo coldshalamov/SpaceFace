@@ -183,7 +183,8 @@ function testRouteAgeUsesDestinationIntel() {
 
 function testCargoFitAndDiminishing() {
   const state = baseState();
-  state.player.cargo = { capVolume: 10, usedVolume: 9, items: {} };
+  state.player.cargo = { capVolume: 10, usedVolume: 9, items: { [CMDTY]: 9 },
+    slotCount: 1, slots: [{ commodityId: CMDTY, qty: 9 }] };
   const tight = presentCommodityIntel({
     state,
     commodityId: CMDTY,
@@ -211,6 +212,33 @@ function testCargoFitAndDiminishing() {
   });
   assert.equal(flat.diminishing.severity, 0);
   assert.equal(flat.diminishing.short, 'flat');
+}
+
+function testStoresAndFreightFit() {
+  const state = baseState();
+  const cargo = state.player.cargo;
+  cargo.usedVolume = cargo.capVolume;
+  cargo.slotCount = 1;
+  cargo.slots = [{ commodityId: CMDTY, qty: 2 }];
+  cargo.items.cmdty_munitions = 99;
+  cargo.items.cmdty_impulse_charge = 10;
+  const inspect = (commodityId, qty) => presentCommodityIntel({ state, commodityId, qty, stationId: HERE });
+  const row = view => presentInspectorRows(view).find(r => r.id === 'cargo');
+  assert.equal(inspect(CMDTY, 1).cargoFit.fits, true, 'an existing stack still has room');
+  const one = inspect('cmdty_munitions', 1);
+  assert.equal(one.cargoFit.fits, true);
+  assert.equal(one.cargoFit.needU, 0);
+  assert.equal(row(one).label, 'SHIP STORES');
+  assert.match(row(one).value, /Magazine.*1 free/);
+  const sample = inspect('cmdty_filament_sample', 30);
+  assert.equal(sample.cargoFit.fits, true);
+  assert.equal(row(sample).value, 'No freight space needed');
+  cargo.usedVolume = 0;
+  cargo.slotCount = 4;
+  assert.equal(inspect('cmdty_munitions', 2).cargoFit.fits, false);
+  const impulse = inspect('cmdty_impulse_charge', 1);
+  assert.equal(impulse.cargoFit.fits, false);
+  assert.equal(row(impulse).value, 'Impulse rack full');
 }
 
 function testRiskLegality() {
@@ -295,6 +323,7 @@ guarded(testWrongOriginLaneIsNotPresentedAsHere);
 guarded(testAgeConfidenceAndStale);
 guarded(testRouteAgeUsesDestinationIntel);
 guarded(testCargoFitAndDiminishing);
+guarded(testStoresAndFreightFit);
 guarded(testRiskLegality);
 guarded(testCorruptFailsClosed);
 guarded(testDeterminism);

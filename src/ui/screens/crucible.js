@@ -95,7 +95,7 @@ import { cabinetDailySnapshot, createCabinetAttract, createCabinetEntryBand, ren
 import { SWARM_CABINET_ATTRACT_TAPE } from '../swarmCabinetAttractTape.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
-import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
+import { buildRunOverImpactCard, createDeathDial, initials as deathDialInitials, placeRunOverImpact } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
 import { isPhone, mountPlace, seatPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
@@ -5092,10 +5092,10 @@ export const crucibleResultsScreen = {
       rootEl.appendChild(sideCard);
     } else if (result.defeat) {
       const spec = deathDialSpec(result, ctx);
-      const impact = buildRunOverImpactCard(doc, spec);
+      const impact = buildRunOverImpactCard(doc, spec, runOverHullStage(spec.hullId));
       if (impact) {
         sideCard = keepInk(impact);
-        rootEl.appendChild(impact);
+        this._dialSeat = placeRunOverImpact(doc, impact, rootEl, facts);
       }
     }
     injectRunOverLayouts(doc);
@@ -5887,118 +5887,4 @@ export function deathDialSpec(result, ctx) {
       warn: leadIn ? `${leadIn[0]}: ${leadIn[1]}` : '',
     },
   };
-}
-
-const RUNOVER_BEARING_INFO = Object.freeze({
-  FRONT: { label: 'Hit head-on', deg: 0 },
-  STARBOARD: { label: 'Hit from starboard', deg: 90 },
-  AFT: { label: 'Hit from behind', deg: 180 },
-  PORT: { label: 'Hit from port', deg: 270 },
-  CONTACT: { label: 'Point-blank impact', deg: null, contact: true },
-});
-
-/**
- * Ring-free fatal blow readout for Swarm Run Over: the ship picture with ONE directional threat
- * arc on the side the blow came from (never concentric circles) and three flat horizontal vital
- * bars. The card is the still of the blow; the plate's Killed-by row is the telling.
- */
-function buildRunOverImpactCard(doc, spec) {
-  if (!doc || typeof doc.createElement !== 'function' || !spec) return null;
-  const vitals = Array.isArray(spec.vitals) ? spec.vitals : [];
-  const dirKey = String(spec.direction || '').toUpperCase();
-  const bearingInfo = RUNOVER_BEARING_INFO[dirKey] || null;
-  const stage = runOverHullStage(spec.hullId);
-  if (!stage && !vitals.length) return null;
-
-  const card = el('aside', 'sf-runover__impact');
-  card.setAttribute('aria-hidden', 'true');
-
-  // Header: Fatal blow + plain bearing callout (no bearing, no callout: the round is the plate's figure)
-  const head = el('div', 'sf-runover__impact-head');
-  head.appendChild(el('span', 'sf-runover__impact-kicker', 'Fatal blow'));
-  if (bearingInfo) head.appendChild(el('span', 'sf-runover__impact-dir', bearingInfo.label));
-  card.appendChild(head);
-
-  // Ship stage with ONE directional threat arc (no concentric rings around the ship)
-  if (stage) {
-    if (typeof doc.createElementNS === 'function' && bearingInfo) {
-      const NS = 'http://www.w3.org/2000/svg';
-      const sNode = (tag, attrs) => {
-        const n = doc.createElementNS(NS, tag);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-        return n;
-      };
-      const svgEl = sNode('svg', { class: 'sf-runover__arc-svg', viewBox: '0 0 240 190' });
-      const cx = 120; const cy = 95; const R = 74;
-      const pt = (r, deg) => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
-      };
-      if (bearingInfo.deg != null) {
-        const d0 = bearingInfo.deg - 34;
-        const d1 = bearingInfo.deg + 34;
-        const [ax, ay] = pt(R, d0);
-        const [bx, by] = pt(R, d1);
-        const [ix, iy] = pt(40, d1);
-        const [jx, jy] = pt(40, d0);
-        // Subtle directional wash between arc and hull edge
-        svgEl.appendChild(sNode('path', {
-          d: `M ${ax.toFixed(1)} ${ay.toFixed(1)} A ${R} ${R} 0 0 1 ${bx.toFixed(1)} ${by.toFixed(1)} L ${ix.toFixed(1)} ${iy.toFixed(1)} A 40 40 0 0 0 ${jx.toFixed(1)} ${jy.toFixed(1)} Z`,
-          fill: 'rgb(255 80 56 / .12)',
-        }));
-        // Single crisp threat arc on the side the fatal blow came from
-        svgEl.appendChild(sNode('path', {
-          d: `M ${ax.toFixed(1)} ${ay.toFixed(1)} A ${R} ${R} 0 0 1 ${bx.toFixed(1)} ${by.toFixed(1)}`,
-          fill: 'none', stroke: '#ff5038', 'stroke-width': 3.5, 'stroke-linecap': 'round',
-        }));
-        // Incoming vector shaft + arrowhead pointing at the hull
-        const [s0x, s0y] = pt(R + 12, bearingInfo.deg);
-        const [tipX, tipY] = pt(50, bearingInfo.deg);
-        const [w0x, w0y] = pt(60, bearingInfo.deg - 9);
-        const [w1x, w1y] = pt(60, bearingInfo.deg + 9);
-        svgEl.appendChild(sNode('path', {
-          d: `M ${s0x.toFixed(1)} ${s0y.toFixed(1)} L ${tipX.toFixed(1)} ${tipY.toFixed(1)}`,
-          fill: 'none', stroke: '#ff5038', 'stroke-width': 2.5, 'stroke-linecap': 'round',
-        }));
-        svgEl.appendChild(sNode('path', {
-          d: `M ${w0x.toFixed(1)} ${w0y.toFixed(1)} L ${tipX.toFixed(1)} ${tipY.toFixed(1)} L ${w1x.toFixed(1)} ${w1y.toFixed(1)}`,
-          fill: 'none', stroke: '#ff7a5c', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-        }));
-      } else if (bearingInfo.contact) {
-        // Four short inward collision chevrons — zero circles or rings.
-        for (const deg of [45, 135, 225, 315]) {
-          const [p0x, p0y] = pt(46, deg);
-          const [p1x, p1y] = pt(30, deg);
-          svgEl.appendChild(sNode('path', {
-            d: `M ${p0x.toFixed(1)} ${p0y.toFixed(1)} L ${p1x.toFixed(1)} ${p1y.toFixed(1)}`,
-            fill: 'none', stroke: '#ff5038', 'stroke-width': 3, 'stroke-linecap': 'round',
-          }));
-        }
-      }
-      stage.appendChild(svgEl);
-    }
-    card.appendChild(stage);
-  }
-
-  // Flat horizontal vitals strip (Shield / Armor / Hull)
-  if (vitals.length) {
-    const vRow = el('div', 'sf-runover__vitals');
-    for (const v of vitals.slice(0, 3)) {
-      const pct = Math.round(Math.max(0, Math.min(100, Number(v.value) || 0)));
-      const cell = el('div', `sf-runover__vital${pct === 0 ? ' is-empty' : ''}`);
-      const top = el('div', 'sf-runover__vital-top');
-      top.appendChild(el('span', 'sf-runover__vital-word', v.word));
-      top.appendChild(el('span', 'sf-runover__vital-pct', `${pct}%`));
-      const track = el('div', 'sf-runover__vital-track');
-      const fill = el('div', 'sf-runover__vital-fill');
-      fill.style.width = `${pct}%`;
-      track.appendChild(fill);
-      cell.appendChild(top);
-      cell.appendChild(track);
-      vRow.appendChild(cell);
-    }
-    card.appendChild(vRow);
-  }
-
-  return card;
 }

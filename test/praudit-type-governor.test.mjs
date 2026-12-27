@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
+import { afterLayout, pullAfterLayout } from '../src/ui/hudAvoidRects.js';
 import { installTypeGovernor } from '../src/ui/orrery/typeGovernor.js';
 
 test('a hidden station screen waits for idle while a visible screen is governed on the frame', () => {
@@ -43,6 +44,47 @@ test('a hidden station screen waits for idle while a visible screen is governed 
   assert.equal(idle.length, 1, 'the hidden station is prewarmed in an idle slice');
   idle.shift()();
   assert.deepEqual(reads, ['menu', 'station']);
+});
+
+test('a slow style lookup yields mid-tree and every layout reader runs before label writes', () => {
+  let time = 0;
+  const activity = [];
+  class Observer { observe() {} disconnect() {} }
+  const win = {
+    MutationObserver: Observer, ResizeObserver: Observer, setTimeout() {},
+    performance: { now: () => time },
+    getComputedStyle: el => {
+      activity.push('read ' + el.name);
+      time += 4;
+      return { textTransform: 'uppercase', fontSize: '15px', fontStretch: '100%', fontFamily: 'Archivo' };
+    },
+  };
+  const doc = {
+    defaultView: win, getElementById: id => id === 'screens' ? host : null,
+    createTreeWalker: root => {
+      let i = 0;
+      return { nextNode: () => root.children[i++] || null };
+    },
+  };
+  function label(name, ...children) {
+    return { ownerDocument: doc, isConnected: true, nodeType: 1, tagName: 'B', dataset: {},
+      name, children, childNodes: [{ nodeType: 3, nodeValue: name }],
+      style: { setProperty(key) { if (key === 'text-transform') activity.push('write ' + name); } } };
+  }
+  const host = { children: [label('first', label('second'), label('third')), label('fourth')] };
+  installTypeGovernor(doc);
+  pumpUiFrame();
+  pullAfterLayout(doc);
+  assert.deepEqual(activity, ['read first', 'read second', 'write first', 'write second']);
+  // Let the remaining two reads fit in the same frame as another HUD reader.
+  win.getComputedStyle = (el) => {
+    activity.push('read ' + el.name);
+    return { textTransform: 'uppercase', fontSize: '16px', fontFamily: 'Archivo' };
+  };
+  pumpUiFrame();
+  afterLayout(doc, () => activity.push('other reader'));
+  pullAfterLayout(doc);
+  assert.deepEqual(activity.slice(4), ['read third', 'read fourth', 'other reader', 'write third', 'write fourth']);
 });
 
 test('a queued hidden station is promoted when it starts opening', () => {

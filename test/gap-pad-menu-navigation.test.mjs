@@ -547,6 +547,9 @@ test('station neutralizes fading popovers immediately, closes comms on back, and
   assert.equal(receipt.hidden, false, 'accepted purchase shows receipt');
   assert.equal(app.el.dataset.acceptedOutcome, 'accepted');
   assert.match(receipt.textContent, /Part bought/);
+  bus.emit('module:unequipped', { ok: true, slotIndex: 0 });
+  assert.match(receipt.textContent, /Part removed/);
+  assert.match(receipt.textContent, /No cargo space used/);
 
   // Starting a new game clears stale receipt banner and history.
   bus.emit('game:new', {});
