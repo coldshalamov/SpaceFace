@@ -2669,7 +2669,9 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
       roughnessMap: commonSurface && commonSurface.orm
         || (def.variant === 'crystal' ? null : rough),
       metalnessMap: commonSurface && commonSurface.orm || null,
-      vertexColors: wantsCommonSurface,
+      // Substance-tagged rocks in Adventure also carry the same baked
+      // bedding and fault bands. Keep those under the triplanar scan.
+      vertexColors: typeId === 'ast_common_rock',
       emissive: new THREE.Color(tpFamily ? 0x000000 : def.emissive),
       emissiveIntensity: eiBoost,
       flatShading: def.flat,

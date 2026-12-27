@@ -43,6 +43,27 @@ async function fixture(){
   return {renderer,load,record:()=>record,close:()=>loader.dispose()};
 }
 
+test('repair pod seats the plate feeder above the lid without changing ordinary freight', async () => {
+  const f = await fixture(), scene = new THREE.Scene();
+  try {
+    for (const kind of ['repair', 'crate']) {
+      const pad = { id: 99, type: 'pickup', alive: true, radius: 12, pos: {x:0,z:0}, rot:0,
+        data: { kind:'swarm_floor_pad', swarmFloorPad: { kind }, packagedPropFile:'pods/pod_cargo_container.glb',
+          packagedPropSlot:'pod', packagedPropRadius:12 } };
+      const root = factory().build(pad);
+      scene.add(root);
+      assert.equal(await root.userData.requestAuthoredUpgrade(f.renderer,scene,{loadAuthoredPart:f.load}), true);
+      const kit = root.getObjectByName('RepairRack_PlateFeed');
+      if (kind !== 'repair') { assert.equal(kit, undefined); continue; }
+      assert.ok(kit?.isMesh && kit.material.vertexColors);
+      root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(kit);
+      const size = bounds.getSize(new THREE.Vector3());
+      assert.ok(size.x > 18 && size.x <= 24 && size.y < 4 && bounds.min.y > 0);
+    }
+  } finally { for (const child of [...scene.children]) disposeDetachedObject(child); f.close(); }
+});
+
 test('actual generic cargo package swap preserves family bands, sharing and authored material hooks',async()=>{
   const f=await fixture(),scene=new THREE.Scene(),roots=[];
   try{

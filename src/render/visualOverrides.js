@@ -14,6 +14,8 @@ import { isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 // absent and diagnostic, but it must never publish a visually unrelated procedural body first.
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { gunSteelMaterial } from './fittedGuns.js';
+import { getGeometry } from './visualResources.js';
 import { buildKestrelHero } from './ships/kestrelHero.js';
 import { buildConcordPatrol } from './ships/concordPatrol.js';
 import { buildReaverPirate } from './ships/reaverPirate.js';
@@ -1532,6 +1534,56 @@ const FORGE_SHOP_FINISH = Object.freeze({
   Material_Emissive_NavRed: [0xb36512, 0.40, 0, 7.5],
 });
 
+// A portable plate press bolted to the repair pod. Two guarded stacks of
+// replacement skins, a recessed tool lid, witness stripes on the open ends.
+// The overhead wrench and the side-feed slots share one opaque draw.
+function repairCassette() {
+  const pieces = [];
+  const steel = 0x3e515b, dark = 0x111920, safety = 0xe79926, enamel = 0x187573, white = 0xe5edda;
+  function part(x, y, z, w, h, d, paint, yaw = 0) {
+    const geo = new THREE.BoxGeometry(w,h,d).rotateY(yaw).translate(x,y,z);
+    const normal = geo.attributes.normal, color = new THREE.Color(paint);
+    const rgb = new Float32Array(normal.count * 3);
+    for (let i = 0; i < normal.count; i++) {
+      const k = normal.getY(i) > .5 ? 1 : normal.getY(i) < -.5 ? .23 : .62;
+      rgb[i*3] = color.r*k; rgb[i*3+1] = color.g*k; rgb[i*3+2] = color.b*k;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    pieces.push(geo);
+  }
+  part(0,.02,0, 4.93,.22,2.96,dark);
+  part(0,.17,0, 2.72,.10,2.60,enamel);
+  part(0,.232,0, 2.46,.038,2.35,0x123b42);
+  // Open jaw and the ring end of the spanner, laid diagonally across the lid.
+  const tool = (u,v,w,d,paint=white,angle=0) =>
+    part(.8*u-.6*v, paint === white ? .266 : .30, .6*u+.8*v, w,.052,d,paint,angle-.6435);
+  tool(-.08,0,1.48,.24);
+  tool(-.77,0,.43,.44,white,Math.PI/4);
+  tool(-.77,0,.18,.18,dark,Math.PI/4);
+  tool(.56,0,.28,.60);
+  for (const sign of [-1,1]) {
+    tool(.82,sign*.29,.59,.18,white,-sign*.21);
+    part(0,.15,sign*1.36, 2.72,.13,.12,steel);
+    part(sign*1.94,.22,0, 1.05,.34,2.55,steel);
+    for (let i=0; i<4; i++) {
+      const z = -.91 + i*.61;
+      part(sign*1.94,.41,z, .88,.09,.49,dark);
+      part(sign*1.94,.48,z, .78,.08,.35,i===1 ? 0x977555 : 0x99a6a4);
+    }
+    for (const end of [-1,1]) {
+      part(sign*1.95,.23,end*1.33, 1.12,.53,.14,enamel);
+      part(sign*1.95,.51,end*1.33, 1.14,.06,.15,safety);
+      part(sign*1.95,.24,end*1.415, .84,.17,.05,dark);
+      for (const dx of [-.38,.38]) part(sign*1.95+dx,.54,end*1.33, .08,.04,.08,steel);
+    }
+    part(sign*2.43,.39,0, .14,.26,2.51,safety);
+    part(sign*1.45,.41,0, .10,.26,2.51,steel);
+  }
+  const merged = mergeCompatibleGeometries(pieces);
+  for (const geo of pieces) geo.dispose();
+  return merged;
+}
+
 function dressFloorOffer(group, pad, file) {
   if (!pad) return;
   if (pad.kind === 'forge' && file === 'places/place_drill_platform.glb') {
@@ -1561,6 +1613,17 @@ function dressFloorOffer(group, pad, file) {
   if (file === 'pods/pod_cargo_container.glb') {
     // The pulsing hoop belongs to loose cargo. A till already has a work light.
     group.getObjectByName('LOD0_MOTION_POD_PING_Lights_Cyan')?.removeFromParent();
+    if (pad.kind === 'repair') {
+      const box = new THREE.Box3().setFromObject(group);
+      if (box.isEmpty()) return;
+      const kit = new THREE.Mesh(getGeometry('shop:repair-cassette', repairCassette), gunSteelMaterial);
+      kit.name = 'RepairRack_PlateFeed';
+      box.getCenter(kit.position);
+      kit.position.y = box.max.y;
+      group.worldToLocal(kit.position);
+      kit.scale.setScalar((box.max.x - box.min.x) / (5.42 * group.scale.x));
+      group.add(kit);
+    }
     return;
   }
   // The shop light is directly above a wall gun. White ceramic clips there even
