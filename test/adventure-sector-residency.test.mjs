@@ -169,6 +169,45 @@ test('Adventure retains one fitted flight canopy per source through approach, ha
   for (const item of [base, raw, geometry]) item.dispose();
 });
 
+test('the passenger platform warms its installed canopy and keeps unrelated glass intact', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  sim.state.run = { kind: 'adventure' };
+  const owner = { state: sim.state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const window = new THREE.MeshPhysicalMaterial({ name: 'esk_glass', transmission: .29 });
+  const raw = makeCanopyMaterial(new THREE.MeshStandardMaterial({ name: 'esk_glass' }));
+  const { lease } = recordingLease({ geometry, material: window });
+  const load = lease.load;
+  lease.load = async (url, options) => {
+    const record = await load(url, options);
+    if (url.endsWith('/place_passenger_platform.glb')) {
+      record.primitives.push({ geometry, material: raw, name: 'canopy', tags: { canopy: true } });
+    }
+    return record;
+  };
+  let roofs = 0;
+  try {
+    await prepareAdventureSector(owner, 'sector_helios_prime', {
+      lease, yieldToMain: async () => {},
+      prepare: async (_, [holder]) => {
+        const roof = holder.getObjectByName('canopy');
+        if (!roof) return;
+        roofs++;
+        assert.equal(roof.material.transmission, 0);
+        assert.equal(roof.material.depthWrite, false);
+        assert.equal(holder.children[0].material, window);
+        assert.equal(window.transmission, .29);
+      },
+    });
+    assert.equal(roofs, 1);
+    assert.equal(raw.transmission, .6);
+  } finally {
+    lease.release();
+    for (const resource of [geometry, raw, window]) resource.dispose();
+  }
+});
+
 test('a failed replacement keeps the last completed cast across overlapping arrivals and a retry', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
   const { state } = sim;

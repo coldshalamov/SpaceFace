@@ -262,9 +262,10 @@ async function prepareAdventureSectorRun(owner, sectorId, {
         const wreck = wreckLayouts(holder, wreckMaterials);
         if (wreck) subjects.push(wreck);
       }
-      // Extract the wreck layout from the original source first. Only the
-      // temporary live hull should carry the fitted canopy.
-      if (type === 'ship' || requests[i].slot === 'cockpit') {
+      // Extract the wreck layout from the original source first. Passenger
+      // platforms also carry a tagged canopy. Their live assembly receives
+      // the same reflective finish, unlike an ordinary window or crystal.
+      if (type === 'ship' || requests[i].slot === 'cockpit' || record.primitives?.some(p => p.tags?.canopy)) {
         holder.traverse(draw => fitWarmCanopy(draw, canopyCopies));
       }
       await prepare(owner, subjects, active, pace, finishes);
