@@ -857,8 +857,8 @@ const DART_FUSE_ARMED = new THREE.Color(0xff5030);
 const DART_FUSE_HELD = new THREE.Color(0x39d0ff);
 
 /** Private lens state shared by both procedural and authored Dart hulls. */
-export function createDetonatorDartFuse(scale) {
-  const root = lampFixture('#ff5030', scale, 1.1);
+export function createDetonatorDartFuse(scale, housing = null) {
+  const root = housing ? housing(scale, emissiveMaterial('#ff5030', 1.1)) : lampFixture('#ff5030', scale, 1.1);
   const lens = root.children[1];
   lens.name = 'Detonator Dart fuse';
   lens.material = cloneMaterialPreservingShaderHooks(lens.material);

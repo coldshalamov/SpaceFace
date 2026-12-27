@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gunSteelMaterial } from '../fittedGuns.js';
 import { Surface } from '../machinedSurface.js';
+import { getGeometry } from '../visualResources.js';
 import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 
 // The broad planes are recognition marks at 30 px. In chase the deep leading
@@ -8,6 +9,68 @@ import { bodyDamageTier } from '../vfx/bodyHitRead.js';
 // [span, trailing X, leading X, crown Y] in thousandths of a hull radius.
 const COAL = 0x20252b, IRON = 0x566170, STEEL = 0xb7bbb3, BONE = 0xffedd2;
 const VERMILION = 0xff4724, CHERRY = 0xdd1633, RUST = 0x882825, GOLD = 0xffb521;
+
+// The Dart's safety glass sits behind the sliding warhead. The socket
+// puts the lamp origin 35 thousandths above the spine. Sink the skirt
+// through the curved deck and leave the entire front window exposed.
+function fuseRing(aft, fore, span, cut, y) {
+  return [[aft, y, cut - span], [aft, y, span - cut], [aft + cut, y, span],
+    [fore - cut, y, span], [fore, y, span - cut], [fore, y, cut - span],
+    [fore - cut, y, -span], [aft + cut, y, -span]];
+}
+
+function fuseCasting() {
+  const metal = new Surface();
+  const seat = fuseRing(-.78, .89, .69, .24, -.38);
+  const waist = fuseRing(-.78, .89, .69, .24, -.09);
+  const lip = fuseRing(-.73, .84, .64, .21, .025);
+  const seal = fuseRing(-.63, .74, .54, .18, .07);
+  metal.sleeve(seat, waist, IRON, .28);
+  // Keep the machined chamfer sharp between the two softer cast rings.
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    metal.face([waist[i], waist[j], lip[j], lip[i]], STEEL, 1, [.52, .52, 1, 1]);
+  }
+  metal.sleeve(lip, seal, 0xb66026, .48);
+  metal.face(seal, COAL);
+
+  // A crimped strap wraps the tail of the glass. The two exposed
+  // panes share one private lamp colour, including while captured.
+  const outside = [[-.59, .04], [-.55, .51], [-.39, .68], [.39, .68], [.55, .51], [.59, .04]];
+  const inside = [[-.45, .04], [-.44, .44], [-.33, .6], [.33, .6], [.44, .44], [.45, .04]];
+  const at = i => {
+    const [z, y] = outside[i], [v, h] = inside[i];
+    return [[-.35, y, z], [-.24, y, z], [-.24, h, v], [-.35, h, v]];
+  };
+  let a = at(0);
+  for (let i = 0; i < 5; i++) {
+    const b = at(i + 1);
+    metal.face([a[0], b[0], b[1], a[1]], i === 2 ? STEEL : IRON);
+    metal.face([a[1], b[1], b[2], a[2]], COAL);
+    metal.face([a[3], b[3], b[0], a[0]], IRON);
+    a = b;
+  }
+  return metal.geometry(true);
+}
+
+function fuseWindow() {
+  const glass = new Surface();
+  const foot = fuseRing(-.57, .68, .48, .16, .06);
+  const crown = fuseRing(-.55, .66, .47, .15, .48);
+  const top = fuseRing(-.42, .53, .34, .11, .62);
+  glass.sleeve(foot, crown, BONE, 1);
+  glass.sleeve(crown, top, BONE, 1);
+  glass.face(top, BONE);
+  return glass.geometry(true).deleteAttribute('color');
+}
+
+export function dartFuseHousing(scale, material) {
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(getGeometry('dart:casting', fuseCasting), gunSteelMaterial),
+    new THREE.Mesh(getGeometry('dart:window', fuseWindow), material));
+  root.scale.setScalar(scale);
+  return root;
+}
 
 // Stroke is the fore/aft travel, lift and roll of the rigid carriage. The
 // central gap is real, including at full travel. Guns, lamps and exhaust

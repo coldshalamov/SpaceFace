@@ -176,7 +176,7 @@ import { installLeviathanCrown } from './ships/leviathanCrown.js';
 import { installFittedGuns, updateFlightGunKit } from './fittedGuns.js';
 import { installFittedGunMotion } from './fittedGunMotion.js';
 import { fitServicePlates } from './ships/servicePlates.js';
-import { fitHostileHardware } from './ships/hostileFittings.js';
+import { fitHostileHardware, dartFuseHousing } from './ships/hostileFittings.js';
 import { fitDriveSeats } from './ships/driveSeats.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -13600,7 +13600,7 @@ function finishComposedShip(authored, entity) {
 
   // The fuse belongs to this hull life. Stock/template clones keep the shared
   // hull art and each admitted LOD receives its own finished lamp.
-  const fuse = createDetonatorDartFuse(0.14);
+  const fuse = createDetonatorDartFuse(0.14, dartFuseHousing);
   fuse.root.position.set(dorsal[0], dorsal[1] + 0.035, dorsal[2]);
   hull.add(fuse.root);
   authored.ownerLocalMaterials.push(fuse.material);

@@ -11,9 +11,12 @@ function assemble(id, overrides = {}) {
   const entity = { ...makeSwarmStockVisualSpec(id), id: 7, alive: true, ...overrides };
   const options = { requiredWholeShip: true };
   const { file, assetId } = wholeShipVisualForEntity(entity, options);
+  // Keep the released Wasp's length and dorsal station for the Dart sightlines.
+  const dart = id === 'detonator_dart';
+  const matrix = dart ? new THREE.Matrix4().makeTranslation(.09, 1.12, 0) : new THREE.Matrix4();
   const record = { slot: 'hull', url: 'assets/ships/release/parts/' + file, assetId,
-    markers: [{ name: 'SOCKET_Utility_Dorsal', matrix: new THREE.Matrix4(), tags: { socket: true }, userData: {} }],
-    bounds: { size: [2, 1, 1], center: [0, 0, 0] }, metadata: { integratedHardpoints: true },
+    markers: [{ name: 'SOCKET_Utility_Dorsal', matrix, tags: { socket: true }, userData: {} }],
+    bounds: { size: [dart ? 21.62 : 2, 1, 1], center: [0, 0, 0] }, metadata: { integratedHardpoints: true },
     primitives: [{ key: 'LOD0_Hull', name: 'LOD0_Hull', tags: { lod: 'lod0' },
       matrix: new THREE.Matrix4(), material: new THREE.MeshStandardMaterial(), geometry: new THREE.BoxGeometry() }] };
   const scene = new THREE.Scene(), owner = new THREE.Group();
@@ -33,6 +36,37 @@ test('stock hostiles keep their different hardware and the Dart retains its live
   }
   assert.equal(assemble('wasp_swarmer', { team: 0 }).carriage, undefined);
   assert.equal(assemble('wasp_swarmer', { isPlayer: true }).carriage, undefined);
+});
+
+test('the Dart fuse seats through the dorsal socket and stays open between the closing lobes', () => {
+  const { root, carriage } = assemble('detonator_dart');
+  const lens = root.getObjectByName('Detonator Dart fuse');
+  const fixture = lens.parent, hull = root.userData.hull;
+  const [skirt] = fixture.children;
+  assert.equal(fixture.children.length, 2);
+  assert.ok(skirt.geometry.index.count + lens.geometry.index.count <= 3 * 150);
+  // A local copy lets the sightline probe include just the glass, strap
+  // and moving armour, independent of the stand-in box hull in assemble().
+  const model = fixture.clone();
+  const [shell, glass] = model.children;
+  model.updateMatrixWorld(true);
+  const foot = new THREE.Box3().setFromObject(shell), aperture = new THREE.Box3().setFromObject(glass);
+  assert.ok(foot.min.y < .08 && foot.max.y > .089);
+  assert.ok(aperture.max.z - aperture.min.z > .12 && aperture.max.y - aperture.min.y > .07);
+  const armour = new THREE.Mesh(carriage.geometry, carriage.material);
+  const ray = new THREE.Raycaster();
+  for (const [stroke, health] of [[0, 100], [.5, 50], [1, 100], [1, 7]]) {
+    hull.userData.setAttackStroke(stroke);
+    root.userData.updateDamageState({ hull: health, hullMax: 100 }, 1);
+    armour.geometry = carriage.geometry;
+    armour.matrixWorld.copy(carriage.matrix);
+    for (const eye of [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, .2, 0).normalize()]) {
+      for (const z of [-.043, .043]) {
+        ray.set(new THREE.Vector3(.027, .168, z).add(eye), eye.clone().negate());
+        assert.equal(ray.intersectObjects([shell, glass, armour], false)[0]?.object, glass);
+      }
+    }
+  }
 });
 
 test('a Wasp winds back on the attack clock, closes on capture and sheds only its own corners', () => {
