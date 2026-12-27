@@ -73,6 +73,26 @@ test('opening warmup leaves no floating exhaust collar beside the parked bell', 
   assert.equal(stream._forge.mesh.position.x, 0);
 });
 
+test('a slow wall slide retracts the burn without drawing a new sideways rod', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 1, radius: 14 };
+  const ports = [{ x: 0, y: 0, z: 0, ax: 1, az: 0 }];
+  runFrames(stream, ports, THRUST, 40, owner);
+  assert.ok(stream._contrail.liveSampleCount() > 2);
+  for (const speed of [8, 48]) {
+    const input = { drive: 0, throttle: 0, speed };
+    for (let i = 0; i < 72; i++) {
+      ports[0].z += speed / 60;
+      stream.update(1 / 60, ports, input, null, owner);
+    }
+    assert.equal(stream._contrail.mesh.visible, speed === 48);
+    assert.equal(stream._ribbons.mesh.visible, false);
+    assert.ok(stream._contrail.samplePositions().every(p => p.drive === 0));
+  }
+});
+
 test('discharge channels stay seated on canted engine axes through a camera switch, boost and release', t => {
   const stream = new PlasmaStreamSystem(THREE);
   stream.attach(new THREE.Scene());

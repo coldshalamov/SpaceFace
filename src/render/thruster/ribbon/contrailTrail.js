@@ -343,7 +343,11 @@ const TRAIL_VERT = /* glsl */`
     // from inflating and deflating with the live throttle: that breathing changed the thickness of
     // light already laid down, which is the same class of lie as moving it. A sample born at full
     // burn stays a fat searing cord after the pilot eases off; one born at a touch stays thin.
-    float birthScale = 0.72 + clamp(drive, 0.0, 1.0) * 0.28;
+    // A coasting ship leaves two fine residual filaments. A broad cord
+    // behind a sideways slide reads as a solid extension of the cowl.
+    // The drive sample belongs to this point, never to the current input.
+    float burn = smoothstep(0.0, 0.18, drive);
+    float birthScale = (0.72 + clamp(drive, 0.0, 1.0) * 0.28) * mix(0.32, 1.0, burn);
 
     float radius = mix(uRadiusHead, uRadiusTail, worldSeed) * (0.55 + sheetSeed * 0.38);
     radius = mix(radius, uRadiusHead * 0.16, isCore);
@@ -394,7 +398,6 @@ const TRAIL_VERT = /* glsl */`
     // Cool the sheath into the two central filaments. Close the outer
     // sheets geometrically too, so the long tail costs little fill and
     // the pixel-width floor cannot keep six transparent sheets open.
-    float burn = smoothstep(0.0, 0.18, drive);
     float sheath = burn * (1.0 - smoothstep(0.09, 0.38, age));
     radius *= 1.0 + 0.55 * sheath * (1.0 - isCore) * (1.0 - seam);
     radius = min(radius, bendReach);
@@ -509,7 +512,7 @@ const TRAIL_FRAG = /* glsl */`
     float across = (1.0 - smoothstep(0.68, 1.0, abs(vSide))) * (0.48 + 0.95 * fold * fold);
 
     // Hold the fine afterimage, then lose it quickly at the advancing tail.
-    float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore);
+    float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore * smoothstep(0.0, 0.12, vDrive));
     float filament = 0.72 + vStaticTexture * 0.48;
     float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
     float coast = mix(0.24, 1.0, smoothstep(0.0, 0.12, vDrive));

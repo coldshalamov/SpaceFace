@@ -100,6 +100,15 @@ test('first-hour mounted hardware, ribbon and plasma sit on their own hull', asy
 });
 
 const outlets = count => Array.from({ length: count }, (_, i) => 'Engine_Bank_' + i);
+test('Bastion seats the small centre bell above the two larger outboard mouths', async () => {
+  const { point } = await assemble({ defId: 'ship_bastion' }, true);
+  const [center, port, starboard] = outlets(3).map(point);
+  assert.ok(Math.abs(center.y - 0.0204) < 0.001);
+  assert.ok(Math.abs(port.y + 0.0082) < 0.001);
+  assert.equal(starboard.y, port.y);
+  assert.equal(port.z, -starboard.z);
+});
+
 for (const [defId, bells, radii] of [
   ['ship_wasp', ['Trail_Port', 'Trail_Starboard'], [.052, .052]],
   ['ship_kestrel', ['Engine_Main'], [.087]],

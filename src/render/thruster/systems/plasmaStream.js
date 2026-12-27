@@ -396,7 +396,11 @@ export class PlasmaStreamSystem {
     // ticks were re-zeroing throats/trails/env every frame with no picture effect.
     const commanded = Math.max(throttle, drive, boost) > 0.001;
     const speed = Math.max(0, driveInfo && driveInfo.speed || 0);
-    const drifting = !commanded && speed > 1 && !!sockets?.length && !owner?.flags?.docked;
+    // A slow scrape along a wall should not paint a rigid sideways bar
+    // through the engine. Stop laying down cold samples below about one
+    // radius per second. The old burn still retracts along its own path.
+    const glideFloor = Math.max(6, Math.min(16, (owner?.radius || 14) * 0.9));
+    const drifting = !commanded && speed > glideFloor && !!sockets?.length && !owner?.flags?.docked;
     if (!commanded && !drifting && !this._active && !this.sampler.hasLive && (!this.group.visible || this._pilotOnly)) {
       return { live: 0, pathPoints: 0, continuous: true };
     }
