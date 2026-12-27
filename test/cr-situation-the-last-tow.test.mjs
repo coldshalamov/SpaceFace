@@ -17,6 +17,7 @@ import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { lootShards } from '../src/systems/lootShards.js';
+import { mining } from '../src/systems/mining.js';
 import { combat } from '../src/systems/combat.js';
 import { aftermathWrecks, aftermathForSector } from '../src/systems/aftermathWrecks.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
@@ -55,7 +56,7 @@ function boundWreck(state, markerId) {
 async function boot({ kill = true } = {}) {
   const host = await bootRealPath({
     seed: SEED,
-    systems: [spawnBudget, lawSecurity, encounterDirector, lootShards, aftermathWrecks,
+    systems: [spawnBudget, lawSecurity, encounterDirector, lootShards, mining, aftermathWrecks,
       'collisionConsequences', 'physics', combat],
     hulls: [{ hullId: 'ship_kestrel', pos: { x: ANCHOR.x, z: ANCHOR.z }, isPlayer: true, factionId: 'faction_free' }],
   });
@@ -205,13 +206,20 @@ test('a corpse-robber cuts a pod into its hold; killing it re-drops the take phy
     assert.equal(robber.data.cargo.items[rec.cid], rec.amount, 'the take rides the kill-spill schema');
     assert.equal(robber.data.ai.activity.kind, 'transit', 'a laden thief bolts, it does not duel');
 
-    // Drop the laden robber: the ordinary kill-cargo path physically re-drops what it stole.
+    // Direct recovery pay must leave the stolen estate available for collection.
+    const before = new Set(h.state.entities.keys());
     kill(h, robber.id, true);
     assert.equal(w.defended, 1, 'the detail logs the screen');
+    kill(h, robber.id, true);
+    assert.equal(w.defended, 1, 'the same kill cannot earn a second defense');
     const spill = h.events.filter((e) => e.name === 'loot:drop')
       .flatMap((e) => (e.p.items || []))
       .filter((i) => i && i.commodityId === rec.cid);
-    assert.ok(spill.length >= 1, 'the take physically re-dropped off the dead robber');
+    assert.deepEqual(spill, [{ commodityId: rec.cid, qty: rec.amount }]);
+    assert.equal(robber.data.cargo.items[rec.cid] ?? 0, 0);
+    const loose = h.state.entityList.filter(e => !before.has(e.id) && e.alive
+      && e.type === 'pickup' && e.data?.commodityId === rec.cid);
+    assert.deepEqual(loose.map(e => e.data.amount), [rec.amount], 'one physical return of the entire take');
   } finally { h.host.dispose(); }
 });
 

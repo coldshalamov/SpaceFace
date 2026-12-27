@@ -13,8 +13,8 @@
 //
 // Every verb reads the world: the estate pods are real owner-stamped jettisoned freight (the
 // stolen-cargo law path prices a witnessed grab itself), the robbers are zone_hostile hulls
-// (dropping them is lawful work that pays a contract fee), a laden robber carries its take in the
-// ordinary kill-spill schema (killing it re-drops the pods physically), the guard is a lawful
+// (dropping them is lawful work that pays a contract fee), a laden robber drops its hold as
+// physical freight when killed, the guard is a lawful
 // witness (murdering the detail is adjudicated murder, and the desk answers it), and the player
 // can haul a loose pod to the tug's line themselves for a hand-back fee.
 import { deepFreeze, defineEncounter } from './catalog.js';
@@ -337,6 +337,17 @@ export const runtime = Object.freeze({
         return this._settle(d, live, state, 'detail_murdered');
       }
       if (role === 'robber') {
+        // Retire the robber before publishing so a repeated kill cannot count
+        // another defense or return the same freight twice.
+        if (!w.robberIds.includes(payload.id)) return;
+        w.robberIds = w.robberIds.filter(id => id !== payload.id);
+        const robber = entityById(state, payload.id);
+        const hold = robber?.data?.cargo?.items;
+        if (hold) {
+          const items = Object.entries(hold).map(([commodityId, qty]) => ({ commodityId, qty }));
+          robber.data.cargo.items = {};
+          if (items.length) d.emit('loot:drop', { pos: { x: robber.pos.x, z: robber.pos.z }, items });
+        }
         if (payload.byPlayer) {
           w.defended += 1;
           if (w.defended === 1) {
