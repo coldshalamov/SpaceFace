@@ -360,7 +360,8 @@ test('sim: the pilot at the centre of their own Bomb loses no more than 10', { t
 test('sim: a Bomb on the haul core survives five breaks by swing, then goes off within 12 ticks of the burst', { timeout: 300_000 }, async t => {
   const h = await bombBoot(t, ({ enemy, crate }) => ({
     core: crate(170, -70, { x: 0, z: 0 }),
-    wasps: [0, 20, 40, 60, 80].map(z => enemy('wasp_swarmer', 170, z)),
+    // Leave each row beyond the previous one's cookoff so the swing breaks all five.
+    wasps: [[157, 0], [183, 0], [157, 95], [183, 95], [170, 190]].map(([x, z]) => enemy('wasp_swarmer', x, z)),
   }));
   for (const w of h.wasps) { w.hull = 55; w.hullMax = 55; w.shield = 0; w.shieldMax = 0; }
   h.step();
@@ -369,12 +370,16 @@ test('sim: a Bomb on the haul core survives five breaks by swing, then goes off 
   const charge = h.throwAt(h.core);
   for (let i = 0; i < 240 && charge.data.hostId !== h.core.id; i++) h.step();
   assert.equal(charge.data.hostId, h.core.id, 'the Bomb rides the core');
-  deliverPhysicalImpulse(h.state, h.core, { x: 0, z: h.core.mass * 120 });
-  for (let i = 0; i < 1500 && h.state.haul.ships.length < 5; i++) {
-    h.step();
-    if (i % 200 === 199 && h.state.haul.ships.length < 5) {
-      deliverPhysicalImpulse(h.state, h.core, { x: 0, z: h.core.mass * 120 });
+  for (let i = 0; i < 300 && h.state.haul.ships.length < 5; i++) {
+    // Steer back onto the line after each pair's blast.
+    if (i % 10 === 0) {
+      const mass = h.core.physicsBody.mass;
+      deliverPhysicalImpulse(h.state, h.core, {
+        x: mass * (2 * (h.start.x + 170 - h.core.pos.x) - h.core.vel.x),
+        z: mass * (120 - h.core.vel.z),
+      });
     }
+    h.step();
   }
   assert.equal(h.state.haul.ships.length, 5, 'five ships broken by the swing climbed aboard');
   assert.equal(charge.alive, true, 'no knock spent the Bomb mid-swing');

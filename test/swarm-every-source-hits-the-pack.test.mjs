@@ -230,11 +230,6 @@ const rest = [
       assert.ok(h.registry.get('bombs').drop(player(), 'bomb_frag', state), 'the bay lets one go');
     },
     step: (_, i) => { if (i > 60) h.registry.get('bombs').commandDetonate(state.playerId, state); } },
-  { name: 'vector mine underfoot', reach: 0, ticks: 240, begin: ({ at }) => {
-    const def = WEAPONS.find((row) => row.id === 'wpn_vector_mine_m');
-    fitGun(def.id);
-    return h.send(0, cursor(at), mouse('mousedown'));
-  }, end: () => h.send(0, mouse('mouseup')) },
   throwAt('rock', { type: 'asteroid', radius: 8, mass: 60, hull: 900, hullMax: 900, collides: true,
     physicsBody: { radius: 8, mass: 60 }, data: { typeId: 'ast_rock' } }),
   throwAt('wreck', { type: 'wreck', radius: 7, mass: 40, hull: 900, hullMax: 900, collides: true, data: { kind: 'wreck' } }),
@@ -269,6 +264,32 @@ for (const row of [...guns, ...rest]) {
   });
 }
 
+test('a vector mine throws both a mite and a hull without needing a collision', async () => {
+  // A mine has zero direct damage. Observe both recipients at detonation, before
+  // another gun, a collision or our next hold impulse can change their motion.
+  const at = { x: player().pos.x, z: player().pos.z + 40 };
+  stage('mite', at);
+  target = helpers.spawnEntity(raider({ x: player().pos.x + 40, z: player().pos.z }));
+  await tick(at, {});
+  const def = WEAPONS.find(w => w.id === 'wpn_vector_mine_m');
+  fitGun(def.id);
+  let blast;
+  const offBlast = h.bus.on('weapons:mineDetonated', p => {
+    if (p.ownerId !== state.playerId || p.weaponId !== def.id) return;
+    const body = brood.census().body;
+    blast = { hits: p.hits, vz: body.vz[slot], alive: body.alive[slot] };
+  });
+  try {
+    await tick(at, {}, cursor(at), mouse('mousedown'));
+    await h.send(0, mouse('mouseup'));
+    for (let i = 0; i < 200 && !blast; i++) await tick(at, {});
+    assert.ok(blast, 'the armed mine detected a target');
+    assert.ok(blast.hits.includes(target.id), 'the ship received the mine impulse');
+    assert.ok(blast.alive && blast.vz > 0, 'the mite was thrown away from the mine');
+  } finally {
+    offBlast();
+  }
+});
 test('a beam cuts a whole line at once, and is the slower gun on one big ship', async () => {
   const at = { x: player().pos.x + 45, z: player().pos.z };
   /** Hold fire on one ship for two seconds; what it lost per second. */

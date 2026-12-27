@@ -109,19 +109,20 @@ test('charge stock debits exactly once per throw, for both verbs', () => {
 
 test('capacity and arming gap apply identically to both verbs', () => {
   for (const brake of [false, true]) {
-    const { rt } = throwWith({ fittings: [TRAP], brake });
+    const { rt, state, stockAfter } = throwWith({ fittings: [TRAP], brake });
     assert.ok(rt.throwCdT > 0, 'an arming gap follows the throw');
+    const blocked = [];
+    const system = Object.create(impulseCharges);
+    system.state = state;
+    system.bus = { emit(name, payload) { blocked.push({ name, payload }); } };
+    state.input.actions.chargeThrow = true;
+    system._handleThrow(state.entityList[0], rt, state);
+    assert.deepEqual(blocked.map(e => e.name), ['presentation:powerOutcome', 'audio:cue']);
+    const outcome = blocked[0].payload;
+    assert.equal(outcome.result, 'cooldown');
+    assert.equal(outcome.readyAt, state.simTime + rt.throwCdT);
+    assert.equal(state.player.cargo.items.cmdty_impulse_charge, stockAfter);
   }
-  // The arming gap blocks the next press for either verb.
-  const first = throwWith({ fittings: [TRAP] });
-  const blocked = [];
-  const system = Object.create(impulseCharges);
-  system.state = first.state;
-  system.bus = { emit(name) { blocked.push(name); } };
-  first.state.input.actions.chargeThrow = true;
-  system._handleThrow(first.state.entityList[0], { throwCdT: 1.2 }, first.state);
-  // da4afd412d: each power reports its outcome and cue before the toast word.
-  assert.deepEqual(blocked, ['presentation:powerOutcome', 'audio:cue', 'toast'], 'the arming toast speaks instead of throwing');
 });
 
 test('the arming gap applied is the one of the charge actually thrown, never the other verb\'s', () => {

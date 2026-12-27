@@ -119,8 +119,9 @@ test('NXI-073 — a collected supply stays spent through the refit interval', ()
     // One authoritative death per body (INF-034), so each kill needs its own hull.
     for (let i = 0; i < 14; i++) {
       const victim = h.helpers.spawnEntity({
-        type: 'fighter', pos: { x: 30 + i, z: 10 }, data: { runCohort: 'survival' },
+        type: 'ship', pos: { x: 30 + i, z: 10 }, data: { runCohort: 'survival' },
       });
+      victim.alive = false;
       h.bus.emit('entity:killed', { id: victim.id, pos: victim.pos });
     }
     const cell = h.state.entityList.find((e) => e && e.type === 'pickup' && e.data && e.data.kind === SWARM_REPAIR_KIND);
