@@ -21,7 +21,7 @@ import { FlightStepClock } from './flightPacing.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { installModelTruthCensusBytes } from '../data/modelTruth.js';
-import { createRenderTableWriter } from './renderTable.js';
+import { createRenderTableWriter, fillLightPicture } from './renderTable.js';
 import { needsRoomPose } from './entityQuery.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.js';
@@ -343,7 +343,11 @@ function configureLeanTransport(msg) {
         include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
-        groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
+        // light is the swarm's picture: a whole-block copy out of the battle table, outside the overflow rule.
+        groups: {
+          beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter(),
+          light: fillLightPicture,
+        },
       };
       renderTableWriter = createRenderTableWriter(msg.renderTable, renderTableWriterOptions);
     } catch (error) {

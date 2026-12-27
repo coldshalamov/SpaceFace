@@ -836,6 +836,11 @@ export function waitForOpeningFirstPicture(state, options = {}) {
         throw error;
       }
       sectorWork = cooked;
+      // The big swarm's hulls and marks, built and compiled while the loading screen is still up.
+      if (render.warmLightSwarm) {
+        await render.warmLightSwarm({ isActive });
+        assertActive();
+      }
     }
     const { plan, resources } = await admitOpeningPicture(render, {
       isActive, assertActive, startPhase, session: waitSession, requirement, sector, context,

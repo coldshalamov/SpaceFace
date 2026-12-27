@@ -1,0 +1,56 @@
+// The renderer's side of the light swarm: make it, warm it behind the loading screen, feed it each frame.
+// `warn` is the renderer's own once-per-key warning.
+import { createLightSwarm } from './lightSwarm.js';
+import { ensureLightHullBytes, lightHullBytes } from './lightHulls.js';
+
+// The light swarm's meshes live as long as this renderer generation. A rebuilt renderer makes them again from
+// hull bytes already decoded, so nothing waits on a file in flight.
+export function ensureLightSwarm(owner, warn) {
+  if (owner._lightSwarm || !owner.scene) return owner._lightSwarm;
+  owner._lightSwarm = createLightSwarm(owner.scene, {
+    hullBytes: lightHullBytes(),
+    // In flight a mesh built late compiles through the paced admission; behind the veil warm() does it.
+    prepare: (mesh) => {
+      if (owner.state?.mode !== 'flight') return;
+      // An empty mesh can be refused; an unheard rejection would reach the player as an error.
+      Promise.resolve(owner.state.render?.compileObjectPipelines?.(mesh))
+        .catch((error) => warn('light-swarm-compile-failed', '[render] light swarm compile failed', error));
+    },
+  });
+  if (owner.state.render) owner.state.render.lightSwarm = owner._lightSwarm;
+  return owner._lightSwarm;
+}
+// With the big swarm on, hulls are read, built, compiled and uploaded while the loading screen is still up, so
+// the first enemy seen costs nothing. A failure leaves the swarm to compile in flight; it never stops a launch.
+export async function warmLightSwarmBehindShell(owner, isActive, warn) {
+  const state = owner.state;
+  const live = () => !!state && state === owner.state && state.mode === 'loading' && !(isActive && isActive() === false);
+  if (state?.settings?.gameplay?.lightSwarm !== true || !live()) return;
+  try {
+    const bytes = await ensureLightHullBytes();
+    if (!live()) return;
+    const swarm = ensureLightSwarm(owner, warn);
+    swarm?.setHulls(bytes);
+    await swarm?.warm((mesh) => state.render.compileObjectPipelines(mesh, {
+      explicit: true, openingRequired: true, debugBy: 'light-swarm', isActive: live,
+    }));
+  } catch (error) {
+    warn('light-swarm-warm-failed', '[render] light swarm warm failed', error);
+  }
+}
+// The light swarm is drawn from the very pair and alpha the ships are posed with, or it would slide against
+// them and the rope. Without the big swarm no tick carries light rows and nothing is built here.
+export function drawLightSwarm(owner, warn) {
+  const pair = owner._snapshotFence?.pair;
+  if (!owner._lightSwarm) {
+    const slot = pair?.slotB;
+    if (!slot || !(slot.lightCount || slot.lightShotCount)) return;
+    ensureLightSwarm(owner, warn);
+    // The switch was flipped without a loading screen: a plain dart stands in for the moment the hulls take.
+    if (!lightHullBytes()) {
+      ensureLightHullBytes().then((bytes) => owner._lightSwarm?.setHulls(bytes),
+        (error) => warn('light-swarm-hulls-failed', '[render] light swarm hulls failed', error));
+    }
+  }
+  owner._lightSwarm.update(pair, owner._frameMembrane?.origin, owner.state.run?.kind === 'survival');
+}

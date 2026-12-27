@@ -3102,6 +3102,7 @@
         "src/render/instanceLayer/instanceLayer.js": 2,
         "src/render/ironKrakenDebris.js": 1,
         "src/render/lawArenaDressing.js": 1,
+        "src/render/lightSwarm.js": 1,
         "src/render/load/warmPaths.js": 4,
         "src/render/nocturne/runtime.js": 1,
         "src/render/objectHoverFeedback.js": 1,
@@ -3219,6 +3220,8 @@
         "src/render/kilnbackVisuals.js": 1,
         "src/render/lanternWardVisuals.js": 1,
         "src/render/lawArenaDressing.js": 3,
+        "src/render/lightHulls.js": 1,
+        "src/render/lightSwarm.js": 4,
         "src/render/livingHullPresentation.js": 5,
         "src/render/livingPointer.js": 1,
         "src/render/load/warmPaths.js": 1,
@@ -3309,6 +3312,8 @@
         "src/render/harbourUnderlay.js": 1,
         "src/render/illustratedSurface.js": 1,
         "src/render/lampBus.js": 1,
+        "src/render/lightHulls.js": 1,
+        "src/render/lightSwarm.js": 1,
         "src/render/materialClone.js": 1,
         "src/render/materials/registry.js": 1,
         "src/render/nocturne/probes.js": 1,
@@ -3369,5 +3374,5 @@
       }
     }
   },
-  "changeReason": "Blood battle core (branch blood-core): the table, its loader and generated column names land before the engines they replace, which stage 4 (jobs A3 and R8) deletes. No limits raised."
+  "changeReason": "Blood light-swarm drawing (jobs D1, D2, DV) lands switched off, before the per-ship light drawing it replaces is deleted in stage 4 (D6, R8). New entries only: five shared materials (hulls, plain dart, floor marks, glow, lobs), two shader hooks and one scene add draw every light body. No existing limit raised."
 }
