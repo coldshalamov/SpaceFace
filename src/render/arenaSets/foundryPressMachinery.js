@@ -108,10 +108,11 @@ export function buildPressJawGeometry() {
     return positions.length / 3 - 1;
   };
 
-  // Emit a quad whose winding is guaranteed to face `expectedNormal`.
+  // Quads and triangular returns use the same outward winding.
   const quad = (c0, c1, c2, c3, expectedNormal) => {
     const e1 = [c1[0][0] - c0[0][0], c1[0][1] - c0[0][1], c1[0][2] - c0[0][2]];
-    const e2 = [c3[0][0] - c0[0][0], c3[0][1] - c0[0][1], c3[0][2] - c0[0][2]];
+    const far = c3 || c2;
+    const e2 = [far[0][0] - c0[0][0], far[0][1] - c0[0][1], far[0][2] - c0[0][2]];
     const nx = e1[1] * e2[2] - e1[2] * e2[1];
     const ny = e1[2] * e2[0] - e1[0] * e2[2];
     const nz = e1[0] * e2[1] - e1[1] * e2[0];
@@ -122,6 +123,11 @@ export function buildPressJawGeometry() {
     const i0 = pushVertex(c0[0], n, c0[1], c0[2]);
     const i1 = pushVertex(c1[0], n, c1[1], c1[2]);
     const i2 = pushVertex(c2[0], n, c2[1], c2[2]);
+    if (!c3) {
+      if (flip) index.push(i0, i2, i1);
+      else index.push(i0, i1, i2);
+      return;
+    }
     const i3 = pushVertex(c3[0], n, c3[1], c3[2]);
     if (flip) index.push(i0, i3, i2, i0, i2, i1);
     else index.push(i0, i1, i2, i0, i2, i3);
@@ -148,43 +154,42 @@ export function buildPressJawGeometry() {
       const tR = [cx + halfTopX, yTop, zT];
       const bL = [cx - halfTopX, yTop, zB];
       const bR = [cx + halfTopX, yTop, zB];
-      const eL = [cx - halfTipX, yBot, zE];
+      // A reground corner on the intake edge. The other corner of that
+      // tooth still lands in its slot at the full stroke.
+      const chipped = side === -1 && j === 2;
+      const eL = [cx - halfTipX + (chipped ? 1.1 : 0), yBot + (chipped ? 1.8 : 0), zE];
       const eR = [cx + halfTipX, yBot, zE];
       const kL = [cx - halfTipX, yBot, zB];
       const kR = [cx + halfTipX, yBot, zB];
       // Machined top shoulder
       quad([bL, uv(0, 0.2), 0.92], [tL, uv(0, 0.55), 1.0], [tR, uv(1, 0.55), 1.0], [bR, uv(1, 0.2), 0.92], [0, 1, 0]);
       // Upward-facing sloped cutting bevel catching the overhead sodium light
-      quad([tL, uv(0, 0.55), 0.98], [eL, uv(0.15, 0.98), 0.85], [eR, uv(0.85, 0.98), 0.85], [tR, uv(1, 0.55), 0.98], [0, 0.36, side]);
+      quad([tL, uv(0, 0.55), 0.98], [eL, uv(0.15, chipped ? 0.82 : 0.98), chipped ? 0.51 : 0.85],
+        [eR, uv(0.85, 0.98), 0.85], [tR, uv(1, 0.55), 0.98], [0, 0.36, side]);
       // Tapered left and right forged cheeks
       quad([bL, uv(0, 0.2), 0.62], [kL, uv(0.1, 0.95), 0.38], [eL, uv(0.8, 0.95), 0.6], [tL, uv(0.95, 0.2), 0.72], [-1, 0, 0]);
       quad([bR, uv(0, 0.2), 0.62], [tR, uv(0.95, 0.2), 0.72], [eR, uv(0.8, 0.95), 0.6], [kR, uv(0.1, 0.95), 0.38], [1, 0, 0]);
     }
   }
 
-  // Twin side cheek guide sleeves clamping the moving jaw onto the columns' slide ways.
-  const sHalfZ = 21.5;
-  const sYTop = 3.4;
-  const sYBot = -3.2;
+  // Tapered bronze gibs ride the two outside edges of the ram. Their feet
+  // seat in the solid rim that stays on the carriage in both poses. Only
+  // the machined slope, bearing edge and two triangular ends are exposed.
+  const sHalfZ = RAM_HALF_DEPTH - 0.08;
+  const sYTop = RAM_HALF_HEIGHT + 1.35;
+  const sYBot = RAM_HALF_HEIGHT - 0.06;
   const sUv = (u, down) => steelSheetUv(STEEL.strap, u, down);
   for (const side of [-1, 1]) {
-    const xIn = side * (PRESS_HALF_X - 2.6);
-    const xOut = side * (PRESS_HALF_X + 1.0);
-    const loX = Math.min(xIn, xOut);
-    const hiX = Math.max(xIn, xOut);
-    // Top cap
-    quad([[loX, sYTop, -sHalfZ], sUv(0, 0.1), 0.9], [[loX, sYTop, sHalfZ], sUv(1, 0.1), 0.9],
-      [[hiX, sYTop, sHalfZ], sUv(1, 0.9), 0.9], [[hiX, sYTop, -sHalfZ], sUv(0, 0.9), 0.9], [0, 1, 0]);
-    // Outer and inner vertical walls
+    const xIn = side * (PRESS_HALF_X - 3.8);
+    const xOut = side * (PRESS_HALF_X - 0.06);
+    quad([[xIn, sYBot, -sHalfZ], sUv(0, 0.1), 0.58], [[xIn, sYBot, sHalfZ], sUv(1, 0.1), 0.58],
+      [[xOut, sYTop, sHalfZ], sUv(1, 0.9), 1], [[xOut, sYTop, -sHalfZ], sUv(0, 0.9), 1], [0, 1, 0]);
     quad([[xOut, sYTop, -sHalfZ], sUv(0, 0.1), 0.72], [[xOut, sYBot, -sHalfZ], sUv(0, 0.9), 0.42],
       [[xOut, sYBot, sHalfZ], sUv(1, 0.9), 0.42], [[xOut, sYTop, sHalfZ], sUv(1, 0.1), 0.72], [side, 0, 0]);
-    quad([[xIn, sYTop, -sHalfZ], sUv(0, 0.1), 0.68], [[xIn, sYTop, sHalfZ], sUv(1, 0.1), 0.68],
-      [[xIn, sYBot, sHalfZ], sUv(1, 0.9), 0.4], [[xIn, sYBot, -sHalfZ], sUv(0, 0.9), 0.4], [-side, 0, 0]);
-    // Front and rear end caps
     for (const end of [-1, 1]) {
       const z = end * sHalfZ;
-      quad([[loX, sYTop, z], sUv(0, 0.1), 0.75], [[loX, sYBot, z], sUv(0, 0.9), 0.45],
-        [[hiX, sYBot, z], sUv(1, 0.9), 0.45], [[hiX, sYTop, z], sUv(1, 0.1), 0.75], [0, 0, end]);
+      quad([[xIn, sYBot, z], sUv(0, 0.8), 0.48], [[xOut, sYBot, z], sUv(0.24, 0.8), 0.49],
+        [[xOut, sYTop, z], sUv(0.24, 0.1), 0.75], null, [0, 0, end]);
     }
   }
 

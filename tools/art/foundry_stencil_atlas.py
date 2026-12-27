@@ -4,7 +4,8 @@ White paint on alpha (the set tints each decal), 1024 x 1024. Deterministic: see
 The top 896 px hold a 4 x 4 sheet of 256 x 224 cells, each glyph in the 208 px square at the cell's centre (drawn at 512
 and downsampled). Cells (index = row * 4 + column):
   0-9 stencil digits, 10 BAY, 11 lane arrow, 12 X-eyed spray smiley (the game's logo mark, from
-  assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP HANDS. CLEAR., 15 the smiley again, mirrored.
+  assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP HANDS. CLEAR.
+Cell 15 holds the works' four wear masks. The second smiley reverses cell 12 in UV.
 The bottom 128 px are the machines' danger paint: a 512 x 128 abraded black band (machine edge up, traffic edge down), two
 224 x 128 chevron arms (traffic end left) and a 64 x 128 worn solid swatch for the striped press faces.
 Wear is baked in: every cell is eroded by blotchy noise so paint reads chipped and scuffed.
@@ -15,6 +16,7 @@ import os
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from foundry_wear import machine_wear
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'background', 'foundry-stencils-v1.png')
@@ -68,13 +70,11 @@ def weather(img, seed, amount=0.5):
     return Image.fromarray((np.clip(a * keep, 0, 1) * 255).astype(np.uint8))
 
 
-def smiley(flip=False):
+def smiley():
     src = Image.open(os.path.join(ROOT, 'assets', 'brand', 'punk-smiley-spray-white.png')).convert('RGBA')
     a = src.split()[3].resize((CELL - 24, CELL - 24), Image.LANCZOS)
     img = blank()
     img.paste(a, (12, 12))
-    if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
     return img
 
 
@@ -170,14 +170,14 @@ def build():
     cells.append(smiley())
     cells.append(triangle())
     cells.append(keep_clear())
-    cells.append(smiley(flip=True))
     for i, img in enumerate(cells):
-        amount = 0.35 if i in (12, 15) else 0.55
+        amount = 0.35 if i == 12 else 0.55
         img = weather(img, 100 + i * 7, amount)
         sheet.paste(img.resize((208, 208), Image.LANCZOS), ((i % 4) * 256 + 24, (i // 4) * 224 + 8))
     sheet.paste(danger_strip(), (0, 896))
     rgba = Image.new('RGBA', sheet.size, (255, 255, 255, 0))
     rgba.putalpha(sheet)
+    rgba.paste(machine_wear(FONT), (768, 672))
     return rgba
 
 

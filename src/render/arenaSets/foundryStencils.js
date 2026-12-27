@@ -14,6 +14,7 @@ import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS, LEVEL_COLORS } from './foundryLevelArchitecture.js';
 import { foundryFloorPlan, foundryOverChannel } from './foundryUnderfloor.js';
 import { SMILEY_CELL } from '../smileyMark.js';
+import { WEAR, foundryWearRows } from './foundryWear.js';
 
 export const FOUNDRY_LIVE_PRESS_IDS = Object.freeze(new Set([
   FOUNDRY_START_PRESS_ID, FOUNDRY_CRUSHER_PRESS.id, ...FOUNDRY_SHOP_PRESS_IDS,
@@ -33,6 +34,10 @@ const PAINT_UV = Object.freeze({
   [STENCIL_CELL.band]: atlasUv(2, 896, 508, 128),
   [STENCIL_CELL.arm]: atlasUv(514, 896, 220, 128),
   [STENCIL_CELL.armAlt]: atlasUv(738, 896, 220, 128),
+  [WEAR.race]: atlasUv(772, 676, 120, 120),
+  [WEAR.pan]: atlasUv(900, 676, 120, 120),
+  [WEAR.score]: atlasUv(772, 804, 248, 48),
+  [WEAR.tally]: atlasUv(772, 860, 248, 32),
 });
 const HAZARD_BLACK = 0x1c1812;
 const HAZARD_YELLOW = 0x87551f;
@@ -60,6 +65,10 @@ const WALL_TAG_STANDOFF = 1.5;
 const SPRAY = [0xd22f78, BONE, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
+  if (cell === STENCIL_CELL.smileyFlip) {
+    const uv = stencilCellUv(STENCIL_CELL.smiley);
+    return { ...uv, u0: uv.u1, u1: uv.u0 };
+  }
   // Each glyph fills the 208 px square in the middle of its 256 x 224 cell.
   return PAINT_UV[cell] ?? atlasUv((cell % 4) * 256 + 24, Math.floor(cell / 4) * 224 + 8, 208, 208);
 }
@@ -291,7 +300,7 @@ export function bindFoundryRamPaint(geometry, rows, id, topY) {
  * vector the decal's top points along (hall-local, floor plane). Deterministic: hash32 of the plan.
  */
 export function foundryStencilRows(plan) {
-  const rows = [];
+  const rows = foundryWearRows(plan);
   const solids = [];
   for (const s of plan.solids) {
     if (s.hallPiece === 'obstacle' || s.hallPiece === 'gatehouse') {
@@ -446,10 +455,17 @@ export function buildFoundryStencilGeometry(rows) {
     const rx = -uz;
     const rz = ux; // decal right: top (0, 1) puts right at (-1, 0), a half turn from the north-up case
     const half = size / 2;
+    const halfHeight = (row.height ?? size) / 2;
     // top-left, top-right, bottom-right, bottom-left
     const corners = row.corners
-      || [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([r, u]) => [x + rx * r * half + ux * u * half, z + rz * r * half + uz * u * half]);
-    const { u0, u1, v0, v1 } = stencilCellUv(cell);
+      || [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([r, u]) => [x + rx * r * half + ux * u * halfHeight, z + rz * r * half + uz * u * halfHeight]);
+    let { u0, u1, v0, v1 } = stencilCellUv(cell);
+    if (row.crop) {
+      const [left, bottom, width, height] = row.crop;
+      const du = u1 - u0, dv = v1 - v0;
+      u0 += left * du; u1 = u0 + width * du;
+      v0 += bottom * dv; v1 = v0 + height * dv;
+    }
     const [top, foot] = row.flip ? [v0, v1] : [v1, v0];
     // A chevron arm wears its strip lengthwise: its first two corners are the traffic end.
     const uv = row.lengthwise ? [[u0, top], [u0, foot], [u1, foot], [u1, top]] : [[u0, top], [u1, top], [u1, foot], [u0, foot]];
