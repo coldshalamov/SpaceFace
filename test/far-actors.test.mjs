@@ -7,6 +7,8 @@ import { core } from '../src/core/coreSystem.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { makeWorldEventKit } from '../src/systems/worldEvents/kit.js';
+import { WORLD_EVENT_BY_ID } from '../src/data/worldEvents.js';
 import { NEAR_EXIT_PAD_WU, SIM_TIER } from '../src/world/activityClassification.js';
 import { ensureActivityClassified, requestActivityPhysicsInterest } from '../src/world/activityRuntime.js';
 import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
@@ -68,6 +70,50 @@ function spawnShip(helpers, spec) {
   ent.activity = spec.activity || { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false };
   return ent;
 }
+
+test('the Mill has one watch ship across distant updates, and ordinary freight can still sleep', () => {
+  const { state, helpers, bus, player } = boot();
+  const row = WORLD_EVENT_BY_ID.ceres_long_change;
+  const kit = makeWorldEventKit({ state, bus, helpers });
+  kit.sectorId = state.world.currentSectorId = row.sectorId;
+  const pos = kit.at(row.anchor);
+  const freight = spawnShip(helpers, { pos: { x: pos.x + 200, z: pos.z } });
+  for (let i = 0; i < 12; i++) {
+    if (!kit.residentsOf(row.id).length) kit.ship('ship_pelican', 'faction_scn', pos, { resident: row.id });
+    state.tick += 10;
+    state.simTime += 1 / 6;
+    tickFarActors(state, helpers, bus);
+  }
+  assert.equal(kit.residents.size, 1);
+  assert.equal(kit.residentsOf(row.id).length, 1);
+  assert.deepEqual(serializeFarActorTable(state.world.farActors).rows.map(r => r.id), [freight.id]);
+  Object.assign(player.pos, pos);
+  state.tick++;
+  tickFarActors(state, helpers, bus);
+  assert.equal(state.entityList.filter(e => e.data?.defId === 'ship_pelican').length, 1);
+});
+
+test('old event copies are removed only at their exact anchor with no other ownership', () => {
+  const { state, helpers, bus } = boot();
+  const kit = makeWorldEventKit({ state, bus, helpers });
+  const watch = WORLD_EVENT_BY_ID.ceres_long_change;
+  kit.sectorId = state.world.currentSectorId = watch.sectorId;
+  const pos = kit.at(watch.anchor);
+  const shell = { type: 'ship', alive: true, pos, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+    team: 0, radius: 16, mass: 32, hull: 180, shield: 60, factionId: 'faction_scn', nextEventAtT: -1,
+    data: { defId: 'ship_pelican', hullDefId: 'ship_pelican' } };
+  const walkout = WORLD_EVENT_BY_ID.ceres_walkout;
+  const wreck = { ...shell, type: 'wreck', pos: kit.at(walkout.anchor), factionId: null, hull: 1, shield: 0, radius: 28, mass: 260, data: {} };
+  const rows = [shell, shell, wreck, { ...shell, pos: { x: pos.x + 1, z: pos.z } },
+    { ...shell, data: { ...shell.data, vesselId: 'owned' } }, { ...wreck, data: { missionId: 'tow' } }];
+  const table = restoreFarActorTable(state, { schema: FAR_ACTOR_SCHEMA, rows: rows.map((e, i) => ({ ...e, id: 40 + i })) });
+  assert.deepEqual(serializeFarActorTable(table).rows.map(r => r.id), [43, 44, 45]);
+  const live = helpers.spawnEntity({ ...shell, data: { ...shell.data, nextEventAtT: -1 } });
+  const watchShip = kit.ship('ship_pelican', 'faction_scn', pos, { resident: watch.id });
+  kit.sweepOrphans();
+  assert.equal(state.entities.has(live.id), false);
+  assert.equal(state.entities.get(watchShip.id), watchShip);
+});
 
 test('Helios freight sleeps across Continue and returns mid-route with one job and the same cargo', () => {
   const { state, helpers, bus, player } = boot();

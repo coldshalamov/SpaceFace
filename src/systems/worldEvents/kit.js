@@ -5,6 +5,7 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { WORLD_EVENT_BODY_CAP, worldEventLeadPos, worldEventPathHeading } from '../../data/worldEvents.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { isStrippedEventResident } from '../../world/legacyEventResidents.js';
 import { releaseTrafficReaction, requestTrafficReaction } from '../trafficReactionLease.js';
 
 export function steerImpulse(body, vx, vz, rate, dt) {
@@ -262,7 +263,7 @@ export function makeWorldEventKit(host) {
       // Immediate removal compacts the live list.
       for (let i = state.entityList.length - 1; i >= 0; i--) {
         const b = state.entityList[i];
-        if (typeof b?.data?.worldEvent === 'string'
+        if ((typeof b?.data?.worldEvent === 'string' || isStrippedEventResident(b, state))
           && owned.get(b.id) !== b && residents.get(b.id) !== b) remove(b);
       }
     },

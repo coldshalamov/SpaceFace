@@ -11,6 +11,7 @@ import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { convoyPhaseIntent } from '../systems/npcJobs.js';
 import { isRoutineConvoy } from './convoyResidency.js';
+import { isStrippedEventResident } from './legacyEventResidents.js';
 // Far ships and wrecks beyond the combat table. They stay as compact records and
 // rematerialize when the player approaches, or when a projectile's flight reaches
 // them. They are not GameState combat entities while shelved.
@@ -284,7 +285,7 @@ export function restoreFarActorTable(state, data) {
     if (!row || row.alive === false || !Number.isSafeInteger(row.id)) continue;
     // These shell copies lack the canonical owner's binding or collision data.
     // The original actor, site component or carrier part is restored by its owner.
-    if (isWorldSiteStaticAnatomy(row) || isAnonymousMorrowTwin(row)
+    if (isWorldSiteStaticAnatomy(row) || isAnonymousMorrowTwin(row) || isStrippedEventResident(row, state)
       || isStrippedHullEchoTwin(row) || row.data?.persistenceOwner === BORROWED_SUN.owner) continue;
     appendFarRow(table, row);
   }
@@ -443,7 +444,7 @@ export function shouldVirtualizeFarActor(entity, state) {
   // row would lose its binding and promote an anonymous duplicate later.
   if (flags?.missionPinned || data.missionPinned || data.missionId || data.authoredCharacter
     || data.onboarding === true || data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck
-    || data.markerId || data.hullEchoLossId != null || data.worldOneOff === true || data.berthConsign
+    || data.worldEvent || data.markerId || data.hullEchoLossId != null || data.worldOneOff === true || data.berthConsign
     || data.persistenceOwner === BORROWED_SUN.owner || data.worldSiteStructural === true
     || data.activityActorSlotId || data.wingman || data.role === 'wingman' || data.nestEncounterId != null) return false;
   if (flags?.tethered || data.tethered || (state.player?.tether && state.player.tether.targetId === entity.id)) return false;
