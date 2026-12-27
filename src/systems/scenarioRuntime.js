@@ -870,7 +870,9 @@ function normalizeStoredEvidenceEvent(value) {
     'sourceControllerId',
     'reason',
   ]) {
-    if (value[key] != null) out[key] = stableString(value[key]);
+    // Present-but-null stays present: the live producer stamps those keys null, and
+    // straight play carries them — dropping them here would diverge every restore.
+    if (key in value) out[key] = value[key] == null ? null : stableString(value[key]);
   }
   return out.type ? out : null;
 }

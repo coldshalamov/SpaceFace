@@ -3,6 +3,7 @@ import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { bodyRestore } from './physics/bodyPlugins.js';
+import { normalizePhysicsSavePayload } from './physics/bodySave.js';
 import { registerOrchardPoseReader, isCurrentOrchardPoseReader } from './orchardPoseReader.js';
 export { readOrchardNativePose } from './orchardPoseReader.js';
 import { queryProxySweepCandidates, sweepCollisionProxyInto } from './collisionProxySweep.js';
@@ -654,14 +655,55 @@ export const physics = {
     }
     const activity = ensureActivityClassified(state);
     const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if (!current()) return 'superseded';
+    // Dormant dressing rows can own saved bodies (spinning solid props whose live
+    // body outlived residency): the activity lists omit them, so their saved rows
+    // would orphan and the rebuilt world would re-author their poses. Include any
+    // dressing row the payload describes; sync ignores rows without a body spec.
+    const dressingById = state.world?.dressing?.byId;
+    const admittedDressingRows = [];
+    const restoreAdmittedDressingRows = () => {
+      for (const saved of admittedDressingRows) {
+        saved.row.collides = saved.collides;
+        if (saved.hadPhysicsBody) saved.row.physicsBody = saved.physicsBody;
+        else delete saved.row.physicsBody;
+      }
+      admittedDressingRows.length = 0;
+    };
+    // The finally also covers throws and generator abandonment parked at a
+    // paced yield: dormant-row admission stamps must never leak.
+    try {
+    if (dressingById && payload && typeof payload === 'object') {
+      const savedRows = normalizePhysicsSavePayload(payload)?.rows;
+      if (savedRows) {
+        const included = new Set(entities);
+        for (const savedId of savedRows.keys()) {
+          const row = dressingById.get(Number(savedId)) || dressingById.get(savedId);
+          if (row && !included.has(row)) {
+            included.add(row); entities.push(row);
+            // Dormancy cleared the row's body admission (collides/physicsBody).
+            // Repair it for the rebuild only so its saved body record can mint
+            // and apply; the dormant stamps go back on afterwards (the retained
+            // record keeps the body either way, exactly like straight play).
+            if (row.physicsBody === false || row.collides === false) {
+              admittedDressingRows.push({
+                row, collides: row.collides,
+                hadPhysicsBody: Object.hasOwn(row, 'physicsBody'), physicsBody: row.physicsBody,
+              });
+              if (row.physicsBody === false) delete row.physicsBody;
+              if (row.collides === false) row.collides = true;
+            }
+          }
+        }
+      }
+    }
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
     // Recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
-    if (!current()) return 'superseded';
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
     const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
-    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
+    if (orchardRestoreInputs === false) { restoreAdmittedDressingRows(); this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
     const inputs = {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
@@ -678,10 +720,11 @@ export const physics = {
       for (const step of owner.rebuildWorldFromEntitiesSteps(entities, inputs)) {
         yield step;
         // Closing the staged iterator disposes its scratch world before it can commit.
-        if (!current()) return 'superseded';
+        if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
       }
     } else owner.rebuildWorldFromEntities(entities, inputs);
-    if (!current()) return 'superseded';
+    if (!current()) { restoreAdmittedDressingRows(); return 'superseded'; }
+    restoreAdmittedDressingRows();
     owner.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
@@ -694,6 +737,9 @@ export const physics = {
     if (!state.physicsRuntime) state.physicsRuntime = {};
     state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
     return true;
+    } finally {
+      restoreAdmittedDressingRows();
+    }
   },
 
   _finishNativeRestore(onStage = null) {
@@ -1000,9 +1046,18 @@ export const physics = {
       return;
     }
 
-    if (this._nativeRestoreDeferred) return;
+    if (this._nativeRestoreDeferred) {
+      // Projectile flight is JS-owned (flyProjectiles), not native: keep rounds moving
+      // on any live tick even while the native restore is deferred, or they lag a tick
+      // behind straight play after every Continue.
+      if (dt > 0) this._integrateProjectiles(state, this._sg02, 1);
+      return;
+    }
     if (this._nativeRestorePending) this._finishNativeRestore(onStage);
-    if (this._nativeRestorePending) {this._diag.rapierReady=false;this._diag.sg02Ready=false;return;}
+    if (this._nativeRestorePending) {
+      if (dt > 0) this._integrateProjectiles(state, this._sg02, 1);
+      this._diag.rapierReady=false;this._diag.sg02Ready=false;return;
+    }
     if (!this._sg02?.orchardAuthorityAvailable()) {
       const retainedOwner=this._sg02,retainedWorld=retainedOwner?.world,retainedEpoch=this._sg02Token;
       const recovered=retainedOwner?.recoverOrchardFrame();
@@ -1041,6 +1096,12 @@ export const physics = {
     const previousTail = owner.completedOrchardTail();
     const nativeTickBefore = owner.tick;
     const sdiag = owner.step(dt, tick, SG02_STEP_SUMMARY_OPTIONS);
+    if (owner.tick === nativeTickBefore && dt > 0) {
+      // First step after a restore can complete zero native steps (boundary not yet
+      // ready): projectile flight is JS-owned, so keep rounds moving on the live tick
+      // instead of lagging one tick behind straight play after every Continue.
+      this._integrateProjectiles(state, owner, 1);
+    }
     if (owner.tick !== nativeTickBefore) {
       this._integrateProjectiles(state, owner, owner.tick - nativeTickBefore);
     }
@@ -1386,7 +1447,10 @@ export const physics = {
     ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
     ctx.store = projectileStoreFor(state);
     ctx.state = state;
-    flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
+    // The entity list is the always-current lane source: the type index reconciles at
+    // preStep, so on the first tick after a restore it still holds the outgoing world's
+    // rounds and respawned rounds would miss their first flight (and ttl) tick.
+    flyProjectiles(state.entityList, ctx);
   },
 
   sweepProjectiles(dt, state, profile = null, posesSynced = false) {

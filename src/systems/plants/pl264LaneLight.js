@@ -117,6 +117,10 @@ export function createPl264LaneLight() {
       const sectorId = s.world && s.world.currentSectorId;
       if (!sectorId) return;
       if (this._lightId == null) {
+        const restored = (s.entityList || []).find((e) => e?.alive !== false && e.data?.plantsPl264Light === true);
+        if (restored) this._lightId = restored.id;
+      }
+      if (this._lightId == null) {
         const light = this._spawnLight(sectorId);
         if (!light) return;
         this._lightId = light.id;

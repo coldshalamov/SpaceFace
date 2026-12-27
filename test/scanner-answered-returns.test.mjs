@@ -319,6 +319,79 @@ test('a legacy unstamped tracked record fails closed in deserialize instead of f
   assert.equal(t.events.investigated.length, 0, 'the bare numeric holder is never finished by legacy tracking');
 });
 
+test('a sparse-stamped transient record fails closed when Continue renumbers its body', () => {
+  const first = boot();
+  const rich = first.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 } },
+  });
+  const sparse = first.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 250, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { fixtureTag: 'sparse' },
+  });
+  pulse(first);
+  const richSig = `signal:entity:${rich.id}`;
+  const sparseSig = `signal:entity:${sparse.id}`;
+  const slice = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+  assert.equal(slice.records[sparseSig]?.entityStable?.durable, false);
+  assert.deepEqual(Object.keys(slice.records[sparseSig].entityStable.stamp).sort(),
+    ['occupantGeneration', 'type'], 'sparse stamp carries no non-type descriptor');
+
+  // Fresh realm: both bodies return under new numbers, with an explicit old -> new remap.
+  const second = boot();
+  const richMoved = second.sim.spawn({
+    id: 501, type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 } },
+  });
+  const sparseMoved = second.sim.spawn({
+    id: 502, type: 'ship', team: 2, pos: { x: 250, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { fixtureTag: 'sparse' },
+  });
+  assert.notEqual(richMoved.id, rich.id); assert.notEqual(sparseMoved.id, sparse.id);
+  second.state.sessionEntityIdRemap = new Map([
+    [String(rich.id), richMoved.id], [String(sparse.id), sparseMoved.id],
+  ]);
+  second.sim.registry.get('scanner').deserialize(slice);
+  second.bus.emit('save:loaded', { slot: 'quick' });
+  const own = second.state.signalInvestigation;
+  assert.equal(own.records[`signal:entity:${richMoved.id}`]?.scanCount, 1,
+    'descriptor-stamped transient record rebinds through the remap');
+  assert.equal(own.records[richSig], undefined, 'rich custody leaves the stale number');
+  assert.equal(own.records[sparseSig], undefined,
+    'sparse custody purges fail-closed instead of migrating to the renumbered body');
+  assert.equal(own.records[`signal:entity:${sparseMoved.id}`], undefined,
+    'the renumbered body starts unrecorded');
+});
+
+test('a descriptor-stamped transient record survives Continue when its saved id is kept', () => {
+  const first = boot();
+  const rich = first.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 } },
+  });
+  pulse(first);
+  const signalId = `signal:entity:${rich.id}`;
+  first.bus.emit('signal:track', { signalId, source: 'test' });
+  const slice = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+
+  const second = boot();
+  second.sim.spawn({ id: 900, type: 'debris', team: 2, pos: { x: 0, z: 0 }, radius: 1, hull: 1, data: {} });
+  const moved = second.sim.spawn({
+    id: rich.id, type: 'ship', team: 2, pos: { x: 400, z: 0 }, radius: 10, hull: 100,
+    flags: { persistent: true }, data: { role: 'hauler', name: 'MV Rich', destPos: { x: 900, z: 0 } },
+  });
+  assert.equal(moved.id, rich.id, 'the restored body keeps the saved number');
+  assert.notEqual(moved.occupantGeneration, rich.occupantGeneration, 'a restore mints a fresh generation');
+  second.state.sessionEntityIdRemap = new Map([[String(rich.id), rich.id]]);
+  second.sim.registry.get('scanner').deserialize(slice);
+  second.bus.emit('save:loaded', { slot: 'quick' });
+  const own = second.state.signalInvestigation;
+  assert.equal(own.records[signalId]?.scanCount, 1, 'custody stays on the saved id');
+  assert.equal(own.trackedId, signalId, 'tracking stays on the saved id');
+  assert.equal(own.records[signalId].entityStable.stamp.occupantGeneration, moved.occupantGeneration,
+    'the refreshed stamp names the live occupant generation');
+});
+
 test('a renumber swap cycle keeps each body custody on its own hull', () => {
   const wreckSpec = (recordId, x, id) => ({
     type: 'wreck', team: 2, ...(id ? { id } : {}), pos: { x, z: 0 }, radius: 10, hull: 1, mass: 0,

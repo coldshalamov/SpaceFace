@@ -240,7 +240,9 @@ export function createGateThreeWeir() {
       on('save:loaded', () => {
         this._lastPos = null;
         this._blindLabeled = false;
-        ensureGateThreeWeir(this.state);
+        const story = this.state && this.state.story;
+        if (story && Object.prototype.hasOwnProperty.call(story, 'gateThreeWeir')
+          && story.gateThreeWeir != null) ensureGateThreeWeir(this.state);
         this._sync();
       });
       on('game:newGame', () => {

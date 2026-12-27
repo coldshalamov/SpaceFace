@@ -1096,7 +1096,17 @@ export function createGravedigger() {
     },
     _sync() {
       if (!this.state?.story) return;
-      if (!this._adventure()) { this._removeOwned(); this._parkOpenWork(); return; }
+      if (!this._adventure()) {
+        this._removeOwned();
+        // Straight play parks open work when leaving the field. Only a restore whose save
+        // carried no ledger skips the park, so restored claims are never lapsed by the load.
+        const restoring = this.state?.restoreInProgress === true;
+        const savedFlags = this.state.story.flags;
+        const hasSavedLedger = isPlainObject(savedFlags)
+          && Object.prototype.hasOwnProperty.call(savedFlags, GRAVEDIGGER.ledgerFlag);
+        if (!restoring || hasSavedLedger) this._parkOpenWork();
+        return;
+      }
       const flags = this._flags();
       const gone = flags?.[GRAVEDIGGER.goneFlag] === true;
       if (!gone && !this._robot() && this.helpers.spawnEntity) {

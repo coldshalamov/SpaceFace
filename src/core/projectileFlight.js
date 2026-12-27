@@ -316,7 +316,13 @@ export function flyProjectiles(list, ctx) {
   store.ox = ox; store.oz = oz;
   cleanupUnboundFlightRows(store, ctx);
   const lane = Array.isArray(list) ? list : null;
-  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
+  // A restore respawns rounds as new entities outside the adopted span; the ordered
+  // walk would never bind them and they would lag a tick behind forever. Any unbound
+  // live round in the lane falls back to the full lane walk for this call.
+  const laneUncovered = !!(lane && lane.some((e) => e && e.alive && e.type === 'projectile'
+    && e.physicsBody !== false && e.vel
+    && (e._slot == null || store.entities[e._slot] !== e || !store.activePos.has(e))));
+  const useOrdered = !laneUncovered && store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
   // The owned inbox and the numeric kernel never replace a projectile.
   // A callback, custom kernel or excluded ordnance keeps the validating walk.
   let preparedSpan = useOrdered && inputs && !ctx.fly;

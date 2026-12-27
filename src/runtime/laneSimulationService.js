@@ -1433,7 +1433,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         return false;
       }
       host.liveStep.invalidatePublication();
-      host.registry.get('input')?.releaseHeldControls?.('input-context-changed');
+      host.registry.get('input')?.releaseHeldControls?.('restore-custody');
     }
     host.pendingGameStarted = null;
     return true;

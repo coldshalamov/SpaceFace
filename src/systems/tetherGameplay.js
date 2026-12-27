@@ -1977,6 +1977,11 @@ export const tetherGameplay = {
     const strain = constraintLoadRatio(attachment);
     const phase = this._phaseFor(state, attachment, dt, strain, telemetry);
     const def = attachmentDef(combatKernel(this), attachment.defId);
+    if (this._tensionWarmPending) {
+      this._tensionWarmPending = false;
+      const savedEstimate = state.player?.tether?.tensionEstimate;
+      if (Number.isFinite(savedEstimate) && savedEstimate > 0) this._tensionEstimate = savedEstimate;
+    }
     this._tensionEstimate = stepTensionEstimate(this._tensionEstimate, strain, dt);
     this._mirror(state, target.id, strain, attachment.restLength, phase, command, lineLength,
       !!def && automaticMasslineBreakAllowed(def, player, target), attachment.tetherPolicy?.headId, telemetry);
@@ -2072,10 +2077,13 @@ export const tetherGameplay = {
     if (wholeRun) {
       this._noRelatchUntil = -Infinity;
       this._noRelatchTargetId = null;
-      // SFQ-B026: the display smoother is per-run state, never persisted. A re-adopted live line
-      // must warm-start its estimate from 0 exactly like a cold-restarted load, or the uninterrupted
-      // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
+      // SFQ-B026: the display smoother is per-run state, never persisted as its own field.
+      // Reset it here, but arm a warm start: the first publish after a load adopts the
+      // restored tether slice's published estimate, so Continue resumes the smoother
+      // exactly where straight play left it instead of disagreeing for ~1 s (release tau).
+      // A cold boot has no restored estimate and still starts from 0, as before.
       this._tensionEstimate = 0;
+      this._tensionWarmPending = true;
       this._autoWind = null;
     }
     if (initial || scope === 'load' || scope === 'newGame') {

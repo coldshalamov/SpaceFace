@@ -5343,13 +5343,16 @@ export const economy = {
       ? data.econEvents.map(normalizeRestoredEconomyEvent).filter(Boolean).slice(-ECON_EVENTS_CAP)
       : [];
     // Start-dent idempotence survives the save: only rows already applied are kept.
-    econ.eventsApplied = {};
+    // Absence stays absent so an untouched run keeps its lazy shape after save-load-save.
+    const restoredApplied = {};
     if (data.eventsApplied && typeof data.eventsApplied === 'object' && !Array.isArray(data.eventsApplied)) {
       const live = new Set((econ.econEvents || []).map((ev) => ev && ev.id));
       for (const id of Object.keys(data.eventsApplied)) {
-        if (live.has(id) || String(id).startsWith('sched:')) econ.eventsApplied[id] = 1;
+        if (live.has(id) || String(id).startsWith('sched:')) restoredApplied[id] = 1;
       }
     }
+    if (Object.keys(restoredApplied).length) econ.eventsApplied = restoredApplied;
+    else delete econ.eventsApplied;
     econ.econClock = {
       accumulator: 0, lastTickT: 0, ticksElapsed: 0,
       ...(data.econClock && typeof data.econClock === 'object' ? data.econClock : {}),

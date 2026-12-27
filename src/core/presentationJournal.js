@@ -678,6 +678,11 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     try {
       for (const entity of entities) {
         if (!entity || entity.alive === false) continue;
+        // A restore can leave a dormant dressing twin holding the same id as the
+        // respawned entity (chunked dressing spawns run before the persistent
+        // pass reclaims saved ids). First publisher wins; the twin keeps its
+        // own dressing-table mesh walk.
+        if (rebuildPublishedIds.has(sourceEntityId(entity))) continue;
         if (publishSpawn(tick, entity, true) === 0) {
           rebuildFailureCount++;
           requestRebuild('rebuild-publication-failed');

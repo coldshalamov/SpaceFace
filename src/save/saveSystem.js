@@ -49,6 +49,7 @@ import { haulOwnBody } from '../combat/haulState.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
+import { isLaneInfrastructureBody } from '../systems/travelLanes.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
@@ -1126,16 +1127,34 @@ export const save = {
       // A torn plate is finite physical salvage. Save its current body, not a fresh
       // recipe from the score's attached:false receipt; keep sector retirement intact.
       const capitalPlate = isDetachedCapitalPlate(e);
+      // The Helios–Tethys chain's beacons and haulers are live lane furniture the sector
+      // rebuild never regenerates, and their owner only runs on the calendar clock. Without a
+      // row they vanish on Continue and return one beacon per 30-tick run under new ids.
+      const laneBody = !isPlayer && isLaneInfrastructureBody(e);
       // Even an untouched belt rock must return with its planted charge. The
       // ordinary persistent row supplies the saved-id bridge on load.
       // A half-crushed rock must resume its accumulated time in the Mill.
       const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId
         || (e.type === 'asteroid' && Number(e.data?.millPinchS) > 0)
         || adventureDeltaEntityPersistent(state, e));
-      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
+      // Finite world-owned actors (missions, onboarding cast, pickups, plant story props,
+      // optic cells, ecology/machine props, reactive/spectrum bodies) carry live state the
+      // sector rebuild cannot regenerate byte-identically. Save them as transient rows so
+      // Continue reclaims their ids and their owners adopt rather than respawn them.
+      const transientWorldBody = !isPlayer && persistent.length < SAVE_IMPORT_MAX_PERSISTENT_ENTITIES
+        && isTransientSavedEntity(e);
+      if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !laneBody && !deltaActor && !transientWorldBody && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
       row.occupantGeneration = e.occupantGeneration ?? null;
+      // The save's own copy can carry a record tag the body never had in play.
+      if (row.data?.worldRecordId != null && live.data?.worldRecordId == null) row.recordTagFromSave = true;
+      if (isPlayer && e._flightFrame && typeof e._flightFrame === 'object') {
+        const frameTravel = {};
+        if (Number.isFinite(e._flightFrame.travelCap)) frameTravel.travelCap = e._flightFrame.travelCap;
+        if (Number.isFinite(e._flightFrame.travelCeiling)) frameTravel.travelCeiling = e._flightFrame.travelCeiling;
+        if (Object.keys(frameTravel).length) row._flightFrameTravel = frameTravel;
+      }
       const own = haulOwnBody(state, live);
       if (own) {
         const { despawnAt, ...body } = own;
@@ -3320,6 +3339,49 @@ export const save = {
     }
     state.restoreEnvelopeRecordIds = envelopeRecordIds.size ? envelopeRecordIds : null;
     state.restoreEnvelopeStations = createCatalogStationRestore(savedPersistentList, data);
+    state.restoreGateIds = new Map();
+    state.restoreStationPosIds = new Map();
+    state.restoreChunkReservedIds = new Set();
+    state.restoreRuntimeStamps = new Map();
+    for (const saved of savedPersistentList || []) {
+      const d = saved && saved.data;
+      if (!d) continue;
+      if (Number.isSafeInteger(saved.id)) {
+        const subset = {};
+        for (const key of SAVED_RUNTIME_STAMP_KEYS) {
+          if (key in d) subset[key] = clonePlain(d[key]);
+        }
+        if (saved.recordTagFromSave) delete subset.worldRecordId; // needed to find its twin during the load, not after
+        subset._stableKey = stableEntityKeyOf(saved);
+        subset._occupantGeneration = Number.isSafeInteger(saved.occupantGeneration) ? saved.occupantGeneration : null;
+        state.restoreRuntimeStamps.set(saved.id, subset);
+      }
+      if (saved.type !== 'station') continue;
+      if (d.isGate) {
+        state.restoreGateIds.set(`${d.homeSectorId || ''}|${d.gateTo || ''}|${d.isWormhole === true ? 1 : 0}`, saved.id);
+        state.restoreChunkReservedIds.add(saved.id);
+      } else if (d.stationId == null && saved.pos) {
+        state.restoreStationPosIds.set(`${d.homeSectorId || ''}|${Math.round(saved.pos.x)},${Math.round(saved.pos.z)}`, saved.id);
+        state.restoreChunkReservedIds.add(saved.id);
+      }
+    }
+    const savedPlayerRow = data.entities && data.entities.player;
+    if (savedPlayerRow && savedPlayerRow.data && Number.isSafeInteger(savedPlayerRow.id)) {
+      const subset = {};
+      for (const key of SAVED_RUNTIME_STAMP_KEYS) {
+        if (key in savedPlayerRow.data) subset[key] = clonePlain(savedPlayerRow.data[key]);
+      }
+      subset._stableKey = stableEntityKeyOf(savedPlayerRow);
+      subset._occupantGeneration = Number.isSafeInteger(savedPlayerRow.occupantGeneration) ? savedPlayerRow.occupantGeneration : null;
+      state.restoreRuntimeStamps.set(savedPlayerRow.id, subset);
+    }
+    const reserved = (savedPersistentList || []).filter((s) => s && Number.isSafeInteger(s.id) && s.id > 0 && s.id < Number.MAX_SAFE_INTEGER).map((s) => s.id);
+    const savedStationRows = data.entities && Array.isArray(data.entities.stations) ? data.entities.stations : [];
+    for (const s of savedStationRows) {
+      if (s && Number.isSafeInteger(s.id) && s.id > 0 && s.id < Number.MAX_SAFE_INTEGER) reserved.push(s.id);
+    }
+    state.restoreReservedEntityIds = reserved.length ? new Set(reserved) : null; // keep saved ids out of sector rebuild
+    state.restoreInProgress = true;
     this._restoreStableEntityCarriers = new Map();
     return {
       data, slot, options, state, timeEffects, restoreSource, runEpoch,
@@ -3347,6 +3409,12 @@ export const save = {
       // ran before the fault must not suppress record rematerialize for the rest of the run.
       delete state.restoreEnvelopeRecordIds;
       delete state.restoreEnvelopeStations;
+      delete state.restoreReservedEntityIds;
+      delete state.restoreGateIds;
+      delete state.restoreStationPosIds;
+      delete state.restoreChunkReservedIds;
+      delete state.restoreRuntimeStamps;
+      delete state.restoreInProgress;
       let drainedRunTransition = null;
       if (pendingRunTransition) {
         try { drainedRunTransition = pendingRunTransition(); }
@@ -3605,6 +3673,12 @@ export const save = {
           this.bus.emit('mode:changed', { mode: state.mode, previousMode });
         }
       }
+      // Rebuild allocation must follow the boot sequence: skipping reserved saved
+      // ids shifts every regenerated body after the first reserved hole. Clear the
+      // reservation for the rebuild itself (dressing takes its boot ids; saved rows
+      // reclaim theirs at respawn), then restore it for later slice spawns.
+      const restoreReservedDuringBuild = state.restoreReservedEntityIds;
+      state.restoreReservedEntityIds = false;
       if (worldSys && typeof worldSys.enterSectorChunked === 'function' && sectorId) {
         // Chunked twin: the whole catalog regen (stations|fields|gates|poi|dressing|
         // enemies|records) yields at phase boundaries so the loading shell paints between
@@ -3617,6 +3691,7 @@ export const save = {
       } else if (worldSys && typeof worldSys.enterSector === 'function' && sectorId) {
         worldSys.enterSector(sectorId, { restoreDurableRecords: true, sliceNeighbors: true, restoredSession: true });
       }
+      state.restoreReservedEntityIds = restoreReservedDuringBuild;
       // enterSector's _placePlayer clobbers position → re-apply the saved pose now.
       this._applySavedPose(savedPlayer);
       this._reportRestoreProgress(0.17, 'Opening your save');
@@ -3626,19 +3701,6 @@ export const save = {
       // per restore yield so a mature save's neighbor materialization spreads across frames
       // instead of landing inside this chunk — plan order is preserved, so the post-drain state
       // is identical to the synchronous plan before later chunks read neighbor sectors.
-      if (worldSys && typeof worldSys._drainResidencyQueueChunks === 'function') {
-        for (const _ of worldSys._drainResidencyQueueChunks()) {
-          this._reportRestoreProgress(0.18, 'Setting up the space around you');
-          yield 'residency-drained';
-        }
-      } else if (worldSys && typeof worldSys._drainResidencyQueue === 'function') {
-        while (worldSys._pendingResidency && worldSys._pendingResidency.length) {
-          worldSys._drainResidencyQueue();
-          this._reportRestoreProgress(0.18, 'Setting up the space around you');
-          yield 'residency-drained';
-        }
-      }
-
       delete state.rebuildingRockLife;
 
       // The frame is runtime-only. Derive it from the restored global player pose before any
@@ -3654,6 +3716,20 @@ export const save = {
       yield* restore('shipbreakingYard');
 
       yield* restore('entities');
+      // Neighbor materialization runs only after saved rows have reclaimed their ids,
+      // so regenerated neighbor bodies cannot take a saved body's number (or twin it).
+      if (worldSys && typeof worldSys._drainResidencyQueueChunks === 'function') {
+        for (const _ of worldSys._drainResidencyQueueChunks()) {
+          this._reportRestoreProgress(0.18, 'Setting up the space around you');
+          yield 'residency-drained';
+        }
+      } else if (worldSys && typeof worldSys._drainResidencyQueue === 'function') {
+        while (worldSys._pendingResidency && worldSys._pendingResidency.length) {
+          worldSys._drainResidencyQueue();
+          this._reportRestoreProgress(0.18, 'Setting up the space around you');
+          yield 'residency-drained';
+        }
+      }
 
       // 11. clear stale entity-id references (the saved targets belong to entities that no longer exist).
       this._clearStaleTargets();
@@ -4102,8 +4178,49 @@ export const save = {
     // it ran inside _restoreChunks (membership enter + residency drain), and a drained newer
     // route republishes its own set in _openRestoreSession. Clearing must precede the error
     // paths or a failed restore would suppress record rematerialize for the rest of the run.
+    if (restoreError == null && state.entities) {
+      // The restore swaps the roster in place: when the length happens to match, the
+      // index source stamp still reads synced and the next preStep would keep the
+      // outgoing world's lanes (and skip the projectile-store rebind). Invalidate it.
+      const entityIndex = state.entityIndex;
+      if (entityIndex && entityIndex.__spacefaceEntityIndexV1) entityIndex._sourceLength = -1;
+    }
+    if (restoreError == null && state.entities) {
+      // Respawned rounds are slot-bound but absent from the flight store's ordered
+      // span (admission is a live-spawn seam the restore bypasses): admit them so
+      // the first post-load tick flies and ages them exactly like straight play.
+      const flightStore = projectileStoreFor(state);
+      for (const entity of state.entities.values()) {
+        if (entity && entity.type === 'projectile' && entity.alive !== false) flightStore.admit(entity);
+      }
+    }
+    if (restoreError == null && state.restoreRuntimeStamps instanceof Map && state.entities) {
+      // Final stamp pass: owners that adopt or re-spawn bodies after the respawn loop
+      // (traffic roster, tow sweep, scenario spawns) cannot leave runtime keys diverged.
+      for (const [savedId, subset] of state.restoreRuntimeStamps) {
+        const entity = state.entities.get(savedId);
+        if (!entity || entity.alive === false) continue;
+        // Squatter guard: when reclaim failed, the saved id may sit on an unrelated
+        // chunked body — never stamp saved runtime keys onto it.
+        if (subset._stableKey && stableEntityKeyOf(entity) !== subset._stableKey) continue;
+        if (!entity.data || typeof entity.data !== 'object') entity.data = {};
+        for (const key of SAVED_RUNTIME_STAMP_KEYS) {
+          if (key in subset) entity.data[key] = clonePlain(subset[key]);
+          else delete entity.data[key];
+        }
+        if (entity.type !== 'station' && Number.isSafeInteger(subset._occupantGeneration)) {
+          entity.occupantGeneration = subset._occupantGeneration;
+        }
+      }
+    }
     delete state.restoreEnvelopeRecordIds;
     delete state.restoreEnvelopeStations;
+    delete state.restoreReservedEntityIds;
+    delete state.restoreGateIds;
+    delete state.restoreStationPosIds;
+    delete state.restoreChunkReservedIds;
+    delete state.restoreRuntimeStamps;
+    delete state.restoreInProgress;
     this._restoreStableEntityCarriers = null;
     this._lastAutosaveAt = nowMs(); // don't immediately autosave from the load's own sector:enter
     this._lastAutosavePlaytime = state.meta.playtimeS;
@@ -4139,6 +4256,15 @@ export const save = {
     }
     if (s.superseded) {
       return { restored: false, stale: true, superseded: true, slot, drained: drainedRunTransition };
+    }
+    if (restoreError == null) {
+      // A kestrel hull with a settled appearance never carries the spawn-time personal
+      // mark in straight play (shipSpec sets it only when appearance is absent). Runs
+      // after the deferred-transition drain above, which may re-spawn the player hull.
+      const playerEntity = state.entities && state.playerId != null ? state.entities.get(state.playerId) : null;
+      if (playerEntity && playerEntity.data && playerEntity.data.appearance) {
+        delete playerEntity.data.kestrelPersonalMarkAtSpawn;
+      }
     }
     return { restored: true, slot, drained: drainedRunTransition,
       ...(hadPendingRunTransition ? { superseded: true } : null) };
@@ -4869,12 +4995,34 @@ export const save = {
     delete spec.activity;
     const e = this.helpers.spawnEntity(spec);
     attachSavedActivity(e, savedActivity);
+    this._stampSavedRuntimeKeys?.(e, saved);
+    if (saved._flightFrameTravel && typeof saved._flightFrameTravel === 'object') {
+      e._flightFrame = { ...(e._flightFrame || {}), ...clonePlain(saved._flightFrameTravel) };
+    }
     if (!assignPilotSeat(state, e)) throw new Error('Restored pilot was replaced during spawn');
     state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
     if (entityIdRemap) {
       entityIdRemap.set('player', e.id);
       if (saved.id != null) entityIdRemap.set(String(saved.id), e.id);
     }
+  },
+
+  // Runtime keys a fresh spawn or a rebuilt twin may carry differently from straight
+  // play (tow links, intent, collision proxy, propulsion placeholder, kestrel mark):
+  // the saved row wins, including absence of the key altogether.
+  _stampSavedRuntimeKeys(entity, saved) {
+    if (!entity || !saved || typeof saved !== 'object') return;
+    if (!entity.data || typeof entity.data !== 'object') entity.data = {};
+    const sd = saved.data && typeof saved.data === 'object' ? saved.data : {};
+    for (const key of SAVED_RUNTIME_STAMP_KEYS) {
+      if (key in sd) entity.data[key] = clonePlain(sd[key]);
+      else delete entity.data[key];
+    }
+    // Occupant generation is stamped into ordnance attackSource records; a respawned
+    // hull must keep the generation straight play minted it with, not a fresh one.
+    // Catalog stations are exempt: their carrier/anchor identity binds the generation
+    // minted at spawn, and restamping breaks restoredCatalogStationAnchor/liveCarrier.
+    if (entity.type !== 'station' && Number.isSafeInteger(saved.occupantGeneration)) entity.occupantGeneration = saved.occupantGeneration;
   },
 
   _spawnPersistentEntities(savedList, entityIdRemap = null, batch = null) {
@@ -4949,6 +5097,7 @@ export const save = {
       if (!saved || typeof saved !== 'object') continue;
       const restoredStation = restoredCatalogStation(state, saved);
       if (restoredStation) {
+        this._stampSavedRuntimeKeys?.(restoredStation, saved);
         if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), restoredStation.id);
         continue;
       }
@@ -4972,7 +5121,26 @@ export const save = {
       if (recordId != null) {
         const carrier = indexedWorldRecordEntity(state, recordId);
         if (carrier && carrier.id !== state.playerId) {
+          if (!carrier.flags || typeof carrier.flags !== 'object') carrier.flags = {};
+          if (saved.flags?.persistent === true) carrier.flags.persistent = true;
+          else delete carrier.flags.persistent;
+          this._stampSavedRuntimeKeys?.(carrier, saved);
           if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
+          continue;
+        }
+      }
+      // A payload the chunked rebuild already spawned sits at its saved id (POI cargo):
+      // adopt that body instead of minting a second one at a fresh id.
+      if (saved.type === 'payload' && Number.isSafeInteger(saved.id)) {
+        const occupant = state.entities && state.entities.get(saved.id);
+        if (occupant && occupant.alive !== false && occupant.type === 'payload') {
+          if (saved.pos && occupant.pos) {
+            occupant.pos.set(saved.pos.x || 0, finiteY(saved.pos), saved.pos.z || 0);
+            if (occupant.prevPos) occupant.prevPos.copy(occupant.pos);
+          }
+          if (saved.vel && occupant.vel) occupant.vel.set(saved.vel.x || 0, finiteY(saved.vel), saved.vel.z || 0);
+          this._stampSavedRuntimeKeys?.(occupant, saved);
+          if (entityIdRemap) entityIdRemap.set(String(saved.id), occupant.id);
           continue;
         }
       }
@@ -4980,9 +5148,13 @@ export const save = {
       // order (dead bodies leave swap-removed holes), so sequential re-allocation silently
       // permutes survivor ids and breaks save→load→continue state parity. The spawn helper
       // treats a positive spec.id as a reservation and falls back when it is taken.
+      // A ledger placeholder row restored from the envelope is not a live occupant:
+      // the saved row reclaims its id and later materialization overwrites the row.
+      const reclaimableLedger = state.restoreReservedEntityIds instanceof Set
+        && state.restoreReservedEntityIds.has(spec.id);
       if (!(Number.isSafeInteger(spec.id) && spec.id > 0 && spec.id < Number.MAX_SAFE_INTEGER
           && !(state.entities && state.entities.has(spec.id))
-          && !worldLedgerHoldsId(state.world, spec.id))) {
+          && (!worldLedgerHoldsId(state.world, spec.id) || reclaimableLedger))) {
         delete spec.id;
       }
       const isProjectile = spec.type === 'projectile';
@@ -4991,10 +5163,21 @@ export const save = {
       // sector regen wipe) relies on live bodies never carrying flags.persistent.
       const isGyreBall = !!(spec.data && spec.data.gyreLaunched);
       const isCapitalPlate = isDetachedCapitalPlate(spec);
+      // A saved lane beacon or hauler is live lane furniture, not a durable actor.
+      const isLaneBody = isLaneInfrastructureBody(spec);
+      const isTransientWorldRow = isTransientSavedEntity(spec);
       if (!isProjectile && !isGyreBall && (!Number.isFinite(spec.ttl) || spec.ttl <= 0)) spec.ttl = Infinity;
-      // A restored round stays transient: it must not survive sector regeneration outlive its
-      // clock, and a repeat save re-admits it through the same live-projectile clause.
-      spec.flags = Object.assign({}, spec.flags, { persistent: !isProjectile && !isGyreBall && !isCapitalPlate, noInterp: true });
+      // A restored round, gyre ball, plate, lane body or finite world-owned row stays
+      // transient: it must not survive sector regeneration outlive its clock, and a repeat
+      // save re-admits it through the same live clause.
+      // Preserve the saved persistent flag verbatim (transient classes stay
+      // non-persistent): rebuilt bodies keep their exact straight-play flags, and
+      // repeat saves re-admit through the same live clauses that admitted them.
+      const keepPersistent = saved.flags?.persistent === true && !isProjectile && !isGyreBall
+        && !isCapitalPlate && !isLaneBody;
+      spec.flags = Object.assign({}, spec.flags, { noInterp: true });
+      if (keepPersistent) spec.flags.persistent = true;
+      else delete spec.flags.persistent;
       // A saved hostile constraint owner is included by its live attachment, not promoted to a durable actor.
       if(batch?.transientCeresOwners?.has(String(saved.id))&&saved.flags?.persistent!==true)delete spec.flags.persistent;
       if (isProjectile && entityIdRemap) {
@@ -5014,6 +5197,7 @@ export const save = {
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
         const carrier = this._restoreStableEntityCarriers.get(stableKey);
         if (carrier && state.entities.get(carrier.id) === carrier) {
+          this._stampSavedRuntimeKeys?.(carrier, saved);
           if (entityIdRemap && saved.id != null) entityIdRemap.set(String(saved.id), carrier.id);
           continue;
         }
@@ -5027,6 +5211,7 @@ export const save = {
       if (Number.isFinite(spec.vel?.y)) e.vel.y = spec.vel.y;
       attachSavedActivity(e, savedActivity);
       bindRestoredCatalogStation(state, saved, e);
+      this._stampSavedRuntimeKeys?.(e, saved);
       state.nextEntityId = Math.max(state.nextEntityId, e.id + 1);
       if (stableKey) {
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
@@ -5057,6 +5242,10 @@ export const save = {
     if (typeof saved.rot === 'number') { e.rot = saved.rot; e.prevRot = saved.rot; }
     if (typeof saved.angVel === 'number') e.angVel = saved.angVel;
     e.flags.noInterp = true; // skip interpolation this frame (teleport)
+    this._stampSavedRuntimeKeys?.(e, saved);
+    if (saved._flightFrameTravel && typeof saved._flightFrameTravel === 'object') {
+      e._flightFrame = { ...(e._flightFrame || {}), ...clonePlain(saved._flightFrameTravel) };
+    }
   },
 
   // Dock/UI session state must not survive a load — autosaves taken while docked used to persist
@@ -5670,6 +5859,48 @@ function boundedVital(value, max, fallback, allowZero = false) {
 
 // Serialize an entity to a plain object: drop render/interpolation/controller state, encode pos/vel
 // as {x,z}, and keep only authoritative gameplay fields (§4.5).
+// Finite transient rows re-admitted by the same predicate on every save. These are live
+// world-owned actors whose owner state lives elsewhere (flags, world records, world tables),
+// so a sector rebuild regenerates a twin or omits them unless the row reclaims the id.
+function isPlantStoryPropEntity(entity) {
+  const d = entity && entity.data;
+  if (!d) return false;
+  // Only the four owners that adopt restored prop rows on Continue (coffee hatch,
+  // fixed X, lit hull, Venn windows); other plant props keep their lazy re-stage.
+  return d.plantsPl195X === true || d.plantsPl274Hatch === true || d.plantsPl274Mug === true
+    || d.plantsPl205Hull === true || d.plantsPl230Window === true
+    || d.plantsPl273Sill === true || d.plantsPl273Bell === true || d.plantsPl273Dish === true
+    || d.plantsPl264Light === true || d.plantsPl180Board === true || d.pl16Mark === true;
+}
+
+function isTransientSavedEntity(entity) {
+  const d = entity && entity.data;
+  const type = entity && entity.type;
+  if (!d || typeof d !== 'object') return type === 'pickup';
+  if (type === 'pickup') return true;
+  if (d.contract47aSample === true) return true;
+  if (d.rescue === true || d.onboarding === true) return true;
+  if (isPlantStoryPropEntity(entity)) return true;
+  if (d.persistenceOwner === 'reactiveMatter' || d.persistenceOwner === 'spectrum') return true;
+  // Fauna stay ecology-regenerated: their stable key is the shared siteId, so saved
+  // rows would collapse multiple fauna per site into one on restore.
+  // Machines stay placer-regenerated: several share one siteId/stable key, so saved
+  // rows would collapse to a single machine per site on restore.
+  if (type === 'asteroid' && typeof d.opticStructureId === 'string') return true;
+  if (type === 'drone' && typeof d.identityKey === 'string' && d.identityKey.startsWith('character_')) return true;
+  if (d.storyPropKind === 'portrait_buoy' || d.portraitBuoy === true) return true;
+  if (type === 'ship' && (d.trafficRole != null || d.worldRecordId != null)) return true;
+  if (type === 'fauna' && d.ecology && d.ecology.faunaKey != null && d.ecology.faunaKey === d.ecology.siteId) return true;
+  if (type === 'machine' && d.machine && d.machine.siteId != null) return true;
+  if (type === 'station') return true;
+  // POI-owned cargo (memorial freight) regenerates at the restore tick unless its row
+  // rides the envelope; the respawn payload-occupant collapse adopts the rebuilt twin.
+  if (type === 'payload' && typeof d.ownerId === 'string') return true;
+  if (type === 'asteroid' && d.asteroidSlotId != null) return true;
+  if (d.killMachineAnvilId != null) return true;
+  return false;
+}
+
 function adventureDeltaEntityPersistent(state, entity) {
   if (!entity || !stableEntityKeyOf(entity)) return false;
   const data = entity.data || {};
@@ -5969,6 +6200,11 @@ function rawSalvageRefusal(env) {
   if (raw == null) return false;
   return !validSalvage(raw) || salvageCloneRoutePresent(raw);
 }
+
+// Runtime keys a fresh spawn or a rebuilt twin may carry differently from straight
+// play; the saved row wins on restore, including absence of the key altogether.
+const SAVED_RUNTIME_STAMP_KEYS = ['npcTowAttachmentId', 'npcTowJobId', 'npcTowedByJobId', 'worldRecordId',
+  'spawnedAtTick', 'intent', 'collisionProxy', 'propulsionRuntime', 'kestrelPersonalMarkAtSpawn'];
 
 function clonePlain(v) {
   if (v == null || typeof v === 'string' || typeof v === 'boolean') return v;

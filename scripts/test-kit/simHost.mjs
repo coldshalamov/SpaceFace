@@ -68,8 +68,16 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   h.reload = async (envelope = null, source = 'simhost-reload') => {
     const saveSys = h.registry.get('save');
     envelope = envelope || saveSys.serialize(source);
-    const ok = saveSys.loadEnvelope(envelope, source);
+    const ok = await saveSys.loadEnvelope(envelope, source);
     if (ok) {
+      // The async restore lane finishes across lane steps (its save:restoring helm
+      // retire fires mid-restore). Production gates flight behind the loading veil
+      // until then; mirror it here so the first caller step samples input against
+      // the restored world instead of racing the retire.
+      for (let guard = 0; guard < 1200; guard += 1) {
+        if (saveSys._restoring !== true && h.state.restoreInProgress !== true) break;
+        await h.send(1);
+      }
       const { preparePhysicsBackend } = await import('../../src/sim/runtime/simScenarioDriver.js');
       await preparePhysicsBackend(h.registry, h.state, 'rapier-dynamic', {
         reset: true,

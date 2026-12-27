@@ -92,6 +92,15 @@ export const masslineImpacts = {
       this._latch = this._sling = null;
       this._solved.length = 0;
       const runtime = this.state.player?.masslineImpacts;
+      if (this.state?.restoreInProgress === true) {
+        // The envelope carries the pre-save mirror; re-derive the latch from the
+        // restored tether so the next update mirrors the same tracking state.
+        const tether = this.state.player?.tether;
+        if (runtime && tether?.active && tether.targetId != null) {
+          this._latch = { massId: tether.targetId, warned: new WeakMap(), sweepWarned: new Set() };
+        }
+        return;
+      }
       if (runtime) mirrorTrackers(runtime, null, null);
     };
     for (const event of ['save:loaded', 'game:new', 'game:started', 'player:death', 'player:respawn',

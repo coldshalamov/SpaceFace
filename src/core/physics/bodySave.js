@@ -9,7 +9,7 @@ import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import { ColumnVec3 } from '../transformTable.js';
 import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
+  setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody, wakeBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
 import { readBodySleep } from './sleepPolicy.js';
@@ -180,10 +180,16 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
         }
       }
       if (source.restored) {
-        stage(entity.vel, 'x', scratch.vel.x);
-        stage(entity.vel, 'z', scratch.vel.z);
+        if (entity.vel && scratch.vel) {
+          stage(entity.vel, 'x', scratch.vel.x);
+          stage(entity.vel, 'z', scratch.vel.z);
+        }
         stage(entity, 'rot', scratch.rot);
         stage(entity, 'angVel', scratch.angVel);
+      } else if (source.restoredRot) {
+        // Fixed scenery: only the saved yaw mirrors back (its velocity mirror is
+        // not meaningful, and the full restored staging assumes a dynamic vel).
+        stage(entity, 'rot', scratch.rot);
       }
       if (rec._lines?.size) stage(entity, 'physicsIslandId', scratch.physicsIslandId);
       rec.entity = entity;
@@ -231,16 +237,48 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     if (id == null) continue;
     const rec = byId.get(String(id));
     const entity = originals.get(rec?.entity), original = originalContracts.get(entity);
-    if (!entity || entity.alive === false || !rec.spec.dynamic
+    if (!entity || entity.alive === false
       || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+    // Identity proofs apply to fixed bodies too: type must match, a stable key must
+    // match (or the remap-gated legacy key), and dynamic rows must additionally
+    // carry the saved occupant generation. Fixed rows may legitimately carry no
+    // sourceLife (dormant dressing), so theirs is only checked when present.
     // A row from before the shard key split names a shard by its parent boulder's key; the
     // explicit remap already proved which body it is, so that old key still matches it.
     if ((saved.entityType && entity.type !== saved.entityType)
       || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey
         && !(remapped != null && legacyStableEntityKeyOf(entity) === saved.stableKey))) continue;
-    if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
-      || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
+    if (!remap && Number.isSafeInteger(saved.sourceLife) && saved.sourceLife > 0
+      && occupantGenerationOf(entity) !== saved.sourceLife) continue;
+    if (!remap && rec.spec.dynamic
+      && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0)) continue;
+    if (!rec.spec.dynamic) {
+      // Fixed scenery keeps its authored pose on a scalar rebuild, but a body whose
+      // yaw the live world rotated (doors, gates, fixtures) saved its true pose in
+      // the row: re-apply translation and yaw so the restored world matches it.
+      const local0 = globalToFrame(saved, owner._frameOrigin, {});
+      const floorBody0 = rec.floorBody === true, f0 = saved.floor;
+      const staged0 = rec.entity;
+      staged0.pos.x = saved.x; staged0.pos.z = saved.z;
+      if (staged0.prevPos && typeof staged0.prevPos === 'object') {
+        staged0.prevPos.x = saved.x; staged0.prevPos.z = saved.z;
+      }
+      staged0.rot = saved.yaw;
+      original.restoredRot = true;
+      setBodyTranslationXYZ(rec.body, local0.x,
+        floorBody0 ? f0?.y ?? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0, local0.z);
+      if (!floorBody0) setBodyYaw(rec.body, saved.yaw);
+      if (f0 && floorBody0) {
+        setBodyRotation(rec.body, { x: f0.q[0], y: f0.q[1], z: f0.q[2], w: f0.q[3] }, false);
+        setBodyAngvelXYZ(rec.body, f0.w[0], f0.w[1], f0.w[2], false);
+      }
+      invalidatePreStepYaw(rec);
+      owner._setBodyPose(rec, local0.x, local0.z);
+      owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, saved.yaw, 0);
+      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, 0, 0, 0);
+      continue;
+    }
     const episode = saved.contactEpisode;
     // S1: recent-throw provenance survives rebuild for ANY body (thrown rocks and hulls are
     // not players) — restored as a stamp behind the restore tick, never a refreshed window.
@@ -259,8 +297,8 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       staged.prevPos.x = saved.x;
       staged.prevPos.z = saved.z;
     }
-    staged.vel.x = saved.vx;
-    staged.vel.z = saved.vz;
+    // A parked dressing row has a pose and no velocity of its own; its body still takes the saved one.
+    if (staged.vel) { staged.vel.x = saved.vx; staged.vel.z = saved.vz; }
     staged.rot = saved.yaw;
     staged.angVel = saved.wy;
     const floorBody = rec.floorBody === true, f = saved.floor;
@@ -283,11 +321,20 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
       setBodyAngvelXYZ(rec.body, f.w[0], f.w[1], f.w[2], false);
     }
-    // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
-    const resting = saved.vx === 0 && saved.vz === 0 && saved.wy === 0
-      && (!f || (f.vy === 0 && f.w[0] === 0 && f.w[1] === 0 && f.w[2] === 0));
-    if (saved.sleeping === true && resting && (rec.floorBody === true || rec._createdCanSleep === true)
-      && typeof rec.body.isSleeping === 'function' && !rec.body.isSleeping()) sleepBody(rec.body);
+    // Align the rebuilt body's sleep state with the saved world. A body minted
+    // asleep at spawn but awake at save must wake (slow bodies froze after
+    // Continue); a body asleep at save must sleep even though its snapshot
+    // velocity mirror is the stale pre-sleep value Rapier itself zeroed —
+    // otherwise the first step applies a full penetration correction to a
+    // resting contact straight play never resolves.
+    if (saved.sleepAllowed != null) rec._sleepAllowed = saved.sleepAllowed;
+    if (typeof rec.body.isSleeping === 'function') {
+      if (saved.sleeping === true && saved.sleepAllowed !== false
+        && (rec.floorBody === true || rec._createdCanSleep === true)
+        && !rec.body.isSleeping()) sleepBody(rec.body);
+      // Legacy (schema 3/4) rows have no sleeping field: never wake on their default.
+      else if (saved.sleeping !== true && !saved.legacy && rec.body.isSleeping()) wakeBody(rec.body);
+    }
     if (entity.isPlayer !== true || saved.isPlayer !== true) continue;
     // A stale episode is still honest provenance: older envelopes serialized the world tick
     // as 0, so a real saved lastTick reads as "from the future" here, and an episode older
@@ -440,7 +487,7 @@ export function normalizePhysicsSavePayload(payload) {
         entityType: typeof r.entityType === 'string' ? r.entityType : null,
         stableKey: typeof r.stableKey === 'string' ? r.stableKey : null,
         massScale: positiveOr1(r.massScale), inertiaScale: positiveOr1(r.inertiaScale), tumble: r.tumble === true,
-        contactEpisode: null, floor: null };
+        contactEpisode: null, floor: null, legacy: false };
     } else {
       const s = r.state;
       if (!s || typeof s !== 'object' || !['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => Number.isFinite(s[k]))) continue;
@@ -448,7 +495,7 @@ export function normalizePhysicsSavePayload(payload) {
         sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
         sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.identity?.isPlayer === true,
         massScale: positiveOr1(r.bodyResponseMassScale), inertiaScale: positiveOr1(r.bodyResponseInertiaScale),
-        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null };
+        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null, legacy: true };
     }
     const c = r.contactEpisode;
     if (c && typeof c === 'object' && (c.lastTick === null || nat(c.lastTick))

@@ -162,6 +162,24 @@ test('load cancels transient match, preserves memory and does not duplicate cour
  assert.equal(f.state.entityList.filter(e=>e.alive&&e.data?.bracketPart).length,5);
  assert.equal(f.system._entity('ball'),null);
 });
+test('restore sector enter waits for save:loaded and builds one live court',()=>{
+ const f=fixture();
+ f.system._removeAll();
+ let spawned=0;const baseSpawn=f.helpers.spawnEntity;
+ f.helpers.spawnEntity=(spec)=>{spawned++;return baseSpawn(spec);};
+ f.state.restoreInProgress=true;
+ f.bus.emit('save:restoring',{});
+ f.bus.emit('sector:enter',{restoredSession:true});
+ assert.equal(spawned,0,'the restore enter must not spawn a throwaway court');
+ assert.equal(f.state.entityList.filter(e=>e.data?.bracketPart).length,0);
+ f.bus.emit('save:loaded',{});
+ delete f.state.restoreInProgress;
+ const court=f.state.entityList.filter(e=>e.data?.bracketPart);
+ assert.equal(spawned,5,'save:loaded spawns exactly one court');
+ assert.equal(court.length,5,'no removed or duplicate court bodies survive');
+ assert.equal(new Set(court.map(e=>e.id)).size,5,'restored court ids are unique');
+ assert.ok(court.every(e=>e.alive!==false),'every court part is alive');
+});
 test('quiet Easter eggs are one-time memory, not repeated ambient chatter',()=>{
  const f=fixture();f.scan();f.scan();f.advance(44);assert.ok(f.state.bracket.quiet);assert.ok(f.state.bracket.tiny);
  assert.equal(f.events.filter(e=>e[0]==='bracket:voice'&&e[1].key==='quiet').length,1);

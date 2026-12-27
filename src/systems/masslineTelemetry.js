@@ -149,6 +149,16 @@ export const masslineTelemetry = {
       return;
     }
 
+    // Continue adoption: a restored telemetry subtree mid-latch (same target, stamped
+    // latchTick) continues its latch instead of re-latching at the first tick. A fresh
+    // game carries no stamped latch, so adoption never fires there.
+    if (this._latchedTargetId == null && telemetry.active === true
+      && telemetry.targetId === tether.targetId && telemetry.latchTick != null) {
+      this._latchedTargetId = tether.targetId;
+      this._snap = freshSnap(telemetry.latchTime, telemetry.latchTick);
+      this._pump = freshPump();
+    }
+
     // Latch reset: tether became active on a new targetId since our previous update.
     if (this._latchedTargetId !== tether.targetId) {
       telemetry.maxStrainSinceLatch = 0;

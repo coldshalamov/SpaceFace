@@ -71,6 +71,32 @@ export function createPl195FixedX() {
       this._lastLookAt = -Infinity;
       const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._wasLooking = false; });
+      on('save:loaded', () => {
+        if (this._adoptRestoredX()) return;
+        this._materializeOnLoad();
+      });
+    },
+
+    _adoptRestoredX() {
+      const s = this.state;
+      if (!s || !Array.isArray(s.entityList)) return false;
+      const x = s.entityList.find((e) => e && e.alive !== false && e.data?.plantsPl195X === true);
+      if (!x || x.id == null) return false;
+      this._xId = x.id;
+      this._placedFor = s.world?.currentSectorId || null;
+      return true;
+    },
+
+    _materializeOnLoad() {
+      const s = this.state;
+      if (!s || (s.mode && s.mode !== 'flight' && s.mode !== 'loading') || s.world?.swarmArenaOnly) return;
+      const sectorId = s.world?.currentSectorId;
+      if (!sectorId) return;
+      const spawn = this.helpers?.spawnEntity;
+      if (typeof spawn !== 'function') return;
+      if (this._xId != null) this._xId = null;
+      const ent = spawn(fixedXSpec(sectorId, FIXED_X_TUNING));
+      if (ent && ent.id != null) { this._xId = ent.id; this._placedFor = sectorId; }
     },
 
     destroy: encounter.destroySession,

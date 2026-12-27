@@ -73,10 +73,12 @@ export function createPl180ChalkThief() {
 
     _resetSession() {
       this._anchor = null;
-      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      const restored = (this.state?.entityList || []).find((e) => e?.alive !== false && e.data?.plantsPl180Board === true);
+      if (restored) this._boardId = restored.id;
+      else if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
-      this._boardId = null;
+      if (!restored) this._boardId = null;
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
     },
 

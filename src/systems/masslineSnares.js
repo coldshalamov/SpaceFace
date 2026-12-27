@@ -133,9 +133,13 @@ export const masslineSnares = {
           // boundary clear is bookkeeping only: no cuts, no kills. Outside a restore the
           // outgoing bodies are genuinely dead and the eager cleanup stays.
           this.bus.on('sector:exit', () => this._clearDeployment('sector_exit',
-            this.state?.mode !== 'loading', this.state?.mode !== 'loading')),
-          this.bus.on('sector:enter', () => this._clearDeployment('sector_enter',
-            this.state?.mode !== 'loading', this.state?.mode !== 'loading')),
+            this.state?.mode !== 'loading', this.state?.mode !== 'loading',
+            this.state?.mode !== 'loading')),
+          this.bus.on('sector:enter', () => {
+            // The restored player mirror is authoritative; only drop outgoing runtime handles.
+            if (this.state?.mode === 'loading') { this._deployment = null; return; }
+            this._clearDeployment('sector_enter', true, true);
+          }),
           this.bus.on('game:new', () => this._clearDeployment('new_game')),
           this.bus.on('game:started', () => this._clearDeployment('game_started')),
           this.bus.on('save:loaded', () => this._onSaveLoaded()),
@@ -337,6 +341,8 @@ export const masslineSnares = {
       spawnTick: state.tick,
       armedAt: Infinity,
       expiresAt: now + SNARE_TTL_S,
+      sourcePos: { x: source.pos.x, z: source.pos.z },
+      targetPos: { x: target.pos.x, z: target.pos.z },
     };
     this._clearPreview(state);
     this._mirror(state, this._deployment, null, 'deploying');
@@ -535,13 +541,19 @@ export const masslineSnares = {
       // there is no two-anchor trap to fall back to, so a catch on a transient hull dies with it.
       if (!caughtSaveId) return { version: 1, deployment: null, webs };
       const keptAnchor = entity(state, d.sourceId);
-      if (!keptAnchor || keptAnchor.alive === false) return { version: 1, deployment: null, webs };
+      const attachment = d.attachmentId && typeof this._attachments === 'function'
+        ? this._attachments()?.get?.(d.attachmentId) : null;
+      const sourcePos = keptAnchor && keptAnchor.alive !== false
+        ? { x: keptAnchor.pos.x, z: keptAnchor.pos.z }
+        : attachment?.sourceWorld ? { x: attachment.sourceWorld.x, z: attachment.sourceWorld.z }
+          : d.sourcePos ? { x: d.sourcePos.x, z: d.sourcePos.z } : null;
+      if (!sourcePos) return { version: 1, deployment: null, webs };
       return {
         version: 1,
         deployment: {
           id: String(d.id),
           mode: 'caught',
-          source: { x: keptAnchor.pos.x, z: keptAnchor.pos.z },
+          source: sourcePos,
           target: null,
           armedAt: Number.isFinite(d.armedAt) ? d.armedAt : null,
           expiresAt: Number.isFinite(d.expiresAt) ? d.expiresAt : null,
@@ -550,8 +562,10 @@ export const masslineSnares = {
         webs,
       };
     }
-    const anchorA = entity(state, d.anchorAId);
-    const anchorB = entity(state, d.anchorBId);
+    const anchorA = entity(state, d.anchorAId) || entity(state, d.sourceId)
+      || (d.sourcePos ? { pos: d.sourcePos } : null);
+    const anchorB = entity(state, d.anchorBId) || entity(state, d.targetId)
+      || (d.targetPos ? { pos: d.targetPos } : null);
     if (!anchorA || !anchorB || anchorA.alive === false || anchorB.alive === false) {
       return { version: 1, deployment: null, webs };
     }
@@ -597,7 +611,10 @@ export const masslineSnares = {
     const saved = this._pendingRestoredDeployment;
     this._pendingRestoredDeployment = null;
     if (saved && this._redeploySaved(saved)) return;
-    this._clearDeployment('save_loaded', false, false);
+    const player = this.state && this.state.player;
+    const hadMirror = !!(player && player.remoteMassline && player.remoteMassline.active);
+    if (this._deployment || hadMirror) this._clearDeployment('save_loaded', false, false, false);
+    else this._clearPreview(this.state);
   },
 
   _redeploySaved(saved) {
@@ -711,7 +728,7 @@ export const masslineSnares = {
     mirror.automaticBreakAllowed = true;
   },
 
-  _clearDeployment(reason, cutAttachment = true, killEndpoints = true) {
+  _clearDeployment(reason, cutAttachment = true, killEndpoints = true, mirror = true) {
     const state = this.state;
     const deployment = this._deployment;
     if (deployment) {
@@ -732,7 +749,7 @@ export const masslineSnares = {
     }
     this._deployment = null;
     this._clearPreview(state);
-    clearRemoteMirror(state, reason);
+    if (mirror && state?.restoreInProgress !== true) clearRemoteMirror(state, reason);
   },
 
   _clearPreview(state) {

@@ -16,7 +16,7 @@ export function stableEntityKeyOf(entity) {
   if (d.asteroidSlotId != null) return 'asteroid:' + sector + ':' + (d.fieldId ?? '') + ':' + d.asteroidSlotId;
   if (d.opticStructureId != null) return 'optic:' + sector + ':' + d.opticStructureId + ':' + (d.opticCell ?? '');
   if (d.ecology && d.ecology.siteId != null) return 'ecology:' + d.ecology.siteId;
-  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId;
+  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId + ':' + (d.machine.kind ?? '');
   if (d.oneOffId != null) return 'oneoff:' + d.oneOffId;
   return null;
 }
@@ -26,6 +26,10 @@ export function stableEntityKeyOf(entity) {
 // it is never a lookup key, because it cannot tell the shards apart.
 export function legacyStableEntityKeyOf(entity) {
   const d = entity && entity.data;
-  if (!d || typeof d !== 'object' || d.worldRecordId != null || d.authoredBoulderId == null) return null;
-  return 'boulder:' + d.authoredBoulderId;
+  if (!d || typeof d !== 'object' || d.worldRecordId != null) return null;
+  if (d.authoredBoulderId != null) return 'boulder:' + d.authoredBoulderId;
+  // Saves written before machine keys gained their kind suffix name a machine by
+  // site alone; only an explicit save-id remap may accept a body through it.
+  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId;
+  return null;
 }
