@@ -386,6 +386,8 @@ test('Tesla and projectile contacts damage real Brood lives and pay one receipt 
   assert.equal(awards.length, 1, 'a live owned Tesla endpoint receives credited Brood kills');
 
   const request = { from: { x: 50, z: 0 }, to: { x: 100, z: 0 }, radius: 0 };
+  const high = { ...request, from: { ...request.from, y: 45 }, to: { ...request.to, y: 45 } };
+  assert.equal(arena.queryBroodProjectileHit(high, {}), null, 'a shot clearing the pack cannot consume a life');
   const candidate = arena.queryBroodProjectileHit(request, {});
   assert.equal(candidate.kind, 'cell');
   assert.equal(candidate.slot, projectileSlot);

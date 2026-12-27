@@ -34,6 +34,52 @@ function flyAndSweep(sim, shot) {
   sim.registry.get('physics').sweepProjectiles(DT, sim.state);
 }
 
+test('a climb evades a flat bolt but a rising bolt sweeps through the same shield', t => {
+  const sim = createSimulation({ seed: 19, systems: [physics] });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  const pilot = ship(sim, 10, 0, 1, 4);
+  pilot.shield = 100;
+  pilot.isPlayer = pilot._chaseFlight = true;
+  pilot.pos.y = pilot.prevPos.y = 20;
+  sim.state.playerId = pilot.id;
+  const hits = [];
+  sim.bus.on('projectile:hit', p => hits.push(p));
+  const flat = bolt(sim, 400);
+  flyAndSweep(sim, flat);
+  assert.equal(hits.length, 0);
+  flat.alive = false;
+  const rising = bolt(sim, 401);
+  rising.vel.y = 2400;
+  flyAndSweep(sim, rising);
+  assert.equal(hits.length, 1);
+  const p = hits[0];
+  assert.equal(p.targetId, pilot.id);
+  assert.equal(p.projectileVelocity.y, 2400);
+  assert.ok(p.pos.y > 17 && p.pos.y < 18 && p.normal.y < -.5);
+  assert.equal(p.segment.to.y, p.pos.y);
+  assert.ok(Math.abs(p.receipt.point.y - p.pos.y) < .01);
+  assert.ok(Math.abs(p.receipt.normal.y - p.normal.y) < .01);
+});
+
+test('a descending bolt spends its range vertically before a planar target', t => {
+  const sim = createSimulation({ seed: 19, systems: [physics] });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  ship(sim, 10, 0, 1, 3);
+  const hits = [];
+  sim.bus.on('projectile:hit', p => hits.push(p));
+  const shot = bolt(sim, 401);
+  shot.vel.y = -3600;
+  shot.prevPos.y = shot.pos.y = 30;
+  shot.data.spawnPos = { x: -20, y: 30, z: 0 };
+  shot.data.maxDistance = 32;
+  flyAndSweep(sim, shot);
+  assert.equal(hits.length, 0);
+  assert.equal(shot.alive, false);
+  assert.ok(Math.abs(Math.hypot(shot.pos.x + 20, shot.pos.y - 30) - 32) < .01);
+});
+
 test('bound bolt hits the nearest eligible target despite reversed candidates, then its recycled slot ignores the old bolt', () => {
   const sim = createSimulation({ seed: 4242, systems: [physics] });
   let replacement = null;

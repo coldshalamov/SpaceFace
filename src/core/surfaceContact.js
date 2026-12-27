@@ -51,7 +51,20 @@ function vec2(value) {
   };
 }
 
+function contactVector(value, spatial) {
+  const v = vec2(value);
+  if (spatial) v.y = quantizeSurface(value?.y);
+  return v;
+}
+
 export function unitSurfaceNormal(normal) {
+  if (Number.isFinite(normal?.y) && Number.isFinite(normal.z)) {
+    const magnitude = Math.hypot(normal.x, normal.y, normal.z);
+    if (magnitude > SURFACE_CONTACT_QUANTUM) return {
+      x: quantizeSurface(normal.x / magnitude), y: quantizeSurface(normal.y / magnitude),
+      z: quantizeSurface(normal.z / magnitude),
+    };
+  }
   const raw = vec2(normal);
   const length = Math.hypot(raw.x, raw.z);
   if (!(length > SURFACE_CONTACT_QUANTUM)) return { x: 0, z: 1 };
@@ -91,9 +104,9 @@ function surfaceKindOf(entity) {
 
 function distinctExit(value, point) {
   if (!Number.isFinite(value?.x) || !Number.isFinite(value?.z)) return null;
-  const exit = vec2(value);
+  const exit = contactVector(value, point.y != null);
   return Number.isFinite(exit.x) && Number.isFinite(exit.z)
-    && Math.hypot(exit.x - point.x, exit.z - point.z) > SURFACE_CONTACT_QUANTUM ? exit : null;
+    && Math.hypot(exit.x - point.x, exit.z - point.z, (exit.y || 0) - (point.y || 0)) > SURFACE_CONTACT_QUANTUM ? exit : null;
 }
 
 /**
@@ -101,17 +114,19 @@ function distinctExit(value, point) {
  * A renderer-shaped object with the same fields is not a receipt.
  */
 export function createSurfaceContactReceipt(input = {}) {
-  const point = vec2(input.point);
-  const velocity = vec2(input.velocity);
+  const spatial = Number.isFinite(input.normal?.y) && Number.isFinite(input.normal.z);
+  const point = contactVector(input.point, spatial);
+  const velocity = contactVector(input.velocity, spatial);
   // Measured surface motion at the contact, and the projectile velocity in that moving
   // surface's frame. Default {x:0,z:0} so every pre-existing receipt reflects identically.
-  const surfaceVelocity = vec2(input.surfaceVelocity);
-  const relativeVelocity = vec2(input.relativeVelocity);
+  const surfaceVelocity = contactVector(input.surfaceVelocity, spatial);
+  const relativeVelocity = contactVector(input.relativeVelocity, spatial);
   const normal = unitSurfaceNormal(input.normal);
-  const incoming = velocity.x * normal.x + velocity.z * normal.z;
+  const incoming = velocity.x * normal.x + velocity.z * normal.z + (spatial ? velocity.y * (normal.y || 0) : 0);
   const facing = incoming > 0
     ? { x: quantizeSurface(-normal.x), z: quantizeSurface(-normal.z) }
     : normal;
+  if (spatial && incoming > 0) facing.y = quantizeSurface(-normal.y);
   const material = typeof input.material === "string" && input.material
     ? input.material
     : "default";
@@ -164,6 +179,10 @@ export function surfaceContactFromBodies(projectile, surface, hit = {}, tick = 0
     x: finite(vel && vel.x) - surfaceVelocity.x,
     z: finite(vz) - surfaceVelocity.z,
   };
+  if (Number.isFinite(hit.normal?.y)) {
+    surfaceVelocity.y = finite(surface?.vel?.y);
+    relativeVelocity.y = finite(vel?.y) - surfaceVelocity.y;
+  }
   return createSurfaceContactReceipt({
     point,
     normal: hit.normal,

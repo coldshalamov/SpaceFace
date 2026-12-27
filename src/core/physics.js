@@ -61,7 +61,7 @@ import {
 } from '../data/sectorCoordinates.js';
 import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance } from '../combat/opticField.js';
 import { retireContinuingProjectile } from '../combat/attackHit.js';
-import { projectileTravelLimit } from '../combat/projectileFlight.js';
+import { heightSweep, projectileSegmentInto, projectileSweepLimitInto } from './physics/projectileSweep.js';
 import { traumaFromContact } from './contactMagnitude.js';
 import {
   PROJECTILE_FIELD_PROMOTION_LIMIT,
@@ -1527,6 +1527,7 @@ export const physics = {
           && (!broodCandidate || wall.t <= broodCandidate.t)) {
           freezeRemainder();
           const publishStart = profile ? nowNs() : 0;
+          if (start.y || end.y) proj.pos.y = start.y + (end.y - start.y) * wall.t;
           proj.pos.x = wall.cx;
           proj.pos.z = wall.cz;
           acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
@@ -1539,10 +1540,11 @@ export const physics = {
           break;
         }
         // Only hits can bank. Leave the velocity facade untouched on misses.
-        let vx, vz;
+        let vx, vy, vz;
         if (bestTarget || broodCandidate) {
           freezeRemainder();
           vx = proj.vel?.x;
+          vy = proj.vel?.y || 0;
           vz = proj.vel?.z;
         }
         let receipt = null, struck = null, publishStart = 0;
@@ -1562,6 +1564,10 @@ export const physics = {
             this._diag.sweptProjectileHits++;
             struck = brood.target;
             receipt = { ...brood, tick: state.tick };
+            if (start.y || end.y) {
+              proj.pos.y = start.y + (end.y - start.y) * broodCandidate.t;
+              receipt.pos = { ...receipt.pos, y: proj.pos.y };
+            }
           } else {
             proj.pos.x = previousX;
             proj.pos.z = previousZ;
@@ -1571,6 +1577,7 @@ export const physics = {
         if (!struck && !bestTarget) {
           this._considerProjectileNearMiss(proj, start, end, state, freezeRemainder);
           if (limit.expired) {
+            if (start.y || end.y) proj.pos.y = end.y;
             proj.pos.x = end.x;
             proj.pos.z = end.z;
             retireContinuingProjectile(proj);
@@ -1584,14 +1591,19 @@ export const physics = {
           const hit = this._bestSegmentHitScratch;
           proj.pos.x = hit.x;
           proj.pos.z = hit.z;
+          const normal = { x: hit.nx, z: hit.nz };
+          if (hit.y != null) {
+            proj.pos.y = hit.y;
+            normal.y = hit.ny;
+          }
           receipt = surfaceContactFromBodies(proj, bestTarget, {
-            point: proj.pos, normal: { x: hit.nx, z: hit.nz }, velocity: proj.vel,
+            point: proj.pos, normal, velocity: proj.vel,
           }, state.tick);
         }
         // Publication copies the hit. Keep the original landing coordinates
         // across synchronous ricochets without allocating a third vector.
         const hitPos = struck ? receipt.pos : proj.pos;
-        const hitX = hitPos.x, hitZ = hitPos.z;
+        const hitX = hitPos.x, hitZ = hitPos.z, hitY = hitPos.y || 0;
         const continuation = publishProjectileHit(this.bus, weapons, proj, struck || bestTarget,
           hitPos, receipt, start, dispatchProfile, publishStart, struck ? undefined : this._sg02);
         if (!struck) this._diag.sweptProjectileHits++;
@@ -1611,13 +1623,14 @@ export const physics = {
           crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
         }
         if (!struck) visited.push(bestTarget);
-        start.x = proj.pos.x; start.z = proj.pos.z;
-        if (proj.vel.x !== vx || proj.vel.z !== vz) {
+        start.x = proj.pos.x; start.z = proj.pos.z; start.y = proj.pos.y || 0;
+        if (proj.vel.x !== vx || proj.vel.z !== vz || (proj.vel.y || 0) !== vy) {
           // A bank already offset the bolt from the surface. Use the time left
           // before clipping, since the bank can also reset the travel limit.
-          const speed = Math.hypot(vx, vz);
+          const speed = Math.hypot(vx, vz, vy);
           if (!(speed > 0)) break;
-          const remaining = Math.hypot(flightEnd.x - hitX, flightEnd.z - hitZ) / speed;
+          const remaining = Math.hypot(flightEnd.x - hitX, flightEnd.z - hitZ, flightEnd.y - hitY) / speed;
+          flightEnd.y = start.y + (proj.vel.y || 0) * remaining;
           flightEnd.x = start.x + proj.vel.x * remaining;
           flightEnd.z = start.z + proj.vel.z * remaining;
           // The picture can interpolate up to the bank, then away from it.
@@ -1631,7 +1644,8 @@ export const physics = {
           store.vz[slot] = Math.fround(proj.vel.z);
         }
         proj.pos.x = flightEnd.x; proj.pos.z = flightEnd.z;
-        if (start.x === flightEnd.x && start.z === flightEnd.z) break;
+        if (start.y || flightEnd.y) proj.pos.y = flightEnd.y;
+        if (start.x === flightEnd.x && start.z === flightEnd.z && start.y === flightEnd.y) break;
       }
     };
     if (useOrdered) store.visitOrderedLive(sweepOne);
@@ -1766,8 +1780,9 @@ export const physics = {
       const blocks = held && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!blocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (!(isHaul && !blocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0), padReject === 0 ? entry : undefined)
-        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02, undefined, admittedRadius, entry))) continue;
+      const haulCore = isHaul && !blocks;
+      if (!projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02,
+        haulCore ? null : undefined, admittedRadius, entry, true)) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -1831,12 +1846,13 @@ export const physics = {
     const hitRadius = (projectileRadius(proj) || 0) + (player.radius || 0);
     const outer = hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN;
     const dx = end.x - start.x, dz = end.z - start.z;
-    const len2 = dx * dx + dz * dz;
+    const py = player.pos.y || 0, sy = start.y || 0, dy = (end.y || 0) - sy;
+    const len2 = dx * dx + dz * dz + dy * dy;
     const px = player.pos.x, pz = player.pos.z;
-    const t = len2 > 1e-9 ? clamp01(((px - start.x) * dx + (pz - start.z) * dz) / len2) : 0;
+    const t = len2 > 1e-9 ? clamp01(((px - start.x) * dx + (pz - start.z) * dz + (py - sy) * dy) / len2) : 0;
     const x = start.x + dx * t, z = start.z + dz * t;
     if (Math.abs(x - px) > outer || Math.abs(z - pz) > outer) return;
-    const distance = Math.hypot(x - px, z - pz);
+    const distance = Math.hypot(x - px, z - pz, sy + dy * t - py);
     if (distance <= hitRadius || distance > outer) return;
     beforeEmit?.();
     this._nearMissEmitted.add(proj);
@@ -2185,18 +2201,21 @@ function penetratingReceipt(proj, target, payload, owner) {
   const { receipt, pos, projectileVelocity: v } = payload;
   const u = target.vel ?? payload.targetVelocity;
   const dx = v.x - (u?.x ?? 0), dz = v.z - (u?.z ?? 0);
-  const speed = Math.hypot(dx, dz);
+  const dy = v.y == null ? 0 : v.y - (u?.y || 0);
+  const speed = Math.hypot(dx, dz, dy);
   if (!(speed > 1e-6) || !Number.isFinite(speed) || (isFloorLawBody(target) && !owner)) return receipt;
   const radius = proj.radius || 0;
   const exitHull = resolveCollisionProxyManifest(target);
-  const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z)
+  const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z, (pos.y || 0) - (target.pos.y || 0))
     + projectileProxyRadius(target, exitHull) + radius + 1;
   const outside = { x: pos.x + dx * reach / speed, z: pos.z + dz * reach / speed };
+  if (v.y != null) outside.y = pos.y + dy * reach / speed;
   const far = {};
   if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, exitHull)) return receipt;
-  const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz) / (speed * speed);
+  const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz + ((far.y || 0) - (pos.y || 0)) * dy) / (speed * speed);
   if (!(dt > 0) || !Number.isFinite(dt) || (Number.isFinite(proj.ttl) && proj.ttl > 0 && dt > proj.ttl)) return receipt;
   const exitPoint = { x: pos.x + v.x * dt, z: pos.z + v.z * dt };
+  if (v.y != null) exitPoint.y = pos.y + v.y * dt;
   const limit = {};
   if (!projectileSweepLimitInto(limit, proj, pos, exitPoint) || limit.expired) return receipt;
   // Range follows the bolt. Rotate the clearance offset about the moving
@@ -2219,8 +2238,8 @@ function penetratingReceipt(proj, target, payload, owner) {
 export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart, owner) {
   const payload = projectileHitPayload(proj, target, pos, receipt);
   payload.segment = Object.freeze({
-    from: Object.freeze({ x: start.x, z: start.z }),
-    to: Object.freeze({ x: pos.x, z: pos.z }),
+    from: Object.freeze(hitVector(start, payload.pos.y != null)),
+    to: Object.freeze(hitVector(pos, payload.pos.y != null)),
   });
   const continuation = weapons?.resolveProjectileHit?.(payload);
   if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos && target.type !== 'brood') {
@@ -2235,6 +2254,10 @@ export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, s
   return continuation;
 }
 
+function hitVector(v, spatial) {
+  return spatial ? { x: v.x, y: v.y || 0, z: v.z } : { x: v.x, z: v.z };
+}
+
 export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   const pd = proj.data || {};
   const target = targetOrId && typeof targetOrId === 'object' ? targetOrId : null;
@@ -2244,10 +2267,13 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   const rotation = Number(proj.rot) || 0;
   const vx = Number.isFinite(velocityX) ? velocityX : Math.cos(rotation);
   const vz = Number.isFinite(velocityZ) ? velocityZ : Math.sin(rotation);
-  const speed = Math.hypot(vx, vz) || 1;
+  const vy = proj.vel?.y || 0;
+  const spatial = !!(pos.y || vy || receipt?.normal?.y != null);
+  const speed = Math.hypot(vx, vz, vy) || 1;
   const approach = { x: vx / speed, z: vz / speed };
+  if (spatial) approach.y = vy / speed;
   let normal;
-  if (receipt?.normal) normal = { x: receipt.normal.x, z: receipt.normal.z };
+  if (receipt?.normal) normal = hitVector(receipt.normal, spatial);
   else {
     const x = target?.pos ? pos.x - target.pos.x : 0;
     const z = target?.pos ? pos.z - target.pos.z : 0;
@@ -2279,12 +2305,12 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
       }) : undefined,
     }) : null,
     projectileId: proj.id,
-    projectileVelocity: { x:vx,z:vz },
-    targetVelocity: target?.vel ? { x:target.vel.x,z:target.vel.z } : null,
+    projectileVelocity: spatial ? { x: vx, y: vy, z: vz } : { x: vx, z: vz },
+    targetVelocity: target?.vel ? hitVector(target.vel, spatial) : null,
     ownerId: proj.ownerId,
     damage: projectileDamage(proj) || 0,
     damageType: pd.damageType || 'kinetic',
-    pos: { x: pos.x, z: pos.z },
+    pos: hitVector(pos, spatial),
     approach, normal,
     impulse: null,
   };
@@ -2308,7 +2334,7 @@ function cloneDamagePacketWithHit(packet, pos, approach, normal) {
     source: packet.source ? { ...packet.source } : undefined,
     hit: {
       ...(packet.hit || {}),
-      pos: { x: Number(pos.x) || 0, z: Number(pos.z) || 0 },
+      pos: hitVector(pos, approach.y != null),
       approach: { ...approach },
       normal: { ...normal },
     },
@@ -2526,78 +2552,24 @@ function copySegmentHit(out, hit) {
   out.z = hit.z;
   out.nx = hit.nx;
   out.nz = hit.nz;
+  out.y = hit.y;
+  out.ny = hit.ny;
   return out;
-}
-
-function projectileSegmentInto(start, end, e, dt, store, boundSlot) {
-  const slot = boundSlot >= 0 ? boundSlot : store.boundSlot(e);
-  if (slot >= 0 && store.flightReady[slot] && store.seen[slot] === store.epoch) {
-    start.x = store.startX[slot]; start.z = store.startZ[slot];
-    end.x = store.x[slot] + store.ox;
-    end.z = store.z[slot] + store.oz;
-    return slot;
-  }
-  // Seekers, other body-backed ordnance and sweeps without a native step.
-  end.x = e.pos.x; end.z = e.pos.z;
-  if (e.prevPos && Number.isFinite(e.prevPos.x) && Number.isFinite(e.prevPos.z)) {
-    start.x = e.prevPos.x; start.z = e.prevPos.z;
-  } else {
-    start.x = end.x - ((e.vel && e.vel.x) || 0) * dt;
-    start.z = end.z - ((e.vel && e.vel.z) || 0) * dt;
-  }
-  return -1;
-}
-
-function projectileSweepLimitInto(out, projectile, start, end) {
-  const data = projectile && projectile.data || {};
-  const origin = data.spawnPos || data.origin || null;
-  const maxDistance = projectileTravelLimit(data);
-  if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z) || !(maxDistance > 0)) {
-    out.x = end.x;
-    out.z = end.z;
-    out.expired = false;
-    return true;
-  }
-  const sx = start.x - origin.x;
-  const sz = start.z - origin.z;
-  const ex = end.x - origin.x;
-  const ez = end.z - origin.z;
-  const max2 = maxDistance * maxDistance;
-  if (sx * sx + sz * sz >= max2) return false;
-  if (ex * ex + ez * ez <= max2) {
-    out.x = end.x;
-    out.z = end.z;
-    out.expired = false;
-    return true;
-  }
-
-  const dx = ex - sx;
-  const dz = ez - sz;
-  const a = dx * dx + dz * dz;
-  if (a <= 1e-9) return false;
-  const b = 2 * (sx * dx + sz * dz);
-  const c = sx * sx + sz * sz - max2;
-  const disc = b * b - 4 * a * c;
-  if (disc < 0) return false;
-  const root = Math.sqrt(disc);
-  const t0 = (-b - root) / (2 * a);
-  const t1 = (-b + root) / (2 * a);
-  const t = t0 >= 0 && t0 <= 1 ? t0 : (t1 >= 0 && t1 <= 1 ? t1 : 1);
-  out.x = start.x + (end.x - start.x) * t;
-  out.z = start.z + (end.z - start.z) * t;
-  out.expired = true;
-  return true;
 }
 
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius, entry) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius, entry, moving = false) {
+  hit.y = hit.ny = undefined;
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
   const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
     ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
   const reach = radius + projectileProxyRadius(tgt, manifest);
+  if (start.y || end.y || tgt._chaseFlight && (tgt.pos.y || tgt.prevPos?.y)) {
+    return heightSweep(hit, tgt, manifest, start, end, radius, reach, moving);
+  }
   // Reuse an identical admission circle for both discs and compounds. Only
   // real discs need the surface normal. A proxy keeps its exact narrow phase.
   if (!manifest) return segmentCircleHitInto(hit, start, end, tgt.pos, reach, admittedRadius === reach ? entry : undefined);

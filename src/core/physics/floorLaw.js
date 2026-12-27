@@ -211,11 +211,18 @@ export class FloorLaw {
     if (!rec?.floorBody || rec.entity !== entity || !this.owner._floorLaw) return false;
     const origin = this.owner._frameOrigin;
     const dx = end.x - start.x, dz = end.z - start.z;
+    const y = start.y ?? this.owner._floorLaw.hoverY, dy = (end.y ?? y) - y;
     if (!castProjectileBall(this.owner.RAPIER, rec.collider, start.x - origin.x,
-      this.owner._floorLaw.hoverY, start.z - origin.z, dx, dz, radius, out)) return false;
+      y, start.z - origin.z, dx, dz, radius, out, dy)) return false;
     out.hit = true;
     out.x = start.x + dx * out.t;
     out.z = start.z + dz * out.t;
+    if (dy || y !== this.owner._floorLaw.hoverY) {
+      out.y = y + dy * out.t;
+      out.nx = -out.nx; out.ny = -out.ny; out.nz = -out.nz;
+      return true;
+    }
+    out.ny = undefined;
     // The second shape is unrotated. Its inward normal is the surface normal
     // in world space. A vertical graze has no planar bank direction.
     const length = Math.hypot(out.nx, out.nz);

@@ -4710,13 +4710,14 @@ const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
 
 function segmentCircleT(from, to, x, z, radius) {
   const dx = to.x - from.x, dz = to.z - from.z;
-  const lengthSq = dx * dx + dz * dz;
+  const my = from.y || 0, dy = (to.y || 0) - my;
+  const lengthSq = dx * dx + dz * dz + dy * dy;
   const mx = from.x - x, mz = from.z - z;
   const radiusSq = Math.max(0, radius) ** 2;
-  const c = mx * mx + mz * mz - radiusSq;
+  const c = mx * mx + mz * mz + my * my - radiusSq;
   if (c <= 0) return 0;
   if (lengthSq <= 1e-10) return null;
-  const b = mx * dx + mz * dz;
+  const b = mx * dx + mz * dz + my * dy;
   const discriminant = b * b - lengthSq * c;
   if (discriminant < 0) return null;
   const t = (-b - Math.sqrt(discriminant)) / lengthSq;

@@ -140,7 +140,7 @@ export function querySolverPair(world, a, b, out = null) {
 // immutable inputs and current ball per pinned runtime, never a world handle.
 const BALL_CASTS = new WeakMap();
 
-export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out) {
+export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out, dy = 0) {
   let cast = BALL_CASTS.get(R);
   if (!cast) {
     const zero = { x: 0, y: 0, z: 0 };
@@ -158,14 +158,14 @@ export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out) {
     cast.radius = radius;
   }
   cast.start.x = x; cast.start.y = y; cast.start.z = z;
-  cast.delta.x = dx; cast.delta.z = dz;
+  cast.delta.x = dx; cast.delta.y = dy; cast.delta.z = dz;
   const hit = collider.colliderSet.raw.coCastShape(collider.handle, cast.still, cast.ball,
     cast.start, cast.identity, cast.delta, 0, 1, true);
   if (!hit) return false;
   try {
     out.t = hit.time_of_impact();
     const normal = hit.normal2();
-    try { out.nx = normal.x; out.nz = normal.z; }
+    try { out.nx = normal.x; out.ny = normal.y; out.nz = normal.z; }
     finally { normal.free(); }
     return true;
   } finally { hit.free(); }

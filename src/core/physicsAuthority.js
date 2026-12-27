@@ -387,6 +387,8 @@ export function queueProjectileContinuation(entity, continuation = {}) {
   const velocity = continuation.velocity;
   const vx = velocity ? Number(velocity.x) : NaN;
   const vz = velocity ? Number(velocity.z) : NaN;
+  const spatial = Number.isFinite(velocity?.y);
+  const vy = spatial ? velocity.y : 0;
   const yaw = Number(continuation.yaw);
   if (!Number.isFinite(vx) || !Number.isFinite(vz) || !Number.isFinite(yaw)) return false;
   const slot = inputsForWrite(entity);
@@ -395,9 +397,11 @@ export function queueProjectileContinuation(entity, continuation = {}) {
     schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
     velocity: { x: 0, z: 0 }, yaw: 0, tick: 0, offset: { x: 0, z: 0 },
   };
-  const speed = Math.hypot(vx, vz);
+  const speed = spatial ? Math.hypot(vx, vy, vz) : Math.hypot(vx, vz);
   record.velocity.x = vx;
   record.velocity.z = vz;
+  if (spatial) record.velocity.y = vy;
+  else if ('y' in record.velocity) delete record.velocity.y;
   record.yaw = yaw;
   record.tick = Number.isInteger(continuation.tick) && continuation.tick >= 0
     ? continuation.tick
@@ -410,14 +414,18 @@ export function queueProjectileContinuation(entity, continuation = {}) {
     record.offset.x = 0;
     record.offset.z = 0;
   }
+  if (spatial) record.offset.y = speed > 0 ? (vy / speed) * pad : 0;
+  else if ('y' in record.offset) delete record.offset.y;
   if (entity.vel && typeof entity.vel === 'object') {
     entity.vel.x = vx;
     entity.vel.z = vz;
   } else {
     entity.vel = { x: vx, z: vz };
   }
+  if (spatial) entity.vel.y = vy;
   entity.rot = yaw;
   if (entity.pos && typeof entity.pos === 'object' && speed > 0) {
+    if (spatial) entity.pos.y = (entity.pos.y || 0) + record.offset.y;
     entity.pos.x += record.offset.x;
     entity.pos.z += record.offset.z;
   }

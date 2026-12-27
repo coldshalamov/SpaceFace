@@ -18,6 +18,18 @@ function makeProjectile(id, pose) {
   };
 }
 const padFor = (radius) => (radius || 0.7) + 0.05;
+test('a vertical ricochet pads once along the full spatial normal and clears height on reuse', () => {
+  const b = makeProjectile(91, { x: 2, z: 4, radius: .95 });
+  b.pos.y = 8;
+  queueProjectileContinuation(b, { velocity: { x: 3, y: 4, z: 0 }, yaw: 0 });
+  assert.deepEqual(b.pos, { x: 2.6, y: 8.8, z: 4 });
+  assert.deepEqual(consumeProjectileContinuation(b).offset, { x: .6, y: .8, z: 0 });
+  queueProjectileContinuation(b, { velocity: { x: 10, z: 0 }, yaw: 0 });
+  const next = consumeProjectileContinuation(b);
+  assert.equal(next.velocity.y, undefined);
+  assert.equal(next.offset.y, undefined);
+});
+
 function stepOnce(list, ox = 0, oz = 0) {
   flyProjectiles(list, {
     steps: 1, substeps: SUB, h: Math.fround(Math.fround(DT) / SUB), ox, oz,
