@@ -109,6 +109,15 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
     vec3 local = pressure
       ? sfEventPressureLocal(uv, aEventSection, aSpritePhase.y, aSpritePhase.x, aSpriteScale.x)
       : sfEventLocal(uEventKind, uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0)) * scale;
+    // A torn hull vents out both ends of the seam. Shape the front in
+    // contact space, before heading rotates it into the world. Leave the
+    // circular bomb sweep and the Line's release at their reported radius.
+    float vent = 1.0;
+    if (pressure && aSpriteScale.y < aSpriteScale.x) {
+      local.z *= aSpriteScale.y / aSpriteScale.x;
+      float along = abs(local.x) / max(aSpriteScale.x * 0.5, 0.01);
+      vent = smoothstep(0.12 + aSpritePhase.x * 0.26, 0.74, along);
+    }
     vec3 p = rotateHeading(local, aSpriteAxis);
     // Medium/large flashes sit below ship roof height so opaque hulls cut cleanly in front.
     float yDrop = pressure ? 0.0 : -smoothstep(4.5, 11.0, max(horiz.x, horiz.y)) * 1.65;
@@ -119,7 +128,7 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
     vKind = uEventKind;
     vPhase = aSpritePhase;
     vSpriteColor = aSpriteColor;
-    vSpriteOpacity = aSpriteOpacity;
+    vSpriteOpacity = aSpriteOpacity * vent;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
