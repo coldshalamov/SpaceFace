@@ -96,3 +96,56 @@ test('separate tiers save triangles without changing close art, mounts, lamps or
     }
   }
 });
+
+test('Swarm retains markings on each articulated vane and both Lode finishes at lower cost', async () => {
+  for (const file of ['swarm_warden', 'swarm_anchor', 'swarm_jackal', 'ashline_lode', 'ashline_lode_vael']) {
+    const doc = await read(file), root = doc.getRoot();
+    const nodes = new Map(root.listNodes().map(node => [node.getName(), node]));
+    const parts = root.listNodes().flatMap(n => (n.getMesh()?.listPrimitives() || []).map(p => ({
+      n, parent: n.getParentNode(), matrix: n.getWorldMatrix(), p, material: p.getMaterial(),
+      index: p.getIndices(), attrs: p.listAttributes(),
+    })));
+    await fitShipDistancePanels(doc, root.getDefaultScene().getExtras().spacefaceAsset.assetId);
+    assert.equal(root.listNodes().length, nodes.size);
+    const saved = [0, 0, 0];
+    for (const { n, parent, matrix, p, material, index, attrs } of parts) {
+      const name = n.getName();
+      assert.equal(n.getParentNode(), parent, name);
+      assert.deepEqual(n.getWorldMatrix(), matrix, name);
+      assert.equal(p.getMaterial(), material, name);
+      assert.equal(n.getMesh().listPrimitives().length, 1, name);
+      if (/^LOD[12]_/.test(name) && !name.includes('HOOK_')) {
+        saved[Number(name[3])] += index.getCount() - p.getIndices().getCount();
+      } else {
+        assert.equal(p.getIndices(), index, name);
+        p.listAttributes().forEach((a, i) => assert.equal(a, attrs[i], name));
+      }
+    }
+    for (const level of [1, 2]) {
+      const prefix = 'LOD' + level + '_';
+      assert.ok(saved[level] > 0, file + ' ' + prefix);
+      if (file === 'swarm_jackal') continue;
+      if (file.startsWith('ashline_lode')) {
+        const ram = overhead(nodes.get(prefix + 'MOTION_HULL_CORE_Hull'));
+        for (const z of [-.35, .35]) for (const x of [6.2, 7.6, 9]) {
+          const band = ram(x - .62 * Math.abs(z), z);
+          assert.equal(Math.round(255 * band.red), file.endsWith('vael') ? 16 : 255);
+          assert.ok(ram(x - .75, z)?.red < .025, 'bare steel between chevrons');
+        }
+        continue;
+      }
+      const warden = file === 'swarm_warden';
+      if (warden) assert.ok(overhead(nodes.get(prefix + 'Livery'))(2, 0)?.y > 1.22);
+      else assert.ok(overhead(nodes.get(prefix + 'MOTION_ANCHOR_VANE_FORE_Lights_Cyan'))(5.6, .45)?.y > .77);
+      for (const side of [-1, 1]) {
+        const vane = prefix + (warden ? 'MOTION_WARDEN_SHIELD_' : 'MOTION_ANCHOR_VANE_')
+          + (side < 0 ? 'PORT_' : 'STARBOARD_');
+        const paint = overhead(nodes.get(vane + 'Lights_Cyan') || nodes.get(vane + 'Armor'));
+        const x = warden ? .36 : -5.6, z = side * (warden ? 4.5 : 3);
+        assert.ok(Math.abs(paint(x, z)?.y - (warden ? .55 : .67)) < .01, vane);
+        assert.equal(paint(x + .24, z), null, 'no broad light shards');
+        assert.equal(overhead(nodes.get(vane + 'Hull'))(x, z), null, 'no overlapping deck');
+      }
+    }
+  }
+});

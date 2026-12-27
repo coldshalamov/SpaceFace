@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e2a8adc045d486e3875edb0bf92ed4bcee8298c284c263f0ff67bc2d6f0cdbf8",
+  "contentHash": "3d1aa6c3174b2f3f99c818ff3320bf78a32330372af0b08b3a67b46e40dbc3ad",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-anchor.node.lod0-hook-drive-core.dynamic",
@@ -1345,27 +1345,27 @@
     {
       "bounds": {
         "max": [
-          7.599358558654785,
-          1.100067756133484,
-          2.3995468553546644
+          7.596502304077148,
+          1.0979759897383568,
+          2.384682886302244
         ],
         "min": [
-          -7.999481201171875,
-          -0.4385366355947723,
-          -2.3995468553546644
+          -7.998528957366943,
+          -0.43834899918163983,
+          -2.384682886302244
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2b5d797c0cf4eb859afb1a7e5558cde2665c23226e99e7214b4534d4bf0656f",
+      "geometryHash": "65f49391b770586c1b3337582ade053d861a60ae2a1439a5ef0b1ce985cb7bfe",
       "id": "sf.render.swarm-anchor.node.lod1-armor.primitive.0",
-      "indexCount": 783,
+      "indexCount": 543,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 189
+      "vertexCount": 141
     },
     {
       "bounds": {
@@ -1456,16 +1456,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "72b7d420934310e8608820c3348b6b97d732631826225e1774852f2c1a6f43aa",
+      "geometryHash": "65dbe83a309b118149df2a082298bb0b43bbbb9c98c246b62b94d70e47ab594c",
       "id": "sf.render.swarm-anchor.node.lod1-mechanical.primitive.0",
-      "indexCount": 3630,
+      "indexCount": 2538,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1291
+      "vertexCount": 1008
     },
     {
       "bounds": {
@@ -1481,16 +1481,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f63dc01f08f58f117802edf5a2f05bed4aa94d0464953780a15dc51da0b87636",
+      "geometryHash": "c57b1f9cba65b42ad70e212f3b87904ff07253297523a75e546161b407496e26",
       "id": "sf.render.swarm-anchor.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 2844,
+      "indexCount": 1986,
       "indexed": true,
       "materialHash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.swarm-anchor.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 915
+      "vertexCount": 694
     },
     {
       "bounds": {
@@ -1531,41 +1531,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a382c733dd66cdeb7256d440b238b64cc7b67d486827313df324f109da2a7c99",
+      "geometryHash": "b6965acbf271c6290fdea36652a549536cd6d3f5f8f8023391107ae6c0ee5d41",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-hull.primitive.0",
-      "indexCount": 354,
+      "indexCount": 372,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_FORE_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-hull",
       "primitiveIndex": 0,
-      "vertexCount": 142
+      "vertexCount": 159
     },
     {
       "bounds": {
         "max": [
-          6.614788458178295,
-          0.7686162619052941,
+          5.6749398821275605,
+          0.7792026743622066,
           1.7950011491775513
         ],
         "min": [
-          5.537034585644947,
-          0.43905606585158763,
+          5.525060112113774,
+          0.43912459971104145,
           -1.7949918508529663
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a35c7ad8d89ae798401b00b2d631743e79c1fa723cc27c30d41a1f93d4e080e4",
+      "geometryHash": "eb988b325fce9e1b29e066a1f5eaff09e865dc0bc05755e93865143d23ab6d00",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-lights-cyan.primitive.0",
-      "indexCount": 15,
+      "indexCount": 72,
       "indexed": true,
       "materialHash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_FORE_Lights_Cyan",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 15
+      "vertexCount": 35
     },
     {
       "bounds": {
@@ -1621,76 +1621,76 @@
       "bounds": {
         "max": [
           -2.2129037380218506,
-          0.6699177469368898,
+          0.6699965005396928,
           -0.7087550381709051
         ],
         "min": [
           -6.79020357131958,
-          0.12008858516254789,
+          0.12016733876535096,
           -3.9923638482998896
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eaec0d1132dff6e313929cb9c623dd51131667ed30336c854925e6dfdeb85c76",
+      "geometryHash": "7038afb56b5b90e80555de8ee457d01bc03354dfef0a6ca955d1c77cfdc1ff16",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hull.primitive.0",
-      "indexCount": 291,
+      "indexCount": 345,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_PORT_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 106
+      "vertexCount": 136
     },
     {
       "bounds": {
         "max": [
-          -2.7050907611846924,
-          0.670075254151516,
-          -1.4547692588659378
+          -5.380109119515593,
+          0.6700839266401175,
+          -2.450358334164628
         ],
         "min": [
-          -6.042080879211426,
-          0.6672237351444434,
-          -3.649420494666472
+          -5.854038496533109,
+          0.6587662101740275,
+          -3.436655183750716
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c2514b8865001fdc7c7f5aca14f678292d3da3915e8b7f2d1d3f71fcbcb426f2",
+      "geometryHash": "91c2ac2a96e8cf611b927625345ef1712a675b6e3f267dc0b2a188f8c19d1504",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-lights-cyan.primitive.0",
-      "indexCount": 6,
+      "indexCount": 48,
       "indexed": true,
       "materialHash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_PORT_Lights_Cyan",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 6
+      "vertexCount": 24
     },
     {
       "bounds": {
         "max": [
           -2.2129006385803223,
-          0.37875536068178883,
+          0.6695649399377217,
           3.99373344256694
         ],
         "min": [
           -6.791650295257568,
-          0.12163998947642574,
+          0.12179740997846983,
           0.7074077360410003
         ]
       },
       "drawMode": 4,
-      "geometryHash": "55772d5e33a16ab2dc3c289df69dcdf5db52764c9cac74d51a6db66c5026f695",
+      "geometryHash": "e3216a4bcaf931e856a3c34cad7c5d87f42a8dffec10dbf3932009db4293818d",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-armor.primitive.0",
-      "indexCount": 219,
+      "indexCount": 261,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_STARBOARD_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-armor",
       "primitiveIndex": 0,
-      "vertexCount": 94
+      "vertexCount": 112
     },
     {
       "bounds": {
@@ -1731,41 +1731,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5cb90d74593d45a5b561a550b78ec854ca8819d492019f1bdcf86ca0bdb98ca5",
+      "geometryHash": "e554f80a73aa5e604527721c77c1460168350d0580d98e91925a59125a861d83",
       "id": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hull.primitive.0",
-      "indexCount": 309,
+      "indexCount": 351,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MOTION_ANCHOR_VANE_STARBOARD_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hull",
       "primitiveIndex": 0,
-      "vertexCount": 115
+      "vertexCount": 133
     },
     {
       "bounds": {
         "max": [
-          7.600220203399658,
-          1.0972897997425841,
-          2.396535986172042
+          7.598316192626953,
+          1.0971958979081564,
+          2.396243443606803
         ],
         "min": [
           -7.996786594390869,
-          -0.4411337962673949,
-          -2.3962818319667196
+          -0.4410398944329673,
+          -2.3959892894014807
         ]
       },
       "drawMode": 4,
-      "geometryHash": "96947ba46bee36b71f8f9ec9ec1b3a9e487304edca89692d409d9ea8026eb103",
+      "geometryHash": "dfd0de25135085ca4f0ae0023529c6e0ea1bab3a2739cb96f8de11112eff658c",
       "id": "sf.render.swarm-anchor.node.lod2-armor.primitive.0",
-      "indexCount": 357,
+      "indexCount": 321,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 103
+      "vertexCount": 92
     },
     {
       "bounds": {
@@ -1856,16 +1856,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e3127385843525201664be342d5be949300a4e4abc5c12e88692325e0319c6bf",
+      "geometryHash": "1a7c3b24b91825262049555be6793a9238f43af4d39ef5c44cf488e54b25b59f",
       "id": "sf.render.swarm-anchor.node.lod2-mechanical.primitive.0",
-      "indexCount": 1629,
+      "indexCount": 1605,
       "indexed": true,
       "materialHash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.swarm-anchor.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 731
+      "vertexCount": 723
     },
     {
       "bounds": {
@@ -1881,16 +1881,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2b5a7f23b2060e635960e307976fbf123e6da12b0c79a5a53c2698d583c6dcc2",
+      "geometryHash": "0484ba20557d5258ccd6709bf2cfc7b49000d771c4cc934a9937e381e3940f66",
       "id": "sf.render.swarm-anchor.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1248,
+      "indexCount": 1122,
       "indexed": true,
       "materialHash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.swarm-anchor.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 522
+      "vertexCount": 467
     },
     {
       "bounds": {
@@ -1921,51 +1921,51 @@
       "bounds": {
         "max": [
           6.992791175842285,
-          0.7790633309417097,
+          0.7790601704814069,
           1.7956316743483638
         ],
         "min": [
           1.5016610622406006,
-          0.18180426771113,
+          0.1818011072508272,
           -1.7956314359297847
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6713c330e45e5a74f8ef1f65d89e7eea4a51111308588f8e3982613f92454bea",
+      "geometryHash": "2eb236eb0de5bf9a7492129b0508a0e7e84579252ac9f9056167b44f98a0efd6",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-hull.primitive.0",
-      "indexCount": 189,
+      "indexCount": 207,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_FORE_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-hull",
       "primitiveIndex": 0,
-      "vertexCount": 79
+      "vertexCount": 94
     },
     {
       "bounds": {
         "max": [
-          6.615261256762098,
-          0.7686595684569701,
+          5.674968781930636,
+          0.7791224192103303,
           1.7956883907318115
         ],
         "min": [
-          5.537092029981066,
-          0.43502663907591255,
+          5.52503124993547,
+          0.4349675577594365,
           -1.7956881523132324
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2b1902133bf25b0e2762fd591f0dfa7690763ce9e33346c8e77c035b72051e27",
+      "geometryHash": "aefd90ed0307a7e516ea1793e15a23049850e38f7737fb0c0e785f4afbb6fbdf",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-lights-cyan.primitive.0",
-      "indexCount": 9,
+      "indexCount": 66,
       "indexed": true,
       "materialHash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_FORE_Lights_Cyan",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 9
+      "vertexCount": 29
     },
     {
       "bounds": {
@@ -2021,76 +2021,76 @@
       "bounds": {
         "max": [
           -2.2134711742401123,
-          0.6685780532579426,
+          0.6686289089189161,
           -0.7103095199140488
         ],
         "min": [
           -6.790658950805664,
-          0.12155613080453825,
+          0.12160698646551177,
           -3.99216167673741
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fdf14897e328088d8050b4aa0b211acdddfdf1e1f4968cbdf091a5a7dc7d7ae0",
+      "geometryHash": "8b26ad794496bcd94682defd11c6d98b317aa67fb781884fd873dd313ad55bfb",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hull.primitive.0",
-      "indexCount": 123,
+      "indexCount": 144,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_PORT_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hull",
       "primitiveIndex": 0,
-      "vertexCount": 46
+      "vertexCount": 61
     },
     {
       "bounds": {
         "max": [
-          -2.6804349422454834,
-          0.6686797683567576,
-          -1.463083853419148
+          -5.380514824398642,
+          0.6685274044592309,
+          -2.462326935032813
         ],
         "min": [
-          -6.050304889678955,
-          0.6670342738299795,
-          -3.6452152827426563
+          -5.849015678190877,
+          0.6611573941997653,
+          -3.4360895405647014
         ]
       },
       "drawMode": 4,
-      "geometryHash": "63197b43de9cfe52f8844496b302d772611da5b8493c28681b246a21213249c6",
+      "geometryHash": "ada1300e062616149186f6ad711574d43ca66c4d1e1ed7c4af6f3961f6de8a54",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-lights-cyan.primitive.0",
-      "indexCount": 3,
+      "indexCount": 18,
       "indexed": true,
       "materialHash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_PORT_Lights_Cyan",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 3
+      "vertexCount": 12
     },
     {
       "bounds": {
         "max": [
           -2.2133893966674805,
-          0.36680667964984826,
+          0.6685771128914315,
           3.9946858254469513
         ],
         "min": [
           -6.790214538574219,
-          0.12153231980035847,
+          0.1215985290812937,
           0.7080652746163729
         ]
       },
       "drawMode": 4,
-      "geometryHash": "43f0d58b9967bbb2a273bc2b626c88533b1b135dbfd98acd80f129f72a21513a",
+      "geometryHash": "27633e61bb6f9bdc7c80cbe8b94f8e8816fea16dde3ab11fa3f77eb80be96629",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-armor.primitive.0",
-      "indexCount": 84,
+      "indexCount": 102,
       "indexed": true,
       "materialHash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_STARBOARD_Armor",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-armor",
       "primitiveIndex": 0,
-      "vertexCount": 46
+      "vertexCount": 54
     },
     {
       "bounds": {
@@ -2131,16 +2131,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d2d2f0f7b178215ca17be01ab1e559cc93ca69ebc728c18557911abef0b86cc3",
+      "geometryHash": "e4ca5c2062a319132a4582fcf509484969387f9586d5873f4d878af838f0097d",
       "id": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hull.primitive.0",
-      "indexCount": 132,
+      "indexCount": 150,
       "indexed": true,
       "materialHash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_ANCHOR_VANE_STARBOARD_Hull",
       "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hull",
       "primitiveIndex": 0,
-      "vertexCount": 53
+      "vertexCount": 61
     }
   ],
   "hlods": [],
@@ -3208,20 +3208,20 @@
     {
       "id": "sf.render.swarm-anchor.node.lod1-armor",
       "localTransform": [
-        7.79941987991333,
+        7.797515630722046,
         0,
         0,
         0,
         0,
-        7.79941987991333,
+        7.797515630722046,
         0,
         0,
         0,
         0,
-        7.79941987991333,
+        7.797515630722046,
         0,
-        -0.20006132125854492,
-        0.3307655602693558,
+        -0.20101332664489746,
+        0.32981349527835846,
         0,
         1
       ],
@@ -3236,20 +3236,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-anchor.body",
       "worldTransform": [
-        7.79941987991333,
+        7.797515630722046,
         0,
         0,
         0,
         0,
-        7.79941987991333,
+        7.797515630722046,
         0,
         0,
         0,
         0,
-        7.79941987991333,
+        7.797515630722046,
         0,
-        -0.20006132125854492,
-        0.3307655602693558,
+        -0.20101332664489746,
+        0.32981349527835846,
         0,
         1
       ]
@@ -4002,19 +4002,19 @@
     {
       "id": "sf.render.swarm-anchor.node.lod2-armor",
       "localTransform": [
-        7.798503398895264,
+        7.797551393508911,
         0,
         0,
         0,
         0,
-        7.798503398895264,
+        7.797551393508911,
         0,
         0,
         0,
         0,
-        7.798503398895264,
+        7.797551393508911,
         0,
-        -0.19828319549560547,
+        -0.199235200881958,
         0.3280780017375946,
         0.0001270771026611328,
         1
@@ -4030,19 +4030,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-anchor.body",
       "worldTransform": [
-        7.798503398895264,
+        7.797551393508911,
         0,
         0,
         0,
         0,
-        7.798503398895264,
+        7.797551393508911,
         0,
         0,
         0,
         0,
-        7.798503398895264,
+        7.797551393508911,
         0,
-        -0.19828319549560547,
+        -0.199235200881958,
         0.3280780017375946,
         0.0001270771026611328,
         1
@@ -5740,7 +5740,7 @@
     }
   },
   "render": {
-    "bytes": 319384,
+    "bytes": 313288,
     "resources": [
       {
         "bytes": 5381,
@@ -5779,7 +5779,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "1d44dbc8e98f76dd969b95f0da418870917d11aadf8753273bbffff0414444ad",
+    "sha256": "77b27f7a15f10eadcfcf145fc521db9164716ad1b10dd4897ae52e8e999e0c22",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8470,20 +8470,20 @@
       {
         "canopy": false,
         "matrix": [
-          7.79941987991333,
+          7.797515630722046,
           0,
           0,
           0,
           0,
-          7.79941987991333,
+          7.797515630722046,
           0,
           0,
           0,
           0,
-          7.79941987991333,
+          7.797515630722046,
           0,
-          -0.20006132125854492,
-          0.3307655602693558,
+          -0.20101332664489746,
+          0.32981349527835846,
           0,
           1
         ],
@@ -8651,19 +8651,19 @@
       {
         "canopy": false,
         "matrix": [
-          7.798503398895264,
+          7.797551393508911,
           0,
           0,
           0,
           0,
-          7.798503398895264,
+          7.797551393508911,
           0,
           0,
           0,
           0,
-          7.798503398895264,
+          7.797551393508911,
           0,
-          -0.19828319549560547,
+          -0.199235200881958,
           0.3280780017375946,
           0.0001270771026611328,
           1
@@ -8984,8 +8984,8 @@
           0,
           1.7949965000152588,
           0,
-          6.075911521911621,
-          0.6038361638784409,
+          5.599999997120667,
+          0.609163637036624,
           0.000004649162292480469,
           1
         ],
@@ -9068,8 +9068,8 @@
           0,
           1.795688271522522,
           0,
-          6.076176643371582,
-          0.6018431037664413,
+          5.600000015933053,
+          0.6070449884848834,
           1.1920928955078125e-7,
           1
         ],
@@ -9267,7 +9267,7 @@
           2.2886499166488647,
           0,
           -4.501553654670715,
-          0.39500316604971886,
+          0.39508191965252193,
           -2.3505594432353973,
           1
         ],
@@ -9282,21 +9282,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.6684950590133667,
+          0.49314842479304377,
           0,
           0,
           0,
           0,
-          1.6684950590133667,
+          0.49314842479304377,
           0,
           0,
           0,
           0,
-          1.6684950590133667,
+          0.49314842479304377,
           0,
-          -4.373585820198059,
-          0.6686494946479797,
-          -2.552094876766205,
+          -5.617073808024351,
+          0.6644250684070725,
+          -2.943506758957672,
           1
         ],
         "name": "LOD1_MOTION_ANCHOR_VANE_PORT_Lights_Cyan_1",
@@ -9380,7 +9380,7 @@
           2.288593888282776,
           0,
           -4.502065062522888,
-          0.39506709203124046,
+          0.395117947692214,
           -2.3512355983257294,
           1
         ],
@@ -9395,21 +9395,21 @@
       {
         "canopy": false,
         "matrix": [
-          1.6849349737167358,
+          0.486881302765944,
           0,
           0,
           0,
           0,
-          1.6849349737167358,
+          0.486881302765944,
           0,
           0,
           0,
           0,
-          1.6849349737167358,
+          0.486881302765944,
           0,
-          -4.365369915962219,
-          0.6678570210933685,
-          -2.554149568080902,
+          -5.6147652512947595,
+          0.6648423993294981,
+          -2.949208237798757,
           1
         ],
         "name": "LOD2_MOTION_ANCHOR_VANE_PORT_Lights_Cyan_1",
@@ -9549,7 +9549,7 @@
           2.289374828338623,
           0,
           -4.502275466918945,
-          0.2501976750791073,
+          0.39568117495809574,
           2.3505705893039703,
           1
         ],
@@ -9634,7 +9634,7 @@
           2.288412570953369,
           0,
           -4.50180196762085,
-          0.24416949972510338,
+          0.39508782098636264,
           2.351375550031662,
           1
         ],
@@ -9705,10 +9705,1217 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          7.600335121154785,
+          1.650391891711937,
+          3.994700480694191
+        ],
+        "min": [
+          -8.120000839233398,
+          -1.0364139583795715,
+          -3.99470071911277
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.0395997762680054,
+            0.3125,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.0395997762680054,
+            0.3125,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            -0.9749999642372131,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            -0.9749999642372131,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.699999809265137,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.699999809265137,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-field-core",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.4000000059604645,
+            1.649999976158142,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Field_Core",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.4000000059604645,
+            1.649999976158142,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7.099999904632568,
+            0.16249999403953552,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7.099999904632568,
+            0.16249999403953552,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            0.3125,
+            -2.3965797424316406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            0.3125,
+            -2.3965797424316406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            0.3125,
+            2.3965797424316406,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            0.3125,
+            2.3965797424316406,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.109999895095825,
+            1.2200000286102295,
+            1.4500000476837158,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.109999895095825,
+            1.2200000286102295,
+            1.4500000476837158,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.109999895095825,
+            1.2200000286102295,
+            -1.4500000476837158,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.109999895095825,
+            1.2200000286102295,
+            -1.4500000476837158,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.6464004516601562,
+            0.824999988079071,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.6464004516601562,
+            0.824999988079071,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            -0.9985748529434204,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            -0.9985748529434204,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            0.9985748529434204,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -8.120000839233398,
+            0.10000000149011612,
+            0.9985748529434204,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            1.600000023841858,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.21000027656555176,
+            1.600000023841858,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-anchor.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7.199999809265137,
+            0.3125,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            7.199999809265137,
+            0.3125,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-armor",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_FORE_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-hull",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_FORE_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-lights-cyan",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_FORE_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-armor",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_PORT_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-hook-nav-port",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-hull",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-lights-cyan",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_PORT_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-armor",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_STARBOARD_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-hook-nav-starboard",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_STARBOARD_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-hull",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-lights-cyan",
+              "nodeName": "LOD0_MOTION_ANCHOR_VANE_STARBOARD_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-fore",
+              "nodeName": "MOTION_ANCHOR_VANE_FORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-port",
+              "nodeName": "MOTION_ANCHOR_VANE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-starboard",
+              "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
+            }
+          ],
+          "indexCount": 23727,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
+              "indexCount": 2424,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 808,
+              "vertexCount": 805
+            },
+            {
+              "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
+              "indexCount": 4389,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 1463,
+              "vertexCount": 1313
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
+              "indexCount": 6768,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2256,
+              "vertexCount": 2178
+            },
+            {
+              "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
+              "indexCount": 90,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 30,
+              "vertexCount": 32
+            },
+            {
+              "hash": "9408654bb322189da17483bf12ae2960f31495ffade3489a837bebaabf0f5d73",
+              "indexCount": 1104,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 368,
+              "vertexCount": 312
+            },
+            {
+              "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
+              "indexCount": 7674,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2558,
+              "vertexCount": 2475
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
+              "indexCount": 1206,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 402,
+              "vertexCount": 350
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-anchor.node.lod0-armor",
+            "sf.render.swarm-anchor.node.lod0-beacon-amber",
+            "sf.render.swarm-anchor.node.lod0-hook-drive-core",
+            "sf.render.swarm-anchor.node.lod0-lights-cyan",
+            "sf.render.swarm-anchor.node.lod0-mechanical",
+            "sf.render.swarm-anchor.node.lod0-mechanicaldark",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-armor",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-hull",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-fore-lights-cyan",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-armor",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-hook-nav-port",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-hull",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-port-lights-cyan",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-armor",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-hook-nav-starboard",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-hull",
+            "sf.render.swarm-anchor.node.lod0-motion-anchor-vane-starboard-lights-cyan"
+          ],
+          "primitiveCount": 17,
+          "range": {
+            "max": [
+              7.599999904632568,
+              1.6500527034629475,
+              3.9942209005645064
+            ],
+            "min": [
+              -8.020000457763672,
+              -1.0250870297705064,
+              -3.9942209005645064
+            ]
+          },
+          "triangleCount": 7909,
+          "vertexCount": 7513
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-armor",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_FORE_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-hull",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_FORE_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-lights-cyan",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_FORE_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-armor",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_PORT_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hook-nav-port",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hull",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-lights-cyan",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_PORT_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-armor",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_STARBOARD_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hook-nav-starboard",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_STARBOARD_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hull",
+              "nodeName": "LOD1_MOTION_ANCHOR_VANE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-fore",
+              "nodeName": "MOTION_ANCHOR_VANE_FORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-port",
+              "nodeName": "MOTION_ANCHOR_VANE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-starboard",
+              "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
+            }
+          ],
+          "indexCount": 7785,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
+              "indexCount": 1068,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 356,
+              "vertexCount": 428
+            },
+            {
+              "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
+              "indexCount": 1380,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 460,
+              "vertexCount": 501
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
+              "indexCount": 1986,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 662,
+              "vertexCount": 694
+            },
+            {
+              "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
+              "indexCount": 48,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 16,
+              "vertexCount": 18
+            },
+            {
+              "hash": "9408654bb322189da17483bf12ae2960f31495ffade3489a837bebaabf0f5d73",
+              "indexCount": 240,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 80,
+              "vertexCount": 96
+            },
+            {
+              "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
+              "indexCount": 2538,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 846,
+              "vertexCount": 1008
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
+              "indexCount": 453,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 151,
+              "vertexCount": 215
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-anchor.node.lod1-armor",
+            "sf.render.swarm-anchor.node.lod1-beacon-amber",
+            "sf.render.swarm-anchor.node.lod1-hook-drive-core",
+            "sf.render.swarm-anchor.node.lod1-lights-cyan",
+            "sf.render.swarm-anchor.node.lod1-mechanical",
+            "sf.render.swarm-anchor.node.lod1-mechanicaldark",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-armor",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-hull",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-fore-lights-cyan",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-armor",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hook-nav-port",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-hull",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-port-lights-cyan",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-armor",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hook-nav-starboard",
+            "sf.render.swarm-anchor.node.lod1-motion-anchor-vane-starboard-hull"
+          ],
+          "primitiveCount": 16,
+          "range": {
+            "max": [
+              7.596502304077148,
+              1.6483588390907042,
+              3.99373344256694
+            ],
+            "min": [
+              -8.020626068115234,
+              -1.02506306199285,
+              -3.9940467604323455
+            ]
+          },
+          "triangleCount": 2595,
+          "vertexCount": 3008
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-armor",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_FORE_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-hull",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_FORE_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-lights-cyan",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_FORE_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-armor",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_PORT_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hook-nav-port",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_PORT_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hull",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-lights-cyan",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_PORT_Lights_Cyan"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-armor",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_STARBOARD_Armor"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hook-nav-starboard",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_STARBOARD_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hull",
+              "nodeName": "LOD2_MOTION_ANCHOR_VANE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-fore",
+              "nodeName": "MOTION_ANCHOR_VANE_FORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-port",
+              "nodeName": "MOTION_ANCHOR_VANE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-anchor.node.motion-anchor-vane-starboard",
+              "nodeName": "MOTION_ANCHOR_VANE_STARBOARD"
+            }
+          ],
+          "indexCount": 4329,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "274b2a192dfbc8be851351eb79e059ce2cd4c5c0634f1a68af5ec82d17df8026",
+              "indexCount": 501,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 167,
+              "vertexCount": 216
+            },
+            {
+              "hash": "381cb56319448707463c3fa8f99cd9972c9db50776e625eaf95559f4f4304886",
+              "indexCount": 633,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 4,
+              "triangleCount": 211,
+              "vertexCount": 252
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "77374ad35d48cfe03589cee4c0908f89fac1463f35866947c1e59b5010d8a4c5",
+              "indexCount": 1122,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 374,
+              "vertexCount": 467
+            },
+            {
+              "hash": "91e57c850053d467df070ae11e935d68269e7271144046fe562b2956d1cb3fb9",
+              "indexCount": 24,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 8,
+              "vertexCount": 10
+            },
+            {
+              "hash": "9408654bb322189da17483bf12ae2960f31495ffade3489a837bebaabf0f5d73",
+              "indexCount": 123,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 41,
+              "vertexCount": 49
+            },
+            {
+              "hash": "c46fefb858d34cd4f16ba784c50d283861429d23569e47150ca35232d8010eaa",
+              "indexCount": 1605,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 535,
+              "vertexCount": 723
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "ddb225c6ed0b7bce6e34958efc38f4bb19a84fa12a3e06d12b808e06190cea50",
+              "indexCount": 249,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 83,
+              "vertexCount": 106
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-anchor.node.lod2-armor",
+            "sf.render.swarm-anchor.node.lod2-beacon-amber",
+            "sf.render.swarm-anchor.node.lod2-hook-drive-core",
+            "sf.render.swarm-anchor.node.lod2-lights-cyan",
+            "sf.render.swarm-anchor.node.lod2-mechanical",
+            "sf.render.swarm-anchor.node.lod2-mechanicaldark",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-armor",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-hull",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-fore-lights-cyan",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-armor",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hook-nav-port",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-hull",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-port-lights-cyan",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-armor",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hook-nav-starboard",
+            "sf.render.swarm-anchor.node.lod2-motion-anchor-vane-starboard-hull"
+          ],
+          "primitiveCount": 16,
+          "range": {
+            "max": [
+              7.598316192626953,
+              1.6479049852803394,
+              3.9946858254469513
+            ],
+            "min": [
+              -8.020734786987305,
+              -1.0364139583795715,
+              -3.9939893667411663
+            ]
+          },
+          "triangleCount": 1443,
+          "vertexCount": 1871
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_anchor.glb"
   },
-  "runtimeHash": "9db94042474ebc23885ba3b31c3e1c33c243b9705b9843de1130db77999bb88b",
+  "runtimeHash": "451a9dc61fe5619e2309d9c01826e464318379872811987b25a04f7a41fda732",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

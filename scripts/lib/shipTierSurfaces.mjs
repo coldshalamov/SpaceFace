@@ -18,7 +18,7 @@ const embedded = new Map([
 
 // Retain the original normalized stream types and UV seams. Accessors may
 // be shared with another mesh, so never enlarge an original buffer in place.
-function appendVertices(p, rows, indices) {
+export function appendVertices(p, rows, indices) {
   for (const key of p.listSemantics()) {
     const old = p.getAttribute(key), src = old.getArray();
     const data = new src.constructor(src.length + rows.length * old.getElementSize());
@@ -73,10 +73,28 @@ function widenWingBands(node, p) {
   appendVertices(p, rows, indices);
 }
 
-function expandPositionRange(p) {
+export function expandPositionRange(p) {
   const pos = p.getAttribute('POSITION'), xyz = new Float32Array(pos.getCount() * 3);
   for (let i = 0; i < pos.getCount(); i++) xyz.set(pos.getElement(i, []), i * 3);
   p.setAttribute('POSITION', pos.clone().setArray(xyz).setNormalized(false));
+}
+
+// Split a convex face at a signed distance, interpolating every vertex
+// stream at the same point on both sides of the cut.
+export function splitTierFace(face, distance, cut = 0) {
+  const left = [], right = [];
+  for (let j = 0; j < face.length; j++) {
+    const a = face[j], b = face[(j + 1) % face.length];
+    const da = distance(a) - cut, db = distance(b) - cut;
+    if (da <= 0) left.push(a);
+    if (da >= 0) right.push(a);
+    if (da * db >= 0) continue;
+    const t = da / (da - db), split = {};
+    for (const key of Object.keys(a)) split[key] = a[key].map((x, k) => x + t * (b[key][k] - x));
+    left.push(split);
+    right.push(split);
+  }
+  return [left, right];
 }
 
 // The decimator flattened both Ironback hood bands to a single amber
@@ -118,18 +136,7 @@ function cutHoodBands(nodes, prefix) {
         TANGENT: p.getAttribute('TANGENT').getElement(j, []),
       }));
       for (const [band, cut] of cuts.entries()) {
-        const left = [], right = [];
-        for (let j = 0; j < face.length; j++) {
-          const a = face[j], b = face[(j + 1) % face.length];
-          const da = distance(a) - cut, db = distance(b) - cut;
-          if (da <= 0) left.push(a);
-          if (da >= 0) right.push(a);
-          if (da * db >= 0) continue;
-          const t = da / (da - db), split = {};
-          for (const key of Object.keys(a)) split[key] = a[key].map((x, k) => x + t * (b[key][k] - x));
-          left.push(split);
-          right.push(split);
-        }
+        const [left, right] = splitTierFace(face, distance, cut);
         emit(draws[band % 2], left);
         face = right;
       }

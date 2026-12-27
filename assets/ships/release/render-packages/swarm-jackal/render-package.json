@@ -703,7 +703,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5afb966800cedc2060e5f4a92c6234aa9e105312d4c6845c9179e42fa88b9330",
+  "contentHash": "ee3e4fa267e3d2752f3effebf67c3ca9b60ebb2d30bf5c524c284ef4da7373a8",
   "dynamicGroups": [
     {
       "id": "sf.render.swarm-jackal.node.lod0-hook-drive-core.dynamic",
@@ -1175,27 +1175,27 @@
     {
       "bounds": {
         "max": [
-          7.299412250518799,
-          0.8987813890626077,
-          4.446449279326757
+          7.2985029220581055,
+          0.898742037649379,
+          4.446177898882495
         ],
         "min": [
           -7.599534034729004,
-          -0.39072975522776887,
-          -4.4464488024895985
+          -0.3906904038145401,
+          -4.446177422045337
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6fa848a50067dcc7ba15b52969533d8446bfc98c34878a21c4a76d4cf5e48e0f",
+      "geometryHash": "81d6e7a8f8aa9a19281b4a71591a90488e8fc952f3c11732a1df8fafa9e845f9",
       "id": "sf.render.swarm-jackal.node.lod1-armor.primitive.0",
-      "indexCount": 1245,
+      "indexCount": 867,
       "indexed": true,
       "materialHash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.swarm-jackal.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 353
+      "vertexCount": 278
     },
     {
       "bounds": {
@@ -1336,41 +1336,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bed59126c5782c4e87d353f5000be85dbd33e7a17fe7c1ab94679e85eff81497",
+      "geometryHash": "62d1f62d71c632a2357d746ee8178e38420e57abdf535ab8059f4829e353c5f2",
       "id": "sf.render.swarm-jackal.node.lod1-mechanical.primitive.0",
-      "indexCount": 3435,
+      "indexCount": 2403,
       "indexed": true,
       "materialHash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.swarm-jackal.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 1201
+      "vertexCount": 943
     },
     {
       "bounds": {
         "max": [
           7.288052082061768,
-          1.315906517382933,
+          1.3154515411381786,
           3.528743836711432
         ],
         "min": [
           -7.620607852935791,
-          -0.6496506260598434,
+          -0.6428257610325877,
           -3.5295172665820376
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08d1b5b3681d5700fa5940505d313a0016c641c33c761c75916e27bf9944e156",
+      "geometryHash": "f053ccd75e087d0a05cb1b7df71951026e63c9bb889332619c58ba0239886151",
       "id": "sf.render.swarm-jackal.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 2640,
+      "indexCount": 1842,
       "indexed": true,
       "materialHash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.swarm-jackal.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 961
+      "vertexCount": 738
     },
     {
       "bounds": {
@@ -1500,27 +1500,27 @@
     {
       "bounds": {
         "max": [
-          7.299244403839111,
-          0.8964766363299835,
-          4.446808962541537
+          7.297425746917725,
+          0.8963982665197172,
+          4.447175254506574
         ],
         "min": [
           -7.597860336303711,
-          -0.3874194721377838,
-          -4.446808485704379
+          -0.3873411023275175,
+          -4.4471747776694155
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ed4c603e20cfaf0ae456961b9a7e9db5790f54db9f36ab64a8921dc41ee89401",
+      "geometryHash": "cd4e74d1cd2db2369e3e22e6f68750f869133010263d1baadb316944dfdab879",
       "id": "sf.render.swarm-jackal.node.lod2-armor.primitive.0",
-      "indexCount": 534,
+      "indexCount": 408,
       "indexed": true,
       "materialHash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.swarm-jackal.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 190
+      "vertexCount": 156
     },
     {
       "bounds": {
@@ -1661,16 +1661,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ab3f2fc8c53a4a69b6a70ba623462383375f36e3cc239b82f7b01347809dc9c",
+      "geometryHash": "883222792cc1688bf7fff3cce3cc3ac2768d4881fa6e4d7396e70fd9f39501ef",
       "id": "sf.render.swarm-jackal.node.lod2-mechanical.primitive.0",
-      "indexCount": 1404,
+      "indexCount": 1122,
       "indexed": true,
       "materialHash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.swarm-jackal.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 554
+      "vertexCount": 469
     },
     {
       "bounds": {
@@ -1686,16 +1686,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a70ad783166cb5642126b3cacb1d9de533680cd924ccd96c60a60e52ac27a3dd",
+      "geometryHash": "f2ec2d084f8d05408458c458b8b3036b6f775c3db81e6d81865ce20f97a7f4ad",
       "id": "sf.render.swarm-jackal.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1338,
+      "indexCount": 1032,
       "indexed": true,
       "materialHash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.swarm-jackal.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 538
+      "vertexCount": 443
     },
     {
       "bounds": {
@@ -2742,19 +2742,19 @@
     {
       "id": "sf.render.swarm-jackal.node.lod1-armor",
       "localTransform": [
-        7.449473142623901,
+        7.449018478393555,
         0,
         0,
         0,
         0,
-        7.449473142623901,
+        7.449018478393555,
         0,
         0,
         0,
         0,
-        7.449473142623901,
+        7.449018478393555,
         0,
-        -0.15006089210510254,
+        -0.15051555633544922,
         0.25402581691741943,
         2.384185791015625e-7,
         1
@@ -2770,19 +2770,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-jackal.body",
       "worldTransform": [
-        7.449473142623901,
+        7.449018478393555,
         0,
         0,
         0,
         0,
-        7.449473142623901,
+        7.449018478393555,
         0,
         0,
         0,
         0,
-        7.449473142623901,
+        7.449018478393555,
         0,
-        -0.15006089210510254,
+        -0.15051555633544922,
         0.25402581691741943,
         2.384185791015625e-7,
         1
@@ -3098,7 +3098,7 @@
         7.454329967498779,
         0,
         -0.16627788543701172,
-        0.3331279456615448,
+        0.3363128900527954,
         -0.0003867149353027344,
         1
       ],
@@ -3126,7 +3126,7 @@
         7.454329967498779,
         0,
         -0.16627788543701172,
-        0.3331279456615448,
+        0.3363128900527954,
         -0.0003867149353027344,
         1
       ]
@@ -3383,19 +3383,19 @@
     {
       "id": "sf.render.swarm-jackal.node.lod2-armor",
       "localTransform": [
-        7.448552370071411,
+        7.447643041610718,
         0,
         0,
         0,
         0,
-        7.448552370071411,
+        7.447643041610718,
         0,
         0,
         0,
         0,
-        7.448552370071411,
+        7.447643041610718,
         0,
-        -0.1493079662322998,
+        -0.15021729469299316,
         0.25452858209609985,
         2.384185791015625e-7,
         1
@@ -3411,19 +3411,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.swarm-jackal.body",
       "worldTransform": [
-        7.448552370071411,
+        7.447643041610718,
         0,
         0,
         0,
         0,
-        7.448552370071411,
+        7.447643041610718,
         0,
         0,
         0,
         0,
-        7.448552370071411,
+        7.447643041610718,
         0,
-        -0.1493079662322998,
+        -0.15021729469299316,
         0.25452858209609985,
         2.384185791015625e-7,
         1
@@ -4919,7 +4919,7 @@
     }
   },
   "render": {
-    "bytes": 277796,
+    "bytes": 265984,
     "resources": [
       {
         "bytes": 5381,
@@ -4958,7 +4958,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3fbcbb46ed09e549d2fe9e27993e96a5b8c5fa178adb2827f513573ae5b2a68d",
+    "sha256": "af2bd993b9471735d650549adb029ecae971ab524d08cc77fe6703a9c0cf927a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7145,19 +7145,19 @@
       {
         "canopy": false,
         "matrix": [
-          7.449473142623901,
+          7.449018478393555,
           0,
           0,
           0,
           0,
-          7.449473142623901,
+          7.449018478393555,
           0,
           0,
           0,
           0,
-          7.449473142623901,
+          7.449018478393555,
           0,
-          -0.15006089210510254,
+          -0.15051555633544922,
           0.25402581691741943,
           2.384185791015625e-7,
           1
@@ -7368,7 +7368,7 @@
           7.454329967498779,
           0,
           -0.16627788543701172,
-          0.3331279456615448,
+          0.3363128900527954,
           -0.0003867149353027344,
           1
         ],
@@ -7409,19 +7409,19 @@
       {
         "canopy": false,
         "matrix": [
-          7.448552370071411,
+          7.447643041610718,
           0,
           0,
           0,
           0,
-          7.448552370071411,
+          7.447643041610718,
           0,
           0,
           0,
           0,
-          7.448552370071411,
+          7.447643041610718,
           0,
-          -0.1493079662322998,
+          -0.15021729469299316,
           0.25452858209609985,
           2.384185791015625e-7,
           1
@@ -8008,10 +8008,1154 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          7.300040245056152,
+          1.3163207048879326,
+          4.449491895296192
+        ],
+        "min": [
+          -7.71999979019165,
+          -0.675426214593234,
+          -4.449491895296192
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.0336002111434937,
+            0.320582777261734,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.0336002111434937,
+            0.320582777261734,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            -0.625,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            -0.625,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.300000190734863,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.300000190734863,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-mine-ejector",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.199999809265137,
+            0.3499999940395355,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mine_Ejector",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.199999809265137,
+            0.3499999940395355,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            6.800000190734863,
+            0.17058277130126953,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            6.800000190734863,
+            0.17058277130126953,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            0.320582777261734,
+            -2.669677734375,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            0.320582777261734,
+            -2.669677734375,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            0.320582777261734,
+            2.669677734375,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            0.320582777261734,
+            2.669677734375,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.5899999141693115,
+            1.100000023841858,
+            3.049999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.5899999141693115,
+            1.100000023841858,
+            3.049999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.5899999141693115,
+            1.100000023841858,
+            -3.049999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.5899999141693115,
+            1.100000023841858,
+            -3.049999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.4423999786376953,
+            0.6580827832221985,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -3.4423999786376953,
+            0.6580827832221985,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            -1.11236572265625,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            -1.11236572265625,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            1.11236572265625,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -7.71999979019165,
+            0.10000000149011612,
+            1.11236572265625,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            1.2661656141281128,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.15999984741210938,
+            1.2661656141281128,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.swarm-jackal.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            6.900000095367432,
+            0.320582777261734,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            6.900000095367432,
+            0.320582777261734,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-hook-drive-core",
+              "nodeName": "LOD0_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-hook-nav-port",
+              "nodeName": "LOD0_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-hook-nav-starboard",
+              "nodeName": "LOD0_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-hull",
+              "nodeName": "LOD0_MOTION_JACKAL_GATE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-livery",
+              "nodeName": "LOD0_MOTION_JACKAL_GATE_PORT_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-hull",
+              "nodeName": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-livery",
+              "nodeName": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+              "nodeName": "MOTION_JACKAL_GATE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+              "nodeName": "MOTION_JACKAL_GATE_STARBOARD"
+            }
+          ],
+          "indexCount": 21558,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 8223,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2741,
+              "vertexCount": 2627
+            },
+            {
+              "hash": "4226c79d4c9ab5d6a57c0edc64587857b842a54c774a4313f4e1acbadd31ade1",
+              "indexCount": 1509,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 503,
+              "vertexCount": 489
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 6138,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2046,
+              "vertexCount": 2016
+            },
+            {
+              "hash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
+              "indexCount": 4014,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1338,
+              "vertexCount": 1252
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 180,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 60,
+              "vertexCount": 64
+            },
+            {
+              "hash": "9f541ad2a5025ca24d9141124b50dd38af66efa084bfa6a910117eadc4e6fbf9",
+              "indexCount": 426,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 142,
+              "vertexCount": 183
+            },
+            {
+              "hash": "bdfc61504c95237344df81b840bbffe3133ddd5556a6d1593d87cff5489eb91e",
+              "indexCount": 252,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 84,
+              "vertexCount": 168
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f7d82813bd98b49d04d48179c51f520b9babc3471bc33b8262286c52b70308cc",
+              "indexCount": 744,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 248,
+              "vertexCount": 256
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-jackal.node.lod0-armor",
+            "sf.render.swarm-jackal.node.lod0-beacon-amber",
+            "sf.render.swarm-jackal.node.lod0-hook-drive-core",
+            "sf.render.swarm-jackal.node.lod0-hook-nav-port",
+            "sf.render.swarm-jackal.node.lod0-hook-nav-starboard",
+            "sf.render.swarm-jackal.node.lod0-hull",
+            "sf.render.swarm-jackal.node.lod0-mechanical",
+            "sf.render.swarm-jackal.node.lod0-mechanicaldark",
+            "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-hull",
+            "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-livery",
+            "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-hull",
+            "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-livery",
+            "sf.render.swarm-jackal.node.lod0-warning"
+          ],
+          "primitiveCount": 13,
+          "range": {
+            "max": [
+              7.300000190734863,
+              1.3162588732692324,
+              4.449491895296192
+            ],
+            "min": [
+              -7.619999885559082,
+              -0.6750933783504093,
+              -4.449491895296192
+            ]
+          },
+          "triangleCount": 7186,
+          "vertexCount": 7103
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-hull",
+              "nodeName": "LOD1_MOTION_JACKAL_GATE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-livery",
+              "nodeName": "LOD1_MOTION_JACKAL_GATE_PORT_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-hull",
+              "nodeName": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-livery",
+              "nodeName": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+              "nodeName": "MOTION_JACKAL_GATE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+              "nodeName": "MOTION_JACKAL_GATE_STARBOARD"
+            }
+          ],
+          "indexCount": 6414,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 1842,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 614,
+              "vertexCount": 738
+            },
+            {
+              "hash": "4226c79d4c9ab5d6a57c0edc64587857b842a54c774a4313f4e1acbadd31ade1",
+              "indexCount": 492,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 164,
+              "vertexCount": 205
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 2403,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 801,
+              "vertexCount": 943
+            },
+            {
+              "hash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
+              "indexCount": 867,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 289,
+              "vertexCount": 278
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 99,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 33,
+              "vertexCount": 37
+            },
+            {
+              "hash": "9f541ad2a5025ca24d9141124b50dd38af66efa084bfa6a910117eadc4e6fbf9",
+              "indexCount": 30,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 10,
+              "vertexCount": 24
+            },
+            {
+              "hash": "bdfc61504c95237344df81b840bbffe3133ddd5556a6d1593d87cff5489eb91e",
+              "indexCount": 252,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 84,
+              "vertexCount": 168
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f7d82813bd98b49d04d48179c51f520b9babc3471bc33b8262286c52b70308cc",
+              "indexCount": 357,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 119,
+              "vertexCount": 169
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-jackal.node.lod1-armor",
+            "sf.render.swarm-jackal.node.lod1-beacon-amber",
+            "sf.render.swarm-jackal.node.lod1-hook-drive-core",
+            "sf.render.swarm-jackal.node.lod1-hook-nav-port",
+            "sf.render.swarm-jackal.node.lod1-hook-nav-starboard",
+            "sf.render.swarm-jackal.node.lod1-hull",
+            "sf.render.swarm-jackal.node.lod1-mechanical",
+            "sf.render.swarm-jackal.node.lod1-mechanicaldark",
+            "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-hull",
+            "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-livery",
+            "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-hull",
+            "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-livery",
+            "sf.render.swarm-jackal.node.lod1-warning"
+          ],
+          "primitiveCount": 13,
+          "range": {
+            "max": [
+              7.2985029220581055,
+              1.3163207048879326,
+              4.449267320063647
+            ],
+            "min": [
+              -7.620607852935791,
+              -0.6750510806546867,
+              -4.44915240230852
+            ]
+          },
+          "triangleCount": 2138,
+          "vertexCount": 2610
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-hook-drive-core",
+              "nodeName": "LOD2_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-hook-nav-port",
+              "nodeName": "LOD2_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-hook-nav-starboard",
+              "nodeName": "LOD2_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-hull",
+              "nodeName": "LOD2_MOTION_JACKAL_GATE_PORT_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-livery",
+              "nodeName": "LOD2_MOTION_JACKAL_GATE_PORT_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-hull",
+              "nodeName": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Hull"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-livery",
+              "nodeName": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Livery"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+              "nodeName": "MOTION_JACKAL_GATE_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+              "nodeName": "MOTION_JACKAL_GATE_STARBOARD"
+            }
+          ],
+          "indexCount": 3162,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "0d934540ee4521472039024ad0fca61aa4ce38d9c0a24a66da0173cf0e87759a",
+              "indexCount": 1032,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 344,
+              "vertexCount": 443
+            },
+            {
+              "hash": "4226c79d4c9ab5d6a57c0edc64587857b842a54c774a4313f4e1acbadd31ade1",
+              "indexCount": 213,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 71,
+              "vertexCount": 117
+            },
+            {
+              "hash": "4ea4310dead3ce4fbe747f3f71de0b7248b633dc60b1f3e88a6db391a616590c",
+              "indexCount": 1122,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 374,
+              "vertexCount": 469
+            },
+            {
+              "hash": "63c03d681df5d784666bcf2f524a7522fd89fa7cbea7e0ecc88742c968d1bc2c",
+              "indexCount": 408,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 136,
+              "vertexCount": 156
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "6e9a34cdcc66ee2810ad5d59fa0e9dabc9f06abcf3d48bc8f256b65d21a2440d",
+              "indexCount": 48,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 16,
+              "vertexCount": 20
+            },
+            {
+              "hash": "9f541ad2a5025ca24d9141124b50dd38af66efa084bfa6a910117eadc4e6fbf9",
+              "indexCount": 12,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 4,
+              "vertexCount": 12
+            },
+            {
+              "hash": "bdfc61504c95237344df81b840bbffe3133ddd5556a6d1593d87cff5489eb91e",
+              "indexCount": 108,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 36,
+              "vertexCount": 72
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "f7d82813bd98b49d04d48179c51f520b9babc3471bc33b8262286c52b70308cc",
+              "indexCount": 147,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 49,
+              "vertexCount": 72
+            }
+          ],
+          "nodeIds": [
+            "sf.render.swarm-jackal.node.lod2-armor",
+            "sf.render.swarm-jackal.node.lod2-beacon-amber",
+            "sf.render.swarm-jackal.node.lod2-hook-drive-core",
+            "sf.render.swarm-jackal.node.lod2-hook-nav-port",
+            "sf.render.swarm-jackal.node.lod2-hook-nav-starboard",
+            "sf.render.swarm-jackal.node.lod2-hull",
+            "sf.render.swarm-jackal.node.lod2-mechanical",
+            "sf.render.swarm-jackal.node.lod2-mechanicaldark",
+            "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-hull",
+            "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-livery",
+            "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-hull",
+            "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-livery",
+            "sf.render.swarm-jackal.node.lod2-warning"
+          ],
+          "primitiveCount": 13,
+          "range": {
+            "max": [
+              7.297773838043213,
+              1.3149003085072661,
+              4.447175254506574
+            ],
+            "min": [
+              -7.620719909667969,
+              -0.675426214593234,
+              -4.4471747776694155
+            ]
+          },
+          "triangleCount": 1054,
+          "vertexCount": 1409
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
   },
-  "runtimeHash": "01a9b0a1e0c351cfd8f692ae7d8d5cd606359a9c045af54852e632c402dd44e7",
+  "runtimeHash": "0368df01af983cae3c431828f06532510719fb8a7e68ca9792ac25e8b2f18e43",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
