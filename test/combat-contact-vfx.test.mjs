@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CombatContactVfx, combatContactExtent, reflectedContactExtent } from '../src/render/vfx/combatContactVfx.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import { createGameplayExplosion } from '../scripts/lib/vfxGameplayExplosion.mjs';
 import { createGameplayWorldEvents } from '../scripts/lib/vfxGameplayWorldEvents.mjs';
@@ -149,6 +150,20 @@ test('subsystem material sits on live hull height, follows rotation and retires 
   const old=Array.from(h.pool.batch.attributes,a=>a.version);h.update(.3);
   assert.deepEqual(Array.from(h.pool.batch.attributes,a=>a.version),old,'pause does not upload');
   h.state.entities.delete(1);h.update(.4);assert.equal(h.pool.batch.count,0);h.pool.dispose();
+});
+
+test('subsystem warnings travel with a dipping hull and stop at an occupant change',t=>{
+  const h=harness();t.after(()=>h.pool.dispose());
+  h.body.occupantGeneration=5;h.body.pos.y=40;
+  h.body.prevPos={x:20,y:-60,z:10};
+  beginFrameRecord(h.state,.25,null);
+  h.pool.emit('subsystem.restored',{...h.p,pos:h.body.pos,targetGeneration:5},h.state);
+  h.update(.1);
+  assert.ok(Math.abs(data(h.pool)[1]-(-35+5+.45))<1e-5);
+  beginFrameRecord(h.state,.6,null);h.update(.15);
+  assert.ok(Math.abs(data(h.pool)[1]-5.45)<1e-5);
+  h.body.occupantGeneration++;h.update(.2);
+  assert.equal(h.pool.batch.count,0);
 });
 
 test('bank and mirror use actual incoming and outgoing vectors with distinct constructions',()=>{

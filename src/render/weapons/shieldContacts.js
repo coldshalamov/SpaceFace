@@ -214,11 +214,13 @@ export function ageShieldContacts(dt) {
 
 export function readShieldContacts(id, out, generation) {
   const r = shieldStrikeRecord(id, generation);
+  // Submitting or ageing a contact invalidates the seated display copy immediately.
+  const dirs = r?.seated && r.echoDirs ? r.echoDirs : r?.dirs;
   if (out) {
-    if (r) out.set(r.dirs);
+    if (dirs) out.set(dirs);
     else out.fill(0);
   }
-  return r?.dirs ?? null;
+  return dirs ?? null;
 }
 
 export function hasShieldContact(id, generation) {

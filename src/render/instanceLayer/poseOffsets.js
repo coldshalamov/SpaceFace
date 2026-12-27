@@ -16,13 +16,32 @@ const quaternion = new THREE.Quaternion();
 const part = new THREE.Quaternion();
 const priorAutoUpdate = new WeakMap();
 
+function hullRotation(pose, local) {
+  const valid = local?.positionValid;
+  return rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
+    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || (pose?.isPlayer && pose.pitch ? 'ZYX' : 'XYZ'));
+}
+
+// Invert the socket transform at a real hit. A vent then travels with the
+// metal through subsequent changes of attitude, even across level flight.
+export function unprojectHullSocket(out, x, y, z, yaw, pose, local = null) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  position.set(c * x + s * z, y, c * z - s * x);
+  const valid = local?.positionValid;
+  if (valid) position.sub(local);
+  position.applyQuaternion(quaternion.setFromEuler(hullRotation(pose, local)).invert());
+  out.lx = position.x / (valid && local.stretchX || 1);
+  out.ly = position.y / (valid && local.stretchY || 1);
+  out.lz = position.z / (valid && local.stretchZ || 1);
+  return out;
+}
+
 // Physics sockets use local +X forward, +Z starboard. The visual hull is
 // nested under the world yaw. Project from the same Euler and loft as the
 // hull without traversing children or moving the collision body.
 export function projectHullSocket(out, x, z, yaw, pose, local = null, y = 0) {
   const valid = local?.positionValid;
-  rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
-    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || (pose?._chaseFlight ? 'ZYX' : 'XYZ'));
+  hullRotation(pose, local);
   position.set(x, y, z);
   if (valid) {
     position.x *= local.stretchX ?? 1;

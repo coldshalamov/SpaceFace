@@ -49,6 +49,25 @@ test('ionized has three four-segment 6–10 WU arcs, re-seeded each six ticks, w
   assert.equal(arcMesh.geometry.attributes.position.count, 3 * 4 * 4);
   assert.equal(arcMesh.material.color.getHex(), 0xbfe6ff);
   assert.equal(arcMesh.material.blending, THREE.AdditiveBlending);
+  assert.equal(arcMesh.material.side, THREE.DoubleSide);
+  assert.equal(arcMesh.material.depthWrite, false);
+  assert.equal(arcMesh.material.forceSinglePass, true);
+  const positions = arcMesh.geometry.attributes.position;
+  const indices = arcMesh.geometry.index.array;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+    for (const v of [a, b, c]) assert.equal(positions.getY(v), positions.getY(0));
+    const area = (positions.getX(b) - positions.getX(a)) * (positions.getZ(c) - positions.getZ(a))
+      - (positions.getZ(b) - positions.getZ(a)) * (positions.getX(c) - positions.getX(a));
+    assert.ok(area > 0, 'ion strips share one winding');
+  }
+  const version = positions.version;
+  f.state.entities.get(3).pos.y = -28;
+  f.state.tick=1;f.state.simTime=1/60;f.owner.update(f.state);
+  assert.equal(detail.root.position.y, -28, 'motion follows the body between shape updates');
+  assert.equal(positions.version, version);
+  f.state.tick=6;f.state.simTime=.1;f.owner.update(f.state);
+  assert.ok(Math.abs(detail.root.position.y + positions.getY(0) - (-28 + 3 + .8)) < 1e-5);
   f.state.tick=24;f.state.simTime=.4;f.owner.update(f.state);
   assert.equal(f.owner.live,0);assert.equal(detail.root.visible,false);f.owner.dispose();
 });

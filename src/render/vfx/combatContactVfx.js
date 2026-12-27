@@ -2,8 +2,7 @@
 import * as THREE from 'three';
 import { modelTruthRowForEntity, modelTruthHitVolume } from '../../data/modelTruth.js';
 import { mountDrawScale } from '../../data/modelTruthMounts.js';
-import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
-import { presentedAlpha } from '../presentedFrameRecord.js';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
@@ -128,7 +127,7 @@ export function emitCombatShatter(receipt, fragments, toLocal, flash) {
 const FLASH_Y = 1.2;
 const FLASH_S = 0.06;
 const WELD_LIGHT = Object.freeze({ ttl: FLASH_S });
-const BURST_LIGHT = Object.freeze({ ttl: 0.35 });
+const CUT_LIGHT = Object.freeze({ ttl: FLASH_S, severity: 'cut' });
 const ROUND = Math.PI * 2;
 
 /** `count` sparks from (x, z), half with reduced motion, in fans of at most 24 with a seed each. */
@@ -156,7 +155,7 @@ export function emitWinchCut(p, sparks, toLocal, flash, light, { reduced }) {
     haulSparks(sparks, toLocal, seed + side, x, z, angle, 0.48, 48, 125, hot ? 12 : 6, reduced);
     if (!reduced) flash(x, FLASH_Y, z, 0.08, size, 2, 0.78, 0, hot ? 0xffca67 : 0x9bf4ff, 0, 0);
   }
-  if (!reduced && hot) light(pos, 0xffad43, 2, 18, 60, 0.7, null, 'haul_weld', WELD_LIGHT);
+  if (!reduced && hot) light(pos, 'haul_weld', CUT_LIGHT);
 }
 
 /** A wreck slams into its place: a white weld at the seam and sparks away from the core. */
@@ -165,8 +164,7 @@ export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
   flash(p.x, FLASH_Y, p.z, FLASH_S, p.radius * 0.7, p.radius, 0.95, 0, 0xffffff, 0, 0);
   haulSparks(sparks, toLocal, haulSeed('grew', p, p.memberId), p.x, p.z,
     Math.atan2(p.dirZ, p.dirX), 0.9, 40, 110, 8, reduced);
-  // From 0.7 up the light pool seats a request at once. Anything less is still fading in when this is over.
-  light(p, 0xffffff, 3, 20, 90, 0.7, null, 'haul_weld', WELD_LIGHT);
+  light(p, 'haul_weld', WELD_LIGHT);
 }
 
 /** A knock took ships off the haul: sparks come back at the pilot. */
@@ -211,7 +209,7 @@ export function emitHaulBurst(p, sparks, toLocal, flash, light, { reduced, pilot
     haulSparks(sparks, toLocal, seed, p.x, p.z, 0, ROUND, 80, 260, 8, reduced);
     return;
   }
-  light(haulBurstSeat(p, pilot, core), 0x9fd2ff, 11.25, 6, 6 * p.radius, 1, null, 'haul_burst', BURST_LIGHT);
+  light(haulBurstSeat(p, pilot, core), 'haul_burst', { ttl: 0.35, distance: 6 * p.radius });
   // A core may already have bounced, despawned or been recycled. Use the flight chord first.
   const dx = p.x - launch?.x, dz = p.z - launch?.z;
   const heading = Math.hypot(dx, dz) > 1 ? Math.atan2(dz, dx) : launch?.angle;
@@ -281,10 +279,10 @@ export class CombatContactVfx {
     this.mesh=this.batch.mesh;this.roots=[this.mesh];
     this.composer=new ActionPrimitiveComposer(this.batch,null,toLocal);
     this.slots=Array.from({length:this.capacity},()=>({alive:false}));
-    this.pose={x:0,z:0};this.time=0;this.live=0;this.dirty=false;this.disposed=false;
+    this.pose={x:0,y:0,z:0,rot:0};this.time=0;this.live=0;this.dirty=false;this.disposed=false;
     this.boundsBox=new THREE.Box3();this.boundsCache=new WeakMap();
   }
-  _surfaceTop(root,row,scale,radius,animatedAsteroid=false){
+  _surfaceTop(root,row,scale,radius,animatedAsteroid=false,local=false){
     const hull=root?.userData?.hull,bounds=hull?.userData?.visualBounds||root?.userData?.visualBounds;
     if(bounds?.size)return finite(bounds.center?.[1])+bounds.size[1]*.5;
     if(row?.bounds?.size)return(finite(row.bounds.center?.[1])+row.bounds.size[1]*.5)*scale+finite(row.drawOffset?.[1]);
@@ -301,7 +299,7 @@ export class CombatContactVfx {
           top:this.boundsBox.isEmpty()?radius*.4:this.boundsBox.max.y-root.position.y};
         this.boundsCache.set(root,cached);
       }
-      return cached.top+root.position.y;
+      return local?cached.top:cached.top+root.position.y;
     }
     return radius*.4;
   }
@@ -313,7 +311,8 @@ export class CombatContactVfx {
     if(!finiteXZ(pos)||subsystem&&(!body||body.alive===false))return false;
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const key=`${kind}:${id}:${p.otherId??p.bId??p.projectileId??p.subsystemId??''}:${p.tick??state.tick??now}`;
-    for(const s of this.slots)if(s.key===key&&now-s.born<.12)return true;
+    for(const s of this.slots)if(s.key===key&&now-s.born<.12
+      &&(!subsystem||s.body===body&&s.generation===body.occupantGeneration))return true;
     let s=null;for(const item of this.slots)if(!item.alive){s=item;break;}
     const priority=contactVfxPriority(kind);
     if(!s){
@@ -344,7 +343,7 @@ export class CombatContactVfx {
       Math.max(0,finite(p.feelDeltaV,finite(p.preSolveClosingSpeed,finite(p.deltaV))));
     const row=body?modelTruthRowForEntity(body):null,scale=row?mountDrawScale(row,body):1;
     const root=state.render?.meshes?.get?.(id)||body?.view?.root||body?.mesh;
-    const top=this._surfaceTop(root,row,scale,radius,body?.type==='asteroid');
+    const top=this._surfaceTop(root,row,scale,radius,body?.type==='asteroid',subsystem);
     let ox=pos.x-finite(body?.pos?.x),oz=pos.z-finite(body?.pos?.z);
     const cs=Math.cos(rotation),sn=Math.sin(rotation),localX=ox*cs+oz*sn,localZ=-ox*sn+oz*cs;
     ox=localX;oz=localZ;
@@ -357,7 +356,8 @@ export class CombatContactVfx {
     }
     Object.assign(s,{alive:true,key,kind,tickOnly,priority,recipe:RECIPES[kind],born:now,seed:seedOf(key),
       x:pos.x,z:pos.z,y:kind==='consequence'?finite(pos.y,.15):Math.max(finite(pos.y,.15),top-.65),
-      angle,body:subsystem?body:null,
+      // Disable/restore cues describe a component on the hull, not a world impact.
+      angle,body:subsystem?body:null,generation:body?.occupantGeneration,oy:Math.max(.15,top-.65),
       id,ox,oz,rotation,normalAngle:angle-rotation,
       radius:subsystem?clamp(radius*.34,3.6,11):reflected?reflectedContactExtent(radius,speed):
         combatContactExtent(radius,speed,kind==='consequence'),
@@ -403,12 +403,13 @@ export class CombatContactVfx {
     this.batch.begin(now,reduced,acc.flashOpacityScale<1);
     for(const s of this.slots){
       if(!s.alive)continue;const age=now-s.born;
-      if(age>=s.recipe.life||s.body&&(state.entities?.get?.(s.id)!==s.body||s.body.alive===false)){
+      if(age>=s.recipe.life||s.body&&(state.entities?.get?.(s.id)!==s.body||s.body.alive===false
+        ||s.generation!==s.body.occupantGeneration)){
         s.alive=false;this.live--;continue;
       }
       if(s.body){
-        const alpha=presentedAlpha(state),a=presentedAnchorRot(s.body,alpha,-1,state);
-        presentedAnchorXZ(s.body,alpha,this.pose,-1,state);const c=Math.cos(a),sn=Math.sin(a);
+        const a=readPresentedPose(s.body,state,this.pose).rot,c=Math.cos(a),sn=Math.sin(a);
+        s.y=this.pose.y+s.oy;
         s.x=this.pose.x+c*s.ox-sn*s.oz;s.z=this.pose.z+sn*s.ox+c*s.oz;s.angle=a;
       }
       this.composer.slot=s;this._draw(s,age,reduced,acc.flashOpacityScale,acc.flashSizeScale);

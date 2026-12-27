@@ -78,10 +78,11 @@
 
 import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import { clamp01, clamp } from '../core/math.js';
+import { stepBarrelStroke } from './weapons/barrelStroke.js';
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import {
-  applyLocalMotionPose, createPoseOffsetRecord, readDrawnTurn, turnFromYaw, writeTurnLeft,
+  applyLocalMotionPose, createPoseOffsetRecord, readDrawnTurn, turnFromYaw, unprojectHullSocket, writeTurnLeft,
 } from './instanceLayer/poseOffsets.js';
 import { resolveFracturePose } from './vfx/wreckAftermathState.js';
 import { damageLayer, KILL_HOLD_S, resolveGunHullNudge, strikeAxes } from './feel.js';
@@ -178,11 +179,10 @@ const STRAIN_SHAKE_S = 0.04;
 const STRAIN_SHAKE_RADII = 0.07;
 const STRAIN_CREAK_S = 0.35;
 
-// Barrel stroke, in seconds for a medium gun.
-const BARREL_LOAD_S = 0.03;
-const BARREL_HOLD_S = 0.035;
-const BARREL_RETURN_S = 0.16;
 const TURRET_PARK_YAW = 0.22;       // rad, resting spread between mounts
+const turretOwner = { x: 0, y: 0, z: 0, rot: 0 };
+const turretTarget = { x: 0, y: 0, z: 0, rot: 0 };
+const turretLocal = { lx: 0, ly: 0, lz: 0 };
 
 // A jump in position, a rewound clock or a long sleep ends every passing reaction.
 const JUMP_FLOOR_WU = 80;
@@ -200,61 +200,6 @@ function dampedStep(offset, velocity, rate, dt) {
 // Identity for small values, flattening toward `limit`. Never clips a moving hull to a hard stop.
 function softLimit(value, limit) {
   return limit * Math.tanh(value / limit);
-}
-
-function resetBarrelStroke(data, barrel) {
-  data.barrelRecoilX = 0;
-  data.barrelStrokeT = -1;
-  barrel.position.x = data.barrelBaseX;
-  barrel.position.z = data.barrelBaseZ;
-}
-
-// Compress, hold, return. The base pose is captured once per fitted weapon and the stroke is a
-// function of its own age, so it cannot drift and cannot double up.
-function stepBarrelStroke(data, barrel, kick, dt, reset) {
-  if (data.barrelBaseX == null) {
-    data.barrelBaseX = barrel.position.x;
-    data.barrelRecoilX = 0;
-  }
-  if (data.barrelBaseZ == null) {
-    data.barrelBaseZ = Number.isFinite(barrel.position.z) ? barrel.position.z : 0;
-    data.barrelStrokeT = -1;
-    data.barrelFrom = 0;
-    data.barrelPeak = 0;
-    data.barrelPace = 1;
-    data.barrelAxisX = 1;
-    data.barrelAxisZ = 0;
-  }
-  if (reset) resetBarrelStroke(data, barrel);
-  if (kick) {
-    data.barrelFrom = data.barrelRecoilX || 0;
-    data.barrelPeak = Math.min(-Math.max(0.14, kick * 0.7), data.barrelFrom);
-    data.barrelPace = clamp(0.6 + kick * 1.6, 0.7, 1.4);
-    data.barrelStrokeT = 0;
-    // A turret head is its own barrel, so its offset is written in the mount's frame. Latch the
-    // line it fired on; the head may keep turning.
-    const yaw = data.turretHead === barrel && barrel.rotation ? barrel.rotation.y || 0 : 0;
-    data.barrelAxisX = Math.cos(yaw);
-    data.barrelAxisZ = -Math.sin(yaw);
-  }
-  if (!(data.barrelStrokeT >= 0)) return;
-  data.barrelStrokeT += dt;
-  const age = data.barrelStrokeT / data.barrelPace;
-  if (age < BARREL_LOAD_S) {
-    const left = 1 - age / BARREL_LOAD_S;
-    data.barrelRecoilX = data.barrelFrom + (data.barrelPeak - data.barrelFrom) * (1 - left * left);
-  } else if (age < BARREL_LOAD_S + BARREL_HOLD_S) {
-    data.barrelRecoilX = data.barrelPeak;
-  } else {
-    const u = (age - BARREL_LOAD_S - BARREL_HOLD_S) / BARREL_RETURN_S;
-    if (u >= 1) {
-      resetBarrelStroke(data, barrel);
-      return;
-    }
-    data.barrelRecoilX = data.barrelPeak * (1 - u * u * (3 - 2 * u));
-  }
-  barrel.position.x = data.barrelBaseX + data.barrelAxisX * data.barrelRecoilX;
-  barrel.position.z = data.barrelBaseZ + data.barrelAxisZ * data.barrelRecoilX;
 }
 
 function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
@@ -3382,6 +3327,7 @@ export function createShipMicroMotionTracker() {
         if (targetId) targetEntity = options.entities.get(targetId);
       }
 
+      let aim = null;
       const glow = finGlowForHeat(rankParams
         ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
         : (rec.weaponHeat || 0), finGlowScratch);
@@ -3397,21 +3343,32 @@ export function createShipMicroMotionTracker() {
           // The mount keeps its own aim. Reading it back off the node would pick up whatever a
           // draw callback left there.
           if (data.turretYaw == null) data.turretYaw = turretHead.rotation.y || 0;
-          let desiredYaw = 0;
+          if (data.turretPitch == null) data.turretPitch = turretHead.rotation.z || 0;
+          let desiredYaw = 0, desiredPitch = 0;
           let inArc = false;
 
           if (targetEntity && targetEntity.pos && entity.pos) {
-            const dx = targetEntity.pos.x - entity.pos.x;
-            const dz = targetEntity.pos.z - entity.pos.z;
-            const worldAngle = Math.atan2(dz, dx);
-            const shipRot = Number.isFinite(entity.rot) ? entity.rot : -(mesh.rotation?.y || 0);
-            const relYaw = wrapAngle(worldAngle - shipRot);
-            const mountYaw = wProp.rotation?.y || 0;
-            // Headings run toward +Z; a node's rotation.y runs the other way.
-            desiredYaw = wrapAngle(-relYaw - mountYaw);
-            // 150-degree turret tracking cone
-            if (Math.abs(desiredYaw) <= 1.31) {
-              inArc = true;
+            // Sample once per ship. The hull pose has already committed its roll, pitch and stretch.
+            if (!aim) {
+              const frame = options.frameRecord;
+              const drawn = frame?.presented?.(entity.id, turretOwner);
+              const origin = drawn || entity.pos;
+              const target = frame?.presented?.(targetEntity.id, turretTarget) || targetEntity.pos;
+              const yaw = drawn?.rot ?? (Number.isFinite(entity.rot) ? entity.rot : -(mesh.rotation?.y || 0));
+              aim = unprojectHullSocket(turretLocal, target.x - origin.x, (target.y || 0) - (origin.y || 0),
+                target.z - origin.z, yaw, null, wProp.position ? rec.localPose : null);
+            }
+            const mount = wProp.position;
+            const dx = aim.lx - (mount?.x || 0), dz = aim.lz - (mount?.z || 0);
+            const turn = wProp.rotation?.y || 0, c = Math.cos(turn), s = Math.sin(turn);
+            // Aim from the resting pivot, never the previous frame's moving recoil offset.
+            const x = c * dx - s * dz - (mount ? data.barrelBaseX ?? turretHead.position?.x ?? 0 : 0);
+            const y = aim.ly - (mount?.y || 0) - (mount ? data.barrelBaseY ?? turretHead.position?.y ?? 0 : 0);
+            const z = s * dx + c * dz - (mount ? data.barrelBaseZ ?? turretHead.position?.z ?? 0 : 0);
+            inArc = Math.atan2(Math.hypot(y, z), x) <= 1.31;
+            if (inArc) {
+              desiredYaw = Math.atan2(-z, x);
+              desiredPitch = Math.atan2(y, Math.hypot(x, z));
             }
           }
 
@@ -3419,15 +3376,22 @@ export function createShipMicroMotionTracker() {
           if (!inArc) desiredYaw = Math.sin(i * 1.6) * TURRET_PARK_YAW;
 
           const diff = wrapAngle(desiredYaw - data.turretYaw);
+          const lift = desiredPitch - data.turretPitch;
+          const travel = Math.hypot(diff, lift);
           const maxStep = (inArc ? 3.4 : 1.6) * dt;
-          data.turretYaw = Math.abs(diff) <= maxStep
-            ? desiredYaw : data.turretYaw + Math.sign(diff) * maxStep;
-          turretHead.rotation.y = data.turretYaw;
+          data.turretYaw = travel <= maxStep ? desiredYaw : data.turretYaw + diff * maxStep / travel;
+          data.turretPitch = travel <= maxStep ? desiredPitch : data.turretPitch + lift * maxStep / travel;
+          // Local +X elevates about Z, then traverses about Y. The bank belongs to the hull.
+          const rotation = turretHead.rotation;
+          if (rotation.isEuler) rotation.set(0, data.turretYaw, data.turretPitch, 'XYZ');
+          else { rotation.y = data.turretYaw; rotation.z = data.turretPitch; }
         }
 
         // --- Recoil barrel stroke (after the aim, so it latches the presented axis) ---
         if (data.barrel) {
-          stepBarrelStroke(data, data.barrel, rec.barrelKicks[i + 1] || rec.barrelKicks[0],
+          // Empty sockets are absent from weapons, but fire events retain the fitted slot.
+          const slot = data.slotIndex ?? i;
+          stepBarrelStroke(data, data.barrel, rec.barrelKicks[slot + 1] || rec.barrelKicks[0],
             dt, rec.barrelReset);
         }
 

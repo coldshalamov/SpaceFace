@@ -63,6 +63,22 @@ test('damage seats follow the displayed hull pose and measured live extents',()=
   owner.dispose();
 });
 
+test('a damage seam takes the displayed height once and cannot follow a recycled hull',t=>{
+  const state=fixture(),body=state.entities.get(3),owner=new StatusMatterVfx(new THREE.Scene());
+  t.after(()=>owner.dispose());
+  body.occupantGeneration=7;body.prevPos.y=-40;body.pos.y=20;
+  beginFrameRecord(state,.25,null);touch(owner,state,'goo');at(state,1.16);owner.update(state);
+  assert.ok(Math.abs(pieces(owner)[0][1]-(-25+2+.15))<1e-5);
+  const fence={presentedPose(id,out,slot,a,b,generation){
+    assert.equal(generation,7);
+    return Object.assign(out,{valid:true,x:22,y:0,z:5,rot:0});
+  }};
+  beginFrameRecord(state,.7,fence);at(state,1.18);owner.update(state);
+  assert.ok(Math.abs(pieces(owner)[0][1]-2.15)<1e-5,'deck pose overrides live altitude');
+  body.occupantGeneration++;at(state,1.2);owner.update(state);
+  assert.equal(owner.batch.count,0);
+});
+
 test('status cutoff stops power immediately while independent seams drain short residue',()=>{
   for(const kind of ['burn','goo','sink']){
     const state=fixture(),owner=new StatusMatterVfx(new THREE.Scene());touch(owner,state,kind);at(state,1.16);owner.update(state);

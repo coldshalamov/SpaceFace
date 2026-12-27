@@ -215,13 +215,18 @@ function readPresented(rec, id, out) {
   const state = rec._state;
   const entity = state && state.entities && state.entities.get(id);
   if (!entity || entity.alive === false) return null;
+  return readPresentedPose(entity, state, out);
+}
+
+/** Read position and heading together for an already resolved body. Include y in out for height. */
+export function readPresentedPose(entity, state, out) {
   const height = 'y' in out;
   const pose = drawnPose(entity, -1, state);
   if (pose) {
     out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
     if (height) out.y = pose.y || 0;
   } else {
-    const alpha = presentedAlpha(rec._state);
+    const alpha = presentedAlpha(state);
     fallbackPosition(entity, alpha, out, height);
     out.rot = fallbackHeading(entity, alpha);
   }

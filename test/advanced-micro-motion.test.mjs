@@ -42,7 +42,7 @@ function createMockShipMesh(wProp) {
   };
 }
 
-test('dynamic turret tracking: articulates toward active target within arc and sweeps when idle', () => {
+test('dynamic turret tracking: articulates toward active target within arc and parks when idle', () => {
   const tracker = createShipMicroMotionTracker();
   const wProp = createMockWeaponProp(true);
   const mesh = createMockShipMesh(wProp);
@@ -134,6 +134,72 @@ test('turret barrel strokes back along the line it fired on', () => {
   const dx = barrel.position.x - 0.5;
   const dz = barrel.position.z;
   assert.ok(dx < -0.05 && Math.abs(dx - dz) < 1e-6, `straight back from a 45 degree shot: ${dx}, ${dz}`);
+});
+
+test('an empty first socket does not shift indexed strokes between fitted guns', () => {
+  const tracker = createShipMicroMotionTracker();
+  const first = createMockWeaponProp(true), second = createMockWeaponProp();
+  first.userData.slotIndex = 1;
+  second.userData.slotIndex = 2;
+  const root = createMockShipMesh(first);
+  root.userData.weapons.push(second);
+  const owner = { id: 17, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  tracker.updateCraftMicroMotion(owner, root, 1, 0.016);
+  tracker.onFire({ ownerId: owner.id, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 1 });
+  tracker.updateCraftMicroMotion(owner, root, 1.016, 0.016);
+  assert.ok(first.userData.barrelRecoilX < 0);
+  assert.equal(second.userData.barrelRecoilX, 0);
+  tracker.onFire({ ownerId: owner.id, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 2 });
+  tracker.updateCraftMicroMotion(owner, root, 1.032, 0.016);
+  assert.ok(second.userData.barrelRecoilX < 0);
+});
+
+test('a banked Chase turret tracks the presented target from its mount and latches a 3D stroke', () => {
+  const tracker = createShipMicroMotionTracker();
+  const root = new THREE.Group(), hull = new THREE.Group(), mount = new THREE.Group(), head = new THREE.Group();
+  root.add(hull); hull.add(mount); mount.add(head);
+  root.userData.hull = hull;
+  root.userData.weapons = [mount];
+  Object.assign(mount.userData, { barrel: head, isTurret: true, turretHead: head });
+  const owner = { x: 45, y: 16, z: -7, rot: 0.6 };
+  const entity = { id: 13, pos: { x: 0, y: 0, z: 0 }, rot: 0, vel: { x: 0, z: 0 },
+    bank: 0.38, pitch: 0.23, isPlayer: true };
+  root.position.copy(owner);
+  root.rotation.y = -owner.rot;
+  hull.rotation.set(entity.bank, 0, entity.pitch, 'ZYX');
+  mount.position.set(2, 1, 4);
+  mount.rotation.y = -Math.PI / 2;
+  const base = new THREE.Vector3(0.25, 0.6, -0.2);
+  head.position.copy(base);
+  const target = mount.localToWorld(base.clone().add(new THREE.Vector3(40, 22, 12)));
+  const options = { playerId: 13, chase: true, playerTargetId: 99,
+    entities: new Map([[99, { id: 99, pos: { x: -22, y: -50, z: 0 } }]]),
+    frameRecord: { presented(id, out) { return Object.assign(out, id === 13 ? owner : target); } } };
+  function step(i, dt = 0.016) {
+    hull.rotation.set(entity.bank, 0, entity.pitch, 'ZYX');
+    tracker.updateCraftMicroMotion(entity, root, 1 + i * 0.016, dt, options);
+    root.updateMatrixWorld(true);
+  }
+  step(0);
+  assert.ok(Math.hypot(head.rotation.y, head.rotation.z) <= 3.4 * 0.016 + 1e-9);
+  for (let i = 1; i < 40; i++) step(i);
+  const forward = new THREE.Vector3(1, 0, 0).transformDirection(head.matrixWorld);
+  const sight = target.clone().sub(head.getWorldPosition(new THREE.Vector3())).normalize();
+  assert.ok(forward.dot(sight) > 0.999999, 'the displayed barrel points through the target');
+  tracker.onFire({ ownerId: 13, weaponId: 'wpn_concussion_cannon_m', hardpointIdx: 0 });
+  step(40);
+  const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(head.quaternion);
+  const kick = head.position.clone().sub(base);
+  assert.ok(kick.y < 0 && kick.normalize().dot(axis) < -0.999999);
+  const held = head.position.clone();
+  options.playerTargetId = null;
+  step(40, 0);
+  assert.ok(head.position.equals(held));
+  step(41);
+  assert.ok(head.position.clone().sub(base).normalize().dot(axis) < -0.999999, 'turning leaves the stroke on its fired axis');
+  for (let i = 42; i < 82; i++) step(i);
+  assert.ok(head.position.equals(base));
+  assert.equal(head.rotation.z, 0);
 });
 
 test('cooling fins thermal blackbody: glows on weapon fire and dumps on weapons:vent', () => {

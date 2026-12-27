@@ -11,6 +11,7 @@
  */
 
 import { setShieldShellClock } from './shieldShell.js';
+import { SWARM_RANK_MAX, SWARM_RANK_SHIELD_ID, swarmRunRank } from '../../data/swarmRanks.js';
 import { sampleShieldLoad, hasShieldContact, shieldStrikeRecord, SHIELD_CONTACT_EPSILON, SHIELD_HIT_SLOTS } from './shieldContacts.js';
 import {
   clearShieldScarSeats, createShieldScarSeats, decayShieldScarSeats,
@@ -112,7 +113,45 @@ function syncOccupant(entity, data, uniforms) {
   shieldStrikeRecord(entity.id, generation);
 }
 
-export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
+// Refract the latest absorbed hit into thinner, slower fronts. The sparse flag
+// (16) suppresses duplicate cracks. Only the display copy borrows empty slots,
+// so even four simultaneous impacts keep their original seats and heat.
+function seatShieldEchoes(record, data, values, rank) {
+  const hit = record.latest;
+  if (!hit?.live || !(hit.absorbed > 0) || hit.low || hit.broken || hit.sparse) return;
+  const dirs = record.dirs;
+  const src = record.meta.indexOf(hit) * 4;
+  const x = dirs[src], y = dirs[src + 1], z = dirs[src + 2];
+  const length = Math.hypot(x, y, z);
+  const spread = length - (hit.overload ? 5 : 1);
+  const blend = Math.min(1, (spread - 0.06) * 6, (1 - spread) * 5);
+  if (!(blend > 0)) return;
+  const w = dirs[src + 3];
+  let remaining = w;
+  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
+    if (record.meta[i].live) continue;
+    const inner = remaining < w;
+    const echo = w * (inner ? 0.21 : 0.11 + rank * 0.07) * blend;
+    if (echo <= SHIELD_CONTACT_EPSILON) break;
+    if (!inner) {
+      record.echoDirs = data._sfEchoDirs ||= new Float32Array(dirs.length);
+      record.echoDirs.set(dirs);
+    }
+    const out = record.echoDirs, o = i * 4;
+    const scale = (17 + spread * (inner ? 0.35 : 0.68)) / length;
+    out[o] = x * scale; out[o + 1] = y * scale; out[o + 2] = z * scale;
+    out[o + 3] = echo;
+    values[i]?.set?.(out[o], out[o + 1], out[o + 2], echo);
+    remaining -= echo;
+    if (inner || rank < SWARM_RANK_MAX) break;
+  }
+  if (remaining < w) {
+    record.echoDirs[src + 3] = remaining;
+    values[src / 4]?.set?.(x, y, z, remaining);
+  }
+}
+
+export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce, playerRun = null) {
   const uniforms = shieldBubble.material && shieldBubble.material.uniforms;
   if (!entity || entity.id == null || !uniforms) return;
   const userData = shieldBubble.userData || (shieldBubble.userData = {});
@@ -132,6 +171,10 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
   userData._sfScarRevision = record.revision;
   userData._sfScarCursor = record.serial;
   record.seated = true;
+  record.echoDirs = null;
+  if (playerRun?.kind === 'survival' && record.serial !== previous) {
+    record.shieldRank = Math.min(SWARM_RANK_MAX, swarmRunRank(playerRun, SWARM_RANK_SHIELD_ID));
+  }
   const hitValues = shieldHitValues(uniforms, userData);
   let book = userData._sfShieldScarSeats;
   if (!book) {
@@ -184,6 +227,9 @@ export function syncShieldScarSeats(entity, shieldBubble, dt, motionReduce) {
     const v = hitValues[i];
     if (v && typeof v.set === 'function') v.set(sx * len, sy * len, sz * len, seatedW);
   }
+  if (record.shieldRank && playerRun?.kind === 'survival' && !motionReduce && entity.shield > 0) {
+    seatShieldEchoes(record, userData, hitValues, record.shieldRank);
+  }
 }
 
 /** Pure transition decision: the flash a DOWN -> UP shield transition earns, else 0. */
@@ -200,7 +246,7 @@ export function shieldReknitFlashForTransition(previousShield, shield) {
  * Update one entity's fallback shieldBubble mesh presentation.
  * Returns true when the quiet latch skipped the heavy path this call.
  */
-export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, simTime, motionReduce = false, frameDt = null) {
+export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, simTime, motionReduce = false, frameDt = null, playerRun = null) {
   if (!entity || !shieldBubble || !shieldBubble.material || !shieldBubble.material.uniforms) {
     return false;
   }
@@ -272,7 +318,7 @@ export function updateEntityShieldBubblePresentation(entity, shieldBubble, now, 
 
   // Seat this frame's contacts before visibility/latch reads: the pooled lane uploads the live
   // record after this pass, so the cluster it draws is the seated one.
-  syncShieldScarSeats(entity, shieldBubble, dt, motionReduce === true);
+  syncShieldScarSeats(entity, shieldBubble, dt, motionReduce === true, playerRun);
 
   const visible = shouldPresentShieldBubble(
     entity.shield,

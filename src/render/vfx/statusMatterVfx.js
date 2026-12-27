@@ -10,8 +10,7 @@ import {
   STATUS_ATTACHED_PINNED_ID, STATUS_ATTACHED_UNMOORED_ID,
   STATUS_ATTACHED_VENT_ID, matterKindForStatusId,
 } from '../statusAttachedVfx.js';
-import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
-import { presentedAlpha } from '../presentedFrameRecord.js';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
@@ -60,7 +59,8 @@ const ION_ARCS=3, ION_SEGMENTS=4, CRYO_SPARKLES=4;
 function detailMaterials(){
   return {
     arc:new THREE.MeshBasicMaterial({color:0xbfe6ff,transparent:true,blending:THREE.AdditiveBlending,
-      depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false}),
+      // Every arc segment lies on the same plane. Keep both views in one draw.
+      depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,fog:false}),
     tint:new THREE.MeshBasicMaterial({color:0xd8f3ff,transparent:true,opacity:.25,depthWrite:true,depthFunc:THREE.LessDepth,
       polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,toneMapped:false,fog:false}),
     sparkle:new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false,fog:false}),
@@ -216,12 +216,12 @@ export class StatusMatterVfx {
     };
     this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
-    this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
+    this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,y:0,z:0,rot:0};
     this.options={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.burst={kind:'heat',x:0,y:0,z:0,dx:1,dz:0,radius:3,seed:0,count:2,life:.25,strength:.7,deferUpload:true};
     this.slots=Array.from({length:STATUS_CAP+SINK_CAP},()=>({alive:false,id:null,entity:null,statusId:null,
       kind:null,recipe:null,seed:0,born:0,last:0,stopped:-1,expiresTick:0,stacks:1,particlePulse:-1,
-      x:0,y:0,z:0,angle:0,hx:1,hz:1,top:0,axis:0,speed:0,opacity:1,truth:null,
+      x:0,y:0,z:0,angle:0,hx:1,hz:1,top:0,hullY:0,axis:0,speed:0,opacity:1,truth:null,
       ventSide:0,ventLx:0,ventLz:0,detail:null}));
     this.live=0;this.time=0;this.disposed=false;
     this.stats={live:0,surfaces:0,particles:0,powered:0,dropped:0};
@@ -290,8 +290,8 @@ export class StatusMatterVfx {
     s.opacity=clamp(load/(material==='crystal'?48:36),.10,1);return true;
   }
   _pose(s,state){
-    const body=s.entity,alpha=presentedAlpha(state);
-    presentedAnchorXZ(body,alpha,this.pose,-1,state);s.x=this.pose.x;s.z=this.pose.z;s.angle=presentedAnchorRot(body,alpha,-1,state);
+    const body=s.entity,pose=readPresentedPose(body,state,this.pose);
+    s.x=pose.x;s.z=pose.z;s.hullY=pose.y;s.angle=pose.rot;
     const radius=Math.max(.25,finite(body.radius,6)),data=body.data;
     const root=state.render?.meshes?.get?.(body.id)||body.view?.root||body.mesh,hull=root?.userData?.hull;
     const bounds=hull?.userData?.visualBounds||root?.userData?.visualBounds,size=bounds?.size;
@@ -309,6 +309,7 @@ export class StatusMatterVfx {
       s.hx=radius*finite(p?.length,1.35)*.5;s.hz=radius*finite(p?.halfWidth,.42);
       s.top=radius*finite(p?.height,.30)*.5;
     }else{s.hx=radius;s.hz=radius;s.top=radius*.40;}
+    s.top+=s.hullY;
     s.y=s.top-.95;
   }
   _source(s,state,now){
@@ -379,7 +380,8 @@ export class StatusMatterVfx {
     if(ion){
       const bucket=Math.floor(finite(state.tick)/6);
       if(this.toLocal)this.toLocal(s.x,s.z,this.local);else{this.local.x=s.x;this.local.z=s.z;}
-      d.root.position.set(this.local.x,0,this.local.z);d.root.rotation.y=-s.angle;
+      // Motion follows every pose, even while the six-tick arc shape is held.
+      d.root.position.set(this.local.x,s.hullY,this.local.z);d.root.rotation.y=-s.angle;
       if(d.bucket===bucket)return;
       d.bucket=bucket;
       const positions = d.arcMesh.geometry.attributes.position;
@@ -394,7 +396,7 @@ export class StatusMatterVfx {
           const bx=x+tx*points[i*2+2]+nx*points[i*2+3],bz=z+tz*points[i*2+2]+nz*points[i*2+3];
           const span=Math.hypot(bx-ax,bz-az)||1,wx=-(bz-az)/span*.32,wz=(bx-ax)/span*.32;
           const vertex = (a * ION_SEGMENTS + i) * 4;
-          const y = s.top + .8;
+          const y = s.top - s.hullY + .8;
           positions.setXYZ(vertex, ax + wx, y, az + wz);
           positions.setXYZ(vertex + 1, ax - wx, y, az - wz);
           positions.setXYZ(vertex + 2, bx + wx, y, bz + wz);

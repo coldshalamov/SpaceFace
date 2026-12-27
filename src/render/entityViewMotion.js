@@ -37,6 +37,7 @@ function craftOptions(state, a11y) {
   craft.chase = isChaseFlight(state);
   craft.playerTargetId = pilot && pilot.targetId;
   craft.entities = state.entities;
+  craft.frameRecord = state.render?.frameRecord;
   craft.run = state.run;
   craft.tetherActive = !!tether?.active;
   craft.tetherTargetId = tether ? tether.targetId : null;
@@ -164,7 +165,7 @@ export function updateEntityViewMotion(frame, entity, mesh, userData, typeName, 
   if (!farSpeck) applyBodyImpactCompression(entity.id, mesh, owner.state.render?.bodyImpactCompression);
   const bubble = userData.shieldBubble;
   if (!bubble) return;
-  updateEntityShieldBubblePresentation(entity, bubble, frame.now, simNow, a11y.reducedMotion === true, presFrameDt);
+  updateEntityShieldBubblePresentation(entity, bubble, frame.now, simNow, a11y.reducedMotion === true, presFrameDt, isPlayer ? owner.state.run : null);
   if (owner.state.run?.kind === 'survival') {
     const shell = swarmCombatShieldRadius(entity.radius);
     const { x, y, z } = bubble.scale;
