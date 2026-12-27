@@ -7354,6 +7354,29 @@ export function authoredCompileOwner(root) {
   return compilingOwners.get(root);
 }
 
+// The compile port can submit geometry and texture uploads while programs link. Both upload
+// paths must follow the same job or pool cancellation, even if the outer boundary is still live.
+function authoredAdmissionGuard(port, nested) {
+  const isActive = () => port.isActive() && (typeof nested !== 'function' || nested() === true);
+  isActive.ownerKey = port.isActive.ownerKey;
+  isActive.ownerSnapshot = () => {
+    let nestedActive = null;
+    let nestedSnapshot = null;
+    if (typeof nested === 'function') {
+      try { nestedActive = nested() === true; } catch { nestedActive = false; }
+      try { nestedSnapshot = nested.ownerSnapshot?.() || null; } catch (error) {
+        nestedSnapshot = { snapshotError: String(error?.message || error) };
+      }
+    }
+    return {
+      ...port.isActive.ownerSnapshot(),
+      nestedAdmissionOwnerActive: nestedActive,
+      nestedAdmissionOwner: nestedSnapshot,
+    };
+  };
+  return isActive;
+}
+
 export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
   const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
   const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
@@ -7482,7 +7505,8 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
       // behind them (D38). Evaluated at call time so a body that crossed the
       // glass while its job waited still promotes; loading-mode admissions keep
       // the ambient lane because the opening submission plan owns that order.
-      ? async (root) => {
+      ? async (root, admissionOptions = {}) => {
+          const isActive = authoredAdmissionGuard(compile, admissionOptions.isResidencyOwnerActive);
           const st = getAuthoredRuntimeState();
           const liveEntity = boundaryLiveEntity(boundary, entity);
           const onGlass = !!(st && st.mode === 'flight' && entityIsOnscreen(liveEntity, st));
@@ -7500,7 +7524,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
             openingRequired: required,
             foundryFlightReserve: isFoundryReserve,
             debugBy: isFoundryReserve ? 'foundry-flight-reserve' : 'authored-prepare',
-            isActive: compile.isActive,
+            isActive,
           };
           const work = (async () => {
             for (let attempt = 0; ; attempt++) {
@@ -7517,7 +7541,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
                   authoredCompileResidencyReceipts.set(result, {
                     root,
                     upload: boundaryOptions.prepareAuthoredGpuResidency,
-                    isCurrent: () => compile.isActive() && residency.isActive()
+                    isCurrent: () => isActive() && residency.isActive()
                       && liveState.mode === 'loading' && openingRequired()
                       && (Number(boundary?.userData?.admissionEpoch) || 0) === admissionEpoch,
                   });
@@ -7528,9 +7552,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
                 if (!required || liveState?.mode !== 'loading'
                     || error?.code !== 'SF_PIPELINE_READINESS_TIMEOUT'
                     || attempt + 1 >= AUTHORED_ADMISSION_RETRY_MAX
-                    || !openingRequired() || !compile.isActive()) throw error;
+                    || !openingRequired() || !isActive()) throw error;
                 if (present) await present.call();
-                if (liveState?.mode !== 'loading' || !openingRequired() || !compile.isActive()) throw error;
+                if (liveState?.mode !== 'loading' || !openingRequired() || !isActive()) throw error;
               }
             }
           })();
@@ -7574,27 +7598,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const onGlass = !!(st && st.mode === 'flight'
             && entityIsOnscreen(boundaryLiveEntity(boundary, entity), st));
           const required = openingRequired();
-          const isActive = () => residency.isActive()
-            && (typeof admissionOptions.isResidencyOwnerActive !== 'function'
-              || admissionOptions.isResidencyOwnerActive());
-          isActive.ownerKey = ownerKey;
-          isActive.ownerSnapshot = () => {
-            const outer = residency.isActive.ownerSnapshot?.() || {};
-            const nested = admissionOptions.isResidencyOwnerActive;
-            let nestedActive = null;
-            let nestedSnapshot = null;
-            if (typeof nested === 'function') {
-              try { nestedActive = nested() === true; } catch { nestedActive = false; }
-              try { nestedSnapshot = nested.ownerSnapshot?.() || null; } catch (error) {
-                nestedSnapshot = { snapshotError: String(error?.message || error) };
-              }
-            }
-            return {
-              ...outer,
-              nestedAdmissionOwnerActive: nestedActive,
-              nestedAdmissionOwner: nestedSnapshot,
-            };
-          };
+          const isActive = authoredAdmissionGuard(residency, admissionOptions.isResidencyOwnerActive);
           const foundryFlightReserve = hasFoundryReserveOwner();
           const menuSliced = st?.mode === 'menu' && foundryFlightReserve;
           return trackOpeningWork(residency.call(root, {
@@ -9576,8 +9580,11 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   reportAuthoredPipelinePhase(phaseObserver, 'renderer-compile-chain');
   let pipelines = { skipped: true };
   try {
+    assertAuthoredVisualPreparationActive(options, 'before-pipeline-compile');
     pipelines = typeof preparePipelines === 'function'
-      ? await waitForAuthoredGpuSettlement(preparePipelines(root), options)
+      ? await waitForAuthoredGpuSettlement(preparePipelines(root, {
+        isResidencyOwnerActive: options.isResidencyOwnerActive,
+      }), options)
       : { skipped: true, reason: 'pipeline compiler unavailable' };
   } finally {
     settlePackagePoolCandidateInstancedTwins(root, poolCandidateTwinMount);

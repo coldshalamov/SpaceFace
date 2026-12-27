@@ -2605,6 +2605,8 @@ test('removing one owner during package pool admission restores the live direct 
   let exactTarget = null;
   let releasePoolPreparation;
   let gpuResidencyCalls = 0;
+  let integratedPoolUploads = 0;
+  let ownsPool;
   let staleObjectDisposals = 0;
   const contextDisposeListener = (event) => {
     if (event.target === exactTarget) staleObjectDisposals++;
@@ -2620,10 +2622,14 @@ test('removing one owner during package pool admission restores the live direct 
     libraryScope: 'render-package-ship-pool-pending-removal-test',
     bootstrapPlan: {},
     loadAuthoredPart: async () => fixture.record,
-    prepareAuthoredPipelines: async (subject) => {
+    prepareAuthoredPipelines: async (subject, { isActive }) => {
       if (subject?.isInstancedMesh) {
         exactTarget = subject;
+        ownsPool = isActive;
         await poolPreparation;
+        // Flight can submit the upload inside the compile port, before returning to the
+        // between-stage owner check in the parts library.
+        if (isActive()) integratedPoolUploads++;
       }
       return { skipped: false };
     },
@@ -2654,6 +2660,7 @@ test('removing one owner during package pool admission restores the live direct 
     };
     exactTarget.addEventListener('dispose', contextDisposeListener);
 
+    assert.equal(ownsPool(), true);
     scene.remove(pending);
     assert.equal(firstEligible.isMesh, true);
     assert.equal(firstEligible.visible, true);
@@ -2675,6 +2682,7 @@ test('removing one owner during package pool admission restores the live direct 
     assert.equal(disposals, 1, 'the cancelled detached target retires once after GPU prep settles');
     assert.equal(staleObjectDisposals, 0, 'old-context InstancedMesh cleanup was detached before disposal');
     assert.equal(dynamicBuffers.getDiagnostics().registeredOwners, 0);
+    assert.equal(integratedPoolUploads, 0, 'the retired target cannot start an upload inside the compile port');
     assert.equal(gpuResidencyCalls, gpuResidencyCallsBeforeIncoming + 1,
       'owner cancellation after root compile prevents the detached pool from starting residency upload');
     assert.equal(firstEligible.isMesh, true, 'late preparation completion cannot re-promote the survivor');
@@ -2692,11 +2700,14 @@ test('pool residency names explicit empty-chunk retirement while its requesting 
   const renderer = {}, scene = new THREE.Scene();
   const fixture = await packageShipFixture();
   const gate = deferred();
-  let poolOwner, snapshot;
+  let poolOwner, compileOwner, snapshot;
   const options = {
     releaseMode: true, libraryScope: 'package-pool-retired-owner-snapshot', bootstrapPlan: {},
     loadAuthoredPart: async () => fixture.record,
-    prepareAuthoredPipelines: async () => ({ skipped: false }),
+    prepareAuthoredPipelines: async (subject, { isActive }) => {
+      if (subject.isInstancedMesh) compileOwner = isActive;
+      return { skipped: false };
+    },
     prepareAuthoredGpuResidency: async (subject, admissionOptions) => {
       if (subject.isInstancedMesh) {
         poolOwner = admissionOptions.isActive;
@@ -2720,9 +2731,13 @@ test('pool residency names explicit empty-chunk retirement while its requesting 
     for (let turn = 0; turn < 80 && !poolOwner; turn++) await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(typeof poolOwner, 'function');
     assert.equal(poolOwner(), true);
+    assert.equal(compileOwner(), true);
+    assert.ok(compileOwner.ownerKey === poolOwner.ownerKey);
     assert.equal(poolOwner.ownerSnapshot().nestedAdmissionOwner.liveOwnerCount, 2);
     scene.remove(first);
     assert.equal(pending.parent, scene, 'the requesting boundary is still mounted');
+    assert.equal(compileOwner(), false, 'the integrated port also sees independent retirement of the empty pool');
+    assert.equal(compileOwner.ownerSnapshot().nestedAdmissionOwner.cancelled, true);
     gate.resolve();
     await pending.userData.authoredUpgradePromise;
     assert.equal(snapshot.ownerType, 'render-package-pool-admission');
