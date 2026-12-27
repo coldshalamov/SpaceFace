@@ -144,10 +144,22 @@ test('4242: ten-day chart prices fade and both free-inertia modes expose the tic
   const makeNode = () => ({ style: {}, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = v; },
     append(...nodes) { this.children.push(...nodes); }, appendChild(n) { this.children.push(n); }, cloneNode() { return makeNode(); }, remove() { this.removed = true; } });
   const root = makeNode(); root.ownerDocument = { createElementNS: () => makeNode() };
-  const instrument = mountTravelVectorHud(root, f.state, { worldToScreen: (p, out) => Object.assign(out, { x: p.x, y: p.z, onScreen: true }) });
+  const heights = [];
+  const instrument = mountTravelVectorHud(root, f.state, { worldToScreen(p, out) {
+    heights.push(p.y);
+    return Object.assign(out, { x: p.x, y: p.z - p.y, onScreen: !f.player.pos.y || p.y > 0 });
+  } });
   f.state.settings.controls.flightMode = 'drift'; instrument.update(f.player);
   assert.match(root.children[0].children[0].attrs.d, /M.*l.*M.*l/);
   f.state.player.cruise = { wrestle: { escapeBearing: 1 } }; instrument.update(f.player);
-  assert.match(root.children[0].children[1].attrs.d, /A64,64/); instrument.destroy();
+  assert.match(root.children[0].children[1].attrs.d, /A64,64/);
+  heights.length = 0;
+  f.player.pos.y = 20;
+  Object.assign(f.player.vel, { x: 0, y: 12, z: 0 });
+  assert.equal(travelVectorReadout(f.state, f.player).drift, true, 'a vertical climb has drift');
+  instrument.update(f.player);
+  assert.deepEqual(heights, [20, 26, 20], 'drift climbs for half a second, escape remains horizontal');
+  assert.equal(root.children[0].children[1].style.display, '');
+  instrument.destroy();
   assert.equal(root.children[0].removed, true);
 });

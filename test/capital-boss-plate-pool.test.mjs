@@ -103,10 +103,11 @@ test('mouthAperture draws open caliper brackets, never a closed circle (no rings
   const canvas = { width: 800, height: 600, getContext: () => ctx };
   const bus = { on: () => () => {} };
   const projection = { x: 0, y: 0 };
+  let alongX = false;
   const overlay = createCapitalBossOverlay({
     canvas, bus, worldToScreen(point) {
-      projection.x = 400 + 2 * point.x;
-      projection.y = 300 + 2 * point.z;
+      projection.x = 400 + 2 * (alongX ? point.z : point.x);
+      projection.y = 300 + 2 * (alongX ? point.y : point.z);
       return projection;
     }, clockForFight: () => 0,
   });
@@ -119,6 +120,14 @@ test('mouthAperture draws open caliper brackets, never a closed circle (no rings
     'the center cross stays on the projected mouth when the projection result is reused');
   const xs = path.map(([x]) => x);
   assert.deepEqual([Math.min(...xs), Math.max(...xs)], [384, 456], 'the calipers enclose the projected 36 px radius');
+  alongX = true;
+  for (const right of [undefined, [0, 0, -1], [0, 1, 0]]) {
+    path.length = 0;
+    overlay.draw(right);
+    const edges = path.map(([x]) => x);
+    assert.deepEqual([Math.min(...edges), Math.max(...edges)], [404, 476],
+      'the mouth keeps its 36 px radius looking along X, including a rolled camera');
+  }
   overlay.destroy();
 });
 
@@ -126,14 +135,17 @@ test('Maw intake and death fire expire when the terminal fight clock stops', () 
   let simulationTick = 1600;
   let clears = 0;
   const strokes = [];
+  const lines = [], projection = {};
   const ctx = {
-    clearRect() { clears++; }, save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    clearRect() { clears++; }, save() {}, restore() {}, beginPath() {},
+    moveTo(x, y) { this.start = [x, y]; },
+    lineTo(x, y) { lines.push([this.lineWidth, this.start, [x, y]]); },
     stroke() { strokes.push(this.lineWidth); },
   };
   const bus = createBus();
   const overlay = createCapitalBossOverlay({
     canvas: { width: 800, height: 600, getContext: () => ctx }, bus,
-    worldToScreen: point => ({ x: point.x, y: point.z }),
+    worldToScreen: point => Object.assign(projection, { x: point.x, y: point.z }),
     clockForFight: () => 800, simulationTick: () => simulationTick,
   });
   const pos = { x: 400, z: 300 };
@@ -142,6 +154,12 @@ test('Maw intake and death fire expire when the terminal fight clock stops', () 
   simulationTick = 1600 + MAW_SEAM_FIRE_TICKS - 1;
   overlay.draw();
   assert(strokes.includes(2.4) && strokes.includes(3.2));
+  assert.deepEqual(lines.find(([width]) => width === 3.2), [3.2, [460, 300], [340, 300]]);
+  assert.deepEqual(lines.find(([width]) => width === 3), [3, [390, 300], [270, 300]]);
+  const rays = lines.filter(([width]) => width === 2.4);
+  assert.equal(rays.length, 4);
+  for (const [, , [x, y]] of rays) assert.ok(Math.abs(Math.hypot(x - pos.x, y - pos.z) - 26) < 1e-6,
+    'the flare stays on the mouth when the mounted projector reuses its output');
 
   strokes.length = 0;
   simulationTick++;

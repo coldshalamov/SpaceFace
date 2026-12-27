@@ -7,6 +7,7 @@
 // reduced-motion setting, and restore-on-load / destroy-on-teardown. No renderer clock enters
 // gameplay: clockForFight reads each fight's OWN encounter clock, which the sim freeze holds still.
 import { createCapitalBossOverlay, capitalBossReadouts } from '../presentation/capitalBossPresentation.js';
+import { capitalDrawClock } from '../runtime/capitalDrawClocks.js';
 import { isSwarmIronMawFight, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { svg } from './orrery/svg.js';
@@ -146,14 +147,14 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     cssHeight = measured.height || window.innerHeight || 0;
   }
 
-  // The repo's worldToScreen reports window CSS pixels for authoritative global XZ; the adapter
+  // The repo's worldToScreen reports window CSS pixels for authoritative global XYZ; the adapter
   // draws in canvas-local CSS pixels. The overlay canvas covers the window at (0,0), so the
   // coordinates are the same space — only the unused onScreen flag is dropped.
   const _projWorld = { x: 0, y: 0, z: 0 };
   const _projScreen = { x: 0, y: 0, onScreen: false };
   const _projOut = { x: -1e6, y: -1e6 };
   const project = (p) => {
-    _projWorld.x = p.x; _projWorld.z = p.z;
+    _projWorld.x = p.x; _projWorld.y = p.y || 0; _projWorld.z = p.z;
     const out = helpers && typeof helpers.worldToScreen === 'function'
       ? helpers.worldToScreen(_projWorld, _projScreen)
       : null;
@@ -164,10 +165,11 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     }
     return _projOut;
   };
-  const clockForFight = (fightId) => {
+  const clockForFight = (fightId, warning) => {
     const fights = state && state.capitalBossEncounters && state.capitalBossEncounters.fights;
     const record = fights && fights[String(fightId)];
-    return record && Number.isFinite(record.clock) ? record.clock : 0;
+    const clock = capitalDrawClock(state, record, warning);
+    return Number.isFinite(clock) ? clock : 0;
   };
   const simulationTick = () => state?.tick ?? 0;
 
@@ -805,7 +807,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
         if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
         // The world projection uses CSS pixels. Resizing resets the backing-store transform.
         canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
-        overlay.draw();
+        overlay.draw(st.render?.camera?.matrixWorld?.elements);
       }
       const hideWarnings = !showWarnings;
       if (canvas.hidden !== hideWarnings) canvas.hidden = hideWarnings;

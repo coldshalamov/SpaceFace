@@ -5,6 +5,7 @@ import {IRON_MAW} from '../data/encounters/capital-boss/iron-maw.js';
 import {capitalPlatePull,capitalPlateUnderLine} from '../combat/capitalPlates.js';
 import {buildCapitalBossRecord,capitalBossMeterFraction} from '../systems/capitalBossRecord.js';
 import {ironMawRecoveryInstruction,readIronMawMouth} from '../combat/capitalBossGeometry.js';
+import {capitalDrawClock} from '../runtime/capitalDrawClocks.js';
 const TAU=Math.PI*2;
 /** Closed outlines, error <= 0.5 WU for authored dimensions. Lane ends remain rounded. */
 export function capitalShapeOutlines(shape) {
@@ -92,7 +93,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    readout.hull=hull;
    readout.hullMax=Number.isFinite(hullMax)?hullMax:0;
    readout.hullFraction=Number.isFinite(hullMax)&&hullMax>0?clamp01(hull/hullMax):0;
-   readout.phase=r.phase;readout.clock=r.clock;readout.move=null;
+   readout.phase=r.phase;readout.clock=capitalDrawClock(state,r);readout.move=null;
    // GOLD-COLOSSI: attached plate anchors ride the readout so the overlay can paint them in
    // warning style and the latched player gets a PLATE/HOLD read without a second pass.
    const platesOut=readout._plates||(readout._plates=[]);
@@ -166,7 +167,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
      const startedAt=activeBeat.startedAt;
      const fireAt=recovery?startedAt:startedAt+beat.tellTicks;
      const endAt=recovery?startedAt+recovery.durationTicks:fireAt+beat.activeTicks;
-     if(startedAt<=r.clock&&r.clock<endAt){
+     if(startedAt<=readout.clock&&readout.clock<endAt){
       const move=readout._move||(readout._move={castId:null,beatId:null,title:'',counter:'',
        startedAt:0,fireAt:0,endAt:0,locked:false,mouth:false});
       move.castId=recovery?startedAt:cast.id;move.beatId=beat.id;
@@ -223,6 +224,14 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
     until:simulationTick(p.fightId)+MAW_DEATH_SEAM_TICKS };
  });
  const _platePt={x:0,z:0};
+ const rim={x:0,y:0,z:0},bowScreen={},flareScreen={};
+ // The mounted projector reuses one result, so hold earlier points across the stern sample.
+ function retainProjection(point,out){
+  const screen=worldToScreen(point);
+  if(!screen)return null;
+  out.x=screen.x;out.y=screen.y;
+  return out;
+ }
  let _holdText='',_holdT10=NaN,_holdH10=NaN;
  const drawPlateAnchor=(p)=>{
   // A short arc segment, not a ring — the plate is an edge, not an outline. Painted as a
@@ -251,7 +260,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    // The live PLATE/HOLD record rides the feed list; without this the read never drew.
    anchors.hold=list&&list.hold||null;
   },
-  draw(){
+  draw(cameraWorld){
   if(warnings.size===0&&anchors.length===0&&!mouth&&!flareLive()&&!deathSeamLive()){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
   ctx.clearRect(0,0,canvas.width,canvas.height);blank=false;
   if(deathSeamLive()){
@@ -260,7 +269,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    const k=Math.max(0,Math.min(1,age/MAW_DEATH_SEAM_TICKS));
    const fx=Math.cos(mawDeathSeam.rot),fz=Math.sin(mawDeathSeam.rot);
    _platePt.x=mawDeathSeam.x+fx*mawDeathSeam.radius;_platePt.z=mawDeathSeam.z+fz*mawDeathSeam.radius;
-   const bow=worldToScreen(_platePt);
+   const bow=retainProjection(_platePt,bowScreen);
    _platePt.x=mawDeathSeam.x-fx*mawDeathSeam.radius;_platePt.z=mawDeathSeam.z-fz*mawDeathSeam.radius;
    const stern=worldToScreen(_platePt);
    if(bow&&stern){
@@ -287,9 +296,9 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    const fade=1-k;
    const fx=Math.cos(mawFlare.rot),fz=Math.sin(mawFlare.rot);
    _platePt.x=mawFlare.x;_platePt.z=mawFlare.z;
-   const flare=worldToScreen(_platePt);
+   const flare=retainProjection(_platePt,flareScreen);
    _platePt.x=mawFlare.bossX+fx*mawFlare.radius;_platePt.z=mawFlare.bossZ+fz*mawFlare.radius;
-   const bow=worldToScreen(_platePt);
+   const bow=retainProjection(_platePt,bowScreen);
    _platePt.x=mawFlare.bossX-fx*mawFlare.radius;_platePt.z=mawFlare.bossZ-fz*mawFlare.radius;
    const stern=worldToScreen(_platePt);
    ctx.save();
@@ -321,18 +330,32 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    }
    ctx.restore();
   }
-  for(const c of warnings.values())drawCapitalWarning(ctx,c,clockForFight(c.fightId),worldToScreen,{reducedMotion});
+  for(const c of warnings.values())drawCapitalWarning(ctx,c,clockForFight(c.fightId,c),worldToScreen,{reducedMotion});
   if(mouth) {
    // Twin open intake caliper brackets instead of a closed circle around the boss mouth
    // (no rings around things, owner 2026-11-23). Keeps the exact spatial throw target.
-   _platePt.x=mouth.x;_platePt.z=mouth.z;
-   const c=worldToScreen(_platePt);
+   rim.x=mouth.x;rim.y=mouth.y||0;rim.z=mouth.z;
+   const c=worldToScreen(rim);
    // The HUD projector reuses its result for the edge sample.
    const centerX=c?.x,centerY=c?.y;
-   _platePt.x=mouth.x+mouth.radius;_platePt.z=mouth.z;
-   const edge=worldToScreen(_platePt);
-   if(c&&edge) {
-    const rPx=Math.max(10,Math.hypot(edge.x-centerX,edge.y-centerY));
+   // Camera right stays at the mouth's depth even when the pilot looks straight along X.
+   const length=cameraWorld&&Math.hypot(cameraWorld[0],cameraWorld[1],cameraWorld[2]);
+   let radiusPx=-1;
+   if(length>0){
+    const scale=mouth.radius/length;
+    rim.x+=cameraWorld[0]*scale;rim.y+=cameraWorld[1]*scale;rim.z+=cameraWorld[2]*scale;
+    const edge=worldToScreen(rim);
+    if(edge)radiusPx=Math.hypot(edge.x-centerX,edge.y-centerY);
+   }else{
+    rim.x+=mouth.radius;
+    const edgeX=worldToScreen(rim);
+    if(edgeX)radiusPx=Math.hypot(edgeX.x-centerX,edgeX.y-centerY);
+    rim.x=mouth.x;rim.z+=mouth.radius;
+    const edgeZ=worldToScreen(rim);
+    if(edgeZ)radiusPx=Math.max(radiusPx,Math.hypot(edgeZ.x-centerX,edgeZ.y-centerY));
+   }
+   if(c&&radiusPx>=0&&Number.isFinite(radiusPx)) {
+    const rPx=Math.max(10,radiusPx);
     const arm=Math.max(6,rPx*0.42);
     ctx.save();
     ctx.globalAlpha=0.4;

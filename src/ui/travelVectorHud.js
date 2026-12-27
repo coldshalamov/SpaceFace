@@ -1,3 +1,5 @@
+import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
+
 // Continuous travel instruments; reads state and projected positions only.
 // Mode detection mirrors flightV3.resolveAssistMode precedence — an explicit entity/input packet
 // override wins, then the settings choice — so the tick-line appears exactly when the assist
@@ -11,7 +13,7 @@ export function travelVectorReadout(state, player, out = {}) {
     ? explicit
     : (settingsMode === 'drift' || settingsMode === 'newtonian' ? settingsMode : 'assisted');
   const drift = explicit2 === 'drift' || explicit2 === 'newtonian';
-  const speed = Math.hypot(player?.vel?.x || 0, player?.vel?.z || 0);
+  const speed = Math.hypot(player?.vel?.x || 0, player?.vel?.y || 0, player?.vel?.z || 0);
   const wrestle = state?.player?.cruise?.wrestle;
   out.interdiction = state?.jump?.state === 'JUMPING' ? state.jump._interdiction : null;
   out.drift = drift && speed > 2; out.mode = explicit2; out.speed = speed; out.wrestle = wrestle || null;
@@ -48,8 +50,9 @@ export function mountTravelVectorHud(root, state, helpers) {
       if (lineDisplay !== lineShown) { lineDisplay = lineShown; line.style.display = lineShown; }
       if (arcDisplay !== arcShown) { arcDisplay = arcShown; arc.style.display = arcShown; }
       if ((!read.drift && !read.wrestle && !read.interdiction) || !player?.pos || !helpers?.worldToScreen) return;
-      a.x = player.pos.x; a.z = player.pos.z;
+      readPresentedWorldPosition(state, player, a);
       b.x = a.x + (player.vel.x || 0) * 0.5; b.z = a.z + (player.vel.z || 0) * 0.5;
+      b.y = a.y + (player.vel.y || 0) * 0.5;
       const A = helpers.worldToScreen(a, pa), B = helpers.worldToScreen(b, pb);
       if (!A?.onScreen || !Number.isFinite(B?.x)) {
         if (lineDisplay !== 'none') { lineDisplay = 'none'; line.style.display = 'none'; }
@@ -68,6 +71,7 @@ export function mountTravelVectorHud(root, state, helpers) {
         const w = read.wrestle, r = w ? 64 : 84;
         // Project the escape bearing into the same world-to-screen basis as the flight tick.
         const bearing = w ? w.escapeBearing : read.interdiction.bearing;
+        b.y = a.y; // The escape bearing stays horizontal even during a climb.
         b.x = a.x + Math.cos(bearing) * 100; b.z = a.z + Math.sin(bearing) * 100;
         const C = helpers.worldToScreen(b, pb);
         const angle = Math.atan2(C.y - A.y, C.x - A.x), half = Math.PI / 9;

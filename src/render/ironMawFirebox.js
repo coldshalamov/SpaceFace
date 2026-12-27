@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { liveSwarmIronMaw, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { capitalDrawClock, capitalDrawSample } from '../runtime/capitalDrawClocks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { createSceneLight } from './nocturne/bridge.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
@@ -76,17 +77,17 @@ export function ironMawJawAngle(jaw) {
 }
 
 /** How loaded the live shot is, 0..1, over the score's actual warning. 0 unless a shot is being warned. */
-export function ironMawShotLoad(fight) {
+export function ironMawShotLoad(fight, clock = fight?.clock) {
   const cast = fight && !fight.suspended && fight.phase === 'tell' ? fight.cast : null;
   const beat = cast && BEATS.get(cast.beatId);
-  return beat ? Math.max(0, Math.min(1, (fight.clock - cast.startedAt) / beat.tellTicks)) : 0;
+  return beat ? Math.max(0, Math.min(1, (clock - cast.startedAt) / beat.tellTicks)) : 0;
 }
 
 /** A countered shot's slack jaw, 1 at the counter and gone in 0.7 s of the fight's own clock. */
-export function ironMawSlack(fight) {
+export function ironMawSlack(fight, clock = fight?.clock) {
   const recovery = fight && !fight.suspended && fight.phase === 'recovery' ? fight.recovery : null;
   if (!recovery || recovery.cancelled !== true) return 0;
-  const age = (fight.clock - recovery.startedAt) / 60;
+  const age = (clock - recovery.startedAt) / 60;
   return age >= 0 && age < SLACK_S ? 1 - age / SLACK_S : 0;
 }
 
@@ -219,8 +220,10 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   const active = !!(mouth && live);
   // A thrown body in the mouth stamps swarm.mawFedAt (capitalBossEncounters): the throat flares
   // white-orange over 0.4 s and the jaw holds open 0.5 s, both pure functions of simTime - mawFedAt.
-  const fedAt = owner.state.swarm?.mawFedAt;
-  const simNow = owner.state.simTime;
+  const sample = capitalDrawSample(owner.state, fight);
+  const clock = capitalDrawClock(owner.state, fight, null, sample);
+  const fedAt = sample ? sample.fedAt : owner.state.swarm?.mawFedAt;
+  const simNow = sample ? sample.simTime : owner.state.simTime;
   const flare = ironMawFeedFlare(simNow, fedAt);
   const feedHold = live && ironMawFeedJawHold(simNow, fedAt);
   const jawActive = active || feedHold;
@@ -232,10 +235,10 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   const settings = owner.state.settings;
   const still = motionReducedFromSettings(settings);
   const steady = resolveVfxAccessibilityProfile(settings).id.includes('flash');
-  const warned = live ? ironMawShotLoad(fight) : 0;
+  const warned = live ? ironMawShotLoad(fight, clock) : 0;
   fx.load = warned > 0 ? warned : Math.max(0, fx.load - step / LOAD_SLAM_S);
   const load = still ? Math.floor(fx.load * 3) / 3 : fx.load;
-  const slack = live ? ironMawSlack(fight) : 0;
+  const slack = live ? ironMawSlack(fight, clock) : 0;
 
   noteAct(fx, fight);
   if (fight.cast || jawActive || slack > 0) fx.accent = 0;
