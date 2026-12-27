@@ -621,7 +621,7 @@ import {
 } from './contextResourceLifecycle.js';
 import { submitWorldHoldPicture } from './focusPausePlate.js';
 import { createDynamicBufferCoordinator, unregisterDynamicBufferOwner } from './dynamicBufferRanges.js';
-import { willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
+import { isAutopilotGate, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import {
   unfreezeHiddenSubtreeMatrices,
   updateMatrixWorldSteps,
@@ -1761,6 +1761,7 @@ export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, qu
 // ledger rocks and props absent from the sim's completed activity snapshot.
 function inFlightLead(entity, state, scan, env = scan?.env) {
   if (state?.mode !== 'flight' || !entity?.pos || entity.alive === false) return false;
+  if (isAutopilotGate(entity, state)) return true;
   if (!(scan ? scan.player : playerEntityForRenderState(state))?.pos) return false;
   return entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state,
     RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
@@ -3553,6 +3554,19 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     return 'held-opening-control';
   }
   const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
+  // A course can target a packet-owned gate absent from the journal walk. Queue that
+  // one life at commitment, ahead of ambient builds but behind the on-glass deadline.
+  const course = owner.state?.nav?.autopilot;
+  const gateId = course?.active && owner.state.mode === 'flight' ? course.targetEntityId : null;
+  if (gateId != null && owner._meshes && !owner._meshes.has(gateId)
+      && owner._meshBuildQueuedIds && !owner._meshBuildQueuedIds.has(gateId) && owner._meshBuildQueue) {
+    const gate = resolveWorldPresentationEntity(owner.state, gateId);
+    if (isAutopilotGate(gate, owner.state)
+        && enqueueMeshBuildCandidate(gate, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
+      promoteMeshBuilds(owner, owner._meshBuildQueue, [gateId]);
+      owner._holdExemptRepartition = true;
+    }
+  }
   if (owner._sectorHandoffStreamHoldS > 0) {
     // Sliced collectors in flight belong to the departing spatial window — close
     // them so the hold's own exempt machinery owns the seam's commits.
@@ -3608,16 +3622,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // Same close-out for any sliced pass minted just before the hold armed.
     abandonResidencyPoll(owner);
     abandonReconcile(owner);
-    // The opening's rescue set piece (the rock you swing, the wall the lights die against, the pod)
-    // spawns the moment flight starts and the tutorial line points at it — it must be on the glass
-    // now, not after the 20 s residency hold. Measured 2026-09-12: both rescue rocks sat queued
-    // from +1 s and were built at +20.3 s. Everything else keeps the hold.
-    // The queue is empty under the hold (reconcile/poll never run here), so enqueue the exempt
-    // set — rescue actors, explicit focus, on-glass rows — before draining, or the drain no-ops.
-    // The exempt set only changes on sim ticks and spawn events, so a full entity scan every
-    // display frame is wasted work through the whole hold — the busiest window the game has.
-    // Cadence it to the same 100 ms beat the rest of the streaming polls use; the first frame
-    // of the hold still collects immediately.
+    // During the opening hold, collect urgent rows on the streaming beat.
     owner._holdExemptCollectS = (Number(owner._holdExemptCollectS) || 0) - dt;
     if (owner._holdExemptCollectS <= 0) {
       owner._holdExemptCollectS = HOLD_EXEMPT_COLLECT_SECONDS;
@@ -4718,7 +4723,7 @@ function collectContactHorizonIds(owner, world, radii) {
 
 function entityPredictedOnDeadlineGlass(entity, state, env = null) {
   if (!entity || entity.alive === false || !state) return false;
-  if (entityIsOnDeadlineGlass(entity, state)) return true;
+  if (isAutopilotGate(entity, state) || entityIsOnDeadlineGlass(entity, state)) return true;
   // Near and solid is deadline work even when the camera rectangle has not caught it:
   // a body the player can hit inside the contact horizon may never arrive unready.
   if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
@@ -17508,10 +17513,7 @@ export const render = {
         this._meshBuildLateSkips,
         { baselineMs: presentBaseline },
       );
-      // The skip-count release exists to keep work moving on a permanently-slow host, but it
-      // spends a whole heavy build inside a frame the player is watching. A build is only
-      // worth that spend when the body is already on the readable glass; the 2 s approach
-      // horizon stays in the ordering/hoist predicates, not this in-frame gate.
+      // A forced slot on a slow host is reserved for visible or inbound work.
       const forcedBySkips = gate.start && !shouldStartHeavyAdmission(lastPresentDt, undefined, presentBaseline);
       // The starvation floor still consults the forced wallet - a spent frame
       // defers the forced start (keeping the late streak armed) instead of

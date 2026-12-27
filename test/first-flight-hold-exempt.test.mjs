@@ -174,3 +174,31 @@ test('protected first-flight drain caps to the ordinary runtime mesh budget', as
     'hold-exempt drain must not build an unbounded exempt cohort in one frame',
   );
 });
+
+test('a course can start its packet gate in the opening hold while it is still metadata only', (t) => {
+  const { sim, owner } = heldFieldFixture(false);
+  const { state } = owner;
+  owner._syncShadowCasterPolicyChecked = () => null;
+  let now = performance.now();
+  t.mock.method(performance, 'now', () => now);
+  try {
+    const gate = { id: 164, type: 'station', alive: true, collides: true, radius: 32,
+      worldEpoch: 1, occupantGeneration: 8, pos: { x: 4380, z: 110 }, rot: 0,
+      activity: { presentationTier: 'R2_METADATA' }, data: { isGate: true, gateTo: 'sector_ceres_belt' } };
+    state.render.combatActors = { active: true, epoch: 1, entities: new Map([[gate.id, gate]]),
+      owns: (id, life) => id === gate.id && life === gate.occupantGeneration };
+    state.render.lastPresentDtMs = 300;
+    state.nav = { autopilot: { active: true, targetEntityId: gate.id } };
+    assert.equal(state.entities.has(gate.id), false, 'the packet has no structural mesh candidate');
+    for (let i = 0; i < 24 && !owner._meshes.has(gate.id); i++) {
+      now += 30;
+      notePacedFrameSpend(0);
+      assert.equal(serviceRenderMeshResidency(owner, 1 / 30), 'held-first-flight');
+    }
+    assert.ok(owner._meshes.has(gate.id), 'the normal bounded drain can build this approach on a busy host');
+  } finally {
+    now += 30;
+    notePacedFrameSpend(0);
+    sim.dispose();
+  }
+});
