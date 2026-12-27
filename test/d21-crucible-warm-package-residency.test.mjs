@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrucibleWarmPackageResidency } from '../src/render/crucibleWarmPackageResidency.js';
+import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 
 // Ledger D21 — the bounded roster warm instantiated census packages with no live owner retain,
 // so a cache/bootstrap-only package threw "must be retained before creating an instance" and the
@@ -73,4 +74,81 @@ test('a failed re-acquire keeps the stale record so the warm warn path still rep
   );
   assert.equal(kept, record);
   assert.equal(warm.retained, false);
+});
+
+test('release during a shared in-flight re-acquire drains the late lease exactly once', async () => {
+  const releases = [];
+  let resolveLoad;
+  const pending = new Promise((resolve) => { resolveLoad = resolve; });
+  let loads = 0;
+  const stale = { retain() { return false; } };
+  const freshRecord = {
+    renderPackage: {
+      retain() { return true; },
+      createInstance() { return { root: {}, dispose() {} }; },
+    },
+  };
+  const warm = createCrucibleWarmPackageResidency({
+    residency: { releaseOwner(owner, reason) { releases.push([owner, reason]); } },
+  });
+  const request = {
+    record: { renderPackage: stale, assetId: 'sf.render.kestrel' },
+    url: 'parts/kestrel.glb', slot: 'hull',
+  };
+  const loadPart = () => { loads += 1; return pending; };
+  const first = warm.retainForInstance(request, { loadPart, sectorId: 'sec' });
+  const second = warm.retainForInstance(request, { loadPart, sectorId: 'sec' });
+  await Promise.resolve();
+  assert.equal(loads, 1, 'equal in-flight requests share one reload');
+  warm.release('opening-warm-released');
+  assert.equal(releases.length, 1, 'release drains the owner immediately');
+  resolveLoad(freshRecord);
+  assert.deepEqual(await Promise.all([first, second]), [request.record, request.record],
+    'a released warm never publishes the late record');
+  assert.equal(releases.length, 2, 'both waiters share one late lease drain');
+  assert.equal(releases[1][1], 'opening-warm-released');
+  warm.release('repeat');
+  assert.equal(releases.length, 2, 'repeat release stays terminal');
+});
+
+test('warm teardown releases its package owner while another consumer stays resident', async () => {
+  const residency = createAssetResidencyRegistry();
+  let disposals = 0;
+  const key = 'render-package:warm-shared';
+  const resource = { label: 'package', userData: {}, byteSize: 256, dispose() { disposals += 1; } };
+  residency.registerAsset(key, [resource]);
+  const cacheOwner = { type: 'package-cache' };
+  const liveOwner = { type: 'live-boundary' };
+  residency.retain(key, cacheOwner, { role: 'render-package-cache', decodeWarm: true });
+  residency.retain(key, liveOwner, { role: 'current-sector' });
+  const warm = createCrucibleWarmPackageResidency({ residency });
+  const pkg = {
+    retain(owner, meta) { return residency.retain(key, owner, meta); },
+    createInstance() { return { root: {}, dispose() {} }; },
+  };
+  const record = { renderPackage: pkg, assetId: 'sf.render.kestrel' };
+  const kept = await warm.retainForInstance(
+    { record, url: 'parts/kestrel.glb', slot: 'hull' },
+    { loadPart: () => assert.fail('resident package must not reload'), sectorId: 'sec' },
+  );
+  assert.equal(kept, record);
+  const before = residency.diagnostics().assets.find((asset) => asset.key === key);
+  assert.ok(before.roles.includes('crucible-roster-warm'));
+  assert.ok(before.roles.includes('current-sector'));
+
+  warm.release('opening-warm-released');
+  const after = residency.diagnostics().assets.find((asset) => asset.key === key);
+  assert.ok(after, 'the shared live consumer keeps the package resident');
+  assert.equal(after.roles.includes('crucible-roster-warm'), false,
+    'the warm owner lease is gone after release');
+  assert.ok(after.roles.includes('current-sector'));
+  assert.equal(disposals, 0, 'shared resources are not disposed while a consumer remains');
+
+  warm.release('repeat');
+  assert.equal(residency.diagnostics().assets.find((asset) => asset.key === key)
+    .roles.includes('crucible-roster-warm'), false, 'repeat release cannot change the owner set');
+  residency.releaseOwner(liveOwner, 'boundary-departed');
+  assert.equal(disposals, 0, 'the cache lease still holds the package');
+  residency.releaseOwner(cacheOwner, 'cache-released');
+  assert.equal(disposals, 1, 'the final release disposes the package exactly once');
 });

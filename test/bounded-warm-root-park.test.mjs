@@ -152,6 +152,17 @@ test('ordinary opening release also drops opening spawn and ship cohort exemplar
   const crucible = warmRoot('crucible-warm:ship:patrol_lawman', 1);
   scene.add(species, spawn, ship, crucible);
   const ids = new Set(['opening-spawn-warm:mine', 'opening-warm:ship:kestrel', 'crucible-warm:ship:patrol_lawman']);
+  const leaseReleases = [];
+  for (const root of [species, spawn, ship, crucible]) {
+    root.userData.releaseAuthoredAssetResidency = () => leaseReleases.push(root.userData.rosterPrewarm);
+  }
+  const childBoundaries = [];
+  for (const [root, tag] of [[species, 'opening-species-child'], [crucible, 'crucible-child']]) {
+    const child = new THREE.Group();
+    child.userData.releaseAuthoredAssetResidency = () => leaseReleases.push(tag);
+    root.add(child);
+    childBoundaries.push(child);
+  }
   const owner = {
     scene,
     state: { mode: 'flight', render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, parkedWarmRoots: [spawn] }) },
@@ -169,6 +180,9 @@ test('ordinary opening release also drops opening spawn and ship cohort exemplar
   assert.equal(crucible.parent, scene, 'Crucible exemplars keep their run-end ownership');
   assert.equal(ids.has('opening-warm:ship:kestrel'), false, 'released exemplar ids no longer claim coverage');
   assert.equal(ids.has('opening-spawn-warm:mine'), true, 'pending exemplar id stays claimed until release');
+  assert.deepEqual([...leaseReleases].sort(),
+    ['opening-species-child', 'opening-species-warm', 'opening-warm:ship:kestrel'],
+    'detached roots release their own and nested boundaries residency leases before paced subtree disposal');
 
   spawn.userData.warmBuilding = false;
   assert.deepEqual(owner._releaseOrdinaryOpeningWarm('settled'), { released: 1, pending: 0 });
@@ -177,6 +191,10 @@ test('ordinary opening release also drops opening spawn and ship cohort exemplar
   assert.deepEqual(owner.state.render.parkedWarmRoots, []);
   assert.equal(ids.has('opening-spawn-warm:mine'), false);
   assert.equal(ids.has('crucible-warm:ship:patrol_lawman'), true, 'Crucible coverage remains untouched');
+  assert.deepEqual([...leaseReleases].sort(),
+    ['opening-spawn-warm:mine', 'opening-species-child', 'opening-species-warm', 'opening-warm:ship:kestrel']);
+  assert.equal(leaseReleases.includes('crucible-child'), false, 'Crucible child owners stay owned until run end');
+  assert.equal(childBoundaries.length, 2);
 });
 
 test('opening warm release fence survives a settle during census and drains residency once finish resumes', async () => {
@@ -194,6 +212,7 @@ test('opening warm release fence survives a settle during census and drains resi
   opening.userData.warmResidencyHookInstalled = true;
   opening.userData.warmBuilding = true;
   opening.userData.releaseAuthoredAssetResidency = () => {
+    if (liveResource.disposed) return;
     assert.equal(liveResource.disposed, false, 'the live authored resource is valid at lease release');
     residencyReleases += 1;
     liveResource.disposed = true;

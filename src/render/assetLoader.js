@@ -943,6 +943,8 @@ export async function loadAuthoredPart(url, options = {}) {
   }
   const residency = getAssetResidency(renderer);
   const residencyOwner = options.residencyOwner || runtime.defaultResidencyOwner;
+  const residencyOwnerRole = options.residencyOwnerRole || options.residencyRole
+    || (options.residencyOwner ? 'live-boundary' : 'runtime-cache');
   // An ownerless warm decode has no boundary lifecycle to release its pin — a non-soft role on
   // the session fallback owner would pin it forever. softLease keeps it in the soft tier and
   // decodeWarm makes it lose byte-pressure eviction last (mirrors the decode-cache retain below).
@@ -955,7 +957,7 @@ export async function loadAuthoredPart(url, options = {}) {
     && !(ownerlessWarm && typeof residency.reclaimWarm === 'function'
       && residency.reclaimWarm(cacheKey, residencyOwner, options.sectorId || null))
     ? residency.beginRequest(cacheKey, residencyOwner, {
-      role: options.residencyRole || (options.residencyOwner ? 'live-boundary' : 'runtime-cache'),
+      role: residencyOwnerRole,
       sectorId: options.sectorId || null,
       ...(ownerlessWarm ? { softLease: true, decodeWarm: true } : {}),
     })
@@ -1705,6 +1707,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     residencyOwner: options.residencyOwner || runtime.defaultResidencyOwner,
     residencyRole: options.residencyRole
       || (options.residencyOwner ? ASSET_RETAIN_ROLE.LIVE_BOUNDARY : ASSET_RETAIN_ROLE.RUNTIME_CACHE),
+    residencyOwnerRole: options.residencyOwnerRole || null,
     residencySectorId: options.sectorId || null,
     residencySoftLease: !options.residencyOwner
       && WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || '')),
@@ -1783,7 +1786,8 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     && !runtime.retiring && authoredConsumerIsActive(options) ? getAssetResidency(options.renderer) : null;
   const handoff = handoffResidency && !handoffResidency.isOwnerReleased(options.residencyOwner)
     ? handoffResidency.beginRequest(cachedRecord.residency.key, options.residencyOwner, {
-      role: packageConsumer.residencyRole, sectorId: options.sectorId || null,
+      role: packageConsumer.residencyOwnerRole || packageConsumer.residencyRole,
+      sectorId: options.sectorId || null,
     }) : null;
   let claimed = false;
   let delivered = false;
@@ -1814,7 +1818,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     const owner = packageConsumer.residencyOwner;
     if (owner) {
       const retainOptions = {
-        role: packageConsumer.residencyRole,
+        role: packageConsumer.residencyOwnerRole || packageConsumer.residencyRole,
         sectorId: options.sectorId,
         ...(packageConsumer.residencySoftLease ? { softLease: true, decodeWarm: true } : {}),
       };
@@ -1829,15 +1833,18 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
       // of byte pressure — and the staleness hook then dropped the deduped task, so every
       // same-kind repeat ship paid a whole re-decode. The served lease keeps the blueprint
       // mountable for the next boundary while staying soft (byte-budgeted) itself.
+      // Warm-purpose package loads already carry their decodeWarm flag on the package cache
+      // lease (the decoded package itself), so a second decode-cache lease only turns the
+      // released warm package into an unexplained mixed-soft residue instead of a cache-only one.
       const decodeResidency = getAssetResidency(options.renderer);
-      if (decodeResidency && options.residencyOwner
+      const warmRole = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
+      if (decodeResidency && options.residencyOwner && !warmRole
           && record.residency && record.residency.key) {
-        const warmRole = WARM_PURPOSE_RESIDENCY_ROLE.test(String(options.residencyRole || ''));
         retainAuthoredAsset(options.renderer, record.residency.key, runtime.decodeCacheOwner, {
           role: ASSET_RETAIN_ROLE.DECODE_CACHE,
           sectorId: options.sectorId,
-          decodeWarm: warmRole,
-          decodeServed: !warmRole,
+          decodeWarm: false,
+          decodeServed: true,
         });
       }
     }

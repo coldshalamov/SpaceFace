@@ -1979,6 +1979,49 @@ test('load claims the consumer owner at commit so byte pressure cannot evict a m
   loader.dispose();
 });
 
+test('a runway-kicked boundary keeps its presentation owner role and cache-only fallback', async () => {
+  const renderer = {};
+  const residency = getAssetResidency(renderer);
+  const decoded = decodedFixture();
+  const loader = createRenderPackageLoader({
+    residency,
+    loadGlb: async () => ({ scene: decoded.scene }),
+    prepareDecoded: async () => Object.freeze({ url: PILOT_SOURCE_URL }),
+  });
+  const runtime = pilotRuntimeFixture(loader);
+  runtime.decodeCacheOwner = { type: 'authored-decode-cache' };
+  const metadata = packageMetadata();
+  const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
+  const boundary = new THREE.Group();
+  try {
+    const record = await loadAuthoredRenderPackagePilot(runtime, pilot, PILOT_SOURCE_URL, {
+      renderer, slot: 'hull', optional: true, residencyOwner: boundary,
+      residencyRole: 'combat-spawn-decode-runway', residencyOwnerRole: 'current-sector',
+      sectorId: 'sector_nyx_march',
+    });
+    assert.ok(record, 'the runway load resolves');
+    const row = residency.diagnostics().assets.find((asset) => asset.key === record.residency.key);
+    assert.ok(row.roles.includes('current-sector'), 'the live boundary owns under its presentation role');
+    assert.equal(row.roles.includes('combat-spawn-decode-runway'), false,
+      'the transient runway role does not become live ownership');
+    assert.equal(row.roles.includes('decode-cache'), false,
+      'warm packages do not carry a second mixed-soft decode-cache lease');
+
+    residency.releaseOwner(boundary, 'boundary-departed');
+    const held = residency.diagnostics().assets.find((asset) => asset.key === record.residency.key);
+    assert.ok(held && held.roles.includes('render-package-cache'),
+      'the released warm package falls back to a cache-only lease');
+    assert.deepEqual(held.roles, ['render-package-cache']);
+    residency.releaseUnreferencedCacheOwners('test-warm-package-cache-cleanup', {
+      minAgeMs: 0, maxCacheOnlyBytes: 0,
+    });
+    assert.equal(residency.has(record.residency.key), false, 'cache cleanup reclaims the released package');
+  } finally {
+    loader.dispose();
+    disposeAssetResidency(renderer);
+  }
+});
+
 test('canceling one consumer leaves a shared decode available without retaining its dead owner', async () => {
   let started;
   let finishDecode;

@@ -213,9 +213,10 @@ export function createRenderPackageLoader(options = {}) {
       for (const consumer of sharedConsumers()) {
         const owner = consumer.residencyOwner;
         if (!owner || !consumerIsActive(consumer)) continue;
-        const warm = /warm|runway|prewarm|armory|predicted/i.test(String(consumer.residencyRole || ''));
+        const ownerRole = consumer.residencyOwnerRole || consumer.residencyRole || 'live-boundary';
+        const warm = /warm|runway|prewarm|armory|predicted/i.test(String(ownerRole));
         residency.retain(key, owner, {
-          role: consumer.residencyRole || 'live-boundary',
+          role: ownerRole,
           sectorId: consumer.residencySectorId || null,
           decodeWarm: warm,
           decodeServed: !warm,

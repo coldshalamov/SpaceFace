@@ -967,7 +967,13 @@ test('releasing an opening warm drops cached drawables and disposed package reco
   const scene = new THREE.Scene();
   const root = new THREE.Group();
   const drawable = new THREE.Mesh();
-  root.add(drawable);
+  const childBoundary = new THREE.Group();
+  let childReleases = 0;
+  childBoundary.userData.releaseAuthoredAssetResidency = () => {
+    childReleases += 1;
+    calls.push('child-residency');
+  };
+  root.add(drawable, childBoundary);
   scene.add(root);
   root.userData.rosterPrewarm = 'opening-species-warm';
   const activeSession = { scene, drawables: [drawable] };
@@ -977,9 +983,11 @@ test('releasing an opening warm drops cached drawables and disposed package reco
     { dispose() { calls.push('failed'); throw new Error('fixture disposal failed'); } },
     { dispose() { calls.push('last'); } },
   ];
+  const decodeOwner = { type: 'crucible-roster-warm-decode' };
   const warm = {
     root,
     packageInstances: instances,
+    decodeResidencyOwner: decodeOwner,
     warmPackageResidency: {
       release() {
         assert.equal(instances.length, 0, 'all instance bookkeeping retires before the shared lease');
@@ -993,6 +1001,13 @@ test('releasing an opening warm drops cached drawables and disposed package reco
     _rosterPrewarmRoots: [root],
     _earlyCrucibleWarm: warm,
     _touchDrawableCensus: { ...activeSession, generation: 2 },
+    _assetResidency: {
+      releaseOwner(target, reason) {
+        assert.equal(target, decodeOwner);
+        calls.push('decode-owner');
+        return 1;
+      },
+    },
   });
   owner._ensureCrucibleWarmResidencyTeardown(warm);
 
@@ -1003,14 +1018,19 @@ test('releasing an opening warm drops cached drawables and disposed package reco
   assert.deepEqual(owner.state.render.parkedWarmRoots, []);
   assert.equal(owner._touchDrawableCensus, null, 'the renderer no longer pins the retired root through its census');
   assert.deepEqual(activeSession.drawables, [drawable], 'an in-flight session retains its untouched snapshot');
-  assert.deepEqual(calls, [], 'the paced disposal queue still owns the disposal work');
+  assert.deepEqual(calls, ['first', 'failed', 'last', 'residency', 'decode-owner', 'child-residency'],
+    'detached warm releases root and nested boundary residency leases immediately; paced disposal still owns subtree teardown');
+  assert.equal(childReleases, 1, 'the nested boundary owner drains exactly once');
+  assert.equal(owner._warmDisposeQueue.includes(root), true, 'paced disposal queue still owns the subtree work');
 
   root.userData.releaseAuthoredAssetResidency('fixture-queued-disposal');
-  assert.deepEqual(calls, ['first', 'failed', 'last', 'residency'], 'one failing instance cannot skip later releases');
+  assert.deepEqual(calls, ['first', 'failed', 'last', 'residency', 'decode-owner', 'child-residency'],
+    'one failing instance cannot skip later releases');
   assert.equal(warm.packageInstances, instances, 'retire the existing array so other holders release the same records');
   assert.deepEqual(instances, []);
   root.userData.releaseAuthoredAssetResidency('fixture-repeat');
-  assert.deepEqual(calls, ['first', 'failed', 'last', 'residency'], 'release stays idempotent');
+  assert.deepEqual(calls, ['first', 'failed', 'last', 'residency', 'decode-owner', 'child-residency'], 'release stays idempotent');
+  assert.equal(childReleases, 1);
 });
 
 test('a restored context can arm a first playable paint without waiting on the old task', async () => {

@@ -5119,6 +5119,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
     // detached partial group — nothing else owns it once the run aborts.
     let detachedCommitGroup = null;
     const completion = loadPart(url, {
+      ...mintedAdmissionOptions,
       renderer,
       slot: 'place',
       optional: true,
@@ -5126,6 +5127,11 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       // deadline class keeps any un-warmed file (drone, post-evict promote) ahead of them.
       admissionDeadline: true,
       ...requestOptions,
+      residencyOwner: mintedAdmissionOptions.residencyOwner,
+      residencyRole: mintedAdmissionOptions.residencyRole,
+      residencyOwnerRole: mintedAdmissionOptions.residencyOwnerRole,
+      sectorId: mintedAdmissionOptions.sectorId,
+      isResidencyOwnerActive: mintedAdmissionOptions.isResidencyOwnerActive,
     }).then(async (record) => {
       if (!record || !root.parent) {
         if (!record && staleAuthoredRunVerdict(root, mintedAdmissionOptions)) {
