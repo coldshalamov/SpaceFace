@@ -1,3 +1,4 @@
+import { PhasedExplosionLifecycle } from '../src/render/combat/phasedExplosions.js';
 import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
 import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
@@ -185,6 +186,25 @@ test('a capital kill emits the explosionCapital plan through the destruction pip
   const scale = 1.12 * Math.max(0.78, Math.min(1.65, Math.sqrt(14 / 8)));
   assert.equal(lights[0][2], scalePreset(VFX_LIGHT_PRESETS.explosionCapital, { sizeMul: scale }).peak,
     'scalePreset owns the sized peak');
+
+  const phases = new PhasedExplosionLifecycle();
+  const emit = (phase, entry) => host._emitExplosionPhase(phase, entry);
+  phases.start({ classId: 'capital', cause: 'ship_collision', materialId: 'armor',
+    x: 80, z: 70, radius: 60, breach: { x: 32, y: 20, z: 14 }, ion: true });
+  phases.update(.01, emit);
+  phases.update(.08, emit);
+  assert.equal(lights.length, 2, 'compression then delayed ignition share one flash');
+  assert.equal(lights[1][0].x, 32);
+  assert.equal(lights[1][0].z, 14);
+  assert.equal(lights[1][1], '#74e9ff');
+  assert.equal(lights[1][8].height, 26);
+  phases.clear();
+  for (const materialId of ['ice', 'rock']) {
+    phases.start({ classId: 'capital', materialId, x: 0, z: 0, radius: 70 });
+  }
+  phases.update(.016, emit);
+  phases.clear();
+  assert.equal(lights.length, 2, 'no ignition light on a mineral fracture');
 });
 
 test('an authored color source still wins over the preset colour, but never the plan', () => {

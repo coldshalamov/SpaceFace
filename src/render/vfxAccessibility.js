@@ -38,10 +38,9 @@ export function motionReducedFromSettings(settings) {
 
 /** Resolve shared immutable policy so hot VFX paths do not allocate per effect. */
 export function resolveVfxAccessibilityProfile(settings) {
-  const video = settings && settings.video || {};
-  const accessibility = settings && settings.accessibility || {};
-  const motion = !!video.motionReduce;
-  const flash = !!(video.flashReduce || accessibility.flashReduce || accessibility.reducedFlash);
+  const motion = motionReducedFromSettings(settings);
+  const accessibility = settings?.accessibility;
+  const flash = !!(settings?.video?.flashReduce || accessibility?.flashReduce || accessibility?.reducedFlash);
   if (motion && flash) return REDUCED_BOTH;
   if (motion) return REDUCED_MOTION;
   if (flash) return REDUCED_FLASH;

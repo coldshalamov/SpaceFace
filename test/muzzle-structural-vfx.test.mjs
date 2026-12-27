@@ -3,6 +3,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { fittedGunSocketName } from '../src/data/playerGunMounts.js';
+import { FragmentBursts } from '../src/render/vfx/fragmentBursts.js';
+import { resolveVfxAccessibilityProfile } from '../src/render/vfxAccessibility.js';
 import { EXPLOSION_SCHEDULES } from '../src/render/combat/phasedExplosions.js';
 import { vfx } from '../src/render/vfx.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
@@ -62,41 +65,59 @@ test('pulse muzzle is a socket-tracked split aperture, without stacked glow card
   presenter.dispose();
 });
 
-test('two simultaneous mounted Pulses follow their own launch points through the drawn frames', () => {
-  const {player, state, fires, shots} = fittedFire('wpn_pulse_laser_s',2);
-  assert.equal(fires.length,2);
-  assert.equal(shots.length,2);
-  const mesh = new THREE.Group();
-  mesh.userData.presentationOccupantGeneration = fires[0].ownerGeneration;
-  state.render = { meshes: new Map([[player.id, mesh]]) };
-  const helpers = {
-    socketWorldPose: () => ({x: 2, y: 0, z: 18}),
-    socketWorldPos: () => ({x: 2, z: 18}),
-  };
-  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene(), state, helpers,
-    toLocalXZ: (x, z, out) => Object.assign(out || {}, { x, z }) });
-  const system = Object.assign(Object.create(vfx), {
-    state, helpers, _scene: {}, _burst: 1, _weaponPresenter: presenter,
-    _ent: () => player, _ensurePowerFx: () => null,
-    _muzzleProfile: () => ({lane:'energy', sizeMul:1}), _emitBallisticMuzzleExhaust() {},
-  });
-  try {
-    for (const p of fires) system._onFire(p);
-    for (const x of [0, 2, 3]) {
-      mesh.position.x = x;
-      mesh.rotation.y = x*.25;
-      presenter.discharges.update(0.01, presenter._dischargePoseResolver, presenter._a11y());
-      const live = presenter.discharges.slots.filter(s => s.alive);
-      assert.equal(live.length,2);
-      for (const slot of live) {
-        const p = fires.find(p => p.hardpointIdx === slot.hardpoint);
-        const world = mesh.localToWorld(new THREE.Vector3(p.origin.x,0,p.origin.z));
-        assert.ok(Math.hypot(slot.x-world.x,slot.z-world.z)<.001, JSON.stringify({slot,world,p}));
-        assert.ok(Math.abs(slot.angle+mesh.rotation.y-p.dir)<.001);
+for (const fitted of [false, true]) {
+  test(`two simultaneous mounted Pulses follow their own ${fitted ? 'drawn tips' : 'launch points without tip sockets'}`, () => {
+    const { player, state, fires, shots } = fittedFire('wpn_pulse_laser_s', 2);
+    assert.equal(fires.length, 2);
+    assert.equal(shots.length, 2);
+    const mesh = new THREE.Group();
+    mesh.userData.presentationOccupantGeneration = fires[0].ownerGeneration;
+    state.render = { meshes: new Map([[player.id, mesh]]) };
+    // Socket queries return world coordinates. A generic nose exists even
+    // when the two fitted muzzle sockets haven't been built yet.
+    const baseX = fitted ? 2048 : 0, baseZ = fitted ? -4096 : 0;
+    const tips = new Map(fires.map((p, i) => [
+      fittedGunSocketName(p.hardpointIdx),
+      new THREE.Vector3(p.origin.x + 0.65, 1.2, p.origin.z + (i ? 0.4 : -0.4)),
+    ]));
+    assert.equal(tips.size, 2);
+    const helpers = {
+      socketWorldPose: (id, name) => {
+        if (name === WEAPON_SOCKET_NAME) return { x: 2, y: 0, z: 18 };
+        const tip = fitted && id === player.id && tips.get(name);
+        return tip ? { x: baseX + tip.x, y: tip.y, z: baseZ + tip.z } : null;
+      },
+      socketWorldPos: () => ({ x: 2, z: 18 }),
+    };
+    const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene(), state, helpers,
+      toLocalXZ: (x, z, out) => Object.assign(out || {}, { x: x - baseX, z: z - baseZ }) });
+    const system = Object.assign(Object.create(vfx), {
+      state, helpers, _scene: {}, _burst: 1, _weaponPresenter: presenter,
+      _ent: () => player, _ensurePowerFx: () => null,
+      _muzzleProfile: () => ({ lane: 'energy', sizeMul: 1 }), _emitBallisticMuzzleExhaust() {},
+    });
+    try {
+      for (const p of fires) system._onFire(p);
+      for (const x of [0, 2, 3]) {
+        mesh.position.x = x;
+        mesh.rotation.y = x * 0.25;
+        presenter.discharges.update(0.01, presenter._dischargePoseResolver, presenter._a11y());
+        const live = presenter.discharges.slots.filter(s => s.alive);
+        assert.equal(live.length, 2);
+        assert.equal(new Set(live.map(s => s.hardpoint)).size, 2);
+        for (const slot of live) {
+          const p = fires.find(p => p.hardpointIdx === slot.hardpoint);
+          const tip = fitted ? tips.get(fittedGunSocketName(p.hardpointIdx)).clone()
+            : new THREE.Vector3(p.origin.x, 0, p.origin.z);
+          const world = mesh.localToWorld(tip);
+          assert.ok(Math.hypot(slot.x - world.x, slot.z - world.z) < .001, JSON.stringify({ slot, world, p }));
+          if (fitted) assert.ok(Math.abs(slot.y - world.y) < .001);
+          assert.ok(Math.abs(slot.angle + mesh.rotation.y - p.dir) < .001);
+        }
       }
-    }
-  } finally { presenter.dispose(); }
-});
+    } finally { presenter.dispose(); }
+  });
+}
 
 test('live pulse fire skips the legacy SPR_FLASH muzzle path', () => {
   const system = Object.create(vfx);
@@ -230,30 +251,32 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
   const runClass = (classId, reduced) => {
     const system = Object.create(vfx);
     system._burst = 1;
-    system.state = {
-      settings: {
-        video: { motionReduce: reduced },
-        accessibility: { flashReduce: reduced },
-      },
+    const settings = {
+      video: { motionReduce: !reduced },
+      accessibility: { flashReduce: !reduced },
     };
+    system.state = { settings };
     system.bus = { emit: () => {} };
     system._flashLight = () => {};
-    const phases = new Map();
-    for (const event of EXPLOSION_SCHEDULES[classId].events) {
-      const cues = { sprites: 0, streaks: 0, embers: 0, ruptures: 0 };
-      system._spawnSprite = () => { cues.sprites++; };
-      system._spawnProjectileTrailStreak = () => { cues.streaks++; };
-      system._tableVfxCulled = () => false;
-      system._toLocalXZ = (x, z) => ({ x, z });
-      system._leanEffects = {
-        spawnEmber() { cues.embers++; },
-        fragments: { spawnHotEdges: (_x, _z, _entry, count) => { cues.embers += count; } },
-      };
-      // FX-41 (ae4a84d220) restaged phases: a burning body paints through
-      // explosionPresentationVfx, inert/rupture phases route to the rupture
-      // emitter, and hot edges ride the lean fragments pool. Count every owner.
-      system._explosionRupture = { emitPhase: () => { cues.ruptures++; return true; } };
-      system._emitExplosionPhase(event.phase, {
+    system._tableVfxCulled = () => false;
+    system._toLocalXZ = (x, z) => ({ x, z });
+
+    // Count the submissions accepted by the fragment owner, after pruning.
+    let cues;
+    const fragments = Object.create(FragmentBursts.prototype);
+    system._leanEffects = fragments.pool = {
+      families: { shard: { highWater: 0 }, streak: { highWater: 0 }, metal: {} },
+      fragments, advance() {},
+      spawnEmber() { cues.embers++; },
+      spawnFragment() { cues.embers++; return 0; },
+    };
+    system._commitLeanEffects = () => {};
+    system._spawnSprite = () => { cues.sprites++; };
+    system._spawnProjectileTrailStreak = () => { cues.streaks++; };
+    system._explosionRupture = { emitPhase: () => { cues.ruptures++; return true; } };
+    const emit = phase => {
+      cues = { sprites: 0, streaks: 0, embers: 0, ruptures: 0 };
+      system._emitExplosionPhase(phase, {
         classId,
         serial: 73,
         x: 0,
@@ -261,20 +284,32 @@ test('reduced destruction prunes cost without replacing or disabling phased iden
         radius: classId === 'capital' ? 15 : 8,
         dirX: 0.92,
         dirZ: 0.38,
-        // A scheduled ship kill, not a bare direct author: FX-41 gates the
-        // painted body on combustible/sourceType (paintsBody).
         combustible: true,
         sourceType: 'ship',
         cause: 'generic',
       });
-      phases.set(event.phase, cues);
-    }
+      return cues;
+    };
+
+    // Explosion births precede the transient matter tick. Toggle in both
+    // directions and compare that very first ignition with the next frame.
+    const tick = () => system._updateTransientMatter(0, {}, null, resolveVfxAccessibilityProfile(settings));
+    tick();
+    assert.equal(fragments.reduced, !reduced);
+    settings.video.motionReduce = settings.accessibility.flashReduce = reduced;
+    const first = emit('ignition');
+    tick();
+    const phases = new Map();
+    for (const event of EXPLOSION_SCHEDULES[classId].events) phases.set(event.phase, emit(event.phase));
+    assert.deepEqual(first, phases.get('ignition'), `${classId} ignition lagged the accessibility change`);
     return phases;
   };
 
   for (const classId of ['ordinary', 'capital']) {
     const normal = runClass(classId, false);
     const reduced = runClass(classId, true);
+    assert.ok(reduced.get('ignition').embers < normal.get('ignition').embers,
+      `${classId} reduced ignition must submit fewer hot edges`);
     let normalTotal = 0;
     let reducedTotal = 0;
     for (const event of EXPLOSION_SCHEDULES[classId].events) {

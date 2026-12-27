@@ -85,7 +85,7 @@ test('attached hardware follows actual hosts, first-target tags and links, then 
 });
 
 test('mechanisms follow the real incline, share hull paint and only publish occupied instances', () => {
-  const { view, world, a, b, step } = fixture();
+  const { view, state, world, a, b, step } = fixture();
   try {
     a.pos.y = -18; b.pos.y = 42;
     world.projectiles.push({ alive: true, kind: 'mass', x: 40, y: 17, z: 11, vx: 3, vy: -4, vz: 0 });

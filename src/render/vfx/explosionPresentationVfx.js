@@ -261,6 +261,19 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       }
       if (burning) this._emitPaintedExplosionBody(phase, entry);
       else if (phase === 'debris') throwWelds(this, entry);
+      // Bounce the brief cut off nearby ships as a large hull opens. A cold
+      // rupture reflects the arc without borrowing the flame or smoke of fuel.
+      else if (entry.classId === 'capital' && (entry.age ?? 0) < .1
+          && (entry.materialId == null || entry.materialId === 'hull' || entry.materialId === 'armor')
+          && (entry.schedule ? entry.phaseAt === 0 : phase === 'ignition')) {
+        if (entry.schedule) entry.lightPool = sceneLightPool(this._scene);
+        const size = 1.12 * Math.max(.78, Math.min(1.65, Math.sqrt(entry.radius / 8)));
+        this._eventLight?.(entry, 'explosion', {
+          contact: entry, severity: 'capital', sizeMul: size, color: entry.ion ? '#74e9ff' : undefined,
+          height: entry.y ? entry.y + Math.min(6, entry.radius * .35) : undefined,
+          ttl: .19 - (entry.age ?? 0), groundSize: 'large-kill',
+        });
+      }
     },
 
     _emitPaintedExplosionBody(phase, entry) {

@@ -64,14 +64,25 @@ test('plasma streams full-precision spine positions through vertex uniforms and 
   assert.equal(plume.material.defines.SF_SPINE_STATIONS * 4, stream._centerData.length);
   assert.equal(plume.material.uniforms.uUseLag.value, 1);
   const shader = plume.material.vertexShader;
-  const body = shader.slice(shader.indexOf('vec3 lagCenter(float station)'));
-  assert.ok(body.length > 0, 'lagCenter is missing from the ribbon vertex shader');
+  const start = shader.indexOf('vec3 lagCenter(float station)');
+  assert.ok(start >= 0, 'lagCenter is missing from the ribbon vertex shader');
+  const body = shader.slice(start);
   const fn = body.slice(0, body.indexOf('\n  }') + 4);
   assert.match(fn, /float i0 = floor\(s\);/);
   assert.match(fn, /float i1 = min\(i0 \+ 1\.0, uCenterCount - 1\.0\);/);
   assert.ok(fn.includes('uCenters[int(i0)]') && fn.includes('uCenters[int(i1)]'));
-  assert.match(fn, /return mix\(a, b, s - i0\);/,
-    'lagCenter must interpolate between stations in the shader, not rely on a float LINEAR filter');
+  // Pack two jets into the same uniform buffer. The station fraction is
+  // local to each jet even though the two read addresses include its offset.
+  const stations = Math.floor(stream._centerCount / 2);
+  plume.update(1/60, { x: 2, y: 0, z: 3, aftX: 1, aftZ: 0 },
+    { drive: 1, centerCount: stations, centerData: stream._centerData, perBellSpine: true });
+  assert.equal(plume.material.uniforms.uUseLag.value, 2);
+  assert.equal(plume.material.uniforms.uCenterCount.value, stations);
+  assert.equal(plume.material.uniforms.uCenters.value, stream._centerData);
+  assert.match(fn, /float along = s - i0;[\s\S]*float first = float\(gl_InstanceID\) \* uCenterCount;/);
+  assert.match(fn, /i0 \+= first;\s*i1 \+= first;[\s\S]*uCenters\[int\(i0\)\]/);
+  assert.match(fn, /return mix\(a, b, along\);/,
+    'lagCenter must interpolate locally even for the second bell, without a float LINEAR filter');
   plume.dispose?.();
   stream.dispose?.();
 });

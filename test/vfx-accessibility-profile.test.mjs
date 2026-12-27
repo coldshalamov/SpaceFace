@@ -28,6 +28,30 @@ test('event-light shader structure stays invariant across live accessibility and
   assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: true }), EVENT_LIGHT_BUDGET);
 });
 
+test('VFX honors explicit Reduce before video sync and follows the effective System setting', () => {
+  const full = resolveVfxAccessibilityProfile();
+  const reduced = resolveVfxAccessibilityProfile({ video: { motionReduce: true } });
+  const settings = { accessibility: { motionPreference: 'reduce' } };
+  assert.equal(full.id, 'full');
+  assert.equal(reduced.id, 'reduced-motion');
+  assert.equal(resolveVfxAccessibilityProfile(settings), reduced);
+
+  settings.video = { motionReduce: false };
+  settings.accessibility.flashReduce = true;
+  const both = resolveVfxAccessibilityProfile(settings);
+  assert.equal(both.id, 'reduced-motion-and-flash');
+  assert.equal(both.eventLightPeakScale, reduced.eventLightPeakScale);
+
+  settings.accessibility.motionPreference = 'system';
+  assert.equal(resolveVfxAccessibilityProfile(settings).id, 'reduced-flash');
+  settings.video.motionReduce = true;
+  assert.equal(resolveVfxAccessibilityProfile(settings), both);
+  settings.accessibility.flashReduce = false;
+  assert.equal(resolveVfxAccessibilityProfile(settings), reduced);
+  settings.video.motionReduce = false;
+  assert.equal(resolveVfxAccessibilityProfile(settings), full);
+});
+
 test('reduced-flash presentation stays readable without full-screen intensity spikes', () => {
   const full = resolveVfxAccessibilityProfile({ video: {}, accessibility: {} });
   const reduced = resolveVfxAccessibilityProfile({

@@ -36,7 +36,7 @@ test('a committed projectile volley owns its muzzle after the pooled receipt and
   assert.equal(first.required, true);
   assert.deepEqual(first.snapshot, {
     ownerId: 1, ownerGeneration: 3, tick: 20, weaponId: 'wpn_autocannon_s',
-    hardpointIdx: 0, origin: { x: 10, y: 2, z: 50 }, dir: 0,
+    hardpointIdx: 0, origin: { x: 10, y: 2, z: 50 }, dir: 0, volleyLayers: 0,
   });
   assert.equal(second.snapshot.ownerGeneration, 4);
   assert.deepEqual(second.snapshot.origin, { x: 90, y: 2, z: 2 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { foundryDoorStroke } from '../src/render/arenaSets/foundryDoorMotion.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
@@ -34,7 +35,8 @@ test('a real opening gate and GPU impact feed the existing quarter-scale flight 
       const u = mat.uniforms;
       if (u.uHallGain.value) {
         assert.equal(u.tHallDepth.value, graph.depthTexture);
-        assert.equal(u.uHallSource.value.x, set.gateOpen);
+        assert.equal(u.uHallSource.value.x, foundryDoorStroke(set.gateOpen, true),
+          'the light follows the exposed opening through each mechanical pause');
         assert.equal(u.uHallGate.value.x, FOUNDRY_GATE_FACE_X);
         const dust = u.uHallDust.value;
         assert.equal(dust, pool.hallShafts.dust);

@@ -17,7 +17,7 @@ import {
   resolveMasslineReleaseArcPlan,
 } from '../src/render/masslineReleaseArc.js';
 
-test('a held rope stays thin and blue until its rated load warns, then turns red even for stored recoil', () => {
+test('a held rope stays thin and blue until rated load warns, then turns amber with a white core even for stored recoil', () => {
   const body = (id, x) => ({
     id, alive: true, occupantGeneration: 1, radius: 6, rot: 0,
     pos: { x, z: 0 }, vel: { x: 0, z: 0 },
@@ -65,10 +65,17 @@ test('a held rope stays thin and blue until its rated load warns, then turns red
   state.massline2 = { throw: { solution: { valid: true, onSolution: true } } };
   assert.equal(draw(55, 0), 0x39d0ff, 'an ordinary tow in a release window stays blue');
   const warning = draw(0, 88);
-  assert.ok((warning >> 16) > 0x39 && (warning & 255) < 255 && (warning & 255) > 0x30);
-  assert.equal(draw(100, 0), 0xff3030);
-  assert.equal(draw(0, 100), 0xff3030, 'stored reaction alone can reach the limit');
-  assert.equal(draw(0, 130, 'loaded', true), 0xff3030, 'the matching HUD mirror carries the same envelope');
+  assert.ok((warning >> 16) > 0x39 && (warning & 255) < 255 && (warning & 255) > 0x38);
+  // Hostiles own red. At the limit, the amber jacket and near-white
+  // core must both read without relying on bloom or moving lights.
+  const checkLimit = (color, message) => {
+    assert.equal(color, 0xffbd38, message);
+    const core = owner._tetherCable.mesh.material.uniforms.uRopeCore.value[0];
+    assert.ok(core.r > 0.75 && core.g > 0.84 && core.b > 0.84, 'rated load exposes the bright inner wire');
+  };
+  checkLimit(draw(100, 0), 'direct tension reaches the limit');
+  checkLimit(draw(0, 100), 'stored reaction alone can reach the limit');
+  checkLimit(draw(0, 130, 'loaded', true), 'the matching HUD mirror carries the same envelope');
 });
 
 test('the cable alone shows a hold until a predictor or release grade arrives', () => {

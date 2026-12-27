@@ -104,17 +104,25 @@ test('socket-less views resolve the same trail station through the census chain'
   assert.equal(plumeSink.name, 'SOCKET_Engine_Main');
 });
 
-test('conventional hulls wake from the trail station just aft of the bell mouth', () => {
-  const row = modelTruthRow('ship_hornet');
-  const view = socketView(row);
+test('each Hornet wake trails its own bell through yaw, with no centre jet', () => {
+  const view = socketView(modelTruthRow('ship_hornet'));
   vfx._trailSocketObjects({ view });
-  const cache = view.__vfxTrailSockets;
-  assert.equal(cache.sockets[0].name, 'SOCKET_Engine_Main');
-  assert.equal(cache.wake[0].name, 'SOCKET_Trail_Main');
-  const entity = hull('ship_hornet');
-  const gap = dist(
-    modelTruthSocketWorld(entity, 'SOCKET_Trail_Main'),
-    modelTruthSocketWorld(entity, 'SOCKET_Engine_Main'),
-  );
-  assert.ok(gap > 0.05 && gap < 3, `hornet trail station sits ${gap.toFixed(2)} wu aft of the mount face`);
+  const { sockets, wake } = view.__vfxTrailSockets;
+  assert.deepEqual(sockets.map(s => s.name), ['SOCKET_Engine_Port', 'SOCKET_Engine_Starboard']);
+  assert.deepEqual(wake.map(s => s.name), ['SOCKET_Trail_Port', 'SOCKET_Trail_Starboard']);
+  for (const yaw of [0, 0.35, -2.1]) {
+    const entity = hull('ship_hornet', { x: 302, z: -144 }, yaw);
+    const engines = sockets.map(s => modelTruthSocketWorld(entity, s.name));
+    const stations = wake.map(s => modelTruthSocketWorld(entity, s.name));
+    assert.ok(dist(engines[0], engines[1]) > 1, 'the two nozzles are physically distinct');
+    assert.ok(Math.abs(dist(engines[0], engines[1]) - dist(stations[0], stations[1])) < 1e-5);
+    for (let i = 0; i < engines.length; i++) {
+      const dx = stations[i].x - engines[i].x, dz = stations[i].z - engines[i].z;
+      const aft = -dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      const across = -dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      assert.ok(aft > 0.05 && aft < 3, `${wake[i].name} must sit just aft of its nozzle`);
+      assert.ok(Math.abs(across) < 1e-5, 'a wake must not slide across the hull');
+      assert.equal(stations[i].y, engines[i].y);
+    }
+  }
 });
