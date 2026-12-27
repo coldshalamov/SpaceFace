@@ -321,6 +321,26 @@ test('a yank on the Rope lifts the brush: two strokes that close at the corner, 
   }
 });
 
+test('a sideways boost leaves the fitted throat before it joins the unmodified flight track', () => {
+  const trail = new ContrailTrail(THREE);
+  const bell = { x: 0, y: 1, z: 4, aftX: 0, aftY: 0, aftZ: -1, bellRadiusWU: 2 };
+  trail.update(0, bell, BURN);
+  for (let i = 0; i < 8; ++i) {
+    bell.x += 4;
+    trail.update(1 / 60, bell, BURN);
+  }
+  const before = trail.samplePositions();
+  const spine = new Float32Array(33 * 4);
+  trail.writeSpine(spine, 0, 33, bell, 0, 32);
+  assert.deepEqual(Array.from(spine.subarray(0, 3)), [32, 1, 4]);
+  assert.ok(spine[4] > 31.9 && spine[6] < 3.1);
+  for (let i = 8; i <= 32; i++) {
+    assert.ok(close(spine[4 * i], 32 - i) && close(spine[4 * i + 2], 4));
+  }
+  assert.deepEqual(trail.samplePositions(), before);
+  trail.dispose();
+});
+
 test('25° course corrections at pursuit speed never cut the wake or overshoot the bell', () => {
   for (const fps of [15, 20, 30]) {
     const trail = new ContrailTrail(THREE);

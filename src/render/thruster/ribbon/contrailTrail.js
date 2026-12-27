@@ -935,6 +935,9 @@ export class ContrailTrail {
     let dx = bell.aftX, dy = bell.aftY, dz = bell.aftZ;
     let end = 0, row = 0;
     const segment = this._state[this._head * HISTORY_STRIDE + 3];
+    // Gas leaves a fitted bell along its axis, even in a sideways skid.
+    // Rejoin the flown line within four radii, before the hot/cool handoff.
+    const throat = Math.min(length * 0.62, (bell.bellRadiusWU || 0) * 4, 8);
     for (let i = 0; i < count; i++) {
       const d = offset + length * i / (count - 1);
       while (d > end && row < this._live) {
@@ -954,6 +957,13 @@ export class ContrailTrail {
       out[k] = x + dx * along + bell.aftX * aft;
       out[k + 1] = y + dy * along + bell.aftY * aft;
       out[k + 2] = z + dz * along + bell.aftZ * aft;
+      if (d > 0 && d < throat) {
+        const u = d / throat;
+        const seat = 1 - u * u * (3 - 2 * u);
+        out[k] += (bell.x + d * bell.aftX - out[k]) * seat;
+        out[k + 1] += (bell.y + d * bell.aftY - out[k + 1]) * seat;
+        out[k + 2] += (bell.z + d * bell.aftZ - out[k + 2]) * seat;
+      }
     }
   }
 

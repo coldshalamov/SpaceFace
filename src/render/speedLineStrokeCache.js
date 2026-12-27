@@ -37,7 +37,51 @@ export function fillSpeedLineStreak(target, spawnCenter, span, width, height, rn
   dest.len = 0.10 + rng() * 0.18;
   dest.b = 0.40 + rng() * 0.55;
   dest.w = 0.7 + rng() * 1.5;
+  dest.elevation = rng() * 1.8 - 0.9;
   return dest;
+}
+
+// Canvas motion of stationary dust in the flight camera. The upper 3x3 of
+// the inverse view is enough for a velocity. A rebase cannot move this field.
+export function speedLineFlow(camera, vx, vz, racing, out) {
+  const basis = camera?.matrixWorldInverse?.elements;
+  const speed = Math.hypot(vx, vz);
+  if (!basis || !(speed > 0.0001) || !Number.isFinite(speed)) {
+    out.x = 0; out.y = 1; out.depth = 0;
+    return out;
+  }
+  // Canvas Y grows down. Right-handed view space looks down -Z.
+  const x = -(basis[0] * vx + basis[8] * vz);
+  const y = basis[1] * vx + basis[9] * vz;
+  const norm = racing ? speed : Math.max(0.0001, Math.hypot(x, y));
+  out.x = x / norm;
+  out.y = y / norm;
+  out.depth = racing ? -(basis[2] * vx + basis[10] * vz) / norm : 0;
+  return out;
+}
+
+// Fit a line through a retained point on the viewport. Forward motion expands
+// about the vanishing point. Lateral drift, including tether swings, slides the
+// same points across the view. The centre gate below uses these rotated axes.
+export function placeSpeedLine(s, flow, span, halfW, halfH, focal) {
+  let dx = flow.x, dy = flow.y;
+  let x = -dy * s.p, y = dx * s.p;
+  if (focal > 0) {
+    x = (s.p < 0 ? -1 : 1) * (0.32 + 0.53 * Math.abs(s.p) / span) * halfW;
+    y = s.elevation * halfH;
+    dx += x * flow.depth / focal;
+    dy += y * flow.depth / focal;
+  }
+  const speed = Math.sqrt(dx * dx + dy * dy);
+  if (!(speed > 0.01)) return false;
+  s.axisX = dx / speed;
+  s.axisY = dy / speed;
+  s.leadX = x + s.uv * dx;
+  s.leadY = y + s.uv * dy;
+  s.advance = s.leadX * s.axisX + s.leadY * s.axisY;
+  s.cross = s.leadY * s.axisX - s.leadX * s.axisY;
+  s.stretch = Math.min(speed, 1.2);
+  return true;
 }
 
 export function clearSpeedLineRgbaCacheForTests() {

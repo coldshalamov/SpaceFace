@@ -38,7 +38,7 @@ import {
 import { resolveMasslineFeelPunch } from './masslinePresentation.js';
 import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
-import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
+import { fillSpeedLineStreak, placeSpeedLine, speedLineFlow, speedLineStreakGradient } from './speedLineStrokeCache.js';
 import {
   createBodyImpactCompressionBook,
   resolveContactSquashTier,
@@ -654,7 +654,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const player = ents && pid != null ? ents.get(pid) : null;
 
     let boosting = false;
-    let dirX = 0, dirY = -1;    // default fall-back: drift downward like light rain
     let speed = 0, maxSpd = 1;
 
     if (player && player.vel) {
@@ -667,23 +666,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
         resolveGovernedCombatSpeed(player, this.state, player.maxSpeed || 1),
       );
       boosting = !!(player.flags && player.flags.boosting);
-
-      // Project world velocity onto the camera view plane analytically.
-      // The chase camera is fixed in yaw, offset behind and above the player.
-      // World +X maps to screen -X (left), world +Z maps to screen -Y (up) scaled by sin(tilt).
-      // Canvas Y is inverted relative to screen Y, so we negate the vertical component.
-      const camState = this.state.camera || {};
-      const tiltDeg = camState.tilt || 60;
-      const tiltScale = Math.sin(tiltDeg * Math.PI / 180);
-      const sx = -vel.x;
-      const sy = -(vel.z * tiltScale);
-      const dlen = Math.hypot(sx, sy);
-      if (dlen > 0.0001) {
-        // dir points toward where the ship is going on the canvas;
-        // streaks move opposite (particles slide past the ship).
-        dirX = sx / dlen;
-        dirY = sy / dlen;
-      }
     }
 
     const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
@@ -763,7 +745,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     this._slGrain = clampTo(damp(this._slGrain || 0, grain, 4, frameDt), 1);
 
     if (this._slOpacity <= 0.01 && this._slGrain <= 0.002) {
-      if (this._streaks) this._streaks.length = 0;   // reset so streaks re-seed on next burst
+      if (this._streaks) this._streaks.length = 0;
+      this._streakKick = 0;
       if (cvs.style.opacity !== '0') cvs.style.opacity = '0';
       // Fully idle silent (opacity/grain floor, no wake) → quiet latch.
       this._speedLinesQuietMaxSpd = maxSpd;
@@ -782,14 +765,13 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     cvs.style.opacity = '1';
     ctx.clearRect(0, 0, w, h);
 
-    // Directional lateral speed streaks.
-    // Instead of a radial starburst (which reads as forward-into-screen warp), streaks stream
-    // opposite to the ship's screen-space travel direction. This makes the top-down camera read
-    // "the world is sliding past the ship" rather than "the ship is tunneling into the monitor".
-    const flowX = -dirX;            // streaks move opposite to travel
-    const flowY = -dirY;
-    const perpX = -flowY;           // perpendicular axis in screen space
-    const perpY = flowX;
+    // The same particle pool slides past in overhead and expands about the
+    // actual direction of travel in chase. Keep the centre clear in both.
+    const camera = this.state.render?.camera;
+    const racing = this.state.camera?.viewKind === 'racing';
+    const flow = speedLineFlow(camera, player?.vel?.x, player?.vel?.z, racing,
+      this._streakFlow || (this._streakFlow = {}));
+    const focal = racing ? h * 0.5 * Math.abs(camera?.projectionMatrix?.elements?.[5] || 1.6) : 0;
     const cx = w * 0.5, cy = h * 0.5;
     const span = Math.max(w, h) * 0.55;
 
@@ -798,8 +780,11 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     while (this._streaks.length < want) this._streaks.push(fillSpeedLineStreak({}, false, span, w, h));
     if (this._streaks.length > want) this._streaks.length = want;
 
-    const flowSpeed = drive.flowSpeed;
-    const lenScale = drive.lenScale;
+    // Short, bright heads overtake the cruising filaments as thrust comes on.
+    // Their count and visibility still follow the ship's real speed.
+    const kick = this._streakKick = mr ? 0 : damp(this._streakKick || 0, boosting ? 1 : 0, 13, frameDt);
+    const flowSpeed = Math.min(SL_FLOW_MAX, drive.flowSpeed * (1 + 1.7 * kick));
+    const lenScale = drive.lenScale * (1 - 0.19 * kick);
     // The live language supplies its own filament/sheath stroke weight; the legacy branch keeps its
     // boost-only widening.
     const widthMul = Number.isFinite(drive.widthScale) ? drive.widthScale : (boosting ? 1.4 : 1.0);
@@ -809,7 +794,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const banded = composite === VL_COMPOSITE;
     // Centre-exclusion radii, hoisted out of the per-streak loop.
     const minDim = Math.min(w, h);
-    const clearR = minDim * SL_CLEAR_R;
+    const clearR = minDim * (racing ? 0.20 : SL_CLEAR_R + kick * 0.055);
     const clearFade = minDim * SL_CLEAR_FADE;
 
     ctx.globalCompositeOperation = composite;
@@ -824,31 +809,24 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
       // Recycle when the streak has crossed the screen far enough behind the ship.
       // We keep a generous margin so streaks can start well ahead of the player and finish well behind.
-      if (s.uv > span * 1.35 || s.uv < -span * 1.35 ||
+      if (s.uv - s.spawnU > span * 1.1 || s.uv > span * 1.35 || s.uv < -span * 1.35 ||
           s.p < -span * 1.35 || s.p > span * 1.35) {
         fillSpeedLineStreak(s, true, span, w, h);
       }
 
       // Streak endpoints in screen space.
-      // uv = signed distance along flow axis from screen center.
-      // p  = signed distance along perpendicular axis from flow axis.
-      const leadX = cx + s.uv * flowX + s.p * perpX;
-      const leadY = cy + s.uv * flowY + s.p * perpY;
-      const tailLen = Math.min(0.82 * h, s.len * lenScale * h);   // long, but never a full-screen wipe
-      const tailX = leadX - tailLen * flowX;
-      const tailY = leadY - tailLen * flowY;
-
-      // Fade in near spawn, fade out near recycle, plus distance-from-center bias so the
-      // effect is strongest where the ship is.
+      if (!placeSpeedLine(s, flow, span, cx, cy, focal)) continue;
+      const leadX = cx + s.leadX, leadY = cy + s.leadY;
+      const tailLen = Math.min(0.82 * h, s.len * lenScale * h * s.stretch);
+      const tailX = leadX - tailLen * s.axisX;
+      const tailY = leadY - tailLen * s.axisY;
+      if (Math.min(leadX, tailX) > w + 3 || Math.max(leadX, tailX) < -3
+          || Math.min(leadY, tailY) > h + 3 || Math.max(leadY, tailY) < -3) continue;
       const travelled = Math.abs(s.uv - s.spawnU);
       const edgeFade = Math.min(1, travelled / (span * 0.12)) *
                        Math.max(0, 1 - Math.max(0, (travelled - span * 0.75) / (span * 0.35)));
-      const centerBias = 1.0 - Math.min(1, Math.hypot(s.p, s.uv) / (span * 1.1));
-      // centerBias makes the effect strongest exactly where the ship is, which is also where the
-      // player needs to read the reticle and the tracked destination. The gate wins over the bias:
-      // inside the clear radius a streak contributes nothing at all.
-      const centerClear = speedLineCenterGate(s.uv, tailLen, s.p, clearR, clearFade);
-      const a = clampTo(this._slOpacity * s.b * edgeFade * (0.55 + 0.45 * centerBias) * centerClear, SL_ALPHA_MAX);
+      const centerClear = speedLineCenterGate(s.advance, tailLen, s.cross, clearR, clearFade);
+      const a = clampTo(this._slOpacity * s.b * edgeFade * (0.79 + 0.93 * kick) * centerClear, SL_ALPHA_MAX);
       if (a <= 0.012) continue;
 
       if (!(tailLen > 0.001)) continue;
@@ -864,14 +842,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       ctx.save();
       ctx.transform(ddx, ddy, -ddy, ddx, tailX, tailY);
       ctx.strokeStyle = grad;
-      ctx.lineWidth = (s.w * widthMul) / tailLen;
+      ctx.lineWidth = (s.w * widthMul * (1 + 0.22 * kick)) / tailLen;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 0); ctx.stroke();
       ctx.restore();
     }
     ctx.globalCompositeOperation = 'source-over';
 
     // ---- extreme-speed field layer ----
-    if (this._slGrain > 0.002) this._drawGrainField(ctx, w, h, flowX, flowY, frameDt);
+    if (this._slGrain > 0.002) this._drawGrainField(ctx, w, h, flow.x, flow.y, frameDt);
   },
 
   // Barely-there full-screen directional grain layered under the long wake at extreme velocity.
