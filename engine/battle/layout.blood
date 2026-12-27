@@ -258,7 +258,7 @@ pub const Q_SPAN: u64 = 20      // a lob's whole flight, seconds, so the picture
 pub const Q_COLS: u64 = 21
 
 // ---- z: zones, dense, Z_W numbers each: z[zone * Z_W + column]
-pub const Z_W: u64 = 16
+pub const Z_W: u64 = 18
 pub const Z_X: u64 = 0
 pub const Z_Z: u64 = 1
 pub const Z_R: u64 = 2
@@ -275,6 +275,11 @@ pub const Z_CONEC: u64 = 12     // cosine of the half angle
 pub const Z_POW: u64 = 13       // falloff exponent on (1 - r/R), the kernel's field.falloff; 0 = 1
 pub const Z_DAMP: u64 = 14      // viscosity (field.damping), same falloff: a = -v * damp * fall
 pub const Z_SOFT: u64 = 15      // cos(half) - cos(half + edgeSoftRad): width of the cone's soft edge; 0 = hard
+pub const Z_SHAPE: u64 = 16   // 0 a disc (or cone), else one of SHAPE_* below; CONEX,CONEZ is then its axis
+pub const Z_HALF: u64 = 17    // half width of a sheet or lane, which starts at Z_X,Z_Z and runs Z_R along the axis
+pub const SHAPE_SHEET: u32 = 1  // gathers onto its middle line (the kernel's SHEET)
+pub const SHAPE_LANE: u32 = 2   // carries along its axis (LANE)
+pub const SHAPE_PLANE: u32 = 3  // a disc that stops speed into its face (PLANE), strength Z_DAMP
 // With a cone set, the force runs along the axis (the kernel's CONE): negative Z_PULL pushes toward +CONE.
 
 // ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.

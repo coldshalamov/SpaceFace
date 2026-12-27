@@ -59,12 +59,15 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
     let owned = z[at + Z_CREDIT] > 0.0
     let ax0 = z[at + Z_CONEX]
     let az0 = z[at + Z_CONEZ]
-    let cone = ax0 != 0.0 || az0 != 0.0
+    let shape = z[at + Z_SHAPE].to_u32()
+    let half = z[at + Z_HALF]
+    let strip = shape == SHAPE_SHEET || shape == SHAPE_LANE
+    let cone = shape == 0 && (ax0 != 0.0 || az0 != 0.0)
     let conec = z[at + Z_CONEC]
     let soft = z[at + Z_SOFT]
     let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
     // A whole cell of slack: the grid is from the start of the step and a latched body has ridden on since.
-    let reach = radius + CELL
+    let reach = if strip { radius + half + CELL } else { radius + CELL }
     let c0 = cell_of(zx - reach, f[F_GX], cols)
     let c1 = cell_of(zx + reach, f[F_GX], cols)
     for row in cell_of(zz - reach, f[F_GZ], cols)..=cell_of(zz + reach, f[F_GZ], cols) {
@@ -77,7 +80,18 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
             let dz = b[Z * n + i] - zz
             let dd = dx * dx + dz * dz
             // The centre decides, as fieldKernel does: a body's edge in the ring is not in the ring.
-            if !(dd < radius * radius) { continue }
+            // A strip is measured along its axis and off its middle line instead.
+            let along: f32 = 0.0
+            let lx: f32 = 0.0
+            let lz: f32 = 0.0
+            let lat: f32 = 0.0
+            if strip {
+                along = dx * ax0 + dz * az0
+                lx = dx - ax0 * along
+                lz = dz - az0 * along
+                lat = (lx * lx + lz * lz).sqrt()
+                if !(along >= 0.0 && along < radius && lat <= half) { continue }
+            } else if !(dd < radius * radius) { continue }
             let class = u[CLASS * n + i]
             let flags = u[FLAGS * n + i]
             if class == 0 || class == HELD || (flags & FLAG_DEAD) != 0 { continue }
@@ -110,6 +124,20 @@ priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: 
                 let drag = if class == ENEMY { damp } else { 0.0 }
                 fx = (fx - uz * swirl - b[VX * n + i] * drag) * fall * couple
                 fz = (fz + ux * swirl - b[VZ * n + i] * drag) * fall * couple
+                if shape == SHAPE_SHEET {
+                    let t = ((1.0 - along / radius) * (1.0 - lat / half)).max(0.0).min(1.0)
+                    let a = if lat > 0.0001 && t > 0.0 { pull * z1_pow(t, pow_) * couple / lat } else { 0.0 }
+                    fx = -lx * a
+                    fz = -lz * a
+                } else if shape == SHAPE_LANE {
+                    // A conveyor carries every mass alike.
+                    fx = ax0 * pull
+                    fz = az0 * pull
+                } else if shape == SHAPE_PLANE {
+                    let a = drag * (b[VX * n + i] * ax0 + b[VZ * n + i] * az0) * couple
+                    fx = -ax0 * a
+                    fz = -az0 * a
+                }
                 b[ZAX * n + i] += fx
                 b[ZAZ * n + i] += fz
             }

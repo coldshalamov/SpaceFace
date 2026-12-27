@@ -5,7 +5,7 @@ import { createLightTable } from '../core/battle/lightTable.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
 import { buildLightKinds } from '../data/lightKinds.js';
-import { BROOD_EXPLOSION_EVENTS, BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
+import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
   BROOD_PLOW_MIN_MASS, BROOD_PLOW_MIN_SPEED, BROOD_CHARGER_SHOVE_DV, BROOD_CHARGER_SLAM_DAMAGE } from '../data/swarmBrood.js';
 import { UNCAUSED_HULL_SHARE } from '../combat/impulseKernel.js';
 import { STATUS_DEFS } from '../data/combatDefs.js';
@@ -87,11 +87,12 @@ export const battle = {
       queued: () => this._queue.length,
     });
     this.helpers.pack = this.pack;
+    /** Lasting areas on the rows: each owner sets one source, asked every step that rows are alive. */
+    this.helpers.lightAreas ||= new Map();
     /** For the picture: the table (world.* views, origin), or null while empty. */
     this.helpers.lightTable = () => this._table;
     if (typeof this.bus?.on !== 'function') return;
     for (const name of RESETS) this._unsubs.push(this.bus.on(name, () => this.reset()));
-    for (const name of BROOD_EXPLOSION_EVENTS) this._unsubs.push(this.bus.on(name, (p) => this._onExplosion(p)));
   },
 
   destroy() {
@@ -277,32 +278,44 @@ export const battle = {
     h[L.H_ON] = list.length;
   },
 
-  /** One row per live field that moves an enemy. */
+  /**
+   * One row per lasting area: every live field that moves an enemy, then what the other owners add. A source is
+   * `(put, putField, state)`; put takes {x, z, r} and any of pull, fall, swirl, pow, damp, hurt, slow, fire,
+   * credit, or a cone as {dir, halfAngleRad, cone: true}.
+   */
   _writeZones(table, state) {
     const { z, h, caps } = table.world;
-    const fields = this.registry?.get?.('fields')?.kernelList?.() || [];
     const o = table.origin;
     let n = 0;
-    for (const field of fields) {
-      if (n >= caps.zones) break;
-      const row = zoneOf(field, state.simTime || 0);
-      if (!row) continue;
+    const put = (a) => {
+      if (n >= caps.zones || !(a.r > 0)) return;
       const at = n++ * L.Z_W;
       z.fill(0, at, at + L.Z_W);
-      z[at + L.Z_X] = field.center.x - o.x;
-      z[at + L.Z_Z] = field.center.z - o.z;
-      z[at + L.Z_R] = field.radius;
-      z[at + L.Z_PULL] = row.pull;
-      z[at + L.Z_FALL] = row.fall;
-      z[at + L.Z_SWIRL] = row.swirl;
-      z[at + L.Z_POW] = row.pow;
-      z[at + L.Z_DAMP] = row.damp;
-      z[at + L.Z_SOFT] = row.soft;
-      z[at + L.Z_CREDIT] = field.ownerId === state.playerId ? 1 : 0;
-      z[at + L.Z_CONEX] = row.cone ? field.dir.x : 0;
-      z[at + L.Z_CONEZ] = row.cone ? field.dir.z : 0;
-      z[at + L.Z_CONEC] = row.cone ? Math.cos(field.halfAngleRad) : 0;
-    }
+      z[at + L.Z_X] = a.x - o.x;
+      z[at + L.Z_Z] = a.z - o.z;
+      z[at + L.Z_R] = a.r;
+      z[at + L.Z_PULL] = a.pull || 0;
+      z[at + L.Z_FALL] = a.fall || 0;
+      z[at + L.Z_SWIRL] = a.swirl || 0;
+      z[at + L.Z_POW] = a.pow || 0;
+      z[at + L.Z_DAMP] = a.damp || 0;
+      z[at + L.Z_SOFT] = a.soft || 0;
+      z[at + L.Z_HURT] = a.hurt || 0;
+      z[at + L.Z_SLOW] = a.slow || 0;
+      z[at + L.Z_FIRE] = a.fire || 0;
+      z[at + L.Z_CREDIT] = a.credit ? 1 : 0;
+      z[at + L.Z_SHAPE] = a.shape || 0;
+      z[at + L.Z_HALF] = a.half || 0;
+      if (a.cone || a.shape) { z[at + L.Z_CONEX] = a.dir.x; z[at + L.Z_CONEZ] = a.dir.z; }
+      z[at + L.Z_CONEC] = a.cone ? Math.cos(a.halfAngleRad) : 0;
+    };
+    const putField = (field, credit = field.ownerId === state.playerId) => {
+      const row = zoneOf(field, state.simTime || 0);
+      if (row) put({ ...row, x: field.center.x, z: field.center.z, r: field.radius, dir: field.dir,
+        halfAngleRad: field.halfAngleRad, credit });
+    };
+    for (const field of this.registry?.get?.('fields')?.kernelList?.() || []) putField(field);
+    for (const source of this.helpers.lightAreas?.values() || []) source(put, putField, state);
     h[L.H_ZN] = n;
   },
 
@@ -427,27 +440,6 @@ export const battle = {
     queuePhysicsImpulse(target, { x: dir.x * speed * mass, z: dir.z * speed * mass }, { tick: this.state.tick });
   },
 
-  /** Charges, bombs and detonators: the Brood's own reading of a blast (swarmBrood onExplosion). */
-  _onExplosion(payload) {
-    const t = this._table, state = this.state;
-    if (!t || !t.rows()) return;
-    const x = payload?.pos?.x, z = payload?.pos?.z, radius = payload?.radius;
-    if (!Number.isFinite(x) || !Number.isFinite(z) || !(radius > 0)) return;
-    const actor = payload.ownerId ?? payload.killerId ?? payload.provenance?.actorId;
-    const credited = state.playerId != null && actor === state.playerId;
-    if (!credited && payload.trigger === 'detonator_dart') return;
-    for (const i of t.disc(x, z, radius * 1.6)) {
-      const dx = t.x(i) - x, dz = t.z(i) - z;
-      const d = Math.hypot(dx, dz);
-      if (d <= radius * 1.05) {
-        t.hit(i, 2 * (t.world.body.HULL[i] + t.world.body.SHIELD[i]), L.C_BLAST, credited);
-      } else if (d <= radius * 1.6) {
-        const push = (1 - d / (radius * 1.6)) * 90 / (d || 1);
-        t.push(i, dx * push, dz * push, 0, credited);
-      }
-    }
-  },
-
   /** The Brood's credit rule: the pilot, a living hull on his side, or whatever the arena vouches for. */
   _credited(ownerId) {
     const state = this.state;
@@ -492,7 +484,7 @@ const ZONE_BODY = Object.freeze({ mass: 16, type: 'drone', team: 1, fieldRespons
 const STILL = Object.freeze({ x: 0, z: 0 });
 
 /** The zone row that stands for a field: exact for wells, repulsors, curls and cones (test/battle-core/fields.test.mjs).
- *  A ring-shaped well has no row of its own and is sampled near its core and rim. Sheets and lanes are stage 2. */
+ *  A ring-shaped well has no row of its own and is sampled near its core and rim. */
 export function zoneOf(field, simTime) {
   if (!field?.center || !(field.radius > 0) || !fieldAffectsBody(field, ZONE_BODY)) return null;
   const row = { pull: 0, swirl: 0, fall: 0, pow: field.falloff, damp: field.damping || 0, soft: 0, cone: false };
@@ -500,6 +492,9 @@ export function zoneOf(field, simTime) {
     const half = field.halfAngleRad;
     return { ...row, pull: -field.strength, damp: 0, cone: true, soft: Math.cos(half) - Math.cos(half + (field.edgeSoftRad || 0)) };
   }
+  if (field.kind === FIELD_KINDS.SHEET) return { ...row, pull: field.strength, damp: 0, shape: L.SHAPE_SHEET, half: field.halfWidth };
+  if (field.kind === FIELD_KINDS.LANE) return { ...row, pull: field.strength, damp: 0, shape: L.SHAPE_LANE, half: field.halfWidth };
+  if (field.kind === FIELD_KINDS.PLANE) return { ...row, shape: L.SHAPE_PLANE };
   if (field.kind === FIELD_KINDS.CURL) return { ...row, swirl: field.strength, pow: 1, damp: 0 };
   if (field.kind === FIELD_KINDS.REPULSOR) return { ...row, pull: -field.strength };
   if (field.kind !== FIELD_KINDS.WELL) return null;

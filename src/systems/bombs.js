@@ -47,6 +47,7 @@ import { bumpCollidesFlipEpoch, entityMembershipVersion } from '../world/livingW
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
 import { isRedBarrel } from '../data/redBarrel.js';
+import { slowOf } from '../core/battle/packFront.js';
 import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
 
 export const BOMB_TYPE = 'bomb';
@@ -628,6 +629,7 @@ export const bombs = {
   init(ctx) {
     this.destroy();
     Object.assign(this, { state: ctx.state, bus: ctx.bus, helpers: ctx.helpers, registry: ctx.registry });
+    if (this.helpers) (this.helpers.lightAreas ||= new Map()).set('bombs', (put, _field, state) => this._rowAreas(put, state));
     this._active = [];
     this._sweeps = [];
     this._targets = [];
@@ -1269,7 +1271,8 @@ export const bombs = {
         this.bus.emit('bombs:armed', { bombId: bomb.id, payloadId: d.bombId, pos: { x: bomb.pos.x, z: bomb.pos.z } });
       }
       if (d.phase === 'drift') {
-        if (d.armed && this._findTriggerVictim(state, bomb, d, x0, z0, dt, Math.max(0, (d.armedAt - start) / dt))) {
+        if (d.armed && (this._findTriggerVictim(state, bomb, d, x0, z0, dt, Math.max(0, (d.armedAt - start) / dt))
+          || this._rowAtFuze(state, bomb, d))) {
           this._prime(bomb, 'proximity', now);
         } else if (now >= d.detonateAt - BOMB_DRIFT.warningS) this._prime(bomb, 'fuze', now);
       }
@@ -1292,6 +1295,32 @@ export const bombs = {
     }
     for (const bomb of this._active) {
       if (bomb.alive && bomb.data.phase === 'field') this._tickField(bomb, state, Math.min(dt, now - bomb.data.fieldStartedAt));
+    }
+  },
+
+  /** A light enemy inside the fuze. Rows are the other side, so only the pilot's side's ordnance feels them. */
+  _rowAtFuze(state, bomb, d) {
+    if (!this.helpers?.pack?.any()) return false;
+    const team = state.entities.get(state.playerId)?.team;
+    if (d.ownerId !== state.playerId && (team == null || state.entities.get(d.ownerId)?.team !== team)) return false;
+    return !!this.helpers.pack.rowIn(bomb.pos, resolvedBombDef(d).triggerRadius);
+  },
+
+  /** A live field on the rows: the well pulls and crushes, tar drags and slows. */
+  _rowAreas(put, state) {
+    const now = simNow(state);
+    for (const bomb of this._active || EMPTY) {
+      if (!bomb.alive || bomb.data.phase !== 'field') continue;
+      const def = resolvedBombDef(bomb.data), f = def.field;
+      if (!f) continue;
+      const area = { x: bomb.pos.x, z: bomb.pos.z, r: def.radius, credit: bomb.data.ownerId === state.playerId };
+      if (f.kind === 'singularity') {
+        const envelope = bombFieldEnvelope(now, bomb.data.fieldStartedAt, f.durationS, f.endStrength ?? 1);
+        put({ ...area, pull: f.strength * envelope, pow: 1 });
+        put({ ...area, r: f.crushInnerRadius, hurt: f.crushDamage * 60 / f.tickEveryTicks });
+      } else if (f.kind === 'goo') {
+        put({ ...area, damp: f.dragPerS, pow: 1, slow: slowOf('status_goo') });
+      }
     }
   },
 
@@ -1551,7 +1580,7 @@ export const bombs = {
     };
     schedulePhysicalBlast(state, { center: pos, radius: def.radius, helpers: this.helpers, excludeId: originId,
       payload: { kind: 'bomb_blast', sourceId: ownerId, weaponId: def.id, baseImpulse: impulse, damage, damageType: def.damageType, heat: def.heat || 0, tangentRatio: def.tangentRatio || 0 },
-      alsoEligible: faunaBlastEligible, onBody: applyBody });
+      alsoEligible: faunaBlastEligible, statuses: def.statuses, onBody: applyBody });
     shoves.sort((a, b) => b.mag - a.mag || compareBombEntityIds(a, b));
     // SF-042: a blast reaches armed, still-drifting ordnance as a sympathetic primer — the
     // dramatic delayed second consequence, deterministic and bounded. Primes resolve through

@@ -129,7 +129,7 @@ export function createSwarmCardTricks(ctx) {
     bus.emit('charge:detonated', { pos: center, radius, hits: [], shoves: [], trigger: kind, ownerId: state.playerId });
     ownBlast = false;
     schedulePhysicalBlast(state, { center, radius, helpers, excludeId: state.playerId,
-      payload: { kind: 'impulse_charge', sourceId: state.playerId, damage: spec.damage, baseImpulse: 0 },
+      payload: { kind: 'impulse_charge', sourceId: state.playerId, damage: spec.damage, baseImpulse: 0 }, rowDv: spec.speed,
       onBody: (body) => {
         if (body.id === state.playerId) return;
         const dx = body.pos.x - center.x, dz = body.pos.z - center.z;

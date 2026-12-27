@@ -1003,10 +1003,12 @@ export const impulseCharges = {
       for (const origin of pending) {
         const neighbors = stickCandidatesNear(state, origin.pos, LIGHT_COOKOFF.radius, this._blastScratch);
         const hits = lightCookoffHits(origin, neighbors, { playerId: state.playerId });
-        if (!hits.length) continue;
         const creditId = state.playerId != null && origin.assistChain
           && isPlayerOwnedActor(state, origin.assistChain.rootActorId)
           ? state.playerId : origin.id;
+        const rows = this.helpers?.pack?.blast({ pos: origin.pos, radius: LIGHT_COOKOFF.radius, edge: 0,
+          damage: LIGHT_COOKOFF.damage, dv: Math.min(90, LIGHT_COOKOFF.impulse / 10), ownerId: creditId });
+        if (!hits.length && !rows?.hits) continue;
         const hitIds = [];
         const shoves = [];
         for (const hit of hits) {
@@ -1407,7 +1409,8 @@ export const impulseCharges = {
           if (!request && candidates === scratch) {
             appendProximityHullSupplements(state, candidates, hullPhysicsPartitionEpoch(), collidesFlipEpoch());
           }
-          if (this._repulsionTrapIntruded(e, d.ownerId, trapDef, candidates)) {
+          if (this._repulsionTrapIntruded(e, d.ownerId, trapDef, candidates)
+            || this._rowAtTrap(state, e, d.ownerId, trapDef)) {
             this._detonateOne(e, d, d.ownerId, state, 'proximity');
           }
         }
@@ -1509,6 +1512,13 @@ export const impulseCharges = {
       request.out.length = write;
     }
     return byCharge;
+  },
+
+  /** A light enemy inside the pilot's side's trap. Rows are the other side. */
+  _rowAtTrap(state, charge, ownerId, def) {
+    if (!this.helpers?.pack?.any()) return false;
+    if (ownerId !== state.playerId && charge.team !== state.entities.get(state.playerId)?.team) return false;
+    return !!this.helpers.pack.rowIn(charge.pos, def.triggerRadius);
   },
 
   _repulsionTrapIntruded(charge, ownerId, def, candidates) {
@@ -2023,7 +2033,9 @@ export const impulseCharges = {
       }
     };
     schedulePhysicalBlast(state, { center: pos, radius: blastQueryRadius, helpers: this.helpers, excludeId: opts.excludeId,
-      payload: { kind: 'impulse_charge', sourceId: ownerId, weaponId: opts.chargeId, baseImpulse: impulse * impulseMult, referenceVelocity: 80, damage: damage * damageMult, damageType: 'explosive' }, onBody: applyBody });
+      payload: { kind: 'impulse_charge', sourceId: ownerId, weaponId: opts.chargeId, baseImpulse: impulse * impulseMult, referenceVelocity: 80, damage: damage * damageMult, damageType: 'explosive' },
+      // An unrooted dart spares its own side's hulls; the light enemies are that side.
+      sparesRows: opts.excludeTeam != null, fullRadius: opts.fullRadius, onBody: applyBody });
 
     return { hits, shoves: freezeImpulseShoves(shoves) };
   },

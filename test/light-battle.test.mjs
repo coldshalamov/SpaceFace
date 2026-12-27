@@ -206,7 +206,7 @@ test('a mine left behind the last enemy can still be shot and blasted', () => {
   assert.equal(r.pack.count(), 0);
   assert.equal(r.pack.any(), true, 'physics still asks about bolts');
   assert.equal(r.pack.targetsNear({ x: 340, z: 50 }, 20).length, 1);
-  r.bus.emit('charge:detonated', { pos: { x: 340, z: 50 }, radius: 30, ownerId: 1 });
+  r.pack.blast({ pos: { x: 340, z: 50 }, radius: 30, damage: 40, ownerId: 1 });
   assert.equal(r.pack.targetsNear({ x: 340, z: 50 }, 20).length, 0);
 });
 

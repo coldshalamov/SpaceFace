@@ -2,11 +2,19 @@
 // Brood still runs it is asked too, and with an empty table every answer is exactly the Brood's own.
 import * as L from './battleLayout.js';
 import { burnOf } from '../../data/lightKinds.js';
+import { STATUS_DEFS } from '../../data/combatDefs.js';
+import { bombSurfaceFalloff } from '../../combat/bombDynamics.js';
+import { CRYO_LOCK_STATUS_ID, cryoLockControlScale } from '../../combat/cryoLock.js';
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
 /** The Brood's own cap on bodies cut by one line (swarmBrood DIRECT_HIT_MAX). */
 const LINE_HIT_MAX = 4;
 const ID = /^light:(\d+):(\d+)$/;
+/** A blast leaves what it throws out of control this long, and free of its top speed this long. Chosen. */
+export const LIGHT_BLAST = Object.freeze({ tumbleS: 1.2, flingS: 0.5 });
+/** The share of a status's slow a row takes: what the status takes off a ship's movement. */
+export const slowOf = (id) => id === CRYO_LOCK_STATUS_ID ? 1 - cryoLockControlScale(1)
+  : 1 - (STATUS_DEFS.find((d) => d.id === id)?.effects?.multipliers?.movement ?? 1);
 
 const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collision' ? L.C_CRASH
   : cause === 'fire' ? L.C_FIRE : cause === 'tether' ? L.C_ROPE : L.C_SHOT;
@@ -63,9 +71,27 @@ export function createPackFront(io) {
 
   const finiteXZ = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
+  /** What a status on a blast does to a row: fire, a slow, loss of control. */
+  function afflict(t, i, statuses) {
+    for (const status of statuses) {
+      const fire = burnOf({ statuses: [status] });
+      if (fire.seconds > 0) t.burn(i, fire.seconds, fire.heat);
+      else if (status.id === 'status_tumbling') t.tumble(i, LIGHT_BLAST.tumbleS);
+      else t.mire(i, slowOf(status.id));
+    }
+  }
+
+  /**
+   * THE blast rule for rows: full strength at the middle of a body's near side, falling in a straight line to
+   * `edge` at the rim (bombSurfaceFalloff, the Bomb's own law). `anyone` lets a blast that is not the pilot's
+   * still hurt; it just claims and pays nothing.
+   */
   function strikeRows(t, { pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
-    halfAngleDeg = 0, maxHits = Infinity, ownerId } = {}) {
-    if (!finiteXZ(pos) || !(radius > 0) || !io.credited(ownerId)) return NO_STRIKE;
+    halfAngleDeg = 0, maxHits = Infinity, ownerId, anyone = false, tangent = 0, statuses = null, fullRadius = 0 } = {}) {
+    if (!finiteXZ(pos) || !(radius > 0)) return NO_STRIKE;
+    const credited = io.credited(ownerId);
+    if (!credited && !anyone) return NO_STRIKE;
+    const blast = cause === 'explosive';
     const found = [];
     for (const i of t.disc(pos.x, pos.z, radius)) {
       if (!targetable(t, i)) continue;
@@ -78,7 +104,7 @@ export function createPackFront(io) {
         if (off > halfAngleDeg * Math.PI / 180 + Math.asin(Math.min(1, r / d))) continue;
       }
       found.push({ i, d, nx: d > 1e-4 ? dx / d : 0, nz: d > 1e-4 ? dz / d : 1,
-        share: 1 - (1 - edge) * Math.min(1, Math.max(0, d - r) / radius) });
+        share: edge + (1 - edge) * bombSurfaceFalloff(d, r, radius) });
     }
     if (found.length > maxHits) {
       found.sort((a, b) => a.d - b.d || a.i - b.i);
@@ -87,9 +113,19 @@ export function createPackFront(io) {
     let killed = 0;
     for (const hit of found) {
       const push = dv * hit.share;
-      if (push) t.push(hit.i, hit.nx * push, hit.nz * push, flingS, true);
+      if (push) {
+        // A cross-current bends the push and keeps its size (the Havoc bomb).
+        const norm = Math.hypot(1, tangent);
+        const x = (hit.nx - hit.nz * tangent) / norm, z = (hit.nz + hit.nx * tangent) / norm;
+        // Thrown by a blast, a row tumbles and bowls into its neighbours; the claim travels with it.
+        t.push(hit.i, x * push, z * push, blast ? Math.max(flingS, LIGHT_BLAST.flingS) : flingS, credited);
+        if (blast) t.tumble(hit.i, LIGHT_BLAST.tumbleS);
+      }
+      if (statuses) afflict(t, hit.i, statuses);
       if (damage > 0) {
-        t.hit(hit.i, damage * hit.share, causeOf(cause), true);
+        // Full damage out to fullRadius, then the same line down to the rim (impulse charges; the push keeps falling).
+        const share = fullRadius > 0 && radius > fullRadius ? Math.min(1, hit.share * radius / (radius - fullRadius)) : hit.share;
+        t.hit(hit.i, damage * share, causeOf(cause), credited);
         if (t.dead(hit.i)) killed++;
       }
     }
@@ -104,7 +140,40 @@ export function createPackFront(io) {
     return t.live(i, Number(match[2])) ? { t, i } : null;
   }
 
+  /** A row by id, hurt whoever the owner is; only the pilot's own work claims it. */
+  function wound(id, damage, ownerId, cause = 'explosive') {
+    const row = parse(id);
+    if (!row) return false;
+    row.t.hit(row.i, damage, causeOf(cause), io.credited(ownerId));
+    return true;
+  }
+
   const pack = {
+    wound,
+
+    /** A one-off blast on the rows only, whoever set it off. The old Brood hears blasts through their events. */
+    blast(request) {
+      const t = active();
+      return t ? strikeRows(t, { cause: 'explosive', edge: 0, ...request, anyone: true }) : NO_STRIKE;
+    },
+
+    /** Every live enemy row touching a disc, for a room law with its own shape: visit(table, slot). */
+    visit(pos, radius, fn) {
+      const t = active();
+      if (!t || !finiteXZ(pos) || !(radius > 0)) return;
+      for (const i of t.disc(pos.x, pos.z, radius)) if (t.world.mark.CLASS[i] === L.ENEMY && !t.dead(i)) fn(t, i);
+    },
+
+    /** The nearest live enemy row whose centre is within `radius` and passes `test`, or null. */
+    rowIn(pos, radius, test = null) {
+      let best = null, nearest = radius;
+      pack.visit(pos, radius, (t, i) => {
+        const d = Math.hypot(t.x(i) - pos.x, t.z(i) - pos.z);
+        if (d <= nearest && (!test || test(t, i))) { nearest = d; best = target(t, i); }
+      });
+      return best;
+    },
+
     strike(request) {
       const b = io.brood()?.strike(request);
       const t = active();

@@ -3374,5 +3374,5 @@
       }
     }
   },
-  "changeReason": "Blood battle in the HUD and camera (job D5): one reader of the light rows feeds the halo, map, threat count and near zoom, before the per-ship crowd readers are deleted in stage 4 (D6, R8). No existing limit raised."
+  "changeReason": "Blood battle, hazards on the light rows (jobs Z2, Z3): room fields, mines, bombs, charges and totems reach rows through the one zone writer and strike door, before their per-enemy loops are deleted in stage 4 (R8). No existing limit raised."
 }

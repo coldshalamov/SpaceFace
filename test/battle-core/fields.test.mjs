@@ -20,6 +20,11 @@ function make(kind, def, x, z, dir = { x: 1, z: 0 }) {
   if (field.kind === 'repulsor') row.PULL = -field.strength;
   if (field.kind === 'curl') { row.SWIRL = field.strength; row.POW = 1; row.DAMP = 0; }
   if (field.kind === 'cone') { const h = field.halfAngleRad, s = field.edgeSoftRad; Object.assign(row, { PULL: -field.strength, CONEX: field.dir.x, CONEZ: field.dir.z, CONEC: Math.cos(h), SOFT: Math.cos(h) - Math.cos(h + s), DAMP: 0 }); }
+  // Sheets, lanes and planes: a shape, an axis and a half width.
+  const axis = { CONEX: field.dir.x, CONEZ: field.dir.z, HALF: field.halfWidth, DAMP: 0 };
+  if (field.kind === 'sheet') Object.assign(row, axis, { SHAPE: L.SHAPE_SHEET, PULL: field.strength });
+  if (field.kind === 'lane') Object.assign(row, axis, { SHAPE: L.SHAPE_LANE, PULL: field.strength });
+  if (field.kind === 'plane') Object.assign(row, axis, { SHAPE: L.SHAPE_PLANE, DAMP: field.damping });
   return { field, row };
 }
 const CURL = { kind: 'curl', radius: 200, strength: 220 };
@@ -55,6 +60,10 @@ function single(name, pick, rounds, limit, classes = [L.ENEMY]) {
   console.log(`${name.padEnd(34)} ${String(n).padStart(6)} bodies  mean ${(sum / n).toFixed(4)}  worst ${worst.toFixed(4)}  (largest accel ${biggest.toFixed(0)}, at cap ${capped})  limit ${limit}`);
 }
 const at = (R) => [R() * 600 - 300, R() * 600 - 300];
+const aimed = (kind, def) => (R) => { const a = R() * 6.2832; return [make(kind, def, ...at(R), { x: Math.cos(a), z: Math.sin(a) })]; };
+single('scoop sheet (collects to the line)', aimed('sheet', { kind: 'sheet', radius: 260, halfWidth: 70, strength: 400, falloff: 1.3 }), 40, 1.5);
+single('lane (carries along)', aimed('lane', { kind: 'lane', radius: 300, halfWidth: 60, strength: 300 }), 40, 0.05);
+single('plane (stops speed into its face)', aimed('plane', { kind: 'plane', radius: 180, strength: 1, damping: 3 }), 40, 0.5);
 single('gravity well (240, damp, pow 1.6)', (R) => [make('well', FIELD_DEFS.well, ...at(R))], 50, 1.5);
 single('anchor snare (185, pow 1.15)', (R) => [make('well', FIELD_DEFS.anchorSnare, ...at(R))], 20, 1.5);
 single('repulsor push (300, pow 1.3)', (R) => [make('repulsor', FIELD_DEFS.repulsor, ...at(R))], 50, 1.5);

@@ -277,7 +277,7 @@ export const mines = {
         }
         if (data.playerThrown) continue;
       }
-      const victim = this._findTriggerVictim(state, mine, data);
+      const victim = this._findTriggerVictim(state, mine, data) || this._rowVictim(state, mine, data);
       if (victim) {
         this._triggerMine(state, mine, data, victim);
         continue;
@@ -288,7 +288,7 @@ export const mines = {
       // A01-05 Magnet Hull take: an enemy mine inside the hull's lure radius drifts
       // toward the pilot. The fuze above still owns what the drifted body meets.
       this._driftEnemyMineTowardPlayer(state, mine, data, stepS);
-      const strike = this._findStrikingMass(state, mine, stepS);
+      const strike = this._findStrikingMass(state, mine, stepS) || this._strikingRow(mine);
       if (strike) this._strikeMine(state, mine, data, strike);
     }
   },
@@ -531,6 +531,25 @@ export const mines = {
     return best;
   },
 
+  /** A light enemy inside the fuze of a mine on the pilot's side. An arena mine wants the pilot to have put it
+   *  there, as it does for a hull. */
+  _rowVictim(state, mine, data) {
+    const pack = this.helpers?.pack;
+    if (!pack?.any() || !mineFightsForPilot(state, mine, data)) return null;
+    const arena = data.ownerId === 'survival-arena' && state.run?.ruleset === SWARM_RULESET
+      && data.playerThrown !== true && data.playerPushed !== true;
+    const r = Number.isFinite(data.triggerRadius) ? data.triggerRadius : MINE_TRIGGER_RADIUS;
+    return pack.rowIn(mine.pos, r, arena ? (t, i) => t.claimed(i) : null);
+  },
+
+  /** A light enemy the pilot threw, crossing an enemy mine at the throw floor. */
+  _strikingRow(mine) {
+    const radius = (mine.radius > 0 ? mine.radius : 6) + 12;
+    const row = this.helpers?.pack?.rowIn(mine.pos, radius, (t, i) => t.claimed(i) && t.world.body.FLUNG[i] > 0
+      && Math.hypot(t.world.body.VX[i], t.world.body.VZ[i]) >= MINE_STRIKE_MIN_SPEED);
+    return row ? { body: row, custody: 'throw', speed: Math.hypot(row.vel.x, row.vel.z) } : null;
+  },
+
   /**
    * inf-mine-strike — the mass the pilot hurled into this mine during the last step, or null.
    * A strike is physical contact, not proximity: the body's swept path RELATIVE to the mine
@@ -654,7 +673,12 @@ export const mines = {
         ...(struck ? { struck: true } : null),
       });
     }
-    if (request) this._routeDamage(request);
+    // A row is not an entity: its wound goes through the pack, on the same credit.
+    if (request) {
+      // A row the pilot put there is already claimed, so an arena mine's own name pays him only for those.
+      if (victim.type === 'brood') this.helpers.pack.wound(victim.id, damage, request.attackerId);
+      else this._routeDamage(request);
+    }
     if (this.bus) {
       this.bus.emit('mines:detonated', {
         mineId: mine.id,

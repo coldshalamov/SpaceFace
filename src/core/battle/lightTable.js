@@ -92,6 +92,15 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
       body.HEAT[slot] = Math.max(body.HEAT[slot], heat);
       return true;
     },
+    /** Out of control: no steering, no attacks, and it hurts what it runs into. */
+    tumble(slot, seconds) {
+      body.TUMBLE[slot] = Math.max(body.TUMBLE[slot], seconds);
+      body.SPIN[slot] = (body.SEED[slot] - 0.5) * 4;
+    },
+    /** A slow, 0..1, that bt_move wears off. */
+    mire(slot, share) { if (share > 0) body.MIRE[slot] = Math.max(body.MIRE[slot], Math.min(1, share)); },
+    /** True while the pilot owns what happens to this row. */
+    claimed: (slot) => body.CREDIT[slot] > 0,
     push: (slot, dvx, dvz, fling = 0, credited = false) => world.call.push(slot, dvx, dvz, fling, credited ? CREDIT_S : 0),
     /** One step's passes, in the contract's order. The caller has written f, o, z and any spawns. */
     run() {
