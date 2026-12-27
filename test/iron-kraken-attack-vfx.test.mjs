@@ -53,9 +53,11 @@ for (const beatId of ['siphon_jet', 'arm_rake', 'ink_ring']) {
         const meshes = visibleMeshes(fx);
         for (let i = 0; i < meshes.length; i++) {
           const mesh = meshes[i], positions = mesh.geometry.attributes.position;
+          const bound = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
           for (let j = 0; j < positions.count; j++) {
             world.fromBufferAttribute(positions, j).applyMatrix4(mesh.matrixWorld);
             assert.ok(circleIntersectsBossShape(world, 0.0001, shapes[i]), `${beatId} vertex ${j} left its damage footprint`);
+            assert.ok(bound.containsPoint(world), `${beatId} vertex ${j} escaped its live draw bound`);
           }
         }
       };
@@ -66,6 +68,51 @@ for (const beatId of ['siphon_jet', 'arm_rake', 'ink_ring']) {
     } finally { run.fx.dispose(); }
   });
 }
+
+test('Kraken culling follows the locked attack through a lunge, resize and release', () => {
+  const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 1000);
+  camera.position.y = 300;
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const id of ['siphon_jet', 'arm_rake', 'ink_ring']) {
+    const run = fixture(id);
+    try {
+      const shape = run.fight.cast.shapes[0], mesh = visibleMeshes(run.fx)[0];
+      const drawn = () => mesh.visible && (!mesh.frustumCulled || frustum.intersectsObject(mesh));
+      if (shape.kind === 'lane') {
+        Object.assign(shape.a, { x: 500, z: 0 });
+        Object.assign(shape.b, { x: 350, z: 0 });
+      } else {
+        Object.assign(shape, { x: 500, z: 0, heading: Math.PI, inner: 40, outer: 150 });
+      }
+      run.update();
+      assert.equal(drawn(), false);
+      // Only the far tip enters the camera. The boss itself is even farther away.
+      run.entity.pos.x = 800;
+      run.entity.rot = -1.1;
+      if (shape.kind === 'lane') shape.b.x = 49.9;
+      else { shape.outer = 450.1; shape.halfAngle = 1.4; }
+      run.update({ reducedMotion: true });
+      assert.equal(drawn(), true);
+      if (shape.kind === 'sector') {
+        const bound = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+        for (const r of [shape.inner, shape.outer]) for (const side of [-1, 1]) {
+          const a = shape.heading + side * shape.halfAngle;
+          assert.ok(bound.containsPoint(new THREE.Vector3(
+            shape.x + r * Math.cos(a), mesh.scale.y, shape.z + r * Math.sin(a))));
+        }
+      }
+      beginRecovery(run);
+      assert.equal(drawn(), true);
+      run.root.position.x += 2000;
+      run.root.updateMatrixWorld(true);
+      assert.equal(drawn(), false);
+    } finally { run.fx.dispose(); }
+  }
+});
 
 test('pressure and sector meshes are closed manufactured volumes, without points/cards', () => {
   const resources = getIronKrakenAttackVfxResources();

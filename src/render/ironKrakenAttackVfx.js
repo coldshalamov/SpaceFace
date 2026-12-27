@@ -255,8 +255,9 @@ export function createIronKrakenAttackVfx(root, profile) {
     const material = fieldMaterial(), mesh = new THREE.Mesh(g.jet, material);
     mesh.name = `kraken_attack_slot_${i}`; mesh.visible = false;
     mesh.castShadow = mesh.receiveShadow = false;
-    // Shader uses the exact live dimensions. Four bounded draws avoid a shader/CPU box mismatch.
-    mesh.frustumCulled = false; mesh.renderOrder = 5; group.add(mesh);
+    // Slots can carry different live dimensions on the same shared geometry.
+    mesh.boundingSphere = new THREE.Sphere();
+    mesh.renderOrder = 5; group.add(mesh);
     slots.push({ mesh, material, visible: false, active: false, castId: null, shapeIndex: -1,
       kind: 0, born: 0, releaseAt: 0, lastFlow: 0, progress: 0, seen: false,
       shape: { kind: 'lane', a: { x: 0, z: 0 }, b: { x: 0, z: 0 }, radius: 1,
@@ -288,11 +289,31 @@ export function createIronKrakenAttackVfx(root, profile) {
   function project(slot, entity) {
     ironKrakenAttackLocalFrame(slot.shape, entity, frame);
     slot.mesh.position.set(frame.x, 0, frame.z); slot.mesh.rotation.set(0, frame.yaw, 0);
-    if (slot.kind === 0) slot.mesh.scale.set(frame.length, frame.radius, frame.radius);
-    else {
-      slot.mesh.scale.set(frame.outer, profile.coreRadius * (slot.kind === 2 ? .26 : .11), frame.outer);
-      slot.material.uniforms.uInner.value = frame.inner / frame.outer;
-      slot.material.uniforms.uHalfAngle.value = frame.halfAngle;
+    const { scale, boundingSphere: sphere, geometry } = slot.mesh;
+    const uniforms = slot.material.uniforms;
+    // Preserve the sort centre. The unscaled attack root only translates and
+    // turns, so divide the physical bound by the max axis Three reapplies.
+    if (slot.kind === 0) {
+      if (scale.x === frame.length && scale.y === frame.radius && sphere.radius >= 0) return;
+      scale.set(frame.length, frame.radius, frame.radius);
+      sphere.center.copy(geometry.boundingSphere.center);
+      // Jet cross-section stays below .90 * .99 + sqrt(2) * .025 including bow.
+      sphere.radius = Math.hypot(frame.length * .5, frame.radius) / Math.max(frame.length, frame.radius);
+    } else {
+      const height = profile.coreRadius * (slot.kind === 2 ? .26 : .11);
+      const inner = frame.inner / frame.outer;
+      if (scale.x === frame.outer && scale.y === height && uniforms.uInner.value === inner
+        && uniforms.uHalfAngle.value === frame.halfAngle && sphere.radius >= 0) return;
+      scale.set(frame.outer, height, frame.outer);
+      uniforms.uInner.value = inner;
+      uniforms.uHalfAngle.value = frame.halfAngle;
+      sphere.center.copy(geometry.boundingSphere.center);
+      // Shader folds vanish at the angular and radial limits. The farthest
+      // point is an inner or outer corner, with |y| <= .57 + .23 + .13 + .055.
+      const cx = sphere.center.x * frame.outer;
+      const twice = 2 * cx * Math.cos(frame.halfAngle);
+      const radialSq = cx * cx + Math.max(frame.inner * (frame.inner - twice), frame.outer * (frame.outer - twice));
+      sphere.radius = Math.sqrt(radialSq + height * height) * 1.00001 / Math.max(frame.outer, height);
     }
   }
 
@@ -327,6 +348,7 @@ export function createIronKrakenAttackVfx(root, profile) {
         if (!slot) continue; // Decoration cannot evict a current authoritative active shape.
         slot.born = clock - age; slot.castId = cast.id; slot.shapeIndex = shapeIndex;
         slot.kind = kind; slot.mesh.geometry = kind === 0 ? g.jet : kind === 1 ? g.rake : g.ink;
+        slot.mesh.boundingSphere.makeEmpty();
       }
       slot.active = slot.visible = slot.seen = true; slot.progress = progress; slot.lastFlow = age;
       const retained = slot.shape; retained.kind = shape.kind;
