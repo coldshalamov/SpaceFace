@@ -20,7 +20,15 @@ test('borrowed Ceres cable uses the resident pool, follows both sockets, and ret
   fx.update(state);
   assert.equal(fx.count, 1);
   assert.equal(fx.lines[0], line);
-  assert.deepEqual(fx.a, { x: 10, z: 22 }); assert.deepEqual(fx.b, { x: 110, z: 117 });
+  const position = p => [p.x, p.y, p.z];
+  assert.deepEqual(position(fx.a), [10, 1.5, 22]);
+  assert.deepEqual(position(fx.b), [110, 1.5, 117]);
+  state.entities.get(2).pos.y = 14;
+  state.entities.get(3).pos.y = -8;
+  fx.update(state);
+  assert.deepEqual(position(fx.a), [10, 15.5, 22]);
+  assert.deepEqual(position(fx.b), [110, -6.5, 117]);
+  assert.deepEqual([fx.curve.ay, fx.curve.by], [15.5, -6.5]);
   assert.ok(fx.mesh.visible && fx.surface.geometry.drawRange.count > 0);
   assert.equal(JSON.stringify(line), before, 'presentation never mutates the constraint');
   state.settings.video.motionReduce = true; state.settings.accessibility.flashReduce = true;

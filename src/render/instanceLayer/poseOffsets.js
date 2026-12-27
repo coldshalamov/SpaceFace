@@ -19,7 +19,7 @@ const priorAutoUpdate = new WeakMap();
 function hullRotation(pose, local) {
   const valid = local?.positionValid;
   return rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
-    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || (pose?.isPlayer && pose.pitch ? 'ZYX' : 'XYZ'));
+    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || ((pose?.isPlayer || pose?._chaseFlight) && pose.pitch ? 'ZYX' : 'XYZ'));
 }
 
 // Invert the socket transform at a real hit. A vent then travels with the
