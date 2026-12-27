@@ -37,42 +37,108 @@ function cut(parts, tint, bottom, top, y0, y1, segments = 24) {
     for (let i = 0; i < n.length; ++i) n[i] = -n[i];
   }
   parts.push(fitting(geo, tint));
+  return geo;
+}
+
+// One end of a red barrel. Each course starts where the last one ends,
+// including the safety band. Leave no second wall under the crimp.
+function pressureHead() {
+  const half = [], sides = 16;
+  let radius = .619, height = 0;
+  function band(tint, r, y, foot, edge) {
+    const { position, color, uv } = cut(half, tint, radius, r, height, y, sides).attributes;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), z = position.getZ(i), h = position.getY(i);
+      // Four folded dogs at 45 degrees bite into the lacquer. Keep the
+      // spaces between them bright red, even when the drum turns over.
+      const underDog = h > .39 && h < .6 && Math.abs(Math.abs(x) - Math.abs(z)) < .04;
+      const k = (i <= sides ? edge : foot) * (underDog ? .27 : 1);
+      color.setXYZ(i, tint[0] * k, tint[1] * k, tint[2] * k);
+      // Continuous scuffed stock across the dish and into the socket.
+      if (height > .65) uv.setXY(i, .45 + x * .14, .25 + z * .14);
+      else uv.setXY(i, (i % (sides + 1)) / sides, .17 + h * .24);
+    }
+    radius = r;
+    height = y;
+  }
+  band(OXIDE, .619, .297, 1.13, .57);
+  band(OCHRE, .634, .371, .76, 1.08);
+  band(LACQUER, .64, .445, .94, .42);
+  band(IRON, .678, .479, .36, 1);
+  band(WEAR, .678, .526, .65, 1.13);
+  band(IRON, .638, .568, 1, .35);
+  band(LACQUER, .567, .666, .47, 1.06);
+  band(WEAR, .524, .702, .71, 1.14);
+  band(IRON, .482, .679, 1, .3);
+  band(OXIDE, .292, .709, .97, .39);
+  band(IRON, .253, .806, .29, 1.24);
+  band(WEAR, .211, .815, .96, .64);
+  band(IRON, .186, .744, .77, .16);
+  band(IRON, 0, .741, .15, .23);
+  return half;
+}
+
+function drumHardware() {
+  const positions = [], colors = [], uv = [], indices = [];
+  function face(points, tint, gain) {
+    const start = positions.length / 3;
+    for (const [i, p] of points.entries()) {
+      positions.push(...p);
+      const k = gain[i];
+      colors.push(tint[0] * k, tint[1] * k, tint[2] * k);
+      uv.push(.47 + .14 * p[0], .24 + .11 * p[2]);
+      if (i > 1) indices.push(start, start + i - 1, start + i);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i + .5) * Math.PI / 2;
+    const rail = x => [[.41, .618], [.47, .708], [.54, .708], [.61, .588]].map(([y, z]) =>
+      [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)]);
+    const l = rail(-.076), r = rail(.076);
+    face([l[0], r[0], r[1], l[1]], IRON, [.18, .18, 1, 1]);
+    face([l[1], r[1], r[2], l[2]], i % 2 ? BURNISHED : OCHRE, [.85, 1.13, 1, .81]);
+    face([l[2], r[2], r[3], l[3]], IRON, [1, 1, .16, .16]);
+    face(l, IRON, [.24, 1, 1, .21]);
+    face(r.reverse(), IRON, [.21, 1, 1, .24]);
+  }
+  // Two raised halves leave a real key slot below the protective rim.
+  for (const s of [-1, 1]) {
+    const crown = [], base = [], light = [];
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * .45, x = s * Math.cos(a), z = -s * Math.sin(a);
+      crown.push([x * .163, .791, z * .163]);
+      base.push([x * .177, .738, z * .177]);
+      light.push(.76 + .39 * Math.cos(a));
+    }
+    face(crown, OCHRE, light);
+    for (let i = 0; i < 7; ++i) {
+      const j = (i + 1) % 7;
+      face([base[i], base[j], crown[j], crown[i]], i === 6 ? IRON : BRASS, [.2, .2, 1, 1]);
+    }
+  }
+  // Fold the warning diamond over the two facets meeting on the spine.
+  const mark = (x, y, lift) => [x, y, .619 + lift - Math.abs(x) * Math.tan(Math.PI / 16)];
+  for (const [w, lift, tint] of [[.234, .003, IRON], [.208, .007, OCHRE]]) {
+    const bottom = mark(0, -w, lift), top = mark(0, w, lift);
+    face([bottom, mark(w, 0, lift), top], tint, [.84, 1, 1]);
+    face([bottom, top, mark(-w, 0, lift)], tint, [.84, 1, .91]);
+  }
+  for (const [lo, hi] of [[-.131, -.068], [-.038, .121]]) {
+    face([mark(-.032, lo, .016), mark(.032, lo, .016), mark(.032, hi, .016), mark(-.032, hi, .016)],
+      IRON, [.17, .17, .24, .24]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function pressureDrum() {
-  const parts = [];
-  // Lay the drum on its side. The spray stamp sits on the upper cheek and
-  // the two end faces show the same orange valve inside a black crumple rim.
-  const skin = new THREE.CylinderGeometry(.619, .619, 1.27, 20, 1, true, -Math.PI);
-  parts.push(fitting(skin, OXIDE, 0, .119, 1, .762));
-  for (const sign of [-1, 1]) {
-    const half = [];
-    cut(half, LACQUER, .632, .632, .22, .45, 20);
-    cut(half, IRON, .633, .678, .452, .492, 20);
-    cut(half, WEAR, .678, .678, .492, .524, 20);
-    cut(half, IRON, .678, .648, .524, .57, 20);
-    cut(half, LACQUER, .646, .579, .57, .666, 20);
-    cut(half, IRON, .579, .508, .666, .706, 20);
-    cut(half, WEAR, .508, .48, .706, .709, 20);
-    cut(half, OXIDE, .48, .253, .709, .737, 20);
-    cut(half, IRON, .253, .226, .737, .795, 10);
-    cut(half, OCHRE, .226, 0, .795, .815, 10);
-    half.push(fitting(new THREE.BoxGeometry(.11, .065, .41), IRON).translate(0, .834, 0));
-    for (let i = 0; i < 6; i++) {
-      const latch = fitting(new THREE.BoxGeometry(.113, .184, .061), i % 3 ? IRON : OCHRE);
-      half.push(latch.translate(0, .53, .657).rotateY((i + .5) * Math.PI / 3));
-    }
-    for (const geo of half) parts.push(sign < 0 ? geo.rotateX(Math.PI) : geo);
-  }
-  // The yellow locking bands and central explosive diamond survive a long view.
-  for (const sign of [-1, 1]) cut(parts, OCHRE, .634, .634, sign * .35 - .035, sign * .35 + .035, 20);
-  for (const sign of [-1, 1]) {
-    const plaque = fitting(new THREE.BoxGeometry(.32, .32, .042), OCHRE).rotateZ(Math.PI / 4);
-    parts.push(plaque.translate(0, 0, sign * .63));
-    parts.push(fitting(new THREE.BoxGeometry(.056, .17, .023), IRON).translate(0, .039, sign * .66));
-    parts.push(fitting(new THREE.BoxGeometry(.056, .056, .023), IRON).translate(0, -.099, sign * .66));
-  }
-  return mergeCompatibleGeometries(parts).rotateX(-Math.PI / 2);
+  const half = mergeCompatibleGeometries([...pressureHead(), drumHardware()]);
+  return mergeCompatibleGeometries([half, half.clone().rotateX(Math.PI)]).rotateX(-Math.PI / 2);
 }
 
 export function buildVolatileDrum(entity, enamel) {
@@ -90,29 +156,63 @@ export function buildVolatileDrum(entity, enamel) {
 // The nuisance on the rail is a flying public address horn. Its motor pods
 // double as earphones. The repair crew tapes the cracked flare back together.
 function loudhailer(taped) {
-  const porcelain = [2.9, 2.57, 1.82];
+  const porcelain = [2.92, 2.56, 1.79];
+  const soot = [.058, .079, .11];
   const parts = [];
-  cut(parts, IRON, .27, .39, -.64, -.49, 12);
-  cut(parts, OCHRE, .39, .39, -.49, -.255, 12);
-  cut(parts, WEAR, .39, .25, -.255, -.133, 12);
-  cut(parts, IRON, .25, .25, -.133, .024, 12);
-  cut(parts, porcelain, .26, .59, .024, .44, 16);
-  cut(parts, OXIDE, .59, .61, .44, .57, 16);
-  cut(parts, porcelain, .61, .52, .57, .598, 16);
-  // Reverse winding inside the horn, so only one side ever needs shading.
-  cut(parts, IRON, .52, .29, .598, .243, 16);
-  cut(parts, IRON, .29, .136, .243, .242, 16);
-  cut(parts, WEAR, .136, .182, .242, .441, 10);
-  cut(parts, OCHRE, .182, 0, .441, .49, 10);
-  parts.push(fitting(new THREE.CircleGeometry(.27, 12), IRON).rotateX(Math.PI / 2).translate(0, -.64, 0));
+  // Sample one worn ingot across the flare. The coil casts a shadow in
+  // the throat and the raised red rim catches against the deck.
+  function band(tint, r0, r1, y0, y1, n, start, end, xOffset = 0) {
+    const g = cut(parts, tint, r0, r1, y0, y1, n);
+    const { position, color, uv } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), z = position.getZ(i);
+      const k = i > n ? start : end;
+      color.setXYZ(i, tint[0]*k, tint[1]*k, tint[2]*k);
+      uv.setXY(i, .48 + (x + xOffset)*.13, .27 + z*.14 + position.getY(i)*.03);
+    }
+    if (xOffset) g.translate(xOffset, 0, 0);
+  }
+  band(IRON, .27, .39, -.64, -.49, 10, .58, 1.25);
+  band(OCHRE, .39, .39, -.49, -.255, 10, 1, .65);
+  band(WEAR, .39, .25, -.255, -.133, 10, .75, .39);
+  band(IRON, .25, .25, -.133, .024, 10, .33, .76);
+  parts.push(fitting(new THREE.CircleGeometry(.27, 10), IRON).rotateX(Math.PI / 2).translate(0, -.64, 0));
+  band(porcelain, .25, .59, .024, .44, 16, .54, 1);
+  band(OXIDE, .59, .616, .44, .57, 16, .72, 1.21);
+  band(porcelain, .616, .524, .57, .598, 16, .93, .81);
+  band(WEAR, .524, .3, .598, .243, 16, .84, .19);
+  band(soot, .3, .129, .243, .232, 16, .93, .62);
+  band(IRON, .129, .196, .232, .424, 10, .36, 1.33);
+  band(OCHRE, .196, .131, .424, .489, 10, .6, 1.23);
+  band(OCHRE, .131, .061, .489, .478, 10, 1, .56);
+  parts.push(fitting(new THREE.CircleGeometry(.061, 10), soot).rotateX(-Math.PI/2).translate(0, .478, 0));
+
   for (const s of [-1, 1]) {
-    parts.push(fitting(new THREE.BoxGeometry(.366, .136, .238), WEAR).translate(s * .478, -.265, 0));
-    parts.push(fitting(new THREE.CylinderGeometry(.183, .215, .43, 8), IRON).translate(s * .703, -.25, 0));
-    parts.push(fitting(new THREE.CylinderGeometry(.138, .156, .07, 8), OCHRE).translate(s * .703, -.019, 0));
-    parts.push(fitting(new THREE.CylinderGeometry(.10, .119, .05, 8), OXIDE).translate(s * .703, .027, 0));
+    const x = s * .714;
+    parts.push(fitting(new THREE.BoxGeometry(.31, .156, .238), WEAR).translate(s * .465, -.26, 0));
+    // Side cans with a rolled mouth and a recessed cut-out switch.
+    band(IRON, .095, .213, -.496, -.395, 8, .62, 1.42, x);
+    band(IRON, .213, .213, -.395, -.08, 8, .78, 1.07, x);
+    band(OCHRE, .213, .191, -.08, -.02, 8, .74, 1.13, x);
+    band(WEAR, .191, .129, -.02, -.026, 8, 1, .62, x);
+    band(soot, .129, .102, -.026, -.051, 8, 1, .61, x);
+    band(OXIDE, .102, .079, -.051, -.009, 8, .79, 1.23, x);
+    parts.push(fitting(new THREE.CircleGeometry(.079, 8), LACQUER)
+      .rotateX(-Math.PI/2).translate(x, -.009, 0));
+    parts.push(fitting(new THREE.CircleGeometry(.095, 8), soot).rotateX(Math.PI/2).translate(x, -.496, 0));
     if (taped) {
-      parts.push(fitting(new THREE.BoxGeometry(1.03, .026, .156), s > 0 ? OCHRE : WEAR)
-        .rotateY(s * .72).translate(0, .619 + s * .014, 0));
+      // Creased tape bridges the break, then folds over both lips.
+      const tape = new THREE.PlaneGeometry(1.28, .151, 6, 1).rotateX(-Math.PI/2);
+      const { position, uv } = tape.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const j = i % 7, edge = Math.abs(j-3), side = Math.sign(j-3);
+        const px = side * [0, .48, .592, .61][edge], pz = position.getZ(i) - s*.043;
+        const col = edge === 0 ? (s > 0 ? .624 : .603) : [.6, .608, .594, .493][edge];
+        position.setXYZ(i, px, col, pz);
+        uv.setX(i, .5 + px * .72);
+      }
+      tape.computeVertexNormals();
+      parts.push(fitting(tape, s > 0 ? OCHRE : porcelain).rotateY(s * .74));
     }
   }
   return mergeCompatibleGeometries(parts).rotateX(.68);
@@ -136,42 +236,92 @@ function casting(x, y, z, w, h, d, tint) {
   return fitting(new THREE.BoxGeometry(w, h, d), tint).translate(x, y, z);
 }
 
-function sweeperChassis() {
-  const enamel = [.13, 1.39, 1.08];
-  const parts = [
-    casting(-.16, -.09, 0, 1.02, .34, .94, IRON),
-    casting(-.16, .098, 0, .93, .197, .892, enamel),
-    casting(.128, .243, 0, .20, .171, .65, IRON),
-    casting(.241, .255, 0, .04, .067, .507, OCHRE),
-    casting(-.38, .218, 0, .4, .094, .746, PATINA),
-    casting(-.335, .273, 0, .24, .035, .71, IRON),
-    casting(-.657, .081, 0, .12, .24, .9, WEAR),
-  ];
-  // Vented collector, two track guards, a hinged fork and an orange beacon.
-  for (let i = 0; i < 6; ++i) parts.push(casting(-.33, .307, (i - 2.5) * .105, .24, .039, .044, WEAR));
-  for (const s of [-1, 1]) {
-    parts.push(casting(-.22, -.174, s * .525, .91, .285, .174, IRON));
-    parts.push(casting(-.22, .04, s * .536, .93, .11, .175, enamel));
-    parts.push(casting(.39, -.058, s * .553, .606, .147, .068, OCHRE));
-    for (const x of [-.45, .08, .55]) {
-      parts.push(fitting(new THREE.CylinderGeometry(.097, .097, .081, 8), WEAR)
-        .rotateX(Math.PI / 2).translate(x, x > .5 ? -.082 : -.161, s * .611));
+// Sections along X: station, centre height and offset, half height and
+// breadth, exposed colour and light. Keep the bevels sharp without a
+// second skin under the paint. The short square sections are the cutters.
+function forgedRail(rows, square = false, lip = null) {
+  const profile = square ? [[-1,-1],[1,-1],[1,1],[-1,1]]
+    : [[-1,-.73],[-.63,-1],[.63,-1],[1,-.73],[1,.73],[.63,1],[-.63,1],[-1,.73]];
+  const positions = [], colors = [], uv = [], indices = [];
+  function face(points, tint) {
+    const start = positions.length / 3;
+    for (const [i, [x,y,z,k]] of points.entries()) {
+      positions.push(x,y,z);
+      colors.push(tint[0]*k,tint[1]*k,tint[2]*k);
+      uv.push(.24 + .16*x + .13*z, .25 + .13*y - .054*z);
+      if (i >= 2) indices.push(start, start+i-1, start+i);
     }
   }
-  parts.push(fitting(new THREE.CylinderGeometry(.101, .113, .122, 8), OCHRE).translate(.131, .39, -.20));
-  parts.push(fitting(new THREE.BoxGeometry(.171, .012, .62), OCHRE, .024, .642, .241, .168)
-    .translate(-.009, .202, 0));
+  let prev;
+  for (const [x,y,z,h,w,tint,light] of rows) {
+    const ring = profile.map(([v,u]) => [x,y+h*v,z+w*u,light*(.77+.23*v)]);
+    if (!prev) face([...ring].reverse(), tint);
+    else for (let i = 0; i < ring.length; i++) {
+      const j = (i+1) % ring.length;
+      const edge = square ? i === 1 : i === 2 || i === 4;
+      face([prev[i],prev[j],ring[j],ring[i]], edge && lip ? lip : tint);
+    }
+    prev = ring;
+  }
+  face(prev, rows.at(-1)[5]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors,3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function sweeperChassis() {
+  const enamel = [.13, 1.39, 1.08], mint = [.29, 1.92, 1.51];
+  const parts = [
+    forgedRail([[-.717,-.04,0,.13,.36,WEAR,.64],[-.63,-.027,0,.233,.45,WEAR,1.13],
+      [.18,-.027,0,.223,.45,enamel,.93],[.35,-.076,0,.133,.38,IRON,.41]]),
+    // The vent bed sinks to black between the folded silver louvres.
+    forgedRail([[-.61,.18,0,.045,.32,PATINA,.5],[-.54,.22,0,.065,.36,PATINA,1],
+      [-.216,.22,0,.065,.36,IRON,.31],[-.147,.19,0,.024,.31,enamel,.54]]),
+    forgedRail([[.011,.198,0,.035,.278,IRON,.4],[.079,.246,0,.082,.327,IRON,.94],
+      [.194,.246,0,.082,.327,IRON,.65],[.261,.209,0,.04,.26,OCHRE,1.1]],true),
+    fitting(new THREE.PlaneGeometry(.171,.62), OCHRE, .024,.642,.241,.168)
+      .rotateX(-Math.PI/2).translate(-.009,.207,0),
+  ];
+  for (let i = 0; i < 6; ++i) {
+    // Two exposed faces per folded vent. Both feet disappear into the bed.
+    const z = (i-2.5)*.105;
+    parts.push(fitting(new THREE.PlaneGeometry(.297,.073),WEAR)
+      .rotateX(-.94).translate(-.373,.301,z+.011));
+    parts.push(fitting(new THREE.PlaneGeometry(.297,.052),PATINA)
+      .rotateX(-2.54).translate(-.373,.301,z-.033));
+  }
+  for (const s of [-1, 1]) {
+    // Dark continuous track, swept mudguard and a tapered arm over the axle.
+    parts.push(forgedRail([[-.675,-.122,0,.082,.079,IRON,.46],[-.53,-.155,0,.1615,.087,IRON,1],
+      [.124,-.155,0,.1615,.087,IRON,.89],[.235,-.122,0,.082,.074,IRON,.39]], true).translate(0,0,s*.525));
+    parts.push(forgedRail([[-.685,.016,0,.032,.06,enamel,.63],[-.526,.054,0,.07,.093,enamel,1.15],
+      [.133,.054,0,.07,.093,enamel,.89],[.245,.01,0,.035,.059,enamel,.51]], false, mint).translate(0,0,s*.5305));
+    parts.push(forgedRail([[.113,-.066,0,.084,.035,IRON,.3],[.54,-.082,0,.09,.035,OCHRE,1.08],
+      [.693,-.082,0,.049,.024,OCHRE,.71]], true).translate(0,0,s*.553));
+    for (const x of [-.45,.08,.55]) {
+      const pin = new THREE.CylinderGeometry(.073,.097,.081,6,1,true);
+      parts.push(fitting(pin, WEAR).rotateX(s*Math.PI/2).translate(x,x>.5?-.082:-.161,s*.611));
+      parts.push(fitting(new THREE.CircleGeometry(.073,6),x>.5?BRASS:IRON).rotateZ(Math.PI/6)
+        .rotateY(s<0 ? Math.PI : 0).translate(x,x>.5?-.082:-.161,s*.6515));
+    }
+  }
+  parts.push(fitting(new THREE.CylinderGeometry(.087,.113,.122,8),OCHRE).translate(.131,.39,-.20));
   return mergeCompatibleGeometries(parts);
 }
 
 function sweeperBrush() {
-  const parts = [fitting(new THREE.CylinderGeometry(.142, .142, 1.04, 12), IRON).rotateX(Math.PI / 2)];
+  const parts = [fitting(new THREE.CylinderGeometry(.142,.142,1.04,10),IRON).rotateX(Math.PI/2)];
+  // Each vane folds back to the centre to draw filings inward. A wide
+  // dark root seats inside the drum and a narrow worn lip clears the deck.
   for (let i = 0; i < 10; ++i) {
-    const a = i * Math.PI / 5;
-    for (const sign of [-1, 1]) {
-      parts.push(casting(0, .167, 0, .062, .099, .479, i % 5 ? PATINA : OCHRE)
-        .rotateY(sign * .22).translate(0, 0, sign * .246).rotateZ(a));
-    }
+    const tint = i % 5 ? PATINA : OCHRE;
+    parts.push(forgedRail([[-.484,.166,-.05552,.0505,.027,tint,.53],
+      [0,.166,.05552,.0505,.027,tint,1.1],[.484,.166,-.05552,.0505,.027,tint,.53]],true,i%5?BRASS:OCHRE)
+      .rotateY(-Math.PI/2).rotateZ(i*Math.PI/5));
   }
   return mergeCompatibleGeometries(parts);
 }
@@ -203,37 +353,44 @@ export function buildJanitor(entity, enamel) {
 
 function jawHinge() {
   const parts = [
-    casting(-.54, 0, 0, .546, .41, .726, IRON),
-    casting(-.79, 0, 0, .176, .242, .61, OXIDE),
-    casting(-.659, .209, 0, .113, .055, .65, WEAR),
-    casting(-.383, .229, 0, .168, .111, .646, IRON),
+    forgedRail([[-.878,0,0,.121,.295,OXIDE,.65],[-.786,0,0,.196,.346,OXIDE,1.12],
+      [-.601,0,0,.205,.363,IRON,.69],[-.355,0,0,.205,.363,IRON,.93],
+      [-.267,0,0,.153,.32,IRON,.37]],false,PATINA),
+    // A rolled keeper behind the pivots and a raised housing for the live gauge.
+    forgedRail([[-.723,.2,0,.018,.288,IRON,.42],[-.672,.2,0,.047,.326,WEAR,1.03],
+      [-.602,.2,0,.022,.303,IRON,.3]],true),
+    forgedRail([[-.451,.206,0,.027,.304,IRON,.23],[-.4,.237,0,.047,.32,IRON,.73],
+      [-.33,.237,0,.047,.32,IRON,.92],[-.296,.209,0,.016,.29,PATINA,.58]],true),
   ];
   for (let i = 0; i < PL68_TUNING.maxSnaps; ++i) {
-    parts.push(casting(-.735, .173, .184 * (i - 1), .197, .099, .098, BRASS));
+    parts.push(casting(0,0,0,.138,.083,.086,BRASS).rotateZ(.31)
+      .translate(-.787,.181,.184*(i-1)));
   }
   for (const sign of [-1, 1]) {
-    parts.push(fitting(new THREE.CylinderGeometry(.141, .161, .495, 10), PATINA)
-      .translate(-.492, 0, sign * .165));
-    parts.push(fitting(new THREE.CylinderGeometry(.091, .10, .056, 6), OCHRE)
-      .translate(-.492, .257, sign * .165));
+    // Dark sockets around the bronze hex heads separate the moving arms.
+    parts.push(fitting(new THREE.CylinderGeometry(.136,.161,.495,8), PATINA)
+      .translate(-.492,0,sign*.165));
+    parts.push(fitting(new THREE.CylinderGeometry(.082,.107,.038,6), OCHRE)
+      .translate(-.492,.266,sign*.165));
   }
   return mergeCompatibleGeometries(parts);
 }
 
 function shearBlade() {
-  const parts = [
-    casting(.59, 0, 0, 1.14, .224, .194, IRON),
-    casting(.64, 0, .103, .836, .17, .11, OXIDE),
-    casting(1.16, 0, -.058, .245, .178, .236, WEAR).rotateY(.006),
-  ];
-  for (const s of [-1, 1]) {
-    parts.push(casting(.47, s * .113, 0, .42, .036, .175, LACQUER));
-    parts.push(casting(.86, s * .113, 0, .315, .036, .109, PATINA));
-  }
+  // Broad root, narrow throat, then a hooked, ground tip. The matching
+  // underside shows on the opposite arm when the pivot flips through X.
+  const parts = [forgedRail([[.02,0,0,.084,.085,IRON,.23],
+    [.243,0,.023,.131,.135,IRON,.48],[.344,0,.023,.131,.135,LACQUER,1.14],
+    [.788,0,.016,.115,.12,OXIDE,.55],
+    [1.058,0,.002,.102,.106,OXIDE,1.11],[1.197,0,-.022,.102,.113,WEAR,.68],
+    [1.2828,0,-.119,.059,.064,WEAR,1.31]])];
   for (let i = 0; i < 5; ++i) {
-    // Square-section teeth. The back of one tooth meets the other blade's gap.
-    parts.push(fitting(new THREE.CylinderGeometry(.014, .116, .145, 4), i === 1 ? BRASS : WEAR)
-      .rotateY(Math.PI / 4).rotateX(-Math.PI / 2).translate(.418 + i * .148, 0, -.141));
+    // Rake the cutting flats back toward the pin. Recessed roots stay
+    // dark so the five tips survive a distant overhead view.
+    const steel = i === 1 ? BURNISHED : WEAR;
+    parts.push(forgedRail([[.079,0,0,.082,.072,IRON,.25],
+      [.2135,0,-.038,.022,.018,steel,1.33]],true)
+      .rotateY(Math.PI/2).translate(.418+i*.148,0,0));
   }
   return mergeCompatibleGeometries(parts);
 }

@@ -24,16 +24,16 @@ function sheet(intensity = 1) {
     rgb.setHex(tint).multiplyScalar(intensity * exposed);
     color.push(rgb.r, rgb.g, rgb.b);
   }
-  function quad(a, b, c, d, tint) {
+  function quad(a, b, c, d, tint, exposure) {
     const k = p.length / 3;
     face.subVectors(b, a).cross(edge.subVectors(c, a)).normalize();
     const steel = intensity === 1;
     const x = steel ? 1.78 : 1;
-    vertex(a, face, tint, undefined, undefined, x*.84);
-    vertex(b, face, tint, undefined, undefined, x);
-    vertex(c, face, tint, undefined, undefined, x*1.16);
+    vertex(a, face, tint, undefined, undefined, x*(exposure?.[0] ?? .84));
+    vertex(b, face, tint, undefined, undefined, x*(exposure?.[1] ?? 1));
+    vertex(c, face, tint, undefined, undefined, x*(exposure?.[2] ?? 1.16));
     index.push(k, k + 1, k + 2);
-    if (d) { vertex(d, face, tint, undefined, undefined, x); index.push(k, k + 2, k + 3); }
+    if (d) { vertex(d, face, tint, undefined, undefined, x*(exposure?.[3] ?? 1)); index.push(k, k + 2, k + 3); }
   }
   // Consecutive (radius,height) pairs, climbing the outside and returning
   // down the bore. pi is the hidden seam by the feed pipes.
@@ -81,7 +81,7 @@ function sheet(intensity = 1) {
     if (!capped) return;
     for (let i=2; i<sides; ++i) {
       quad(front[0],front[i-1],front[i],null,tint);
-      quad(back[0],back[i],back[i-1],null,tint);
+      if (capped !== 'front') quad(back[0],back[i],back[i-1],null,tint);
     }
   }
   function finish() {
@@ -105,7 +105,88 @@ function sheet(intensity = 1) {
   return { quad, ring, beam, finish, clearTwist };
 }
 
-function saddle(metal, wreck) {
+// A single watch box on the outer post. On the 13 m tank the crew door
+// clears 2.16 m, the rail stands 1.17 m and the ladder pitch is 34 cm.
+// Give the crew a route to the red shutoff above the outboard crosshead.
+function inspectionWalk(metal, lamps, wreck) {
+  const {beam,quad} = metal, p = point;
+  const front=-2.90, back=-3.28, floor=.89, roof=1.15;
+  const outside=.816, inside=.556;
+  const wall = (u,v,d=0) => p(back+u,floor+v,outside+d);
+  const door = (u,v,d=0) => p(front+d,floor+v,outside-u);
+  const panel = (map,l,b,r,t,d,tint,light=false,gain) =>
+    (light ? lamps : metal).quad(map(l,b,d),map(r,b,d),map(r,t,d),map(l,t,d),tint,gain);
+  // Real reveals on the two visible walls. The inclined returns occlude
+  // the glazing as the pilot passes to one side of the bracket.
+  function opening(map,width,l,b,r,t) {
+    const frame = (a,b,c,d,h) => [map(a,b,h),map(c,b,h),map(c,d,h),map(a,d,h)];
+    const edge=frame(0,0,width,roof-floor,0);
+    const lipEdge=frame(l-.013,b-.013,r+.013,t+.013,0);
+    const well=frame(l,b,r,t,-.026);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      quad(edge[i],edge[j],lipEdge[j],lipEdge[i],i===0?iron:coal);
+      quad(lipEdge[i],lipEdge[j],well[j],well[i],i===0?lip:iron,[1,1,.23,.23]);
+    }
+  }
+  opening(wall,.38,.042,.084,.338,.195);
+  opening(door,.26,.075,.015,.185,.181);
+  quad(p(back,floor,inside),p(back,floor,outside),p(back,roof,outside),p(back,roof,inside),iron);
+  quad(p(front,floor,inside),p(back,floor,inside),p(back,roof,inside),p(front,roof,inside),coal);
+  beam(iron,p(back-.025,roof+.003,.686),p(front+.023,roof+.003,.686),.294,.029);
+  beam(coal,p(back-.024,floor-.025,.686),p(front+.03,floor-.025,.686),.29,.05);
+  // Three panes, only two lit. After a rupture the window is empty
+  // and cold. The visible sill, door and ladder remain on the station.
+  for(let i=0;i<3;i++){
+    const x=.042+i*.102;
+    const lit=!wreck&&i!==0;
+    panel(wall,x,.084,x+.092,.195,-.026,lit?0xffbc70:iron,lit,[.22,.23,.93,.85]);
+    if(i)panel(wall,x-.01,.084,x,.195,-.026,black);
+  }
+  if(!wreck){
+    // Shoulders and a hard hat behind the glass.
+    quad(wall(.161,.084,-.022),wall(.222,.084,-.022),wall(.21,.116,-.022),wall(.172,.116,-.022),black);
+    panel(wall,.18,.115,.202,.14,-.022,black);
+    panel(wall,.177,.135,.207,.141,-.021,coal);
+  }
+  panel(door,.075,.015,.185,.181,-.026,wreck?coal:vermilion,false,[.46,.46,1,1]);
+  panel(door,.099,.11,.161,.146,-.024,wreck?black:0xffd4a2,!wreck);
+  panel(door,.082,.076,.11,.085,-.022,cream);
+  // The rear ladder reaches the roof hatch. Its rungs sit between the
+  // uprights, clear of the lifting jack on the inboard side of the tower.
+  for(const z of [.651,.721])beam(ochre,p(back-.025,floor-.01,z),p(back-.025,roof+.055,z),.012,.012);
+  for(let i=1;i<=9;i++) {
+    const y=floor+i*.026;
+    beam(lip,p(back-.025,y,.651),p(back-.025,y,.721),.011,.009,4,false);
+  }
+  beam(black,p(back+.028,roof+.026,.686),p(back+.152,roof+.026,.686),.13,.022);
+  beam(iron,p(back+.036,roof+.04,.686),p(back+.144,roof+.04,.686),.113,.015);
+  // A narrow ramp falls to the valve. The unpainted rail on the inside
+  // almost disappears against the truss, the safety rail catches the sun.
+  const walk=(x,y,z)=>p(x,floor-(x-front)*.105+y,z);
+  const end=-.81;
+  beam(iron,walk(front,-.022,.686),walk(end,-.022,.686),.188,.044,4,'front');
+  beam(coal,walk(front,-.028,.779),walk(end,-.028,.779),.02,.05,4,'front');
+  for(const x of [-2.78,-2,-1.11]) {
+    beam(coal,p(x,.34-x*.211-.08,.41),walk(x,-.044,.75),.049,.055,4,false);
+    quad(walk(x-.034,.002,.763),walk(x+.034,.002,.763),
+      walk(x+.034,.002,.609),walk(x-.034,.002,.609),lip);
+  }
+  for(let i=0;i<=8;i++){
+    const x=front+(end-front)*i/8;
+    for(const z of [.601,.771])
+      beam(i===8?ochre:iron,walk(x,-.017,z),walk(x,.09,z),.012,.012,4,false);
+  }
+  for(const h of [.043,.09])beam(h>.08?ochre:iron,walk(front,h,.771),walk(end,h,.771),.013,.012,4,'front');
+  beam(iron,walk(front,.09,.601),walk(end,.09,.601),.013,.012,4,'front');
+  beam(ochre,walk(end,.09,.771),walk(end,.09,.544),.013,.012);
+  beam(coal,walk(-.919,-.066,.46),walk(-.919,-.066,.754),.236,.055);
+  beam(iron,walk(-.92,-.09,.485),walk(-.92,.108,.485),.113,.106,4,false);
+  beam(wreck?coal:vermilion,walk(-.92,.106,.485),walk(-.92,.14,.485),.131,.129,6);
+  beam(wreck?iron:cream,walk(-.99,.15,.485),walk(-.85,.15,.485),.024,.025);
+}
+
+function saddle(metal, lamps, wreck) {
   // Keep the shoes on the station when the blown drum twists .4 radians.
   const p = point;
   const { beam } = metal;
@@ -113,12 +194,12 @@ function saddle(metal, wreck) {
     const z = side*.41;
     beam(coal,p(-.56,-.73,z),p(-3.24,.29,z),.21,.26);
     beam(iron,p(-.66,.49,z),p(-3.24,1.05,z),.15,.18);
-    beam(iron,p(-.83,-.61,z),p(-1.58,.70,z),.125,.12);
+    beam(iron,p(-.83,-.61,z),p(-1.58,.70,z),.125,.12,4,false);
     beam(lip,p(-1.57,.68,z),p(-2.21,-.03,z),.09,.08);
     beam(iron,p(-2.21,-.04,z),p(-2.81,.91,z),.12,.10);
     beam(coal,p(-.89,-.67,z),p(-.89,.62,z),.24,.24);
     beam(ochre,p(-2.06,-.045,z+.12*side),p(-.94,-.51,z+.12*side),.04,.07);
-    beam(coal,p(-3.10,-1.35,z),p(-3.10,1.13,z),.326,.283);
+    beam(coal,p(-3.10,-1.35,z),p(-3.10,1.10,z),.326,.283);
     beam(iron,p(-2.94,-.94,z),p(-2.94,.27,z),.174,.08);
     beam(iron,p(-3.08,-.78,z),p(-1.68,-.172,z),.146,.158);
     beam(coal,p(-2.37,-1.41,z),p(-2.37,.045,z),.259,.262);
@@ -134,6 +215,7 @@ function saddle(metal, wreck) {
   for (const x of [-1.11,-2,-2.78]) {
     beam(iron,p(x,.34-x*.211,-.53),p(x,.34-x*.211,.53),.13,.13);
   }
+  inspectionWalk(metal,lamps,wreck);
   if (wreck) metal.clearTwist();
 }
 
@@ -152,10 +234,14 @@ function cap(metal, lamps) {
   for(let i=0; i<16; ++i) {
     const a = i*TAU/16;
     beam(coal,at(.85,.865,a),at(.65,.996,a),.116,.067);
-    beam(lip,at(.704,.97,a),at(.704,1.028,a),.075,.075,6);
+    beam(lip,at(.704,.94,a),at(.704,1.028,a),.075,.075,6,'front');
   }
   // H2 reversed out of the black ceramic, away from the instrument hand.
-  const line = (x,z,X,Z,w=.044) => beam(cream,point(x,1.024,z),point(X,1.024,Z),w,.011);
+  const line = (x,z,X,Z,w=.044) => {
+    const h = w*.5 / Math.hypot(X-x,Z-z), dx=(Z-z)*h, dz=(x-X)*h;
+    metal.quad(point(x-dx,1.016,z-dz),point(X-dx,1.016,Z-dz),
+      point(X+dx,1.016,Z+dz),point(x+dx,1.016,z+dz),cream);
+  };
   for (const z of [.026,.193]) line(-.13,z,-.355,z);
   line(-.242,.04,-.242,.183);
   line(-.27,-.058,-.27,-.174,.033); line(-.27,-.17,-.223,-.17,.033);
@@ -216,11 +302,13 @@ function split(metal, lamps) {
 export function tankCasting(wreck) {
   const metal=sheet(), lamps=sheet(1.82);
   const {ring,beam}=metal;
-  saddle(metal,wreck);
-  ring(coal,[0,-.991,.3,-.991,.48,-.974,.68,-.87,.75,-.58]);
-  ring(iron,[.62,-.93,.8,-.84,.9,-.80,.95,-.69,.95,-.62,.83,-.58]);
+  saddle(metal,lamps,wreck);
+  // Return the bottom dish directly to the flange. Neither the steel
+  // behind the red band nor the hidden ends of the radial clips draw.
+  ring(coal,[0,-.991,.3,-.991,.48,-.974,.62,-.93]);
+  ring(iron,[.62,-.93,.8,-.84,.9,-.80,.915,-.755]);
   ring(wreck ? iron : vermilion,[.915,-.755,.966,-.698,.966,-.642]);
-  ring(lip,[.965,-.655,.965,-.61,.831,-.58]);
+  ring(lip,[.966,-.642,.965,-.61,.831,-.58]);
   if (wreck) {
     ring(0x958b80,[.85,-.616,.85,.699],1.19,TAU-1.07,22,true);
     split(metal,lamps);
@@ -235,13 +323,13 @@ export function tankCasting(wreck) {
   ring(coal,[.928,-.052,.928,.051],...arc);
   for(let i=0;i<16;i++){
     const a=(i+.5)*TAU/16, intact=!wreck || (a>1.16 && a<TAU-1.04);
-    const make=(tint,r,y,width,h,d)=>beam(tint,at(r-d*.5,y,a),at(r+d*.5,y,a),width,h);
+    const make=(tint,r,y,width,h,d,caps='front')=>beam(tint,at(r-d*.5,y,a),at(r+d*.5,y,a),width,h,4,caps);
     make(coal,.908,-.751,.127,.138,.161);
     if (!intact) continue;
     if (i%4===1 || i%4===2) {
       make(coal,.885,.002,.121,1.326,.11);
       make(iron,.941,-.003,.069,1.286,.028);
-      make(wreck ? iron : ochre,.956,.005,.135,.195,.08);
+      make(wreck ? iron : ochre,.956,.005,.135,.195,.08,true);
       make(black,.988,.008,.079,.107,.035);
       for (const y of [-.497,.479])make(lip,.961,y,.079,.046,.033);
     } else if (!wreck) {

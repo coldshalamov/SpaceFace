@@ -2,6 +2,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildIronKrakenArmGeometry } from '../src/render/ironKrakenArmGeometry.js';
+import { buildIronKrakenHullGeometry } from '../src/render/ironKrakenHullGeometry.js';
 
 const shared=(geometry,name)=>{
   geometry.name=name;
@@ -17,6 +18,33 @@ after(()=>{
 });
 const triangles=geometry=>(geometry.index?.count??geometry.attributes.position.count)/3;
 const close=(a,b,message)=>assert.ok(Math.abs(a-b)<1e-6,message);
+
+test('Kraken hull and wreck retain cheaper indices without changing the service rings',()=>{
+  const hull=buildIronKrakenHullGeometry({shared});
+  try {
+    for(const g of [hull.hull,hull.hullMetal,hull.crownMetal,hull.wreckEyeDark]) {
+      assert.ok(g.index,g.name);
+      const bytes=Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,g.index.array.byteLength);
+      assert.ok(bytes<g.index.count*32,g.name+' beats the expanded position, normal and UV buffers');
+    }
+    assert.equal(hull.shellBlank.index,null,'independent bevel and panel corners stay flat');
+    const crown=hull.crownMetal;
+    let offset=0;
+    for(const [r,tube,y,steps] of [[.162,.005,.041,32],[.094,.005,.040,24]]) {
+      const ring=new THREE.TorusGeometry(r,tube,4,steps).rotateX(Math.PI/2).translate(0,y,0);
+      for(let i=0;i<ring.index.count;i++) {
+        const src=ring.index.getX(i),dst=crown.index.getX(offset++);
+        for(const key of ['position','normal','uv']) {
+          const a=ring.attributes[key],b=crown.attributes[key];
+          for(let k=0;k<a.itemSize;k++) close(a.array[src*a.itemSize+k],b.array[dst*b.itemSize+k],key);
+        }
+      }
+      ring.dispose();
+    }
+  } finally {
+    for(const g of Object.values(hull)) g.dispose();
+  }
+});
 
 function hits(geometry,origin,direction) {
   const mesh=new THREE.Mesh(geometry,surface);

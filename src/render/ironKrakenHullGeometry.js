@@ -1,7 +1,7 @@
 // Reference reconstruction: a pressure sphere, eight glazed service petals, machined optical
 // barrels and a reveal-only pump. All dimensions are in head-radius units; +X is the nose.
 import * as THREE from 'three';
-import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { mergeCompatibleGeometries, prepareRigidPartIndices } from './geometryMerge.js';
 
 export const IRON_KRAKEN_MANTLE_HINGE = Object.freeze({ radius: .972, height: .22 });
 // Lens front is seated in the white socket in the working pose. Service extension is
@@ -21,15 +21,12 @@ function ring(r, tube, y, segments = 48, radial = 4) {
   return moved(new THREE.TorusGeometry(r, tube, radial, segments), 0, y, 0, Math.PI / 2);
 }
 function merge(parts, name, shared) {
-  const flat = parts.map(g => {
-    const n = g.index ? g.toNonIndexed() : g;
-    if (n !== g) g.dispose();
-    n.clearGroups();
-    if (!n.attributes.uv) n.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));
-    return n;
-  });
-  const result = mergeCompatibleGeometries(flat);
-  for (const g of flat) g.dispose();
+  for (const g of prepareRigidPartIndices(parts)) {
+    g.clearGroups();
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  }
+  const result = mergeCompatibleGeometries(parts);
+  for (const g of parts) g.dispose();
   if (!result) throw new Error('Kraken hull geometry mismatch: ' + name);
   return shared(result, name);
 }

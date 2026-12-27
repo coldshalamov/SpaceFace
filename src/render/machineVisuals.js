@@ -7,7 +7,7 @@
 // pylon and a prism read as the same civilization.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeCompatibleGeometries, prepareRigidPartIndices } from './geometryMerge.js';
 import { machineKindById } from '../data/precursorMachines.js';
 import { bindCreatureSkin } from './creatureSkinLibrary.js';
 import { getSurveyorGeometries } from './surveyorGeometry.js';
@@ -59,8 +59,7 @@ function geo(key, make) {
 const yardLoaders = new WeakMap();
 
 // ── Shared precision sculpting helpers (Verge aesthetic: clean bevels, exact seams) ──
-function normalizePart(geom) {
-  const src = geom.index ? geom.toNonIndexed() : geom;
+function normalizePart(src) {
   if (!src.getAttribute('normal')) src.computeVertexNormals();
   const pos = src.getAttribute('position');
   if (!src.getAttribute('uv')) {
@@ -74,13 +73,12 @@ function normalizePart(geom) {
   for (const name of Object.keys(src.attributes)) {
     if (name !== 'position' && name !== 'normal' && name !== 'uv') src.deleteAttribute(name);
   }
-  if (src !== geom) geom.dispose();
-  return src;
 }
 
 function mergeParts(parts) {
-  const ready = parts.filter(Boolean).map(normalizePart);
-  const merged = mergeGeometries(ready, false);
+  const ready = prepareRigidPartIndices(parts.filter(Boolean));
+  for (const part of ready) normalizePart(part);
+  const merged = mergeCompatibleGeometries(ready);
   for (const g of ready) g.dispose();
   if (!merged) throw new Error('machineVisuals: mergeParts failed to merge geometries');
   return merged;

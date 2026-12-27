@@ -11,28 +11,40 @@ export function wardStamping() {
   }
   function take(finish, g, matrix) {
     let bin = bins.get(finish);
-    if (!bin) bins.set(finish, bin = { count: 0, parts: [] });
+    if (!bin) bins.set(finish, bin = { count: 0, vertices: 0, parts: [] });
     bin.parts.push({ g, matrix: matrix.elements.slice() });
     bin.count += g.index?.count ?? g.attributes.position.count;
+    bin.vertices += g.attributes.position.count;
   }
   return { die, take, bins };
 }
 
-// Emit the ordered triangle stream directly. Every part has a rigid pose,
-// XYZ positions, smooth or flat unit normals and one UV set. No temporary
-// transformed geometry, reindex pass or interleaved GPU copies are needed.
-export function stampWardBatch({ count, parts }) {
-  const position = new Float32Array(3 * count);
-  const normal = new Float32Array(3 * count);
-  const uv = new Float32Array(2 * count);
-  let dst = 0, tex = 0;
+// Preserve the die's vertex sharing on rings and cylinders. A mixed run
+// references the flat plates in their original order, keeping hard edges
+// and UV seams. A handful of bolts on a large flat run wouldn't save
+// enough vertex data to pay for indexing every face in that run. Count
+// just the 8 floats stamped here, before the extra hull position copy.
+export function stampWardBatch({ count, vertices: unique, parts }) {
+  const Index = unique <= 65535 ? Uint16Array : Uint32Array;
+  const saved = (count - unique) * 8 * Float32Array.BYTES_PER_ELEMENT;
+  const index = saved > count * Index.BYTES_PER_ELEMENT ? new Index(count) : null;
+  const vertices = index ? unique : count;
+  const position = new Float32Array(3 * vertices);
+  const normal = new Float32Array(3 * vertices);
+  const uv = new Float32Array(2 * vertices);
+  let dst = 0, tex = 0, cursor = 0;
   for (const { g, matrix: m } of parts) {
     const src = g.attributes;
     const p = src.position.array, n = src.normal.array, t = src.uv.array;
-    const index = g.index?.array;
-    const length = index?.length ?? src.position.count;
-    for (let j = 0; j < length; ++j) {
-      const v = index ? index[j] : j;
+    const elements = g.index?.array;
+    const length = elements?.length ?? src.position.count;
+    if (index) {
+      const base = dst / 3;
+      for (let j = 0; j < length; ++j) index[cursor++] = base + (elements ? elements[j] : j);
+    }
+    const size = index ? src.position.count : length;
+    for (let j = 0; j < size; ++j) {
+      const v = !index && elements ? elements[j] : j;
       const k = v * 3;
       const x = p[k], y = p[k + 1], z = p[k + 2];
       position[dst] = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -51,6 +63,7 @@ export function stampWardBatch({ count, parts }) {
     }
   }
   const geometry = new THREE.BufferGeometry();
+  if (index) geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
