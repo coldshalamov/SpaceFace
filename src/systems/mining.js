@@ -64,7 +64,8 @@ import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { debrisCacheFor, spawnDebrisCachePods } from '../data/scanReveal.js';
-import { removeCargo, addCargo, slotFitFor, ensureSlots, syncItemsFromSlots, unitsPerSlotFor } from './cargo.js';
+import { removeCargo, addCargo, cargoHandlesPickups, slotFitFor, ensureSlots, syncItemsFromSlots, unitsPerSlotFor } from './cargo.js';
+import { inShipStores } from './shipStores.js';
 import { releaseRackLots } from './cargoCustody.js';
 import { fillSlots } from '../data/cargoSlots.js';
 import {
@@ -2098,8 +2099,7 @@ export const mining = {
       return;
     }
     if (!p.commodityId) return;
-    const cargoSys = this.registry && this.registry.get && this.registry.get('cargo');
-    if (cargoSys && typeof cargoSys.addCargo === 'function') return; // cargo owns collected pickups
+    if (cargoHandlesPickups(this.state, this.bus)) return;
     const kind = p.kind || 'ore';
     if (kind === 'credits' || kind === CREDIT_CHIP_KIND || kind === 'module') return; // economy/ships own those
     const requested = finiteWholePickupAmount(p.amount);
@@ -2110,7 +2110,7 @@ export const mining = {
       return;
     }
     const pickupData = this._pickupDataForEvent ? this._pickupDataForEvent(p) : null;
-    const accepted = this._giveCargo(p.commodityId, requested, p.collectorId,
+    const accepted = this._directAddCargo(p.commodityId, requested,
       p.richLotSource || p.lotSource
         || (pickupData && (pickupData.richLotSource || pickupData.lotSource)) || null);
     p.acceptedAmount = accepted;
@@ -2118,7 +2118,6 @@ export const mining = {
     if (p.rejectedAmount > 0) {
       p.acceptanceRetryAt = (this.state.simTime || 0) + PICKUP_ACCEPTANCE_RETRY_S;
     }
-    if (accepted <= 0) this.bus.emit('cargo:full', { commodityId: p.commodityId });
   },
 
   // ---- wreck salvage --------------------------------------------------------
@@ -3126,7 +3125,7 @@ export const mining = {
     // uses acceptedAmount when present as the acceptance truth.
     const titledPickup = !!(pickup.data.claimedCargo === true || pickup.data.npcMiningSource);
     const holdRefuses = titledPickup && pickup.data.commodityId
-      && finiteWholePickupAmount(slotFitFor(this.state, pickup.data.commodityId)) <= 0;
+      && finiteWholePickupAmount(Math.min(requested, slotFitFor(this.state, pickup.data.commodityId))) <= 0;
     const payload = {
       pickupId: pickup.id,
       pickupGeneration: occupantGenerationOf(pickup),
@@ -3266,6 +3265,16 @@ export const mining = {
     if (qty <= 0) return 0;
     const cargo = this.state.player.cargo;
     if (!cargo) return 0;
+    if (inShipStores(commodityId)) {
+      // Store room may be unbounded. Only the cargo writer knows which
+      // quantities belong in the magazine or personal effects, never slots.
+      const mounted = cargoHandlesPickups(this.state, this.bus);
+      const accepted = addCargo(this.state, commodityId, qty, lotSource);
+      if (accepted > 0 && !mounted) {
+        this.bus.emit('cargo:changed', { cargo, usedU: cargo.usedVolume, massT: cargo.usedMass });
+      }
+      return accepted;
+    }
     ensureSlots(this.state, cargo);
     const ore = ORE_BY_ID.get(commodityId);
     const vol = (ore && ore.vol) || 1;

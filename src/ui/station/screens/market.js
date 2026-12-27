@@ -2356,7 +2356,10 @@ export function createMarketScreen(ctx) {
     }
     box.hidden = false;
     let after;
-    if (slotted) {
+    if (inShipStores(commodityId)) {
+      // Magazine and rack trades leave both freight readouts unchanged.
+      after = slotted ? Math.min(cargo.slots?.length || 0, cap) : Math.max(0, Number(cargo.usedVolume) || 0);
+    } else if (slotted) {
       const shadow = (cargo.slots || []).map((s) => ({ ...s }));
       const amount = Math.max(0, Math.floor(Number(qty) || 0));
       if (mode === 'buy' && amount > 0) {

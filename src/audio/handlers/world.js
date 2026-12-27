@@ -15,6 +15,7 @@ import { isRunSealed } from '../../core/runSeal.js';
 import { MINE_CAP_REFUSAL_RECIPE } from '../../data/audioCueRecipes.js';
 import { slotUnitsFit, unitsPerSlotForDef } from '../../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
+import { supplyRackName } from '../../data/supplyRacks.js';
 import { ceresActivityActorWorldRecordId } from '../../data/trafficPresentationReads.js';
 import { engineIdleCue } from '../../presentation/throttleAnswer.js';
 import { blowStrength } from '../../render/vfx/crushRead.js';
@@ -272,7 +273,8 @@ export const worldHandlers = {
   _onTradeFailed(p) {
     if (!this.bus || typeof this.bus.emit !== 'function') return;
     const reason = typeof p.reason === 'string' && p.reason ? p.reason : 'invalid';
-    const word = TRADE_REFUSAL_WORD[reason] || 'cannot complete';
+    const rack = reason === 'cargo_full' && supplyRackName(p.commodityId);
+    const word = rack ? rack.toLowerCase() + ' full' : TRADE_REFUSAL_WORD[reason] || 'cannot complete';
     this.bus.emit('voice:say', {
       channel: 'comms',
       id: `economy:tradeFailed:${reason}`,

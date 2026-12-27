@@ -50,6 +50,7 @@ import { confirm, isConfirmOpen } from '../confirm.js';
 import { acceptMissionOnLane } from '../adventureDecisions.js';
 import { isHaulerSideLot } from '../../systems/cargoCustody.js';
 import { inShipStores } from '../../systems/shipStores.js';
+import { supplyRackName } from '../../data/supplyRacks.js';
 import {
   holdUnitSellPrice,
   setStationExitOwner,
@@ -1373,7 +1374,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // The toast says what went wrong; the receipt lane says the one thing to do about it.
     const stale = retiredMarketTradeIntentIds.has(p.intentId) || shownTradeIntentIds.has(p.intentId);
     if (shown && !stale && p.reason !== 'not_docked') {
-      showReceipt(p.side === 'sell' ? 'Not sold' : 'Not bought', TRADE_REMEDY[p.reason] || 'Check the lot and try again');
+      const rack = p.reason === 'cargo_full' && supplyRackName(p.commodityId);
+      const remedy = rack ? 'Make room in the ' + rack.toLowerCase() + ' before buying more'
+        : TRADE_REMEDY[p.reason] || 'Check the lot and try again';
+      showReceipt(p.side === 'sell' ? 'Not sold' : 'Not bought', remedy);
     }
   });
   subscribe('economy:tradeCompleted', (p = {}) => {

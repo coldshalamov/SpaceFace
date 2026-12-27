@@ -9,6 +9,7 @@ import { EventBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { audio, TRADE_REFUSAL_WORD } from '../src/audio/audioSystem.js';
 import { economy } from '../src/systems/economy.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { marketPriceChangedQuote } from '../src/ui/station/screens/market.js';
 
 test('a delayed price refusal from another berth cannot replace the current quote', () => {
@@ -31,6 +32,34 @@ test('a delayed price refusal from another berth cannot replace the current quot
     'the old berth total must not be shown or reused at the current berth');
   assert.equal(marketPriceChangedQuote({ ...failure, stationId: currentTerms.stationId }, currentTerms).total, 123,
     'a refusal for the current berth remains usable');
+});
+
+test('a stale buy names the filled rack or hold in the toast and bridged comms refusal', () => {
+  const state = createGameState(4242);
+  const stationId = 'station_helios', market = {};
+  state.economy = { markets: { [stationId]: market } };
+  state.player.credits = 20000;
+  state.player.cargo = {
+    items: { cmdty_munitions: 100, cmdty_impulse_charge: 10, cmdty_food: 20 },
+    slots: [{ commodityId: 'cmdty_food', qty: 20 }], slotCount: 1,
+    capVolume: 20, usedVolume: 20, usedMass: 14,
+  };
+  const bus = new EventBus(), lines = [], toasts = [];
+  const ear = Object.assign(Object.create(audio), { bus });
+  bus.on('toast', p => toasts.push(p.text));
+  bus.on('voice:say', p => lines.push(p.text));
+  bus.on('economy:tradeFailed', p => ear._onTradeFailed(projectBridgeEvent('economy:tradeFailed', p).flat));
+  const shop = Object.assign(Object.create(economy), {
+    state, bus, dockedStationId: () => stationId, registryGet: () => null,
+    quote: (_, commodityId, side, qty) => ({ ok: true, commodityId, side, qty, total: 10 }),
+  });
+  for (const id of ['cmdty_impulse_charge', 'cmdty_munitions', 'cmdty_alloys']) {
+    market[id] = { eq: 20, stock: 20, lastBuy: 10, lastSell: 8 };
+    assert.equal(shop.handleTrade(id, 'buy', 1).reason, 'cargo_full');
+  }
+  assert.deepEqual(toasts, ['Impulse rack full', 'Magazine full', 'Cargo hold full']);
+  assert.deepEqual(lines, ['Refused — impulse rack full.', 'Refused — magazine full.', 'Refused — hold full.']);
+  assert.equal(state.player.credits, 20000);
 });
 
 test('ECON-03: the refusal word table maps known failure reasons to spoken words', () => {

@@ -398,6 +398,12 @@ function busForState(state) {
   return binding && binding.bus && typeof binding.bus.emit === 'function' ? binding.bus : null;
 }
 
+// A registry may omit a mounted writer, or retain it after destroy().
+// Only a live subscription on this pickup's bus will settle the receipt.
+export function cargoHandlesPickups(state, bus) {
+  return typeof bus?.on === 'function' && busForState(state) === bus;
+}
+
 function collectLooseModules(state, defId, count) {
   if (!Array.isArray(state.player.moduleInventory)) state.player.moduleInventory = [];
   const inventory = state.player.moduleInventory;

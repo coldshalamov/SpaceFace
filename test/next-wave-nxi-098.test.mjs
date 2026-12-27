@@ -145,6 +145,36 @@ function row(screen, id) {
   return screen.el.querySelector(`[data-cmdty="${id}"]`);
 }
 
+test('store orders leave the freight arc unchanged and respect the independent rack limit', () => {
+  for (const [id, side, slots, aboard, expected, blocked] of [
+    ['cmdty_munitions', 'buy', 2, 8, '1 / 2 slots', false],
+    ['cmdty_munitions', 'buy', 1, 8, '1 / 1 slots', false],
+    ['cmdty_impulse_charge', 'buy', 2, 8, '1 / 2 slots', true],
+    ['cmdty_munitions', 'sell', null, 8, '10 / 80 units', false],
+  ]) {
+    const dom = installDom();
+    try {
+      const state = holdState(4, 0);
+      const hold = state.player.cargo;
+      if (slots) Object.assign(hold, { slots: [{ commodityId: CHIPS, qty: 4 }], slotCount: slots });
+      hold.items[id] = aboard;
+      state.economy.markets[STATION][id] = listing(10, 8);
+      const { screen, emitted } = openSellWithEventBus(state, { total: 30 }, side);
+      row(screen, id).click();
+      const typed = screen.el.querySelector('.sx-qty__in');
+      typed.value = '3';
+      dispatch(typed, 'input');
+      assert.ok(screen.el.querySelector('.orr-mkt-holdarc').textContent.includes(expected), expected);
+      const go = screen.el.querySelector('[data-go]');
+      assert.equal(go.disabled, blocked);
+      if (blocked) assert.match(screen.el.querySelector('.sx-trade__note').textContent, /Impulse rack has room for 2 units/);
+      go.click();
+      const orders = emitted.filter(e => e.name === 'ui:' + side);
+      assert.deepEqual(orders.map(e => [e.payload.commodityId, e.payload.qty]), blocked ? [] : [[id, 3]]);
+    } finally { dom.restore(); }
+  }
+});
+
 test('NXI-098: a sealed hold stays listed and its sell control does not fire', () => {
   const dom = installDom();
   try {

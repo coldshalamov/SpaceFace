@@ -72,6 +72,7 @@ import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE } from '../core/dockAcces
 import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { addCargo, removeCargo, removeSalvageBayCargo, reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';
 import { MAGAZINE_SIZE, storeRoom } from './shipStores.js';
+import { supplyRackName } from '../data/supplyRacks.js';
 import { boundCommittedIntents, ensureCommittedIntents } from './cargoCustody.js';
 import { outpostCommodity } from './outpostOperations.js';
 import { queryLane } from '../core/entityQuery.js';
@@ -2802,10 +2803,9 @@ export const economy = {
     }
     const res = this.execute(stationId, commodityId, side, qty, opts);
     if (!res.ok) {
-      // INF-084: a stale quote explains itself — the market moved past the stated terms,
-      // so nothing settled and the screen should ask for fresh confirmation.
+      // A stale quote requires fresh confirmation before anything settles.
       const msg = res.reason === 'credits' ? this.shortAtCounter(res.need, CMDTY_BY_ID.get(commodityId)?.name, 'Insufficient credits')
-        : res.reason === 'cargo_full' ? 'Cargo hold full'
+        : res.reason === 'cargo_full' ? (supplyRackName(commodityId) || 'Cargo hold') + ' full'
         : res.reason === 'no_cargo' ? 'Nothing to sell'
         : res.reason === 'mission_cargo_locked'
           ? (res.free > 0

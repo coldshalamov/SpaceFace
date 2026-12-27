@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { getSystemEventModeScope, SIM_MODE } from '../src/sim/schedule.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { spawnPayloadEntity } from '../src/combat/industrialBeam.js';
 import { cargo } from '../src/systems/cargo.js';
@@ -45,6 +46,51 @@ function queuedImpulseCount(entity) {
 function spawnPod(state, spec) {
   return spawnPayloadEntity(state, spec, null);
 }
+
+test('a full hold admits titled stores once across cargo mount, disposal and replacement', () => {
+  const { state, bus, player } = boot();
+  const owner = Object.create(cargo);
+  let listed = false, changed = 0, full = 0, initial;
+  mining.registry = { get: name => listed && name === 'cargo' ? owner : null };
+  bus.on('cargo:changed', () => changed++);
+  bus.on('cargo:full', () => full++);
+  bus.observe(({ payload }) => { initial = payload.acceptedAmount; }, { onlyType: 'pickup:collected' });
+  function collect(commodityId) {
+    const pickup = { id: state.nextEntityId++, type: 'pickup', alive: true, pos: { x: 0, z: 0 },
+      data: { kind: 'cargo', amount: 3, claimedCargo: true, commodityId } };
+    state.entities.set(pickup.id, pickup);
+    const { accepted, rejected } = mining._collectPickupViaEvent(pickup, player);
+    return [accepted, rejected, pickup.alive, initial];
+  }
+  try {
+    for (const phase of ['fallback', 'mounted', 'unlisted', 'disposed', 'remounted']) {
+      listed = phase !== 'unlisted' && phase !== 'fallback';
+      if (phase === 'mounted' || phase === 'remounted') {
+        bus.withInitModeScope(getSystemEventModeScope('cargo'), () => owner.init({ state, bus, helpers: {} }));
+      }
+      if (phase === 'disposed') owner.destroy();
+      const hold = state.player.cargo = {
+        items: { cmdty_food: 20, cmdty_impulse_charge: 9 },
+        slots: [{ commodityId: 'cmdty_food', qty: 20 }], slotCount: 1,
+        capVolume: 20, usedMass: 14, usedVolume: 20,
+      };
+      changed = full = 0;
+      bus.setDispatchMode(SIM_MODE.FLIGHT);
+      assert.deepEqual(collect('cmdty_gate_handshake'), [3, 0, false, undefined], phase);
+      assert.equal(hold.items.cmdty_gate_handshake, 3, phase);
+      bus.setDispatchMode(SIM_MODE.SWARM);
+      assert.deepEqual(collect('cmdty_impulse_charge'), [1, 2, true, undefined], phase);
+      bus.setDispatchMode(SIM_MODE.FLIGHT);
+      assert.deepEqual(collect('cmdty_impulse_charge'), [0, 3, true, 0], phase);
+      assert.equal(hold.items.cmdty_impulse_charge, 10, phase);
+      assert.deepEqual([changed, full], [2, 0], 'only grants notify, a full rack does not blame freight');
+      assert.deepEqual(collect('cmdty_alloys'), [0, 3, true, 0], phase);
+      assert.deepEqual([changed, full], [2, 1], 'one refusal for actual freight');
+      assert.deepEqual(hold.slots, [{ commodityId: 'cmdty_food', qty: 20 }]);
+      assert.deepEqual([hold.usedMass, hold.usedVolume], [14, 20]);
+    }
+  } finally { owner.destroy(); }
+});
 
 test('a causal survivor pod from a dead enemy is never vacuumed, even with a live Massline elsewhere', () => {
   const { state, bus, player, collected } = boot({ playerVel: { x: 180, z: 0 }, withCargo: true });
