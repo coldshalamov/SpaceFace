@@ -218,7 +218,7 @@ function stockVertexLayout(p) {
 function flightVertexLayout(p) {
   if (stockVertexLayout(p)) return false;
   const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
-  const paintedHull = p.vertexShader.includes('attribute vec3 sfHullPosition;')
+  const paintedHull = p.vertexShader.includes('attribute vec4 sfHullPosition;')
     && p.vertexShader.includes('attribute vec4 sfBodyPaint;');
   const gunLenses = p.flightSurface === 'basic' && p.vertexShader.includes('attribute vec4 sfGunJoint;');
   return declarations.length <= (paintedHull || gunLenses ? 6 : 5) && declarations.every(s => !/\bmat|,|\[/.test(s));

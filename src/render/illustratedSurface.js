@@ -369,8 +369,8 @@ export function installIllustratedSurface(material) {
   }
   function patchSource(shader, useHullDetail, envmap) {
     if (shader.vertexShader) shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 sfHullPosition;\nvarying vec3 vSfHullPosition;\nuniform float sfPlowRim;\nvarying float vPlowRim;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHullPosition = sfHullPosition;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 sfHullPosition;\nvarying vec4 vSfHull;\nuniform float sfPlowRim;\nvarying float vPlowRim;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHull = vec4(sfHullPosition.xyz, max(0.0, -sfHullPosition.w));')
       .replace('#include <color_vertex>', `#include <color_vertex>
         vPlowRim = sfPlowRim;
         #ifdef USE_INSTANCING_COLOR
@@ -386,13 +386,20 @@ export function installIllustratedSurface(material) {
           }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <envmap_physical_pars_fragment>',
-        envmap.replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
+      // The same prefiltered workshop supplies detail in every sector. Colour
+      // its two hemispheres in world space, after the roughness-dependent
+      // reflection bend. No second map, extra lookup or rebake on transit.
+      .replace('#include <envmap_physical_pars_fragment>', envmap
+        .replace('PI * envMapColor.rgb', 'PI * envMapColor.rgb * mix(sfLookLowerSky, sfLookUpperSky, 0.5 + worldNormal.y * 0.42)')
+        .replace('return envMapColor.rgb * envMapIntensity;', 'return envMapColor.rgb * mix(sfLookLowerSky, sfLookUpperSky, saturate(0.5 + reflectVec.y * 1.25)) * envMapIntensity;')
+        .replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
       .replace('#include <common>', `#include <common>
         uniform vec3 sfPlowRimColor;
         varying float vPlowRim;
         uniform float sfAuthoredEnv;
         uniform float sfLookSceneEnv;
+        uniform vec3 sfLookUpperSky;
+        uniform vec3 sfLookLowerSky;
         uniform float sfLookAlbedoGamma;
         uniform float sfLookAlbedoSaturation;
         uniform float sfLookBandMix;
@@ -422,9 +429,10 @@ export function installIllustratedSurface(material) {
         ${useHullDetail ? HULL_DETAIL_UNIFORMS : ''}
         uniform vec4 sfHostileRim;
         uniform float sfAlbedoFloor;
-        varying vec3 vSfHullPosition;
+        varying vec4 vSfHull;
       `)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 vSfHullPosition = vSfHull.xyz;
         float sfSurfaceRelief = 0.0;
         float sfSurfaceRoughnessDelta = 0.0;
         float sfSurfaceMetalnessScale = 1.0;
@@ -544,8 +552,13 @@ export function installIllustratedSurface(material) {
         // LOOK-04 two energy bands: a lit surface never reaches the bloom bright-pass; only emission does.
         // Measured the way bloom measures (luminance, or 0.82 × the hottest channel), soft-kneed toward the
         // ceiling so highlights keep their gradient instead of clipping flat.
-        vec3 sfSurfaceLight = sfBoundedPigment + sfLocalIllumination
-          + sfRimLight * sfHeadroom + sfCoatLight + totalSpecular;
+        // Recesses lose sight of the sky and broad rig, including the
+        // lacquer and false rim. Preserve both lobes of the moving lamps.
+        // Emission and the hostile/charge signals join after this pass.
+        vec3 sfOpenLight = sfBoundedPigment + sfRimLight * sfHeadroom + sfCoatLight
+          + (totalSpecular - sfLocalPhysicalSpecular);
+        vec3 sfSurfaceLight = sfOpenLight * (1.0 - vSfHull.w * 0.83)
+          + sfLocalIllumination + sfLocalPhysicalSpecular;
         ${useHullDetail ? HARBOUR_LIGHT : ''}
         float sfSurfaceY = max(dot(sfSurfaceLight, vec3(0.2126, 0.7152, 0.0722)),
           max(sfSurfaceLight.r, max(sfSurfaceLight.g, sfSurfaceLight.b)) * 0.82);

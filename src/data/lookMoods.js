@@ -76,6 +76,10 @@ export const LOOK_BASE = deepFreeze({
     // the env comes from scene.environment, so before this the IBL hit every hull at 1.0 and
     // blew pale paint flat (LOOK_UNIFY.md pass 2).
     sceneEnv: 0.32,
+    // Reflected radiance above and below the flight plane. Helios has
+    // a warm open sky over the cold shadow of the orbital works.
+    upperSky: [1.18, 1.02, 0.84],
+    lowerSky: [0.36, 0.55, 0.78],
   },
   post: {
     // How hard the sector wears the grade below (0 = ungraded) and its corner darkening.
@@ -200,6 +204,8 @@ export const LOOK_MOODS = deepFreeze({
   // Vesta Forge: furnace orange against teal. The classic hot/cold split, pushed.
   forge_heat: {
     surface: {
+      upperSky: [0.64, 0.90, 1.03],
+      lowerSky: [1.32, 0.46, 0.16],
       shadowTint: [0.52, 0.76, 1.02],
       lightTint: [1.16, 1.0, 0.82],
       rim: [0.10, 0.86, 0.84],
@@ -219,6 +225,8 @@ export const LOOK_MOODS = deepFreeze({
   // Swarm's Ricochet Foundry on the Night Shift: dirty steel under a high warm shop key, cool fill, and a hard cold rim.
   foundry: {
     surface: {
+      upperSky: [0.65, 0.91, 1.19],
+      lowerSky: [1.18, 0.43, 0.14],
       shadowTint: [0.58, 0.72, 1.10],
       lightTint: [1.08, 1.01, 0.93],
       rim: [0.34, 0.72, 1.00],
@@ -244,6 +252,8 @@ export const LOOK_MOODS = deepFreeze({
   // hall takes none of the scene rig, so that light, not `ambientGain`, is what darkens the room.
   boss_hall: {
     surface: {
+      upperSky: [0.39, 0.60, 0.85],
+      lowerSky: [1.29, 0.32, 0.094],
       shadowTint: [0.58, 0.72, 1.10],
       // The lit side of every hull takes the furnace key: half way from the shop key to 0xff7a30,
       // the same move as `keyHex` below. The rig is resolved per sector profile, not per live mood,
@@ -268,6 +278,8 @@ export const LOOK_MOODS = deepFreeze({
   // it falls to blue-black, with a thin cool rim so a hull never sinks into the dark.
   lagrange_core: {
     surface: {
+      upperSky: [0.56, 0.75, 1.20],
+      lowerSky: [0.16, 0.24, 0.51],
       shadowTint: [0.29, 0.46, 0.94],
       lightTint: [1.02, 1.01, 1.0],
       rim: [0.15, 0.25, 0.52],
@@ -292,6 +304,8 @@ export const LOOK_MOODS = deepFreeze({
   cold_drift: {
     keyAngle: 'authored',
     surface: {
+      upperSky: [0.69, 0.91, 1.21],
+      lowerSky: [0.42, 0.28, 0.74],
       albedoSaturation: 1.18,
       shadowTint: [0.62, 0.68, 1.14],
       lightTint: [0.96, 1.02, 1.10],
@@ -315,6 +329,8 @@ export const LOOK_MOODS = deepFreeze({
   // Ceres and the belts: gold dust light against slate teal. Working daylight, warmer and rougher.
   dust_gold: {
     surface: {
+      upperSky: [0.96, 0.82, 0.62],
+      lowerSky: [0.17, 0.38, 0.51],
       shadowTint: [0.58, 0.72, 1.08],
       lightTint: [1.12, 1.02, 0.88],
       rim: [0.24, 0.72, 0.92],
@@ -332,6 +348,8 @@ export const LOOK_MOODS = deepFreeze({
   void_signal: {
     keyAngle: 'authored',
     surface: {
+      upperSky: [0.48, 0.46, 0.87],
+      lowerSky: [0.13, 0.43, 0.38],
       rockFill: 0.65, // dark moods keep a lower rock floor than the base (neon_noir sits here too)
       albedoSaturation: 1.28,
       bandMix: 0.28,
@@ -363,6 +381,8 @@ export const LOOK_MOODS = deepFreeze({
   // quieter and paler — ice under a thin sky, not lacquer under lamps.
   pale_ice: {
     surface: {
+      upperSky: [0.77, 0.99, 1.16],
+      lowerSky: [0.28, 0.57, 0.62],
       albedoSaturation: 1.14,
       shadowTint: [0.60, 0.70, 1.16],
       lightTint: [0.94, 1.00, 1.12],
@@ -389,6 +409,8 @@ export const LOOK_MOODS = deepFreeze({
   cryo_graveyard: {
     keyAngle: 2.35,
     surface: {
+      upperSky: [0.33, 0.75, 0.96],
+      lowerSky: [0.42, 0.19, 0.66],
       albedoSaturation: 1.14, shadowTint: [0.42, 0.58, 1.16],
       lightTint: [0.94, 1.00, 1.12], coatRoughness: 0.26, coatEnv: 0.70,
       rim: [0.35, 0.90, 1.0], rimStrength: 0.62, rimPower: 2.8, cryoRockGloss: 1,
@@ -408,6 +430,8 @@ export const LOOK_MOODS = deepFreeze({
   // ground here is ash, not smelter glare), with the burnt contour and ink the scoured hulls keep.
   ember_ash: {
     surface: {
+      upperSky: [1.03, 0.72, 0.52],
+      lowerSky: [0.29, 0.25, 0.27],
       rockFill: 0.14,
       rockFloor: 0.055,
       rockRim: 0.095,

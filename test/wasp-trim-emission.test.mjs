@@ -56,6 +56,25 @@ async function fittedHull(entity, key) {
 }
 
 const pilotShip = id => ({ type: 'ship', isPlayer: true, team: 0, data: { defId: 'ship_' + id } });
+test('the assembled starter hulls carry baked recesses and exposed surfaces through package decoding', async () => {
+  for (const id of ['kestrel', 'wasp', 'mule', 'saucer']) {
+    const key = id === 'kestrel' || id === 'wasp' ? id : id + '-production-v1';
+    const mount = await fittedHull(pilotShip(id), key);
+    const { geometry } = mount('Material_Hull').part;
+    const field = geometry.getAttribute('sfHullPosition');
+    assert.equal(field?.itemSize, 4, id + ' needs a fresh bake from tools/art/bake-hull-cavities.mjs');
+    assert.equal(field.count, geometry.attributes.position.count);
+    let dark = 0, open = 0;
+    for (let j = 0; j < field.count; j++) {
+      const blocked = -field.getW(j);
+      assert.ok(blocked >= 0 && blocked <= 1);
+      if (blocked > 0.6) dark++;
+      if (blocked < 0.2) open++;
+    }
+    assert.ok(dark && open, id + ' should retain contact shadows and open paint');
+  }
+});
+
 test('the four opening hulls keep dark glass and their own moving specular response', async () => {
   const glass = {};
   for (const id of ['kestrel', 'wasp', 'mule', 'hornet']) {

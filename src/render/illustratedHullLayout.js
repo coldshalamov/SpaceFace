@@ -1,6 +1,8 @@
 // Paint layouts use the model's coordinate frame, not its texture atlas or world position.
 // One additional vertex attribute; no texture, draw, per-frame traversal or shader variant.
-import { Float32BufferAttribute, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, Matrix4, Vector3 } from 'three';
+import { CAVITY_DIGITS, cavityKey } from './hullCavity.js';
+import { HULL_CAVITIES } from './hullCavities.generated.js';
 
 const coordinates = new WeakMap();
 const point = new Vector3();
@@ -76,7 +78,11 @@ export function hullLayoutForAsset(assetId = '') {
 export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
   // Procedural hulls request coordinates directly and keep their source primitives shared.
   const procedural = assetId == null;
-  if (!geometry?.attributes?.position || (!procedural && !hullLayoutForAsset(assetId))) return geometry;
+  const source = geometry?.attributes?.position;
+  if (!source) return geometry;
+  const bake = HULL_CAVITIES[assetId];
+  const cavity = bake && source.count ? bake[cavityKey(source, matrix)] : null;
+  if (!cavity && !procedural && !hullLayoutForAsset(assetId)) return geometry;
   const key = matrix.elements.join(',');
   const prior = coordinates.get(geometry);
   if (prior?.key === key) return geometry;
@@ -84,12 +90,12 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
   // Reused meshes can occupy different places in a source assembly. Only that case needs a clone.
   const target = prior || procedural ? geometry.clone() : geometry;
   if (procedural) target.userData = { ...target.userData, spacefaceSharedAsset: true };
-  const source = geometry.attributes.position;
-  if (matrix.equals(identity)) {
+  if (!cavity && matrix.equals(identity)) {
     // Compiled hull batches are already in asset space. Alias their existing GPU buffer.
     target.setAttribute('sfHullPosition', source);
   } else {
-    const array = new Float32Array(source.count * 3);
+    const width = cavity ? 4 : 3;
+    const array = new Float32Array(source.count * width);
     const data = source.isInterleavedBufferAttribute ? source.data.array : source.array;
     const stride = source.isInterleavedBufferAttribute ? source.data.stride : source.itemSize;
     const offset = source.isInterleavedBufferAttribute ? source.offset : 0;
@@ -100,7 +106,7 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
       // Release meshes use affine transforms and quantized positions. Decode once per
       // component without the generic accessor/vector dispatch, keeping its exact arithmetic.
       const normalized = source.normalized;
-      for (let i = 0, j = offset, k = 0; i < source.count; i++, j += stride, k += 3) {
+      for (let i = 0, j = offset, k = 0; i < source.count; i++, j += stride, k += width) {
         const x = normalized ? Math.max(data[j] / 32767, -1) : data[j];
         const y = normalized ? Math.max(data[j + 1] / 32767, -1) : data[j + 1];
         const z = normalized ? Math.max(data[j + 2] / 32767, -1) : data[j + 2];
@@ -111,10 +117,19 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
     } else {
       // Other encodings and projective matrices retain Three's general decoding path.
       for (let i = 0; i < source.count; i++) {
-        point.fromBufferAttribute(source, i).applyMatrix4(matrix).toArray(array, i * 3);
+        point.fromBufferAttribute(source, i).applyMatrix4(matrix).toArray(array, i * width);
       }
     }
-    target.setAttribute('sfHullPosition', new Float32BufferAttribute(array, 3));
+    if (cavity) {
+      // Only negative w denotes blocked sky. A three-component buffer supplies
+      // +1 in GL and a blank merged attribute supplies zero, both fully open.
+      for (let i = 0, k = 3; i < cavity.length; i++, k += 8) {
+        const pair = CAVITY_DIGITS.indexOf(cavity[i]);
+        array[k] = -(pair & 7) / 7;
+        if (k + 4 < array.length) array[k + 4] = -(pair >> 3) / 7;
+      }
+    }
+    target.setAttribute('sfHullPosition', new BufferAttribute(array, width));
   }
   coordinates.set(target, { key, variants: new Map() });
   if (prior) prior.variants.set(key, target);

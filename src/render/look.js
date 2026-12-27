@@ -213,7 +213,7 @@ function aimCoreKey(rig, focus, origin, anchor, shadowReceivers) {
 
 const SURFACE_SCALARS = ['albedoGamma', 'albedoSaturation', 'bandMix', 'contour', 'coat',
   'coatRoughness', 'coatEnv', 'coatSun', 'coatEdge', 'rimStrength', 'rimPower', 'rockFill', 'rockFloor', 'rockRim', 'cryoRockGloss', 'paintCeiling', 'surfaceCeiling', 'sceneEnv'];
-const SURFACE_COLORS = ['shadowTint', 'lightTint', 'coatTint', 'rim'];
+const SURFACE_COLORS = ['shadowTint', 'lightTint', 'coatTint', 'rim', 'upperSky', 'lowerSky'];
 const POST_SCALARS = ['contrast', 'saturation', 'vibrance', 'ink', 'toneNeutral'];
 const POST_COLORS = ['shadowTint', 'highlightTint', 'bloomTint', 'vignetteTint'];
 
