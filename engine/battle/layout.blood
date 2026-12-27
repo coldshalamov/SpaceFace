@@ -61,7 +61,26 @@ pub const F_HITX: u64 = 21     // where the moving point (the middle of the swep
 pub const F_HITZ: u64 = 22
 pub const F_HITSLOT: u64 = 23  // slot, -1 = nothing hit
 pub const F_SWEPT: u64 = 32    // 32 times
-pub const F_LEN: u64 = 64
+// Zones (bt_zones) and fire (bt_status). Today's numbers come from data/fields.js, core/physicalResponse.js,
+// combat/statuses.js and the status_burning row in data/combatDefs.js; JavaScript hands them over.
+pub const F_FIELDREF: u64 = 24   // FIELD_COUPLING.refMass: at or under this mass a field acts in full
+pub const F_FIELDMIN: u64 = 25   // FIELD_COUPLING.minShipCouple
+pub const F_FIELDMAX: u64 = 26   // FIELD_MAX_ACCEL, on the sum of all zones
+pub const F_ENVRADIUS: u64 = 27  // environmentResponse for pieces, mines and rocks: this / radius ...
+pub const F_ENVMIN: u64 = 28     // ... not under this
+pub const F_ENVMAX: u64 = 29     // ... not over this
+pub const F_PICKCOUPLE: u64 = 30 // FIELD_COUPLING.pickupCouple
+pub const F_ZONETICK: u64 = 31   // seconds between the rows a hurting zone tells for one body
+pub const F_FIRESECONDS: u64 = 64 // a spread or blast fire burns this long (status_burning durationTicks / 60)
+pub const F_FIREHEAT: u64 = 65   // hull per second of a fire with no heat of its own (zones, blasts)
+pub const F_FIREEDGE: u64 = 66   // BURNING_SPREAD.hullEdgeWu: hull-edge gap fire jumps
+pub const F_FIREBEAT: u64 = 67   // seconds between a flame's tries to spread (everyTicks / 60)
+pub const F_FIRECHANCE: u64 = 68 // chance per try per neighbour, times K_BURNS
+pub const F_FIREMINE: u64 = 69   // the same while the player owns the fire (Flame rank: 0 at rank 1, higher at 2+)
+pub const F_FIREWAIT: u64 = 70   // seconds a new flame burns before it can spread: sets how fast a front moves
+pub const F_FIREASH: u64 = 71    // seconds a burnt-out body refuses SPREAD (never shots or zones)
+pub const F_FIRETICK: u64 = 72   // seconds between burn damage (status_burning everyTicks / 60)
+pub const F_LEN: u64 = 80
 
 // ---- b: f32 body columns
 pub const X: u64 = 0
@@ -95,7 +114,14 @@ pub const SEED: u64 = 27       // 0..1, fixed at birth
 pub const EXTRA: u64 = 28      // free for the attack pattern
 pub const WISHX: u64 = 29       // where it wants to face, unit vector (think and attack write, move turns HX/HZ toward it; 0,0 = no wish)
 pub const WISHZ: u64 = 30
-pub const B_COLS: u64 = 32
+pub const FIREAGE: u64 = 31    // seconds since this flame was lit; negative = burnt out, refusing spread this much longer
+pub const ZAX: u64 = 32        // bt_zones only: acceleration summed over zones, cleared before it returns
+pub const ZAZ: u64 = 33
+pub const ZHURT: u64 = 34      // bt_zones only: hull the zones took this step, cleared before it returns
+pub const SORE: u64 = 35       // zone damage owed and not yet told
+pub const MIRE: u64 = 36       // 0..1 slow from a zone (tar, drag); like COLD but it puts no fire out
+pub const THRUST: u64 = 37     // 0..1 share of its own thrust used last step, picture only (move writes it)
+pub const B_COLS: u64 = 38
 
 // ---- u: u32 body columns
 pub const KIND: u64 = 0        // row in the kind table
@@ -201,7 +227,7 @@ pub const O_INVM: u64 = 5       // 0 = fixed
 pub const O_KIND: u64 = 6       // 1 player, 2 ship, 3 loose (rock, wreck, crate), 4 fixed
 pub const O_TEAM: u64 = 7
 pub const O_CREDIT: u64 = 8     // 1 = what it hits counts for the player
-pub const O_RAM: u64 = 9        // damage multiplier when it hits a light body
+pub const O_RAM: u64 = 9        // damage multiplier when it ploughs into a light body; 0 = it only shoves (a pilot cruising, not ramming)
 pub const O_COLS: u64 = 12
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
@@ -226,7 +252,8 @@ pub const Q_TX: u64 = 16
 pub const Q_TZ: u64 = 17
 pub const Q_HEAT: u64 = 18      // strength of the fire it starts, hull per second
 pub const Q_LAST2: u64 = 19     // the one before Q_LAST: two overlapping bodies must each be hit once
-pub const Q_COLS: u64 = 20
+pub const Q_SPAN: u64 = 20      // a lob's whole flight, seconds, so the picture can arc it
+pub const Q_COLS: u64 = 21
 
 // ---- z: zones, dense, Z_W numbers each: z[zone * Z_W + column]
 pub const Z_W: u64 = 16
@@ -243,6 +270,10 @@ pub const Z_CREDIT: u64 = 9
 pub const Z_CONEX: u64 = 10     // 0,0 = full circle
 pub const Z_CONEZ: u64 = 11
 pub const Z_CONEC: u64 = 12     // cosine of the half angle
+pub const Z_POW: u64 = 13       // falloff exponent on (1 - r/R), the kernel's field.falloff; 0 = 1
+pub const Z_DAMP: u64 = 14      // viscosity (field.damping), same falloff: a = -v * damp * fall
+pub const Z_SOFT: u64 = 15      // cos(half) - cos(half + edgeSoftRad): width of the cone's soft edge; 0 = hard
+// With a cone set, the force runs along the axis (the kernel's CONE): negative Z_PULL pushes toward +CONE.
 
 // ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.
 pub const E_W: u64 = 12         // type, slot, gen, x, z, a, b, c, then kind, dx, dz, team (tell_more; 0 when not given)
@@ -273,9 +304,23 @@ pub const C_CLASS: u64 = 3      // class, or 10 + O_KIND for outside bodies
 pub const C_COLS: u64 = 4
 
 // ---- p: the picture, P_W numbers a row; shots follow at P_W * H_PCAP, PS_W numbers each
-pub const P_W: u64 = 16         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius
-pub const PS_W: u64 = 8         // x, z, vx, vz, team, style, life, radius
+pub const P_W: u64 = 20         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius, thrust 0..1, hurt reach, cold 0..1, tumble seconds
+pub const PS_W: u64 = 10        // x, z, vx, vz, team, style, life, radius, blast reach (lobs), whole flight seconds (lobs)
 // state = class + 8 * phase + 64 * pattern + 1024 * (tumbling) + 2048 * (shielded) + 4096 * (cold)
+
+// After the query answers: the solids near each coarse square, so a mind looks at a dozen rocks and not all of them.
+// g[g_solid ..] = SOL_COLS*SOL_COLS + 1 starts, then outside indices. A first start of SOL_NONE = the list is too small.
+pub const SOL_CELL: f32 = 192.0     // same corner as the grid; SOL_COLS of these cover its window
+pub const SOL_COLS: u64 = 32
+pub const SOL_LOOK: f32 = 300.0     // furthest a mind looks ahead for a solid
+pub const SOL_CAP: u64 = 65536
+pub const SOL_NONE: u32 = 4294967295
+
+pub fn g_solid(h: [u32]) -> u64 { g_out(h) + h[H_BCAP].to_u64() }
+pub fn sol_of(v: f32, corner: f32) -> i32 {
+    let c = ((v - corner) / SOL_CELL).floor().to_i32()
+    if c < 0 { 0 } else if c > 31 { 31 } else { c }
+}
 
 pub fn g_items(h: [u32]) -> u64 { (h[H_COLS] * h[H_COLS]).to_u64() + 2 }
 pub fn g_cells(h: [u32]) -> u64 { g_items(h) + (h[H_BCAP] + h[H_OCAP]).to_u64() }

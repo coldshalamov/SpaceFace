@@ -1,0 +1,190 @@
+namespace battle
+
+// Fields, hurting floors and tar on the light swarm (job Z1). The force law is core/fields/fieldKernel.js, so a
+// mite and a full ship of one mass move alike: falloff from the middle, viscosity in the same falloff, mass
+// coupling, one sum over all zones, one cap on the sum. Runs before collide and move.
+
+/// t to the power e for t in 0..1. Blood's pow is not to be trusted; square roots are exact everywhere.
+/// The exponent is read to 1/256, which is under 0.002 of falloff.
+priv fn z1_pow(t: f32, e: f32) -> f32 {
+    let out: f32 = 1.0
+    let left = e
+    while left >= 1.0 {
+        out *= t
+        left -= 1.0
+    }
+    let root = t
+    let bit: f32 = 0.5
+    for _ in 0..8 {
+        if left > 0.0 {
+            root = root.sqrt()
+            if left >= bit {
+                out *= root
+                left -= bit
+            }
+            bit *= 0.5
+        }
+    }
+    out
+}
+
+/// How much of a field's acceleration this body takes (couplingScale). Ships shrug by mass; loose things by size.
+priv fn z1_couple(f: [f32], b: [f32], u: [u32], n: u64, i: u64) -> f32 {
+    let class = u[CLASS * n + i]
+    if class == ENEMY {
+        (f[F_FIELDREF] * b[INVM * n + i]).min(1.0).max(f[F_FIELDMIN])
+    } else if class == PICKUP {
+        f[F_PICKCOUPLE]
+    } else {
+        (f[F_ENVRADIUS] / b[RAD * n + i].max(0.001)).min(f[F_ENVMAX]).max(f[F_ENVMIN])
+    }
+}
+
+/// One zone over the bodies in the grid cells it covers. A body sits in one cell, so it is met once.
+priv fn z1_one(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], z: [f32], mut e: [f32], g: [u32], at: u64) {
+    let n = h[H_BCAP].to_u64()
+    let zx = z[at + Z_X]
+    let zz = z[at + Z_Z]
+    let radius = z[at + Z_R]
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let pull = z[at + Z_PULL]
+    let rim = z[at + Z_FALL]
+    let pow_ = if z[at + Z_POW] > 0.0 { z[at + Z_POW] } else { 1.0 }
+    let damp = z[at + Z_DAMP]
+    let swirl = z[at + Z_SWIRL]
+    let pain = z[at + Z_HURT]
+    let slow = z[at + Z_SLOW]
+    let fire = z[at + Z_FIRE]
+    let owned = z[at + Z_CREDIT] > 0.0
+    let ax0 = z[at + Z_CONEX]
+    let az0 = z[at + Z_CONEZ]
+    let cone = ax0 != 0.0 || az0 != 0.0
+    let conec = z[at + Z_CONEC]
+    let soft = z[at + Z_SOFT]
+    let moves = pull != 0.0 || swirl != 0.0 || damp != 0.0
+    // A whole cell of slack: the grid is from the start of the step and a latched body has ridden on since.
+    let reach = radius + CELL
+    let c0 = cell_of(zx - reach, f[F_GX], cols)
+    let c1 = cell_of(zx + reach, f[F_GX], cols)
+    for row in cell_of(zz - reach, f[F_GZ], cols)..=cell_of(zz + reach, f[F_GZ], cols) {
+        let (lo, hi) = span(h, g, row, c0, c1)
+        for s in lo..hi {
+            let item = g[items + s]
+            if item >= IS_OUT { continue }
+            let i = item.to_u64()
+            let dx = b[X * n + i] - zx
+            let dz = b[Z * n + i] - zz
+            let dd = dx * dx + dz * dz
+            // The centre decides, as fieldKernel does: a body's edge in the ring is not in the ring.
+            if !(dd < radius * radius) { continue }
+            let class = u[CLASS * n + i]
+            let flags = u[FLAGS * n + i]
+            if class == 0 || class == HELD || (flags & FLAG_DEAD) != 0 { continue }
+            let r = dd.sqrt()
+            let ux: f32 = 0.0
+            let uz: f32 = 0.0
+            if r > 0.0001 {
+                ux = dx / r
+                uz = dz / r
+            }
+            let gate: f32 = 1.0
+            // At the tip there is no bearing, and the kernel counts it as inside.
+            if cone && r > 0.0001 {
+                let along = ux * ax0 + uz * az0
+                if along < conec {
+                    gate = if soft > 0.0 { ((along - (conec - soft)) / soft).max(0.0) } else { 0.0 }
+                }
+            }
+            if !(gate > 0.0) { continue }
+            // The player's zone claims what it acts on, as the brood's fields do today.
+            if owned { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
+
+            // A clamp rides the player: only its rider moves it.
+            if moves && b[INVM * n + i] > 0.0 && u[PHASE * n + i] != LATCHED {
+                let fall = (rim + (1.0 - rim) * z1_pow(1.0 - r / radius, pow_)) * gate
+                let couple = z1_couple(f, b, u, n, i)
+                let fx: f32 = if cone { -ax0 * pull } else { -ux * pull }
+                let fz: f32 = if cone { -az0 * pull } else { -uz * pull }
+                // Viscosity is for craft only, as today: wreck pieces, mines, rocks and loot fall in undamped.
+                let drag = if class == ENEMY { damp } else { 0.0 }
+                fx = (fx - uz * swirl - b[VX * n + i] * drag) * fall * couple
+                fz = (fz + ux * swirl - b[VZ * n + i] * drag) * fall * couple
+                b[ZAX * n + i] += fx
+                b[ZAZ * n + i] += fz
+            }
+            // Pickups are loot: fields move them, floors do not destroy them.
+            if class == PICKUP { continue }
+            // The strength and the seconds left at once; bt_move wears it off.
+            if slow > 0.0 { b[MIRE * n + i] = b[MIRE * n + i].max(slow.min(1.0)) }
+            // A shielded body is skipped here, not refused by hurt(), or it would tell E_WARDED every step.
+            if pain > 0.0 && (flags & FLAG_SHIELDED) == 0 && (u[WARD * n + i] & (1 << C_ZONE)) == 0 {
+                b[ZHURT * n + i] += pain * f[F_DT]
+            }
+            if fire > 0.0 { let _ = ignite(mut h, f, mut b, u, k, mut e, i, fire, f[F_FIREHEAT], 0.0) }
+        }
+    }
+}
+
+/// Every zone on every light body in it: velocity first, then the damage that is due.
+@export("bt_zones") pub fn zones(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    for zi in 0..h[H_ZN].to_u64() {
+        let at = zi * Z_W
+        if z[at + Z_R] > 0.0 { z1_one(mut h, f, mut b, mut u, k, z, mut e, g, at) }
+    }
+    let dt = f[F_DT]
+    let tick = f[F_ZONETICK]
+    // A step count, not a summed clock; slots are staggered so a floor full of bodies does not tell on one step.
+    let every: u32 = if dt > 0.0 && tick > dt { (tick / dt + 0.5).to_u32() } else { 1 }
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        let ax = b[ZAX * n + i]
+        let az = b[ZAZ * n + i]
+        let pain = b[ZHURT * n + i]
+        let owed = b[SORE * n + i]
+        b[ZAX * n + i] = 0.0
+        b[ZAZ * n + i] = 0.0
+        b[ZHURT * n + i] = 0.0
+        if class == 0 || class == HELD || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+        if ax != 0.0 || az != 0.0 {
+            // One cap on the sum, so two zones against each other cancel before anything is cut.
+            let mag = (ax * ax + az * az).sqrt()
+            let most = f[F_FIELDMAX]
+            if most > 0.0 && mag > most {
+                ax *= most / mag
+                az *= most / mag
+            }
+            let vx = b[VX * n + i]
+            let vz = b[VZ * n + i]
+            let nx = vx + ax * dt
+            let nz = vz + az * dt
+            b[VX * n + i] = nx
+            b[VZ * n + i] = nz
+            // Today a ship never loses speed that physics gave it, while bt_move bleeds a light body back to its
+            // top speed. FLUNG lifts that, but it also cancels attacks and makes a body a weapon, so it is given
+            // only when the zone itself drove an enemy faster than it can fly, and for two steps at a time.
+            if class == ENEMY && b[TUMBLE * n + i] <= 0.0 {
+                let r = u[KIND * n + i].to_u64() * K_W
+                // Not the chilled top speed: a tar zone would then free the body from its own slow.
+                let dash = u[PHASE * n + i] == STRIKE && k[r + K_PATTERN].to_u32() == P_RAM
+                let top = if dash { k[r + K_DASHSPEED] } else { k[r + K_SPEED] * TOP }
+                let now = nx * nx + nz * nz
+                // The 1.0001 keeps a body already at its top, turned by a zone, from counting as driven past it.
+                if now > top * top * 1.0001 && ax * vx + az * vz > 0.0 { b[FLUNG * n + i] = b[FLUNG * n + i].max(2.0 * dt) }
+            }
+        }
+        let due = owed + pain
+        if due > 0.0 {
+            if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 {
+                b[SORE * n + i] = 0.0
+            } else if !(pain > 0.0) || std.u32.wrapping_add(h[H_TICK], i.to_u32()) % every == 0 || due >= b[HULL * n + i] + b[SHIELD * n + i] {
+                // Told on the beat, on leaving, or at once when it kills. CREDIT was set above: bt_reap reads it.
+                b[SORE * n + i] = 0.0
+                let _ = hurt(mut h, mut b, mut u, mut e, i, due, C_ZONE, false)
+            } else {
+                b[SORE * n + i] = due
+            }
+        }
+    }
+}

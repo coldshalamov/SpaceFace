@@ -20,6 +20,23 @@ priv fn a2_enter(px: f32, pz: f32, dx: f32, dz: f32, r: f32) -> f32 {
     }
 }
 
+priv const A2_LUNGE: f32 = 0.75   // share of its speed a clamp closes at, on top of the target's own motion
+
+/// How much gap a clamp's lunge can close over its warning and strike. think holds a ready latcher inside this.
+pub fn a2_reach(speed: f32, windup: f32, strike: f32) -> f32 { speed * A2_LUNGE * (windup + strike) * 0.4 }
+
+/// A clamp's thrust: fly as the target flies plus a closing speed, so a moving pilot can be caught. (dx, dz) is the
+/// way to it, (rvx, rvz) its speed less mine.
+priv fn a2_lunge(dx: f32, dz: f32, rvx: f32, rvz: f32, speed: f32, accel: f32) -> (f32, f32) {
+    let l = (dx * dx + dz * dz).sqrt() + 0.001
+    let ax = (rvx + dx / l * speed * A2_LUNGE) * 6.0
+    let az = (rvz + dz / l * speed * A2_LUNGE) * 6.0
+    let al = (ax * ax + az * az).sqrt()
+    let most = accel * 3.0
+    let fit: f32 = if al > most { most / al } else { 1.0 }
+    (ax * fit, az * fit)
+}
+
 /// Unit vector and length of (x,z). A zero vector keeps the fallback facing.
 priv fn a2_unit(x: f32, z: f32, fx: f32, fz: f32) -> (f32, f32, f32) {
     let l = (x * x + z * z).sqrt()
@@ -40,6 +57,7 @@ priv fn a2_fire(mut h: [u32], mut q: [f32], mut e: [f32], k: [f32], slot: f32, g
         q[Q_VX * m + at] = dx * speed
         q[Q_VZ * m + at] = dz * speed
         q[Q_LIFE * m + at] = life
+        q[Q_SPAN * m + at] = life
         q[Q_DAMAGE * m + at] = k[r + K_DAMAGE]
         q[Q_R * m + at] = k[r + K_SHOTR]
         q[Q_TEAM * m + at] = 1.0
@@ -168,7 +186,15 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                 let dd = dx * dx + dz * dz
                 let range = k[r + K_RANGE]
                 // A ram can start only if its dash reaches the led point, which a fast target moves far from where it is.
-                let ready = dd <= range * range && (pattern != P_RAM || {
+                // A clamp likewise only if its lunge, over the warning and the strike, can close the gap.
+                let ready = dd <= range * range && (pattern != P_LATCH || {
+                    // Approach speed is credited for less time on a shorter lunge, or it warns too far out and falls short.
+                    let credit = ((k[r + K_WINDUP] + k[r + K_STRIKE]) * 0.55 - 0.2).max(0.0).min(0.4)
+                    let lx = dx + (avx - b[VX * n + i]) * credit
+                    let lz = dz + (avz - b[VZ * n + i]) * credit
+                    let far = a2_reach(k[r + K_SPEED], k[r + K_WINDUP], k[r + K_STRIKE]) + rad + f[F_AIMR]
+                    lx * lx + lz * lz <= far * far
+                }) && (pattern != P_RAM || {
                     let dash = k[r + K_DASHSPEED].max(1.0)
                     let lead = k[r + K_WINDUP] + dd.sqrt() / dash
                     let lx = dx + avx * lead
@@ -290,15 +316,15 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                     } else if pattern == P_LATCH {
                         b[TELEX * n + i] = ax
                         b[TELEZ * n + i] = az
-                        let (gx, gz, _) = a2_unit(ax - x, az - y, b[HX * n + i], b[HZ * n + i])
-                        b[AX * n + i] = gx * k[r + K_ACCEL]
-                        b[AZ * n + i] = gz * k[r + K_ACCEL]
+                        let (lx, lz) = a2_lunge(ax - x, az - y, avx - b[VX * n + i], avz - b[VZ * n + i], k[r + K_SPEED], k[r + K_ACCEL])
+                        b[AX * n + i] = lx
+                        b[AZ * n + i] = lz
                     } else if pattern == P_DETONATE {
                         let (hx, hz, _) = a2_unit(ax - x, az - y, b[HX * n + i], b[HZ * n + i])
                         b[TELEX * n + i] = x
                         b[TELEZ * n + i] = y
-                        b[VX * n + i] = hx * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i]).max(0.0)
-                        b[VZ * n + i] = hz * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i]).max(0.0)
+                        b[VX * n + i] = hx * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
+                        b[VZ * n + i] = hz * k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
                         b[AX * n + i] = 0.0
                         b[AZ * n + i] = 0.0
                     }
@@ -307,7 +333,7 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                     if pattern == P_RAM {
                         let hx = b[HX * n + i]
                         let hz = b[HZ * n + i]
-                        let dash = k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i]).max(0.0)
+                        let dash = k[r + K_DASHSPEED] * (1.0 - b[COLD * n + i].max(b[MIRE * n + i])).max(0.0)
                         b[VX * n + i] = hx * dash
                         b[VZ * n + i] = hz * dash
                         b[AX * n + i] = 0.0
@@ -340,9 +366,9 @@ priv fn a2_blow(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32]
                         } else if done {
                             a2_recover(mut h, mut b, mut u, k, i)
                         } else {
-                            let (gx, gz, _) = a2_unit(ax - x, az - y, b[HX * n + i], b[HZ * n + i])
-                            b[AX * n + i] = gx * k[r + K_ACCEL]
-                            b[AZ * n + i] = gz * k[r + K_ACCEL]
+                            let (lx, lz) = a2_lunge(ax - x, az - y, avx - b[VX * n + i], avz - b[VZ * n + i], k[r + K_SPEED], k[r + K_ACCEL])
+                            b[AX * n + i] = lx
+                            b[AZ * n + i] = lz
                         }
                     } else if pattern == P_GUN || pattern == P_MINES {
                         // K_SHOTS of them, evenly over K_STRIKE; EXTRA counts those already out.
@@ -395,7 +421,7 @@ priv fn a2_stops(u: [u32], n: u64, i: u64, team: u32) -> bool {
 }
 
 /// A shot or blast reaching a light body: damage, shove and fire. A linker's shield refuses all three.
-priv fn a2_strike(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, damage: f32, cause: u32, credited: bool, dx: f32, dz: f32, push: f32, fire: f32, heat: f32) {
+priv fn a2_strike(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f32], i: u64, damage: f32, cause: u32, credited: bool, dx: f32, dz: f32, push: f32, fire: f32, heat: f32) {
     let n = h[H_BCAP].to_u64()
     let shielded = (u[FLAGS * n + i] & FLAG_SHIELDED) != 0
     let _ = hurt(mut h, mut b, mut u, mut e, i, damage, cause, credited)
@@ -404,11 +430,7 @@ priv fn a2_strike(mut h: [u32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             b[VX * n + i] += dx * push
             b[VZ * n + i] += dz * push
         }
-        if fire > 0.0 && k[u[KIND * n + i].to_u64() * K_W + K_BURNS] > 0.0 {
-            if b[BURN * n + i] <= 0.0 { tell(mut h, mut e, E_FIRE, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], 0.0, 0.0, 0.0) }
-            b[BURN * n + i] = b[BURN * n + i].max(fire)
-            b[HEAT * n + i] = b[HEAT * n + i].max(heat)
-        }
+        if fire > 0.0 { let _ = ignite(mut h, f, mut b, u, k, mut e, i, fire, if heat > 0.0 { heat } else { f[F_FIREHEAT] }, 0.0) }
     }
 }
 
@@ -442,7 +464,7 @@ priv fn a2_burst(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], q
                     let gap = radius + b[RAD * n + i]
                     if dx * dx + dz * dz <= gap * gap {
                         let (ux, uz, _) = a2_unit(dx, dz, 1.0, 0.0)
-                        a2_strike(mut h, mut b, mut u, k, mut e, i, damage, C_BLAST, team == 0, ux, uz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
+                        a2_strike(mut h, f, mut b, mut u, k, mut e, i, damage, C_BLAST, team == 0, ux, uz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
                     }
                 }
             }
@@ -577,7 +599,7 @@ priv fn a2_out(h: [u32], o: [f32], j: u64, team: u32, fresh: bool, x: f32, y: f3
                         gone = true
                     } else {
                         let rock = u[CLASS * n + hit] == ROCK
-                        a2_strike(mut h, mut b, mut u, k, mut e, hit, damage, C_SHOT, team == 0, dx, dz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
+                        a2_strike(mut h, f, mut b, mut u, k, mut e, hit, damage, C_SHOT, team == 0, dx, dz, push, q[Q_FIRE * m + at], q[Q_HEAT * m + at])
                         if !rock && q[Q_PIERCE * m + at] >= 1.0 {
                             q[Q_PIERCE * m + at] -= 1.0
                             q[Q_LAST2 * m + at] = q[Q_LAST * m + at]

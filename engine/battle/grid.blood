@@ -37,6 +37,7 @@ namespace battle
     }
     h[H_GN] = count
     h[H_BIGN] = nbig
+    solids(h, f, o, mut g)
     for i in 0..cells { g[i + 1] += g[i] }
     // Filled backwards, so afterwards cell a starts at g[a + 1] and rows inside a cell keep slot order.
     let i = h[H_ON].to_u64()
@@ -68,6 +69,51 @@ namespace battle
             c[C_Z * w + s] = b[Z * n + i]
             c[C_R * w + s] = b[RAD * n + i]
             c[C_CLASS * w + s] = class.to_f32()
+        }
+    }
+}
+
+/// Every solid (ship, rock, wreck, structure; not the pilot) listed in each coarse square it can matter to: its own
+/// size, the widest body and the longest look ahead.
+priv fn solids(h: [u32], f: [f32], o: [f32], mut g: [u32]) {
+    let m = h[H_OCAP].to_u64()
+    let at = g_solid(h)
+    let cells = SOL_COLS * SOL_COLS
+    let list = at + cells + 1
+    for i in 0..cells + 1 { g[at + i] = 0 }
+    let total: u64 = 0
+    // Counted first, then filled backwards: each square ends up in outside-index order.
+    for i in 0..h[H_ON].to_u64() {
+        if o[O_KIND * m + i] >= 2.0 {
+            let x = o[O_X * m + i]
+            let z0 = o[O_Z * m + i]
+            let reach = o[O_R * m + i] + MAX_R + SOL_LOOK
+            for row in sol_of(z0 - reach, f[F_GZ])..=sol_of(z0 + reach, f[F_GZ]) {
+                for col in sol_of(x - reach, f[F_GX])..=sol_of(x + reach, f[F_GX]) {
+                    g[at + (row * 32 + col).to_u64()] += 1
+                    total += 1
+                }
+            }
+        }
+    }
+    if total > SOL_CAP { g[at] = SOL_NONE }
+    else {
+        for i in 1..cells + 1 { g[at + i] += g[at + i - 1] }
+        let i = h[H_ON].to_u64()
+        while i > 0 {
+            i -= 1
+            if o[O_KIND * m + i] >= 2.0 {
+                let x = o[O_X * m + i]
+                let z0 = o[O_Z * m + i]
+                let reach = o[O_R * m + i] + MAX_R + SOL_LOOK
+                for row in sol_of(z0 - reach, f[F_GZ])..=sol_of(z0 + reach, f[F_GZ]) {
+                    for col in sol_of(x - reach, f[F_GX])..=sol_of(x + reach, f[F_GX]) {
+                        let cell = at + (row * 32 + col).to_u64()
+                        g[cell] -= 1
+                        g[list + g[cell].to_u64()] = i.to_u32()
+                    }
+                }
+            }
         }
     }
 }

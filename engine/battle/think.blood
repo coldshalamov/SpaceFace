@@ -10,7 +10,7 @@ priv const FAR_SPEED: f32 = 0.5      // extra share of speed while arriving
 priv const LOOSE: f32 = 115.0        // no rank stands further than this beyond its kind's own ring
 priv const MELEE: f32 = 40.0         // nobody holds closer than this; to get nearer is what a rush is for
 priv const DEPTH: f32 = 140.0        // deepest the ranks behind the ring go, so hundreds are a band, not a crush
-priv const LANE: f32 = 64.0          // neighbouring lanes circle opposite ways
+priv const LANE: f32 = 192.0         // rings this wide circle opposite ways
 priv const ARC: f32 = 1.0            // how hard an arriving group curves off the straight line
 priv const PAD: f32 = 16.0           // room kept from anything solid
 priv const NONE: f32 = 1000000.0
@@ -82,20 +82,22 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
     let w = n + m
     let cols = h[H_COLS].to_i32()
     let items = g_items(h)
-    let big = g_big(h)
     let dt = f[F_DT]
     let tick = h[H_TICK]
     let px = f[F_AIMX]
     let pz = f[F_AIMZ]
     let weave_t = (tick % WEAVE_BEAT).to_f32() / WEAVE_BEAT.to_f32()
     let rush_t = (tick % RUSH_BEAT).to_f32() / RUSH_BEAT.to_f32()
+    let sol_at = g_solid(h)
+    let sol_list = sol_at + SOL_COLS * SOL_COLS + 1
     let deep = (h[H_ENEMIES].to_f32().sqrt() * 7.0).min(DEPTH)
 
     for i in 0..h[H_BHIGH].to_u64() {
         let phase = u[PHASE * n + i]
-        // Tumbling, clamped on, flown by family rules or mid-attack: somebody else flies this row.
+        // Tumbling, thrown, clamped on, flown by family rules or mid-attack: somebody else flies this row. Steering a
+        // thrown body would brake the throw far harder than F_BLEED does.
         if u[CLASS * n + i] != ENEMY || (u[FLAGS * n + i] & (FLAG_DEAD | FLAG_NOSTEER)) != 0 || b[TUMBLE * n + i] > 0.0
-            || phase == LATCHED { continue }
+            || b[FLUNG * n + i] > 0.0 || phase == LATCHED { continue }
         let kr = u[KIND * n + i].to_u64() * K_W
         // Gunners, lobbers and mine layers keep flying while they work; the other patterns fly their own attack.
         let pattern = k[kr + K_PATTERN].to_u32()
@@ -108,6 +110,9 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let vx = b[VX * n + i]
         let vz = b[VZ * n + i]
         let r = b[RAD * n + i]
+        // Still over its top speed after a throw or a blast: it flies on and bt_move eases it down. Thrust here (many
+        // times K_ACCEL when squeezed or near rock) would stop it dead.
+        if vx * vx + vz * vz > base * base * TOP * TOP * 1.02 { continue }
         let seed = b[SEED * n + i]
         let side: f32 = if seed < 0.5 { -1.0 } else { 1.0 }
         // A group of eight born together shares its beat, so rushes and arrivals read as squads.
@@ -123,12 +128,36 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let inner = k[kr + K_RING].max(MELEE)
         let outer = (inner + deep).min(k[kr + K_RING] + LOOSE).max(inner + 30.0)
         let ring = (inner * inner + fract(seed * 7.31) * (outer * outer - inner * inner)).sqrt()
-        // Same distance, same way round, whatever the kind: no head-on traffic on the ring.
-        let lane: f32 = if (ring / LANE).floor().to_i32() % 2 == 0 { 1.0 } else { -1.0 }
         ring += tri((tick % 600).to_f32() / 600.0 + gh) * 18.0
+        // The press and flow: a body whose next attack is nearly due moves in to where it can start one, and one that
+        // has just attacked drops back to its place and makes room. Bodies that must touch go right up.
+        let closer = pattern == P_LATCH || pattern == P_DETONATE
+        // Ready = its wait is down to where bt_attack holds it while it is out of reach (0.65 x cooldown x SEED).
+        // Behind a pilot who outpaces it, a body only chases: stopping to set up or falling back would lose him. The ones
+        // that must touch still go for him.
+        let run2 = f[F_AIMVX] * f[F_AIMVX] + f[F_AIMVZ] * f[F_AIMVZ]
+        let chasing = run2 > base * base * 1.44
+        let ready = (!chasing || closer) && f[F_HUNT] > 0.0 && b[COOL * n + i] <= k[kr + K_COOLDOWN] * 0.65 * seed + 0.02
+        if ready {
+            if closer {
+                // A latcher waits where its lunge reaches, or a slow one would park just outside it and never warn.
+                let hold = (a2_reach(k[kr + K_SPEED], k[kr + K_WINDUP], k[kr + K_STRIKE]) * 0.8).min(24.0)
+                ring = if pattern == P_LATCH { f[F_AIMR] + r + hold } else { k[kr + K_RANGE] * 0.6 }
+            } else {
+                ring = ring.min((k[kr + K_RANGE] * (0.5 + 0.4 * fract(seed * 7.31))).max(MELEE))
+            }
+        } else if run2 < base * base * 0.25 {
+            // Spent: it stands off past its own reach, so those that are ready can get through.
+            ring = ring.max((k[kr + K_RANGE] + 20.0).min(k[kr + K_RING] + LOOSE + 30.0))
+        }
+        // Everyone at one distance circles the same way, whatever the kind: two ways at once locked into a jam.
+        let lane: f32 = if (d / LANE).floor().to_i32() % 2 == 0 { 1.0 } else { -1.0 }
         let far = ((d - ring - FAR_EDGE) / FAR_EDGE).max(0.0).min(1.0)
         let speed = base
-        if f[F_HUNT] > 0.0 && fract(rush_t + gh) < 0.16 {
+        let rushing = fract(rush_t + gh) < 0.2
+        let press = ready && !chasing && (closer || rushing)
+        if press { speed = base * 1.25 }
+        if f[F_HUNT] > 0.0 && !press && fract(rush_t + gh) < 0.16 {
             ring = (ring * 0.4).max(ring - 110.0)
             speed = base * 1.25
         }
@@ -142,9 +171,9 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let uz = tz / tl
 
         // In close: close or open to the ring, and circle it. Far out: come fast on a curve its group shares.
-        let radial = ((d - ring) / 110.0).max(-1.0).min(1.0)
+        let radial = ((d - ring) / (if press { 45.0 } else { 110.0 })).max(-1.0).min(1.0)
         let near = (1.0 - (d - ring).abs() / 250.0).max(0.0)
-        let turn = lane * k[kr + K_ORBIT] * near + tri(weave_t + seed) * 0.3
+        let turn = (lane * k[kr + K_ORBIT] * near + tri(weave_t + seed) * 0.3) * (if press { 0.25 } else { 1.0 })
         let turn_far = (gh2 * 2.0 - 1.0) * ARC
         let arrive = 1.0 / (1.0 + turn_far * turn_far).sqrt()
         let sx = (ux * radial - uz * turn) * (1.0 - far) + (ux - uz * turn_far) * arrive * far
@@ -159,27 +188,31 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let wx = sx * pace + avx * carry
         let wz = sz * pace + avz * carry
         // Never sit inside the hunted thing.
-        if d < f[F_AIMR] + r + 4.0 {
+        if d < f[F_AIMR] + r + 4.0 && !press {
             wx -= dx / d * base
             wz -= dz / d * base
         }
 
+        // Wedged: far short of where it wants to be and hardly moving (a pocket of rocks, a knot of bodies). It tries
+        // round one way for a while, then the other; its own drift is no guide, or it would rock in the pocket.
+        let jammed = d - ring > 40.0 && (vx * vx + vz * vz) < base * base * 0.09
+        let lean: f32 = 1.0
+        if jammed {
+            side = if fract(tick.to_f32() / 480.0 + gh) < 0.5 { 1.0 } else { -1.0 }
+            let ahead = (wx * wx + wz * wz).sqrt() + 0.001
+            let ox = -wz / ahead * side * base
+            let oz = wx / ahead * side * base
+            wx = wx * 0.4 + ox
+            wz = wz * 0.4 + oz
+            lean = 0.0
+        }
         // Everything near: elbow room and slipping past from light bodies, steering round outside solids.
         let wl = (wx * wx + wz * wz).sqrt() + 0.001
         let hx = wx / wl
         let hz = wz / wl
         let vl = (vx * vx + vz * vz).sqrt()
-        // The box covers the neighbours and, ahead of me, everything small I could reach within the look.
-        let look = 40.0 + vl.max(base) * 1.2
-        let lx = x + hx * look
-        let lz = z0 + hz * look
-        // And along the way it is really going, which after a turn or a shove is not where it wants to go.
-        let mx = x + vx / (vl + 0.001) * look
-        let mz = z0 + vz / (vl + 0.001) * look
-        let edge = r + MAX_R + PAD
-        let grow = edge.max(CELL)
-        let c0 = cell_of((x - grow).min(lx.min(mx) - edge), f[F_GX], cols)
-        let c1 = cell_of((x + grow).max(lx.max(mx) + edge), f[F_GX], cols)
+        // How far ahead solids matter, along the wish and along the way it is really going.
+        let look = (40.0 + vl.max(base) * 1.2).min(SOL_LOOK)
         let sepx: f32 = 0.0
         let sepz: f32 = 0.0
         let slip: f32 = 0.0
@@ -193,55 +226,40 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let off_x: f32 = 0.0
         let off_z: f32 = 0.0
         let room = k[kr + K_GAP]
-        for row in cell_of((z0 - grow).min(lz.min(mz) - edge), f[F_GZ], cols)..=cell_of((z0 + grow).max(lz.max(mz) + edge), f[F_GZ], cols) {
-            let (lo, hi) = span(h, g, row, c0, c1)
+        // Elbow room only reaches one cell, so only the cells that near are walked for bodies.
+        let nc0 = cell_of(x - CELL, f[F_GX], cols)
+        let nc1 = cell_of(x + CELL, f[F_GX], cols)
+        for row in cell_of(z0 - CELL, f[F_GZ], cols)..=cell_of(z0 + CELL, f[F_GZ], cols) {
+            let (lo, hi) = span(h, g, row, nc0, nc1)
             for s in lo..hi {
-                let item = g[items + s]
                 let ex = c[C_X * w + s] - x
                 let ez = c[C_Z * w + s] - z0
-                if item >= IS_OUT {
-                    let at = (item - IS_OUT).to_u64()
-                    // Ships, loose things and fixtures. The player (kind 1) is the target, not an obstacle.
-                    if o[O_KIND * m + at] >= 2.0 {
-                        let ovx = o[O_VX * m + at]
-                        let ovz = o[O_VZ * m + at]
-                        let reach = c[C_R * w + s] + r
-                        let (sx1, sz1) = shove(ex, ez, reach, side)
-                        off_x += sx1
-                        off_z += sz1
-                        let gap = blocks(wx - ovx, wz - ovz, ex, ez, reach, vx - ovx, vz - ovz, look.min(near_gap))
-                        if gap < near_gap {
-                            near_gap = gap
-                            near_x = ex
-                            near_z = ez
-                            near_reach = reach
-                            near_vx = ovx
-                            near_vz = ovz
-                        }
+                let dd = ex * ex + ez * ez
+                if dd >= CELL * CELL { continue }
+                let item = g[items + s]
+                if item >= IS_OUT { continue }
+                let j = item.to_u64()
+                if j == i || c[C_CLASS * w + s] == 4.0 || (u[FLAGS * n + j] & FLAG_DEAD) != 0 { continue }
+                let dist = dd.sqrt() + 0.001
+                let want = ((r + c[C_R * w + s]) * room).min(CELL)
+                if dist < want {
+                    let push = (want - dist) / want * (1.0 + 2.0 * (want - dist) / want)
+                    // The crowd parts for a body coming through to touch.
+                    let other = k[u[KIND * n + j].to_u64() * K_W + K_PATTERN].to_u32()
+                    if !closer && (other == P_LATCH || other == P_DETONATE) { push *= 3.0 }
+                    if dist < 0.01 {
+                        // Exactly on top of each other: part by their own seeds.
+                        sepx += (seed - b[SEED * n + j]) * 4.0
+                        sepz += side * push
+                    } else {
+                        sepx -= ex / dist * push
+                        sepz -= ez / dist * push
                     }
-                } else {
-                    let j = item.to_u64()
-                    let dd = ex * ex + ez * ez
-                    if j != i && dd < CELL * CELL && c[C_CLASS * w + s] != 4.0 && (u[FLAGS * n + j] & FLAG_DEAD) == 0 {
-                        let dist = dd.sqrt() + 0.001
-                        let want = ((r + c[C_R * w + s]) * room).min(CELL)
-                        if dist < want {
-                            let push = (want - dist) / want * (1.0 + 2.0 * (want - dist) / want)
-                            if dist < 0.01 {
-                                // Exactly on top of each other: part by their own seeds.
-                                sepx += (seed - b[SEED * n + j]) * 4.0
-                                sepz += side * push
-                            } else {
-                                sepx -= ex / dist * push
-                                sepz -= ez / dist * push
-                            }
-                        }
-                        // Closing on somebody ahead: both step to their own right and slide past.
-                        if ex * hx + ez * hz > 0.0 {
-                            let closing = ((vx - b[VX * n + j]) * ex + (vz - b[VZ * n + j]) * ez) / dist
-                            if closing > 0.0 { slip += (1.0 - dist / CELL) * (closing / base).min(1.0) }
-                        }
-                    }
+                }
+                // Closing on somebody ahead: both step to their own right and slide past.
+                if ex * hx + ez * hz > 0.0 {
+                    let closing = ((vx - b[VX * n + j]) * ex + (vz - b[VZ * n + j]) * ez) / dist
+                    if closing > 0.0 { slip += (1.0 - dist / CELL) * (closing / base).min(1.0) }
                 }
             }
         }
@@ -249,39 +267,44 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let squeeze: f32 = if sl > 1.5 { 1.5 / sl } else { 1.0 }
         slip = slip.min(1.0)
         // A squeezed body stops insisting on its place, or the ranks behind crush the ones in front.
-        let give = 1.0 / (1.0 + sl * 2.0)
+        // (A body that has to touch does not give way: it shoulders through.)
+        let give: f32 = if press { 1.0 } else { 1.0 / (1.0 + sl * 2.0) }
+        if press { squeeze *= 0.35 }
         wx = (wx - f[F_AIMVX] * carry) * give + f[F_AIMVX] * carry + sepx * squeeze * base * 3.0 - hz * slip * base * 0.5
         wz = (wz - f[F_AIMVZ] * carry) * give + f[F_AIMVZ] * carry + sepz * squeeze * base * 3.0 + hx * slip * base * 0.5
 
-        // Big solids skip the grid.
-        for bi in 0..h[H_BIGN].to_u64() {
-            let at = g[big + bi].to_u64()
-            if o[O_KIND * m + at] >= 2.0 {
-                let ex = o[O_X * m + at] - x
-                let ez = o[O_Z * m + at] - z0
-                let reach = o[O_R * m + at] + r
-                if ex.abs() < reach + look && ez.abs() < reach + look {
-                    let ovx = o[O_VX * m + at]
-                    let ovz = o[O_VZ * m + at]
-                    let (sx1, sz1) = shove(ex, ez, reach, side)
-                    off_x += sx1
-                    off_z += sz1
-                    let gap = blocks(wx - ovx, wz - ovz, ex, ez, reach, vx - ovx, vz - ovz, look.min(near_gap))
-                    if gap < near_gap {
-                        near_gap = gap
-                        near_x = ex
-                        near_z = ez
-                        near_reach = reach
-                        near_vx = ovx
-                        near_vz = ovz
-                    }
-                }
+        // Solids near this square (bt_grid listed them). Too many to list: every one is looked at.
+        let cell = sol_at + (sol_of(z0, f[F_GZ]) * 32 + sol_of(x, f[F_GX])).to_u64()
+        let listed = g[sol_at] != SOL_NONE
+        let first: u64 = if listed { g[cell].to_u64() } else { 0 }
+        // The last square's end is the first start of nothing: the counted total.
+        let last: u64 = if listed { g[cell + 1].to_u64() } else { h[H_ON].to_u64() }
+        for s in first..last {
+            let at = if listed { g[sol_list + s].to_u64() } else { s }
+            let reach = o[O_R * m + at] + r
+            let ex = o[O_X * m + at] - x
+            if ex.abs() >= reach + look { continue }
+            let ez = o[O_Z * m + at] - z0
+            if ez.abs() >= reach + look || o[O_KIND * m + at] < 2.0 { continue }
+            let ovx = o[O_VX * m + at]
+            let ovz = o[O_VZ * m + at]
+            let (sx1, sz1) = shove(ex, ez, reach, side)
+            off_x += sx1
+            off_z += sz1
+            let gap = blocks(wx - ovx, wz - ovz, ex, ez, reach, (vx - ovx) * lean, (vz - ovz) * lean, look.min(near_gap))
+            if gap < near_gap {
+                near_gap = gap
+                near_x = ex
+                near_z = ez
+                near_reach = reach
+                near_vx = ovx
+                near_vz = ovz
             }
         }
         // Done last, so that nothing the crowd does can push a wish back into a rock.
         let urgency: f32 = 0.0
         if near_gap < NONE {
-            let (nx, nz) = around(wx - near_vx, wz - near_vz, near_x, near_z, near_reach, vx - near_vx, vz - near_vz, side, base)
+            let (nx, nz) = around(wx - near_vx, wz - near_vz, near_x, near_z, near_reach, (vx - near_vx) * lean, (vz - near_vz) * lean, side, base)
             wx = nx + near_vx
             wz = nz + near_vz
             urgency = (1.0 - near_gap / look).max(0.0).min(1.0)
@@ -293,7 +316,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
             // What was pushing into the rock goes along it instead, so a joint between two rocks is no trap.
             let tx = -off_z / off
             let tz = off_x / off
-            let way: f32 = if (tx * vx + tz * vz) / base + 0.35 * side < 0.0 { -1.0 } else { 1.0 }
+            let way: f32 = if (tx * vx + tz * vz) * lean / base + 0.35 * side < 0.0 { -1.0 } else { 1.0 }
             wx += off_x / off * into + tx * way * into + off_x * base * 0.7
             wz += off_z / off * into + tz * way * into + off_z * base * 0.7
             urgency = 1.0
@@ -308,7 +331,7 @@ priv fn around(wx: f32, wz: f32, dx: f32, dz: f32, reach: f32, rx: f32, rz: f32,
         let ax = (wx - vx) * 4.0
         let az = (wz - vz) * 4.0
         let al2 = (ax * ax + az * az).sqrt()
-        let most = k[kr + K_ACCEL] * (1.0 + far + urgency * 6.0 + sl.min(1.0) * 4.0)
+        let most = k[kr + K_ACCEL] * (1.0 + far + urgency * 6.0 + sl.min(1.0) * 4.0 + (if press { 2.0 } else { 0.0 }))
         let fit: f32 = if al2 > most { most / al2 } else { 1.0 }
         let step: f32 = if dt > 0.25 { 0.25 / dt } else { 1.0 }
         b[AX * n + i] = ax * fit * step

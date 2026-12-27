@@ -7,6 +7,7 @@ namespace battle
     let n = h[H_BCAP].to_u64()
     let pcap = h[H_PCAP].to_u64()
     let rows: u64 = 0
+    let pr: f32 = if h[H_ON] > 0 { o[O_R * h[H_OCAP].to_u64()] } else { 0.0 }
     for i in 0..h[H_BHIGH].to_u64() {
         let class = u[CLASS * n + i]
         // Dead rows are skipped like in every pass: their death is already told in the event list.
@@ -43,6 +44,14 @@ namespace battle
             p[at + 13] = b[TURNED * n + i]
             p[at + 14] = b[BURN * n + i].max(0.0).min(1.0)
             p[at + 15] = b[RAD * n + i]
+            p[at + 16] = b[THRUST * n + i]
+            let pattern = k[r + K_PATTERN].to_u32()
+            // How far from its mark an attack still touches the pilot: the floor mark is drawn at that size.
+            p[at + 17] = if class == MINE || pattern == P_DETONATE || pattern == P_SPIT { k[r + K_BLAST] + pr }
+                else if pattern == P_RAM { b[RAD * n + i] + pr }
+                else { 0.0 }
+            p[at + 18] = b[COLD * n + i].max(0.0).min(1.0)
+            p[at + 19] = b[TUMBLE * n + i].max(0.0)
             rows += 1
         }
     }
@@ -60,5 +69,7 @@ namespace battle
         p[at + 5] = q[Q_STYLE * m + s]
         p[at + 6] = q[Q_LIFE * m + s]
         p[at + 7] = q[Q_R * m + s]
+        p[at + 8] = if q[Q_STYLE * m + s] == 2.0 { q[Q_BLAST * m + s] + pr } else { 0.0 }
+        p[at + 9] = q[Q_SPAN * m + s]
     }
 }

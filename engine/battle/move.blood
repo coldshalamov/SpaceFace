@@ -212,7 +212,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                             // Anything dynamic that is itself moving into it at bowling speed hits like a ball, whoever
                             // set it moving (today's plough law); credit only decides who is paid. A parked ship is not.
                             let bowl = f[F_BOWL]
-                            let moving = wo > 0.0 && bowl > 0.0 && ux * nx + uz * nz >= bowl
+                            let moving = wo > 0.0 && bowl > 0.0 && ram > 0.0 && ux * nx + uz * nz >= bowl
                             let flung = b[FLUNG * n + i] > 0.0
                             let loose = flung || b[TUMBLE * n + i] > 0.0
                             let own = loose && b[CREDIT * n + i] > 0.0
@@ -220,7 +220,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                             let limit = if moving { bowl } else { k[kr + K_CRASHSPEED] }
                             if share > 0.0 && limit > 0.0 && closing > limit {
                                 let credited = (moving && owned) || own
-                                crash(mut h, f, mut b, mut u, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * ram * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
+                                crash(mut h, f, mut b, mut u, mut e, i, closing, closing - limit, k[kr + K_CRASHHURT], share * (if moving { ram } else { 1.0 }) * 2.0 * wi / (wi + wo), moving || loose, credited, w.to_f32())
                             }
                         }
                     }
@@ -257,6 +257,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             let tumble = b[TUMBLE * n + i]
             let flung = b[FLUNG * n + i]
             let cold = b[COLD * n + i]
+            let mire = b[MIRE * n + i]
             let phase = u[PHASE * n + i]
             let flown = (u[FLAGS * n + i] & FLAG_NOSTEER) != 0
             let dash = phase == STRIKE && k[r + K_PATTERN].to_u32() == P_RAM
@@ -276,7 +277,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             }
             // Only enemies have a top speed of their own; wreck pieces and mines coast.
             if class == ENEMY && tumble <= 0.0 && flung <= 0.0 && !flown {
-                let top = (if dash { k[r + K_DASHSPEED] } else { k[r + K_SPEED] * TOP }) * (1.0 - cold).max(0.0)
+                let top = (if dash { k[r + K_DASHSPEED] } else { k[r + K_SPEED] * TOP }) * (1.0 - cold.max(mire)).max(0.0)
                 // Over its top speed (just thrown, or chilled) it eases down; its own thrust can never add to the excess.
                 let most = if f[F_BLEED] > 0.0 { top.max(before - f[F_BLEED] * dt) } else { top }
                 let speed2 = vx * vx + vz * vz
@@ -360,7 +361,9 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
             b[FLUNG * n + i] = (flung - dt).max(0.0)
             b[CREDIT * n + i] = (b[CREDIT * n + i] - dt).max(0.0)
             b[COLD * n + i] = (cold - dt).max(0.0)
+            b[MIRE * n + i] = (mire - dt).max(0.0)
             if b[LIFE * n + i] > 0.0 { b[LIFE * n + i] -= dt }
+            b[THRUST * n + i] = if steering && k[r + K_ACCEL] > 0.0 { ((ax * ax + az * az).sqrt() / k[r + K_ACCEL]).min(1.0) } else { 0.0 }
             b[AX * n + i] = 0.0
             b[AZ * n + i] = 0.0
 

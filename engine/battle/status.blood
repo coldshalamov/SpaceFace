@@ -1,0 +1,146 @@
+namespace battle
+
+// Fire on the light swarm (job H2). BURN = seconds left, HEAT = hull per second, FIREAGE = how long it has burned
+// (negative: burnt out). One front, not a flash: a new flame waits before it can spread, and a burnt-out body
+// refuses to catch from a neighbour for a while. There is no cap on how many may be alight.
+// COLD is not counted down here: bt_move owns that. This pass only reads it, and ice puts fire out.
+
+/// The only way this pass and bt_zones light a body. False when it cannot burn. E_FIRE is told for a new fire only.
+/// from = slot + 1 of who lit it, 0 for a zone or a blast.
+pub fn ignite(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], mut e: [f32], i: u64, seconds: f32, heat: f32, from: f32) -> bool {
+    let n = h[H_BCAP].to_u64()
+    let class = u[CLASS * n + i]
+    let flags = u[FLAGS * n + i]
+    if class == 0 || class == HELD || (flags & (FLAG_DEAD | FLAG_SHIELDED)) != 0 || (u[WARD * n + i] & (1 << C_FIRE)) != 0
+        || b[COLD * n + i] > 0.0 || !(k[u[KIND * n + i].to_u64() * K_W + K_BURNS] > 0.0) || !(seconds > 0.0) {
+        false
+    } else {
+        if !(b[BURN * n + i] > 0.0) {
+            b[FIREAGE * n + i] = 0.0
+            b[HEAT * n + i] = heat
+            tell(mut h, mut e, E_FIRE, i.to_f32(), u[GEN * n + i].to_f32(), b[X * n + i], b[Z * n + i], from, 0.0, 0.0)
+        }
+        b[BURN * n + i] = b[BURN * n + i].max(seconds)
+        b[HEAT * n + i] = b[HEAT * n + i].max(heat)
+        true
+    }
+}
+
+/// One burning body spends a step. Damage is told on a beat of its own age, so a body makes a few rows a second.
+priv fn h2_burn(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64) {
+    let n = h[H_BCAP].to_u64()
+    let dt = f[F_DT]
+    let burn = b[BURN * n + i]
+    // A shot sets BURN without touching the age, so an age under zero here is a new fire, not ash.
+    let age0 = b[FIREAGE * n + i].max(0.0)
+    let age = age0 + dt
+    if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 || (u[WARD * n + i] & (1 << C_FIRE)) != 0 || b[COLD * n + i] > 0.0 {
+        b[BURN * n + i] = 0.0
+        b[HEAT * n + i] = 0.0
+        b[FIREAGE * n + i] = 0.0
+    } else {
+        let left = burn - dt
+        // Half a millisecond of slack: 120 steps of 1/60 must end a 2 s fire on the 120th.
+        let out = !(left > 0.0005)
+        let beat = f[F_FIRETICK].max(dt)
+        let before = ((age0 + 0.0005) / beat).floor()
+        let after = ((age + 0.0005) / beat).floor()
+        let seconds = (after - before) * beat
+        // The part of a beat still owed when the fire ends, so a fire does HEAT times its length.
+        if out { seconds += (age - after * beat).max(0.0) }
+        let amount = b[HEAT * n + i] * seconds
+        // Not credited: hurt() would renew CREDIT every beat and the claim would never run out. bt_reap reads it.
+        if amount > 0.0001 { let _ = hurt(mut h, mut b, mut u, mut e, i, amount, C_FIRE, false) }
+        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+            // Died this step: still alight, so that the pass below passes it on.
+            b[BURN * n + i] = dt
+            b[FIREAGE * n + i] = age
+        } else if out {
+            b[BURN * n + i] = 0.0
+            b[HEAT * n + i] = 0.0
+            b[FIREAGE * n + i] = -f[F_FIREASH]
+        } else {
+            b[BURN * n + i] = left
+            b[FIREAGE * n + i] = age
+        }
+    }
+}
+
+/// Catch the unburnt neighbours inside `reach` of the source's centre (plus their own radius).
+/// chance < 0 means certain (a burst), scaled only by how well each takes fire.
+priv fn h2_around(mut h: [u32], f: [f32], mut b: [f32], u: [u32], k: [f32], mut e: [f32], g: [u32], src: u64, reach: f32, chance: f32, heat: f32) {
+    let n = h[H_BCAP].to_u64()
+    let cols = h[H_COLS].to_i32()
+    let items = g_items(h)
+    let x = b[X * n + src]
+    let y = b[Z * n + src]
+    let owned = b[CREDIT * n + src] > 0.0
+    // Bodies have moved since the grid was built, never by a whole cell.
+    let wide = reach + MAX_R + CELL
+    let c0 = cell_of(x - wide, f[F_GX], cols)
+    let c1 = cell_of(x + wide, f[F_GX], cols)
+    for row in cell_of(y - wide, f[F_GZ], cols)..=cell_of(y + wide, f[F_GZ], cols) {
+        let (lo, hi) = span(h, g, row, c0, c1)
+        for s in lo..hi {
+            let item = g[items + s]
+            if item >= IS_OUT { continue }
+            let i = item.to_u64()
+            if i == src || b[BURN * n + i] > 0.0 || b[FIREAGE * n + i] < 0.0 { continue }
+            let dx = b[X * n + i] - x
+            let dz = b[Z * n + i] - y
+            let gap = reach + b[RAD * n + i]
+            if !(dx * dx + dz * dz <= gap * gap) || u[CLASS * n + i] == 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+            let takes = k[u[KIND * n + i].to_u64() * K_W + K_BURNS]
+            let odds = if chance < 0.0 { takes } else { chance * takes }
+            if !(odds > 0.0) || !(rnd(mut h) < odds) { continue }
+            // A fresh claim on each hop, or a long chain would stop paying part way along.
+            if ignite(mut h, f, mut b, u, k, mut e, i, f[F_FIRESECONDS], heat, src.to_f32() + 1.0) && owned {
+                b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0)
+            }
+        }
+    }
+}
+
+@export("bt_status") pub fn status(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let dt = f[F_DT]
+    let high = h[H_BHIGH].to_u64()
+    for i in 0..high {
+        let class = u[CLASS * n + i]
+        if class == 0 || class == HELD || (u[FLAGS * n + i] & FLAG_DEAD) != 0 { continue }
+        if b[BURN * n + i] > 0.0 {
+            h2_burn(mut h, f, mut b, mut u, mut e, i)
+        } else if b[FIREAGE * n + i] < 0.0 {
+            b[FIREAGE * n + i] = (b[FIREAGE * n + i] + dt).min(0.0)
+        }
+    }
+    // Spread after every flame has spent its step, so a body lit now is advanced first next step, whatever its slot.
+    let beat = f[F_FIREBEAT]
+    let wait = f[F_FIREWAIT].max(dt * 0.5)
+    for i in 0..high {
+        let class = u[CLASS * n + i]
+        if class == 0 || class == HELD { continue }
+        let rad = b[RAD * n + i]
+        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+            // Dead rows are still here until bt_reap, which runs next: each passes its fire on once.
+            let cause = u[CAUSE * n + i]
+            let r = u[KIND * n + i].to_u64() * K_W
+            if cause == C_CLEAR { continue }
+            if cause == C_SELF && k[r + K_PATTERN].to_u32() == P_DETONATE {
+                // Only a bomb the player set off lights the crowd: one that blew itself up must not eat the player's kills.
+                if b[CREDIT * n + i] > 0.0 { h2_around(mut h, f, mut b, u, k, mut e, g, i, k[r + K_BLAST], -1.0, f[F_FIREHEAT]) }
+            } else if b[BURN * n + i] > 0.0 && !(b[COLD * n + i] > 0.0) {
+                // Certain, but only where this fire spreads at all: Flame rank 1 must not leak out through its dead.
+                let spreads = if b[CREDIT * n + i] > 0.0 { f[F_FIREMINE] } else { f[F_FIRECHANCE] }
+                if spreads > 0.0 { h2_around(mut h, f, mut b, u, k, mut e, g, i, rad + f[F_FIREEDGE], -1.0, f[F_FIREHEAT]) }
+            }
+        } else if b[BURN * n + i] > 0.0 {
+            let age = b[FIREAGE * n + i]
+            // On a beat of its own age, so flames lit at different moments try at different moments.
+            if beat > 0.0 && age >= wait && ((age + 0.0005) / beat).floor() != ((age - dt + 0.0005) / beat).floor() {
+                let chance = if b[CREDIT * n + i] > 0.0 { f[F_FIREMINE] } else { f[F_FIRECHANCE] }
+                if chance > 0.0 { h2_around(mut h, f, mut b, u, k, mut e, g, i, rad + f[F_FIREEDGE], chance, f[F_FIREHEAT]) }
+            }
+        }
+    }
+}
