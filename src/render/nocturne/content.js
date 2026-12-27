@@ -2,7 +2,7 @@
 // Census is bounded and runs at 4 Hz. Hierarchies are inspected only when a model is admitted or
 // replaced; frame updates touch admitted sources and their socket parent chains, never the scene.
 import { finite, clamp01Number } from '../../core/math.js';
-import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three';
+import { Box3, Color, Matrix4, Object3D, Triangle, Vector3 } from 'three';
 import { lampGain, lampPhaseForKey, resolveLampChannel } from '../../data/lampChannels.js';
 import { LAMP_UNIFORMS } from '../lampBus.js';
 
@@ -195,6 +195,40 @@ function seatNavigationLight(root, emitter) {
   }
 }
 
+// A packaged draw can fuse distant fixtures (Helios berth lamps). If no
+// triangle crosses a centre plane, the bounds centre is in empty space.
+// Choose the face nearest the layout's intended mount once, in world units.
+const fixtureFace = new Triangle(), fixtureAim = new Vector3(), fixturePoint = new Vector3();
+function seatFixture(record, { node, center }, offset) {
+  const geometry = node.geometry;
+  const position = geometry?.attributes?.position;
+  if (!position || node.isInstancedMesh || node.isSkinnedMesh || Array.isArray(node.material)) return;
+  if (!geometry.boundingSphere && !geometry.boundingBox) _mastBox.setFromBufferAttribute(position).getCenter(center);
+  const { index, drawRange } = geometry;
+  const end = Math.min(index?.count ?? position.count, drawRange.start + drawRange.count);
+  const { a, b, c } = fixtureFace;
+  const { root, radius } = record;
+  node.updateWorldMatrix(true, false);
+  fixtureAim.fromArray(offset).multiplyScalar(radius).applyQuaternion(root.quaternion).add(root.position);
+  let acrossX = false, acrossY = false, acrossZ = false, best = Infinity;
+  let x, y, z;
+  for (let i = drawRange.start; i + 2 < end; i += 3) {
+    a.fromBufferAttribute(position, index ? index.getX(i) : i);
+    b.fromBufferAttribute(position, index ? index.getX(i + 1) : i + 1);
+    c.fromBufferAttribute(position, index ? index.getX(i + 2) : i + 2);
+    if (!fixtureFace.getArea()) continue;
+    acrossX ||= Math.min(a.x, b.x, c.x) <= center.x && center.x <= Math.max(a.x, b.x, c.x);
+    acrossY ||= Math.min(a.y, b.y, c.y) <= center.y && center.y <= Math.max(a.y, b.y, c.y);
+    acrossZ ||= Math.min(a.z, b.z, c.z) <= center.z && center.z <= Math.max(a.z, b.z, c.z);
+    if (acrossX && acrossY && acrossZ) return;
+    fixtureFace.getMidpoint(fixturePoint);
+    const px = fixturePoint.x, py = fixturePoint.y, pz = fixturePoint.z;
+    const d = fixturePoint.applyMatrix4(node.matrixWorld).distanceToSquared(fixtureAim);
+    if (d < best) { best = d; x = px; y = py; z = pz; }
+  }
+  if (best < Infinity) center.set(x, y, z);
+}
+
 function inspectRoot(root, ship) {
   const nodes = new Map(); const emitters = []; const declared = [];
   if (root?.traverse) root.traverse((node) => {
@@ -348,6 +382,8 @@ export class NocturneContent {
         } else {
           usedEmitters.add(emitter);
           socket = emitter.node;
+          if (definition.offset && (entity.type === 'station' || entity.type === 'structure'
+              || entity.type === 'wreck' || entity.type === 'derelict')) seatFixture(record, emitter, definition.offset);
         }
       }
       if (!root && !explicit) continue;

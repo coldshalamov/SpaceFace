@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Color, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, SphereGeometry, Vector3, Texture } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, SphereGeometry, Vector3, Texture } from 'three';
 import { NocturneHeadlightSources } from '../src/render/nocturne/headlightSources.js';
 import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { NocturneContent, resolveNocturneArchetype, validateNocturneLightMetadata, validateNocturneMediumMetadata } from '../src/render/nocturne/content.js';
@@ -125,6 +125,35 @@ test('automatic lamp fallback uses visible emissive geometry, not radius-based i
   const x = r.registry.sources.map((s) => s.position.x).sort((a, b) => a - b);
   assert.deepEqual(x, [40, 53, 66]);
   r.content.dispose();
+});
+
+test('a fused yard draw lights the gantry-side lens and keeps its local seat through motion', () => {
+  const r = rig(), root = r.add(station(), []);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -9, 0, 0, -7, 0, 0, -8, 3, 0,
+     7, 0, 0,  9, 0, 0,  8, 3, 0,
+  ], 3));
+  geometry.setIndex([3, 4, 5, 0, 1, 2]);
+  geometry.computeBoundingSphere();
+  const lamps = new Mesh(geometry, new MeshStandardMaterial({ emissive: 0xffb45e }));
+  lamps.scale.set(-2, 3, 1);
+  root.rotation.y = Math.PI / 2;
+  root.add(lamps);
+  try {
+    r.update();
+    assert.equal(r.registry.size, 1);
+    const source = r.registry.get('nocturne:entity:2:gantry');
+    const expected = () => lamps.localToWorld(new Vector3(8, 1, 0));
+    assert.ok(source.position.distanceTo(expected()) < 1e-6);
+    lamps.position.y += 5;
+    root.rotation.y = 0;
+    r.update(.016);
+    assert.ok(source.position.distanceTo(expected()) < 1e-6);
+    assert.equal(r.registry.sources[0], source);
+  } finally {
+    r.content.dispose(); geometry.dispose(); lamps.material.dispose();
+  }
 });
 
 test('authored publication refreshes emitters beneath a stable boundary', () => {
