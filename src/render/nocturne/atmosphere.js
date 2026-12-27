@@ -419,6 +419,18 @@ const FRAGMENT = /* glsl */`
 
 function vectorArray(size) { return Array.from({ length: size }, () => new THREE.Vector4()); }
 
+// The atmosphere and post graph share the same WebGL2 float-target contract. Keep the
+// capability read in one place here so construction and context rebuild cannot drift.
+function probeAtmosphereSupport(renderer, caughtReason = 'WebGL capability unavailable') {
+  try {
+    const supported = !!(renderer?.capabilities?.isWebGL2
+      && renderer.getContext?.()?.getExtension?.('EXT_color_buffer_float'));
+    return { supported, reason: supported ? null : 'WebGL2 and EXT_color_buffer_float required' };
+  } catch (_) {
+    return { supported: false, reason: caughtReason };
+  }
+}
+
 /**
  * Inputs are render-space coordinates and read-only mutable records. setMedia/setLights retain
  * the arrays; callers may reuse their storage. Lights must be real Three point/spot/directional
@@ -437,13 +449,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   let scaleCap = Number.isFinite(options.scaleCap) && options.scaleCap > 0 ? Math.min(1, options.scaleCap) : null;
   const effectiveScale = () => (scaleCap == null ? policy.scale : Math.min(policy.scale, scaleCap));
   let lowW = Math.max(1, Math.ceil(W * effectiveScale())), lowH = Math.max(1, Math.ceil(H * effectiveScale()));
-  let supported = false, unsupportedReason = null;
-  const capabilities = renderer?.capabilities;
-  const gl = renderer?.getContext?.();
-  try {
-    supported = !!(capabilities?.isWebGL2 && gl?.getExtension?.('EXT_color_buffer_float'));
-    unsupportedReason = supported ? null : 'WebGL2 and EXT_color_buffer_float required';
-  } catch (_) { unsupportedReason = 'WebGL capability unavailable'; }
+  let { supported, reason: unsupportedReason } = probeAtmosphereSupport(renderer);
   let historyValid = false, historyReason = 'initial', frame = 0, writeIndex = 0;
   let historyRejects = 0, renderedFrames = 0, vacuumFrames = 0, generation = 0;
   let active = false, lastMediaCount = -1, lastLightCount = -1;
@@ -777,9 +783,8 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   function rebuild() {
     if (disposed) return;
     previousDepthTexture = null;
-    try { supported = !!(renderer.capabilities?.isWebGL2 && renderer.getContext()?.getExtension('EXT_color_buffer_float')); }
-    catch (_) { supported = false; }
-    unsupportedReason = supported ? null : 'WebGL2 and EXT_color_buffer_float required';
+    ({ supported, reason: unsupportedReason } = probeAtmosphereSupport(
+      renderer, 'WebGL2 and EXT_color_buffer_float required'));
     allocateTargets();
     emptyTexture.needsUpdate = true;
     emptyShadowTexture.needsUpdate = true;

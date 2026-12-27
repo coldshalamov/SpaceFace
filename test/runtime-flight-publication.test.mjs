@@ -44,6 +44,46 @@ test('publication failure retries one coherent step without reapplying its gamep
   assert.deepEqual(receipts, [1]);
 });
 
+test('a journal rebuild requested by the committed step finishes before publication', () => {
+  const order = [];
+  const flight = createLiveFlightStep({
+    step: () => { order.push('step'); return 'gameplay'; },
+    currentTick: () => 1,
+    nativeCompleted: () => true,
+    beforePublish: () => { order.push('beforePublish'); },
+    publish: () => { order.push('publish'); return true; },
+  });
+  flight.advance(1 / 60);
+  assert.deepEqual(order, ['step', 'beforePublish', 'publish']);
+});
+
+test('a held new-game prelude publication skips without counting a failure', () => {
+  let publishes = 0;
+  const flight = createLiveFlightStep({
+    step: () => 'gameplay',
+    currentTick: () => 1,
+    nativeCompleted: () => true,
+    beforePublish: () => false,
+    publish: () => { publishes++; return true; },
+  });
+  flight.advance(1 / 60);
+  assert.equal(publishes, 0);
+  assert.equal(flight.diagnostics().publication, 0);
+  assert.equal(flight.diagnostics().publicationFailures, 0);
+});
+
+test('a rebuild error before publication propagates instead of becoming a publish failure', () => {
+  const flight = createLiveFlightStep({
+    step: () => 'gameplay',
+    currentTick: () => 1,
+    nativeCompleted: () => true,
+    beforePublish: () => { throw new Error('journal rebuild failed'); },
+    publish: () => { throw new Error('publication must not run'); },
+  });
+  assert.throws(() => flight.advance(1 / 60), /journal rebuild failed/);
+  assert.equal(flight.diagnostics().publicationFailures, 0);
+});
+
 test('keepalive, incomplete physics and partial step fault never publish active motion', () => {
   let tick = 0;
   let published = 0;

@@ -11,6 +11,7 @@ import { initializePresentationAdmission } from '../../core/presentationAdmissio
 import { asteroidCellKey } from '../../world/fieldGridDisc.js';
 
 import { finite } from '../../core/math.js';
+import { applyRenderVitals, RENDER_ROW, RENDER_ROW_STRIDE } from '../../core/renderTable.js';
 
 const CREATURE_VISUAL_VITAL_KEYS = Object.freeze([
   'ecologyVisualLife', 'ecologyVisualSpeciesId', 'ecologyVisualDriveState',
@@ -597,21 +598,50 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
   if (Number.isFinite(pose.prevY)) row.prevPos.y = pose.prevY;
   if (Number.isFinite(pose.prevZ)) row.prevPos.z = pose.prevZ;
   if (Number.isFinite(pose.prevRot)) row.prevRot = pose.prevRot;
-  if (Number.isFinite(pose.bank)) row.bank = pose.bank;
-  if (Number.isFinite(pose.pitch)) row.pitch = pose.pitch;
+  if (Number.isFinite(pose.bank)) {
+    row.prevBank = Number.isFinite(pose.prevBank) ? pose.prevBank : row.bank;
+    row.bank = pose.bank;
+  }
+  if (Number.isFinite(pose.pitch)) {
+    row.prevPitch = Number.isFinite(pose.prevPitch) ? pose.prevPitch : row.pitch;
+    row.pitch = pose.pitch;
+  }
 }
 
 /**
- * Lean transport (Track A, A4): fold one render-table row's hot fields into a facade row. Pose
- * (pos, rot, bank, pitch) is written the way the pose feed writes it (prevPos/prevRot keep the
- * previous value when it moved). vel and angVel are copied when the row already carries them (or
- * the value is non-zero), so a body the vitals never described does not grow new fields. hull and
- * shield arrive as 0..1 fractions of hullMax / shieldMax: the exact absolute values ride the
- * VITALS records, so a fraction only moves the facade when it disagrees with the row's own
- * fraction (the table is ahead of the vitals); the next vitals row puts the exact value back.
- * Returns true when anything changed.
+ * Apply one accepted render-table row to a displayed facade row. A full row uses
+ * applyRenderVitals as the authority for exact vitals and vertical velocity before the hot
+ * pose/motion/throttle fields. A short pose-only row applies just its pose fields and never
+ * interprets the missing vitals columns. Partial fields stay absent.
  */
-export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction, throttle, boost) {
+export function applyRenderTableRow(row, rows, o, stride = RENDER_ROW_STRIDE) {
+  if (!row || !row.pos || row.alive === false || !rows) return false;
+  if (stride <= RENDER_ROW.QW || o < 0 || o + stride > rows.length) return false;
+  const fullRow = stride >= RENDER_ROW_STRIDE;
+  if (fullRow) {
+    if (!applyRenderVitals(row, rows, o)) return false;
+    if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
+  } else if (row.id !== rows[o + RENDER_ROW.ID]
+      || (row.occupantGeneration ?? 0) !== rows[o + RENDER_ROW.OCCUPANT]) {
+    return false;
+  }
+  applyFacadeHotFields(row,
+    rows[o + RENDER_ROW.X], rows[o + RENDER_ROW.Y], rows[o + RENDER_ROW.Z],
+    rows[o + RENDER_ROW.ROT], rows[o + RENDER_ROW.BANK], rows[o + RENDER_ROW.PITCH],
+    rows[o + RENDER_ROW.VX], rows[o + RENDER_ROW.VZ], rows[o + RENDER_ROW.ANG],
+    fullRow ? rows[o + RENDER_ROW.THROTTLE] : undefined,
+    fullRow ? rows[o + RENDER_ROW.BOOST] : undefined);
+  return true;
+}
+
+/**
+ * Fold the pose, motion and commanded throttle fields of a row into a facade row. Pose
+ * (pos, rot, bank, pitch) keeps motion history in prevPos/prevRot. vel and angVel are copied when
+ * the row already carries them (or the value is non-zero), so a body the vitals never described
+ * does not grow new fields. Exact vitals belong to applyRenderVitals. Returns true when anything
+ * changed.
+ */
+function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, throttle, boost) {
   if (!row || !row.pos) return false;
   let changed = false;
   if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
@@ -621,26 +651,14 @@ export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, ang
     changed = true;
   }
   if (row.rot !== rot) { row.prevRot = row.rot; row.rot = rot; changed = true; }
-  if (row.bank !== bank) { row.bank = bank; changed = true; }
-  if (row.pitch !== pitch) { row.pitch = pitch; changed = true; }
+  if (row.bank !== bank) { row.prevBank = row.bank; row.bank = bank; changed = true; }
+  if (row.pitch !== pitch) { row.prevPitch = row.pitch; row.pitch = pitch; changed = true; }
   const vel = row.vel;
   if (vel && typeof vel === 'object') {
     if (vel.x !== vx) { vel.x = vx; changed = true; }
     if (vel.z !== vz) { vel.z = vz; changed = true; }
   }
   if (row.angVel !== angVel && !(row.angVel === undefined && angVel === 0)) { row.angVel = angVel; changed = true; }
-  const hullMax = row.hullMax;
-  if (hullMax > 0 && Number.isFinite(row.hull) && Number.isFinite(hullFraction)) {
-    const own = row.hull / hullMax;
-    const ownClamped = own < 0 ? 0 : (own > 1 ? 1 : own);
-    if (Math.abs(ownClamped - hullFraction) > 1e-9) { row.hull = hullFraction * hullMax; changed = true; }
-  }
-  const shieldMax = row.shieldMax;
-  if (shieldMax > 0 && Number.isFinite(row.shield) && Number.isFinite(shieldFraction)) {
-    const own = row.shield / shieldMax;
-    const ownClamped = own < 0 ? 0 : (own > 1 ? 1 : own);
-    if (Math.abs(ownClamped - shieldFraction) > 1e-9) { row.shield = shieldFraction * shieldMax; changed = true; }
-  }
   // Commanded throttle off the render-table row: the facade carries no _flightFrame, so
   // this is the plume resolver's only throttle truth for a worker-fed ship. Written only
   // when the table supplied one; a caller without the column leaves the row untouched.

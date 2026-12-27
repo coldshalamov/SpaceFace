@@ -797,6 +797,9 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     getActiveGeneration: (entityId) => (Number.isSafeInteger(entityId) && entityId > 0
       && entityId < activeGenerations.length ? activeGenerations[entityId] : 0),
     needsRebuild: () => rebuildRequired,
+    getRebuildReason: () => rebuildReason,
+    getRebuildRequestSerial: () => rebuildRequestCount,
+    getRebuildFailureCount: () => rebuildFailureCount,
     getRebuildInProgress: () => rebuildInProgress,
     getWriteSequence: () => writeSequence,
     getOldestSequence: () => count > 0 ? records[read].sequence : 0,

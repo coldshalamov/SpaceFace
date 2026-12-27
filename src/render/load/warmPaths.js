@@ -68,6 +68,19 @@ import {
   warmSaveEnvelopeEntityDecode,
 } from './warmShared.js';
 
+// A warm root's residency owners (the root hook plus each nested authored boundary) die
+// with the root, not with the paced subtree-disposal drain. Release every hook as soon as
+// the root is detached so queued geometry teardown cannot pin packages for whole sectors.
+function releaseWarmTreeResidency(root, reason) {
+  const release = (node) => {
+    const hook = node?.userData?.releaseAuthoredAssetResidency;
+    if (typeof hook !== 'function') return;
+    try { hook.call(node, reason); } catch (_) { /* teardown is best-effort */ }
+  };
+  if (typeof root?.traverse === 'function') root.traverse(release);
+  else release(root);
+}
+
 /**
  * Lane C Choice B — on run:wavePlanned, decode the wave's real hull keys before
  * materialize. Soft-GPU still skips pipeline precompile; this only warms the
@@ -796,8 +809,16 @@ export const warmPaths = {
       residencyReleased: false,
       packageInstances: [],
       warmPackageResidency: null,
+      // Explicit warm decodes retain under this owner rather than the session runtime cache so
+      // the root's teardown hook can release every speculative lease with the warm lifetime.
+      decodeResidencyOwner: Object.freeze({ type: 'crucible-roster-warm-decode', profile }),
     };
     const root = warm.root;
+    // Install the residency owner and teardown hook before any explicit decode starts so
+    // begin failures, early discards and ordinary first-paint release all drain the same owner.
+    if (typeof this._ensureCrucibleWarmResidencyTeardown === 'function') {
+      this._ensureCrucibleWarmResidencyTeardown(warm);
+    }
     root.name = profile === 'opening' ? 'SF_OpeningSpeciesWarm' : 'SF_CrucibleBoundedWarm';
     root.visible = false;
     root.userData.rosterPrewarm = profile === 'opening' ? 'opening-species-warm' : 'bounded-cook';
@@ -963,6 +984,7 @@ export const warmPaths = {
           if (root.userData) root.userData.sfDespawnNoted = true;
           return;
         }
+        releaseWarmTreeResidency(root, `${warm.profile || 'crucible'}-roster-warm-teardown`);
         // An installed authored disposer keeps its own teardown contract; the
         // plain disposeObject fallback rides the bounded drain which settles
         // the receiver note from its own measured walk. Unmounted roots ride
@@ -1049,6 +1071,7 @@ export const warmPaths = {
             if (typeof mesh.userData?.requestAuthoredUpgrade === 'function') {
               const attach = track(mesh.userData.requestAuthoredUpgrade(renderer, scene, {
                 residencyRole: decodeRole,
+                residencyOwnerRole: decodeRole,
                 sectorId,
                 isResidencyOwnerActive: () => warm.building === true,
               }), `attach:${spec && spec.id}`);
@@ -1099,6 +1122,7 @@ export const warmPaths = {
               warm.boundaryKicks.push(entry);
               const kickShip = (attempt) => track(requestAuthoredUpgrade(ship, renderer, scene, {
                 residencyRole: decodeRole,
+                residencyOwnerRole: decodeRole,
                 foundryRosterWitness: profile === 'crucible' && spec.data?.swarmCharacter != null,
                 sectorId,
                 upgradeJobKey: `${specPrefix}job:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
@@ -1172,6 +1196,7 @@ export const warmPaths = {
               const kickHulk = (attempt) => track(
                 hulk.userData.requestAuthoredUpgrade(renderer, scene, {
                   residencyRole: decodeRole,
+                  residencyOwnerRole: decodeRole,
                   sectorId,
                   isResidencyOwnerActive: () => warm.building === true,
                 }),
@@ -1263,6 +1288,7 @@ export const warmPaths = {
           // calling the boundary hook raw would skip that dedupe.
           const kick = requestAuthoredUpgrade(mesh, renderer, scene, {
             residencyRole: decodeRole,
+            residencyOwnerRole: decodeRole,
             sectorId,
           });
           // Backstop for boundaries mounted after the pre-drain kick: finish() awaits these
@@ -1416,6 +1442,7 @@ export const warmPaths = {
         renderer,
         slot,
         optional: true,
+        residencyOwner: warm.decodeResidencyOwner,
         residencyRole: decodeRole,
         sectorId,
         isResidencyOwnerActive: () => warm.building === true,
@@ -1802,7 +1829,11 @@ export const warmPaths = {
     let pending = 0;
     for (let index = roots.length - 1; index >= 0; index--) {
       const root = roots[index];
-      if (!root || root.userData?.rosterPrewarm !== 'opening-species-warm') continue;
+      const tag = root?.userData?.rosterPrewarm;
+      const ordinaryOpening = tag === 'opening-species-warm'
+        || (typeof tag === 'string'
+          && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:')));
+      if (!ordinaryOpening) continue;
       if (root.userData && root.userData.warmBuilding === true) {
         pending += 1;
         continue;
@@ -1827,7 +1858,10 @@ export const warmPaths = {
       }
       if (this._earlyCrucibleWarm && this._earlyCrucibleWarm.root === root) {
         this._earlyCrucibleWarm = null;
-        }
+      }
+      if (this._rosterPrewarmIds && typeof tag === 'string' && tag !== 'opening-species-warm') {
+        this._rosterPrewarmIds.delete(tag);
+      }
       try {
         const wasMounted = !!root.parent;
         if (root.parent) {
@@ -1846,6 +1880,10 @@ export const warmPaths = {
           released += 1;
           continue;
         }
+        // Detached roots no longer draw; release the root and every nested boundary's
+        // residency leases immediately rather than leaving decoded packages pinned behind
+        // paced subtree disposal that busy software frames may defer. All hooks are idempotent.
+        releaseWarmTreeResidency(root, 'opening-warm-released');
         if (!disposePreparedAuthoredBoundary(root)) {
           if (!this._warmDisposeQueue) {
             this._warmDisposeQueue = [];
@@ -1990,6 +2028,10 @@ export const warmPaths = {
     return { roots, nodes };
   },
 
+  _releaseWarmTreeResidency(root, reason) {
+    releaseWarmTreeResidency(root, reason);
+  },
+
   _releaseSurvivalRosterPrewarm(reason) {
     this._releaseHullRoster?.();
     this._touchDrawableCensus = null;
@@ -2024,12 +2066,15 @@ export const warmPaths = {
         if (this._contextLost === true) {
           if (catalogMounted) this._noteShadowMeshRemoved?.(catalog);
           if (catalog.userData) catalog.userData.sfDespawnNoted = true;
-        } else if (!disposePreparedAuthoredBoundary(catalog)) {
-          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
-          if (!catalogMounted && catalog.userData) catalog.userData.sfDespawnNoted = true;
-          this._warmDisposeQueue.push(catalog);
-        } else if (catalogMounted) {
-          this._noteShadowMeshRemoved?.(catalog);
+        } else {
+          releaseWarmTreeResidency(catalog, 'roster-part-catalog-released');
+          if (!disposePreparedAuthoredBoundary(catalog)) {
+            if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
+            if (!catalogMounted && catalog.userData) catalog.userData.sfDespawnNoted = true;
+            this._warmDisposeQueue.push(catalog);
+          } else if (catalogMounted) {
+            this._noteShadowMeshRemoved?.(catalog);
+          }
         }
       } catch (error) {
         stormWarn('roster-part-catalog-release-failed', '[render] roster part catalog release failed', reason, error);
@@ -2057,6 +2102,7 @@ export const warmPaths = {
         // run:ended emit — never-mounted roots ride the same lane with
         // sfDespawnNoted pre-stamped (no mount-time note to settle), so the
         // paced contract covers them instead of the inline O(subtree) walk.
+        releaseWarmTreeResidency(root, `survival-roster-prewarm-released:${reason || 'released'}`);
         if (!disposePreparedAuthoredBoundary(root)) {
           if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
           if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;

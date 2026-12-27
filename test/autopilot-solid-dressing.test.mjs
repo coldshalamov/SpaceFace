@@ -13,6 +13,7 @@ import { VX_FREE_DRIVE_STRUCTURES } from '../src/data/vxFreeDriveRing.js';
 import { segmentHitsProxy } from '../src/combat/lineOfSight.js';
 import { markPhysicsBodyNativeFailure, clearPhysicsBodyNativeFailure } from '../src/core/physicsAuthority.js';
 import { stampSolidDressing } from '../src/world/solidDressing.js';
+import './helpers/f03-solid-dressing-obstacle-scan.mjs';
 
 const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/forge-approach-dressing.json',import.meta.url)));
 const continued=JSON.parse(fs.readFileSync(new URL('./fixtures/forge-continue-793.json',import.meta.url)));

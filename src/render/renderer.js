@@ -263,7 +263,9 @@ import {
 } from './presentationWorld.js';
 import { createPresentationPublisher } from './presentationPublisher.js';
 const LIVE_POSE_PUBLICATION = Object.freeze({ atomic: true });
+const LIVE_POSE_PUBLICATION_TABLE = Object.freeze({ atomic: true, tableOwnsPose: true });
 const LIVE_POSE_RECOVERY = Object.freeze({ atomic: true, retainPlayerPose: true });
+const LIVE_POSE_RECOVERY_TABLE = Object.freeze({ atomic: true, retainPlayerPose: true, tableOwnsPose: true });
 import { createContactSlots, createPresentationQueries } from './presentationQueries.js';
 import {
   applyRepresentativeActorPose,
@@ -12987,6 +12989,7 @@ export const render = {
             // fitSeed/palette = the exact chunk keys the second witness must promote.
             upgradeJobKey: witness > 0 ? `rosterPrewarm:${spec.id}:w${witness}` : undefined,
             residencyRole: 'survival-roster-prewarm',
+            residencyOwnerRole: 'survival-roster-prewarm',
             foundryRosterWitness: spec.data?.swarmCharacter != null,
             sectorId: (this.state && this.state.world && this.state.world.currentSectorId) || null,
             // Detached (mountToScene:false) exemplars never take scene parentage —
@@ -13020,6 +13023,12 @@ export const render = {
             if (boundary.userData) boundary.userData.warmBuilding = false;
             if (this.state && this.state.mode !== 'loading') {
               try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
+              const tag = boundary.userData?.rosterPrewarm;
+              if (typeof tag === 'string'
+                  && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:'))) {
+                try { this._releaseOrdinaryOpeningWarm?.('opening-cohort-settled'); }
+                catch (_) { /* release is best-effort; first-paint remains authoritative */ }
+              }
             }
             return result;
           });
@@ -13723,6 +13732,12 @@ export const render = {
       try {
         const wasMounted = !!root.parent;
         if (root.parent) root.parent.remove(root);
+        if (this._contextLost === true) {
+          if (wasMounted) this._noteShadowMeshRemoved?.(root);
+          if (root.userData) root.userData.sfDespawnNoted = true;
+          return;
+        }
+        this._releaseWarmTreeResidency?.(root, 'menu-adventure-opening-warm-discarded');
         if (!disposePreparedAuthoredBoundary(root)) {
           if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
           if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
@@ -13802,6 +13817,7 @@ export const render = {
         const sectorId = (state.world && state.world.currentSectorId) || null;
         const kickSpec = (attempt) => this._trackRosterPrewarm(requestAuthoredUpgrade(ship, renderer, scene, {
           residencyRole: 'crucible-roster-warm',
+          residencyOwnerRole: 'crucible-roster-warm',
           sectorId,
           upgradeJobKey: `crucible-warm:job:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`,
           isResidencyOwnerActive: () => warm.building === true,
@@ -13888,6 +13904,7 @@ export const render = {
           if (root.userData) root.userData.sfDespawnNoted = true;
           return;
         }
+        this._releaseWarmTreeResidency?.(root, 'early-crucible-warm-discarded');
         // Never-mounted roots ride the paced lane too (sfDespawnNoted skips
         // the nets-to-nothing note) — see the sibling release sites.
         if (!disposePreparedAuthoredBoundary(root)) {
@@ -14102,6 +14119,7 @@ export const render = {
         if (root.userData) root.userData.sfDespawnNoted = true;
         return;
       }
+      this._releaseWarmTreeResidency?.(root, 'menu-swarm-scene-warm-discarded');
       if (!disposePreparedAuthoredBoundary(root)) {
         if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
         if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
@@ -14233,9 +14251,12 @@ export const render = {
   _ensureCrucibleWarmResidencyTeardown(warm) {
     if (!warm || !warm.root) return;
     const root = warm.root;
+    if (!warm.residencyRegistry) {
+      warm.residencyRegistry = this._assetResidency || getAssetResidency(this.renderer);
+    }
     if (!warm.warmPackageResidency) {
       warm.warmPackageResidency = createCrucibleWarmPackageResidency({
-        residency: this._assetResidency || getAssetResidency(this.renderer),
+        residency: warm.residencyRegistry,
         profile: warm.profile || 'crucible',
       });
     }
@@ -14256,6 +14277,10 @@ export const render = {
       }
       warm.canopyCopies.clear();
       try { warm.warmPackageResidency.release(); } catch (_) { /* best-effort */ }
+      if (warm.decodeResidencyOwner && warm.residencyRegistry?.releaseOwner) {
+        try { warm.residencyRegistry.releaseOwner(warm.decodeResidencyOwner, 'crucible-roster-warm-released'); }
+        catch (_) { /* best-effort */ }
+      }
     };
     warm.residencyHookInstalled = true;
     if (root.userData) root.userData.warmResidencyHookInstalled = true;
@@ -14432,7 +14457,11 @@ export const render = {
       });
     warm.warmPackageResidency = warmPackageResidency;
     const reloadAuthoredPart = (partUrl, partOptions) => (
-      loadAuthoredPart(partUrl, { renderer, ...partOptions })
+      loadAuthoredPart(partUrl, {
+        renderer,
+        ...partOptions,
+        isResidencyOwnerActive: () => warm.residencyReleased !== true,
+      })
     );
     // Pace on elapsed time, not row count: skipped rows tick nothing, and a run
     // of fat hulls stacks into one task — the per-6-instantiated cadence let six
@@ -15075,6 +15104,7 @@ export const render = {
           group.add(boundary);
           const requestWork = requestAuthoredUpgrade(boundary, renderer, scene, {
             residencyRole: role,
+            residencyOwnerRole: role,
             sectorId: state.world?.currentSectorId,
             admissionVisible: true,
             foundryRosterWitness: foundry,
@@ -18782,7 +18812,11 @@ export const render = {
   },
 
   _livePosePublicationOptions(presentationFrame) {
-    if (presentationFrame?.journalFullRebuild !== true) return LIVE_POSE_PUBLICATION;
+    const feed = getActivePoseFeed();
+    const tableOwnsPose = !!(feed?.active === true && feed.tableReader);
+    if (presentationFrame?.journalFullRebuild !== true) {
+      return tableOwnsPose ? LIVE_POSE_PUBLICATION_TABLE : LIVE_POSE_PUBLICATION;
+    }
     const fence = this._snapshotFence;
     const newest = fence?.newestSnapshot();
     const lifecycle = presentationFrame?.lifecycleGeneration;
@@ -18793,9 +18827,9 @@ export const render = {
       && newest?.poseEpoch === this._posePackEpoch
       && this._posePackSectorId === String(this.state.world?.currentSectorId || '')
       && this._packSimTime() >= newest.simTime) {
-      return LIVE_POSE_RECOVERY;
+      return tableOwnsPose ? LIVE_POSE_RECOVERY_TABLE : LIVE_POSE_RECOVERY;
     }
-    return LIVE_POSE_PUBLICATION;
+    return tableOwnsPose ? LIVE_POSE_PUBLICATION_TABLE : LIVE_POSE_PUBLICATION;
   },
 
   _resetRelocatedPlayerPose() {

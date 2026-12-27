@@ -1,7 +1,12 @@
 // The player's video options, authored sector grade and live crossing all
 // feed one post graph. Only a full configuration owns target format and AO.
 import { DEFAULT_QUALITY_PRESET, exposedWithVideoBrightness } from '../core/videoSettingsDefaults.js';
-import { resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
+import {
+  BALANCED_BLOOM_MAX_LEVELS,
+  DEFAULT_POST_OPTIONS,
+  resolveAuthoredSectorPost,
+  resolveEffectiveSectorPost,
+} from './post/postPresentation.js';
 import { easeSectorTransition, SECTOR_VISUAL_TRANSITION_SECONDS as DURATION } from './sectorVisualTransition.js';
 
 // Integrated AMD branding and unknown WebKit adapters can report as discrete.
@@ -11,10 +16,7 @@ export function createSectorPostTransition() {
   return {
     active: false, applied: false, elapsed: DURATION,
     targetProfile: null, startNorm: null, targetNorm: null,
-    options: {
-      bloom: true, bloomStrength: 0, bloomThreshold: 1, exposure: 1,
-      acesToneMapping: true, grade: 0, vignette: 0, toe: 0, grain: 0,
-    },
+    options: { ...DEFAULT_POST_OPTIONS, bloomStrength: 0 },
   };
 }
 
@@ -75,7 +77,7 @@ export const rendererSectorPost = {
       typeof norm.grain === 'number' ? norm.grain.toFixed(4) : '',
       video.postFx === false ? 0 : 1,
       norm.sharpen === true ? 1 : 0,
-      Number.isFinite(norm.bloomLevels) ? (norm.bloomLevels | 0) : 2,
+      Number.isFinite(norm.bloomLevels) ? (norm.bloomLevels | 0) : BALANCED_BLOOM_MAX_LEVELS,
       // Preset switches can move MSAA without touching bloomLevels (medium→igpu60 keeps 2), so
       // the resolved sample count must participate or the cache would serve the stale routing.
       norm.sceneSamples, norm.compactBloom, norm.packedHdr,

@@ -3370,5 +3370,5 @@
       }
     }
   },
-  "changeReason": "Give 87 previously unpictured physical Adventure finds, job targets and debris clues their own silhouettes and working fittings. The model recipes share one geometry kit, the existing metal sheet and lamp materials. Each actor draws one body plus at most one light or moving part."
+  "changeReason": "Integrate the runtime through 4ddb0560e0 together so pose, roster rebuild and GPU lifetime producers land with their consumers. Preserve the newer boost and displaced-life handling. No limits raised."
 }

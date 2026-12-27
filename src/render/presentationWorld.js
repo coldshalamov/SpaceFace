@@ -3,6 +3,7 @@
 
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { renderRowMatchesLife } from '../core/renderTable.js';
 import { finite } from '../core/math.js';
 import { PRESENTATION_JOURNAL_KINDS } from '../core/presentationJournal.js';
 
@@ -794,7 +795,7 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function applyTransform(record, entity = null) {
+  function applyTransform(record, entity = null, poseOwned = false) {
     ensureAlive();
     const prior = displaced.size && displaced.get(record.entityId);
     if (prior && prior.generation === record.generation) {
@@ -805,8 +806,11 @@ export function createPresentationWorld(options = {}) {
       return INVALID_INDEX;
     }
     const slot = assertRecordSlot(record);
-    const changed = writePoseValues(slot, record);
-    refreshMetadata(slot, entity);
+    // Only skip when the table already bound this exact slot's pose. A new or
+    // uncovered row still falls back to its journal pose until the table row lands.
+    const poseSkipped = poseOwned && world.poseOffsets[slot] > 0;
+    const changed = poseSkipped ? false : writePoseValues(slot, record);
+    refreshMetadata(slot, entity, null, !changed);
     world.revisions[slot] = sourceRevision(record);
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
       ? record.visualRevision >>> 0
@@ -862,7 +866,7 @@ export function createPresentationWorld(options = {}) {
         const source = world.sourceGenerations[slot];
         // Rebuilds remint journal generations. An exact occupant wins.
         const exact = occupant > 0 && life > 0;
-        if (exact ? occupant === life : generation === source || (source === 0 && life === occupant)) {
+        if (renderRowMatchesLife(occupant, generation, life, source)) {
           poseSlots.push(slot);
           if (writeSharedPose(slot, rows, o)) applied++;
           // An unstamped local can borrow a pose while the journal catches
@@ -922,12 +926,9 @@ export function createPresentationWorld(options = {}) {
     return applied;
   }
 
-  function applyVisual(record, entity = null) {
-    const slot = applyTransform(record, entity);
+  function applyVisual(record, entity = null, poseOwned = false) {
+    const slot = applyTransform(record, entity, poseOwned);
     if (slot === INVALID_INDEX) return slot;
-    world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
-      ? record.visualRevision >>> 0
-      : world.visualRevisions[slot];
     markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
     return slot;
   }
@@ -942,7 +943,7 @@ export function createPresentationWorld(options = {}) {
       && world.entityRefs[slot] === entity && world.occupantGenerations[slot] === life;
   }
 
-  function rebuildRecord(record, entity) {
+  function rebuildRecord(record, entity, poseOwned = false) {
     displaced.delete(record.entityId);
     const slot = byId.get(sourceEntityId(record));
     if (slot !== undefined && canRetainOccupant(entity)) {
@@ -951,7 +952,7 @@ export function createPresentationWorld(options = {}) {
       poses.layout = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
-      applyVisual(record, entity);
+      applyVisual(record, entity, poseOwned);
       world.pendingMeshBindings.add(slot);
       return handleForSlot(slot);
     }

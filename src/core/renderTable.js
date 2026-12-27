@@ -116,6 +116,16 @@ const PRESENT = Object.freeze({
   COLLIDES: 1 << 16, PLAYER: 1 << 17, SLEEPING: 1 << 18, REMOTE: 1 << 19,
 });
 
+/**
+ * One ownership rule for a render-table row against a displayed life: an exact positive
+ * occupantGeneration wins over a journal generation reminted by a rebuild; the journal generation
+ * is the fallback when either side has no occupant stamp.
+ */
+export function renderRowMatchesLife(occupant, generation, lifeOccupant, sourceGeneration) {
+  if (occupant > 0 && lifeOccupant > 0) return occupant === lifeOccupant;
+  return generation === sourceGeneration || (sourceGeneration === 0 && lifeOccupant === occupant);
+}
+
 export function applyRenderVitals(row, rows, o) {
   if (!row || row.id !== rows[o] || row.alive === false
       || (row.occupantGeneration ?? 0) !== rows[o + RENDER_ROW.OCCUPANT]) return false;
@@ -541,7 +551,12 @@ export function createRenderTableWriter(descriptor, options = {}) {
     const cmd = Number.isFinite(frame?.throttle) ? frame.throttle
       : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
       : e.data?.propulsionRuntime?.cmdThrottle;
-    const throttle = finite(cmd);
+    // Pilot forward command rides the same publication slot as pose so the
+    // worker-fed plume never waits for a domain reply carrying input.moveZ.
+    const playerForward = e.id === state.playerId && Number.isFinite(state.input?.moveZ)
+      && state.input.moveZ > 0 ? Math.min(1.15, state.input.moveZ) : 0;
+    let throttle = finite(cmd);
+    if (playerForward > 0) throttle = Math.max(throttle, playerForward);
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
     rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
     rows[o + RENDER_ROW.REVERSE] = reverseActuator(state, e, frame);

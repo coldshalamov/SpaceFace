@@ -74,6 +74,104 @@ test('core publishes presentation identity, visual, transform, destroy, and run 
   }
 });
 
+test('game:started suppression is scoped to the matching completed new-game rebuild', () => {
+  const state = createGameState(55555);
+  const bus = createBus();
+  const presentationJournal = createPresentationJournal(16);
+  const helpers = {};
+  core.init({ state, bus, helpers, presentationJournal });
+  const settle = () => assert.equal(presentationJournal.rebuildFrom([], 0), true);
+  const requestSerial = () => presentationJournal.getRebuildRequestSerial();
+
+  try {
+    // The forwarded prelude alone does not arm suppression; the boot request does.
+    bus.emit('game:new', {});
+    assert.equal(presentationJournal.getRebuildReason(), 'game-new');
+    bus.emit('game:newGame', { seed: 1 });
+    const bootSerial = requestSerial();
+    settle();
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), false);
+    assert.equal(requestSerial(), bootSerial, 'the matching completed boot suppresses game:started');
+
+    // A boot-internal rebuild side effect (scene materialize) still belongs to the
+    // same single boot rebuild and does not unscope the game:started suppression.
+    bus.emit('game:newGame', { seed: 7 });
+    helpers.requestPresentationRebuild('sector-materialize');
+    assert.equal(presentationJournal.getRebuildReason(), 'sector-materialize');
+    settle();
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), false);
+
+    // Repeated preludes before the boot coalesce into that boot's one expectation.
+    bus.emit('game:new', {});
+    bus.emit('game:new', {});
+    bus.emit('game:newGame', { seed: 2 });
+    const duplicateSerial = requestSerial();
+    settle();
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), false);
+    assert.equal(requestSerial(), duplicateSerial);
+
+    // A failed boot rebuild stays pending and game:started requests the retry.
+    bus.emit('game:newGame', { seed: 3 });
+    const rebuildFrom = presentationJournal.rebuildFrom;
+    presentationJournal.rebuildFrom = () => false;
+    assert.equal(presentationJournal.rebuildFrom([], 0), false);
+    presentationJournal.rebuildFrom = rebuildFrom;
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+
+    // An unrelated rebuild after the boot request owns the latest serial: game:started
+    // must not suppress its own rebuild.
+    bus.emit('game:newGame', { seed: 4 });
+    settle();
+    bus.emit('world:playerRelocated', {});
+    assert.equal(presentationJournal.getRebuildReason(), 'player-relocated');
+    settle();
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+
+    // A failed or cancelled launch clears the expectation for a later game:started.
+    bus.emit('game:newGame', { seed: 5 });
+    bus.emit('game:startFailed', { code: 'cancelled' });
+    settle();
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+
+    // A still-pending boot request is not suppressed; game:started updates its reason
+    // and the same single rebuild follows.
+    const beforeFinal = requestSerial();
+    bus.emit('game:newGame', { seed: 6 });
+    assert.equal(requestSerial(), beforeFinal + 1);
+    bus.emit('game:started', {});
+    assert.equal(requestSerial(), beforeFinal + 2);
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+
+    // A late failure receipt from an earlier launch may clear the current
+    // expectation, but it must never let the current game:started swallow a
+    // rebuild: the safe result is one owned game-started rebuild, not stale rows.
+    bus.emit('game:newGame', { seed: 8 });
+    settle();
+    bus.emit('game:startFailed', { transitionGeneration: 7 });
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+    assert.equal(presentationJournal.needsRebuild(), false);
+  } finally {
+    core.destroy();
+  }
+});
+
 test('docked flight stops transform publication and rebuilds on undock', () => {
   const state = createGameState(22222);
   const bus = createBus();

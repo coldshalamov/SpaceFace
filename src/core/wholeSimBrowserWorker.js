@@ -249,8 +249,12 @@ function renderTableArchetypeOf(state, e) {
 }
 
 function publishRenderRoster(state, journal, restore = null, combat = null) {
-  if (localClock.stopped || !state || !journal || typeof journal.getActiveGeneration !== 'function') return;
-  if (!renderTableWriter) return;
+  if (localClock.stopped || !state || !journal || typeof journal.getActiveGeneration !== 'function') return false;
+  if (!renderTableWriter) return false;
+  // A pending rebuild has cleared its retained rows. Reject before stamps,
+  // lifecycle reset or candidate selection so no writer advances a sequence
+  // from an incomplete roster. A sealed restore carries its own roster.
+  if (!restore && journal.needsRebuild?.() === true) return false;
   if (renderTableLifecycle !== localClock.lifecycleGeneration) {
     renderTableWriter.reset();
     renderTableLifecycle = localClock.lifecycleGeneration;
@@ -289,6 +293,7 @@ function publishRenderRoster(state, journal, restore = null, combat = null) {
   } else if (!restore) {
     maybeRequestExpansion(targetWriter);
   }
+  return true;
 }
 
 function onSimStep(state, journal, stepPhase) {
@@ -302,7 +307,8 @@ function onSimStep(state, journal, stepPhase) {
   localClock.stepCount++;
   laneProgress.complete();
   // A flight commit has already sealed this exact step, including its reliable
-  // outcome watermark. Non-flight steps still publish their own roster.
+  // outcome watermark. Non-flight steps publish their own roster; a pending
+  // journal is rejected inside publishRenderRoster before any table work.
   if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
   if (localClock.scheduledSteps > 0) localClock.scheduledSteps--;
   // The step boundary stamps events after projection finishes merging impacts.
@@ -1113,9 +1119,12 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   if (localClock.stopped) return;
   localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
-  // Refresh the gauges once on that command. Never overwrite a sealed restore.
+  // Refresh the gauges once on that command. Never overwrite a sealed restore;
+  // publishRenderRoster rejects a pending journal before touching tables.
   if (simulation.host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
-      && !simulation.continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(simulation.host.state, simulation.host.journal);
+      && !simulation.continueAdmissionHeld() && !pendingContinuePicture) {
+    publishRenderRoster(simulation.host.state, simulation.host.journal);
+  }
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
   const reply = simulation.projectSimulationTurn(turn, lean.publisher.journalScratch);

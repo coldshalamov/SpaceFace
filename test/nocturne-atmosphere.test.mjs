@@ -342,3 +342,21 @@ test('unsupported WebGL capabilities fail clear without advertising an unprepare
   assert.equal(pass.render(new THREE.DepthTexture(640, 360), new THREE.PerspectiveCamera()), null);
   pass.dispose();
 });
+
+test('context rebuild re-probes float-target support and allocates once available', () => {
+  let hasExtension = false;
+  const renderer = rendererFixture(true);
+  renderer.getContext = () => ({ getExtension: () => hasExtension ? {} : null });
+  const pass = createNocturneAtmosphere(renderer, 640, 360, { quality: 'integrated' });
+  try {
+    assert.equal(pass.supported, false);
+    assert.match(pass.getDiagnostics().unsupportedReason, /EXT_color_buffer_float/);
+    hasExtension = true;
+    pass.rebuild();
+    assert.equal(pass.supported, true);
+    assert.equal(pass.getDiagnostics().unsupportedReason, null);
+    assert.ok(pass.getDiagnostics().targets > 0);
+  } finally {
+    pass.dispose();
+  }
+});

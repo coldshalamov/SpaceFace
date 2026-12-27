@@ -2934,10 +2934,7 @@ async function upgradeAuthoredCargoCapsuleBoundary(
       optional: true,
       admissionDeadline: true,
       admissionVisible: options.admissionVisible,
-      residencyOwner: options.residencyOwner,
-      residencyRole: options.residencyRole,
-      sectorId: options.sectorId,
-      isResidencyOwnerActive: options.isResidencyOwnerActive,
+      ...packageResidencyFields(options),
       signal: options.signal,
     }), options);
     assertQueuedAuthoredAdmissionActive(options, 'after-payload-load');
@@ -3796,10 +3793,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       renderer,
       slot: 'place',
       optional: true,
-      residencyOwner: options.residencyOwner,
-      residencyRole: options.residencyRole,
-      sectorId: options.sectorId,
-      isResidencyOwnerActive: options.isResidencyOwnerActive,
+      ...packageResidencyFields(options),
       admissionDeadline: true,
       admissionVisible: options.admissionVisible,
       signal: options.signal,
@@ -3864,10 +3858,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
         renderer,
         slot: 'place',
         optional: true,
-        residencyOwner: options.residencyOwner,
-        residencyRole: options.residencyRole,
-        sectorId: options.sectorId,
-        isResidencyOwnerActive: options.isResidencyOwnerActive,
+        ...packageResidencyFields(options),
         admissionDeadline: true,
         admissionVisible: options.admissionVisible,
         signal: options.signal,
@@ -7373,6 +7364,10 @@ function authoredAdmissionGuard(port, nested) {
   return isActive;
 }
 
+function packageResidencyFields({ residencyOwner, residencyRole, residencyOwnerRole, sectorId, isResidencyOwnerActive }) {
+  return { residencyOwner, residencyRole, residencyOwnerRole, sectorId, isResidencyOwnerActive };
+}
+
 export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
   const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
   const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
@@ -7487,11 +7482,16 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     );
   }
   const admissionEpoch = Number(boundary?.userData?.admissionEpoch) || 0;
+  const boundaryRole = entity && entity.isPlayer === true ? 'player' : 'current-sector';
   const boundaryOptions = {
     getAuthoredRuntimeState,
     residencyOwner: boundary,
     admissionEpoch,
-    residencyRole: entity && entity.isPlayer === true ? 'player' : 'current-sector',
+    residencyRole: boundaryRole,
+    // A decode-runway kick may pass a warm role to prioritise its load, but the boundary's
+    // durable lease is presentation ownership: keep that role so the live body is attributed
+    // (and governed) as current-sector/player, not as speculative warm residue.
+    residencyOwnerRole: boundaryRole,
     sectorId,
     isResidencyOwnerActive: ownerActive,
     prepareAuthoredPipelines: compile
@@ -7921,6 +7921,7 @@ function startAuthoredJobAssetPrefetch(job) {
     optional: true,
     residencyOwner: options.residencyOwner,
     residencyRole: options.residencyRole,
+    residencyOwnerRole: options.residencyOwnerRole,
     sectorId: options.sectorId,
     isResidencyOwnerActive: jobScopedOptions.isResidencyOwnerActive,
     admissionVisible: options.admissionVisible,
@@ -11579,10 +11580,7 @@ async function loadPlanIntoLibrary(renderer, options, library, plan) {
         renderer,
         slot,
         optional: true,
-        residencyOwner: options.residencyOwner,
-        residencyRole: options.residencyRole,
-        sectorId: options.sectorId,
-        isResidencyOwnerActive: options.isResidencyOwnerActive,
+        ...packageResidencyFields(options),
         admissionDeadline: options.admissionDeadline,
         admissionVisible: options.admissionVisible,
         signal: options.signal,
@@ -11719,7 +11717,7 @@ function retainLibraryPlan(renderer, library, plan, options = {}) {
       const record = records.find((candidate) => recordUrlEndsWith(candidate, file, renderer));
       const key = record && record.residency && record.residency.key;
       if (key && residency.retain(key, owner, {
-        role: options.residencyRole || 'live-boundary',
+        role: options.residencyOwnerRole || options.residencyRole || 'live-boundary',
         sectorId: options.sectorId || null,
       })) retained++;
     }

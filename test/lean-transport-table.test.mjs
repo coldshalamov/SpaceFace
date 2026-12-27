@@ -584,6 +584,35 @@ test('default dying flag agrees with combat/lifecycle readDying', () => {
   }
 });
 
+test('player pilot forward command publishes in the throttle row', () => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const player = ship(1, 0, 0, { isPlayer: true });
+  const npc = ship(2, 40, 0, {});
+  const state = makeState([player, npc], 1);
+  state.input = { moveZ: 2 };
+  writer.writeTick(state, 1, DT, 0);
+  let slot = reader.latest({}).slot;
+  assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 1.15, 'clamped player command');
+  assert.equal(rowField(slot, reader.rowOf(slot, 2, 20), RENDER_ROW.THROTTLE), 0, 'npc ignores pilot input');
+  state.input.moveZ = 0.65;
+  player._flightFrame = { throttle: 0.9 };
+  state.tick = 2; state.simTime = 2 * DT;
+  writer.writeTick(state, 2, state.simTime, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 0.9);
+  player._flightFrame = null;
+  state.tick = 3; state.simTime = 3 * DT; state.input.moveZ = -1;
+  writer.writeTick(state, 3, state.simTime, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 0);
+  state.tick = 4; state.simTime = 4 * DT; state.input = undefined;
+  writer.writeTick(state, 4, state.simTime, 0);
+  slot = reader.latest({}).slot;
+  assert.equal(rowField(slot, reader.rowOf(slot, 1, 10), RENDER_ROW.THROTTLE), 0, 'missing input is safe');
+});
+
 test('cross-thread: a validated read never mixes ticks (worker writer hammering the ring)', async () => {
   const table = createRenderTable({ capacity: 64, shared: true });
   assert.equal(table.shared, true, 'node exposes SharedArrayBuffer');

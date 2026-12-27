@@ -5,7 +5,7 @@ import {
 } from './simFacade.js';
 export {
   noteMirrorLeaf, stageRunProjection, createReadModel, applyWeaponVfxProjectiles, applySpawnInfos,
-  revokeCeresCradleReceipts, applyFacadePose, applyFacadeHotFields, applyEntityVitals,
+  revokeCeresCradleReceipts, applyFacadePose, applyEntityVitals,
   applyCeresWorkfleetActuation, applyDestroyIds, applyAuxUpserts, applyAuxRemovals,
   DOMAIN_MIRROR_KEYS, DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS, createDomainMirroringProfile,
   configureDomainMirroring, canonicalClone, deepAssignInPlace, applyDomainPathUpdate,

@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { createPresentationJournal, PRESENTATION_JOURNAL_KINDS } from '../src/core/presentationJournal.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { POSE_ROW, POSE_ROW_STRIDE, setActivePoseFeed } from '../src/core/simPoseTable.js';
+import { render } from '../src/render/renderer.js';
 import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidField.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
   createPresentationWorld,
+  PRESENTATION_DIRTY,
   PRESENTATION_FLAGS,
 } from '../src/render/presentationWorld.js';
+import './helpers/f07-frame-preparation.mjs';
 
 function entity(id, {
   type = 'ship',
@@ -292,6 +296,218 @@ test('stepped clear does not retire a same-id replacement minted while it is pau
   assert.deepEqual(special, [replacementHandle.slot], 'special-force membership stays intact');
 });
 
+test('a same-pose transform consumes its revision without redundant metadata or transform writes', () => {
+  const world = createPresentationWorld({ capacity: 8 });
+  const ship = entity(5, { x: 2, z: 3 });
+  const handle = world.allocateRecord({
+    entityId: 5, generation: 1, revision: 1, x: 2, z: 3, visualRevision: 1,
+  }, ship);
+  const slot = handle.slot;
+  world.clearDirty(slot);
+  world.applyTransform({
+    entityId: 5, generation: 1, revision: 2, x: 2, y: 0, z: 3,
+    prevX: 2, prevY: 0, prevZ: 3, rot: 0, prevRot: 0, bank: 0, prevBank: 0, pitch: 0, prevPitch: 0,
+    visualRevision: 4,
+  }, ship);
+  assert.equal(world.revisions[slot], 2);
+  assert.equal(world.visualRevisions[slot], 4);
+  assert.equal(world.dirtyMasks[slot], 0, 'unchanged pose and metadata write no dirty bit');
+  assert.equal(world.x[slot], 2);
+  assert.equal(world.z[slot], 3);
+});
+
+test('applyVisual reads and writes visualRevision once through the shared transform path', () => {
+  for (const value of [9, undefined]) {
+    const world = createPresentationWorld({ capacity: 8 });
+    const ship = entity(5, { x: 2, z: 3 });
+    const handle = world.allocateRecord({
+      entityId: 5, generation: 1, revision: 1, x: 2, z: 3, visualRevision: 1,
+    }, ship);
+    const slot = handle.slot;
+    let reads = 0;
+    let writes = 0;
+    const record = {
+      entityId: 5, generation: 1, revision: 2, x: 2, y: 0, z: 3,
+      prevX: 2, prevY: 0, prevZ: 3, rot: 0, prevRot: 0, bank: 0, prevBank: 0,
+      pitch: 0, prevPitch: 0,
+    };
+    if (value !== undefined) {
+      Object.defineProperty(record, 'visualRevision', {
+        enumerable: true,
+        get() { reads++; return value; },
+      });
+    }
+    const stored = world.visualRevisions;
+    world.visualRevisions = new Proxy(stored, {
+      set(target, property, next) {
+        if (property === String(slot)) writes++;
+        target[property] = next;
+        return true;
+      },
+    });
+    world.clearDirty(slot);
+    assert.equal(world.applyVisual(record, ship), slot);
+    assert.equal(world.visualRevisions[slot], value === undefined ? 1 : value);
+    assert.equal(writes, 1, 'visualRevision is stored once');
+    assert.equal(reads, value === undefined ? 0 : 2,
+      'applyVisual adds no second visualRevision pass beyond applyTransform');
+    assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+    assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  }
+});
+
+test('a table-owned transform skips pose writes but still refreshes metadata and revisions', () => {
+  const world = createPresentationWorld({ capacity: 8 });
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const ship = { ...entity(3, { x: 10, z: 4 }), occupantGeneration: 27 };
+  const handle = world.allocateEntity({
+    ...ship, pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 },
+  }, 27);
+  const slot = handle.slot;
+  writer.writeTick(stateFor([ship]), 1, 1 / 60, 1);
+  const { snapshot } = reader.read(1);
+  assert.equal(world.applySharedPoseTable(snapshot, true, reader), 1);
+  world.clearDirty(slot);
+  let poseReads = 0;
+  let visualWrites = 0;
+  const record = {
+    entityId: 3, kind: PRESENTATION_JOURNAL_KINDS.TRANSFORM, generation: 27, revision: 2, tick: 1,
+    get x() { poseReads++; return 99; },
+    y: 0,
+    get z() { poseReads++; return 99; },
+    prevX: 99, prevY: 0, prevZ: 99, rot: 1, bank: 0, pitch: 0, prevRot: 1, prevBank: 0, prevPitch: 0,
+    visualRevision: 5, entityType: 'ship',
+  };
+  const stored = world.visualRevisions;
+  world.visualRevisions = new Proxy(stored, {
+    set(target, property, next) {
+      if (property === String(slot)) visualWrites++;
+      target[property] = next;
+      return true;
+    },
+  });
+  assert.equal(world.applyTransform(record, ship, true), slot);
+  assert.equal(poseReads, 0, 'the table-owned branch never samples journal pose fields');
+  assert.equal(world.x[slot], 10);
+  assert.equal(world.z[slot], 4);
+  assert.equal(world.revisions[slot], 2);
+  assert.equal(world.visualRevisions[slot], 5);
+  assert.equal(visualWrites, 1);
+  assert.equal(world.dirtyMasks[slot], 0);
+  assert.strictEqual(world.poseBinding.latest, snapshot);
+
+  ship.flags = { forceRender: true };
+  record.kind = PRESENTATION_JOURNAL_KINDS.VISUAL;
+  record.revision = 3;
+  record.visualRevision = 6;
+  assert.equal(world.applyVisual(record, ship, true), slot);
+  assert.equal(poseReads, 0);
+  assert.equal(world.x[slot], 10);
+  assert.equal(world.visualRevisions[slot], 6);
+  assert.equal(visualWrites, 2, 'the table-owned visual path stores visualRevision once');
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.ok(world.flags[slot] & PRESENTATION_FLAGS.FORCE_RENDER);
+  const special = [];
+  world.collectSpecialSlots(special);
+  assert.deepEqual(special, [slot]);
+});
+
+test('a same-pose transform still applies flag membership and type metadata changes', () => {
+  const world = createPresentationWorld({ capacity: 8 });
+  const ship = entity(5, { x: 2, z: 3 });
+  const handle = world.allocateRecord({
+    entityId: 5, generation: 1, revision: 1, x: 2, z: 3, visualRevision: 1, entityType: 'ship',
+  }, ship);
+  const slot = handle.slot;
+  const record = {
+    entityId: 5, generation: 1, revision: 2, x: 2, y: 0, z: 3,
+    prevX: 2, prevY: 0, prevZ: 3, rot: 0, prevRot: 0, bank: 0, prevBank: 0,
+    pitch: 0, prevPitch: 0, visualRevision: 1,
+  };
+  const special = [];
+  world.clearDirty(slot);
+  ship.flags = { forceRender: true };
+  world.applyTransform(record, ship);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.equal(world.flags[slot] & PRESENTATION_FLAGS.FORCE_RENDER, PRESENTATION_FLAGS.FORCE_RENDER);
+  world.collectSpecialSlots(special);
+  assert.deepEqual(special, [slot]);
+
+  world.clearDirty(slot);
+  ship.flags = {};
+  record.revision = 3;
+  world.applyTransform(record, ship);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.equal(world.flags[slot], 0);
+  special.length = 0;
+  world.collectSpecialSlots(special);
+  assert.deepEqual(special, []);
+
+  world.clearDirty(slot);
+  world.consumeAsteroidDirty();
+  ship.type = 'asteroid';
+  record.revision = 4;
+  world.applyTransform(record, ship);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.equal(world.isType(slot, 'asteroid'), true);
+  assert.equal(world.consumeAsteroidDirty(), true);
+});
+
+test('an unchanged-pose transform preserves pending NO_INTERPOLATION entry motion', () => {
+  const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
+  const ship = { ...entity(5, { x: 0, z: 0 }), flags: { noInterp: true }, occupantGeneration: 4 };
+  const handle = world.allocateEntity(ship, 1);
+  const slot = handle.slot;
+  const mesh = { userData: {}, position: { x: 0, y: 0, z: 0 } };
+  assert.equal(world.bindMesh(handle, mesh, ship, ship.radius), true);
+  world.takeEntryMotion();
+  const row = new Float64Array(POSE_ROW_STRIDE);
+  row[POSE_ROW.ID] = ship.id;
+  row[POSE_ROW.GENERATION] = 1;
+  row[POSE_ROW.OCCUPANT] = ship.occupantGeneration;
+  row[POSE_ROW.X] = 10;
+  const snapshot = {
+    rows: row, count: 1, stride: POSE_ROW_STRIDE, omittedCount: 0,
+    epoch: 1, membership: 1, writes: 1, simTime: 1 / 60, journalEnd: 1, overflow: false,
+  };
+  const owner = {};
+  assert.ok(world.applySharedPoseTable(snapshot, false, owner) > 0);
+  // The second shared write settles the stopped motion flag without refreshing metadata.
+  world.applySharedPoseTable(snapshot, false, owner);
+  assert.equal(world.poseHasDelta(slot), false);
+  assert.equal(world.x[slot], 10);
+  assert.equal(world.entryMotionEpoch[slot], 2);
+  assert.equal(world.entryMotionX[slot], 0);
+  assert.equal(world.entryMotionZ[slot], 0);
+  world.clearDirty(slot);
+  const unchanged = {
+    entityId: 5, generation: 1, revision: 2, x: 10, y: 0, z: 0,
+    prevX: 10, prevY: 0, prevZ: 0, rot: 0, prevRot: 0, bank: 0, prevBank: 0,
+    pitch: 0, prevPitch: 0, visualRevision: 2, entityType: 'ship',
+  };
+  world.applyTransform(unchanged, ship);
+  assert.equal(world.entryMotionEpoch[slot], 2);
+  assert.equal(world.entryMotionX[slot], 0);
+  assert.equal(world.entryMotionZ[slot], 0);
+  unchanged.revision = 3;
+  world.applyTransform(unchanged, ship, true);
+  assert.equal(world.entryMotionEpoch[slot], 2);
+  assert.equal(world.entryMotionX[slot], 0);
+  assert.equal(world.entryMotionZ[slot], 0);
+  ship.flags = { noInterp: true, forceRender: true };
+  unchanged.revision = 4;
+  world.applyTransform(unchanged, ship);
+  assert.equal(world.entryMotionEpoch[slot], 2);
+  assert.ok(Number.isNaN(world.entryMotionX[slot]), 'a metadata change still cancels pending entry motion');
+  assert.ok(Number.isNaN(world.entryMotionZ[slot]));
+});
+
 test('PresentationWorld signals active and settled interpolation from live state', () => {
   const world = createPresentationWorld({ capacity: 16 });
   const ship = entity(1, {
@@ -317,6 +533,112 @@ test('PresentationWorld signals active and settled interpolation from live state
   ship.prevBank = ship.bank;
   assert.equal(world.refreshVisibleEntity(slot, ship), true);
   assert.equal(world.poseHasDelta(slot), false);
+});
+
+test('a table-owned visual record leaves the accepted table pose and binding cache intact', () => {
+  const world = createPresentationWorld({ capacity: 8 });
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const ship = { ...entity(3, { x: 10 }), occupantGeneration: 27 };
+  const handle = world.allocateEntity({
+    ...ship, pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 },
+  }, 27);
+  const slot = handle.slot;
+  writer.writeTick(stateFor([ship]), 1, 1 / 60, 1);
+  const { snapshot } = reader.read(1);
+  assert.equal(world.applySharedPoseTable(snapshot, true, reader), 1);
+  world.clearDirty(slot);
+  world.applyVisual({
+    entityId: 3, kind: PRESENTATION_JOURNAL_KINDS.VISUAL, generation: 27, revision: 2, tick: 1,
+    x: 99, y: 0, z: 0, prevX: 99, prevY: 0, prevZ: 0, rot: 1, bank: 0, pitch: 0,
+    prevRot: 1, prevBank: 0, prevPitch: 0, visualRevision: 5, entityType: 'ship',
+  }, ship, true);
+  assert.equal(world.x[slot], 10, 'a table-owned visual record cannot move the body');
+  assert.strictEqual(world.poseBinding.latest, snapshot, 'the table binding cache stays valid');
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.equal(world.visualRevisions[slot], 5);
+
+  writer.writeTick(stateFor([]), 2, 2 / 60, 2);
+  const { snapshot: released } = reader.read(2);
+  world.applySharedPoseTable(released, true, reader);
+  assert.equal(world.poseOffsets[slot], 0, 'a row released by the table clears its binding');
+  world.clearDirty(slot);
+  world.applyVisual({
+    entityId: 3, kind: PRESENTATION_JOURNAL_KINDS.VISUAL, generation: 27, revision: 3, tick: 2,
+    x: 88, y: 0, z: 0, prevX: 88, prevY: 0, prevZ: 0, rot: 1, bank: 0, pitch: 0,
+    prevRot: 1, prevBank: 0, prevPitch: 0, visualRevision: 6, entityType: 'ship',
+  }, ship, true);
+  assert.equal(world.x[slot], 88, 'a released row takes the journal pose again');
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, PRESENTATION_DIRTY.TRANSFORM);
+});
+
+test('PresentationPublisher skips table-bound pose writes and falls back for uncovered rows or handback', () => {
+  const ship = entity(3, { x: 4 });
+  const state = stateFor([ship]);
+  const journal = createPresentationJournal(16);
+  journal.recordSpawn(1, ship);
+  const world = createPresentationWorld({ capacity: 8 });
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { generationOf: () => 1 });
+  const reader = createRenderTableReader(table);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const frame = {
+    journal, journalStart: 0, journalEnd: 1, journalFullRebuild: false,
+    journalRebuildGeneration: 0, journalValid: true,
+  };
+  const consumeOptions = { tableOwnsPose: true };
+  assert.equal(publisher.consume(frame, consumeOptions).spawnedCount, 1);
+  const slot = world.getSlotForEntityId(3);
+  assert.equal(world.x[slot], 4, 'a new row without a table binding keeps its journal pose');
+  ship.pos.x = 10;
+  writer.writeTick(state, 1, 1 / 60, 1);
+  const { snapshot } = reader.read(1);
+  assert.equal(world.applySharedPoseTable(snapshot, true, reader), 1);
+  assert.equal(world.x[slot], 10);
+  world.clearDirty(slot);
+
+  ship.pos.x = 99;
+  ship.presentationVisualRevision = 5;
+  journal.recordVisual(2, ship);
+  frame.journalStart = 1;
+  frame.journalEnd = 2;
+  assert.equal(publisher.consume(frame, consumeOptions).applied, 1);
+  assert.equal(publisher.getDiagnostics().visualRecords, 1);
+  assert.equal(world.x[slot], 10, 'the journal visual record did not write the stale pose');
+  assert.strictEqual(world.poseBinding.latest, snapshot);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.visualRevisions[slot], 5);
+
+  journal.discardThrough(journal.getWriteSequence());
+  ship.pos.x = 77;
+  ship.presentationVisualRevision = 6;
+  journal.recordVisual(3, ship);
+  frame.journalStart = 2;
+  frame.journalEnd = journal.getWriteSequence();
+  assert.equal(publisher.consume(frame).applied, 1);
+  assert.equal(world.x[slot], 77, 'without table ownership the journal pose handback resumes');
+  assert.notStrictEqual(world.poseBinding.latest, snapshot);
+});
+
+test('flight publication options enable table pose ownership only with an active table feed', () => {
+  const ctx = {
+    _snapshotFence: { newestSnapshot: () => null },
+    _posePackLifecycleGeneration: null, _posePackEpoch: 0, _posePackSectorId: '',
+    state: { world: { currentSectorId: '' } }, _packSimTime: () => 0,
+  };
+  const frame = { journalFullRebuild: false };
+  assert.notEqual(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+  setActivePoseFeed({ active: true, tableReader: null, snapshot: {} });
+  try {
+    assert.notEqual(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+    setActivePoseFeed({ active: true, tableReader: {}, snapshot: {} });
+    assert.equal(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+    assert.equal(render._livePosePublicationOptions.call(ctx, { journalFullRebuild: true }).tableOwnsPose, true);
+  } finally {
+    setActivePoseFeed(null);
+  }
 });
 
 test('PresentationPublisher applies journal ranges idempotently and rebuilds generations', () => {

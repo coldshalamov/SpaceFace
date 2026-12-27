@@ -150,12 +150,13 @@ test('worker validation accepts a save through bounded string chunks', () => {
   assert.equal(response.result.checksum, fnv1a(JSON.stringify(data)));
 });
 
-test('bundled browser entry executes the same encoder as the imported module', async () => {
+test('bundled browser entry executes the same encoder as the imported module', { timeout: 15000 }, async () => {
   let listener = null;
-  let response = null;
+  let resolveReply;
+  const reply = new Promise(resolve => { resolveReply = resolve; });
   const self = {
     addEventListener(name, callback) { if (name === 'message') listener = callback; },
-    postMessage(value) { response = value; },
+    postMessage: resolveReply,
   };
   Function('self', 'performance', SAVE_WORKER_SOURCE)(self, globalThis.performance);
   const data = largeDataFixture();
@@ -168,7 +169,7 @@ test('bundled browser entry executes the same encoder as the imported module', a
     },
   } });
   // FB-093 — the bundled encoder bounds + compresses asynchronously now; await its postMessage.
-  await waitForCondition(() => response !== null);
+  const response = await reply;
   assert.equal(response.type, 'encoded');
   assert.equal(response.checksum, fnv1a(JSON.stringify(data)));
   const decoded = await decodeSaveEnvelopeText(response.json);
@@ -210,15 +211,6 @@ test('the page resolves the save entry once and reports construction failure', a
     else globalThis.Worker = OriginalWorker;
   }
 });
-
-async function waitForCondition(predicate, pump, limit = 200) {
-  for (let turn = 0; turn < limit; turn++) {
-    if (predicate()) return true;
-    if (typeof pump === 'function') pump();
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  return predicate();
-}
 
 function assertCanonicalSaveData(save, raw, message = 'worker save must match canonical serialization exactly') {
   const restored = JSON.parse(raw);

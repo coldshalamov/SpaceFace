@@ -21,6 +21,7 @@ export function createCrucibleWarmPackageResidency({ residency = null, profile =
   let retained = false;
   let released = false;
   let releaseReason = 'crucible-roster-warm-released';
+  let lateLeaseReleased = false;
   // Completed immutable handles by package identity: pkg -> record to hand back. WeakMap so a
   // package the loader evicts cannot pin this helper (and the helper cannot pin the package);
   // entries also stop publishing the moment release() lands.
@@ -83,8 +84,12 @@ export function createCrucibleWarmPackageResidency({ residency = null, profile =
       if (released) {
         // Superseded while the decode was in flight: publish nothing. The loader retained the
         // fresh package under this (now dead) owner during the load, so drain that late lease
-        // instead of leaking it past the warm's teardown count.
-        if (fresh && fresh.renderPackage) {
+        // instead of leaking it past the warm's teardown count. Every waiter shares one drain;
+        // a real registry already marked the owner released at release(), so skip the duplicate.
+        const alreadyReleased = !!(residency && typeof residency.isOwnerReleased === 'function'
+          && residency.isOwnerReleased(owner));
+        if (fresh && fresh.renderPackage && !lateLeaseReleased && !alreadyReleased) {
+          lateLeaseReleased = true;
           try { releaseOwner(releaseReason); } catch (_) { /* teardown is best-effort */ }
         }
         return record;

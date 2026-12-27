@@ -379,6 +379,10 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   assert.match(block, /places\/place_lane_beacon\.glb/);
   assert.match(block, /PQ_193_05_DRONE_PACKAGED_FILE/);
   assert.match(block, /PQ_193_05_WRECK_PACKAGED_FILES/);
+  assert.match(block, /_ensureCrucibleWarmResidencyTeardown\(warm\)/,
+    'the warm residency owner and teardown hook exist before explicit decodes start');
+  assert.match(block, /residencyOwner: warm\.decodeResidencyOwner/,
+    'explicit warm decodes retain under the warm lifetime, not the session cache');
   // The survival roster ship exemplars stay crucible-scoped: the 20 s opening shell cannot
   // settle sixteen whole-ship compose jobs before flight.
   assert.match(block, /profile === 'crucible'\s*\?\s*swarmRosterShipExemplarSpecs/);

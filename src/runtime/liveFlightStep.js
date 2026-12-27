@@ -8,7 +8,7 @@ const KEEPALIVE = 2;
 const UNPUBLISHED = 3;
 
 export function createLiveFlightStep({
-  step, currentTick, canStep, nativeCompleted, onCommit, onBoundary, publish,
+  step, currentTick, canStep, nativeCompleted, onCommit, onBoundary, beforePublish = null, publish,
   extendedTiming = false,
   now = () => globalThis.performance?.now() ?? Date.now(),
 }) {
@@ -124,6 +124,11 @@ export function createLiveFlightStep({
 
   function publishLatest() {
     if (!coherent || fault || publishedCommit === watermarks.gameplay) return false;
+    // Finish any journal rebuild requested by the committed step before the
+    // table writes its rows, so pose generations match the current journal.
+    // A false answer holds publication for a deferred new-game prelude; a
+    // rebuilt-journal error propagates instead of becoming a publish failure.
+    if (beforePublish?.() === false) return false;
     try {
       if (!publish(watermarks)) throw new Error('Combat draw publication rejected');
       publishedCommit = watermarks.gameplay;

@@ -484,6 +484,12 @@ const AUX_FAMILIES = [
   { kind: 'far', table: (w) => w.farActors, rows: (t) => t.rows },
   { kind: 'dressing', table: (w) => w.dressing, rows: (t) => t.rows },
 ];
+const EMPTY_AUX_READ = Object.freeze({
+  upserts: Object.freeze([]), removals: Object.freeze([]),
+});
+const EMPTY_DOMAIN_READ = Object.freeze({
+  updates: Object.freeze([]), probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0,
+});
 
 function auxRowBlock(kind, row) {
   const data = row && row.data && typeof row.data === 'object' ? row.data : {};
@@ -803,7 +809,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function rebuildJournalIfNeeded() {
     const journal = host.journal;
     if (!journal || !journal.needsRebuild()) return null;
-    const reason = journal.getDiagnostics ? journal.getDiagnostics().rebuildReason : null;
+    const reason = journal.getRebuildReason ? journal.getRebuildReason() : null;
     host.rebuildReasons[reason || 'unknown'] = (host.rebuildReasons[reason || 'unknown'] || 0) + 1;
     const entities = collectJournalPresentationEntities(host.state);
     const tick = Number.isSafeInteger(host.state.tick) && host.state.tick >= 0 ? host.state.tick : 0;
@@ -813,6 +819,76 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.committedJournalSequence = end;
     host.journalRebuildCount++;
     return { start, end, generation: journal.getRebuildGeneration() };
+  }
+
+  let activeTurn = null;
+  let unattachedJournalRebuild = null;
+  // A main-forwarded game:new is the prelude to the newGameBoot RPC that emits game:newGame.
+  // Hold the prelude's game-new rebuild (and its old-world table picture) for the boot turn so
+  // the new roster rebuilds once. The turn bound falls back to the prelude rebuild if a launch
+  // is abandoned before newGameBoot arrives.
+  const NEW_GAME_PRELUDE_DEFER_TURNS = 60;
+  let deferredNewGamePrelude = null;
+
+  function turnRequestsNewGameBoot(msg) {
+    const commands = msg?.commands;
+    if (!Array.isArray(commands)) return false;
+    for (let i = 0; i < commands.length; i++) {
+      const c = commands[i];
+      if (c?.t === 'rpc' && c.p?.op === 'newGameBoot') return true;
+    }
+    return false;
+  }
+
+  function isDeferredGameNewRebuild(turn = null, force = false) {
+    if (force || !host.journal?.needsRebuild()) return false;
+    if (turn?.bootProcessed) return false;
+    const reason = host.journal.getRebuildReason?.();
+    if (deferredNewGamePrelude !== null) {
+      // Keep the prelude held across old-world step side effects (scenario
+      // materialize, undock, relocation, overflow), but a real restore supersedes it.
+      return reason !== 'save-restoring' && reason !== 'save-loaded';
+    }
+    return reason === 'game-new';
+  }
+
+  // Rebuild before the turn publishes rows or steps a mutable journal: table rows and the
+  // turn's rebuild pack then carry the same post-rebuild generations. The turn keeps the
+  // rebuild metadata so projectSimulationTurn reports the full range once at the end.
+  function flushTurnJournalRebuild(turn = null, { force = false } = {}) {
+    if (!host.journal?.needsRebuild()) return null;
+    if (isDeferredGameNewRebuild(turn, force)) {
+      if (deferredNewGamePrelude === null) deferredNewGamePrelude = 0;
+      return null;
+    }
+    const rebuild = rebuildJournalIfNeeded();
+    if (!rebuild || rebuild.failed) return null;
+    deferredNewGamePrelude = null;
+    if (turn) {
+      turn.fullRebuild = rebuild;
+      turn.journalStart = rebuild.start;
+    } else {
+      unattachedJournalRebuild = rebuild;
+    }
+    return rebuild;
+  }
+
+  function finishOpenTurnRebuild(turn) {
+    if (!host.journal?.needsRebuild()) {
+      deferredNewGamePrelude = null;
+      return null;
+    }
+    if (!isDeferredGameNewRebuild(turn)) {
+      deferredNewGamePrelude = null;
+      return flushTurnJournalRebuild(turn, { force: true });
+    }
+    deferredNewGamePrelude = deferredNewGamePrelude === null ? 1 : deferredNewGamePrelude + 1;
+    const idleTurn = turn.steps === 0 && !(turn.msg?.commands?.length);
+    if (idleTurn || deferredNewGamePrelude >= NEW_GAME_PRELUDE_DEFER_TURNS) {
+      deferredNewGamePrelude = null;
+      return flushTurnJournalRebuild(turn, { force: true });
+    }
+    return null;
   }
 
   function makeCompletedTick(journalStart, journalEnd) {
@@ -835,17 +911,21 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function diffAuxTables(state) {
     const world = state && state.world;
     const shipped = host.auxShipped;
-    const upserts = [];
-    const retired = new Set();
+    let upserts = null;
+    // Allocate retirement scratch only on a turn that actually retires an id;
+    // keeping it local makes the synchronous pass re-entrancy safe and idle turns
+    // allocation-free.
+    let retired = null;
+    const retire = (id) => (retired ??= new Set()).add(id);
     const writeRow = (kind, row, ids) => {
       if (!row || !Number.isSafeInteger(row.id)) return;
       ids.add(row.id);
-      retired.delete(row.id);
+      retired?.delete(row.id);
       const block = auxRowBlock(kind, row);
       const sig = `${kind}|${auxSignature(block)}`;
       if (shipped.get(row.id) !== sig) {
         shipped.set(row.id, sig);
-        upserts.push(block);
+        (upserts ??= []).push(block);
       }
     };
     for (const fam of AUX_FAMILIES) {
@@ -856,12 +936,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       if (previous?.table === table && journal?.armed && table.byId instanceof Map) {
         host.auxJournalArmed++;
         host.auxJournalSkippedRows += Math.max(0, previous.ids.size - journal.dirty.size);
-        for (const id of journal.removed) {
-          if (previous.ids.delete(id)) retired.add(id);
+        if (journal.removed.size) {
+          for (const id of journal.removed) {
+            if (previous.ids.delete(id)) retire(id);
+          }
         }
-        for (const id of journal.dirty) writeRow(fam.kind, table.byId.get(id), previous.ids);
+        if (journal.dirty.size) {
+          for (const id of journal.dirty) writeRow(fam.kind, table.byId.get(id), previous.ids);
+        }
       } else {
-        if (previous) for (const id of previous.ids) retired.add(id);
+        if (previous) for (const id of previous.ids) retire(id);
         if (table) {
           const ids = new Set();
           for (const row of fam.rows(table) || []) writeRow(fam.kind, row, ids);
@@ -871,18 +955,24 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         }
       }
       if (journal) {
-        journal.dirty.clear();
-        journal.removed.clear();
+        if (journal.dirty.size) journal.dirty.clear();
+        if (journal.removed.size) journal.removed.clear();
         journal.armed = true;
       }
     }
-    const removals = [];
-    retire: for (const id of retired) {
-      // An ID can move between families in either traversal order.
-      for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retire;
-      if (shipped.delete(id)) removals.push(id);
+    let removals = null;
+    if (retired) {
+      retireLoop: for (const id of retired) {
+        // An ID can move between families in either traversal order.
+        for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retireLoop;
+        if (shipped.delete(id)) (removals ??= []).push(id);
+      }
     }
-    return { upserts, removals };
+    if (!upserts && !removals) return EMPTY_AUX_READ;
+    return {
+      upserts: upserts || EMPTY_AUX_READ.upserts,
+      removals: removals || EMPTY_AUX_READ.removals,
+    };
   }
 
   function refreshDraftReadView(state) {
@@ -973,8 +1063,19 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         && ['save:loaded', 'save:restoreCommitted', 'save:error'].includes(type)) {
       const restoreSequence = host.registry.get('save')?._restoreSequence;
       if (type === 'save:restoreCommitted') {
-        continueGate.commit(host.state, payload, restoreSequence, (state, identity) =>
-          onRestorePicture(state, identity, host.journal));
+        continueGate.commit(host.state, payload, restoreSequence, (state, identity) => {
+          // The restored roster is about to write its picture; finish the restore's pending
+          // journal rebuild first so its table rows carry the rebuilt generations.
+          deferredNewGamePrelude = null;
+          flushTurnJournalRebuild(activeTurn, { force: true });
+          if (host.journal?.needsRebuild()) {
+            // No coherent roster to stage. Settle this admission through the normal
+            // error channel so a later Continue can open a fresh admission.
+            host.bus.emit('save:error', { slot: payload.slot, reason: 'restore_roster_failed' });
+            return null;
+          }
+          return onRestorePicture(state, identity, host.journal);
+        });
       }
       const continueAdmission = continueGate.receiptAdmission(type, payload, restoreSequence);
       if (continueAdmission !== null) receipt = { ...payload, continueAdmission };
@@ -2146,6 +2247,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         nativeCompleted: (tick) => physicsSystem.hasCompletedAuthoritativeStep(state, tick),
         onCommit: (tick) => inputSystem?.commitFlightActions?.(tick) ?? 0,
         onBoundary: () => saveSystem?.finishSaveStep?.(),
+        beforePublish: () => {
+          flushTurnJournalRebuild(activeTurn);
+          return !host.journal?.needsRebuild();
+        },
         publish: (watermarks) => onFlightCommit(state, watermarks),
       });
     }
@@ -2233,233 +2338,265 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const { state, sim, journal } = host;
     const workStart = nowNs();
     const arrivalNs = nowNs();
-    host.liveStep?.publishLatest();
-    if (msg.commands?.length) host.liveStep?.invalidatePublication();
-    host.registry.get('save')?.beginSaveStep?.();
-
-    // Drain in wire order even at zero steps so pause, load and save commands still take effect.
-    if (Number.isSafeInteger(msg.generation) && msg.generation >= 0) {
-      host.lifecycleGeneration = msg.generation;
-      setTimeEffectsGeneration(state, msg.generation);
-    }
-    applyPresentationTimeEffects(msg.timeEffectsSnapshot, host.lifecycleGeneration);
-    const drain = drainSimCommandEnvelopes(msg.commands || [], {
-      state,
-      // Internal local-clock marker (never a wire field): the worker-local
-      // tick path suppresses only the discarded camera/timeEffects receipts.
-      localClock: localClock === true,
-      helpers: sim.helpers,
-      bus: host.bus,
-      sim,
-      registry: host.registry,
-      rpcHandlers: host.rpcHandlers,
-      admissionGeneration: msg.admissionGeneration,
-      promote: { farActor: promoteFarActor, asteroidRock: promoteAsteroidFieldRock },
-      // Stage-8 realms: only the production lane sends these; the same hooks
-      // keep both lanes' drain call-site identical.
-      ingestDomEvent: (d) => {
-        const inp = host.registry && host.registry.get && host.registry.get('input');
-        if (continueGate.held && d?.type !== 'blur') return;
-        if (host.referenceInputTape?.suppressLiveEvent(state, host.lifecycleGeneration, d?.type)
-            && !shouldSkipFullTickSystems(state)) return;
-        if (inp && typeof inp.ingestLaneDomEvent === 'function') inp.ingestLaneDomEvent(d);
-      },
-      suppressInputWrite: host.referenceInputTape
-        ? (path) => host.referenceInputTape.suppressLiveInputWrite(state, host.lifecycleGeneration, path)
-        : undefined,
-      applyUiFold: (p) => {
-        if (!p || typeof p !== 'object') return;
-        host.modalActive = p.modalActive === true;
-        host.screenStackLen = Number.isSafeInteger(p.screenStackLen) ? Math.max(0, p.screenStackLen) : 0;
-        setLaneModalActive(host.modalActive);
-        // The live renderer owns the arrival hold and its release. Apply the
-        // ordered edge before stepping so the existing freeze runs keepalives.
-        if (state.render && typeof p.sectorShellAdmission === 'boolean') {
-          // The lane's render replica has no renderer: it carries a bare `loadSession` stand-in
-          // with just the `holds` group the sim reads (the render thread's real session has more).
-          if (!state.render.loadSession) {
-            Object.defineProperty(state.render, 'loadSession', {
-              value: { holds: {} }, writable: true, configurable: true, enumerable: false,
-            });
-          }
-          // An arrival hold belongs to a flight arrival. A restore or menu owns its own holds,
-          // so a page edge from before the swap must not freeze the restored flight.
-          state.render.loadSession.holds.sectorShellAdmission = p.sectorShellAdmission === true && state.mode === 'flight';
-        }
-        // The sim reads ui.screenStack's DEPTH for neutralization; contents are
-        // presentation-owned and never cross the lane.
-        if (state.ui && Array.isArray(state.ui.screenStack)) {
-          state.ui.screenStack.length = host.screenStackLen;
-          for (let i = 0; i < host.screenStackLen; i++) {
-            if (state.ui.screenStack[i] === undefined) state.ui.screenStack[i] = true;
-          }
-        }
-      },
-      setViewport: (w, h) => applyLaneViewport(w, h),
-      keepalive: (wallDt) => {
-        // Mirror createRegistry.keepalive's frozen-window body against the
-        // worker's systems: input/save tick at dt 0, the yard runs on wall
-        // clock (the whole point of shipping wallDt across the lane).
-        const reg = host.registry;
-        if (!reg || !Number.isFinite(wallDt)) return;
-        const inputSys = reg.get && reg.get('input');
-        if (inputSys && typeof inputSys.update === 'function') inputSys.update(0, state);
-        const saveSys = reg.get && reg.get('save');
-        if (saveSys && typeof saveSys.update === 'function') saveSys.update(0, state);
-        const yard = reg.get && reg.get('stationServices');
-        if (yard && typeof yard.update === 'function' && wallDt > 0) yard.update(wallDt, state);
-      },
-      emitBusEvent: (type, payload) => {
-        if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
-        if (type === 'game:load' && !beginWorkerRestore(payload, msg.admissionGeneration)) return;
-        restoreEventReferences(payload, state.entities);
-        host.lastBusEmit = type;
-        host.suppressedEmitTypes.set(type, (host.suppressedEmitTypes.get(type) | 0) + 1);
-        try { host.bus.emit(type, payload); } finally { host.suppressedEmitTypes.set(type, host.suppressedEmitTypes.get(type) - 1); }
-      },
-      // Stage-9 remediation: consumes the staged new-game receipt at the
-      // first post-boot 'flight' transition and emits game:started once on the
-      // worker bus — mirroring enterFlight()'s ordering (mode:changed →
-      // game:started) with no forwarded main emit. The bridge ships the receipt
-      // back so main-side subscribers fire exactly once; sim-side subscribers
-      // fire here exactly once. Called from the MODE command apply.
-      emitPendingGameStarted: (mode) => {
-        if (mode === 'menu') { continueGate.abort(); host.pendingGameStarted = null; }
-        if (mode !== 'flight' || !host.pendingGameStarted || !host.bus) return false;
-        const payload = host.pendingGameStarted;
-        if (onRestorePicture && Number.isSafeInteger(msg.admissionGeneration)) {
-          Object.assign(payload, nativeReceipt, { launchGeneration: msg.admissionGeneration });
-        }
-        host.pendingGameStarted = null;
-        // The main realm releases its own veil separately. Retire only the sim boot lease;
-        // any mirrored loading/pause hold continues to own the first-picture boundary.
-        createTimeEffects(state).clear('runtime:loading');
-        host.gameStartedEmits += 1;
-        try { host.bus.emit('game:started', payload); } catch (_) {}
-        return true;
-      },
-    });
-    // Async rpc ops (physicsPrep, newGame) resolve inside this directive window —
-    // still before the tick steps, preserving drain-before-step ordering.
-    // Each settled rpc clears only its own declared wait (see the publisher).
-    if (onOperationSlice) for (let i = 0; i < drain.rpcAcks.length; i++) {
-      onOperationSlice({ rpcId: drain.rpcAcks[i]?.id });
-    }
-    for (const pending of drain.pendingRpcs) {
-      const native = pending.op === 'physicsPrep' || pending.op === 'newGameBoot' || pending.op === 'saveLoad';
-      try {
-        const result = await pending.promise;
-        drain.rpcAcks.push({ id: pending.id, ok: true, result });
-        host.lastRpcAck = { op: pending.op, ok: true };
-      } catch (e) {
-        drain.rpcAcks.push({
-          id: pending.id, ok: false, reason: String((e && e.message) || e), op: pending.op,
-          ...(typeof e?.code === 'string' ? { code: e.code } : {}),
-          ...(typeof e?.stage === 'string' ? { stage: e.stage } : {}),
-        });
-        host.lastRpcAck = { op: pending.op, ok: false, reason: String((e && e.message) || e) };
-      }
-      if (native) drain.rpcAcks.at(-1).nativeReceipt = nativeReceipt;
-      // This rpc's own finally: clears only its entry in the publisher.
-      onOperationSlice?.({ rpcId: pending.id });
-    }
-    host.lastInputSeq = drain.inputSeq || 0;
-    host.lastInputWallMs = drain.inputWallMs || 0;
-    host.commandDropped += drain.dropped;
     const steps = Number.isSafeInteger(msg.steps) ? Math.max(0, msg.steps) : 1;
-    reconcileLaneComponentSelection(state);
-    // Phase split for the lane's freeze forensics: workMs alone cannot tell a
-    // contact-storm step batch from a command drain or a vitals/pack tail.
-    const drainNs = nowNs() - workStart;
-    const stepsStartNs = nowNs();
-
-    // Present-side ack: main consumed up to ackJournalEnd → free the ring slots.
-    if (Number.isSafeInteger(msg.ackJournalEnd) && msg.ackJournalEnd > 0) {
-      journal.discardThrough(msg.ackJournalEnd);
-    }
-
-    host.inputPublishes.length = 0;
-    // Work budget: the local-clock catch-up path (workBudgetMs set by the
-    // worker pump) may stop early once the reply has consumed its share of the
-    // frame. The clock can keep any remaining steps as debt for a later task
-    // instead of compounding one heavy step into a multi-hundred-ms reply.
-    // Explicit-step directives carry no budget and always run exactly.
-    const workBudgetNs = Number.isFinite(msg.workBudgetMs) && msg.workBudgetMs > 0
-      ? msg.workBudgetMs * 1e6
-      : null;
-    return {
-      msg, state, journal, workStart, arrivalNs, steps, drainNs, stepsStartNs,
-      drain, journalStart: host.committedJournalSequence, workBudgetNs, stepsExecuted: 0,
+    const turn = {
+      msg, state, journal, workStart, arrivalNs, steps, drainNs: 0, stepsStartNs: 0,
+      drain: null, journalStart: host.committedJournalSequence, fullRebuild: null,
+      workBudgetNs: null, stepsExecuted: 0, bootProcessed: false,
     };
+    const previousTurn = activeTurn;
+    activeTurn = turn;
+    try {
+      host.liveStep?.publishLatest();
+      if (msg.commands?.length) host.liveStep?.invalidatePublication();
+      host.registry.get('save')?.beginSaveStep?.();
+
+      // Drain in wire order even at zero steps so pause, load and save commands still take effect.
+      if (Number.isSafeInteger(msg.generation) && msg.generation >= 0) {
+        host.lifecycleGeneration = msg.generation;
+        setTimeEffectsGeneration(state, msg.generation);
+      }
+      applyPresentationTimeEffects(msg.timeEffectsSnapshot, host.lifecycleGeneration);
+      const drain = drainSimCommandEnvelopes(msg.commands || [], {
+        state,
+        // Internal local-clock marker (never a wire field): the worker-local
+        // tick path suppresses only the discarded camera/timeEffects receipts.
+        localClock: localClock === true,
+        helpers: sim.helpers,
+        bus: host.bus,
+        sim,
+        registry: host.registry,
+        rpcHandlers: host.rpcHandlers,
+        admissionGeneration: msg.admissionGeneration,
+        promote: { farActor: promoteFarActor, asteroidRock: promoteAsteroidFieldRock },
+        // Stage-8 realms: only the production lane sends these; the same hooks
+        // keep both lanes' drain call-site identical.
+        ingestDomEvent: (d) => {
+          const inp = host.registry && host.registry.get && host.registry.get('input');
+          if (continueGate.held && d?.type !== 'blur') return;
+          if (host.referenceInputTape?.suppressLiveEvent(state, host.lifecycleGeneration, d?.type)
+              && !shouldSkipFullTickSystems(state)) return;
+          if (inp && typeof inp.ingestLaneDomEvent === 'function') inp.ingestLaneDomEvent(d);
+        },
+        suppressInputWrite: host.referenceInputTape
+          ? (path) => host.referenceInputTape.suppressLiveInputWrite(state, host.lifecycleGeneration, path)
+          : undefined,
+        applyUiFold: (p) => {
+          if (!p || typeof p !== 'object') return;
+          host.modalActive = p.modalActive === true;
+          host.screenStackLen = Number.isSafeInteger(p.screenStackLen) ? Math.max(0, p.screenStackLen) : 0;
+          setLaneModalActive(host.modalActive);
+          // The live renderer owns the arrival hold and its release. Apply the
+          // ordered edge before stepping so the existing freeze runs keepalives.
+          if (state.render && typeof p.sectorShellAdmission === 'boolean') {
+            // The lane's render replica has no renderer: it carries a bare `loadSession` stand-in
+            // with just the `holds` group the sim reads (the render thread's real session has more).
+            if (!state.render.loadSession) {
+              Object.defineProperty(state.render, 'loadSession', {
+                value: { holds: {} }, writable: true, configurable: true, enumerable: false,
+              });
+            }
+            // An arrival hold belongs to a flight arrival. A restore or menu owns its own holds,
+            // so a page edge from before the swap must not freeze the restored flight.
+            state.render.loadSession.holds.sectorShellAdmission = p.sectorShellAdmission === true && state.mode === 'flight';
+          }
+          // The sim reads ui.screenStack's DEPTH for neutralization; contents are
+          // presentation-owned and never cross the lane.
+          if (state.ui && Array.isArray(state.ui.screenStack)) {
+            state.ui.screenStack.length = host.screenStackLen;
+            for (let i = 0; i < host.screenStackLen; i++) {
+              if (state.ui.screenStack[i] === undefined) state.ui.screenStack[i] = true;
+            }
+          }
+        },
+        setViewport: (w, h) => applyLaneViewport(w, h),
+        keepalive: (wallDt) => {
+          // Mirror createRegistry.keepalive's frozen-window body against the
+          // worker's systems: input/save tick at dt 0, the yard runs on wall
+          // clock (the whole point of shipping wallDt across the lane).
+          const reg = host.registry;
+          if (!reg || !Number.isFinite(wallDt)) return;
+          const inputSys = reg.get && reg.get('input');
+          if (inputSys && typeof inputSys.update === 'function') inputSys.update(0, state);
+          const saveSys = reg.get && reg.get('save');
+          if (saveSys && typeof saveSys.update === 'function') saveSys.update(0, state);
+          const yard = reg.get && reg.get('stationServices');
+          if (yard && typeof yard.update === 'function' && wallDt > 0) yard.update(wallDt, state);
+        },
+        emitBusEvent: (type, payload) => {
+          if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
+          if (type === 'game:load' && !beginWorkerRestore(payload, msg.admissionGeneration)) return;
+          restoreEventReferences(payload, state.entities);
+          host.lastBusEmit = type;
+          host.suppressedEmitTypes.set(type, (host.suppressedEmitTypes.get(type) | 0) + 1);
+          try { host.bus.emit(type, payload); } finally { host.suppressedEmitTypes.set(type, host.suppressedEmitTypes.get(type) - 1); }
+          if ((type === 'game:exitToMenu' || type === 'game:startFailed') && deferredNewGamePrelude !== null) {
+            // A cancelled launch no longer waits for a boot rebuild that will not arrive.
+            deferredNewGamePrelude = null;
+            flushTurnJournalRebuild(activeTurn, { force: true });
+          }
+        },
+        // Stage-9 remediation: consumes the staged new-game receipt at the
+        // first post-boot 'flight' transition and emits game:started once on the
+        // worker bus — mirroring enterFlight()'s ordering (mode:changed →
+        // game:started) with no forwarded main emit. The bridge ships the receipt
+        // back so main-side subscribers fire exactly once; sim-side subscribers
+        // fire here exactly once. Called from the MODE command apply.
+        emitPendingGameStarted: (mode) => {
+          if (mode === 'menu') { continueGate.abort(); host.pendingGameStarted = null; }
+          if (mode !== 'flight' || !host.pendingGameStarted || !host.bus) return false;
+          const payload = host.pendingGameStarted;
+          if (onRestorePicture && Number.isSafeInteger(msg.admissionGeneration)) {
+            Object.assign(payload, nativeReceipt, { launchGeneration: msg.admissionGeneration });
+          }
+          host.pendingGameStarted = null;
+          // The main realm releases its own veil separately. Retire only the sim boot lease;
+          // any mirrored loading/pause hold continues to own the first-picture boundary.
+          createTimeEffects(state).clear('runtime:loading');
+          host.gameStartedEmits += 1;
+          try { host.bus.emit('game:started', payload); } catch (_) {}
+          return true;
+        },
+      });
+      // Async rpc ops (physicsPrep, newGame) resolve inside this directive window —
+      // still before the tick steps, preserving drain-before-step ordering.
+      // Each settled rpc clears only its own declared wait (see the publisher).
+      if (onOperationSlice) for (let i = 0; i < drain.rpcAcks.length; i++) {
+        onOperationSlice({ rpcId: drain.rpcAcks[i]?.id });
+      }
+      for (const pending of drain.pendingRpcs) {
+        const native = pending.op === 'physicsPrep' || pending.op === 'newGameBoot' || pending.op === 'saveLoad';
+        try {
+          const result = await pending.promise;
+          drain.rpcAcks.push({ id: pending.id, ok: true, result });
+          host.lastRpcAck = { op: pending.op, ok: true };
+        } catch (e) {
+          drain.rpcAcks.push({
+            id: pending.id, ok: false, reason: String((e && e.message) || e), op: pending.op,
+            ...(typeof e?.code === 'string' ? { code: e.code } : {}),
+            ...(typeof e?.stage === 'string' ? { stage: e.stage } : {}),
+          });
+          host.lastRpcAck = { op: pending.op, ok: false, reason: String((e && e.message) || e) };
+        }
+        if (native) drain.rpcAcks.at(-1).nativeReceipt = nativeReceipt;
+        // This rpc's own finally: clears only its entry in the publisher.
+        onOperationSlice?.({ rpcId: pending.id });
+      }
+      host.lastInputSeq = drain.inputSeq || 0;
+      host.lastInputWallMs = drain.inputWallMs || 0;
+      host.commandDropped += drain.dropped;
+      reconcileLaneComponentSelection(state);
+      // Phase split for the lane's freeze forensics: workMs alone cannot tell a
+      // contact-storm step batch from a command drain or a vitals/pack tail.
+      const drainNs = nowNs() - workStart;
+      const stepsStartNs = nowNs();
+
+      // Present-side ack: main consumed up to ackJournalEnd → free the ring slots.
+      if (Number.isSafeInteger(msg.ackJournalEnd) && msg.ackJournalEnd > 0) {
+        journal.discardThrough(msg.ackJournalEnd);
+      }
+
+      host.inputPublishes.length = 0;
+      // Work budget: the local-clock catch-up path (workBudgetMs set by the
+      // worker pump) may stop early once the reply has consumed its share of the
+      // frame. The clock can keep any remaining steps as debt for a later task
+      // instead of compounding one heavy step into a multi-hundred-ms reply.
+      // Explicit-step directives carry no budget and always run exactly.
+      const workBudgetNs = Number.isFinite(msg.workBudgetMs) && msg.workBudgetMs > 0
+        ? msg.workBudgetMs * 1e6
+        : null;
+      turn.drainNs = drainNs;
+      turn.stepsStartNs = stepsStartNs;
+      turn.drain = drain;
+      turn.workBudgetNs = workBudgetNs;
+      turn.bootProcessed = turnRequestsNewGameBoot(msg);
+      if (unattachedJournalRebuild) {
+        turn.fullRebuild = unattachedJournalRebuild;
+        turn.journalStart = unattachedJournalRebuild.start;
+        unattachedJournalRebuild = null;
+      }
+      finishOpenTurnRebuild(turn);
+      return turn;
+    } finally {
+      activeTurn = previousTurn;
+    }
   }
 
   async function advanceSimulationTurn(turn) {
-    const { state, journal, steps, workStart, workBudgetNs } = turn;
-    let stepsExecuted = 0;
-    const saveSystem = host.registry.get('save');
-    // Paused and command-only turns still commit purchases and quit requests.
-    if (!steps || continueGate.held) saveSystem?.finishSaveStep?.();
-    // Steps that share a service turn still run the same authored schedule.
-    state.simCatchupIndex = 0;
-    for (let s = 0; s < steps && !continueGate.held; s++) {
-      if (s > 0) {
-        saveSystem?.beginSaveStep?.();
-        reconcileLaneComponentSelection(state);
-      }
-      let stepPhase = null;
-      const eventBoundary = host.pendingEvents.length;
-      try {
-        if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
-        else {
-          stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);
-          if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
-          saveSystem?.finishSaveStep?.();
+    const previousTurn = activeTurn;
+    activeTurn = turn;
+    try {
+      const { state, journal, steps, workStart, workBudgetNs } = turn;
+      let stepsExecuted = 0;
+      const saveSystem = host.registry.get('save');
+      // Paused and command-only turns still commit purchases and quit requests.
+      if (!steps || continueGate.held) saveSystem?.finishSaveStep?.();
+      // Steps that share a service turn still run the same authored schedule.
+      state.simCatchupIndex = 0;
+      for (let s = 0; s < steps && !continueGate.held; s++) {
+        if (s > 0) {
+          saveSystem?.beginSaveStep?.();
+          reconcileLaneComponentSelection(state);
         }
-      } catch (error) {
-        // Quarantine pending save jobs and events from the failed tick.
-        host.pendingEvents.length = eventBoundary;
-        // The truncation above can remove ambient records admitted during
-        // the failed step from the FIFO; release those reservoir entries
-        // too, or they would keep claiming window seats (and stay
-        // replaceable) after rollback. The length-truncation protocol
-        // itself is unchanged; surviving membership is decided against one
-        // Set built for this rollback (same verdicts, same entry order).
-        const impactQos = host.ambientImpactQos;
-        if (impactQos && impactQos.entries.length) {
-          const deliveredEvents = new Set(host.pendingEvents);
-          impactQos.entries = impactQos.entries.filter(
-            (entry) => deliveredEvents.has(entry.event));
+        let stepPhase = null;
+        const eventBoundary = host.pendingEvents.length;
+        try {
+          if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
+          else {
+            stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);
+            if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
+            saveSystem?.finishSaveStep?.();
+          }
+        } catch (error) {
+          // Quarantine pending save jobs and events from the failed tick.
+          host.pendingEvents.length = eventBoundary;
+          // The truncation above can remove ambient records admitted during
+          // the failed step from the FIFO; release those reservoir entries
+          // too, or they would keep claiming window seats (and stay
+          // replaceable) after rollback. The length-truncation protocol
+          // itself is unchanged; surviving membership is decided against one
+          // Set built for this rollback (same verdicts, same entry order).
+          const impactQos = host.ambientImpactQos;
+          if (impactQos && impactQos.entries.length) {
+            const deliveredEvents = new Set(host.pendingEvents);
+            impactQos.entries = impactQos.entries.filter(
+              (entry) => deliveredEvents.has(entry.event));
+          }
+          host.authorityFault = error instanceof Error ? error : new Error(String(error));
+          host.registry.get('save')?.quarantineAuthority?.();
+          const input = host.registry.get('input');
+          input?.releaseHeldControls?.('authority-fault');
+          input?.setFlightActionContext?.(host.lifecycleGeneration, 'authority-fault');
+          throw host.authorityFault;
         }
-        host.authorityFault = error instanceof Error ? error : new Error(String(error));
-        host.registry.get('save')?.quarantineAuthority?.();
-        const input = host.registry.get('input');
-        input?.releaseHeldControls?.('authority-fault');
-        input?.setFlightActionContext?.(host.lifecycleGeneration, 'authority-fault');
-        throw host.authorityFault;
+        if (stepPhase === 'blockedPhysics') break;
+        if (host.timeEffectsAuthority && stepPhase !== 'keepalive') effectiveFlightScale(state);
+        if (stepPhase === 'gameplay') host.referenceInputTape?.commit(state, captureReferenceTapeComparison);
+        stepsExecuted++;
+        // A step event can request a rebuild; finish it before the table publishes this step.
+        flushTurnJournalRebuild(turn);
+        // Shared pose table (browser worker): publish this step's poses latest-wins, outside the
+        // reply journal. Read-only of sim state; production lane only. Every executed step
+        // reaches the callback with its phase, including a frozen keepalive step, so the
+        // worker can consume that step's scheduled slot without publishing a picture for it.
+        if (typeof onStep === 'function') {
+          try { onStep(state, journal, stepPhase); } catch (_) { /* the picture feed never breaks a step */ }
+        }
+        // Crash probe (--probe crash, init.crashAt): an unhandled step exception
+        // must surface to the main lane as a rejected directive — the same
+        // fail-closed shape a real worker throw produces.
+        if (host.crashAt != null && state.tick === host.crashAt) {
+          throw new Error(`worker step crash injected at tick ${state.tick} (probe)`);
+        }
+        if (workBudgetNs != null && s + 1 < steps
+            && (nowNs() - workStart) >= workBudgetNs) break;
       }
-      if (stepPhase === 'blockedPhysics') break;
-      if (host.timeEffectsAuthority && stepPhase !== 'keepalive') effectiveFlightScale(state);
-      if (stepPhase === 'gameplay') host.referenceInputTape?.commit(state, captureReferenceTapeComparison);
-      stepsExecuted++;
-      // Shared pose table (browser worker): publish this step's poses latest-wins, outside the
-      // reply journal. Read-only of sim state; production lane only. Every executed step
-      // reaches the callback with its phase, including a frozen keepalive step, so the
-      // worker can consume that step's scheduled slot without publishing a picture for it.
-      if (typeof onStep === 'function') {
-        try { onStep(state, journal, stepPhase); } catch (_) { /* the picture feed never breaks a step */ }
-      }
-      // Crash probe (--probe crash, init.crashAt): an unhandled step exception
-      // must surface to the main lane as a rejected directive — the same
-      // fail-closed shape a real worker throw produces.
-      if (host.crashAt != null && state.tick === host.crashAt) {
-        throw new Error(`worker step crash injected at tick ${state.tick} (probe)`);
-      }
-      if (workBudgetNs != null && s + 1 < steps
-          && (nowNs() - workStart) >= workBudgetNs) break;
+      // Between batches nothing is a catch-up step (save capture, RPCs, the reply tail).
+      state.simCatchupIndex = 0;
+      turn.stepsExecuted = stepsExecuted;
+    } finally {
+      activeTurn = previousTurn;
     }
-    // Between batches nothing is a catch-up step (save capture, RPCs, the reply tail).
-    state.simCatchupIndex = 0;
-    turn.stepsExecuted = stepsExecuted;
   }
 
   function projectSimulationTurn(turn, journalScratch = null) {
@@ -2469,16 +2606,25 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     let journalStart = turn.journalStart;
     let completedTick = null;
     let journalEnd = journal.getWriteSequence();
-    let fullRebuild = null;
+    let fullRebuild = turn.fullRebuild;
     if (journal.needsRebuild()) {
-      const rebuild = rebuildJournalIfNeeded();
-      if (rebuild && !rebuild.failed) {
-        // Production parity: a mid-tick rebuild replaces the tick range with the
-        // rebuild's spawn set (presentationRunner.rebuildJournalIfNeeded).
+      const rebuild = flushTurnJournalRebuild(turn);
+      if (rebuild) {
         fullRebuild = rebuild;
-        journalStart = rebuild.start;
-        journalEnd = rebuild.end;
+      } else {
+        // The rebuild is still held (deferred prelude or failed rebuild). Requesting it
+        // cleared retained records, so this turn cannot ship a non-empty range.
+        fullRebuild = null;
+        turn.fullRebuild = null;
+        journalStart = journal.getWriteSequence();
+        journalEnd = journalStart;
       }
+    }
+    if (fullRebuild) {
+      // Production parity: a mid-tick rebuild replaces the tick range with the rebuild's
+      // spawn set; records appended after an early flush stay in the same turn range.
+      journalStart = fullRebuild.start;
+      journalEnd = journal.getWriteSequence();
     }
     if (stepsExecuted > 0) {
       completedTick = makeCompletedTick(journalStart, journalEnd);
@@ -2560,13 +2706,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // Native readiness and role clears travel on each reply, including light replies.
     host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals, vitalsIndex);
     replyRow('lane.reply.vitals');
-    const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
+    const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : EMPTY_AUX_READ;
     host.auxUpsertsTotal += aux.upserts.length;
     host.auxRemovalsTotal += aux.removals.length;
     replyRow('lane.reply.aux');
     const domains = replyDetail
       ? diffDomains(state, host.domainDiffSeq++)
-      : { updates: [], probe: null, shipBytes: 0, marketShipBytes: 0, diffMs: 0 };
+      : EMPTY_DOMAIN_READ;
     replyRow('lane.reply.domains');
     const warmStubs = host.warmStubs.length ? host.warmStubs.splice(0) : null;
     const weaponVfxProjectiles = host.liveStep ? undefined : collectWeaponVfxProjectiles(state);
