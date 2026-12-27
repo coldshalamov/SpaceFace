@@ -28,7 +28,7 @@ import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '.
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { recordImpulseProvenance } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
 import { throwClearanceOffset } from './spawnClearance.js';
 import {
@@ -814,6 +814,15 @@ export const telekinesis = {
         if (slot >= 0) tk.orbit.splice(slot, 1);
       }
       creditTelekinesis(state, body, _impulse);
+      if (body.type === 'ship' || body.type === 'drone') {
+        publishHitstunImpulse(this.bus, {
+          source: 'weapon', victimId: body.id, attackerId: state.playerId,
+          attackerMass: pilot.physicsBody?.mass ?? pilot.mass, victimMass: body.physicsBody?.mass ?? body.mass,
+          deltaV: delivery.deltaV, dirX: dir.x, dirZ: dir.z,
+          hitSide: signedHitSide(body, dir, { pos: pilot.pos }, body.id),
+          provenance: { ...evidence.provenance, appliedTick: state.tick }, tick: state.tick,
+        });
+      }
       if (mine) this.registry?.get?.('mines')?.handleMine(body, true);
       else {
         stampPlayerThrow(state, body);

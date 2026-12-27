@@ -1015,6 +1015,11 @@ export const impulseCharges = {
           if (ent) {
             if (origin.assistChain) propagateAssistChain(origin.assistChain, ent);
             this._applyBlastImpulse(ent, hit.dirX * hit.impulse, hit.dirZ * hit.impulse, state, creditId, 'light_cookoff');
+            this._publishBlastHitstun(state, ent, {
+              dirX: hit.dirX, dirZ: hit.dirZ, magnitude: hit.impulse, ownerId: creditId, attackerMass: 16,
+              chargeId: 'light_cookoff', trigger: 'light_cookoff', link: 0, hitPos: origin.pos,
+              assistChain: origin.assistChain || null, allowPrime: false,
+            });
           }
           const packet = scalarHitToDamagePacket({
             damage: hit.damage,

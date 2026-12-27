@@ -289,6 +289,19 @@ export const SHOVE_BEAT_LAW = Object.freeze({
 // The delivered-impulse weapon family: hits whose payload is momentum (concussion slugs, vector
 // mines, bomb blasts, impulse charges). Rope throws, well flings, terrain collisions and tether
 // shares have their own tuned helm economies and keep the base law alone.
+// A hull with a stability rating (src/data/hullStability.js) has a cliff, not a slope. The base law
+// starts near zero past its floor, so a middling ship knocked just over it twitched a few degrees and
+// flew on. Past the rating the jets are out for a real spell and the hull goes right over at least
+// once. The rating reads the jolt actually delivered: mass already decided how big that was.
+export const STABILITY_LAW = Object.freeze({
+  durationMinS: 1.2,
+  durationPerRatio: 0.9,
+  durationMaxS: 3,
+  uAtRating: 0.3,
+  uPerRatio: 0.2,
+  minTurns: 1.4,
+});
+
 const SHOVE_CLASS_HITSTUN_SOURCES = Object.freeze(new Set(['gun', 'weapon', 'bomb', 'impulse_charge', 'hull_burst']));
 
 // SFQ-B036 — bound control denial without removing power. Repeated concussions/stuns in
@@ -329,16 +342,24 @@ export function resolveHitstunLaw(input = {}) {
   const worldBody = input.worldBody === true;
   const attackerMass = worldBody ? HITSTUN_LAW.worldRefMass : input.attackerMass;
   const mF = hitstunMassFactor(attackerMass, input.victimMass, worldBody ? { min: 0 } : {});
-  const u = k * mF;
+  let u = k * mF;
   // A source may state its own stun length (the Filament wire). Speed then does not set it; a
   // heavier hull still shakes it off sooner, and the chain, recovery and continuous limits apply.
   const statedS = nonNegative(input.stunS);
   const rawDuration = statedS > 0
     ? statedS * Math.min(1, mF)
     : (u <= HITSTUN_LAW.uFloor ? 0 : HITSTUN_LAW.slope * (u - HITSTUN_LAW.uFloor));
-  const baseDurationS = rawDuration <= 0
+  let baseDurationS = rawDuration <= 0
     ? 0
     : Math.min(HITSTUN_LAW.durationMaxS, Math.ceil(rawDuration * 60 - 1e-12) / 60);
+  const over = statedS > 0 ? 0 : deltaV / positive(input.stabilityDv, Infinity) - 1;
+  const toppled = over > 0;
+  const earnsBeat = u >= SHOVE_BEAT_LAW.minU;
+  if (toppled) {
+    u = Math.max(u, STABILITY_LAW.uAtRating + STABILITY_LAW.uPerRatio * over);
+    baseDurationS = Math.max(baseDurationS, Math.ceil(Math.min(STABILITY_LAW.durationMaxS,
+      STABILITY_LAW.durationMinS + STABILITY_LAW.durationPerRatio * over) * 60 - 1e-12) / 60);
+  }
   // The shove beat: extend a delivered stun to the coast that carries the victim about one
   // screen off the line it was flying. It never starts a stun — no base stun, no beat — and
   // never shortens one (consumers take max(existing, now + durationS)). `shoveBeatS` reports
@@ -350,7 +371,7 @@ export function resolveHitstunLaw(input = {}) {
   // when it ends, recovery begins with the hull's velocity untouched, never cancelled.
   let durationS = baseDurationS;
   let shoveBeatS = 0;
-  if ((input.shove === true || input.launch === true) && baseDurationS > 0 && u >= SHOVE_BEAT_LAW.minU && deltaV > 0) {
+  if ((input.shove === true || input.launch === true) && baseDurationS > 0 && earnsBeat && deltaV > 0) {
     const beatS = Math.min(
       SHOVE_BEAT_LAW.maxS,
       Math.ceil((SHOVE_BEAT_LAW.screenWu / deltaV) * 60 - 1e-12) / 60,
@@ -375,11 +396,12 @@ export function resolveHitstunLaw(input = {}) {
       ? clampNumber(rawSpin * (0.15 + 0.95 * Math.pow(armAbs, 0.85)), 0, HITSTUN_LAW.spinMax)
       : rawSpin)
     : 0;
-  const flipSpin = durationS > 0
+  let flipSpin = durationS > 0
     ? (hasLeverArm
       ? clampNumber(rawSpin * (0.58 + 0.62 * armAbs), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax * 1.25)
       : rawSpin)
     : 0;
+  if (toppled) flipSpin = Math.max(flipSpin, Math.PI * 2 * STABILITY_LAW.minTurns / durationS);
   // SFQ-B036 — a stabilizing ship shrugs sub-shove grazes instead of re-tumbling: the
   // recovery window is its own beat, not an opening for a light follow-up.
   const chainCount = nonNegativeInteger(input.chainCount);
@@ -399,12 +421,12 @@ export function resolveHitstunLaw(input = {}) {
   if (chainCount > 0 || recovering) {
     return Object.freeze({
       k, mF, u, durationS, entrySpin, shoveBeatS, worldBody, chainCount,
-      ...(hasLeverArm ? { flipSpin, leverArm } : {}),
+      ...(hasLeverArm ? { flipSpin, leverArm } : toppled ? { flipSpin } : {}),
     });
   }
   return Object.freeze({
     k, mF, u, durationS, entrySpin, shoveBeatS, worldBody,
-    ...(hasLeverArm ? { flipSpin, leverArm } : {}),
+    ...(hasLeverArm ? { flipSpin, leverArm } : toppled ? { flipSpin } : {}),
   });
 }
 
@@ -532,6 +554,8 @@ export function publishHitstunImpulse(bus, payload = {}) {
 // Placeholders; nothing has tuned them (design doc section 11.6).
 export const PROJECTILE_HULL_LAW = Object.freeze({
   restitution: 0.6,
+  // A hull thrown at another is ammunition, so it crumples what it hits harder than a ram does.
+  craftDamage: 1.5,
   // Below this closing speed a loose hull only brushes its neighbour.
   minClosingSpeed: 20,
 });
@@ -1099,7 +1123,8 @@ export function resolveCollisionConsequence(input = {}) {
   const surfaceDamageMultiplier = (lineStruck ? SURFACE_DAMAGE_MULTIPLIER.terrain : surface === 'craft'
     ? (input.suppressCraftDamage === true
       ? 0
-      : SURFACE_DAMAGE_MULTIPLIER.craft * positive(input.craftDamageMultiplier, 1))
+      : SURFACE_DAMAGE_MULTIPLIER.craft * positive(input.craftDamageMultiplier, 1)
+        * (projectileKnock ? PROJECTILE_HULL_LAW.craftDamage : 1))
     : (SURFACE_DAMAGE_MULTIPLIER[surface] || 0)) * impactDamageScale;
   // Mass-relative ceiling: thin light hulls can crumple under a committed slam; mass-anchored
   // hulls keep the universal medium-class cap (or lower). The player never consumes this path —

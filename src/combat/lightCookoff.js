@@ -1,5 +1,5 @@
-// Small death burst for a light hull inside a survival run.
-// One hop: the blast hurts an adjacent light and does not cook the room.
+// Death burst for a light hull the player broke. It barely hurts, but it knocks its neighbours
+// loose, and a loose neighbour is the next bowling ball. The assist chain's hop limit ends it.
 // Throw-class mass is ammunition; capitals and heavies stay out.
 // Primed sympathetic chains stay on the impulse-charge owner.
 
@@ -14,10 +14,10 @@ import {
 const HEAVY_CLASSES = new Set(['capital', 'heavy', 'station']);
 
 export const LIGHT_COOKOFF = Object.freeze({
-  massAtMost: THROW_CLASS_MAX_MASS,
-  radius: 36,
+  massAtMost: Math.max(45, THROW_CLASS_MAX_MASS),
+  radius: 80,
   damage: 14,
-  impulse: 160,
+  impulse: 950,
 });
 
 /**
@@ -46,10 +46,9 @@ export function resolveLightCookoffChain(state, victim, killerId = null) {
 
 export function lightCookoffEligible(state, victim, opts = null) {
   const run = state && state.run;
-  if (!run || run.kind !== 'survival') return false;
-  if (!victim || (victim.type !== 'ship' && victim.type !== 'drone')) return false;
+  if (!victim || victim.isPlayer || (victim.type !== 'ship' && victim.type !== 'drone')) return false;
   const data = victim.data || {};
-  if (data.runCohort !== 'survival') return false;
+  if (run?.kind === 'survival' && data.runCohort !== 'survival') return false;
   // A kamikaze hull's own fuse IS its death blast — the same impulseCharges lane pops it with
   // the authored warhead yield. Letting it also roll the generic cookoff would spend one hull on
   // two explosions.

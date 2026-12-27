@@ -1471,7 +1471,8 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
     if (!contact || contact.kind !== ContactKind.SHIP || contact.id === selfId || contact.alive === false) continue;
     if (contact.id === intent.targetId && seeksContact) continue;
     // Fodder (bodyDodge false) takes the thrown hull it exists for: no pass-around for a tumbling ship.
-    if (self.bodyDodge === false && contact.tumbling === true) continue;
+    // Anyone else gets out of the way of a drifting wreck, but not of one already coming at them.
+    if (contact.tumbling === true && (self.bodyDodge === false || closesFast(contact, self))) continue;
     const dx = contact.pos.x - selfX;
     const dz = contact.pos.z - selfZ;
     const ahead = dx * dirX + dz * dirZ;
@@ -1572,6 +1573,15 @@ function closeApproachLimit(kind, intent, self, target, config, fallback) {
   if (target.operationalMassBand === 'capital') return Math.min(fallback, config.capitalTargetClosingSpeed);
   if (target.operationalMassBand === 'heavy') return Math.min(fallback, config.heavyTargetClosingSpeed);
   return fallback;
+}
+
+// Nobody sidesteps a hull thrown at them from this close: past this closing speed it is a hit coming.
+const THROWN_HULL_CLOSING = 45;
+function closesFast(contact, self) {
+  const dx = self.pos.x - contact.pos.x, dz = self.pos.z - contact.pos.z;
+  const distance = Math.hypot(dx, dz);
+  if (!(distance > 1e-6) || !contact.vel || !self.vel) return false;
+  return ((contact.vel.x - self.vel.x) * dx + (contact.vel.z - self.vel.z) * dz) / distance > THROWN_HULL_CLOSING;
 }
 
 function massClearanceFor(contact, intent, self, config, seeks = null) {

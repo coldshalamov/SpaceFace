@@ -72,7 +72,8 @@ function harness({ killerId = 1, neighbor = true } = {}) {
 }
 
 test('throw-class lights cook; capitals stay out of the hop', () => {
-  assert.equal(LIGHT_COOKOFF.massAtMost, THROW_CLASS_MAX_MASS);
+  assert.ok(LIGHT_COOKOFF.massAtMost >= Math.max(36, THROW_CLASS_MAX_MASS), 'a Corsair blows up');
+  assert.ok(LIGHT_COOKOFF.massAtMost < 60, 'a Reaver does not');
 });
 
 test('a player kill hop credits the player and publishes a visible blast', () => {

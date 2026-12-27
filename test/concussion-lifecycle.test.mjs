@@ -11,6 +11,7 @@
 //   * `lifecycleOf` / `readConcussion` expose the state without a second writer or save field.
 //
 // Focused deterministic Node verification. Not a renderer inspection.
+import { hullStabilityDv } from '../src/data/hullStability.js';
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -209,7 +210,8 @@ test('a heavy hull responds less to the same shove but is never immune', async (
 test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a hard ceiling', async () => {
   const h = await harness();
   const victim = npc(h, 'ship_wasp');
-  const graze = shove(h, victim, 0.5); // each hit really tumbles; none is a heavy blow
+  const stabilityDv = hullStabilityDv(victim);
+  const graze = stabilityDv * 1.1; // each hit just beats the hull's rating; none is a heavy blow
   let startedAt = null;
   const untils = [];
   for (let i = 0; i < 240; i++) {
@@ -236,7 +238,7 @@ test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a h
   const steps = distinct.slice(1).map((u, i) => u - distinct[i]);
   assert.ok(steps.every((x) => x > 0), `every extension pushed the window out (${steps.map((x) => x.toFixed(3)).join(', ')})`);
   // The diminishing itself lives in the law: each chained hit keeps 0.65^n of its duration.
-  const lawAt = (chainCount) => resolveHitstunLaw({ deltaV: graze, victimCruise: shove(h, victim, 1), attackerMass: 18, victimMass: victim.mass, shove: true, chainCount }).durationS;
+  const lawAt = (chainCount) => resolveHitstunLaw({ deltaV: graze, victimCruise: shove(h, victim, 1), attackerMass: 18, victimMass: victim.mass, shove: true, chainCount, stabilityDv }).durationS;
   assert.ok(lawAt(1) > lawAt(2) && lawAt(2) > lawAt(3), `chained durations decay (${lawAt(1)}, ${lawAt(2)}, ${lawAt(3)})`);
   assert.ok(steps[0] < distinct[0] - startedAt, 'a chained hit adds less than a fresh first hit would');
   const finalUntil = Math.max(...untils);

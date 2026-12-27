@@ -62,6 +62,7 @@ import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './runModifierReads.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
+import { stepRopeYank } from '../combat/hullTopple.js';
 import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 
 import { ledgerAwarePos } from '../world/presentationSources.js';
@@ -1979,6 +1980,7 @@ export const tetherGameplay = {
     this._mirror(state, target.id, strain, attachment.restLength, phase, command, lineLength,
       !!def && automaticMasslineBreakAllowed(def, player, target), attachment.tetherPolicy?.headId, telemetry);
     const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
+    stepRopeYank(this._yank ??= { id: null, dv: 0 }, this.bus, state, player, target, attachment.id, telemetry, dt);
     if (now - this._lastStrainT >= STRAIN_EVENT_INTERVAL_S) {
       this._lastStrainT = now;
       this.bus.emit('tether:strain', { ratio: strain });

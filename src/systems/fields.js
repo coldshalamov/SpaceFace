@@ -80,6 +80,7 @@ import {
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
 import { lockedBody } from '../combat/aimPoint.js';
+import { shoveFrontDv } from '../combat/hullTopple.js';
 import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
@@ -2524,10 +2525,11 @@ export const fields = {
       seen.add(entity.id);
       // Δv the front delivers: pressure x punch duration, growing toward the rim (r/R)^power.
       const gate = Math.pow(Math.min(1, r / field.radius), Number.isFinite(p.pressurePower) ? p.pressurePower : 1);
-      const dv = p.punchPressure * p.punchS * gate * couplingScale(profile);
       const mass = positive(entity.physicsBody && entity.physicsBody.mass, positive(entity.mass, 1));
-      if (!(dv > 0) || !(mass > 0)) continue;
       const ux = dx / r, uz = dz / r;
+      const owner = state.entities?.get?.(field.ownerId) ?? null;
+      const dv = shoveFrontDv(owner, entity, mass, ux, uz, p.punchPressure * p.punchS * gate, couplingScale(profile), profile.anchored);
+      if (!(dv > 0) || !(mass > 0)) continue;
       const delivered = deliverPhysicalImpulseDetailed(
         state, entity, { x: ux * dv * mass, y: 0, z: uz * dv * mass },
         fieldEvidenceFor(this._evidenceRows, field, state.tick),
@@ -2538,7 +2540,6 @@ export const fields = {
         contacts.push({ fieldId: field.id, kind: field.kind, targetId: entity.id,
           generation: entity.occupantGeneration, dx: ux * delivered.deltaV, dz: uz * delivered.deltaV });
       }
-      const owner = state.entities && state.entities.get ? state.entities.get(field.ownerId) : null;
       publishHitstunImpulse(this.bus, {
         source: 'weapon', victimId: entity.id, attackerId: field.ownerId,
         attackerMass: owner ? resolvePhysicsBodySpec(owner).mass : 16,

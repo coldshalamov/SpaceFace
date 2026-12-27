@@ -4,6 +4,7 @@
 // actual yaw/thruster authority through the physics command membrane, never a hidden gyro.
 // The player ship never tumbles. RCS disruption is a named non-impulse exception with its
 // authored ~1.6 s drift semantics, still written here so there is one control owner.
+import { hullStabilityDv } from '../data/hullStability.js';
 import { finite, clampNumber } from '../core/math.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import {
@@ -456,7 +457,7 @@ export const tumbleStates = {
     const kind = source === 'well'
       ? WELL_TUMBLE_KIND
       : source === 'collision' ? COLLISION_TUMBLE_KIND
-        : source === 'tether_share' ? MASSLINE_TUMBLE_KIND : WEAPON_TUMBLE_KIND;
+        : source === 'tether_share' || source === 'tether_yank' ? MASSLINE_TUMBLE_KIND : WEAPON_TUMBLE_KIND;
     this._beginFromImpulse(victim, {
       source: source || 'weapon',
       kind,
@@ -581,6 +582,9 @@ export const tumbleStates = {
       chainCount,
       recovering,
       leverArm: measuredLeverArm,
+      // A hail of light rounds adds up on the base law. Only one honest blow topples a hull.
+      stabilityDv: input.source === 'gun' && !(finite(input.lastHitDeltaV) > hullStabilityDv(victim))
+        ? undefined : hullStabilityDv(victim),
     });
     if (!(law.durationS > 0)) return;
     this._clearShoveBurst(victim);
