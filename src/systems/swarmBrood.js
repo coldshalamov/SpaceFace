@@ -1280,8 +1280,8 @@ export function createBroodEngine(deps = {}) {
 
   // --- caches ------------------------------------------------------------------------------
 
-  let playerX = 0;
-  let playerZ = 0;
+  let playerX = 0, playerY = 0, playerZ = 0;
+  let playerY2 = 0;
   let playerVX = 0;
   let playerVZ = 0;
   let playerRad = 6;
@@ -1295,11 +1295,18 @@ export function createBroodEngine(deps = {}) {
   // the same authored towed_lure threshold the seekers use, the same signature source.
   let signatureRef = null;
 
+  // Steering uses the horizontal range. Only contact with a deck body needs clearance.
+  function deckRange(horizontal) {
+    return playerY === 0 ? horizontal : Math.sqrt(horizontal * horizontal + playerY2);
+  }
+
   function cachePlayer(state) {
     playerRef = state.entities && state.playerId != null ? state.entities.get(state.playerId) : null;
     const lure = playerTowedLure(state, state.player && state.player.tether);
     signatureRef = lure && lure.lure.hot === true ? lure.towed : playerRef;
     playerX = finite(signatureRef && signatureRef.pos && signatureRef.pos.x);
+    playerY = finite(signatureRef?.pos?.y);
+    playerY2 = playerY * playerY;
     playerZ = finite(signatureRef && signatureRef.pos && signatureRef.pos.z);
     playerVX = finite(signatureRef && signatureRef.vel && signatureRef.vel.x);
     playerVZ = finite(signatureRef && signatureRef.vel && signatureRef.vel.z);
@@ -1807,7 +1814,7 @@ export function createBroodEngine(deps = {}) {
         }
         // spore_drift `hazard`+`slowRadius`: the cloud is not an attack — inside it the
         // signature decelerates as the haze clings to the hull.
-        if (def && def.hazard && def.slowRadius > 0 && dp < def.slowRadius
+        if (def && def.hazard && def.slowRadius > 0 && deckRange(dp) < def.slowRadius
             && signatureRef && signatureRef.vel) {
           const speed = Math.hypot(playerVX, playerVZ);
           if (speed > 1e-3) {
@@ -1968,7 +1975,7 @@ export function createBroodEngine(deps = {}) {
           vz[i] *= 0.7;
           // The eel's coil is a windup with an out: leave the authored reach and it whiffs.
           if (def.wrapRange > 0
-              && (dp > def.wrapRange || !signatureRef || signatureRef.alive === false)) {
+              && (deckRange(dp) > def.wrapRange || !signatureRef || signatureRef.alive === false)) {
             phase[i] = BROOD_PHASE_FLOCK;
             timer[i] = 0;
             attackAfter[i] = simTime + BROOD_WRAP_RETRY_S;
@@ -2333,7 +2340,7 @@ export function createBroodEngine(deps = {}) {
     if (routeDamage && signatureRef && signatureRef.alive !== false) {
       const dx = playerX - x;
       const dz = playerZ - z;
-      if (dx * dx + dz * dz <= circleHitRadius(BROOD_SPITTER_SPLASH_RADIUS, playerRad) ** 2) {
+      if (dx * dx + dz * dz + playerY2 <= circleHitRadius(BROOD_SPITTER_SPLASH_RADIUS, playerRad) ** 2) {
         routePlayerDamage(BROOD_SPITTER_SPLASH_DAMAGE, x, z, 'brood_acid');
       }
     }
@@ -2354,12 +2361,14 @@ export function createBroodEngine(deps = {}) {
     if (poolCount <= 0) return;
     let live = 0;
     let playerIn = false;
+    // The splash has volume, but the lingering puddle only burns hulls touching the deck.
+    const onDeck = signatureRef && signatureRef.alive !== false && Math.abs(playerY) <= playerRad;
     for (let i = 0; i < BROOD_POOL_MAX; i++) {
       if (poolAge[i] >= poolTtl[i]) continue;
       poolAge[i] += dt;
       if (poolAge[i] >= poolTtl[i]) continue;
       live += 1;
-      if (signatureRef && signatureRef.alive !== false) {
+      if (onDeck) {
         const dx = playerX - poolX[i];
         const dz = playerZ - poolZ[i];
         if (dx * dx + dz * dz <= circleHitRadius(BROOD_SPITTER_POOL_RADIUS, playerRad) ** 2) playerIn = true;
@@ -2388,6 +2397,7 @@ export function createBroodEngine(deps = {}) {
         if (!body || body.alive === false || body.id === state.playerId || !body.pos) continue;
         if (body.type && body.type !== 'ship' && body.type !== 'drone') continue;
         if ((body.team != null && body.team !== playerTeam) || body.data?.runCohort === 'survival') continue;
+        if (Math.abs(finite(body.pos.y)) > finite(body.radius, 6)) continue;
         let inPool = false;
         for (let p = 0; p < BROOD_POOL_MAX; p++) {
           if (poolAge[p] >= poolTtl[p]) continue;
@@ -2483,7 +2493,7 @@ export function createBroodEngine(deps = {}) {
       const sx = playerX - px[i];
       const sz = playerZ - pz[i];
       const rr = corridorHalfWidth(rad, playerRad);
-      if (sx * sx + sz * sz <= rr * rr) {
+      if (sx * sx + sz * sz + playerY2 <= rr * rr) {
         // A01-05 Bumper Rails take: a committed ram pays the run ledger's contact scale.
         routePlayerDamage(slamDamage * swarmRamTakenScale(state), px[i], pz[i], sourceId);
         const d = Math.sqrt(sx * sx + sz * sz) || 1;
@@ -2520,7 +2530,7 @@ export function createBroodEngine(deps = {}) {
   // --- the leecher: latch, brake, and the shed verb the pilot already owns -------------------
 
   function stepLeecher(i, fam, dp) {
-    if (dp <= BROOD_LEECHER_LATCH_RANGE + playerRad * 0.5 && signatureRef
+    if (deckRange(dp) <= BROOD_LEECHER_LATCH_RANGE + playerRad * 0.5 && signatureRef
       && signatureRef.alive !== false) {
       phase[i] = BROOD_PHASE_LATCHED;
       timer[i] = 0;
@@ -2587,7 +2597,7 @@ export function createBroodEngine(deps = {}) {
   /** Arms the coil when the signature is inside the authored reach; the line is the tell. */
   function stepEelWrap(i, def, dp) {
     if (phase[i] !== BROOD_PHASE_FLOCK) return;
-    if (attackClock < attackAfter[i] || dp > def.wrapRange || dp < 1e-4) return;
+    if (attackClock < attackAfter[i] || deckRange(dp) > def.wrapRange || dp < 1e-4) return;
     if (!signatureRef || signatureRef.alive === false) return;
     phase[i] = BROOD_PHASE_WINDUP;
     timer[i] = def.wrapS > 0 ? def.wrapS : 1;
@@ -2773,7 +2783,7 @@ export function createBroodEngine(deps = {}) {
       segB.x = segA.x + (segB.x - segA.x) * cover;
       segB.z = segA.z + (segB.z - segA.z) * cover;
       if (cover > 0 && !beamHitPlayer[b] && signatureRef && signatureRef.alive !== false) {
-        const hit = segmentCircleT(segA, segB, playerX, playerZ, beamWidth[b] + playerRad);
+        const hit = segmentCircleT(segA, segB, playerX, playerZ, beamWidth[b] + playerRad, playerY);
         if (hit != null) {
           beamHitPlayer[b] = 1;
           routePlayerDamage(beamDamage[b], beamX[b], beamZ[b], 'machine_beam');
@@ -2882,7 +2892,7 @@ export function createBroodEngine(deps = {}) {
       const dx = playerX - px[i];
       const dz = playerZ - pz[i];
       const rr = rad + playerRad;
-      if (dx * dx + dz * dz <= rr * rr) {
+      if (dx * dx + dz * dz + playerY2 <= rr * rr) {
         routePlayerDamage(
           (def.contactDamage > 0 ? def.contactDamage : 14) * swarmRamTakenScale(state),
           px[i], pz[i], 'machine_sawblade');
@@ -3299,7 +3309,7 @@ export function createBroodEngine(deps = {}) {
         const dx = playerX - segX[i];
         const dz = playerZ - segZ[i];
         const rr = playerRad + TENDRIL_SEG_RADIUS;
-        if (dx * dx + dz * dz <= rr * rr) {
+        if (dx * dx + dz * dz + playerY2 <= rr * rr) {
           routePlayerDamage(TENDRIL_SEG_CONTACT_DAMAGE * swarmRamTakenScale(state), segX[i], segZ[i], 'brood_tendril');
           const d = Math.sqrt(dx * dx + dz * dz) || 1;
           queuePhysicsImpulse(signatureRef, {
@@ -3945,7 +3955,7 @@ export function createBroodEngine(deps = {}) {
     if (signatureRef && signatureRef.alive !== false && signatureRef.vel) {
       const pdx = playerX - bx;
       const pdz = playerZ - bz;
-      const pd2 = pdx * pdx + pdz * pdz;
+      const pd2 = pdx * pdx + pdz * pdz + playerY2;
       if (pd2 <= r2) {
         const pd = Math.sqrt(pd2) || 1;
         const falloff = 1 - pd / r;
@@ -4020,7 +4030,7 @@ export function createBroodEngine(deps = {}) {
       if (signatureRef && signatureRef.vel) {
         const pdx = playerX - bx;
         const pdz = playerZ - bz;
-        const pd2 = pdx * pdx + pdz * pdz;
+        const pd2 = pdx * pdx + pdz * pdz + playerY2;
         if (pd2 <= br2) {
           const pd = Math.sqrt(pd2) || 1;
           const share = Math.min(1, (liveFamilyMass[family[i]] || 10) / Math.max(1, playerMass));
@@ -4612,6 +4622,8 @@ export function createBroodEngine(deps = {}) {
     // The radius the damage queries add the victim's reach to, so the drawn footprints can use the
     // SAME number (telegraphFootprint.js). Runtime mirror, never serialized.
     view.victimRadius = playerRad;
+    // Latched leechers ride the current signature, which can be a hot lure instead of the ship.
+    view.victimY = playerY;
     if (state && state[SWARM_BROOD_STATE_KEY] !== view) {
       // Assign once; the view identity is stable for the engine's whole life.
       state[SWARM_BROOD_STATE_KEY] = view;
@@ -4706,9 +4718,10 @@ export function createBroodEngine(deps = {}) {
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
 
-function segmentCircleT(from, to, x, z, radius) {
+function segmentCircleT(from, to, x, z, radius, targetY = 0) {
   const dx = to.x - from.x, dz = to.z - from.z;
-  const my = from.y || 0, dy = (to.y || 0) - my;
+  const fromY = from.y || 0, dy = (to.y || 0) - fromY;
+  const my = fromY - targetY;
   const lengthSq = dx * dx + dz * dz + dy * dy;
   const mx = from.x - x, mz = from.z - z;
   const radiusSq = Math.max(0, radius) ** 2;

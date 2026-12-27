@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {createBus} from '../src/core/eventBus.js';
 import {createGameState} from '../src/core/gameState.js';
 import {createRunState} from '../src/core/runState.js';
-import {createBroodEngine, BROOD_ATTACK_ARRIVAL_S} from '../src/systems/swarmBrood.js';
+import {createBroodEngine, BROOD_ATTACK_ARRIVAL_S, BROOD_PHASE_LATCHED, BROOD_PHASE_FLOCK} from '../src/systems/swarmBrood.js';
 import {TENDRIL_HEAD_LOOT_ID, SWARM_BROOD_FAMILIES} from '../src/data/swarmBrood.js';
 import {SWARM_BROOD_LATE_FAMILIES} from '../src/data/swarmBroodLate.js';
 import {SWARM_MACHINE_FAMILIES} from '../src/data/swarmMachine.js';
@@ -40,6 +40,51 @@ function aligned(mesh,index,angle) {
   assert.ok(Math.hypot(d.x-Math.cos(angle),d.z-Math.sin(angle))<1e-5,
     `nose (${d.x},${d.z}) mismatches heading ${angle}`);
 }
+test('a latched leecher rides the ship or hot lure height and drops the offset on release', () => {
+  const {state,engine}=boot(11), view=engine.view;
+  const leecher=SWARM_BROOD_FAMILIES.findIndex(f=>f.id==='leecher');
+  const i=view.family.findIndex((f,j)=>view.alive[j] && f===leecher);
+  assert.ok(i>=0);
+  view.px[i]=8;view.pz[i]=0;
+  const pilot=state.entities.get(state.playerId);
+  pilot.pos.y=0;
+  const pres=createBroodPresentation(new THREE.Scene(),400);
+  function step() {
+    state.simTime+=1/60;state.tick++;engine.step(state);
+    assert.equal(view.phase[i],BROOD_PHASE_LATCHED);
+    return structuredClone(view);
+  }
+  function check(snapshot,expected) {
+    pres.update(snapshot,1/60,{reducedMotion:true});
+    const matrix=new THREE.Matrix4();
+    let written=0;
+    for(let j=0;j<snapshot.cap;j++) {
+      if(!snapshot.alive[j]) continue;
+      pres.mesh.getMatrixAt(written++,matrix);
+      const y=snapshot.phase[j]===BROOD_PHASE_LATCHED ? expected : 0;
+      assert.ok(Math.abs(matrix.elements[13]-(y+0.6))<1e-5);
+    }
+    assert.ok(written>1);
+  }
+  try {
+    check(step(),0);
+    pilot.pos.y=45;
+    check(step(),45);
+    const lure={id:state.nextEntityId++,alive:true,type:'asteroid',radius:6,pos:{x:0,y:-20,z:0},
+      vel:{x:0,z:0},data:{lureSignature:1}};
+    state.entities.set(lure.id,lure);
+    state.player.tether={active:true,targetId:lure.id};
+    check(step(),-20);
+    state.player.tether.active=false;
+    const released=step();
+    check(released,45);
+    released.phase[i]=BROOD_PHASE_FLOCK;
+    check(released,45);
+    pilot.pos.y=0;
+    check(step(),0);
+  } finally {pres.dispose();}
+});
+
 test('engine-published brood body headings aim the shared +X nose on both slopes', () => {
   for(const z of [60,-60]) {
     const h=boot(7);h.state.entities.get(h.state.playerId).pos.z=z;

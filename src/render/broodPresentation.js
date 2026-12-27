@@ -17,7 +17,7 @@
 import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { createRowPublisher } from './dynamicBufferRanges.js';
-import { SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
+import { SWARM_BROOD_MAX, SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
   BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
   BROOD_CASCADE_NONE, BROOD_CASCADE_PANIC, BROOD_CASCADE_AGGRESSION, BROOD_CASCADE_GRIEF,
   TENDRIL_SEG_MAX, TENDRIL_SEG_RADIUS } from '../data/swarmBrood.js';
@@ -42,7 +42,7 @@ function familyStretch(fam) {
 // long, the leecher low and wide — distinct moving silhouettes, one geometry.
 const FAMILY_STRETCH = Object.freeze([
   Object.freeze([1.0, 1.0, 1.0]),     // mite
-  Object.freeze([1.05, 1.35, 1.1]),   // spitter
+  Object.freeze([0.93, 1.35, 1.24]),  // spitter — broad acid sacs, unlike the round drifting seed
   Object.freeze([0.9, 1.25, 0.9]),    // spore_drift — a fat drifting seed
   Object.freeze([1.55, 0.85, 0.85]),  // charger
   Object.freeze([1.15, 1.45, 1.15]),  // lantern_cyst — a round lit bomb
@@ -169,14 +169,16 @@ function buildBroodBodyGeometry() {
       tri(ridge, [ridge[0] + 0.1, ridge[1] - 0.45, 0, 0.05], tip); // the lip, in its own shadow
     }
   };
-  plate([3.1, 0, 0, 1.5], [0.7, 1.15, 0, 0.5], [0.2, 0.2, 1.15, 0.3]);
-  plate([1.3, 0.55, 0, 1.3], [-0.7, 1.05, 0, 0.42], [-1.1, 0.1, 2.3, 0.75]);
-  plate([-0.2, 0.6, 0, 1.1], [-2.0, 0.3, 0, 0.35], [-1.9, 0, 1.05, 0.3]);
+  // A dark brow separates the paired hot blades from the broad family paint
+  // on the shoulders. The trailing shell stays quiet even during a windup.
+  plate([3.1, 0, 0, 0.82], [0.7, 1.15, 0, 0.14], [0.2, 0.2, 1.15, 0.12]);
+  plate([1.3, 0.55, 0, 1.55], [-0.7, 1.05, 0, 0.34], [-1.1, 0.1, 2.3, 0.95]);
+  plate([-0.2, 0.6, 0, 0.74], [-2.0, 0.3, 0, 0.22], [-1.9, 0, 1.05, 0.14]);
   for (const side of [-1, 1]) {
     const wing = [-1.1, 0.1, side * 2.3, 0.2];
     tri([3.1, 0, 0, 0.3], wing, [-0.4, -0.75, 0, 0.12]);
     tri([-2.0, 0, 0, 0.12], [-0.4, -0.75, 0, 0.12], wing);
-    tri([2.15, 0.52, side * 0.12, 4.5], [1.35, 0.92, side * 0.16, 3], [1.35, 0.62, side * 0.52, 3.6]);
+    tri([2.52, 0.22, side * 0.10, 4.1], [0.95, 0.94, side * 0.13, 2.3], [0.94, 0.28, side * 0.77, 3.2]);
   }
   return build();
 }
@@ -339,7 +341,12 @@ function familyAppearance(drawn, index) {
   for (const strain of SWARM_BROOD_STRAINS) {
     colors.push(tint.clone().lerp(new THREE.Color().setRGB(...strain.tint), 0.72));
   }
-  return { drawn, sx: base * x, sy: base * y, sz: base * z, colors };
+  // Match the committed source to its acid jaws or amber lane, retaining
+  // the strain beneath. Cache the two states so a held tell never pulses.
+  const heat = drawn?.id === 'spitter' ? new THREE.Color(0.38, 1.55, 0.29)
+    : drawn?.id === 'charger' || drawn?.formation ? new THREE.Color(1.65, 0.59, 0.06) : null;
+  const windup = heat && colors.map(baseColor => baseColor.clone().multiplyScalar(0.64).add(heat));
+  return { drawn, sx: base * x, sy: base * y, sz: base * z, colors, windup };
 }
 
 const APPEARANCES = DRAW_FAMILIES.map(familyAppearance);
@@ -399,8 +406,48 @@ function createBatch(scene, name, geometry, material, capacity, order, colored =
   return { mesh, place, tint, publish };
 }
 
+// Only solid bodies cast onto the deck. The other batches are attack cues.
+const bodiesByScene = new WeakMap();
+export function broodBodiesForScene(scene) {
+  return bodiesByScene.get(scene);
+}
+
+export function createBroodContactPass(scene, poolBucketFor, cast, contactStrength, minStrength, shadowOffset) {
+  const broodClip = new THREE.Matrix4();
+  const broodFrustum = new THREE.Frustum();
+  const broodFootprint = new THREE.Sphere();
+  // Brood bodies share a yaw-only mesh but stretch it differently per family.
+  // Close off skylight right beneath each one, without a second projected
+  // layer or a work-light lookup per insect. Test the receiving patch itself.
+  return function mirrorBrood(camera, floorY) {
+    const mesh = broodBodiesForScene(scene);
+    if (!mesh?.visible || mesh.parent !== scene || !mesh.count) return;
+    const bucket = poolBucketFor(mesh, 'brood');
+    if (!bucket) return;
+    broodClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    broodFrustum.setFromProjectionMatrix(broodClip, camera.coordinateSystem, camera.reversedDepth);
+    const { span, minY } = bucket.box;
+    const m = mesh.instanceMatrix.array;
+    for (let at = 0; at < mesh.count * 16; at += 16) {
+      const y = m[at + 13];
+      if (!(y > floorY - 8)) continue;
+      const sx2 = m[at] ** 2 + m[at + 2] ** 2;
+      const sz2 = m[at + 8] ** 2 + m[at + 10] ** 2;
+      const span2 = span * span * Math.max(sx2, sz2);
+      // A latched body rises with its victim above the normal flight plane.
+      const lift = Math.max(0, y + minY * m[at + 5]);
+      const strength = contactStrength * span2 / (span2 + lift * lift);
+      if (!(strength > minStrength)) continue;
+      broodFootprint.center.set(m[at + 12], floorY + shadowOffset, m[at + 14]);
+      broodFootprint.radius = Math.sqrt(span2);
+      if (!broodFrustum.intersectsSphere(broodFootprint)) continue;
+      cast(bucket, m, at, strength);
+    }
+  };
+}
+
 /** Read the engine's published view (schema spaceface.swarmBrood.v2). */
-export function createBroodPresentation(scene, capacity = 400) {
+export function createBroodPresentation(scene, capacity = SWARM_BROOD_MAX) {
   const bodyGeo = buildBroodBodyGeometry();
   const body = createBatch(scene, 'brood', bodyGeo, new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.62, metalness: 0.18, vertexColors: true,
@@ -425,8 +472,10 @@ export function createBroodPresentation(scene, capacity = 400) {
   const color = new THREE.Color();
   const flushScratch = { weight: 0, r: 0, g: 0, b: 0 };
   const lane = {};
+  bodiesByScene.set(scene, body.mesh);
 
   function dispose() {
+    if (bodiesByScene.get(scene) === body.mesh) bodiesByScene.delete(scene);
     for (const batch of [body, jaws, acid, dash, lobs, chain, links, beams, auras]) {
       scene.remove(batch.mesh);
       batch.mesh.dispose();
@@ -452,14 +501,17 @@ export function createBroodPresentation(scene, capacity = 400) {
     let written = 0, ringN = 0, laneN = 0;
     if (view?.alive && view.aliveCount > 0) {
       const count = Math.min(view.cap, capacity);
+      const victimY = Number.isFinite(view.victimY) ? view.victimY : 0;
       const { px, pz, heading, family, alive, phase, seedPhase, teleX, teleZ, timer, affix, cascade } = view;
       for (let i = 0; i < count; i++) {
         if (!alive[i]) continue;
         const bob = reduced ? 0 : Math.sin(simTime * 5.1 + seedPhase[i]) * 0.35;
-        const { drawn, sx, sy, sz, colors } = APPEARANCES[family[i]] || DEFAULT_APPEARANCE;
+        const { drawn, sx, sy, sz, colors, windup } = APPEARANCES[family[i]] || DEFAULT_APPEARANCE;
         // Sim headings turn +X toward +Z, opposite Three's positive Y rotation.
-        body.place(written, px[i], 0.6 + bob, pz[i], -heading[i], sx, sy, sz);
-        const base = colors[affix?.[i]] || colors[0];
+        const hostY = phase[i] === 4 /* BROOD_PHASE_LATCHED */ ? victimY : 0;
+        body.place(written, px[i], hostY + 0.6 + bob, pz[i], -heading[i], sx, sy, sz);
+        const palette = phase[i] === 1 && windup ? windup : colors;
+        const base = palette[affix?.[i]] || palette[0];
         const flush = cascade && cascade !== BROOD_CASCADE_NONE
           ? resolveBroodCascadeFlush(cascade, simTime, (seedPhase[i] % TAU) / TAU, reduced, flushScratch)
           : null;
