@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
-import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_Z } from '../src/data/foundryHall.js';
 import { STEEL, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
 import { createFoundryEscapementGeometry } from '../src/render/arenaSets/foundryEscapementGeometry.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
@@ -176,7 +176,8 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -14.8, -14, -13, -12, -5.1, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   // The old 52.5 marks were painted teeth. The actual header remains at 52.8.
-  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
+  // The quench vessels (previously 76 and 80) are checked outside the hall below.
+  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 96, 125.1, 126, 131,
   // The columns are sawn off at 34, under the lens.
   33.65, 34, 145, 153];
 
@@ -203,7 +204,15 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
     assert.ok(y + h * 0.5 <= g.top);
     assert.ok(Math.abs(z - g.z) + d * 0.5 <= g.doorHalfWidth);
   }
-  const tops = new Set(blocks.filter((b, i) => !patched.has(i) && !trims.includes(b)).map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
+  // The stepped crowns and vent stacks sit behind the north gutter. Even
+  // the closest pipe has to clear the entire flight space and the gutter.
+  const quench = blocks.filter(b => b[2] < -FOUNDRY_HALL_HALF_Z - 160);
+  assert.ok(quench.every(b => b[2] + b[5] * .5 < -FOUNDRY_HALL_HALF_Z - 160));
+  const tanks = quench.filter(b => b[8] === STEEL.shutter);
+  assert.equal(tanks.length, 9);
+  assert.equal(new Set(tanks.map(b => b[4])).size, 5);
+  const tops = new Set(blocks.filter((b, i) => !patched.has(i) && !trims.includes(b) && !quench.includes(b))
+    .map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
   const foot = -24 + FOUNDRY_WALL_FOOT_H;

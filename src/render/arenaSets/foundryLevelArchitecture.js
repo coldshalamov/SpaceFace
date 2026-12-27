@@ -464,11 +464,30 @@ function outsideRows(rows, lamps) {
     rows.push([sx + dir * 70, FLOOR + 46, 0, 9, 9, 2 * HZ + 200, LEVEL_COLORS.pipe]);
     rows.push([sx + dir * 90, FLOOR + 62, 0, 12, 12, 2 * HZ + 200, LEVEL_COLORS.pipe]);
   }
-  // North (camera side): only a low gutter past the bulwark; tall tanks well beyond it.
+  // North: the returns from the quench line, well beyond the bulwark. In
+  // chase this is the silhouette against the mill windows. Carry the header
+  // along the back of the bank, with a riser and a vent on each receiver.
   rows.push([0, FLOOR + 1, north - 40, 2 * HX + 400, 2, 50, LEVEL_COLORS.grate]);
-  for (let x = -HX + 200; x <= HX - 200; x += 600) {
-    rows.push([x, FLOOR + 50, north - 260, 120, 100, 120, LEVEL_COLORS.tank]);
-    rows.push([x, FLOOR + 102, north - 260, 100, 4, 100, LEVEL_COLORS.cap]);
+  const z = north - 260;
+  rows.push([0, FLOOR + 59, z - 86, 2 * HX, 14, 14, LEVEL_COLORS.pipe, 0, STEEL.rail]);
+  for (let x = -HX + 200, i = 0; x <= HX - 200; x += 600, i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const h = [100, 139, 87, 116, 162][i % 5];
+    const shell = i % 3 === 1 ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.tank;
+    // Two intersecting pressings leave stepped shoulders and a narrow crown.
+    rows.push([x, FLOOR + h * 0.5, z, 114, h, 76, shell, 0, STEEL.shutter, STEEL.cheekSide]);
+    rows.push([x, FLOOR + (h - 16) * 0.5, z, 78, h - 16, 110, LEVEL_COLORS.stack, 0, STEEL.cheek]);
+    rows.push([x, FLOOR + h - 16, z, 122, 8, 118, LEVEL_COLORS.rust, 0, STEEL.flange]);
+    rows.push([x, FLOOR + h + 6, z, 74, 12, 64, LEVEL_COLORS.pipe, 0, STEEL.ring]);
+    const vent = x - side * 19;
+    const rise = i % 3 === 2 ? 68 : 24;
+    rows.push([vent, FLOOR + h + 12 + rise / 2, z, 21, rise, 21, LEVEL_COLORS.pipe, 0, STEEL.column]);
+    rows.push([vent, FLOOR + h + 15 + rise, z, 29, 6, 29, LEVEL_COLORS.wornSteel, 0, STEEL.flange]);
+    rows.push([x + side * 71, FLOOR + 59, z - 25, 15, 14, 128, LEVEL_COLORS.pipe, 0, STEEL.rail]);
+    rows.push([x + side * 71, FLOOR + (h + 52) / 2, z + 34, 15, h - 52, 15, LEVEL_COLORS.rust, 0, STEEL.column]);
+    rows.push([x + side * 58, FLOOR + h - 3, z + 34, 42, 10, 16, LEVEL_COLORS.rust, 0, STEEL.flange]);
+    // An occasional inspection slot, tied to the same breaker as the works.
+    if (i % 3 !== 0) lamps.push([x, FLOOR + h - 27, z + 56, 31, 3.5, 2.5]);
   }
 }
 

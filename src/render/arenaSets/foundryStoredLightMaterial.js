@@ -583,7 +583,11 @@ ${shader.fragmentShader}`
             // A little particulate extinction separates distant gantries in the
             // low camera. Keep the near wall and the overhead view crisp.
             float haze = smoothstep(0.55, 0.92, viewMatrix[1][1]) * smoothstep(180.0, 1240.0, -geometryPosition.z);
-            totalEmissiveRadiance += vec3(0.006, 0.020, 0.031) * haze;
+            // Let a lit shoulder catch more of the blue air than a recess.
+            // A constant lift across the distant works erased the tanks'
+            // dark iron, turning every face into the same cyan silhouette.
+            totalEmissiveRadiance += vec3(0.006, 0.020, 0.031) * haze
+              * (0.25 + 0.46 * rake + 0.19 * highEdge);
           }
         `);
     }
