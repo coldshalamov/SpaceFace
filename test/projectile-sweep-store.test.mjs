@@ -62,6 +62,20 @@ test('a climb evades a flat bolt but a rising bolt sweeps through the same shiel
   assert.ok(Math.abs(p.receipt.normal.y - p.normal.y) < .01);
 });
 
+test('a level shot passes under a raised NPC and contacts a lower ship behind it', t => {
+  const sim = createSimulation({ seed: 41, systems: [physics] });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  const above = sim.spawn({ type: 'ship', team: 1, pos: { x: 4, y: 20, z: 0 },
+    radius: 4, hull: 30, shield: 20, collides: true });
+  const below = ship(sim, 20, 0, 1, 4);
+  const hits = [];
+  sim.bus.on('projectile:hit', p => hits.push(p.targetId));
+  flyAndSweep(sim, bolt(sim, 401));
+  assert.equal(above.pos.y, 20);
+  assert.deepEqual(hits, [below.id]);
+});
+
 test('a descending bolt spends its range vertically before a planar target', t => {
   const sim = createSimulation({ seed: 19, systems: [physics] });
   t.after(() => sim.dispose());

@@ -247,7 +247,7 @@ const linvelScratch = { x: 0, y: 0, z: 0 };
 function singleSweepPartner(owner, sweep) {
   if (!sweep?.single || owner._reprojectTick === owner.tick) return null;
   const table = owner._bodyTable, row = sweep.accepted, target = table.records[row];
-  if (target.colliders.length !== 1 || target.depthBox != null || (!target.floorBody && target.proxyId)) return null;
+  if (target.colliders.length !== 1 || target.depthBox != null || target.elevatedLane || (!target.floorBody && target.proxyId)) return null;
   const spine = target.coincidentSpines?.[0];
   if (!spine || spine.ox !== 0 || spine.oz !== 0) return null;
   const shape = target.collider.shape;
@@ -287,7 +287,7 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   const row = rec._row;
   center.x = table.poseX[row] + dx * 0.5;
   center.z = table.poseZ[row] + dz * 0.5;
-  center.y = (rec.floorBody ? rec.entity.pos.y || 0 : 0) + dy * 0.5;
+  center.y = (rec.floorBody || rec.depthBox != null || rec.elevatedLane ? rec.entity.pos.y || 0 : 0) + dy * 0.5;
   half.x = radius + Math.abs(dx) * 0.5;
   half.y = radius + Math.abs(dy) * 0.5;
   half.z = radius + Math.abs(dz) * 0.5;

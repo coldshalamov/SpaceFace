@@ -38,6 +38,32 @@ async function flight(t, boxes) {
   return { sim, player, rock, system, saver: sim.registry.get('save') };
 }
 
+test('airborne hostiles and released charge cells keep a native lane through a physics rebuild', async t => {
+  const { sim, system } = await flight(t);
+  const owner = system._sg02;
+  const bodies = ['payload', 'ship', 'drone', 'wreck', 'station'].map((type, i) =>
+    sim.spawn({ type, radius: 4, hull: 50, mass: 10, pos: { x: i * 80, y: 17.35, z: 0 }, vel: { x: i + 1, z: 0 },
+      data: type === 'payload' ? { payloadType: 'charge_cell' } : {}, collides: true,
+      physicsBody: { dynamic: type !== 'station', mass: 10 } }));
+  function check() {
+    for (const [i, e] of bodies.entries()) {
+      const height = i < 3 ? 17.35 : 0;
+      const row = owner.records.get(e.id);
+      assert.equal(e.pos.y, height, e.type);
+      assert.equal(e.prevPos.y, height, e.type);
+      assert.equal(bodyHeight(row).y, height, e.type);
+      assert.equal(row.body.translation().y, Math.fround(height), e.type);
+    }
+  }
+  for (let i = 0; i < 7; ++i) sim.step();
+  check();
+  owner.rebuildWorldFromEntities(sim.state.entityList, {
+    bodyRecords: owner.exportBodyRecords(), bodyRecordsTick: sim.state.tick,
+  });
+  sim.step();
+  check();
+});
+
 test('Continue restores a rising pilot and descending loose rock to the same native solve', async t => {
   const { sim, player, rock, system, saver } = await flight(t, [box]);
   const owner = system._sg02;

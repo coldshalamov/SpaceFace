@@ -283,6 +283,13 @@ export class EntityRoster extends Map {
   get vacatedIds() { return this.#vacated; }
 }
 
+// These bodies can be born on a raised flight path. Keep ordinary room
+// fixtures on the deck even when their source is a point on an airborne ship.
+export function hasLaunchHeight(body) {
+  return body.type === 'ship' || body.type === 'drone'
+    || (body.type === 'payload' && body.data?.payloadType === 'charge_cell');
+}
+
 /** Build a fully-formed simulation entity from a partial spec. Does not assign or insert an id. */
 export function makeEntity(spec = {}, transforms = null) {
   // Build the actual live body once. Column-backed bodies never allocate
@@ -296,7 +303,8 @@ export function makeEntity(spec = {}, transforms = null) {
   // makeGunBoltView. Retain their explicitly authored 3D launch segment.
   const airborne = spec.type === 'vectormine' || spec.type === 'charge' || spec.type === 'massSeed'
     || (spec.type === 'projectile' && (spec.data?.spawnPos?.y != null || velocity?.y));
-  pos.set(start?.x || 0, airborne ? start?.y || 0 : 0, start?.z || 0);
+  const height = (airborne || hasLaunchHeight(spec)) && Number.isFinite(start?.y) ? start.y : 0;
+  pos.set(start?.x || 0, height, start?.z || 0);
   vel.set(velocity?.x || 0, airborne ? velocity?.y || 0 : 0, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);
   for (const k in spec) {

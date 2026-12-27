@@ -6,7 +6,7 @@ import {
   bodyTranslation, bodyLinvel, bodyAngvel, setBodyTranslationXYZ, setBodyLinvelXYZ, setBodyAngvelXYZ,
   applyBodyImpulse, castProjectileBall,
 } from '../rapierBodyIO.js';
-import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
+import { FLOOR_CARRY_DECK_GAP, FLOOR_CARRY_RATE, FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
 import { HAUL } from '../../data/haul.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
@@ -39,7 +39,7 @@ export function depthBoxAt(ownerOrBoxes, x, z, y = 0) {
 }
 
 export function bodyHeight(rec) {
-  if (rec?.depthBox == null && !rec?.floorBody) return { y: 0, vy: 0 };
+  if (rec?.depthBox == null && !rec?.floorBody && !rec?.elevatedLane) return { y: 0, vy: 0 };
   return { y: finite(rec.entity.pos?.y), vy: finite(rec.entity.vel?.y) };
 }
 
@@ -509,12 +509,12 @@ export class FloorLaw {
     return row;
   }
 
-  // Plane kernel: hold the body in y = 0 with yaw-only rotation, stage the writes that requires
+  // Plane kernel: hold the body at its lane height with yaw-only rotation, stage the writes that requires
   // into table.staged and return their mask, and publish the row's kinematics. Inputs come from
   // the row's readback where it is still the body's value: a give pass that rewrote a part marks
   // it dirty and it is read live (Rapier stores f32 and normalizes rotations, so a written value
   // is never mirrored).
-  stagePlaneRow(rec, row, y = 0, vy = 0, sampledOffset) {
+  stagePlaneRow(rec, row, y = rec.elevatedLane ? Math.fround(finite(rec.entity.pos.y)) : 0, vy = 0, sampledOffset) {
     const table = this.owner._bodyTable;
     const post = table.post;
     const staged = table.staged;
@@ -600,11 +600,8 @@ const COLLISION_GROUP_FLOOR = 0x0040;
 // A hit lifts a floor body by this fraction of its horizontal kick, up to the ceiling (WU/s).
 const FLOOR_LIFT_FRACTION = 0.3;
 // A carried body's lift to the line's height: a critically damped spring at FLOOR_CARRY_RATE (s^-1).
-const FLOOR_CARRY_RATE = 8;
 const FLOOR_CARRY_STIFFNESS = FLOOR_CARRY_RATE * FLOOR_CARRY_RATE;
 const FLOOR_CARRY_DAMPING = 2 * FLOOR_CARRY_RATE;
-// A carried body's lowest ride: this far (WU) over its resting height, so its box never drags on the deck.
-const FLOOR_CARRY_DECK_GAP = 2;
 const FLOOR_LIFT_MAX = 100;
 // Loose bodies meet the craft between its belly and roof. The ordinary hull
 // proxy is a planar extrusion and has no reliable vertical extent.

@@ -48,7 +48,7 @@ import {
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
-import { occupantGenerationOf } from './entity.js';
+import { hasLaunchHeight, occupantGenerationOf } from './entity.js';
 import { loadRapierCompatRuntime } from './rapierCompatRuntime.js';
 import { observeAppliedImpulse, recordOwnedContact, journalFor } from '../combat/stuntEvidence.js';
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
@@ -95,8 +95,10 @@ export { SG02_DYNAMIC_BODY_OWNER_QUANTUM } from './sg02NativeWorldLifecycle.js';
 const POSE_RESYNC_EPS2 = 1e-4;
 // Pin flies as a fixed ghost and rebuilds as a solid post. Both phases
 // own their altitude. Ordinary fixed scenery stays in the room plane.
-function fixedPostY(entity, spec) {
-  return !spec.dynamic && entity.type === 'massSeed' ? finite(entity.pos?.y) : 0;
+function bodyLaneY(entity, spec) {
+  if (!spec.dynamic) return entity.type === 'massSeed' ? finite(entity.pos?.y) : 0;
+  // The pilot drive and loose-body solver each own their own vertical axis.
+  return !entity.isPlayer && hasLaunchHeight(entity) ? finite(entity.pos?.y) : 0;
 }
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
@@ -1915,6 +1917,7 @@ export class Sg02DynamicBodyOwner {
     const room = wall && this._fixedRoom;
     // Room walls and reused bodies already have native storage. Build descriptions only
     // for bodies that will actually be inserted into the world.
+    const laneY = floorBody ? 0 : bodyLaneY(entity, spec);
     const pooled = poolKey ? this._takePooledBody(poolKey) : null;
     let desc;
     if (!room && !pooled) {
@@ -1935,7 +1938,7 @@ export class Sg02DynamicBodyOwner {
         } else {
           desc = spec.dynamic ? R.RigidBodyDesc.dynamic()
             : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed();
-          desc.setTranslation(posX, fixedPostY(entity, spec), posZ)
+          desc.setTranslation(posX, laneY, posZ)
             .setRotation(quatFromYaw(finite(entity.rot)))
             .setLinvel(vel.x, 0, vel.z)
             .setAngvel({ x: 0, y: -yawRate, z: 0 })
@@ -1965,7 +1968,7 @@ export class Sg02DynamicBodyOwner {
       if (pooled) {
         body = pooled.body;
         colliders = pooled.colliders;
-        setBodyTranslationXYZ(body, posX, 0, posZ);
+        setBodyTranslationXYZ(body, posX, laneY, posZ);
         setBodyYaw(body, finite(entity.rot));
         setBodyLinvelXYZ(body, vel.x, 0, vel.z);
         setBodyAngvelXYZ(body, 0, -yawRate, 0);
@@ -2092,6 +2095,7 @@ export class Sg02DynamicBodyOwner {
       coincidentSpines: mount ? mount.spines : preparation ? plugins.custody.spines(preparation) : colliders.map(coincidentSpineForCollider),
       _createdCanSleep: canSleep,
       floorBody,
+      elevatedLane: spec.dynamic && laneY !== 0,
       _floorPrevVy: 0,
       _floorRiseAllow: 0,
       collectorSweepRadius: null,
@@ -2898,7 +2902,7 @@ export class Sg02DynamicBodyOwner {
     // The pose mirror tracks XZ only. Only a fixed Pin can change its
     // authored altitude without moving on either mirrored axis.
     const postMoved = !rec.spec.dynamic && entity.type === 'massSeed'
-      && Math.fround(fixedPostY(entity, rec.spec)) !== bodyTranslation(rec.body, _vecReadScratch).y;
+      && Math.fround(bodyLaneY(entity, rec.spec)) !== bodyTranslation(rec.body, _vecReadScratch).y;
     // The body table's pose columns mirror the body's stored f32 translation (maintained at
     // every setTranslation site and refreshed post-step by floorPhysics.enforcePlane), so this comparison
     // usually avoids a WASM object allocation entirely. Falls back to a live read for a record
@@ -2974,7 +2978,7 @@ export class Sg02DynamicBodyOwner {
     const keepHeight = floorBody || rec.depthBox != null;
     if (keepHeight) this._batchIO.readRow(this.world, table.handle, row, staged, BODY_TRANSLATION | BODY_LINVEL);
     staged[o + PLANAR_TX] = resyncX;
-    staged[o + PLANAR_TY] = keepHeight ? finite(staged[o + PLANAR_TY]) : fixedPostY(entity, rec.spec);
+    staged[o + PLANAR_TY] = keepHeight ? finite(staged[o + PLANAR_TY]) : bodyLaneY(entity, rec.spec);
     staged[o + PLANAR_TZ] = resyncZ;
     staged[o + PLANAR_VX] = vx;
     staged[o + PLANAR_VY] = keepHeight ? finite(staged[o + PLANAR_VY]) : 0;
@@ -3017,7 +3021,7 @@ export class Sg02DynamicBodyOwner {
         rec.mount.z = local.z;
       } else {
         const y = rec.floorBody || rec.depthBox != null
-          ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : fixedPostY(rec.entity, rec.spec);
+          ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : bodyLaneY(rec.entity, rec.spec);
         setBodyTranslationXYZ(rec.body, local.x, y, local.z, !this._bodyTable.resting(rec._row));
       }
       this._setBodyPose(rec, local.x, local.z);

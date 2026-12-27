@@ -15,7 +15,7 @@ import { entityIndexMarked } from './entityIndexRead.js';
 // Physics system: integrate positions, broad-phase + circle/circle collision with response,
 // swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
-import { DEFAULT_MASK, Masks } from './entity.js';
+import { DEFAULT_MASK, Masks, hasLaunchHeight } from './entity.js';
 import {
   createSg02DynamicBodyOwner,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
@@ -2571,7 +2571,7 @@ function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, 
   const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
     ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
   const reach = radius + projectileProxyRadius(tgt, manifest);
-  if (start.y || end.y || tgt._chaseFlight && (tgt.pos.y || tgt.prevPos?.y)) {
+  if (start.y || end.y || ((tgt.pos.y || tgt.prevPos?.y) && (tgt._chaseFlight || hasLaunchHeight(tgt)))) {
     return heightSweep(hit, tgt, manifest, start, end, radius, reach, moving);
   }
   // Reuse an identical admission circle for both discs and compounds. Only
