@@ -9,6 +9,8 @@ const MIN_TANGENTIAL_SPEED = 1; // m/s relative to the anchor
 // Nose this close to straight away from the load, and barely crossing it, is a haul, not a swing.
 const HAUL_NOSE_COS = Math.cos(32 * DEG);
 const HAUL_MAX_CROSS_SPEED = 45; // m/s relative to the anchor
+// A stick nudged less than this is trimming a tow, not asking to swing. Against a swing it still countersteers.
+const HELD_TURN_MIN = 0.2;
 const OUTWARD_BASE = 4 * DEG;
 const OUTWARD_MAX = 15 * DEG;
 // A taut spring breathes even on a steady burn. At a 10% inward component
@@ -80,13 +82,14 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 
   if (!scale) return inactive('assist-off');
   if (!tether?.active || tether.targetId == null) return inactive('not-tethered');
-  const heldTurn = Math.sign(numberOr(input.turn) || numberOr(flightIntent?.lateral));
+  const turnAsked = numberOr(input.turn) || numberOr(flightIntent?.lateral);
+  const heldTurn = Math.abs(turnAsked) >= HELD_TURN_MIN ? Math.sign(turnAsked) : 0;
   // A brief loss of tension during a turn must not hand yaw back to free flight.
   const winding = heldTurn && tether.phase === 'slack' && tether.restLength > 0;
   if (!winding && tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
     return inactive('line-slack');
   }
-  if (options.controlsBlocked || input.brake || (input.aimSteered && heldTurn)) {
+  if (options.controlsBlocked || input.brake || (input.aimSteered && turnAsked)) {
     return inactive('manual-override');
   }
   if (!(numberOr(flightIntent?.forward ?? input.throttle) > 0)) return inactive('no-thrust');
@@ -114,13 +117,14 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
       && (x * Math.cos(numberOr(host.rot)) + z * Math.sin(numberOr(host.rot))) / radius > HAUL_NOSE_COS) {
     return inactive('hauling');
   }
-  const direction = heldTurn || Math.sign(signedSpeed);
+  const asked = Math.sign(turnAsked);
+  const direction = asked || Math.sign(signedSpeed);
   const radialSpeed = (x * vx + z * vz) / radius;
   const tilt = clamp(OUTWARD_BASE - RADIAL_GAIN * radialSpeed / Math.max(MIN_TANGENTIAL_SPEED, tangentialSpeed), 0, OUTWARD_MAX);
   const tangent = Math.atan2(direction * x, -direction * z);
   // Countersteer freely until thrust points into the requested swing. Then
   // track that tangent through zero speed, even if the enemy still drifts against it.
-  if (heldTurn && swinging && heldTurn !== Math.sign(signedSpeed)
+  if (asked && swinging && asked !== Math.sign(signedSpeed)
       && Math.cos(tangent - numberOr(host.rot)) <= 0) return inactive('manual-override');
   const desiredHeading = wrapAngle(tangent - direction * tilt);
   const headingError = wrapAngle(desiredHeading - numberOr(host.rot));

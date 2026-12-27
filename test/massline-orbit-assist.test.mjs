@@ -125,6 +125,16 @@ test('a nose pointed straight away hauls: full thrust, and the swing never takes
   assert.equal(control.torque.y, 0);
 });
 
+test('a stick a hair off centre trims a tow; a held stick starts a swing', () => {
+  const towing = { speed: 0, error: 0 };
+  for (const turn of [1e-6, 0.05, -0.1]) {
+    const nudge = swing({ ...towing, input: { throttle: 0.4, turn } });
+    assert.equal(nudge.active, false, `turn ${turn} leaves the helm alone`);
+    assert.equal(nudge.input.turn, turn);
+  }
+  assert.equal(swing({ ...towing, input: { throttle: 0.4, turn: 0.6 } }).active, true);
+});
+
 test('Flight V3 trims excess swing speed when a tight orbit outruns yaw authority', () => {
   const trackable = makeFlightHarness();
   const saturated = makeFlightHarness();
