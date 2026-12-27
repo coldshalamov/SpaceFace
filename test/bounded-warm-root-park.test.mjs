@@ -144,6 +144,41 @@ test('ordinary opening warm waits for late attachments, then releases without to
   assert.equal(owner._warmDisposeQueue.length, 1, 'disposal uses the existing warm queue');
 });
 
+test('ordinary opening release also drops opening spawn and ship cohort exemplars', () => {
+  const scene = new THREE.Scene();
+  const species = warmRoot('opening-species-warm', 1);
+  const spawn = warmRoot('opening-spawn-warm:mine', 1);
+  const ship = warmRoot('opening-warm:ship:kestrel', 1);
+  const crucible = warmRoot('crucible-warm:ship:patrol_lawman', 1);
+  scene.add(species, spawn, ship, crucible);
+  const ids = new Set(['opening-spawn-warm:mine', 'opening-warm:ship:kestrel', 'crucible-warm:ship:patrol_lawman']);
+  const owner = {
+    scene,
+    state: { mode: 'flight', render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1, parkedWarmRoots: [spawn] }) },
+    _rosterPrewarmRoots: [species, spawn, ship, crucible],
+    _rosterPrewarmIds: ids,
+    _releaseOrdinaryOpeningWarm(reason) {
+      return render._releaseOrdinaryOpeningWarm.call(this, reason);
+    },
+  };
+  spawn.userData.warmBuilding = true;
+  assert.deepEqual(owner._releaseOrdinaryOpeningWarm('first-paint'), { released: 2, pending: 1 });
+  assert.equal(species.parent, null);
+  assert.equal(ship.parent, null);
+  assert.equal(spawn.parent, scene, 'a still-attaching opening exemplar waits for its settle');
+  assert.equal(crucible.parent, scene, 'Crucible exemplars keep their run-end ownership');
+  assert.equal(ids.has('opening-warm:ship:kestrel'), false, 'released exemplar ids no longer claim coverage');
+  assert.equal(ids.has('opening-spawn-warm:mine'), true, 'pending exemplar id stays claimed until release');
+
+  spawn.userData.warmBuilding = false;
+  assert.deepEqual(owner._releaseOrdinaryOpeningWarm('settled'), { released: 1, pending: 0 });
+  assert.equal(spawn.parent, null);
+  assert.deepEqual(owner._rosterPrewarmRoots, [crucible]);
+  assert.deepEqual(owner.state.render.parkedWarmRoots, []);
+  assert.equal(ids.has('opening-spawn-warm:mine'), false);
+  assert.equal(ids.has('crucible-warm:ship:patrol_lawman'), true, 'Crucible coverage remains untouched');
+});
+
 test('opening warm release fence survives a settle during census and drains residency once finish resumes', async () => {
   const scene = new THREE.Scene();
   const opening = warmRoot('opening-species-warm', 1);

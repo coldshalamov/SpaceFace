@@ -12995,6 +12995,12 @@ export const render = {
             if (boundary.userData) boundary.userData.warmBuilding = false;
             if (this.state && this.state.mode !== 'loading') {
               try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
+              const tag = boundary.userData?.rosterPrewarm;
+              if (typeof tag === 'string'
+                  && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:'))) {
+                try { this._releaseOrdinaryOpeningWarm?.('opening-cohort-settled'); }
+                catch (_) { /* release is best-effort; first-paint remains authoritative */ }
+              }
             }
             return result;
           });

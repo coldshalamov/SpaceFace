@@ -1802,7 +1802,11 @@ export const warmPaths = {
     let pending = 0;
     for (let index = roots.length - 1; index >= 0; index--) {
       const root = roots[index];
-      if (!root || root.userData?.rosterPrewarm !== 'opening-species-warm') continue;
+      const tag = root?.userData?.rosterPrewarm;
+      const ordinaryOpening = tag === 'opening-species-warm'
+        || (typeof tag === 'string'
+          && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:')));
+      if (!ordinaryOpening) continue;
       if (root.userData && root.userData.warmBuilding === true) {
         pending += 1;
         continue;
@@ -1827,7 +1831,10 @@ export const warmPaths = {
       }
       if (this._earlyCrucibleWarm && this._earlyCrucibleWarm.root === root) {
         this._earlyCrucibleWarm = null;
-        }
+      }
+      if (this._rosterPrewarmIds && typeof tag === 'string' && tag !== 'opening-species-warm') {
+        this._rosterPrewarmIds.delete(tag);
+      }
       try {
         const wasMounted = !!root.parent;
         if (root.parent) {
