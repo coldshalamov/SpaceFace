@@ -1325,11 +1325,35 @@ function* createFoundrySetSteps(scene, {
   // next drawn frame), riding with the room's live load `carry` while the clamp holds it.
   const trolley = { z: FOUNDRY_CRANE.stockZ, fromZ: FOUNDRY_CRANE.stockZ, toZ: FOUNDRY_CRANE.stockZ,
     at: -Infinity, carry: null, jawsOpen: false };
+  let suspended = null;
+  const craneEye = new THREE.Vector3();
+  const craneCenter = new THREE.Vector3();
+  function presentClamp(camera, focus, meshes) {
+    const load = trolley.carry != null ? meshes?.get(trolley.carry)
+      : craneLoadProxy.visible ? craneLoadProxy : null;
+    let changed = false;
+    if (load !== suspended) {
+      changed = suspended?.setClampCutaway?.(false) ?? false;
+      suspended = load;
+    }
+    if (!load?.setClampCutaway) return changed;
+    // Above the hook the top plate covers the lane even when it misses
+    // the pilot by a full ship length. Below it keep the actual solid.
+    let cut = false;
+    if (camera && focus) {
+      camera.getWorldPosition(craneEye);
+      craneCenter.setFromMatrixPosition(load.matrixWorld);
+      cut = craneEye.y > craneCenter.y - CRANE_BILLET_HALF_Y && focus.y < craneCenter.y;
+    }
+    return load.setClampCutaway(cut) || changed;
+  }
   let craneFlashReduce = false;
   const jawPose = new THREE.Object3D();
   // The trolley runs home from where it stands (at sim time `at`; null: the next drawn frame),
   // jaws open, or still gripping the round's load when the round took it off the clamp.
   const sendTrolleyHome = (at, withLoad) => {
+    suspended?.setClampCutaway?.(false);
+    suspended = null;
     trolley.carry = null;
     trolley.fromZ = trolley.z;
     trolley.toZ = FOUNDRY_CRANE.stockZ;
@@ -1860,7 +1884,8 @@ function* createFoundrySetSteps(scene, {
 
   return {
     root, center, ready,
-    applyStaticSectorVisibility(camera, focusWorld = null) {
+    applyStaticSectorVisibility(camera, focusWorld = null, meshes = null) {
+      const clampChanged = presentClamp(camera, focusWorld, meshes);
       let visibility = 3;
       if (camera) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1897,7 +1922,7 @@ function* createFoundrySetSteps(scene, {
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
       return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || tellBarChanged
-        || craneHouseChanged || railChanged || trolleyChanged;
+        || craneHouseChanged || railChanged || trolleyChanged || clampChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },
@@ -2314,6 +2339,8 @@ function* createFoundrySetSteps(scene, {
     },
     dispose() {
       if (disposed) return;
+      suspended?.setClampCutaway?.(false);
+      suspended = null;
       disposed = true;
       retireSteelSheet?.();
       bossLook.reset();

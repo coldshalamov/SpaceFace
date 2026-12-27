@@ -27,11 +27,31 @@ export function buildFoundryBillet(e) {
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
+  // The rig can cross the entire firing lane above the pilot. Keep the four
+  // glowing clamp shoes as a footprint while the suspended ingot is cut.
+  // The loose load always presents the full collider, even on the rope.
+  g.setClampCutaway = cut => {
+    if (body.visible === !cut) return false;
+    body.visible = !cut;
+    return true;
+  };
   // Pairs of recessed slots in the clamp cheeks. A dark lip falls away to
   // red heat with a few white pinches. The steel between them stays cold.
   const vents = getGeometry('foundry:billet-vents:' + R, () => {
     const positions = [], colors = [], indices = [];
     for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      const rail = (x0, z0, x1, z1, r, green, b) => {
+        const k = positions.length / 3;
+        for (const [u, v] of [[x0,z0], [x0,z1], [x1,z1], [x1,z0]]) {
+          positions.push(side * u * hx, hy + .06, end * v * hz);
+          colors.push(r, green, b);
+        }
+        if (side === end) indices.push(k,k+1,k+2, k,k+2,k+3);
+        else indices.push(k,k+2,k+1, k,k+3,k+2);
+      };
+      rail(.61, .345, .99, .93, .011, .014, .018);
+      rail(.96, .19, 1, .98, .24, .13, .047);
+      rail(.41, .94, .96, .98, .24, .13, .047);
       for (let slot = 0; slot < 4; slot++) {
         const x = side * .8 * hx;
         const z = end * (.43 + slot * .125) * hz;

@@ -9,6 +9,7 @@ import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ } from '../src/data/foundryArenaPlan.js';
 import { lineClassForIndex } from '../src/data/lineProgression.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+import { buildFoundryBillet } from '../src/render/foundryBillet.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { combat } from '../src/systems/combat.js';
@@ -68,6 +69,16 @@ test('the crane clears the pilot underneath it and restores the full trolley and
     set.applyStaticSectorVisibility(camera, pilot);
     assert.deepEqual(trolley.instanceMatrix.array, before);
     assert.deepEqual(rail.instanceMatrix.array, rails);
+    const load = buildFoundryBillet(FOUNDRY_BILLET);
+    load.position.copy(pilot).add(new Vector3(-46, 80, 0));
+    load.updateMatrixWorld(true);
+    const meshes = new Map([[42, load]]);
+    set.craneLoad({ entityId: 42, departAt: 6 });
+    set.applyStaticSectorVisibility(camera, pilot, meshes);
+    assert.equal(load.children[0].visible, false, 'the plate clears the firing lane beside the ship');
+    assert.equal(load.children[1].visible, true, 'the hot clamp shoes still identify the load');
+    set.releaseCrane({ entityId: 42, at: 7, stolen: true });
+    assert.equal(load.children[0].visible, true, 'a stolen load is solid on the release frame');
   } finally { set.dispose(); }
 });
 

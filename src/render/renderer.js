@@ -21808,7 +21808,7 @@ export const render = {
         if (focusMesh) sightlineFocus = focusMesh.getWorldPosition(_foundrySightlineFocusWorld);
       }
       const sectorCamera = pickingLiveSectors ? camera : null;
-      this._foundrySet?.applyStaticSectorVisibility?.(sectorCamera, sightlineFocus);
+      this._foundrySet?.applyStaticSectorVisibility?.(sectorCamera, sightlineFocus, this._meshes);
       this._arenaStageSet?.applyStaticSectorVisibility?.(sectorCamera);
     }
     // Pending mounts and detached uploads keep the transition gate. Settled
