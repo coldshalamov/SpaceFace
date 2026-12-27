@@ -68,6 +68,10 @@ test('worker jump reaches the flight sky, holds the departure axis and releases 
   sky._sectorId = to;
   assert.equal(updateTravelSky(sky, 1/60).amount, 0);
   assert.equal(state.jump.state, 'IDLE');
+  send({ state: 'CHARGING', _unfiled: true, targetSectorId: to });
+  assert.equal(state.jump.targetSectorId, null);
+  assert.equal(source.jump.targetSectorId, to);
+  assert.equal(updateTravelSky(sky, 1/60).amount, 0);
 });
 
 test('gate spool releases on abort and neither crossing inherits departure streaks', () => {

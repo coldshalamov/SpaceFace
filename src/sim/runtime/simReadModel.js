@@ -191,6 +191,7 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
   if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady', 'factionPresence.desk'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
+  if (segs.length === 1 && segs[0] === 'jump') return { project: 'jump' };
   if (segs.length === 1 && segs[0] === 'planet.player') return { project: 'planetPlayer', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'planet.center') return { project: 'planetCenter', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'factionPresence.servicesByStation') return { project: 'dockedFactionService', hotPresentation: true };
@@ -513,6 +514,8 @@ function projectDomainLeaf(rule, v, state) {
     };
     return out;
   }
+  // Unfiled Ashfall jumps keep their actual destination inside the worker.
+  if (rule?.project === 'jump' && v?._unfiled) return { ...v, targetSectorId: null };
   if (rule?.project === 'thrownBodies') return projectThrownBodies(v);
   if (rule?.project === 'aftermathCauses') return projectAftermathCauses(v);
   if (rule?.project === 'drillPresentation') return projectDrillPresentation(v);
