@@ -1436,15 +1436,15 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 4,
-      "mechanical": 1,
+      "hull": 2,
+      "mechanical": 3,
       "signal": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1479,7 +1479,7 @@
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "hull"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 30,
@@ -1705,7 +1705,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_solar_array.glb"
   },
-  "runtimeHash": "26fa7b373d3f20dc1c34d73737ecebdf3350f09289e48c5aac29dc02861116ef",
+  "runtimeHash": "d5e903758b7cc46e7182e2cde6b6482131abd653ac1e9470f6fec8441a65e8b8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

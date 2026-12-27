@@ -1219,8 +1219,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 3,
-      "mechanical": 3,
+      "hull": 2,
+      "mechanical": 4,
       "radiator": 1,
       "rubber": 1,
       "signal": 1,
@@ -1255,7 +1255,7 @@
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1555,7 +1555,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid.glb"
   },
-  "runtimeHash": "b2c067343ad5f7a63a212f13906526449d5da80ef0a0054c4c9f39bfa64dfee2",
+  "runtimeHash": "a53361b3a8d94bf2e79ff9b2a5d38bf2c7a06ff91b154deff356b562adf3a7d2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

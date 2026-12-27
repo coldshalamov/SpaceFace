@@ -1819,7 +1819,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 2,
+      "geology": 1,
+      "hull": 1,
       "mechanical": 3,
       "rubber": 1,
       "signal": 2,
@@ -1834,7 +1835,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1844,7 +1845,7 @@
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "mechanical"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2122,7 +2123,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_crusher_module.glb"
   },
-  "runtimeHash": "251293a7e47768b7f56556a00fc2bfc24e1f66cff79b8be75de53ac4102419fd",
+  "runtimeHash": "0ce7edbd7b336754b856d5641049ae9e2c69ce2f746f8e1bafbbfeca3e5b32f9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

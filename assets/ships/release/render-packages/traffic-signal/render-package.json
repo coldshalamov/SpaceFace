@@ -1009,7 +1009,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 4,
+      "hull": 2,
+      "mechanical": 2,
       "signal": 3,
       "warning": 1
     },
@@ -1022,7 +1023,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1032,7 +1033,7 @@
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1278,7 +1279,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_traffic_signal.glb"
   },
-  "runtimeHash": "f58ac64356616a62cdd6a046a3e6201b5854a083491499530a85c464251f0b38",
+  "runtimeHash": "acacb3897f8f4135abf8defb31e8096afecb5b9e28ae3e01f7754daa3cc862d5",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

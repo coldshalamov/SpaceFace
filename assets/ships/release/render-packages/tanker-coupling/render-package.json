@@ -1738,8 +1738,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 5,
-      "mechanical": 1,
+      "mechanical": 5,
+      "rubber": 1,
       "signal": 2,
       "warning": 1
     },
@@ -1747,7 +1747,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1757,12 +1757,12 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1772,12 +1772,12 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "hull"
+        "role": "rubber"
       },
       {
         "allowTextures": true,
@@ -2040,7 +2040,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_tanker_coupling.glb"
   },
-  "runtimeHash": "dfd668c5aa1faff2657ac17b5e95f55b226f7e95c362664dba5352070208a5bf",
+  "runtimeHash": "15906d26e071934c34a01a417142f28d083f8e05a2e6070a94f73d8ee6873737",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

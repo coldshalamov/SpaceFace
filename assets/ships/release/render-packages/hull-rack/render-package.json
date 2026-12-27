@@ -1908,8 +1908,9 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 3,
-      "mechanical": 1,
+      "hull": 1,
+      "mechanical": 2,
+      "repair": 1,
       "rubber": 1,
       "signal": 1
     },
@@ -1932,7 +1933,7 @@
       {
         "allowTextures": true,
         "planIndex": 40,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1942,7 +1943,7 @@
       {
         "allowTextures": true,
         "planIndex": 42,
-        "role": "hull"
+        "role": "repair"
       }
     ],
     "nodeCount": 43,
@@ -2114,7 +2115,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hull_rack.glb"
   },
-  "runtimeHash": "05250cec5d4e2829247b1ec0d5cbf5720106ba2fa75d92f88f69ce5e50517b5f",
+  "runtimeHash": "682a65907d0cb1e172e5c64436f11ee7ef017779c924d3394d5b1e0b003e467c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

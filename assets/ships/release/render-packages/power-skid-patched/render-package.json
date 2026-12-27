@@ -1406,8 +1406,9 @@
     ],
     "materialProfileRoles": {
       "hull": 2,
-      "mechanical": 5,
+      "mechanical": 4,
       "radiator": 1,
+      "repair": 1,
       "signal": 1
     },
     "materialProfiles": [
@@ -1434,7 +1435,7 @@
       {
         "allowTextures": true,
         "planIndex": 26,
-        "role": "mechanical"
+        "role": "repair"
       },
       {
         "allowTextures": true,
@@ -1707,7 +1708,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_power_skid_patched.glb"
   },
-  "runtimeHash": "8c5f951c8e886306557e02a74b5c18e70f54327bff4bd571ea4626308b1d98ef",
+  "runtimeHash": "03fd363b78200cf2d8438198cfcc3c964b3ce20118145e9804ba2b2825259150",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

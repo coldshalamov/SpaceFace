@@ -1278,15 +1278,16 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 4,
-      "mechanical": 1,
+      "hull": 1,
+      "mechanical": 3,
+      "repair": 1,
       "rubber": 1
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1296,7 +1297,7 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1311,7 +1312,7 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "hull"
+        "role": "repair"
       }
     ],
     "nodeCount": 27,
@@ -1483,7 +1484,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   },
-  "runtimeHash": "b014af14cf59edfe0a251a45c602c7dff3fdbb14bcbe23653bf88b258f65a374",
+  "runtimeHash": "b73ddfc21a7bae71e20428d52ec109e75f9f092defb4f5e85c35582b6f8dbed7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

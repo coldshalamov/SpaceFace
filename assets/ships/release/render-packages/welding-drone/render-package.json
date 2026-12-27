@@ -1056,8 +1056,7 @@
     ],
     "materialProfileRoles": {
       "glass": 1,
-      "hull": 2,
-      "mechanical": 1,
+      "mechanical": 3,
       "service": 1,
       "signal": 2
     },
@@ -1065,7 +1064,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1080,7 +1079,7 @@
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1294,7 +1293,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_welding_drone.glb"
   },
-  "runtimeHash": "50c4139f62c2f98d83ba097ccaa19d63bba73ee5b60c7e45b455903768cc5d3d",
+  "runtimeHash": "b328ef40da33cd066ee7d9b4f51c999e36fb9a87c34226b46ab9420348950c93",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

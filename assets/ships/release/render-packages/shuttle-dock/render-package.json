@@ -2463,8 +2463,8 @@
     ],
     "materialProfileRoles": {
       "glass": 1,
-      "hull": 5,
-      "mechanical": 1,
+      "hull": 2,
+      "mechanical": 4,
       "signal": 4,
       "warning": 1
     },
@@ -2482,7 +2482,7 @@
       {
         "allowTextures": true,
         "planIndex": 42,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -2497,12 +2497,12 @@
       {
         "allowTextures": true,
         "planIndex": 45,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 46,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -2861,7 +2861,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_shuttle_dock.glb"
   },
-  "runtimeHash": "cbca7939ced927aea7c778e9b482956b42b0802173043ac06e49f7ece3cb52f4",
+  "runtimeHash": "cd4fc01158b294a84b005e18dd31a3726e859e1c488aa5c4d8ec06b6c3e596ce",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

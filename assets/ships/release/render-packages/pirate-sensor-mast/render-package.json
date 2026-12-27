@@ -1590,8 +1590,9 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 6,
-      "mechanical": 2,
+      "hull": 2,
+      "mechanical": 4,
+      "repair": 2,
       "rubber": 1,
       "signal": 1
     },
@@ -1619,7 +1620,7 @@
       {
         "allowTextures": true,
         "planIndex": 29,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1629,17 +1630,17 @@
       {
         "allowTextures": true,
         "planIndex": 31,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 32,
-        "role": "hull"
+        "role": "repair"
       },
       {
         "allowTextures": true,
         "planIndex": 33,
-        "role": "hull"
+        "role": "repair"
       },
       {
         "allowTextures": true,
@@ -1924,7 +1925,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
   },
-  "runtimeHash": "fc8c9957c96c7a60320d3df8767a2c9e72629fd9a1be47e4ddaf9feb7de9e39d",
+  "runtimeHash": "a29806218b417dec357039045309ace1e13fd0aacf7f81ba1df974aa26488e7f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1759,8 +1759,8 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 4,
-      "mechanical": 1,
+      "geology": 3,
+      "mechanical": 2,
       "signal": 1
     },
     "materialProfiles": [
@@ -1792,7 +1792,7 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "geology"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 32,
@@ -1964,7 +1964,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_sorter.glb"
   },
-  "runtimeHash": "4231430d29a94ae07d88f5abd1bbe757ea53c57c92444754ff108775bb28ae43",
+  "runtimeHash": "f42b4f8c49c2a29c4cc5c72c3c8783c8b125cc6e8da8340746fa77eb32ddd66e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

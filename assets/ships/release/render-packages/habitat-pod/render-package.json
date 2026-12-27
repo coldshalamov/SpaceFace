@@ -1440,20 +1440,20 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 5,
-      "mechanical": 1,
+      "hull": 3,
+      "mechanical": 3,
       "signal": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1741,7 +1741,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_habitat_pod.glb"
   },
-  "runtimeHash": "a5a33854877200ba9b12649b2094bdeca0ca90535e6d67e89c03f143fadc8359",
+  "runtimeHash": "6ac9f11328eb74e4f3c9dcf28f6612a6d906fbd9a76e0e32cf78b7d9e17f3e14",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

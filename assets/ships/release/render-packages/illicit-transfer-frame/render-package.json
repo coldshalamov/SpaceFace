@@ -1911,7 +1911,9 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 6,
+      "hull": 3,
+      "mechanical": 2,
+      "repair": 1,
       "rubber": 1,
       "signal": 1,
       "warning": 1
@@ -1925,7 +1927,7 @@
       {
         "allowTextures": true,
         "planIndex": 34,
-        "role": "hull"
+        "role": "repair"
       },
       {
         "allowTextures": true,
@@ -1945,12 +1947,12 @@
       {
         "allowTextures": true,
         "planIndex": 38,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 39,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -2213,7 +2215,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb"
   },
-  "runtimeHash": "4f5178f475f778a1c83e891f5ca862e83ef93010e37c008ac24f346a5886b84f",
+  "runtimeHash": "f6477c4dd42c7787f068ce0b85c7e00e178c0bab3b09bb0ac893d5598dc6f90b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

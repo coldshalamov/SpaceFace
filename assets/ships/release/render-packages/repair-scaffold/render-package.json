@@ -1113,7 +1113,7 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 2,
+      "mechanical": 2,
       "service": 1,
       "signal": 1
     },
@@ -1126,12 +1126,12 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1254,7 +1254,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold.glb"
   },
-  "runtimeHash": "6b1e4c73631d1e1566df8d811d462eeee463c9a3f1562578efe3af9309030ee6",
+  "runtimeHash": "5d28a3e88e69bca1c6aeef89b21ad457343852a1a6e5bc734efbbdef5aec6eb7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

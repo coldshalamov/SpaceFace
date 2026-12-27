@@ -947,8 +947,8 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 1,
       "mechanical": 1,
+      "repair": 1,
       "rubber": 1
     },
     "materialProfiles": [
@@ -960,7 +960,7 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "repair"
       },
       {
         "allowTextures": true,
@@ -1056,7 +1056,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
   },
-  "runtimeHash": "6f02d3e2624375ee709e59d07ea728880fa170ff6f867f43d4a8d58568825013",
+  "runtimeHash": "a9f934988349d2eea72e42a131fbb0b522560da4448c245d270b698c9f23f6cb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

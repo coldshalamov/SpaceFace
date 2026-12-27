@@ -894,7 +894,7 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 2,
+      "mechanical": 2,
       "rubber": 1,
       "service": 1
     },
@@ -902,7 +902,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -912,7 +912,7 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1035,7 +1035,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
   },
-  "runtimeHash": "8307a451185386cce2759d4f47b78b6a7539356348bfe245e53f15e8c90b7fd9",
+  "runtimeHash": "100c34d059433c5e747520c91b86c6712bd5b9a899c0bf7bf2a06fe620a48115",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

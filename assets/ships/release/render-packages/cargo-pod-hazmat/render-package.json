@@ -1282,8 +1282,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 5,
-      "mechanical": 1,
+      "hull": 3,
+      "mechanical": 3,
       "signal": 1,
       "warning": 1
     },
@@ -1311,12 +1311,12 @@
       {
         "allowTextures": true,
         "planIndex": 21,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 22,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1552,7 +1552,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   },
-  "runtimeHash": "457c1877b2f70e990ce9941f120534dd47191e8d96baa45303187ce371192b18",
+  "runtimeHash": "f9036e75a328cb34fb7bac2602b9f0927a1cddfacf38e898fe67ac51c8925670",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

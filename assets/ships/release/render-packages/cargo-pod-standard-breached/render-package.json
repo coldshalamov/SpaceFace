@@ -1360,7 +1360,9 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 6,
+      "hull": 3,
+      "mechanical": 2,
+      "repair": 1,
       "rubber": 1,
       "signal": 1
     },
@@ -1378,7 +1380,7 @@
       {
         "allowTextures": true,
         "planIndex": 22,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": false,
@@ -1393,7 +1395,7 @@
       {
         "allowTextures": true,
         "planIndex": 25,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1403,7 +1405,7 @@
       {
         "allowTextures": true,
         "planIndex": 27,
-        "role": "hull"
+        "role": "repair"
       }
     ],
     "nodeCount": 30,
@@ -1629,7 +1631,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb"
   },
-  "runtimeHash": "ce552be209591e20a462aa32ca9d7c34c7211c33bf8f9dbaf9d181b6ec2dee35",
+  "runtimeHash": "e05d0c6ed6addde2c6bea5d7a86ec3d3e25307835f6aa467fdf329059cbc9021",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

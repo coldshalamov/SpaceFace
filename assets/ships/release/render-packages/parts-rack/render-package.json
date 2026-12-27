@@ -1106,8 +1106,9 @@
     "legacyPart": true,
     "markers": [],
     "materialProfileRoles": {
-      "hull": 6,
-      "mechanical": 1,
+      "hull": 3,
+      "mechanical": 3,
+      "repair": 1,
       "service": 1,
       "signal": 1
     },
@@ -1120,7 +1121,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1135,12 +1136,12 @@
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "hull"
+        "role": "repair"
       },
       {
         "allowTextures": true,
@@ -1408,7 +1409,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_parts_rack.glb"
   },
-  "runtimeHash": "ab183ff991c3b9569f333093aa60923bacb2a78e9547d1dcc5a342527b879e83",
+  "runtimeHash": "838ba896e231be469cf58e90c59ed6f3dd853ecd1307d24c5dcd6c8a74762cbd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -835,19 +835,20 @@
     ],
     "materialProfileRoles": {
       "glass": 1,
-      "hull": 3,
+      "hull": 1,
+      "mechanical": 2,
       "signal": 2
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1039,7 +1040,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_observation_blister.glb"
   },
-  "runtimeHash": "e919cc8f85a8f2dc0b4512b7b69ff69a5c922e332095d2fed244bee72277479d",
+  "runtimeHash": "6d6acb7206c2de84bbcb08879a9244765a218785974c1b1796e28f9b06aec370",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

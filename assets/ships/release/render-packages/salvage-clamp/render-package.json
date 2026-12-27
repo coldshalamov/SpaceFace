@@ -1307,8 +1307,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 2,
-      "mechanical": 1,
+      "hull": 1,
+      "mechanical": 2,
       "rubber": 1,
       "signal": 1
     },
@@ -1321,7 +1321,7 @@
       {
         "allowTextures": true,
         "planIndex": 24,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1481,7 +1481,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_salvage_clamp.glb"
   },
-  "runtimeHash": "efdd3a724eaa0412324341ee1cbc2a5e678a04052308a720b01fb51bfb5a0056",
+  "runtimeHash": "601546dddcaae22a1b3cb070a66888ff86076bfa7bd13b5ce1d0f4bd1d125527",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

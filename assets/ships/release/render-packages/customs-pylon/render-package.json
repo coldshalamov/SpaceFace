@@ -900,7 +900,8 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 3,
+      "hull": 2,
+      "mechanical": 1,
       "signal": 1,
       "warning": 1
     },
@@ -913,7 +914,7 @@
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1073,7 +1074,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_customs_pylon.glb"
   },
-  "runtimeHash": "b1764e9a4de25b4dcd00dada7e75f066e99ed414346a3a18376d8af667446857",
+  "runtimeHash": "3a0c210d70878e2c2f5688c1271ddee7a346807000139984e3dddd9080d90187",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

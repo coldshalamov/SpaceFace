@@ -2168,7 +2168,8 @@
     ],
     "materialProfileRoles": {
       "glass": 1,
-      "hull": 4,
+      "hull": 2,
+      "mechanical": 2,
       "signal": 3
     },
     "materialProfiles": [
@@ -2185,7 +2186,7 @@
       {
         "allowTextures": true,
         "planIndex": 39,
-        "role": "hull"
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -2210,7 +2211,7 @@
       {
         "allowTextures": true,
         "planIndex": 44,
-        "role": "hull"
+        "role": "mechanical"
       }
     ],
     "nodeCount": 45,
@@ -2436,7 +2437,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_passenger_platform.glb"
   },
-  "runtimeHash": "09745ff78dd80eeaee8c5bf69c830273d123b1638b389575054c10a6f83b7a28",
+  "runtimeHash": "91105f8035214119d70c5dca3e6f3c0c1fcd26b878056df60568854f0910e802",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
