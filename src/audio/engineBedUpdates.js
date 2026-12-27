@@ -258,6 +258,33 @@ export const engineBedUpdates = {
     }
   },
 
+  /** Side jets: a held slide hisses for as long as it is held, with one short bite as they open. */
+  _updateSideJets() {
+    const { rt, state } = this;
+    if (!rt || !rt.loops) return;
+    const player = state?.entities?.get?.(state.playerId);
+    const flying = state?.mode === 'flight' && !rt._paused && !rt._docked
+      && !!player && player.alive !== false && !player.flags?.docked;
+    const push = flying ? Math.min(1, Math.abs(Number(state.input?.moveX) || 0)) : 0;
+    let voice = rt.loops.sideJets;
+    if (push < 0.1) {
+      if (voice) {
+        this._endLoopVoice(voice);
+        delete rt.loops.sideJets;
+      }
+      return;
+    }
+    if (!voice) {
+      voice = this._startLoopVoice('sfx_rcs_hiss', null, 0.1);
+      if (!voice) return;
+      voice.role = 'engineLoop';
+      voice.busName = 'engine';
+      rt.loops.sideJets = voice;
+      this.play('sfx_brake_bite', { gain: 0.3 });
+    }
+    if (voice.gain && voice.gain.gain) this._setParam(voice.gain.gain, 0.05 + 0.1 * push, rt.ctx.currentTime, 0.04);
+  },
+
   _updateBrakeHiss(dt) {
     const rt = this.rt, ctx = rt.ctx;
     if (!ctx || rt._paused) return;

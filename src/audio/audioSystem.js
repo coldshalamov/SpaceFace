@@ -5193,6 +5193,7 @@ export const audio = {
     this._syncRemoteEngines(now);
     this._updateBrakeHiss(dt);
     this._updateSlipstreamHiss();
+    this._updateSideJets();
     this._updateTetherCues();
     this._updateDrillGrind();
     // Outside the `if (!rt._paused)` block below on purpose: the mine screen pauses the world sim,
