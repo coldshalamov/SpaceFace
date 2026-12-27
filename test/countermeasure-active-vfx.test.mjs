@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { ActionVfx } from '../src/render/actionVfx.js';
 
-function fixture(kind, durationS) {
+function fixture(kind, durationS, launchY, shipY) {
   const effect = { originX: kind === 'ecm' ? 0 : -18, originZ: 0, cfg: { kind, durationS } };
-  const ship = { id: 1, alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 8,
+  const ship = { id: 1, alive: true, pos: { x: 0, y: shipY, z: 0 }, rot: 0, radius: 8,
     data: { cm: { effect, effectT: durationS } } };
   const state = { simTime: 10, playerId: 1, entities: new Map([[1, ship]]), settings: { video: {} } };
   const scene = new THREE.Scene(), out = new ActionVfx(scene);
-  assert.ok(out.emit('countermeasure:deployed', { shipId: 1, kind, durationS }, state));
+  assert.ok(out.emit('countermeasure:deployed', { shipId: 1, kind, durationS, y: launchY }, state));
   return { state, ship, effect, out, scene };
 }
 
@@ -48,6 +48,24 @@ test('ECM follows its emitter while released chaff and decoy keep their world se
       state.simTime += 3;
       out.update(state);
       assert.deepEqual([out.slots[0].x, out.slots[0].z], kind === 'ecm' ? [90, 45] : [-18, 0]);
+    } finally { out.dispose(); }
+  }
+});
+
+test('delayed chaff and decoy receipts keep release height while ECM rides the drawn hull', () => {
+  for (const [kind, height] of [['chaff', 0], ['decoy', -24], ['ecm', 45]]) {
+    const { state, ship, out } = fixture(kind, 8, height, 60);
+    try {
+      assert.equal(out.slots[0].y, height);
+      ship.pos.y = 90;
+      state.render = { frameRecord: { presented: (id, pose) =>
+        Object.assign(pose, { x: 0, y: 73, z: 0, rot: 0 }) } };
+      state.simTime += 3;
+      out.update(state);
+      const y = kind === 'ecm' ? 73 : height;
+      assert.equal(out.slots[0].y, y);
+      const lift = kind === 'chaff' ? 2.4 : 1.1;
+      assert.ok(Math.abs(out.batch.attributes[0].getY(0) - (y + lift)) < 1e-4, kind);
     } finally { out.dispose(); }
   }
 });

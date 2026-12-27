@@ -111,13 +111,76 @@ test('rotating bodies carry local ports and source sockets while receipted conta
     root.position.set(40,0,50);root.updateMatrixWorld(true);
     out.emit('beam:transferred',{targetId:2,sourceId:1,sourceSocketName:socket.name,contactPoint:{x:76,y:3,z:81},normal:{x:0,z:-1}},s);
     s.simTime+=.08;out.update(s);
-    assert.deepEqual([out.slots[0].sx,out.slots[0].sz],[43,46]);
+    assert.deepEqual([out.slots[0].sx,out.slots[0].sy,out.slots[0].sz],[43,2,46]);
     assert.deepEqual([out.slots[0].x,out.slots[0].y,out.slots[0].z],[76,3,81]);
-    root.rotation.y=Math.PI/2;root.updateMatrixWorld(true);target.pos.x=900;s.simTime+=.04;out.update(s);
+    root.rotation.y=Math.PI/2;root.position.y=13;root.updateMatrixWorld(true);target.pos.x=900;s.simTime+=.04;out.update(s);
     const world=socket.getWorldPosition(new THREE.Vector3());
-    assert.deepEqual([out.slots[0].sx,out.slots[0].sz],[world.x,world.z]);
+    assert.deepEqual([out.slots[0].sx,out.slots[0].sy,out.slots[0].sz],[world.x,world.y,world.z]);
     assert.deepEqual([out.slots[0].x,out.slots[0].z],[76,81]);
   }finally{out.dispose();}
+});
+
+test('vents follow the presented hull, keep a local port, and freeze when the occupant changes',t=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene()),ship=s.entities.get(2);
+  t.after(()=>out.dispose());
+  ship.pos.y=24;ship.occupantGeneration=3;
+  const drawn={x:20,y:19,z:30,rot:0};
+  s.render={frameRecord:{presented:(_id,p)=>Object.assign(p,drawn)}};
+  assert.ok(out.emit('salvage:reactorVented',{wreckId:2},s));
+  s.simTime+=.09;out.update(s);
+  assert.equal(out.slots[0].y,19);
+  assert.ok(Math.abs(out.batch.attributes[0].getY(0)-20.1)<1e-4);
+  assert.ok(Math.abs(out.particles.event.y-20.3)<1e-4);
+  out.clear();
+  assert.ok(out.emit('salvage:reactorVented',{targetId:2,attachToTarget:true,
+    contactPoint:{x:18,y:27,z:30}},s));
+  drawn.y=0;ship.pos.y=8;s.simTime+=.08;out.update(s);
+  assert.equal(out.slots[0].y,3,'a drawn zero is a real height');
+  ship.occupantGeneration++;drawn.y=72;s.simTime+=.05;out.update(s);
+  assert.equal(out.slots[0].y,3,'a replacement cannot inherit the old vent');
+});
+
+test('released actions and copied mine contacts retain their world height, including zero',t=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene()),ship=s.entities.get(1);
+  t.after(()=>out.dispose());
+  ship.pos.y=-13;
+  assert.ok(out.emit('cargo:jettisoned',{},s));
+  ship.pos.y=45;s.simTime+=.08;out.update(s);
+  assert.equal(out.slots[0].y,-13);
+  for(const y of [9,0,undefined]){
+    out.clear();
+    assert.ok(out.emit('mines:triggered',{targetId:1,mineId:8,pos:{x:3,y,z:5}},s));
+    s.simTime+=.08;out.update(s);
+    assert.equal(out.slots[0].y,y??0);
+    assert.ok(Math.abs(out.batch.attributes[0].getY(0)-((y??0)+1.1))<1e-4);
+  }
+});
+
+test('tilted, vertical and flat transfers carry shoulders, packets and particle wakes between both ports',t=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene()),source=s.entities.get(1),target=s.entities.get(2);
+  t.after(()=>out.dispose());
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-4,`${a} near ${b}`);
+  for(const [run,rise] of [[24,32],[0,-40],[40,0]]){
+    out.clear();
+    source.pos.y=5;target.pos.y=9;
+    assert.ok(out.emit('beam:transferred',{sourceId:1,targetId:2,attachToTarget:true,
+      sourcePos:{x:0,y:0,z:0},contactPoint:{x:run,y:11,z:0}},s));
+    source.pos.y=12;target.pos.y=5+rise;
+    s.simTime+=.12;out.update(s);
+    const [base,path,,,motion]=out.batch.attributes;
+    assert.equal(out.batch.count,6);
+    for(let i=0;i<4;i++){
+      near(base.getY(i),8.1);
+      near(1+motion.getZ(i),run/40);near(motion.getW(i),rise/40);
+    }
+    near(path.getZ(0),40);near(base.getY(4),8.1+rise);
+    assert.ok(out.particles.live>0);
+    const p=out.particles.system.particles[0],k=p.forceKinematics;
+    near(p.position.x,run*k[0]-rise*k[1]);
+    near(p.position.y,8.3+rise*k[0]+run*k[1]);
+    const tail=18+Math.max(0,k[50]-1)*3,stream=out.particles.flowStream.array;
+    near(stream[5],6/40*(rise*(k[tail]-k[0])+run*(k[tail+1]-k[1])));
+  }
 });
 
 test('countermeasure variants use their real diversion origin and only ECM follows the transmitting hull',()=>{

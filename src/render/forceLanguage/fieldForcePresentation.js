@@ -159,6 +159,9 @@ export class FieldForcePresentation {
       slot.seed.expireAt=finite(seed?.expireAt,this.time);
     }
     slot.x=field.center.x;slot.z=field.center.z;slot.radius=field.radius;
+    slot.y=BURST_STYLE[field.kind]?finite(field.center.y):field.kind==='seed'?finite(state.massSeed?.lockPos?.y)+0.45:0.45;
+    slot.pitch=finite(field.pitch);
+    slot.noseWidth=BURST_STYLE[field.kind]?finite(field.halfWidth):0;
     const dx=finite(field.dir?.x,1),dz=finite(field.dir?.z);
     slot.angle=Math.abs(dx)+Math.abs(dz)>1e-6?Math.atan2(dz,dx):0;
     this.stats.active++;
@@ -242,7 +245,10 @@ export class FieldForcePresentation {
       // Cull before the environment query: an off-screen field draws nothing, so it must not pay
       // for the nearby-body search (the bounded lane scan) or the body uniform writes.
       if(cull){
-        this.sphere.center.set(this.local.x,0.45,this.local.z);this.sphere.radius=s.radius*1.12;
+        this.sphere.center.set(this.local.x,s.y,this.local.z);
+        this.sphere.radius=s.noseWidth
+          ? Math.hypot(s.radius,s.noseWidth+s.radius*Math.tan(s.field.halfAngleRad))+1
+          : s.radius*1.12;
         if(!this.frustum.intersectsSphere(this.sphere)){stats.culled++;continue;}
       }
       this._environment(s,state);
@@ -273,6 +279,9 @@ export class FieldForcePresentation {
         const p=this.particleBurst;s.particlePulse=pulse;
         p.kind=shapeOfFieldKind(s.kind)==='sheet'?'skim':shapeOfFieldKind(s.kind);p.x=this.local.x;p.z=this.local.z;
         p.dx=Math.cos(s.angle);p.dz=Math.sin(s.angle);p.radius=s.kind==='seed'?Math.min(s.radius*.33,14):s.radius;
+        p.y=s.y+.25;
+        // Free motes travel in XZ. Keep them at the throat on a pitched burst.
+        if(s.pitch&&s.noseWidth)p.radius=Math.min(p.radius,s.noseWidth);
         p.halfAngle=s.field.halfAngleRad;p.halfWidth=s.field.halfWidth;
         p.seed=s.character+Math.imul(pulse,2654435761)/4294967296;
         p.count=Math.max(7,Math.floor(28/Math.sqrt(Math.max(1,stats.active))));p.strength=s.field.engaged?1.12:.85;
@@ -432,7 +441,7 @@ export class FieldForcePresentation {
     // Positional recipe descriptors avoid per-surface option objects in the render loop.
     // Slots, geometry, float buffers and colors are allocated once at owner construction.
     const d=this.descriptor,c=this.tint;
-    d[0]=this.local.x+x;d[1]=0.45;d[2]=this.local.z+z;d[3]=this.orientation;
+    d[0]=this.local.x+x;d[1]=this.slot.y??0.45;d[2]=this.local.z+z;d[3]=this.orientation;
     d[4]=type;d[5]=a0;d[6]=a1;d[7]=r0;
     d[8]=r1;d[9]=width;d[10]=lift;d[11]=bow;
     d[12]=c.r;d[13]=c.g;d[14]=c.b;
@@ -441,6 +450,9 @@ export class FieldForcePresentation {
     const variation=working?this.slot.character:0;
     d[16]=flow*(working?0.88+variation*0.24:1);d[17]=phase+variation;d[18]=travel;d[19]=style;
     d[20]=this.reveal;d[21]=taper;
+    // A negative style marks the nose half-width. These live fields always
+    // reveal fully, leaving the reveal channel for the retained flight pitch.
+    if(this.slot.noseWidth){d[19]=-this.slot.noseWidth;d[20]=this.slot.pitch;}
     // Field-only shape limits occupy the legacy envelope/pitch channels. Legacy weapon
     // descriptors are unchanged; the lifecycle branch constrains the decorative volume
     // to its actual circle, sector or parallel intake rectangle after deformation.
@@ -514,10 +526,10 @@ export class FieldForcePresentation {
   }
   _cone(s){
     const r=this.radius,half=Math.max(.02,Math.min(1.5,finite(s.field.halfAngleRad,.56)));
-    // Sector footprint, not an overshooting triangular end-cap. Banks end at radial R.
+    // The burst shader measures r along the nose axis, including the end cap.
     for(let side=-1;side<=1;side+=2){
       if(!this.releasing){this.role=FIELD_ROLE.BOUNDARY;this._member('truth');
-        this._surface(1,side*half,0,r*.025,r*.994,r*.005,0,0,0,0,0,.83,0,0,0);
+        this._surface(1,side*half,0,0,r,r*.005,0,0,0,0,0,.83,0,0,0);
         this.role=FIELD_ROLE.BODY;}
       this.phaseOffset=side*.21;this._member('membrane');
       this._surface(1,side*half*.83,0,r*.035,r*.95,Math.min(5.8,r*half*.23),Math.min(4.5,r*.04),0,side*.18,0,1,.9);
@@ -525,7 +537,7 @@ export class FieldForcePresentation {
       this._surface(1,side*half*.46,0,r*.065,r*.88,Math.min(2.7,r*half*.15),-Math.min(2,r*.018),0,side*.32,0,1,.72);
     }
     if(!this.releasing){this.role=FIELD_ROLE.BOUNDARY;this._member('truth');
-      this._surface(0,-half,half,r*.994,r*.994,r*.005,0,0,0,0,0,.72,0,0,0);
+      this._surface(0,-half,half,r,r,r*.005,0,0,0,0,0,.72,0,0,0);
       this.role=FIELD_ROLE.BODY;}
     this._member('membrane');
     for(let i=0;i<3;i++){

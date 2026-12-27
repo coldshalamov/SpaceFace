@@ -5,8 +5,8 @@ import { SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
 import { ForceParticleFlow } from './vfx/forceParticleFlow.js';
 import { ActionPrimitiveComposer, actionPrimitiveForVerb } from './vfx/actionPrimitives.js';
 import { ADDITIONAL_ACTION_VFX_RECIPES, resolveAdditionalActionVfxReceipt, committedAttackLaneReceipt } from './vfx/actionEventRecipes.js';
-import { presentedAnchorXZ, presentedAnchorRot } from './presentedAnchor.js';
-import { presentedAlpha } from './presentedFrameRecord.js';
+import { presentedAnchorXZ } from './presentedAnchor.js';
+import { presentedAlpha, readPresentedLinePose } from './presentedFrameRecord.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { modelTruthNozzleOrigin, modelTruthPlumeSocketName, modelTruthSocketWorld } from '../data/modelTruth.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
@@ -130,6 +130,16 @@ function localOffset(pos,body,out,prefix){
   out[prefix+'x']=c*dx+s*dz;out[prefix+'z']=-s*dx+c*dz;
 }
 
+function actionPose(body,state,alpha,out){
+  // A single drawn sample for translation, height and heading. Never
+  // bridge a missing row with scratch left by a different attachment.
+  out.y=finite(body.pos.y);out.rot=finite(body.rot);
+  const pose=state.render?.frameRecord?.presented?.(body.id,out);
+  if(pose)return pose;
+  out.misses=3;
+  return readPresentedLinePose(body,alpha,state,out);
+}
+
 export class ActionVfx {
   constructor(scene,toLocal=null){
     this.batch=new SweptSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers',fieldVolume:true});
@@ -137,15 +147,15 @@ export class ActionVfx {
     this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
     this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
-    this.anchor={x:0,z:0};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
+    this.anchor={x:0,y:0,z:0,rot:0,misses:3};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
     this.bodyBounds=new THREE.Box3();this.bodyCenter=new THREE.Vector3();
     this.time=0;this.serial=0;this.live=0;this.disposed=false;
     // CW-TELLS: reused lane-admission scratch — filled only when the wedge count is over the cap.
     this._laneScratch=[];
     this._laneAdmitted=new Set();
     this.slots=Array.from({length:32},()=>({alive:false,event:null,kind:null,id:null,sourceId:null,attached:false,born:0,last:0,
-      x:0,y:0,z:0,sx:0,sz:0,radius:1,angle:0,angleOffset:0,seed:0,recipe:null,particlePulse:-1,
-      tx:0,tz:0,ox:0,oz:0,target:null,source:null,targetGeneration:null,sourceGeneration:null,
+      x:0,y:0,z:0,sx:0,sy:0,sz:0,radius:1,angle:0,angleOffset:0,seed:0,recipe:null,particlePulse:-1,
+      tx:0,ty:0,tz:0,ox:0,oy:0,oz:0,target:null,source:null,targetGeneration:null,sourceGeneration:null,
       socket:null,sourceSocket:null,hasSource:false,splitRays:0,
       provenance:'none',sourceProvenance:'none',cmEffect:null,cmUntil:0,cmClosingAt:-1,committedLane:null}));
   }
@@ -205,7 +215,8 @@ export class ActionVfx {
     if(recipe.verb==='arm')slot.radius=Math.max(6,slot.radius*1.5);
     if(recipe.verb==='shove')slot.radius=Math.max(8,Math.min(24,finite(p.blastRadius,100)*.14));
     const heading=valid(p.direction)?p.direction:valid(p.dir)?p.dir:valid(p.normal)?p.normal:null;
-    this.anchor.y=0;
+    let targetY=finite(target?.pos?.y);
+    this.anchor.y=targetY;
     slot.angle=heading?Math.atan2(heading.z,heading.x):Math.hypot(finite(target?.vel?.x),finite(target?.vel?.z))>1
       ?Math.atan2(target.vel.z,target.vel.x):finite(target?.rot,finite(source?.rot));
     slot.provenance=contact?'receipt':target?'body':'field';
@@ -215,7 +226,8 @@ export class ActionVfx {
       const socketName=p.socketName??modelTruthPlumeSocketName(target);
       slot.socket=socketName?target.view?.root?.getObjectByName?.(socketName):null;
       const nozzle=!contact?modelTruthNozzleOrigin(target):null;
-      if(nozzle){pos=nozzle;slot.provenance='measured-nozzle';}
+      // Census helpers return world XZ and a hull-local socket height.
+      if(nozzle){nozzle.y=targetY+finite(nozzle.y);pos=nozzle;slot.provenance='measured-nozzle';}
       else if(!contact){
         this.anchor.x=target.pos.x-Math.cos(finite(target.rot))*slot.radius*.85;
         this.anchor.z=target.pos.z-Math.sin(finite(target.rot))*slot.radius*.85;pos=this.anchor;slot.provenance='aft-body-port';
@@ -242,6 +254,9 @@ export class ActionVfx {
           // Bounds are measured from the drawn receiver once per receipt. Retain the resulting
           // body-local face contact so later movement/rotation requires no mesh traversal.
           const box=this.bodyBounds,center=box.getCenter(this.bodyCenter);
+          // The measured face belongs to the drawn root, which can be
+          // between simulation ticks. Subtract its own world elevation.
+          targetY=root.matrixWorld.elements[13];
           const tx=Math.abs(dx)>1e-6?(box.max.x-box.min.x)*.5/Math.abs(dx):Infinity;
           const tz=Math.abs(dz)>1e-6?(box.max.z-box.min.z)*.5/Math.abs(dz):Infinity;
           const travel=Math.min(tx,tz);readFrameOrigin(state,this.origin);
@@ -266,9 +281,13 @@ export class ActionVfx {
       slot.angle=a;
       if(recipe.surfaceWork)slot.attached=target.alive!==false;
     }
-    slot.x=pos.x;slot.y=finite(pos.y);slot.z=pos.z;
-    slot.tx=slot.tz=slot.ox=slot.oz=0;
-    if(slot.attached)localOffset(pos,target,slot,'t');
+    slot.x=pos.x;slot.y=finite(pos.y,slot.attached?targetY:0);slot.z=pos.z;
+    slot.tx=slot.ty=slot.tz=slot.ox=slot.oy=slot.oz=0;
+    if(slot.attached){
+      localOffset(pos,target,slot,'t');
+      // A delayed ECM receipt describes launch height, not a local port.
+      if(name!=='countermeasure:deployed')slot.ty=slot.y-targetY;
+    }
     slot.angleOffset=slot.angle-finite(target?.rot);
     const sourcePoint=valid(p.sourcePos)?p.sourcePos:valid(p.socketPos)?p.socketPos:null;
     const sourceName=p.sourceSocketName;
@@ -278,11 +297,15 @@ export class ActionVfx {
     slot.hasSource=!!valid(start);
     slot.sourceProvenance=sourcePoint?'receipt':measured||slot.sourceSocket?'socket':well?'field':source?'body':'none';
     if(!start)start=pos;
+    const sourceY=finite(source?.pos?.y);
     slot.sx=start.x;slot.sz=start.z;
+    slot.sy=measured?sourceY+finite(measured.y):finite(start.y,slot.sourceProvenance==='field'?0:sourceY);
     if(source&&valid(source.pos)){
+      slot.oy=slot.sy-sourceY;
       // With no authored source port, meet the nearer hull surface rather than originate
       // inside its centre. This approximation is bounded and follows its actual body.
-      if(!sourcePoint&&!measured&&!well&&source!==target){
+      if(!sourcePoint&&!measured&&!well&&source!==target
+        &&(pos.x!==source.pos.x||pos.z!==source.pos.z||slot.y===sourceY)){
         const a=Math.atan2(pos.z-source.pos.z,pos.x-source.pos.x),r=finite(source.radius,0)*.82;
         slot.sx+=Math.cos(a)*r;slot.sz+=Math.sin(a)*r;
       }
@@ -320,9 +343,10 @@ export class ActionVfx {
     const target=entity(state,s.id);
     if(s.attached&&target===s.target&&(target?.occupantGeneration??null)===s.targetGeneration
       &&target?.alive!==false&&valid(target?.pos)){
-      const rot=presentedAnchorRot(target,alpha,-1,state),c=Math.cos(rot),a=Math.sin(rot);
-      presentedAnchorXZ(target,alpha,this.anchor,-1,state);
-      s.x=this.anchor.x+c*s.tx-a*s.tz;s.z=this.anchor.z+a*s.tx+c*s.tz;
+      const pose=actionPose(target,state,alpha,this.anchor);
+      const rot=finite(pose.rot,finite(target.rot)),c=Math.cos(rot),a=Math.sin(rot);
+      s.x=pose.x+c*s.tx-a*s.tz;s.z=pose.z+a*s.tx+c*s.tz;
+      s.y=finite(pose.y,finite(target.pos.y))+s.ty;
       s.angle=rot+s.angleOffset;
       s.radius=Math.max(2.5,Math.min(24,finite(target.radius,s.radius)))*(s.recipe.verb==='arm'?1.5:1);
       if(s.socket?.parent){
@@ -337,12 +361,13 @@ export class ActionVfx {
     const source=entity(state,s.sourceId);
     if(source===s.source&&(source?.occupantGeneration??null)===s.sourceGeneration
       &&source?.alive!==false&&valid(source?.pos)&&s.sourceProvenance!=='field'){
-      const rot=presentedAnchorRot(source,alpha,-1,state),c=Math.cos(rot),a=Math.sin(rot);
-      presentedAnchorXZ(source,alpha,this.anchor,-1,state);
-      s.sx=this.anchor.x+c*s.ox-a*s.oz;s.sz=this.anchor.z+a*s.ox+c*s.oz;
+      const pose=actionPose(source,state,alpha,this.anchor);
+      const rot=finite(pose.rot,finite(source.rot)),c=Math.cos(rot),a=Math.sin(rot);
+      s.sx=pose.x+c*s.ox-a*s.oz;s.sz=pose.z+a*s.ox+c*s.oz;
+      s.sy=finite(pose.y,finite(source.pos.y))+s.oy;
       if(s.sourceSocket?.parent){
         s.sourceSocket.getWorldPosition(this.socketWorld);
-        s.sx=this.socketWorld.x+this.origin.x;s.sz=this.socketWorld.z+this.origin.z;
+        s.sx=this.socketWorld.x+this.origin.x;s.sz=this.socketWorld.z+this.origin.z;s.sy=this.socketWorld.y;
       }
     }
   }
@@ -453,7 +478,7 @@ export class ActionVfx {
     surfaces:this.batch.count,particles:this.particles.live,capacity:this.slots.length,
     instances:this.slots.filter(s=>s.alive).map(s=>({event:s.event,kind:s.kind,id:s.id,sourceId:s.sourceId,
       primitive:s.recipe.primitive,provenance:s.provenance,sourceProvenance:s.sourceProvenance,
-      born:s.born,last:s.last,x:s.x,y:s.y,z:s.z,sx:s.sx,sz:s.sz,angle:s.angle}))};}
+      born:s.born,last:s.last,x:s.x,y:s.y,z:s.z,sx:s.sx,sy:s.sy,sz:s.sz,angle:s.angle}))};}
   reproject(dx,dz){this.batch.reproject(dx,dz);this.particles.reproject(dx,dz);}
   clear(){for(const s of this.slots)s.alive=false;this.live=0;this.particles.clear();this.batch.begin(this.time);this.batch.end();}
   dispose(){if(this.disposed)return;this.particles.dispose();this.batch.dispose();this.disposed=true;this.live=0;}

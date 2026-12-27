@@ -74,6 +74,31 @@ export function lockLineageSuppressed(combat, targetId, simTime) {
  */
 export const BREAK_RELOCK_S = 0.6;
 export const BREAK_RELOCK_CONE_RAD = 100 * Math.PI / 180;
+const BREAK_RELOCK_COS = Math.cos(BREAK_RELOCK_CONE_RAD);
+
+function distanceSquared3D(a, b) {
+  const dx = a.x - b.x, dz = a.z - b.z, dy = (a.y || 0) - (b.y || 0);
+  return dx * dx + dz * dz + dy * dy;
+}
+
+function seekerFacingTarget(p, ship) {
+  const vx = Number.isFinite(p.vel?.x) ? p.vel.x : 0;
+  const vy = Number.isFinite(p.vel?.y) ? p.vel.y : 0;
+  const vz = Number.isFinite(p.vel?.z) ? p.vel.z : 0;
+  const dx = ship.pos.x - p.pos.x, dz = ship.pos.z - p.pos.z;
+  const dy = (ship.pos.y || 0) - (p.pos.y || 0);
+  if (vy || dy) {
+    // Same cone as spatial missile guidance, including straight climbs and dives.
+    const speed = Math.hypot(vx, vy, vz), range = Math.hypot(dx, dy, dz);
+    return speed > 1e-6 && range > 0
+      && vx * dx + vy * dy + vz * dz >= BREAK_RELOCK_COS * speed * range;
+  }
+  if (Math.hypot(vx, vz) <= 1e-6) return false;
+  let off = Math.atan2(dz, dx) - Math.atan2(vz, vx);
+  while (off > Math.PI) off -= Math.PI * 2;
+  while (off < -Math.PI) off += Math.PI * 2;
+  return Math.abs(off) <= BREAK_RELOCK_CONE_RAD;
+}
 
 function clearBreakHeld(d) {
   delete d._breakHeldTargetId;
@@ -155,15 +180,7 @@ export function relockBrokenSeekers(state, at = null) {
       clearBreakHeld(d);
       continue;
     }
-    const vx = p.vel && Number.isFinite(p.vel.x) ? p.vel.x : 0;
-    const vz = p.vel && Number.isFinite(p.vel.z) ? p.vel.z : 0;
-    if (Math.hypot(vx, vz) <= 1e-6) { remaining++; continue; }
-    const heading = Math.atan2(vz, vx);
-    const toShip = Math.atan2(ship.pos.z - p.pos.z, ship.pos.x - p.pos.x);
-    let off = toShip - heading;
-    while (off > Math.PI) off -= Math.PI * 2;
-    while (off < -Math.PI) off += Math.PI * 2;
-    if (Math.abs(off) <= BREAK_RELOCK_CONE_RAD) {
+    if (seekerFacingTarget(p, ship)) {
       d.targetId = d._breakHeldTargetId;
       d.targetGeneration = d._breakHeldGeneration != null
         ? d._breakHeldGeneration : targetIdentityGeneration(ship);
@@ -454,7 +471,7 @@ export const countermeasures = {
       // not the hull. A boost drop's body carries the hull velocity, so the point rides
       // that line; a buoy placed while not boosting stays where it was dropped.
       const center = cfg.kind === 'decoy'
-        ? { x: cm.effect.originX, z: cm.effect.originZ } : e.pos;
+        ? diversionPoint(cm.effect) : e.pos;
       const projectiles = projectilesNear(state, center, cfg.radius, this._projectileScratch);
       if (projectiles === this._projectileScratch) this._diag.effectSpatialQueries++;
       this._diag.projectileCandidates += projectiles.length;
@@ -463,15 +480,14 @@ export const countermeasures = {
         const d = p.data;
         if (!d || d.kind !== 'missile') continue;
         // A decoy is a place, not a ship: its pull is measured from the buoy, not the broadcaster.
-        const dx = p.pos.x - center.x, dz = p.pos.z - center.z;
-        if (dx * dx + dz * dz > r2) continue; // outside the effect radius
+        if (distanceSquared3D(p.pos, center) > r2) continue;
         if (cfg.kind === 'chaff' || cfg.kind === 'decoy') {
           // Chaff answers the defeated lineage: a second shooter's missile keeps its own solution.
           // A decoy buoy is placed bait — it re-baits ANY seeker that crosses its water, lock or no.
           // A seeker already on a moving buoy has to chase the body, not the drop point.
           // This refresh does not roll again, so a later missile still sees the same draw.
           if (cfg.kind === 'decoy' && d.diverted === true && d.targetId === cm.effect.decoyId) {
-            d.divertPos = { x: cm.effect.originX, z: cm.effect.originZ };
+            d.divertPos = diversionPoint(cm.effect);
           }
           const rng = state.rng;
           const bites = cfg.kind === 'decoy' ? true : missileMatchesLineage(d, cm.effect.lineage, p);
@@ -483,10 +499,7 @@ export const countermeasures = {
             d.targetId = cm.effect.decoyId;
             d.diverted = true;
             d.guidanceBroken = true;
-            d.divertPos = {
-              x: cm.effect.originX,
-              z: cm.effect.originZ,
-            };
+            d.divertPos = diversionPoint(cm.effect);
             if (!alreadyBroken && this.bus && state.playerId != null) {
               const ownerId = p.ownerId != null ? p.ownerId : d.ownerId;
               if (ownerId === state.playerId) {
@@ -574,6 +587,7 @@ export const countermeasures = {
         // The receipt owns the missile's own point (and motion) — the target is about to be
         // retired, so listeners must never have to reach back through the entity index.
         const interceptPos = { x: target.pos.x, z: target.pos.z };
+        if (Number.isFinite(target.pos.y)) interceptPos.y = target.pos.y;
         const tv = target.vel;
         const interceptDir = tv && Number.isFinite(tv.x) && Number.isFinite(tv.z)
           ? { x: tv.x, z: tv.z } : undefined;
@@ -658,12 +672,15 @@ export const countermeasures = {
       body: cfg.kind === 'decoy' ? decoyDropBody(e, { x: originX, z: originZ }) : null,
     };
     cm.effectT = cfg.durationS;
+    if (hasDecoyPoint && Number.isFinite(e.pos.y)) cm.effect.originY = e.pos.y;
     cm.cooldownT = cfg.cooldownS;
 
     // Emit for VFX (chaff puff / ECM shimmer) + audio + a HUD cue.
     this._cmQuiet = null;
     this.bus.emit('countermeasure:deployed', {
       shipId: e.id, kind: cfg.kind, x: e.pos.x, z: e.pos.z,
+      // A released diversion stays at launch height even if the next frame has climbed.
+      y: Number.isFinite(e.pos.y) ? e.pos.y : 0,
       radius: cfg.radius, durationS: cfg.durationS, decoyId,
       brokenLockShipId,
     });
@@ -720,8 +737,7 @@ export const countermeasures = {
       const d = p.data;
       if (d && d.kind === 'missile' && d.targetId === e.id) {
         // Close enough to matter? Deploy if within 2× a rough missile travel band.
-        const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
-        if (dx * dx + dz * dz < 900 * 900) return true;
+        if (distanceSquared3D(p.pos, e.pos) < 900 * 900) return true;
       }
     }
     return false;
@@ -882,8 +898,7 @@ function nearestInterceptableProjectile(projectiles, ship, radius, arcRad = Math
     // Eligibility precedes priority: a nearer rear missile must not mask the forward
     // contact this mount can actually answer. Servo rings keep their full coverage.
     if (!projectileInArc(p, ship, arcRad)) continue;
-    const dx = p.pos.x - ship.pos.x, dz = p.pos.z - ship.pos.z;
-    const d2 = dx * dx + dz * dz;
+    const d2 = distanceSquared3D(p.pos, ship.pos);
     if (d2 > r2) continue;
     if (p.data && p.data.kind === 'missile') {
       if (d2 < bestMissileD2) {
@@ -939,6 +954,13 @@ export function chaffDecoyPoint(e) {
     x: px + Math.cos(back) * CHAFF_DECOY_BACK + Math.cos(side) * CHAFF_DECOY_SIDE,
     z: pz + Math.sin(back) * CHAFF_DECOY_BACK + Math.sin(side) * CHAFF_DECOY_SIDE,
   };
+}
+
+// Keep planar receipts planar, but preserve an explicit zero on a release at deck height.
+function diversionPoint(effect) {
+  const point = { x: effect.originX, z: effect.originZ };
+  if (Number.isFinite(effect.originY)) point.y = effect.originY;
+  return point;
 }
 
 // The numbers are copied. The ship's later braking must not drag the buoy back.

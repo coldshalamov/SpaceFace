@@ -30,6 +30,45 @@ import { flightV3 } from '../src/systems/flightV3.js';
 
 const GRAVITY = resolveHullBurst('gravity', 1);
 
+test('height and side share the opening, with level range and nose padding preserved', () => {
+  const player = { pos: { x: 0, y: 100, z: 0 }, radius: 12, rot: 0, pitch: 1 };
+  const at = (x, y, z) => hullBurstWedgeHit(GRAVITY, player, { pos: { x, y, z }, radius: 4 });
+  assert.ok(at(91, 100, 0), 'pitch is cosmetic outside chase, including at maximum reach');
+  assert.equal(at(91.01, 100, 0), null);
+  assert.ok(at(12, 120, 0), 'nose width plus half the target radius is inclusive');
+  assert.ok(at(12, 100, 20));
+  assert.equal(at(12, 116, 16), null, 'a diagonal must fit the same circular section');
+  assert.equal(at(50, 170, 0), null);
+  assert.equal(at(50, 30, 0), null);
+});
+
+test('chase burst follows the nose up and down, including the rotated far edge', () => {
+  for (const pitch of [Math.PI / 4, -Math.PI / 4]) {
+    const player = { pos: { x: 0, y: 100, z: 0 }, radius: 12, rot: Math.PI / 2, _chaseFlight: true, pitch };
+    for (const kind of ['gravity', 'lance', 'grip']) {
+      const def = resolveHullBurst(kind);
+      const at = (along, side = 0) => hullBurstWedgeHit(def, player, { radius: 0,
+        pos: { x: side, y: 100 + along * Math.sin(pitch), z: along * Math.cos(pitch) } });
+      assert.ok(at(65));
+      assert.equal(at(-50), null);
+      const reach = 12 + def.reachWu, width = def.noseWidthWu + def.reachWu * Math.tan(def.halfAngleRad);
+      assert.ok(at(reach, width));
+      assert.equal(at(reach, width + .01), null);
+      assert.equal(at(reach + .01), null);
+      assert.equal(hullBurstWedgeHit(def, player, { radius: 0, pos: { x: 0, y: 100, z: 60 } }), null);
+    }
+  }
+});
+
+test('Event Horizon measures spherical range from the hull centre independent of pitch', () => {
+  const def = resolveHullBurst('saucer_horizon');
+  const player = { pos: { x: 0, y: 100, z: 0 }, radius: 12, _chaseFlight: true, pitch: 0.8 };
+  const at = (x, y) => hullBurstWedgeHit(def, player, { radius: 4, pos: { x, y, z: 0 } });
+  assert.ok(at(-def.reachWu - 4, 100));
+  assert.ok(at(0, 100 + def.reachWu + 4));
+  assert.equal(at(10, 100 + def.reachWu + 4), null);
+});
+
 function harness({ fitted = 'gravity', playerVel = { x: 0, z: 0 }, docked = false, integrate = false, boostBurst } = {}) {
   const player = {
     id: 1, alive: true, type: 'ship', team: 1, pos: { x: 0, z: 0 }, vel: { ...playerVel }, rot: 0, radius: 12,

@@ -1,4 +1,5 @@
 import { successfulPickupAmount } from '../../core/pickupAcceptance.js';
+import { finite } from '../../core/math.js';
 import { WORLD_CUE_ACTION_RECIPE, resolveWorldCueReceipt } from './worldCueRecipes.js';
 
 import { powerIdentity } from '../../data/vfxProfiles.js';
@@ -196,7 +197,8 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
 
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const body = (state,id) => state.entities?.get?.(id);
-const copyPoint = p => ({x:p.x,z:p.z});
+const atHeight = (x,z,y) => Number.isFinite(y) ? {x,y,z} : {x,z};
+const copyPoint = p => atHeight(p.x,p.z,p.y);
 
 /** Validated committed-run geometry carried by the actual telegraph, not an inferred target. */
 export function committedAttackLaneReceipt(name, p, state) {
@@ -285,7 +287,8 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
     const a=dx||dz?Math.atan2(dz,dx):collector.rot||0,r=collector.radius||6;
     const nx=Math.cos(a),nz=Math.sin(a);
     return {...p,targetId:collector.id,sourceId:p.pickupId,sourcePos:copyPoint(p.pos),
-      pos:{x:collector.pos.x+nx*r,z:collector.pos.z+nz*r,y:1.5},direction:{x:-nx,z:-nz},attachToTarget:true};
+      pos:{x:collector.pos.x+nx*r,z:collector.pos.z+nz*r,y:finite(collector.pos.y)+1.5},
+      direction:{x:-nx,z:-nz},attachToTarget:true};
   }
   if (name === 'countermeasure:deployed') {
     const ship=body(state,p.shipId), cm=ship?.data?.cm, effect=cm?.effect;
@@ -294,9 +297,10 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
     // ECM instead follows its real transmitting hull. Receipt x/z is only hull centre.
     const durationS = Number.isFinite(cm.effectT) ? cm.effectT
       : Number.isFinite(p.durationS) ? p.durationS : effect.cfg?.durationS;
+    const pos=atHeight(effect.originX,effect.originZ,Number.isFinite(p.y)?p.y:ship.pos?.y);
     return {...p,targetId:ship.id,sourceId:ship.id,
       countermeasureEffect:effect, durationS,
-      pos:{x:effect.originX,z:effect.originZ},attachToTarget:p.kind==='ecm',
+      pos,attachToTarget:p.kind==='ecm',
       direction:{x:-Math.cos(ship.rot||0),z:-Math.sin(ship.rot||0)}};
   }
   if (name==='pds:intercept') {
@@ -507,8 +511,11 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
   if (name === 'massline:playerLineCut') {
     const a = body(state, p.ownerId), b = body(state, p.targetId);
     if (point(a?.pos) && point(b?.pos)) {
-      return { ...p, sourceId: p.cutterId ?? a.id, targetId: a.id, attachToTarget: true,
-        pos: { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 } };
+      const pos = { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 };
+      if (Number.isFinite(a.pos.y) || Number.isFinite(b.pos.y)) {
+        pos.y = (finite(a.pos.y) + finite(b.pos.y)) / 2;
+      }
+      return { ...p, sourceId: p.cutterId ?? a.id, targetId: a.id, attachToTarget: true, pos };
     }
     const ship = body(state, state.playerId);
     if (!point(ship?.pos)) return null;
@@ -592,7 +599,7 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
         shipId: p.shipId,
         contactId: p.contactId,
         sliding: p.sliding === true,
-        pos: { x: face.pos.x + dx / distance * face.radius, z: face.pos.z + dz / distance * face.radius },
+        pos: atHeight(face.pos.x + dx / distance * face.radius, face.pos.z + dz / distance * face.radius, ship.pos.y),
         direction: { x: tx * (tail || 1), z: tz * (tail || 1) },
         kind: Math.abs(slip) > 0.1 ? 'skid' : 'glint',
         attachToTarget: false,

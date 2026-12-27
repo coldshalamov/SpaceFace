@@ -129,13 +129,15 @@ test('the intercept receipt carries the missile point and motion once — and no
 });
 
 test('the recipe resolves the receipted intercept point after the target is gone', () => {
-  const { state, cm, seen } = boot();
+  const { state, cm, seen, missile } = boot();
+  missile.pos.y = -36;
   cm.update(DT, state);
   const p = seen.intercepts[0];
+  missile.pos.y = 0;
   state.entities.delete(20); // the bolt is not merely dead — it is out of the index entirely
   const record = resolveAdditionalActionVfxReceipt('pds:intercept', p, state);
   assert.ok(record, 'a confirmed intercept resolves a record');
-  assert.deepEqual(record.pos, { x: 140, z: 30 });
+  assert.deepEqual(record.pos, { x: 140, y: -36, z: 30 });
   assert.equal(record.sourceId, 1, 'the servo hull owns the action');
   assert.equal(record.targetId, null, 'never attaches to a dead target');
   assert.equal(record.attachToTarget, false);

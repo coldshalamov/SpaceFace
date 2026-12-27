@@ -23,6 +23,35 @@ test('flak chooses a reachable forward shot even when a nearer missile crosses a
   system.destroy();
 });
 
+for (const servo of [false, true]) {
+  test(`${servo ? 'servo' : 'flak'} uses flight distance for range and nearest missile`, () => {
+    const ship = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, y: 45, z: 0 }, rot: 0,
+      cap: 20, data: servo ? { fittings: ['mod_pds_servo_s'] } : { weapons: [{ defId: 'wpn_flak_turret_s' }] } };
+    const shot = (id, x, y) => ({ id, type: 'projectile', alive: true, team: 1,
+      pos: { x, y, z: 0 }, data: { kind: 'missile' } });
+    const outside = shot(2, 238, 0), below = shot(3, 5, 0), level = shot(4, 30, 45);
+    const entityList = [ship, outside, below, level];
+    const state = { mode: 'flight', tick: 1, simTime: 1 / 60, input: {}, rng: () => 0,
+      entityList, entities: new Map(entityList.map(e => [e.id, e])) };
+    const system = Object.create(countermeasures);
+    const bus = createBus(), receipts = [];
+    bus.on('pds:intercept', p => receipts.push(p));
+    system.init({ state, bus, helpers: {} });
+    below.alive = level.alive = false;
+    system.update(1 / 60, state);
+    assert.equal(outside.alive, true);
+    assert.equal(ship.cap, 20);
+    assert.equal(receipts.length, 0);
+    below.alive = level.alive = true;
+    state.tick++; state.simTime += 1 / 60;
+    system.update(1 / 60, state);
+    assert.equal(below.alive, true);
+    assert.equal(level.alive, false);
+    assert.deepEqual(receipts[0].pos, level.pos);
+    system.destroy();
+  });
+}
+
 for (const flag of ['destroyed', 'effectiveDisabled']) {
   test(`a ${flag} flak turret cannot intercept through the live countermeasure path`, () => {
     const ship = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, rot: 0,

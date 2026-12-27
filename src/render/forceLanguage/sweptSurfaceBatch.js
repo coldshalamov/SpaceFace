@@ -75,7 +75,18 @@ void main(){
   vec2 p=vec2(cos(a),sin(a))*r;
   vec2 derivative=vec2(cos(a),sin(a))*(iShape.x-iPath.w)*front
     +vec2(-sin(a),cos(a))*r*(iPath.z-iPath.y);
-  if(iPath.x>0.5){
+  // Hull bursts measure depth along the nose, with a finite opening at depth
+  // zero. Negative style stores nose half-width; reveal carries flight pitch.
+  bool burstCone=cycle && iBehavior.x==4.0 && iMotion.w<0.0;
+  float slope=burstCone?tan(iFinish.z):0.0;
+  if(burstCone){
+    bool bank=iPath.x>0.5;
+    float lane=(bank?iPath.y:a)/iFinish.z;
+    float opening=r*slope-iMotion.w;
+    float dr=(iShape.x-iPath.w)*front;
+    p=vec2(r,lane*opening);
+    derivative=vec2(dr,lane*slope*dr+(bank?0.0:(iPath.z-iPath.y)*opening/iFinish.z));
+  }else if(iPath.x>0.5){
     p=vec2(mix(iPath.w,iShape.x,t),sin(PI*t)*iShape.w);
     derivative=vec2(iShape.x-iPath.w,PI*cos(PI*t)*iShape.w);
     mat2 rot=mat2(cos(iPath.y),sin(iPath.y),-sin(iPath.y),cos(iPath.y));
@@ -260,7 +271,19 @@ void main(){
     relative=worldXZ-iPivot.xy;
   }
 
-  if(working && iBehavior.x>1.5){
+  if(burstCone){
+    vec2 q=mat2(ca,-sa,sa,ca)*relative;
+    q.x=clamp(q.x,0.0,iFinish.w);
+    float opening=q.x*slope-iMotion.w;
+    float fit=min(1.0,opening/max(length(vec2(q.y,height)),0.001));
+    q.y*=fit;
+    float cp=cos(iFinish.x),sp=sin(iFinish.x);
+    mat2 pitchRotation=mat2(cp,sp,-sp,cp);
+    vec2 raised=pitchRotation*vec2(q.x,height*fit);
+    relative=mat2(ca,sa,-sa,ca)*vec2(raised.x,q.y);
+    height=raised.y;
+    sectionNormal.xy=pitchRotation*sectionNormal.xy;
+  }else if(working && iBehavior.x>1.5){
     // Deformation cannot invent force outside the authoritative influence area.
     float reach=max(iFinish.w,0.001);
     if(iBehavior.x<4.5){
@@ -291,7 +314,7 @@ void main(){
   // the cool-structure channel are lifecycle-only, so a 24-float legacy descriptor is unchanged.
   vMaterial=vec4(cycle ? iBehavior.w : 1.0, cycle ? floor(iPivot.z) : 0.0, cycle ? iPivot.w : 1.0, 0.0);
   vUv=vec2(t,across); vTint=iTint;
-  vFlow=vec4(iMotion.x,iMotion.y,iMotion.w,iFinish.x);
+  vFlow=vec4(iMotion.x,iMotion.y,iMotion.w,burstCone?1.0:iFinish.x);
   vFront=(radial||conveyor ? smoothstep(0.0,0.13,phase)*(1.0-smoothstep(0.76,1.0,phase)) : 1.0)*(cycle?1.0:iFinish.z)*envelope;
 }`;
 export const SURFACE_FRAGMENT = /* glsl */`

@@ -74,6 +74,9 @@ vec3 actionPoint(float t,float v){
       p.y=sin(curl+twist)*lift*taper;
     }
     p.z+=sin(t*11.0-age*3.3+phase)*width*.12*belly;
+    // Pitch the whole cross-section before yaw. Both a rolled shoulder
+    // and a moving charge use distance along the same three-dimensional span.
+    p.xy+=mat2(iMotion.z,iMotion.w,-iMotion.w,iMotion.z)*p.xy;
   }else if(kind<3.5){
     // A deposited lenticular patch has area and a raised wet/welded rim.
     // Its unequal boundary and vertical seam distinguish it from a flat decal.
@@ -218,7 +221,7 @@ export class ActionPrimitiveComposer {
   constructor(batch, particles, toLocal = null) {
     this.batch=batch;this.particles=particles;this.toLocal=toLocal;this.local={x:0,z:0};
     this.d=new Float32Array(SURFACE_FLOATS);
-    this.burst={kind:'current',x:0,y:1,z:0,dx:1,dz:0,radius:8,seed:0,count:5,life:.5,strength:1,deferUpload:true};
+    this.burst={kind:'current',x:0,y:1,z:0,dx:1,dz:0,pitchCos:1,pitchSin:0,radius:8,seed:0,count:5,life:.5,strength:1,deferUpload:true};
     batch.material.name='SF_ActionPrimitiveMatter';
     batch.material.vertexShader=VERTEX;batch.material.fragmentShader=FRAGMENT;
     batch.material.needsUpdate=true;
@@ -233,21 +236,23 @@ export class ActionPrimitiveComposer {
   // Public composing seam for other receipt owners. Same retained slot contract;
   // reading this alias creates no wrapper, rest array, or bound function per call.
   get piece(){return this._piece;}
-  _piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival=1,cutoff=-.1,heat=1){
+  _piece(kind,x,z,angle,start,end,width,height,bow,side,reach,phase,opacity,arrival=1,cutoff=-.1,heat=1,
+    y=this.slot.y,pitchCos=1,pitchSin=0){
     const d=this.d,s=this.slot,c=s.recipe.color;
     if(this.toLocal)this.toLocal(x,z,this.local);else{this.local.x=x;this.local.z=z;}
-    d[0]=this.local.x;d[1]=s.y+1.1;d[2]=this.local.z;d[3]=angle;
+    d[0]=this.local.x;d[1]=y+1.1;d[2]=this.local.z;d[3]=angle;
     d[4]=kind;d[5]=start;d[6]=end;d[7]=bow;
     d[8]=width;d[9]=height;d[10]=reach;d[11]=phase+s.seed*TAU;
     d[12]=c.r;d[13]=c.g;d[14]=c.b;d[15]=opacity;
-    d[16]=.78+s.seed*.44;d[17]=heat;d[18]=d[19]=0;
+    // Store the difference from identity, leaving flat descriptors unchanged.
+    d[16]=.78+s.seed*.44;d[17]=heat;d[18]=pitchCos-1;d[19]=pitchSin;
     d[20]=arrival;d[21]=cutoff;d[22]=d[23]=0;
     d[24]=s.born;d[25]=s.recipe.life;d[26]=-1;d[27]=1;
     d[28]=0;d[29]=0;d[30]=side;d[31]=0;
     d[32]=this.local.x;d[33]=this.local.z;d[34]=d[35]=0;
     this.batch.add(d);
   }
-  _matter(s,age,reduced,kind,angle,reach,x=s.x,z=s.z){
+  _matter(s,age,reduced,kind,angle,reach,x=s.x,z=s.z,y=s.y,pitchCos=1,pitchSin=0){
     if(reduced||age<.045)return;
     const continuous=s.recipe.continuous;
     const period=continuous?.16:.19;
@@ -256,7 +261,8 @@ export class ActionPrimitiveComposer {
     s.particlePulse=pulse;
     const p=this.burst;
     if(this.toLocal)this.toLocal(x,z,this.local);else{this.local.x=x;this.local.z=z;}
-    p.x=this.local.x;p.y=s.y+1.3;p.z=this.local.z;p.dx=Math.cos(angle);p.dz=Math.sin(angle);
+    p.x=this.local.x;p.y=y+1.3;p.z=this.local.z;p.dx=Math.cos(angle);p.dz=Math.sin(angle);
+    p.pitchCos=pitchCos;p.pitchSin=pitchSin;
     p.kind=kind;p.radius=reach;p.seed=s.seed+pulse*.381966;p.count=kind==='heat'?7:5;
     p.life=Math.min(.78,s.recipe.life*.86);p.strength=.84;p.age=Math.max(0,age-Math.max(.045,pulse*period));
     this.particles.emit(p);
@@ -458,24 +464,26 @@ export class ActionPrimitiveComposer {
       this._piece(4,s.x,s.z,axis+Math.PI,-.80,.80,w*.56,w*.75,0,0,w*.85,seed,alpha*.78,feed,cutoff,1.1);
       this._matter(s,age,reduced,vent?'heat':'cone',axis,length);
     }else if(family==='connection'){
-      const dx=s.x-s.sx,dz=s.z-s.sz,len=Math.hypot(dx,dz),axis=Math.atan2(dz,dx);
+      const sy=s.sy??s.y,dx=s.x-s.sx,dy=s.y-sy,dz=s.z-s.sz;
+      const run=Math.hypot(dx,dz),len=dy?Math.hypot(run,dy):run,axis=Math.atan2(dz,dx);
       if(len>.5&&s.hasSource){
+        const pitchCos=run/len,pitchSin=dy/len;
         const width=clamp(Math.min(r*.24,len*.075),1.15,3.3);
         const cut=verb==='cut';
         // Unequal rolled shoulders remain loaded around an open centre; broad packets
         // cross that gap independently. The six-piece budget includes the end clamps.
         for(let side=-1;side<=1;side+=2)this._piece(2,s.sx,s.sz,axis,0,len,
           width,width*.68,width*.28,0,side,seed+side*1.8,alpha*(cut?.64:.82),
-          clamp(feed-(side+1)*.065),(cut?clamp(progress*1.6)-.1:cutoff)+(side+1)*.035,.86);
+          clamp(feed-(side+1)*.065),(cut?clamp(progress*1.6)-.1:cutoff)+(side+1)*.035,.86,sy,pitchCos,pitchSin);
         for(let i=0;i<2;i++){
           const at=cut?(.17+i*.43)+motion*.16:(flowTime*(.52+s.seed*.15)+i*.49)%1;
           const from=clamp(at),to=Math.min(1,from+.23);
           const opacity=alpha*smooth(from/.08)*(1-smooth((from-.78)/.22));
           this._piece(2,s.sx,s.sz,axis,len*from,len*to,width*.82,width*.62,
             width*.45*Math.sin(i+seed+flowTime*2),cut?(i-1)*w*motion*1.5:0,0,i*2.2,
-            opacity,feed,-.1,1.35);
+            opacity,feed,-.1,1.35,sy,pitchCos,pitchSin);
         }
-        this._matter(s,age,reduced,'transfer',axis,len,s.sx,s.sz);
+        this._matter(s,age,reduced,'transfer',axis,len,s.sx,s.sz,sy,pitchCos,pitchSin);
       }
       // Local clamps close at the received end even without an inferred source.
       for(let side=-1;side<=1;side+=2)this._piece(6,s.x,s.z,a+Math.PI/2,-r*.36,r*.36,

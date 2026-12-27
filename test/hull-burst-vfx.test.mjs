@@ -64,6 +64,50 @@ test('a hit or a held hostage lights the wedge; the record is one reused object 
   assert.equal(hullBurstFieldRecord(stateWith({ kind: 'grip', grip: { targetId: 9 } })).engaged, true);
 });
 
+test('chase wedge keeps the pitched nose, far corners, and color in the live batch and on release', () => {
+  const o = new FieldForcePresentation(new THREE.Scene());
+  const state = stateWith({ kind: 'lance' });
+  const ship = state.entities.get(1);
+  ship.pos.y = 400;
+  // The display mirror carries the pose, not simulation-private flight flags.
+  ship.pitch = Math.PI / 6;
+  const def = resolveHullBurst('lance');
+  const rec = hullBurstFieldRecord(state);
+  assert.equal(rec.center.y, 406);
+  assert.ok(Math.abs(rec.center.x - (100 + 12 * Math.cos(ship.pitch))) < 1e-8);
+  assert.ok(Math.abs(rec.dir.y - .5) < 1e-8);
+  const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 1, 300);
+  camera.position.set(110, 406, 150);
+  camera.updateMatrixWorld();
+  state.render = { camera };
+  state.settings.video = { motionReduce: true, flashReduce: true };
+  o.update(.016, state);
+  assert.equal(o.stats.culled, 0);
+  assert.ok(o.batch.count > 0);
+  const width = def.noseWidthWu + def.reachWu * Math.tan(def.halfAngleRad);
+  assert.ok(o.sphere.radius >= Math.hypot(width, def.reachWu));
+  const attr = name => o.batch.geometry.getAttribute(name);
+  assert.equal(attr('iOrigin').getY(0), 406);
+  assert.equal(attr('iShape').getX(0), def.reachWu);
+  assert.equal(attr('iMotion').getW(0), -def.noseWidthWu);
+  assert.equal(attr('iFinish').getX(0), Math.fround(ship.pitch));
+  const color = new THREE.Color(BURST_STYLE.burst_lance.color);
+  assert.equal(attr('iTint').getX(0), Math.fround(color.r));
+  assert.equal(attr('iTint').getZ(0), Math.fround(color.b));
+  const radial = stateWith({ kind: 'saucer_horizon' });
+  Object.assign(radial.entities.get(1), { pitch: .75, _chaseFlight: true });
+  const ring = hullBurstFieldRecord(radial);
+  assert.deepEqual(ring.center, { x: 100, y: 0, z: 50 });
+  assert.equal(ring.pitch, 0);
+  state.hullBurst.phase = 'ready';
+  state.simTime = .2;
+  o.update(.016, state);
+  assert.ok(o.batch.count > 0);
+  assert.equal(attr('iOrigin').getY(0), 406);
+  assert.equal(attr('iFinish').getX(0), Math.fround(ship.pitch));
+  o.dispose();
+});
+
 test('each burst type has its own tint; nose bursts are cones and the Saucer is radial', () => {
   const colors = Object.values(BURST_STYLE).map((s) => s.color);
   assert.equal(new Set(colors).size, colors.length, 'three different bodies');

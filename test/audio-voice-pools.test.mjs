@@ -481,7 +481,16 @@ test('muted click and rejections still caption ammunition, target and default on
   bus.emit('tether:latchDenied', { reason: 'no-target' });
   bus.emit('beam:denied', { reason: 'heat' });
   bus.emit('tether:latched', { targetId: 2 });
-  assert.deepEqual(captions, ['No ammunition.', 'No valid target.', 'Action refused.']);
+  assert.deepEqual(captions, ['No bombs or impulse charges ready.', 'No valid target.', 'Action refused.']);
+});
+
+test('bomb refusals distinguish a dry socket from missing hangar stock', () => {
+  const { bus } = boot();
+  const captions = [];
+  bus.on('presentation:caption', p => { if (p.channel === 'refusal') captions.push(p.text); });
+  bus.emit('bombs:denied', { ownerId: 1, reason: 'not_loaded', payloadId: 'bomb_emp' });
+  bus.emit('bombs:denied', { reason: 'no_stock', payloadId: 'bomb_emp' });
+  assert.deepEqual(captions, ['That bomb is not loaded.', 'That bomb is out of stock in the hangar.']);
 });
 
 test('real shield restore briefly ducks only gun and engine loops once and next break cuts it', () => {

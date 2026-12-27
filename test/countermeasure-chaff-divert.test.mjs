@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { countermeasures } from '../src/systems/countermeasures.js';
+import { countermeasures, relockBrokenSeekers } from '../src/systems/countermeasures.js';
 import { weapons } from '../src/systems/weapons.js';
 
 const DT = 1 / 60;
@@ -106,4 +106,44 @@ test('chaff writes a decoy off the hull and missiles steer toward it, not straig
   const headingAfter = Math.atan2(missile.vel.z, missile.vel.x);
   assert.notEqual(headingAfter, headingBefore, 'missile must yaw toward the decoy instead of flying straight');
   assert.ok(Math.abs(missile.vel.z) > 1e-6, 'turning onto a starboard-aft decoy must produce a z velocity');
+});
+
+test('chaff steers a seeker up to the released cloud while the pilot descends', () => {
+  const { state, cm, guns, player, missile } = boot();
+  player.pos.y = 45;
+  missile.pos.y = 0;
+  cm.update(DT, state);
+  player.pos.y = -20;
+  assert.equal(missile.data.divertPos.y, 45);
+  guns.update(DT, state);
+  assert.ok(missile.vel.y > 0);
+});
+
+test('a delayed diversion keeps a zero-height release and requires actual cloud range', () => {
+  const { state, cm, player, missile } = boot();
+  player.pos.y = 0;
+  missile.pos.y = 45;
+  missile.pos.x = 379;
+  cm.update(DT, state);
+  assert.equal(missile.data.divertPos, undefined);
+  assert.ok(player.data.cm.effectT > 0);
+  state.input.deployCountermeasure = false;
+  state.tick++; state.simTime += DT;
+  player.pos.y = 45;
+  missile.pos.x = 220;
+  cm.update(DT, state);
+  assert.equal(missile.data.divertPos.y, 0);
+});
+
+test('a broken seeker must face its target vertically before relocking', () => {
+  const { state, player, missile } = boot();
+  player.pos.y = 45;
+  missile.pos = { x: 1, y: 0, z: 0 };
+  missile.vel = { x: -1, y: -90, z: 0 };
+  Object.assign(missile.data, { targetId: null, _breakHeldTargetId: player.id, _breakRelockAt: 1 });
+  assert.equal(relockBrokenSeekers(state), 1);
+  assert.equal(missile.data.targetId, null);
+  missile.vel = { x: 0, y: 90, z: 0 };
+  assert.equal(relockBrokenSeekers(state), 0);
+  assert.equal(missile.data.targetId, player.id);
 });

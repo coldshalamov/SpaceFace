@@ -41,14 +41,19 @@ export function resolveRefusalRecipe(reason) {
   return REFUSAL_VOICE;
 }
 
-export function refusalCaption(reason) {
+export function refusalCaption(reason, eventId) {
+  if (eventId === 'bombs:denied') {
+    if (reason === 'empty_rack') return 'No bombs or impulse charges ready.';
+    if (reason === 'not_loaded') return 'That bomb is not loaded.';
+    if (reason === 'no_stock') return 'That bomb is out of stock in the hangar.';
+  }
   const klass = refusalReasonClass(reason);
   if (klass === 'ammo') return 'No ammunition.';
   if (klass === 'target') return 'No valid target.';
   return 'Action refused.';
 }
-export function captionRefusal(host, reason) {
-  host._emitPresentationCaption?.(refusalCaption(reason), { assertive: true, channel: 'refusal' });
+export function captionRefusal(host, reason, eventId) {
+  host._emitPresentationCaption?.(refusalCaption(reason, eventId), { assertive: true, channel: 'refusal' });
 }
 
 const REFUSAL_ROW = Object.freeze({
@@ -830,7 +835,7 @@ export function playAuthoredVerbCue(host, id, payload) {
   });
   // Admission already suppressed held-key repeats. Caption the refusal even if
   // the UI bus, the entire mix, or the audio context is silent.
-  if (row.shape === REFUSAL_SHAPE) captionRefusal(host, payload?.reason);
+  if (row.shape === REFUSAL_SHAPE) captionRefusal(host, payload?.reason, id);
   return played;
 }
 

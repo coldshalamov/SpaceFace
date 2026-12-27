@@ -265,6 +265,37 @@ test('collection respects overlap, grace, flight, life, docking and attachment, 
   assert.equal(h.pickups.length, 2);
 });
 
+test('an elevated charge cell keeps its height through safe placement and only pays on unlatched 3D contact', () => {
+  const h = harness(); stopRegen(h);
+  h.player.cap = 1;
+  h.player.pos.y = -12;
+  h.player.vel.x = 180;
+  const { cell } = massKill(h, { pos: { x: 14, y: -12, z: 0 } });
+  assert.equal(h.kills.at(-1).pos.y, -12);
+  assert.ok(cell.pos.x !== 14 || cell.pos.z !== 0, 'the cell cleared the swept path');
+  assert.equal(cell.pos.y, -12, 'horizontal reseating retained the kill height');
+  h.state.simTime = cell.data.chargeCell.collectAfter + DT;
+  h.player.vel.x = 0;
+  overlap(h, cell);
+  h.player.pos.y = cell.pos.y + h.player.radius + cell.radius + 1;
+  h.owner.update(DT, h.state);
+  assert.equal(cell.alive, true, 'passing above the cell at identical XZ misses it');
+  assert.equal(h.player.cap, 1);
+
+  h.player.pos.y = cell.pos.y;
+  h.state.combat.attachments.byId.fixture = { state: 'active', ownerId: h.player.id, targetId: cell.id };
+  h.owner.update(DT, h.state);
+  assert.equal(cell.alive, true, 'even exact contact cannot consume a latched cell');
+  assert.equal(h.pickups.length, 0);
+  h.state.combat.attachments.byId.fixture.state = 'broken';
+  h.owner.update(DT, h.state);
+  h.owner.update(DT, h.state);
+  assert.equal(cell.alive, false);
+  assert.equal(h.player.cap, 1 + CELL_SHARE * h.player.capMax);
+  assert.equal(h.pickups.length, 1);
+  assert.deepEqual(h.pickups[0].pos, { x: cell.pos.x, y: -12, z: cell.pos.z });
+});
+
 test('a newborn charge cell clears the pilot’s swept path and still collides and collects later', async () => {
   const h = harness(); stopRegen(h);
   h.player.cap = 1;

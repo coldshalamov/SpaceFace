@@ -15,8 +15,9 @@ import { finite } from '../../core/math.js';
 const record = {
   id: 'hullburst',
   kind: 'burst_gravity',
-  center: { x: 0, z: 0 },
-  dir: { x: 1, z: 0 },
+  center: { x: 0, y: 0, z: 0 },
+  dir: { x: 1, y: 0, z: 0 },
+  pitch: 0,
   radius: 1,
   halfAngleRad: 0.5,
   halfWidth: 0,
@@ -34,14 +35,19 @@ export function hullBurstFieldRecord(state) {
   const def = derived && derived.hullBurstKind ? resolveHullBurst(derived.hullBurstKind, derived.hullBurstRank) : null;
   if (!def) return null;
   const rot = finite(player.rot);
-  const dx = Math.cos(rot);
-  const dz = Math.sin(rot);
+  const pitch = def.shape !== 'radial' ? finite(player.pitch) : 0;
+  const dx = Math.cos(rot) * Math.cos(pitch);
+  const dz = Math.sin(rot) * Math.cos(pitch);
   const nose = def.shape === 'radial' ? 0 : finite(player.radius, 12);
   record.kind = `burst_${def.id}`;
   record.center.x = finite(player.pos.x) + dx * nose;
+  record.center.y = finite(player.pos.y) + Math.sin(pitch) * nose;
   record.center.z = finite(player.pos.z) + dz * nose;
   record.dir.x = dx;
+  record.dir.y = Math.sin(pitch);
   record.dir.z = dz;
+  record.pitch = pitch;
+  record.halfWidth = def.noseWidthWu;
   record.radius = def.reachWu;
   record.halfAngleRad = def.halfAngleRad;
   // A live hit (or a held hostage) lights the wedge harder, the same channel a deployed field's "engaged" uses.

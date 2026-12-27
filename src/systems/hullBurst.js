@@ -113,22 +113,33 @@ export function hullBurstWedgeHit(def, player, target) {
   const fz = Math.sin(rot);
   const rx = finite(target.pos && target.pos.x) - finite(player.pos && player.pos.x);
   const rz = finite(target.pos && target.pos.z) - finite(player.pos && player.pos.z);
-  const dist = Math.hypot(rx, rz);
+  const ry = finite(target.pos?.y) - finite(player.pos?.y);
+  const planar = Math.hypot(rx, rz);
+  const dist = ry ? Math.hypot(planar, ry) : planar;
   if (!(dist > 1e-6)) return null;
+  // Impulses and closing speed still use the planar combat port. A vertical
+  // overlap has no projected bearing, so use the heading for that case.
+  const radialX = planar ? rx / planar : fx;
+  const radialZ = planar ? rz / planar : fz;
   const nose = finite(player.radius, 12);
   const targetRadius = finite(target.radius, 8);
   if (def.shape === 'radial') {
     if (dist - targetRadius > def.reachWu) return null;
-    return { dist, along: dist, lateral: 0, radialX: rx / dist, radialZ: rz / dist,
-      fx: rx / dist, fz: rz / dist };
+    return { dist, along: dist, lateral: 0, radialX, radialZ, fx: radialX, fz: radialZ };
   }
-  const along = rx * fx + rz * fz;
-  const lateral = Math.abs(rx * -fz + rz * fx);
-  if (along < -targetRadius * 0.25) return null;
-  if (along - targetRadius - nose > def.reachWu) return null;
+  const pitch = player._chaseFlight ? finite(player.pitch) : 0;
+  const cp = pitch ? Math.cos(pitch) : 1, sp = pitch ? Math.sin(pitch) : 0;
+  const forward = rx * fx + rz * fz;
+  const along = forward * cp + ry * sp;
+  const side = rx * -fz + rz * fx;
+  const up = ry * cp - forward * sp;
+  const lateral = up ? Math.hypot(side, up) : Math.abs(side);
+  const epsilon = pitch ? 1e-9 : 0; // keep rotated edge contacts inclusive
+  if (along < -targetRadius * 0.25 - epsilon) return null;
+  if (along - targetRadius - nose > def.reachWu + epsilon) return null;
   const opening = def.noseWidthWu + Math.max(0, along - nose) * Math.tan(def.halfAngleRad);
-  if (lateral - targetRadius * 0.5 > opening) return null;
-  return { dist, along, lateral, radialX: rx / dist, radialZ: rz / dist, fx, fz };
+  if (lateral - targetRadius * 0.5 > opening + epsilon) return null;
+  return { dist, along, lateral, radialX, radialZ, fx, fz };
 }
 
 export const hullBurst = {
@@ -220,10 +231,13 @@ export const hullBurst = {
       });
       // Presentation only (bus events; the sim never reads them back): a gravitic thrum and a flare at the nose.
       const r = def.shape === 'radial' ? 0 : finite(player.radius, 12);
-      const nose = { x: player.pos.x + Math.cos(finite(player.rot)) * r, z: player.pos.z + Math.sin(finite(player.rot)) * r };
+      const pitch = r && player._chaseFlight ? finite(player.pitch) : 0;
+      const direction = { x: Math.cos(finite(player.rot)) * Math.cos(pitch), y: Math.sin(pitch),
+        z: Math.sin(finite(player.rot)) * Math.cos(pitch) };
+      const nose = { x: player.pos.x + direction.x * r, y: finite(player.pos.y) + direction.y * r, z: player.pos.z + direction.z * r };
       this.bus.emit('audio:cue', { id: 'sfx_wpn_gravitic', position: nose, gain: 0.8 });
       this.bus.emit('presentation:vfxCue', {
-        id: 'hullburst.ignite', lane: 'hullburst', pos: nose, sourceId: state.playerId, direction: { x: Math.cos(finite(player.rot)), z: Math.sin(finite(player.rot)) },
+        id: 'hullburst.ignite', lane: 'hullburst', pos: nose, sourceId: state.playerId, direction,
         magnitude: 3, particles: 20, lights: 1, flashReduced: flashReduced(state),
       });
     }
@@ -325,7 +339,7 @@ export const hullBurst = {
   // Hostile-only: never use a radial proximity test as permission to hit neutral traffic.
   _horizon(state, rt, def, player, target, geo, closing, bumperMass, hostile) {
     if (!hostile) return false;
-    const at = { x: finite(target.pos.x), z: finite(target.pos.z) };
+    const at = { x: finite(target.pos.x), y: finite(target.pos.y), z: finite(target.pos.z) };
     const packet = scalarHitToDamagePacket({
       damage: def.damage, damageType: 'energy', pos: at,
       approach: { x: geo.radialX, z: geo.radialZ },
@@ -365,7 +379,7 @@ export const hullBurst = {
     const damage = full * scale;
     if (!(damage > 0)) return false;
     const stacks = Math.max(1, Math.round(def.burnStacks * scale));
-    const at = { x: finite(target.pos.x), z: finite(target.pos.z) };
+    const at = { x: finite(target.pos.x), y: finite(target.pos.y), z: finite(target.pos.z) };
     const packet = scalarHitToDamagePacket({
       damage,
       damageType: 'thermal',
@@ -413,7 +427,7 @@ export const hullBurst = {
     rt.hits += 1;
     this._takeHelm(state, def, player, target, def.massScale * massOf(player, 1), 'catch');
     if (this.bus) {
-      const at = { x: finite(target.pos.x), z: finite(target.pos.z) };
+      const at = { x: finite(target.pos.x), y: finite(target.pos.y), z: finite(target.pos.z) };
       this.bus.emit('hullBurst:hit', { kind: def.id, targetId: target.id, hostile: true, caught: true, closing: finite(closing), pos: at });
       this.bus.emit('audio:cue', { id: 'sfx_tether_latch_lock', position: at, gain: 0.9 });
       this.bus.emit('presentation:vfxCue', { id: 'hullburst.catch', lane: 'hullburst', pos: at, targetId: target.id, magnitude: 2, particles: 16, lights: 1, flashReduced: flashReduced(state) });
@@ -595,10 +609,10 @@ export const hullBurst = {
     if (this.bus) {
       this.bus.emit('hullBurst:hit', {
         kind: def.id, targetId: target.id, hostile, deltaV, closing,
-        pos: { x: target.pos.x, z: target.pos.z }, dirX, dirZ,
+        pos: { x: target.pos.x, y: finite(target.pos.y), z: target.pos.z }, dirX, dirZ,
       });
       if (hostile) {
-        const at = { x: target.pos.x, z: target.pos.z };
+        const at = { x: target.pos.x, y: finite(target.pos.y), z: target.pos.z };
         // Louder and bigger the harder the throw: the cue scales with the delta-V it delivered.
         const weight = Math.max(0.2, Math.min(1, deltaV / def.maxDeltaVWuS));
         this.bus.emit('audio:cue', { id: 'sfx_bomb_concussion_shove', position: at, gain: 0.5 + 0.5 * weight });

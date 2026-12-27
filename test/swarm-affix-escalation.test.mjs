@@ -205,6 +205,31 @@ test('a second-slot shielded still lands the bubble; a second-slot hasted still 
   assert.ok(Math.abs(hasted.body.combatSpeed - 50 * 1.33) < 0.001);
 });
 
+test('volatile blasts use the same sphere for damage, shoves and the detonation receipt', () => {
+  const { h, body: source } = findVeteranSecond('volatile');
+  isolate(h, source);
+  source.pos.y = -15;
+  const shoves = new Map();
+  swarmElites.helpers.combatPhysics = { applyImpulse: ({ entityId, impulse }) => shoves.set(entityId, impulse) };
+  for (const [id, x, y] of [['centre', 0, -15], ['pilot', 0, 30], ['rim', 110, -15], ['clear', 110, 30]]) {
+    const target = body(id, 60, { champion: false, x });
+    target.pos.y = y;
+    target.radius = 6;
+    h.state.entities.set(id, target);
+  }
+  h.state.playerId = 'pilot';
+  h.bus.emit('entity:killed', { id: source.id, killerId: 'raider-9' });
+  const damage = h.routed.filter(r => r.origin.kind === 'volatile').map(({ targetId, packet }) =>
+    [targetId, Math.round(packet.channels.kinetic + packet.channels.thermal)]);
+  assert.deepEqual(damage, [['centre', 46], ['pilot', 27], ['rim', 12]]);
+  assert.deepEqual(shoves.get('pilot'), { x: 0, y: 9 * (1 - 45 / 111), z: 0 });
+  assert.equal(shoves.has('clear'), false);
+  const blast = h.emitted.find(e => e.event === 'charge:detonated' && e.payload.trigger === 'volatile').payload;
+  assert.deepEqual(blast.pos, source.pos);
+  assert.equal(blast.radius, 110);
+  assert.deepEqual(blast.hits, ['centre', 'pilot', 'rim']);
+});
+
 test('a second-slot volatile still detonates; a second-slot splitter still bursts', () => {
   const vol = findVeteranSecond('volatile');
   assert.ok(vol, 'a volatile-second veteran exists under some seed');

@@ -56,6 +56,14 @@ const WHITE = {
 // (x, z, radius, vx, vz, material, strength, spare). Floats only — no live producer reference.
 const CONTACT_STRIDE = 8, CONTACT_CAPACITY = 3;
 
+// Conduit transport runs in local coordinates. Pitch the position, tangent
+// and both wake samples into the same frame as the link before applying yaw.
+function transferVector(p, x, y, z, out) {
+  const m = p.forceFlow, c = p.transferCos, s = p.transferSin;
+  const along = x * c - y * s;
+  out.set(m[4] * along - m[5] * z, x * s + y * c, m[5] * along + m[4] * z);
+}
+
 class TransportBehavior {
   constructor(owner) {
     this.type = 'SpaceFaceForceTransport'; this.owner = owner;
@@ -90,6 +98,8 @@ class TransportBehavior {
     p.forceContactCount = contactCount;
     p.forceContactHeat = 0;
     p.forceFlowInit = false;
+    p.transferCos = event.transferCos;
+    p.transferSin = event.transferSin;
     // One parcel in three becomes a body-local aura mote when the field is actually
     // touching matter. It keeps the same pool and force grammar; only its origin moves
     // from the field centre to the affected body, so telekinesis visibly lights the thing
@@ -158,9 +168,15 @@ class TransportBehavior {
     // Reduced motion freezes the fully adjusted pose — trajectory, contact deflection, size and
     // orientation — bitwise. Recomputing the same pose could flip a ulp and break exact rebases.
     if (!(owner.reducedMotion && p.forceFlowInit)) {
-      writeMaterialPosition(m, k, p.position);
+      if (p.transferSin) {
+        transferVector(p, k[0], k[1], k[2], this.axis);
+        p.position.set(m[1] + m[6] * this.axis.x, m[2] + m[6] * this.axis.y, m[3] + m[6] * this.axis.z);
+        transferVector(p, k[3], k[4], k[5], this.axis);
+      } else {
+        writeMaterialPosition(m, k, p.position);
+        this.axis.set(m[4] * k[3] - m[5] * k[5], k[4], m[5] * k[3] + m[4] * k[5]);
+      }
       p.forceContactHeat = k[8];
-      this.axis.set(m[4] * k[3] - m[5] * k[5], k[4], m[5] * k[3] + m[4] * k[5]);
       if (this.axis.lengthSq() > 1e-10) {
         this.axis.normalize(); p.rotation.setFromUnitVectors(this.forward, this.axis);
       }
@@ -221,7 +237,7 @@ export class ForceParticleFlow {
     this.disposed = false; this.ordinal = 0; this.reducedMotion = false; this.reducedFlash = false;
     this._pending = false;
     this.event = { kind: 0, x: 0, y: 0.5, z: 0, dx: 1, dz: 0, radius: 10, seed: 0, strength: 1, life: 0.8,
-      halfAngle: 0.56, halfWidth: 52, age: 0, environment: null };
+      halfAngle: 0.56, halfWidth: 52, age: 0, environment: null, transferCos: 1, transferSin: 0 };
     this.stats = { emitted: 0, dropped: 0, updates: 0, aura: 0 };
     this.contactLight = createMaterialContactRead(); this._materialScene = null;
     this.geometry = streakGeometry(); this.matrix = new THREE.Matrix4();
@@ -311,7 +327,8 @@ export class ForceParticleFlow {
   }
   get live() { return this.disposed ? 0 : this.system.particleNum; }
   emit({ kind, x, z, y = 0.5, dx = 1, dz = 0, radius = 10, seed = 0, count = 8, life = 0.8, strength = 1,
-    halfAngle = 0.56, halfWidth = 52, age = 0, deferUpload = false, environment = null } = {}) {
+    halfAngle = 0.56, halfWidth = 52, age = 0, deferUpload = false, environment = null,
+    pitchCos = 1, pitchSin = 0 } = {}) {
     const code = KINDS.indexOf(kind);
     if (this.disposed || code < 0 || !Number.isFinite(x) || !Number.isFinite(z) || !(strength > 0)) return 0;
     const n = Math.min(this.capacity - this.live, Math.max(0, Math.floor(finite(count))));
@@ -319,6 +336,8 @@ export class ForceParticleFlow {
     if (!n) return 0;
     const event = this.event, len = Math.hypot(finite(dx), finite(dz)) || 1;
     event.kind = code; event.x = x; event.y = finite(y, 0.5); event.z = z;
+    event.transferSin = kind === 'transfer' || kind === 'current' ? finite(pitchSin) : 0;
+    event.transferCos = event.transferSin ? finite(pitchCos, 1) : 1;
     event.dx = finite(dx, 1) / len; event.dz = finite(dz) / len;
     if (!event.dx && !event.dz) event.dx = 1;
     event.radius = clampNumber(finite(radius, 10), 0.2, 2000); event.seed = finite(seed);
@@ -365,12 +384,21 @@ export class ForceParticleFlow {
       // Displayed history is a mote-length read, not a spoke from the field edge to its
       // centre. The parcel's transported position and collision response stay truthful.
       const R = Math.min(m[6], 6), c = m[4], sn = m[5];
-      let dx = (k[tail] - k[0]) * R, dz = (k[tail + 2] - k[2]) * R;
-      data[j + 4] = c * dx - sn * dz; data[j + 5] = (k[tail + 1] - k[1]) * R;
-      data[j + 6] = sn * dx + c * dz;
-      dx = (k[mid] - k[0]) * R; dz = (k[mid + 2] - k[2]) * R;
-      data[j + 7] = c * dx - sn * dz; data[j + 8] = (k[mid + 1] - k[1]) * R;
-      data[j + 9] = sn * dx + c * dz;
+      if (p.transferSin) {
+        const v = this.behavior.axis;
+        for (let h = 0; h < 2; ++h) {
+          const at = h ? mid : tail, start = j + 4 + h * 3;
+          transferVector(p, k[at] - k[0], k[at + 1] - k[1], k[at + 2] - k[2], v);
+          data[start] = R * v.x; data[start + 1] = R * v.y; data[start + 2] = R * v.z;
+        }
+      } else {
+        let dx = (k[tail] - k[0]) * R, dz = (k[tail + 2] - k[2]) * R;
+        data[j + 4] = c * dx - sn * dz; data[j + 5] = (k[tail + 1] - k[1]) * R;
+        data[j + 6] = sn * dx + c * dz;
+        dx = (k[mid] - k[0]) * R; dz = (k[mid + 2] - k[2]) * R;
+        data[j + 7] = c * dx - sn * dz; data[j + 8] = (k[mid + 1] - k[1]) * R;
+        data[j + 9] = sn * dx + c * dz;
+      }
       const { position, color, rotation, size } = p;
       data[j + 10] = position.x; data[j + 11] = position.y; data[j + 12] = position.z;
       data[j + 13] = color.x; data[j + 14] = color.y; data[j + 15] = color.z; data[j + 16] = color.w;

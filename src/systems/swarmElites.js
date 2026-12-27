@@ -776,17 +776,18 @@ export const swarmElites = {
     if (!route) return;
     const entities = this.state.entities;
     if (!entities || typeof entities.forEach !== 'function') return;
-    const ox = victim.pos.x, oz = victim.pos.z;
+    const ox = victim.pos.x, oy = Number.isFinite(victim.pos.y) ? victim.pos.y : 0, oz = victim.pos.z;
     const hits = [];
     entities.forEach((e) => {
       if (!e || e === victim || e.alive === false || !e.pos) return;
       if (e.type !== 'ship' && e.type !== 'asteroid') return;
       const dx = e.pos.x - ox, dz = e.pos.z - oz;
-      const dist = Math.hypot(dx, dz);
+      const dy = (Number.isFinite(e.pos.y) ? e.pos.y : 0) - oy;
+      const dist = Math.hypot(dx, dy, dz);
       if (dist > SWARM_AFFIX_BLAST_RADIUS + (Number.isFinite(e.radius) ? e.radius : 0)) return;
-      hits.push({ e, dist });
+      hits.push({ e, dx, dy, dz, dist });
     });
-    for (const { e, dist } of hits) {
+    for (const { e, dx, dy, dz, dist } of hits) {
       const falloff = Math.max(0.25, 1 - dist / (SWARM_AFFIX_BLAST_RADIUS + 1));
       const packet = scalarHitToDamagePacket({
         damage: Math.max(1, Math.round(SWARM_AFFIX_BLAST_DAMAGE * falloff)),
@@ -804,12 +805,12 @@ export const swarmElites = {
       if (SWARM_AFFIX_BLAST_IMPULSE > 0) {
         const physics = helpers.combatPhysics;
         if (physics && typeof physics.applyImpulse === 'function') {
-          const dx = e.pos.x - ox, dz = e.pos.z - oz;
-          const len = Math.hypot(dx, dz) || 1;
+          const len = dist || 1;
           physics.applyImpulse({
             entityId: e.id,
             impulse: {
               x: (dx / len) * SWARM_AFFIX_BLAST_IMPULSE * falloff,
+              y: (dy / len) * SWARM_AFFIX_BLAST_IMPULSE * falloff,
               z: (dz / len) * SWARM_AFFIX_BLAST_IMPULSE * falloff,
             },
             point: null,
@@ -822,14 +823,14 @@ export const swarmElites = {
     }
     if (hits.length > 0 || source === 'volatile') {
       this._emit('charge:detonated', {
-        pos: { x: ox, z: oz },
+        pos: { x: ox, y: oy, z: oz },
         radius: SWARM_AFFIX_BLAST_RADIUS,
         hits: hits.map((h) => h.e.id),
         shoves: [],
         trigger: source,
         hostId: victim.id,
       });
-      this._emit('audio:cue', { id: 'sfx_explosion_small', position: { x: ox, z: oz }, gain: 0.6 });
+      this._emit('audio:cue', { id: 'sfx_explosion_small', position: { x: ox, y: oy, z: oz }, gain: 0.6 });
     }
   },
 

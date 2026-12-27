@@ -108,6 +108,12 @@ function chargeCellData(entity) {
   return cell;
 }
 
+function combatEventPosition(pos) {
+  return Number.isFinite(pos.y) && pos.y !== 0
+    ? { x: pos.x, y: pos.y, z: pos.z }
+    : { x: pos.x, z: pos.z };
+}
+
 function chargeCellDropPos(state, player, pos) {
   const sweep = { horizon: CHARGE_CELL_COLLECTION_GRACE_S, clearance: CHARGE_CELL_DROP_CLEARANCE_WU };
   if (!sweptDiscsOverlap(pos, CHARGE_CELL_RADIUS_WU, player, sweep)) return pos;
@@ -240,6 +246,7 @@ export function buildKillPresentationReceipt(state, target, killerId, lethal = {
     : weaponKillCause(lethal, packet);
   const position = freezeKillPoint(
     collision && collision.position || hit && hit.pos || target && target.pos,
+    target?.pos?.y,
   );
   const direction = freezeKillDirection(
     collision
@@ -253,6 +260,7 @@ export function buildKillPresentationReceipt(state, target, killerId, lethal = {
   );
   const targetVelocity = freezeKillPoint(
     collision && collision.targetVelocity || target && target.vel,
+    target?.vel?.y,
   );
   const impact = freezeKillImpact(collision && collision.impact);
   const rawLink = collision && collision.provenance;
@@ -370,11 +378,13 @@ export function killEndLabelFor(lethal) {
   return kind === 'status' ? 'wasted' : null;
 }
 
-function freezeKillPoint(value) {
-  return Object.freeze({
-    x: Number.isFinite(value && value.x) ? value.x : 0,
-    z: Number.isFinite(value && value.z) ? value.z : 0,
-  });
+function freezeKillPoint(value, fallbackY) {
+  const x = Number.isFinite(value?.x) ? value.x : 0;
+  const z = Number.isFinite(value?.z) ? value.z : 0;
+  // Collision witnesses are planar. Keep a measured zero when it overrides
+  // a climbing hull, but leave ordinary planar receipts at two components.
+  const y = Number.isFinite(value?.y) ? value.y : fallbackY;
+  return Object.freeze(Number.isFinite(y) && (y !== 0 || fallbackY !== 0) ? { x, y, z } : { x, z });
 }
 
 function freezeKillDirection(value) {
@@ -767,11 +777,14 @@ export const combat = {
     const run = state.run;
     const runScoped = run?.kind === 'survival' && run.phase !== 'ended' && run.phase !== 'victory'
       && victim.data?.runCohort === 'survival' && victim.data.runWave === run.wave;
+    const drop = chargeCellDropPos(state, player, { x: payload.pos.x, z: payload.pos.z });
+    const height = Number.isFinite(payload.pos.y) ? payload.pos.y : victim.pos?.y;
+    if (Number.isFinite(height) && height !== 0) drop.y = height;
     this.helpers.spawnEntity({
       type: 'payload', alive: true, collides: true,
       radius: CHARGE_CELL_RADIUS_WU, mass: CHARGE_CELL_MASS,
       physicsBody: { dynamic: true, mass: CHARGE_CELL_MASS },
-      pos: chargeCellDropPos(state, player, { x: payload.pos.x, z: payload.pos.z }), vel: { x: 0, z: 0 },
+      pos: drop, vel: { x: 0, z: 0 },
       hull: 20, hullMax: 20,
       data: {
         kind: 'payload', payloadType: 'charge_cell', name: 'Charge cell',
@@ -797,8 +810,9 @@ export const combat = {
       if (!cell || !entity.pos || state.simTime < cell.collectAfter
         || state.simTime >= entity.data.despawnAt) continue;
       const dx = player.pos.x - entity.pos.x, dz = player.pos.z - entity.pos.z;
+      const dy = (player.pos.y ?? 0) - (entity.pos.y ?? 0);
       const radius = player.radius + entity.radius;
-      if (!(dx * dx + dz * dz <= radius * radius) || chargeCellAttached(state, entity.id)) continue;
+      if (!(dx * dx + dy * dy + dz * dz <= radius * radius) || chargeCellAttached(state, entity.id)) continue;
       const chargeRestored = Math.min(cell.charge, player.capMax - player.cap);
       if (!(chargeRestored > 0)) break;
       // Retire before publishing feedback, so reentrant update/event delivery cannot pay twice.
@@ -808,7 +822,7 @@ export const combat = {
       this.bus.emit('pickup:collected', {
         pickupId: entity.id, collectorId: player.id, kind: 'charge_cell',
         amount: 1, acceptedAmount: 1, rejectedAmount: 0, chargeRestored,
-        pos: { x: entity.pos.x, z: entity.pos.z },
+        pos: combatEventPosition(entity.pos),
       });
     }
   },
@@ -1047,7 +1061,7 @@ export const combat = {
     // The recovery fee replaces both bounty and authored loot on hostile ships and drones.
     const recoveryOwns = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
     bus.emit('entity:killed', {
-      id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
+      id: t.id, killerId, type: t.type, pos: combatEventPosition(t.pos),
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
       // Keep the death footprint when the worker retires the hull before presentation draws it. A ship that
       // carried a haul dies as big as it was, not as all that hung on it.
@@ -1906,7 +1920,12 @@ function scaleDamagePacket(packet, mult) {
 
 function damagePacketWithHit(packet, pos) {
   // Physics already captured the hit point before publishing the event.
-  if (!pos || (packet.hit?.pos && packet.hit.pos.x === pos.x && packet.hit.pos.z === pos.z)) return packet;
+  if (!pos) return packet;
+  const previous = packet.hit?.pos;
+  const y = Number.isFinite(pos.y) ? pos.y : previous?.y;
+  if (previous && previous.x === pos.x && previous.z === pos.z && previous.y === y) return packet;
+  const point = { x: Number(pos.x) || 0, z: Number(pos.z) || 0 };
+  if (Number.isFinite(y)) point.y = y;
   return {
     ...packet,
     channels: { ...(packet.channels || {}) },
@@ -1915,7 +1934,7 @@ function damagePacketWithHit(packet, pos) {
     source: packet.source ? { ...packet.source } : undefined,
     hit: {
       ...(packet.hit || {}),
-      pos: { x: Number(pos.x) || 0, z: Number(pos.z) || 0 },
+      pos: point,
     },
     impulse: packet.impulse ? { ...packet.impulse } : packet.impulse,
   };
