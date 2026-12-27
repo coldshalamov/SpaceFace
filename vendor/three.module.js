@@ -7336,7 +7336,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 	// Source-only folding must not alter the draw/layout keys or material bindings.
 	if ( renderer.spacefaceProgramFactory?.sourceParameters ) {
-		parameters = renderer.spacefaceProgramFactory.sourceParameters( parameters );
+		parameters = renderer.spacefaceProgramFactory.sourceParameters( parameters, renderer );
 	}
 	const defines = parameters.defines;
 
@@ -8061,6 +8061,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	this.cacheKeys = new Set( [ cacheKey ] );
 	this.shaderSourceKey = shaderSourceKey;
 	this.spacefaceCanonicalVertexFeatures = useCanonicalVertexFeatures;
+	this.spacefaceCrowd = parameters.flightCrowd === true;
 	this.usedTimes = 1;
 	this.program = program;
 	this.vertexShader = glVertexShader;
@@ -18645,7 +18646,7 @@ class WebGLRenderer {
 			}
 
 			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
-			if ( reuse ) uploadObjectUniforms( program.getUniforms(), object, geometry, material, run.uniforms );
+			if ( reuse ) uploadObjectUniforms( program.getUniforms(), object, geometry, material, run.uniforms, program.spacefaceCrowd );
 			if ( ! reuse || run.frontFaceCW !== frontFaceCW ) state.setMaterial( material, frontFaceCW );
 			if ( run ) {
 
@@ -20546,7 +20547,7 @@ class WebGLRenderer {
 
 		}
 
-		function uploadObjectUniforms( uniforms, object, geometry, material, values ) {
+		function uploadObjectUniforms( uniforms, object, geometry, material, values, crowd ) {
 
 			// A full material refresh has already sent the named values. Both
 			// ordinary repeats and settled runs still need them on every draw.
@@ -20569,7 +20570,9 @@ class WebGLRenderer {
 			if ( flags === undefined ) return;
 			const colorAttribute = geometry && geometry.attributes && geometry.attributes.color;
 			flags.setValue( _gl, _sfVertexFeatureFlags.set(
-				object.isInstancedMesh === true ? 1 : 0,
+				// The shared crowd vertex path applies one transform from
+				// attributes (1) or the batch table (2). Native stays 0.
+				object.isInstancedMesh === true ? 1 : ( crowd && object.isBatchedMesh === true ? 2 : 0 ),
 				object.isInstancedMesh === true && object.instanceColor !== null ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined && colorAttribute.itemSize === 4 ? 1 : 0,
@@ -20849,6 +20852,14 @@ class WebGLRenderer {
 				// SpaceFace finishes follow the object even when consecutive batches share a material.
 				p_uniforms.setValue( _gl, 'batchingFinishTexture', object._finishTexture, textures );
 
+			} else if ( program.spacefaceCrowd && ( refreshMaterial || needsProgramChange ) ) {
+
+				// The shared crowd program reads attributes on these draws. WebGL
+				// still validates its inactive integer and float texture units.
+				p_uniforms.setValue( _gl, 'batchingTexture', null, textures );
+				p_uniforms.setValue( _gl, 'batchingIdTexture', emptyBatchIds, textures );
+				p_uniforms.setValue( _gl, 'batchingFinishTexture', null, textures );
+
 			}
 
 			const morphAttributes = geometry.morphAttributes;
@@ -20939,7 +20950,7 @@ class WebGLRenderer {
 
 			}
 
-			uploadObjectUniforms( p_uniforms, object, geometry, material, refreshMaterial ? undefined : m_uniforms );
+			uploadObjectUniforms( p_uniforms, object, geometry, material, refreshMaterial ? undefined : m_uniforms, program.spacefaceCrowd );
 
 			// UBOs
 

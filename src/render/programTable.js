@@ -260,7 +260,7 @@ const normalBegin = `
 // Apply after the material's own hook. Names are diagnostics, never cache
 // inputs. Use Three's own physical defaults (IOR 1.5, white specular) for
 // Standard, which gives exactly its 0.04 dielectric reflectance.
-function sourceParameters(p) {
+function programRecipe(p) {
   // Already normalized at bake time. Three still generates its device-specific
   // prefix, resolves chunks and looks up the final pair in its one source cache.
   if (p.flightDeclared || p.flightStock) return p;
@@ -303,6 +303,56 @@ function sourceParameters(p) {
     if (p.flightNormals) recipe.vertexTangents = true;
   }
   return recipe;
+}
+
+// The same crowd finish is stored in five attributes on instanced bodies and
+// in five texels on a multi-draw batch. Pick the source once at the top of
+// main. Both then use the normal instanced path for projection, normals,
+// contact lighting and battle damage. Only the driver source is shared.
+const crowdVertices = new Map();
+function crowdVertex(family, source) {
+  const prior = crowdVertices.get(family);
+  if (prior?.source === source) return prior.vertex;
+  const declarations = /#ifdef USE_BATCHING\s+(uniform highp sampler2D batchingFinishTexture;)\s+#else\s+([^#]+)#endif/;
+  const finish = /#ifdef USE_BATCHING\s+(int body = int\(getIndirectIndex\(gl_DrawID\)\);)([^#]+)#else\s+([^#]+)#endif/;
+  if (!declarations.test(source) || !finish.test(source) || !source.includes('#include <batching_pars_vertex>')) return null;
+  const vertex = source
+    .replace(declarations, '$1\n$2')
+    // Import the lookup helpers only. Stock batch transforms would apply
+    // the matrix a second time after the instanced path.
+    .replace('#include <batching_pars_vertex>',
+      '#define USE_BATCHING\n#include <batching_pars_vertex>\n#undef USE_BATCHING')
+    .replace(finish, `
+bool sfFromTable = sfVertexFeatureFlags.x > 1.5;
+mat4 sfCrowdMatrix;
+if (sfFromTable) {
+  $1
+  sfCrowdMatrix = getBatchingMatrix(float(body));
+  $2
+} else {
+  sfCrowdMatrix = instanceMatrix;
+  $3
+}
+#define instanceMatrix sfCrowdMatrix
+`)
+    // Batched rock vertices already carry their model scale. Preserve
+    // their original texture coordinates while rotating the normal basis.
+    .replace('vTpPos *= length(instanceMatrix[0].xyz);',
+      'vTpPos *= length(sfFromTable ? modelMatrix[0].xyz : instanceMatrix[0].xyz);');
+  crowdVertices.set(family, { source, vertex });
+  return vertex;
+}
+
+function sourceParameters(p, renderer) {
+  const recipe = programRecipe(p);
+  const family = recipe.flightSurface || recipe.surface;
+  if (!renderer || recipe.flightStock || !recipe.flightLayout || !(recipe.batching || recipe.instancing)
+      || (family !== 'illustrated-instance' && family !== 'triplanar-instance' && family !== 'body-instance')
+      || !renderer.extensions?.has?.('WEBGL_multi_draw') || isMobileRenderContext()) return recipe;
+  const vertexShader = crowdVertex(family, recipe.vertexShader);
+  if (!vertexShader) return recipe;
+  return { ...recipe, vertexShader, instancing: true, batching: false, batchingColor: false,
+    extensionMultiDraw: true, flightCrowd: true };
 }
 
 // Authored hooks run once at material binding time. Identical resolved GLSL

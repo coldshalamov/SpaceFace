@@ -114,6 +114,39 @@ test('linked flight layouts fit 16 vertex inputs and leave two texture units fre
     'sfStencilMap', 'sfWearMap', 'batchingTexture', 'batchingFinishTexture']) assert.ok(read.has(name), name + ' was not counted');
 });
 
+test('multi-draw links each paired crowd finish once while keeping both live input paths', async () => {
+  const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
+  const { readSamplers, vertexSlots } = await import('./helpers/glsl-samplers.mjs');
+  const names = ['illustrated-instance', 'body-instance', 'triplanar-instance'];
+  for (const profile of [FLIGHT_CAPABILITY_PROFILES.desktop, FLIGHT_CAPABILITY_PROFILES.phone]) {
+    const { renderer, state } = createCaptureRenderer(THREE, profile, flightProgramFactory);
+    // Pass the real context to the factory as in play. The bake's wrapper
+    // deliberately inventories the two source layouts separately.
+    renderer.spacefaceProgramFactory = flightProgramFactory;
+    const rows = flightProgramFactory.declaredPrograms(renderer).filter(p => names.includes(p.surface));
+    const programs = renderer.compileFlightPrograms(rows);
+    assert.equal(state.links, names.length);
+    for (const name of names) {
+      const layouts = programs.filter((_, i) => rows[i].surface === name);
+      assert.equal(layouts.length, profile.multiDraw ? 2 : 1);
+      assert.equal(new Set(layouts).size, 1, name);
+      assert.equal(layouts[0].spacefaceCrowd, profile.multiDraw);
+    }
+    for (const { vertex, fragment } of state.sources.values()) {
+      assert.ok(vertexSlots(vertex) <= 16);
+      assert.ok(readSamplers(vertex).length + readSamplers(fragment).length <= 14);
+      if (profile.multiDraw) {
+        assert.match(vertex, /sfCrowdMatrix = getBatchingMatrix\(float\(body\)\)/);
+        assert.match(vertex, /sfCrowdMatrix = instanceMatrix/);
+        assert.ok(readSamplers(vertex).includes('batchingFinishTexture'));
+      } else {
+        assert.doesNotMatch(vertex, /sfCrowdMatrix/);
+        assert.ok(!readSamplers(vertex).includes('batchingFinishTexture'));
+      }
+    }
+  }
+});
+
 test('plasma trails share a declared array sized for the longest authored spine', async () => {
   const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
   const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
@@ -523,6 +556,16 @@ function precacheFixture() {
   };
   return { renderer, calls };
 }
+
+test('the opening on a device without multi-draw never queues an unreachable batch link', async () => {
+  const { renderer, calls } = precacheFixture();
+  renderer.extensions = { has: name => name !== 'WEBGL_multi_draw' };
+  const ready = await precompileFlightTable(renderer, {});
+  const issued = calls.filter(Array.isArray).flat();
+  assert.equal(issued.length, flightProgramFactory.declaredPrograms().filter(p => !p.batching).length);
+  assert.ok(issued.every(recipe => !recipe.batching));
+  assert.equal(ready.size, issued.length, 'every reachable layout was still linked and reflected');
+});
 
 test('the declared flight table issues once per context before decode and gates the veil through reflection', async () => {
   const render = {};

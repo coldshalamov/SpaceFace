@@ -2329,7 +2329,10 @@ export function precompileFlightTable(renderer, render) {
     && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
   const issue = { visits: new Map(), programs: new WeakSet() };
   const table = (async () => {
-    const recipes = renderer.spacefaceProgramFactory.declaredPrograms().slice()
+    // The renderer never emits BatchedMesh draws without multi-draw. Do
+    // not spend a link (or a scarce compiler slot) on unreachable layouts.
+    const canBatch = renderer.extensions?.has?.('WEBGL_multi_draw') !== false;
+    const recipes = renderer.spacefaceProgramFactory.declaredPrograms().filter(p => canBatch || !p.batching)
       .sort((a, b) => Number(openingMaterial(b)) - Number(openingMaterial(a)));
     const programs = [], checks = [];
     const options = { isActive, timeoutMs: 60_000 };
