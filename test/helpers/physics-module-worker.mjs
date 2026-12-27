@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { parentPort, threadId } from 'node:worker_threads';
 import { laneCore } from '../../src/core/crowdCore/loader.js';
+import { laneBattle } from '../../src/core/battle/battleCore.js';
 import { loadRapierCompatRuntime, rapierRawWasmExports } from '../../src/core/rapierCompatRuntime.js';
 
 // Node 22's lazy HTTP parser compiles its own Wasm when Response is first read.
@@ -19,6 +20,8 @@ WebAssembly.instantiate = (module, imports) => {
 
 async function firstStep() {
   const core = laneCore();
+  const battle = laneBattle(); // non-null only if the posted module was preloaded: compile is trapped above
+  assert.equal(laneBattle(), battle);
   const R = await loadRapierCompatRuntime();
   const rapier = rapierRawWasmExports(R).memory;
   assert.deepEqual([...instances.values()], [1, 1], 'each posted physics module was instantiated exactly once');
@@ -38,13 +41,14 @@ async function firstStep() {
   core.step(1 / 60);
   const sample = {
     bodies: world.bodies.len(), contacts, translation: a.translation(),
-    slot, x: pos.x[slot], sizes: [rapier.buffer.byteLength, core.memory.buffer.byteLength],
+    slot, x: pos.x[slot], sizes: [rapier.buffer.byteLength, core.memory.buffer.byteLength, battle.memory.buffer.byteLength],
   };
   world.free();
   // Dirty both memories irreversibly before this realm exits. The next
   // worker must still start at the original sizes with the original columns.
   rapier.grow(1);
   core.memory.grow(1);
+  battle.memory.grow(1);
   return sample;
 }
 

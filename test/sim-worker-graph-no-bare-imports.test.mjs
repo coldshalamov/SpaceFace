@@ -27,7 +27,7 @@ test('the sim worker gains no DOM dependencies outside the page directories eith
   assert.deepEqual(graph.domEdges, graph.baseline.domEdges);
 });
 
-test('retail resolves both verified physics assets at the pinned release root and refuses stale bytes', async t => {
+test('retail resolves every verified physics asset at the pinned release root and refuses stale bytes', async t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const webRoot = await mkdtemp(join(tmpdir(), 'spaceface-physics-'));
   t.after(() => rm(webRoot, { recursive: true, force: true }));
@@ -45,8 +45,10 @@ test('retail resolves both verified physics assets at the pinned release root an
   const [a, b] = await Promise.all([compilePhysicsModules(options), compilePhysicsModules(options)]);
   assert.equal(a.rapier, b.rapier);
   assert.equal(a.crowd, b.crowd);
+  assert.equal(a.battle, b.battle);
   assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]).sort(), [
-    'https://release.test/build-1/crowd_core.wasm', 'https://release.test/build-1/rapier.wasm',
+    'https://release.test/build-1/battle.wasm', 'https://release.test/build-1/crowd_core.wasm',
+    'https://release.test/build-1/rapier.wasm',
   ]);
   await writeFile(join(webRoot, 'rapier.wasm'), await readFile(join(webRoot, 'crowd_core.wasm')));
   await assert.rejects(validateRetailPhysicsAssets(webRoot), /Incompatible physics asset: rapier/);

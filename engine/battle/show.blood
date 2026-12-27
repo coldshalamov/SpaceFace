@@ -1,0 +1,64 @@
+namespace battle
+
+// The picture (job D1): one pass over the bodies in slot order, then the shots. The page pairs a body between two
+// ticks by slot and generation; slot order lets it do that with one walk and no map.
+
+@export("bt_publish") pub fn publish(mut h: [u32], f: [f32], b: [f32], u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], e: [f32], g: [u32], c: [f32], mut p: [f32]) {
+    let n = h[H_BCAP].to_u64()
+    let pcap = h[H_PCAP].to_u64()
+    let rows: u64 = 0
+    for i in 0..h[H_BHIGH].to_u64() {
+        let class = u[CLASS * n + i]
+        // Dead rows are skipped like in every pass: their death is already told in the event list.
+        if class != 0 && class != HELD && (u[FLAGS * n + i] & FLAG_DEAD) == 0 {
+            // p is one block: a row too many would run silently into the shots.
+            assert rows < pcap
+            let r = u[KIND * n + i].to_u64() * K_W
+            let phase = u[PHASE * n + i]
+            let flags = u[FLAGS * n + i]
+            let state = class + 8 * phase + 64 * k[r + K_PATTERN].to_u32()
+                + (if b[TUMBLE * n + i] > 0.0 { 1024 } else { 0 })
+                + (if (flags & FLAG_SHIELDED) != 0 { 2048 } else { 0 })
+                + (if b[COLD * n + i] > 0.0 { 4096 } else { 0 })
+            let hullmax = b[HULLMAX * n + i]
+            let shield = b[SHIELD * n + i]
+            let full = k[r + K_SHIELD]
+            let plan = b[PLAN * n + i]
+            let at = rows * P_W
+            p[at] = i.to_f32()
+            p[at + 1] = u[GEN * n + i].to_f32()
+            p[at + 2] = b[X * n + i]
+            p[at + 3] = b[Z * n + i]
+            p[at + 4] = b[HX * n + i]
+            p[at + 5] = b[HZ * n + i]
+            p[at + 6] = u[SKIN * n + i].to_f32()
+            p[at + 7] = state.to_f32()
+            p[at + 8] = if hullmax > 0.0 { (b[HULL * n + i] / hullmax).max(0.0).min(1.0) } else { 1.0 }
+            // There is no full-shield column, so the kind row's shield is the measure; a granted shield reads as full.
+            p[at + 9] = if !(shield > 0.0) { 0.0 } else if full > 0.0 { (shield / full).min(1.0) } else { 1.0 }
+            // 0 at the start of the warning, 1 when the attack lands; the page grows its floor mark with it.
+            p[at + 10] = if phase == WINDUP && plan > 0.0 { (1.0 - b[CLOCK * n + i] / plan).max(0.0).min(1.0) } else { 0.0 }
+            p[at + 11] = b[TELEX * n + i]
+            p[at + 12] = b[TELEZ * n + i]
+            p[at + 13] = b[TURNED * n + i]
+            p[at + 14] = b[BURN * n + i].max(0.0).min(1.0)
+            p[at + 15] = b[RAD * n + i]
+            rows += 1
+        }
+    }
+    h[H_PN] = rows.to_u32()
+    let m = h[H_QCAP].to_u64()
+    let base = pcap * P_W
+    for s in 0..h[H_QN].to_u64() {
+        assert s < m
+        let at = base + s * PS_W
+        p[at] = q[Q_X * m + s]
+        p[at + 1] = q[Q_Z * m + s]
+        p[at + 2] = q[Q_VX * m + s]
+        p[at + 3] = q[Q_VZ * m + s]
+        p[at + 4] = q[Q_TEAM * m + s]
+        p[at + 5] = q[Q_STYLE * m + s]
+        p[at + 6] = q[Q_LIFE * m + s]
+        p[at + 7] = q[Q_R * m + s]
+    }
+}

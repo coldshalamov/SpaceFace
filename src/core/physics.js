@@ -76,6 +76,7 @@ import {
 import { dressingStaticLayerFor, getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
 import { preloadLaneCore } from './crowdCore/loader.js';
+import { preloadBattleCore } from './battle/battleCore.js';
 import { observeAppliedImpulse } from '../combat/stuntEvidence.js';
 const projectileFlightDefaults = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
@@ -714,7 +715,7 @@ export const physics = {
     const current = () => this.state === state && this.helpers.nativeReceipt === receipt
       && this.helpers.nativeWorldCurrent?.() !== false;
     if (!current()) return false;
-    if (!receipt) await preloadLaneCore();
+    if (!receipt) await Promise.all([preloadLaneCore(), preloadBattleCore()]);
     if (!current()) return false;
     const reset = options.reset === true;
     if (options.sg02Snapshot && typeof options.sg02Snapshot === 'object') {

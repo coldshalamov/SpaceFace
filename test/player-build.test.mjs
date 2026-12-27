@@ -23,6 +23,8 @@ test('player bundle copies the runtime texture tree', () => {
 test('player bundle ships the crowd core Wasm beside the bundle root', () => {
   assert.ok(RELEASE_COPY_MAPPINGS.some((row) => row.source === 'src/core/crowdCore/crowd_core.wasm'
     && row.destination === 'crowd_core.wasm'));
+  assert.ok(RELEASE_COPY_MAPPINGS.some((row) => row.source === 'src/core/battle/battle.wasm'
+    && row.destination === 'battle.wasm'));
 });
 
 test('player bundle build defines the one dev flag false and strips debug-only labels', () => {

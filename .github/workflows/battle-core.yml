@@ -1,0 +1,71 @@
+# The committed battle.wasm must be what the pinned tools make from engine/battle.
+name: battle-core
+
+on:
+  push:
+    branches: [master, main, 'foundation/**']
+    paths:
+      - 'engine/battle/**'
+      - 'src/core/battle/**'
+      - 'src/core/physicsModules.js'
+      - 'scripts/engine/build-battle.mjs'
+      - 'test/battle-core-build.test.mjs'
+      - '.github/workflows/battle-core.yml'
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'engine/battle/**'
+      - 'src/core/battle/**'
+      - 'src/core/physicsModules.js'
+      - 'scripts/engine/build-battle.mjs'
+      - 'test/battle-core-build.test.mjs'
+      - '.github/workflows/battle-core.yml'
+  workflow_dispatch:
+
+jobs:
+  rebuild:
+    # Windows, because the pinned tool hashes and the committed bytes come from the Windows tools.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Committed files match the sources, maths matches Node
+        run: node --test test/battle-core-build.test.mjs
+
+      - name: Fetch the pinned tools
+        id: tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pins = (Get-Content engine/battle/TOOLS.json -Raw | ConvertFrom-Json).archives
+          $missing = @($pins.PSObject.Properties | Where-Object { -not $_.Value.url } | ForEach-Object { $_.Name })
+          if ($missing.Count) {
+            Write-Output "::warning::Not rebuilt: engine/battle/TOOLS.json has no download URL for $($missing -join ', '). Only the hash check ran."
+            "ready=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $root = Join-Path $env:RUNNER_TEMP 'battle-tools'
+          New-Item -ItemType Directory -Force "$root/blood", "$root/wasi" | Out-Null
+          foreach ($pin in $pins.blood, $pins.wasiSdk) {
+            $file = Join-Path $env:RUNNER_TEMP $pin.file
+            Invoke-WebRequest -Uri $pin.url -OutFile $file
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $pin.sha256) { throw "$($pin.file): wanted $($pin.sha256), got $hash" }
+          }
+          Expand-Archive (Join-Path $env:RUNNER_TEMP $pins.blood.file) -DestinationPath "$root/blood"
+          # The wasi-sdk archive has one top folder; drop it.
+          tar -xzf (Join-Path $env:RUNNER_TEMP $pins.wasiSdk.file) -C "$root/wasi" --strip-components=1
+          if ($LASTEXITCODE) { throw 'wasi-sdk did not unpack' }
+          "SPACEFACE_BLOOD_TOOLS=$root" >> $env:GITHUB_ENV
+          "ready=true" >> $env:GITHUB_OUTPUT
+
+      - name: Rebuild and compare
+        if: steps.tools.outputs.ready == 'true'
+        run: node scripts/engine/build-battle.mjs --check

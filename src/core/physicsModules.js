@@ -11,9 +11,14 @@ export const PHYSICS_ASSETS = Object.freeze({
     source: 'src/core/crowdCore/crowd_core.wasm', destination: 'crowd_core.wasm',
     sha256: '5dfc25c4c9fd83e960f30c6050c0e01ff394fe1f41324729c6d186f3fca93703',
   }),
+  // Built by scripts/engine/build-battle.mjs, which also writes this hash.
+  battle: Object.freeze({
+    source: 'src/core/battle/battle.wasm', destination: 'battle.wasm',
+    sha256: '88e72091c1449afb7cb4128b2c9bb76ef257f252aca38246c0a72835b82ff113',
+  }),
 });
 
-export const PHYSICS_BUILD = `physics-v1/${PHYSICS_ASSETS.rapier.sha256}/${PHYSICS_ASSETS.crowd.sha256}`;
+export const PHYSICS_BUILD = `physics-v1/${PHYSICS_ASSETS.rapier.sha256}/${PHYSICS_ASSETS.crowd.sha256}/${PHYSICS_ASSETS.battle.sha256}`;
 const compiled = new Map();
 
 async function readAsset(asset, url) {

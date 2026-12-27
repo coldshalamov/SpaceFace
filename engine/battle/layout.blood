@@ -1,0 +1,352 @@
+namespace battle
+
+// THE layout of the battle table. Director-owned: builders never edit this file, they ask.
+// Every export takes the same twelve blocks in this order, then its own scalars:
+//   h u32 header | f f32 settings | b f32 body columns | u u32 body columns | k f32 kind rows | o f32 outside bodies
+//   q f32 shots | z f32 zones | e f32 events | g u32 grid | c f32 grid cache | p f32 picture
+// Columns: value of body i in column C is b[C * h[H_BCAP] + i]. Rows never move while alive (slot + gen = handle).
+
+// ---- h: header
+pub const H_BCAP: u64 = 0      // body rows (4096)
+pub const H_OCAP: u64 = 1      // outside bodies (2048)
+pub const H_QCAP: u64 = 2      // shots (4096)
+pub const H_ZCAP: u64 = 3      // zones (128)
+pub const H_ECAP: u64 = 4      // events per step (8192)
+pub const H_PCAP: u64 = 5      // picture rows (4096)
+pub const H_KCAP: u64 = 6      // kinds (128)
+pub const H_COLS: u64 = 7      // grid columns = rows (128)
+pub const H_BHIGH: u64 = 8     // every live body slot is below this
+pub const H_BLIVE: u64 = 9     // live bodies of any class
+pub const H_ENEMIES: u64 = 10  // live rows of class ENEMY
+pub const H_BFREE: u64 = 11    // first free slot + 1 (0 = none); chain in u[U_NEXT]
+pub const H_ON: u64 = 12       // outside bodies in use (dense, rewritten by JavaScript every step)
+pub const H_QN: u64 = 13       // shots in use (dense, swap-remove)
+pub const H_ZN: u64 = 14       // zones in use (dense, rewritten by JavaScript every step)
+pub const H_EN: u64 = 15       // events written this step
+pub const H_EDROP: u64 = 16    // events lost to a full list: must stay 0, tests assert it
+pub const H_PN: u64 = 17       // picture rows written
+pub const H_RNG: u64 = 18      // xorshift32 state, never 0; the ONLY random source
+pub const H_TICK: u64 = 19     // step counter, wraps
+pub const H_SERIAL: u64 = 20   // last serial given out
+pub const H_GN: u64 = 21       // items in the grid (bodies + small outside bodies)
+pub const H_BIGN: u64 = 22     // big outside bodies, listed at g[G_BIG..]
+pub const H_REFUSED: u64 = 23  // spawns refused by a full table: must stay 0
+pub const H_QDROP: u64 = 24    // shots refused by a full table: must stay 0
+pub const H_LEN: u64 = 64
+
+// ---- f: settings, written by JavaScript each step
+pub const F_DT: u64 = 0
+pub const F_GX: u64 = 1        // grid corner (snapped so the player is near the middle)
+pub const F_GZ: u64 = 2
+pub const F_AIMX: u64 = 3      // what the swarm hunts: the player, or a lure
+pub const F_AIMZ: u64 = 4
+pub const F_AIMVX: u64 = 5
+pub const F_AIMVZ: u64 = 6
+pub const F_AIMR: u64 = 7
+pub const F_MINX: u64 = 8      // room walls; bodies are pushed back inside. MINX >= MAXX = no walls
+pub const F_MINZ: u64 = 9
+pub const F_MAXX: u64 = 10
+pub const F_MAXZ: u64 = 11
+pub const F_HUNT: u64 = 12     // 1 = attacks allowed, 0 = hold fire (cutscene, dead player)
+pub const F_BOWL: u64 = 13     // a tumbling, flung or thrown thing moving at least this fast hits like a bowling ball; 0 = off
+pub const F_TUMBLE: u64 = 14   // seconds a hard hit leaves a body tumbling
+pub const F_SHOVE: u64 = 15    // most speed per second the swarm can give the player or a full ship; 0 = none
+pub const F_SPREAD: u64 = 16   // speed wreck pieces fly apart at, on top of the body's own
+pub const F_UNCAUSED: u64 = 17 // share of crash damage when nobody caused it (no throw, no ram): 0 = a free bump (Swarm)
+pub const F_UNCAUSEDMAX: u64 = 18 // most of its full hull one uncaused bump may take, 0..1; such a bump never kills
+pub const F_BLEED: u64 = 19    // speed lost per second while over its top speed, so a throw eases off instead of braking in one step
+// Written by Blood: the answer of the last bt_sweep, then the times of the last bt_sweep_many.
+pub const F_HITT: u64 = 20     // 0..1 along the line, 2 = nothing hit
+pub const F_HITX: u64 = 21     // where the moving point (the middle of the swept circle) was then
+pub const F_HITZ: u64 = 22
+pub const F_HITSLOT: u64 = 23  // slot, -1 = nothing hit
+pub const F_SWEPT: u64 = 32    // 32 times
+pub const F_LEN: u64 = 64
+
+// ---- b: f32 body columns
+pub const X: u64 = 0
+pub const Z: u64 = 1
+pub const VX: u64 = 2
+pub const VZ: u64 = 3
+pub const HX: u64 = 4          // facing, unit vector (no angles, no trigonometry anywhere)
+pub const HZ: u64 = 5
+pub const AX: u64 = 6          // acceleration asked for this step; zeroed by move
+pub const AZ: u64 = 7
+pub const RAD: u64 = 8
+pub const INVM: u64 = 9        // 1 / mass; 0 = cannot be moved
+pub const HULL: u64 = 10
+pub const HULLMAX: u64 = 11
+pub const SHIELD: u64 = 12
+pub const TUMBLE: u64 = 13     // seconds left spinning out of control: no steering, no attacks, hurts what it hits
+pub const SPIN: u64 = 14       // spin speed while tumbling, picture only
+pub const TURNED: u64 = 15     // spin angle 0..1 of a full turn, picture only
+pub const BURN: u64 = 16       // seconds of fire left
+pub const HEAT: u64 = 17       // fire strength, hull per second
+pub const COLD: u64 = 18       // 0..1 slow
+pub const COOL: u64 = 19       // seconds to the next attack
+pub const CLOCK: u64 = 20      // seconds left in the attack phase
+pub const PLAN: u64 = 21       // seconds the phase started with, so the picture shows 0..1
+pub const TELEX: u64 = 22      // where the warned attack will land
+pub const TELEZ: u64 = 23
+pub const LIFE: u64 = 24       // seconds left for pieces and mines; <= 0 with class ENEMY = forever
+pub const CREDIT: u64 = 25     // seconds the player still owns what happens to this body
+pub const FLUNG: u64 = 26      // seconds with no speed cap (thrown)
+pub const SEED: u64 = 27       // 0..1, fixed at birth
+pub const EXTRA: u64 = 28      // free for the attack pattern
+pub const WISHX: u64 = 29       // where it wants to face, unit vector (think and attack write, move turns HX/HZ toward it; 0,0 = no wish)
+pub const WISHZ: u64 = 30
+pub const B_COLS: u64 = 32
+
+// ---- u: u32 body columns
+pub const KIND: u64 = 0        // row in the kind table
+pub const CLASS: u64 = 1       // 0 free, 1 ENEMY, 2 PIECE, 3 MINE, 4 PICKUP, 5 ROCK, 6 HELD (a full body plays it now: skip everywhere)
+pub const GEN: u64 = 2         // goes up each time the slot is freed (24 bits)
+pub const SERIAL: u64 = 3      // unique per life
+pub const FLAGS: u64 = 4       // bits below
+pub const PHASE: u64 = 5       // attack phase below
+pub const CAUSE: u64 = 6       // what last hurt it, C_* below
+pub const LINK: u64 = 7        // partner slot + 1 while linked to a light body; LATCH phase always means the player
+pub const SKIN: u64 = 8        // which model draws it
+pub const TEAM: u64 = 9
+pub const NEXT: u64 = 10       // free chain
+pub const WARD: u64 = 11       // bit per C_* cause this body refuses (kind row's K_WARD, plus what its strain adds)
+pub const OWNERID: u64 = 12    // free for JavaScript
+pub const U_COLS: u64 = 14
+
+pub const ENEMY: u32 = 1
+pub const PIECE: u32 = 2
+pub const MINE: u32 = 3
+pub const PICKUP: u32 = 4
+pub const ROCK: u32 = 5
+pub const HELD: u32 = 6
+
+pub const FLAG_SHIELDED: u32 = 1    // a linker's beam protects it: no damage of any kind
+pub const FLAG_NOSTEER: u32 = 2     // flown by JavaScript family rules this step
+pub const FLAG_DEAD: u32 = 4        // hull reached 0; reap buries it at the end of the step
+pub const FLAG_NOPAY: u32 = 8
+
+pub const IDLE: u32 = 0
+pub const WINDUP: u32 = 1
+pub const STRIKE: u32 = 2
+pub const RECOVER: u32 = 3
+pub const LATCHED: u32 = 4
+
+pub const C_NONE: u32 = 0
+pub const C_SHOT: u32 = 1
+pub const C_BLAST: u32 = 2
+pub const C_CRASH: u32 = 3      // hit a rock, wall, wreck or ship
+pub const C_FIRE: u32 = 4
+pub const C_ZONE: u32 = 5
+pub const C_ROPE: u32 = 6
+pub const C_SELF: u32 = 7       // its own blast
+pub const C_CLEAR: u32 = 8      // room cleared: no pay, no pieces
+
+// ---- k: kind rows, K_W numbers each, filled from the game's own content tables at load: value = k[kind * K_W + column]
+pub const K_W: u64 = 48
+pub const K_HULL: u64 = 0
+pub const K_SHIELD: u64 = 1
+pub const K_SPEED: u64 = 2
+pub const K_ACCEL: u64 = 3
+pub const K_TURN: u64 = 4       // facing turn rate, radians a second
+pub const K_MASS: u64 = 5
+pub const K_RADIUS: u64 = 6
+pub const K_RING: u64 = 7       // distance it likes to keep
+pub const K_ORBIT: u64 = 8      // -1..1 sideways drive while on the ring
+pub const K_GAP: u64 = 9        // elbow room, in radii
+pub const K_PATTERN: u64 = 10   // attack pattern, P_* below
+pub const K_RANGE: u64 = 11     // starts an attack inside this distance
+pub const K_WINDUP: u64 = 12    // warning, seconds
+pub const K_STRIKE: u64 = 13
+pub const K_RECOVER: u64 = 14
+pub const K_COOLDOWN: u64 = 15
+pub const K_DAMAGE: u64 = 16
+pub const K_SHOTSPEED: u64 = 17
+pub const K_SHOTLIFE: u64 = 18
+pub const K_SHOTS: u64 = 19     // rounds in one strike
+pub const K_PUSH: u64 = 20      // speed given to what it hits
+pub const K_BLAST: u64 = 21     // blast radius (detonate, mine, spit)
+pub const K_CRASHSPEED: u64 = 22 // closing speed that starts to hurt it
+pub const K_CRASHHURT: u64 = 23  // hull lost per unit of speed over that
+pub const K_BURNS: u64 = 24     // how well it takes fire, 0..1
+pub const K_PIECES: u64 = 25    // wreck pieces it breaks into
+pub const K_SKIN: u64 = 26
+pub const K_BOUNCE: u64 = 27
+pub const K_DASHSPEED: u64 = 28
+pub const K_PIECEKIND: u64 = 29 // kind row of its pieces
+pub const K_DRAG: u64 = 30      // share of speed lost per second when not steering
+pub const K_LIFE: u64 = 31      // for pieces and mines
+pub const K_WARD: u64 = 32      // bit per C_* cause it refuses: 1 << cause
+pub const K_SHOTR: u64 = 33     // radius of one of its rounds
+pub const K_MINEKIND: u64 = 34  // kind row of the mines it lays (its wreck pieces stay K_PIECEKIND)
+pub const K_SHOTFIRE: u64 = 35  // seconds of burning its rounds start
+pub const K_SHOTHEAT: u64 = 36  // strength of that fire, hull per second
+
+pub const P_NONE: u32 = 0
+pub const P_RAM: u32 = 1        // charge: line warning, dash
+pub const P_GUN: u32 = 2        // short burst of aimed rounds
+pub const P_SPIT: u32 = 3       // lob onto a marked spot
+pub const P_LATCH: u32 = 4      // clamp on and brake
+pub const P_SNIPE: u32 = 5      // long aim line, one fast round
+pub const P_MINES: u32 = 6      // drops mines in its wake
+pub const P_DETONATE: u32 = 7   // fuse, then blast
+
+// ---- o: outside bodies (player, full ships, rocks, wrecks, structures), dense, rewritten every step.
+// Index 0 is ALWAYS the player (or its lure's owner). Any other index means something only inside one step.
+pub const O_X: u64 = 0
+pub const O_Z: u64 = 1
+pub const O_VX: u64 = 2
+pub const O_VZ: u64 = 3
+pub const O_R: u64 = 4
+pub const O_INVM: u64 = 5       // 0 = fixed
+pub const O_KIND: u64 = 6       // 1 player, 2 ship, 3 loose (rock, wreck, crate), 4 fixed
+pub const O_TEAM: u64 = 7
+pub const O_CREDIT: u64 = 8     // 1 = what it hits counts for the player
+pub const O_RAM: u64 = 9        // damage multiplier when it hits a light body
+pub const O_COLS: u64 = 12
+pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
+
+// ---- q: shots, dense
+pub const Q_X: u64 = 0
+pub const Q_Z: u64 = 1
+pub const Q_VX: u64 = 2
+pub const Q_VZ: u64 = 3
+pub const Q_LIFE: u64 = 4
+pub const Q_DAMAGE: u64 = 5
+pub const Q_R: u64 = 6
+pub const Q_TEAM: u64 = 7       // 0 the player's side, 1 the swarm
+pub const Q_PUSH: u64 = 8
+pub const Q_PIERCE: u64 = 9     // bodies it may still pass through
+pub const Q_BOUNCE: u64 = 10
+pub const Q_FIRE: u64 = 11      // seconds of burning it starts
+pub const Q_LAST: u64 = 12      // serial of the body it struck last, so it never hits one twice
+pub const Q_STYLE: u64 = 13     // picture; 2 = lobbed (lands at TX,TZ, touches nothing on the way)
+pub const Q_BLAST: u64 = 14
+pub const Q_KIND: u64 = 15      // kind row that fired it
+pub const Q_TX: u64 = 16
+pub const Q_TZ: u64 = 17
+pub const Q_HEAT: u64 = 18      // strength of the fire it starts, hull per second
+pub const Q_LAST2: u64 = 19     // the one before Q_LAST: two overlapping bodies must each be hit once
+pub const Q_COLS: u64 = 20
+
+// ---- z: zones, dense, Z_W numbers each: z[zone * Z_W + column]
+pub const Z_W: u64 = 16
+pub const Z_X: u64 = 0
+pub const Z_Z: u64 = 1
+pub const Z_R: u64 = 2
+pub const Z_PULL: u64 = 3       // + pulls in, - pushes out, speed per second at the core
+pub const Z_FALL: u64 = 4       // share left at the rim, 0..1
+pub const Z_SWIRL: u64 = 5
+pub const Z_HURT: u64 = 6       // hull per second
+pub const Z_SLOW: u64 = 7       // 0..1
+pub const Z_FIRE: u64 = 8       // sets alight, seconds
+pub const Z_CREDIT: u64 = 9
+pub const Z_CONEX: u64 = 10     // 0,0 = full circle
+pub const Z_CONEZ: u64 = 11
+pub const Z_CONEC: u64 = 12     // cosine of the half angle
+
+// ---- e: events, E_W numbers each, in the order they happened. JavaScript reads them once per step.
+pub const E_W: u64 = 12         // type, slot, gen, x, z, a, b, c, then kind, dx, dz, team (tell_more; 0 when not given)
+pub const E_BORN: f32 = 1.0     // a class, b kind
+pub const E_DIED: f32 = 2.0     // a cause, b credited 0/1, c kind
+pub const E_TELL: f32 = 3.0     // a pattern, b warning seconds, c kind
+pub const E_STRIKE: f32 = 4.0   // light body hurt an outside body: a outside index, b damage, c push speed | kind, direction, team
+pub const E_CRASH: f32 = 5.0    // light body met something hard: a outside index or -1, b closing speed, c hull lost
+pub const E_SHOTHIT: f32 = 6.0  // light shot hit an outside body: slot -1, gen 0, a outside index, b damage, c push speed | kind that fired it, direction, team
+pub const E_SHOVE: f32 = 7.0    // impulse on an outside body: a outside index, b impulse x, c impulse z (one row per cause per step: crowd, clamps, fields; JavaScript adds them)
+pub const E_BLAST: f32 = 8.0    // a radius, b damage, c push speed (slot -1 for a lob): hurts outside bodies through JavaScript's own damage owner | kind, 0, 0, team
+pub const E_LATCH: f32 = 9.0    // a outside index, b 1 on / 0 off
+pub const E_FIRE: f32 = 10.0    // caught fire: a from slot + 1 or 0
+pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it
+pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kind
+pub const E_WARDED: f32 = 13.0  // hit refused by a linker's shield
+
+// ---- g and c: grid, rebuilt by bt_grid. Nobody else writes them.
+// g: [0 .. cells+1] start of each cell | [items] body slot, or IS_OUT + outside index | [cell of item] | [big list] | [query answers]
+pub const IS_OUT: u32 = 1073741824
+pub const CELL: f32 = 48.0      // the 3 by 3 search needs radius + radius <= 48: no light body may be wider than MAX_R
+pub const MAX_R: f32 = 24.0
+pub const TOP: f32 = 1.8        // a body in a hurry may fly this many times its K_SPEED: think asks for it, move allows it
+pub const C_X: u64 = 0          // cached copies in cell order, stride H_BCAP + H_OCAP
+pub const C_Z: u64 = 1
+pub const C_R: u64 = 2
+pub const C_CLASS: u64 = 3      // class, or 10 + O_KIND for outside bodies
+pub const C_COLS: u64 = 4
+
+// ---- p: the picture, P_W numbers a row; shots follow at P_W * H_PCAP, PS_W numbers each
+pub const P_W: u64 = 16         // slot, gen, x, z, hx, hz, skin, state, hull 0..1, shield 0..1, warning 0..1, telex, telez, turned, burn 0..1, radius
+pub const PS_W: u64 = 8         // x, z, vx, vz, team, style, life, radius
+// state = class + 8 * phase + 64 * pattern + 1024 * (tumbling) + 2048 * (shielded) + 4096 * (cold)
+
+pub fn g_items(h: [u32]) -> u64 { (h[H_COLS] * h[H_COLS]).to_u64() + 2 }
+pub fn g_cells(h: [u32]) -> u64 { g_items(h) + (h[H_BCAP] + h[H_OCAP]).to_u64() }
+pub fn g_big(h: [u32]) -> u64 { g_cells(h) + (h[H_BCAP] + h[H_OCAP]).to_u64() }
+pub fn g_out(h: [u32]) -> u64 { g_big(h) + h[H_OCAP].to_u64() }
+
+pub fn rnd(mut h: [u32]) -> f32 {
+    let s = h[H_RNG]
+    s = s ^ (s << 13)
+    s = s ^ (s >> 17)
+    s = s ^ (s << 5)
+    h[H_RNG] = s
+    (s >> 8).to_f32() / 16777216.0
+}
+
+/// One thing that happened. Order of calls is the order JavaScript sees.
+pub fn tell(mut h: [u32], mut e: [f32], kind: f32, slot: f32, gen: f32, x: f32, z: f32, a: f32, b: f32, c: f32) {
+    if h[H_EN] < h[H_ECAP] {
+        let at = h[H_EN].to_u64() * E_W
+        e[at] = kind
+        e[at + 1] = slot
+        e[at + 2] = gen
+        e[at + 3] = x
+        e[at + 4] = z
+        e[at + 5] = a
+        e[at + 6] = b
+        e[at + 7] = c
+        for i in 8..E_W { e[at + i] = 0.0 }
+        h[H_EN] += 1
+    } else {
+        h[H_EDROP] = std.u32.wrapping_add(h[H_EDROP], 1)
+    }
+}
+
+/// The rest of the row just told: who did it (kind row, direction, team). Call straight after tell.
+pub fn tell_more(h: [u32], mut e: [f32], kind: f32, dx: f32, dz: f32, team: f32) {
+    if h[H_EN] > 0 && h[H_EDROP] == 0 {
+        let at = (h[H_EN].to_u64() - 1) * E_W
+        e[at + 8] = kind
+        e[at + 9] = dx
+        e[at + 10] = dz
+        e[at + 11] = team
+    }
+}
+
+/// Grid column (or row) of a position; positions outside the window land in the edge cells.
+pub fn cell_of(v: f32, corner: f32, cols: i32) -> i32 {
+    let c = ((v - corner) / CELL).floor().to_i32()
+    if c < 1 { 1 } else if c > cols - 2 { cols - 2 } else { c }
+}
+
+/// Every wound goes through here, whatever caused it. Returns the hull lost. Death is only marked; reap buries.
+pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amount: f32, cause: u32, credited: bool) -> f32 {
+    let n = h[H_BCAP].to_u64()
+    let class = u[CLASS * n + i]
+    if class == 0 || class == HELD || (u[WARD * n + i] & (1 << cause)) != 0 || (u[FLAGS * n + i] & FLAG_DEAD) != 0 || !(amount > 0.0) { 0.0 }
+    else if (u[FLAGS * n + i] & FLAG_SHIELDED) != 0 && cause != C_CLEAR {
+        tell(mut h, mut e, E_WARDED, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], amount, cause.to_f32(), 0.0)
+        0.0
+    } else {
+        if credited { b[CREDIT * n + i] = b[CREDIT * n + i].max(5.0) }
+        let sh = b[SHIELD * n + i]
+        let soaked = sh.min(amount)
+        b[SHIELD * n + i] = sh - soaked
+        let left = amount - soaked
+        let hull = b[HULL * n + i]
+        let lost = left.min(hull)
+        b[HULL * n + i] = hull - lost
+        u[CAUSE * n + i] = cause
+        if hull - lost <= 0.0 { u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD }
+        tell(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 })
+        lost
+    }
+}

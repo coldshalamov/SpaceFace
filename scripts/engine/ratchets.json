@@ -3369,5 +3369,5 @@
       }
     }
   },
-  "changeReason": "Integrate the runtime through 4ddb0560e0 together so pose, roster rebuild and GPU lifetime producers land with their consumers. Preserve the newer boost and displaced-life handling. No limits raised."
+  "changeReason": "Blood battle core (branch blood-core): the table, its loader and generated column names land before the engines they replace, which stage 4 (jobs A3 and R8) deletes. No limits raised."
 }

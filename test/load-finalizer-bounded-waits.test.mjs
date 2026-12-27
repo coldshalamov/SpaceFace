@@ -29,6 +29,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { preloadLaneCore } from '../src/core/crowdCore/loader.js';
+import { preloadBattleCore } from '../src/core/battle/battleCore.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
@@ -52,6 +53,7 @@ function bootPhysics() {
 // the armed timer instead of racing the preload.
 async function settleBackendPreload() {
   await preloadLaneCore();
+  await preloadBattleCore();
   await settlePromises(32);
 }
 

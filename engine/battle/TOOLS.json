@@ -1,0 +1,22 @@
+{
+  "note": "The exact tools that made src/core/battle/battle.wasm. A different compiler gives different bytes: change these only together with a rebuild.",
+  "tools": {
+    "blood": { "path": "blood/bin/blood.exe", "version": "blood 0.0.25", "sha256": "14ed48d623421642edd0cbd16265f00714286f0c1ad4c347a70a129a9a9b8973" },
+    "clang": { "path": "wasi/bin/clang.exe", "version": "clang version 23.1.6", "sha256": "d5a4feb2372c76b393cb55659d9cf785f5b3c1a0388bb8158155fe2bdb8b5611" },
+    "wasm-ld": { "path": "wasi/bin/wasm-ld.exe", "version": "LLD 23.1.6", "sha256": "9a5b8e6b5d8df6dffdd8736610ea00892eb66c1d64b35e76feb1112e914aad0d" }
+  },
+  "archives": {
+    "blood": {
+      "file": "blood-0.0.25-windows-x86_64.zip",
+      "sha256": "5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914",
+      "url": "https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip",
+      "urlFrom": "Blood's own skill file (share/blood/skill/SKILL.md): releases/download/v$ver/<file>, file name from the release SHA256SUMS.txt. Not fetched to confirm."
+    },
+    "wasiSdk": {
+      "file": "wasi-sdk-35.0-x86_64-windows.tar.gz",
+      "sha256": "1b7b1a913800d15a033e70ec0d2ea5809023e683e08d0d57fd88c752545935ab",
+      "url": null,
+      "urlFrom": "No file in the toolchain folder records where this came from. Paste the release URL here; the SHA-256 above was taken from the local copy and will reject a wrong file."
+    }
+  }
+}

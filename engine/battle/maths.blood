@@ -1,0 +1,263 @@
+namespace battle
+
+// Exact maths for the ports that must match JavaScript bit for bit (stage 3). Blood's own cos, sin, atan2 and hypot
+// differ from V8 in the last bit for up to a third of inputs, so nothing exact may use them.
+// cos / sin / atan / atan2 are fdlibm and v8_hypot is V8's scaled sum: they match Node 24.22.3. A browser or
+// Electron build may use other sin / cos code: run the parity check there before an exact port relies on it.
+// LIMIT: cos and sin have no huge-argument reduction. They are right for |x| up to fdlibm's medium range, 2^19 * pi (about 1,647,000), and
+// for NaN and infinity; beyond that they return NaN (JavaScript does not). The game's angles stay within a few turns.
+// Parity is checked by test/battle-core-build.test.mjs against the Node that runs it.
+
+priv fn high_word(x: f64) -> i64 { (x.to_bits() >> 32u64).to_i64() }
+priv fn low_word(x: f64) -> i64 { (x.to_bits() & 4294967295u64).to_i64() }
+
+priv fn kernel_cos(x: f64, y: f64) -> f64 {
+    let ix: i64 = high_word(x) & 2147483647
+    if ix < 1044381696 && x.abs() < 1.0 { return 1.0 }
+    let z = x * x
+    let r = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11)))))
+    if ix < 1070805811 { return 1.0 - (0.5 * z - (z * r - x * y)) }
+    let qx: f64 = 0.28125
+    if ix <= 1072234496 { qx = std.f64.from_bits((ix - 2097152).to_u64() << 32u64) }
+    let hz = 0.5 * z - qx
+    let a = 1.0 - qx
+    a - (hz - (z * r - x * y))
+}
+
+priv fn kernel_sin(x: f64, y: f64, has_tail: bool) -> f64 {
+    let ix: i64 = high_word(x) & 2147483647
+    if ix < 1044381696 && x.abs() < 1.0 { return x }
+    let z = x * x
+    let v = z * x
+    let r = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)))
+    if !has_tail { return x + v * (-1.66666666666666324348e-01 + z * r) }
+    x - ((z * (0.5 * y - v * r) - y) - v * -1.66666666666666324348e-01)
+}
+
+// Payne-Hanek path omitted: only |x| up to 2^19*pi is supported, the game stays within a few turns.
+priv fn rem_pio2(x: f64) -> (i64, f64, f64) {
+    let hx = high_word(x)
+    let ix: i64 = hx & 2147483647
+    let neg = hx >= 2147483648
+    let pio2_1: f64 = 1.57079632673412561417e+00
+    let pio2_1t: f64 = 6.07710050650619224932e-11
+    let pio2_2: f64 = 6.07710050630396597660e-11
+    let pio2_2t: f64 = 2.02226624879595063154e-21
+    let pio2_3: f64 = 2.02226624871116645580e-21
+    let pio2_3t: f64 = 8.47842766036889956997e-32
+    let t = x.abs()
+    let n: i64 = 0
+    let y0: f64 = 0.0
+    let y1: f64 = 0.0
+    if ix < 1073928572 {
+        n = 1
+        let z = t - pio2_1
+        if ix != 1073291771 {
+            y0 = z - pio2_1t
+            y1 = (z - y0) - pio2_1t
+        } else {
+            let z2 = z - pio2_2
+            y0 = z2 - pio2_2t
+            y1 = (z2 - y0) - pio2_2t
+        }
+    } else {
+        n = (t * 6.36619772367581382433e-01 + 0.5).to_i64()
+        let fnum = n.to_f64()
+        let r = t - fnum * pio2_1
+        let w = fnum * pio2_1t
+        let j: i64 = ix >> 20
+        y0 = r - w
+        let i: i64 = j - ((high_word(y0) >> 20) & 2047)
+        // fdlibm (and V8) stop at the first step for n < 32 unless x shares its high word with n * pi/2. Refining
+        // anyway changes the last bit of some results.
+        let may_refine = n >= 32 || ix == high_word(fnum * 1.57079632679489655800e+00)
+        if may_refine && i > 16 {
+            let t2 = r
+            let w2 = fnum * pio2_2
+            let r2 = t2 - w2
+            let w2t = fnum * pio2_2t - ((t2 - r2) - w2)
+            y0 = r2 - w2t
+            let i2: i64 = j - ((high_word(y0) >> 20) & 2047)
+            if i2 > 49 {
+                let t3 = r2
+                let w3 = fnum * pio2_3
+                let r3 = t3 - w3
+                let w3t = fnum * pio2_3t - ((t3 - r3) - w3)
+                y0 = r3 - w3t
+                y1 = (r3 - y0) - w3t
+            } else {
+                y1 = (r2 - y0) - w2t
+            }
+        } else {
+            y1 = (r - y0) - w
+        }
+    }
+    if neg { return (-n, -y0, -y1) }
+    (n, y0, y1)
+}
+
+pub fn js_cos(x: f64) -> f64 {
+    let ix: i64 = high_word(x) & 2147483647
+    if ix <= 1072243195 { return kernel_cos(x, 0.0) }
+    if ix >= 2146435072 { return x - x }
+    if ix > 1094263291 { return std.f64.from_bits(9221120237041090560u64) }
+    let (n, y0, y1) = rem_pio2(x)
+    let q: i64 = n & 3
+    if q == 0 { return kernel_cos(y0, y1) }
+    if q == 1 { return -kernel_sin(y0, y1, true) }
+    if q == 2 { return -kernel_cos(y0, y1) }
+    kernel_sin(y0, y1, true)
+}
+
+pub fn js_sin(x: f64) -> f64 {
+    let ix: i64 = high_word(x) & 2147483647
+    if ix <= 1072243195 { return kernel_sin(x, 0.0, false) }
+    if ix >= 2146435072 { return x - x }
+    if ix > 1094263291 { return std.f64.from_bits(9221120237041090560u64) }
+    let (n, y0, y1) = rem_pio2(x)
+    let q: i64 = n & 3
+    if q == 0 { return kernel_sin(y0, y1, true) }
+    if q == 1 { return kernel_cos(y0, y1) }
+    if q == 2 { return -kernel_sin(y0, y1, true) }
+    -kernel_cos(y0, y1)
+}
+
+pub fn js_atan(v: f64) -> f64 {
+    let hx = high_word(v)
+    let ix: i64 = hx & 2147483647
+    let neg = hx >= 2147483648
+    if ix >= 1141899264 {
+        if v.is_nan() { return v + v }
+        if neg { return -1.57079632679489655800e+00 - 6.12323399573676603587e-17 }
+        return 1.57079632679489655800e+00 + 6.12323399573676603587e-17
+    }
+    let x = v
+    let hi: f64 = 0.0
+    let lo: f64 = 0.0
+    let reduced = false
+    if ix < 1071382528 {
+        if ix < 1044381696 { return v }
+    } else {
+        reduced = true
+        let a = v.abs()
+        if ix < 1072889856 {
+            if ix < 1072037888 {
+                hi = 4.63647609000806093515e-01
+                lo = 2.26987774529616870924e-17
+                x = (2.0 * a - 1.0) / (2.0 + a)
+            } else {
+                hi = 7.85398163397448278999e-01
+                lo = 3.06161699786838301793e-17
+                x = (a - 1.0) / (a + 1.0)
+            }
+        } else if ix < 1073971200 {
+            hi = 9.82793723247329054082e-01
+            lo = 1.39033110312309984516e-17
+            x = (a - 1.5) / (1.0 + 1.5 * a)
+        } else {
+            hi = 1.57079632679489655800e+00
+            lo = 6.12323399573676603587e-17
+            x = -1.0 / a
+        }
+    }
+    let z = x * x
+    let w = z * z
+    let s1 = z * (3.33333333333329318027e-01 + w * (1.42857142725034663711e-01 + w * (9.09088713343650656196e-02 + w * (6.66107313738753120669e-02 + w * (4.97687799461593236017e-02 + w * 1.62858201153657823623e-02)))))
+    let s2 = w * (-1.99999999998764832476e-01 + w * (-1.11111104054623557880e-01 + w * (-7.69187620504482999495e-02 + w * (-5.83357013379057348645e-02 + w * -3.65315727442169155270e-02))))
+    if !reduced { return x - x * (s1 + s2) }
+    let res = hi - ((x * (s1 + s2) - lo) - x)
+    if neg { return -res }
+    res
+}
+
+pub fn js_atan2(y: f64, x: f64) -> f64 {
+    if x.is_nan() || y.is_nan() { return x + y }
+    if x == 1.0 { return js_atan(y) }
+    let tiny: f64 = 1.0e-300
+    let pi: f64 = 3.1415926535897931160e+00
+    let pio4: f64 = 7.8539816339744827900e-01
+    let pio2: f64 = 1.5707963267948965580e+00
+    let pi_lo: f64 = 1.2246467991473531772e-16
+    let hx = high_word(x)
+    let hy = high_word(y)
+    let ix: i64 = hx & 2147483647
+    let iy: i64 = hy & 2147483647
+    let m: i64 = ((hy >> 31) & 1) | ((hx >> 30) & 2)
+    if y == 0.0 {
+        if m == 2 { return pi + tiny }
+        if m == 3 { return -pi - tiny }
+        return y
+    }
+    let y_neg = hy >= 2147483648
+    if x == 0.0 {
+        if y_neg { return -pio2 - tiny }
+        return pio2 + tiny
+    }
+    if ix == 2146435072 {
+        if iy == 2146435072 {
+            if m == 0 { return pio4 + tiny }
+            if m == 1 { return -pio4 - tiny }
+            if m == 2 { return 3.0 * pio4 + tiny }
+            return -3.0 * pio4 - tiny
+        }
+        if m == 0 { return 0.0 }
+        if m == 1 { return -0.0 }
+        if m == 2 { return pi + tiny }
+        return -pi - tiny
+    }
+    if iy == 2146435072 {
+        if y_neg { return -pio2 - tiny }
+        return pio2 + tiny
+    }
+    let k: i64 = (iy - ix) >> 20
+    let q: i64 = m
+    let z: f64 = 0.0
+    if k > 60 {
+        z = pio2 + 0.5 * pi_lo
+        q = m & 1
+    } else if hx >= 2147483648 && k < -60 {
+        z = 0.0
+    } else {
+        z = js_atan((y / x).abs())
+    }
+    if q == 0 { return z }
+    if q == 1 { return -z }
+    if q == 2 { return pi - (z - pi_lo) }
+    (z - pi_lo) - pi
+}
+
+// ---- steer.js ----
+
+
+// Math.hypot for two arguments: an infinity wins over NaN, then NaN, then the sum scaled by the larger side.
+pub fn v8_hypot(x: f64, y: f64) -> f64 {
+    let a = x.abs()
+    let b = y.abs()
+    let top = std.f64.from_bits(9218868437227405312u64)
+    if a == top || b == top { return top }
+    if x.is_nan() || y.is_nan() { return x + y }
+    let m = if a > b { a } else { b }
+    if m == 0.0 { return 0.0 }
+    // V8 sums with compensation, but with two terms the compensation is always zero, so this is the same sum.
+    let n1 = a / m
+    let n2 = b / m
+    (n1 * n1 + n2 * n2).sqrt() * m
+}
+
+// Batch doors so the shipped bytes themselves can be compared with JavaScript. No pass calls these.
+// Not named bt_*: those are the table passes and take the shared blocks.
+@export("mx_cos") pub fn batch_cos(a: [f64], mut o: [f64]) {
+    for i in 0..a.len() { o[i] = js_cos(a[i]) }
+}
+
+@export("mx_sin") pub fn batch_sin(a: [f64], mut o: [f64]) {
+    for i in 0..a.len() { o[i] = js_sin(a[i]) }
+}
+
+@export("mx_atan2") pub fn batch_atan2(y: [f64], x: [f64], mut o: [f64]) {
+    for i in 0..y.len() { o[i] = js_atan2(y[i], x[i]) }
+}
+
+@export("mx_hypot") pub fn batch_hypot(x: [f64], y: [f64], mut o: [f64]) {
+    for i in 0..x.len() { o[i] = v8_hypot(x[i], y[i]) }
+}
