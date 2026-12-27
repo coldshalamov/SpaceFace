@@ -31,7 +31,7 @@ import { hash32 } from '../core/rng.js';
 import { wearHaulRims, wreckIsHauled } from './haulPresentation.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
-  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut, spawnCollisionSparks,
+  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut, sampleCollisionMatter, spawnCollisionSparks,
 } from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
@@ -5201,12 +5201,11 @@ export const vfx = {
     // NPC/terrain scrape, and a player-facing contact admits per primitive group.
     const admission = this._collisionAdmission(p, severity);
     const playerContact = isPlayerFacingVfxAdmission(admission);
-    if (this._leanEffects && !this._tableVfxCulled(p.pos.x, p.pos.z)) {
+    const matter = sampleCollisionMatter(this._contactMatter ||= {},
+      collisionVisualEntity(this, p.aId, p.aGeneration), collisionVisualEntity(this, p.bId, p.bGeneration), p, tx, tz);
+    if (matter.filings && this._leanEffects && !this._tableVfxCulled(p.pos.x, p.pos.z)) {
       const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      const va = collisionVisualEntity(this, p.aId, p.aGeneration)?.vel;
-      const vb = collisionVisualEntity(this, p.bId, p.bGeneration)?.vel;
-      const slide = ((va?.x || 0) + (vb?.x || 0)) * tx + ((va?.z || 0) + (vb?.z || 0)) * tz;
-      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial, slide);
+      spawnCollisionSparks(this._leanEffects, local, p, base, reduced, serial, matter.slide, matter.filings);
     }
     // Opposed tangent scars and dust tongues keep the contact axis readable without inventing an
     // outward half-space or escalating a routine solver contact into damage/control/destruction.
@@ -5230,23 +5229,21 @@ export const vfx = {
       }
     }
     }
-    // IMPACTS: the composed contact. The receipt normal is oriented aId→bId now (SFQ-B183), but
-    // the composed contact keeps axisSigned FALSE on purpose: two bodies met, so the recipe draws
-    // a mirrored pair and neither half is "outward". The fallback is only for an absent seat.
-    _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
+    // Both bodies met on the same axis. Neither half is an outward normal.
+    _impactOpts.vx = matter.vx; _impactOpts.vy = 0; _impactOpts.vz = matter.vz;
     _impactOpts.serial = serial;
-    _impactOpts.targetId = p.aId ?? p.targetId ?? null;
+    _impactOpts.targetId = matter.targetId;
     _impactOpts.eventClass = collisionEventClass(severity);
     _impactOpts.priority = Math.max(0.3 + severity * 0.4, admission.admissionPriority);
     _impactOpts.hero = false;
     this._impactPartialAdmission = playerContact;
     const composed = this._composeImpact(
-      p.pos.x, 0.2, p.pos.z, nx, 0, nz, false, severity, 'hull', 1.6 * mag, _impactOpts,
+      p.pos.x, matter.height, p.pos.z, nx, 0, nz, false, severity, matter.material, 1.6 * mag, _impactOpts,
     );
     this._impactPartialAdmission = false;
     if (!seated && !composed && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
-      this._leanEffects.fragments.spawnCollisionSpall(local.x, 0.2, local.z, nx, 0.4, nz, reduced ? 6 : 12);
+      this._leanEffects.fragments.spawnCollisionSpall(local.x, matter.height, local.z, nx, 0.4, nz, reduced ? 6 : 12, matter.material);
     }
     return true;
   },

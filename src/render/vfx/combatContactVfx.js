@@ -14,6 +14,7 @@ import {
 import { CHASE_CAMERA_DISTANCE, CHASE_CAMERA_FOV_DEG, worldSizeForPixels } from '../weapons/pixelFloor.js';
 import { hash32 } from '../../core/rng.js';
 import { finite, finiteXZ } from '../../core/math.js';
+import { impactMaterialForTarget } from '../../presentation/causalVfxGrammar.js';
 
 // A receipt supplies one fan. The pool owns flight, deck bounce, cooling and retirement.
 export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedMax, count, eventSeed,
@@ -42,11 +43,36 @@ export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedM
   }
 }
 
-export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed, slide) {
+function looseMatterRank(material) {
+  return material === 'ice' ? 3 : material === 'rock' ? 2 : material === 'ceramic' ? 1 : 0;
+}
+
+// The solver can list either body first. The more friable face supplies
+// loose matter. A mixed contact also has a steel side to shed hot filings.
+export function sampleCollisionMatter(out, a, b, receipt, tx, tz) {
+  const ma = a?.type === 'asteroid' ? impactMaterialForTarget(a) : 'hull';
+  const mb = b?.type === 'asteroid' ? impactMaterialForTarget(b) : 'hull';
+  const rankA = looseMatterRank(ma), rankB = looseMatterRank(mb);
+  const fromA = rankA > rankB || (rankA && rankA === rankB && a.id < b.id);
+  const source = rankA || rankB ? (fromA ? a : b) : null;
+  const p = receipt.pos;
+  out.height = finite(p.y, 0.2);
+  out.material = source ? (fromA ? ma : mb) : 'hull';
+  out.targetId = source?.id ?? receipt.aId ?? receipt.targetId ?? null;
+  out.filings = rankA && rankB ? 0 : source ? 0.5 : 1;
+  out.slide = ((a?.vel?.x || 0) + (b?.vel?.x || 0)) * tx + ((a?.vel?.z || 0) + (b?.vel?.z || 0)) * tz;
+  // Tangential speed at the actual contact point, including rotation.
+  const spin = source?.angVel || 0;
+  out.vx = (source?.vel?.x || 0) - (spin && source.pos ? spin * (p.z - source.pos.z) : 0);
+  out.vz = (source?.vel?.z || 0) + (spin && source.pos ? spin * (p.x - source.pos.x) : 0);
+  return out;
+}
+
+export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed, slide, filings = 1) {
   const closingSpeed = Math.max(0, finite(receipt.preSolveClosingSpeed, finite(receipt.feelDeltaV)));
   const momentum = Math.max(0, finite(receipt.dp, finite(receipt.exchangedMomentum, Math.abs(finite(receipt.impulse)))));
   const energy = 0.5 * momentum * closingSpeed;
-  const count = Math.round(clamp(energy / 60000, 2, 24) * (reduced ? 0.5 : 1));
+  const count = Math.round(clamp(energy / 60000, 2, 24) * (reduced ? 0.5 : 1) * filings);
   const reach = Math.min(1.8, 0.65 + energy / 1e6) * (reduced ? 0.65 : 1);
   const intensity = Math.min(1.4, 0.55 + energy / 1.5e6) * (reduced ? 0.5 : 1);
   const y = finite(receipt.pos.y, 0.3);

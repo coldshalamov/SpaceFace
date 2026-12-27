@@ -46,3 +46,35 @@ test('solved side slip steers the spray, centered blows split it, reduced motion
   const reduced = contact(65, true);
   assert.ok(reduced.length < exit.length && Math.max(...reduced) < Math.max(...exit));
 });
+
+test('mineral contact carries grit with the moving face in either solver order and keeps hot filings on steel', () => {
+  const ice = { id: 1, type: 'asteroid', data: { material: 'cryo' }, pos: { x: 8, z: 2 },
+    vel: { x: 15, z: 4 }, angVel: 2 };
+  const rock = { id: 2, type: 'asteroid', pos: { x: 16, z: 5 } };
+  const hull = { id: 3, type: 'ship' };
+  let sparks = 0, matter;
+  const effects = Object.assign(Object.create(vfx), {
+    state: { settings: {}, entities: new Map([ice, rock, hull].map(e => [e.id, e])) },
+    _scene: {}, _leanEffects: { spawnSpark() { sparks++; } },
+    _toLocalXZ: (x, z) => ({ x, z }), _collisionAdmission: () => ({}),
+    _emitCombatContact: () => true, _tableVfxCulled: () => false, _spectacleGate: () => ({}),
+    _noteHullScarFromContact() {},
+    _composeImpact(x, y, z, nx, ny, nz, signed, severity, mat, radius, opts) {
+      matter = [mat, opts.targetId, signed, y, opts.vx, opts.vz]; return true;
+    },
+  });
+  const hit = (aId, bId) => effects._emitLowCollisionContact({
+    aId, bId, impulse: 7200, preSolveClosingSpeed: 132,
+    pos: { x: 11, y: 2.4, z: 4 }, normal: { x: aId < bId ? 1 : -1, z: 0 },
+  });
+  for (const ids of [[1, 2], [2, 1]]) {
+    hit(...ids);
+    assert.deepEqual(matter, ['ice', 1, false, 2.4, 11, 10]);
+    assert.equal(sparks, 0);
+  }
+  hit(3, 2);
+  assert.deepEqual(matter, ['rock', 2, false, 2.4, 0, 0]);
+  assert.ok(sparks > 0);
+  hit(3, null);
+  assert.equal(matter[0], 'hull');
+});
