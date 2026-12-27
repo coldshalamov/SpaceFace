@@ -161,8 +161,22 @@ const VERTEX_SHADER = /* glsl */`
       dash = width;
       mid = curr - axis * (.56 * width);
     } else if (aBoltSize.w < 0.5) {
-      shaped.x += (1.0 - side * side) * bow * 0.19;
-      shaped.yz *= 1.05 + smoothstep(0.35, 0.80, t) * 0.72;
+      // The old full-width spindle stretched a whole frame of travel into
+      // one giant head at low cadence. The first two rings now carry the
+      // sweep as a narrow tail, leaving the cup close to the actual shot.
+      float headShare = head / max(dash, .0001);
+      float neck = min(.25, 1.0 - headShare);
+      float spine = t < .25 ? t * headShare + (t * 4.0) * (1.0 - headShare)
+                           : 1.0 - (1.0 - t) * headShare;
+      shaped.x = spine - .5 + (1.0 - side * side) * bow * .10 * headShare;
+      float cup = smoothstep(.24, .78, t);
+      shaped.yz *= mix(.44 - neck, 1.24, cup);
+      // Bound the near field in projected pixels. Preserve the distant
+      // readability floor and the extra breadth earned with gun ranks.
+      float forward = max(.05, -(viewMatrix * vec4(curr, 1.0)).z);
+      float nearPx = forward * uTanHalfFov * 2.0 / max(uViewportHeight, 1.0);
+      float rank = aBoltVariation.y > 1.5 ? uRankWidthScale : 1.0;
+      width = min(width, nearPx * max(18.0, minPixels) * rank);
     } else if (aBoltSize.w < 1.5) {
       // Three unequal hollow convection channels orbit a hot open interior. The
       // rolled cross-section exposes sidewalls and a dark cavity at every view.
@@ -329,7 +343,8 @@ const FRAGMENT_SHADER = /* glsl */`
       }else if(induction){
         // The branch is substantial, but charge travels in discrete attached fronts.
         float conductor=.5+.5*boltWave(v*6.2831853+t*5.0);
-        hot=(.35+.75*conductor)*(.4+.6*pow(convection,3.0));
+        float empCrackle = 0.78 + uBoltFlicker * 0.22 * boltWave(t*24.0 - boltClock*33.0);
+        hot=(.35+.75*conductor)*(.4+.6*pow(convection,3.0))*empCrackle;
         body=.12+.30*conductor;alpha=.18+.42*conductor;edge=1.0;
       }else if(pressure){
         float front=boltStrand(t-.73-.05*boltWave(boltClock*3.0+vPatch),.15);
@@ -376,85 +391,39 @@ const FRAGMENT_SHADER = /* glsl */`
 
     vec3 col = mix(vSheath, vColor, clamp(core * 1.15, 0.0, 1.0));
 
-    // Variant 0: Pulse - a cupped dielectric lip with an electric-cyan punch. The lip is a wave
-    // the round sheds down its own flanks, and the head surges as the charge sloshes forward:
-    // this is the starter gun, so it is the shot the player sees most and it may never be a
-    // still image sliding across the screen.
-    float pulse = 1.0 - step(0.5, vVariant);
-    float pulseTip = smoothstep(0.0, 0.1, vAlong) * (1.0 - smoothstep(0.88, 1.0, vAlong));
-    float pulseHead = smoothstep(0.40, 0.76, vAlong);
-    vec3 pulseFlow=vec3(
-      0.5+0.5*boltWave(vAlong*3.1-boltClock*2.2+vVariation.x*6.28318),
-      0.5+0.5*boltWave(across*0.7+boltClock*2.2),
-      0.5+0.5*boltWave(vAlong*1.7+across*1.3-boltClock*1.4));
-    float pulseShed = pulseFlow.x*2.0-1.0;
-    float pulseLip = exp(-pow((across - (0.57 + 0.13 * pulseShed)) / 0.13, 2.0));
-    float pulseSurge = 0.90 + uBoltFlicker * 0.14 * pulseFlow.y;
-    body = mix(body, (sheath * 0.20 + pulseLip * (0.72 + pulseHead * 0.95)
-      + core * (0.25 + pulseHead * 0.58) * pulseSurge) * pulseTip, pulse);
-    col = mix(col, vec3(1.0), pulseLip * pulse * pulseHead * 0.67);
-
-    // Variant 1: Plasma - superheated incandescent convection with boiling edges
-    float plasma = step(0.5, vVariant) * (1.0 - step(1.5, vVariant));
-    float plasmaBulb = sin(clamp(vAlong, 0.0, 1.0) * 3.14159);
-    float plasmaBoil = 0.5 + 0.5 * boltWave(vAlong * (10.0 + fract(vVariation.y) * 2.0) - boltClock * 14.0);
-    float plasmaCore = pow(max(0.0, 1.0 - across), 3.2);
-    body = mix(body, (plasmaCore * 1.1 + sheath * 0.7)
-      * (0.52 + plasmaBulb * 0.42 + plasmaBoil * 0.16), plasma);
-    col = mix(col, vec3(1.0), plasmaCore * plasma * 0.85);
-
-    // Variant 2: Kinetic Mach tracer - hypersonic sabot needle with shock-diamond
-    // flicker. A needle-thin white-hot head up front, a faction-hued propellant tail behind:
-    // crisp ballistic punch that reads at combat distance, not a soft glowing ball.
-    float kinetic = step(1.5, vVariant) * (1.0 - step(2.5, vVariant));
-    float machHead = smoothstep(0.55, 1.0, vAlong);
-    float machTail = 1.0 - smoothstep(0.0, 0.5, vAlong);
-    float machCore = pow(max(0.0, 1.0 - across), 12.0);
-    float machDiamonds = 0.82 + uBoltFlicker * 0.18 * boltWave(vAlong * 46.0 - boltClock * 55.0);
-    body = mix(body, (machCore * 1.5 + sheath * 0.28) * machDiamonds * (0.75 + machHead * 0.9), kinetic);
-    col = mix(col, vec3(1.0), machCore * machHead * kinetic * 0.95);
-    col = mix(col, vSheath, machTail * kinetic * 0.85);
-
-    // Variant 3: Rail - a continuous cold shaft with a brief incandescent leading edge.
-    float rail = step(2.5, vVariant) * (1.0 - step(3.5, vVariant));
-    float railNeedle = pow(max(0.0, 1.0 - across), 10.0);
-    float railHalo = pow(max(0.0, 1.0 - across), 2.6);
-    float railHead = smoothstep(0.35, 1.0, vAlong);
-    float railTip=boltStrand(vAlong-.78,.085);
-    body = mix(body, (railNeedle*(.64+.22*railHead)+railHalo*.24)*tip, rail);
-    vec3 railStock=mix(vSheath*.25,vColor*.72,railHead)+vColor*railTip*railNeedle;
-    col = mix(col,railStock,rail);
-
-    // Variant 4: EMP - bifurcated electric arcs crackling across fins
-    float emp = step(3.5, vVariant) * (1.0 - step(4.5, vVariant));
-    float forkCenter = 0.43 + 0.15 * sin(vAlong * 6.28318 - boltClock * 5.0);
-    float empArc = boltStrand(across - forkCenter, 0.17);
-    float empCrackle = 0.78 + uBoltFlicker * 0.22 * boltWave(vAlong * 24.0 - boltClock * 33.0);
-    // Open air between the two branches is a silhouette feature, not a pale stripe
-    // painted over the pulse body. A short root joins them at the trailing heel.
-    float empRoot = (1.0 - smoothstep(0.12, 0.30, vAlong)) * core;
-    body = mix(body, (empArc * 1.28 + empRoot * 0.55) * tip * empCrackle, emp);
-    if (emp > 0.5) body *= smoothstep(0.025,0.12,empArc + empRoot);
-    col = mix(col, vColor, empArc * emp * 0.8);
-
-    // Variant 5: Concussion - dense shockwave compression slug. Pressure rings peel off the bow
-    // shock and race down the slug's flanks while the bow itself throbs: the round that shoves
-    // hulls around has to look like it is carrying a wall of pressure, not like a painted capsule.
-    float concussion = step(4.5, vVariant) * (1.0 - step(5.5, vVariant));
-    float concShock = smoothstep(0.65, 0.98, vAlong);
-    float concRings = 0.5 + 0.5 * boltWave(vAlong * 21.0 + boltClock * 44.0);
-    float concThrob = 0.86 + uBoltFlicker * 0.14 * sin(boltClock * 26.0);
-    body = mix(body, (core * 0.85 + sheath * (0.5 + 0.34 * concRings * (1.0 - concShock)))
-      * (0.8 + concShock * 0.6 * concThrob), concussion);
-    col = mix(col, vColor, concShock * concussion * 0.65);
-
-    // Variant 6: Flak - fragmentation fleck with incendiary spark jacket
-    float flak = step(5.5, vVariant);
-    // The spark jacket crawls tailward and spits: fragmentation is burning, not striped.
-    float flakCrawl = boltWave(vAlong * 25.0 + boltClock * 39.0);
-    float flakSpit = 1.0 + uBoltFlicker * 0.16 * boltWave(boltClock * 67.0 + vAlong * 9.0);
-    body = mix(body, (core * 1.1 + sheath * 0.6) * (0.7 + 0.3 * flakCrawl) * flakSpit, flak);
-    col = mix(col, vColor, core * flak * 0.8);
+    // Thermal, induction, pressure, siege and motor patches returned above.
+    // Only shade the family drawn by this instance. Large close volleys
+    // used to run every variant's filament, ring and shock math per pixel.
+    if (vVariant < 0.5) {
+      float pulseTip = smoothstep(.0,.13,vAlong) * (1.0 - smoothstep(.88,1.0,vAlong));
+      float pulseHead = smoothstep(.40,.76,vAlong);
+      float shed = boltWave(vAlong*3.1-boltClock*2.2+vVariation.x*6.28318);
+      float lip = boltStrand(across - (.57 + .13 * shed), .13);
+      float surge = .97 + uBoltFlicker * .07 * boltWave(across*.7+boltClock*2.2);
+      body = (sheath*.16 + lip*(.34 + pulseHead*1.22)
+        + core*(.32 + pulseHead*.56)*surge) * pulseTip;
+      col = mix(col, vec3(1.0), lip * pulseHead * .64);
+    } else if (vVariant < 2.5) {
+      // Kinetic sabot with a hard nose and a propellant tail.
+      float nose = smoothstep(.55,1.0,vAlong);
+      float diamonds = .82 + uBoltFlicker * .18 * boltWave(vAlong*46.0-boltClock*55.0);
+      float needle = core * core;
+      body = (needle*1.5 + sheath*.28)*diamonds*(.75+nose*.9);
+      col = mix(col, vec3(1.0), needle*nose*.95);
+      col = mix(col, vSheath, (1.0-smoothstep(.0,.5,vAlong))*.85);
+    } else if (vVariant < 3.5) {
+      float needle = pow(max(0.0,1.0-across),10.0);
+      float halo = pow(max(0.0,1.0-across),2.6);
+      float nose = smoothstep(.35,1.0,vAlong);
+      body = (needle*(.64+.22*nose)+halo*.24)*tip;
+      col = mix(vSheath*.25,vColor*.72,nose)+vColor*boltStrand(vAlong-.78,.085)*needle;
+    } else {
+      // Burning flak tumbles and sheds intermittent embers.
+      float crawl = boltWave(vAlong*25.0+boltClock*39.0);
+      float spit = 1.0 + uBoltFlicker * .16 * boltWave(boltClock*67.0+vAlong*9.0);
+      body = (core*1.1 + sheath*.6)*(.7+.3*crawl)*spit;
+      col = mix(col, vColor, core*.8);
+    }
 
     // The incandescent core carries a modest HDR lift; alpha and the sheath enamel are untouched.
     float radiance = body * vIntensity * (1.45 + 0.35 * core);
