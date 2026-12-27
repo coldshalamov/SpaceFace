@@ -7,6 +7,8 @@ import { NEST_BAFFLE_COLLIDER_ID, NEST_BAFFLE_PLACE_ID } from '../data/nestVisit
 import { buildAlienGrowthProp } from './faunaVisuals.js';
 import { buildMachineProp } from './machineVisuals.js';
 import { fitWorkfleetWreck } from './workfleetWrecks.js';
+import { finishHabitationPart } from './habitationFinish.js';
+import { mountRockInteriorFinish, finishRockInterior } from './rockInteriorFinish.js';
 
 // ── Sector wreck landmarks (fh2-u-sector-landmarks) ──────────────────────────────────────
 // Four named wreck POIs draw the shape their name promises instead of the shared dead
@@ -216,9 +218,9 @@ function getHabitationMaterials() {
         color: 0x16202a, roughness: 0.4, metalness: 0.2, emissive: 0xcfeeff, emissiveIntensity: 2.2,
       }),
       brass: new THREE.MeshStandardMaterial({ color: 0x9a7434, roughness: 0.42, metalness: 0.85 }),
-      cloth: new THREE.MeshStandardMaterial({ color: 0x6b5a43, roughness: 0.9, metalness: 0.05 }),
+      cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05 }),
       paper: new THREE.MeshStandardMaterial({
-        color: 0xb8ab8d, roughness: 0.85, metalness: 0.02,
+        vertexColors: true, roughness: 0.85, metalness: 0.02,
         emissive: 0x33270f, emissiveIntensity: 0.35,
       }),
     };
@@ -235,163 +237,7 @@ function buildHabitationPartProp(placeId, radius) {
   root.userData.placeId = placeId;
   root.userData.colliderId = HABITATION_KIT_MODEL_BY_ID[placeId]?.colliderId
     || `habitation:${stem}`;
-  const { box, add } = placeParts(root, `hab_${stem}_`, r);
-
-  if (stem === 'bunk_row') {
-    // Shack backing plate + roof: the bunks read as bolted inside a hull wall,
-    // not floating furniture (fix round).
-    box('shackwall', mats.hull, 1.85, 0.92, 0.12, 0, 0.46, -0.42);
-    box('shackroof', mats.dark, 1.95, 0.08, 0.55, 0, 0.95, -0.2);
-    box('back', mats.hull, 1.5, 0.55, 0.14, 0, 0.32, -0.28);
-    for (const side of [-1, 1]) box(`post_${side}`, mats.dark, 0.08, 0.6, 0.3, side * 0.72, 0.3, -0.1);
-    for (let i = 0; i < 3; i += 1) {
-      for (let level = 0; level < 2; level += 1) {
-        box(`slab_${i}_${level}`, mats.worn, 0.44, 0.07, 0.55, -0.5 + i * 0.5, 0.12 + level * 0.3, 0.05);
-        box(`mattress_${i}_${level}`, mats.cloth, 0.4, 0.05, 0.5, -0.5 + i * 0.5, 0.18 + level * 0.3, 0.05);
-      }
-      box(`window_${i}`, mats.glowAmber, 0.3, 0.18, 0.03, -0.5 + i * 0.5, 0.48, -0.2);
-    }
-    sectorLandmarkTickRow(root, 'hab_bunk_ticks', mats.glowAmber, r, -0.7, 0.7, -0.2, 0.62, 7, 0.07);
-  } else if (stem === 'window_strip') {
-    // Taller hull backing + parapet returns: a lit shack front, not a panel.
-    box('wall', mats.hull, 1.8, 0.85, 0.16, 0, 0.48, 0);
-    box('parapet', mats.dark, 1.95, 0.09, 0.3, 0, 0.95, 0);
-    for (const side of [-1, 1]) box(`return_${side}`, mats.worn, 0.08, 0.85, 0.5, side * 0.94, 0.48, -0.18);
-    box('plinth', mats.dark, 1.9, 0.1, 0.3, 0, 0.05, 0);
-    for (const side of [-1, 1]) box(`post_${side}`, mats.brass, 0.07, 0.52, 0.2, side * 0.93, 0.3, 0);
-    for (let i = 0; i < 6; i += 1) {
-      box(`window_${i}`, i === 4 ? mats.dark : mats.glowAmber, 0.2, 0.22, 0.03, -0.75 + i * 0.3, 0.32, 0.095);
-    }
-    sectorLandmarkTickRow(root, 'hab_win_ticks', mats.glowCyan, r, -0.85, 0.85, 0.1, 0.56, 9, 0.06);
-  } else if (stem === 'gantry') {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      box(`leg_${sx}_${sz}`, mats.dark, 0.09, 0.95, 0.09, sx * 0.7, 0.475, sz * 0.18);
-    }
-    for (const sz of [-1, 1]) box(`beam_${sz}`, mats.worn, 1.55, 0.1, 0.1, 0, 0.98, sz * 0.18);
-    for (const sx of [-1, 1]) box(`cross_${sx}`, mats.worn, 0.1, 0.1, 0.46, sx * 0.7, 0.98, 0);
-    box('hoist', mats.brass, 0.22, 0.18, 0.22, 0, 0.82, 0);
-    add('cable', cylinder(0.02, 0.02, 0.3, 6), mats.dark, 0, 0.6, 0);
-    box('hook', mats.brass, 0.08, 0.12, 0.08, 0, 0.42, 0);
-    const brace = box('brace', mats.worn, 1.04, 0.06, 0.06, -0.7, 0.45, 0.18);
-    brace.rotation.z = 0.85;
-    sectorLandmarkTickRow(root, 'hab_gantry_ticks', mats.glowAmber, r, -0.7, 0.7, 0.18, 1.06, 7, 0.07);
-  } else if (stem === 'guard_post') {
-    box('skirt', mats.hull, 0.6, 0.12, 0.6, 0, 0.06, 0);
-    box('body', mats.dark, 0.52, 0.72, 0.52, 0, 0.42, 0);
-    box('roof', mats.worn, 0.68, 0.09, 0.68, 0, 0.83, 0);
-    box('slit', mats.glowCyan, 0.34, 0.1, 0.03, 0, 0.62, 0.275);
-    box('door', mats.hull, 0.26, 0.44, 0.03, -0.08, 0.3, 0.275);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      box(`corner_${sx}_${sz}`, mats.brass, 0.06, 0.82, 0.06, sx * 0.26, 0.44, sz * 0.26);
-    }
-    sectorLandmarkTickRow(root, 'hab_guard_ticks', mats.glowAmber, r, -0.3, 0.3, 0.34, 0.9, 5, 0.06);
-  } else if (stem === 'drying_line') {
-    for (const side of [-1, 1]) {
-      add(`pole_${side}`, cylinder(0.035, 0.05, 0.85, 8), mats.dark, side * 0.8, 0.425, 0);
-      box(`foot_${side}`, mats.dark, 0.2, 0.05, 0.2, side * 0.8, 0.025, 0);
-      box(`cap_${side}`, mats.brass, 0.09, 0.07, 0.09, side * 0.8, 0.88, 0);
-    }
-    const sag = [[-0.55, 0.8, 0.18], [0, 0.74, 0], [0.55, 0.8, -0.18]];
-    sag.forEach(([x, y, rz], i) => {
-      const seg = box(`line_${i}`, mats.worn, 0.55, 0.045, 0.045, x, y, 0);
-      seg.rotation.z = rz;
-    });
-    [-0.6, -0.2, 0.2, 0.6].forEach((x, i) => {
-      const cloth = box(`cloth_${i}`, i % 2 ? mats.worn : mats.cloth, 0.26, 0.4, 0.02, x, 0.55, 0, (i - 1.5) * 0.12);
-      cloth.rotation.z = (i % 2 ? 1 : -1) * 0.06;
-    });
-    sectorLandmarkTickRow(root, 'hab_dry_ticks', mats.glowCyan, r, -0.7, 0.7, 0, 0.9, 5, 0.05);
-  } else if (stem === 'cargo_cage') {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      box(`post_${sx}_${sz}`, mats.brass, 0.07, 0.85, 0.07, sx * 0.55, 0.425, sz * 0.4);
-    }
-    for (const y of [0.08, 0.45, 0.85]) {
-      for (const sz of [-1, 1]) box(`railx_${sz}_${y}`, mats.worn, 1.2, 0.06, 0.06, 0, y, sz * 0.4);
-      for (const sx of [-1, 1]) box(`railz_${sx}_${y}`, mats.worn, 0.06, 0.06, 0.86, sx * 0.55, y, 0);
-    }
-    box('crate_a', mats.hull, 0.45, 0.4, 0.5, -0.25, 0.28, 0);
-    box('crate_b', mats.worn, 0.4, 0.35, 0.45, 0.3, 0.25, 0.05, 0.3);
-    box('crate_c', mats.dark, 0.35, 0.3, 0.35, -0.1, 0.65, -0.05, -0.2);
-    sectorLandmarkTickRow(root, 'hab_cage_ticks', mats.glowAmber, r, -0.55, 0.55, 0.4, 0.92, 6, 0.06);
-  } else if (stem === 'lamp_mast') {
-    add('base', cylinder(0.16, 0.22, 0.12, 10), mats.dark, 0, 0.06, 0);
-    add('pole', cylinder(0.035, 0.06, 1.15, 8), mats.worn, 0, 0.66, 0);
-    add('collar', cylinder(0.09, 0.09, 0.07, 10), mats.brass, 0, 0.95, 0);
-    add('band', cylinder(0.075, 0.075, 0.04, 10), mats.glowCyan, 0, 0.55, 0);
-    box('arm', mats.dark, 0.5, 0.05, 0.05, 0.18, 1.2, 0);
-    box('head', mats.brass, 0.16, 0.1, 0.12, 0.4, 1.13, 0);
-    box('bulb', mats.glowAmber, 0.12, 0.05, 0.09, 0.4, 1.06, 0);
-    box('finial', mats.brass, 0.07, 0.07, 0.07, 0, 1.27, 0);
-  } else if (stem === 'hatch_door') {
-    for (const side of [-1, 1]) box(`jamb_${side}`, mats.brass, 0.08, 0.85, 0.14, side * 0.32, 0.425, 0);
-    box('lintel', mats.brass, 0.72, 0.08, 0.14, 0, 0.89, 0);
-    box('threshold', mats.dark, 0.72, 0.06, 0.2, 0, 0.03, 0);
-    box('door', mats.worn, 0.56, 0.8, 0.07, 0, 0.44, 0.02);
-    const wheel = add('wheel', sectorLandmarkGeo('hab_wheel', () => new THREE.TorusGeometry(0.16, 0.03, 8, 20)), mats.brass, 0, 0.44, 0.1);
-    wheel.rotation.set(0, 0, 0);
-    const hub = add('hub', cylinder(0.045, 0.045, 0.12, 8), mats.dark, 0, 0.44, 0.09);
-    hub.rotation.x = Math.PI / 2;
-    for (const y of [0.25, 0.65]) box(`hinge_${y}`, mats.dark, 0.1, 0.1, 0.05, -0.3, y, 0.07);
-    sectorLandmarkTickRow(root, 'hab_hatch_ticks', mats.glowAmber, r, -0.3, 0.3, 0.08, 0.1, 5, 0.06);
-  } else if (stem === 'hammock_net') {
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        add(`leg_${sx}_${sz}`, cylinder(0.03, 0.045, 0.7, 8), mats.dark, sx * 0.75, 0.35, sz * 0.2);
-      }
-      box(`bar_${sx}`, mats.brass, 0.05, 0.05, 0.5, sx * 0.75, 0.68, 0);
-    }
-    for (let i = 0; i < 6; i += 1) {
-      const x = -0.625 + i * 0.25;
-      const d = Math.abs(x) / 0.625;
-      box(`net_${i}`, mats.cloth, 0.28, 0.03, 0.42, x, 0.44 + 0.19 * d * d, 0);
-    }
-    for (const side of [-1, 1]) box(`tie_${side}`, mats.glowPale, 0.08, 0.05, 0.08, side * 0.75, 0.72, 0);
-    // Amber gear-tick row along the net's top edge (fix round): the dark cloth
-    // alone was invisible at play zoom.
-    sectorLandmarkTickRow(root, 'hab_ham_ticks', mats.glowAmber, r, -0.65, 0.65, 0.24, 0.62, 7, 0.07);
-  } else if (stem === 'stair_gantry') {
-    for (let i = 0; i < 6; i += 1) {
-      box(`step_${i}`, mats.worn, 0.28, 0.05, 0.4, -0.75 + i * 0.24, 0.12 + i * 0.14, 0);
-    }
-    for (const sz of [-1, 1]) {
-      const stringer = box(`stringer_${sz}`, mats.dark, 1.7, 0.07, 0.05, -0.15, 0.42, sz * 0.22);
-      stringer.rotation.z = Math.atan2(0.14, 0.24);
-    }
-    box('platform', mats.hull, 0.5, 0.06, 0.5, 0.68, 0.86, 0);
-    for (const sz of [-1, 1]) box(`plet_${sz}`, mats.dark, 0.07, 0.86, 0.07, 0.88, 0.43, sz * 0.2);
-    [1, 3, 5].forEach((i) => {
-      box(`rail_${i}`, mats.brass, 0.04, 0.3, 0.04, -0.75 + i * 0.24, 0.3 + i * 0.14, 0.2);
-    });
-    sectorLandmarkTickRow(root, 'hab_stair_ticks', mats.glowAmber, r, 0.48, 0.88, 0.25, 0.92, 4, 0.06);
-  } else if (stem === 'notice_board') {
-    for (const side of [-1, 1]) box(`leg_${side}`, mats.dark, 0.07, 0.35, 0.07, side * 0.38, 0.17, 0);
-    box('board', mats.hull, 0.95, 0.55, 0.07, 0, 0.55, 0);
-    box('topbar', mats.brass, 1.0, 0.06, 0.09, 0, 0.85, 0);
-    let n = 0;
-    for (const y of [0.45, 0.68]) for (const x of [-0.3, 0, 0.3]) {
-      const slip = box(`slip_${n}`, n % 2 ? mats.paper : mats.worn, 0.16, 0.2, 0.015, x, y, 0.045);
-      slip.rotation.z = (n % 3 - 1) * 0.08;
-      n += 1;
-    }
-    sectorLandmarkTickRow(root, 'hab_notice_ticks', mats.glowCyan, r, -0.4, 0.4, 0.05, 0.92, 5, 0.05);
-  } else if (stem === 'heater_grille') {
-    // Hull backing plate behind the stove body so the grille reads attached.
-    box('backplate', mats.hull, 1.15, 0.95, 0.1, 0, 0.48, -0.3);
-    box('plinth', mats.hull, 0.9, 0.1, 0.52, 0, 0.05, 0);
-    box('body', mats.dark, 0.8, 0.62, 0.42, 0, 0.41, 0);
-    box('face', mats.worn, 0.66, 0.46, 0.04, 0, 0.43, 0.23);
-    for (let i = 0; i < 5; i += 1) {
-      box(`slit_${i}`, mats.glowAmber, 0.07, 0.34, 0.02, -0.24 + i * 0.12, 0.43, 0.26);
-    }
-    add('stack', cylinder(0.09, 0.11, 0.3, 10), mats.brass, 0.22, 0.87, -0.08);
-    add('stackcap', cylinder(0.13, 0.13, 0.05, 10), mats.dark, 0.22, 1.04, -0.08);
-    add('pipe', cylinder(0.045, 0.045, 0.55, 8), mats.worn, -0.48, 0.4, 0.1);
-    sectorLandmarkTickRow(root, 'hab_heater_ticks', mats.glowAmber, r, -0.3, 0.3, 0.24, 0.72, 6, 0.06);
-  } else {
-    box('panel', mats.hull, 1.0, 0.5, 0.3, 0, 0.28, 0);
-    sectorLandmarkTickRow(root, 'hab_panel_ticks', mats.glowAmber, r, -0.45, 0.45, 0.16, 0.56, 5, 0.06);
-  }
-  return root;
+  return finishHabitationPart(root, stem, r, mats);
 }
 
 // ── Rock-interior kit (fh2-u-rock-interior-kit) ─────────────────────────────
@@ -419,14 +265,16 @@ function getRockInteriorMaterials() {
 }
 
 function buildRockInteriorPartProp(placeId, radius) {
-  const mats = getRockInteriorMaterials();
-  const r = Math.max(10, Number(radius) || 48);
   const stem = String(placeId || '').replace(/^place_rockint_/, '');
+  const size = Math.max(10, Number(radius) || 48);
   const root = new THREE.Group();
   root.name = `SF_RockInterior_${stem}`;
   root.userData.placeId = placeId;
   root.userData.colliderId = ROCK_INTERIOR_KIT_MODEL_BY_ID[placeId]?.colliderId
     || `rockInterior:${stem}`;
+  if (mountRockInteriorFinish(root, stem, size)) return root;
+  const mats = getRockInteriorMaterials();
+  const r = 1; // Finish each fixed kit once in local units, then mount at the live dressing radius.
   const { box, add } = placeParts(root, `ri_${stem}_`, r);
 
   if (stem === 'bay_frame') {
@@ -568,6 +416,7 @@ function buildRockInteriorPartProp(placeId, radius) {
     box('panel', mats.rockDark, 1.6, 0.8, 0.4, 0, 0.4, 0);
     sectorLandmarkTickRow(root, 'ri_panel_ticks', mats.glowAmber, r, -0.7, 0.7, 0.22, 0.86, 6, 0.12);
   }
+  finishRockInterior(root, stem, size, mats);
   return root;
 }
 

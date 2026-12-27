@@ -68,19 +68,45 @@ test('every part builds a lit procedural body through the real place path, with 
     assert.ok(root, `${model.id} must build through buildAuthoredPlaceProp`);
     assert.equal(root.userData.rockInteriorKit, model.id);
     assert.equal(root.userData.colliderId, model.colliderId);
-    const names = [];
-    let meshes = 0;
-    let glowMeshes = 0;
+    // Named parts are indexed ranges inside a fixed material batch. Count
+    // real triangles in the ranges, including each separate lit tick.
+    const names = [], geometries = [];
+    let glowParts = 0, triangles = 0;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
     root.traverse((obj) => {
-      if (obj.isMesh) {
-        meshes += 1;
-        names.push(obj.name);
-        assert.equal(obj.geometry.attributes.position.count > 0, true, `${model.id} empty geometry`);
-        if (obj.material && obj.material.emissiveIntensity > 1) glowMeshes += 1;
+      if (!obj.isMesh) return;
+      const g = obj.geometry, { position, normal, color } = g.attributes;
+      geometries.push(g);
+      assert.ok(position.count && g.index.count, model.id);
+      assert.equal(g.userData.spacefaceSharedAsset, true);
+      assert.equal(g.groups.length, 0);
+      assert.equal(obj.castShadow && obj.receiveShadow, true);
+      const glow = obj.material.emissiveIntensity > 1;
+      if (!glow) assert.ok(obj.material.vertexColors && color?.count === position.count);
+      let end = 0;
+      for (const part of g.userData.parts) {
+        names.push(part.name);
+        assert.equal(part.start, end, part.name);
+        assert.ok(part.count >= 3 && part.count % 3 === 0, part.name);
+        end += part.count;
+        if (glow) glowParts++;
+      }
+      assert.equal(end, g.index.count);
+      triangles += end / 3;
+      for (let i = 0; i < end; i += 3) {
+        a.fromBufferAttribute(position, g.index.getX(i));
+        b.fromBufferAttribute(position, g.index.getX(i + 1));
+        c.fromBufferAttribute(position, g.index.getX(i + 2));
+        b.sub(a).cross(c.sub(a)).normalize();
+        for (let j = i; j < i + 3; j++) {
+          n.fromBufferAttribute(normal, g.index.getX(j));
+          assert.ok(n.dot(b) > .8, `${model.id} degenerate or inverted face at ${i}`);
+        }
       }
     });
-    assert.ok(meshes >= 10, `${model.id} built only ${meshes} meshes`);
-    assert.ok(glowMeshes >= 3, `${model.id} has no lit gear-tick edges (${glowMeshes})`);
+    assert.ok(names.length >= 10 && new Set(names).size === names.length, model.id);
+    assert.ok(glowParts >= 3, `${model.id} has no lit gear-tick edges (${glowParts})`);
+    assert.ok(geometries.length <= 4 && triangles <= 1000, model.id);
     // The drawn span is big against its own radius, so the part reads at the
     // normal play camera instead of shrinking to a speck.
     root.updateMatrixWorld(true);
@@ -91,9 +117,11 @@ test('every part builds a lit procedural body through the real place path, with 
     assert.ok(size.y >= 0.25 * model.radius, `${model.id} too flat (height ${size.y.toFixed(1)})`);
     // Rebuild is deterministic: same part, same mesh names.
     const again = buildAuthoredPlaceProp(entity);
-    const namesAgain = [];
-    again.traverse((obj) => { if (obj.isMesh) namesAgain.push(obj.name); });
-    assert.deepEqual(namesAgain, names, `${model.id} build is not deterministic`);
+    let index = 0;
+    again.traverse(obj => {
+      if (obj.isMesh) assert.ok(obj.geometry === geometries[index++], `${model.id} stock was rebuilt`);
+    });
+    assert.equal(index, geometries.length);
   }
 });
 
