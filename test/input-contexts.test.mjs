@@ -23,7 +23,7 @@ import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBinding
 import { openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { contextWheelSlices } from '../src/ui/contextWheel.js';
-import { controlSections } from '../src/ui/screens/help.js';
+import { controlSections, rigStations } from '../src/ui/screens/help.js';
 
 const player = (extra = {}) => ({ id: 1, team: 0, hull: 100, hullMax: 100, ...extra });
 const enemy = (extra = {}) => ({ id: 2, team: 1, alive: true, ...extra });
@@ -264,6 +264,29 @@ test('both live Help sheets teach the wheel (zoom, or the winch when roped) and 
     ['Thrust', null, 'W S'], ['Turn', null, 'A D'], ['Brake / full stop', null, 'J'],
   ]);
   assert.equal(rows.find(([verb]) => verb === 'Chase / overhead camera')[2], '\\ / LB + Home');
+});
+
+test('chase Help and diagram follow the chosen view and remaps, while races keep throttle', () => {
+  const st = state({ camera: { zoomView: 'racing' } });
+  st.settings.controls.bindings = { forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: ['KeyL'] };
+  const flight = () => new Map(controlSections(st)[0][1].map(([label, action]) => [action, label]));
+  assert.match(flight().get('forward'), /Pitch down/);
+  assert.match(flight().get('reverse'), /Pitch up/);
+  assert.match(flight().get('breakRoll'), /Evasive roll/);
+  const bank = rigStations(st).find(s => s.action === 'yawLeft');
+  assert.equal(bank.verb, 'Bank left');
+  assert.equal(bank.kb.main, 'J');
+  st.missions = { active: [{ type: 'race', status: 'active' }] };
+  assert.equal(flight().get('forward'), 'Throttle forward');
+  st.missions.active = [];
+  st.run = { kind: 'survival', phase: 'active', ruleset: 'swarm' };
+  const rows = controlSections(st)[0][1];
+  assert.deepEqual(rows.slice(0, 2), [
+    ['Pitch down · pitch up', null, 'I K'], ['Bank left · bank right', null, 'J L'],
+  ]);
+  assert.ok(rows.some(([verb, , keys]) => /push to dive/.test(verb) && keys === 'Left stick'));
+  assert.match(rows.find(([verb]) => verb === 'Boost / dash')[2], /Shift.*L3/);
+  assert.match(rows.find(([verb]) => verb.startsWith('Evasive roll'))[2], /Space/);
 });
 
 test('X5 #5: a saved rebind moves the Help card', () => {

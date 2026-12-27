@@ -278,10 +278,10 @@ export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeL
   // is not rebindable to a player" (below).
   'countermeasure', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'deployShieldPylon', 'autoFire'];
 export const REBIND_LABELS = {
-  forward: 'Throttle up',
-  reverse: 'Throttle down (reverse)',
-  yawLeft: 'Steer left (turn)',
-  yawRight: 'Steer right (turn)',
+  forward: 'Thrust / chase dive',
+  reverse: 'Reverse / chase climb',
+  yawLeft: 'Turn left / chase bank left',
+  yawRight: 'Turn right / chase bank right',
   strafeLeft: 'Lateral thrust left',
   strafeRight: 'Lateral thrust right',
   breakRoll: 'Roll',
@@ -337,7 +337,7 @@ export const GAMEPAD_REBIND_LABELS = {
   fire: 'Fire',
   mine: 'Mine beam',
   boost: 'Boost',
-  brake: 'Brake / reverse thrust',
+  brake: 'Brake / full stop',
   cycleTarget: 'Target enemy (Tab)',
   cycleObject: 'Target object (Shift-Tab)',
   autoTarget: 'Combat stick toggle',
@@ -1283,7 +1283,7 @@ export const settingsScreen = {
         ['racing', 'Third person always'],
       ], (v) => { this._set(ctx, 'gameplay', 'steeringViewChosen', true); this._set(ctx, 'gameplay', 'steeringView', v); });
       const viewButton = gamepadButtonLabels('steeringView', resolveGamepadBindings(s)).join(' / ');
-      build.note(`Auto uses third person in races and timed runs. Switch views in flight with Backslash${viewButton ? ' or ' + viewButton : ''}. Mission camera locks release automatically.`);
+      build.note(`Switch views with Backslash${viewButton ? ' or ' + viewButton : ''}. In 3D chase, bank or pitch to start cruising. Release to level out. Brake to stop. Auto uses third person in races and timed runs, which keep throttle and steering. Mission camera locks release automatically.`);
       const adjustRig = (key, value, persist) => {
         // Start a new adjustment from the displayed values, including on a legacy profile.
         const rig = racingRigOf(s);
@@ -1507,7 +1507,7 @@ export const settingsScreen = {
       build.header('Hold-to-toggle (press once to hold)');
       const HOLD_TOGGLE_ROWS = [
         ['boost', 'Boost / dash'],
-        ['brake', 'Brake / reverse'],
+        ['brake', 'Brake / full stop'],
         ['gyreSnare', 'Gather (hold to gather)'],
         ['reelIn', 'Reel the Line in'],
         ['reelOut', 'Reel the Line out'],
@@ -1635,7 +1635,7 @@ export const settingsScreen = {
       (v, persist) => this._set(ctx, 'controls', 'mouse', { ...mo(), sensitivity: v }, persist));
     build.toggle('Invert mouse Y (combat stick)', () => !!mo().invertY,
       (v) => this._set(ctx, 'controls', 'mouse', { ...mo(), invertY: v }));
-    build.note('Left stick drives. Right stick aims.');
+    build.note('In 3D chase, the left stick banks left or right. Push to dive and pull to climb. The right stick aims independently in every scheme.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares

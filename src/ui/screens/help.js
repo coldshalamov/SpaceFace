@@ -25,6 +25,7 @@ import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
 import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
+import { isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
@@ -260,12 +261,31 @@ function cloakFitted(state) {
   return readCloakState(state).state !== 'unavailable';
 }
 
+const CHASE_STICK = 'Bank left or right · push to dive · pull to climb';
+const CHASE_VERBS = { forward: 'Pitch down', reverse: 'Pitch up', yawLeft: 'Bank left', yawRight: 'Bank right' };
+
 export function controlSections(state) {
+  const chase = isChaseFlight(state);
+  const viewNote = chase
+    ? 'Bank or pitch to start cruising. Release to level out. Brake to stop.'
+    : 'In 3D chase, the thrust keys pitch down and up. The turn keys bank.';
   // S5: a live Swarm run's Help is the compact arcade set only — nothing Adventure on the card.
   if (isSwarmControls(state)) {
-    return [['Controls', contextHelpRows(state, action => action === 'steeringView'
-      ? steeringViewKeys(resolveGamepadBindings(state.settings)) : resolveActionLabel(state, action))
-      .map(([keys, verb]) => [verb, null, keys])]];
+    const pad = resolveGamepadBindings(state.settings);
+    const rows = contextHelpRows(state, action => {
+      if (action === 'steeringView') return steeringViewKeys(pad);
+      if (Object.hasOwn(CHASE_VERBS, action)) return formatBindingCode(resolveActionCodes(state, action)[0]) || 'Not set';
+      const keyboard = resolveActionLabel(state, action);
+      if (!chase || !['brake', 'boost', 'breakRoll'].includes(action)) return keyboard;
+      return [keyboard, ...gamepadButtonLabels(action, pad)].filter(Boolean).join(' / ');
+    }).map(([keys, verb]) => {
+      if (verb === 'Chase / overhead camera') return [verb, null, keys, viewNote];
+      if (chase && verb === 'Thrust') return ['Pitch down · pitch up', null, keys];
+      if (chase && verb === 'Turn') return ['Bank left · bank right', null, keys];
+      return [verb, null, keys];
+    });
+    if (chase) rows.splice(2, 0, [CHASE_STICK, null, 'Left stick']);
+    return [['Controls', rows]];
   }
   // The words for the powers, the fitted weapons and the combination come from the arsenal presentation
   // (one source: the same sentences the rail's tips read), never retyped on this sheet.
@@ -286,26 +306,27 @@ export function controlSections(state) {
     ? [r[0], r[1], `hold ${wheelKey} — context wheel`]
     : r));
   const steerRows = [
-    ['Steer right (yaw + bank)', 'yawRight'],
-    ['Steer left (yaw + bank)', 'yawLeft'],
+    [chase ? 'Bank right to turn' : 'Steer right (yaw + bank)', 'yawRight'],
+    [chase ? 'Bank left to turn' : 'Steer left (yaw + bank)', 'yawLeft'],
   ];
   // gamepadControlRows stays the pure projection (its stock callers pin every row, Cloak included);
   // the Help section drops the Cloak row for an unfitted pilot, same gate as the Flight list below.
   const padRows = gamepadControlRows(resolveGamepadBindings(state && state.settings));
+  if (chase) padRows[0] = [CHASE_STICK, null, 'Left stick'];
   const helpPadRows = cloakFitted(state) ? padRows : padRows.filter(([label]) => label !== 'Cloak');
   const sections = [
     // The one flight list (lead, FH1-HELP-SETTINGS-WORDS-1): every flight key once, the verbs a pilot
     // uses every minute first (fly, shoot, the Line, telekinesis, target, the powers), then the wheel
     // and the verbs that live on it.
     ['Flight', withWheelDef([
-      ['Throttle forward', 'forward'],
-      ['Reverse thrust', 'reverse'],
+      [chase ? 'Pitch down to dive' : 'Throttle forward', 'forward'],
+      [chase ? 'Pitch up to climb' : 'Brake, then reverse', 'reverse'],
       ...steerRows,
       // A and D steer; the lateral thrusters sit on the < > pair (a rebind to none drops the rows).
       ...(bound('strafeLeft') ? [['Lateral thruster (left)', 'strafeLeft']] : []),
       ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],
-      ['Roll out of the way: toward the turn key you hold, or away from your sight. Missiles lose you and nothing hits you halfway through', 'breakRoll'],
+      ['Evasive roll toward your turn or away from your sight. Break missile lock and dodge hits mid-roll.', 'breakRoll'],
       ['Boost (hold) / Dash (tap)', 'boost'],
       ['Hold to fire. Keep shooting as you steer or use the Rope.', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
@@ -368,7 +389,7 @@ export function controlSections(state) {
       ['Local system map', null, BINDINGS.localmap.label],
       ['Pilot Tree', null, BINDINGS.techTree.label],
       [FLIGHT_ZOOM_HELP[1], null, FLIGHT_ZOOM_HELP[0]],
-      ['Chase / overhead camera', null, BINDINGS.steeringView.label],
+      ['Chase / overhead camera', null, BINDINGS.steeringView.label, viewNote + ' Races keep throttle and steering.'],
       ['Restart time trial', null, BINDINGS.raceRestart.label],
       ['Mission log', null, BINDINGS.missionLog.label],
       ['Cargo hold', null, BINDINGS.cargo.label],
@@ -379,7 +400,8 @@ export function controlSections(state) {
     ]],
     ['Gamepad (Xbox / PlayStation)', helpPadRows],
     ['Touch (phone / tablet)', [
-      ['Fly (yaw + throttle)', null, 'Left side: touch and drag (the stick appears where you land)'],
+      [chase ? CHASE_STICK : 'Drag to fly', null, 'Left side'],
+      ['Brake / full stop', null, chase ? 'Back or hold the stick still' : 'Hold the stick still'],
       ['Aim weapons', null, 'Right side: drag to aim'],
       ['Fire', null, 'Hold your thumb on the right side'],
       ['Rope: latch and let go', null, 'Rope key: tap to rope, tap again to let go, hold and slide up to reel in'],
@@ -473,7 +495,8 @@ function fixedRowCodes(state) {
   ]);
 }
 // Pad rows that follow a stick rather than a button.
-const PAD_STATIC_AXES = new Map([['Fly (yaw + throttle)', ['up', 'down', 'left', 'right']], ['Aim weapons', ['aim']]]);
+const FLY_AXES = ['up', 'down', 'left', 'right'];
+const PAD_STATIC_AXES = new Map([['Fly (yaw + throttle)', FLY_AXES], [CHASE_STICK, FLY_AXES], ['Aim weapons', ['aim']]]);
 const PAD_ROW_ACTION = new Map(GAMEPAD_ROW_ACTIONS.map(([label, action]) => [label, action]));
 PAD_ROW_ACTION.set('Open mission log', 'pause');
 
@@ -501,6 +524,7 @@ function shortPad(label) {
 
 /** The diagram's stations with their live bindings (keyboard from input.js, pad from the resolved map). */
 export function rigStations(state) {
+  const chase = isChaseFlight(state);
   const padMap = resolveGamepadBindings(state && state.settings);
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
   const out = [];
@@ -534,7 +558,7 @@ export function rigStations(state) {
     // A station with no key and no pad seat teaches nothing (the lateral thrusters where A and D steer):
     // it leaves the diagram rather than reading 'not bound' twice.
     if (!kb.main && !pad.main) continue;
-    out.push({ ...s, kb, pad });
+    out.push({ ...s, verb: chase ? CHASE_VERBS[s.action] || s.verb : s.verb, kb, pad });
   }
   // Right mouse is telekinesis (owner 2026-12-07), never the Line: the mouse seat beside Fire. A pilot
   // who has not opened it in the Pilot Tree sees it marked locked rather than an unexplained gap.

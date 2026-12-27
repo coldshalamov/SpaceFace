@@ -46,6 +46,7 @@ import { MODULES, MODULE_BY_ID } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
 import { readCadencePair, rateCadenceTechnique, STRAIN_GLOW_DANGER_THRESHOLD } from './masslineControlLaw.js';
 import { resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { decoyAnswersLock } from './countermeasures.js';
 import { fitFeelRowFor, pickFitFelt } from '../onboarding/fitFeel.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -4278,8 +4279,9 @@ export const onboarding = {
         const rockDistance = Math.hypot(raider.pos.x - rock.pos.x, raider.pos.z - rock.pos.z);
         if (rockDistance > RAID_THROW_PRACTICE_RANGE_WU) reason = 'Tow back to the rock, or let go and fly away.';
         else if (Math.hypot(raider.vel?.x || 0, raider.vel?.z || 0) < WHIP_IMPACT_SOLID) {
-          const thrust = verbBindingLabel(st, 'forward');
-          reason = `Thrust${thrust ? ` (${thrust})` : ''} past one side of the rock to swing the Raider into it.`;
+          const chase = isChaseFlight(st);
+          const thrust = verbBindingLabel(st, chase ? 'boost' : 'forward');
+          reason = `${chase ? 'Boost' : 'Thrust'}${thrust ? ` (${thrust})` : ''} past one side of the rock to swing the Raider into it.`;
         } else reason = taughtVerbLine(st, 'raider:raid:latched', beat.followups[0].line);
       } else if (towingRaider) reason = 'Keep the Raider on the line.';
       else if (line?.active && line.targetId != null) reason = 'Let go of the current rope. Rope the raider.';

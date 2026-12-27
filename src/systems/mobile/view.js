@@ -1,5 +1,6 @@
 import { clamp, canFly, stickRadius, screenDirection } from './model.js';
 import { captureDisplayedLineIdentity } from '../../core/inputCapture.js';
+import { isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { telekinesisBox, telekinesisOwned } from '../../data/telekinesis.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
 import { isPhoneLayout } from '../../ui/phoneLayout.js';
@@ -141,7 +142,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     </div>
     <div class="mf-arc" role="group" aria-label="Powers">${arcPowers.map((power, i) => `<button class="mf-power" data-power="${power.id}" style="--i:${i}" aria-label="${escapeHtml(power.label)}. ${escapeHtml(power.description)}">${icon(power.symbol)}<span>${power.id === 'telekinesis' ? 'TK' : escapeHtml(power.label)}</span></button>`).join('')}<button class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"><span class="mf-edge-word">More</span></button><button class="mf-dock" hidden aria-label="Dock at the station"><span>Dock</span></button></div>
     <button class="mf-boost" aria-pressed="false" aria-label="Boost: tap to burn, tap again to stop"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><span>Boost</span></button>
-    <button class="mf-reverse" data-role="reverse" tabindex="-1" aria-label="Back: hold to back away with the nose held"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${REVERSE_GLYPH}"/></svg><span>Back</span></button>
+    <button class="mf-reverse" data-role="reverse" tabindex="-1" aria-label="Back: reverse overhead or brake in 3D chase"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${REVERSE_GLYPH}"/></svg><span>Back</span></button>
     <div class="mf-buttons">
       <div class="mf-gun" data-role="fire" aria-hidden="true">
         <span class="mf-gun-field"></span><span class="mf-ping"></span>
@@ -192,12 +193,13 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   guide.setAttribute('aria-label', 'Touch flight guide');
   guide.innerHTML = `<h2>Your thumbs. Your ship.</h2>
     <ul class="mg-list">
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>The left side of the screen is your stick. Touch empty space and drag: it appears where you land. A light push is gentle thrust, the ring is full thrust, and holding still brakes.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>Drag on the left to fly. Overhead, push farther for more thrust. Hold the stick at its center to brake.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14l10-6 10 6M12 8v10"/></svg><div><b>3D chase</b>Pinch two fingers together on the stick side past the closest zoom. Spread to return. Drag left or right to bank, up to dive and down to climb. Steering starts cruise. Lift to level out. Races keep throttle and steering.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Whatever you swung keeps flying.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>TK, Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. TK is Telekinesis: tap it to box what you aim at, or drag two fingers apart on the gun side. Then drag Fire to throw.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVERSE_GLYPH}"/></svg><div><b>Back</b>Hold Back, beside Boost, to back away with the nose held where it points. Still moving forward, it brakes first. A thumb on the stick still turns the nose.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVERSE_GLYPH}"/></svg><div><b>Back</b>Overhead, hold Back to brake and then reverse. In 3D chase, switch off Boost and hold Back for a full stop.</div></li>
       <li>${icon('pick')}<div><b>Mine</b>In Adventure, Mine sits beside the gun. Hold it to run the mining beam and slide your thumb on it to aim the beam at a rock.</div></li>
     </ul>
     <p class="mg-note">Equipment, cooldowns and the ship's turning limits still apply. Maps, pause and missions are in the More panel; docking has its own key when a station is in range.</p>
@@ -308,7 +310,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const setTimer = (fn, ms) => (win.setTimeout || globalThis.setTimeout)?.(fn, ms);
   const clearTimer = id => (win.clearTimeout || globalThis.clearTimeout)?.(id);
   function showCaption(id) {
-    const text = CAPTIONS[id];
+    const text = id === 'reverse' && isChaseFlight(state) ? 'Hold Back for a full stop' : CAPTIONS[id];
     if (!text) return;
     caption.textContent = text;
     caption.dataset.control = id;
