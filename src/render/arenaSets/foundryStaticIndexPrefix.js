@@ -1,10 +1,8 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Matrix4 } from 'three';
 
-const SECTOR_COUNT = 8;
-
 /**
  * Own one newly merged material geometry before its first upload. Its index data contains
- * eight consecutive triangle blocks in hall sector order. A missing sector has a zero count.
+ * consecutive triangle blocks in hall sector order. A missing sector has a zero count.
  * The existing index attribute and its capacity stay fixed. Visible sectors can reuse a
  * resident span, or the owner compacts them into the index prefix for a single draw.
  */
@@ -14,15 +12,16 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts, pack
   if (index?.itemSize !== 1 || !(active instanceof Uint16Array || active instanceof Uint32Array)) {
     throw new TypeError('Foundry sector indices require a Uint16 or Uint32 index attribute');
   }
-  if (sectorIndexCounts.length !== SECTOR_COUNT) throw new RangeError('Expected eight Foundry sector counts');
+  const sectorCount = sectorIndexCounts.length;
+  if (!sectorCount || sectorCount > 31) throw new RangeError('Foundry sectors must fit a positive bit mask');
 
   const canonical = packedIndex ?? active.slice();
   if (canonical.constructor !== active.constructor || canonical.length !== active.length
       || canonical.buffer === active.buffer) throw new RangeError('Foundry requires a separate complete index');
-  const blocks = new Array(SECTOR_COUNT);
+  const blocks = new Array(sectorCount);
   let populatedMask = 0;
   let end = 0;
-  for (let sector = 0; sector < SECTOR_COUNT; sector++) {
+  for (let sector = 0; sector < sectorCount; sector++) {
     const count = sectorIndexCounts[sector];
     if (!Number.isSafeInteger(count) || count < 0 || count % 3 !== 0 || end + count > canonical.length) {
       throw new RangeError('Foundry sector counts must partition complete triangles');
@@ -61,7 +60,7 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts, pack
         // A contiguous span of resident blocks needs only a change to the draw range.
         let start = 0;
         let count = 0;
-        for (let sector = 0; sector < SECTOR_COUNT; sector++) {
+        for (let sector = 0; sector < sectorCount; sector++) {
           const bit = 1 << sector;
           if (!(residentMask & bit)) continue;
           if (precedingSectors & bit) start += blocks[sector].length;
@@ -74,7 +73,7 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts, pack
       let nextOffset = 0;
       let dirtyStart = active.length;
       let dirtyEnd = 0;
-      for (let sector = 0; sector < SECTOR_COUNT; sector++) {
+      for (let sector = 0; sector < sectorCount; sector++) {
         const bit = 1 << sector;
         const block = blocks[sector];
         const wasResident = (residentMask & bit) !== 0;
@@ -146,7 +145,7 @@ export function createFoundryStaticSectorVisibility(mesh, ranges, packedIndex) {
   const frustum = new Frustum();
   const clipFromHall = new Matrix4();
   return camera => {
-    if (!camera) return prefix.applyMask(0xff);
+    if (!camera) return prefix.applyMask(-1);
     camera.updateWorldMatrix(true, false);
     clipFromHall.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
     frustum.setFromProjectionMatrix(clipFromHall, camera.coordinateSystem, camera.reversedDepth);

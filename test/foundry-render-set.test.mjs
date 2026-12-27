@@ -186,6 +186,29 @@ test('the Foundry admits stored room light without additive pools or practical-l
     'live heat runs the whole length under the start press slats');
   assert.ok(new Set(under.map(i => heat.geometry.attributes.color.getX(i))).size > startBed.gaps,
     'each hot seam cools towards the iron');
+  // Move close to the very end of the bed, leave it, then turn back.
+  // Even a sliver in the lens must keep the entire moving fire in the draw.
+  const fullHeat = heat.geometry.index.array.slice();
+  const close = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 900);
+  close.up.set(0, 0, 1);
+  const look = (x, z) => {
+    close.position.set(x, 100, z);
+    close.lookAt(x, 0, z);
+    close.updateMatrixWorld(true);
+    set.applyStaticSectorVisibility(close);
+    const { start, count } = heat.geometry.drawRange;
+    return new Set(heat.geometry.index.array.subarray(start, start + count));
+  };
+  const endOfBed = startBed.x + startBed.length / 2 + 9;
+  const firstLook = look(endOfBed, startBed.z);
+  assert.ok(under.every(i => firstLook.has(i)));
+  assert.ok(heat.geometry.drawRange.count < fullHeat.length / 2, 'distant heat stays off the draw');
+  const away = look(-2375, -1160);
+  assert.ok(away.size && !under.some(i => away.has(i)));
+  assert.deepEqual(look(endOfBed, startBed.z), firstLook);
+  set.applyStaticSectorVisibility(null);
+  assert.deepEqual(heat.geometry.index.array, fullHeat);
+  assert.equal(heat.geometry.drawRange.count, fullHeat.length);
   // The hearth burns below its bars: every fire vertex under the ribs' tops, dimmed where the two crossbeams run.
   const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
   const lane = Array.from({ length: glow.count }, (_, i) => i).filter(i => Math.abs(glow.getY(i) - FOUNDRY_DECK_Y - lift) < 1e-3

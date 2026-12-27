@@ -1284,11 +1284,12 @@ function* createFoundrySetSteps(scene, {
   const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow, lensRow } = foundryHeatRows();
   // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds, the Escapement's pit
   // and all opaque lamps share the single unlit material (1-instance batches match the lamp shader).
-  const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
+  const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat', true);
   const pit = createFoundryHeatGeometry(foundryEscapementPitRows(), 'sf-foundry-escapement-pit');
   const heatMesh = blocks(root, 'Foundry live hearth and mouths', own(heat.geometry), fixtures.lamp,
     [[0, 0, 0, 1, 1, 1]], false, false);
   heatMesh.frustumCulled = false; // it spans the hall
+  const publishHeatVisibility = createFoundryStaticSectorVisibility(heatMesh, heat.ranges);
   const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
   for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
   heat.setRow(shaftRow, heatColor.setHex(HEARTH_HEX.swell));
@@ -1926,6 +1927,7 @@ function* createFoundrySetSteps(scene, {
         updateCargo();
       }
       const rowsChanged = staticRows?.publish(camera) ?? false;
+      const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
       if (cutawayChanged) {
@@ -1946,7 +1948,7 @@ function* createFoundrySetSteps(scene, {
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld, load, lock);
       const railChanged = publishRailCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
-      return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+      return rowsChanged || heatChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged || clampChanged;
     },

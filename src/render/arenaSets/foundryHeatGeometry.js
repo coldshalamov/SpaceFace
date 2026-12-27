@@ -1,6 +1,7 @@
 // The Foundry's fire: one merged, indexed mesh whose rows (hearth lanes, furnace mouths, press beds, the Escapement's
 // pit) keep their own baked falloff and take a live colour per row, so a phase change rewrites that row's vertices only.
 import * as THREE from 'three';
+import { FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z } from '../../data/foundryHall.js';
 
 // Heat across a hearth lane: soot at the lips, the seam white-hot just off centre.
 const LANE_ACROSS = Object.freeze([0.16, 0.61, 1, 0.69, 0.14]);
@@ -116,12 +117,41 @@ export function heatTears(x, y, z, width, height, face) {
   return { positions, index, gains, furnace: true };
 }
 
+// Pack *indices* by proximity, leaving the live colour streams in machine
+// order. Each of the 6 x 5 sectors owns complete beds, even across a cell
+// edge. Its visibility box encloses the actual coals, not the grid square.
+function groupHeatRows(rows, spans, index) {
+  const cells = new Map();
+  const bounds = new THREE.Box3();
+  const center = new THREE.Vector3();
+  for (let i = 0; i < rows.length; ++i) {
+    bounds.setFromArray(rows[i].positions).getCenter(center);
+    const x = THREE.MathUtils.clamp(Math.floor((1 + center.x / FOUNDRY_HALL_HALF_X) * 3), 0, 5);
+    const z = THREE.MathUtils.clamp(Math.floor((1 + center.z / FOUNDRY_HALL_HALF_Z) * 2.5), 0, 4);
+    const key = x + 6 * z;
+    if (!cells.has(key)) cells.set(key, { bounds: new THREE.Box3(), rows: [] });
+    const cell = cells.get(key);
+    cell.bounds.union(bounds);
+    cell.rows.push(i);
+  }
+  const ranges = [];
+  for (const cell of cells.values()) {
+    const start = index.length;
+    for (const i of cell.rows) {
+      const first = spans[i][0];
+      for (const j of rows[i].index) index.push(first + j);
+    }
+    ranges.push({ bounds: cell.bounds.expandByScalar(.1), count: index.length - start });
+  }
+  return ranges;
+}
+
 /** Joins the rows. `setRow(row, color)` repaints one row through its baked gains and uploads only that span. */
-export function createFoundryHeatGeometry(rows, name) {
+export function createFoundryHeatGeometry(rows, name, splitHall = false) {
   const positions = [], index = [], gains = [], spans = [], uv = [];
   for (const row of rows) {
     const first = gains.length;
-    for (const i of row.index) index.push(first + i);
+    if (!splitHall) for (const i of row.index) index.push(first + i);
     for (const p of row.positions) positions.push(p);
     // Project the repeating crust through all eleven lanes in one hall
     // coordinate system. Reserve the unit UV tile for ordinary lamp faces.
@@ -133,6 +163,7 @@ export function createFoundryHeatGeometry(rows, name) {
     }
     spans.push([first, row.gains.length]);
   }
+  const ranges = splitHall ? groupHeatRows(rows, spans, index) : null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -142,7 +173,7 @@ export function createFoundryHeatGeometry(rows, name) {
   geometry.computeBoundingSphere();
   geometry.name = name;
   return {
-    geometry,
+    geometry, ranges,
     setRow(row, color) {
       const [first, count] = spans[row];
       for (let i = first; i < first + count; i++) {
