@@ -266,6 +266,34 @@ test('sector grade waits for crossing stock, retargets mid-flight and publishes 
   assert.equal(owner._sectorPostTransition.active, false);
 });
 
+test('repeated sector changes hold the displayed grade and apply pilot brightness exactly once', () => {
+  for (const brightness of [0.7, 1.35]) {
+    let live;
+    const owner = Object.assign(Object.create(render), {
+      state: { mode: 'flight', world: { currentSectorId: 'core' }, settings: { video: { brightness } } },
+      _sectorPostTransition: createSectorPostTransition(),
+      _renderGraph: { setOptions(options) { live = { ...options }; } },
+    });
+    const half = SECTOR_VISUAL_TRANSITION_SECONDS / 2;
+    owner.setSectorPostProfile({ exposure: 1.1, grade: 0.6 });
+    owner.setSectorPostProfile({ exposure: 0.8, grade: 0.4 });
+    owner._updateSectorPostTransition(half);
+    assertClose(live.exposure, 0.95 * brightness, 'first blend');
+    owner.setSectorPostProfile({ exposure: 1.2, grade: 0.7 });
+    assertClose(live.exposure, 0.95 * brightness, 'retarget frame');
+    assertClose(live.grade, 0.5, 'retarget keeps the visible tint');
+    owner._crossingStock = { sectorId: 'core' };
+    owner.setSectorPostProfile(null);
+    owner._updateSectorPostTransition(half);
+    assertClose(live.exposure, 0.95 * brightness, 'waiting for fresh traffic');
+    owner._crossingStock = null;
+    owner._updateSectorPostTransition(half);
+    assertClose(live.exposure, 0.975 * brightness, 'towards base exposure');
+    owner._updateSectorPostTransition(half);
+    assertClose(live.exposure, brightness, 'settled');
+  }
+});
+
 test('live bloom defaults resolve through renderer and render-graph behavior for every sector', () => {
   const state = createGameState(0x046);
   const profiles = Object.values(SECTOR_VISUAL_PROFILES);

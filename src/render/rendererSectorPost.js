@@ -23,7 +23,8 @@ function sampleGrade({ startNorm: a, targetNorm: b, options: out }, t) {
   out.acesToneMapping = t < 1 ? a.acesToneMapping : b.acesToneMapping;
   out.bloomStrength = a.bloomStrength + (b.bloomStrength - a.bloomStrength) * t;
   out.bloomThreshold = a.bloomThreshold + (b.bloomThreshold - a.bloomThreshold) * t;
-  out.exposure = a.exposure + (b.exposure - a.exposure) * t;
+  const base = a.exposure ?? 1;
+  out.exposure = base + ((b.exposure ?? 1) - base) * t;
   out.grade = a.grade + (b.grade - a.grade) * t;
   out.vignette = a.vignette + (b.vignette - a.vignette) * t;
   out.toe = a.toe + (b.toe - a.toe) * t;
@@ -99,15 +100,22 @@ export const rendererSectorPost = {
       transition.active = false;
       transition.elapsed = DURATION;
     } else {
-      // Keep the current profile authoritative on the crossing frame. When
-      // retargeted mid-blend, capture the displayed values before reusing them.
+      // The upload scratch holds brightness-adjusted exposure. Resample
+      // the current blend in authored units before replacing its endpoints.
+      // This also covers a second crossing before the first frame was drawn.
       const norm = this._normalizePostVideo(this.state.settings?.video || {});
-      transition.startNorm = transition.active ? { ...transition.options } : this._applySectorPost(norm);
+      transition.startNorm = transition.active
+        ? { ...sampleGrade(transition, easeSectorTransition(transition.elapsed / DURATION)) }
+        : this._applySectorPost(norm);
       transition.targetNorm = this._applySectorPost(norm, next);
       transition.elapsed = 0;
       transition.active = true;
     }
-    this._syncPostOptions(true);
+    // Publish target configuration changes immediately but hold the
+    // visible tint while the next sector's pictures and traffic arrive.
+    const options = this._worldGraphOptions();
+    if (transition.active) Object.assign(options, sampleGrade(transition, 0));
+    this._syncPostOptions(true, options);
   },
 
   _applySectorPostTransitionOptions(options) {
@@ -135,7 +143,6 @@ export const rendererSectorPost = {
       this._applySectorPostTransitionOptions(options);
     } else {
       // Apply the final profile once, including settings changed en route.
-      options.exposure = exposedWithVideoBrightness(options.exposure, this.state?.settings?.video || {});
       transition.active = false;
       this._sectorPost = transition.targetProfile;
       this._syncPostOptions(true);
