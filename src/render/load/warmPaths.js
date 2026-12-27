@@ -165,6 +165,13 @@ function warmPlayerSpecStale(warm, state) {
   return warmPlayerSpecKey(cruciblePlayerShipExemplarSpec(state)) !== warm.playerSpecKey;
 }
 
+// The ordinary opening warm cohort asset tags: spawn-family exemplars and opening-warm ship
+// specimens. The species warm root has its own lifecycle and is matched separately.
+export function isOrdinaryOpeningWarmCohortTag(tag) {
+  return typeof tag === 'string'
+    && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:'));
+}
+
 /** The loading cook's bounded warm roots (see render._parkBoundedWarmRoots). */
 function isBoundedWarmRoot(root) {
   const tag = root && root.userData && root.userData.rosterPrewarm;
@@ -1831,8 +1838,7 @@ export const warmPaths = {
       const root = roots[index];
       const tag = root?.userData?.rosterPrewarm;
       const ordinaryOpening = tag === 'opening-species-warm'
-        || (typeof tag === 'string'
-          && (tag.startsWith('opening-spawn-warm:') || tag.startsWith('opening-warm:')));
+        || isOrdinaryOpeningWarmCohortTag(tag);
       if (!ordinaryOpening) continue;
       if (root.userData && root.userData.warmBuilding === true) {
         pending += 1;
