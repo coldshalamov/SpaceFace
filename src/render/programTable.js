@@ -322,7 +322,22 @@ function crowdVertex(family, source) {
   const declarations = /#ifdef USE_BATCHING\s+(uniform highp sampler2D batchingFinishTexture;)\s+#else\s+([^#]+)#endif/;
   const finish = /#ifdef USE_BATCHING\s+(int body = int\(getIndirectIndex\(gl_DrawID\)\);)([^#]+)#else\s+([^#]+)#endif/;
   if (!declarations.test(source) || !finish.test(source) || !source.includes('#include <batching_pars_vertex>')) return null;
-  const vertex = source
+  // A detached mineral keeps the same projection, edge wear and physical
+  // response as the gang it left. Supply its finish from the material
+  // block instead of reading five absent vertex attributes. The impact
+  // and fracture lanes belong only to the crowd that owns those records.
+  const mineral = family === 'triplanar-instance';
+  const instanceFinish = mineral ? `if (sfSingleStone > 0.5) {
+  vBodyPaint = vec4(diffuse, roughness);
+  vBodyLight = vec4(emissive, metalness);
+  vBodyFinish = vec4(sfPlowRim, 0.0, sfAuthoredEnv, 0.0);
+  vBodyMark = vec4(0.0);
+  vBodyWear = vec4(0.0);
+  strikeRow = vec3(0.0);
+} else {
+  $3
+}` : '$3';
+  const vertex = (mineral ? 'uniform float sfAuthoredEnv;\n' : '') + source
     .replace(declarations, '$1\n$2')
     // Import the lookup helpers only. Stock batch transforms would apply
     // the matrix a second time after the instanced path.
@@ -337,7 +352,7 @@ if (sfFromTable) {
   $2
 } else {
   sfCrowdMatrix = instanceMatrix;
-  $3
+  ${instanceFinish}
 }
 #define instanceMatrix sfCrowdMatrix
 `)
@@ -349,15 +364,23 @@ if (sfFromTable) {
   return vertex;
 }
 
-function sourceParameters(p, renderer) {
+function sourceParameters(p, renderer, groupedStone) {
   const recipe = programRecipe(p);
   const family = recipe.flightSurface || recipe.surface;
-  if (!renderer || recipe.flightStock || !recipe.flightLayout || !(recipe.batching || recipe.instancing)
-      || (family !== 'illustrated-instance' && family !== 'triplanar-instance' && family !== 'body-instance')
+  const stone = family === 'triplanar' && groupedStone && recipe.flightNormals;
+  const grouped = (recipe.batching || recipe.instancing) &&
+    (family === 'illustrated-instance' || family === 'triplanar-instance' || family === 'body-instance');
+  if (!renderer || recipe.flightStock || !recipe.flightLayout || (!stone && !grouped)
       || !renderer.extensions?.has?.('WEBGL_multi_draw') || isMobileRenderContext()) return recipe;
-  const vertexShader = crowdVertex(family, recipe.vertexShader);
+  let shared = recipe;
+  if (stone) {
+    shared = { ...recipe, flightSurface: groupedStone.name, instancing: true, instancingColor: false,
+      vertexShader: groupedStone.vertexShader, fragmentShader: groupedStone.fragmentShader };
+    expandSurface(shared);
+  }
+  const vertexShader = crowdVertex(stone ? groupedStone.name : family, shared.vertexShader);
   if (!vertexShader) return recipe;
-  return { ...recipe, vertexShader, instancing: true, batching: false, batchingColor: false,
+  return { ...shared, vertexShader, instancing: true, batching: false, batchingColor: false,
     extensionMultiDraw: true, flightCrowd: true };
 }
 
@@ -469,7 +492,7 @@ function createBindFlightProgram(maps) {
         p.uniforms.specular ??= { value: [0, 0, 0] };
         p.uniforms.shininess ??= { value: 1 };
       }
-      p.uniforms.sfSurfaceMode = { value: mode };
+      p.uniforms.sfSurfaceMode = { value: mode, singleStone: surface.name === 'triplanar' };
       p.uniforms.sfMaterialFeatures = { value: [
         +p.fragmentShader.includes('sfPackedOrmTexel'), +p.vertexShader.includes('vSfGeologyPbr'),
       ] };
@@ -568,7 +591,7 @@ const materialBlock = `layout(std140) uniform SfFlightMaterial {
   vec4 sfFlightMaps;
   vec4 sfFlightDetail;
   vec4 sfFlightPass;
-  vec2 sfMaterialFeatures; int sfSurfaceMode;
+  vec2 sfMaterialFeatures; int sfSurfaceMode; float sfSingleStone;
   vec3 sfPaintPigment; float sfPaintStrength;
   vec3 sfLayoutAccent; float sfLayoutKind;
   vec3 sfHullCenter; float sfLayoutStrength;
@@ -661,6 +684,7 @@ function writeMaterialBlock(block, material, u) {
     data[16] = singleOrm;
     data[17] = features?.[1] || 0;
     block.ints[18] = u.sfSurfaceMode?.value || 0;
+    data[19] = +!!u.sfSurfaceMode?.singleStone; // remaining lane of the same 16-byte row
     writeVector(data, 20, u.sfPaintPigment);
     data[23] = u.sfPaintStrength?.value || 0;
     writeVector(data, 24, u.sfLayoutAccent);
@@ -995,6 +1019,7 @@ export function createFlightProgramFactory(table = null) {
     ? buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || [])
     : defaultFamilyMaps;
   const { bindFlightProgram, lookup } = createBindFlightProgram(maps);
+  const groupedStone = families.surfaces?.find(s => s.name === 'triplanar-instance');
   function declaredPrograms(profile = null) {
     const resolved = resolveFlightCapabilityProfile(profile);
     return (families.collection || []).map(entry => {
@@ -1030,7 +1055,7 @@ export function createFlightProgramFactory(table = null) {
     writeLightBlock,
     materialFloats: 64,
     writeMaterialBlock,
-    sourceParameters,
+    sourceParameters: (p, renderer) => sourceParameters(p, renderer, groupedStone),
     abi: FLIGHT_PROGRAM_TABLE_ABI,
     fingerprint: families.fingerprint ?? null,
     capabilityProfiles: FLIGHT_CAPABILITY_PROFILES,

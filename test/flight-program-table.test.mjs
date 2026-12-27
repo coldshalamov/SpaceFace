@@ -147,6 +147,24 @@ test('multi-draw links each paired crowd finish once while keeping both live inp
   }
 });
 
+test('a loose mineral and both crowd layouts use one desktop program, with the mobile path intact', async () => {
+  const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
+  for (const profile of [FLIGHT_CAPABILITY_PROFILES.desktop, FLIGHT_CAPABILITY_PROFILES.phone]) {
+    const { renderer, state } = createCaptureRenderer(THREE, profile, flightProgramFactory);
+    renderer.spacefaceProgramFactory = flightProgramFactory;
+    const recipes = flightProgramFactory.declaredPrograms(renderer).filter(p => p.surface?.startsWith('triplanar'));
+    const programs = renderer.compileFlightPrograms(recipes);
+    assert.equal(recipes.length, profile.multiDraw ? 3 : 2);
+    assert.equal(new Set(programs).size, profile.multiDraw ? 1 : 2);
+    if (profile.multiDraw) {
+      const [{ vertex }] = state.sources.values();
+      assert.match(vertex, /vBodyFinish = vec4\(sfPlowRim, 0.0, sfAuthoredEnv, 0.0\)/);
+      assert.match(vertex, /vBodyPaint = sfBodyPaint/);
+      assert.match(vertex, /vBodyPaint = texelFetch/);
+    }
+  }
+});
+
 test('the direct pilot shares each hull program without duplicating the hall light or dropping joint motion', () => {
   const programs = flightProgramFactory.declaredPrograms();
   for (const family of ['basic', 'body', 'illustrated']) {
@@ -1781,6 +1799,10 @@ test('late slag and rescue finishes share the baked stone program in the hall an
       material.onBeforeCompile(shader, null);
       const hit = flightProgramLookup(shader, spacefaceProgramSourceKey);
       assert.equal(hit.family, material === rock ? 'triplanar' : 'triplanar-instance');
+      const p = foldedProgram(material, true);
+      const data = new Float32Array(flightProgramFactory.materialFloats);
+      flightProgramFactory.writeMaterialBlock({ data, ints: new Int32Array(data.buffer) }, material, p.uniforms);
+      assert.equal(data[19], Number(material === rock));
       if (material === hall) hallKey = hit.key;
       if (material === mounted) assert.equal(hit.key, hallKey);
       assert.ok(shader.uniforms.sfTpAlbedo && shader.uniforms.sfLookSceneEnv);
