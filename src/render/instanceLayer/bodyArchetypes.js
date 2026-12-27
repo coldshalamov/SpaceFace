@@ -358,11 +358,14 @@ function classify(row) {
 // second validation walk. Hierarchy edits invalidate the whole fitting by event.
 function bindingChanged(row) {
   const leaf = row.leaf;
+  const loan = row.loan;
   if (row.mesh !== leaf.isMesh || leaf.geometry !== row.geometry
       || (leaf.material !== (row.privateFinish || row.material)
         && (row.range || !isDirectHullFlash(leaf.material, row.material)))
-      || leaf.layers.mask !== (row.loan?.writtenMask ?? row.mask)
-      || row.loan?.external
+      // A borrowed data property has exactly one writer below. Custom
+      // getters can change independently, so those still need a live read.
+      || (loan && (loan.external || leaf.layers !== loan.layers))
+      || (!loan?.observedMask && leaf.layers.mask !== (loan?.writtenMask ?? row.mask))
       || leaf.castShadow !== row.cast || leaf.receiveShadow !== row.receive || leaf.renderOrder !== row.order
       || leaf.onBeforeRender !== row.before || leaf.onAfterRender !== row.after) return true;
   if (!row.driven) {
@@ -480,7 +483,7 @@ function transitionSlot(row, admitted) {
   const data = leaf.userData;
   if (admitted) {
     const layers = leaf.layers;
-    const state = row.loan = { mask: layers.mask, visible: leaf.visible };
+    const state = row.loan = { layers, observedMask: false, mask: layers.mask, visible: leaf.visible };
     if (row.adopt) {
       state.adoption = Object.hasOwn(data, 'asteroidInstanceAdopted') ? data.asteroidInstanceAdopted : absent;
       state.logical = Object.hasOwn(data, 'poolLeafVisible') ? data.poolLeafVisible : absent;
@@ -515,6 +518,7 @@ function transitionSlot(row, admitted) {
           configurable: true, enumerable: descriptor.enumerable,
           get: descriptor.get || (() => descriptor.value), set: state.setMask,
         });
+        state.observedMask = descriptor.writable === true;
         if (layers.mask === 0) row.actor.body?.setDirect(row.node, false);
       }
     }
@@ -524,7 +528,8 @@ function transitionSlot(row, admitted) {
   row.loan = null;
   row.revision = -1;
   if (!row.adopt) {
-    const layers = leaf.layers;
+    // Return the original loan even if a driver replaced the Layers object.
+    const layers = loan.layers;
     if (loan.descriptor) {
       row.actor.body?.setDirect(row.node, true);
       if (Object.getOwnPropertyDescriptor(layers, 'mask')?.set !== loan.setMask) return;

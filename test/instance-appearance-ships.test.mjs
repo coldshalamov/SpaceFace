@@ -317,6 +317,50 @@ test('DRAW-8 failed rebind preserves both loans and an external zero survives de
   assert.deepEqual(writes, [0, 1], 'disposal cannot return the same loan twice');
 });
 
+test('borrowed layers follow Three writes, replacement and independently driven masks', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const root = hull(new THREE.MeshStandardMaterial());
+  const [plate] = root.children;
+  scene.add(root);
+  const instances = () => crowd.sync([root]).instances;
+  crowd.bind(root, null, 20, 2, 'ship');
+  assert.equal(instances(), 2);
+  const old = plate.layers;
+  plate.layers = new THREE.Layers();
+  plate.layers.disableAll();
+  assert.equal(instances(), 1, 'replacement zero is a hide, even over a borrowed zero');
+  assert.equal(old.mask, 1, 'the detached Layers receives its own mask back');
+  assert.equal(Object.getOwnPropertyDescriptor(old, 'mask').writable, true);
+  for (const [method, channel, expected] of [
+    ['enable', 2, 4], ['enableAll', null, -1], ['disable', 0, 0],
+    ['disableAll', null, 0], ['toggle', 3, 8], ['set', 3, 8],
+  ]) {
+    plate.layers.set(0);
+    assert.equal(instances(), 2, 'a visible plate can borrow again');
+    plate.layers[method](channel);
+    assert.equal(instances(), 1, method);
+    assert.equal(plate.layers.mask, expected, method);
+  }
+  crowd.release(root, 20);
+  let mask = 1;
+  Object.defineProperty(plate.layers, 'mask', {
+    configurable: true, get() { return mask; }, set(value) { mask = value; },
+  });
+  crowd.bind(root, null, 21, 2, 'ship');
+  assert.equal(instances(), 2);
+  mask = 4;
+  assert.equal(instances(), 1, 'a custom getter can change without an assignment');
+  assert.equal(plate.layers.mask, 4);
+  mask = 1;
+  assert.equal(instances(), 2);
+  const get = () => 8;
+  Object.defineProperty(plate.layers, 'mask', { configurable: true, get, set: undefined });
+  crowd.release(root, 21);
+  assert.equal(Object.getOwnPropertyDescriptor(plate.layers, 'mask').get, get,
+    'release leaves a replacement descriptor alone');
+});
+
 test('DRAW-8 a resident arrival draw over a seated hull leaves the loan and its later return intact', t => {
   const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
   t.after(() => crowd.dispose());
