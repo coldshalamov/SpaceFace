@@ -145,6 +145,41 @@ test('NXI-023: the real aperture consumer kisses the lip without delivering, the
   }
 });
 
+test('Ceres intake records distant obstructions and warns a pilot at the bay once per jam', () => {
+  const bus = createBus();
+  const toasts = [];
+  bus.on('toast', payload => toasts.push(payload));
+  const pilot = { id: 1, type: 'ship', alive: true, pos: aperturePoint(2200, 0) };
+  const state = { playerId: pilot.id, entities: new Map([[pilot.id, pilot]]), simTime: 0 };
+  const system = Object.assign(Object.create(environmentalMachinery), { bus, _industryLedger: null });
+  const wreck = id => ({ id, type: 'wreck', alive: true, pos: aperturePoint(0), data: {} });
+  const publish = (time, body) => {
+    state.simTime = time;
+    system._apertureLastOccupant = body;
+    system._publishApertureIndustry(state, { phase: body ? 'jam' : 'open', occupied: !!body });
+  };
+  const obstruction = wreck(3);
+  publish(1, wreck(2));
+  publish(5, obstruction);
+  assert.equal(toasts.length, 0, 'distant wrecks cannot direct the pilot away from their flight');
+  assert.match(obstruction.data.scanSentence, /intake is jammed/i);
+  assert.equal(system._industrySiteResult.contact.reason, 'jam-occupied');
+  assert.equal(system._industryLedger.sorting.status, 'open');
+  assert.ok(system._industrySiteResult.repairOffer);
+
+  pilot.pos = aperturePoint(-8, 48); // beside the working mouth, outside the occupied throat
+  publish(5.1, obstruction);
+  assert.equal(toasts.length, 1, 'approach gives the local advice even for an already scanned wreck');
+  assert.equal(toasts[0].text, obstruction.data.scanSentence);
+  assert.equal(toasts[0].kind, 'warn');
+  publish(10, wreck(4));
+  assert.equal(toasts.length, 1, 'changing which wreck is foremost does not announce the jam twice');
+
+  publish(25, null);
+  publish(26, obstruction);
+  assert.equal(toasts.length, 2, 'a new jam by the same body has its own local warning');
+});
+
 test('NXI-023: the lip verdict reaches the pilot on the existing receipt line, once per change', () => {
   // Player-facing path proof: src/ui/toasts.js renders `toast` bus events as the receipt
   // lane every refusal/acceptance shares. Stamping body.data.scanSentence was never the

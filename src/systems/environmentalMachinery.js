@@ -330,6 +330,7 @@ export const environmentalMachinery = {
     this._apertureLastOccupant = null;
     this._apertureDeliveryCandidate = null;
     this._apertureLastWarnToastAt = null;
+    this._apertureJamAnnounced = false;
     this._industryLedger = null;
     this._industrySiteResult = null;
     this._killCollateral = new Map();
@@ -1267,6 +1268,7 @@ export const environmentalMachinery = {
   _publishApertureIndustry(state, phase) {
     if (!phase) return;
     const jammed = phase.phase === 'jam';
+    if (!jammed) this._apertureJamAnnounced = false;
     const pendingSort = !!(this._industryLedger && this._industryLedger.sorting
       && this._industryLedger.sorting.status === 'open');
     const candidate = jammed
@@ -1395,37 +1397,30 @@ export const environmentalMachinery = {
     }
     this._industryLedger = ledger;
     this._industrySiteResult = projectIndustrySiteResult(ledger, contact);
-    if (candidate && candidate.data && !Object.isFrozen(candidate.data)
-      && contact.scanSentence && candidate.data.scanSentence !== contact.scanSentence) {
-      candidate.data.scanSentence = contact.scanSentence;
-      // The mouth's verdict is a fact the pilot can act on — a receipt line, not an
-      // instrument or a second voice. It rides the same `toast` channel every other
-      // refusal/acceptance already uses, and only on a change: the body's stamp doubles
-      // as the dedupe latch, so a held load reports once and a retried load reports
-      // again only when the verdict itself moves.
-      //
-      // A success sentence announces a delivery, so it may ride the channel only when
-      // the ledger actually committed one — a duplicate remainder re-entering the mouth
-      // re-derives "Accepted N" from its shrunken amount while commitReceiverAcceptance
-      // refuses the repeat receipt, and announcing it would report units that never
-      // moved. Refusals state a fact regardless, but a flapping verdict cannot retell
-      // a warning more often than the embargo allows.
-      const toastKind = contact.reason ? 'warn' : 'success';
+    if (!candidate?.data || Object.isFrozen(candidate.data) || !contact.scanSentence) return;
+    const changed = candidate.data.scanSentence !== contact.scanSentence;
+    if (changed) candidate.data.scanSentence = contact.scanSentence;
+
+    // The bay can jam offscreen and different bodies can take turns blocking the same
+    // opening. Keep their scan stamps, but give the pilot one warning on approach.
+    if (jammed) {
+      if (this._apertureJamAnnounced) return;
+      const pilot = state?.entities?.get(state.playerId);
+      if (!pilot?.pos || pilot.alive === false || pilot.flags?.docked || state.ui?.docked) return;
+      const bay = APERTURE_PLUG_QUERY;
+      if (!(Math.hypot(pilot.pos.x - bay.x, pilot.pos.z - bay.z) <= bay.radius)) return;
+    } else if (!changed) return;
+
+    // A duplicate remainder can read "Accepted N" even when its ledger receipt was
+    // already spent. Only real commits speak, and only warnings share the flap embargo.
+    if ((contact.successCredit && !committedDelivery) || typeof this.bus?.emit !== 'function') return;
+    if (contact.reason) {
       const now = simTimeOf(state);
-      const lastWarnAt = Number.isFinite(this._apertureLastWarnToastAt)
-        ? this._apertureLastWarnToastAt
-        : -Infinity;
-      const warnFlap = toastKind === 'warn' && (now - lastWarnAt) < APERTURE_WARN_TOAST_GAP_S;
-      if ((contact.successCredit !== true || committedDelivery) && !warnFlap
-        && this.bus && typeof this.bus.emit === 'function') {
-        if (toastKind === 'warn') this._apertureLastWarnToastAt = now;
-        this.bus.emit('toast', {
-          text: contact.scanSentence,
-          kind: toastKind,
-          ttl: 4,
-        });
-      }
+      if (now - (this._apertureLastWarnToastAt ?? -Infinity) < APERTURE_WARN_TOAST_GAP_S) return;
+      this._apertureLastWarnToastAt = now;
+      if (jammed) this._apertureJamAnnounced = true;
     }
+    this.bus.emit('toast', { text: contact.scanSentence, kind: contact.reason ? 'warn' : 'success', ttl: 4 });
   },
 
   chooseAperturePower(priorityId) {
@@ -1797,6 +1792,8 @@ export const environmentalMachinery = {
     this._aperturePlayerInside = false;
     this._apertureJammedAtS = null;
     this._apertureLastPhase = null;
+    this._apertureJamAnnounced = false;
+    this._apertureLastWarnToastAt = null;
   },
 
   _clearReef(why) {
