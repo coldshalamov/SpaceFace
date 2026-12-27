@@ -12051,8 +12051,7 @@ function rememberReadyFlightStockGeology(reserve, key, spec, boundary, receipt, 
         || source.onAfterRender !== THREE.Object3D.prototype.onAfterRender
         || source.customDepthMaterial || source.customDistanceMaterial) return null;
     let object;
-    const hiddenHelper = source.visible === false && (source.userData.nonRender === true
-      || source.userData.spaceface?.nonRender === true || source.name === 'COLLISION_HULL');
+    const hiddenHelper = isHiddenPackageHelper(source);
     if (source.isMesh && !hiddenHelper) {
       const { geometry, material } = source;
       const packageOwned = packageGeometries.has(geometry) && geometry.userData.spacefaceSharedAsset === true;
@@ -16032,7 +16031,10 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     };
 
     if (object.isMesh) {
-      if (object.visible === false) continue;
+      if (object.visible === false) {
+        suppressPackageHelperDraw(object);
+        continue;
+      }
       if (!row) stampGeometryBatchKey(object.geometry, renderPackageGeometryIdentity(record, object.name) + (placement.mirrorFinZ ? '|fin-port' : ''));
       const primitive = { material: object.material, tags };
       if (object.userData?.spacefacePackageMaterialPrepared !== true) {
@@ -16614,6 +16616,17 @@ function installPackagePoolCandidate(state, candidate) {
     }, candidate.releaseScope);
   }
   return true;
+}
+
+function isHiddenPackageHelper(object) {
+  return object.visible === false && (object.userData?.nonRender === true
+    || object.userData?.spaceface?.nonRender === true || object.name === 'COLLISION_HULL');
+}
+
+// Flight clones retain the collision surface and the exact hierarchy. Exclude
+// its draw before admission temporarily reveals dormant LODs for GPU upload.
+export function suppressPackageHelperDraw(object) {
+  if (object.isMesh && isHiddenPackageHelper(object)) object.isMesh = false;
 }
 
 function promoteRenderPackageMeshToPoolProxy(object, key) {

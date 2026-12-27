@@ -62,6 +62,37 @@ function retain(registry, key, fixture, role) {
   return registry.retain(key, { tag: key }, { role });
 }
 
+test('flight keeps hidden collision shapes out of GPU admission without skipping dormant LODs', async () => {
+  const { mountWarmPackageGeometry } = await import('../src/render/renderer.js');
+  const { collectStartupGeometryDrawables } = await import('../src/render/residencyManager.js');
+  const { revealSubjectForCompile } = await import('../src/render/compilePresentSlice.js');
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const root = new THREE.Group();
+  const nodes = ['COLLISION_HULL', 'Tool', 'Rig', 'LOD1_wing', 'Display'].map(name => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.visible = name === 'Display';
+    return mesh;
+  });
+  nodes[1].userData.nonRender = true;
+  nodes[2].userData.spaceface = { nonRender: true };
+  nodes[4].userData.nonRender = true;
+  root.add(...nodes);
+  mountWarmPackageGeometry({}, new THREE.Group(), 'place', new Set(), { root, planNodes: nodes });
+  const restore = revealSubjectForCompile(root);
+  try {
+    const submitted = collectStartupGeometryDrawables([root], { includeEmpty: true, gpuPass: true });
+    assert.deepEqual(submitted.map(draw => draw.name), ['LOD1_wing', 'Display']);
+    assert.equal(root.getObjectByName('COLLISION_HULL').geometry, geometry);
+  } finally {
+    restore();
+    geometry.dispose();
+    material.dispose();
+  }
+  assert.deepEqual(nodes.map(draw => draw.visible), [false, false, false, false, true]);
+});
+
 test('a retained Kestrel canopy warms the fitted glass and releases its copy with the roster', async () => {
   const { render, mountWarmPackageGeometry } = await import('../src/render/renderer.js');
   const { makeCanopyMaterial } = await import('../src/render/assetLoader.js');

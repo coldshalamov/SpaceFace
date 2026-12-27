@@ -218,7 +218,7 @@ import {
   disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects,
   residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
   PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
-  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool, rebindAuthoredDraws,
+  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool, rebindAuthoredDraws, suppressPackageHelperDraw,
 } from './partsLibrary.js';
 import {
   entityIsMissionCritical, PRESENTATION_ADMISSION, setPresentationAdmission,
@@ -6880,8 +6880,10 @@ function mountPoolTwin(parent, seen, geometry, material, name, flags) {
 // its LODs. Only legacy or failed packages need a second way to present those leaves.
 export function mountWarmPackageGeometry(record, holder, slot, seen, instance, canopyCopies) {
   if (instance?.root) {
-    if (canopyCopies && (slot === 'hull' || slot === 'cockpit')) {
-      for (const draw of instance.planNodes || []) fitWarmCanopy(draw, canopyCopies);
+    const fitGlass = canopyCopies && (slot === 'hull' || slot === 'cockpit');
+    for (const draw of instance.planNodes || []) {
+      suppressPackageHelperDraw(draw);
+      if (fitGlass) fitWarmCanopy(draw, canopyCopies);
     }
     holder.add(instance.root);
     // Fitted ships pool their actual palette materials below, never the bare source.
