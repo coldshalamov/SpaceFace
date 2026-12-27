@@ -197,7 +197,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e94f386d9c3ddfa15d93a1b8853965b894a325aaf00b4d5217f399c2ac341114",
+  "contentHash": "315ff92dd85421c85b2e431e5804ee520e6326ccc1b9591436361d698c9723be",
   "dynamicGroups": [
     {
       "id": "sf.render.blackmarket.node.lod0-hook-nav-port.dynamic",
@@ -895,7 +895,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f5d1355c3c7f038faf92ce626ce056ec6e96d2b5c737b12b80a7cb8a817d369e",
+      "geometryHash": "8380c2f46b0bf72fa8098be6253c0bc6b9c2729bce2e78c091e96b40cb560575",
       "id": "sf.render.blackmarket.node.lod1-armor.primitive.0",
       "indexCount": 4554,
       "indexed": true,
@@ -945,7 +945,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d6f4e5cc9a40b240c9a9518bcdadf2db6d89cbb287ee04983d08720b3cc6266d",
+      "geometryHash": "1a29a0abaca5838b99fb17688e7642df6d580b93677ba3d89c0e86ad1737d8c1",
       "id": "sf.render.blackmarket.node.lod1-ceramic-cut.primitive.0",
       "indexCount": 81,
       "indexed": true,
@@ -970,7 +970,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f1704c2046beb4ee211318ba3791640ec0da121ad075049378006c3af68cf085",
+      "geometryHash": "018fad4c5e4f1e23ee73a61e335b25c4ebba5c8d563775eefc30846ff5f944de",
       "id": "sf.render.blackmarket.node.lod1-ceramic-shadow.primitive.0",
       "indexCount": 477,
       "indexed": true,
@@ -979,7 +979,7 @@
       "meshName": "LOD1_Ceramic_shadow",
       "nodeId": "sf.render.blackmarket.node.lod1-ceramic-shadow",
       "primitiveIndex": 0,
-      "vertexCount": 291
+      "vertexCount": 313
     },
     {
       "bounds": {
@@ -995,7 +995,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "228216c9404c132f64cb7edd27276f7a0771011bf6adcf245ed6cacf71e0e15d",
+      "geometryHash": "8cb7f77a6f7a70fabd1475f908d77f8637fed2c0f22fff7538b37ec4f23f4b1a",
       "id": "sf.render.blackmarket.node.lod1-ceramic.primitive.0",
       "indexCount": 1086,
       "indexed": true,
@@ -1004,7 +1004,7 @@
       "meshName": "LOD1_Ceramic",
       "nodeId": "sf.render.blackmarket.node.lod1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 607
+      "vertexCount": 718
     },
     {
       "bounds": {
@@ -1070,7 +1070,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "08286a357bf2aa67c2a9ba934c07d24df7e4633f72dd95fb5969c285417f4cf3",
+      "geometryHash": "7f357086b0ffa414357ce4b837c4ed603d055c947f6afb37e9f0b8bacc9e4de0",
       "id": "sf.render.blackmarket.node.lod1-hull-ivory.primitive.0",
       "indexCount": 4212,
       "indexed": true,
@@ -1095,7 +1095,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ade8f5b29c39c44a6d02b5c7618a2934f84dfec17fb78f22ffcbd768d0af195",
+      "geometryHash": "b92b4d8e40d81b03eb51eaeaaf4d487442e43c8a944dcc9810fd672e4bc956b5",
       "id": "sf.render.blackmarket.node.lod1-hull-olive.primitive.0",
       "indexCount": 3462,
       "indexed": true,
@@ -1104,7 +1104,7 @@
       "meshName": "LOD1_Hull_olive",
       "nodeId": "sf.render.blackmarket.node.lod1-hull-olive",
       "primitiveIndex": 0,
-      "vertexCount": 1526
+      "vertexCount": 1527
     },
     {
       "bounds": {
@@ -1120,7 +1120,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "deb0152bebb82d1990557a628e48cc8cc8aefe663ec7ae03d9175342097c61f9",
+      "geometryHash": "9d6648c159131be44f2a8e5e177958eef9303c2f18c2beb4bdf3eb9eae37d97a",
       "id": "sf.render.blackmarket.node.lod1-hull.primitive.0",
       "indexCount": 3642,
       "indexed": true,
@@ -1195,7 +1195,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "668f55447ed66f4811e0fe14167c2442ec8a3a6d8ee537fe71a09c2afa7bf55c",
+      "geometryHash": "7e0adcb8bc382111339cbac7a86303995e126f20c12df44bca336a08f0651f3e",
       "id": "sf.render.blackmarket.node.lod1-livery.primitive.0",
       "indexCount": 3360,
       "indexed": true,
@@ -1220,7 +1220,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f83fd35a046a3bab9bcfa91f84ef81c9b62e87e08a898ae1506b0340bacbc2b0",
+      "geometryHash": "8abb0a4b1616e086014de039431022677f4a29ec1759c53f85737cdc8538b0cf",
       "id": "sf.render.blackmarket.node.lod1-mechanical.primitive.0",
       "indexCount": 5982,
       "indexed": true,
@@ -1245,7 +1245,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "983140e122992396b4a0af7268e72fd66295c4ce69083236301d726718669194",
+      "geometryHash": "3c9f784953abe1d2dc6749a54647729e7834ef7159dca18d248d28e44ed0ea5b",
       "id": "sf.render.blackmarket.node.lod1-mechanicaldark.primitive.0",
       "indexCount": 3822,
       "indexed": true,
@@ -1495,7 +1495,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "61a7de783fe77943c5769404cd44a7f04993b5cd34cbf584c017f57eba3323b7",
+      "geometryHash": "725ecf6245a42a6a08f79d03f9e2b7995f8518cedd984598b3c7be7b8549d008",
       "id": "sf.render.blackmarket.node.lod1-warning.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -1520,7 +1520,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "483ebf8476d2b768ab8546322f656d4297e7423987d2ddae9425d63e25fe4727",
+      "geometryHash": "b9817b690bba8ff83ed9c0b5952239b97cc924b9fcb8804ad0ff7889e91ef17a",
       "id": "sf.render.blackmarket.node.lod2-armor.primitive.0",
       "indexCount": 2448,
       "indexed": true,
@@ -1570,7 +1570,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ea240e065af23a52cfec82d8a60bcfaf5674c0f95f732e87eb62ace2b2e716f",
+      "geometryHash": "39354b5baaa02f03845fd7261a8fc7ca3714675cb18f3ec196b5ccf247a8f44c",
       "id": "sf.render.blackmarket.node.lod2-ceramic-cut.primitive.0",
       "indexCount": 75,
       "indexed": true,
@@ -1595,7 +1595,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f1704c2046beb4ee211318ba3791640ec0da121ad075049378006c3af68cf085",
+      "geometryHash": "018fad4c5e4f1e23ee73a61e335b25c4ebba5c8d563775eefc30846ff5f944de",
       "id": "sf.render.blackmarket.node.lod2-ceramic-shadow.primitive.0",
       "indexCount": 477,
       "indexed": true,
@@ -1604,7 +1604,7 @@
       "meshName": "LOD2_Ceramic_shadow",
       "nodeId": "sf.render.blackmarket.node.lod2-ceramic-shadow",
       "primitiveIndex": 0,
-      "vertexCount": 291
+      "vertexCount": 313
     },
     {
       "bounds": {
@@ -1620,7 +1620,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7657ced41474e9ba09a5109a742d5c4cd7aff236b311e7a92ef3b0d833623b0f",
+      "geometryHash": "9eb77f1aed56b6acdc07103990d21d2689eb19ef078db2f5ae24b880705217a5",
       "id": "sf.render.blackmarket.node.lod2-ceramic.primitive.0",
       "indexCount": 1080,
       "indexed": true,
@@ -1629,7 +1629,7 @@
       "meshName": "LOD2_Ceramic",
       "nodeId": "sf.render.blackmarket.node.lod2-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 605
+      "vertexCount": 715
     },
     {
       "bounds": {
@@ -1695,7 +1695,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "90affcb5d9c924ce208c35e833a789d0d6d8b897c58b485ac1132a0d9fc58ec0",
+      "geometryHash": "1495a78ecd46418564661d1beb681b696c0fe82396f6f3b02f55e9737c1151d5",
       "id": "sf.render.blackmarket.node.lod2-hull-ivory.primitive.0",
       "indexCount": 1518,
       "indexed": true,
@@ -1720,7 +1720,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1620cd4e81d3c7466933f5bdc06cc0af13f25d5192c3ed4977ffd817616c4143",
+      "geometryHash": "062022324a0462853f8eedb19f93ad9966c43d4ee3ba40fe0888bbdbaa8eeea9",
       "id": "sf.render.blackmarket.node.lod2-hull-olive.primitive.0",
       "indexCount": 1116,
       "indexed": true,
@@ -1745,7 +1745,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0ff01a388edf52584414691938eca0fc91d921b5ad087cd43fdc33e9c35a7eff",
+      "geometryHash": "65085ec938685c465163407ba3cb28a370d12c8857365f1962cf272fdb123d5b",
       "id": "sf.render.blackmarket.node.lod2-hull.primitive.0",
       "indexCount": 1152,
       "indexed": true,
@@ -1820,7 +1820,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2847bf7aae5469eaed9083cb19012cabac21e7fad41cb44d8952874f7a2c9015",
+      "geometryHash": "74fd4b8f162f3b27d1585c8eb6ed202620809dcf825569c2ba3560311dcacd3d",
       "id": "sf.render.blackmarket.node.lod2-livery.primitive.0",
       "indexCount": 1152,
       "indexed": true,
@@ -1845,7 +1845,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "66d797c027e4b26c7aa8faa396ec96e35d4935bd670fb06cb30834a87406ea7f",
+      "geometryHash": "6e430d810b29835c836b53aceefaaa417ad195a5b8cdce07408781fbafad88aa",
       "id": "sf.render.blackmarket.node.lod2-mechanical.primitive.0",
       "indexCount": 3270,
       "indexed": true,
@@ -1870,7 +1870,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "316fadb1bd3825bf1f2003376d7282b38e92a7870c8bf1be3b4a89dfcee44f8a",
+      "geometryHash": "b332c2a2741fced068622cdb1937183f08f0866877612b936aad735cfe1ea4eb",
       "id": "sf.render.blackmarket.node.lod2-mechanicaldark.primitive.0",
       "indexCount": 1668,
       "indexed": true,
@@ -2120,7 +2120,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "61a7de783fe77943c5769404cd44a7f04993b5cd34cbf584c017f57eba3323b7",
+      "geometryHash": "725ecf6245a42a6a08f79d03f9e2b7995f8518cedd984598b3c7be7b8549d008",
       "id": "sf.render.blackmarket.node.lod2-warning.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -6684,7 +6684,7 @@
     }
   },
   "render": {
-    "bytes": 1867852,
+    "bytes": 1901600,
     "resources": [
       {
         "bytes": 10835,
@@ -6723,7 +6723,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "aa83589114d2e3dc61cb0f42070ec5af76545b91211e9b264d1b3a10334d4ab9",
+    "sha256": "265c64339e22fc45cb30039627e425beec473ac8816e74f8f36e950e9f524891",
     "uri": "render.glb"
   },
   "runtime": {
@@ -9778,7 +9778,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_blackmarket.glb"
   },
-  "runtimeHash": "57dc0b7d15e83cd7b8ac01e1ec1d466ae023b188c48e65123706295c320a3244",
+  "runtimeHash": "2668b1e292478b33fbcd6310d491ac8230488364e27578eba9f89b2f35ba4819",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

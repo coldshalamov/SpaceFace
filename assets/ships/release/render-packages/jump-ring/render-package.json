@@ -243,7 +243,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ee1b677c0720e893c6c8d596b5a4f7fe0ca6372656947df26150a05a28c77af4",
+  "contentHash": "a79ea4d58473d20855968c512c9982965f15db640032edb108b56386e5cef17f",
   "dynamicGroups": [
     {
       "id": "sf.render.jump-ring.node.lod0-hook-nav-port.dynamic",
@@ -1216,7 +1216,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ffd836ea4322b499e93d23f5960bfe7fd06e6d208eae42150c898a23f61fa551",
+      "geometryHash": "39590694cc56a7bf123a75a1f04cff06c24d40a40c9e0a8a1d7782043bf633b6",
       "id": "sf.render.jump-ring.node.lod1-armor.primitive.0",
       "indexCount": 18048,
       "indexed": true,
@@ -1341,7 +1341,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "56bcc1b7cb36517bd4f8dd52dd2fb094e6358c5749dcc047f31db7868d91a8cc",
+      "geometryHash": "5cdb918ab98fd9ea2c33596db52079c59ac04d3137e7cb171a32d2392e7e6e07",
       "id": "sf.render.jump-ring.node.lod1-hull.primitive.0",
       "indexCount": 8109,
       "indexed": true,
@@ -1416,7 +1416,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b16e0644e8d4db7835185dd261ea5bffa5b5cfab96859ee16836edfdfb72737d",
+      "geometryHash": "74f5b95427007dd584e09e45abbd8fba9e923ed8b29db7a37a2aa0ac2b631027",
       "id": "sf.render.jump-ring.node.lod1-livery.primitive.0",
       "indexCount": 4131,
       "indexed": true,
@@ -1441,7 +1441,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "da1f6f5767114c7d9ecc17bfc2f0eb260c3cc54764aa4958bf19519c440dbadd",
+      "geometryHash": "4cd1d0fe08821245b21bc1a9ec69370291daf54a3918fde0c8655c4fe0395154",
       "id": "sf.render.jump-ring.node.lod1-mechanical.primitive.0",
       "indexCount": 5466,
       "indexed": true,
@@ -1466,7 +1466,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1e80ac6eea3b862d7ad3cd1e0e01c279d9cea4ea995d879dda21db3a723c7c19",
+      "geometryHash": "b21530665f9c30cb886ec6ce7d95de402740074cfeee8d17b273e964cfa3a720",
       "id": "sf.render.jump-ring.node.lod1-mechanicaldark.primitive.0",
       "indexCount": 6891,
       "indexed": true,
@@ -2091,7 +2091,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c7b0588af7cc65dc4e02e3ad92dd8c64a9ffd8d702ab9c32c20e4a56ea384e38",
+      "geometryHash": "82d7a0137275bc24708cdd8dc38662515419b9253bc71e49c09b97fa8638ca0c",
       "id": "sf.render.jump-ring.node.lod1-warning.primitive.0",
       "indexCount": 2577,
       "indexed": true,
@@ -2116,7 +2116,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f28e412551f48d4c4c0513fee0f34b91f466a4fcbaaa774e201c55b687dcbbe8",
+      "geometryHash": "3aa5171bb82e770d5caa59b6dc3eb082e94521acb00323673a94385eb8266811",
       "id": "sf.render.jump-ring.node.lod2-armor.primitive.0",
       "indexCount": 7392,
       "indexed": true,
@@ -2241,7 +2241,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8826f2bb66526d8971ff61ec3f4f35362baa0c5a8c159dc064ca4430ee321565",
+      "geometryHash": "a821b9a4340c9a3198ec1f752abd217f1a328603131e58e6247ebba39ccc52f9",
       "id": "sf.render.jump-ring.node.lod2-hull.primitive.0",
       "indexCount": 2553,
       "indexed": true,
@@ -2316,7 +2316,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1b3beb8f18d88658d7826522a36a6d0d3229388f6d46dbf1a5928f0eaeb13f42",
+      "geometryHash": "238105c59609c4cd7f6fcd3967ed907b9f63dc0605377ae770746e4b4167a675",
       "id": "sf.render.jump-ring.node.lod2-livery.primitive.0",
       "indexCount": 1404,
       "indexed": true,
@@ -2341,7 +2341,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "18159070e5ae6099fe4ca8f261b1664c951b80cc2e55374f8607fd8bf0716b7d",
+      "geometryHash": "e985b8ba8ed00e0196d8695fa6df8341b263ceef5866ae3744d4dcd9e29e947e",
       "id": "sf.render.jump-ring.node.lod2-mechanical.primitive.0",
       "indexCount": 3348,
       "indexed": true,
@@ -2366,7 +2366,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cbc2a49a4bc43836e1c8f3cd34bc02c38f457d50c992b412893c3bee2cc2bfe2",
+      "geometryHash": "a53dae4c3d633c848d67657af65eb4caec894df23a812a16065b1fb06bb6f1f4",
       "id": "sf.render.jump-ring.node.lod2-mechanicaldark.primitive.0",
       "indexCount": 2700,
       "indexed": true,
@@ -2991,7 +2991,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "23d4d502b0ff28ed4d6cd366963f06162374821619c20de96f6cfdef59fdb79c",
+      "geometryHash": "fc1a93c0e25b44915cab915b92b13cb0a2ad3dd42d854ecce6247988d6a2c084",
       "id": "sf.render.jump-ring.node.lod2-warning.primitive.0",
       "indexCount": 1389,
       "indexed": true,
@@ -9554,7 +9554,7 @@
     }
   },
   "render": {
-    "bytes": 1866152,
+    "bytes": 1890340,
     "resources": [
       {
         "bytes": 10835,
@@ -9593,7 +9593,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "77ec8c1550277f15ce4041e94b28c9eb3a7e45e9b90f4602d6f4675aa3f61b2a",
+    "sha256": "e933cf9e07daf8d4a67f5c9af72f08a62ba2eb4025ff91910ce7e9758327ae8f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -14371,7 +14371,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_gate_jump_ring.glb"
   },
-  "runtimeHash": "7632f4e30aaea35cf40371a977be2e86ec914a32dea2d9a0fa6cf6b81afdd9db",
+  "runtimeHash": "89ed7d5e53be1727bddcc644db791fc11c93b95f3e86a01b2de80067196e8f34",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

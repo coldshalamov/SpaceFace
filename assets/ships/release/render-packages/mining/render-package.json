@@ -197,7 +197,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bb9d64f3a844a2726eff4582f34497e96a4bc5b7642ca66bbb845e188ace65ae",
+  "contentHash": "fd210624dffefddaccaab361bc70ef7f44a6b8a71f54bced11d0bab4a0c77a4b",
   "dynamicGroups": [
     {
       "id": "sf.render.mining.node.lod0-hook-drive-core.dynamic",
@@ -955,7 +955,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "16c4ddfa99a8326dac67415d95880ff6ccb3d19f65ee48345328e18ef8fdf60b",
+      "geometryHash": "22ce3eb898595ee9011e45cd5718a7e4ccdd7d3288fce29fc13281d36f8c22db",
       "id": "sf.render.mining.node.lod1-armor.primitive.0",
       "indexCount": 7116,
       "indexed": true,
@@ -964,7 +964,7 @@
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.mining.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2962
+      "vertexCount": 2966
     },
     {
       "bounds": {
@@ -1005,7 +1005,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5255fff002babb499f7f4b7d568c48ee3debca3306f5ef5c4e927ad4862e899f",
+      "geometryHash": "988f41ecf8a962d15f688b7f01fae75aea83782b26d2160d9bb63e23ed00ada4",
       "id": "sf.render.mining.node.lod1-brushedmetal.primitive.0",
       "indexCount": 432,
       "indexed": true,
@@ -1055,7 +1055,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1459b018c3f9de0c8fd63289e7d097d29f5dee37a0bedcf62f4140b14f012d09",
+      "geometryHash": "42e3e5c2dd59d32fc33df6920bf29befafe6b996d91783a25cdd2b8cbf397538",
       "id": "sf.render.mining.node.lod1-ceramic-cut.primitive.0",
       "indexCount": 39,
       "indexed": true,
@@ -1080,7 +1080,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4ea69c6486dfdac3e2f1798c1941401ceec9b787ccce902e732319d277c12e2a",
+      "geometryHash": "2c21df71229c7d6646ece241dba44983acf77105e73c613c20d5f88170d8dbd1",
       "id": "sf.render.mining.node.lod1-ceramic-ore.primitive.0",
       "indexCount": 1101,
       "indexed": true,
@@ -1089,7 +1089,7 @@
       "meshName": "LOD1_Ceramic_ore",
       "nodeId": "sf.render.mining.node.lod1-ceramic-ore",
       "primitiveIndex": 0,
-      "vertexCount": 784
+      "vertexCount": 793
     },
     {
       "bounds": {
@@ -1105,7 +1105,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f27f89b51cf7e1d744601dbebba44fa4e5d95df120e055fa507f83c499ff0af3",
+      "geometryHash": "a2aa6a4014db6018b31ace57559e42ddec6e580d1deca8d667ce2c137ae318f7",
       "id": "sf.render.mining.node.lod1-ceramic.primitive.0",
       "indexCount": 1236,
       "indexed": true,
@@ -1114,7 +1114,7 @@
       "meshName": "LOD1_Ceramic",
       "nodeId": "sf.render.mining.node.lod1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 797
+      "vertexCount": 887
     },
     {
       "bounds": {
@@ -1205,7 +1205,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7e50ef4f9812a917f2852f0e987ab9eba6525b1339ffba1054142afa1c77e76b",
+      "geometryHash": "8db52c1a245b69f37520049d6490ef24893c388d39032cc9c4383aebb59b588c",
       "id": "sf.render.mining.node.lod1-hull-graphite.primitive.0",
       "indexCount": 6285,
       "indexed": true,
@@ -1230,7 +1230,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e3c5d145e237037e359a0f4cd381a2e939f4ea5ba07cc22bc5d640abe76d2782",
+      "geometryHash": "5615a9b95da99b27c1a7b67a14d14421cf94e5535db9f49f8bb1f4647529705a",
       "id": "sf.render.mining.node.lod1-hull.primitive.0",
       "indexCount": 3060,
       "indexed": true,
@@ -1305,7 +1305,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "776fed57dd3cfeb170fd6f5a7935d01f21854dc9593f5d0bd687b289b94286d3",
+      "geometryHash": "a8435331c95d4f4e13b2a3295ad1b80271041d4225a3c6e01e375faf52a3584f",
       "id": "sf.render.mining.node.lod1-mechanical.primitive.0",
       "indexCount": 9546,
       "indexed": true,
@@ -1330,7 +1330,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b063422dd0fca199b0ac96540e6c226e45b1faecbdfe952b4237ff41f3c1ac4b",
+      "geometryHash": "c09575b944c47562c8a9ab37d83b73dfc8999f053e75a25fecacf77adfd8a63a",
       "id": "sf.render.mining.node.lod1-mechanicaldark.primitive.0",
       "indexCount": 3411,
       "indexed": true,
@@ -1339,7 +1339,7 @@
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.mining.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1700
+      "vertexCount": 1703
     },
     {
       "bounds": {
@@ -1605,7 +1605,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ff754898f5dab28f231c7ee7a5fd25e0bbedb7bf40e5f86652503f3768dfab91",
+      "geometryHash": "81247ae7051c0fd2cd88d6c980a2a76636bcd21818a582f49dc5f62bc4d123d1",
       "id": "sf.render.mining.node.lod1-warning.primitive.0",
       "indexCount": 252,
       "indexed": true,
@@ -1614,7 +1614,7 @@
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.mining.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 152
+      "vertexCount": 158
     },
     {
       "bounds": {
@@ -1630,7 +1630,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2283c7d3dc63676f6818db0d0edc236d0992e00defdd9115ae8cb2c8e64d69c5",
+      "geometryHash": "acf5256d44473c5f3ed23b7567b787928ad404fc724c8b2f1f7df45120184473",
       "id": "sf.render.mining.node.lod2-armor.primitive.0",
       "indexCount": 3318,
       "indexed": true,
@@ -1680,7 +1680,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "681d67c3a95f3419c4e29758ca6697a87bde8015951282549162d4029f107230",
+      "geometryHash": "505dc7d966021c35ede28b5867b09e22c1ff4262f767613094194c73d4b0af35",
       "id": "sf.render.mining.node.lod2-brushedmetal.primitive.0",
       "indexCount": 144,
       "indexed": true,
@@ -1730,7 +1730,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3b5f8ddf2aac660160b75bc67b0276cf9d7c4022353051bcee5996eacbae216f",
+      "geometryHash": "58272aeb9ef68307b0dde9232c2ceb618bcad64b4154b0442666d4b6bbd452b5",
       "id": "sf.render.mining.node.lod2-ceramic-cut.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -1755,7 +1755,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f9f49e17d91657a7e284e62aefdf9320be196b5d88524cbc6ed9daeac589d2a6",
+      "geometryHash": "12b85e2c9cc0ec28220f63b3784dfc3157197998cfc9238c9555da1fd458c6cb",
       "id": "sf.render.mining.node.lod2-ceramic-ore.primitive.0",
       "indexCount": 309,
       "indexed": true,
@@ -1764,7 +1764,7 @@
       "meshName": "LOD2_Ceramic_ore",
       "nodeId": "sf.render.mining.node.lod2-ceramic-ore",
       "primitiveIndex": 0,
-      "vertexCount": 256
+      "vertexCount": 265
     },
     {
       "bounds": {
@@ -1780,7 +1780,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a2dee570b5a28a63930b782ffeea021a72c6ec169d14dba9f3da9f95c41acfbb",
+      "geometryHash": "6c6dc32be526257a17bd2e4db44779fe7375c8527f26b57343a71d704b54ae94",
       "id": "sf.render.mining.node.lod2-ceramic.primitive.0",
       "indexCount": 1233,
       "indexed": true,
@@ -1789,7 +1789,7 @@
       "meshName": "LOD2_Ceramic",
       "nodeId": "sf.render.mining.node.lod2-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 796
+      "vertexCount": 886
     },
     {
       "bounds": {
@@ -1855,7 +1855,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a74a2e663134d5f286c3acfc52f6ffa2dc5bd1a11b7f39a7f1e7c3083c518f51",
+      "geometryHash": "dfe811273af3c5e6a99e45028f25ac5aad4cad646a2c63099f1b3eac80039e85",
       "id": "sf.render.mining.node.lod2-hull-graphite.primitive.0",
       "indexCount": 2544,
       "indexed": true,
@@ -1880,7 +1880,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6fa3a95623645c3d9efb190073e9b9a9e88c4355717157ab150d89bde3078530",
+      "geometryHash": "9c3f4cab09ec03331603b81d5168955952160321d2f6eded8745625d4b3d1ba3",
       "id": "sf.render.mining.node.lod2-hull.primitive.0",
       "indexCount": 1761,
       "indexed": true,
@@ -1905,7 +1905,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "de5fc60adce247334734b0c0574db0c25e8a60203275cbad77912c1b6218d6db",
+      "geometryHash": "3362dcd3f214fe70cda8ff59e5a6f12ba4f23b53830f312ad08c058c1b35614e",
       "id": "sf.render.mining.node.lod2-mechanical.primitive.0",
       "indexCount": 4029,
       "indexed": true,
@@ -1930,7 +1930,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7892e985c4e8bee420896612fb889b5754d9d2e5c5e69e7394026058689cc801",
+      "geometryHash": "5d59dac3d2e236bb99daef57182334c5861bda09f16333e41cbbe0ab64700929",
       "id": "sf.render.mining.node.lod2-mechanicaldark.primitive.0",
       "indexCount": 786,
       "indexed": true,
@@ -2205,7 +2205,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ce6fafed3e3313a91e55b838ae3a66d910d802196c1f5db12c5e0f3fd27b774c",
+      "geometryHash": "41ebad42550d5b01aea3f81ffeba79c2740ff2ca991f37c11a59ba968979853d",
       "id": "sf.render.mining.node.lod2-warning.primitive.0",
       "indexCount": 129,
       "indexed": true,
@@ -6901,7 +6901,7 @@
     }
   },
   "render": {
-    "bytes": 1385164,
+    "bytes": 1407708,
     "resources": [
       {
         "bytes": 10835,
@@ -6940,7 +6940,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "7d08490e9fb07223c6407775277ed1a4f01709486cc424c0080975fb397cf890",
+    "sha256": "90ba4cf967d8276ef0468fcd2ea12f43b3fdce394333103fbd1eb6c4c0f3be2d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -10232,7 +10232,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_mining.glb"
   },
-  "runtimeHash": "5a5aba9bcb1b28b5a80e2dd06b619b29dd90638725214f05c59ba829338ed5ed",
+  "runtimeHash": "220bbb930420282cf8d663f9e3bf31dc44ab3434199243205e4e3ccffef1e4d1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

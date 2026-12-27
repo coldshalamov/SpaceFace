@@ -197,7 +197,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ed59a3c5feeb4023773f139bb7bc38d823026760149a19265a944e044eb03190",
+  "contentHash": "fd7af3b3ebb440cc8219be7f804c700db9b974b6d4632bcb0518cb7ea012f6ce",
   "dynamicGroups": [
     {
       "id": "sf.render.military.node.lod0-hook-nav-port.dynamic",
@@ -845,7 +845,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d7be4f81cfd40d66d4c6189221d00d45532fbfe8d7243e0110ae83b5dec5670f",
+      "geometryHash": "ccf226c055f44dd76e97bca69c3246ce0bf0b63b94003d6f6f9cb3856e22a2fb",
       "id": "sf.render.military.node.lod1-armor.primitive.0",
       "indexCount": 12786,
       "indexed": true,
@@ -854,7 +854,7 @@
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.military.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 5031
+      "vertexCount": 5033
     },
     {
       "bounds": {
@@ -970,7 +970,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5a3e0067465094354a5b7e78c17340e5a8be5f2533a8d4d93e074f07cd7e89c3",
+      "geometryHash": "766547740a7828624eab78dce91053dc986a5c2403459613e1c30f055e1d63ed",
       "id": "sf.render.military.node.lod1-hull-pale.primitive.0",
       "indexCount": 354,
       "indexed": true,
@@ -995,7 +995,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "776978dd060b74f60104ff16d279bf733281d841e21e25961e97753c046b836d",
+      "geometryHash": "bf3761734e6223842291e3f2663452f5b413acdb649629de6075899633650573",
       "id": "sf.render.military.node.lod1-hull.primitive.0",
       "indexCount": 2583,
       "indexed": true,
@@ -1004,7 +1004,7 @@
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.military.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1061
+      "vertexCount": 1062
     },
     {
       "bounds": {
@@ -1095,7 +1095,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9f9677a15d6ebbd3861914579a6c01e426e61079a2fe7098320a24ede8d59cd3",
+      "geometryHash": "c8e67f86365af253c37f40e900b3eb0cf01e9560c077b948e84676b6dc55bbdd",
       "id": "sf.render.military.node.lod1-livery.primitive.0",
       "indexCount": 3918,
       "indexed": true,
@@ -1120,7 +1120,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "29bc14d76767ddfe206121542c08e0832d19206bfc2a9ca202ad19f82a1fab79",
+      "geometryHash": "7ff3b0245688b71bc164ceb3abf91637711d93474ae951673e2640c905b38f97",
       "id": "sf.render.military.node.lod1-mechanical.primitive.0",
       "indexCount": 14304,
       "indexed": true,
@@ -1145,7 +1145,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "49b13af38168331f03db5bc54a9483b4be7315864600019a637320395fc422df",
+      "geometryHash": "7a439be89e568a2b2394524a188cde9770e257f88bb390c6d54aa0a88764644e",
       "id": "sf.render.military.node.lod1-mechanicaldark.primitive.0",
       "indexCount": 6558,
       "indexed": true,
@@ -1154,7 +1154,7 @@
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.military.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2855
+      "vertexCount": 2859
     },
     {
       "bounds": {
@@ -1395,7 +1395,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "10c64dbe05a0b76b434898fcc06376c37e2028c9d066d8b92b0393549352da06",
+      "geometryHash": "21052bb7f22aa29b9acdfc6b8bb52ae2d601ff9fdf7ab2014b9f7c7a0e8ca2e4",
       "id": "sf.render.military.node.lod1-warning.primitive.0",
       "indexCount": 1155,
       "indexed": true,
@@ -1420,7 +1420,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5912f6341ec4db967dca1701420ee7d437bc26b06542c96bf8ff358c9b2a3e77",
+      "geometryHash": "e14663e18128c97b0793691dfe441f396ab966b303c290185479f06ebaa6f549",
       "id": "sf.render.military.node.lod2-armor.primitive.0",
       "indexCount": 4605,
       "indexed": true,
@@ -1545,7 +1545,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8a98d9a07b83b37dfa5e0748741560874004ea35791f65dc87cda384c9c76356",
+      "geometryHash": "af5f0bed5541b4a92aab3ed62d0f89752aa4f520757f0f4416af34e2ae4fa459",
       "id": "sf.render.military.node.lod2-hull-pale.primitive.0",
       "indexCount": 120,
       "indexed": true,
@@ -1570,7 +1570,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee235ec1384a08e52a356360c768c4f2cb0c82f46c0384f300b3cd252934b995",
+      "geometryHash": "fa9e18a81acc1c1c659739221a220030e4d3d467e5061e7c93f07ea40f1b5208",
       "id": "sf.render.military.node.lod2-hull.primitive.0",
       "indexCount": 1938,
       "indexed": true,
@@ -1579,7 +1579,7 @@
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.military.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 849
+      "vertexCount": 850
     },
     {
       "bounds": {
@@ -1670,7 +1670,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bac013c8e751cfed02cf5c4f9b59a90f01c37e9f35a68a9709ac8fc73859816e",
+      "geometryHash": "925040de620086bd6642ddb20c4318938c80392664daaa71d2bb4b6e68d05fd1",
       "id": "sf.render.military.node.lod2-livery.primitive.0",
       "indexCount": 1398,
       "indexed": true,
@@ -1695,7 +1695,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "583e9428a4411731f7c670dea360331c2c09670c757714dec720548e47d3e211",
+      "geometryHash": "7c59fd9105943d8da529b2df0a202826479b95960fb80d2b7153c447d115e4f5",
       "id": "sf.render.military.node.lod2-mechanical.primitive.0",
       "indexCount": 4524,
       "indexed": true,
@@ -1720,7 +1720,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8aee4847ce8f5c95f8429f7333368a7071c7b4f06a1916dadef852d8975e3cad",
+      "geometryHash": "d49505dd9b99c30727430c8579d4617abe8356f23b565a64cf69f095e1bcab50",
       "id": "sf.render.military.node.lod2-mechanicaldark.primitive.0",
       "indexCount": 1791,
       "indexed": true,
@@ -6052,7 +6052,7 @@
     }
   },
   "render": {
-    "bytes": 1559196,
+    "bytes": 1582000,
     "resources": [
       {
         "bytes": 10835,
@@ -6091,7 +6091,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "b5b7d513c682f6d007968646c2c771b93556eebc4588e8772302222cc2e1fa67",
+    "sha256": "57966d5d01d603a76e6eda66cda00aa5ec09c7c1c9c67083fbdbe8e76ef14574",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8922,7 +8922,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_station_military.glb"
   },
-  "runtimeHash": "d7d63d174ff8dd5fc6946661407567cdfc2c155c1a21e2728d2b771d48ae7c90",
+  "runtimeHash": "56469ebc85188c373212ee20ea79ecbef1f1957fb63bbf92ccbedd3aa26a649b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

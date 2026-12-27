@@ -16,6 +16,8 @@ import {
 } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { encodeRenderPackageGlb, externalizeRenderPackageKtx2 } from './renderPackageStorage.mjs';
+import { restoreRefineryBands } from './refineryBands.mjs';
+import { bakePlacePanels, refitPlacePanels } from './refitPlacePanels.mjs';
 import { RELEASE_MESHOPT_OPTIONS } from './releaseMeshoptProfile.mjs';
 import { releasePlaceGeometryCompression } from './releaseStrictClearancePrecision.mjs';
 import { SINGLE_SIDE_REPORT_SCHEMA, singleSideWatertightOpaque } from './singleSideWatertightOpaque.mjs';
@@ -194,6 +196,8 @@ export async function compileRenderPackage(options = {}) {
   const document = await io.readBinary(new Uint8Array(sourceBytes));
   document.setLogger(new Logger(Logger.Verbosity.SILENT));
   const sourceRuntimeAssetId = declaredRuntimeAssetId(document);
+  restoreRefineryBands(document, sourceRuntimeAssetId);
+  refitPlacePanels(document, sourceRuntimeAssetId);
   normalizeFinWedgeRuntimeDefaults(document, assetId);
   compactUniformNormalTextures(document, { preserveKtx2Hashes: options.externalizeKtx2Hashes });
   compactUniformOrmTextures(document, { preserveKtx2Hashes: options.externalizeKtx2Hashes });
@@ -283,6 +287,7 @@ export async function compileRenderPackage(options = {}) {
     keepSolidTextures: true,
   }));
 
+  await bakePlacePanels(document, sourceRuntimeAssetId);
   const encodedRenderBytes = await encodeRenderPackageGlb(io, document);
   const externalized = options.externalizeKtx2 === true
     ? externalizeRenderPackageKtx2(encodedRenderBytes, options.externalizeKtx2Hashes || null)
