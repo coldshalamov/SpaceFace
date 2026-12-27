@@ -319,6 +319,7 @@ import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
 import { TetherWebFx } from './combat/tetherWebFx.js';
 import { RockCuePresentation } from './rockCuePresentation.js';
+import { CombatRewardFlight } from './combat/combatRewardFlight.js';
 import { NpcCableFx } from './combat/npcCableFx.js';
 import {
   commitInstancedSpriteBuckets,
@@ -2064,6 +2065,8 @@ export const vfx = {
     this._explosionRupture = null;
     invokeVfxDisposer(this._tetherWebFx, 'Snarl cables');
     this._tetherWebFx = null;
+    invokeVfxDisposer(this._rewardFlight, 'combat rewards');
+    this._rewardFlight = null;
     invokeVfxDisposer(this._rockCue, 'rock cue line');
     this._rockCue = null;
     invokeVfxDisposer(this._npcCableFx, 'NPC cables');
@@ -2298,6 +2301,7 @@ export const vfx = {
     for (const root of arcadeRoots || []) add(root);
     add(this._tetherWebFx?.mesh);
     add(this._rockCue?.mesh);
+    add(this._rewardFlight?.mesh);
     add(this._npcCableFx?.mesh);
     const presenterRoots = this._weaponPresenter && (
       this._weaponPresenter.getOwnerRoots?.() || this._weaponPresenter.getMeshes?.()
@@ -3042,6 +3046,8 @@ export const vfx = {
       if (p?.id === 'subsystem.disabled' || p?.id === 'subsystem.restored') this._emitCombatContact(p.id, p);
     });
     add('presentation:vfxCue', (p) => this._onPresentationCue(p));
+    add('combat:rewardPaid', p => this._rewardFlight?.burst(p, this.state), { committedPresentation: true });
+    add('run:started', () => this._rewardFlight?.clear());
     add('pickup:collected', (p) => this._onPickup(p));
     // fh2-feel-verbs-rank-up-moment — a taken power card flares the player's hull in the
     // card family's colour for 250 ms (hullHitFlash machinery, no screen flash).
@@ -3217,6 +3223,7 @@ export const vfx = {
   },
 
   _clearWorldTransientMatter() {
+    this._rewardFlight?.clear();
     this._resetPendingDetonations();
     this._clearSeekerTells();
     // A new world can reuse the same scene-local coordinates while the sim is paused. Retire
@@ -3830,6 +3837,8 @@ export const vfx = {
     // OVH-08: the Kick-gun rock cue chalk line mounts on the same scene/cursor feed as the
     // massline presentations — one preallocated line, hidden whenever no cue is honest.
     this._rockCue = new RockCuePresentation(this._scene);
+    this._rewardFlight = new CombatRewardFlight(this._scene, this._combatBeamLocalizer,
+      p => this.bus.emit('presentation:rewardLanded', p));
     this._bindArcadeContextLoss();
   },
 
@@ -11225,6 +11234,7 @@ export const vfx = {
     this._tetherWebFx?.update(this.state);
     this._npcCableFx?.update(this.state);
     this._rockCue?.update(this.state);
+    this._rewardFlight?.update(dt, this.state);
     const effectProfile = resolveVfxAccessibilityProfile(this.state?.settings);
     if (this._combatBeams) {
       this._combatBeams.applyCombatFrame(this.state.render?.combatBeams, this._t, this._packetBeamProfile);
