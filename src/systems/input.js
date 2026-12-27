@@ -38,9 +38,10 @@ import {
 //   A/D and ←/→ always YAW the nose, thrust held or not, so a turn is one clean arc. They must
 //   not become a strafe while W is held: that aimed the path about 45° off the hull, the nose
 //   stayed cocked out of the vapor trail for as long as the key was down, and it only evened
-//   out after the key came up. Q/E is the strafe in every state. LMB fire.
+//   out after the key came up. Holding the roll key (Space) hands A/D to the side jets: the nose
+//   stays put and the ship slides. < and > slide directly. LMB fire.
 //
-//   CLASSIC — the 1.x scheme: ↑/W throttle, A/D yaw the nose (bank into turns), Q/E strafe,
+//   CLASSIC — the 1.x scheme: ↑/W throttle, A/D yaw the nose (bank into turns), hold Space to slide,
 //   mouse aims weapons independently, LMB fires. The arrow cluster keeps the same flight split:
 //   bare ←/→ yaw, W/↑ + ←/→ strafe.
 //
@@ -304,7 +305,7 @@ function stepTravelLatch(host, state, inp, dt) {
  * Pure Pilot keyboard projection after rebind resolution.
  *
  * The live input tick and deterministic public-control harness share this one semantic owner:
- * A/D always yaws, strafe rides its own seats (rebound keys or the wheel latches), S reverses,
+ * A/D yaws, strafe rides its own seats (the held roll key, < and >, or the wheel latches), S reverses,
  * and the dedicated brake stops. A/D must not strafe under
  * thrust. Vectoring would then aim the path at nose + atan2(strafe, throttle), the hull would
  * sit out of its trail while the key was held, and the lead bound would not see it.
@@ -468,6 +469,8 @@ function freshGamepadLifecycleQuarantine({ continuous = false } = {}) {
 const ROLL_STICK_SIDE = 0.35;
 // A sight within about two degrees of the nose counts as dead ahead.
 const ROLL_AHEAD_SINE = 0.035;
+/** Holding the roll control this long turns the side keys from steering into sliding. */
+export const SLIDE_HOLD_S = 0.15;
 // The stick crossing its centre on the way to the other side is not a stick let go.
 const STICK_BOOST_CENTRE_S = 0.15;
 // Mouse-wheel winch: how long one notch runs the motor, and the most a fast roll can bank.
@@ -2115,6 +2118,18 @@ export const input = {
       && this._gamepadLifecycleActionAllowed(action) && contextActionAllowed(this.state, action));
   },
 
+  /** Tap to roll, hold to slide. Past the tap, the side jets take the turn keys (or the stick) and
+   *  the nose stays where it points, so a pilot can circle a target with the gun on it. */
+  _slideHeld(state, gp) {
+    if (!this._held(state, 'breakRoll') && !this._padHeld(gp, 'breakRoll')) {
+      this._slideSince = null;
+      return false;
+    }
+    const now = state.simTime || 0;
+    if (this._slideSince == null || this._slideSince > now) this._slideSince = now;
+    return now - this._slideSince >= SLIDE_HOLD_S;
+  },
+
   /** One press is one roll. The side is the turn key held (on a pad, the way the move stick is
    *  pushed), otherwise away from the sight; a sight dead ahead rolls left. Flight rolls on the
    *  rising edge of breakLeft / breakRight, so a press sets one of them for exactly this tick. */
@@ -2550,9 +2565,9 @@ export const input = {
     let kbdLineOrbit = 0;
     let pilotProjection = null;
     if (pilot) {
-      // PILOT: A/D always yaws the nose, whether coasting, thrusting, or braking.
-      // Q/E is the only strafe. W+A/D must not strafe — that parked the hull off its trail
-      // for as long as the key was held.
+      // PILOT: A/D always yaws the nose, whether coasting, thrusting, or braking, until the roll
+      // key is held (the slide below). W+A/D alone must not strafe — that parked the hull off its
+      // trail for as long as the key was held.
       const pilotProjectionInput = this._pilotProjectionInput
         || (this._pilotProjectionInput = {});
       pilotProjectionInput.forward = up;
@@ -2585,6 +2600,12 @@ export const input = {
       kbdTurn = arrowTurn || ((right ? 1 : 0) - (left ? 1 : 0));
       kbdLineOrbit = kbdTurn;
       kbdMoveX = (strafeRight ? 1 : 0) - (strafeLeft ? 1 : 0);
+    }
+    const sliding = this._slideHeld(state, gp);
+    if (sliding) {
+      kbdMoveX = Math.sign(kbdMoveX || kbdTurn);
+      kbdTurn = 0;
+      kbdLineOrbit = 0;
     }
     let kbdMoveZ = pilotProjection
       ? pilotProjection.moveZ
@@ -2658,7 +2679,9 @@ export const input = {
         gpBreakStickX = gp.axes.leftX || 0;
         gpTurn = shapePadAxis(gp.axes.leftX, padCurve, padSensFly);
         gpMoveZ = shapePadAxis(-gp.axes.leftY, padCurve, padSensFly); // stick up = forward
+        if (sliding) gpMoveX = gpTurn;
       }
+      if (sliding) gpTurn = 0;
       gpBoost = this._gamepadLifecycleActionAllowed('boost')
         && gp.actions.boost && gp.actions.boost.held;
       gpFire = this._gamepadLifecycleActionAllowed('fire')

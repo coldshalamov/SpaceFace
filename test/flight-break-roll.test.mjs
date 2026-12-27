@@ -602,6 +602,31 @@ test('holding Space rolls once, and a tap inside one tick still rolls', () => {
   assert.equal(tapped.state.input.breakLeft, undefined, 'the press lasts one tick');
 });
 
+test('keeping Space held turns the side keys into the side jets, and letting go gives the helm back', () => {
+  const pilot = keyboardPilot();
+  pilot.step();
+  const { host, state } = pilot;
+  host._keys.KeyD = true;
+  pilot.step(2);
+  assert.equal(state.input.turnIntent, 1, 'D turns');
+  host._keys.Space = true;
+  pilot.step(3);
+  assert.deepEqual(pilot.rolls(), [1], 'the press still rolls at once, toward the turn');
+  assert.equal(state.input.turnIntent, 1, 'a tap never costs the turn');
+  pilot.step(12);
+  assert.equal(state.input.turnIntent, 0, 'held, the nose stays put');
+  assert.equal(state.input.moveX, 1, 'and D slides right');
+  delete host._keys.KeyD; host._keys.KeyA = true; host._keys.KeyW = true;
+  pilot.step();
+  assert.equal(state.input.moveX, -1, 'A slides left without letting go of Space');
+  assert.equal(state.input.moveZ, 1, 'thrust still works in a slide');
+  assert.equal(pilot.rolls().length, 1, 'changing sides is not another roll');
+  delete host._keys.Space;
+  pilot.step();
+  assert.equal(state.input.moveX, 0);
+  assert.equal(state.input.turnIntent, -1, 'the key steers again');
+});
+
 function mockHullMesh() {
   return {
     userData: {

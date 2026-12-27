@@ -326,7 +326,7 @@ export function controlSections(state) {
       ...(bound('strafeLeft') ? [['Lateral thruster (left)', 'strafeLeft']] : []),
       ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],
-      ['Evasive roll toward your turn or away from your sight. Break missile lock and dodge hits mid-roll.', 'breakRoll'],
+      ['Evasive roll toward your turn or away from your sight. Break missile lock and dodge hits mid-roll. Keep it held to slide: your turn keys push you sideways and the nose stays on target.', 'breakRoll'],
       ['Boost (hold) / Dash (tap)', 'boost'],
       ['Hold to fire. Keep shooting as you steer or use the Rope.', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
