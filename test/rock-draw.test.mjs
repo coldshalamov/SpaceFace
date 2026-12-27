@@ -12,6 +12,8 @@ import {
 } from '../src/render/visualFactory.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import { buildAsteroidGeometry } from '../src/render/asteroidGeometry.js';
+import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
+import { THE_MILL } from '../src/data/environmentalMachinery.js';
 import { geometryGpuResident, stampGeometryGpuResident } from '../src/render/gpuResidency.js';
 
 // An asteroid only builds once the common-rock library is ready (the same precondition the other rock tests meet).
@@ -24,6 +26,37 @@ const build = (spec) => {
 };
 const bodyMaterial = (typeId) => build({ id: 31, type: 'asteroid', radius: 12, data: { typeId } })
   .userData.asteroidInstanceBody.material;
+
+test('Ceres millstones stay seated on the rotating pinch rim and reuse the rock finish', () => {
+  const motion = createAsteroidMotionTracker();
+  const ordinary = bodyMaterial('ast_common_rock');
+  const bodies = [];
+  for (let i = 0; i < THE_MILL.halves; i++) {
+    const e = { id: 100 + i, type: 'asteroid', radius: THE_MILL.halfRadius,
+      data: { typeId: 'ast_common_rock', siteAnchored: true, millId: THE_MILL.id, millHalf: i } };
+    const root = build(e);
+    const mesh = root.userData.asteroidInstanceBody;
+    const g = mesh.geometry;
+    bodies.push(g);
+    assert.equal(mesh.userData.asteroidInstanceVariant, undefined);
+    assert.equal(motion.updateAsteroidMotion(e, root, 50, .016), undefined);
+    assert.equal(mesh.material.map, ordinary.map);
+    assert.equal(mesh.material.normalMap, ordinary.normalMap);
+    assert.equal(mesh.material.roughnessMap, ordinary.roughnessMap);
+    assert.ok(g.index.count / 3 <= 720);
+    const { position, sfGeologyPbr } = g.attributes;
+    const rim = [], crown = [];
+    for (let v = 0; v < position.count; v++) {
+      const radius = Math.hypot(position.getX(v), position.getZ(v));
+      assert.ok(radius <= 1.00001);
+      if (radius > .999) rim.push(sfGeologyPbr.getY(v));
+      if (position.getY(v) > .34) crown.push(sfGeologyPbr.getY(v));
+    }
+    assert.ok(rim.length && crown.length && Math.min(...rim) < Math.min(...crown));
+  }
+  assert.equal(new Set(bodies).size, 4);
+  assert.notEqual(bodies[0], bodies.at(-1));
+});
 
 test('metal, crystal, exotic and ice rocks share the one triplanar surface family', () => {
   const families = { ast_metallic: 'metal', ast_crystalline: 'crystal', ast_rare_exotic: 'exotic', ast_icy: 'ice' };

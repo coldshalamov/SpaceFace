@@ -56,6 +56,7 @@ import { buildRuckusVisual } from './characters/ruckusModel.js';
 import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
+import { buildMillstone, millstoneFor } from './ceresMillstone.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_BARE_COLOR, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
@@ -2772,7 +2773,8 @@ function buildAsteroid(e, ownedRockSurface) {
   const substance = e.data && e.data.substance;
   const envMaterial = e.data && e.data.material;
   const seed = hashId(e.id);
-  const variantIdx = seed % 5; // 5 displacement variants per type, intact and chunk alike
+  const millstone = millstoneFor(e.data);
+  const variantIdx = millstone >= 0 ? millstone : seed % 5;
   // SHIFT-33: chunk/broken rocks carry data.isChunk (stamped by the mining split in
   // systems/mining.js and rupture fragments in systems/environmentMaterials.js). They keep
   // the hash-picked geometry variant above but wear the fresh-broken surface spec.
@@ -2780,7 +2782,8 @@ function buildAsteroid(e, ownedRockSurface) {
   // Optic lattice cells are tinted asteroids — they ride this same constructor but wear a
   // dedicated skin (opticCellPresentation.js): matte rock / forged iron reflector / clear prism.
   const opticKind = opticCellKindOf(e);
-  const geo = (opticKind && opticCellGeometry(opticKind)) || astDisplacedGeometry(typeId, def, variantIdx);
+  const geo = millstone >= 0 ? getGeometry('ast:mill:' + millstone, () => buildMillstone(millstone))
+    : (opticKind && opticCellGeometry(opticKind)) || astDisplacedGeometry(typeId, def, variantIdx);
   const mesh = new THREE.Mesh(geo,
     opticKind
       ? opticCellBodyMaterial(opticKind, variantIdx)
@@ -2797,7 +2800,11 @@ function buildAsteroid(e, ownedRockSurface) {
   g.userData.animated = true;
   g.userData.asteroidInstanceBody = mesh;
   // Optics have their own keyed finishes even when a save supplies no tint.
-  if (!opticKind && typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial) && !isChunk) {
+  if (millstone >= 0) {
+    // Pair the repeated crowns by geometry + material. The five common
+    // rock buckets must retain their own shells for the rest of the field.
+    g.userData.millstone = true;
+  } else if (!opticKind && typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial) && !isChunk) {
     mesh.userData.asteroidInstanceTypeId = 'ast_common_rock';
     mesh.userData.asteroidInstanceVariant = variantIdx;
   }

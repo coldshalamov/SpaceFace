@@ -544,7 +544,9 @@ export function createAsteroidMotionTracker() {
   }
 
   function updateAsteroidMotion(entity, mesh, simTime, frameDt, options = {}) {
-    if (!entity || !mesh) return;
+    // The mill drives the stone's whole pose. Pitching it like loose ore
+    // would tip the cutting rim out of its six-metre pinch gap.
+    if (!entity || !mesh || mesh.userData?.millstone) return;
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     // Pooled leaves can be hidden even when drawn. Only sleep the boundary.
     if (mesh.visible === false && mesh.isGroup) return;
