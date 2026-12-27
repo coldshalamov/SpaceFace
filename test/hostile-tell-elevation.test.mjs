@@ -48,6 +48,33 @@ test('the warning and its hull lights follow the same displayed ship through a c
   assert.ok(particles.at(-1)[11] < 0);
 });
 
+test('tracking hooks and charges point at the displayed target until the lane commits or the life changes', () => {
+  for (const [enemyTypeId, kind, phase] of [
+    ['tether_control_raider', 'attach_spool', 'spool_cue'], ['lancer_sniper', 'weapon_charge', null],
+  ]) {
+    const { state, pose, fx } = fixture();
+    const target = state.entities.get(1);
+    target.pos = { x: 288, y: 62, z: -40 };
+    const drawn = { x: 280, y: 60, z: -50 };
+    state.render.frameRecord.presented = id => id === 2 ? pose : drawn;
+    state.entities.get(2).data = { enemyTypeId };
+    const lanes = [];
+    fx.tells.clear();
+    fx._toLocal = (x, z) => ({ x: x - 600, z: z + 80 });
+    fx._lane = (...args) => lanes.push(args.slice(0, 4));
+    PowerFx.prototype.telegraph.call(fx, { entityId: 2, targetId: 1, kind, phase, durationTicks: 60 }, state);
+    fx.time = .9;
+    PowerFx.prototype._sustainTells.call(fx, state);
+    assert.deepEqual(lanes, [[-596, -20, -320, 30]]);
+    target.occupantGeneration++;
+    PowerFx.prototype._sustainTells.call(fx, state);
+    assert.equal(lanes.length, 1, 'a new pilot does not inherit the warning');
+    fx.tells.get(2).line = { to: { x: 88, z: 94 } };
+    PowerFx.prototype._sustainTells.call(fx, state);
+    assert.deepEqual(lanes[1], [-596, -20, -512, 174], 'a committed strike stays in space');
+  }
+});
+
 test('a delayed fuse keeps the captured height after the enemy slot is reused', () => {
   const { state } = fixture();
   const start = snapshotDoctrineTell(state, { entityId: 2, targetId: 1, kind: 'detonator_fuse', targetY: 0 });

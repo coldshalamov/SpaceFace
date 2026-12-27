@@ -45,6 +45,7 @@ import { emitSheet, powerBody } from './powerVisualShared.js';
 // The tell source at its drawn pose; one scratch per reader, read within the same call.
 const _tellDrawn = { pos: { x: 0, z: 0 } };
 const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
+const _tellTargetDrawn = { pos: { x: 0, y: 0, z: 0 } };
 const _powerDrawn = { pos: {} };
 import { enemyJobFor, enemyTellJobFor, enemyTellKey, ENEMY_TELLS } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
@@ -757,6 +758,7 @@ export class PowerFx {
       generation: e.occupantGeneration,
       wasp, committed: false,
       targetId: p.targetId,
+      targetGeneration: p.targetGeneration ?? state.entities?.get?.(p.targetId)?.occupantGeneration,
       job,
       signal: tell,
       phase: p.phase || null,
@@ -873,7 +875,6 @@ export class PowerFx {
     const tells = this.tells;
     if (!tells || !tells.size) return;
     const t = this.time;
-    const ents = state && state.entities;
     for (const [id, tl] of tells) {
       const exact = tl.exact;
       const cueTick = exact ? doctrineTellPresentationTick(state, exact) : null;
@@ -898,12 +899,19 @@ export class PowerFx {
         emitHullTell(this, tl.signal, e, ax, az, k, tl.dur, c);
         if (lane !== 'burst' && lane !== 'reach' && lane !== 'seize') continue;
       }
-      const target = tl.targetId != null ? ents?.get?.(tl.targetId) : null;
-      const targetPos = exact && target?.occupantGeneration !== exact.targetGeneration
-        ? { x: exact.targetX, z: exact.targetZ } : target?.pos;
       let bx = ax; let bz = az;
       if (tl.line && tl.line.to) { const b = this._toLocal(tl.line.to.x, tl.line.to.z); bx = b.x; bz = b.z; }
-      else if (targetPos) { const b = this._toLocal(targetPos.x, targetPos.z); bx = b.x; bz = b.z; }
+      // Only a tracking lane follows the target. Both ends use the same display sample,
+      // and a replacement in this slot cannot inherit a pending hook or charge.
+      else if (tl.targetId != null && (lane === 'reach' || lane === 'seize' || (lane === 'burst' && !Number.isFinite(e.rot)))) {
+        const generation = exact?.targetGeneration ?? tl.targetGeneration;
+        const target = drawnBody(state, tl.targetId, _tellTargetDrawn, generation);
+        if (target && (generation == null || target.occupantGeneration === generation)) {
+          const b = this._toLocal(target.pos.x, target.pos.z); bx = b.x; bz = b.z;
+        } else if (exact) {
+          const b = this._toLocal(exact.targetX, exact.targetZ); bx = b.x; bz = b.z;
+        }
+      }
       const len0 = Math.hypot(bx - ax, bz - az);
       if (tl.phase === 'incoming_mass') {
         // Thrown rock / fast mass heading at the player: leading-edge glint + short slipstream
