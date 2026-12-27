@@ -89,7 +89,9 @@ async function capture(dir, spec) {
       const snapshot = createBotWorldSnapshot(state);
       // Leave the player a free line. The route pilot may otherwise keep reeling
       // or shooting until the last contact is gone. Use the same inputs as Continue.
-      const rock = state.tick >= MIN_TICK && !snapshot.hud.docked && collectSelectable(state, 'hostile').length
+      // Start lining up as soon as the contact appears. Waiting until the
+      // capture window lets the pilot kill it before the save can keep it.
+      const rock = !snapshot.hud.docked && collectSelectable(state, 'hostile').length
         && collectSelectable(state, 'object').find(({ e }) => e.type === 'asteroid')?.e;
       const intent = rock ? { aim: rock.pos } : route.controls(snapshot) ?? bot.decide(snapshot);
       if (rock && snapshot.hud.tetherActive && !released) {
