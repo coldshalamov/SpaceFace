@@ -1874,13 +1874,7 @@ function placeStampEnvelopeBounds(entity, bounds, boundary) {
   const placeId = (boundary && boundary.userData && boundary.userData.placeId)
     || data.placeId
     || null;
-  const channelDeg = AUTHORED_APPROACH_CHANNEL_DEG[placeId];
-  if (!Number.isFinite(channelDeg)) return bounds;
-  const manifest = resolveCollisionProxyManifest(entity);
-  if (!manifest || !manifest.docking) return bounds;
-  const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  if (!Number.isFinite(corridorDeg)) return bounds;
-  const yawDeg = ((corridorDeg - channelDeg + 540) % 360) - 180;
+  const yawDeg = authoredApproachYawDegFor(entity, placeId);
   if (!yawDeg) return bounds;
   const rad = yawDeg * Math.PI / 180;
   const c = Math.cos(rad);
@@ -3412,6 +3406,8 @@ export function buildAuthoredStationArchetype(entity, options = {}) {
     },
   };
   const fallbackRoot = buildFallbackStationArchetype(loadEntity, placeFile);
+  // The pending silhouette copies this seat's bank and pitch until the first swap.
+  if (placeId === 'place_gate_jump_ring') fallbackRoot.rotation.z = gateCant(entity);
   return wrapStationArchetypeWithAuthoredPart(loadEntity, fallbackRoot, placeFile, {
     ...options,
     liveEntity: entity,
@@ -3538,12 +3534,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   boundary.userData.placeTargetRadius = Number.isFinite(targetRadius) ? targetRadius : null;
   markPendingAsset(boundary, fallbackRoot, releaseMode, 'GLTFKit v1 â€” authored station archetype');
   stampPendingPlaceVisualBounds(boundary, entity, placeFile);
-  // Authored-or-nothing stations must never show the procedural body, but an invisible seat
-  // pops in at commit whenever admission outlasts the runway â€” the same abstract marker
-  // contract pending ships get (no substitute identity; the per-frame sync drives it off
-  // authoredAssetState). The commit recenters the authored bounds-center onto X,Z origin
-  // (centerAuthoredPlaceRoot) and may yaw the approach channel â€” the stand-in previews the
-  // same committed frame or the silhouette teleports at commit.
+  // The resident marker and the authored body share a fitted origin and approach.
   installBoundaryResolvingMarker(boundary, entity, {
     standInFile: placeFile,
     standInRecenter: 'xz',
@@ -3553,12 +3544,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   installPlaceAdmission(boundary, fallbackRoot, entity, placeFile, options, releaseMode);
 
   const stationed = attachStationHlod(boundary, entity);
-  // PQ-193.12: the boundary's only child at wrap time is the hidden diagnostic substrate, so a
-  // static-batch pass here could only ever merge invisible placeholder meshes. That merge
-  // fabricated a fresh non-shared BufferGeometry out of shared station primitives â€” geometry the
-  // authored-commit cleanup then disposed, corrupting the shared fallback set every other station
-  // still relies on for failure controls. The authored GLB root batches itself inside
-  // buildPlacePropRootSteps when it arrives; the hidden substrate keeps its shared primitives intact.
+  // Batch the authored body in buildPlacePropRootSteps. Its hidden seat uses shared geometry.
   freezeStaticChildMatrices(stationed);
   // The boundary root's own pose arrives only via mount/seat/snapshot writers, which recompose
   // it through the matrixAutoUpdate === false dirty hook (PERF-59).
@@ -4962,8 +4948,17 @@ function authoredApproachYawDegFor(entity, placeId) {
   return yawDeg || null;
 }
 
+// Cant about the line joining the two service platforms. The measured gate skin
+// is fixed along local Z. Keep both supports and the centre of the throat there,
+// showing the powered face to the approach from the sector interior.
+function gateCant(entity) {
+  const bearing = entity.data?.corridorBearingDeg || 0;
+  return (Math.cos(bearing * Math.PI / 180) < 0 ? -1 : 1) * Math.PI / 5;
+}
+
 function installAuthoredApproachYaw(root, entity, placeId) {
   if (!root || !root.isObject3D) return;
+  if (placeId === 'place_gate_jump_ring' && entity?.type === 'station') root.rotation.z = gateCant(entity);
   const yawDeg = authoredApproachYawDegFor(entity, placeId);
   if (yawDeg == null) return;
   // Empirically verified on the live renderer: positive rotation.y moves an
