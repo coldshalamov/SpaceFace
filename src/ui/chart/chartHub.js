@@ -142,7 +142,7 @@ ${C} .gm-ins-section.gmh-acc > .gmh-acc-head { display:flex !important; align-it
 ${C} .gm-ins-section.gmh-acc > .gmh-acc-head:is(:hover, :focus-visible) { color:rgb(255 252 244); ${SEG()} }
 ${C} .gm-ins-section.gmh-acc > .gmh-acc-head:focus-visible { outline:none; }
 ${C} .gmh-acc-title { flex:0 0 auto; white-space:nowrap; }
-${C} .gmh-acc-sum { flex:1 1 0; min-width:0; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--dp-face-read, "Instrument Sans"); font-size:13px; letter-spacing:0; text-transform:none; font-weight:500; color:var(--dp-phos, #dfeeff); transition:opacity .15s linear; }
+${C} .gmh-acc-sum { flex:1 1 0; min-width:0; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--dp-face-read, "Instrument Sans"); font-size:14px; font-stretch:100%; font-variation-settings:normal; letter-spacing:0; text-transform:none; font-weight:500; color:var(--dp-phos, #dfeeff); transition:opacity .15s linear; }
 ${C} .gm-ins-section.gmh-acc:not(.is-collapsed) .gmh-acc-sum { opacity:0; }
 ${C} .gmh-acc-chev { flex:none; width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; transition:transform .2s var(--dp-ease-out, ease); }
 ${C} .gm-ins-section.gmh-acc.is-collapsed .gmh-acc-chev { transform:rotate(-90deg); }
@@ -184,6 +184,7 @@ const accOpen = new Map();
 
 /** The one-line reading a collapsed section carries: its first reading's value, or the start of its note. */
 function accSummary(section, head) {
+  if (section.dataset?.gmSummary) return section.dataset.gmSummary;
   const phrase = (el) => {
     // a reading's words (its label and its value) as one phrase; innerText keeps the line breaks the eye sees
     const raw = typeof el.innerText === 'string' && el.innerText ? el.innerText : (el.textContent || '');

@@ -55,6 +55,9 @@ test('selected station services resolve from the live record, preserve point met
       data: { stationId: 'station_borrowed_sun', services: ['trade', 'refuel', 'repair'] },
     }] };
     const borrowedSunHtml = chartScreen._servicesTabHtml(liveStationState);
+    assert.match(borrowedSunHtml, /data-gm-summary="Refuel · Repair \+1"/);
+    assert.equal((borrowedSunHtml.match(/gm-svc-chip/g) || []).length, 3);
+    assert.doesNotMatch(borrowedSunHtml, /Berth lacks/);
     // Chips print the service as a word ("Trade"), not the raw id; resolution is what is pinned.
     for (const service of ['trade', 'refuel', 'repair']) assert.ok(borrowedSunHtml.toLowerCase().includes(service));
     assert.equal(borrowedSunHtml.includes('No services listed.'), false);
@@ -71,7 +74,9 @@ test('selected station services resolve from the live record, preserve point met
     chartScreen._selectedTarget = {
       kind: 'station', id: 'charted_point', stationId: 'station_charted_point', name: 'Charted Point', services: ['trade'],
     };
-    assert.ok(chartScreen._servicesTabHtml({ entityList: [] }).includes('>Trade</span>'));
+    const limited = chartScreen._servicesTabHtml({ entityList: [] });
+    assert.ok(limited.includes('>Trade</span>'));
+    assert.match(limited, /Berth lacks: (?:refuel and repair|repair and refuel)/);
   } finally {
     chartScreen._selectedTarget = original;
   }

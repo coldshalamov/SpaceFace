@@ -6214,11 +6214,7 @@ _stepAnimation(now, dtSec = 0) {
       const faction = factionNameOf(t.factionId);
       const color = factionColorOf(t.factionId);
       const isGate = t.kind === 'gate';
-      const record = findStationRecord(state, t.stationId || t.id);
-      const services = record && record.services ? record.services : [];
-      const serviceGaps = stationServiceGaps(record);
-      const factionBerthLine = factionBerthStatusLine(state, t.stationId || t.id);
-      const chartNote = record && record.chartNote ? String(record.chartNote) : '';
+      const chartNote = isGate && findStationRecord(state, t.stationId || t.id)?.chartNote;
       const activeMissions = state.missions && state.missions.active || [];
       const relevantMission = activeMissions.find(m => m.status === 'active' && m.destStationId === (t.stationId || t.id));
 
@@ -6229,37 +6225,25 @@ _stepAnimation(now, dtSec = 0) {
           ${t.closed && t.statusLine ? `<div class="gm-ins-note">${escapeMapHtml(t.statusLine)}</div>` : ''}
         </div>
 
-        <div class="gm-ins-section">
+        <div class="gm-ins-section" data-gm-summary="${escapeMapHtml(faction)}">
           <div class="gm-ins-title">Faction</div>
           <div class="gm-ins-row">
             <span>Owner</span>
-            <span class="gm-ins-row-val" style="color:${color}">${faction}</span>
+            <span class="gm-ins-row-val" style="color:${color}">${escapeMapHtml(faction)}</span>
           </div>
         </div>
       `;
 
       const stationDist = player && Number.isFinite(t.x) && Number.isFinite(t.z)
-        ? Math.round(Math.hypot(t.x - player.pos.x, t.z - player.pos.z)) : null;
+        ? formatDistanceWU(Math.hypot(t.x - player.pos.x, t.z - player.pos.z)) : 'Unknown';
       html += `
-        <div class="gm-ins-section">
-          <div class="gm-ins-title">Navigation</div>
-          <div class="gm-ins-row"><span>Distance</span><span class="gm-ins-row-val">${stationDist != null ? formatDistanceWU(stationDist) : 'Unknown'}</span></div>
+        <div class="gm-ins-section" data-gm-summary="${stationDist}">
+          <div class="gm-ins-title">Distance</div>
+          <div class="gm-ins-row"><span>From ship</span><span class="gm-ins-row-val">${stationDist}</span></div>
         </div>
       `;
 
-      if (!isGate && (services.length > 0 || serviceGaps.length > 0)) {
-        html += `
-          <div class="gm-ins-section">
-            <div class="gm-ins-title">Available Services</div>
-            <div class="gm-svc-list">
-              ${services.map(s => `<span class="gm-svc"><span class="gm-svc-ico" aria-hidden="true">${serviceIconSvg(s)}</span>${String(s).replace(/_/g, ' ').toUpperCase()}</span>`).join('')}
-            </div>
-            ${serviceGaps.length ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">Berth lacks: ${serviceGaps.join(' and ')}</div>` : ''}
-            ${factionBerthLine ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">${escapeMapHtml(factionBerthLine)}</div>` : ''}
-            ${chartNote ? `<div class="gm-ins-note" style="margin-top:6px;">${escapeMapHtml(chartNote)}</div>` : ''}
-          </div>
-        `;
-      } else if (chartNote) {
+      if (chartNote) {
         html += `
           <div class="gm-ins-section">
             <div class="gm-ins-note">${escapeMapHtml(chartNote)}</div>
@@ -6298,7 +6282,7 @@ _stepAnimation(now, dtSec = 0) {
       }
 
       if (relevantMission) {
-        html += missionChartBlockHtml(relevantMission, 'Active Mission Target',
+        html += missionChartBlockHtml(relevantMission, 'Active job',
           missionMapGeometry(state, relevantMission), chartGoal(state));
       }
 
@@ -7001,12 +6985,24 @@ _stepAnimation(now, dtSec = 0) {
   _servicesTabHtml(state) {
     const t = this._selectedTarget;
     const stations = [];
+    let summary = '', notes = '';
     if (t && t.kind === 'station') {
       const id = t.stationId || t.id;
-      const record = findStationRecord(state, id);
-      const services = Array.isArray(record?.services) ? record.services
-        : Array.isArray(t.services) ? t.services : [];
-      stations.push({ id, name: t.name, services });
+      const live = findStationRecord(state, id);
+      const record = Array.isArray(live?.services) ? live : t;
+      const services = Array.isArray(record.services) ? record.services : [];
+      const serviceGaps = stationServiceGaps(record);
+      const factionBerthLine = factionBerthStatusLine(state, id);
+      const chartNote = live?.chartNote || t.chartNote;
+      const essentials = ['refuel', 'repair'].filter(s => services.includes(s));
+      const first = essentials.length ? essentials : services.slice(0, 1);
+      summary = first.map(s => mapIdWords(String(s))).join(' · ') || 'None listed';
+      if (services.length > first.length) summary += ` +${services.length - first.length}`;
+      notes = `
+        ${serviceGaps.length ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">Berth lacks: ${serviceGaps.join(' and ')}</div>` : ''}
+        ${factionBerthLine ? `<div class="gm-ins-note" style="margin-top:6px; color:var(--k-text-live);">${escapeMapHtml(factionBerthLine)}</div>` : ''}
+        ${chartNote ? `<div class="gm-ins-note" style="margin-top:6px;">${escapeMapHtml(chartNote)}</div>` : ''}`;
+      stations.push({ id, name: 'Services', services });
     } else {
       const sectorId = (t && (t.sectorId || t.id)) || currentSectorId(state);
       const record = sectorRecordById(state, sectorId);
@@ -7018,11 +7014,12 @@ _stepAnimation(now, dtSec = 0) {
       return '<div class="gm-ins-section"><div class="gm-ins-title">Services</div><div class="gm-ins-note">No berths recorded here.</div></div>';
     }
     return stations.map((s) => `
-      <div class="gm-ins-section">
+      <div class="gm-ins-section"${summary ? ` data-gm-summary="${escapeMapHtml(summary)}"` : ''}>
         <div class="gm-ins-title"><span${entityAttr('station:' + s.id)}>${escapeMapHtml(s.name)}</span></div>
         ${s.services.length
           ? `<div class="gm-svc-row k-words k-words--row">${s.services.map((svc) => `<span class="gm-svc-chip k-word k-word--fine k-word--static"><span class="gm-svc-ico" aria-hidden="true">${serviceIconSvg(svc)}</span>${escapeMapHtml(mapIdWords(String(svc)))}</span>`).join('')}</div>`
           : '<div class="gm-ins-note">No services listed.</div>'}
+        ${notes}
       </div>`).join('');
   },
 

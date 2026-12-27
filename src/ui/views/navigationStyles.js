@@ -393,8 +393,8 @@ export const CSS = `
 #sf-galaxymap .gm-meter > i, #sf-galaxymap .gm-mission-meter-fill { display: block; height: 100%; background: var(--k-bone-62); }
 #sf-galaxymap .gm-mission-name { color: var(--k-text-live); }
 #sf-galaxymap .gm-mission-brief { font-size: var(--dp-fs-data); color: var(--k-bone-38); }
-#sf-galaxymap .gm-svc-list, #sf-galaxymap .gm-svc-row { display: flex; flex-wrap: wrap; gap: calc(6px * var(--k-s)) var(--k-pad); }
-#sf-galaxymap .gm-svc, #sf-galaxymap .gm-svc-chip {
+#sf-galaxymap .gm-svc-row { display: flex; flex-wrap: wrap; gap: calc(6px * var(--k-s)) var(--k-pad); }
+#sf-galaxymap .gm-svc-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.5ch;
