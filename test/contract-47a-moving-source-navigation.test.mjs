@@ -22,7 +22,7 @@ function buttonIntent(action, missionId) {
   return normalizeMapOpenIntent(mapOpenIntentFromButton({ getAttribute: name => values[name] ?? null }));
 }
 
-test('production 47-A chart Track follows the bound moving asteroid and rejects stale source identity', async () => {
+test('legacy 47-A chart Track follows the bound moving asteroid and rejects stale source identity', async () => {
   const host = createSimHost();
   try {
     const main = createGameState(4242), readModel = createReadModel(), journal = createSimLaneJournal();
@@ -59,6 +59,11 @@ test('production 47-A chart Track follows the bound moving asteroid and rejects 
     state.playerId = player.id;
     state.onboarding = { active: false, finished: true };
     const owner = registry.get('missions');
+    // Exercise the slot-only fallback from before the towable sample existed.
+    // Keep native asteroid promotion and the world, save and command owners live.
+    const helpers = owner.helpers;
+    owner.helpers = { ...helpers, spawnEntity: spec =>
+      spec.data?.contract47aSample ? null : helpers.spawnEntity(spec) };
     owner._installContract47aColdStart();
     const mission = state.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery');
     let source = owner._resolveContract47aSampleSource(mission);
@@ -181,6 +186,9 @@ test('a restored 47-A Track replays through the actual main bridge without echoi
     owner._installContract47aColdStart();
     const mission = state.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery');
     const source = owner._resolveContract47aSampleSource(mission);
+    assert.equal(source.type, 'wreck');
+    assert.equal(source.data.contract47aSample, true);
+    assert.equal(source.data.missionTag, mission.id);
     const deliver = async () => {
       const reply = await worker.tick({ tick: ++tick, steps: 0, commands: [] });
       reply.commandSequence = 0; leanH.publish(reply, { deliver: m => receive(structuredClone(m)) }); pumpLane(lane); return reply;
@@ -188,7 +196,11 @@ test('a restored 47-A Track replays through the actual main bridge without echoi
     await deliver();
     const target = resolveMapOpenTarget(main, missionMapAction(main, main.missions.active.find(m => m.id === mission.id), true));
     const course = commitCoursePayload(main, target);
+    assert.equal(course.targetEntityId, source.id);
+    assert.equal(course.contract47aSample, true);
+    assert.equal(course.missionId, mission.id);
     registry.get('world')._onSetCourse(course);
+    assert.equal(resolveAutopilotTarget(state, state.nav.autopilot)?.entity, source);
     const saver = registry.get('save');
     const saved = saver._serializeNav();
     await deliver();
@@ -200,6 +212,10 @@ test('a restored 47-A Track replays through the actual main bridge without echoi
     assert.equal(replayed.length, 1, 'the restored course reaches the real main-side UI bus once');
     assert.ok(lane.getDiagnostics().suppressedEchoes > before, 'main replay suppresses its return echo');
     assert.equal(main.nav.autopilot.targetEntityId, source.id);
+    assert.equal(resolveAutopilotTarget(state, state.nav.autopilot)?.entity, source);
+    mission.params.sampleRecovered = true;
+    assert.equal(resolveAutopilotTarget(state, state.nav.autopilot), null);
+    assert.equal(registry.get('world')._onSetCourse(course), null, 'a queued sample course expires on recovery');
     const start = posts.length;
     lane.runner.prepareWithoutAdvance();
     assert.equal(posts.slice(start).some(msg => JSON.stringify(msg).includes('ui:setCourse')), false,

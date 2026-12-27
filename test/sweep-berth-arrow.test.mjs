@@ -179,12 +179,23 @@ test('the onboarding "Dock at Helios" arrow points at the berth anchor, not the 
       'the arrow rides the authored berth anchor, where the dock gate is measured');
     assert.notDeepEqual(arrowSeat(arrow), { x: 960, y: 540 + STATION_CENTRE.z },
       'the arrow no longer swaps the berth anchor for the live station centre');
-    assert.equal(arrow.querySelector('.sf-objarrow__label').textContent,
-      'GOAL · HELIOS STATION · 235 m',
-      'the strip quotes the berth distance and hides the unknown ETA instead of printing a dash');
+    const caption = arrow.querySelector('.sf-objarrow__label');
+    assert.equal(caption.textContent, 'GOAL · HELIOS STATION',
+      'the desktop bearing leaves the berth range on the tracker');
     assert.equal(arrow.getAttribute('aria-label'),
       'Current objective: HELIOS STATION, 235 m',
       'the accessible objective names the berth distance with no placeholder ETA');
+    document.documentElement.dataset.sfMobileFlight = '1';
+    fx.step();
+    fx.step();
+    assert.equal(caption.textContent, 'GOAL · HELIOS STATION · 235 m',
+      'the phone hides tracker readings, so the bearing carries the berth range');
+    assert.equal(arrow.getAttribute('aria-label'), 'Current objective: HELIOS STATION, 235 m');
+    assert.deepEqual(arrowSeat(arrow), { x: 960, y: 540 + BERTH_ANCHOR.z });
+    delete document.documentElement.dataset.sfMobileFlight;
+    fx.step();
+    fx.step();
+    assert.equal(caption.textContent, 'GOAL · HELIOS STATION', 'returning to desktop clears the duplicate range');
   } finally {
     fx.restore();
   }

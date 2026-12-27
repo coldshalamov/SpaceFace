@@ -52,6 +52,24 @@ test('unarmed selected targets transition from on-screen to edge and clear when 
   assert.equal(resolveSelectedTargetMarker(f.player, null, { x: 500, y: 300 }, 1280, 720), null);
 });
 
+test('selected edge range includes height without changing the projected bearing', () => {
+  const f = fixture(0), target = f.target(0), out = {};
+  const projected = { x: 640, y: 942, onScreen: false };
+  f.player.pos.y = 45;
+  target.pos.y = 0;
+  resolveSelectedTargetMarker(f.player, target, projected, 1280, 720, out);
+  assert.equal(out.distance, 45);
+  assert.equal(out.edge, 'bottom');
+  target.pos.x -= 60;
+  delete target.pos.y;
+  resolveSelectedTargetMarker(f.player, target, projected, 1280, 720, out);
+  assert.equal(out.distance, 75);
+  assert.equal(out.aft, true);
+  target.pos.y = 45;
+  resolveSelectedTargetMarker(f.player, target, projected, 1280, 720, out);
+  assert.equal(out.distance, 60);
+});
+
 test('near-centered aft projection remains a finite downward cue on narrow screens', () => {
   const edge = resolveFlightEdgePlacement(360, 640, { x: 180, y: 320, behind: true }, 34);
   assert.equal(edge.edge, 'bottom'); assert.equal(edge.y, 606);

@@ -64,6 +64,16 @@ test('a selected physical work-site remains named and ranged during its active w
     fx.step(600);
     assert.equal(panel.querySelector('.sf-target__dist').textContent, '135 m', 'calm restores the card distance');
 
+    // Directly above the selected buoy, the pilot dives while the buoy rises.
+    const pilot = fx.entity(fx.state.playerId);
+    pilot.pos.y = 45;
+    pilot.vel.y = -12;
+    buoy.pos.x = pilot.pos.x;
+    buoy.vel.y = 3;
+    fx.step(8);
+    assert.equal(panel.querySelector('.sf-target__dist').textContent, '45 m');
+    assert.equal(panel.querySelector('.sf-target__closing').querySelector('[data-txt]').textContent, '15');
+
     buoy.data.worldSiteTargetable = false;
     fx.step(60);
     assert.equal(panel.style.display, 'none', 'unrelated neutral payloads keep the quiet route policy');

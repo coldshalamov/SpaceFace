@@ -3,13 +3,12 @@
 // state, and dockArrival paperwork distinguishes outlaw black-market fences from customs
 // ports for both contraband and restricted salvage.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { factionBerthById, factionBerthHulkHome } from '../src/data/factionBerths.js';
 import { factionPresence } from '../src/systems/factionPresence.js';
 import { buildDockArrival, factionBerthStatusLine } from '../src/ui/dockArrival.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 test('displacing two faction berths tracks each hulk independently on return', () => {
   const pallasBerth = factionBerthById('berth_archive_pallas_stacks');
@@ -105,6 +104,11 @@ test('dockArrival and galaxyMap report moored and displaced faction-berth status
     'The Pallas Stacks: Sealed Folio moored on the apron (×2).',
   );
   assert.ok(mooredView.lines.includes('The Pallas Stacks: Sealed Folio moored on the apron (×2).'));
+  const services = target => chartScreen._servicesTabHtml.call({ _selectedTarget: { kind: 'station', ...target } }, state);
+  const driftTarget = { id: 'station_helios', stationId: driftStation.id };
+  const moored = services(driftTarget);
+  assert.ok(moored.includes('data-entity="station:station_drift"'));
+  assert.ok(moored.includes(mooredView.factionBerth), 'the station ID takes priority over the chart marker ID');
   assert.equal(
     mooredView.paperwork,
     'Papers service in Market: choose a hot pod within 200 units and review its cut before washing. Ownership stays unchanged.',
@@ -127,7 +131,9 @@ test('dockArrival and galaxyMap report moored and displaced faction-berth status
   });
   assert.equal(heliosView.paperwork, 'Restricted cargo may draw a customs scan.');
 
-  // Galaxy map wires factionBerthStatusLine into the station inspector
-  const mapSource = readFileSync(fileURLToPath(new URL('../src/ui/chart/chartScreen.js', import.meta.url)), 'utf8');
-  assert.ok(mapSource.includes('factionBerthStatusLine(state, t.stationId || t.id)'));
+  const displaced = services(driftTarget);
+  assert.ok(displaced.includes(displacedLine));
+  assert.ok(!displaced.includes(mooredView.factionBerth), 'the inspector retires the previous apron status');
+  assert.ok(services({ id: driftStation.id }).includes(displacedLine), 'a station record can supply its own ID');
+  assert.doesNotMatch(services({ id: 'station_helios' }), /The Pallas Stacks/);
 });

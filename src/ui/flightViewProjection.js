@@ -77,7 +77,8 @@ export function resolveSelectedTargetMarker(player, target, projected, width, he
   const dx = target.pos.x - player.pos.x, dz = target.pos.z - player.pos.z;
   const yaw = Number.isFinite(player.rot) ? player.rot : 0;
   out.aft = dx * Math.cos(yaw) + dz * Math.sin(yaw) < 0;
-  out.distance = Math.hypot(dx, dz);
+  const dy = (target.pos.y ?? 0) - (player.pos.y ?? 0);
+  out.distance = dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz);
   return out;
 }
 

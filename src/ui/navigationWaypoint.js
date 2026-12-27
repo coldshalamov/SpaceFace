@@ -29,18 +29,48 @@ export function resolvePlottedSeamWorkpoint(state, waypoint = state?.nav?.waypoi
   return resolveWaypointPresentationEntity(state, workpoint) ? workpoint : null;
 }
 
+// The towable body and the cut it came from share a contract, but not
+// an identity. Keep the legacy field-slot resolver separate from a tow.
+function activeSampleMission(state, missionOrId) {
+  const mission = typeof missionOrId === 'object' ? missionOrId
+    : state?.missions?.active?.find(m => String(m?.id) === String(missionOrId));
+  return mission?.status === 'active' && mission.storyTag === 'campaign47a:b0:recovery'
+    && mission.params?.contractId === '47-A' && mission.params.sampleRecovered === false
+    && mission.params.blackLineTug?.phase !== 'lost'
+    && mission.destSectorId === state?.world?.currentSectorId ? mission : null;
+}
+
+export function contract47aSampleBody(state, missionOrId, selected = null) {
+  const mission = activeSampleMission(state, missionOrId);
+  if (!mission) return null;
+  const matches = body => body?.alive !== false && body?.data?.contract47aSample === true
+    && body.data.missionTag === mission.id
+    && Number.isFinite(body.pos?.x) && Number.isFinite(body.pos?.z);
+  if (selected) {
+    const body = selected.stable && resolveEntitySelection(state, selected.stable);
+    return matches(body) ? body : null;
+  }
+  for (const body of state?.entityList || state?.entities?.values?.() || []) {
+    if (matches(body)) return body;
+  }
+  return null;
+}
+
+export function contract47aSavedBodyPos(mission) {
+  const pos = mission?.params?.sampleBodyPos;
+  return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
+}
+
 // The durable 47-A recovery binding: the live contract is active, unrecovered, in this sector,
 // and `params.sampleSource` still carries the exact identity `expectedSource` stamped. This half
 // of the check reads only mission + world data, so it runs identically on the worker mirror —
 // only the live-entity half needs the (never mirrored) entity domain.
 function contract47aRecoveryBinding(state, missionOrId, expectedSource) {
-  const mission = typeof missionOrId === 'object' ? missionOrId
-    : state?.missions?.active?.find(m => String(m?.id) === String(missionOrId));
-  if (!mission || mission.status !== 'active' || mission.storyTag !== 'campaign47a:b0:recovery'
-    || mission.params?.contractId !== '47-A' || mission.params.sampleRecovered !== false) return null;
+  const mission = activeSampleMission(state, missionOrId);
+  if (!mission) return null;
   const source = mission.params.sampleSource;
   const sectorId = state?.world?.currentSectorId;
-  if (!source || source.sectorId !== sectorId || mission.destSectorId !== sectorId) return null;
+  if (!source || source.sectorId !== sectorId) return null;
   if (expectedSource && ['sectorId', 'fieldId', 'slotId', 'resourceSlotId']
     .some(key => (source[key] ?? null) !== (expectedSource[key] ?? null))) return null;
   return { mission, source, sectorId };

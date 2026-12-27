@@ -1357,7 +1357,9 @@ export function createTargetPanel(ctx) {
       : null;
     if (p && p.pos && t.pos && (targetChanged || surrenderChanged || options.slow || (tickN % 6) === 0)) {
       const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z;
-      const dist = Math.hypot(dx, dz);
+      const dy = (t.pos.y ?? 0) - (p.pos.y ?? 0);
+      const planar = Math.hypot(dx, dz);
+      const dist = dy ? Math.hypot(dx, dy, dz) : planar;
       const tacticalTarget = t.type === 'ship' || t.type === 'drone';
       const intel = tacticalTarget ? targetIntelReadout(t, p, state, dist) : null;
       const intelKey = intel
@@ -1416,7 +1418,8 @@ export function createTargetPanel(ctx) {
         if (elConditionGlyph.firstChild) elConditionGlyph.innerHTML = '';
         if (elCondition.style.display !== 'none') elCondition.style.display = 'none';
       }
-      const objectLine = objectInfoLine(t, state, p, dist);
+      // Work prompts follow the mining beam's planar reach, independent of lock range.
+      const objectLine = objectInfoLine(t, state, p, planar);
       const objectKey = `${tid}:${objectLine}`;
       if (objectKey !== lastObjectKey) {
         lastObjectKey = objectKey;
@@ -1476,7 +1479,8 @@ export function createTargetPanel(ctx) {
       const pv = p.vel || ZERO_VEL;
       const rvx = tv.x - pv.x, rvz = tv.z - pv.z;
       const inv = dist > 0.001 ? 1 / dist : 0;
-      const closing = -((rvx * dx + rvz * dz) * inv);
+      const rvy = (tv.y ?? 0) - (pv.y ?? 0);
+      const closing = -((rvx * dx + rvz * dz + rvy * dy) * inv);
       const closeText = fight ? '' : String(Math.abs(Math.round(closing)));
       const closeGlyph = closing >= 0 ? 'closing' : 'opening';
       // Direction is carried twice already (the arrow glyph + the signed read); colour stays a

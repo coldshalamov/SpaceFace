@@ -49,6 +49,28 @@ test('the 47-A chart selection and sample mark sit on the towable body, not the 
   assert.ok(payload, 'a course can be plotted to the body-bound mark');
   assert.deepEqual(payload.pos, body.pos);
   assert.equal(payload.targetEntityId, body.id);
+  assert.equal(payload.missionId, mission.id);
+  assert.equal(payload.contract47aSample, true);
+});
+
+test('Track refreshes the selected sample before committing and rejects a stale tow', () => {
+  const { state, mission, body, intent } = fixture();
+  const selected = resolveMapOpenTarget(state, intent);
+  body.pos.x += 200;
+  const sample = missionMapGeometry(state, mission).find(p => p.kind === 'sample');
+  assert.equal(sample.x, body.pos.x, 'the moving mark and the course point at the same hull');
+  assert.deepEqual(commitCoursePayload(state, selected).pos, body.pos);
+  mission.params.sampleRecovered = true;
+  assert.equal(commitCoursePayload(state, selected), null, 'hand-in ends the recovery action');
+  mission.params.sampleRecovered = false;
+  mission.params.blackLineTug = { phase: 'lost' };
+  assert.equal(commitCoursePayload(state, selected), null, 'a lost sample cannot be tracked');
+  delete mission.params.blackLineTug;
+  body.data.missionTag = 'other-job';
+  assert.equal(commitCoursePayload(state, selected), null, 'a different mission cannot inherit the mark');
+  body.data.missionTag = mission.id;
+  body.alive = false;
+  assert.equal(commitCoursePayload(state, selected), null, 'the old live mark cannot become a stale coordinate');
 });
 
 test('without the live body in view, the mark stays at the saved sample-body fix', () => {
@@ -61,4 +83,5 @@ test('without the live body in view, the mark stays at the saved sample-body fix
     'the owner-saved body location (refreshed as it is towed) is the mark');
   assert.notDeepEqual({ x: selected.x, z: selected.z }, rock.pos);
   assert.ok(selected.targetEntityId == null, 'no live body, no entity bind');
+  assert.deepEqual(commitCoursePayload(state, selected).pos, body.pos, 'an explicitly selected saved fix remains usable');
 });

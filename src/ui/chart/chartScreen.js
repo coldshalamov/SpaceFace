@@ -51,6 +51,7 @@ import { canNavigateToKnowledge, discoveryKnowledge, selectionKnowledgeLine } fr
 import { careersTabAvailability, careersTabHtml, careersOverviewLineHtml } from './chartLayers.js';
 import {
   resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveContract47aRecoveryTarget,
+  contract47aSampleBody, contract47aSavedBodyPos,
 } from '../navigationWaypoint.js';
 import { sectorLawProfile } from '../securityReadout.js';
 import { causeFor } from '../causeLedger.js';
@@ -450,28 +451,6 @@ export function resolveMissionDestination(state) {
 }
 
 /**
- * The towable 47-A sample body: a tetherable wreck the mission owner spawns beside the marked
- * field rock (its `contract47aSample`/`missionTag` stamp) and tracks in `params.sampleBodyPos`,
- * refreshed every tick as the body is towed. Chart marks for the recovery leg point at THIS
- * body; the rock (`params.samplePos`/`sampleSource`) is only the legacy fallback for saves
- * minted before the body existed.
- */
-function contract47aSampleBody(state, mission) {
-  if (!state || !mission) return null;
-  for (const entity of entityIterator(state)) {
-    if (entity && entity.alive !== false && entity.data?.contract47aSample === true
-      && entity.data.missionTag === mission.id
-      && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos?.z)) return entity;
-  }
-  return null;
-}
-
-function contract47aSavedBodyPos(mission) {
-  const pos = mission?.params?.sampleBodyPos;
-  return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
-}
-
-/**
  * Every live world position a mission wants the pilot at — not just the single tracked goal
  * (parity gap 8).
  *
@@ -517,10 +496,7 @@ export function missionMapGeometry(state, mission) {
   }
 
   const params = mission.params || {};
-  // 47-A recovery: the sample mark sits on the towable body (owner-refreshed saved fix, then
-  // the live body), not the field rock it was cut from. Other missions keep their sample fix.
-  const samplePoint = contract47aSavedBodyPos(mission) || contract47aSampleBody(state, mission)?.pos
-    || params.samplePos;
+  const samplePoint = contract47aSampleBody(state, mission)?.pos || contract47aSavedBodyPos(mission) || params.samplePos;
   if (samplePoint) {
     push('sample', 'sample', samplePoint.x, samplePoint.z, 'Sample site', !!params.bearingFixed);
   }
@@ -599,7 +575,7 @@ export function resolveMapOpenTarget(state, intent) {
           label: '47-A sample', reason: 'Bring the 47-A sample to Helios Station',
           // A body-bound target carries the body's own stamp and no rock `recoverySource`:
           // the course-commit gate re-proves rock identity only for rock-bound marks.
-          ...(body ? { targetEntityId: body.id, stable: captureEntitySelection(body) } : {}),
+          ...(body ? { contract47aSample: true, targetEntityId: body.id, stable: captureEntitySelection(body) } : {}),
           ...(!bodyPos && source ? { targetEntityId: source.id, stable: captureEntitySelection(source),
             recoverySource: { ...mission.params.sampleSource } } : {}),
         }, bodyPos || source?.pos || fix, 0, 0, state);
@@ -2688,6 +2664,13 @@ export function resolveCourseEntityId(state, target) {
  */
 export function commitCoursePayload(state, target) {
   let courseTarget = target;
+  // A live sample selection must never degrade to a coordinate after loss
+  // or hand-in. Unbound saved fixes and legacy field slots keep their own paths.
+  if (target?.contract47aSample === true) {
+    const body = contract47aSampleBody(state, target.missionId, target);
+    if (!body) return null;
+    courseTarget = { ...target, x: body.pos.x, z: body.pos.z };
+  }
   if (target?.recoverySource) {
     const source = resolveContract47aRecoveryTarget(state, target.missionId, target.recoverySource);
     if (!source || !target.stable || resolveEntitySelection(state, target.stable) !== source) return null;
@@ -2743,6 +2726,10 @@ export function commitCoursePayload(state, target) {
       Object.assign(payload, { waypointKind: 'story', storyBeat: scale.storyBeat,
         label: scale.label, reason: scale.reason });
     }
+  }
+  if (payload && target?.contract47aSample === true) {
+    payload.missionId = target.missionId;
+    payload.contract47aSample = true;
   }
   if (payload && target?.recoverySource) {
     payload.missionId = target.missionId;
@@ -9385,6 +9372,7 @@ function waypointClickTarget(wp, pos, sx, sy, state, sectorId = null) {
     name: label,
     detail: wp.reason || wp.label || wp.mapLabel || 'Active navigation waypoint',
     missionId: wp.missionId || null,
+    ...(wp.contract47aSample === true ? { contract47aSample: true } : {}),
     ...(wp.recoverySource ? { recoverySource: { ...wp.recoverySource } } : {}),
     targetEntityId: wp.targetEntityId,
     stable: wp.stable || null,
