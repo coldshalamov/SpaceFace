@@ -6,6 +6,7 @@ import { queryPhysicalBodies, deliverPhysicalImpulse } from '../combat/physicalE
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { findClearSpawnPoint, markFieldRockAtRest } from './spawnClearance.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { inheritChunkSeams } from '../data/mining.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
@@ -412,6 +413,7 @@ export const environmentMaterials = {
           // new armed balls inheriting a stale core/member ledger or hold lifetime.
           gyreCore: undefined, gyreLaunched: undefined, gyreLaunchMeta: undefined, collectorCore: undefined,
           gyrePrevImpactScale: undefined, gyrePrevDespawnAt: undefined, gyrePrevTtl: undefined,
+          ...(d.seams?.length ? { seams: inheritChunkSeams(d.seams, d.seams.length, childRadius, i) } : {}),
           size: childRadius, isChunk: true, materialFragment: true, fractured: true, tetherPayload: true,
           // Row 510: a break steps the ladder down one tier — the piece stays a live throwable.
           tier: Math.max(0, num(d.tier) - 1),

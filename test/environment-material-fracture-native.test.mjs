@@ -89,6 +89,8 @@ test('a rotating native parent fractures without birth overlap or an invented ra
     solve(h);
     const actual = { pos: rec.body.worldCom(), vel: rec.body.linvel(), angular: -rec.body.angvel().y, inertia: rec.body.principalInertia().y };
     assert.ok(actual.angular > 0.4);
+    parent.data.seams = [{ angle: 0, localOffset: { x: parent.radius * 0.88, z: 0 } },
+      { angle: Math.PI * 0.5, localOffset: { x: 0, z: parent.radius * 0.83 } }];
     let chunks = 0, destroyed = 0;
     const breaks = [];
     for (const name of ['asteroid:chunked', 'asteroid:destroyed']) h.sim.bus.on(name, p => breaks.push(p));
@@ -130,6 +132,10 @@ test('a rotating native parent fractures without birth overlap or an invented ra
       assert.ok(Math.abs(child.vel.z - (actual.vel.z + inheritedAngular * dx)) < 1e-5);
       assert.ok(Math.abs(child.angVel - inheritedAngular) < 1e-8);
       assert.equal(child.data.materialFragmentOf.occupantGeneration, 999);
+      assert.equal(child.data.seams.length, 2);
+      for (const { localOffset } of child.data.seams) {
+        assert.ok(Math.hypot(localOffset.x, localOffset.z) < child.radius, 'each drill target is on its own shard');
+      }
       assert.equal(child.data.despawnAt, 30);
     }
     h.native.syncFromEntities(h.state.entityList);

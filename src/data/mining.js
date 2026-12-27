@@ -58,6 +58,47 @@ export function deriveAsteroidSeams(seed, asteroidId, radius, opts = {}) {
   return seams;
 }
 
+// The drill and the marker must agree, including on legacy radial records.
+// Old material fractures sometimes copied a parent's targets outside the
+// child's body. Bring just those outliers back onto the same bearing.
+export function seamWorldPoint(ast, seam, out = {}, c = Math.cos(ast.rot || 0), s = Math.sin(ast.rot || 0)) {
+  const local = seam?.localOffset;
+  let x = local?.x ?? 0, z = local?.z ?? 0;
+  if (!local && Number.isFinite(seam?.offset)) {
+    const angle = Number.isFinite(seam.angle) ? seam.angle : 0;
+    x = Math.cos(angle) * seam.offset;
+    z = Math.sin(angle) * seam.offset;
+  }
+  if (ast.data?.materialFragment && ast.radius > 0 && x * x + z * z > ast.radius * ast.radius) {
+    const fit = 0.65 * ast.radius / Math.sqrt(x * x + z * z);
+    x *= fit;
+    z *= fit;
+  }
+  out.x = ast.pos.x + x * c - z * s;
+  out.z = ast.pos.z + x * s + z * c;
+  return out;
+}
+
+// Both a mining cut and a physical fracture make smaller, independently
+// rotating bodies. Keep the bearings but seat each seam inside its own face.
+export function inheritChunkSeams(parentSeams, count, radius, chunkIndex) {
+  if (!Array.isArray(parentSeams) || !parentSeams.length || count <= 0) return [];
+  const seams = [];
+  for (let i = 0; i < count; i++) {
+    const src = parentSeams[(chunkIndex + i) % parentSeams.length] || {};
+    const angle = Number.isFinite(src.angle) ? src.angle : Math.atan2(src.localOffset?.z || 0, src.localOffset?.x || 0);
+    const radial = radius * (0.45 + 0.1 * ((chunkIndex + i) % 3));
+    seams.push({
+      angle,
+      localOffset: {
+        x: Math.round(Math.cos(angle) * radial * 1e6) / 1e6,
+        z: Math.round(Math.sin(angle) * radial * 1e6) / 1e6,
+      },
+    });
+  }
+  return seams;
+}
+
 export const MINING_NOISE_DANGER = 70;
 
 export const ORES = [

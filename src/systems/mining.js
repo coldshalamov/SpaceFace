@@ -24,7 +24,7 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Determinism (§0.5): all weighted ore rolls use state.rng() — never Math.random().
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
-import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
+import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, inheritChunkSeams, seamWorldPoint, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
 import { swarmMagnetPickupBonus } from './runModifierReads.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
@@ -3742,22 +3742,6 @@ function isHeliosShiftCrew(miner, ast) {
     || data.activityActorSlotId === 'helios_seam_miner');
 }
 
-function seamWorldPoint(ast, seam) {
-  let local = seam && seam.localOffset || null;
-  if (!local && seam && Number.isFinite(seam.offset)) {
-    const angle = Number.isFinite(seam.angle) ? seam.angle : 0;
-    local = { x: Math.cos(angle) * seam.offset, z: Math.sin(angle) * seam.offset };
-  }
-  local = local || { x: 0, z: 0 };
-  const rot = ast.rot || 0;
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  return {
-    x: ast.pos.x + local.x * c - local.z * s,
-    z: ast.pos.z + local.x * s + local.z * c,
-  };
-}
-
 function pointSegmentDistanceSq(px, pz, ax, az, bx, bz) {
   const vx = bx - ax;
   const vz = bz - az;
@@ -3773,24 +3757,6 @@ function pointSegmentDistanceSq(px, pz, ax, az, bx, bz) {
   const dx = px - cx;
   const dz = pz - cz;
   return dx * dx + dz * dz;
-}
-
-function inheritChunkSeams(parentSeams, count, radius, chunkIndex) {
-  if (!Array.isArray(parentSeams) || !parentSeams.length || count <= 0) return [];
-  const seams = [];
-  for (let i = 0; i < count; i++) {
-    const src = parentSeams[(chunkIndex + i) % parentSeams.length] || {};
-    const angle = Number.isFinite(src.angle) ? src.angle : 0;
-    const radial = radius * (0.45 + 0.1 * ((chunkIndex + i) % 3));
-    seams.push({
-      angle,
-      localOffset: {
-        x: Math.round(Math.cos(angle) * radial * 1e6) / 1e6,
-        z: Math.round(Math.sin(angle) * radial * 1e6) / 1e6,
-      },
-    });
-  }
-  return seams;
 }
 
 function hash32Local(...args) {

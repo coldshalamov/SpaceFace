@@ -3,6 +3,8 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { CRYO_PLUME } from '../data/cryoLevel.js';
+import { seamWorldPoint } from '../data/mining.js';
+import { mineralSeamGeometry, seatMineralSeam } from './vfx/mineralSeams.js';
 import { frameClock, getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 // Presentation receives receipts. GPU records own shards, sparks, exhaust streaks, smoke
@@ -9083,7 +9085,7 @@ export const vfx = {
     this._scene.add(mesh);
     this._seamMarkers = { mesh, CAP, dynamicBufferOwner };
     this._seamMat4 = new THREE.Matrix4();
-    this._seamDim = new THREE.Color('#ffb35c');     // amber — visible but quiet
+    this._seamDim = new THREE.Color('#bf8444');     // amber — visible but quiet
     this._seamHot = new THREE.Color('#d7e6ff');     // scanner-lit — aim here
     this._seamLock = new THREE.Color('#39d0ff');    // active seam confirmation
     this._miningSeamPulseId = null;
@@ -9118,17 +9120,17 @@ export const vfx = {
       // Instance matrices stay frame-local.
       const look = tableLookAtDelta(state, player.pos, e.pos, _tableLookAtScratch);
       if (!shouldDrawTableVfx(look.x, look.z, drawWu)) continue;
+      const host = state.render?.meshes?.get(e.id);
+      if (state.render?.meshes && (!host || host.visible === false || host.position?.y < -0.1)) continue;
       const scanned = (e.data.scanHighlightUntil || 0) > simTime;
       const seamLocked = e.id === this._miningSeamPulseId && simTime <= this._miningSeamPulseUntil;
       const cr = Math.cos(e.rot || 0), sr = Math.sin(e.rot || 0);
       for (let s = 0; s < seams.length && n < sm.CAP; s++) {
-        const lo = seams[s].localOffset || { x: 0, z: 0 };
-        const wxG = e.pos.x + lo.x * cr - lo.z * sr;
-        const wzG = e.pos.z + lo.x * sr + lo.z * cr;
-        const wLocal = this._toLocalXZ(wxG, wzG, this._spawnLocalXZ);
+        const seam = seamWorldPoint(e, seams[s], this._spawnLocalXZ, cr, sr);
+        const dx = seam.x - e.pos.x, dz = seam.z - e.pos.z;
+        const wLocal = this._toLocalXZ(seam.x, seam.z, this._spawnLocalXZ);
         const scale = (seamLocked ? 1.8 : scanned ? 1.5 : 0.9) * pulse * Math.min(2.2, 0.7 + (e.radius || 8) * 0.05);
-        this._seamMat4.makeScale(scale, 1, scale);
-        this._seamMat4.setPosition(wLocal.x, 1.8, wLocal.z);
+        seatMineralSeam(this._seamMat4, state.render?.camera?.position, wLocal, dx, dz, e.radius || 8, scale);
         sm.mesh.setMatrixAt(n, this._seamMat4);
         this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
         // Scale carries the pulse. Keep the scan and lock hues at mean brightness.
@@ -14883,7 +14885,7 @@ const VFX_SALVO_SECTIONS = [
   {
     label: 'seam-sprites',
     build(group, ctx) {
-      // Seam markers are instanced, vertex-coloured, additive, double-sided circles. None of the
+      // Seam markers are instanced, vertex-coloured, additive, double-sided faults. None of the
       // generic sprite or trail probes has that exact program key, so an inactive seam pool can leave
       // its shader unlinked until a nearby asteroid wakes it during a measured flight window.
       const seamMarkers = createSeamMarkerPipelineMesh({ visibleInstances: 1 });
@@ -15171,22 +15173,16 @@ export async function buildVfxPrecompileSalvoSliced(opts, yieldToMain, slice = {
   return group;
 }
 
-
-
-
-
-
-
 export function createSeamMarkerPipelineMesh({ visibleInstances = 0 } = {}) {
   const capacity = 96;
-  const geometry = new THREE.CircleGeometry(1.5, 10);
-  geometry.rotateX(-Math.PI / 2);
+  const geometry = mineralSeamGeometry();
   const material = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.9,
+    color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.9,
     depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     forceSinglePass: true,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.name = 'Mining_FractureSeams';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);

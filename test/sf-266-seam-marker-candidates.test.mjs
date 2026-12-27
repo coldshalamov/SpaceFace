@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { seamWorldPoint } from '../src/data/mining.js';
 import { vfx, createSeamMarkerPipelineMesh } from '../src/render/vfx.js';
 
 const DRAW_WU = 300;
@@ -47,6 +48,43 @@ function host(entities) {
   h._miningSeamPulseUntil = 0;
   return h;
 }
+
+test('a scanned cut stays on the drill ray in both cameras and follows its displayed owner', () => {
+  const e = rock(9, 12, 35);
+  e.data.materialFragment = true;
+  e.data.scanHighlightUntil = 10;
+  e.rot = 1.31;
+  e.data.seams = [{ localOffset: { x: 14, z: 3 } }, { angle: -0.4, offset: 4 }];
+  const h = host([player, e]);
+  const model = new THREE.Group();
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1000);
+  h.state.render = { camera, meshes: new Map([[e.id, model]]) };
+  const mat = new THREE.Matrix4();
+  for (const pos of [[12, 140, 36], [-16, 45, 170]]) {
+    camera.position.fromArray(pos);
+    camera.lookAt(e.pos.x, 0, e.pos.z);
+    camera.updateMatrixWorld();
+    h._updateSeamMarkers(1 / 60);
+    assert.equal(h._seamMarkers.mesh.count, 2);
+    for (const [i, seam] of e.data.seams.entries()) {
+      const target = seamWorldPoint(e, seam);
+      const dist = Math.hypot(target.x - e.pos.x, target.z - e.pos.z);
+      assert.ok(Math.abs(dist - (i ? 4 : 6.5)) < 1e-6);
+      h._seamMarkers.mesh.getMatrixAt(i, mat);
+      const mark = new THREE.Vector3().setFromMatrixPosition(mat);
+      assert.ok(mark.y > 0);
+      const drill = new THREE.Vector3(target.x, 0, target.z).project(camera);
+      const drawn = mark.project(camera);
+      assert.ok(Math.hypot(drawn.x - drill.x, drawn.y - drill.y) < 1e-6);
+    }
+  }
+  model.position.y = -15;
+  h._updateSeamMarkers(1 / 60);
+  assert.equal(h._seamMarkers.mesh.count, 0, 'a dipped occluder leaves no floating marks');
+  h.state.render.meshes.clear();
+  h._updateSeamMarkers(1 / 60);
+  assert.equal(h._seamMarkers.mesh.count, 0, 'no picture before the host is admitted');
+});
 
 test('candidates are the retained asteroid index; only live in-disc seams draw', () => {
   const nearA = rock(10, 40, 0);
