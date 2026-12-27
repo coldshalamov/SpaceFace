@@ -510,7 +510,7 @@ test('crucible route: plasma splash delivers exactly once per generated body', a
     const portForA = calls.filter((c) => c.entityId === pair.a.id);
     assert.equal(portForA.length, 1, 'the port saw exactly one direct delivery to the target');
     const massA = resolvePhysicsBodySpec(pair.a).mass;
-    const expectedA = 36 / massA;
+    const expectedA = hit.def.impulsePerHit / massA;
     const dvA = dvel(pair.a.vel, beforeA);
     assert.ok(Math.abs(dvA - expectedA) < Math.max(1e-5, expectedA * 0.3),
       `direct Δv ${dvA.toFixed(3)} ≈ a single direct delivery ${expectedA.toFixed(3)} — no splash double-count`);
@@ -518,7 +518,7 @@ test('crucible route: plasma splash delivers exactly once per generated body', a
     const dCenter = Math.hypot(pair.b.pos.x - hit.contact.x, pair.b.pos.z - hit.contact.z);
     const fall = Math.max(0, 1 - Math.max(0, dCenter - (pair.b.radius || 0)) / hit.def.splashRadius);
     assert.ok(fall > 0, `the generated neighbour sits inside the splash (falloff ${fall.toFixed(2)})`);
-    const expectedB = 36 * fall / resolvePhysicsBodySpec(pair.b).mass;
+    const expectedB = hit.def.impulsePerHit * fall / resolvePhysicsBodySpec(pair.b).mass;
     const dvB = dvel(pair.b.vel, beforeB);
     assert.ok(dvB > expectedB * 0.5 && dvB < expectedB * 1.5,
       `splash neighbour Δv ${dvB.toFixed(3)} ≈ exactly one accepted delivery ${expectedB.toFixed(3)}`);

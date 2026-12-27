@@ -46,6 +46,10 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
     blurb: 'Coat the close fight in fire, then turn away while the hulls keep burning.',
   },
   {
+    id: 'shred', defId: 'wpn_bank_stream_m', verb: 'Shred', kind: 'verb', shape: null,
+    blurb: 'A minigun. The barrels take a second to wind up, then patched walls come apart in front of it.',
+  },
+  {
     id: 'snarl', defId: 'wpn_snarl_s', verb: 'Web', kind: 'verb', shape: null,
     blurb: 'Hits stitch nearby enemies together. Their thrust fights their partners; a shove swings the knot.',
   },

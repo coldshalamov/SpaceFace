@@ -19,7 +19,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { solveLeadAngle } from '../src/combat/leadAngle.js';
-import { WEAPONS } from '../src/data/weapons.js';
+import { npcWeaponDef, WEAPONS } from '../src/data/weapons.js';
 import {
   weapons,
   npcQuiverSpreadDeg,
@@ -52,6 +52,8 @@ function rig({
       combat: { targetId: 2 },
       intent: { fire: true, aimAngle: 0 },
       weapons: [{
+        // An enemy mount carries its own resolved numbers, as enemySpawnSpec.js builds it.
+        ...(player ? null : npcWeaponDef(defOf(defId))),
         defId, facing, facingAngle: 0,
         gimbalArc: facing === 'turret' ? Math.PI : 22 * RAD,
         muzzleOffset: [0.8, 0], _cooldown: 0, _heat: 0,

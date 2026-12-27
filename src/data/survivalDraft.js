@@ -137,7 +137,7 @@ export const SURVIVAL_DRAFT_OFFERS = freezeDeep([
   {
     id: 'volume', defId: 'wpn_autocannon_m', verb: 'Volume',
     kind: DRAFT_CARD_KIND_NUMBER, shape: null,
-    blurb: 'Heavy kinetic fire, arriving continuously.',
+    blurb: 'Big slow slugs. Each one knocks a hull sideways and kicks yours back.',
   },
   {
     id: 'cadence', defId: 'wpn_pulse_laser_m', verb: 'Cadence',

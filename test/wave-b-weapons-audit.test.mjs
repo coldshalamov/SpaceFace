@@ -553,5 +553,5 @@ test('accelerator: beams gain half the speed pct as reach; projectile range and 
   });
   const rack = rackSpec.data.weapons.find((m) => m.defId === 'wpn_missile_rack_m');
   assert.ok(rack, 'missile rack fitted');
-  assert.equal(rack.projSpeed, 320, 'guided ordnance keeps its authored flight under an Accelerator');
+  assert.equal(rack.projSpeed, defOf('wpn_missile_rack_m').projSpeed, 'guided ordnance keeps its authored flight under an Accelerator');
 });

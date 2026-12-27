@@ -4,6 +4,7 @@
 // per-tick service + fire path (steady hands, drum, spin-up) and its
 // projectile:hit handler (ricochet) — plus an NPC-exclusion proof that a hull
 // holding every Gunner node still fires, heats and dies like an unpicked ship.
+import { WEAPONS, npcWeaponDef } from '../src/data/weapons.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -313,7 +314,7 @@ test('OVH-01c3 gunner_drum adds one real shot per five discharges with no extra 
 
 test('OVH-01c3 gunner_spin_up — held Hose stream spools to ×1.8 at two seconds; release resets', () => {
   const DT = 1 / 60;
-  const BASE_CD = 1 / 14;   // wpn_bank_stream_m authored rof
+  const BASE_CD = 1 / 26;   // wpn_bank_stream_m authored rof, once its own barrels are up to speed
   const run = (nodes, defId = 'wpn_bank_stream_m') => {
     const { state, bus, w, ship } = makeFireCtx(nodes,
       [{ defId, heatDissip: 0, heatMax: 1e6 }]);
@@ -345,7 +346,7 @@ test('OVH-01c3 gunner_spin_up — held Hose stream spools to ×1.8 at two second
   spun.ticks(6);
   const resetCd = spun.lastCdRef();
   assert.ok(resetCd > heldCd, 'after a release the stream is back at the foot of the ramp');
-  assert.ok(resetCd <= BASE_CD + 1e-9, 'the re-spooled cadence never runs slower than base');
+  assert.ok(resetCd <= BASE_CD * 1.15, 'five ticks of let-go barely slow the barrels');
   // Without the node the cadence is base at every point of the same hold.
   const plain = run([]);
   plain.ticks(150);
@@ -426,7 +427,8 @@ test('OVH-01c3 NPC exclusion — an NPC holding every Gunner node fires, heats a
   const { state, bus } = makeState(ALL_GUNNER);
   const npc = makeBody({ id: 'npc', team: 1, extra: { cap: 10000 } });
   npc.data.intent = { fire: true };
-  npc.data.weapons = [{ defId: 'wpn_bank_stream_m', heatDissip: 0, heatMax: 1e6 }];
+  // An enemy mount carries its own resolved numbers, as enemySpawnSpec.js builds it.
+  npc.data.weapons = [{ ...npcWeaponDef(WEAPONS.find(w => w.id === 'wpn_bank_stream_m')), defId: 'wpn_bank_stream_m', heatDissip: 0, heatMax: 1e6 }];
   state.entities.set(npc.id, npc);
   state.entityIndex = { weaponShips: [npc], ships: [npc], projectiles: [], vectorMines: [] };
   state.entityList = [npc, state.player];

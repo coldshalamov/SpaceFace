@@ -337,6 +337,7 @@ test('tumbleStates owns retrigger, inclusive expiry, player immunity, and first-
   player.mass = 18;
   const victim = combatShip(2, 1, 40);
   victim.mass = 16;
+  victim.data.stabilityDv = 1e6; // the base law alone: tumble ratings have their own test
   victim.data.intent = { fire: true, moveX: 1, moveZ: 0 };
 
   const bus = createBus();
@@ -487,6 +488,7 @@ test('a shove-class gun hit schedules the screen coast and holds fire; other sou
   player.mass = 18;
   const victim = combatShip(2, 1, 40);
   victim.mass = 16;
+  victim.data.stabilityDv = 1e6; // the base law alone: tumble ratings have their own test
   victim.data.intent = { fire: true, moveX: 1, moveZ: 0 };
 
   const bus = createBus();
@@ -577,6 +579,7 @@ test('combat:tumbled is the frozen four-source receipt and heavy hits emit nothi
   player.mass = 18;
   const victim = combatShip(2, 1, 40);
   victim.mass = 16;
+  victim.data.stabilityDv = 1e6; // the base law alone: tumble ratings have their own test
   victim.data.intent = { fire: true, moveX: 1, moveZ: 0 };
 
   const bus = createBus();

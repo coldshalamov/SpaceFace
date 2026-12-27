@@ -39,6 +39,8 @@ export const RUN_MODIFIER_VERBS = Object.freeze([
   'Sustain',
   'Burn',
   'Volume',
+  'Accelerate',
+  'Shred',
   'Cadence',
   'Sidearm',
   'Bank',

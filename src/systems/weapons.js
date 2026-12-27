@@ -22,7 +22,7 @@ import {
 // while firing and push a transient ray into state.combat.beams; their DAMAGE is combat's job,
 // not ours. We emit ONLY combat:fire (+ combat:beamStop on release). Damage application and
 // projectile:hit/combat:damage are owned by physics + combat.
-import { WEAPONS, isDirectedUtility, usesOrdnance } from '../data/weapons.js';
+import { WEAPONS, isDirectedUtility, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
 import { discEmitter } from '../data/saucer.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
@@ -78,6 +78,7 @@ import {
   mergeWeaponView,
 } from '../combat/attackSpec.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, queueProjectileContinuation } from '../core/physicsAuthority.js';
+import { publishBlastShove } from '../combat/blastShove.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
 import {
@@ -551,6 +552,7 @@ export function playerProjectilePaysEnergyCost(def, w, isMissile) {
 // A mount may come due partway through this fixed step. Carry only that
 // fraction into the next held shot. Idling cannot bank a second discharge.
 function advancePlayerCooldown(w, dt, ship, def, state) {
+  if (def?.spinUpS) w._spinS = Math.max(0, Math.min(def.spinUpS, (w._spinS || 0) + (ship.data?._triggerHeld ? dt : -dt)));
   if (w._cooldown > 0) {
     // Preserve the fraction earned when a rate upgrade or timed buff changes.
     // Only ordinary guns own this clock. Launchers keep their authored recovery.
@@ -578,6 +580,9 @@ function armedCooldown(playerGun, rof, fallback, state = null) {
 /** Rapid Fire 3: every gun winds up under a held trigger, as Adventure's Spin-Up does for a hose. */
 const everyGunSpins = (state) => swarmRunRank(state.run, SWARM_RANK_RAPID_ID) >= SWARM_RAPID_SPIN_RANK;
 
+/** Rotary barrels start slow, reach their full rate after spinUpS of held trigger and coast back down. */
+const barrelSpin = (def, w) => (def?.spinUpS ? 0.2 + 0.8 * (w._spinS || 0) / def.spinUpS : 1);
+
 function playerSpin(ship, w, state) {
   return everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
     ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(ship.data?.gunnerSpinHeldS) || 0))
@@ -585,7 +590,7 @@ function playerSpin(ship, w, state) {
 }
 
 function playerShotInterval(ship, w, def, state) {
-  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / playerSpin(ship, w, state);
+  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / (playerSpin(ship, w, state) * barrelSpin(def, w));
 }
 
 // OVH-01c3 — the Gunner wave's weapon reads. Every gate reads the run's pilot
@@ -2020,7 +2025,7 @@ export const weapons = {
     // RW-01: heavy single shots answer on the shooter. Full strength (player_maneuver provenance
     // bypasses the external-impulse nudge scale); a taut winch brace against a massive anchor
     // routes the along-line component into line load instead of hull velocity.
-    const recoilImpulse = Number(def.recoilImpulse) || 0;
+    const recoilImpulse = Number((isPlayer ? def : npcWeaponDef(def)).recoilImpulse) || 0;
     if (recoilImpulse > 0) {
       deliverPhysicalImpulseDetailed(state, e,
         { x: -Math.cos(dir) * recoilImpulse, z: -Math.sin(dir) * recoilImpulse },
@@ -2401,8 +2406,11 @@ export const weapons = {
       // The authored exception covers the L torpedo alone; every other projectile class,
       // homing or not, stays untetherable through the same transient-type gate as before.
       if ((def && def.id) === 'wpn_torpedo_l' || w.defId === 'wpn_torpedo_l') data.masslineTetherable = true;
-      if (def.splashRadius != null) data.splashRadius = def.splashRadius;
-      const splashDmg = Number.isFinite(w.splashDmg) ? w.splashDmg : def.splashDmg;
+    }
+    const burst = playerShot ? def : npcWeaponDef(def);
+    if (burst?.splashRadius > 0) {
+      data.splashRadius = burst.splashRadius;
+      const splashDmg = Number.isFinite(w.splashDmg) ? w.splashDmg : burst.splashDmg;
       if (splashDmg != null) data.splashDmg = splashDmg;
     }
 
@@ -2847,7 +2855,10 @@ export const weapons = {
         const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
         if (deliverPhysicalImpulse(state, body, { x: nx * mag, z: nz * mag },
           { actorId: d.ownerId ?? null, weaponId: d.weaponId, tag: d.provenance, appliedTick: state.tick },
-          { referenceImpulse: isEnvironmentalBody(body) ? Math.max(mag, 16 * 75 * falloff) : undefined })) hits.push(body.id);
+          { referenceImpulse: isEnvironmentalBody(body) ? Math.max(mag, 16 * 75 * falloff) : undefined })) {
+          hits.push(body.id);
+          publishBlastShove(this.bus, state, body, { nx, nz, magnitude: mag, ownerId: d.ownerId ?? null, weaponId: d.weaponId, tag: d.provenance });
+        }
       },
     });
     mine.alive = false;
@@ -2972,8 +2983,11 @@ export const weapons = {
         const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / blastR);
         const nx = dist > 1e-4 ? dx / dist : 0;
         const nz = dist > 1e-4 ? dz / dist : 1;
-        deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
-          { actorId: rec.ownerId ?? null, weaponId: rec.weaponId, tag: 'mortar_blast', appliedTick: state.tick });
+        if (deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
+          { actorId: rec.ownerId ?? null, weaponId: rec.weaponId, tag: 'mortar_blast', appliedTick: state.tick })) {
+          publishBlastShove(this.bus, state, body, { nx, nz, magnitude: baseImpulse * fall,
+            ownerId: rec.ownerId ?? null, weaponId: rec.weaponId, tag: 'mortar_blast' });
+        }
         if (dmg > 0 && this.helpers && typeof this.helpers.routeCombatDamage === 'function') {
           this.helpers.routeCombatDamage({
             attackerId: rec.ownerId ?? null,
@@ -3660,9 +3674,12 @@ function splashFrom(host, projectile, { center, baseImpulse, ownerId = null, exc
       const dist = Math.hypot(dx, dz);
       const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / radius);
       const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
-      deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
+      if (deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
         { actorId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
-        { scaleEnvironment: false });
+        { scaleEnvironment: false })) {
+        publishBlastShove(host.bus, state, body, { nx, nz, magnitude: baseImpulse * fall,
+          ownerId: actorId, weaponId: data.weaponId, tag: 'weapon_splash' });
+      }
       helpers?.routeCombatDamage?.({ attackerId: actorId, targetId: body.id,
         targetGeneration: occupantGenerationOf(body),
         packet: scalarHitToDamagePacket({ damage: damage * fall, damageType, pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),

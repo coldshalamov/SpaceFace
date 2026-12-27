@@ -446,7 +446,7 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
   // classify the shove guns by their authored momentum (cannons and the seismic gong), keeping
   // the id substring for catalog rows that never declared an impulse.
   if (id.includes('concussion') || id.includes('seismic')
-    || (damageType === 'kinetic' && (data?.impulsePerHit ?? fallback?.impulsePerHit ?? 0) >= CONCUSSION_IMPULSE_MIN)) {
+    || (damageType === 'kinetic' && !/autocannon|ironsong/.test(id) && (data?.impulsePerHit ?? fallback?.impulsePerHit ?? 0) >= CONCUSSION_IMPULSE_MIN)) {
     return WEAPON_FAMILY_PRESENTATION.concussion;
   }
   if ((data?.intercepts ?? fallback?.intercepts) === true || id.includes('flak')) return WEAPON_FAMILY_PRESENTATION.flak;

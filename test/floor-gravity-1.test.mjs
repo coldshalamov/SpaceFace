@@ -893,7 +893,7 @@ test('the pilot\'s own round does not bring down what he has just let go of, and
   const was = { ...h.core.vel };
   assert.deepEqual(h.shoot(h.core, 'wpn_bank_stream_m'), [h.core.id], 'a Bank Stream round strikes the rock');
   const nudge = Math.hypot(h.core.vel.x - was.x, h.core.vel.z - was.z);
-  assert.ok(nudge > 0.3 && nudge < 2, `and changes its speed by ${nudge}`);
+  assert.ok(nudge > 0.1 && nudge < 2, `and changes its speed by ${nudge}`);
   for (let i = 0; i < 120 && !h.met(h.core, h.wasp).length; i++) {
     h.step();
     assert.ok(Math.abs(h.core.pos.y) < 2, `at ${h.core.pos.y}, ${travelled(h.core, at).toFixed(0)} WU out`);

@@ -312,6 +312,7 @@ export function stepStunSparkCadence(cadence, stunned, dt) {
 export const GUN_HULL_NUDGE_BY_FAMILY = Object.freeze({
   thump: 1.0,
   needle: 0.5,
+  hose: 0.02,   // a buzz through the frame while the barrels run
   boom: 1.2,
 });
 

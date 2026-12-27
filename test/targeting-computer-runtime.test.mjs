@@ -213,5 +213,5 @@ test('scaled runtime values drive both projectile and beam fire paths', () => {
   assert.equal(torpedo.splashDmg, TORPEDO.splashDmg * 1.08);
   assert.equal(torpedoProjectile.data.splashDmg, TORPEDO.splashDmg * 1.08);
   assert.equal(bareTorpedo.splashDmg, TORPEDO.splashDmg);
-  assert.equal(TORPEDO.splashDmg, 120, 'runtime derivation never mutates the raw torpedo definition');
+  assert.equal(TORPEDO.splashDmg, 150, 'runtime derivation never mutates the raw torpedo definition');
 });

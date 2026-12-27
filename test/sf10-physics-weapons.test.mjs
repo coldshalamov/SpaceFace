@@ -54,8 +54,9 @@ test('the three SF-10 families exist and declare distinct physics-first identity
 
   // Concussion is a momentum weapon, not a DPS gun (STEP 9 forbidden shortcut #1): huge impulse,
   // low damage, far more shove-per-damage than any conventional slug.
-  assert.ok(CONCUSSION.impulsePerHit > BY_ID.get('wpn_autocannon_m').impulsePerHit * 5,
-    'concussion trades damage for momentum — a much heavier shove than a DPS autocannon');
+  const heavy = BY_ID.get('wpn_autocannon_m');
+  assert.ok(CONCUSSION.impulsePerHit / CONCUSSION.dmg > heavy.impulsePerHit / heavy.dmg * 5,
+    'concussion trades damage for momentum — far more shove per point than a DPS autocannon');
   assert.ok(CONCUSSION.dmg <= BY_ID.get('wpn_autocannon_s').dmg,
     'concussion damage stays low — the kill comes from terrain, not the gun');
   assert.equal(CONCUSSION.impulsePerHit, 1400,

@@ -152,13 +152,13 @@ function createMockShipMesh() {
   };
 }
 
-test('gun hull nudge by family: boom > thump > needle, hose none', () => {
+test('gun hull nudge by family: boom > thump > needle, a hose only buzzes', () => {
   // Real weapon ids and their authored families (src/data/vfxProfiles.js via gunFamilies.js).
   const cases = [
     { weaponId: 'wpn_torpedo_l', nudge: 1.2 },
     { weaponId: 'wpn_concussion_cannon_m', nudge: 1.0 },
     { weaponId: 'wpn_railgun_m', nudge: 0.5 },
-    { weaponId: 'wpn_bank_stream_m', nudge: 0 }, // hose
+    { weaponId: 'wpn_bank_stream_m', nudge: 0.02 }, // hose
     { weaponId: 'wpn_pulse_laser_s', nudge: 0 }, // pew
   ];
   const peaks = new Map();
@@ -195,7 +195,7 @@ test('gun hull nudge by family: boom > thump > needle, hose none', () => {
   const hose = peaks.get('wpn_bank_stream_m');
   assert.ok(boom < thump && thump < needle && needle < -0.03,
     `hull kicks order boom ${boom} < thump ${thump} < needle ${needle}`);
-  assert.ok(hose > -0.01, `hose leaves the hull still (peak ${hose})`);
+  assert.ok(hose > -0.01, `one hose round is only a buzz (peak ${hose})`);
   assert.equal(peaks.get('wpn_pulse_laser_s') > -0.01, true, 'pew leaves the hull still too');
 });
 

@@ -106,7 +106,7 @@ test('an out-of-range missile rack cannot lock the player or prevent a jump', ()
   const { bus, state, system, hunter } = boot();
   const events = [];
   bus.on('combat:lockChanged', (p) => events.push(p));
-  hunter.data.weapons = [{ defId: 'wpn_missile_rack_m', lockTimeS: 0.05, _cooldown: 0, _heat: 0 }];
+  hunter.data.weapons = [{ defId: 'wpn_missile_rack_m', range: 280, lockTimeS: 0.05, _cooldown: 0, _heat: 0 }];
   const player = state.entities.get(state.playerId);
   player.pos.x = 1000;
   for (let i = 0; i < 12; i++) system.update(1 / 60, state);

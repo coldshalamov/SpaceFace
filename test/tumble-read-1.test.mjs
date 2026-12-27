@@ -7,7 +7,7 @@ import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { resolveHitstunLaw } from '../src/combat/impulseKernel.js';
-import { WEAPONS } from '../src/data/weapons.js';
+import { npcWeaponDef, WEAPONS } from '../src/data/weapons.js';
 
 const TUMBLE_STATUS_ID = 'status_tumbling';
 
@@ -104,8 +104,9 @@ test('the ship pitch pose path reuses the tumble presentation record across fram
 
 test('heavy-autocannon burst thresholds separate Wasp, Bruiser, and boss mass classes', () => {
   const heavyAutocannon = WEAPONS.find((weapon) => weapon.id === 'wpn_autocannon_m');
-  assert.equal(heavyAutocannon.impulsePerHit, 96, 'the heavy autocannon carries burst-tunable momentum');
-  // Heavy Autocannon M now carries 96 momentum per landed slug. Four close slugs
+  assert.equal(npcWeaponDef(heavyAutocannon).impulsePerHit, 96, 'the enemy copy carries burst-tunable momentum');
+  assert.ok(heavyAutocannon.impulsePerHit / 16 > 24, 'one of yours moves a Wasp as far as four of theirs');
+  // An enemy Heavy Autocannon M carries 96 momentum per landed slug. Four close slugs
   // are the committed burst: 24 WU/s of accumulated DeltaV on a 16-ton Wasp,
   // but only 5.5 WU/s on a 70-ton Bruiser and 0.2 WU/s on a 2000-ton boss.
   const wasp = resolveHitstunLaw({

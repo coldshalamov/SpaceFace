@@ -139,12 +139,14 @@ test('fire cadence counts the live cooldown decrements, not a rounded interval',
   assert.equal(fireIntervalTicks({ rof: 4 }), 16);   // round(60/4) = 15 — the old bench fired early
   assert.equal(fireIntervalTicks({ rof: 0.7 }), 86);
   assert.equal(fireIntervalTicks({}), 1);
-  // End to end through the real kernel: Bank Stream M's 21-shot kill lands on tick 100 — the
-  // 1.667 s the review computed from the live cadence, not the old bench's 1.333 s.
+  // End to end through the real kernel: the minigun's kill time is its shots times the
+  // live gap between them, not a rounded interval.
   const bankStream = WEAPONS.find((weapon) => weapon.id === 'wpn_bank_stream_m');
   const run = runOnce({ weapon: bankStream, seed: 8081 });
-  assert.equal(run.shotsToKill, 21);
-  assert.equal(run.ttkS, 1.666667);
+  assert.equal(run.shotsToKill, 24);
+  const gap = fireIntervalTicks(bankStream);
+  assert.ok(Math.abs(run.ttkS - (run.shotsToKill - 1) * gap / 60) < 2 / 60, `${run.ttkS}`);
+  assert.ok(run.ttkS <= 1.2, 'at full spin the hose shreds a Wasp in about a second');
 });
 
 // OVH-08a fix finding 2 — the Singularity Mortar's damage and kick arrive through the real

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { BANK_STONE_MATERIAL, withBankStone } from '../src/core/surfaceContact.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { WEAPONS } from '../src/data/weapons.js';
+import { npcWeaponDef, WEAPONS } from '../src/data/weapons.js';
 import {
   SWARM_BOSS_ROTATION,
   swarmDoctrineStamp,
@@ -112,12 +112,14 @@ test('a packed light death hurts a neighbor and an isolated death hits nobody', 
   assert.ok(LIGHT_COOKOFF.damage < 20);
 });
 
-test('Ricochet stream is 12-16 rounds per second and the shared autocannon stays at 4', () => {
+test('the minigun hoses, the cannon thumps, and enemies keep the older pair', () => {
   const stream = WEAPONS.find((row) => row.id === 'wpn_bank_stream_m');
   const cannon = WEAPONS.find((row) => row.id === 'wpn_autocannon_m');
-  assert.ok(stream.rof >= 12 && stream.rof <= 16);
-  assert.ok(Math.abs(stream.dps - cannon.dps) < 8);
-  assert.equal(cannon.rof, 4);
+  assert.ok(stream.rof >= 24 && stream.spinUpS === 1, 'a second to wind up, then a hose');
+  assert.ok(cannon.rof < 2 && cannon.recoilImpulse > 0, 'a few big kicks that push back');
+  assert.ok(cannon.impulsePerHit > stream.impulsePerHit * 50);
+  assert.equal(npcWeaponDef(cannon).rof, 4);
+  assert.equal(npcWeaponDef(stream).rof, 14);
 });
 
 test('the live door arenas and four champions each change the room', () => {

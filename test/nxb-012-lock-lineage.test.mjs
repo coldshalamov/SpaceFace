@@ -37,7 +37,7 @@ function ship(id, over = {}) {
     rot: 0, // facing +x — the player at origin is dead in the 25° lock cone
     radius: 8,
     data: {
-      weapons: [{ defId: 'wpn_missile_rack_m', slotIndex: 0 }],
+      weapons: [{ defId: 'wpn_missile_rack_m', slotIndex: 0, lockTimeS: 1.2 }],
       combat: { targetId: 1 },
       fittings: [],
       ...over.data,

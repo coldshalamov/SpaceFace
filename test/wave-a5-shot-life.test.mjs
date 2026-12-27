@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEAPONS } from '../src/data/weapons.js';
+import { npcWeaponDef, WEAPONS } from '../src/data/weapons.js';
 import { projectileFlightPlan } from '../src/combat/projectileFlight.js';
 
 test('Wave A5: small and medium shots live >= 0.7s on screen', () => {
@@ -37,16 +37,13 @@ test('Wave A5: small and medium shots live >= 0.7s on screen', () => {
   }
 });
 
-test('Wave A5: wpn_bank_stream_m damage, rof, and impulse preserved', () => {
+test('the minigun hoses light rounds and its enemy copy keeps the older stream', () => {
   const bank = WEAPONS.find((w) => w.id === 'wpn_bank_stream_m');
   assert.ok(bank, 'wpn_bank_stream_m must exist in weapons catalog');
-  assert.equal(bank.dmg, 5.14, 'dmg unchanged');
-  assert.equal(bank.rof, 14, 'rof unchanged');
-  assert.equal(bank.dps, 71.96, 'dps unchanged');
-  assert.equal(bank.impulsePerHit, 12, 'impulsePerHit unchanged');
-  assert.equal(bank.tumbleTorque, 1.2, 'tumbleTorque unchanged');
-  assert.ok(
-    projectileFlightPlan(bank.range, bank.projSpeed).seconds >= 0.70,
-    'lifetime >= 0.70s'
-  );
+  assert.deepEqual([bank.dmg, bank.rof, bank.spinUpS], [4.6, 26, 1]);
+  assert.ok(Math.abs(bank.dps - bank.dmg * bank.rof) < 0.05);
+  assert.ok(bank.impulsePerHit * bank.rof / 16 < 10, 'a full second of it barely moves a Wasp');
+  assert.ok(projectileFlightPlan(bank.range, bank.projSpeed).seconds >= 0.45, 'its bolts can still be seen crossing');
+  const theirs = npcWeaponDef(bank);
+  assert.deepEqual([theirs.dmg, theirs.rof, theirs.dps, theirs.impulsePerHit, theirs.tumbleTorque], [5.14, 14, 71.96, 12, 1.2]);
 });
