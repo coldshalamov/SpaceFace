@@ -3,7 +3,7 @@ import { stationProgramForWearClass } from '../data/palettes.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, wornSteelAlbedoGlsl } from './arenaSets/foundryStoredLightMaterial.js';
 import { canonicalizeSurfaceProgramFamilyKey, installIllustratedSurface } from './illustratedSurface.js';
 import { installTriplanarRock, rockTriplanarFamilyForAsset } from './rockTriplanar.js';
-import { applyIllustratedMaterialResponse, industrialGrainUniform } from './industrialMaterialFamilies.js';
+import { applyIllustratedMaterialResponse, finishIndustrialStock, industrialGrainUniform } from './industrialMaterialFamilies.js';
 import { resolveLookEmissiveGain } from '../data/lookMoods.js';
 import { illustratedPigmentForMaterial } from './illustratedLivery.js';
 import { hullLayoutForAsset } from './illustratedHullLayout.js';
@@ -404,6 +404,7 @@ function applyForgeFinish(material, role, options = {}) {
     if (channel) installLampBus(material, channel);
   }
   applyMaterialRoleBand(material, role);
+  finishIndustrialStock(material);
   if (role === 'glass') seatFlightGlass(material);
   material.needsUpdate = true;
   return true;
@@ -452,6 +453,13 @@ export function applyAuthoredMaterialProfile(material, explicitRole = null, opti
     else if (/glass|glaz/i.test(material.name)) role = 'glass';
   }
   if (role && MATERIAL_ROLE_ALIASES[role]) role = MATERIAL_ROLE_ALIASES[role];
+  // Several shipped kits have only the old place-wide hull label. This
+  // matters at fitting as well as here: civilian hulls receive a coat of
+  // paint, but their metal gratings, insulation and fittings should not.
+  if (/^esk_(bare_steel|struct_alloy|pipe_steel|truss_galv|deck_grate|armor_plate)$/.test(material.name)) role = 'mechanical';
+  else if (material.name === 'esk_tank_insulation') role = 'rubber';
+  else if (material.name === 'esk_patch_plate') role = 'repair';
+  else if (material.name === 'esk_ore_raw') role = 'geology';
   role = (role && substanceRoleOverride(material.name, role)) || role;
   if (!role) return false;
   material.userData = {
@@ -584,6 +592,7 @@ export function applyAuthoredMaterialProfile(material, explicitRole = null, opti
   stampGeologySharedRole(material, role);
   if (role !== 'glass' && role !== 'drive' && role !== 'signal') installIllustratedSurface(material);
   applyMaterialRoleBand(material, role);
+  finishIndustrialStock(material);
   material.needsUpdate = true;
   return true;
 }

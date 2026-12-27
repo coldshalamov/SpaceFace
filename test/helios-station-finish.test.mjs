@@ -166,6 +166,8 @@ test('Helios dresses the real market and SCN wheel lanes without repainting othe
   assert.ok(finish.map === skin.map && finish.normalMap === skin.normal && finish.roughnessMap === skin.orm);
   assert.equal(finish.roughnessMap.id, finish.metalnessMap.id);
   assert.equal(finish.map.id, crown.material.map.id);
+  assert.ok(finish.metalness > crown.material.metalness && finish.roughness < crown.material.roughness,
+    'the working tooth catches a tighter highlight than the enamel crown');
   for (const tooth of teeth) assert.equal(tooth.material.map.id, finish.map.id);
   assert.ok(hub.some(o => o.material.userData.forgeKey === 'glow_amber.floodlamp'));
   for (let i = 0; i < hub.length; i++) {

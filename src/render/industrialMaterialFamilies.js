@@ -7,6 +7,61 @@ import { clampNumber } from '../core/math.js';
 const BASE_STAMP = 'sfIndustrialBase';
 const FAMILY_STAMP = 'sfIndustrialFamily';
 
+// The Forge and the everyday kit share tiles, but the top material varies.
+// These are factors for the existing map channels, not replacement maps.
+// In particular, the stock gunmetal and polished bearings used to hit the
+// same gloss floor. Keep the narrowest reflection on exposed moving parts.
+//                   roughness, metalness
+const enamel        = [.56, .075];
+const safetyPaint   = [.63, .045];
+const bearing       = [.46, .88];
+const gunmetal      = [.59, .79];
+const blackOxide    = [.71, .55];
+const wornPlate     = [.65, .54];
+const fieldRepair   = [.69, .29];
+const chalk         = [.76, .08];
+const burnt         = [.89, .015];
+const refractory    = [.82, .025];
+const stock = {
+  gunmetal, dark: blackOxide, bare: bearing, paint2: enamel, hazard: safetyPaint,
+  'paint.deck': wornPlate, 'paint2.frame': wornPlate, 'paint2.torn': fieldRepair,
+  'paint.aged': chalk, 'paint.patch': fieldRepair, 'paint.rust': chalk,
+  'paint.scorch': burnt, 'dark.scorch': burnt, 'bare.scrap': wornPlate,
+  'paint.scrap': fieldRepair, 'paint.scrapb': fieldRepair,
+  deadmetal: wornPlate, 'deadmetal.rust': [.86,.075], 'deadmetal.faded': chalk,
+  'deadmetal.faded2': chalk, 'deadmetal.deep': blackOxide, 'deadmetal.recess': blackOxide,
+  wk_torn: bearing, wk_cut: bearing, wk_frame: wornPlate,
+  wk_scorch: burnt, wk_scorch_edge: [.67,.095],
+  ceramic: refractory, 'ceramic.ore': [.94,.02], 'ceramic.ore2': [.86,.06],
+  // A polished vein, a frosted fracture and living tissue are all exported
+  // as geology. Keep their own response without changing the rock shader.
+  'stone.amethyst': [.34,0], 'stone.frozen': [.48,0],
+  'stone.moss': [.58,0], 'stone.mossDeep': [.41,0],
+  esk_bare_steel: bearing, esk_struct_alloy: gunmetal, esk_pipe_steel: bearing,
+  esk_truss_galv: [.60,.69], esk_deck_grate: wornPlate, esk_tank_shell: enamel,
+  esk_tank_insulation: [.85,.01], esk_scorch: burnt, esk_patch_plate: fieldRepair,
+  esk_armor_plate: wornPlate, esk_paint_rust: chalk, esk_ore_raw: [.91,.055],
+  esk_paint_logistics_teal: enamel, esk_paint_industrial_ochre: enamel,
+  esk_paint_authority_navy: [.49,.1], esk_paint_civic_bone: safetyPaint,
+  Material_Insulation: [.89,0], Material_Armor_Scorched: [.97,.88],
+  Material_Conduit_Copper: [.85,.97], Material_Interior_ExposedAlloy: [.94,.89],
+  Material_Mechanical_Exposed: [.89,.94],
+};
+
+export function finishIndustrialStock(material) {
+  const data = material.userData;
+  if (data.spacefaceMaterialRole === 'signal' || data.spacefaceMaterialRole === 'drive'
+    || data.spacefaceMaterialRole === 'glass' || data.spacefaceProgramCanonExempt) return;
+  const name = data.forgeKey || data.spacefaceAuthoredMaterialName;
+  // These four names are also used on older ships with different ORM packing.
+  if (name?.startsWith('Material_') && name !== 'Material_Insulation'
+    && data.spacefaceSourceAsset !== 'place_landmark_wreck_cathedral') return;
+  const finish = Object.hasOwn(stock, name) ? stock[name] :
+    name === 'paint' && data.forgeShip === 'wasp' ? enamel : null;
+  if (!finish) return;
+  [material.roughness, material.metalness] = finish;
+}
+
 // Fleet-wide finish, applied at material admission. Asset-specific mappings below refine this
 // vocabulary; they no longer form an exclusive club that leaves the rest of Helios unstyled.
 const ROLE_FAMILIES = Object.freeze({

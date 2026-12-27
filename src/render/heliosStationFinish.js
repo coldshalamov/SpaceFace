@@ -93,6 +93,23 @@ export function finishHeliosStationPlate(material, plate) {
   if (plating?.stamp) material.userData.spacefaceHullStencils = plating.stamp;
 }
 
+// Multipliers for the breakwater sheet. Its painted fields average .64
+// roughness and .46 metalness, its scuffed lips .42 and .93. A moving tooth
+// keeps that exposed edge while tower paint only catches a satin reflection.
+const cladding = {
+  'paint.tooth': [.78, 1],
+  'paint.apron': [.98, .72],
+  'paint.primer': [1, .22],
+  'paint.cap': [.88, .13],
+  'paint.hall': [.94, .21],
+  'paint.graphite': [.95, .6],
+  dark: [1, .64],
+  'dark.core': [1, .52],
+  gunmetal: [.84, .95],
+  paint: [.96, .24],
+  paint2: [.93, .31],
+};
+
 function applySteelMaps(material) {
   if (!plating) return;
   material.map = plating.map;
@@ -103,8 +120,9 @@ function applySteelMaps(material) {
   if (material.aoMap) material.aoMap = plating.orm;
   if (material.roughnessMap) material.roughnessMap = plating.orm;
   if (material.metalnessMap) material.metalnessMap = plating.orm;
-  material.roughness = material.roughnessMap ? 0.93 : 0.68;
-  material.metalness = material.metalnessMap ? 0.72 : 0.32;
+  const [roughness, metalness] = cladding[material.userData.forgeKey] || cladding.paint;
+  material.roughness = roughness * (material.roughnessMap ? 1 : .64);
+  material.metalness = metalness * (material.metalnessMap ? 1 : .46);
 }
 
 // The Candle Fleet in the same harbour is a memorial. Every lantern has a broad

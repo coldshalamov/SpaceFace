@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { MATERIAL_FAMILIES } from '../src/render/industrialMaterialFamilies.js';
+import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
 import {
   applyAuthoredMaterialProfile,
@@ -9,6 +10,41 @@ import {
   configureAuthoredMaterialProfiles,
   inspectAuthoredPbrCoverage,
 } from '../src/render/authoredMaterialProfiles.js';
+
+test('shared stock keeps waxed fittings, dusty structure, burned edges and cut faces distinct', () => {
+  const finish = (key, match, fallbackRole) => {
+    const row = readRenderPackage(key).gltf.materials.find(m => match === (m.extras?.forgeKey || m.name));
+    assert.ok(row, key + '/' + match);
+    const p = row.pbrMetallicRoughness;
+    const m = new THREE.MeshStandardMaterial({ name: row.name,
+      roughness:p.roughnessFactor ?? 1, metalness:p.metallicFactor ?? 1 });
+    m.userData = { ...row.extras };
+    if (p.baseColorTexture) m.map = new THREE.Texture();
+    if (row.normalTexture) m.normalMap = new THREE.Texture();
+    if (p.metallicRoughnessTexture) m.roughnessMap = m.metalnessMap = new THREE.Texture();
+    const maps = [m.map, m.normalMap, m.roughnessMap, m.metalnessMap];
+    const admit = () => applyAuthoredMaterialProfile(m, row.extras?.spacefaceMaterialRole || fallbackRole);
+    assert.ok(admit());
+    const result = [m.roughness, m.metalness];
+    assert.ok(admit());
+    assert.deepEqual([m.roughness, m.metalness], result, match);
+    assert.deepEqual([m.map, m.normalMap, m.roughnessMap, m.metalnessMap], maps, match);
+    return m;
+  };
+  const bright = finish('kestrel','bare');
+  const steel = finish('kestrel','gunmetal');
+  const oxide = finish('kestrel','dark');
+  assert.ok(bright.roughness < steel.roughness && steel.roughness < oxide.roughness);
+  assert.ok(finish('kestrel','paint2').metalness < steel.metalness);
+  const joint = finish('tanker-coupling','esk_tank_insulation','hull');
+  assert.equal(joint.userData.spacefaceMaterialRole,'rubber');
+  assert.ok(joint.roughness > steel.roughness && joint.metalness < .05);
+  assert.equal(finish('crusher-module','esk_struct_alloy','hull').userData.spacefaceMaterialRole,'mechanical');
+  const cut = finish('aftermath-aft-armor-slab','wk_torn');
+  const ash = finish('aftermath-wreck-corvette-engine','wk_scorch_edge');
+  assert.ok(cut.metalness > ash.metalness && cut.roughness < ash.roughness);
+  assert.ok(finish('rock-ice-boulder','stone.frozen').roughness < finish('rock-ice-boulder','stone').roughness);
+});
 
 test('wreck insulation and structural plate stay manufactured at the authored-down tier', () => {
   for (const assetId of ['place_aftermath_wreck_liner_bow_authored_down',
