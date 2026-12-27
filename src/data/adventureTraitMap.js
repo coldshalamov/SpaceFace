@@ -27,7 +27,7 @@ export const ADVENTURE_TRAIT_MAP = freezeDeep([
     training: { careerId: 'hunter', stepId: 'doctrine_pursuit' },
     legality: 'legal',
     collateral: { civilians: 'spread_warning', cargo: 'none' },
-    blurb: 'Mount synchronizer. Fires another full-strength shot beside the first, side by side, on every trigger pull. Heat rises.',
+    blurb: 'Fire two extra bolts, one on each side of the first. Every bolt hits at full strength.',
   },
   {
     traitId: 'mod_piercing_core',
@@ -256,7 +256,7 @@ export const ADVENTURE_TRAIT_MAP = freezeDeep([
     acquisition: ['buy', 'research'],
     legality: 'legal',
     collateral: { civilians: 'wide_cone', cargo: 'none' },
-    blurb: 'Spreads each volley wider. Heat up a little; damage stays the same.',
+    blurb: 'Spread the volley wider. Each shot keeps its full damage.',
   },
   {
     traitId: 'mod_storm_carom',

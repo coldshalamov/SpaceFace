@@ -101,7 +101,7 @@ export const ATTACK_TRAITS = freezeDeep([
       // Parallel layout (fh2-feel-swarm-curve-02): rootCount is the parallel bolt count and
       // laneWu the parallel spacing — 16 WU between neighbouring bolts, centred on the aim
       // line (rank 1: -8/+8, rank 2: -16/0/+16, rank 3: -24/-8/+8/+24). Every bolt
-      // flies the aim heading at full damage. The shot runs 20% hotter per rank.
+      // flies the aim heading at full damage. Player guns ignore heatScale.
       { mode: 'set', target: 'emitter.laneWu', perRank: SWARM_SHOT_LANE_WU },
       { mode: 'mul', target: 'costs.heatScale', perRank: 1.2 },
       { mode: 'add', target: 'constraints.lineageProcBudget', perRank: 4 },
@@ -110,8 +110,8 @@ export const ATTACK_TRAITS = freezeDeep([
     cost: { procBudgetPerRootSibling: 1 },
     triggers: [],
     text: {
-      summary: 'Fire {rank} more bolt(s) side by side with the first. Total heat rises.',
-      detail: 'The "+1 Shot" card: every rank adds one more bolt in a row across the muzzle, all on the aim line, never a fan. Every bolt carries full damage and heat rises 20% per rank. Each extra bolt is generation 0 and draws one lineage proc; the proc budget grows with the row so every bolt can still bounce and pierce. Children do not inherit the extra bolts.',
+      summary: 'Increase the bolt count by {rank}. Bolts fly side by side.',
+      detail: 'Each rank adds one full-strength bolt to the volley. Every bolt can use your bounce and pierce upgrades.',
     },
   },
   {
@@ -492,8 +492,8 @@ export const ATTACK_TRAITS = freezeDeep([
       detailKey: 'trait.mod_herald_fan.detail',
     },
     text: {
-      summary: 'Widen the root volley cone. Heat rises slightly. Damage is unchanged.',
-      detail: 'Adds spread only. No extra roots, no payload scale, no speed grant. You cover a wider lane and pay heat.',
+      summary: 'Cover a wider lane with the same volley.',
+      detail: 'Shots spread farther apart. Each shot keeps its speed and damage.',
     },
   },
   {

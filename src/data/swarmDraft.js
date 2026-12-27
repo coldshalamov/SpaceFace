@@ -134,9 +134,9 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
     blurb: 'A thicker screen between the swarm and your hull, and it rebuilds while you fly.',
   },
   {
-    id: 'sink', defId: 'mod_thermal_sink_s', verb: 'Cool',
+    id: 'sink', defId: 'mod_thermal_sink_s', verb: 'Accelerate',
     kind: 'number', shape: null,
-    blurb: 'Heat leaves the guns so you can hold the trigger.',
+    blurb: 'Shots fly faster. Beams reach farther.',
   },
   {
     id: 'hardener', defId: 'mod_shield_hardener_m', verb: 'Harden',

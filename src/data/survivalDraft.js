@@ -142,7 +142,7 @@ export const SURVIVAL_DRAFT_OFFERS = freezeDeep([
   {
     id: 'cadence', defId: 'wpn_pulse_laser_m', verb: 'Cadence',
     kind: DRAFT_CARD_KIND_NUMBER, shape: null,
-    blurb: 'A bigger energy repeater. Fast and cheap on heat.',
+    blurb: 'Heavier pulse bolts shove targets harder.',
   },
   {
     id: 'sidearm', defId: 'wpn_autocannon_s', verb: 'Sidearm',

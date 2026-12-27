@@ -14,10 +14,36 @@ import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { WEAPONS } from '../src/data/weapons.js';
 import { MODULES } from '../src/data/modules.js';
 import { ADVENTURE_COLLISION_DIVIDEND, ADVENTURE_TRAIT_MAP } from '../src/data/adventureTraitMap.js';
-import { SWARM_CALLIN_CATALOG } from '../src/data/swarmDraft.js';
+import { SWARM_CALLIN_CATALOG, SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
+import { SURVIVAL_DRAFT_OFFERS } from '../src/data/survivalDraft.js';
+import { ATTACK_TRAIT_BY_ID, formatTraitText } from '../src/data/attackTraits.js';
+import { partFacts } from '../src/ui/ship/partFacts.js';
+import { offerCardLines } from '../src/ui/screens/crucibleDraft.js';
 import { ARSENAL_IDENTITIES } from '../src/data/arsenalIdentity.js';
 
 const flightRows = (state) => controlSections(state).find((section) => section[0] === 'Flight')[1];
+
+test('the station distinguishes both Twin Mount ranks and shows what gun upgrades do under held fire', () => {
+  const twin = partFacts('mod_twin_mount');
+  const fan = partFacts('mod_herald_fan');
+  assert.match(partFacts('mod_twin_mount_mk1').sentence, /one bolt/i);
+  assert.match(twin.sentence, /two extra bolts/i);
+  assert.match(fan.sentence, /wider/i);
+  for (const { id, sentence } of [twin, fan]) {
+    const trait = ATTACK_TRAIT_BY_ID[id];
+    assert.equal(sentence, ADVENTURE_TRAIT_MAP.find(row => row.traitId === id).blurb);
+    assert.doesNotMatch([sentence, formatTraitText(trait), trait.text.detail].join(' '), /heat|hotter|cooling/i);
+  }
+});
+
+test('authored gun cards explain the Accelerator and heavy pulses without promising heat relief', () => {
+  const accelerator = offerCardLines(SWARM_DRAFT_OFFERS.find(o => o.id === 'sink'));
+  assert.equal(accelerator.verb, 'Accelerate');
+  assert.match(accelerator.blurb, /faster.*beams.*farther/i);
+  const pulse = SURVIVAL_DRAFT_OFFERS.find(o => o.id === 'cadence');
+  assert.match(offerCardLines(pulse).blurb, /shove/i);
+  assert.doesNotMatch([accelerator.blurb, pulse.blurb].join(' '), /heat|hotter|cooling/i);
+});
 
 test('the rail bank, the Help sheet and the phone deck say the same thing about a power', () => {
   const byAction = Object.fromEntries([...RAIL_SLOTS].map((s) => [s.action, s]));

@@ -9,6 +9,7 @@ import {
 import { BLACK_FLAG_MODULES } from './shipjackEquipment.js';
 import { LINE_HEAD_MODULES } from './lineProgression.js';
 import { ADVENTURE_HOUR_ONE_OFFERS } from './pilotAdventure.js';
+import { ADVENTURE_TRAIT_MAP_BY_ID } from './adventureTraitMap.js';
 import { TWIN_MOUNT_RANK } from './swarmRanks.js';
 // PORT-PRO-FIVE KINETIC CATALYSTS: three mutually exclusive salvage-only utility
 // relics. Records live with the feature so fitting exclusivity stays one writer.
@@ -1098,7 +1099,7 @@ const MODULE_AIR_SENTENCE = Object.freeze({
   mod_thermal_sink_s: 'Your shots fly a quarter faster — less lead, same reach. Beams reach further instead.',
   mod_thermal_sink_m: 'Your shots fly two-fifths faster, and beams reach further.',
   unique_cryo_shroud_sink: 'Your shots fly two-thirds faster, and hit a little harder.',
-  mod_twin_mount: 'Two extra bolts fly beside the first, side by side. The gun runs hotter.',
+  mod_twin_mount: ADVENTURE_TRAIT_MAP_BY_ID.mod_twin_mount.blurb,
   mod_piercing_core: 'A hit keeps going into the hull behind the first.',
   mod_forked_core: 'On its first hit, the shot splits in two weaker shots.',
   mod_bank_shot: 'Shots bounce off stone.',
@@ -1112,7 +1113,7 @@ const MODULE_AIR_SENTENCE = Object.freeze({
   mod_conductive_path: 'Chains jump only to ionized targets. Pair it with an Ion Payload so the chain always has somewhere to go.',
   mod_cryo_payload: 'A hit freezes the steering of the target for a moment and a half: it keeps drifting and can barely turn.',
   mod_cryo_gyros: 'Two orbiting nodes freeze whatever passes close.',
-  mod_herald_fan: 'The volley spreads wider and runs a little hotter. The damage does not change.',
+  mod_herald_fan: ADVENTURE_TRAIT_MAP_BY_ID.mod_herald_fan.blurb,
   mod_storm_carom: 'A bounced hit jumps through up to two more enemies and leaves them ionized. A direct hit cannot jump.',
   mod_sanction_spool: 'A longer line than the Industrial Line Spool. Sold only to captains the Concord trusts.',
   mod_deep_scoop_array_m: 'Draws loose ore in from farther out than any other scoop. Sold only to crews the Collective trusts.',
