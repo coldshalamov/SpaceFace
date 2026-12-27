@@ -69,9 +69,14 @@ export function differingPhysical(sectorId) {
   return KEYS.filter((key) => row[key] !== helios[key]);
 }
 
-/** Belt-rock mass. Optic lattices do not use this — they are not ore. */
+/**
+ * Belt-rock mass, by volume. A fist of a rock is ammunition (8 across the radius: 51 t), a boulder
+ * is a wrecking ball (16: 410 t) and a big one is an anchor (30: 2,700 t). The old straight line
+ * made the smallest rock 500 t, so nothing in the belt could be slung.
+ * Optic lattices do not use this — they are not ore.
+ */
 export function asteroidMass(sectorId, size) {
   const span = Number(size);
-  const base = 200 + (Number.isFinite(span) ? span : 0) * 40;
+  const base = Math.max(6, (Number.isFinite(span) ? span : 0) ** 3 * 0.1);
   return scaleBySector(sectorId, 'rockMass', base);
 }

@@ -69,11 +69,11 @@ test('the signed exponential closes even sub-degree and backwards errors with th
       const error = angle * DEG;
       for (const strength of ['light', 'standard', 'full']) {
         const { active, input, telemetry } = swing({ direction, error: error + 2 * Math.PI, strength });
-        const correction = (strength === 'light' ? 1 : 2) * Math.sign(error)
+        const correction = (strength === 'light' ? 0.5 : 1) * telemetry.yawCeiling * Math.sign(error)
           * Math.expm1(-3.5 * Math.abs(error)) / Math.expm1(-3.5 * Math.PI);
         assert.equal(active, true);
         assert.ok(Math.abs(telemetry.alignmentYawRate - correction) < 1e-12);
-        const expected = Math.max(-2, Math.min(2, direction * 0.25 + correction));
+        const expected = Math.max(-telemetry.yawCeiling, Math.min(telemetry.yawCeiling, direction * 0.25 + correction));
         assert.ok(Math.abs(input.orbitYawRate - expected) < 1e-12);
       }
     }
@@ -112,17 +112,17 @@ test('Flight V3 wires the orbit hold without adding a tether impulse', () => {
 });
 
 
-test('a radial nose still receives the commanded thrust while turning onto the tangent', () => {
+test('a nose pointed straight away hauls: full thrust, and the swing never takes the helm', () => {
   const { player, state, bus } = makeFlightHarness();
   player.rot = 0;
   const flight = Object.create(flightV3Module.flightV3);
   flight.init({ state, bus });
   flight.update(DT, state);
   const { control } = consumePhysicsCommand(player);
-  assert.equal(player._flightFrame.orbitAssist.active, true);
-  assert.equal(player._flightFrame.orbitAssist.swingThrottleScale, 1);
+  assert.equal(player._flightFrame.orbitAssist.active, false);
+  assert.equal(player._flightFrame.orbitAssist.reason, 'hauling');
   assert.ok(control.force.x > 0);
-  assert.ok(control.torque.y > 0);
+  assert.equal(control.torque.y, 0);
 });
 
 test('Flight V3 trims excess swing speed when a tight orbit outruns yaw authority', () => {

@@ -29,7 +29,7 @@
 //      as `input.travelDrive` and only ever SHAPES the governor's cap. The kernel stays pure —
 //      the latch, its timers and its bindings live with the input owner.
 
-import { ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
+import { ORBIT_LINE_YAW_LOCK, ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
 import { clampNumber, finite, positive } from '../math.js';
@@ -1384,7 +1384,8 @@ function computeYawControl(body, input, profile, dt, turnBound = null) {
   const maxYaw = baseYaw * helm;
   // The Line already specifies a physical yaw rate. The helm multiplier still applies to
   // torque authority, while the target rate stays matched to the swing.
-  let targetYawRate = orbitYawRate == null ? turn * maxYaw : clampNumber(orbitYawRate, -baseYaw, baseYaw);
+  let targetYawRate = orbitYawRate == null ? turn * maxYaw
+    : clampNumber(orbitYawRate, -ORBIT_LINE_YAW_LOCK.absoluteYawCap, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
   let leadBounded = false;
   // Nose-vs-path lead. Same-sign yaw eases from full rate at zero slip onto the rate the path
   // is actually turning, and caps there. Excess lead is pulled back. Opposite-sign yaw (turning

@@ -6,6 +6,9 @@ import { numberOr } from '../math.js';
 
 const DEG = Math.PI / 180;
 const MIN_TANGENTIAL_SPEED = 1; // m/s relative to the anchor
+// Nose this close to straight away from the load, and barely crossing it, is a haul, not a swing.
+const HAUL_NOSE_COS = Math.cos(32 * DEG);
+const HAUL_MAX_CROSS_SPEED = 45; // m/s relative to the anchor
 const OUTWARD_BASE = 4 * DEG;
 const OUTWARD_MAX = 15 * DEG;
 // A taut spring breathes even on a steady burn. At a 10% inward component
@@ -30,8 +33,32 @@ export const ORBIT_ASSIST_STRENGTH = Object.freeze({
 // disengages the assist upstream, so the bonus leaves with it.
 export const ORBIT_ON_LINE_ACCEL_MULT = 1.15;
 
+// Held thrust keeps winding a swing up to this many times cruise, measured between the two bodies.
+export const SWING_SPEED_OF_CRUISE = 2.7;
+
+// The line's drive pushes the load the other way round the shared centre, so the pair is a couple:
+// it spins up like a binary star instead of dragging its middle sideways. Heavier loads draw a
+// bigger share of the drive, up to a limit, and still answer slower. Force per unit of ship push.
+export const LINE_DRIVE = Object.freeze({ maxShare: 2.6, maxLoadAccel: 240, massRatioLimit: 45, fadeSpeed: 60 });
+
+/** Push the load round the swing. Writes the planar force to `out` and returns its size, 0 for none. */
+export function lineDriveForce(orbit, profile, { hostMass, loadMass, throttle, boost }, out) {
+  if (!(hostMass > 0) || !(loadMass > 0) || !(throttle > 0) || loadMass > hostMass * LINE_DRIVE.massRatioLimit) return 0;
+  const room = clamp(orbitDriveHeadroom(orbit, profile, boost) / LINE_DRIVE.fadeSpeed, 0, 1);
+  const aligned = Math.max(0, Math.cos(orbit.headingError));
+  const share = clamp(loadMass / (hostMass * 2), 1, LINE_DRIVE.maxShare);
+  const force = Math.min(loadMass * LINE_DRIVE.maxLoadAccel,
+    hostMass * positive(profile.mainAccel) * share) * Math.min(1, throttle) * room * aligned;
+  if (!(force > 0)) return 0;
+  out.x = -Math.cos(orbit.tangent) * force;
+  out.z = -Math.sin(orbit.tangent) * force;
+  return force;
+}
+
 export const ORBIT_LINE_YAW_LOCK = Object.freeze({
   absoluteYawCap: 6.0, // SANE_MAX_YAW_RATE in sg02DynamicBodyOwner
+  hullShare: 1.3,      // a taut line helps haul the nose round, past what the hull's own jets manage
+  floor: 3.6,          // so a slow-nosed hauler can still wind up a swing
   governorMargin: 0.95,
 });
 
@@ -82,6 +109,11 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   // Once swinging, let the opposite key countersteer immediately.
   const swinging = tangentialSpeed > MIN_TANGENTIAL_SPEED;
   if (!heldTurn && !swinging) return inactive('not-orbiting');
+  // Point away to haul, point across to swing. A swing's own nose never comes this near the line.
+  if (!heldTurn && tangentialSpeed < HAUL_MAX_CROSS_SPEED
+      && (x * Math.cos(numberOr(host.rot)) + z * Math.sin(numberOr(host.rot))) / radius > HAUL_NOSE_COS) {
+    return inactive('hauling');
+  }
   const direction = heldTurn || Math.sign(signedSpeed);
   const radialSpeed = (x * vx + z * vz) / radius;
   const tilt = clamp(OUTWARD_BASE - RADIAL_GAIN * radialSpeed / Math.max(MIN_TANGENTIAL_SPEED, tangentialSpeed), 0, OUTWARD_MAX);
@@ -93,7 +125,8 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const desiredHeading = wrapAngle(tangent - direction * tilt);
   const headingError = wrapAngle(desiredHeading - numberOr(host.rot));
   const hullMaxYawRate = positive(options.profile?.maxYawRate, 2.5);
-  const yawCeiling = Math.min(hullMaxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+  const yawCeiling = Math.min(Math.max(hullMaxYawRate * ORBIT_LINE_YAW_LOCK.hullShare, ORBIT_LINE_YAW_LOCK.floor),
+    ORBIT_LINE_YAW_LOCK.absoluteYawCap);
 
   // The tangent rotates at v_t / r even with perfect aim. Only scale the
   // extra yaw needed to close the shortest signed angle to that moving target.
@@ -117,9 +150,10 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 
 // Speed still available along the chosen tangent in the anchor frame.
 export function orbitDriveHeadroom(orbit, profile, boost) {
-  const tracking = (boost ? .95 : .8) * orbit.yawCeiling * orbit.radius;
+  // A pilot still has to see and shoot through the spin, so a short line stops winding sooner.
+  const tracking = Math.min((boost ? .97 : .88) * orbit.yawCeiling, boost ? 5.2 : 4.3) * orbit.radius;
   const cruise = positive(profile.combatSpeed, 195);
-  const limit = Math.min(tracking, cruise * 1.55 * (boost ? positive(profile.boostSpeedMult, 1.55) : 1));
+  const limit = Math.min(tracking, cruise * SWING_SPEED_OF_CRUISE * (boost ? positive(profile.boostSpeedMult, 1.55) : 1));
   return Math.max(0, limit - orbit.direction * orbit.orbitalYawRate * orbit.radius);
 }
 

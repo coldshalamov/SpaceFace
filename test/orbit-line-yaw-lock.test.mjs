@@ -35,22 +35,21 @@ test('the line-lock ceiling mirrors the physics owner absolute yaw clamp', () =>
   assert.equal(ORBIT_LINE_YAW_LOCK.absoluteYawCap, SANE_MAX_YAW_RATE);
 });
 
-test('a fast short-line swing retains the fitted hull yaw ceiling', () => {
+test('a taut line hauls the nose round a little faster than the hull turns alone', () => {
   const r = orbitStep({ radius: 36, speed: 200 });     // 5.56 rad/s, far past a 2.65 rad/s hull
   assert.equal(r.active, true);
   const omega = 200 / 36;
   assert.ok(Math.abs(r.telemetry.orbitalYawRate - omega) < 1e-9);
-  assert.equal(r.telemetry.maxYawRate, r.telemetry.hullMaxYawRate);
-  assert.equal(r.telemetry.hullMaxYawRate, 2.646);
-  assert.equal(r.telemetry.desiredYawRate, r.telemetry.hullMaxYawRate,
-    'orbital feed-forward stays bounded by the fitted ship turn rate');
+  assert.equal(r.telemetry.hullMaxYawRate, 2.646, 'the hull itself is unchanged');
+  assert.equal(r.telemetry.yawCeiling, Math.max(ORBIT_LINE_YAW_LOCK.floor, 2.646 * ORBIT_LINE_YAW_LOCK.hullShare));
+  assert.equal(r.telemetry.maxYawRate, r.telemetry.yawCeiling);
+  assert.equal(r.telemetry.desiredYawRate, r.telemetry.yawCeiling, 'orbital feed-forward stays bounded');
   assert.equal(r.telemetry.saturated, true);
-  assert.equal(r.telemetry.yawCeiling, r.telemetry.hullMaxYawRate);
 });
 
-test('a swing the hull can already follow borrows nothing', () => {
+test('a swing the hull can already follow asks for no more than it needs', () => {
   const r = orbitStep({ radius: 220, speed: 150 });    // 0.68 rad/s
-  assert.equal(r.telemetry.maxYawRate, 2.646);
+  assert.ok(Math.abs(r.telemetry.desiredYawRate) < 2.646);
 });
 
 test('a slack line cannot lend yaw or the loaded-line speed allowance', () => {

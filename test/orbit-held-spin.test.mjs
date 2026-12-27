@@ -83,7 +83,8 @@ for (const direction of [-1, 1]) {
     test(`W catches and holds a taut swing from ${degrees}° off tangent (sign ${direction})`, async t => {
       const error = degrees * DEG;
       const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error });
-      const ceiling = Math.min(profile.maxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+      const ceiling = Math.min(Math.max(profile.maxYawRate * ORBIT_LINE_YAW_LOCK.hullShare, ORBIT_LINE_YAW_LOCK.floor),
+        ORBIT_LINE_YAW_LOCK.absoluteYawCap);
       const deadline = error / ceiling + 0.4;
       key('KeyW', true);
       let initialRate, rate, start, lastOutside = 0, peak = 0;
@@ -170,8 +171,9 @@ test('untethered flight replay keeps the pre-change trajectory', async (t) => {
   }
   // The value first pinned here (c0a5be30...) does not reproduce even at its own commit (Node 24.22.3).
   // The source at 267fdd02b7, at its parent, around 40315e2406 and d9108210a5, and at 4d51acf178
-  // all replay to this hash, so this is the pre-change trajectory and none of those moved it.
-  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'b58c5ed5735c7ebff45850fc07dd1fbf6e030e2882556e3a5f93f9da0836e8a0');
+  // all replayed to b58c5ed5..., so none of those moved it. 654635cb3c moved it on purpose:
+  // a turn's path bends only as hard as the drive can push.
+  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'b2bf9e7f5e175476a9588ebf7c5aa1402128772b82c7a18e26217b44f40f7d32');
 });
 
 test('every fitted hull leads the visible player line forward', () => {

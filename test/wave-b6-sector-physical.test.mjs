@@ -22,7 +22,8 @@ const SHORT = { speed: 100, commissionS: 1, departS: 1, approachS: 1, workS: 2, 
 
 test('each of six sectors differs from Helios by exactly one physical ratio', () => {
   assert.deepEqual(differingPhysical(HELIOS_SECTOR_ID), []);
-  assert.equal(asteroidMass(HELIOS_SECTOR_ID, 10), 600, 'Helios rock mass is the old 200+size*40');
+  assert.equal(asteroidMass(HELIOS_SECTOR_ID, 10), 100, 'rock mass goes by volume');
+  assert.equal(asteroidMass(HELIOS_SECTOR_ID, 20), 800, 'twice across is eight times the mass');
   const seen = new Map();
   for (const id of B6_SECTOR_IDS) {
     const keys = differingPhysical(id);
@@ -33,10 +34,10 @@ test('each of six sectors differs from Helios by exactly one physical ratio', ()
     seen.set(id, { key, ratio });
     console.log(`${id} ${key} ${ratio}× Helios`);
   }
-  assert.equal(asteroidMass('sector_ceres_belt', 10), 600);
+  assert.equal(asteroidMass('sector_ceres_belt', 10), 100);
   assert.equal(sectorPhysical('sector_ceres_belt').patrolResponse, 1.6);
-  assert.equal(asteroidMass('sector_vesta_forge', 10), 1320);
-  assert.equal(asteroidMass('sector_io_reach', 10), 390);
+  assert.ok(Math.abs(asteroidMass('sector_vesta_forge', 10) - 220) < 1e-9);
+  assert.equal(asteroidMass('sector_io_reach', 10), 65);
   const heliosDelay = authorityResponsePolicy(0.42).dispatchDelayS;
   assert.equal(scaleBySector('sector_pallas_drift', 'patrolResponse', heliosDelay), heliosDelay * 1.75);
   assert.equal(seen.size, 6);

@@ -43,7 +43,7 @@ import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propuls
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
-import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
+import { lineDriveForce, orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
@@ -874,6 +874,13 @@ export const flightV3 = {
       };
     }
     if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
+    if (writeControl && input.orbitDrive && orbitAnchor && tether.phase !== 'slack'
+      && orbitAnchor.physicsBody?.dynamic !== false && lineDriveForce(input.orbitDrive, profile, {
+      hostMass: body.mass, loadMass: finite(orbitAnchor.physicsBody?.mass, finite(orbitAnchor.mass)),
+      throttle: input.throttle, boost: boosting,
+    }, _lineDrive)) {
+      queuePhysicsImpulse(orbitAnchor, { x: _lineDrive.x * dt, y: 0, z: _lineDrive.z * dt });
+    }
     finishDrive(entity, input, result, profile, dt, boosting, entity, chase);
     if (saucer) entity.bank = 0;
     const frame = entity._flightFrame || (entity._flightFrame = {});
@@ -1566,6 +1573,7 @@ function travelDriveCooldownInput(drive) {
 // modifiers out of the NPC solver. Only velocity is borrowed from the live hull.
 const _npcBody = { vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1 };
 const _craftResults = new WeakMap();
+const _lineDrive = { x: 0, z: 0 };
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };

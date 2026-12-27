@@ -1,3 +1,4 @@
+import { ORBIT_LINE_YAW_LOCK } from '../src/core/flight/orbitAssist.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -60,7 +61,7 @@ test('a backwards-facing tethered swing trims onto the tangent, bounded and the 
   }
 });
 
-test('near-tangent orbital trim remains useful, bounded, and inside the hull yaw authority', () => {
+test('near-tangent orbital trim remains useful and inside what the taut line lends', () => {
   for (const direction of [-1, 1]) {
     const run = fixture({ direction, rot: direction * (Math.PI / 2 - 0.15) });
     const { assist } = run.step();
@@ -68,8 +69,8 @@ test('near-tangent orbital trim remains useful, bounded, and inside the hull yaw
     assert.equal(Math.sign(assist.desiredYawRate), direction);
     assert.ok(Math.abs(assist.alignmentYawRate) <= assist.yawCeiling);
     const fast = fixture({ direction, rot: direction * Math.PI / 2, radius: 30, speed: 150 }).step();
-    assert.ok(Math.abs(fast.assist.desiredYawRate) <= fast.assist.hullMaxYawRate + 1e-9,
-      'the rope does not change the fitted hull turn rate');
+    assert.ok(Math.abs(fast.assist.desiredYawRate) <= fast.assist.yawCeiling + 1e-9);
+    assert.ok(fast.assist.yawCeiling <= ORBIT_LINE_YAW_LOCK.absoluteYawCap);
   }
 });
 

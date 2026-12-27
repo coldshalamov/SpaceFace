@@ -27,6 +27,8 @@ const LOAD_STRETCH_RATIO = 0.05;
 // omega * dt bound for the load-scaled stiffness (semi-implicit Euler at 60 Hz is stable below 2;
 // half of one keeps the damping impulse under the body's own momentum as well).
 const STABLE_OMEGA_DT = 0.5;
+// Most yaw one step of line load may add to what it holds, rad/s.
+const LOAD_TURN_STEP = 0.45;
 // While the pilot actively reels in (holds G / negative reelDelta), the winch hauls harder so a
 // thrusting target can't cancel the pull by matching the spring force. This multiplier is GATED to
 // active reel only — it does not affect neutral auto-hold or slingshot capture, so the massline-feel
@@ -47,7 +49,9 @@ const TWIN_BRIDLE_TENSION_OVERSHOOT = 1.05;
 // A player cut spends remaining whip PE. Occupational cleanup and load-breaks do not.
 const PLAYER_WHIP_RELEASE_REASONS = new Set(['tether_cut', 'cut']);
 const SPRING_TUNES = Object.freeze({
-  tether_standard: Object.freeze({ K: 140, zeta: 0.95, captureS: 0.35, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 }),
+  // Underdamped with a short catch: the line snaps taut, the ship bucks against the load once or
+  // twice and settles. At 0.95 / 0.35 s it could only drag, which read as a brake.
+  tether_standard: Object.freeze({ K: 140, zeta: 0.5, captureS: 0.12, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 }),
   attachment_massline: Object.freeze({ K: 170, zeta: 0.90, captureS: 0.30 }),
 });
 
@@ -738,14 +742,35 @@ function worldAnchorInto(out, rec, local) {
 
 function applyAttachmentImpulse(attachment, impulseA, impulseB, source, target) {
   if (attachment && attachment.defId === 'tether_standard') {
-    // The standard Massline owns only the radial constraint. Steering, speed policy and release
-    // velocity remain with the ordinary flight controller and the player's actual momentum.
+    // The pilot's end pulls through the centre, so the line never takes the helm. The load is held
+    // where it was grabbed: a yank off its centre turns it, and it swings grip-first behind the ship.
     applyCenterImpulse(attachment.owner, impulseA);
     applyCenterImpulse(attachment.target, impulseB);
+    turnLoadToLine(attachment, impulseB, target);
     return;
   }
   applyImpulseAtPoint(attachment.owner, impulseA, source);
   applyImpulseAtPoint(attachment.target, impulseB, target);
+}
+
+const _loadTurn = { x: 0, y: 0, z: 0 };
+// A stiff line on a short lever can ask for more turn in one step than the step can follow. Keep
+// each step's share small and bleed a little of the swing, so a load wags and then trails the line.
+function turnLoadToLine(attachment, impulse, point) {
+  const rec = attachment.target;
+  if (!rec?.spec?.dynamic || !rec.body || !recordTakesOffCentreImpulse(rec)) return;
+  const inverse = rec.body.effectiveWorldInvInertia().m22;
+  if (!(inverse > 0)) return;
+  const com = rec.body.worldCom();
+  const dx = point.x - com.x, dz = point.z - com.z;
+  const pull = Math.hypot(impulse.x, impulse.z), arm = Math.hypot(dx, dz);
+  if (!(pull > 0) || !(arm > 1e-3)) return;
+  // Planar yaw is positive from +X toward +Z, the negative of the right-handed Y torque.
+  const kick = (dz * impulse.x - dx * impulse.z) * inverse;
+  const spin = finite(rec.body.angvel().y);
+  const bleed = Math.min(0.08, pull * arm * inverse * 0.35) * spin;
+  _loadTurn.y = (clamp(kick, -LOAD_TURN_STEP, LOAD_TURN_STEP) - bleed) / inverse;
+  rec.body.applyTorqueImpulse(_loadTurn, true);
 }
 
 function applyCenterImpulse(rec, impulse) {
