@@ -49,6 +49,43 @@ function lamp([pos,aim,width,length,circuit,gain]) {
   const samples = [-5.4,-.7,4.7].map(x=>source.clone().addScaledVector(across,x));
   return { source, distance, across, along, axis, samples, width, length, circuit, gain };
 }
+
+// The Vigil's fourth channel is the sky reaching the *room*, independent
+// of which circuits are alive. Keep the raking shaft through the broken
+// roof. A small sky disc softens distant shadows and stays crisp against
+// the steel. A much wider hemisphere distinguishes an open patch of deck
+// from the dark joint at the foot of a rib inside the same shadow.
+function vaultSky(tree, sun) {
+  const tangent = V().crossVectors(sun, V(0,1,0)).normalize();
+  const bitangent = V().crossVectors(tangent, sun);
+  const disc = [tangent, bitangent].flatMap(axis =>
+    [-.072,.072].map(r => sun.clone().addScaledVector(axis,r).normalize()));
+  const sky = Array.from({length:12}, (_, i) => {
+    const angle = i*2.399963229728653, r = Math.sqrt((i+.5)/12);
+    return V(r*Math.cos(angle),Math.sqrt(1-r*r),r*Math.sin(angle));
+  });
+  const ray = new T.Ray();
+  return p => {
+    ray.origin.copy(p);
+    ray.direction.copy(sun);
+    let beam = tree.raycastFirst(ray,T.DoubleSide,.78,234) ? 0 : .44;
+    for (const dir of disc) {
+      ray.direction.copy(dir);
+      if (!tree.raycastFirst(ray,T.DoubleSide,.78,234)) beam += .14;
+    }
+    let open = 0;
+    for (const dir of sky) {
+      ray.direction.copy(dir);
+      const hit = tree.raycastFirst(ray,T.DoubleSide,.78,86);
+      // Close occluders cut almost all fill, remote ones admit a
+      // little reflected light. Leave the emergency pools independent.
+      open += hit ? .34*ease(hit.distance/86) : 1;
+    }
+    open /= sky.length;
+    return Math.round(255*(.68*beam*(.65+.35*open) + .32*open*open));
+  };
+}
+
 function bake(key,layout,mesh) {
   const [nx,ny,nz]=layout.size;
   const [cx,cy,cz]=layout.center;
@@ -59,6 +96,7 @@ function bake(key,layout,mesh) {
   const lights=layout.lamps.map(lamp);
   const energy=new Float32Array(3);
   const dc=V(), off=V(), keyDirection=V(.61,.78,-.32).normalize();
+  const sky = key === 'vigilant' ? vaultSky(tree,keyDirection) : null;
   const litCount=new Uint32Array(3);
   for(let z=0;z<nz;z++) for(let y=0;y<ny;y++) for(let x=0;x<nx;x++) {
     p.set(cx+hx*((2*x+1)/nx-1), cy+hy*((2*y+1)/ny-1), cz+hz*((2*z+1)/nz-1));
@@ -94,9 +132,12 @@ function bake(key,layout,mesh) {
       if(data[k+c]) litCount[c]++;
     }
     // Raking skylight leaking through a damaged roof and its side braces.
-    ray.set(p,keyDirection);
-    const hit=tree.raycastFirst(ray,T.DoubleSide,.78,234);
-    data[k+3]=hit ? Math.round(55*saturate(hit.distance/72)) : 255;
+    if (sky) data[k+3] = sky(p);
+    else {
+      ray.set(p,keyDirection);
+      const hit=tree.raycastFirst(ray,T.DoubleSide,.78,234);
+      data[k+3]=hit ? Math.round(55*saturate(hit.distance/72)) : 255;
+    }
   }
   if(litCount.some(n=>n<1000)) throw Error('Obscured emitter in '+key+' '+litCount);
   const stored=gzipSync(data,{level:9});
