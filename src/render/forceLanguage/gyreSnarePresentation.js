@@ -478,7 +478,7 @@ void main() {
 `;
 
 // Coverage-only geometry for a pull glow: the rim band (annulus 0.90-1.03)
-// plus one narrow wedge along local +x (r 0.42-0.90, +-0.16 rad) for the
+// plus one narrow wedge along local +x (r 0.42-0.90) for the
 // streak — ~1.2x the hairline annulus footprint, not a filled disc. Built
 // once and shared by every pool slot; the mesh's own rotation.y aims the
 // wedge at the maw each frame, so coverage never depends on the aim direction.
@@ -489,7 +489,7 @@ function spotCoverageGeometry() {
   const idx = [];
   const BAND_SEG = 48;
   for (let i = 0; i <= BAND_SEG; i++) {
-    const a = (i / BAND_SEG) * Math.PI * 2;
+    const a = i === BAND_SEG ? 0 : (i / BAND_SEG) * Math.PI * 2;
     const c = Math.cos(a), s = Math.sin(a);
     pos.push(c * 0.9, s * 0.9, 0, c * 1.03, s * 1.03, 0);
   }
@@ -497,16 +497,20 @@ function spotCoverageGeometry() {
     const b = i * 2;
     idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
   }
-  const wedgeBase = pos.length / 3;
-  const WEDGE_SEG = 3, HALF = 0.16;
-  for (let i = 0; i <= WEDGE_SEG; i++) {
-    const a = -HALF + (i / WEDGE_SEG) * HALF * 2;
-    const c = Math.cos(a), s = Math.sin(a);
-    pos.push(c * 0.42, s * 0.42, 0, c * 0.9, s * 0.9, 0);
+  // Tile each half against the exact rim chord. A separately sampled arc
+  // at the same radius leaves a gap on axis and double-lights its flanks.
+  const inner = pos.length / 3;
+  // At x = 0.94 - 1/2.6 the widest filtered streak reaches 0.083.
+  // Keep the side outside that support as it narrows toward the rim.
+  const HALF = 0.17;
+  for (let i = -2; i <= 2; i++) {
+    const a = i * HALF / 2;
+    pos.push(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0);
   }
-  for (let i = 0; i < WEDGE_SEG; i++) {
-    const b = wedgeBase + i * 2;
-    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+  for (let side = 0; side < 2; side++) {
+    const b = inner + side * 2;
+    const rim = side === 0 ? (BAND_SEG - 1) * 2 : 0;
+    idx.push(b, rim, b + 1, b + 1, rim, rim + 2, b + 1, rim + 2, b + 2);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

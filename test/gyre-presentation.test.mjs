@@ -21,6 +21,32 @@ function fixture() {
   return { scene, view, state, step };
 }
 
+test('Gyre pull streak and additive rim cover their join exactly once', () => {
+  const { view } = fixture();
+  try {
+    const { attributes, index } = view._basinGlows[0].geometry;
+    const triangle = new THREE.Triangle();
+    const coverage = (x, z) => {
+      const sample = new THREE.Vector3(x, 0, z);
+      let count = 0;
+      for (let i = 0; i < index.count; i += 3) {
+        triangle.a.fromBufferAttribute(attributes.position, index.getX(i));
+        triangle.b.fromBufferAttribute(attributes.position, index.getX(i + 1));
+        triangle.c.fromBufferAttribute(attributes.position, index.getX(i + 2));
+        if (triangle.containsPoint(sample)) count++;
+      }
+      return count;
+    };
+    for (const side of [-1, 1]) {
+      assert.equal(coverage(0.8992, side * 0.004), 1, 'no gap near the streak axis');
+      assert.equal(coverage(0.89865, side * 0.0215), 1, 'no double light at the flank');
+      assert.equal(coverage(0.556, side * 0.083), 1, 'widest filtered tail stays inside the wedge');
+    }
+  } finally {
+    view.dispose();
+  }
+});
+
 test('Gyre keeps strain at the mouth when motion is disabled and sheds it on release', () => {
   const { view, state, step } = fixture();
   state.settings.video = { motionReduce: true };
