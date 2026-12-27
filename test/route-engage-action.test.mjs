@@ -26,6 +26,7 @@ import { createBus } from '../src/core/eventBus.js';
 import {
   readRouteExecutorForMap,
   resolveRouteEngageAction,
+  applyMapEngage,
   emitRouteEngageAction,
   emitGalaxyMapPrimaryAction,
 } from '../src/ui/chart/chartScreen.js';
@@ -118,6 +119,23 @@ test('a known contract destination turns the dead control into the PLOT itself',
   const bus = busSpy();
   assert.equal(emitRouteEngageAction(bus, a), true);
   assert.deepEqual(bus.events, [{ type: 'world:requestRoute', payload: { targetSectorId: 'sector_tethys_junction', mode: 'fuel' } }]);
+});
+
+test('selecting the Cathedral in Ceres no longer offers a bright return trip to Helios', () => {
+  const state = {
+    world: { currentSectorId: 'sector_ceres_belt' },
+    missions: { active: [{ id: 'm1', status: 'active', destSectorId: 'sector_helios_prime' }] },
+    ui: { trackedMissionId: 'm1' },
+    nav: { route: null },
+  };
+  const selection = { kind: 'poi', name: 'Wreck Cathedral', sectorId: 'sector_ceres_belt' };
+  const bus = busSpy();
+  assert.equal(resolveRouteEngageAction(state).event, 'world:requestRoute');
+  assert.equal(resolveRouteEngageAction(state, selection).visible, false);
+  assert.equal(applyMapEngage({ key: 'g', state, selection, bus }), false);
+  assert.deepEqual(bus.events, []);
+  state.nav.route = makeRealRoute(1);
+  assert.equal(resolveRouteEngageAction(state, selection).event, 'nav:engageRoute');
 });
 
 test('the contract-destination plot is not offered when the destination is the current sector', () => {

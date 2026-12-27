@@ -3167,7 +3167,7 @@ export function emitGalaxyMapPrimaryAction(bus, action) {
  *
  * @returns {{visible:boolean, enabled:boolean, label:string, reason:string, event:string|null}}
  */
-export function resolveRouteEngageAction(state) {
+export function resolveRouteEngageAction(state, selection = null) {
   const nav = state && state.nav;
   const executor = executorForPlottedRoute(nav && nav.executor, nav && nav.route);
   const status = executor && executor.status;
@@ -3195,6 +3195,9 @@ export function resolveRouteEngageAction(state) {
   }
 
   if (!nav.route) {
+    // A selected mark already has its own destination. Never put an
+    // unrelated contract plot or its keyboard shortcut under that mark.
+    if (selection) return hidden;
     // A known contract destination with nothing plotted is the ONE case where this control can act
     // without a selection: the destination already exists (ADR D4), so the primary key becomes the
     // plot itself instead of a disabled dead end. Plot stays separate from engage (ADR D6) — this
@@ -3266,12 +3269,12 @@ function titleCasePhase(phase) {
  * Keyboard (`g`) and pad (`accept`) both reach route engage. Unavailable routes do not emit.
  * @returns {boolean}
  */
-export function applyMapEngage({ key, pad, state, bus } = {}) {
+export function applyMapEngage({ key, pad, state, bus, selection } = {}) {
   const spec = MAP_CONTROLS.engage;
   const keyHit = key && String(key).toLowerCase() === spec.key;
   const padHit = pad === spec.pad;
   if (!keyHit && !padHit) return false;
-  return emitRouteEngageAction(bus, resolveRouteEngageAction(state));
+  return emitRouteEngageAction(bus, resolveRouteEngageAction(state, selection));
 }
 
 /** Emit the resolved engage/disengage intent. Returns false when the action is unavailable. */
@@ -5764,7 +5767,7 @@ _stepAnimation(now, dtSec = 0) {
     // map-close key; Enter/Space/letters/slash keep their native text-entry behavior.
     if (textEntry && key !== 'escape') return false;
 
-    if (applyMapEngage({ key, state: (ctx || this._ctx) && (ctx || this._ctx).state, bus: (ctx || this._ctx) && (ctx || this._ctx).bus })) {
+    if (applyMapEngage({ key, selection: this._selectedTarget, state: (ctx || this._ctx) && (ctx || this._ctx).state, bus: (ctx || this._ctx) && (ctx || this._ctx).bus })) {
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
       this._updateEngageControl();
       return true;
@@ -8326,7 +8329,7 @@ _stepAnimation(now, dtSec = 0) {
   // wants to watch the first leg acquire before leaving the chart.
   _activateRouteEngage() {
     if (!this._ctx || !this._ctx.bus) return;
-    const action = resolveRouteEngageAction(this._ctx.state);
+    const action = resolveRouteEngageAction(this._ctx.state, this._selectedTarget);
     if (!emitRouteEngageAction(this._ctx.bus, action)) return;
     this._updateEngageControl();
   },
@@ -8339,7 +8342,7 @@ _stepAnimation(now, dtSec = 0) {
     const btn = this._engageButton || this._root.querySelector('#gm-engage-route-btn');
     const reasonEl = this._engageReason || this._root.querySelector('#gm-engage-reason');
     if (!btn) return;
-    const action = resolveRouteEngageAction(this._ctx && this._ctx.state);
+    const action = resolveRouteEngageAction(this._ctx && this._ctx.state, this._selectedTarget);
     if (btn.hidden !== !action.visible) btn.hidden = !action.visible;
     if (btn.disabled !== !action.enabled) btn.disabled = !action.enabled;
     if (btn.textContent !== action.label) {

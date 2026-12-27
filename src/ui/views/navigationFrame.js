@@ -132,7 +132,7 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
                stays on the glass no matter how tall the tab strip or the selection body runs. -->
           <div class="gm-inspector-actions">
             <div class="gm-ins-note" id="gm-jump-customs" aria-live="polite" hidden></div>
-            <button class="gm-ins-btn k-word k-word--emph" id="gm-set-course-btn" type="button" aria-describedby="gm-jump-customs" hidden disabled>Set Waypoint</button>
+            <button class="gm-ins-btn k-word k-word--primary" id="gm-set-course-btn" type="button" aria-describedby="gm-jump-customs" hidden disabled>Set Waypoint</button>
             <!-- SECONDARY PLOT (ADR D6). Contextual, never permanent: it reveals ONLY when the
                  primary action is a commitment — "Set Course & Jump" for an adjacent sector — and
                  stays hidden whenever the primary already IS "Plot Course", so the chart never
