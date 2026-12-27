@@ -7,7 +7,7 @@
  *            bends the jet — it flows back onto the bell instead of swinging rigidly with the hull.
  *   contrail Immutable history of positions the ship actually occupied: the long bright wake.
  *   forge    The steady collar aligned to the current nozzle axis.
- *   throat   Small billboarded discs at each bell for the searing over-range hot spot.
+ *   throat   Fitted annular discharge channels with a recessed hub and a hot cathode.
  *   path     Live-head sampler kept for diagnostics and the cold-drive sleep gate. Its legacy
  *            hidden "snake" strip mesh was dead weight (force-hidden, no consumers) and is deleted.
  *
@@ -15,7 +15,7 @@
  * streams out of it. Nothing here is a texture sliding along a static mesh.
  */
 import * as THREE from 'three';
-import { LIVING_NOISE_GLSL } from '../../vfx/livingMaterial.glsl.js';
+import { getEngineProfileBase } from '../../vfxProfiles.js';
 import { createPathSampler } from './pathSampler.js';
 import { PlasmaRibbonPlume, STATION_COUNT } from '../ribbon/plasmaRibbons.js';
 import { ContrailTrail, resolveContrailSpin } from '../ribbon/contrailTrail.js';
@@ -37,27 +37,19 @@ import { resolveDyingDrive } from './dyingDrive.js';
 import { entityPhaseOffset } from './continuousPlume.js';
 import { resolveShipHullLengthWU, MAX_BOOST_TRAIL_HULL_MULT } from '../thrusterAllocator.js';
 
-// Nozzle-interior glow: the hot throat INSIDE the bell (reference: engine cores are lit from
-// within). One camera-facing disc per socket, depth-tested so the hull occludes it from the bow;
-// additive, tight HDR core + bell-interior ring + soft halo. Not a trail billboard — the nozzle
-// lamp. v29: the interior is machinery, not a decal — the bell wall catches drive light as a
-// ring with gas spokes scrubbing it, the combustion face is mottled and slowly turns over, and
-// the whole lamp runs hotter with the envelope. Structure earns the brightness the owner asked
-// for; radius stays bound (an oversized disc reads as a white ball stuck on the hull).
+// The cathode, hub, channel and outer wall are one surface of revolution. The
+// white line is a raised discharge channel: it foreshortens with the actual bell
+// and leaves a bright crescent visible even when the pilot looks straight down.
 const THROAT_VERT = /* glsl */`
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    // One instance per bell: the instance carries the bell position, the camera-facing turn and the
-    // lamp radius, so every throat of the drive is one submission.
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `;
 const THROAT_FRAG = /* glsl */`
-  ${LIVING_NOISE_GLSL}
   precision mediump float;
   varying vec2 vUv;
-  uniform float uTime;
   uniform vec3 uColor;
   uniform vec3 uCoreColor;
   uniform float uDrive;
@@ -66,37 +58,22 @@ const THROAT_FRAG = /* glsl */`
   uniform float uRadiance;
 
   void main() {
-    vec2 p = vUv * 2.0 - 1.0;
-    float r = length(p);
-    if (r > 1.0) discard;
-    float ang = atan(p.y, p.x);
-    // Searing core: white-hot gas at the throat, saturated through the tone mapper.
-    float core = exp(-r * r * 7.5);
-    // Bell-interior wall: an annulus at the lip that only truly lights once the drive is live,
-    // broken into gas spokes scrubbing the wall. Two incommensurate spoke frequencies so it
-    // never reads as a machined spline. At idle the wall stays dark metal (ring ~0.10).
-    float ring = exp(-pow(abs(r - 0.66) * 4.2, 2.0))
-      * (0.10 + uDrive * 0.30 + uBoost * 0.14)
-      * (0.62 + 0.38 * (0.5 + 0.5 * sin(ang * 9.0 + uTime * 0.9))
-        * (0.55 + 0.45 * (0.5 + 0.5 * sin(ang * 5.0 - uTime * 0.53))));
-    float halo = exp(-r * 2.6) * 0.3;
-    // Combustion face: slow mottle that turns over as the burn churns — interior detail, not a
-    // strobe (micro-flicker below stays small on purpose).
-    vec2 chamber=p*3.2+sfLivingCurl(p*1.7+vec2(uTime*.29,-uTime*.19))*.35;
-    float combustion=sfLivingPotential(chamber-vec2(uTime*.47,0.0)).x;
-    float mottle = .78 + .28 * combustion;
-    float rim = 1.0 - smoothstep(0.72, 1.0, r);
-    float fl = .92 + .08 * combustion; // local turnover, no 37/91-radian strobe
-    // Lit from nothing: the lamp ramps in with the chamber heat instead of switching on at 30% of
-    // its brightness (and, symmetrically, dims away instead of being switched off at 30%).
+    // v is the profile station. Fine collector marks belong on the metal
+    // outside the continuous channel and disappear before they can alias.
+    float station = vUv.y * 8.0;
+    float channel = abs(station - 5.5);
+    float ring = 1.0 - smoothstep(0.46, 1.1, channel);
+    float cathode = 1.0 - smoothstep(0.9, 1.7, station);
+    float fins = 0.5 + 0.5 * cos(vUv.x * 87.96459);
+    fins = mix(fins, 0.5, smoothstep(0.012, 0.04, fwidth(vUv.x)));
+    float skirt = smoothstep(6.7, 7.2, station) * (1.0 - smoothstep(7.2, 8.0, station));
+    float spill = 0.38 / (1.0 + 2.8 * channel * channel) + skirt * (0.08 + 0.29 * fins);
     float lit = smoothstep(0.0, 0.45, uDrive);
-    float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * lit;
-    float i = (core * 0.85 + ring + halo) * mottle * energy * fl * rim;
-    vec3 col = mix(uColor, uCoreColor, clamp(core * (1.0 + uDrive * 0.35), 0.0, 1.0));
-    col *= min(i * uRadiance, 1.45);
-    float alpha = clamp(i * uOpacity, 0.0, 1.0);
-    if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col, alpha);
+    float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * uRadiance;
+    float white = 1.0 - smoothstep(0.12 + 0.14 * uBoost, 0.6, channel);
+    vec3 discharge = mix(uColor, uCoreColor, white * (0.46 + 0.4 * uDrive));
+    vec3 col = discharge * ring + uCoreColor * cathode * 0.85 + uColor * spill;
+    gl_FragColor = vec4(col * energy, lit * uOpacity);
   }
 `;
 
@@ -115,11 +92,17 @@ const LOW_CLUMP = 0.4;
 const LOW_WAKE_RADIANCE = 0.7;
 const LOW_HULL_LIGHT = 0.6;
 
-function createThroatMesh(T, color) {
-  const geo = new T.PlaneGeometry(2, 2);
+/** Use the same instanced channel geometry and material in flight and at shader bake time. */
+export function createPlasmaThroatMesh(T = THREE, color = PLAYER_PLASMA_STREAM_RECIPE.throat.color) {
+  // Radius and aft depth in bell radii. Local +Z is the exhaust axis.
+  const geo = new T.LatheGeometry([
+    new T.Vector2(0, 0.18), new T.Vector2(0.1, 0.18),
+    new T.Vector2(0.17, 0.04), new T.Vector2(0.44, 0.02),
+    new T.Vector2(0.57, 0.10), new T.Vector2(0.65, 0.18),
+    new T.Vector2(0.84, 0.18), new T.Vector2(0.97, 0.10), new T.Vector2(1, -0.10),
+  ], 28).rotateX(Math.PI / 2);
   const mat = new T.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 },
       uColor: { value: new T.Color(color[0], color[1], color[2]) },
       uCoreColor: { value: new T.Color(1, 0.99, 0.97) },
       uDrive: { value: 0 },
@@ -132,14 +115,15 @@ function createThroatMesh(T, color) {
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    blending: T.AdditiveBlending,
-    // A camera-facing additive disc has no visible back face to draw: one submission, not the
-    // two-pass transparent split.
+    // Keep the shadowed hub between the pin and channel visible through the
+    // additive column. The entire face cools back to the unlit model on release.
+    blending: T.NormalBlending,
     side: T.DoubleSide,
     forceSinglePass: true,
     toneMapped: false,
   });
   const mesh = new T.InstancedMesh(geo, mat, THROAT_COUNT);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.renderOrder = 11;
   mesh.frustumCulled = false;
   mesh.visible = false;
@@ -165,6 +149,7 @@ export class PlasmaStreamSystem {
     // Every bell's throat lamp is one instance of one draw.
     this._throat = null;
     this._throatPose = new this.THREE.Object3D();
+    this._throatAim = new this.THREE.Vector3();
     this._time = 0;
     this._disposed = false;
     this._active = false;
@@ -194,8 +179,14 @@ export class PlasmaStreamSystem {
     this._fittedDrive = null;
     this._driveCore = new this.THREE.Color();
     this._driveEdge = new this.THREE.Color();
+    // Feed the history handoff the fitted drive colours, too. A warm hauler
+    // otherwise gets the default blue splice immediately behind its engine.
+    this._fittedRecipe = { ...this.recipe, volume: {
+      coreColor: [0, 0, 0], midColor: [0, 0, 0], edgeColor: [0, 0, 0],
+    } };
     this._trails = [];
     this._trailNozzles = [];
+    this._nozzleCount = 0;
     // One forge mouth per line, each line's collar an instance of one forge draw. Paired with the
     // trail rather than with the bell, because it has to follow the line's heading, not the hull's.
     this._forge = null;
@@ -289,7 +280,7 @@ export class PlasmaStreamSystem {
     this.group = new T.Group();
     this.group.name = 'sf-liquid-plasma-root';
 
-    // Contrails first, then the plume over them, then the throat quads. Traversals that take the last
+    // Contrails first, then the plume over them, then the discharge channels. Traversals that take the last
     // matching mesh therefore keep landing where they used to.
     for (let i = 0; i < this._trails.length; i++) this._trails[i].attach(this.group);
     this._forge.attach(this.group);
@@ -298,11 +289,9 @@ export class PlasmaStreamSystem {
       this._ribbons.setCamera(this._camObj);
     }
 
-    // Nozzle throat glows next so group traversals that take the last strip mesh (unit tests,
-    // look-dev gates) keep measuring the wake strips, not these quads.
     const throatCfg = this.recipe.throat || {};
     const throatColor = throatCfg.color || [0.5, 0.9, 1];
-    this._throat = createThroatMesh(T, throatColor);
+    this._throat = createPlasmaThroatMesh(T, throatColor);
     this._throat.name = 'sf-plasma-throat';
     this.group.add(this._throat);
     this.group.traverse(node => { if (node.isMesh) node.__sfDriveGroup = this.group; });
@@ -457,17 +446,21 @@ export class PlasmaStreamSystem {
       const throat = this._throat.material.uniforms;
       if (this._fittedDrive !== profileId) {
         this._fittedDrive = profileId;
+        const profile = getEngineProfileBase(profileId);
+        // Keep the pressure-dependent hot sheath from the engine recipe. The
+        // luminous gas and its cooling filaments match the light on the hull.
         for (const layer of resolveThrusterRecipes(profileId).main.layers) {
           if (layer.role === 'core') this._driveCore.set(layer.colorHex);
-          if (layer.role === 'inner') jet.uMidColor.value.set(layer.colorHex);
           if (layer.role === 'sheath') this._driveEdge.set(layer.colorHex);
         }
+        jet.uMidColor.value.set(profile.plumeCore);
+        jet.uMidColor.value.toArray(this._fittedRecipe.volume.midColor);
         rim.uEdgeColor.value.copy(jet.uMidColor.value);
         throat.uColor.value.copy(jet.uMidColor.value);
         for (const trail of this._trails) {
           const ink = trail.material.uniforms;
           ink.uMidColor.value.copy(jet.uMidColor.value);
-          ink.uEdgeColor.value.copy(jet.uMidColor.value).lerp(this._driveEdge, 0.55);
+          ink.uEdgeColor.value.set(profile.plumeHalo).lerp(jet.uMidColor.value, 0.35);
         }
       }
       const load = sustainedDriveLoad(activeDrive, boostSm, ignition);
@@ -475,6 +468,8 @@ export class PlasmaStreamSystem {
       // fringe much more strongly than the white centre of the burn.
       jet.uCoreColor.value.setRGB(1, 0.99, 0.97).lerp(this._driveCore, load * 0.25);
       jet.uEdgeColor.value.copy(jet.uMidColor.value).multiplyScalar(0.4).lerp(this._driveEdge, load);
+      jet.uCoreColor.value.toArray(this._fittedRecipe.volume.coreColor);
+      jet.uEdgeColor.value.toArray(this._fittedRecipe.volume.edgeColor);
       rim.uCoreColor.value.copy(jet.uCoreColor.value);
       throat.uCoreColor.value.copy(jet.uCoreColor.value);
     }
@@ -493,22 +488,8 @@ export class PlasmaStreamSystem {
     // the hull, so the flow leaves along -ax. Only a socketless hull falls back.
     const primary = list ? list[0] : this._fallbackNozzle;
     const nSock = list ? Math.min(list.length, this._trailNozzles.length) : 1;
-    for (let i = 0; i < nSock; i++) {
-      const socket = list ? list[i] : primary;
-      const bell = this._trailNozzles[i];
-      const ax = Number.isFinite(socket.ax) ? socket.ax : 1;
-      const ay = Number.isFinite(socket.ay) ? socket.ay : 0;
-      const az = Number.isFinite(socket.az) ? socket.az : 0;
-      const len = Math.hypot(ax, ay, az);
-      bell.x = socket.x || 0;
-      bell.y = socket.y || 0;
-      bell.z = socket.z || 0;
-      bell.aftX = len ? -ax / len : -1;
-      bell.aftY = len ? -ay / len : 0;
-      bell.aftZ = len ? -az / len : 0;
-    }
-    const nozzle = this._trailNozzles[0];
-    const { x: nx, y: ny, z: nz, aftX: ex, aftY: ey, aftZ: ez } = nozzle;
+    this._writeNozzles(list, nSock);
+    const { x: nx, z: nz, aftX: ex, aftZ: ez } = this._trailNozzles[0];
 
     const pathCfg = this.recipe.path || {};
     const spacing = pathCfg.sampleSpacingWU || 0.5;
@@ -604,11 +585,6 @@ export class PlasmaStreamSystem {
       if (this._pathErase >= 1.15) this.sampler.clear();
     }
 
-    this._prevNx = nx;
-    this._prevNy = ny;
-    this._prevNz = nz;
-    this._hasNozzle = true;
-
     this.group.visible = true;
 
     // ---- Element builds ----------------------------------------------------------------------
@@ -664,7 +640,7 @@ export class PlasmaStreamSystem {
     // report where the travelling wave has got to at the boundary; without it the handoff's
     // flow phase is a constant and the history has nothing to line its structure up with.
     this._ribbonShape.time = this._time;
-    this._ribbonShape.recipe = this.recipe;
+    this._ribbonShape.recipe = this._fittedDrive ? this._fittedRecipe : this.recipe;
     // The hot jet stays short. Allow the cooler flight record about four hull
     // lengths at cruise and six in boost, still limited by its one-second life.
     // At full Swarm rank keep the extra reach to one hull, even in boost.
@@ -672,10 +648,101 @@ export class PlasmaStreamSystem {
     const rankReach = (trailScale - 1) / 1.5;
     this._ribbonShape.maxVisibleSpanWU = hullLength * (3.9 + 2.1 * boostSm + rankReach);
 
+    this._ribbonShape.shock = this._shock;
+    const clump = low ? this._clump * LOW_CLUMP : this._clump;
+    this._ribbonShape.clump = clump;
+    pShape.centerData = this._centerData;
+    pShape.shock = this._shock;
+    pShape.clump = clump;
+
+    const trailLive = this._drawPlume(nSock, frameDt, motionScroll, throatLive && !!list);
+    this._active = emitting || drifting || trailLive >= 2 || slug.live || throatLive;
+
+    // Sustained event-light source: the lit bell itself, refreshed every live frame so vfx can
+    // keep the player's hull light on the exact nozzle the jet is leaving. (The family-plume
+    // light path never fires for the plasma stream — its fleet record's driveState stays zero.)
+    const ls = this._lightSource;
+    ls.on = throatLive;
+    // Ramp: the hull light fades in/out with the chamber heat (vfx scales its intensity by this),
+    // instead of snapping on/off at about a quarter of its brightness.
+    ls.ramp = Math.max(0, Math.min(1, this._throatGlow / 0.35));
+    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim * (low ? LOW_HULL_LIGHT : 1);
+    ls.drive = Math.max(activeDrive, this._throatGlow);
+    ls.boost = boostSm;
+
+    if (this._throat.visible) {
+      const throatCfg = this.recipe.throat;
+      const tu = this._throat.material.uniforms;
+      tu.uDrive.value = this._throatGlow;
+      tu.uBoost.value = boostSm;
+      tu.uOpacity.value = (throatCfg?.opacity ?? 0.9) * flashScale;
+      tu.uRadiance.value = (throatCfg?.radiance ?? 2.4)
+        * (1 + boostSm * 0.35 + ignition * 0.55) * flashScale * dying.dim;
+    }
+
+    this._pointCount = trailLive;
+    return {
+      live: this._pointCount,
+      continuous: true,
+      medium: 'ribbon-sheets',
+      pointCount: this._pointCount,
+      construction: 'swept-ribbon-sheets',
+      jetLengthWU: jetLen,
+      ribbons: this._ribbons.ribbons,
+      ribbonStations: this._ribbons.stations,
+      plumeSeconds: this._ribbons.plumeSeconds,
+      spool: this._env.spool,
+      dash: this._env.dash,
+      ignition,
+    };
+  }
+
+  _writeNozzles(list, nSock) {
+    let changed = this._nozzleCount !== nSock;
+    this._nozzleCount = nSock;
+    for (let i = 0; i < nSock; i++) {
+      const socket = list ? list[i] : this._fallbackNozzle;
+      const bell = this._trailNozzles[i];
+      const ax = Number.isFinite(socket.ax) ? socket.ax : 1;
+      const ay = Number.isFinite(socket.ay) ? socket.ay : 0;
+      const az = Number.isFinite(socket.az) ? socket.az : 0;
+      const len = Math.hypot(ax, ay, az);
+      const x = socket.x || 0, y = socket.y || 0, z = socket.z || 0;
+      const aftX = len ? -ax / len : -1, aftY = len ? -ay / len : 0, aftZ = len ? -az / len : 0;
+      changed ||= bell.x !== x || bell.y !== y || bell.z !== z
+        || bell.aftX !== aftX || bell.aftY !== aftY || bell.aftZ !== aftZ;
+      bell.x = x; bell.y = y; bell.z = z;
+      bell.aftX = aftX; bell.aftY = aftY; bell.aftZ = aftZ;
+    }
+    return changed;
+  }
+
+  // A committed actor can move across several presents while world time
+  // holds. Record its real path, keeping heat, ignition and all ages frozen.
+  repose(poses, count, owner) {
+    if (!this._active || !this.group?.visible || !count || this._owner !== owner) return false;
+    const nSock = Math.min(count, this._trailNozzles.length);
+    if (!this._writeNozzles(poses, nSock)) return false;
+    this._pointCount = this._drawPlume(nSock, 0, 0, this._lightSource.on);
+    return true;
+  }
+
+  _drawPlume(nSock, frameDt, motionScroll, showThroat) {
+    const nozzle = this._trailNozzles[0];
+    const { x: nx, y: ny, z: nz, aftX: ex, aftY: ey, aftZ: ez } = nozzle;
+    this._prevNx = this._lightSource.x = nx;
+    this._prevNy = this._lightSource.y = ny;
+    this._prevNz = this._lightSource.z = nz;
+    this._hasNozzle = true;
+    const slug = this._slug;
+    const jetLen = slug.length;
+    const pShape = this._plumeShape;
+    const jetCfg = this.recipe.jet || {};
+
     // Multiple bells meet the same hot jet boundary. Consume its scratch
     // immediately, keeping each trail's own birth phase and seam age.
     const shape = this._ribbonShape;
-    shape.jetHandoff = nSock > 1 && (emitting || drifting) ? resolveJetHandoff(this.recipe, shape) : null;
+    shape.jetHandoff = nSock > 1 && (shape.emitting || shape.drifting) ? resolveJetHandoff(shape.recipe, shape) : null;
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
@@ -716,58 +783,23 @@ export class PlasmaStreamSystem {
       lag.maxBendRad = lagCfg.maxBendRad ?? 1.4;
       this._lagTipBend = this._lag.buildCenterline(lag);
     }
-    this._ribbonShape.shock = this._shock;
-    const clump = low ? this._clump * LOW_CLUMP : this._clump;
-    this._ribbonShape.clump = clump;
-    pShape.centerData = this._centerData;
-    pShape.shock = this._shock;
-    pShape.clump = clump;
-
     // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
     // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
     this._ribbons.setCamera(this._camObj);
     this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
 
-    this._active = emitting || drifting || trailLive >= 2 || slug.live || throatLive;
-
-    // Sustained event-light source: the lit bell itself, refreshed every live frame so vfx can
-    // keep the player's hull light on the exact nozzle the jet is leaving. (The family-plume
-    // light path never fires for the plasma stream — its fleet record's driveState stays zero.)
-    const ls = this._lightSource;
-    ls.on = throatLive;
-    // Ramp: the hull light fades in/out with the chamber heat (vfx scales its intensity by this),
-    // instead of snapping on/off at about a quarter of its brightness.
-    ls.ramp = Math.max(0, Math.min(1, this._throatGlow / 0.35));
-    ls.ramp = ls.ramp * ls.ramp * (3 - 2 * ls.ramp) * dying.dim * (low ? LOW_HULL_LIGHT : 1);
-    ls.x = nx;
-    ls.y = ny;
-    ls.z = nz;
-    ls.drive = Math.max(activeDrive, this._throatGlow);
-    ls.boost = boostSm;
-
-    // Nozzle throat glows — one per live socket, camera-billboarded, depth-tested against hull.
-    const throatCfg = this.recipe.throat || {};
-    // A real throat does not grow when you open the taps — it gets hotter. Radius barely moves.
-    const throatRadius = (throatCfg.radiusWU != null ? throatCfg.radiusWU : 1.45)
-      * (0.82 + activeDrive * 0.14 + boostSm * 0.08 + ignition * 0.12);
-    const throatOpacity = (throatCfg.opacity != null ? throatCfg.opacity : 0.9) * flashScale;
-    const throatRadiance = (throatCfg.radiance != null ? throatCfg.radiance : 2.4)
-      * (1 + boostSm * 0.35 + ignition * 0.55) * flashScale * dying.dim;
     const throat = this._throat;
-    const throatCount = throatLive && list ? Math.min(nSock, THROAT_COUNT) : 0;
+    const throatCount = showThroat ? Math.min(nSock, THROAT_COUNT) : 0;
     const tPose = this._throatPose;
     if (throatCount > 0) {
       // The draw sits at the first bell so the transparent sort sees the lamp where it is; each
       // instance is its bell relative to that.
-      const s0 = list[0];
-      const ox = s0.x || 0, oy = s0.y || 0, oz = s0.z || 0;
-      throat.position.set(ox, oy, oz);
-      if (this._camObj && this._camObj.quaternion) tPose.quaternion.copy(this._camObj.quaternion);
-      else tPose.quaternion.identity();
-      tPose.scale.setScalar(throatRadius);
+      throat.position.set(nx, ny, nz);
+      tPose.scale.setScalar(this.recipe.throat?.radiusWU ?? this._ribbonBase.throatRadius);
       for (let ti = 0; ti < throatCount; ti++) {
-        const sock = list[ti];
-        tPose.position.set((sock.x || 0) - ox, (sock.y || 0) - oy, (sock.z || 0) - oz);
+        const bell = this._trailNozzles[ti];
+        tPose.position.set(bell.x - nx, bell.y - ny, bell.z - nz);
+        tPose.lookAt(this._throatAim.set(bell.aftX, bell.aftY, bell.aftZ).add(tPose.position));
         tPose.updateMatrix();
         throat.setMatrixAt(ti, tPose.matrix);
       }
@@ -775,30 +807,7 @@ export class PlasmaStreamSystem {
     }
     throat.count = throatCount;
     throat.visible = throatCount > 0;
-    if (throatCount > 0) {
-      const tu = throat.material.uniforms;
-      tu.uTime.value = this._time;
-      tu.uDrive.value = this._throatGlow;
-      tu.uBoost.value = boostSm;
-      tu.uOpacity.value = throatOpacity;
-      tu.uRadiance.value = throatRadiance;
-    }
-
-    this._pointCount = trailLive;
-    return {
-      live: this._pointCount,
-      continuous: true,
-      medium: 'ribbon-sheets',
-      pointCount: this._pointCount,
-      construction: 'swept-ribbon-sheets',
-      jetLengthWU: jetLen,
-      ribbons: this._ribbons.ribbons,
-      ribbonStations: this._ribbons.stations,
-      plumeSeconds: this._ribbons.plumeSeconds,
-      spool: this._env.spool,
-      dash: this._env.dash,
-      ignition,
-    };
+    return trailLive;
   }
 
   /**

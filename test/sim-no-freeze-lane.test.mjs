@@ -186,7 +186,7 @@ test('a partial RTB2 write preserves the latest complete roster', () => {
   assert.equal(snapshot.rows[reader.rowOf(snapshot, 3) * RENDER_ROW_STRIDE + RENDER_ROW.X], 99);
 });
 
-test('the RTB2 roster reports whether the current roster is incomplete', () => {
+test('RTB2 holds an overflowed roster and publishes the next complete tick', () => {
   const parts = buildSimInitParts({ renderTableCapacity: 1 });
   const writer = createRenderTableWriter(parts.renderTableDescriptor);
   const reader = createRenderTableReader(parts.renderTableDescriptor);
@@ -199,9 +199,12 @@ test('the RTB2 roster reports whether the current roster is incomplete', () => {
   };
   const journal = { getActiveGeneration: () => 1 };
   writer.writeTick(state, 1, 0, 0, journal);
-  assert.equal(reader.read(0).snapshot.overflow, true);
+  assert.equal(reader.read(0).snapshot.valid, false, 'the partial first frame must not reach the renderer');
+  assert.equal(reader.rowsOverflowed(), 1);
+  assert.equal(writer.getStats().overflowHeld, 1);
   state.entities.delete(2);
   writer.writeTick(state, 2, 1 / 60, 0, journal);
+  assert.equal(reader.read(0).snapshot.tick, 2);
   assert.equal(reader.read(0).snapshot.overflow, false);
   assert.equal(reader.read(0).snapshot.truncated, 1, 'historical overflow count is independent of current completeness');
 });

@@ -26,8 +26,17 @@ const CSS = `
 }
 .sf-rig button[aria-pressed="true"] { border-color:var(--brass); color:var(--brass); box-shadow:inset 0 -3px var(--brass); }
 .sf-rig button:hover, .sf-rig button:focus-visible { outline:2px solid #88efff; outline-offset:2px; background-color:#153442; }
-.sf-rig__ship { position:relative; min-width:0; min-height:0; }
-.sf-rig .sf-rig__mount { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:56px; height:56px; padding:0;
+.sf-rig__ship { position:relative; isolation:isolate; min-width:0; min-height:0; }
+.sf-rig__ship::before { content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(#86dfff0c 1px,transparent 1px) center/36px 36px,
+    linear-gradient(90deg,#86dfff0c 1px,transparent 1px) center/36px 36px,
+    radial-gradient(ellipse,#32657873,transparent 72%); mask-image:radial-gradient(ellipse,#000 35%,transparent 78%); }
+.sf-rig__photo { position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+  pointer-events:none; filter:drop-shadow(0 17px 9px #0007); }
+.sf-rig__caption { position:absolute; bottom:28px; right:122px; max-width:calc(100% - 136px); font-weight:700;
+  text-shadow:0 1px 6px black, 0 0 11px #000; color:var(--brass); }
+.sf-rig__mount[data-preview="1"] + .sf-rig__caption { color:#88efff; }
+.sf-rig .sf-rig__mount { position:absolute; right:28px; bottom:10px; width:56px; height:56px; padding:0;
   border-radius:50%; border:2px solid var(--brass); outline:1px solid #1e4a56; outline-offset:4px; justify-content:center;
   pointer-events:auto; box-shadow:0 0 24px rgb(244 176 62 / .28); }
 .sf-rig__mount[data-preview="1"] { border-color:#88efff; border-style:dashed; }
@@ -100,7 +109,8 @@ html.sf-reduce-motion .sf-rig__mount::before, html.sf-reduce-motion .sf-rig__mou
 }
 @media (max-width:660px) {
  .sf-rig { grid-template-columns:1fr; grid-template-rows:auto minmax(168px,27vh) auto auto; padding:16px; }
- .sf-rig .sf-rig__mount { width:44px; height:44px; }
+ .sf-rig .sf-rig__mount { width:44px; height:44px; right:22px; bottom:4px; }
+ .sf-rig__caption { display:none; }
  .sf-rig__shelf { gap:8px; }
  .sf-rig__shelf button { padding:6px 10px; }
 }

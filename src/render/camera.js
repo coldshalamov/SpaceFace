@@ -4,6 +4,7 @@
 // "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard law: zero
 // camera rotation. R10: a hero impact adds a short, directed translation after framing.
 import * as THREE from 'three';
+import { createFoundryArrival } from './foundryArrival.js';
 import { createTrailerStaging } from './trailerStaging.js';
 import { frameViewOf } from './frameView.js';
 import { getWorldFrame } from './worldFrame.js';
@@ -16,8 +17,8 @@ import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
-import { createCameraGlide, nearbySolidScale, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
-import { readOwnedExceptionalSpeed, readVelocityLanguage } from '../presentation/flightOverheadMath.js';
+import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
+import { readOwnedExceptionalSpeed, readOwnedCameraLead } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import {
@@ -543,6 +544,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _racingMotion = { vx: NaN, vz: NaN };
   const _racingAnchor = { x: 0, z: 0 };
   const _overheadPose = {};
+  const seatFoundry = createFoundryArrival();
   const _racingPose = {};
   let _exceptionalHold = 0;
   let _fieldBuildActive = false;
@@ -1264,14 +1266,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const activeAttacker = framingOut.imminentThreatCount > 0
           || playerHasActiveAttackerFraming(state, p, _compositionSticky);
         // Band-3 velocity lead (ADR D7): a few WU of camera lead along velocity at >5x combat
-        // speed. READ from the one published record, never re-derived; motionReduce is already
-        // applied by the producer. Under active-attacker framing it scales with ordinary
+        // speed. Only the current pilot's record can contribute. Under attack it scales with ordinary
         // look-ahead so an extreme-speed fight stays readable.
         const combatLookaheadScale = activeAttacker ? ACTIVE_ATTACKER_LOOKAHEAD_SCALE : 1;
-        const vl = readVelocityLanguage(state);
-        const publishedLeadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
-          ? vl.drive.cameraLeadWU
-          : 0;
+        const publishedLeadWU = readOwnedCameraLead(state, _framingView.motionReduced);
         if (!framingOut.lineActive && publishedLeadWU > 0 && playerSpeed > 1) {
           const lead = publishedLeadWU * combatLookaheadScale * _framingView.worldRate;
           const leadX = (vx / playerSpeed) * lead;
@@ -1557,6 +1555,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _overheadPose.eyeY = offset.y;
       _overheadPose.lookX = c.focus.x + panX;
       _overheadPose.lookZ = c.focus.z + panZ;
+      seatFoundry(_overheadPose, state, frame, p?.pos ? _playerLocalScratch : null,
+        playerSpeed > 18 || state.input?.fire || state.input?.manualFlightInput || state.input?.moveX || state.input?.moveZ,
+        reduced || stern || _deathCam || _fieldBuildBlend > .05 || directorOwnsComposition || c.zoom !== SWARM_ZOOM.rest);
       racingRigOf(state && state.settings, _racingRig);
       _racingRig.distance = Math.max(_racingRig.distance, hullRadius * 2.2);
       _racingRig.height = Math.max(_racingRig.height, hullRadius * 0.8);
@@ -1579,11 +1580,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
-        let scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
-          rx, camY, rz, clearanceAt.roofAt, ceiling);
-        // Hold the closest zoom above the tallest nearby solid, not just the roofs on the
-        // eye path: a hull at the nose must not tower over the lens and hide the contact.
-        scale = nearbySolidScale(clearanceAt.roofAt, pose.lookX, pose.lookZ, camY, scale);
+        const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
+          rx, camY, rz, clearanceAt.roofAt, ceiling, _racingBlend.mix,
+          launching == null ? _racingMotion : null);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;

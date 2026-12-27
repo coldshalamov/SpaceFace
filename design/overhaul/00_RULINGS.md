@@ -554,7 +554,21 @@ it does nothing and I'm trapped, stop doing weird shit that breaks the game".
 - No text teaches F as a throw: controls cards, help, the HUD key row, drills and the loading screen say "F: rope it. F again: let go."
 - Any page, brief, perk or test that describes a throw on F is superseded by this ruling.
 
+## Flight art, 2026-12-26 UTC
+
+The owner describes the division of control as “the keyboard controls the ship and the mouse controls the alien”.
+They want “clean multi-layered energy rings with high-contrast color coding on dark backgrounds” and
+“fast, sharp directional explosion streaks with a brief white-hot flash core”. They also want differences
+between sectors, with horror in some places, scale, and light cast by the pilot when exploring in chase.
+
+This changes the older restriction on rings. Selection belongs to the living swarm. A discharge,
+engine or propagating shock front may have a luminous circumference of its own. Keep ordinary
+untargeted traffic free of persistent halos. The [art direction](../bible/areas/art-direction.md)
+records the production choices. Colours for hypothetical future teammates remain open.
+
 ## Owner ruling 12-07: selection is a circle under the unit (exception to "no rings")
+
+**Amended 2026-12-26.** See [flight art](#flight-art-2026-12-26-utc) above for the new scope of rings.
 
 Owner, 12-07: the selected enemy gets "a red and cool 3d cyberpunk transmutation/summoning circle marker
 underneath", like an action-RPG or RTS selection; a selected object gets a smaller gray one; the game's own

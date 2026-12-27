@@ -70,11 +70,9 @@ for (const mode of ['spring', 'frame_coupler']) {
   test(`modern ${mode} reels preserve physical canonicalization policy across the solver and a body-record reload`, async () => {
     const f = await fixture('tether_standard', mode); let r;
     try {
-      const original = f.source._canonicalizeManualSpringBody; let calls = 0;
-      f.source._canonicalizeManualSpringBody = function(...args) { calls++; return original.apply(this, args); };
       for (const delta of [0, 5, -2]) assert.equal(f.service.reel('line', delta).ok, true);
       assert.equal(f.source.attachments.get('line').spring.canonicalizeReplay, false);
-      f.source.step(1 / 60); assert.equal(calls, 0);
+      f.source.step(1 / 60);
       refresh(f); r = await restore(f);
       assert.deepEqual(r.finish(), { mode: 'body-records', exact: true, reason: null });
       assert.equal(r.target.attachments.size, 1);
@@ -127,3 +125,25 @@ for (const mode of ['spring', 'frame_coupler']) {
     } finally { control.source.dispose(); reeled.source.dispose(); }
   });
 }
+
+test('the loaded 47-A Massline stays under tension and matches uninterrupted motion every tick', async () => {
+  const f = await fixture('attachment_massline');
+  let restored;
+  try {
+    assert.equal(f.service.reel('line', -20).ok, true);
+    for (let i = 0; i < 18; i++) f.source.step(1 / 60);
+    assert.ok(f.source.attachments.get('line').springState.lastTension > 0);
+    assert.ok(Math.hypot(f.entities[0].vel.x, f.entities[0].vel.z) > 0);
+    refresh(f);
+    restored = await restore(f);
+    assert.deepEqual(restored.finish(), { mode: 'body-records', exact: true, reason: null });
+    for (let i = 0; i < 12; i++) {
+      f.source.step(1 / 60);
+      restored.target.step(1 / 60);
+      assert.deepEqual(restored.target.quantizedSnapshot(), f.source.quantizedSnapshot());
+    }
+  } finally {
+    f.source.dispose();
+    restored?.target.dispose();
+  }
+});

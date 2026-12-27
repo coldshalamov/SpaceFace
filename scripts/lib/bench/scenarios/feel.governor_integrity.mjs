@@ -37,7 +37,9 @@ export const AUTHORED_TRAVEL_CEILINGS = Object.freeze({
   drive_gravimetric_m: 225,
   drive_pulse_plate_m: 715,
   drive_torch_l: 1120,
-  drive_field_sail_m: 190,
+  drive_torch_xl: 980,
+  drive_inertialess_s: 420,
+  drive_field_sail_m: 300,
 });
 
 export const scenario = {
@@ -56,9 +58,9 @@ export const scenario = {
         hullId: HULL_ID,
         cruiseSpeed: hitch.cruiseSpeed,
         boostCap: hitch.boostCap,
-    weaveMarks: hitch.weaveMarks,
-    maxWeaveOriginDistance: hitch.maxWeaveOriginDistance,
-    terminalWeaveSpeed: hitch.terminalWeaveSpeed,
+        weaveMarks: hitch.weaveMarks,
+        maxWeaveOriginDistance: hitch.maxWeaveOriginDistance,
+        terminalWeaveSpeed: hitch.terminalWeaveSpeed,
         terminalWeaveRatio: hitch.terminalWeaveRatio,
         diagonalLeftRatio: hitch.diagonalLeftRatio,
         diagonalRightRatio: hitch.diagonalRightRatio,
@@ -84,7 +86,23 @@ async function measureHitch(seed, eventTrace) {
   const diagonalLeft = await runThrottleArm(seed, eventTrace, 'diagonalLeft', { moveZ: 1, moveX: -1 }, HOLD_TICKS);
   const diagonalRight = await runThrottleArm(seed, eventTrace, 'diagonalRight', { moveZ: 1, moveX: 1 }, HOLD_TICKS);
   const lateral = await runThrottleArm(seed, eventTrace, 'lateral', { moveX: 1 }, HOLD_TICKS);
-  const boost = await runThrottleArm(seed, eventTrace, 'boost', { moveZ: 1, boost: true }, BOOST_TICKS);
+  // A paid burn gets a diminishing reserve above rated speed. When power
+  // runs out, held Shift cannot keep adding speed or erase earned momentum.
+  let paid = 0, coasting = 0, boostRatio = 0, coastRatio = 0, lastPaidSpeed = 0;
+  await runThrottleArm(seed, eventTrace, 'boost', { moveZ: 1, boost: true }, BOOST_TICKS, player => {
+    const speed = planarSpeed(player), cap = readGovernor(player)?.cap;
+    if (player.flags.boosting) {
+      // Reserve is at most 48% of the rated speed and shrinks with speed.
+      paid++;
+      boostRatio = Math.max(boostRatio, speed / cap, cap / Math.max(boostCap, lastPaidSpeed + boostCap * .48));
+      lastPaidSpeed = speed;
+    } else {
+      // Preserve the speed at cutoff. Later collisions can slow the ship.
+      coastRatio = Math.max(coastRatio, speed / lastPaidSpeed, cap / cruiseSpeed,
+        coasting === 0 ? lastPaidSpeed / speed : 0);
+      coasting++;
+    }
+  });
   const drift = await runModeArm(seed, eventTrace, 'drift', 'drift', { moveZ: 1 }, UNGOVERNED_TICKS);
   const newtonian = await runModeArm(seed, eventTrace, 'newtonian', 'newtonian', { moveZ: 1 }, UNGOVERNED_TICKS);
   const earned = await runEarnedObliqueArm(seed, eventTrace, cruiseSpeed);
@@ -93,7 +111,6 @@ async function measureHitch(seed, eventTrace) {
   const diagonalLeftRatio = ratio(diagonalLeft.finalSpeed, cruiseSpeed);
   const diagonalRightRatio = ratio(diagonalRight.finalSpeed, cruiseSpeed);
   const lateralRatio = ratio(lateral.finalSpeed, cruiseSpeed);
-  const boostRatio = ratio(boost.finalSpeed, boostCap);
   const driftRatio = ratio(drift.finalSpeed, cruiseSpeed);
   const newtonianRatio = ratio(newtonian.finalSpeed, cruiseSpeed);
 
@@ -110,8 +127,10 @@ async function measureHitch(seed, eventTrace) {
     bar('B1', 'held W+A speed / cruise, Hitch', diagonalLeftRatio, 'fraction', diagonalLeftRatio <= 1.02),
     bar('B1', 'held W+D speed / cruise, Hitch', diagonalRightRatio, 'fraction', diagonalRightRatio <= 1.02),
     bar('B1', 'pure lateral speed / cruise, Hitch', lateralRatio, 'fraction', lateralRatio <= 1.02),
-    bar('B1', 'held boost speed / authored boost cap, Hitch', boostRatio, 'fraction', boostRatio <= 1.02,
-      `boost cap ${boostCap} WU/s`),
+    bar('B1', 'powered boost stays within the live governor and its reserve, Hitch', boostRatio, 'fraction',
+      paid > 0 && lastPaidSpeed > boostCap && boostRatio <= 1.02, `rated ${boostCap} WU/s, powered ticks ${paid}`),
+    bar('B1', 'spent boost gives no free acceleration or extra governor authority, Hitch', coastRatio, 'fraction',
+      coasting > 0 && coastRatio <= 1.02, `unpowered ticks ${coasting}`),
     bar('B1', 'Drift remains ungoverned, Hitch', driftRatio, 'fraction',
       drift.governor == null && driftRatio > 1.5),
     bar('B1', 'Newtonian remains ungoverned, Hitch', newtonianRatio, 'fraction',
@@ -140,12 +159,13 @@ async function measureHitch(seed, eventTrace) {
   };
 }
 
-async function runThrottleArm(seed, eventTrace, name, input, ticks) {
+async function runThrottleArm(seed, eventTrace, name, input, ticks, observe = null) {
   const host = await bootPlayer(seed, HULL_ID);
   try {
     settle(host);
     host.step(ticks, {
       before: ({ state }) => { writeRealPathInput(state, input); },
+      after: observe && (() => observe(host.player)),
     });
     const finalSpeed = planarSpeed(host.player);
     const governor = readGovernor(host.player);
@@ -280,7 +300,7 @@ function snapshotTravelCeilings() {
 
 function travelCeilingBars(travelCeilings) {
   const authoredMet = Object.entries(AUTHORED_TRAVEL_CEILINGS).every(([id, value]) => (
-    travelCeilings.authored[id] === value
+    travelCeilings.authored[id] === value && travelCeilings.resolved[id] === value
   ));
   return [
     bar('B1', 'authored travel ceilings unchanged', authoredMet ? 1 : 0, 'bool', authoredMet),

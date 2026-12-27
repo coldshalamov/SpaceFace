@@ -157,7 +157,8 @@ test('loss and restore between turns reject waiting uploads and target slices ev
 
 test('issue slices keep the caller pacing between device turns', async () => {
   const gl = { canvas: new EventTarget(), isContextLost: () => false };
-  let issued = 0, paced = 0;
+  let issued = 0;
+  const pauses = [];
   const renderer = {
     info: { programs: [] }, domElement: gl.canvas, properties: new WeakMap(), getContext: () => gl,
     getRenderTarget: () => null, setRenderTarget() {},
@@ -165,7 +166,9 @@ test('issue slices keep the caller pacing between device turns', async () => {
   };
   renderer.compile.collectsPrograms = true;
   const draws = Array.from({ length: 30 }, () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
-  await prepareFlightPrograms(renderer, null, {}, {}, draws, { yieldToMain: async () => { paced++; } });
+  await prepareFlightPrograms(renderer, null, {}, {}, draws, { yieldToMain: async () => { pauses.push(issued); } });
   assert.equal(issued, 30);
-  assert.equal(paced, 3, 'one pause between each of the four slices');
+  // Start under the three-link cap. This adapter returns no pending programs,
+  // so the remaining cache hits use the eight-unit device turns.
+  assert.deepEqual(pauses, [3, 11, 19, 27], 'yield between submissions, never after the final draw');
 });

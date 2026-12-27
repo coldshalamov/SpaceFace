@@ -796,7 +796,9 @@ function detonateStickies(state, sys, selected) {
       onBody: body => {
         const dx = body.pos.x - x, dz = body.pos.z - z;
         const dist = Math.hypot(dx, dz);
-        const fall = 1 / (1 + (dist / T.stickyBlastRadius) ** 2);
+        // The charge is planted on this surface. The offset to its centre
+        // sets the kick direction, not a second penalty for the host's size.
+        const fall = body === host ? 1 : 1 / (1 + (dist / radius) ** 2);
         const j = T.stickyYield * fall;
         const nx = dist > 1e-4 ? dx / dist : 1, nz = dist > 1e-4 ? dz / dist : 0;
         if (body === host) deliverShock(state, body, nx * j, nz * j, 0, 0, sys, 'sticky_detonator');

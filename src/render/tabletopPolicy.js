@@ -18,7 +18,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
-  BOOST_LAG_FRACTION, readOwnedExceptionalSpeed, readVelocityLanguage,
+  BOOST_LAG_FRACTION, readOwnedExceptionalSpeed, readOwnedCameraLead,
   resolveExceptionalSpeed, VL_EXCEPTIONAL_SPEED_RATIO_MAX,
 } from '../presentation/flightOverheadMath.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
@@ -1281,10 +1281,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     const la = Math.min(laCap, playerSpeed * LOOKAHEAD_LEAD_S) * combatLookaheadScale;
     fx += (vx / playerSpeed) * la;
     fz += (vz / playerSpeed) * la;
-    const vl = readVelocityLanguage(state);
-    const leadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
-      ? vl.drive.cameraLeadWU
-      : 0;
+    const leadWU = readOwnedCameraLead(state, motionReduced);
     if (leadWU > 0) {
       const combatLead = leadWU * combatLookaheadScale;
       fx += (vx / playerSpeed) * combatLead;

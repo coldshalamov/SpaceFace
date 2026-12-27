@@ -1,3 +1,4 @@
+import { nav, screenManagerFor } from '../screenNavigation.js';
 import { createPauseFrame } from '../views/menuFrames.js';
 // The frozen world, the pilot's choices and the current flight brief. The screen
 // manager owns aggregate pause/resume and the time-effects request.
@@ -108,18 +109,6 @@ export function publishStoreStill(capture, writer) {
 }
 export { isPhotoModeActive, PHOTO_EXPOSURE_DEFAULT };
 
-/** Find the screen manager regardless of where uiRoot exposed it. Screens navigate
- *  by asking the manager to push/pop/replace; if it is not reachable we degrade to
- *  emitting ui:* navigation events that uiRoot can also honour. */
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-
 // Prebuild the run menu between rounds to keep the first Escape free of DOM construction.
 let pauseRunWarmBus = null;
 let pauseRunWarmQueued = false;
@@ -130,7 +119,7 @@ function schedulePauseRunReseat(ctx) {
     pauseRunWarmQueued = false;
     const root = pauseRootEl;
     if (!root || root.isConnected === false || !ctx || !ctx.state) return;
-    const mgr = getManager(ctx);
+    const mgr = screenManagerFor(ctx);
     // Open (or covered by its own sub-screen): onShow owns any re-seat.
     if (mgr && typeof mgr.top === 'function' && mgr.top() === 'pause') return;
     if (mgr && typeof mgr.isOpen === 'function' && mgr.isOpen()) return;
@@ -144,13 +133,6 @@ function bindPauseRunWarm(ctx) {
   if (!bus || typeof bus.on !== 'function' || pauseRunWarmBus === bus) return;
   pauseRunWarmBus = bus;
   bus.on('run:waveStarted', () => schedulePauseRunReseat(ctx));
-}
-
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  // Fallback: let uiRoot handle navigation via events.
-  ctx.bus.emit('ui:' + method, { id: arg });
 }
 
 // The same rule ui/input.js's private matchesBinding applies: the chart row next to this screen
@@ -697,7 +679,7 @@ function isInteractivePhotoTarget(target) {
 }
 
 function pauseIsCurrent(ctx) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   if (!mgr || typeof mgr.top !== 'function') return true;
   return mgr.top() === 'pause';
 }
@@ -1317,7 +1299,7 @@ export const pauseScreen = {
     } else {
       laneSetMode(ctx.state, ctx.bus, 'menu');
     }
-    const mgr = getManager(ctx);
+    const mgr = screenManagerFor(ctx);
     if (mgr) {
       if (mgr.closeAll) mgr.closeAll();
       if (mgr.replaceScreen) mgr.replaceScreen('mainMenu');
@@ -1358,7 +1340,7 @@ export const pauseScreen = {
       if (els.stage) playMechanical(els.stage, 'enter');
       // The manager focuses the first enabled action on entry and the opener on return.
       // A second delayed focus on Resume here could steal the selection on the way back.
-      if (!isConfirmOpen() && !pauseRootEl?.inert && getManager(ctx)?.getActiveScreenDef?.() !== this) {
+      if (!isConfirmOpen() && !pauseRootEl?.inert && screenManagerFor(ctx)?.getActiveScreenDef?.() !== this) {
         const first = pauseVerbButtons(pauseRootEl).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true');
         first?.focus?.({ preventScroll: true });
       }

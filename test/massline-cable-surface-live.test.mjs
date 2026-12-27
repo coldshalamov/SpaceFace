@@ -259,6 +259,10 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   fx._t += .08;
   fx._updateApexFlare(.08);
   assert.equal(wake.axis, Math.atan2(rock.vel.z, rock.vel.x));
+  assert.ok(wake.slot.recipe.color.equals(cable.mesh.material.uniforms.uRopeColor.value[0]));
+  const paths = wake.mesh.geometry.getAttribute('iPath');
+  assert.equal(Array.from({ length: wake.mesh.count }, (_, i) => paths.getX(i)).filter(kind => kind === 4).length, 2);
+  assert.ok(wake.mesh.count <= wake.batch.capacity);
   assert.equal(chain.nodeCount, 1);
   const victim = { ...ship, id: 21, team: 1, occupantGeneration: 7,
     vel: { x: 0, z: 0 }, data: { combatProfileId: 'combat_profile_standard_ship' },
@@ -355,6 +359,8 @@ for (const [name, settings, motion, flash] of [
     fx._updateApexFlare(.06);
     const wake = fx._apexFlare, u = wake.batch.material.uniforms;
     assert.ok(wake.mesh.count > 0 && wake.mesh.count <= wake.batch.capacity);
+    const paths = wake.mesh.geometry.getAttribute('iPath');
+    for (let i = 0; i < wake.mesh.count; ++i) assert.notEqual(paths.getX(i), 4, 'no recoil flash');
     assert.deepEqual([wake.ending, u.uMotion.value, u.uFlash.value], ['loaded', motion, flash]);
   });
 }

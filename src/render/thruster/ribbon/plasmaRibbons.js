@@ -60,6 +60,11 @@ export const RIBBON_ACROSS = 7;
 /** Stations along the jet axis. */
 export const STATION_COUNT = 56;
 
+// Subset of the player mesh, denser at the lip where the shock cells are visible. Keep
+// the edges, centre crease and both shoulders of every sheet, in their original order.
+const SMALL_STATIONS = [0, 1, 2, 4, 6, 8, 10, 13, 16, 19, 22, 25, 28, 31, 35, 39, 44, 49, 55];
+const SMALL_SIDES = [0, 2, 3, 4, 6];
+
 /**
  * Designed jet length at full drive, in world units. Recipe scale: hull ~8 WU, bell radius ~1.35 WU,
  * so this is a little over two hull lengths — a jet, not a tail. The contrail is what carries length.
@@ -170,6 +175,9 @@ const RIBBON_VERT = /* glsl */`
     float s = clamp(station, 0.0, uCenterCount - 1.0);
     float i0 = floor(s);
     float i1 = min(i0 + 1.0, uCenterCount - 1.0);
+    // Only the two addresses are packed. Subtracting a packed address from
+    // a local station extrapolates the second jet a whole plume ahead.
+    float along = s - i0;
     #ifdef USE_INSTANCING
       // A packed player spine is already in world space for each bell.
       if (uUseLag > 1.5) {
@@ -180,7 +188,7 @@ const RIBBON_VERT = /* glsl */`
     #endif
     vec3 a = uCenters[int(i0)].xyz;
     vec3 b = uCenters[int(i1)].xyz;
-    return mix(a, b, s - i0);
+    return mix(a, b, along);
   }
 
   /**
@@ -220,17 +228,15 @@ const RIBBON_VERT = /* glsl */`
     float flow = s * uAxialFreq - uTime * uFlowRate * (0.82 + seedA * 0.42);
     float evo = uTime * 0.65 + seedC * 47.0;
 
-    // A nozzle throws ONE collimated column; it only shreds once the shear layer at its boundary has
-    // had distance to break down. Every sheet therefore leaves the lip at nearly the same tight radius
-    // and they overlap into a single dense stream, and per-sheet fan-out is gated behind uCoherence.
-    // Fanning them at the lip makes the bell read as a ring of loose wires with a hole up the middle.
+    // A luminous annulus pinches into a column just behind the lip. Keep the
+    // first sheets nearly concentric so we can see into it from the chase view.
     float coreR = uThroatRadius * 0.62 * (0.86 + seedB * 0.28);
     float breakup = smoothstep(uCoherence, min(uCoherence * 3.5 + 0.22, 1.0), s);
     float fan = mix(1.0, 0.30 + seedA * 1.7, breakup);
-    // Compression cells followed by opening, folded streamers. The mouth stays compact while
-    // the blue body has a scalloped silhouette and visible dark gaps between its hot creases.
-    float compression = 0.72 + 0.28 * cos(s * 24.0 - 0.45);
-    float radius = coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3;
+    float throat = 1.0 - smoothstep(0.0, 0.19, s);
+    float compression = 0.83 + 0.17 * cos(s * 24.0 - 0.45);
+    float radius = mix(coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3,
+      uThroatRadius, throat);
 
     // STANDING SHOCK-CELL TRAIN (recipe jet.shock). Over-expanded nozzles pinch into a short run
     // of diamonds hard by the lip and the train decays before the shear layer takes over — a
@@ -253,8 +259,7 @@ const RIBBON_VERT = /* glsl */`
     float even = (ribbon / max(uRibbonCount, 1.0)) * 6.2831853;
     float clumps = 3.0;
     float cluster = (floor(ribbon * clumps / max(uRibbonCount, 1.0)) + 0.5) / clumps * 6.2831853;
-    float theta = mix(even, cluster, uClump)
-      + seedB * 6.2831853
+    float theta = even + (1.0 - throat) * ((cluster - even) * uClump + (seedB - 0.5) * 1.3)
       + uSwirl * s * breakup * (seedA > 0.5 ? 1.0 : -1.0)
       + (fbm2(vec2(flow * 0.6, evo * 0.8)) - 0.5) * uWobble * breakup;
 
@@ -448,17 +453,18 @@ const RIBBON_FRAG = /* glsl */`
     // moves, so a light touch gives a genuinely short jet rather than a full-length faint one.
     float sear = exp(-vAxial * 9.0);
     float burn = exp(-vAxial * 1.35);
-    // Combustion is rough, and the tongues are what is actually alight at this instant.
+    // Keep white confined to the discharge ring and the first contraction.
+    // Through the rest of the column the fitted drive colour shows between folds.
     float alight = 0.35 + vTongue * 1.15;
-    float emit = (sear * 2.1 + burn * 1.3) * alight * uFlicker;
+    float emit = (sear * 1.15 + burn * 1.3) * alight * uFlicker;
 
     // Temperature ramp. The steps are far apart on purpose: with this many thin additive sheets a
     // narrow ramp averages to pale grey, and the character being aimed at is the distance between a
     // white throat and a deep saturated blue fringe. Boost and dash push the heat-coloured core
     // further down the jet so effort reads immediately from top-down camera height (CX-086).
     vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.05, 0.55, burn * alight));
-    col = mix(col, uCoreColor, smoothstep(0.45, 0.94, sear * (0.6 + uDrive * 0.55 + uBoost * 0.45)));
-    col = mix(col, uCoreColor, clamp(uBoost * 0.28 * burn + uDash * 0.8, 0.0, 1.0));
+    col = mix(col, uCoreColor, smoothstep(0.46, 1.0, sear * (0.6 + uDrive * 0.55 + uBoost * 0.45)));
+    col = mix(col, uCoreColor, clamp(uBoost * 0.13 * burn + uDash * 0.8, 0.0, 1.0));
 
     // HDR headroom on purpose: cores must exceed 1.0 for bloom to have anything to catch (ban B8).
     float fold = smoothstep(0.32, 0.78, facing);
@@ -469,7 +475,7 @@ const RIBBON_FRAG = /* glsl */`
 `;
 
 /** Builds the static sheet mesh. Only indices and per-vertex ids — all placement is in the shader. */
-function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
+function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS, adaptive = false) {
   const verts = ribbons * stations * across;
   const station = new Float32Array(verts);
   const side = new Float32Array(verts);
@@ -490,23 +496,31 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
     }
   }
 
-  const quads = ribbons * (stations - 1) * (across - 1);
-  const index = new Uint32Array(quads * 6);
+  const full = ribbons * (stations - 1) * (across - 1) * 6;
+  const small = adaptive ? ribbons * (SMALL_STATIONS.length - 1) * (SMALL_SIDES.length - 1) * 6 : 0;
+  // Two ranges in the same immutable element buffer. Even with both, the player's
+  // 4,704 vertices fit in 16-bit indices and take less space than the old full range.
+  const index = adaptive && verts < 65536 ? new Uint16Array(full + small) : new Uint32Array(full + small);
   let i = 0;
-  for (let r = 0; r < ribbons; r++) {
-    for (let s = 0; s < stations - 1; s++) {
-      const rowA = (r * stations + s) * across;
-      const rowB = (r * stations + s + 1) * across;
-      for (let k = 0; k < across - 1; k++) {
-        const a = rowA + k;
-        const b = rowA + k + 1;
-        const c = rowB + k;
-        const d = rowB + k + 1;
-        index[i++] = a; index[i++] = b; index[i++] = c;
-        index[i++] = b; index[i++] = d; index[i++] = c;
+  function writeRange(rows, sides) {
+    const rowCount = rows ? rows.length : stations;
+    const sideCount = sides ? sides.length : across;
+    for (let r = 0; r < ribbons; r++) {
+      for (let s = 0; s < rowCount - 1; s++) {
+        const rowA = (r * stations + (rows ? rows[s] : s)) * across;
+        const rowB = (r * stations + (rows ? rows[s + 1] : s + 1)) * across;
+        for (let k = 0; k < sideCount - 1; k++) {
+          const left = sides ? sides[k] : k;
+          const right = sides ? sides[k + 1] : k + 1;
+          const a = rowA + left, b = rowA + right, c = rowB + left, d = rowB + right;
+          index[i++] = a; index[i++] = b; index[i++] = c;
+          index[i++] = b; index[i++] = d; index[i++] = c;
+        }
       }
     }
   }
+  writeRange(null, null);
+  if (adaptive) writeRange(SMALL_STATIONS, SMALL_SIDES);
 
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(position, 3));
@@ -514,7 +528,35 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
   geo.setAttribute('aSide', new T.BufferAttribute(side, 1));
   geo.setAttribute('aRibbon', new T.BufferAttribute(ribbon, 1));
   geo.setIndex(new T.BufferAttribute(index, 1));
+  if (adaptive) geo.setDrawRange(0, full);
   return geo;
+}
+
+// Use the submitting camera, including when switching views with the world clock held.
+// The original station numbers still index the exact same shader wave and per-bell spine.
+function bindPlayerPlumeDetail(T, mesh) {
+  const viewport = new T.Vector4();
+  const geometry = mesh.geometry;
+  const full = geometry.drawRange.count;
+  const small = geometry.index.count - full;
+  const u = mesh.material.uniforms;
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    const view = camera?.matrixWorldInverse?.elements;
+    let compact = false;
+    // A shallow, down-the-nozzle chase view needs all the folds even when foreshortened.
+    if (camera?.isPerspectiveCamera && Math.abs(view[6]) > 0.72
+        && u.uBoost.value < 0.01 && u.uDash.value < 0.01 && renderer.getCurrentViewport) {
+      const p = u.uNozzlePos.value;
+      const depth = -(view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]);
+      renderer.getCurrentViewport(viewport);
+      // About four pixels per longitudinal segment. Hysteresis covers normal zoom breathing.
+      const extent = Math.max(u.uJetLength.value, 2 * u.uThroatRadius.value);
+      const limit = geometry.drawRange.start === 0 ? 72 : 86;
+      compact = viewport.w > 0 && extent * camera.projectionMatrix.elements[5] * viewport.w < 2 * depth * limit;
+    }
+    const start = compact ? full : 0;
+    if (geometry.drawRange.start !== start) geometry.setDrawRange(start, compact ? small : full);
+  };
 }
 
 export function createPlasmaRibbonMaterial(T, opts = {}) {
@@ -538,7 +580,7 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       // Scale reference (recipe): hull ~8 WU long, bell radius ~1.35 WU, designed jet ~17 WU opening
       // to roughly a third of its length across. These are that geometry, not free parameters.
       uJetLength: { value: JET_LENGTH_WU },
-      uEmbed: { value: 1.05 },
+      uEmbed: { value: opts.embedWU ?? 1.05 },
       uThroatRadius: { value: 1.32 },
       uSpread: { value: 1.75 },
       uCoherence: { value: 0.42 },
@@ -590,6 +632,9 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
     depthTest: true,
     blending: T.NormalBlending,
     side: T.DoubleSide,
+    // Each sheet is one thin surface and uses |N·V| on both sides. Preserve
+    // authored sheet order instead of regrouping by face and sweeping twice.
+    forceSinglePass: true,
     toneMapped: false,
   });
 }
@@ -604,7 +649,8 @@ export class PlasmaRibbonPlume {
     this.stations = opts.stations || STATION_COUNT;
     this.across = opts.across || RIBBON_ACROSS;
 
-    this.geometry = buildRibbonGeometry(T, this.ribbons, this.stations, this.across);
+    const adaptive = opts.maxNozzles > 1 && this.stations === STATION_COUNT && this.across === RIBBON_ACROSS;
+    this.geometry = buildRibbonGeometry(T, this.ribbons, this.stations, this.across, adaptive);
     this.material = createPlasmaRibbonMaterial(T, opts);
     this.material.uniforms.uStationCount.value = this.stations;
     this.material.uniforms.uRibbonCount.value = this.ribbons;
@@ -617,6 +663,7 @@ export class PlasmaRibbonPlume {
       this._bellAim = new T.Vector3();
       this._bellTurn = new T.Quaternion();
       this._bellPose = new T.Matrix4();
+      if (adaptive) bindPlayerPlumeDetail(T, this.mesh);
     } else {
       this.mesh = new T.Mesh(this.geometry, this.material);
     }

@@ -55,7 +55,6 @@ import { installColdburnRey, normalizeColdburnRey } from './coldburnRey.js';
 import { raceLeaseActive } from './racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isRunSealed } from '../core/runSeal.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { shouldAmbientHaulerPlan, takeNearWorkSlice } from '../core/activityScheduler.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
 import { NEAR_EXIT_PAD_WU } from '../world/activityClassification.js';
@@ -2459,7 +2458,7 @@ export const traffic = {
         reservedByWorldRecordId: recordId,
         reservedByActivityActorSlotId: CERES_SEAM_MINER_SLOT_ID,
         reservedByJobId: `job:${recordId}`,
-        simTime: deferredEnterNow(this.state),
+        simTime: this.state?.simTime,
       });
       if (missed && this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('field:richSeamMissed', { ...missed, reason: 'owner_invalidated' });
@@ -2843,7 +2842,7 @@ export const traffic = {
     data.worldRecordId = recordId;
     data.identityKey = entry.slot.worldRecordSlotId;
     data.durable = true;
-    if (!Number.isFinite(data.recordCreatedTick)) data.recordCreatedTick = deferredEnterTick(this.state) | 0;
+    if (!Number.isFinite(data.recordCreatedTick)) data.recordCreatedTick = this.state?.tick | 0;
     data.activityActorSlotId = entry.slot.id;
     if (ceres) {
       data.ceresActivityCast = true;
@@ -3328,7 +3327,7 @@ export const traffic = {
     ent.data.worldRecordId = recordId;
     ent.data.identityKey = key;
     ent.data.durable = true;
-    ent.data.recordCreatedTick = deferredEnterTick(this.state) | 0;
+    ent.data.recordCreatedTick = this.state?.tick | 0;
     stampCaptainIdentity(this.state, ent);
     this._indexWorldRecordId(ent);
   },

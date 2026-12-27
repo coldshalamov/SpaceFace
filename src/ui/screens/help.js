@@ -16,6 +16,7 @@
 // the keys actually do. Dismissed via the Close word or ESC (screen manager handles ESC).
 // `.sf-help-now`, `.sf-tab` and `.sf-lc__search` stay on their elements as hooks.
 
+import { nav } from '../screenNavigation.js';
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
@@ -30,7 +31,7 @@ import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { TARGET_LINE, TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from '../targetKeys.js';
 import { readCloakState, resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
-import { BINDINGS, gamepadGlyphForAction, steeringViewKeys } from '../bindings.js';
+import { BINDINGS, missionLogPadRoute, gamepadGlyphForAction, steeringViewKeys } from '../bindings.js';
 import { SLICES } from '../contextWheel.js';
 import { FLIGHT_ZOOM_HELP, isSwarmControls } from '../../data/swarmControls.js';
 import { contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
@@ -46,20 +47,6 @@ import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { decrypt } from '../orrery/text.js';
 import { reducedMotion } from '../orrery/motion.js';
 import { requestUiFrame } from '../uiFrameClock.js';
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
 
 export function legalityRole(legality) {
   if (legality === 'contraband') return 'foe';
@@ -160,13 +147,6 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Reel the Rope out', 'reelOut', (g) => g],
 ]);
 
-// Rows with no pad action: the analogue sticks and the one verb a pad does not own. Keyed by
-// LABEL, not by index — an index set silently starts freezing the wrong row the first time one
-// is inserted.
-const GAMEPAD_STATIC_LABELS = Object.freeze(new Set([
-  'Fly (yaw + throttle)', 'Aim weapons', 'Open mission log',
-]));
-
 // Every entry of GAMEPAD_DEFAULT_BINDINGS gets a row, so the row list IS the sheet's order.
 // Gaps between action rows are the static ones above; see gamepadControlRows.
 const GAMEPAD_ROW_ORDER = Object.freeze([
@@ -190,7 +170,6 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
 const GAMEPAD_STATIC_TEXT = Object.freeze({
   'Fly (yaw + throttle)': 'Left stick',
   'Aim weapons': 'Right stick',
-  'Open mission log': 'Start / Options → More → Mission Log',
 });
 
 // Two different reasons a row can name no button. A player who cleared a binding chose that; a
@@ -216,7 +195,8 @@ export function gamepadControlRows(map) {
   // letting the lookup read through an empty object.
   const resolved = map == null ? GAMEPAD_DEFAULT_BINDINGS : map;
   return GAMEPAD_ROW_ORDER.map((label) => {
-    if (GAMEPAD_STATIC_LABELS.has(label)) return [label, null, GAMEPAD_STATIC_TEXT[label]];
+    if (label === 'Open mission log') return [label, null, missionLogPadRoute(resolved, { dual: stock })];
+    if (GAMEPAD_STATIC_TEXT[label]) return [label, null, GAMEPAD_STATIC_TEXT[label]];
     const [, action, format] = GAMEPAD_ROW_BY_LABEL.get(label);
     const labels = gamepadButtonLabels(action, resolved, { dual: stock });
     if (!labels.length) {
@@ -495,6 +475,7 @@ function fixedRowCodes(state) {
 // Pad rows that follow a stick rather than a button.
 const PAD_STATIC_AXES = new Map([['Fly (yaw + throttle)', ['up', 'down', 'left', 'right']], ['Aim weapons', ['aim']]]);
 const PAD_ROW_ACTION = new Map(GAMEPAD_ROW_ACTIONS.map(([label, action]) => [label, action]));
+PAD_ROW_ACTION.set('Open mission log', 'pause');
 
 function playerHullId(state) {
   const p = state && state.player;
@@ -613,7 +594,6 @@ function echoIndex(state, sections, stations) {
     if (axes) { for (const a of axes) putPad(`axis:${a}`, 'rows', key); return; }
     const action = PAD_ROW_ACTION.get(label);
     if (action) for (const n of padMap[action] || []) putPad(n, 'rows', key);
-    if (label === 'Pause' || label === 'Open mission log') putPad('menu', 'rows', key);
     if (label === 'Travel burn') for (const n of padMap.travelBurn || ['l3']) putPad(n, 'rows', key);
   });
   return { byCode, byPad };

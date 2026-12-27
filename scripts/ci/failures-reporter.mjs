@@ -31,13 +31,16 @@ export function failureRecord({ type, data }, stderr) {
   const message = text(() => {
     const cause = error?.cause ?? error;
     return cause?.message ?? cause;
-  }).split('\n').filter(Boolean).slice(0, 3).join(' | ').slice(0, 300);
+  }).slice(0, 4096).split('\n').map(line => line.trim())
+    .filter(line => line && line !== '+ actual - expected' && !/^(?:node:internal\/|triggerUncaughtException\(|\^+$)/.test(line));
+  // Keep the producer and the exception, even after a long list of outputs.
+  const summary = message.slice(0, 3).map(line => line.slice(0, 150)).join(' | ').slice(0, 300);
   return {
     file: path.relative(process.cwd(), data.file).replace(/\\/g, '/'),
     name: text(() => data.name),
-    message,
+    message: summary,
     // A file that died before reporting says only "test failed"; its own stderr says why.
-    stderr: message === 'test failed' ? stderr.get(data.file) : undefined,
+    stderr: summary === 'test failed' ? stderr.get(data.file) : undefined,
   };
 }
 

@@ -219,6 +219,25 @@ export class FragmentBursts {
     return this._burst(CRYSTAL, x, y, z, 0, 0, 0, count, true);
   }
 
+  // Two banks of newly exposed welds peel away along a crush seam. Long
+  // sections roll more slowly than the short chips caught between them.
+  spawnShearedMetal(x, z, axis, seed, heavy) {
+    const count = this._count(heavy ? 9 : 5);
+    for (let i = 0; i < count; i++) {
+      const key = hash32(seed, i);
+      const side = i % 2 ? -1 : 1;
+      const a = axis + side * Math.PI / 2 + (range(key, 0) - 0.5) * 1.95;
+      const long = i < 2;
+      const speed = (long ? 51 : 82) + 77 * range(key, 8);
+      const size = (long ? 4.7 : 1.5) + 2.4 * range(key, 16);
+      const roll = (long ? 5 : 12) + 7 * range(key, 24);
+      this.pool.spawnFragment(this.pool.families.metal, HOT_EDGE, x, 1.2, z,
+        Math.cos(a) * speed, 4 + 12 * range(key, 16), Math.sin(a) * speed,
+        size, 0.38 + 0.24 * range(key, 24), -a, side * roll * 0.65,
+        (long ? 1 : 3) + range(key, 8) * 0.99, -side * roll);
+    }
+  }
+
   // Small curled chips use the solid deck's cooling and terminal shrink.
   // No slab, cargo or broad ember spray is implied by a fuel vent.
   spawnHotEdges(x, z, entry, count, flashScale) {

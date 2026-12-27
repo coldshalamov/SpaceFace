@@ -112,38 +112,6 @@
       }
     },
     {
-      "id": "sky-ashfall-burn-front",
-      "title": "Ashfall - the scoured burn front",
-      "file": "assets/background/deep-sky/sky-ashfall-burn-front.png",
-      "source": "assets/background/deep-sky/sources/sky-ashfall-burn-front.json",
-      "width": 2048,
-      "height": 1024,
-      "sha256": "98ef1fda09610e564ad489fd2b2288c86c3c4a01da986765350f916f83957fa9",
-      "fileBytes": 131881,
-      "residentBytes": 11184812,
-      "stats": {
-        "mean": 0.017,
-        "median": 0.0131,
-        "coverage10": 0.0129,
-        "coverage25": 0.0034,
-        "corridorCoverage05": 0,
-        "edgeMean": 0.012,
-        "quadrantMean": {
-          "upperLeft": 0.0155,
-          "upperRight": 0.0287,
-          "lowerLeft": 0.012,
-          "lowerRight": 0.012
-        }
-      },
-      "budgets": {
-        "median": 0.032,
-        "coverage10": 0.15,
-        "coverage25": 0.055,
-        "corridorCoverage05": 0.008,
-        "edgeMean": 0.03
-      }
-    },
-    {
       "id": "sky-fringe-pale-ice-shelf",
       "title": "Fringe - the pale ice shelf",
       "file": "assets/background/deep-sky/sky-fringe-pale-ice-shelf.png",

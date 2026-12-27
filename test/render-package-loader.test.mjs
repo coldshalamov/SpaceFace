@@ -667,7 +667,7 @@ test('private orientation trace follows the real verified GLTF decoder through r
       'decode:start', 'fetch-verify-glb:start', 'fetch-verify-glb:complete',
       'prepass:start', 'prepass:complete', 'fetch-verify-images:start', 'fetch-verify-images:complete',
       'parse:queued', 'parse:start', 'parse:complete',
-      'dedupe:queued', 'dedupe:start', 'dedupe:complete', 'rebind:start', 'rebind:complete',
+      'rebind:start', 'rebind:complete', // No images in this fixture, so no extra decode turn.
     ]);
     assert.ok(rows.every(row => row.assetId === metadata.assetId && Number.isFinite(row.elapsedMs)));
     assert.ok(geometry.attributes.position.array.length > 0);
@@ -789,7 +789,13 @@ test('loader records encoded package bytes as CPU residency, never as decoded GP
   const residency = createAssetResidencyRegistry({ maxGpuBytes: 1 });
   const loader = createRenderPackageLoader({
     residency,
-    loadGlb: async () => ({ scene: decoded.scene }),
+    loadGlb: async (_url, _metadata, _progress, stage) => {
+      stage('parse:queued');
+      assert.equal(residency.oldestPendingRequest().stage, 'parse:queued');
+      stage('parse:start');
+      assert.equal(residency.oldestPendingRequest().stage, 'parse:start');
+      return { scene: decoded.scene };
+    },
   });
 
   await loader.load(packageMetadata());

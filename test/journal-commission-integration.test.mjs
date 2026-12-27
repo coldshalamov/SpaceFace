@@ -1,17 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-import { startBenchServer } from '../scripts/lib/benchServer.mjs';
-import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
+import { withJournalBench, captureJournal } from './helpers/journalBench.mjs';
 
-const shots = 'C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/finish/integration-2026-11-04/journal-unification';
-
-test('mounted journal selects live commissions, refreshes identities and sends current owner actions', async () => {
-  await mkdir(shots, { recursive: true });
-  const server = await startBenchServer();
-  const { chromium } = await loadPlaywright();
-  const browser = await chromium.launch({ headless: true });
-  try {
+test('mounted journal selects live commissions, refreshes identities and sends current owner actions', () =>
+  withJournalBench(async (server, browser) => {
     for (const [name, viewport, phone] of [
       ['desktop', { width: 1360, height: 720 }, false],
       ['compact', { width: 960, height: 540 }, false],
@@ -46,8 +38,7 @@ test('mounted journal selects live commissions, refreshes identities and sends c
       assert.match(await stage.innerText(), /The Cinderglass Job/i);
       assert.doesNotMatch(await stage.innerText(), /No active missions|No contract/);
       assert.doesNotMatch(await page.locator('.sf-mlog-body').innerText(), /CHOOSE A FIRST CONTRACT/);
-      await page.waitForTimeout(1600);
-      await page.screenshot({path:`${shots}/cinder-${name}.png`});
+      await captureJournal(page, `cinder-${name}`);
       const tune = stage.getByRole('button', {name:'Request fresh CG-7 beacon fix'});
       await tune.scrollIntoViewIfNeeded(); await tune.click();
       await stage.getByRole('button', {name:'Track CG-7 pod · beacon fix · 44s old'}).click();
@@ -81,12 +72,12 @@ test('mounted journal selects live commissions, refreshes identities and sends c
       await page.locator('.sf-mlog-commissions .k-row').filter({hasText:'Counterweight Circuit'}).click();
       assert.match(await stage.innerText(), /Attach the same original pod/);
       assert.match(await stage.innerText(), /82%/); assert.match(await stage.innerText(), /1 repeat/);
-      await page.screenshot({path:`${shots}/circuit-${name}.png`});
+      await captureJournal(page, `circuit-${name}`);
       await page.locator('.sf-mlog-commissions .k-row').filter({hasText:'Breakwater Spur'}).click();
       assert.equal(await stage.evaluate(el => el.scrollTop), 0, 'switching work starts its dossier at the top');
       assert.match(await stage.innerText(), /southeast receiving mark/);
       assert.match(await stage.innerText(), /Bond posted/);
-      await page.screenshot({path:`${shots}/spur-${name}.png`});
+      await captureJournal(page, `spur-${name}`);
       await page.locator('.sf-mlog-commissions .k-row').filter({hasText:'The Cinderglass Job'}).click();
       await page.evaluate(() => { const c=window.__BENCH_STATE.cinderglassJobView; c.operationId='cg:replacement'; c.journal.objective='Read the new CG-7 plate.'; c.navigation=[]; c.recoveryActions=[]; window.__benchRefresh(); });
       assert.match(await stage.innerText(), /Read the new CG-7 plate/);
@@ -96,5 +87,4 @@ test('mounted journal selects live commissions, refreshes identities and sends c
       assert.ok(events.every(e => e.event === 'cinderglassJob:action'), 'commission identities never reach mission owners');
       await page.close();
     }
-  } finally { await browser.close(); await server.close(); }
-});
+  }));

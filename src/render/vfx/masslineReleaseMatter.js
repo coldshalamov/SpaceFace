@@ -77,7 +77,7 @@ export class MasslineReleaseMatter {
       end.angle=Math.atan2(line.z[j]-line.z[k],line.x[j]-line.x[k]);
       end.length=Math.min(18,line.length*.22);
     }
-    const tint=cable.mesh.material.uniforms?.uColor?.value;
+    const tint=cable.mesh.material.uniforms?.uRopeColor?.value?.[0];
     if(tint)this.slot.recipe.color.copy(tint);
     return true;
   }
@@ -90,11 +90,18 @@ export class MasslineReleaseMatter {
       const e=this.ends[i],len=e.length;
       this.slot.y=e.y-1.1; // ActionPrimitiveComposer adds its surface lift.
       if(this.ending==='loaded'){
-        // Two unequal tongues drain back into the fittings.
+        // The winding folds into the two fittings it actually left. Its
+        // split ends are followed by one crescent of recoil per fitting.
         for(let j=0;j<2;j++){
-          const tail=len*(1-u)*(1-j*.38);
-          this.composer.piece(2,e.x,e.z,e.angle,0,tail,.84-j*.39,.38,
-            (i?-1:1)*j*.68,0,0,i+j,alpha,1,-.1,1.25);
+          const tail=len*(1-u)*(1.32-j*.38);
+          const side=(i?-1:1)*(j?-1:1);
+          this.composer.piece(2,e.x,e.z,e.angle+side*u*.32,0,tail,1.09-j*.34,.65,
+            side*(1-u)*len*.19,0,0,i+j,alpha,1,-.1,1.44);
+        }
+        if(!reduced&&!flash&&len>1){
+          const open=.38+.58*u;
+          this.composer.piece(4,e.x,e.z,e.angle,-open,open,1.24-u*.54,1.32,
+            0,0,len*(1.28-u*.90),i*2.8,alpha*.93,1,-.1,1.28+this.score*.44);
         }
       }else{
         const snap=this.ending==='snap';

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { WORKER_LAST_STOP_KEY } from '../src/core/blackBox.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createWorkerRestartSession, trackWorkerRecoverySlot } from '../src/core/gameStartRecovery.js';
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
@@ -10,6 +11,7 @@ import {
   captureContextRecoverySubmission, commitContextRecoverySubmission, pauseSimForContextLoss,
 } from '../src/render/contextResourceLifecycle.js';
 import { createRendererLifecycleBindings, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
+import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { presentWorkerRestartFailure } from '../src/ui/bootStartupFailure.js';
 import { createRuntimeFailurePresenter } from '../src/ui/runtimeFailurePresenter.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
@@ -82,7 +84,49 @@ test('a context-loss event holds the ship under the reconnecting plate through t
   assert.equal(state.tick, 120);
 });
 
-test('the live lane heartbeat gives recovery two restart attempts at the active autosave', async (t) => {
+function readyLane(t, state, bus, host) {
+  const posts = [];
+  let receive, crash;
+  const lane = createSimLaneRuntime({
+    state, bus, host, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({
+      post: (message) => posts.push(message),
+      onMessage: (callback) => { receive = callback; },
+      onError: (callback) => { crash = callback; },
+      terminate() {},
+    }),
+  });
+  t.after(() => lane.close());
+  const init = posts[0];
+  const lean = createLeanWorkerHarness({ init, host: null });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
+  return { lane, posts, receive, crash };
+}
+
+test('a replaced worker cannot write its queued last stop even if its successor also fails', async t => {
+  const host = new SimWorkerHost();
+  const stopped = [];
+  const priorWindow = globalThis.window;
+  t.after(() => { globalThis.window = priorWindow; host.dispose(); });
+  globalThis.window = { sessionStorage: {
+    setItem(key, value) {
+      if (key === WORKER_LAST_STOP_KEY) stopped.push(JSON.parse(value).seed);
+    },
+  } };
+  // Both channels terminate before the first failure's diagnostic microtask runs.
+  for (const seed of [47, 48]) {
+    const { crash } = readyLane(t, createGameState(seed), createBus(), host);
+    crash(new Error('worker exited'));
+  }
+  await Promise.resolve();
+  assert.deepEqual(stopped, [48]);
+});
+
+test('the live lane supervisor gives recovery two restart attempts at the active autosave', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const advance = (ms) => { now += ms; t.mock.timers.tick(ms); };
   const storage = new Map();
   const reloads = [];
   const timers = [];
@@ -116,21 +160,7 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
       checkpoint: session.pending?.checkpoint ?? { slot: recoverySlot() },
     }));
 
-    const posts = [];
-    let receive, crash;
-    const lane = createSimLaneRuntime({
-      state, bus, registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
-      channelFactory: () => ({
-        post: (message) => posts.push(message),
-        onMessage: (callback) => { receive = callback; },
-        onError: (callback) => { crash = callback; },
-        terminate() {},
-      }),
-    });
-    t.after(() => lane.close());
-    const init = posts[0];
-    const lean = createLeanWorkerHarness({ init, host: null });
-    receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
+    const { lane, posts, receive, crash } = readyLane(t, state, bus);
     await lane.readyPromise;
     globalThis.document = document;
     globalThis.window = view;
@@ -141,27 +171,33 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
       crash(new Error('test worker exited'));
       crash(new Error('duplicate error'));
     } else {
-      for (let now = 0; now < 2000; now += 100) lane.runner.heartbeat(now);
+      lane.runner.heartbeat();
+      advance(2000);
       assert.equal(lane.runner.isClosed(), false, 'short stalls stay inside the progress budget');
       state.timeScale = 0;
-      for (let now = 2000; now < 6000; now += 100) lane.runner.heartbeat(now);
+      lane.runner.heartbeat();
+      advance(12_000);
+      lane.runner.setWorldRunOwners({ hidden: true });
       state.timeScale = 1;
-      document.hidden = true;
-      for (let now = 6000; now < 10000; now += 100) lane.runner.heartbeat(now);
-      document.hidden = false;
-      lane.runner.heartbeat(10_000);
-      // A long gap in presentation or a live message port cannot substitute for tick progress.
-      for (let now = 20_000; now < 22_900; now += 100) {
-        lane.runner.heartbeat(now);
-        receive({ kind: 'laneHeartbeatSample', steps: 0, active: true });
-      }
+      lane.runner.heartbeat();
+      advance(12_000);
+      assert.equal(posts.some(message => message.kind === 'lanePing'), false, 'paused and hidden time is exempt');
+      lane.runner.setWorldRunOwners({ hidden: false });
+      advance(10_000);
+      const ping = posts.at(-1);
+      assert.equal(ping.kind, 'lanePing');
       assert.equal(lane.runner.isClosed(), false);
-      lane.runner.heartbeat(22_900);
+      // Neither a responsive port with a stuck simulation nor a silent worker can resume flight.
+      if (attempts === 0) receive({ kind: 'lanePong', id: ping.id, progress: 0 });
+      else advance(1000);
+      assert.match(lane.getDiagnostics().error, /flight made no progress/);
     }
     assert.equal(lane.runner.isClosed(), true);
     await Promise.resolve();
-    const record = JSON.parse(storage.get('spaceface.worker-last-stop'));
-    assert.equal(record.reason, attempts === 1 ? 'worker-error' : 'heartbeat');
+    const stop = storage.get(WORKER_LAST_STOP_KEY);
+    assert.ok(stop, 'the failed worker records its last stop after scheduling recovery');
+    const record = JSON.parse(stop);
+    assert.equal(record.reason, attempts === 1 ? 'worker-error' : 'lane-failure');
     assert.equal(record.tick, state.tick);
     assert.equal(record.seed, 47 + attempts);
     if (attempts < 2) {

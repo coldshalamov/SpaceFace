@@ -48,7 +48,7 @@ import { syncStepSpatialQuery } from '../core/spatialQuery.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { getCombatKernel } from '../combat/kernel.js';
@@ -128,11 +128,6 @@ const FIELDS_IDLE_QUIET_RESCAN_TICKS = 30;
 /** Membership lanes for the idle quiet latch — the NPC-field-role census reads
  * index.aiShips (⊆ shipLike) only, so asteroid/pickup churn no longer wakes it. */
 const FIELDS_IDLE_QUIET_LANES = ['shipLike'];
-
-function fieldsMembershipVersion(state) {
-  const lane = entityIndexLaneVersion(state, FIELDS_IDLE_QUIET_LANES);
-  return lane === -1 ? entityIndexVersion(state) : lane;
-}
 
 function fieldsIdleSnapshot(rt, kernel, state) {
   const ms = state && state.massSeed;
@@ -955,7 +950,7 @@ export const fields = {
     // the queue drains only after the force pass (agy2 delta review).
     let idle = fieldsIdleSnapshot(rt, this._kernel, state) && !(this._comboQueue && this._comboQueue.length > 0);
     if (idle) {
-      const membership = fieldsMembershipVersion(state);
+      const membership = entityMembershipVersion(state, FIELDS_IDLE_QUIET_LANES);
       const tick = state.tick | 0;
       const quiet = this._fieldsIdleQuiet;
       if (quiet

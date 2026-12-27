@@ -34,7 +34,7 @@
 import { MODULE_BY_ID } from '../data/modules.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { suppressDefeatedLock, targetIdentityGeneration } from '../ai/perception.js';
 import {
@@ -356,8 +356,7 @@ export const countermeasures = {
     // entity-index membership, live cm/pds timers, or a 0.5 s rescan for mid-life fitting changes.
     const inpEarly = state.input;
     const deployEdge = !!(inpEarly && inpEarly.deployCountermeasure);
-    const laneVersion = entityIndexLaneVersion(state, COUNTERMEASURES_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, COUNTERMEASURES_QUIET_LANES);
     const tick = state.tick | 0;
     // A break roll needs no fitting, so its relock watch wakes the latch the same way a
     // deploy press does (breakHomingLocks sets the flag; relockBrokenSeekers clears it).

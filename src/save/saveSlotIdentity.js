@@ -1,6 +1,6 @@
 /** Pure identity and ordering rules for save-slot keys and SFS cards. */
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
-import { SHIP_BY_ID } from '../data/ships.js';
+import { SHIP_BY_ID, shipDisplayName } from '../data/ships.js';
 
 
 export function retiredHullIn(data) {
@@ -63,11 +63,11 @@ export function isUnavailableAdventure(card) {
   return card?.reason === 'swarm_run' || card?.reason === 'older_version';
 }
 
-export function earlierSaveLine(meta, shipName, includeLabel = true) {
+export function earlierSaveLine(meta) {
   if (meta?.integrity !== 'recovery') return '';
   const minutes = meta.minutes ?? Math.floor(meta.playtimeS / 60);
-  return [includeLabel && (meta.autoRank != null || meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save'), meta.sectorName,
-    meta.shipName === 'ship_kestrel' ? 'Kestrel' : meta.shipName && shipName(meta.shipName),
+  return [meta.autoRank != null || meta.slot === 'auto' ? 'Earlier autosave' : 'Earlier save', meta.sectorName,
+    shipDisplayName(meta.shipName),
     Number.isFinite(minutes) && minutes + ' min']
     .filter(Boolean).join(' · ');
 }

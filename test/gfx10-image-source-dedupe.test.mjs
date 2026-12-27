@@ -2,14 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import {
-  adoptSharedImageSourceClone,
-  claimSharedImageTexture,
-  imageSourceDedupeStats,
-  imageSourceKeyAsync,
-  resetImageSourceDedupeForTests,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { scheduleTextureDedupe, imageSourceDedupeStats, imageSourceKeyAsync, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { adoptSharedImageSourceClone, claimSharedImageTexture, sharedImageTextureFor } from '../src/render/textureBank.js';
 
 function bytes(seed, length = 64) {
   const out = new Uint8Array(length);
@@ -249,4 +243,40 @@ test('a payload-released owner keeps later PNG adopters on their own source', as
   assert.equal(b.texture.source, ownSource,
     'a document must not adopt a source whose payload was already released');
   assert.ok(b.texture.source.data, 'the adopter keeps its own decoded pixels');
+});
+
+test('only embedded, decoded image data takes another turn on the shared decode queue', async () => {
+  const gltf = fakeParsedGltf({ imageBytes: bytes(42) });
+  const stages = [];
+  const schedule = () => scheduleTextureDedupe(gltf, 'visible', {}, name => stages.push(name));
+  const image = gltf.parser.json.images[0];
+  delete image.bufferView;
+  image.uri = 'color.png';
+  assert.equal(schedule(), undefined);
+  delete image.uri;
+  image.bufferView = 0;
+  gltf.texture.isCompressedTexture = true;
+  assert.equal(schedule(), undefined);
+  gltf.texture.isCompressedTexture = false;
+  assert.deepEqual(stages, []);
+  await schedule();
+  assert.deepEqual(stages, ['dedupe:queued', 'dedupe:start', 'dedupe:complete']);
+  gltf.texture.dispose();
+});
+
+test('embedded image keys use just the image bytes without copying the GLB body', async () => {
+  const imageBytes = bytes(41);
+  const original = fakeParsedGltf({ imageBytes }), padded = fakeParsedGltf({ imageBytes });
+  const source = new ArrayBuffer(imageBytes.length + 96);
+  new Uint8Array(source, 64).set(imageBytes);
+  padded.parser.json.bufferViews[0].byteOffset = 16;
+  padded.parser.extensions.KHR_binary_glTF = {
+    bodyRange: () => ({ source, byteOffset: 48, byteLength: imageBytes.length + 16 }),
+    get body() { assert.fail('whole binary was materialized'); },
+  };
+  await scheduleTextureDedupe(original, 'visible', {});
+  await scheduleTextureDedupe(padded, 'visible', {});
+  assert.equal(padded.texture.source, original.texture.source);
+  padded.texture.dispose();
+  original.texture.dispose();
 });

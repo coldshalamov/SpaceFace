@@ -121,20 +121,35 @@ test('tilted authored panels retain the raster roof without querying the whole m
   for (const x of [-1200, -600, 0, 600, 1200]) {
     const camX = root.position.x + x, camZ = root.position.z;
     const hit = clearanceNeighborhoodRaw(root, box, camX, camZ);
-    const originalColumn = clearanceNeighborhoodRaw(root, box, camX, camZ, {
+    const unpacked = clearanceNeighborhoodRaw(root, box, camX, camZ, {
       ensureBoundsTree(geo) {
         const tree = ensureClearanceBoundsTree(geo);
-        // No enclosing-box capability selects the original +/-1e6 column.
+        // No exposed index. Exercise the vertex-decoding fallback too.
         return { shapecast: tree.shapecast.bind(tree) };
       },
     });
     assert.equal(hit.raw, clearanceGridRawAt(raster, camX, camZ));
-    assert.equal(hit.raw, originalColumn.raw);
+    assert.equal(hit.raw, unpacked.raw);
     assert.equal(hit.failed, false);
-    assert.ok(hit.visited < triCount / 3, `${hit.visited}/${triCount} triangle visits`);
-    assert.ok(hit.visited * 3 < originalColumn.visited,
-      `bounded ${hit.visited}, original ${originalColumn.visited}`);
+    assert.ok(hit.visited < triCount / 40, `${hit.visited}/${triCount} triangle visits`);
   }
+});
+
+test('a mirrored tilted ring matches every cell of the full roof, including the outer fringe', () => {
+  const { root, mesh } = stationRoot(new THREE.TorusGeometry(220, 41, 16, 90));
+  mesh.rotation.set(1.2, -.7, .21);
+  mesh.scale.set(-1.6, .75, .82);
+  root.updateMatrixWorld(true);
+  const box = worldBox(root), raster = rasterClearanceGrid(root, box);
+  let visits = 0;
+  for (let x = -1; x <= raster.nx; x++) for (let z = -1; z <= raster.nz; z++) {
+    const wx = raster.minX + (x + .5) * raster.cw, wz = raster.minZ + (z + .5) * raster.cd;
+    const hit = clearanceNeighborhoodRaw(root, box, wx, wz);
+    assert.equal(hit.failed, false);
+    assert.equal(hit.raw, clearanceGridRawAt(raster, wx, wz), `cell ${x}, ${z}`);
+    visits += hit.visited;
+  }
+  assert.ok(visits < raster.nx * raster.nz * 100, `${visits} triangle visits`);
 });
 
 test('maximum-height traversal skips equal and lower roofs without changing raster clearance', () => {

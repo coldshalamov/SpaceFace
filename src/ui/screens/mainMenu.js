@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { nav, screenManagerFor } from '../screenNavigation.js';
 import { PITCH_LINE } from '../../data/swarmSentence.js';
 import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
@@ -15,12 +16,11 @@ import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
 import { el, words, settle, stamp, reducedMotion, cue, bindFocusLadder } from '../kit/index.js';
 import { earlierSaveLine, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
-import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
+import { fmtSavedAt, isTitleSaveReadFailure, saveErrorText, saveSlotLabel as slotLabel, slotFigures, slotObjectiveSummary } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
 import { warmPlace } from '../placeBackdrop.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
-import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
@@ -35,7 +35,7 @@ import {
   resetLeftoverVersionCache,
 } from '../releaseIdentity.js';
 import { bootMark } from '../../core/bootTimeline.js';
-import { AUTO_SLOTS, onCampaignChange, slotName } from '../../save/saveSlots.js';
+import { onCampaignChange } from '../../save/saveSlots.js';
 import { requestUiFrame, cancelUiFrame, onUiFrame } from '../uiFrameClock.js';
 
 export {
@@ -52,7 +52,7 @@ export {
 
 /** The manager keeps exactly one screen on top; anything else means this menu is not current. */
 function menuIsCurrent(ctx) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   if (!mgr || typeof mgr.top !== 'function') return true;
   return mgr.top() === 'mainMenu';
 }
@@ -67,17 +67,9 @@ function titleDoorForAction(action) {
   return null;
 }
 
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
 // The screen is registered with the manager and can be pushed this instant.
 function screenRegistered(ctx, id) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   return !!(!mgr || typeof mgr.hasScreen !== 'function' || mgr.hasScreen(id));
 }
 // A door is live (not dimmed) when its screen is registered, or while the game graph is still streaming in
@@ -176,12 +168,6 @@ function pushWhenReady(ctx, id, label) {
     return true;
   });
 }
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
-
 
 export function presentTitleContinueLoadFailure(target, payload) {
   if (!target || !isTitleSaveReadFailure(payload)) return false;
@@ -220,7 +206,7 @@ export function reapplyTitleContinueLoadFailure(currentRefs) {
 }
 
 export function handleTitleContinueLoadFailure(ctx, currentRefs, payload) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   if (mgr && typeof mgr.top === 'function' && mgr.top() !== 'mainMenu') return false;
   // The Continue note is intentionally clipped by the desktop arc rail. The title eyebrow is the
   // existing visible ORRERY status line, so a failed Continue stays in the title composition rather
@@ -231,59 +217,23 @@ export function handleTitleContinueLoadFailure(ctx, currentRefs, payload) {
   return presented;
 }
 
-function latestSave(slots) {
+export function latestContinueSave(slots) {
   const slot = selectLatestOccupiedSlot(slots);
   if (!slot || !slots || !slots[slot]) return null;
   return { slot, meta: slots[slot] };
 }
 
-function slotLabel(id) {
-  id = slotName(id);
-  if (AUTO_SLOTS.includes(id)) return 'Autosave';
-  if (id === 'quick' || id === 'autosave' || id === 'auto') return id.charAt(0).toUpperCase() + id.slice(1);
-  return 'Slot ' + id;
-}
-
-function fmtPlaytime(playtimeS) {
-  const s = Number(playtimeS);
-  if (!Number.isFinite(s) || s < 0) return '';
-  const m = Math.floor(s / 60);
-  const h = Math.floor(m / 60);
-  return h > 0 ? (h + 'h ' + (m % 60) + 'm played') : (m + 'm played');
-}
-
-function fmtCredits(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '';
-  return Math.round(n).toLocaleString('en-US') + ' cr';
-}
-
-function saveSummaryText(slot, meta) {
+export function saveSummaryText(slot, meta, figures = slotFigures(meta)) {
   if (meta?.reason === 'newer_version') return 'This save is from a newer version of SpaceFace';
   // Scan order: which save, how fresh, where, who, what next. ' · ' separators (house style)
   // instead of hyphens so save fields never read as one hyphenated run-on.
   const parts = [slotLabel(slot)];
-  const when = meta && (meta.savedAt || meta.lastSavedAt);
-  if (when) {
-    const d = new Date(when);
-    if (Number.isFinite(d.getTime())) parts.push('saved ' + d.toLocaleString());
-  }
+  parts.push(fmtSavedAt(meta));
   if (meta && meta.recoveryAvailable) parts.push('Recovery copy');
   if (meta && meta.sectorName) parts.push(meta.sectorName);
   if (meta && meta.shipName) parts.push(shipDisplayName(meta.shipName));
-  const objective = objectiveSummaryText(meta);
-  if (objective) parts.push(objective);
-  const playtime = fmtPlaytime(meta && meta.playtimeS);
-  if (playtime) parts.push(playtime);
-  const credits = fmtCredits(meta && meta.credits);
-  if (credits) parts.push(credits);
+  parts.push(slotObjectiveSummary(meta), figures.played, figures.credits);
   return parts.filter(Boolean).join(' · ');
-}
-
-function objectiveSummaryText(meta) {
-  if (!meta) return '';
-  const raw = meta.objectiveSummary || meta.navObjectiveSummary || meta.missionSummary || meta.storySummary || '';
-  return playerFacingObjectiveSummary(raw, meta.sampleRecovered === true);
 }
 
 let refs = null;
@@ -354,11 +304,6 @@ export const TITLE_DOORS = Object.freeze({
 /** The one line under the name. */
 export const TITLE_STRAPLINE = PITCH_LINE;
 
-/** Continue names the newest saved slot, including a newly saved adventure. */
-export function latestContinueSave(slots) {
-  return latestSave(slots);
-}
-
 /** Swarm's best round on the door face, reread from the settled record each time the title
  *  shows, so a best set on the last run is standing there right after Run Over. Blank when
  *  no run has been played. The records store loads after the title is up; failures stay blank. */
@@ -378,21 +323,14 @@ function refreshSwarmBestBadge(button) {
 
 /** The Continue door's own line: the ship, the place, the round, the time played and the purse —
  *  what is in the save, from its header summary when the writer stamped one. */
-function continueDoorLine(meta) {
+function continueDoorLine(meta, figures = slotFigures(meta)) {
   if (!meta) return '';
-  if (meta.integrity === 'recovery') return earlierSaveLine(meta, shipDisplayName);
+  if (meta.integrity === 'recovery') return earlierSaveLine(meta);
   const parts = [];
   if (meta.shipName) parts.push(shipDisplayName(meta.shipName));
   if (meta.sectorName) parts.push(meta.sectorName);
-  const head = meta.summary && typeof meta.summary === 'object' ? meta.summary : null;
-  const round = head && Number.isInteger(head.round) ? head.round
-    : (Number.isInteger(meta.round) ? meta.round : null);
-  if (round != null) parts.push('Round ' + round);
-  const playtime = fmtPlaytime(meta.playtimeS);
-  if (playtime) parts.push(playtime);
-  const credits = fmtCredits(head && Number.isFinite(head.credits) ? head.credits : meta.credits);
-  if (credits) parts.push(credits);
-  return parts.join(' · ') || 'Pick up where you left off';
+  parts.push(figures.round, figures.played, figures.credits);
+  return parts.filter(Boolean).join(' · ') || 'Pick up where you left off';
 }
 
 /** The nearest usable title control in an arrow's direction (the doors are a grid, not a column). */
@@ -1112,7 +1050,7 @@ export const mainMenuScreen = {
   _playSwarm(ctx) {
     // The mode the screen manager shows wins over the lagged state copy and the body attribute a
     // frame behind it; an unknown mode never blocks the door.
-    const mgr = getManager(ctx);
+    const mgr = screenManagerFor(ctx);
     const shownMode = (mgr && typeof mgr.mode === 'function' && mgr.mode())
       || (ctx && ctx.state && ctx.state.mode) || '';
     if (shownMode && shownMode !== 'menu') return;
@@ -1184,8 +1122,8 @@ export const mainMenuScreen = {
     const syncPending = !!refs.read;
     const slots = refs.cards ?? {};
     this._hasUnavailableSave = !!refs.readFailed || Object.values(slots).some(card => !!card.reason);
-    const scannedLatest = latestSave(slots) || this._hasUnavailableSave;
     const latest = latestContinueSave(slots);
+    const scannedLatest = latest || this._hasUnavailableSave;
     this._latestSave = latest;
     if (ctx && ctx.state) {
       const hasSave = !!latest;
@@ -1228,14 +1166,15 @@ export const mainMenuScreen = {
     refs.saveSummary.classList.toggle('has-save', !!latest);
     if (latest) {
       warmPlace('save-hall'); // Continue's picture is up on the press
-      const summary = saveSummaryText(latest.slot, latest.meta);
+      const figures = slotFigures(latest.meta);
+      const summary = saveSummaryText(latest.slot, latest.meta, figures);
       const newer = latest.meta.reason === 'newer_version';
-      const doorLine = newer ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);
+      const doorLine = newer ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta, figures);
       // The door's line is the ship, the place and the time played; the full record (slot, date,
       // objective, credits) is the button's hover title and the Load screen's card.
       refs.saveSummary.textContent = doorLine;
       const bank = refs.bContinue.querySelector('.of-door__status');
-      if (bank) bank.textContent = fmtCredits(latest.meta && latest.meta.credits);
+      if (bank) bank.textContent = figures.credits;
       setDisabled(refs.bContinue, newer, summary);
       setAdventureDoorState(
         doorLine,

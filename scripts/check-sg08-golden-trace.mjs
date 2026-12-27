@@ -19,7 +19,7 @@ const args = [
   '--ticks', String(expected.ticks),
   '--inputs', expected.inputTape,
   '--events', expected.events.join(','),
-  '--limit', String(Math.max(120, expected.traceLimit || 120)),
+  '--limit', String(expected.traceLimit),
   '--flight-system', 'v3',
 ];
 
@@ -36,13 +36,14 @@ assert.equal(result.scenario, expected.scenario, 'trace scenario should match th
 assert.equal(result.seed, expected.seed, 'trace seed should match the golden file');
 assert.equal(result.ticks, expected.ticks, 'trace ticks should match the golden file');
 assert.equal(result.inputTape, expected.inputTape, 'trace input tape should match the golden file');
-if (expected.stateHash != null) {
-  assert.match(result.sha256, /^[a-f0-9]{64}$/, 'golden presentation trace should expose a canonical state hash');
-}
+assert.equal(result.sha256, expected.stateHash, 'presentation trace must match the recorded flight');
 assert(result.trace && result.trace.schema === 'spaceface.eventTrace.v1', 'trace result should include deterministic event records');
 
 const records = result.trace.records || [];
 assert(records.length > 0, 'trace result should include records');
+assert.ok(records.length < result.trace.cap, 'opening trace filled its ring and may have lost the first cues');
+assert.equal(result.traceSummary.types['camera:shake'] || 0, 0, 'flight never injects camera shake');
+assert.equal(result.traceSummary.types['scenario:dialogueLine'] || 0, 0, 'no timed dialogue before undocking');
 
 for (const [type, count] of Object.entries(expected.summaryCounts || {})) {
   const actual = result.traceSummary.types[type] || 0;
@@ -106,12 +107,12 @@ function checkCueWindow(records, expectedCue) {
     assert(!caption, `${expectedCue.id} stays out of the caption lane when its owner suppresses accessibility output`);
   }
 
-  const camera = findCueRecord(windowRecords, 'camera:shake', expectedCue.id);
+  const camera = findCueRecord(windowRecords, 'presentation:cameraCue', expectedCue.id);
   if (expectedCue.cameraAmount == null) {
-    assert(!camera, `${expectedCue.id} should not emit camera shake without a camera budget`);
+    assert(!camera, `${expectedCue.id} has no camera lane`);
   } else {
     assert(camera, `${expectedCue.id} camera output should exist`);
-    assert.equal(camera.payload.amount, expectedCue.cameraAmount, `${expectedCue.id} camera trauma amount`);
+    assert.equal(camera.payload.amount, expectedCue.cameraAmount, `${expectedCue.id} camera composition amount`);
     assert.equal(camera.payload.reducedMotion, false, `${expectedCue.id} default camera motion transform`);
   }
 }

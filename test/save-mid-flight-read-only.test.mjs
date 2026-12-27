@@ -43,6 +43,16 @@ function residentState(state) {
   });
 }
 
+function towBody({ state, registry }, body) {
+  registry.get('physics').update(1 / 60, state);
+  const { kernel } = registry.get('combat');
+  const line = kernel.attachments.create({ defId: 'tether_standard', ownerId: state.playerId, targetId: body.id });
+  assert.ok(line.ok, line.reason);
+  registry.get('tetherGameplay').update(1 / 60, state);
+  assert.equal(state.player.tether.targetId, body.id);
+  return kernel;
+}
+
 test('saving under tow projects hot rocks, an unstamped wreck and a refused convoy until eviction', async t => {
   const host = await bootSimHost({ seed: 73311 });
   t.after(() => host.dispose());
@@ -52,12 +62,7 @@ test('saving under tow projects hot rocks, an unstamped wreck and a refused conv
   const sectorId = state.world.currentSectorId;
   const tub = state.entityList.find(e => e.data?.oneOffId === 'oneoff_cracker_loose_ore_tub');
   world.relocatePlayerInSector({ x: tub.pos.x - 45, z: tub.pos.z, heading: 0 });
-  registry.get('physics').update(1 / 60, state);
-  const { kernel } = registry.get('combat');
-  const line = kernel.attachments.create({ defId: 'tether_standard', ownerId: state.playerId, targetId: tub.id });
-  assert.ok(line.ok, line.reason);
-  registry.get('tetherGameplay').update(1 / 60, state);
-  assert.equal(state.player.tether.targetId, tub.id);
+  const kernel = towBody(host, tub);
   const refused = fillConvoyLedger(world, sectorId);
   assert.equal(state.entityIndex.byWorldRecordId.get(refused.recordId), refused.hull);
   const field = state.world.asteroidField;
@@ -198,13 +203,7 @@ const flights = {
       assert.ok(result.ok, result.reason);
       const body = state.entities.get(state.encounterDirector.live[result.encounterId].vars.crucibleId);
       registry.get('world').relocatePlayerInSector({ x: body.pos.x, z: body.pos.z + 150, heading: 0 });
-      registry.get('physics').update(1 / 60, state);
-      const line = registry.get('combat').kernel.attachments.create({
-        defId: 'tether_standard', ownerId: state.playerId, targetId: body.id,
-      });
-      assert.ok(line.ok, line.reason);
-      registry.get('tetherGameplay').update(1 / 60, state);
-      assert.equal(state.player.tether.targetId, body.id);
+      towBody({ state, registry }, body);
       return body;
     },
     check(data, body, state) {
@@ -256,7 +255,14 @@ test('F5 seals the first committed step after the command batch, before a delaye
   const world = registry.get('world');
   world.enterSector(flights.kiln.sector);
   await h.step(2);
-  const body = await flights.kiln.prepare(h);
+  // Kiln bodies have encounter-local identities. Their transient line is deliberately
+  // released on reload. Exercise the delayed writer with a persistent tow instead.
+  const pilot = state.entities.get(state.playerId);
+  const body = world.helpers.spawnEntity({
+    type: 'wreck', pos: { x: pilot.pos.x + 60, z: pilot.pos.z }, radius: 6, mass: 20,
+    hull: 60, hullMax: 60, flags: { persistent: true }, data: { masslineTetherable: true },
+  });
+  towBody(h, body);
   const inventory = state.player.moduleInventory;
   inventory.push({ instanceId: 'm1', defId: 'module_shield_booster_s' });
   const gate = Promise.withResolvers();
@@ -280,7 +286,9 @@ test('F5 seals the first committed step after the command batch, before a delaye
   assert.equal(accepted.entities.tick, tick + 1);
   assert.equal(accepted.nav.waypoint.label, 'Intercept');
   assert.equal(accepted.player.tether.targetId, body.id);
-  assert.ok(Object.keys(accepted.combat.attachments.byId).length);
+  const savedLine = accepted.combat.attachments.byId[accepted.player.tether.attachmentId];
+  assert.equal(savedLine.ownerRef.kind, 'player');
+  assert.deepEqual(savedLine.targetRef, { kind: 'persistent', saveId: String(body.id) });
   inventory.at(-1).defId = 'module_targeting_computer';
   inventory.push({ instanceId: 'm2', defId: 'module_targeting_computer' });
   body.hull -= 7;

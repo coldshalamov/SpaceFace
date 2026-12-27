@@ -43,7 +43,6 @@ import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
 import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';
 import { mountRacingHud } from './racingHud.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
-import { mountAgentFeedback } from './agentFeedback.js';
 // PORT-PRO-FIVE TOWJAW: the fight's warning geometry overlay. In the worker lane the
 // runtime lives sim-side, so the mount is driven from the mirrored towjawView root.
 import { getActiveTowjawRuntime, mountTowjawPresentation } from '../features/towjaw/index.js';
@@ -277,12 +276,6 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
-
-// Dev seams (the teach-lane probe, agent feedback) mount only in a dev build: SF_DEV resolves
-// __SPACEFACE_DEV__ when the bundler defines it (false in every player bundle), else the
-// NODE_ENV dev default. Never mounted on the undefined-is-fine old terms.
-const DEV_SEAMS_OPEN = SF_DEV === true
-  && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__ === true);
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -1083,7 +1076,7 @@ export const ui = {
     this.swarmTeaching = installSwarmTeaching({ bus: ctx.bus, state: ctx.state, helpers: ctx.helpers });
     // Dev-only observer seam: a probe reading the lane's hold/queue state must not guess it from
     // DOM nodes — a card correctly held behind the loading veil has no node yet by design.
-    if (DEV_SEAMS_OPEN && typeof window !== 'undefined') {
+    if (SF_DEV && typeof window !== 'undefined') {
       window.__sfTeachLane = () => this.swarmTeaching ? {
         visible: this.swarmTeaching.visibleId(),
         queued: this.swarmTeaching.queuedIds(),
@@ -1247,7 +1240,15 @@ export const ui = {
         screens: this.screenManager,
       });
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
-      this.agentFeedback = DEV_SEAMS_OPEN ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
+      // Static imports also become unconditional launch waves, even for dev-only mounts.
+      if (SF_DEV) {
+        const cycle = this._screenRegistrationCycle;
+        import('./agentFeedback.js').then(({ mountAgentFeedback }) => {
+          if (isScreenRegistrationCycleCurrent(cycle)) {
+            this.agentFeedback = mountAgentFeedback({ ...ctx, screens: cycle.screenManager });
+          }
+        }).catch(error => console.warn('[ui] agent feedback mount failed', error));
+      }
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
 
     this.worldObject = createWorldObjectInteraction(ctx, this.screenManager);

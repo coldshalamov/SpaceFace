@@ -19,7 +19,7 @@ import { installCeresAnchorWinching, stepCeresAnchorWinching, serializeCeresAnch
 import { installCeresNinthMouth, stepCeresNinthMouth, serializeCeresNinthMouth, restoreCeresNinthMouth } from './ceresNinthMouth.js';
 import {
   stepLanternWard, serializeLanternWard, restoreLanternWard,
-  clearLanternWardControls, lanternWardCompletionReceipt, lanternWardStatus,
+  clearLanternWardControls, lanternWardCompletionReceipt, lanternWardKeepsJob, lanternWardStatus,
   repairLanternWardLamp,
   noteLanternWardInteraction,
 } from './lanternWardWork.js';
@@ -7145,7 +7145,7 @@ export const npcJobsRuntime = {
       }
     }
     this._advanceAwayJob(entry, simT);
-    if (entry.job.phase === NPC_JOB_PHASE.COMPLETE) {
+    if (entry.job.phase === NPC_JOB_PHASE.COMPLETE && !lanternWardKeepsJob(this, entry, entity)) {
       // A hauler that finished its run while away: no live job to resume; hand the hull back.
       clearRouteBrake(entity);
       this._clearTugAttachment(entry, 'npc_tow_offscreen_complete');

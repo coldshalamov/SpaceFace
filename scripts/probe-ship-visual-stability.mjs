@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs';
-import { bindShipMeshIdentityObserver } from './lib/shipMeshIdentityDiagnostics.mjs';
-import { fileURLToPath } from 'node:url';
+import { launchVisualBrowser, openVisualFlight } from './lib/visualProbeFlight.mjs';
+import { withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
+import { createShipMeshIdentityObserver } from './lib/shipMeshIdentityDiagnostics.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
@@ -8,26 +10,19 @@ import { finalizeVisualProbeResources } from './lib/visualProbeCleanup.mjs';
 import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const DEFAULT_FRAMES = 360;
-const DEFAULT_WARMUP_FRAMES = 45;
-const DEFAULT_MIN_INSPECTED_FRAMES = 300;
-// A boundary's `compiling-pipelines` span covers its authored-admission queue position, a
-// present-sliced pipeline compile and sliced residency uploads — and, for a non-urgent commit, the
-// first-flight publication hold that releases at sim-time 20 s. The authored queue admits one
-// entity per presented frame and drains ~one compile batch per present, so a ship near the tail of
-// the opening cohort can legitimately need far more than the default 360-frame window on any
-// contended host (an order of magnitude more on the KHR-less serial route, where every unit also
-// pays a synchronous gl.finish() drain). The extension below only runs while a relevant ship is
-// still unresolved, and the verdict is unchanged — still pending at the cap is a real
-// never-resolved failure, not a truncated measurement.
+// Default samples 75 fresh presentations after warmup. --endurance retains the
+// original 300+ inspected-frame requirement, 360-frame sweep and long admission drain.
+const endurance = process.argv.includes('--endurance');
+const DEFAULT_FRAMES = endurance ? 360 : 90;
+const DEFAULT_WARMUP_FRAMES = endurance ? 45 : 15;
+const DEFAULT_MIN_INSPECTED_FRAMES = endurance ? 300 : 75;
 const DEFAULT_RESOLVE_FRAME_CAP = 1800;
-// 2026-09-30: 240s expired mid-drain on software-GL runners — serial shader compilation only
-// frees one admission per presented frame, so queued ships (a Pelican observed pending at the
-// cap) never resolved before the deadline though the same composition resolves in seconds on a
-// real GPU. 360s covers the drained queue with headroom; the verdict itself is unchanged.
-const DEFAULT_RESOLVE_MS = 360_000;
+const DEFAULT_RESOLVE_MS = endurance ? 360_000 : 90_000;
 const DEFAULT_PENDING_GRACE_FRAMES = 120;
-const RESOLVE_EXTENSION_TICK_MS = 250;
+// Software WebGL on a shared runner can take over two seconds per frame.
+// Keep the full sample and fail a stopped renderer well before the overall limit.
+const normalSampleMs = process.env.GITHUB_ACTIONS === 'true' ? 360_000 : 180_000;
+const SAMPLE_MS = readIntArg('--sample-ms', endurance ? 600_000 : normalSampleMs);
 const PLAYER_LOD_SETTLE_FRAMES = 30;
 const PLAYER_READABLE_SCREEN_RADIUS_PX = 80;
 const PLAYER_MIN_VISIBLE_AUTHORED_SURFACES = 8;
@@ -62,71 +57,69 @@ const SF_BOOT_TIMEOUT_MS = readIntArg('--boot-timeout', Number(process.env.SF_VI
 const FLIGHT_START_TIMEOUT_MS = readIntArg('--flight-timeout',
   Number(process.env.SF_VISUAL_STABILITY_FLIGHT_MS) || DEFAULT_FLIGHT_START_TIMEOUT_MS);
 
-const { chromium } = await loadPlaywright();
-let server = null;
-let browser = null;
-let probeError = null;
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
+  const { chromium } = await loadPlaywright();
+  let server = null;
+  let browser = null;
+  let probeError = null;
 
-try {
-  const requestedBaseUrl = process.env.SF_PROBE_URL || '';
-  server = await acquireVisualProbeServer({ explicitUrl: requestedBaseUrl, root: ROOT });
-  browser = await launchProbeBrowser();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-  const pageIssues = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
+  try {
+    const requestedBaseUrl = process.env.SF_PROBE_URL || '';
+    server = await acquireVisualProbeServer({ explicitUrl: requestedBaseUrl, root: ROOT });
+    browser = await launchVisualBrowser(chromium);
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+    const pageIssues = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
 
-  await page.addInitScript(() => {
-    try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {}
-  });
-  // domcontentloaded is the whole deferred module graph — the first leg of the same boot phase
-  // SF_BOOT_TIMEOUT_MS already budgets. The implicit 30 s nav default dies there on a contended
-  // host before the boot wait can even start (the CI failure this prevents is indistinguishable
-  // from a boot hang, which is exactly what the boot budget is for).
-  await page.goto(withDebugFlight(server.baseUrl), { waitUntil: 'domcontentloaded', timeout: SF_BOOT_TIMEOUT_MS });
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: SF_BOOT_TIMEOUT_MS });
-  await page.evaluate(() => {
-    window.SF.bus.emit('game:new', { name: 'Visual Stability Probe', seed: 47 });
-    window.SF.bus.emit('ui:closeAll', {});
-  });
-
-  await waitForPlayableFlight(page, FLIGHT_START_TIMEOUT_MS);
-
-  await page.waitForTimeout(750);
-  const stability = await sampleVisualStability(page, {
-    frames: FRAME_COUNT,
-    warmupFrames: WARMUP_FRAMES,
-    minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
-    pendingGraceFrames: PENDING_GRACE_FRAMES,
-    resolveFrameCap: RESOLVE_FRAME_CAP,
-    resolveMs: RESOLVE_MS,
-    resolveExtensionTickMs: RESOLVE_EXTENSION_TICK_MS,
-    playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
-    playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
-    playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
-    playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
-    authoredBodyProof: AUTHORED_BODY_PROOF,
-  });
-  const errorIssues = pageIssues.errorIssues();
-  const ok = stability.failures.length === 0 && errorIssues.length === 0;
-  console.log(JSON.stringify({
-    ok,
-    baseUrl: server.baseUrl,
-    viewport: { width: WIDTH, height: HEIGHT },
-    frames: FRAME_COUNT,
-    warmupFrames: WARMUP_FRAMES,
-    resolveFrameCap: RESOLVE_FRAME_CAP,
-    resolveMs: RESOLVE_MS,
-    pendingGraceFrames: PENDING_GRACE_FRAMES,
-    stability,
-    pageErrors: summarizeIssues(errorIssues),
-  }, null, 2));
-  if (!ok) process.exitCode = 1;
-} catch (error) {
-  probeError = error;
-} finally {
-  await finalizeVisualProbeResources({ browser, server, primaryError: probeError });
+    const log = message => console.error(`[ship-stability] ${message}`);
+    await openVisualFlight(page, server.baseUrl, {
+      bootTimeout: SF_BOOT_TIMEOUT_MS, flightTimeout: FLIGHT_START_TIMEOUT_MS, log,
+    });
+    log(`sampling ${FRAME_COUNT} submitted frames (${WARMUP_FRAMES} warmup)`);
+    const stability = await withPlaywrightDeadline(SAMPLE_MS + RESOLVE_MS + 5000,
+      () => new Error('Ship stability sampling exceeded its presentation and resolution budgets'),
+      () => sampleVisualStability(page, {
+        frames: FRAME_COUNT,
+        warmupFrames: WARMUP_FRAMES,
+        minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
+        pendingGraceFrames: PENDING_GRACE_FRAMES,
+        resolveFrameCap: RESOLVE_FRAME_CAP,
+        resolveMs: RESOLVE_MS,
+        sampleMs: SAMPLE_MS,
+        playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
+        playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
+        playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
+        playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
+        authoredBodyProof: AUTHORED_BODY_PROOF,
+      }));
+    const errorIssues = pageIssues.errorIssues();
+    const ok = stability.failures.length === 0 && errorIssues.length === 0;
+    console.log(JSON.stringify({
+      ok,
+      baseUrl: server.baseUrl,
+      viewport: { width: WIDTH, height: HEIGHT },
+      frames: FRAME_COUNT,
+      warmupFrames: WARMUP_FRAMES,
+      resolveFrameCap: RESOLVE_FRAME_CAP,
+      resolveMs: RESOLVE_MS,
+      pendingGraceFrames: PENDING_GRACE_FRAMES,
+      stability,
+      pageErrors: summarizeIssues(errorIssues),
+    }, null, 2));
+    if (!ok) process.exitCode = 1;
+  } catch (error) {
+    probeError = error;
+  } finally {
+    await finalizeVisualProbeResources({ browser, server, primaryError: probeError });
+  }
 }
 
-async function sampleVisualStability(page, options) {
+// Playwright serializes a callback rather than its lexical imports. Both functions below are
+// repository-controlled source, never page/user strings. Compile the closure on the Node side.
+export function bindShipMeshIdentityObserver(sample) {
+  return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()}; return (${sample.toString()})(options);`);
+}
+
+export async function sampleVisualStability(page, options) {
   return page.evaluate(bindShipMeshIdentityObserver(async ({
     frames,
     warmupFrames,
@@ -134,7 +127,7 @@ async function sampleVisualStability(page, options) {
     pendingGraceFrames,
     resolveFrameCap,
     resolveMs,
-    resolveExtensionTickMs,
+    sampleMs,
     playerLodSettleFrames,
     playerReadableScreenRadiusPx,
     playerMinVisibleAuthoredSurfaces,
@@ -142,6 +135,7 @@ async function sampleVisualStability(page, options) {
     authoredBodyProof,
   }) => {
     const failures = [];
+    const unresolved = [];
     const tracks = new Map();
     const observeMeshIdentity = createShipMeshIdentityObserver();
     const plannedInspectedFrames = Math.max(0, frames - warmupFrames);
@@ -180,41 +174,19 @@ async function sampleVisualStability(page, options) {
       }
     }
 
-    // Pending-admission boundaries present the ship's designed low-detail stand-in (GFX-12)
-    // while its authored body lands — a placeholder, not the authored identity the asserts below
-    // prove. Whether a pending ship should resolve inside this window is the renderer's own
-    // policy question: isEntityAuthoredUpgradeRelevant is the same gate canRequestAuthoredUpgrade
-    // applies, so a ship beyond the approach runway reads as deferred-by-design instead of
-    // failing an assert it can never satisfy, while a relevant ship stuck pending still fails
-    // at the end of the window.
-    let isAuthoredPendingStatus = (status) =>
-      status === 'awaiting-authored-admission' || status === 'loading' || status === 'compiling-pipelines';
-    let isEntityAuthoredUpgradeRelevant = null;
-    let isEntityRenderRelevant = null;
-    try {
-      const [rendererModule, meshVisibilityModule] = await Promise.all([
-        import('./src/render/renderer.js'),
-        import('./src/render/entityMeshVisibility.js'),
-      ]);
-      if (typeof rendererModule.isEntityAuthoredUpgradeRelevant === 'function') {
-        isEntityAuthoredUpgradeRelevant = rendererModule.isEntityAuthoredUpgradeRelevant;
-      }
-      if (typeof rendererModule.isEntityRenderRelevant === 'function') {
-        isEntityRenderRelevant = rendererModule.isEntityRenderRelevant;
-      }
-      if (typeof meshVisibilityModule.isAuthoredPendingStatus === 'function') {
-        isAuthoredPendingStatus = meshVisibilityModule.isAuthoredPendingStatus;
-      }
-    } catch (_) {}
-    // Frames a ship may sit upgrade-relevant and still pending before it counts as stuck. A
-    // relevant admission job is designed to finish in seconds, not across a full window.
+    // Load the same modules as the running game. A second copy of the draw registry
+    // would report every occupant as unsubmitted.
+    const [THREE, { isOnLiveCameraView, entityVisualCullRadius, isEntityAuthoredUpgradeRelevant,
+      isEntityRenderRelevant, resolveWorldPresentationEntity }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
+      await Promise.all([import('three'), import('../src/render/renderer.js'),
+        import('../src/render/entityMeshVisibility.js'), import('../src/render/frameCoordinates.js')]);
+    const frustum = new THREE.Frustum();
+    const viewProjection = new THREE.Matrix4();
+    const geometryRadii = new WeakMap();
+    const offscreenPending = new Map();
+
     if (plannedInspectedFrames < minInspectedFrames) {
-      failures.push({
-        frame: null,
-        reason: 'insufficient-inspected-frames',
-        detail: { inspectedFrameCount: plannedInspectedFrames, minInspectedFrames },
-        ship: null,
-      });
+      fail(null, null, 'insufficient-inspected-frames', { inspectedFrameCount: plannedInspectedFrames, minInspectedFrames });
     }
 
     const sampleFrame = (frame) => {
@@ -224,50 +196,46 @@ async function sampleVisualStability(page, options) {
       if (frame >= warmupFrames) inspectFrame(frame, ships);
     };
 
-    // A tracked ship the renderer's own policy still owes a resolution for — pending-and-upgrade-
-    // relevant or meshless-and-render-relevant. The two-frame recency bound ignores tracks whose
-    // entity has left the census entirely; there is nothing left to wait on for those.
-    const hasUnresolvedRelevantTrack = (frame) => {
+    // Only extend the sample for a hull still missing from the current picture.
+    const hasUnresolvedRelevantTrack = frame => {
       for (const track of tracks.values()) {
-        if (track.sawTerminal !== false) continue;
-        if ((track.relevantPendingFrames + track.meshlessRelevantFrames) <= 0) continue;
-        if (track.lastFrame < frame - 2) continue;
-        return true;
+        if (!track.sawTerminal && track.lastFrame === frame - 1) return true;
       }
       return false;
     };
 
+    // Wait on the renderer's real submit counter. A parked tab or a stopped game
+    // must never earn repeated "stable" samples of one picture. Timers only check the deadline.
+    let lastSubmission = 0;
+    const nextPresentation = async deadline => {
+      while (wallNow() < deadline) {
+        const submitted = window.SF?.state?.render?.worldSubmittedFrames;
+        if (Number.isSafeInteger(submitted) && submitted > lastSubmission) {
+          lastSubmission = submitted;
+          return true;
+        }
+        await new Promise(resolve => {
+          const id = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+          const timer = setTimeout(() => { cancelAnimationFrame(id); resolve(); }, 250);
+        });
+      }
+      return false;
+    };
     let frame = 0;
-    for (; frame < frames; frame++) {
-      sampleFrame(frame);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+    const sampleStart = wallNow();
+    const sampleDeadline = sampleStart + sampleMs;
+    while (frame < frames) {
+      if (!await nextPresentation(Math.min(sampleDeadline, wallNow() + 30_000))) {
+        throw new Error(`Only ${frame}/${frames} fresh frames in ${Math.round(wallNow() - sampleStart)}ms, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
+      }
+      sampleFrame(frame++);
     }
-    // Resolution extension: while any relevant ship is still unresolved, keep sampling up to the
-    // resolve cap. Each presented frame is the currency the authored admission queue drains in
-    // (one entity admission plus one compile batch per present, with bounded task resumes between),
-    // so on a contended host the default window ends before a queued ship's turn — the CI failure
-    // this prevents measured boot pacing, not resolution. The tick races a short task fallback
-    // because every admission wait in the chain already resumes on its own unstick timer when rAF
-    // starves; the wall cap bounds the wait regardless. A ship still unresolved at the cap fails
-    // the same verdict below — this only gives a queued ship its real chance to resolve.
+    // Only renderer-relevant pending hulls can extend the window. A parked admission
+    // still owes the same never-resolved verdict at the budget below.
     const frameCap = Math.max(frames, Number(resolveFrameCap) || 0);
     const resolveDeadlineMs = wallNow() + Math.max(0, Number(resolveMs) || 0);
-    while (frame < frameCap
-        && wallNow() < resolveDeadlineMs
-        && hasUnresolvedRelevantTrack(frame)) {
-      sampleFrame(frame);
-      frame++;
-      await new Promise((resolve) => {
-        let fired = false;
-        const fire = () => {
-          if (fired) return;
-          fired = true;
-          resolve();
-        };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fire);
-        setTimeout(fire, Math.max(1, Number(resolveExtensionTickMs) || 250));
-      });
-    }
+    while (frame < frameCap && hasUnresolvedRelevantTrack(frame)
+        && await nextPresentation(resolveDeadlineMs)) sampleFrame(frame++);
     inspectedFrameCount = Math.max(0, frame - warmupFrames);
     // The grace is measured against the window actually inspected: a ship must resolve within the
     // frame budget the route's admission cost can honestly fit inside.
@@ -276,10 +244,10 @@ async function sampleVisualStability(page, options) {
     inspectFinalPlayer(finalShips, Math.max(0, frame - 1));
     for (const track of tracks.values()) {
       if (track.sawTerminal !== false) continue;
-      const unresolvedRelevantFrames = track.relevantPendingFrames + track.meshlessRelevantFrames;
-      if (unresolvedRelevantFrames <= pendingRelevantGraceFrames) continue;
+      if (track.unresolvedFrames <= pendingRelevantGraceFrames) continue;
       fail(track.lastFrame, track.lastShip, 'ship-never-resolved-past-window', {
         authoredState: track.lastAuthoredState,
+        unresolvedFrames: track.unresolvedFrames,
         relevantPendingFrames: track.relevantPendingFrames,
         meshlessRelevantFrames: track.meshlessRelevantFrames,
         deferredPendingFrames: track.deferredPendingFrames,
@@ -288,17 +256,10 @@ async function sampleVisualStability(page, options) {
       });
     }
 
-    // A transient pop event floods ~200 entries and the 80-entry report cap then masks the
-    // ship-never-resolved tail entirely (the perennial ~5-8 ships hiding behind pop runs).
-    // Report never-resolved verdicts first — a real pop already red-verdicts on entry count.
-    const neverResolvedFailures = failures.filter(
-      (entry) => entry && entry.reason === 'ship-never-resolved-past-window',
-    );
-    const transientFailures = failures.filter(
-      (entry) => !entry || entry.reason !== 'ship-never-resolved-past-window',
-    );
+    // A repeated pop must not crowd the never-resolved verdict out of the report.
+    const failureCount = failures.length + unresolved.length;
     return {
-      ok: failures.length === 0,
+      ok: failureCount === 0,
       frameCount: frames,
       sampledFrameCount: frame,
       warmupFrames,
@@ -306,34 +267,40 @@ async function sampleVisualStability(page, options) {
       serialCompileRoute,
       frameCap,
       maxShipCount,
-      failureCount: failures.length,
-      failures: [...neverResolvedFailures, ...transientFailures].slice(0, 80),
+      failureCount,
+      failures: [...unresolved, ...failures].slice(0, 80),
+      offscreenPending: Array.from(offscreenPending.values()),
       trackedShips: Array.from(tracks.values()).map((track) => summarizeTrack(track)),
       finalShips: finalShips.map((ship) => summarizeShip(ship)),
     };
 
     function trackKey(ship) {
-      return `${ship.id}:${ship.defId || 'unknown'}`;
+      return `${ship.id}:${ship.generation ?? ship.defId}`;
     }
 
     function inspectFrame(frame, ships) {
       for (const ship of ships) {
-        // Admission boundaries deliberately exist before their GLB is decoded, but contain zero
-        // renderable surfaces. They are not a visual identity and cannot flicker or swap on screen.
-        // Begin stability tracking only when the entity is in the camera runway or has actually
-        // published pixels; once that happens, every authored/root/LOD invariant below is strict.
-        // A ship the residency policy has not mounted owes no pixels — even when its sim
-        // position happens to project onto the glass. Meshless-while-render-relevant and
-        // pending-admission are both designed unresolved states (nothing / the stand-in draws;
-        // there is no authored identity to flicker or swap). Count them per frame and let the
-        // window-end check enforce that relevant ships actually resolve.
-        if (!ship.meshExists && ship.renderRelevant === false) continue;
-        if (!ship.inView && ship.visibleRenderableCount <= 0) continue;
+        if (ship.concealed || (!ship.meshExists && !ship.renderRelevant)) continue;
         const key = trackKey(ship);
+        if (!ship.inView) {
+          // The approach queue can owe work with no on-screen deadline. Retain
+          // the evidence, including whether it was still outstanding at the end.
+          if (ship.upgradeRelevant || ship.renderRelevant) {
+            const prior = offscreenPending.get(key);
+            offscreenPending.set(key, {
+              id: ship.id, generation: ship.generation, defId: ship.defId,
+              frames: (prior?.frames || 0) + 1, lastFrame: frame,
+              authoredState: ship.authoredState, authoredPreparePhase: ship.authoredPreparePhase,
+              presentationTier: ship.presentationTier, submitted: ship.submitted,
+              centerNdc: ship.centerNdc, viewRadius: ship.viewRadius,
+            });
+          }
+          continue;
+        }
         let track = tracks.get(key);
-
+        const continuous = track?.lastFrame === frame - 1;
         if (!ship.meshExists || isAuthoredPendingStatus(ship.authoredState)) {
-          if (track && track.sawTerminal) {
+          if (continuous && track.sawTerminal) {
             // A published authored identity regressing to pending or losing its mesh is the
             // swap/flicker class this probe exists to catch — not a designed transition. Mark
             // the track unresolved again so the slip reports once here instead of every frame,
@@ -342,7 +309,6 @@ async function sampleVisualStability(page, options) {
               was: track.lastAuthoredState,
               now: ship.meshExists ? ship.authoredState : 'missing',
             });
-            track.sawTerminal = false;
           }
           if (!track) {
             track = makeTrack(ship, frame, false);
@@ -352,21 +318,27 @@ async function sampleVisualStability(page, options) {
           track.lastFrame = frame;
           track.lastShip = ship;
           track.lastAuthoredState = ship.authoredState;
+          track.sawTerminal = false;
+          track.unresolvedFrames++;
           if (!ship.meshExists) track.meshlessRelevantFrames++;
-          else if (ship.upgradeRelevant) track.relevantPendingFrames++;
-          else track.deferredPendingFrames++;
+          else {
+            // A ship already in the camera cannot defer its picture indefinitely,
+            // even if the approach policy has not yet requested its upgrade.
+            track.relevantPendingFrames++;
+            if (!ship.upgradeRelevant) track.deferredPendingFrames++;
+          }
           continue;
         }
         if (!track) {
           track = makeTrack(ship, frame, true);
           tracks.set(key, track);
         }
-        if (track.sawTerminal === false) {
-          // First terminal sighting after the pending stand-in: the pending→authored commit is
-          // the designed upgrade swap, so the identity baseline forms here rather than firing
-          // every "-changed-after-warmup" assert on the stand-in's placeholder counts.
+        if (!track.sawTerminal || !continuous) {
+          // A stand-in can resolve or a hull can change LOD while off camera.
+          // Only compare successive visible pictures of the same occupant.
           rebaseTrackIdentity(track, ship);
           track.sawTerminal = true;
+          track.unresolvedFrames = 0;
         }
         track.lastFrame = frame;
         track.lastShip = ship;
@@ -382,16 +354,14 @@ async function sampleVisualStability(page, options) {
           fail(frame, ship, 'authored-state-changed-after-warmup', { was: track.authoredState, now: ship.authoredState });
         }
         if (ship.lodLevel !== track.lodLevel) {
-          if (ship.inView) {
-            track.lodTransitionFrames.push(frame);
-            const recentTransitions = track.lodTransitionFrames.filter((entry) => entry >= frame - 60);
-            if (recentTransitions.length > 2) {
-              fail(frame, ship, 'visible-lod-thrashing', {
-                was: track.lodLevel,
-                now: ship.lodLevel,
-                recentTransitionFrames: recentTransitions,
-              });
-            }
+          track.lodTransitionFrames.push(frame);
+          const recentTransitions = track.lodTransitionFrames.filter((entry) => entry >= frame - 60);
+          if (recentTransitions.length > 2) {
+            fail(frame, ship, 'visible-lod-thrashing', {
+              was: track.lodLevel,
+              now: ship.lodLevel,
+              recentTransitionFrames: recentTransitions,
+            });
           }
           // A single distance-driven LOD transition is expected — and a designed whole-ship
           // level swap presents a different authored root under the same boundary: mesh,
@@ -467,7 +437,15 @@ async function sampleVisualStability(page, options) {
             minimum: authoredBodyProof.minSurfaceCount,
           });
         }
-        if (ship.visibleAuthoredBodySurfaceCount < authoredBodyProof.minSurfaceCount) {
+        if (!ship.rootVisible) {
+          fail(frame, ship, 'visible-ship-root-hidden', {});
+        } else if (!ship.submitted) {
+          fail(frame, ship, 'visible-ship-occupant-not-submitted', ship.submissionMismatch);
+        } else if (ship.visibleRenderableCount <= 0) {
+          fail(frame, ship, 'visible-ship-has-no-renderable-meshes', {});
+        } else if (ship.visibleAuthoredSurfaceCount <= 0) {
+          fail(frame, ship, 'visible-authored-ship-has-no-authored-surfaces', {});
+        } else if (ship.visibleAuthoredBodySurfaceCount < authoredBodyProof.minSurfaceCount) {
           fail(frame, ship, 'ship-missing-visible-authored-body-surface', {
             visibleAuthoredBodySurfaceCount: ship.visibleAuthoredBodySurfaceCount,
             minimum: authoredBodyProof.minSurfaceCount,
@@ -492,19 +470,10 @@ async function sampleVisualStability(page, options) {
             minimum: authoredBodyProof.minBodyToReadabilityDiagonalRatio,
           });
         }
-        if (ship.inView && ship.visibleRenderableCount <= 0) {
-          fail(frame, ship, 'visible-ship-has-no-renderable-meshes', {});
-        }
-        if (ship.inView && ship.rootVisible === false) {
-          fail(frame, ship, 'visible-ship-root-hidden', {});
-        }
-        if (ship.inView && ship.visibleAuthoredSurfaceCount <= 0) {
-          fail(frame, ship, 'visible-authored-ship-has-no-authored-surfaces', {});
-        }
-        if (ship.inView && ship.visibleRenderableCount > 0 && !(ship.maxWorldPrimitiveRadius > 0)) {
+        if (ship.visibleRenderableCount > 0 && !(ship.maxWorldPrimitiveRadius > 0)) {
           fail(frame, ship, 'ship-bounds-disappeared', { maxWorldPrimitiveRadius: ship.maxWorldPrimitiveRadius });
         }
-        if (ship.isPlayer && ship.inView && frame >= warmupFrames + playerLodSettleFrames
+        if (ship.isPlayer && frame >= warmupFrames + playerLodSettleFrames
           && ship.screenRadiusPx >= playerReadableScreenRadiusPx && ship.lodLevel !== 'lod0') {
           fail(frame, ship, 'player-readable-ship-not-lod0', {
             lodLevel: ship.lodLevel,
@@ -515,7 +484,7 @@ async function sampleVisualStability(page, options) {
         const playerSurfaceMinimum = ship.wholeShip
           ? playerWholeShipMinVisibleAuthoredSurfaces
           : playerMinVisibleAuthoredSurfaces;
-        if (ship.isPlayer && ship.inView && frame >= warmupFrames + playerLodSettleFrames
+        if (ship.isPlayer && frame >= warmupFrames + playerLodSettleFrames
           && ship.screenRadiusPx >= playerReadableScreenRadiusPx
           && ship.visibleAuthoredSurfaceCount < playerSurfaceMinimum) {
           fail(frame, ship, 'player-readable-ship-too-few-visible-authored-surfaces', {
@@ -524,7 +493,7 @@ async function sampleVisualStability(page, options) {
             wholeShip: ship.wholeShip,
           });
         }
-        if (ship.isPlayer && ship.inView && frame >= warmupFrames + playerLodSettleFrames
+        if (ship.isPlayer && frame >= warmupFrames + playerLodSettleFrames
           && ship.screenRadiusPx >= playerReadableScreenRadiusPx
           && ship.authoredBodyScreenRadiusPx < authoredBodyProof.minPlayerScreenRadiusPx) {
           fail(frame, ship, 'player-readable-authored-body-screen-occupancy-too-small', {
@@ -532,16 +501,16 @@ async function sampleVisualStability(page, options) {
             minimum: authoredBodyProof.minPlayerScreenRadiusPx,
           });
         }
-        if (ship.inView && ship.boundsBad) {
+        if (ship.boundsBad) {
           fail(frame, ship, 'ship-bounds-non-finite', {});
         }
-        if (ship.inView && ship.entityRadius > 0 && ship.maxWorldPrimitiveRadius > ship.entityRadius * 12) {
+        if (ship.entityRadius > 0 && ship.maxWorldPrimitiveRadius > ship.entityRadius * 12) {
           fail(frame, ship, 'ship-primitive-radius-exploded', {
             entityRadius: ship.entityRadius,
             maxWorldPrimitiveRadius: ship.maxWorldPrimitiveRadius,
           });
         }
-        if (ship.inView && ship.screenRadiusPx > Math.max(window.innerWidth || 1, window.innerHeight || 1) * 2.2) {
+        if (ship.screenRadiusPx > Math.max(window.innerWidth || 1, window.innerHeight || 1) * 2.2) {
           fail(frame, ship, 'ship-screen-bounds-exploded', { screenRadiusPx: ship.screenRadiusPx });
         }
         noteTrack(track, ship);
@@ -554,7 +523,11 @@ async function sampleVisualStability(page, options) {
         fail(frame, null, 'player-ship-missing-from-final-visual-snapshot', {});
         return;
       }
-      if (!player.inView || player.screenRadiusPx < playerReadableScreenRadiusPx) return;
+      if (!player.inView || !player.meshExists || isAuthoredPendingStatus(player.authoredState)) {
+        fail(frame, player, 'final-player-ship-not-presented', {});
+        return;
+      }
+      if (player.screenRadiusPx < playerReadableScreenRadiusPx) return;
       if (player.lodLevel !== 'lod0') {
         fail(frame, player, 'final-player-readable-ship-not-lod0', {
           lodLevel: player.lodLevel,
@@ -583,6 +556,7 @@ async function sampleVisualStability(page, options) {
     function makeTrack(ship, frame, sawTerminal) {
       return {
         id: ship.id,
+        generation: ship.generation,
         defId: ship.defId,
         firstFrame: frame,
         rootUuid: ship.rootUuid,
@@ -602,6 +576,7 @@ async function sampleVisualStability(page, options) {
         inViewFrames: 0,
         missingMeshFrames: 0,
         sawTerminal: sawTerminal === undefined ? !isAuthoredPendingStatus(ship.authoredState) : sawTerminal,
+        unresolvedFrames: 0,
         relevantPendingFrames: 0,
         meshlessRelevantFrames: 0,
         deferredPendingFrames: 0,
@@ -650,8 +625,9 @@ async function sampleVisualStability(page, options) {
     }
 
     function fail(frame, ship, reason, detail) {
-      if (failures.length >= 200) return;
-      failures.push({
+      const entries = reason === 'ship-never-resolved-past-window' ? unresolved : failures;
+      if (entries.length >= 200) return;
+      entries.push({
         frame,
         reason,
         detail,
@@ -663,105 +639,76 @@ async function sampleVisualStability(page, options) {
       const sf = window.SF || null;
       const state = sf && sf.state || null;
       const render = state && state.render || null;
-      const camera = render && render.camera || null;
-      const renderer = render && render.renderer || null;
-      const viewport = renderer && renderer.domElement
-        ? {
-          width: renderer.domElement.clientWidth || window.innerWidth || 1,
-          height: renderer.domElement.clientHeight || window.innerHeight || 1,
-        }
-        : { width: window.innerWidth || 1, height: window.innerHeight || 1 };
-      const entities = state && Array.isArray(state.entityList) ? state.entityList : [];
-      const playerId = state && state.playerId;
-      return entities
-        .filter((entity) => entity && entity.type === 'ship' && entity.alive !== false)
-        .map((entity) => inspectShip(entity, frame, camera, viewport, playerId, state))
-        .filter(Boolean);
+      const camera = state?.camera?.obj || render?.camera;
+      const height = render?.renderer?.domElement?.clientHeight || window.innerHeight || 1;
+      const world = sf?.registry?.get('render')?._presentationWorld;
+      const origin = readFrameOrigin(state);
+      if (camera) frustum.setFromProjectionMatrix(
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const ships = [];
+      // The structural mirror and the presentation packet can carry different
+      // lives for one id. Resolve the same owner the renderer binds, once per id.
+      const ids = new Set();
+      for (const row of state?.entityList || []) if (row?.type === 'ship') ids.add(row.id);
+      if (render?.combatActors?.active) {
+        for (const row of render.combatActors.entities.values()) if (row.type === 'ship') ids.add(row.id);
+      }
+      for (const id of ids) {
+        const entity = resolveWorldPresentationEntity(state, id);
+        if (entity?.type !== 'ship' || entity.alive === false) continue;
+        ships.push(inspectShip(entity, frame, camera, height, state, world, origin));
+      }
+      return ships;
     }
 
-    function inspectShip(entity, frame, camera, viewport, playerId, state) {
-      const root = entity.mesh || (entity.view && entity.view.root) || null;
-      if (!root || !root.userData) {
-        const projectedFallback = projectEntityPosition(entity, camera);
-        // Whether the residency policy owes this entity a mesh at all. Fail closed (relevant)
-        // when the policy import failed so a genuinely missing mount still fails.
-        let renderRelevant = null;
-        try {
-          renderRelevant = isEntityRenderRelevant ? !!isEntityRenderRelevant(entity, state) : true;
-        } catch (_) {
-          renderRelevant = true;
-        }
-        return {
-          frame,
-          id: entity.id,
-          defId: entity.data && entity.data.defId || null,
-          isPlayer: entity.id === playerId,
-          team: entity.team,
-          factionId: entity.factionId || null,
-          entityRadius: Number(entity.radius) || 0,
-          meshExists: false,
-          rootUuid: null,
-          rootName: '',
-          rootVisible: false,
-          authoredState: 'missing',
-          authoredMode: null,
-          upgradeRelevant: null,
-          renderRelevant,
-          compositionId: null,
-          slotsKey: '{}',
-          lodLevel: null,
-          inView: projectedFallback.inView,
-          screenRadiusPx: 0,
-          meshCount: 0,
-          visibleRenderableCount: 0,
-          authoredSurfaceCount: 0,
-          visibleAuthoredSurfaceCount: 0,
-          authoredBodySurfaceCount: 0,
-          visibleAuthoredBodySurfaceCount: 0,
-          authoredBodyTriangleCount: 0,
-          authoredBodyMaxWorldPrimitiveRadius: 0,
-          authoredBodyRadiusRatio: 0,
-          authoredBodyDiagonalRatio: 0,
-          authoredBodyScreenRadiusPx: 0,
-          readabilityCoreSurfaceCount: 0,
-          visibleReadabilityCoreSurfaceCount: 0,
-          readabilityCoreMaxWorldPrimitiveRadius: 0,
-          authoredBodyToReadabilityDiagonalRatio: 0,
-          staticBatchCount: 0,
-          visibleStaticBatchCount: 0,
-          instanceProxyCount: 0,
-          maxWorldPrimitiveRadius: 0,
-          boundsBad: false,
-          largePrimitives: [],
-        };
-      }
-      const data = root.userData || {};
-      const Vector3 = root.position && root.position.constructor;
-      const center = Vector3 ? new Vector3() : null;
-      const projected = Vector3 ? new Vector3() : null;
-      const offset = Vector3 ? new Vector3() : null;
-      const scale = Vector3 ? new Vector3() : null;
-      let inView = false;
-      let screenRadiusPx = 0;
-      let authoredBodyScreenRadiusPx = 0;
+    function inspectShip(entity, frame, camera, height, state, world, origin) {
+      const { meshes, scene } = state.render;
+      const root = meshes ? meshes.get(entity.id) : entity.mesh || entity.view?.root;
+      const handle = world?.handleForEntityId(entity.id);
+      const generation = entity.occupantGeneration ?? handle?.sourceGeneration ?? null;
+      const data = root?.userData || {};
+      const isPlayer = entity.id === state.playerId;
+      const boundLife = data.presentationOccupantGeneration;
+      const submitted = (boundLife == null || boundLife === generation) && bodyDrawn(entity.id, entity.occupantGeneration);
+      const rootVisible = !!root && visibleThroughRoot(root, scene);
+      const concealed = !isPlayer && data.presentationConcealed === true;
+      // Hidden roots freeze their transforms. Use the current frame-local position
+      // for those and for unmounted ships. Never refresh a live scene matrix here.
+      const center = new THREE.Vector3();
+      if (rootVisible) center.setFromMatrixPosition(root.matrixWorld);
+      else center.set(entity.pos.x - origin.x, entity.pos.y || 0, entity.pos.z - origin.z);
+      const slotRadius = handle && root && world.meshRefs[handle.slot] === root
+        ? world.radii[handle.slot] : 0;
+      const viewRadius = Math.max(entityVisualCullRadius(entity), slotRadius || 0);
+      const inView = !!camera && isOnLiveCameraView(frustum, center, viewRadius);
+      const depth = camera ? -center.clone().applyMatrix4(camera.matrixWorldInverse).z : 0;
+      const centerNdc = camera ? center.project(camera).toArray().map(roundFinite) : null;
+      const authoredState = root ? data.authoredAssetState || 'unknown' : 'missing';
+      const upgradeRelevant = isAuthoredPendingStatus(authoredState)
+        ? isEntityAuthoredUpgradeRelevant(entity, state, viewRadius) : null;
+      const renderRelevant = root ? null
+        : isPlayer || entity._noMeshByRenderer === true || isEntityRenderRelevant(entity, state, viewRadius);
+      const row = {
+        frame, id: entity.id, generation, defId: entity.data?.defId || null, isPlayer,
+        meshExists: !!root, rootUuid: root?.uuid || null, rootVisible, submitted, concealed,
+        submissionMismatch: !submitted && rootVisible && inView ? {
+          boundLife, slotLife: handle && world.occupantGenerations?.[handle.slot],
+          structuralLife: state.entities?.get(entity.id)?.occupantGeneration,
+          packetLife: state.render.combatActors?.entities?.get(entity.id)?.occupantGeneration,
+          idDrawn: bodyDrawn(entity.id),
+        } : null,
+        entityRadius: Number(entity.radius) || 0, viewRadius, centerNdc, depth: roundFinite(depth),
+        inView, authoredState, upgradeRelevant, renderRelevant,
+        authoredPreparePhase: data.authoredPreparePhase || null,
+        authoredResolvingMarker: data.authoredResolvingMarker === true,
+        presentationTier: entity.activity?.presentationTier || null,
+      };
+      if (!root || !inView || concealed) return {
+        ...row, meshCount: 0, visibleRenderableCount: 0, visibleStandInCount: 0,
+        visibleAuthoredSurfaceCount: 0, visibleAuthoredBodySurfaceCount: 0, screenRadiusPx: 0,
+      };
 
-      try {
-        root.updateWorldMatrix(true, true);
-        if (camera && center && projected) {
-          root.getWorldPosition(center);
-          projected.copy(center).project(camera);
-          inView = Number.isFinite(projected.x)
-            && Number.isFinite(projected.y)
-            && Number.isFinite(projected.z)
-            && Math.abs(projected.x) <= 1.35
-            && Math.abs(projected.y) <= 1.35
-            && projected.z >= -1
-            && projected.z <= 1;
-        }
-      } catch (_) {
-        inView = false;
-      }
-
+      let visibleStandInCount = 0;
       let meshCount = 0;
       let visibleRenderableCount = 0;
       let authoredSurfaceCount = 0;
@@ -786,9 +733,15 @@ async function sampleVisualStability(page, options) {
         if (object.userData && object.userData.spacefaceInstanceProxy) instanceProxyCount++;
         if (!object.isMesh) return;
         meshCount++;
-        const materialVisible = materialIsVisible(object.material);
-        const worldVisible = visibleThroughRoot(object, root);
-        if (worldVisible && materialVisible) visibleRenderableCount++;
+        const worldVisible = rootVisible && visibleThroughRoot(object, root);
+        const draws = submitted && worldVisible && object.layers.test(camera.layers)
+          && object.geometry?.drawRange?.count !== 0 && (!object.isInstancedMesh || object.count > 0)
+          && materialIsVisible(object.material);
+        if (isStandIn(object, root)) {
+          if (draws) visibleStandInCount++;
+          return;
+        }
+        if (draws) visibleRenderableCount++;
         if (!worldVisible && !firstHiddenAncestor) {
           const chain = [];
           for (let current = object; current && current !== root; current = current.parent) {
@@ -820,27 +773,27 @@ async function sampleVisualStability(page, options) {
         const isReadabilityCore = !!(object.userData && object.userData.spacefaceReadabilityCore)
           || partUrls.some((url) => String(url || '').includes('readability/'));
         const isAuthoredBodySurface = partUrls.some(isAuthoredBodyUrl) && !isReadabilityCore;
-        const radius = worldPrimitiveRadius(object, scale);
+        const radius = worldPrimitiveRadius(object);
         if (!Number.isFinite(radius)) {
           boundsBad = true;
           return;
         }
         if (isAuthoredSurface) authoredSurfaceCount++;
-        if (isAuthoredSurface && worldVisible && materialVisible) visibleAuthoredSurfaceCount++;
+        if (isAuthoredSurface && draws) visibleAuthoredSurfaceCount++;
         if (isAuthoredBodySurface) {
           authoredBodySurfaceCount++;
           authoredBodyTriangleCount += triangleCount(object.geometry);
           if (radius > authoredBodyMaxWorldPrimitiveRadius) authoredBodyMaxWorldPrimitiveRadius = radius;
-          if (worldVisible && materialVisible) visibleAuthoredBodySurfaceCount++;
+          if (draws) visibleAuthoredBodySurfaceCount++;
         }
         if (isReadabilityCore) {
           readabilityCoreSurfaceCount++;
           if (radius > readabilityCoreMaxWorldPrimitiveRadius) readabilityCoreMaxWorldPrimitiveRadius = radius;
-          if (worldVisible && materialVisible) visibleReadabilityCoreSurfaceCount++;
+          if (draws) visibleReadabilityCoreSurfaceCount++;
         }
         if (object.userData && object.userData.spacefaceStaticBatch) {
           staticBatchCount++;
-          if (worldVisible && materialVisible) visibleStaticBatchCount++;
+          if (draws) visibleStaticBatchCount++;
         }
 
         if (radius > maxWorldPrimitiveRadius) maxWorldPrimitiveRadius = radius;
@@ -849,56 +802,12 @@ async function sampleVisualStability(page, options) {
         }
       });
 
-      if (camera && center && projected && offset && maxWorldPrimitiveRadius > 0) {
-        try {
-          offset.set(center.x + maxWorldPrimitiveRadius, center.y, center.z).project(camera);
-          if (Number.isFinite(offset.x)) {
-            screenRadiusPx = Math.abs(offset.x - projected.x) * viewport.width * 0.5;
-          }
-        } catch (_) {
-          boundsBad = true;
-        }
-      }
-      if (camera && center && projected && offset && authoredBodyMaxWorldPrimitiveRadius > 0) {
-        try {
-          offset.set(center.x + authoredBodyMaxWorldPrimitiveRadius, center.y, center.z).project(camera);
-          if (Number.isFinite(offset.x)) {
-            authoredBodyScreenRadiusPx = Math.abs(offset.x - projected.x) * viewport.width * 0.5;
-          }
-        } catch (_) {
-          boundsBad = true;
-        }
-      }
-
-      const authoredState = data.authoredAssetState || 'unknown';
-      // Only pending ships need the answer; fail closed (relevant) if the policy import failed.
-      let upgradeRelevant = null;
-      if (isAuthoredPendingStatus(authoredState)) {
-        try {
-          upgradeRelevant = isEntityAuthoredUpgradeRelevant
-            ? !!isEntityAuthoredUpgradeRelevant(entity, state)
-            : true;
-        } catch (_) {
-          upgradeRelevant = true;
-        }
-      }
-
+      const pixelScale = height * 0.5 * Math.abs(camera.projectionMatrix.elements[5])
+        / (camera.isPerspectiveCamera ? Math.max(1e-6, depth) : 1);
       return {
-        frame,
-        id: entity.id,
-        defId: entity.data && entity.data.defId || null,
-        isPlayer: entity.id === playerId,
-        team: entity.team,
-        factionId: entity.factionId || null,
-        entityRadius: Number(entity.radius) || 0,
-        meshExists: true,
-        rootUuid: root.uuid || null,
-        rootName: root.name || '',
-        rootVisible: visibleThroughRoot(root, root),
-        authoredState,
+        ...row,
+        visibleStandInCount,
         authoredMode: data.authoredAssetMode || null,
-        upgradeRelevant,
-        renderRelevant: null,
         wholeShip: Object.values(data.authoredSlots || {}).flat()
           .some((url) => String(url || '').includes('/wholeships/')),
         compositionId: data.authoredCompositionId || null,
@@ -914,11 +823,10 @@ async function sampleVisualStability(page, options) {
         // the family controller (the player, per-part LOD ships) keep the resolver level.
         lodLevel: data.wholeShipLodActiveLevel || (data.lod && data.lod.level) || null,
         requestedLodLevel: data.lod && data.lod.level || null,
-        inView,
-        screenRadiusPx,
+        screenRadiusPx: maxWorldPrimitiveRadius * pixelScale,
         meshCount,
         meshIdentityChange: observeMeshIdentity(root, meshCount, {
-          frame, entityId: entity.id, generation: entity.occupantGeneration ?? null,
+          frame, entityId: entity.id, generation,
           compositionId: data.authoredCompositionId, authoredState, slotsKey: stableSlotKey(data.authoredSlots),
           lodLevel: data.wholeShipLodActiveLevel || (data.lod && data.lod.level) || null,
         }),
@@ -927,11 +835,8 @@ async function sampleVisualStability(page, options) {
         pipelinesPending: data.pipelinesPending === true,
         pipelinesPendingBy: data.pipelinesPendingBy || null,
         pipelinesPendingHolds: Number.isFinite(data.pipelinesPendingHolds) ? data.pipelinesPendingHolds : null,
-        authoredPreparePhase: data.authoredPreparePhase || null,
         geometryPending: data.geometryPending === true,
         authoredUpgradePromiseActive: data.authoredUpgradePromise != null,
-        authoredResolvingMarker: data.authoredResolvingMarker === true,
-        presentationTier: entity && entity.activity && entity.activity.presentationTier || null,
         authoredSurfaceCount,
         visibleAuthoredSurfaceCount,
         authoredBodySurfaceCount,
@@ -944,7 +849,7 @@ async function sampleVisualStability(page, options) {
         authoredBodyDiagonalRatio: roundFinite((Number(entity.radius) || 0) > 0
           ? (authoredBodyMaxWorldPrimitiveRadius * 2) / (Number(entity.radius) || 1)
           : 0),
-        authoredBodyScreenRadiusPx,
+        authoredBodyScreenRadiusPx: authoredBodyMaxWorldPrimitiveRadius * pixelScale,
         readabilityCoreSurfaceCount,
         visibleReadabilityCoreSurfaceCount,
         readabilityCoreMaxWorldPrimitiveRadius,
@@ -960,42 +865,29 @@ async function sampleVisualStability(page, options) {
       };
     }
 
-    function projectEntityPosition(entity, camera) {
-      const Vector3 = camera && camera.position && camera.position.constructor;
-      if (!Vector3 || !camera) return { inView: false };
-      const pos = entity && entity.pos || {};
-      const projected = new Vector3(Number(pos.x) || 0, Number(pos.y) || 0, Number(pos.z) || 0);
-      try {
-        projected.project(camera);
-        return {
-          inView: Number.isFinite(projected.x)
-            && Number.isFinite(projected.y)
-            && Number.isFinite(projected.z)
-            && Math.abs(projected.x) <= 1.35
-            && Math.abs(projected.y) <= 1.35
-            && projected.z >= -1
-            && projected.z <= 1,
-        };
-      } catch (_) {
-        return { inView: false };
+    function worldPrimitiveRadius(object) {
+      const geometry = object.geometry;
+      if (!geometry) return 0;
+      let radius = geometry.boundingSphere?.radius ?? geometryRadii.get(geometry);
+      if (radius == null) {
+        const position = geometry.getAttribute('position');
+        if (!position) return 0;
+        // Three computes bounds lazily. Never populate the renderer's own caches.
+        const scratch = new THREE.BufferGeometry().setAttribute('position', position);
+        scratch.computeBoundingSphere();
+        radius = scratch.boundingSphere.radius;
+        geometryRadii.set(geometry, radius);
       }
+      return radius * object.matrixWorld.getMaxScaleOnAxis();
     }
 
-    function worldPrimitiveRadius(object, scale) {
-      const geometry = object && object.geometry;
-      if (!geometry) return 0;
-      try {
-        if (!geometry.boundingSphere && typeof geometry.computeBoundingSphere === 'function') {
-          geometry.computeBoundingSphere();
-        }
-        const sourceRadius = geometry.boundingSphere && Number(geometry.boundingSphere.radius) || 0;
-        if (!scale || typeof object.getWorldScale !== 'function') return sourceRadius;
-        object.getWorldScale(scale);
-        const maxScale = Math.max(Math.abs(scale.x || 0), Math.abs(scale.y || 0), Math.abs(scale.z || 0));
-        return sourceRadius * maxScale;
-      } catch (_) {
-        return Number.NaN;
+    function isStandIn(object, root) {
+      // The root retains substrate flags after the real hull has mounted.
+      for (let node = object; node && node !== root; node = node.parent) {
+        if (node.userData?.admissionStandInHull || node.userData?.authoredResolvingMarker
+          || /^(StandIn_|AuthoredResolvingStandIn$|AuthoredResolvingMarker)/.test(node.name)) return true;
       }
+      return false;
     }
 
     function visibleThroughRoot(object, root) {
@@ -1007,8 +899,9 @@ async function sampleVisualStability(page, options) {
     }
 
     function materialIsVisible(material) {
-      if (Array.isArray(material)) return material.some((entry) => !entry || entry.visible !== false);
-      return !material || material.visible !== false;
+      if (Array.isArray(material)) return material.some(materialIsVisible);
+      return !!material && material.visible !== false && material.colorWrite !== false
+        && !(material.transparent && material.opacity <= 0);
     }
 
     function partUrlsForObject(object) {
@@ -1041,6 +934,7 @@ async function sampleVisualStability(page, options) {
     function summarizeShip(ship) {
       return {
         id: ship.id,
+        generation: ship.generation,
         defId: ship.defId,
         isPlayer: ship.isPlayer,
         meshExists: ship.meshExists,
@@ -1052,6 +946,13 @@ async function sampleVisualStability(page, options) {
         compositionId: ship.compositionId,
         lodLevel: ship.lodLevel,
         inView: ship.inView,
+        submitted: ship.submitted,
+        rootVisible: ship.rootVisible,
+        concealed: ship.concealed,
+        viewRadius: roundFinite(ship.viewRadius),
+        centerNdc: ship.centerNdc,
+        depth: ship.depth,
+        visibleStandInCount: ship.visibleStandInCount,
         meshCount: ship.meshCount,
         meshIdentityChange: ship.meshIdentityChange || null,
         visibleRenderableCount: ship.visibleRenderableCount,
@@ -1088,6 +989,7 @@ async function sampleVisualStability(page, options) {
     function summarizeTrack(track) {
       return {
         id: track.id,
+        generation: track.generation,
         defId: track.defId,
         firstFrame: track.firstFrame,
         framesSeen: track.framesSeen,
@@ -1114,163 +1016,6 @@ async function sampleVisualStability(page, options) {
       return Number.isFinite(value) ? Number(value.toFixed(3)) : value;
     }
   }), options);
-}
-
-async function collectStartupSnapshot(page, { includeLoaderDiagnostics = false } = {}) {
-  try {
-    return await page.evaluate(async (withLoaderDiagnostics) => {
-      const sf = window.SF || null;
-      const state = sf && sf.state || null;
-      const render = state && state.render || null;
-      // Entity presence is the authoritative map lookup — the same read the game's own
-      // helpers.player() and the sibling authored-assets probe make. entityList is a maintained
-      // mirror kept for the ship census diagnostics; a pending/meshless ship is still a real
-      // entity (its admission boundary draws the GFX-12 stand-in) even before the authored hull
-      // mounts.
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId)
-        : null;
-      const ships = state && Array.isArray(state.entityList)
-        ? state.entityList.filter((entity) => entity && entity.type === 'ship').map((entity) => ({
-          id: entity.id,
-          defId: entity.data && entity.data.defId || null,
-          alive: entity.alive !== false,
-          meshState: entity.mesh && entity.mesh.userData && entity.mesh.userData.authoredAssetState || null,
-          compositionId: entity.mesh && entity.mesh.userData && entity.mesh.userData.authoredCompositionId || null,
-        }))
-        : [];
-      // One atomic sample: mode/tick/player/ships must all be read in the same synchronous block.
-      // The old code read `ships` before the loader awaits and mode/playerId after them, so on a
-      // starved host the single return value could straddle the whole transition — ships captured
-      // inside the prepareRun clear window (`[]`), mode and playerId captured after flight began
-      // (`flight`, `1`). That torn snapshot is what produced the impossible
-      // {"mode":"flight","playerId":1,"ships":[]} CI report.
-      const snapshot = {
-        mode: state && state.mode || null,
-        tick: state && state.tick || 0,
-        timeScale: state && state.timeScale,
-        playerId: state && state.playerId || null,
-        entityCount: state && state.entities && typeof state.entities.size === 'number' ? state.entities.size : null,
-        entityListLength: state && Array.isArray(state.entityList) ? state.entityList.length : null,
-        shipCount: ships.length,
-        playerPresent: !!player,
-        playerAlive: player ? player.alive !== false : null,
-        playerMeshState: player && player.mesh && player.mesh.userData
-          ? (player.mesh.userData.authoredAssetState || null)
-          : null,
-        ships,
-      };
-      let loaderDiagnostics = null;
-      // The contract scan is failure-report only. Every uncached optional load is a fetch+decode
-      // admitted onto the same serial queue this probe is measuring; run it once at the end, not
-      // every 150 ms poll.
-      if (withLoaderDiagnostics) {
-        try {
-          if (render && render.renderer) {
-            const [assetLoader, partsLibrary] = await Promise.all([
-              import('./src/render/assetLoader.js'),
-              import('./src/render/partsLibrary.js'),
-            ]);
-            const { isReleaseAssetMode } = await import('./src/render/releaseMode.js');
-            const release = isReleaseAssetMode();
-            const partRoot = release ? partsLibrary.PART_LIBRARY_CONTRACT.releaseRoot : partsLibrary.PART_LIBRARY_CONTRACT.root;
-            const failures = [];
-            const slots = partsLibrary.PART_LIBRARY_CONTRACT.slots || {};
-            for (const [slot, files] of Object.entries(slots)) {
-              for (const file of files || []) {
-                const url = `${partRoot}${file}`;
-                const record = await assetLoader.loadAuthoredPart(url, { renderer: render.renderer, slot, optional: true });
-                if (!record) {
-                  const error = await assetLoader.getAuthoredAssetDiagnostic(render.renderer, url, slot);
-                  failures.push({ slot, url, name: error && error.name || 'LoadFailure', message: error && error.message || 'asset returned no authored blueprint' });
-                }
-              }
-            }
-            loaderDiagnostics = { release, partRoot, failureCount: failures.length, failures: failures.slice(0, 8) };
-          }
-        } catch (error) {
-          loaderDiagnostics = { error: error && error.message ? error.message : String(error) };
-        }
-      }
-      return { ...snapshot, loaderDiagnostics };
-    }, includeLoaderDiagnostics);
-  } catch (error) {
-    return { error: error && error.message ? error.message : String(error) };
-  }
-}
-
-async function waitForPlayableFlight(page, timeoutMs) {
-  const started = Date.now();
-  let last = null;
-  while (Date.now() - started < timeoutMs) {
-    await forceStartupRender(page);
-    last = await collectStartupSnapshot(page);
-    // Playable means the sim handed over flight control with a live player entity. The authored
-    // hull mounts on the renderer's own paced admission queue and legitimately lands after mode
-    // flips on a serial-GL host; the sampler below is what scores authored identity, under the
-    // renderer's relevance policy (pending boundary = stand-in, not a failure). Requiring
-    // `meshState === 'authored'` here measured boot pacing instead of flight stability — and on a
-    // contended host it could never return while the admission queue was still draining.
-    if (last && last.mode === 'flight' && last.playerId
-      && last.playerPresent && last.playerAlive !== false) {
-      return last;
-    }
-    await page.waitForTimeout(150);
-  }
-  // The heavy loader scan runs once here so the failure report still carries it.
-  const diagnostics = await collectStartupSnapshot(page, { includeLoaderDiagnostics: true })
-    .catch(() => null);
-  throw new Error(`flight did not become playable before visual stability probe: ${JSON.stringify(diagnostics && !diagnostics.error ? diagnostics : last)}`);
-}
-
-async function forceStartupRender(page) {
-  try {
-    await page.evaluate(async () => {
-      const sf = window.SF || null;
-      const state = sf && sf.state || null;
-      const render = state && state.render || null;
-      if (!state || !render || !render.scene || !render.renderer || !render.camera) return;
-      for (const entity of state.entityList || []) {
-        if (!entity || entity.type !== 'ship' || !entity.mesh) continue;
-        entity.mesh.traverse((object) => { if (object) object.frustumCulled = false; });
-      }
-      try {
-        const partsLibrary = await import('./src/render/partsLibrary.js');
-        if (partsLibrary && typeof partsLibrary.syncAuthoredInstancePools === 'function') {
-          partsLibrary.syncAuthoredInstancePools(render.scene);
-        }
-      } catch (_) {}
-      render.renderer.render(render.scene, render.camera);
-    });
-  } catch (_) {}
-}
-
-async function launchProbeBrowser() {
-  const executablePath = findSystemBrowser();
-  if (executablePath) {
-    try {
-      return await chromium.launch({ headless: true, executablePath });
-    } catch (error) {
-      console.warn(`[ship-stability] system browser launch failed; falling back to bundled Chromium: ${error && error.message ? error.message : error}`);
-    }
-  }
-  return chromium.launch({ headless: true });
-}
-
-function findSystemBrowser() {
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  ];
-  return candidates.find((candidate) => existsSync(candidate)) || null;
-}
-
-function withDebugFlight(url) {
-  const u = new URL(url);
-  u.searchParams.set('debug', 'flight');
-  return String(u);
 }
 
 function readIntArg(name, fallback) {

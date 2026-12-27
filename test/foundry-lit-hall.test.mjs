@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
+import { STEEL, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
+import { createFoundryEscapementGeometry } from '../src/render/arenaSets/foundryEscapementGeometry.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { foundryCoreColor } from '../src/render/look.js';
 import {
@@ -23,6 +26,18 @@ import {
 
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
+test('the Escapement carries a full steel surface down every tooth, spoke and hub', t => {
+  const gear = createFoundryEscapementGeometry();
+  t.after(() => gear.dispose());
+  const uv = gear.attributes.foundryIsland;
+  for (let i = 0; i < gear.index.count; i += 3) {
+    const [a, b, c] = gear.index.array.subarray(i, i + 3);
+    const area2 = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a))
+      - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a));
+    assert.ok(Math.abs(area2) > 1e-9, `triangle ${i / 3} must cover more than a line on the steel sheet`);
+  }
+});
+
 function lighting(t) {
   const bake = {
     minX: -40, minZ: -40, maxX: 40, maxZ: 40, width: 2, height: 2, layers: new Uint8Array(16),
@@ -35,7 +50,8 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
     'fill irradiance must be at least 18 percent of the pool peak so unlit deck reads as steel');
   assert.ok(FOUNDRY_HEMI_SKY[2] > FOUNDRY_HEMI_SKY[0], 'the shadow fill is cool (bluer than red)');
   const cool = FOUNDRY_HEMI_SKY[2] / FOUNDRY_HEMI_SKY[0];
-  assert.ok(cool >= 1.03 && cool <= 1.5, `the shadow fill is cold steel, never a saturated blue (${cool})`);
+  assert.ok(FOUNDRY_HEMI_SKY[0] < FOUNDRY_HEMI_SKY[1] && FOUNDRY_HEMI_SKY[1] < FOUNDRY_HEMI_SKY[2]
+    && cool > 1.5 && cool < 2.5, `a blue-grey clerestory, with red detail left in shadow (${cool})`);
   assert.ok(FOUNDRY_LIGHT_RAMP.fire.high[0] > FOUNDRY_LIGHT_RAMP.fire.high[2], 'the key pools are warm');
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });
@@ -156,9 +172,11 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 // bars stand 2.4 over the deck. The start press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top. The top wall's cap
 // lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
 // there now, and they cut across it. The freight strip's dashes (top -23.4) became tape in the floor paint batch.
-const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
+// The ingot skid and binding sit 9.2 and 18.9 above the deck. The top of the load is unchanged.
+const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -14.8, -14, -13, -12, -5.1, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
-  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
+  // The old 52.5 marks were painted teeth. The actual header remains at 52.8.
+  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
   // The columns are sawn off at 34, under the lens.
   33.65, 34, 145, 153];
 
@@ -171,7 +189,21 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
       patched.add(i);
     }
   }
-  const tops = new Set(blocks.filter((_, i) => !patched.has(i)).map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
+  // Five shutter uprights, the lintel and the two lamp seats are surface
+  // detail. They can neither break the roof nor intrude into the doorway.
+  const g = FOUNDRY_GATEHOUSE;
+  const backingX = FOUNDRY_GATE_BACK_X - g.dir * g.wall;
+  const trims = blocks.filter(([x, , z]) => {
+    const depth = (backingX - x) * g.dir;
+    return depth > 0 && depth < 3 && Math.abs(z - g.z) < g.doorHalfWidth;
+  });
+  assert.equal(trims.length, 8);
+  for (const [x, y, z, w, h, d] of trims) {
+    assert.ok(Math.abs(x - backingX) + w * 0.5 < 6);
+    assert.ok(y + h * 0.5 <= g.top);
+    assert.ok(Math.abs(z - g.z) + d * 0.5 <= g.doorHalfWidth);
+  }
+  const tops = new Set(blocks.filter((b, i) => !patched.has(i) && !trims.includes(b)).map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
@@ -181,6 +213,17 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
   assert.ok(added.every(t => (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)),
     `only the flight-plane bands, the wall foot and the cap edge strip are new, got ${added}`);
+});
+
+test('blast doors get the full right panel without moving the machine islands into it', () => {
+  const { blocks } = buildFoundryLevelRows();
+  assert.ok(blocks.some(row => row[9] === STEEL.shutter && row[4] > 70));
+  for (const island of Object.values(STEEL)) {
+    const [left, top] = steelSheetUv(island, 0, 0), [right, bottom] = steelSheetUv(island, 1, 1);
+    assert.ok(bottom > 0 && top < 1 && top > bottom);
+    if (island === STEEL.shutter) assert.ok(left > 0.5 && right < 1 && right - left > 0.49);
+    else assert.ok(left > 0 && right < 0.5);
+  }
 });
 
 test('T6 a source on one side of a wall contributes nothing on the far side, and the splat write uses that same test', () => {

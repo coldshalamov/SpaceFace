@@ -8,9 +8,8 @@ import {
   COMMON_ROCK_MATERIAL_ROLES,
   COMMON_ROCK_UV_TRANSFORMS,
   COMMON_ROCK_VARIANTS,
-  displacementScalar as geologyDisplacement,
+  commonRockRelief,
   familySilhouette as geologyFamilySilhouette,
-  silhouetteRadius as geologySilhouetteRadius,
   surfaceResponse as geologySurfaceResponse,
 } from './objectSpaceGeology.js';
 
@@ -164,13 +163,11 @@ export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
         * Math.sin(surfaceNormal.z * f * 3.3 + oz);
       amp *= 0.5; f *= 2.0;
     }
-    const silhouetteRadius = isCommonRock
-      ? geologySilhouetteRadius(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx)
-      : geologyFamilySilhouette(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, def.variant, variantIdx);
-    const scale = isCommonRock
-      ? silhouetteRadius
-        + geologyDisplacement(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx) * 1.9
-        + def.displace * d * 0.16
+    const { x, y, z } = surfaceNormal;
+    const relief = isCommonRock ? commonRockRelief(x, y, z, variantIdx) : null;
+    const silhouetteRadius = relief ? relief.radius : geologyFamilySilhouette(x, y, z, def.variant, variantIdx);
+    const scale = relief
+      ? silhouetteRadius + relief.displacement * 1.9 + def.displace * d * 0.16
       : silhouetteRadius + def.displace * d * 0.14;
     v.multiplyScalar(Math.max(0.5, scale));
     for (const i of group) pos.setXYZ(i, v.x, v.y, v.z);

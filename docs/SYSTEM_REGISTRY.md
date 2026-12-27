@@ -52,7 +52,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
 | stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 9 | 21 |
-| aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 6 |
+| aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
 | flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 13 |
@@ -76,7 +76,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | planetRuntime | [systems/planetRuntime.js](../src/systems/planetRuntime.js) | worker | 57 | table | 12 | 3 |
 | combat | [systems/combat.js](../src/systems/combat.js) | worker | 76 | table | 20 | 29 |
 | combatOutcome | [systems/combatOutcome.js](../src/systems/combatOutcome.js) | worker | 77 | near / 6 | 6 | 22 |
-| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 78 | calendar / 30 | 27 | 27 |
+| aftermathWrecks | [systems/aftermathWrecks.js](../src/systems/aftermathWrecks.js) | worker | 78 | calendar / 30 | 27 | 29 |
 | dyingHull | [systems/dyingHull.js](../src/systems/dyingHull.js) | worker | 79 | table | 4 | 8 |
 | capitalBossEncounters | [systems/capitalBossRuntime.js](../src/systems/capitalBossRuntime.js) | worker | 18 | table | 6 | 6 |
 | swarmBossTricks | [systems/swarmBossTricks.js](../src/systems/swarmBossTricks.js) | worker | 192 | table | 18 | 14 |

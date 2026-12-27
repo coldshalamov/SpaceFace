@@ -6,7 +6,7 @@ import {
   describeGameStartFailure,
   runNewGameStartTransition,
 } from '../src/core/newGameStartTransition.js';
-import { waitForOpeningFirstPictureWithSingleOwnerRetry } from '../src/render/pipelineReadiness.js';
+import { openingFirstPictureIsReady, waitForOpeningFirstPictureWithSingleOwnerRetry } from '../src/render/pipelineReadiness.js';
 import { deferred } from './helpers/deferred.mjs';
 
 test('fresh New Game prepares the player and world before waiting for authored assets', async () => {
@@ -120,15 +120,13 @@ test('New Game yields a presentation frame only at the start and before flight h
   ]);
 });
 
-test('one superseded opening owner gets a fresh gate, then exactly one flight handoff', async () => {
+function supersededOpening({ admitShadow = true } = {}) {
   const guard = createRunTransitionGuard();
   const token = guard.begin('new-game');
   const ownerFailure = Object.assign(new Error('owner superseded before upload'), {
     name: 'AbortError', code: 'GPU_RESIDENCY_OWNER_INACTIVE',
   });
-  let sectorAttempts = 0;
-  let prepareRunCalls = 0;
-  let flightCalls = 0;
+  const calls = { sector: 0, prepareRun: 0, submission: 0, flight: 0 };
   const state = {
     mode: 'loading',
     contextRestoreSeq: 0,
@@ -137,39 +135,65 @@ test('one superseded opening owner gets a fresh gate, then exactly one flight ha
       admissionRunGeneration: token.generation,
       beginOpeningLoadingAdmission: async () => {},
       prepareLiveSectorBeforeFlight: () => {
-        sectorAttempts += 1;
-        return sectorAttempts === 1
+        calls.sector += 1;
+        return calls.sector === 1
           ? Promise.reject(ownerFailure)
           : { skipped: false, opening: { settled: true } };
       },
       prepareOpeningFirstPicture: async () => true,
-      captureOpeningSubmissionPlan: () => ({ complete: true, firstPlayablePipelineSet: { complete: true } }),
-      drainOpeningSubmissionPlan: async () => ({ ok: true }),
+      captureOpeningSubmissionPlan: () => ({
+        complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [{ id: 'pilot' }],
+      }),
+      drainOpeningSubmissionPlan: async (plan, { originatingRequirement, strict }) => {
+        calls.submission++;
+        assert.equal(strict, true);
+        const epoch = { contextEpoch: state.contextRestoreSeq };
+        for (const leaf of plan.drawLeaves) {
+          assert.ok(originatingRequirement.completeUnit('leaf:' + leaf.id, epoch));
+        }
+        if (admitShadow) assert.ok(originatingRequirement.completeUnit('shadow', epoch));
+        return { ok: true };
+      },
       prepareOpeningGpuResources: async () => ({ skipped: false }),
     },
   };
 
-  const result = await runNewGameStartTransition({
+  const transition = runNewGameStartTransition({
     guard,
     token,
-    prepareRun: () => { prepareRunCalls += 1; },
+    prepareRun: () => { calls.prepareRun += 1; },
     waitForLibrary: () => true,
     waitForVisuals: () => true,
     waitForWarmup: () => true,
-    waitForGpuResources: () => waitForOpeningFirstPictureWithSingleOwnerRetry(state,  {
+    waitForGpuResources: () => waitForOpeningFirstPictureWithSingleOwnerRetry(state, {
       isActive: () => guard.isCurrent(token),
       isTransitionCurrent: () => guard.isCurrent(token),
     }),
     enterFlight: () => {
-      flightCalls += 1;
+      assert.ok(openingFirstPictureIsReady(state));
+      calls.flight += 1;
       state.mode = 'flight';
     },
   });
 
-  assert.deepEqual(result, { stale: false, enteredFlight: true });
-  assert.equal(prepareRunCalls, 1, 'retry must not restart simulation/bootstrap');
-  assert.equal(sectorAttempts, 2, 'only the opening readiness owner is refreshed');
-  assert.equal(flightCalls, 1, 'only one accepted gate can enter flight');
+  return { calls, state, transition };
+}
+
+test('one superseded opening owner gets a fresh gate, then exactly one flight handoff', async () => {
+  const { calls, transition } = supersededOpening();
+  assert.deepEqual(await transition, { stale: false, enteredFlight: true });
+  assert.deepEqual(calls, { sector: 2, prepareRun: 1, submission: 1, flight: 1 });
+});
+
+test('an incomplete retry reports only the missing shadow and cannot enter flight', async () => {
+  const { calls, state, transition } = supersededOpening({ admitShadow: false });
+  await assert.rejects(transition, error => {
+    assert.equal(error.code, 'OPENING_PLAN_INCOMPLETE');
+    assert.match(error.message, /\(shadow:pending\)/);
+    return true;
+  });
+  assert.equal(openingFirstPictureIsReady(state), false);
+  assert.deepEqual(calls, { sector: 2, prepareRun: 1, submission: 1, flight: 0 });
 });
 
 test('repeated New Game starts admit only the latest transition to flight', async () => {

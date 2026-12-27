@@ -51,7 +51,6 @@
 // a recycled id cannot inherit a dead hull's weigh-slip.
 import { GATE_THREE_WEIR } from '../data/gateThree.js';
 import { gateThreeEntered, gateThreeInWeir, gateThreeWeigh, gateThreeOutcome } from '../characters/gateThreeRules.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -68,7 +67,7 @@ function safeInt(v, fallback = 0) { return Number.isSafeInteger(v) && v >= 0 ? v
 
 /** The bureau clock: sim time, or zero before the first tick has one. */
 function weirNow(state) {
-  const t = deferredEnterNow(state);
+  const t = state?.simTime;
   return Number.isFinite(t) ? t : 0;
 }
 

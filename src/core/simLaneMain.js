@@ -1517,7 +1517,7 @@ function buildLane({
     // Recovery queues the durable checkpoint first. Diagnostics must never
     // take the last bytes of session storage before that checkpoint.
     if (ready) queueMicrotask(() => {
-      if (host.current === channel) recordWorkerStop(state, site);
+      if (host.ownsChannel(channel)) recordWorkerStop(state, site);
     });
   }
   function assertLaneOpen() {
@@ -3227,6 +3227,10 @@ function buildLane({
     },
     stepOnce() {
       assertLaneOpen();
+      // Veil warm-up is opportunistic. Never bank busy frames as simulation
+      // debt to burst through the next reply or spill past the reveal.
+      if (state.render?.loadSession?.veil?.holdsSim === true
+          && (!ready || candidateFrozen || workerClockCommandInFlight || pendingSteps > 0)) return false;
       pendingSteps++;
       flushDirectives({ projectCursor: true });
       return true;

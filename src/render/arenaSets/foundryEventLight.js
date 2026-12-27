@@ -21,7 +21,7 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     const large = groundSize === 'large-kill'
       || (!smallKill && (eventSeverity.includes('capital') || distance >= 180));
     spec = {
-      colorHex: 0xffd2a0,
+      colorHex: eventSeverity === 'burst' ? 0xff8832 : 0xffd2a0,
       intensity: large ? 1.6 : 1.2,
       ttl: large ? 0.26 : 0.16,
     };
@@ -56,6 +56,10 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
     // A wreck slamming onto the haul: white, and gone in four frames.
     spec = { colorHex: 0xffffff, intensity: 0.9, ttl: 0.06 };
     radius = 44;
+  } else if (eventKind === 'tether' && eventSeverity === 'release') {
+    // Only the cut illuminates a bay. Maintaining a swing is quiet.
+    spec = { colorHex: 0x259fff, intensity: 1.95, ttl: 0.31 };
+    radius = clampNumber(distance * 0.53, 26, 105);
   } else if (eventKind === 'haul_burst') {
     // The thrown haul going off: blue-white over the deck and every hull near it.
     spec = { colorHex: 0x9fd2ff, intensity: 1.8, ttl: 0.35 };

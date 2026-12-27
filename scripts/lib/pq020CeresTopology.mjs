@@ -70,174 +70,21 @@ export const PQ020_CERES_ADDITIVE_WORLD_SITES_SCHEMA =
   'spaceface.pq020-ceres-additive-world-sites.v2';
 export const PQ020_CERES_ADDITIVE_DRESSING_SCHEMA =
   'spaceface.pq020-ceres-additive-dressing.v1';
-// Re-pinned 2026-09-09 after dormant belt rocks left the combat list for the compact field.
-// Additive dressing still exists (presenter table); the digest now records 6 live asteroids
-// (activity/geology) instead of the former sector-wide entityList belt. Prior digest was
-// a6ea5a9622566ddfd9894b857eb34495fcdd7ad81dd4004ce3d2eaac5a070c83.
-// Re-pinned 2026-09-12 after the far shelf (9c4509ff1 "Shelve far ships and wrecks until the
-// player approaches", b8cce1567) started parking 14 of the cathedral's 15 planned bodies and the
-// sluice's 4 wrecks as far-actor rows at boot. The census now counts live + shelved against the
-// plan (cathedral 15/15, 14 shelved; sluice 5/5, 4 shelved) and records `shelvedEntities`. The
-// core live cost is unchanged. Prior digest was
-// f09251bb6637c48f264551a386a30ffc76d33b5d4a42fee87867e1f6243ec5a1.
-// Re-pinned for the optic-structure lane: world.js now stamps the authored Ceres prism gallery
-// (zone_ceres_prism_gallery) — a lattice of live collidable asteroid bodies — into
-// sector_ceres_belt, so zones 5 → 6, the asteroid/entity census and collider count grow
-// (66 → 108 colliders), and authored counts are otherwise unchanged. Prior digest was
-// efa15466778447cf900b74fee7fa4f483168f7ce1bd826468139e289ffbe5cd0.
-// 2026-09-26: the sanctioned release rebuild rewrote the cathedral GLB (serialization only —
-// every pinned socket transform verified unmoved), so worldSite.releaseSha256 moved
-// 32094bcd… → 6de8743a…. Only the embedded hash changed; all shape/census assertions still
-// pass. Prior digest was 78a37d85d07aa6be57bcf885cd94e0e327246edea1a29b5d0dc46a119d63b38b.
-// 2026-09-28: re-pinned after the Forge place/hull rebuild wave and the merge churn that carried
-// it. Bisected to 863fede8f (2026-09-26, the re-pin above) as the last commit where this canary
-// was green, then forward: the digest oscillated 78a37d85… / ee36315a… / db16cacc… purely because
-// `worldSite.releaseSha256` and the collider count are rewritten by sanctioned asset rebuilds —
-// this digest folds an asset-build hash into an authored-topology canary, so every rebuild
-// invalidates it. Nothing about the Ceres topology changed: cathedral 15/15 materialized
-// (14 shelved), sluice 5/5 (4 shelved), all exact-agreement and additive-census assertions pass,
-// and the structural census is unchanged at 23 entities / 184 colliders. Only the embedded hash
-// moved. Prior digest was ee36315ae7010ee127d17f10432c08ee8bbfc5a8737e3663f897a0d2b8827aa9.
-// 2026-09-28 (packet 8): re-pinned after the Forge place/pod/ore rebuild wave — the pack release
-// now carries forge provenance and the republished GLBs moved collision-proxy manifests
-// (colliders 184 → 190) plus embedded release hashes. Every authored-topology, exact-agreement and
-// additive-census assertion still passes; cathedral 15/15 materialized (14 shelved), sluice 5/5.
-// Prior digest was db16cacc9f0af7a764c4be8157c9fc0db3d60839a545deb99ed4f8e2fa24cd08.
-// 2026-09-28: re-pinned for the alien-ecology additive seam (PR #170): the Closed Refinery
-// (closed_refinery, zone_ceres_closed_refinery) casts a 12-fauna colony into the structural
-// census and adds one authored POI + one appended zone (pois 5→6, zones 6→7, entities
-// 23→35, colliders unchanged at 190). No cathedral/route/pocket geometry moved.
-// Prior digest was daac8aa195abf9517f8b5a2036824894080e4fcad68f823b03bdb3425bdfc188.
-// 2026-09-29: re-pinned for the Kettle Line (WF-10, 7885a276d): three authored drift-trail POIs
-// (poi_kettle_hopper / poi_kettle_ribs / poi_kettle_stern) each stand a live fx marker in the
-// sector, so authored pois 6 → 9, entities 35 → 38, byType fx 9 → 12; colliders unchanged at 190.
-// No cathedral/route/pocket geometry moved and every other assertion still passes. Prior digest
-// was 1e19a7cfa232d4842c5bf8d440432dd3ffa39983c7f4fa5ca47a005c34c461db.
-// 2026-09-29: re-pinned for Solid-World Package E (b7b499263): non-landmark rocks ≤ 90 WU became
-// dynamic bodies, and dynamic bodies are not compound-skin eligible, so the six live Ceres
-// asteroids dropped their measured `skin:` manifests for single ball colliders (colliders
-// 190 → 68: the 128 skin primitives on asteroids 4/5/9/36/38/68 became 6 balls). Entity/type
-// census, cathedral census, releaseSha256 and every other assertion are unchanged. Prior digest
-// was c4c49314e678ae40bb122dd2f53edd17b2841d3bcf81f4894d6f351a8e7f3faa.
-// 2026-09-30: re-pinned for solid contact dynamics (eb1869826 "make contacts solid and keep
-// player heading true"): dynamic bodies now adopt measured solid skins via SKIN_DYNAMIC_TYPES,
-// restoring compound collision proxies to the 6 live asteroids (128 primitives) and 2 live ships
-// (48 primitives), growing colliders from 68 (single balls/capsules) to 236 (60 station/gate +
-// 128 asteroid + 48 ship). Entity/type census, cathedral census, releaseSha256 and every other
-// topology assertion are unchanged. Prior digest was 718d39d8123d511762ea7f84901c359088fe1372c55abae632271c8e2eb32544.
-// 2026-10-05: re-pinned after adjudicating D90/D145 — every delta traced to authored work.
-// SOLSTICE / SL-9 (5103e8668) added the Star Lantern (poi_solstice_lantern) → authored pois
-// 9 → 10. _spawnPOIs() draws two rng values per POI even for authored fixed `pos`, so the new
-// POI shifts the deterministic spawn stream: one patrol ship's new landing falls inside the
-// far-shelf boundary, so the live core census drops ship 2 → 1 (entities 38 → 37, collidable
-// 14 → 13, colliders 236 → 212 as its 24-primitive solid skin leaves the live list). The
-// Long Berth yard tug now stays live too — D141 (09132834b) excludes physical worldOneOff
-// bodies from the far shelf because lean far rows strip the identity fields needed to
-// rematerialize them without duplicates — but additive-dressing entities are excluded from
-// this core census, so it moves only the dressing pin below, not this digest's entity counts.
-// Cathedral census 15/15 (14 shelved), all topology/exact-agreement assertions unchanged.
-// Prior digest was b0627637f6ac3f120dc67fb2197c0817165bf3d002dcaf8ca1fcacf9af9028c0.
-// 2026-10-03: re-pinned for the solid-dressing lane (D161 adjudication): Ceres activity
-// objects that re-point dressing props (disabled refinery hull → dead-hulk draw, bait wreck,
-// grave shard, cargo staging pod → barge draw) now take fixed measured-skin bodies, so their
-// census rows gained real colliders. The transit weigh beacon keeps its authored no-presence
-// contract (explicit `collides:false` on poi_ceres_throughline — it stays a non-colliding
-// route marker mid-lane). Entity/type census, cathedral census, releaseSha256 and every
-// topology/exact-agreement assertion are unchanged. Prior digest was
-// 8404e62c8acaa5e75feca22c173c32ee3597254df16ab0f4db176d516cf77e1b.
-//
-// 2026-10-05 (7f6f048ef): the four Ceres activity-object slots (dead hulk, bait wreck, grave
-// shard, conveyor barge) repoint ambient props the pocket loop was going to draw anyway — the
-// pocket contract says a slot is free of entity, collider, and draw cost, so the slot entities
-// take the ghost branch instead of measured-skin bodies. Census moves 19→15 collidable and
-// 329→260 colliders; the remaining solids are the legit dressing targets. Prior digest was
-// 1e245a850b53c10a7de1cda7ce4caf7cf97685e39f5e1b39e30529c4b15e68a6.
-// 2026-10-12 (D186): far residency (b7a4f2494, d51aba898) shelves the Cathedral's fourteen
-// static wrecks at boot and keeps Second Measure's compound payload sections approach-dormant,
-// so the one-tick core census reads 38 entities / 16 solids / 284 primitives with 14 shelved
-// site bodies. Every exact pin already matched; the additive census now proves approach
-// materialization (schema v2, `approachDormant` == structural sections). Prior digest was
-// f3ddedcef9d4992fcf9a7c39c983fe967ab1f4906e72a4302e148fd203b5d333.
-// 2026-10-13 (first-session lane): Ceres authored POIs 12→14 — poi_ceres_flare_rack and
-// poi_ceres_weigh_pin furnish the bare 4,700 wu arrival leg from the Helios gate (plain
-// beacon rows: two entities, no colliders, no pocket intrusion — the corridor a new player
-// crosses after the first jump). Prior digest was
-// 8f38ca9502b927fce2a250462f209a4a91238bf32b9c384b35f07839f3abaf6e.
-// 2026-10-18 (ceres-ambush-pack-dart): Ceres enemyDensity 0.18 → 0.73 funds the authored
-// belt-shadow pack, and the density dial is a direct wreckAftermathDressingForSector input
-// (world.js passes sector.enemyDensity), so the Reach-heavy belt authors two more aftermath
-// solids (fx 4→6, colliders 38→68) plus the two live squad ships. Causality-proved by
-// neutralization: HEAD data passes, the authored data fails, the re-pin passes. Prior digest
-// was d0f9f1328761b4515fb95d96be9796198454f9c1d074e5c338540eccfed5b4cd.
-// 2026-10-18 (6926e5d09c9, Ceres derelict scavenger fix): zone_ceres_derelict and poi_driller
-// moved west ({240,-1180} → {-840,-1180}) out of Belt Outpost's ambient-spawn protection
-// bubble, so the zone's authored scavenger presence materializes one live reaver hull in the
-// one-tick core — 44 entities { ship 5 → 6 } / 20 collidable / 378 colliders (+23 for the
-// hull's measured skin). Causality-proved by entity inspection: the sixth live ship is
-// data.ai.zoneId 'zone_ceres_derelict'. Prior digest was
-// 2c8f6fcee520650cb055d02f08f44b9070d5e40506c671a1030c64d4622f0eed.
-// 2026-10-19 (c8eec27a272, D226): the wreck-cathedral LOD1 re-author rebuilt the release GLB
-// (6de8743a… → 163ae512…), which moves the embedded worldSite.releaseSha256 inside the digest.
-// Entity/type census (44/20), colliders (378), cathedral census (15/15, 14 shelved), authored
-// counts, residency tier and presentation admission are all unchanged — verified against the
-// live receipt, which passes with only this digest moved. Prior digest was
-// cd33a6853a0c32d493efaf80d12c8eb4a412596c821811f00c759f0c95793acc.
-// 2026-10-25 (ATT S-01..S-15, 1312cc53bb): ~95 authored POIs shifted the sector spawn stream;
-// the aftermath RNG now selects aft_engine_section (19-prim skin) where it used to pick
-// aft_cargo_module (24-prim) — wreckAftermath colliders 68 → 63 on both fields. The vigil
-// beacon's authored approach placement also encroached the cathedral reservation and was
-// moved 850 wu down-approach (sectors.js). Causality-proved by paired census dumps on
-// golden-vs-HEAD exports: only the two aftermath picks and entity-id renumbering differ.
-// Prior digest was ef111a91e4f2aceb637f368104df3e90f1db8006af77ba6f54ff05f399e6dea7.
+// VIGIL 09. This includes the release hash and the current one-tick
+// Ceres census. Historical fingerprints are in the file history.
 export const PQ020_EXPECTED_STRUCTURAL_COST_DIGEST =
-  '285f56f22fd08af58dd1fe9c62700cfff2a864742d285b0fcdb0ada2c042faa8';
+  '64a5e39b903e1285a83439869794d8ca9f76c651929be7c8c2cc4fda7c70d9cd';
 
-// PR221 preserves static site anatomy under its canonical owner: the Cathedral's fourteen
-// wrecks stay live instead of losing fixed/compound geometry on the generic far shelf. Ceres
-// also gains Second Measure and RU-7's work-yard POIs; the seeded patrol moves into live range.
-// The seed47 one-tick core is 52 entities / 23 solids / 291 primitives, with no geometry moved.
 const EXPECTED_ADDITIVE_WORLD_SITE_IDS = Object.freeze([CINDER_SLUICE_SITE_ID, CERES_SHIPBREAK_SITE_ID]);
-// 2026-10-03 (solid-dressing lane, D161 adjudication): dressing structures the player can see
-// now take fixed measured-skin bodies — the census collider equals the drawn model, sized from
-// modelTruthCensus. Pieces under the craft-scale floor (frag scraps, small pins) stay ghosts.
-// 2026-11 (crusher re-author): place_crusher_module source+release GLBs were re-authored in the
-// everyday_space_kit incubator lane; the regenerated modelTruthCensus skin decomposes to 12
-// capsules instead of 10 — live skid 24 + crusher 12 + rack 24, so 58 → 60.
 const EXPECTED_ADDITIVE_DRESSING_CENSUSES = Object.freeze({
   everydaySpaceKit: Object.freeze({
-    entities: 6,
-    byType: Object.freeze({ fx: 6 }),
-    collidable: 3,
-    colliders: 60,
+    entities: 16, byType: Object.freeze({ fx: 16 }), collidable: 13, colliders: 95,
   }),
   wreckAftermath: Object.freeze({
-    entities: 6,
-    byType: Object.freeze({ fx: 6 }),
-    collidable: 5,
-    // Second Measure adds a wreck-field anchor. The same isolated aftermath RNG now selects
-    // a different ordinary field (pre-PR221 sectors alone restore the old 58 primitives).
-    // ceres-ambush-pack-dart (2026-10-18): enemyDensity is a direct aftermath dressing input,
-    // so funding the belt-shadow pack (0.18 → 0.73) authors two more Reach-wreck solids.
-    // 2026-10-25 (1312cc53bb): the ATT S-row spawn-stream shift picks aft_engine_section
-    // (19-prim skin) over aft_cargo_module (24-prim) — 68 → 63.
-    colliders: 63,
+    entities: 6, byType: Object.freeze({ fx: 6 }), collidable: 5, colliders: 63,
   }),
-  // PQ-143.02: the Long Berth yard tug is an authored physical wreck (0c6f0ea1a). It used to
-  // leave this census whenever the far-actor shelf took it; D141 (09132834b) deliberately
-  // excludes data.worldOneOff bodies from shelving — lean far rows strip the identity fields
-  // needed to rematerialize a unique one-off and re-minted duplicates — so it stays live,
-  // collidable, and carries its 24-primitive measured skin. The strut shrine, the pirate ram,
-  // and the pod-field shells above the craft-scale floor join it as measured-skin solids under
-  // the solid-dressing lane. Still excluded from the core structural census.
-  // 2026-10-27 (d29c8a41f8e, Ceres furnace opening): the quarantined ore hauler
-  // (oneoff_refinery_quarantine_hauler, place_dead_hulk beside the refinery worksite) joins as one
-  // more measured-skin solid — 11 → 12 entities, fx 10 → 11, collidable 9 → 10, colliders 183 → 207
-  // (its 24-primitive skin). No pocket, route or cathedral geometry moved.
   worldOneOff: Object.freeze({
-    entities: 12,
-    byType: Object.freeze({ fx: 11, wreck: 1 }),
-    collidable: 10,
-    colliders: 207,
+    entities: 14, byType: Object.freeze({ fx: 11, wreck: 3 }), collidable: 12, colliders: 265,
   }),
 });
 
@@ -264,7 +111,10 @@ const EXPECTED_POCKETS = Object.freeze({
   }),
 });
 
-const STALE_CATHEDRAL_PROPOSAL = Object.freeze({ x: -720, z: -2120 });
+// SIM-GATES-COME-CLOSER moved both gates inward. Throughline Weigh
+// stays at the POI. Use the occupied approach, not a now-empty patch of
+// space, as the negative control for a 620 m wreck reservation.
+const APPROACH_MIDPOINT = Object.freeze({ x: 1955, z: -620 });
 const ROUTE_ORDER = Object.freeze(['civic', 'production', 'transit', 'cathedral']);
 const REQUIRED_HEADED_STUB_FIELDS = Object.freeze({
   routePerformance: Object.freeze(['p95Ms', 'p99Ms', 'hitchCount']),
@@ -435,11 +285,11 @@ export async function buildPq020CeresTopologySnapshot() {
       },
     },
     rejectedStaleProposal: {
-      local: { ...STALE_CATHEDRAL_PROPOSAL },
+      local: { ...APPROACH_MIDPOINT },
       radius: PQ018_COORDINATE_ENVELOPE_RADIUS_WU,
       ...evaluateConservativeLaneReservation(
         sector,
-        STALE_CATHEDRAL_PROPOSAL,
+        APPROACH_MIDPOINT,
         PQ018_COORDINATE_ENVELOPE_RADIUS_WU,
       ),
     },
@@ -587,10 +437,10 @@ export function validatePq020CeresTopologySnapshot(snapshot) {
   );
   if (transit.beacon?.courseAutopilot !== true) failures.push('transit:course-not-routable');
   if (transit.noPresenceBudget !== true) failures.push('transit:presence-budget');
-  if (transit.zoneCenteredOnApproachMidpoint !== true
-      || !samePoint(transit.approachMidpoint, EXPECTED_POCKETS.transit.center)) {
-    failures.push('transit:not-live-gate-midpoint');
-  }
+  exactPoint(failures, 'transit.helios', transit.approachGates?.helios, { x: 1870, z: -1230 });
+  exactPoint(failures, 'transit.tethys', transit.approachGates?.tethys, { x: 2040, z: -10 });
+  exactPoint(failures, 'transit.midpoint', transit.approachMidpoint, APPROACH_MIDPOINT);
+  if (transit.zoneCenteredOnApproachMidpoint !== false) failures.push('transit:moved-onto-gates');
   if (transit.beacon?.positionAliasesCanonicalPos !== true) failures.push('transit:position-alias');
   if (transit.beacon?.insideTransitPocket !== true) failures.push('transit:beacon-outside-zone');
   if (transit.beacon?.materialized !== true) failures.push('transit:beacon-not-materialized');
@@ -651,7 +501,7 @@ export function validatePq020CeresTopologySnapshot(snapshot) {
   );
 
   const stale = snapshot?.rejectedStaleProposal || {};
-  if (stale.accepted !== false || !(Number(stale.minimumLaneClearance) < 0)) {
+  if (!samePoint(stale.local, APPROACH_MIDPOINT) || stale.accepted !== false || !(Number(stale.minimumLaneClearance) < 0)) {
     failures.push('stale-cathedral-proposal:not-rejected');
   }
 

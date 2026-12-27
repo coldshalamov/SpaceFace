@@ -1,10 +1,9 @@
-// The first picture is the flight picture: close, the ship and a crate on its right,
-// on every screen shape, with no establishing shot between the pilot and the stick.
-// (b15776ec63 removed the establishing shot; the opening court carries no flywheel load,
-// so only the spill crate is checked here.)
+// From the mouth of the hearth through to close combat, on the pilot's bearing.
+// The same real pose has to drive the reticle, the field and the worker.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
+import { evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection } from '../scripts/lib/foundryFirstScreenEvidence.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { planFoundryHall, foundryHallFieldSpot } from '../src/data/foundryHall.js';
 import { FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
@@ -14,7 +13,7 @@ import { createChaseCamera, SWARM_CHASE_ZOOM } from '../src/render/camera.js';
 const center = { x: -1900, z: -2460 }, frameOrigin = { x: -2048, z: -2048 };
 const hall = planFoundryHall({ at: center });
 
-for (const [name, innerWidth, innerHeight] of [['wide', 1920, 1080], ['ultrawide', 2560, 1080], ['tablet', 1024, 768], ['phone', 844, 390]]) {
+for (const [name, innerWidth, innerHeight] of [['laptop', 1280, 720], ['wide', 1920, 1080], ['ultrawide', 2560, 1080], ['tablet', 1024, 768], ['phone', 844, 390]]) {
   test(`the opening court on a ${name} screen`, () => {
     const state = createGameState(4242);
     const player = { id: 1, type: 'ship', alive: true, pos: { ...hall.start }, prevPos: { ...hall.start },
@@ -33,7 +32,38 @@ for (const [name, innerWidth, innerHeight] of [['wide', 1920, 1080], ['ultrawide
     assert.equal(state.camera.displayedZoom, SWARM_CHASE_ZOOM);
     camera.obj.updateMatrixWorld(true);
     const at = (x, z) => new Vector3(x - frameOrigin.x, 0, z - frameOrigin.z).project(camera.obj);
-    const ship = at(player.pos.x, player.pos.z);
+    let ship = at(player.pos.x, player.pos.z);
+    assert.ok(Math.abs(ship.x) < .22 && Math.abs(ship.y) < .4, 'pilot inboard even with the press in view');
+    state.mode = 'flight';
+    if (name === 'laptop') {
+      state.render.readWorldRaster = () => ({ width: innerWidth, height: innerHeight });
+      state.entityList.push(...hall.openingRocks.map((pos, i) => ({
+        id: i + 2, type: 'asteroid', alive: true, pos, data: { openingPocket: true }, mass: 120,
+      })));
+      const scene = {};
+      const owner = { scene, _foundrySet: { root: { parent: scene }, center },
+        worldToScreen({ x, z }) {
+          const p = at(x, z);
+          return { x: (1 + p.x) * innerWidth * .5, y: (1 - p.y) * innerHeight * .5,
+            onScreen: Math.abs(p.x) < 1 && Math.abs(p.y) < 1, behind: p.z > 1 };
+        } };
+      const receipt = evaluateFoundryFirstScreen(readFoundryFirstScreenProjection(foundryFirstScreenLandmarks(),
+        { innerWidth, innerHeight, SF: { state, registry: new Map([['render', owner]]) }, performance }));
+      assert.deepEqual(receipt.checks, { gatehouse: true, pressThroat: true, throwables: true, hearthRim: true });
+      assert.ok(receipt.throwablesInClear >= 6);
+    }
+    let last = camera.obj.position.y;
+    const active = name === 'tablet';
+    for (let i = 1; i <= (active ? 26 : 56); i++) {
+      state.simTime = i / 30;
+      state.input.moveX = active && i === 1 ? 1 : 0;
+      camera.follow({ gameDt: 1/30, steerDt: 1/30, wallDt: 1/30, wallNowMs: 5000 + i * 1000/30 }, 1);
+      assert.ok(camera.obj.position.y <= last + 1, 'easing descends continuously');
+      last = camera.obj.position.y;
+    }
+    camera.obj.updateMatrixWorld(true);
+    assert.ok(last < SWARM_CHASE_ZOOM + 5, 'settled at flight distance');
+    ship = at(player.pos.x, player.pos.z);
     assert.ok(Math.abs(ship.x) < 0.2 && Math.abs(ship.y) < 0.4, 'the ship is the middle of it');
     for (const load of [FOUNDRY_SPILL_CRATE]) {
       // A squarer screen cuts the outer half of the crate until the first Wasp is near and the camera steps back.

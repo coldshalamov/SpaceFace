@@ -27,6 +27,7 @@ import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
 import { dedupError } from '../core/warnDedup.js';
 import { wallNowMs as now } from '../core/wallNow.js';
+import { HELIOS_ORBIT } from './deepFieldDesign.js';
 
 /**
  * Root-relative URLs survive esbuild chunk relocation and use the same browser/Electron route,
@@ -54,14 +55,28 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // Helios's whole sky in one painting: the gas giant's sunlit limb and the star's glow upper
-  // right, true darks where the ship flies. It is the base sky, so nothing is mixed over it.
+  // Four bearings and the berth window stay within the 2K plate budget.
   'sky-helios-sunward-limb': Object.freeze({
     id: 'sky-helios-sunward-limb',
-    url: '/assets/background/deep-sky/sky-helios-sunward-limb.png',
-    width: 2048,
-    height: 1152,
-    residentBytes: 12582892,
+    url: '/assets/background/deep-sky/sky-helios-sundered-orbit.png',
+    width: HELIOS_ORBIT.width,
+    height: HELIOS_ORBIT.height,
+    residentBytes: 11128488,
+  }),
+  'sky-sedna-vigil': Object.freeze({
+    id: 'sky-sedna-vigil',
+    url: '/assets/background/deep-sky/sky-sedna-vigil.png',
+    width: 1672,
+    height: 941,
+    residentBytes: 8387888,
+  }),
+  // A strip mine at the edge of the dust lane, clear of the central aiming line.
+  'sky-ceres-graveyard': Object.freeze({
+    id: 'sky-ceres-graveyard',
+    url: '/assets/background/deep-sky/sky-ceres-graveyard.png',
+    width: 1672,
+    height: 941,
+    residentBytes: 8387888,
   }),
   // §22.5 C6 sector skies — five baked backdrops from vm-drop/sector-skies (set manifest:
   // assets/background/deep-sky/sector-skies/manifest.json). These are the region's BASE sky
@@ -104,10 +119,7 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // PLACES-1 (INV-25 items 1+2) — two more base backdrops, baked by the same offline pipeline
-  // (bake_deep_sky_plates.mjs) at the sector-skies luminance band (measured mean 0.016 / 0.017,
-  // manifest.json carries the stats). Files live with the accent plates because they are locally
-  // baked, not drop imports; they are bound through profile background.sky like the six above.
+  // The ice shelf is baked alongside the accent plates in bake_deep_sky_plates.mjs.
   'sky-fringe-pale-ice-shelf': Object.freeze({
     id: 'sky-fringe-pale-ice-shelf',
     url: '/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png',
@@ -115,12 +127,14 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
+  // The abandoned exoskeleton in the Roaming Burn. The painting is the
+  // master, as in Helios and Sedna. Keep the original aspect and mip chain.
   'sky-ashfall-burn-front': Object.freeze({
     id: 'sky-ashfall-burn-front',
     url: '/assets/background/deep-sky/sky-ashfall-burn-front.png',
-    width: 2048,
-    height: 1024,
-    residentBytes: 11184812,
+    width: 1774,
+    height: 887,
+    residentBytes: 8386712,
   }),
   // The Cryo Graveyard's own base (master art/masters/cryo): split ice sheets breaking in from the
   // upper right over open dark, fading to RGB 5,8,14 across the outer 8.5% so the clamp is

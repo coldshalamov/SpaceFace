@@ -985,7 +985,6 @@
         "src/core/newGameBoot.js": 2,
         "src/core/pacedSlice.js": 3,
         "src/core/runtimeWitness.js": 3,
-        "src/core/sectorEnterDefer.js": 3,
         "src/core/simLaneCommands.js": 1,
         "src/core/simLaneMain.js": 1,
         "src/core/simStepProfiler.js": 3,
@@ -1223,7 +1222,7 @@
         "src/render/renderer.js": 23411,
         "src/render/residencyManager.js": 9833,
         "src/render/shipMicroMotion.js": 3904,
-        "src/render/spaceBackground.js": 4402,
+        "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
         "src/save/saveSystem.js": 6452,
@@ -1348,7 +1347,7 @@
     "flightPrograms": {
       "kind": "count",
       "counts": {
-        "src/render/flightPrograms.generated.js": 61
+        "src/render/flightPrograms.generated.js": 63
       }
     },
     "deadConnections": {
@@ -3161,10 +3160,12 @@
         "src/render/anvilOrchardGuides.js": 5,
         "src/render/arenaFinish.js": 1,
         "src/render/arenaSets/arenaStageSet.js": 8,
+        "src/render/arenaSets/cryoCathedral.js": 1,
+        "src/render/arenaSets/cryoGlacier.js": 1,
         "src/render/arenaSets/cryoIce.js": 2,
         "src/render/arenaSets/foundryEventLight.js": 1,
         "src/render/arenaSets/foundrySet.js": 9,
-        "src/render/arenaSets/foundryStencils.js": 1,
+        "src/render/arenaSets/foundryStencils.js": 2,
         "src/render/arenaSets/foundryStoredLightMaterial.js": 2,
         "src/render/arenaSets/foundryTallyBoard.js": 1,
         "src/render/arenaSets/lagrangeWell.js": 3,
@@ -3202,6 +3203,7 @@
         "src/render/engineTrailSurfaces.js": 3,
         "src/render/farPlaneLife.js": 4,
         "src/render/faunaVisuals.js": 7,
+        "src/render/fittedGuns.js": 2,
         "src/render/floorMarks.js": 3,
         "src/render/foldAberrantVisual.js": 3,
         "src/render/forceLanguage/emergentPayloadPresentation.js": 1,
@@ -3249,6 +3251,7 @@
         "src/render/shadowAdmission.js": 1,
         "src/render/shipEffectPools.js": 3,
         "src/render/ships/kestrelHero.js": 3,
+        "src/render/ships/saucerDrive.js": 1,
         "src/render/ships/shipKit.js": 10,
         "src/render/spaceBackground.js": 14,
         "src/render/spaceReflectionEnvironment.js": 1,
@@ -3313,6 +3316,7 @@
         "src/render/packedOrmShader.js": 1,
         "src/render/parallaxLayers.js": 1,
         "src/render/rockTriplanar.js": 1,
+        "src/render/ships/saucerDrive.js": 1,
         "src/render/spaceBackground.js": 2,
         "src/render/toolConduit.js": 1,
         "src/render/vfx/fragmentBursts.js": 1,
@@ -3324,7 +3328,7 @@
       "kind": "count",
       "counts": {
         "src/render/arenaSets/foundrySet.js": 1,
-        "src/render/arenaSets/spaceArenaKit.js": 2,
+        "src/render/arenaSets/spaceArenaKit.js": 1,
         "src/render/arenaSets/stageDeckUtils.js": 1,
         "src/render/authoredMaterialProfiles.js": 1,
         "src/render/combat/flipbookSprites.js": 1,
@@ -3364,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "mining.js and npcJobsRuntime.js grow on purpose: the claim cutter lays its beam on a seam and leaves a face that has been blown loose, so the opening ore run delivers. The connection check now counts page-only messages; the one allowed today is a page listener in a file the worker also loads."
+  "changeReason": "Isolate the volume and shadow samplers from ordinary VFX. Share a single shader for all sixteen Cryo ridges, removing 35,616 submitted triangles from the scene."
 }

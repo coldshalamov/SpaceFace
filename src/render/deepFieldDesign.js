@@ -1,6 +1,12 @@
 // Editable deep-field art and projection contracts. No renderer, simulation or ambient RNG.
 // Celestial composition remains in sectorVisualProfiles.js / deepFieldStructureRecipes.js.
 export const DEEP_FIELD_VOID_SIZE = 32;
+// A single resident painting for four bearings. The front and aft retain
+// the original 1672 x 941 framing so overhead play stays undisturbed. The
+// side views share a block-aligned bottom strip, one 836 x 304 cell each.
+export const HELIOS_ORBIT = Object.freeze({
+  width: 1672, height: 1248, originalHeight: 941, frontHeight: 528, sideHeight: 304,
+});
 export const DEEP_FIELD_FINISHES = Object.freeze({
   core: Object.freeze({ roughness: 0.92, metalness: 0.04, normalStrength: 0.66 }),
   belt: Object.freeze({ roughness: 0.87, metalness: 0.12, normalStrength: 0.82 }),
@@ -70,13 +76,88 @@ export const DEEP_FIELD_VERTEX = /* glsl */`
   }
 `;
 
+const sideBearing = /* glsl */`
+  vec2 heliosBearing(vec3 sky) {
+    return vec2(sign(sky.x) * sky.z, sky.y + .105) / (1.0 + abs(sky.x)) * vec2(1.06, 3.18);
+  }
+`;
+
+// Eclipse the dots and their flare quads at the vertex. The outline is
+// taken from the moon in the 1536 x 512 starboard panel. No screen mask.
+export const HELIOS_OCCULTATION = /* glsl */`
+  uniform float uEclipse;
+  ${sideBearing}
+  float backgroundStar(vec3 viewPoint) {
+    if (uEclipse <= 0.0) return 1.0;
+    vec3 sky = normalize(viewPoint) * mat3(viewMatrix);
+    if (sky.x < .69) return 1.0;
+    vec2 cell = heliosBearing(sky) + .5;
+    vec2 p = (cell * vec2(1536.0, 512.0) - vec2(474.0, 250.0)) / vec2(201.0, 197.0);
+    return 1.0 - uEclipse * (1.0 - smoothstep(.99, 1.085, dot(p, p)));
+  }
+`;
+
 // Both sky projections use the same residency blend. Once the sector plate
 // covers the background, none of the procedural layers can contribute.
 export const SKY_BASE_GLSL = /* glsl */`
-  vec3 composeSkyBase(vec2 screenUv) {
+  // x identifies the resident image. y moves continuously from the
+  // overhead composition to the chase projection. Top to bottom in Helios
+  // are the sunward rail, the cold yard, then both side bearings.
+  uniform vec2 uOrbitView;
+  ${sideBearing}
+  vec2 heliosAxisUv(vec2 uv) {
+    return vec2(uv.x, 1.0 - (1.0 - uv.y) * ${(HELIOS_ORBIT.originalHeight / HELIOS_ORBIT.height).toFixed(8)});
+  }
+  vec3 skyFront(vec2 uv) {
+    vec3 image = texture2D(uSkyBase, uOrbitView.x > 0.0 ? heliosAxisUv(uv) : uv).rgb;
+    if (uOrbitView.x <= 0.0) return image;
+    return mix(vec3(0.00056,0.00105,0.00335), image, smoothstep(0.445,0.501,uv.y));
+  }
+  vec3 composeSkyBase(vec2 screenUv, vec3 ray) {
     if (uSkyBaseStrength <= 0.0) return sampleProceduralSky();
     vec2 baseUv = (screenUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
-    vec3 base = texture2D(uSkyBase, baseUv).rgb;
+    vec3 base;
+    if (uOrbitView.x != 0.0 && uOrbitView.y > 0.0) {
+      // One landmark along the approach to each sector. The sign selects
+      // the local bearing (+Z in Helios, +X in Sedna). Rotation and travel
+      // expose the surrounding dust. Never a second sun or a clamped edge.
+      bool vigil = uOrbitView.x < 0.0;
+      vec3 sky = normalize(vigil ? vec3(-ray.z, ray.y, ray.x) : ray);
+      float facing = dot(sky.yz, vec2(-0.36, 0.933));
+      vec2 tangent = vec2(-sky.x, dot(sky.yz, vec2(0.933, 0.36)));
+      vec2 plate = tangent * vec2(0.388, 0.69) / max(0.00001, facing) + 0.5 + uSkyBaseOffset;
+      vec2 skirt = smoothstep(vec2(0.405), vec2(0.50), abs(plate - 0.5));
+      float show = step(0.00001, facing) * (1.0 - max(skirt.x, skirt.y));
+      vec3 night = vec3(0.0008, 0.0018, 0.0045);
+      if (show < 1.0) {
+        if (vigil) {
+          vec2 dust = vec2(0.33 * sky.x + 0.13 * sky.y, 0.14 * sky.y - 0.052 * sky.z);
+          night += texture2D(uSkyBase, vec2(0.36,0.38) + dust * vec2(0.94,0.83)).rgb * 0.95;
+        } else {
+          // An offset stereographic projection keeps the far wreck still
+          // through a full turn. Its flanks recede into unlit dust and
+          // the border fades out before any mip can sample the other plate.
+          float rear = dot(sky.xz, vec2(0.4,-0.916515));
+          vec2 p = vec2(dot(sky.xz, vec2(0.916515,0.4)), sky.y) / max(0.1,1.0+rear);
+          vec2 uv = vec2(0.5,0.212) + p * vec2(0.749,1.331);
+          vec2 weight = 1.0 - smoothstep(vec2(0.375,0.163), vec2(0.496,0.209), abs(uv - vec2(0.5,0.212)));
+          if (weight.x * weight.y > 0.0) night += texture2D(uSkyBase, heliosAxisUv(uv)).rgb * (0.91 * weight.x * weight.y);
+          // Between the two ports the pilot sees a moon in eclipse to
+          // starboard and the old yard's ribs to port. A stereographic
+          // bearing keeps the moon round as it sweeps past the canopy.
+          vec2 side = heliosBearing(sky);
+          vec2 fade = 1.0 - smoothstep(vec2(.325, .381), vec2(.493), abs(side));
+          float visibility = fade.x * fade.y;
+          if (visibility > 0.0) {
+            vec2 cell = (side + .5) * vec2(.5, ${(HELIOS_ORBIT.sideHeight / HELIOS_ORBIT.height).toFixed(8)});
+            if (sky.x < 0.0) cell.x += .5;
+            night += texture2D(uSkyBase, cell).rgb * (visibility * (sky.x > 0.0 ? 1.3 : .86));
+          }
+        }
+      }
+      base = show > 0.0 ? mix(night, skyFront(plate), show) : night;
+      if (uOrbitView.y < 1.0) base = mix(skyFront(baseUv), base, uOrbitView.y);
+    } else base = skyFront(baseUv);
     if (uSkyBaseStrength >= 1.0) return base;
     return mix(sampleProceduralSky(), base, uSkyBaseStrength);
   }
@@ -133,7 +214,7 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
   }
   ${SKY_BASE_GLSL}
   void main() {
-    vec3 color = composeSkyBase(vSkyUv);
+    vec3 color = composeSkyBase(vSkyUv, vSkyRay);
     if (uPaintedSkyStrength > 0.0) {
       vec2 skyUv = (vSkyUv - 0.5) * uPaintedSkyScale + 0.5 + uPaintedSkyOffset;
       color = mix(color, texture2D(uPaintedSky, skyUv).rgb, uPaintedSkyStrength);

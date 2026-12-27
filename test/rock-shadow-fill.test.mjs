@@ -42,12 +42,16 @@ function terrainFill(shader, albedo, metalness, light, bodyLight) {
     albedo: value,
     metalnessFactor: metalness,
   }));
-  const pigmentY = Math.max(
-    pigment.reduce((sum, value, channel) => sum + value * [0.2126, 0.7152, 0.0722][channel], 0),
-    0.0001,
-  );
-  const targetY = Math.max(pigmentY, shader.uniforms.sfLookRockFloor.value);
-  const floorPigment = pigment.map(value => value * (targetY / pigmentY));
+  const scalars = {
+    max: Math.max,
+    sfPaintPigmentY: pigment.reduce((sum, value, channel) => sum + value * [0.2126, 0.7152, 0.0722][channel], 0),
+    sfLookRockFloor: shader.uniforms.sfLookRockFloor.value,
+  };
+  for (const name of ['sfPaintLuma', 'sfRockPigmentY', 'sfRockTargetY']) {
+    scalars[name] = evaluateScalar(shaderAssignment(shader, 'float', name), scalars);
+  }
+  const floorExpr = shaderAssignment(shader, 'vec3', 'sfRockFloorPigment');
+  const floorPigment = pigment.map(sfRockPigment => evaluateScalar(floorExpr, { ...scalars, sfRockPigment }));
   const shadowWeight = shader.uniforms.sfRockSurface.value
     * (1 - Math.max(0, Math.min(1, light)));
   return floorPigment.map((value, channel) => evaluateScalar(fillExpression, {
@@ -94,13 +98,14 @@ test('terrain fill follows final AO-adjusted diffuse light, not pre-AO irradianc
     'the floor scales pigment uniformly and preserves hue/texture ratios');
   const veryDark = [0.006, 0.005, 0.004];
   const veryDarkFill = terrainFill(shader, veryDark, 0.025, 0, 1);
+  // The floor is applied to the original pigment, before the per-channel tint.
+  // Multiplying two average luminances would treat this warm rock as grey.
+  const tint = shader.uniforms.sfLookShadowTint.value.toArray();
   const veryDarkLuma = veryDarkFill.reduce((sum, value, channel) =>
-    sum + value * [0.2126, 0.7152, 0.0722][channel], 0);
-  const tintLuma = shader.uniforms.sfLookShadowTint.value.toArray()
-    .reduce((sum, value, channel) => sum + value * [0.2126, 0.7152, 0.0722][channel], 0);
-  assert.ok(veryDarkLuma >= shader.uniforms.sfLookRockFloor.value * tintLuma
-    * shader.uniforms.sfLookRockFill.value * 0.999,
-  'sub-.025 pigments reach the authored floor instead of the lighting denominator guard');
+    sum + (value / tint[channel]) * [0.2126, 0.7152, 0.0722][channel], 0);
+  const target = shader.uniforms.sfLookRockFloor.value * shader.uniforms.sfLookRockFill.value;
+  assert.ok(Math.abs(veryDarkLuma - target) < 1e-8,
+    'sub-.025 pigments reach the authored floor instead of the lighting denominator guard');
   assert.ok(filled.every((value, channel) => value >= unlit[channel] * 0.9),
     'AO-darkened rock retains pigment fill even with a sun-facing geometric band');
   assert.equal(visibleRockIllumination(shader, [-0.1, -0.1, -0.1], paintLuma), 0,

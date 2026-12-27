@@ -618,7 +618,7 @@ export function createSurfaceMaterial(source, role) {
       .replace('roughnessFactor = roughness;', 'roughnessFactor = vBodyPaint.w;')
       .replace('metalnessFactor = metalness;', 'metalnessFactor = vBodyLight.w;')
       .replace('float phase = sfLampShape.w;', 'float phase = vBodyFinish.w;')
-      .replaceAll('sfAuthoredEnv *', material.envMap ? '1.0 *' : 'vBodyFinish.z *')
+      .replaceAll('sfAuthoredEnv *', 'vBodyFinish.z *')
       .replace('uniform float sfLayoutKind;', '')
       .replace('uniform vec3 sfLayoutAccent;', '')
       .replace('uniform float sfLayoutStrength;', '')
@@ -637,7 +637,7 @@ export function createSurfaceMaterial(source, role) {
     sfFlightBeforeRender: { value: material.onBeforeRender },
     sfPassUniforms: { value: hook.sfPassUniforms },
   });
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v5|' + (material.envMap ? 'authored' : 'scene');
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v6';
   material.needsUpdate = true;
   return material;
 }

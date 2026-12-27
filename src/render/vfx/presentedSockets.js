@@ -36,11 +36,12 @@ function newPose() {
 
 const presentedRow = {
   get plume() {
-    if (this.plumeFrame !== this.seen) {
-      this._plume ??= { count: 0, poses: [], local: { x: 0, z: 0 } };
-      readPlumeSockets(this.host, this, this.entity);
-      this.plumeFrame = this.seen;
-    }
+    return this.plumeFrame === this.seen ? this._plume : this.refreshPlume();
+  },
+  refreshPlume() {
+    this._plume ??= { count: 0, poses: [], local: { x: 0, z: 0 } };
+    readPlumeSockets(this.host, this, this.entity);
+    this.plumeFrame = this.seen;
     return this._plume;
   },
   get wake() {

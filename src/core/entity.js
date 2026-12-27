@@ -296,12 +296,11 @@ export function makeEntity(spec = {}, transforms = null) {
   vel.set(velocity?.x || 0, 0, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);
   for (const k in spec) {
-    if (k === 'pos' || k === 'vel' || k === 'rot') continue;
+    if (k === 'pos' || k === 'vel' || k === 'prevPos' || k === 'rot') continue;
     if (k === 'flags' && spec.flags) { Object.assign(e.flags, spec.flags); continue; }
     e[k] = spec[k];
   }
   if (e.collisionMask === 0) e.collisionMask = DEFAULT_MASK[e.type] || 0;
-  if (slot >= 0) e.prevPos = prevPos;
   e.prevPos.copy(e.pos);
   e.prevRot = e.rot;
   e.prevBank = e.bank;

@@ -154,10 +154,10 @@ const WORLD_SITE_ASSET_PINS = Object.freeze({
     }),
   }),
   place_landmark_wreck_cathedral: Object.freeze({
-    sourceSha256: '18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897',
-    releaseSha256: '163ae51227a49827511a157ef8b1bffc1867a6f3c6c17da4fba4cbfff9af2f93',
-    sourceBytes: 19616480,
-    releaseBytes: 5352488,
+    sourceSha256: '9bb3973d4b5fa0cf3236655af18d18574ef41a5f0e7e9c800de806d5d7604e27',
+    releaseSha256: '7e095d043077d720109b19b5799f1d8e6106eac015c2dd765ef30e8ae53d74d8',
+    sourceBytes: 14071088,
+    releaseBytes: 4408896,
     sockets: Object.freeze({
       INTERACTION_HangarCavity: Object.freeze({ translation: Object.freeze([0, 5, 0]), rotation: Object.freeze([0, 0, 0, 1]), scale: Object.freeze([1, 1, 1]) }),
       SALVAGE_ConduitBank: Object.freeze({ translation: Object.freeze([99.37923431396484, 24.087305068969727, -68.28560638427734]), rotation: Object.freeze([0, 0, 0, 1]), scale: Object.freeze([1, 1, 1]) }),

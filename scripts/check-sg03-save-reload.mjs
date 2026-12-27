@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 
-import { createBus } from '../src/core/eventBus.js';
-import { makeEntity } from '../src/core/entity.js';
-import { createGameState } from '../src/core/gameState.js';
 import { physics } from '../src/core/physics.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { save } from '../src/save/saveSystem.js';
+import { makeHarness } from './lib/saveReloadHarness.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 
 const DT = 1 / 60;
 
 const source = makeHarness(0x4703);
-source.state.mode = 'flight';
 source.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-source.state.world.currentSectorId = 'sector_47a_mass_discrepancy';
 source.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s'] }];
 source.state.player.activeShipIndex = 0;
 
@@ -59,7 +54,7 @@ assert(source.state.combat.statusNextPendingSeq > sourceRuntime.pendingStatuses[
 assert.equal(source.state.combat.actions.activeByActor[String(player.id)].actionId, 'action_reel',
   'save fixture should capture an active reel action');
 
-const saved = withSaveRuntime(source, () => save.serialize('sg03-combat'));
+const saved = source.save.serialize('sg03-combat');
 assert.equal(saved.version, CURRENT_VERSION, 'SG-03 combat save should use the current save schema');
 assert(saved.data.combat && saved.data.combat.schemaVersion === 1, 'save should include a versioned combat subtree');
 assert.equal(saved.data.combat.attachments.byId[attachmentId].ownerRef.kind, 'player',
@@ -76,7 +71,7 @@ assert.equal(saved.data.combat.statusNextPendingSeq, source.state.combat.statusN
   'save should persist the SG-03 pending-status sequence cursor');
 
 const restored = makeHarness(0x9999, { spawnInterloperOnEnter: true });
-const ok = withSaveRuntime(restored, () => save.loadEnvelope(saved, 'sg03-combat'));
+const ok = restored.save.loadEnvelope(saved, 'sg03-combat');
 assert.equal(ok, true, 'SG-03 combat save envelope should load');
 
 initCombatRuntime(restored);
@@ -183,103 +178,7 @@ function disposeHarness(harness) {
   if (harness.physics && typeof harness.physics._disableSg02DynamicAuthority === 'function') {
     harness.physics._disableSg02DynamicAuthority();
   }
-}
-
-function withSaveRuntime(harness, fn) {
-  save.state = harness.state;
-  save.bus = harness.bus;
-  save.helpers = harness.helpers;
-  save.registry = harness.registry;
-  return fn();
-}
-
-function makeHarness(seed, options = {}) {
-  const state = createGameState(seed);
-  state.mode = 'flight';
-  state.world.currentSectorId = 'sector_47a_mass_discrepancy';
-  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  const bus = createBus();
-  const helpers = {
-    spawnEntity(spec = {}) {
-      const entity = makeEntity(spec);
-      entity.id = state.nextEntityId++;
-      state.entities.set(entity.id, entity);
-      state.entityList.push(entity);
-      bus.emit('entity:spawned', { id: entity.id, type: entity.type, entity });
-      return entity;
-    },
-    getEntity(id) {
-      return state.entities.get(id) || null;
-    },
-  };
-
-  const worldStub = {
-    serialize() {
-      return { currentSectorId: state.world.currentSectorId };
-    },
-    deserialize(data = {}) {
-      state.world.currentSectorId = data.currentSectorId || 'sector_47a_mass_discrepancy';
-    },
-    enterSector(sectorId) {
-      state.world.currentSectorId = sectorId;
-      if (options.spawnInterloperOnEnter) {
-        helpers.spawnEntity({
-          type: 'asteroid',
-          alive: true,
-          collides: true,
-          radius: 6,
-          mass: 200,
-          pos: { x: -120, z: 80 },
-          vel: { x: 0, z: 0 },
-          rot: 0,
-          flags: {},
-          data: { scenarioRole: 'restore_interloper' },
-        });
-      }
-      const player = state.entities.get(state.playerId);
-      if (player) {
-        player.pos.set(999, 0, 999);
-        player.prevPos.copy(player.pos);
-        player.vel.set(0, 0, 0);
-        player.rot = -2;
-        player.prevRot = -2;
-        player.angVel = 0;
-      }
-      bus.emit('sector:enter', { sectorId });
-    },
-  };
-
-  const missionsStub = {
-    serialize() {
-      return { boards: {}, active: [], completedLog: [], nextId: 1, story: state.story };
-    },
-    deserialize(data = {}) {
-      state.missions.boards = data.boards || {};
-      state.missions.active = Array.isArray(data.active) ? data.active : [];
-      state.missions.completedLog = Array.isArray(data.completedLog) ? data.completedLog : [];
-      state.missions.nextId = data.nextId || 1;
-      if (data.story) state.story = data.story;
-    },
-    spawnTargetsForSector() {},
-  };
-
-  const registry = {
-    get(name) {
-      return {
-        economy: { serialize: () => ({}), deserialize() {} },
-        factions: { serialize: () => ({}), deserialize() {} },
-        world: worldStub,
-        ships: { recomputeActiveShip() {} },
-        cargo: { recompute() {} },
-        missions: missionsStub,
-        automation: { serialize: () => state.automation, deserialize(data) { state.automation = data || state.automation; } },
-        crafting: { serialize: () => state.crafting, deserialize(data) { state.crafting = data || { queues: {} }; } },
-        sectorSim: { serialize: () => state.sectorSim, deserialize(data) { state.sectorSim = data || state.sectorSim; } },
-      }[name] || null;
-    },
-  };
-
-  return { state, bus, helpers, registry, kernel: null, physics: null };
+  harness.dispose();
 }
 
 function makeCombatShipSpec({ team, x, role, persistent = false }) {

@@ -28,7 +28,7 @@ test('production Orchard Continue retains loading until the real finalizer and f
     const ledger = structuredClone(h.state.sites.anvilOrchard), tick = h.state.tick;
     assert.equal(await h.load(), true);
     await entered.promise;
-    assert.deepEqual(h.loadCalls, [['production-continue:quick', { backup: false, pressSeq: 1, savedAt: undefined }]]);
+    assert.deepEqual(h.loadCalls, [['production-continue:quick', { backup: false, pressSeq: 1, savedAt: h.envelope.savedAt, continued: true }]]);
     assert.equal(h.finalizerCalls(), 1);
     assert.equal(h.state.tick, tick, 'restore and finalization consume no simulation ticks');
     assert.equal(h.state.mode, 'loading');

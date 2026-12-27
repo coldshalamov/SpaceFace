@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { create47aEncounter } from '../scripts/lib/47a-handoff.mjs';
+import { planNpcFieldDeploy } from '../src/ai/npcFieldDeploy.js';
+import { createBus } from '../src/core/eventBus.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
+
+// Pilot and spindle positions just before the gunner enters the long and
+// reeled tow runs. The old station-relative approach plowed both loads.
+for (const [tow, px, pz, sx, sz] of [
+  ['long', -44.42, 25.25, -145.96, 17.77],
+  ['reeled', -26.4, 34.18, -50.94, 8.84],
+]) {
+  test(`47-A ${tow} tow faces an armed approach without starting inside the plow`, () => {
+    const pilot = { id: 1, type: 'ship', alive: true, pos: { x: px, z: pz } };
+    const load = { id: 2, type: 'payload', alive: true, pos: { x: sx, z: sz },
+      data: { scenarioActorId: 'evidence_spindle_47a' } };
+    const guard = { id: 3, type: 'ship', team: 1, alive: true, pos: { x: 1900, z: 760 }, radius: 10,
+      data: { scenarioActorId: 'scavenger_harasser', _liveColdStartActivated: true,
+        weapons: [{ range: 240 }], ai: { doctrine: 'scavenger' } } };
+    const station = { id: 4, type: 'station', data: { stationId: 'station_helios' }, pos: { x: 1280, z: -420 } };
+    const entityList = [pilot, load, guard, station];
+    const state = { playerId: pilot.id, entityList, entities: new Map(entityList.map(e => [e.id, e])), story: {} };
+    const route = create47aEncounter({ state, bus: createBus() }, null, {});
+    route.stage();
+    const dx = px - guard.pos.x, dz = pz - guard.pos.z;
+    assert(Math.hypot(dx, dz) <= guard.data.weapons[0].range);
+    assert.equal(guard.rot, Math.atan2(dz, dx));
+    assert(Math.hypot(sx - guard.pos.x, sz - guard.pos.z) > FIELD_DEFS.cone.radius + FIELD_DEFS.cone.originGap);
+    assert.equal(planNpcFieldDeploy(guard, state).action, 'off');
+    assert.deepEqual(pilot.pos, { x: px, z: pz });
+    assert.deepEqual(load.pos, { x: sx, z: sz });
+
+    // The approach sets only the entry. A gunner that closes on the load
+    // retains control of its movement and the real combat cone.
+    guard.pos = { x: px - dx / 4, z: pz - dz / 4 };
+    route.stage();
+    assert.equal(planNpcFieldDeploy(guard, state).massId, load.id);
+  });
+}
+
+function crossingTow() {
+  // The two ends straddle the path of rock 65. Its 17 WU/s drift reaches
+  // the tow in seven seconds. The pilot should take both ends to one side.
+  const pilot = { id: 1, type: 'ship', alive: true, mass: 35, radius: 12, pos: { x: 337, z: 71 }, vel: { x: 0, z: 0 } };
+  const load = { id: 310, type: 'payload', alive: true, mass: 960, radius: 10, pos: { x: 333, z: 99 },
+    vel: { x: 0, z: 0 }, data: { scenarioActorId: 'evidence_spindle_47a' } };
+  const rock = { id: 65, type: 'asteroid', alive: true, radius: 40, pos: { x: 453, z: 79 }, vel: { x: -17, z: 0 } };
+  const station = { id: 4, type: 'station', data: { stationId: 'station_helios' }, pos: { x: 1280, z: -420 } };
+  const entityList = [pilot, load, rock, station];
+  const state = { playerId: pilot.id, entityList, entities: new Map(entityList.map(e => [e.id, e])),
+    story: {}, combat: {}, simTime: 169 };
+  const bus = createBus();
+  const route = create47aEncounter({ state, bus }, null, { hostileCombatFire: 2 }, { snapshot: () => [] });
+  return { route, rock, pilot, load, state, bus };
+}
+
+test('47-A pilot corrects a belt crossing without abandoning the course', () => {
+  const { route, rock } = crossingTow();
+  const avoid = route.steer(10140, {});
+  rock.vel.x = 17;
+  const resume = route.steer(10152, {});
+  assert(avoid.moveX > 0 && resume.moveX > 0);
+  assert(avoid.moveZ > resume.moveZ);
+});
+
+test('47-A tow anticipates a crossing ship only on its final approach', () => {
+  const { route, rock } = crossingTow();
+  Object.assign(rock, { type: 'ship', radius: 12 });
+  const clear = route.steer(10140, {});
+  rock.vel.x = -80;
+  const avoid = route.steer(10152, {});
+  assert(avoid.moveZ > clear.moveZ, 'make space for both hulls to pass');
+  rock.vel.x = 80;
+  assert.deepEqual(route.steer(10164, {}), clear, 'resume the course as the ship leaves');
+});
+
+test('after hostile fire the tow turns out of the debris lane toward Helios', () => {
+  const { pilot, load, state, bus, rock } = crossingTow();
+  pilot.pos = { x: 0, z: 0 };
+  load.pos = { x: 92, z: 0 };
+  rock.alive = false;
+  state.scenario = { safeOpening: { response: 'refuse' } };
+  const metrics = { hostileCombatFire: 0 };
+  const route = create47aEncounter({ state, bus }, null, metrics, { snapshot: () => [] });
+  const flank = route.steer(5352, {});
+  assert(flank.moveZ > 0, 'keep crossing the gunner until the first shot');
+  metrics.hostileCombatFire++;
+  const escape = route.steer(5364, {});
+  assert(escape.moveX > 0 && escape.moveZ < 0, 'fly toward Helios, clear of the drifting rocks');
+});
+
+test('47-A pilot brakes shared momentum but eases a stretched line first', () => {
+  const { route, rock, pilot, load, state, bus } = crossingTow();
+  rock.alive = false;
+  pilot.vel.x = 4;
+  load.vel.x = 24;
+  assert.equal(route.steer(10140, {}).brake, true);
+  state.combat.attachments = { byId: { line: { state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: 0.8 } } };
+  bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
+  const easing = route.steer(10141, {});
+  assert(!easing.brake && easing.moveX < 0 && easing.moveZ > 0);
+  state.combat.attachments.byId.line.loadRatio = 0.1;
+  pilot.vel.x = -30;
+  const swing = route.steer(10152, {});
+  assert(!swing.brake && swing.moveX < 0);
+});
+
+test('an overload warning leads the spindle instead of accelerating a wide swing', () => {
+  const { route, pilot, load, state, bus } = crossingTow();
+  // The actual endpoints at the first warning during a high-speed swing.
+  Object.assign(pilot, { pos: { x: -63, z: -279 }, vel: { x: 164, z: -173 } });
+  Object.assign(load, { pos: { x: 38, z: -291 }, vel: { x: 183, z: -2 } });
+  state.combat.attachments = { byId: { line: { state: 'active', ownerId: pilot.id, targetId: load.id, loadRatio: 1, nearBreakWarned: true } } };
+  bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
+  const relief = route.steer(14755, {});
+  assert(relief.moveX > 0 && relief.moveZ > 0 && !relief.brake,
+    'still close the gap but counter the sideways separation');
+});
+
+test('restoring a tow discards the old course and reads the restored winch without a new latch', () => {
+  const { route, pilot, load, state, rock } = crossingTow();
+  rock.alive = false;
+  const before = route.steer(11988, {});
+  assert(before.moveX > 0);
+  const restored = { ...load, id: 702, pos: { x: 282, z: 71 } };
+  state.entityList[state.entityList.indexOf(load)] = restored;
+  state.entities.delete(load.id);
+  state.entities.set(restored.id, restored);
+  state.combat.attachments = { byId: { restored: {
+    state: 'active', ownerId: pilot.id, targetId: restored.id, loadRatio: 0.8,
+  } } };
+  const after = route.steer(12001, {});
+  assert(after.moveX < 0 && after.moveZ === 0, 'the first sample after centering must ease the restored line');
+});
+
+function approachingBeacon() {
+  const { pilot, load, state, bus, rock } = crossingTow();
+  rock.alive = false;
+  const beacon = { id: 317, type: 'beacon', alive: true, collides: false, physicsBody: false, pos: { x: 780, z: 320 },
+    data: { scenarioActorId: 'kessler_handoff_beacon' } };
+  state.entities.set(beacon.id, beacon);
+  state.entityList.push(beacon);
+  state.scenario = { enteredBeatIds: ['recovery_tug'] };
+  const route = create47aEncounter({ state, bus }, beacon.data.scenarioActorId,
+    { hostileCombatFire: 2 }, { snapshot: () => [] });
+  return { route, pilot, load, state, beacon };
+}
+
+test('a distant handoff uses the tow’s momentum and slows down at the berth', () => {
+  const { route, pilot, load, beacon } = approachingBeacon();
+  for (const body of [pilot, load]) {
+    body.pos.x = beacon.pos.x;
+    body.pos.z -= 850;
+    body.vel.z = 20;
+  }
+  const cruise = route.steer(30624, {});
+  assert(cruise.moveZ > 0 && !cruise.brake, 'do not stop a whole kilometre short');
+  pilot.pos.z = 264;
+  load.pos.z = 292;
+  assert.equal(route.steer(30636, {}).brake, true, 'brake before crossing the marker');
+});
+
+test('the tow rounds the solid Berth Rib and settles inside the open marker', () => {
+  const { route, pilot, load, state, beacon } = approachingBeacon();
+  const truss = { id: 237, type: 'fx', alive: true, collides: true, pos: { x: 800, z: 470 },
+    radius: 30, data: { placeId: 'place_conveyor_truss' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [truss] } };
+  pilot.pos = { x: 780, z: 564 };
+  load.pos = { x: 780, z: 592 };
+  const avoid = route.steer(30624, {});
+  assert(avoid.moveX < 0 && avoid.moveZ < 0, 'pass left of the truss without hitting it');
+  pilot.pos.z = 375;
+  load.pos.z = 405;
+  assert(route.steer(30636, {}).moveZ < 0, 'approach the middle of the empty zone');
+  beacon.collides = true;
+  assert.equal(route.steer(30648, {}).moveZ, 0, 'hold back from a physical receiver');
+});

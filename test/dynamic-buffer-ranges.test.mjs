@@ -37,7 +37,7 @@ import { writeMasslineRope } from '../src/render/masslineRope.js';
 import { masslineChainNoteRelease, masslineChainNoteContact } from '../src/render/masslineChainReadout.js';
 import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
+import * as poolProbes from './helpers/authoredInstancePoolProbes.mjs';
 
 // One instanced owner with three separate streams (matrix, colour, opacity).
 function makeTripleOwner(scene, capacity) {

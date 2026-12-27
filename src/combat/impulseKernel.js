@@ -10,6 +10,8 @@ const RECENT_IMPULSES = new WeakMap();
 const RECENT_IMPULSE_HISTORY = new WeakMap();
 const ASSIST_CHAINS = new WeakMap();
 const EMPTY_IMPULSE_HISTORY = Object.freeze([]);
+const EMPTY_OPTS = Object.freeze({});
+const OBSERVE_ONLY_OPTS = Object.freeze({ observeOnly: true });
 const IMPULSE_PROVENANCE_HISTORY_LIMIT = 16;
 /** Bumped on every recordImpulseProvenance so quiet consumers can wake without WeakMap.size. */
 let IMPULSE_PROVENANCE_GENERATION = 0;
@@ -101,7 +103,7 @@ export function propagateAssistChain(sourceChain, target, transfer = sourceChain
   });
 }
 
-export function readAssistChain(entity, state, opts = {}) {
+export function readAssistChain(entity, state, opts = EMPTY_OPTS) {
   if (!entity || typeof entity !== 'object') return null;
   const rec = ASSIST_CHAINS.get(entity) || null;
   if (!rec) return null;
@@ -140,7 +142,7 @@ export function isPlayerOwnedActor(state, actorId) {
   return false;
 }
 
-export function readPlayerAssistChain(entity, state, opts = {}) {
+export function readPlayerAssistChain(entity, state, opts = EMPTY_OPTS) {
   if (!entity || !state || state.playerId == null) return null;
   const playerId = state.playerId;
   const live = readAssistChain(entity, state, opts);
@@ -207,7 +209,7 @@ export function refreshAssistChainRoot(entity, rootActorId, rootVerb, startedAt,
 export function isPlayerCreditedKill(state, payload, victim) {
   const playerId = state && state.playerId;
   if (playerId == null) return false;
-  if (victim && readPlayerAssistChain(victim, state, { observeOnly: true })) return true;
+  if (victim && readPlayerAssistChain(victim, state, OBSERVE_ONLY_OPTS)) return true;
   const payloadChain = payload && payload.assistChain;
   if (payloadChain && isPlayerOwnedActor(state, payloadChain.rootActorId)
     && (payloadChain.transferUntilTick == null || state.tick <= payloadChain.transferUntilTick)
@@ -303,7 +305,7 @@ export function isShoveClassHitstunSource(source) {
   return SHOVE_CLASS_HITSTUN_SOURCES.has(source);
 }
 
-export function hitstunMassFactor(attackerMass, victimMass, opts = {}) {
+export function hitstunMassFactor(attackerMass, victimMass, opts = EMPTY_OPTS) {
   const min = Number.isFinite(opts.min) ? opts.min : HITSTUN_LAW.massFactorMin;
   const max = Number.isFinite(opts.max) ? opts.max : HITSTUN_LAW.massFactorMax;
   const ratio = Math.max(0.1, positive(attackerMass, 1)) / Math.max(0.1, positive(victimMass, 1));

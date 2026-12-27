@@ -2632,9 +2632,9 @@ export const crucibleScreen = {
       const front = createSwarmPlayFront({
         root: rootEl,
         pitch: SWARM_FRONT_PITCH,
-        // A pilot with no finished run meets a picture, one line and Launch. Read on every paint,
-        // from the profile the door reloads on each visit, so the choices arrive after the first run.
+        // Choosing a ship opens the rack for this visit without changing progress.
         first: () => swarmDoorIsFirst(doorProfile) && !askedForChoices.has(ctx.bus),
+        onChooseShip: () => { askedForChoices.add(ctx.bus); cue('confirm'); },
         ship: {
           starters: doorStarters,
           exotic: swarmDoorExotic(doorProfile),

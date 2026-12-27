@@ -4,7 +4,7 @@
 //   site A  flush(): slot.light.updateMatrixWorld() per director slot
 //   site B  _updatePlayerHeadlight(): light.target.updateMatrixWorld() after copying pose
 //   site C  _updatePlayerHeadlight(): light.shadow.needsUpdate = true (STOP-COLD, pinned)
-//   site D  flush(): renderer.shadowMap.needsUpdate = true when budget requested (STOP-COLD; pinned only at requested===false, shadowCount:0)
+//   site D  flush(): preserve a due projector request after the key scheduler clears the scope flag.
 //
 // Sites A+B are elided in runtime.js because an existing owner already freshens the same
 // matrixWorld on the same objects before any draw/shadow consumer in the live route:
@@ -346,11 +346,12 @@ test('unchanged frame: zero walks in prepare/flush, identical matrices after own
     'site C pinned: trigger reissued even at identical lamp pose (casters move independently)');
 
   resetWalks(walks);
+  h.renderer.shadowMap.needsUpdate = false; // the solar map did not refresh this frame
   h.runtime.flush(h.camera);
   assert.equal(slotWalkTotal(walks), 0, 'site A walk elided: flush performs no slot walks');
   assert.equal(h.renderer.shadowMap.enabled, true, 'flush still publishes shadowMap.enabled');
-  assert.equal(h.renderer.shadowMap.needsUpdate, false,
-    'site D pinned: flush does not raise the scope flag in the live pool configuration');
+  assert.equal(h.renderer.shadowMap.needsUpdate, true,
+    'site D keeps a due projector map live even when the point pool has no depth requests');
   assert.equal(h.runtime.director.shadowBudget.records.length, 0,
     'live pool director carries zero spot shadow records (shadowCount 0)');
   assert.equal(h.runtime.director.shadowBudget.requested, false, 'budget requested stays false with no records');

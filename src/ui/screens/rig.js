@@ -1,4 +1,3 @@
-import { buildSlotList } from '../../data/rigShelves.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { SWARM_PILOT_LOOKS } from '../../data/swarmPilotLooks.js';
 import { rememberedSwarmPilot } from '../../data/swarmDoorRound.js';
@@ -7,7 +6,7 @@ import { createRigPreview } from '../../render/rigPreview.js';
 import { isConfirmOpen } from '../confirm.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
-import { createSlotJig } from '../orrery/slotJig.js';
+import { swarmHullPoster } from '../swarmHullPoster.js';
 import { playMechanical, stopMechanical } from '../deckplate/transition.js';
 
 function isNodeConnected(node) {
@@ -133,8 +132,11 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   done.addEventListener('click', () => finishClose('back'));
 
   const ship = el('div', panel, 'sf-rig__ship');
-  const jig = createSlotJig({ host: ship });
+  const photo = el('img', ship, 'sf-rig__photo');
+  photo.alt = '';
+  photo.draggable = false;
   const mount = el('button', ship, 'sf-rig__mount');
+  const gunCaption = el('span', ship, 'sf-rig__caption');
   // The catch reads by shape: closed on the committed part, open round a part being tried, one jaw
   // sprung on a refusal. Only the part inside the socket moves, never the socket or any words.
   let seated = null;
@@ -142,11 +144,9 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     const part = mount.firstElementChild;
     if (part) playMechanical(part, kind);
   };
-  const onSocket = (x, y) => { mount.style.left = x + 'px'; mount.style.top = y + 'px'; };
   const shelf = el('div', panel, 'sf-rig__shelf');
   const title = el('strong', shelf);
   const buttons = [];
-  const slots = buildSlotList(hull).map(slot => slot.type);
   const poses = new Map();
   const pose = gun => {
     if (!poses.has(gun)) poses.set(gun, { gun, sheet: sheetFor(gun.defId) });
@@ -164,14 +164,16 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       mount.setAttribute('aria-label', gun.name + ' · Free · Choose starting gun');
       mount.dataset.preview = trial ? '1' : '0';
       mount.dataset.catch = trial ? 'open' : 'closed';
+      gunCaption.textContent = gun.name;
       if (gun !== seated) {
         const first = !seated;
         seated = gun;
+        photo.src = swarmHullPoster(hullId, gun.defId);
+        photo.alt = hull.name + ' with ' + gun.name;
         stopMechanical(mount.firstElementChild);
         mount.replaceChildren(thumb(gun));
         if (!first) answerMount('select');
       }
-      jig.show({ hullId, slots, target: gun.slotIndex, filled: [], onSocket });
       return trial ? 'Preview · Free' : 'Fitted · Free';
     },
   });
@@ -351,7 +353,6 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       playMechanical(panel, 'leave', {
         onSettled() {
           preview.dispose();
-          jig.dispose();
           panel.remove();
         },
       });

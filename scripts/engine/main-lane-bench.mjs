@@ -8,7 +8,7 @@
 // Poses and the display fence read the production shared RTB2 render table
 // (buildSimInitParts -> createRenderTableReader); no separate picture port is involved.
 //
-//   node --expose-gc scripts/engine/main-lane-bench.mjs --scene=swarm6 [--steps=600] [--warm=240] [--out=<file>]
+//   node --expose-gc scripts/engine/main-lane-bench.mjs --scene=swarm6 [--steps=600] [--warm=240] [--brief] [--out=<file>]
 //
 // Per measured frame it prints mean/p50/p95 ms for:
 //   workerStep     createSimHost tick (sim step + reply pack) — context, not main-lane cost
@@ -19,9 +19,9 @@
 //   poseFeed       presentationWorld.applySharedPoseTable (accepted RTB2 snapshot rows)
 //   fence          bind the accepted display pair and select its time
 //   mainLaneTotal  mainApply + publisher + poseFeed + fence
-// plus bytes allocated per frame (60-tick heap windows after a forced GC; needs
-// --expose-gc, otherwise the raw heap delta over the measured span).
-// The last line is `MAIN_LANE_BENCH_JSON <json>`; the same object goes to --out.
+// plus a rough heap-growth signal (positive post-GC deltas over full 60-tick
+// windows, needs --expose-gc). This does not measure total allocations.
+// Unless --brief is given, the last line is `MAIN_LANE_BENCH_JSON <json>`; the same object goes to --out.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 if (argv.help === true) {
-  console.log('Usage: node --expose-gc scripts/engine/main-lane-bench.mjs [--scene=swarm6] [--steps=600] [--warm=240] [--out=<file>]');
+  console.log('Usage: node --expose-gc scripts/engine/main-lane-bench.mjs [--scene=swarm6] [--steps=600] [--warm=240] [--brief] [--out=<file>]');
   process.exit(0);
 }
 const SCENE = String(argv.scene || 'swarm6');
@@ -42,7 +42,9 @@ if (!match) throw new Error(`main-lane bench scene must be swarm<N>, got ${SCENE
 const ROUND = Number(match[1]);
 const STEPS = Number(argv.steps || 600);
 const WARM = Number(argv.warm || 240);
-if (!(STEPS > 0) || !(WARM >= 0)) throw new Error('--steps must be > 0 and --warm >= 0');
+if (!Number.isSafeInteger(STEPS) || STEPS <= 0 || !Number.isSafeInteger(WARM) || WARM < 0) {
+  throw new Error('--steps and --warm must be integers, --steps > 0 and --warm >= 0');
+}
 const OUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/main-lane-bench', `${SCENE}.json`);
 const now = () => performance.now();
@@ -77,6 +79,7 @@ let swarmOpts = null;
 optsBus.on('game:new', (payload) => { swarmOpts = structuredClone(payload); });
 {
   const start = swarmStartAtRound(String(ROUND));
+  if (start.startWave !== ROUND) throw new Error(`unsupported Swarm round: ${ROUND}`);
   const setup = crucibleSetupFor({
     starterId: CRUCIBLE_DEFAULT_STARTER_ID, arenaId: CRUCIBLE_ARENA_ID,
     ruleset: SWARM_RULESET, seed, startWave: start.startWave,
@@ -109,8 +112,7 @@ let initPosted = null;
 const queuedMessages = [];
 let pendingWorkerOps = 0;
 const opWaiters = [];
-const publishMsSamples = [];
-let lastWorkerStepMs = null;
+const rows = { workerStep: [], workerPublish: [], mainApply: [], publisher: [], poseFeed: [], fence: [], mainLaneTotal: [] };
 
 function noteOpDone() {
   pendingWorkerOps--;
@@ -152,11 +154,11 @@ const channelFactory = () => ({
           deliver?.({ kind: 'ready', seq: msg.seq, ...structuredClone(reply), leanTransport: leanH.ready });
           return;
         }
-        lastWorkerStepMs = now() - postedAt;
+        rows.workerStep.push(now() - postedAt);
         reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0;
         const p0 = now();
         leanH.publish(reply, { deliver: (m) => queuedMessages.push(m) });
-        publishMsSamples.push(now() - p0);
+        rows.workerPublish.push(now() - p0);
       } finally {
         noteOpDone();
       }
@@ -322,10 +324,7 @@ async function pumpUntil(promise) {
   return promise;
 }
 
-const rows = { workerStep: [], mainApply: [], publisher: [], poseFeed: [], fence: [], mainLaneTotal: [] };
-const truthRows = { workerWorkMs: [], workerStepsMs: [], workerPackMs: [], applyMs: [],
-  applyFoldMs: [], applyReconcileMs: [], applyEventsMs: [] };
-const postStep = (ms) => { if (lastWorkerStepMs != null) rows.workerStep.push(lastWorkerStepMs); lastWorkerStepMs = null; return ms; };
+const truthRows = { workerWorkMs: [], workerStepsMs: [], workerPackMs: [], applyMs: [] };
 
 try {
   laneSetMode(mainState, bus, 'loading');
@@ -351,18 +350,16 @@ try {
   const hasGc = typeof globalThis.gc === 'function';
   const byteWindows = [];
   let heapWindowStart = 0;
-  let measuredPublisherApplies = 0;
   const total = WARM + STEPS;
   for (let i = 0; i < total; i++) {
     const measured = i >= WARM;
-    if (measured && i === WARM) {
-      publishMsSamples.length = 0;
+    if (i === WARM) {
+      rows.workerStep.length = rows.workerPublish.length = 0;
       if (hasGc) { globalThis.gc(); heapWindowStart = process.memoryUsage().heapUsed; }
     }
     const player = worker.host.state.entities.get(worker.host.state.playerId);
     keepAlive(player); // keep the fight alive for the measured span (bench-sim-fight's hand)
     const applyMs = await stepFrame();
-    postStep(applyMs);
     const present = presentFrame();
     if (measured) {
       rows.mainApply.push(applyMs);
@@ -370,7 +367,6 @@ try {
       rows.poseFeed.push(present.poseMs);
       rows.fence.push(present.fenceMs);
       rows.mainLaneTotal.push(applyMs + present.publisherMs + present.poseMs + present.fenceMs);
-      if ((present.publication?.applied || 0) > 0 || present.publication?.rebuilt) measuredPublisherApplies++;
       lane.runner.getFrameTruthSample?.(truthScratch);
       for (const key of Object.keys(truthRows)) {
         if (Number.isFinite(truthScratch[key])) truthRows[key].push(truthScratch[key]);
@@ -382,6 +378,9 @@ try {
         heapWindowStart = process.memoryUsage().heapUsed;
       }
     }
+  }
+  for (const [name, samples] of Object.entries(rows)) {
+    if (samples.length !== STEPS) throw new Error(`${name}: expected ${STEPS} samples, got ${samples.length}`);
   }
   // Steady flight journals structural records only (poses ride the accepted
   // RTB2 snapshot feed), so a measured span can legitimately apply zero
@@ -396,7 +395,7 @@ try {
     throw new Error('render table reader never produced an accepted RTB2 snapshot');
   }
 
-  const gcNote = hasGc ? 'forced-gc 60-tick windows' : 'no --expose-gc: heap delta over measured span';
+  const gcNote = hasGc ? 'positive heap growth in forced-GC 60-tick windows' : 'no --expose-gc: heap growth unavailable';
   const bytesPerFrame = hasGc && byteWindows.length
     ? Math.round(byteWindows.reduce((a, b) => a + b, 0) / byteWindows.length)
     : null;
@@ -409,13 +408,7 @@ try {
     gc: gcNote,
     bytesAllocatedPerFrame: bytesPerFrame,
     byteWindows: byteWindows.length,
-    workerPublish: stats(publishMsSamples),
-    workerStep: stats(rows.workerStep),
-    mainApply: stats(rows.mainApply),
-    publisher: stats(rows.publisher),
-    poseFeed: stats(rows.poseFeed),
-    fence: stats(rows.fence),
-    mainLaneTotal: stats(rows.mainLaneTotal),
+    ...Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, stats(v)])),
     laneTruth: Object.fromEntries(Object.entries(truthRows).map(([k, v]) => [k, stats(v)])),
     presentation: presentDebug,
     poseFeedNote: 'RTB2 accepted snapshot feed (shared renderTableDescriptor, no separate picture port): poseFeed applies the newest accepted render-table snapshot via presentationWorld.applySharedPoseTable; fence binds that snapshot with the shared reader at snapshot.simTime',
@@ -429,8 +422,10 @@ try {
     mainEntities: mainState.entities?.size ?? null,
     head: process.env.SPACEFACE_BENCH_HEAD || null,
   };
-  mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify(result, null, 2) + '\n');
+  if (!argv.brief || argv.out) {
+    mkdirSync(dirname(OUT), { recursive: true });
+    writeFileSync(OUT, JSON.stringify(result, null, 2) + '\n');
+  }
   console.log(`main-lane bench ${SCENE} seed=${seed} steps=${STEPS} warm=${WARM} gc=${gcNote}`);
   console.log(`  workerPublish  mean ${result.workerPublish.mean} ms  p95 ${result.workerPublish.p95}`);
   console.log(`  workerStep     mean ${result.workerStep.mean} ms  p95 ${result.workerStep.p95}  (context)`);
@@ -439,8 +434,8 @@ try {
   console.log(`  poseFeed       mean ${result.poseFeed.mean} ms  p95 ${result.poseFeed.p95}`);
   console.log(`  fence          mean ${result.fence.mean} ms  p95 ${result.fence.p95}`);
   console.log(`  mainLaneTotal  mean ${result.mainLaneTotal.mean} ms  p50 ${result.mainLaneTotal.p50}  p95 ${result.mainLaneTotal.p95}`);
-  console.log(`  bytes/frame    ${bytesPerFrame ?? 'n/a (run with --expose-gc)'}  entities(main/world/fence) ${result.mainEntities}/${result.worldActive}/${result.fencePacked}`);
-  console.log(`MAIN_LANE_BENCH_JSON ${JSON.stringify(result)}`);
+  console.log(`  heap growth    ${bytesPerFrame ?? 'n/a'} B/frame  entities(main/world/fence) ${result.mainEntities}/${result.worldActive}/${result.fencePacked}`);
+  if (!argv.brief) console.log(`MAIN_LANE_BENCH_JSON ${JSON.stringify(result)}`);
 } finally {
   try { lane.close(); } catch (_) { /* teardown */ }
   try { worker.shutdown(); } catch (_) { /* teardown */ }

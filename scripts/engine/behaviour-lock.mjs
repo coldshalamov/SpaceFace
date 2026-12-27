@@ -52,7 +52,7 @@ import { checkAICost, compareAIEvents, createAIEvents } from './ai-event-gate.mj
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { captureRunIds } from '../../src/core/runIdentity.js';
@@ -630,7 +630,7 @@ export function sfSim47aResultFromSpawn(spec, variant, run) {
       pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 } }],
     pulses: '',
     final: variant === 'main' ? { sha256: out.sha256, metricsDigest: sha(JSON.stringify(out.metrics ?? null)), traceDigest: sha(JSON.stringify(out.traceSummary ?? null)) } : { sha256: out.sha256 },
-    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: isReload ? { ok: true, tick: out.reloadAt } : null, notes: [],
+    eventsByName: out.traceSummary?.types ?? {}, reloaded: isReload ? { ok: true, tick: out.reloadAt } : null, notes: [],
     window: out.window,
     persistentAtReload: variant === 'main' ? out.persistentAtCanonical : out.persistentAtReload,
   };
@@ -985,6 +985,23 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null,
       doc.reloadRun = stripVolatile(rel);
     }
     mkdirSync(dir, { recursive: true });
+    // The CLI compares the reloaded flight. Derive its telemetry from this
+    // same verified pair so neither counts nor hashes need a manual edit.
+    if (dir !== REPLAY_DIR && spec.kind === 'sf-sim-47a' && spec.golden && rel) {
+      const telemetry = readJson(join(ROOT, spec.golden));
+      if (telemetry.seed !== spec.seed || telemetry.sourceInputTape !== spec.inputs) {
+        throw new Error('Replay and telemetry refer to different flights');
+      }
+      for (const name of Object.keys(telemetry.phase0ObservedTraceCounts)) {
+        const count = rel.eventsByName[name] ?? 0;
+        if (count !== (rel2.eventsByName[name] ?? 0)) throw new Error(`Reload count diverged for ${name}`);
+        telemetry.phase0ObservedTraceCounts[name] = count;
+      }
+      telemetry.acceptanceCriteria.authoritativeHash = rel.final.sha256;
+      telemetry.acceptanceCriteria.authoritativeHashByReloadAt = { [spec.reloadAt]: rel.final.sha256 };
+      telemetry.notes = [`Recorded from ${spec.id} at tick ${spec.ticks} after reloading at tick ${spec.reloadAt}. History is in Git.`];
+      writeFileSync(join(dir, basename(spec.golden)), JSON.stringify(telemetry, null, 2) + '\n');
+    }
     writeFileSync(file, JSON.stringify(doc) + '\n');
     const rl = reload ? ` reload@${spec.reloadAt} repeat exact`
       + (held.length ? `, custody ${held.join('+')} held` : '') : '';

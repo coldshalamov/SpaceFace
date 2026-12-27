@@ -187,7 +187,7 @@ class ParallaxLayers {
     this._qualityLow = null;
     this._motionReduce = null;
 
-    this._chipTemplate = createFracturedDebrisGeometry();
+    this._chipTemplate = createFracturedDebrisGeometry(true);
     this._sharedMaps = getReadyRockSurfaceTextures();
     this._disposed = false;
     if (!this._sharedMaps) {
@@ -384,7 +384,10 @@ class ParallaxLayers {
     );
 
     decorateDebrisMaterial(material, spin);
-    const geometry = this._chipTemplate.clone();
+    // Keep the original 80 facets on the 4 WU stones. The other three
+    // bands top out at 1.2 WU. Their fixed 20-face solids never switch
+    // under zoom, so no grit pops in and out during a swing.
+    const geometry = spec === FAR ? createFracturedDebrisGeometry() : this._chipTemplate.clone();
     installDebrisVariantAttribute(geometry, spec.count);
     let spinAxes = null;
     let spinParams = null;

@@ -4,7 +4,8 @@
 
 Browser and Electron physics dogfighting. Swarm is the fast run. Adventure is the persistent world.
 The thing trying to kill you becomes your ammunition. Feel its weight, risk one more wreck, then release it.
-Keep the pointer exactly under the player's hand. The look is neon clockwork and spray-smiley punk.
+Keep the pointer exactly under the player's hand. Follow the [flight art direction](design/bible/areas/art-direction.md)
+for worn machinery, the living blue pointer, explosive impacts and the different character of each sector.
 
 ## Direct the game
 

@@ -59,9 +59,3 @@ export function createShipMeshIdentityObserver() {
     return snapshot.change;
   };
 }
-
-// Playwright serializes a callback rather than its lexical imports. Both functions below are
-// repository-controlled source, never page/user strings. Compile the closure on the Node side.
-export function bindShipMeshIdentityObserver(sample) {
-  return new Function('options', `const createShipMeshIdentityObserver = ${createShipMeshIdentityObserver.toString()}; return (${sample.toString()})(options);`);
-}

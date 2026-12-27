@@ -21,6 +21,9 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Keep block-backed materials on their native program.
   if (/\buniform\s+\w+\s*\{/.test(v) || /\buniform\s+\w+\s*\{/.test(f)) return null;
   const has = key => u.includes(key);
+  // The Cryo hull and ridges both project the bow light. Keep special
+  // volume and comparison samplers out of the general VFX layout.
+  if (has('uBowSource') && (has('uBaySkin') || has('uFossil'))) return 'cryo';
   if (v.includes('aStructuralPhase')) return 'radiance';
   // The arc and the pressure ring are one source under two FAMILY values.
   if (v.includes('vec3 articulate(')) return 'emergent';
@@ -79,8 +82,10 @@ function compose(modes, stage) {
     const code = withoutComments(mode[stage])
       .replace(/#define SF_FAMILIES (\d+)/, '').replace(/\bSF_FAMILIES\b/g,
         mode[stage].match(/#define SF_FAMILIES (\d+)/)?.[1] || 'SF_FAMILIES')
-      .replace(/uniform (\w+) ([^;\n]*,[^;\n]*);/g, (_, type, list) =>
-        list.split(',').map(k => 'uniform ' + type + ' ' + k.trim() + ';').join('\n'));
+      // Every member of a grouped declaration needs its own slot. If a
+      // varying escapes this step its name leaks into the next material.
+      .replace(/\b((?:flat\s+)?(?:attribute|varying|uniform)\s+(?:(?:lowp|highp|mediump)\s+)?\w+)\s+([^;\n]*,[^;\n]*);/g,
+        (_, head, list) => list.split(',').map(k => head+' '+k.trim()+';').join('\n'));
     const key = JSON.stringify([mode.defines, code]);
     if (!bodies.has(key)) {
       const tag = 'sf' + bodies.size + '_';
@@ -317,10 +322,9 @@ export function buildSurfaces(recipes) {
     const family = surfaceFamily(p);
     // Instance paint, lighting and layout come from per-body varyings. A
     // uniform-backed variant cannot share those declarations or assignments.
-    // In particular the environment lookup runs outside main(), before the
-    // per-surface mode branch. Keep that source contract separate as well.
+    // Explicit and inherited environment maps share the same finish lane.
     const name = family && p.vertexShader.includes('attribute vec4 sfBodyFinish;')
-      ? family + (p.fragmentShader.includes('vBodyFinish.z *') ? '-instance-env' : '-instance')
+      ? family + '-instance'
       : family;
     if (!name) continue;
     const key = spacefaceProgramSourceKey(p.vertexShader, p.fragmentShader, false);
@@ -353,7 +357,7 @@ export function buildSurfaces(recipes) {
 // The inventory is derived from these recipes, never from one pair of opening captures.
 // ---------------------------------------------------------------------------------------------
 
-export const FLIGHT_PROGRAM_ABI = 'spaceface.flightProgramTable.v2';
+export const FLIGHT_PROGRAM_ABI = 'spaceface.flightProgramTable.v3';
 // Keep in sync with src/render/programTable.js (the shared table cap).
 export const FLIGHT_PROGRAM_BUDGET = 64;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1286,6 +1290,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
   const { enforceCanonicalMaterialContract } = await import('../../src/render/canonicalMaterials.js');
   const { canonicalizeObjectSurfaceProgramKeys } = await import('../../src/render/illustratedSurface.js');
   const { calibrateWaspTrimEmission } = await import('../../src/render/waspTrimEmission.js');
+  const { installSaucerLens } = await import('../../src/render/ships/saucerDrive.js');
   const { rockTriplanarFamilyForAsset } = await import('../../src/render/rockTriplanar.js');
   const { makeFoundryBodyLightMaterial } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
   const {
@@ -1338,8 +1343,12 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       if (!record) continue;
       const flags = flagsByMaterial.get(index) || { color: false, colorSize: 3, tangent: false, uv: false };
       const signature = gltfMaterialRecipeKey(record, flags, token);
-      if (seen.has(signature)) continue;
-      seen.add(signature);
+      // The fitted disc keeps the underlying PBR maps but receives its own coating
+      // after assembly. Keep both the ordinary paint and the coated variant admitted.
+      const disc = key === 'saucer-production-v1' && record.name === 'Material_Hull';
+      const source = disc ? 'saucer-lens:' + signature : signature;
+      if (seen.has(source)) continue;
+      seen.add(source);
       const material = createGltfMaterial(THREE, record, flags);
       const geometry = geometryForScenario(THREE, {}, {
         ...flags, uv: flags.uv || Object.keys(record.pbrMetallicRoughness?.baseColorTexture || {}).length > 0,
@@ -1354,6 +1363,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       try { installAuthoredPackedOrmOnPrimitives([mesh]); } catch { /* optional */ }
       try { enforceCanonicalMaterialContract(root); } catch { /* optional */ }
       try { canonicalizeObjectSurfaceProgramKeys(root); } catch { /* optional */ }
+      if (disc) installSaucerLens(material);
       scenarios.push({
         material, geometry, label: `authored:${key}:${record.name || index}`,
         sourceKind: placePackages.has(key) ? 'place' : 'fitted', kind: 'mesh', pass: 'world',
@@ -1473,6 +1483,18 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     applyAuthoredMaterialProfile(illWreck, 'hull', { assetId: 'ship_wasp', bounds: { center: [0, 0, 0], size: [8, 4, 12] }, slot: 'hull' });
     installWreckBurntPlate(illWreck);
     scenarios.push({ material: illWreck, geometry: null, label: 'fitted:wreck-illustrated', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    // A burnt Forge hull has a single ORM sample but no synthetic breakup
+    // grain. Bake that actual stack as well as the older weathered hulls.
+    const packed = scenarios.find(s => s.material.userData?.spacefacePackedOrmSingleSample
+      && s.material.userData?.spacefaceIllustratedSurface && !s.material.customProgramCacheKey().includes('break')
+      && s.material.userData?.spacefaceMaterialRole === 'hull');
+    if (packed) {
+      const material = packed.material.clone();
+      material.onBeforeCompile = packed.material.onBeforeCompile;
+      material.customProgramCacheKey = packed.material.customProgramCacheKey;
+      installWreckBurntPlate(material);
+      scenarios.push({ material, geometry: packed.geometry, label: 'fitted:wreck-forge', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    }
     const breakBase = scenarios.find(s => typeof s.material?.customProgramCacheKey === 'function'
       && s.material.customProgramCacheKey().includes('break'));
     if (breakBase) {
@@ -1484,7 +1506,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     }
   } catch { /* optional */ }
 
-  // Instance-layer surface carriers (body-instance / illustrated-instance / illustrated-instance-env)
+  // Instance-layer surface carriers (body-instance / illustrated-instance)
   // built through the actual runtime material factory BEFORE Foundry wrapping (matches foundrySet.js:1296).
   try {
     const bySurfaceKey = new Map();
@@ -1494,29 +1516,18 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       const key = materialHookKey(m);
       if (!bySurfaceKey.has(key)) bySurfaceKey.set(key, scenario);
     }
-    const pmremEnv = new THREE.Texture();
-    pmremEnv.mapping = THREE.CubeUVReflectionMapping;
-    pmremEnv.image = { height: 2048 };
     for (const [surfaceKey, base] of bySurfaceKey) {
       const role = base.material.userData?.spacefaceMaterialRole || 'hull';
-      for (const withEnv of [false, true]) {
-        try {
-          const previousEnv = base.material.envMap;
-          if (withEnv) base.material.envMap = pmremEnv;
-          let material;
-          try { material = createSurfaceMaterial(base.material, role); }
-          finally { base.material.envMap = previousEnv; }
-          const geometry = geometryForScenario(THREE, { geometry: base.geometry }, {
-            normal: true, uv: true, tangent: true, color: false,
-          });
-          scenarios.push({
-            material, geometry, label: `instance-surface:${role}${withEnv ? ':env' : ''}:${surfaceKey}`,
-            sourceKind: 'fitted', kind: 'mesh', layout: 'instance', pass: 'world',
-          });
-        } catch { /* role not supported by registry */ }
-      }
+      const material = createSurfaceMaterial(base.material, role);
+      const geometry = geometryForScenario(THREE, { geometry: base.geometry }, {
+        normal: true, uv: true, tangent: true, color: false,
+      });
+      scenarios.push({
+        material, geometry, label: `instance-surface:${role}:${surfaceKey}`,
+        sourceKind: 'fitted', kind: 'mesh', layout: 'instance', pass: 'world',
+      });
     }
-  } catch { /* optional */ }
+  } catch (error) { throw new Error('Could not prepare instance finishes', { cause: error }); }
 
   // The spent crystal's inclusion chips. The rock pool draws them directly, so they join after the
   // crowd carriers, and before the hall light that re-wraps them in the Foundry.
@@ -1602,7 +1613,14 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   // sprite buckets, tether cables & persistent beams, weapon discharge/ribbon/distortion/HullScorchPool
   // contact marks, ContinuousPlumeSystem, seam markers, target reticle,
   // emergent combat structures and their retained payloads.
-  await use('vfxSalvo', async () => (await R('vfx.js')).createVfxPrecompileSalvo());
+  await use('vfxSalvo', async () => {
+    // The offline baker has no window.Image. Leaving the textures undefined
+    // omits every animated sheet, deferring their first link into combat.
+    const { FLIPBOOK_SHEETS } = await R('combat/flipbookSprites.js');
+    const flipbookTextures = Object.fromEntries(Object.keys(FLIPBOOK_SHEETS)
+      .map(id => [id, new THREE.Texture()]));
+    return (await R('vfx.js')).createVfxPrecompileSalvo({ vfxTextures: { flipbookTextures } });
+  });
 
   await use('spaceArenaPrecompile', async () => (await R('arenaSets/spaceArenaKit.js')).createSpaceArenaPrecompileGroup());
   await use('arenaStagePrecompile', async () => (await R('arenaSets/arenaStageSet.js')).createArenaStagePrecompileGroup());
@@ -1634,6 +1652,8 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
     return bubble;
   });
   await use('contrail', async () => (await R('thruster/ribbon/contrailTrail.js')).createContrailMaterial(THREE));
+  await use('plasmaThroat', async () => (await R('thruster/systems/plasmaStream.js')).createPlasmaThroatMesh(THREE));
+  await use('saucerField', async () => (await R('ships/saucerDrive.js')).createSaucerFieldMesh());
   await use('driveForge', async () => {
     const { DriveForge } = await R('thruster/ribbon/driveForge.js');
     const forge = new DriveForge(THREE, { count: 1 });
@@ -1873,10 +1893,8 @@ const SURFACE_LAYOUTS = Object.freeze({
   'body-instance': ['instanced', 'batched'],
   illustrated: ['native', 'batched'],
   'illustrated-instance': ['instanced', 'batched'],
-  'illustrated-instance-env': ['instanced', 'batched'],
   triplanar: ['instanced'],
-  'triplanar-instance': ['instanced'],
-  'triplanar-instance-env': ['instanced'],
+  'triplanar-instance': ['instanced', 'batched'],
   prism: ['instanced'],
   parallax: ['instanced'],
   diffuse: ['instanced'],

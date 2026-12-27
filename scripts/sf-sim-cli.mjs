@@ -103,6 +103,7 @@ if (command === 'inspect') {
     seed, ticks, tape, reloadAt, canonicalizeAt: canonicalizeAt ?? reloadAt, traceEvents, traceLimit, includeTrace: true,
     physicsBackend, tacticalAI, counterTetherProbe, flightSystem,
     writeEnvelopePath, loadEnvelopePath,
+    encounter: hasFlag('--scavenger-refusal'), towTarget: argValue('--tow-target', null),
   });
   // A resumed tail did not replay the opening tape, so the phase-0 counters stay at zero.
   if (!loadEnvelopePath) {
@@ -126,6 +127,7 @@ if (command === 'inspect') {
     metrics: traced.metrics,
     traceSummary: traced.traceSummary,
     trace: traced.trace,
+    ...(traced.opening && { opening: traced.opening }),
     combatTraceSummary: summarizeCombatTrace(traced.combatTrace),
     combatTrace: traced.combatTrace,
   };
@@ -282,6 +284,8 @@ async function run47a({
   flightSystem = 'legacy',
   writeEnvelopePath = null,
   loadEnvelopePath = null,
+  encounter = false,
+  towTarget = null,
 }) {
   const { bootSimHost } = await import('./test-kit/simHost.mjs');
   const h = await bootSimHost({
@@ -330,30 +334,70 @@ async function run47a({
     enemyActionCut: 0,
     officialRecoveryAction: 0,
   };
+  // Compare only. Identify a reload fire storm without retaining every shot or
+  // inflating the ordinary replay payload. Numeric entity IDs can change on load.
+  const fireSources = command === 'compare' ? new Map() : null;
+  const volleys = new Map(), impacts = new Map();
+  const identify = actor => {
+    const d = actor?.data, ai = d?.ai;
+    return actor && [actor.id, d?.scenarioActorId || d?.worldRecordId || d?.defId || actor.type,
+      d?.enemyTypeId || d?.lootTableId, actor.factionId, ai?.spawnContext, ai?.role].filter(Boolean).join('/');
+  };
+  // Count actual projectile recipients separately. A patrol's intended target
+  // and the body catching its rounds can be entirely different.
+  function recordPair(rows, owner, targetId) {
+    if (!owner || owner.id === state.playerId) return;
+    const ai = owner.data?.ai;
+    const key = [metrics.saveReloads, owner.id, owner.occupantGeneration, targetId].join(':');
+    let row = rows.get(key);
+    if (!row) {
+      row = { owner: identify(owner), target: identify(state.entities.get(targetId)) ?? targetId,
+        first: state.tick, count: 0, trigger: ai?.engagementTrigger,
+        security: ai?.securityTargetId, retaliation: ai?.retaliationTargetId, heat: state.player.heat };
+      rows.set(key, row);
+    }
+    row.last = state.tick;
+    row.count++;
+  }
   bus.on('combat:fire', (event) => {
     metrics.combatFire++;
     const owner = event && event.ownerId != null ? state.entities.get(event.ownerId) : null;
-    const isHostileScenarioActor = owner && owner.id !== state.playerId && owner.team !== 0
-      && owner.data && owner.data.scenarioActorId;
+    if (fireSources) {
+      const source = owner?.isPlayer ? 'player' : owner?.data?.scenarioActorId || owner?.data?.trafficRole
+        || owner?.data?.defId || owner?.type || 'unbound';
+      const key = source + '/' + (event?.weaponId ?? 'unknown');
+      fireSources.set(key, (fireSources.get(key) || 0) + 1);
+      recordPair(volleys, owner, owner?.data?.combat?.targetId ?? owner?.data?.ai?.securityTargetId
+        ?? owner?.data?.ai?.retaliationTargetId);
+    }
+    const isHostileScenarioActor = owner?.team === 1 && owner.data?.scenarioActorId?.startsWith('scavenger_');
     if (isHostileScenarioActor) {
       metrics.hostileCombatFire++;
       if (metrics.firstHostileShotTick == null) metrics.firstHostileShotTick = state.tick;
     }
   });
-  bus.on('projectile:hit', () => { metrics.projectileHits++; });
+  bus.on('projectile:hit', event => {
+    metrics.projectileHits++;
+    if (fireSources) recordPair(impacts, state.entities.get(event.ownerId), event.targetId);
+  });
   bus.on('combat:damage', () => { metrics.combatDamage++; });
   bus.on('entity:killed', () => { metrics.entityKilled++; });
   bus.on('tether:attached', (event) => {
     metrics.tetherAttached++;
-    if (event && event.attachmentDefId === 'attachment_massline') {
+    if (event?.attachmentDefId === 'attachment_massline' && event.actorId === state.playerId) {
       metrics.masslineAttached++;
       if (metrics.firstTetherAttachTick == null) metrics.firstTetherAttachTick = state.tick;
     }
   });
-  bus.on('tether:reel', () => { metrics.tetherReel++; });
+  bus.on('tether:reel', event => { if (event?.actorId === state.playerId) metrics.tetherReel++; });
   bus.on('tether:broken', (event) => {
     metrics.tetherBroken++;
-    if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineBroken++;
+    const line = state.combat?.attachments?.byId?.[event?.attachmentId];
+    if ((event?.attachmentDefId ?? line?.defId) === 'attachment_massline'
+      && (event.ownerId ?? line?.ownerId ?? event.actorId) === state.playerId) {
+      metrics.masslineBroken++;
+      if (fireSources) metrics.firstLineLoss ??= { tick: state.tick, reason: event.reason, tension: event.tension };
+    }
   });
   bus.on('tether:nearBreak', (event) => {
     if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineNearBreak++;
@@ -400,7 +444,7 @@ async function run47a({
   });
 
 
-  const frames = normalizeTape(tape);
+  const frames = tape.frames;
   let frameIndex = 0;
   if (loadEnvelopePath) {
     const saveSys = registry.get('save');
@@ -415,7 +459,11 @@ async function run47a({
     }
     eventTrace.clear();
   }
-  const tapePlayer = h.tape47a(frames.slice(frameIndex));
+  const pilot = encounter
+    ? (await import('./lib/47a-handoff.mjs')).create47aEncounter(h, towTarget, metrics, eventTrace)
+    : null;
+  const stageActors = pilot?.stage ?? (() => update47aScenarioActorIntents(state, { counterTetherProbe }));
+  const tapePlayer = h.tape47a(frames.slice(frameIndex), pilot?.steer);
   const tickStart = loadEnvelopePath ? state.tick : 0;
   let persistentAtCanonical = null;
   let persistentAtReload = null;
@@ -426,16 +474,19 @@ async function run47a({
   for (let tick = tickStart; tick < ticks; tick++) {
     if (beginWindow && tick === forkTick) continuation = beginWindow(h, forkTick, reloadTicks, { end: ticks });
     await tapePlayer.apply(tick);
-    if (metrics.firstMeaningfulSteeringTick == null) {
-      const frame = frames.find((row) => row.tick <= tick);
-      if (frame && isMeaningfulSteering(frame.input || {})) metrics.firstMeaningfulSteeringTick = tick;
-    }
-    update47aScenarioActorIntents(state, { counterTetherProbe });
+    stageActors();
     await h.step(1);
+    // Count the vector accepted by the live input owner. A held stick
+    // fenced after New Game or restore is not a steering sample.
+    if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(state.input)) {
+      const { moveX, moveZ, turnIntent } = state.input;
+      metrics.firstMeaningfulSteeringTick = tick;
+      metrics.firstAcceptedSteering = { moveX, moveZ, turnIntent };
+    }
     // The production scenario calendar can settle its safe-opening posture after the harness
     // has staged the scripted cast. Reassert the harness-owned activation after the step so
     // snapshots and the next tick see the same live combat handoff.
-    update47aScenarioActorIntents(state, { counterTetherProbe });
+    stageActors();
     continuation?.sample(tick + 1);
     if (canonicalizeAt != null && state.tick === canonicalizeAt && persistentAtCanonical == null) {
       captures.serialize('sf-sim-canonicalize');
@@ -444,12 +495,17 @@ async function run47a({
     if (reloadAt != null && state.tick === reloadAt) {
       const envelope = captures.serialize('sf-sim-reload');
       assert.equal((await h.reload(envelope, 'sf-sim-reload')).ok, true, 'save/load reload should restore the run');
+      tapePlayer.releaseControls();
       persistentAtReload = persistentSnapshot(state);
       metrics.saveReloads++;
     }
   }
 
   tapePlayer.finish();
+  if (fireSources) metrics.leadingFireSources = [...fireSources].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const leading = rows => [...rows.values()].sort((a, b) => b.count - a.count).slice(0, 6);
+  const fireTrace = fireSources && { volleys: leading(volleys), impacts: leading(impacts),
+    unresolved: state.scenario?.unresolvedActorIds };
   metrics.finalPlayerCredits = state.player.credits;
   metrics.finalEntityCount = state.entityList.length;
   metrics.systems = typeof h.runtime.debugSystemNames === 'function' ? h.runtime.debugSystemNames() : [];
@@ -484,19 +540,9 @@ async function run47a({
   eventTrace.dispose();
   h.dispose();
   return includeTrace
-    ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, physicsBackend, scenarioContract: scenarioContractSummary }
-    : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
+    ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, opening: pilot?.opening, physicsBackend, scenarioContract: scenarioContractSummary }
+    : { snapshot, sha256, metrics, traceSummary, fireTrace, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
 }
-
-function normalizeTape(tape) {
-  const frames = tape.frames.map((frame) => ({
-    tick: frame.tick,
-    input: frame.input || {},
-    commands: Array.isArray(frame.commands) ? frame.commands.map((command) => ({ ...command })) : [],
-  }));
-  return frames;
-}
-
 
 function assertEvidenceDocument(doc, rel) {
   const report = validateEvidenceDocument(doc, { file: rel });
@@ -536,7 +582,34 @@ function assertExpectedEnvelope(envelope, run, options) {
   }
 }
 
+// One full campaign comparison owns both the authored resolution and the save boundary.
+function assertLongBranch(run) {
+  const envelope = readJson("test/47a.telemetry.save-v27.expected.json");
+  const canonicalLongBranch = scenarioContract.document.branches.find(b => b.id === envelope.acceptanceCriteria.canonicalLongBranchId);
+  assert(canonicalLongBranch, "missing canonical branch");
+  assert.equal(run.scenarioContract.activeBeatId, 'resolution_branch',
+    'canonical long run should reach the 47-A resolution beat');
+  assert.equal(run.scenarioContract.resolvedBranchId, canonicalLongBranch.id,
+    'canonical long run should resolve the pinned branch');
+  assert.equal(run.metrics.scenarioBranchResolved, 1,
+    'canonical long run should emit one branch resolution');
+  assert.equal(run.metrics.scenarioFactChanged, envelope.acceptanceCriteria.canonicalLongBranchFactChanges,
+    'canonical long run should emit the pinned branch fact-change count');
+  assert.equal(run.traceSummary.types['scenario:branchResolved'], 1,
+    'canonical long run should trace branch resolution evidence');
+  assert.deepEqual(run.scenarioContract.resolution.lifecycle, canonicalLongBranch.lifecycle,
+    'canonical long run should preserve authored branch lifecycle text');
+  for (const effect of canonicalLongBranch.worldFactEffects) {
+    assert.equal(run.scenarioContract.factValues[effect.factId], effect.value,
+      `canonical long run should set ${effect.factId} to ${effect.value}`);
+  }
+}
+
 async function compareRuns(baseline, candidate, options) {
+  if (options.ticks === 36120 && options.seed === 47 && normalizePath(options.inputPath) === "test/47a.inputs.json") {
+    assertLongBranch(baseline);
+    assertLongBranch(candidate);
+  }
   const diffs = [];
   const hashEqual = baseline.sha256 === candidate.sha256;
   const persistent = comparePersistentSnapshots(baseline.persistentAtCanonical, candidate.persistentAtReload);
@@ -581,6 +654,7 @@ function runSummary(label, run) {
     scenarioContract: run.scenarioContract,
     sha256: run.sha256,
     metrics: run.metrics,
+    fireTrace: run.fireTrace,
     traceSummary: run.traceSummary,
   };
 }
@@ -987,7 +1061,7 @@ function usage(code, message) {
   process.stderr.write('  node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --hash --repeat 20 [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs inspect 47a --seed 47 --tick 360 --inputs test/47a.inputs.json [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs compare 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --reload-at 600 [--physics-backend custom|rapier|rapier-dynamic]\n');
-  process.stderr.write('  node scripts/sf-sim.mjs trace 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--events combat.*,story.*] [--limit 500] [--physics-backend custom|rapier|rapier-dynamic] [--load-envelope path] [--write-envelope path]\n');
+  process.stderr.write('  node scripts/sf-sim.mjs trace 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--events combat.*,story.*] [--limit 500] [--physics-backend rapier-dynamic] [--load-envelope path] [--write-envelope path] [--scavenger-refusal [--tow-target actor]]\n');
   process.stderr.write('  node scripts/sf-sim.mjs profile 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--expect test/47a.telemetry.save-v27.expected.json] [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  default physics backend: rapier-dynamic\n');
   process.stderr.write('  Optional: --scenario-contract src/data/scenarios/47a.scenario.json, --tactical-ai, --counter-tether-probe dash|cut\n');

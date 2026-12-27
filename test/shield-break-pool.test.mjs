@@ -122,7 +122,14 @@ test('FX-38 live Line sustain reheats the same stamped face under reduced flash'
   t.after(() => clearShieldContacts());
   Object.assign(target, { shield: 80, shieldMax: 100, occupantGeneration: 9 });
   system.state.player.tether = { active: true, targetId: target.id, load: .8 };
-  system._updateMasslineLatchRim(.01);
+  const scene = system.state.render.scene;
+  const before = scene.children.slice();
+  for (const load of [0, .8]) {
+    system.state.player.tether.load = load;
+    system._updateMasslineLatchRim(.01);
+    assert.ok(scene.children.length === before.length && scene.children.every((child, i) => child === before[i]),
+      'the cable shows strain on the shield without attaching a ring around the body');
+  }
   assert.equal(shieldStrikeRecord(target.id).occupantGeneration, 9);
   ageShieldContacts(.1);
   system.state.simTime += .3;

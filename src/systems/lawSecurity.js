@@ -17,6 +17,8 @@ import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { isScanDue } from '../core/runReset.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isLivePatrolPursuit, liveLawIncident } from './lawResponseReadModel.js';
+import { capturePatrolPursuits, restorePatrolPursuits } from './lawPatrolPersistence.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { findClearSpawnPoint, resolveClearSpawnPos, spawnClearanceRadius } from './spawnClearance.js';
 import { primitiveBlocksSegment, segmentHitsProxy } from '../combat/lineOfSight.js';
@@ -390,8 +392,9 @@ export const lawSecurity = {
       this._sanctuaryQuiet = null;
       this._sanctuaryWakeSeq = 0;
     };
-    this._onSaveLoaded = () => {
-      this._clearRestoredHeatChallenges(this.state);
+    this._onSaveLoaded = payload => {
+      restorePatrolPursuits(this.state, payload, stationByPublicId, patrolDisengaged);
+      this._clearRestoredPatrolOrders(this.state);
       this._resetInspectionTransient();
       this._resetWeirTransient();
       normalizePersistedLawfulInspection(this.state);
@@ -513,14 +516,8 @@ export const lawSecurity = {
     if (this._podConeDwell) this._podConeDwell.clear();
   },
 
-  /**
-   * Save contract: only the discovered-crime bookkeeping is durable. `unreportedKills` is the
-   * pending-case docket — without it a save/load boundary silently launders an unwitnessed kill
-   * and the wreck can never convict. `reportedIncidents` is the reportId ledger that keeps the
-   * dedupe triple-latch (pending delete → reportId → receipt id) closed across the boundary, so
-   * a re-resolved hulk can never charge twice. Everything else on the bag — live incidents,
-   * warrants, response receipts — references session entity ids and stays session-scoped.
-   */
+  // Keep pending crimes and priced receipts across saves. A live pursuit requires
+  // both returning ships. Warrants and unassigned incidents stay session-scoped.
   serialize() {
     const own = ensureState(this.state);
     const out = {
@@ -560,6 +557,8 @@ export const lawSecurity = {
     // Lazy: the cast's memory exists only after the first wave was rolled.
     const hunters = this._warrantWaves ? this._warrantWaves.serialize() : null;
     if (hunters) out.warrantHunters = hunters;
+    const pursuits = capturePatrolPursuits(this);
+    if (pursuits) out.patrolPursuits = pursuits;
     return out;
   },
 
@@ -616,26 +615,17 @@ export const lawSecurity = {
     } else {
       delete own.fineOffer;
     }
-    // A surrender hold names live hulls. The owed bill, if accepted, is in `composed`.
-    delete own.playerSurrender;
-    delete own.surrenderRearm;
-    delete own.surrenderOffer;
-    // Heat-challenge stamps name live hull ids too, and entity ids re-bind on load. A stamp
-    // left across the boundary would hold a recycled hull in a ring it never chose, so the
-    // watch re-derives from durable truth (the live heat tier) the same way a cold session does.
+    // These orders name live hulls. Keep the durable crime ledger, bill and heat
+    // tier so the next response belongs to this session's occupants.
     this._releaseAllHeatChallenges(this.state, 'restore');
-    delete own.heatChallenges;
-    delete own.heatChallengeEpisodeTier;
+    for (const key of ['playerSurrender', 'surrenderRearm', 'surrenderOffer',
+      'heatChallenges', 'heatChallengeEpisodeTier', 'wantedWarrant', 'wantedCheckpoint',
+      'wantedImpound', 'highSecWarrant']) delete own[key];
     own.nextHeatChallengeTick = 0;
-    // Session-scoped response fixtures name live entity ids — and spawned law bodies are
-    // never serialized, so every id they hold is stale after a load. Clearing them lets
-    // each sync re-derive from durable truth (the impound bill, the heat tier) the same
-    // way a cold session does; a surviving record's postedAt latch would otherwise pin
-    // dead fixtures in place for the rest of the run.
-    delete own.wantedWarrant;
-    delete own.wantedCheckpoint;
-    delete own.wantedImpound;
-    delete own.highSecWarrant;
+    own.incidents = {};
+    own.receipts = [];
+    own.nextIncidentTick = 0;
+    own.nextAmbientScanTick = 0;
     if (this._warrantWaves) this._warrantWaves.deserialize(src.warrantHunters);
     else delete own.warrantHunters;
     return own;
@@ -1243,8 +1233,7 @@ export const lawSecurity = {
     // as it lasts: a bump never ends an inspection as an assault. Each contact is still remembered
     // below (SF-159), so one bump opens nothing while a run of rams on one hull is the attack it is,
     // grace or not. Gunfire is adjudicated as always.
-    const openingContact = attacker.id === state.playerId && payload.origin?.kind === 'collision'
-      && openingContactGrace(state, 'collision');
+    const openingContact = attacker.id === state.playerId && openingContactGrace(state, payload.origin?.kind);
     const player = entityById(state, state.playerId);
 
     if (!openingContact) this._observeInspectionCollateral(payload, attacker, target);
@@ -1262,7 +1251,7 @@ export const lawSecurity = {
       // W1 opening grace: the pilot's contact (a ram, a thrown rock) is an accident for the whole opening,
       // however many bumps land: it opens no incident and sends no responder. The harm stays recorded
       // above, so a deliberate ramming run still reads as the assault it is when it ends in a kill.
-      if (openingContactGrace(state, payload.origin?.kind)) return;
+      if (openingContact) return;
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'
@@ -2067,7 +2056,7 @@ export const lawSecurity = {
         || entry?.job !== record.job || claim?.claimId !== record.claimId
         || claim?.holder !== LAW_JOB_RESPONSE_HOLDER
         || current?.data !== record.data || !responseSuccessorsMatch(record, current?.data)
-        || !hasLiveIncident(this.state, record.incidentId)
+        || !liveLawIncident(this.state, record.incidentId)
         || currentSectorId(this.state) !== CERES_ACTIVITY_SECTOR_ID) {
         this._releaseJobResponse(record, 'live_identity_changed');
       }
@@ -2279,9 +2268,7 @@ export const lawSecurity = {
       dispatched.push(responder);
     }
     const hasLiveResponse = incident.responderIds.some((id) => {
-      // Legacy incidents carry no generation map — incidentOccupant fails open for those.
-      const responder = incidentOccupant(this.state, id,
-        incident.responderGenerations ? incident.responderGenerations[id] : null);
+      const responder = incidentOccupant(this.state, id, incident.responderGenerations?.[id]);
       return responder && responder.alive !== false;
     });
     if (incident.spawnBudgetDeferred) {
@@ -2325,6 +2312,21 @@ export const lawSecurity = {
         text: 'NO PATROL IN RANGE — distress remains active.',
       });
     }
+  },
+
+  // The director has already hailed and supplied a patrol. Bind that exact pair
+  // to the normal response lifetime without reporting a crime or calling reserves.
+  registerPursuitPatrol(patrol, attacker, player, radius) {
+    const state = this.state, now = state.simTime;
+    const id = `pursuit:${state.tick}:${patrol.id}`;
+    patrol.data.ai.witnessIncidentId = id;
+    ensureState(state).incidents[`pursuit:${attacker.id}`] = {
+      id, cause: 'pursuit_intervention', status: 'responding', factionId: patrol.factionId,
+      rankFromVictim: true, radius, startedAt: now, lastDamageAt: now, dispatchedAt: now,
+      attackerId: attacker.id, attackerGeneration: occupantGenerationOf(attacker),
+      victimId: player.id, victimGeneration: occupantGenerationOf(player),
+      responderIds: [patrol.id], responderGenerations: { [patrol.id]: occupantGenerationOf(patrol) },
+    };
   },
 
   _authorizeResponder(responder, attacker, incident, motive) {
@@ -2452,8 +2454,7 @@ export const lawSecurity = {
       && incident.dispatchAt != null && now >= incident.dispatchAt) {
       this._dispatchIncident(incident, victim || station, attacker);
     }
-    else if (ringOrigin && distance2(attacker.pos, ringOrigin) > Math.pow(incident.radius + RESPONSE_CLEARANCE, 2)
-      && now - incident.lastDamageAt >= RESPONSE_GRACE_S
+    else if (patrolDisengaged(incident, attacker, ringOrigin, now)
       && !(attacker.id === state.playerId && isPlayerWanted(state))) {
       outcome = 'disengaged';
     }
@@ -2465,10 +2466,8 @@ export const lawSecurity = {
     incident.outcome = outcome;
     incident.resolvedAt = now;
     for (const id of incident.responderIds) {
-      // Generation-verified like the live-response check above: a recycled id is not cleared.
-      this._clearResponder(incidentOccupant(state, id,
-        incident.responderGenerations ? incident.responderGenerations[id] : null),
-        incident.attackerId, incident.id, id);
+      const responder = incidentOccupant(state, id, incident.responderGenerations?.[id]);
+      this._clearResponder(responder, incident.attackerId, incident.id, id);
     }
     delete ensureState(state).incidents[key];
     this._say('info', 'CONTROL: threat clear. Station approach secure.', `law:clear:${incident.id}`, incident.factionId);
@@ -2495,59 +2494,26 @@ export const lawSecurity = {
     const state = this.state;
     const data = responder.data || (responder.data = {});
     const record = this._claimRecordForEntity(responderId);
-    const exactAi = !record || responseSuccessorMatches(record, data, 'ai');
-    const exactCombat = !record || responseSuccessorMatches(record, data, 'combat');
-    const exactIntent = !record || responseSuccessorMatches(record, data, 'intent');
-
-    if (exactAi) {
-      const ai = data.ai || (data.ai = {});
-      const matchesWitnessIncident = incidentId != null && ai.witnessIncidentId === incidentId;
-      if (matchesWitnessIncident || ai.securityTargetId === targetId) {
-        const isHolder = matchesWitnessIncident && ai.witnessRole === 'hold';
-        ai.securityTargetId = null;
-        ai.securityTargetPos = null;
-        releaseResponseMoraleClaim(ai);
-        ai.witnessRole = null;
-        ai.witnessIncidentId = null;
-        ai.passive = false;
-        ai.engagementTrigger = 'wanted_status';
-        ai.motive = 'law_enforcement';
-        ai.roe = RulesOfEngagement.LAWFUL_WANTED_ONLY;
-        let returnStation = null;
-        let stationPos = null;
-        if (incidentId) {
-          const inc = ensureState(state).incidents[incidentId]
-            || Object.values(ensureState(state).incidents || {}).find((i) => i && i.id === incidentId);
-          const station = inc && (incidentOccupant(state, inc.stationEntityId, inc.stationGeneration)
-            || stationByPublicId(state, inc.stationId));
-          if (station && station.type === 'station' && station.pos) {
-            returnStation = station;
-            stationPos = station.pos;
-          }
-          else if (inc && inc.ringPos) stationPos = inc.ringPos;
-        }
-        if (!stationPos && ai.zoneId && ai.zoneId.startsWith('jurisdiction:')) {
-          const st = stationByPublicId(state, ai.zoneId.slice('jurisdiction:'.length));
-          if (st && st.pos) {
-            returnStation = st;
-            stationPos = st.pos;
-          }
-        }
-        const returnAnchor = (isHolder && stationPos)
-          ? { x: stationPos.x, z: stationPos.z }
-          : (ai.activity && ai.activity.anchor || stationPos || responder.pos);
-        ai.activity = normalizeActivity({
-          kind: ActivityKind.RETURN_TO_ANCHOR,
-          reason: isHolder ? 'security_witness:return' : 'security_response:clear',
-          anchor: stationReturnAnchor(returnAnchor, returnStation, responder),
-          leashRadius: ai.activity && ai.activity.leashRadius || 2600,
-          startedTick: state.tick | 0,
-        });
+    const owns = field => !record || responseSuccessorMatches(record, data, field);
+    const ai = data.ai;
+    const witnessed = incidentId != null && ai?.witnessIncidentId === incidentId;
+    if (ai && owns('ai') && (witnessed || ai.securityTargetId === targetId)) {
+      const isHolder = witnessed && ai.witnessRole === 'hold';
+      const incidents = ensureState(state).incidents;
+      const incident = incidentId && (incidents[incidentId]
+        || Object.values(incidents).find(row => row?.id === incidentId));
+      let station = incident && (incidentOccupant(state, incident.stationEntityId, incident.stationGeneration)
+        || stationByPublicId(state, incident.stationId));
+      if (station?.type !== 'station' || !station.pos) station = null;
+      if (!station && !incident?.ringPos && ai.zoneId?.startsWith('jurisdiction:')) {
+        station = stationByPublicId(state, ai.zoneId.slice('jurisdiction:'.length));
       }
+      const position = station?.pos || incident?.ringPos;
+      const anchor = (isHolder && position) || ai.activity?.anchor || position || responder.pos;
+      returnToPatrol(ai, state.tick, stationReturnAnchor(anchor, station, responder), isHolder);
     }
-
-    if (exactCombat && data.combat) clearCombatTarget(data.combat, targetId);
-    if (exactIntent && data.intent) clearFiringIntent(data.intent);
+    if (data.combat && owns('combat')) clearCombatTarget(data.combat, targetId);
+    if (data.intent && owns('intent')) clearFiringIntent(data.intent);
   },
 
   _handleAftermathWreckSpawned(payload) {
@@ -2706,7 +2672,7 @@ export const lawSecurity = {
 
     const liveResponders = [];
     for (const id of incident.responderIds) {
-      const responder = entityById(state, id);
+      const responder = incidentOccupant(state, id, incident.responderGenerations?.[id]);
       if (!responder || responder.alive === false || !isLawful(responder)) continue;
       // One responder, one incident: a unit bound to another live incident stays foreign-owned.
       // Shared responderIds are how a busy jurisdiction retasks the same patrols; without the
@@ -2716,7 +2682,7 @@ export const lawSecurity = {
       // two unresolved npc_piracy incidents plus the player_piracy incident all listed the same
       // three responders; incoming hits froze for 15000+ ticks with every incident 'responding').
       const boundTo = responder.data && responder.data.ai && responder.data.ai.witnessIncidentId;
-      if (boundTo != null && boundTo !== incident.id && hasLiveIncident(state, boundTo)) continue;
+      if (boundTo != null && boundTo !== incident.id && liveLawIncident(state, boundTo)) continue;
       liveResponders.push(responder);
     }
 
@@ -5673,7 +5639,7 @@ export const lawSecurity = {
     }
   },
 
-  _clearRestoredHeatChallenges(state) {
+  _clearRestoredPatrolOrders(state) {
     // Generic persistent-entity restore clones data after the session map was discarded.
     // IDs/generations may rebind, so only the current owner's exact tracked stamp can survive.
     const tracked = state?.lawSecurity?.heatChallenges;
@@ -5681,6 +5647,10 @@ export const lawSecurity = {
     const hulls = queryLane(state, 'shipLike', lawSeatScratch, 'map');
     for (let i = 0; i < hulls.length; i++) {
       const hull = hulls[i];
+      const ai = hull?.data?.ai;
+      if (hasDispatchOrder(ai) && !isLivePatrolPursuit(state, hull, entityById(state, ai.securityTargetId))) {
+        this._clearResponder(hull, ai.securityTargetId, ai.witnessIncidentId);
+      }
       const stamp = hull?.data?.heatChallenge;
       if (!stamp || !lawHeatChallengeCopy(stamp.tier) || !Number.isInteger(stamp.episodeId)
           || !Number.isFinite(stamp.since) || !Number.isFinite(stamp.standoffWu)) continue;
@@ -5691,6 +5661,15 @@ export const lawSecurity = {
       // Only traffic can return a matched saved borrow. An unrelated/new intent is unchanged.
     }
     lawSeatScratch.length = 0;
+    // World records also retain AI for hulls which are still off-sector.
+    // Their old numeric target must never become an order on a later visit.
+    const records = state.world?.records?.byId;
+    for (const id in records) {
+      const record = records[id], ai = record?.ai;
+      if (hasDispatchOrder(ai)) {
+        returnToPatrol(ai, state.tick, ai.activity?.anchor || record.pos, ai.witnessRole === 'hold');
+      }
+    }
   },
 
   _syncWantedCheckpoint(state, tier = wantedTierFor(state?.player?.heat)) {
@@ -7316,19 +7295,6 @@ function responseSuccessorMatches(record, data, field) {
   return !!successors && data?.[field] === successors[field];
 }
 
-function hasLiveIncident(state, incidentId) {
-  const incidents = state?.lawSecurity?.incidents;
-  if (!incidents || typeof incidents !== 'object') return false;
-  for (const key in incidents) {
-    if (!Object.prototype.hasOwnProperty.call(incidents, key)) continue;
-    const incident = incidents[key];
-    const status = incident?.status;
-    if (incident?.id === incidentId
-      && (status === 'distress' || status === 'responding' || status === 'monitoring')) return true;
-  }
-  return false;
-}
-
 function releaseControlWithoutForeignWrites(api, record, current, fullCapturedBinding) {
   let displacedData = null;
   let scratchData = null;
@@ -7955,6 +7921,11 @@ function clearReserveArrivalPoint(point, aggressor, station, bodyRadius, occupie
   return null;
 }
 
+function patrolDisengaged(incident, attacker, origin, now) {
+  return origin && distance2(attacker.pos, origin) > Math.pow(incident.radius + RESPONSE_CLEARANCE, 2)
+    && now - incident.lastDamageAt >= RESPONSE_GRACE_S;
+}
+
 function incidentRingOrigin(incident, victim, station) {
   if (incident && incident.rankFromVictim && victim && victim.pos) return victim.pos;
   return station && station.pos || victim && victim.pos || (incident && incident.ringPos) || null;
@@ -8016,6 +7987,31 @@ function clearTarget(entity, targetId) {
   clearCombatTarget(combat, targetId);
   const intent = data.intent || (data.intent = {});
   clearFiringIntent(intent);
+}
+
+function hasDispatchOrder(ai) {
+  return ai?.lawful === true && (ai.witnessIncidentId != null
+    || (ai.witnessRole === 'chase' && ai.securityTargetId != null));
+}
+
+function returnToPatrol(ai, tick, anchor, isHolder) {
+  if (ai.targetId != null && ai.targetId === ai.securityTargetId) ai.targetId = null;
+  ai.securityTargetId = null;
+  ai.securityTargetPos = null;
+  releaseResponseMoraleClaim(ai);
+  ai.witnessRole = null;
+  ai.witnessIncidentId = null;
+  ai.passive = false;
+  ai.engagementTrigger = 'wanted_status';
+  ai.motive = 'law_enforcement';
+  ai.roe = RulesOfEngagement.LAWFUL_WANTED_ONLY;
+  ai.activity = normalizeActivity({
+    kind: ActivityKind.RETURN_TO_ANCHOR,
+    reason: isHolder ? 'security_witness:return' : 'security_response:clear',
+    anchor,
+    leashRadius: ai.activity?.leashRadius || 2600,
+    startedTick: tick | 0,
+  });
 }
 
 function clearCombatTarget(combat, targetId) {

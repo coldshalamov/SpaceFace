@@ -20,7 +20,6 @@ import { TRAFFIC_COURSE } from '../data/aiBehaviours.js';
 import { isWorkingHull } from '../data/trafficPresentationReads.js';
 import { queryStepColliders } from '../core/spatialQuery.js';
 import { isMasslineLatchedPickup } from './mining.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { RECORD_KIND } from '../world/worldRecords.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { FREIGHT_MARKET_KEYS_FALLBACK, buildCargoManifest } from '../economy/freightCausality.js';
@@ -2086,7 +2085,7 @@ export const trafficRoleOps = {
   },
 
   _listSalvageTargets() {
-    const tick = Number.isInteger(deferredEnterTick(this.state)) ? deferredEnterTick(this.state) : 0;
+    const tick = Number.isInteger(this.state?.tick) ? this.state?.tick : 0;
     if (this._salvageTargetCache
         && this._salvageTargetCacheTick != null
         && tick - this._salvageTargetCacheTick < 4
@@ -2124,7 +2123,7 @@ export const trafficRoleOps = {
   _pickUnclaimedSalvageTarget(anchor, tow = false) {
     const x = Number.isFinite(anchor?.pos?.x) ? anchor.pos.x : 0;
     const z = Number.isFinite(anchor?.pos?.z) ? anchor.pos.z : 0;
-    const now = deferredEnterNow(this.state) || 0;
+    const now = this.state?.simTime || 0;
     let best = null, bestD2 = Infinity;
     for (const target of this._listSalvageTargets()) {
       if (!this._cleanupCandidateReady(target, now, tow)) continue;

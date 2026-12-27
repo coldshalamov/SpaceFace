@@ -141,6 +141,8 @@ function submissions(scene, camera) {
           accentLane(layout?.accent || '#ffffff'), 0, 0, layout?.kind || 0,
           material.userData.spacefaceHullWear?.strength || 0, 0, 0, 0,
         ];
+        // Compare effective reflection gain. Three applies explicit maps at material level.
+        if (values && material.envMap) finish[10] *= material.envMapIntensity;
         ids.push(material.map?.id, material.aoMap?.id, material.normalMap?.id, material.emissiveMap?.id, ...finish.map(Math.fround));
       } else ids.push(material.id);
       parts.push(ids.concat(matrix.elements.map(Math.fround)).join('/'));

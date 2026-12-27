@@ -73,14 +73,26 @@ test('the Drift rank contract is titled for the mining quota it actually is', ()
 
 test('47-A turn-in: the ticket pays on return — toast and debrief name the paid credit that lands', () => {
   const h = harness();
-  const missionId = b0(h).id;
+  const { id: missionId, title } = b0(h);
   h.bus.emit('mining:yield', { commodityId: 'cmdty_ore_iron', qty: 1, minerId: 1, pos: { ...h.asteroid.pos } });
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  assert.equal(h.credits.length, 0, 'mining and docking without the sample never settle the ticket');
+  h.missions.helpers.spawnEntity = spec => {
+    const body = { ...spec, id: 4, alive: true };
+    h.state.entities.set(body.id, body);
+    h.state.entityList.push(body);
+    return body;
+  };
+  const sample = h.missions._resolveContract47aSampleSource(b0(h));
+  h.bus.emit('tether:latched', { targetId: sample.id, sourceId: h.player.id });
+  assert.equal(b0(h).params.sampleRecovered, true);
+  h.state.player.tether = { active: true, targetId: sample.id };
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   const beatCredits = STORY_BEATS[0].reward.credits;
   const landed = h.credits.reduce((sum, row) => sum + row.amount, 0);
   assert.equal(landed, beatCredits, 'the only credits that land are the 47-A ticket pay');
   assert.ok(h.credits.every((row) => row.reason === `mission:${missionId}`));
-  const done = h.toasts.find((row) => /^Mission complete: Contract 47-A/.test(row.text));
+  const done = h.toasts.find((row) => row.commsOutcome === 'complete' && row.text.startsWith('Mission complete: ' + title));
   assert.ok(done, 'completion toast posts');
   assert.match(done.text, new RegExp(`\\+${beatCredits} cr`));
   assert.doesNotMatch(done.text, /withheld|posted for balance/);

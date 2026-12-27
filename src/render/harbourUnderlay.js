@@ -54,9 +54,16 @@ function harbourCentre(sectorId) {
   return station ? sectorLocalToGlobalForSector(station.pos, sectorId) : null;
 }
 
+// The mast layout is regular along the yard's own rail, including beneath
+// travelling cars. Undo the yard turn once per vertex, before the sector
+// transform, so a floating-origin change cannot move the pools.
+const mastStep = 2 * BLOCK;
+const mastRow = -28.5;
+const frameYaw = Math.PI + YARD.slope;
 const VERTEX_HEAD = /* glsl */`
 attribute vec2 yard;
 varying vec2 vYard;
+varying vec2 vRail;
 varying vec3 vYardLocal;
 varying vec3 vYardSize;
 varying vec3 vYardFace;
@@ -67,9 +74,14 @@ const VERTEX_BODY = /* glsl */`#include <begin_vertex>
   vYardSize = vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
   vYardLocal = position * vYardSize;
   vYardFace = normal;
-  vYardDepth = -( modelMatrix * instanceMatrix * vec4( position, 1.0 ) ).y;`;
+  vec4 yardPoint = instanceMatrix * vec4(position, 1.0);
+  vec2 toYard = yardPoint.xz - vec2(${YARD.x.toFixed(1)}, ${YARD.z.toFixed(1)});
+  vec2 turn = vec2(${Math.cos(frameYaw).toFixed(7)}, ${Math.sin(frameYaw).toFixed(7)});
+  vRail = vec2(dot(toYard, turn * vec2(1.0,-1.0)), dot(toYard,turn.yx));
+  vYardDepth = -(modelMatrix * yardPoint).y;`;
 const FRAGMENT_HEAD = /* glsl */`
 varying vec2 vYard;
+varying vec2 vRail;
 varying vec3 vYardLocal;
 varying vec3 vYardSize;
 varying vec3 vYardFace;
@@ -97,7 +109,7 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   if ( yardKind == 0.0 || yardKind == 5.0 ) {
     float seam = max( yardLine( yardP.x, 9.0, 0.1 ), yardLine( yardP.y + 2.0, 7.0, 0.1 ) );
     float panel = yardHash( floor( ( yardP + vec2( 4.5, 5.5 ) ) / vec2( 9.0, 7.0 ) ) + floor( yardS ) );
-    diffuseColor.rgb *= ( 0.82 + 0.32 * panel ) * ( 1.0 - 0.5 * seam );
+    diffuseColor.rgb *= ( 0.67 + 0.48 * panel ) * ( 1.0 - 0.68 * seam );
     if ( yardKind == 5.0 && yardTop ) {
       float r = length( yardP / yardS );
       yardLight = vec3( 1.0, 0.52, 0.16 ) * exp( -18.0 * r * r ) * ( 1.0 - 0.6 * seam );
@@ -105,7 +117,10 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   } else if ( yardKind == 1.0 ) {
     float rib = 0.5 + 0.5 * cos( yardP.x * 5.2 );
     rib = mix( rib, 0.6, smoothstep( 0.35, 1.0, fwidth( yardP.x ) * 1.6 ) );
-    diffuseColor.rgb *= yardRim < 0.42 ? 1.15 : 0.62 + 0.42 * rib;
+    // Strap each pair of doors. Keep a darker reveal around their rim
+    // even where the corrugations are too small to resolve.
+    float tie = yardLine( yardEdge.x - 1.3, 11.5, 0.32 );
+    diffuseColor.rgb *= yardRim < 0.44 ? 1.38 : (0.48 + 0.52 * rib) * (1.0 - 0.56 * tie);
   } else if ( yardKind == 2.0 ) {
     vec2 cell = vec2( 2.2, 2.6 );
     vec2 id = floor( yardP / cell ), at = abs( fract( yardP / cell ) - 0.5 );
@@ -131,10 +146,19 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   diffuseColor.rgb *= 1.0 + 0.75 * ( 1.0 - smoothstep( 0.1, 0.34, yardRim ) ) * step( 1.2, min( yardS.x, yardS.y ) );
   if ( ! yardTop ) diffuseColor.rgb *= 0.55 + 0.45 * smoothstep( 0.0, 4.0, vYardLocal.y + vYardSize.y * 0.5 );
   totalEmissiveRadiance += yardLight + diffuseColor.rgb * yardGlow;`;
-// Depth is the picture: the yard sinks into the giant's blue haze, and only its lamps come through.
+// The gantries cast cool worklight across individual rails, with a break
+// for the counting wheel. No additional Three lights or shadow draw.
 const FRAGMENT_HAZE = /* glsl */`
+  float along = mod(vRail.x + ${(BLOCK * 0.5).toFixed(1)}, ${mastStep.toFixed(1)}) - ${BLOCK.toFixed(1)};
+  float lamp = vRail.x - along;
+  float clear = step(${(WHEEL.radius + 6).toFixed(1)}, abs(lamp - ${WHEEL.s.toFixed(1)}))
+              * step(abs(lamp), ${YARD.reach.toFixed(1)});
+  vec2 q = vec2(along * 0.058, (vRail.y - ${(mastRow + 10).toFixed(1)}) * 0.038);
+  float spill = clear * max(0.0, 1.0 - dot(q,q));
+  float steel = 0.34 + 0.66 * max(0.0, vYardFace.y);
+  outgoingLight += diffuseColor.rgb * vec3(1.10, 2.75, 4.55) * (spill * spill * steel);
   float yardHaze = 1.0 - exp( -max( 0.0, vYardDepth - 24.0 ) * 0.0100 );
-  outgoingLight = mix( outgoingLight, vec3( 0.0085, 0.0245, 0.043 ), yardHaze * ( vYard.y > 0.5 ? 0.35 : 0.93 ) );
+  outgoingLight = mix( outgoingLight, vec3( 0.004, 0.012, 0.022 ), yardHaze * ( vYard.y > 0.5 ? 0.35 : 0.84 ) );
   #include <opaque_fragment>`;
 
 function createYardMaterial() {
@@ -206,7 +230,7 @@ function cutStanding(cut) {
     const s = (i + 0.5) * BLOCK;
     if (!onWheel(s, 6)) {
       box(s, -1.4, -8, BLOCK - 1.4, 2, 34, GRAPHITE);
-      if (i % 2 === 0) lampMast(cut, s, -28.5);
+      if (i % 2 === 0) lampMast(cut, s, mastRow);
       for (const k of [-9.75, -3.25, 3.25, 9.75]) box(s + k, 0.4, 13.6, 1, 0.8, 1, SODIUM, PLATE, 1.6);
     }
     if (!onWheel(s, 2)) farSide(cut, s, i, rng);
@@ -227,7 +251,7 @@ function cutStanding(cut) {
 function lampMast(cut, s, t) {
   cut.box(s, 9, t, 1, 20, 1, STEEL);
   cut.box(s, 19, t + 3, 1, 1, 7, STEEL);
-  cut.box(s, 19.8, t + 6, 3.4, 1, 1.8, SODIUM, PLATE, 3.2);
+  cut.box(s, 19.8, t + 6, 3.4, 1, 1.8, 0xc6f2ff, PLATE, 3.2);
 }
 
 /** Above the lines on screen: the stacking ground the cranes work. */
@@ -375,7 +399,7 @@ function instanced(geometry, material, pieces, name) {
 export function buildHarbourUnderlay(sectorId, options = {}) {
   const centre = harbourCentre(sectorId);
   if (!centre) return null;
-  const frame = new THREE.Matrix4().makeRotationY(Math.PI + YARD.slope).setPosition(YARD.x, YARD.deck, YARD.z);
+  const frame = new THREE.Matrix4().makeRotationY(frameYaw).setPosition(YARD.x, YARD.deck, YARD.z);
   const material = createYardMaterial();
   const box = new THREE.BoxGeometry();
   box.deleteAttribute('uv');

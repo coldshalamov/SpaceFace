@@ -27,7 +27,7 @@ import {
   resolveLookMoodId,
 } from '../src/data/lookMoods.js';
 import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
-import { decodePng, measurePlate } from '../tools/art/bake_deep_sky_plates.mjs';
+import { decodePng, measurePlate, plateResidentBytes } from '../tools/art/bake_deep_sky_plates.mjs';
 import { SECTORS } from '../src/data/sectors.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -142,31 +142,38 @@ test('PLACES-1.2: the icy fringe trio resolves the pale-ice family, the plain fr
 
 test('PLACES-1.2: the two new backdrops are registered, shipped, and in the action-over-sky band', () => {
   const expected = {
-    'sky-fringe-pale-ice-shelf': { url: '/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png' },
-    'sky-ashfall-burn-front': { url: '/assets/background/deep-sky/sky-ashfall-burn-front.png' },
+    'sky-fringe-pale-ice-shelf': { url: '/assets/background/deep-sky/sky-fringe-pale-ice-shelf.png', w: 2048, h: 1024, baked: true },
+    'sky-ashfall-burn-front': { url: '/assets/background/deep-sky/sky-ashfall-burn-front.png', w: 1774, h: 887, baked: false },
   };
   for (const [id, want] of Object.entries(expected)) {
     const plate = DEEP_SKY_PLATES[id];
     assert.ok(plate, `${id} is registered in src/render/deepSkyPlates.js`);
     assert.equal(plate.url, want.url);
-    assert.equal(plate.width, 2048);
-    assert.equal(plate.height, 1024);
-    assert.equal(plate.residentBytes, 11184812, `${id} budgets from the exact RGBA8 chain including mips`);
-    // The manifest and the shipped bytes agree with the registry (the pipeline test covers every
-    // manifest plate; this pins the two new ids end to end at the same bar).
+    assert.equal(plate.width, want.w);
+    assert.equal(plate.height, want.h);
+    assert.equal(plate.residentBytes, plateResidentBytes(want.w, want.h));
+    assert.ok(plate.residentBytes <= 11184812);
     const entry = manifest.plates.find((p) => p.id === id);
-    assert.ok(entry, `${id} is listed in the bake manifest`);
-    assert.equal(entry.width, plate.width);
-    assert.equal(entry.height, plate.height);
-    assert.equal(entry.residentBytes, plate.residentBytes);
-    assert.equal(`/${entry.file}`, plate.url);
-    // The six vm-drop skies obey "action reads brighter than the sky" (mean ~0.013-0.017);
-    // the two new backdrops answer the same budget, measured on the shipped pixels.
-    const image = decodePng(readFileSync(resolve(ROOT, entry.file)));
+    if (want.baked) {
+      assert.equal(entry.width, plate.width);
+      assert.equal(entry.height, plate.height);
+      assert.equal(entry.residentBytes, plate.residentBytes);
+      assert.equal(`/${entry.file}`, plate.url);
+    } else assert.equal(entry, undefined, 'procedural bake must leave the painted master alone');
+    const image = decodePng(readFileSync(resolve(ROOT, plate.url.slice(1))));
+    assert.equal(image.width, want.w);
+    assert.equal(image.height, want.h);
     const stats = measurePlate(image.rgb8, image.width, image.height);
     assert.ok(stats.mean < 0.05, `${id} mean ${stats.mean} is not a backdrop`);
     assert.ok(stats.mean > 0.002, `${id} mean ${stats.mean} is effectively void`);
-    assert.ok(stats.mean <= 0.018, `${id} mean ${stats.mean} sits in the sector-skies band`);
+    if (want.baked) assert.ok(stats.mean <= 0.018);
+    else {
+      // The burn lights the crown up high. Both lower quadrants have to
+      // be darker than the old ash floor, including the right-hand wing.
+      assert.ok(stats.mean <= 0.03 && stats.coverage25 < 0.02);
+      assert.ok(stats.quadrantMean.lowerLeft < 0.01 && stats.quadrantMean.lowerRight < 0.01);
+      assert.ok(stats.quadrantMean.upperRight > stats.quadrantMean.upperLeft * 2);
+    }
     assert.ok(stats.corridorCoverage05 <= 0.02, `${id} keeps the play corridor quiet`);
     assert.ok(stats.edgeMean <= 0.05, `${id} shows no plate boundary`);
     const quads = Object.values(stats.quadrantMean);

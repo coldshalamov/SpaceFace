@@ -1,4 +1,5 @@
 import { ShaderChunk } from 'three';
+import { LOOK_HEADLIGHT } from '../data/lookMoods.js';
 
 // Keep Three's struct types, helpers, probes and shadow path. Move only the
 // four numeric declarations, after the struct definitions. The regular
@@ -69,6 +70,37 @@ export const DIRECT_LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geom
 
 const source = ShaderChunk.lights_fragment_begin;
 
+// Staggered reflectors behind a dipped rectangular shutter. The broad
+// low beam reads the deck. The two high beams have a tighter vertical
+// spread, a little separation and the seam of the reflector. Use the
+// same angular response for material light and in-scattered dust.
+export const REFLECTOR_PROFILE = /* glsl */`
+  vec2 sfWing = vec2(abs(sfOptic.x) - 0.143, sfOptic.y + 0.012);
+  sfWing.y += sfWing.x * 0.095;
+  vec2 sfTight = sfWing * vec2(7.12, 6.23);
+  float sfLensR2 = dot(sfTight, sfTight);
+  float sfProjector = 1.0 / (1.0 + sfLensR2 * (1.66 + 0.51 * sfLensR2));
+  vec2 sfFlood = (sfOptic + vec2(0.0, 0.113)) * vec2(2.53, 3.68);
+  float sfLobe = 1.0 - smoothstep(0.08, 1.13, dot(sfFlood,sfFlood));
+  float sfShutter = 1.0 - smoothstep(0.049, 0.104, sfWing.y + 0.21 * max(0.0, sfWing.x));
+  float sfSeam = smoothstep(0.008, 0.034, abs(sfWing.y + 0.069 - sfWing.x*0.11));
+  float sfLens = sfProjector * (0.22 + 1.42 * sfShutter) * (0.77 + 0.23 * sfSeam)
+    + sfLobe * (0.24 + 0.14 * sfShutter);
+`;
+
+export const BOW_LENS_FALLOFF = /* glsl */`
+  float sfLensDepth = dot(sfLensRay, sfLensAxis);
+  vec3 sfLensAcross = cross(viewMatrix[1].xyz, sfLensAxis);
+  vec2 sfOptic = vec2(dot(sfLensRay, sfLensAcross),
+    -dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(1.0, sfLensDepth);
+  ${REFLECTOR_PROFILE}
+`;
+
+export const BOW_REFLECTORS = /* glsl */`
+  vec3 sfLensRay = spotLights[0].position - geometryPosition;
+  vec3 sfLensAxis = spotLights[0].direction;
+${BOW_LENS_FALLOFF}`;
+
 function lightSlot(light) {
   const assign = `${light} = ${light}s[ i ];`;
   const start = source.indexOf(assign);
@@ -77,8 +109,16 @@ function lightSlot(light) {
     throw new Error(`[render] local light ${light} shader contract changed`);
   }
   const stock = source.slice(start, shade + DIRECT_LIGHT_CALL.length);
+  const reflectors = light === 'spotLight' ? /* glsl */`
+    #if ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 )
+      if (spotLight.distance == ${LOOK_HEADLIGHT.range.toFixed(1)}) {
+        ${BOW_REFLECTORS}
+        directLight.color *= 0.065 + 0.98 * sfLens;
+      }
+    #endif
+  ` : '';
   const evaluate = source.slice(start + assign.length, shade)
-    + `if ( directLight.visible ) { ${DIRECT_LIGHT_CALL} }`;
+    + `if ( directLight.visible ) { ${reflectors}${DIRECT_LIGHT_CALL} }`;
   const authored = `${assign}\n\t\tif ( ${light}.color != vec3(0.0) ) {${evaluate}\n\t\t}`;
   // Three sorts shadows first, then mapped spots. Keep those texture lookups
   // outside any new per-fragment branch so their derivatives stay defined.
@@ -98,9 +138,11 @@ function lightSlot(light) {
         }
       #endif
     }`;
-  // The program baker strips indentation. Match only complete, known slot
-  // bodies so a material-specific light hook keeps its own evaluation.
-  const forms = [stock, authored, stock.replace(/^\s+/gm, ''), authored.replace(/^\s+/gm, '')];
+  // Match both source and the baker's compact form. The reflector hook
+  // leaves a space before its newline, which the baker strips too.
+  // A material-specific hook must still match the entire slot to qualify.
+  const compact = text => text.replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim();
+  const forms = [stock, authored, compact(stock), compact(authored)];
   return { assign, stock, authored, ranged, forms };
 }
 

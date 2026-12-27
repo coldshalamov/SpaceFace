@@ -33,13 +33,15 @@ The old debris cloned one sphere-derived shape flattened to 0.38 on Y. Its GPU s
 but not normals. That is a lighting defect and a plausible contributor to the reported gray half-domes,
 not proof that every reported artifact was reproduced.
 
-`projectDebrisVertex` defines two closed asymmetric fracture-plane solids: a block and a sheared
-splinter. Both use the same 80-triangle topology. Static attributes choose the matching position AND
-independently computed normal. Selection precedes the existing wrap/shrink/spin; normal rotation
-precedes Three's instance inverse scale and normal matrix. Both forms occur in low-quality prefixes.
+`projectDebrisVertex` defines a block and a sheared splinter. The far band carries the largest
+stones and uses 80 triangles per piece. Mid, near and drift use 20 each, with the same fracture
+planes. A fixed 1.13 radius correction preserves the tiny grains' mean projected area. Keeping
+one mesh per band avoids a visible switch when boost pulls the camera out. Static attributes
+select the matching positions and normals before wrap and spin. Rotate normals before applying
+Three's instance inverse scale and normal matrix.
 
-Shared rock maps, three opaque batches, original counts, frame-origin continuity and matrix buffers
-remain. Roughness, metalness and normal strength vary through the existing 1.5-second palette
+The four opaque batches share rock maps and preserve their counts, frame-origin continuity and
+static matrix buffers. Roughness, metalness and normal strength vary through the 1.5-second palette
 transition, without morphing or respawning rocks. Serialized palettes resolve by `nebulaTint`.
 Planet bake changes reduce the artificial blue-gray night-side floor and unlit atmospheric rim;
 sunlit detail, rings, placement, sizes and cache ownership remain unchanged.
@@ -88,7 +90,7 @@ add the frame origin twice. The original SpaceBackground retains its resource li
 Do not stack unrelated prototype adapters here. A future owner can fold these factories into
 SpaceBackground and delete the installer in the same change, keeping the regression tests.
 
-## Cost contract
+## Original sky conversion and current geometry
 
 | Resource/work | Previous | Candidate |
 | --- | ---: | ---: |
@@ -98,14 +100,11 @@ SpaceBackground and delete the installer in the same change, keeping the regress
 | Clear-sector composite texture reads | 3 | 1 |
 | Sky-carrier triangles | 2 | 1 |
 | Stellar-formation draws / attribute bytes | 0 / 0 | 1 / 1,048,576 |
-| Opaque debris draws / instances / triangles each | 3 / 1,576 / 80 | unchanged |
+| Debris triangles for the four current bands | 99,760 | 36,580 |
 | Steady-frame instance or stellar-position uploads | 0 | 0 |
 
-The two extra debris vertex attributes and static selector add 23,584 bytes across the three bands.
-After these and the stellar banks, modeled high-tier net storage savings are 21,292,000 bytes (about
-20.3 MiB), excluding unchanged resources and driver metadata. These are allocation arithmetic, not
-VRAM-profiler results. The new stellar layer adds a draw and vertex work; it is not a free effect.
-No total-game FPS claim follows from these numbers. Measure frame tails and GPU time on target hardware.
+The current wrap cells carry 194 large stones, 547 mid chips, 213 near motes and 293 drift grains.
+The table counts geometry and texture storage. Measure flight timing separately on target hardware.
 
 `SF.bg.stats()` adds the carrier triangle count, void bytes, clear-path texture reads and the stellar
 formation name, population and bytes. The clear-path read count is not a claim about every region.

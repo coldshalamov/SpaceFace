@@ -23,14 +23,9 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three';
+import { imageSourceKeyAsync } from './imageSourceDedupe.js';
 import {
-  adoptSharedImageSourceClone,
-  claimSharedImageTexture,
-  imageSourceKeyAsync,
-  sharedImageTextureFor,
-  texturePayloadIntact,
-} from './imageSourceDedupe.js';
-import {
+  adoptSharedImageSourceClone, claimSharedImageTexture, sharedImageTextureFor, texturePayloadIntact,
   acquireCanonicalBankTexture,
   bankTextureEntryFor,
   pendingCanonicalBankAcquisition,

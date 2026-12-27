@@ -1298,24 +1298,30 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   background:rgb(5 12 18 / .86); letter-spacing:.04em;
 }
 .sf-sj__stamp[hidden] { display:none; }
-/* — the episode card: one flat slab cut on a slant, stencil on it, a row of escapement teeth
-   under it. Each room owns a colour. It hangs off the left edge, clear of the ship: no fade,
-   no slide, no glow. A boss gets the same cut in black, hazard tape over it, low. — */
+/* A die-cut shift ticket, punched at the end. The small colour tab carries the room's
+   identity. Leave clear glass over the ship, the press and the open end of the gate. */
 .sf-sj { --sf-ep-flat:#f28a1c; --sf-ep-type:#12100e; --sf-ep-lamp:#f28a1c; }
 .sf-sj[data-arena="lagrange_crucible"] { --sf-ep-flat:#3b1e6b; --sf-ep-type:#f1e9da; --sf-ep-lamp:#b48cff; }
 .sf-sj[data-arena="cryo_drift"] { --sf-ep-flat:#cfeaf2; --sf-ep-lamp:#cfeaf2; }
 .sf-sj[data-arena="the_hive"] { --sf-ep-flat:#b7d93b; --sf-ep-lamp:#b7d93b; }
-.sf-sj__title { position:absolute; isolation:isolate; left:0; top:11vh; box-sizing:border-box;
-  min-width:38vw; max-width:76vw; padding:2.2vh 9vw 2.4vh 8vw; color:var(--sf-ep-type);
+.sf-sj__title { position:absolute; isolation:isolate; left:0; top:8.3vh; box-sizing:border-box;
+  max-width:76vw; padding:1.45vh 6.4vh 1.48vh 3.2vw; color:#fff5de;
   font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", system-ui, sans-serif);
   font-weight:800; text-transform:uppercase; }
 .sf-sj__title[hidden], .sf-sj__titleline[hidden] { display:none; }
-.sf-sj__title::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--sf-ep-flat);
-  clip-path:polygon(0 0, 100% 0, calc(100% - 6vh) 100%, 0 100%); }
-.sf-sj__title::after { content:""; position:absolute; left:0; right:8vh; top:calc(100% + .7vh); height:1.2vh;
-  background:repeating-linear-gradient(90deg, var(--sf-ep-flat) 0 3.2vh, transparent 3.2vh 4.4vh); }
-.sf-sj__titlename { font-size:clamp(28px, 8.9vh, 128px); line-height:.95; letter-spacing:.03em; text-wrap:balance; }
-.sf-sj__titlekicker { margin-top:1vh; font-size:clamp(13px, 3.06vh, 44px); line-height:1; letter-spacing:.34em; }
+.sf-sj__title::before { content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(112deg, #080d11 0%, rgb(9 13 17 / .96) 75%, #1f2123 100%);
+  border-left:.91vh solid var(--sf-ep-lamp);
+  clip-path:polygon(0 0, 100% 0, calc(100% - 3.9vh) 100%, 0 100%); }
+.sf-sj__title::after { content:""; position:absolute; left:0; right:4vh; bottom:0; height:.39vh;
+  background:linear-gradient(90deg, var(--sf-ep-lamp) 0 79%, transparent 79%),
+    repeating-linear-gradient(114deg,var(--sf-ep-lamp) 0 .65vh,transparent .65vh 1.21vh); }
+.sf-sj__titlename { font-size:clamp(26px, 5.64vh, 92px); line-height:1; letter-spacing:.018em; text-wrap:balance; }
+.sf-sj__titlekicker { margin-top:.62vh; color:var(--sf-ep-lamp); font:800 clamp(13px,1.84vh,27px)/1 var(--dp-face-read, "Instrument Sans",sans-serif);
+  letter-spacing:.24em; }
+.sf-sj__title[data-kind="round"] .sf-sj__titlekicker::before {
+  content:""; display:inline-block; width:24px; height:.75em; margin-right:10px; transform:skew(-22deg);
+  background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px); }
 .sf-sj__title[data-kind="boss"] { top:auto; bottom:max(24%, 220px); max-width:46vw;
   padding-left:4vw; padding-right:8vh; color:#fff7e4; }
 .sf-sj__title[data-kind="boss"]::before { background:#0b0a09; border-left:1.4vh solid var(--sf-ep-lamp); }

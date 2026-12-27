@@ -10,6 +10,7 @@ import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
 import { buildSlotList } from '../../data/rigShelves.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { swarmHullPoster } from '../swarmHullPoster.js';
 import { equipmentSvg } from './equipmentGlyphs.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { BUILD_SIGILS, STAKE_MARKS, sigilSvg } from './buildSigils.js';
@@ -476,11 +477,17 @@ function createSwarmShipStage({ doc, spec } = {}) {
     if (disposed) return;
     const chosenId = typeof spec.chosen === 'function' ? spec.chosen() : null;
     const chosen = spec.starters.find((starter) => starter.starterId === chosenId) || spec.starters[0];
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.starterId === chosen.starterId));
     section.dataset.chosen = chosen.starterId;
-    demo.select(chosen.shipId);
-    const src = chosen.art || hullPosterUrl(chosen.shipId, 'hero');
+    const gun = spec.gun?.();
+    demo.select(chosen.shipId, gun);
+    const src = gun ? swarmHullPoster(chosen.shipId, gun) : chosen.art || hullPosterUrl(chosen.shipId);
     if (src && poster.src !== src) poster.src = src;
+    for (const b of buttons) {
+      const selected = b.dataset.starterId === chosen.starterId;
+      b.setAttribute('aria-pressed', String(selected));
+      const thumbnail = selected && b.firstElementChild;
+      if (thumbnail && src && thumbnail.src !== src) thumbnail.src = src;
+    }
     const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
     // TRAITS-UI-1 continue #2: the rack compares hulls, so every offered sheet is read at the
     // same gun and the six bars are drawn on one band spanning them. The sheets are the same
@@ -540,12 +547,11 @@ function createSwarmShipStage({ doc, spec } = {}) {
  * ship, the picks and PLAY. Enter is PLAY anywhere on the front (the screen's onKey owns it); Esc
  * leaves. The screen owns every value and the launch: this module draws and reports.
  *
- * `first()` true (no finished run yet) leaves a picture, the pitch, PLAY and Back: the choices are
- * not drawn and take no focus, and PLAY flies the values the screen already holds.
+ * A first visit starts with Launch focused. The secondary action opens the rack in place.
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onPractice = null, onMore = () => {}, onBack = () => {},
-  resume = null, ship = null, first = () => false,
+  resume = null, ship = null, first = () => false, onChooseShip = null,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -662,6 +668,15 @@ export function createSwarmPlayFront({
     alt.appendChild(practice);
     afterFirstRun.push(practice);
   }
+  const chooseShip = make('button', 'sf-play__quiet sf-play__choose');
+  chooseShip.appendChild(make('span', 'sf-play__quiet-word', 'Choose ship & gun'));
+  chooseShip.addEventListener('click', () => {
+    if (!firstDoor || !onChooseShip) return;
+    onChooseShip();
+    paint();
+    shipStage?.chosenButton()?.focus();
+  });
+  alt.appendChild(chooseShip);
   const leave = make('button', 'sf-play__quiet sf-play__back');
   const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
   leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
@@ -769,10 +784,11 @@ export function createSwarmPlayFront({
     paintFirst();
   }
 
-  /** A first door draws no choices. The ship rack stays on its cradle as scenery and takes no input. */
+  /** Keep the first launch simple while making the ship and gun available immediately. */
   function paintFirst() {
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
+    chooseShip.hidden = !firstDoor || !shipStage || !onChooseShip;
     for (const node of afterFirstRun) { node.hidden = firstDoor; node.inert = firstDoor; }
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
@@ -788,6 +804,7 @@ export function createSwarmPlayFront({
         choose: ship.choose,
         rechoose: ship.rechoose,
         sheetFor: ship.sheetFor,
+        gun: picks.find(pick => pick.id === 'gun')?.value,
         onChange: paint,
       },
     });

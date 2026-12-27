@@ -103,6 +103,8 @@ const SPARK_RESTITUTION = 0.35;
 const SPARK_CROSSING_STEPS = 10;
 const SPARK_START = new THREE.Color(0xffda9c).multiplyScalar(4);
 const SPARK_END = new THREE.Color(0xff5b1a);
+const ION_START = new THREE.Color(0x9cfaff).multiplyScalar(4);
+const ION_END = new THREE.Color(0x106dff).multiplyScalar(2);
 const EMBER_BUOYANCY = 12;
 const EMBER_GRAVITY = 96;
 const EMBER_START = new THREE.Color(0xfff4d0);
@@ -1196,16 +1198,18 @@ export class GpuParticlePool {
   }
 
   /** One impact spark. Pass hash32(eventId, index) as the per-particle seed. */
-  spawnSpark(x, y, z, vx, vy, vz, seed, intensity = 1) {
+  spawnSpark(x, y, z, vx, vy, vz, seed, intensity = 1, ion = false) {
     const jitter = (Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000;
-    const life = 0.25 + jitter * 0.45;
-    const width = 0.18 + jitter * 0.14;
+    const life = ion ? 0.095 + jitter * 0.105 : 0.25 + jitter * 0.45;
+    const width = (ion ? 0.54 : 0.18) + jitter * 0.14;
     const family = this.families.spark;
     const slot = this._claim(family);
     if (slot < 0) { this._queueSpawn('spawnSpark', family, arguments, life); return -1; }
-    this._write(family, slot, x, y, z, vx, vy, vz, 0, -SPARK_GRAVITY, 0, SPARK_DRAG, life,
-      width, width, 0, 0, SPARK_START.r * intensity, SPARK_START.g * intensity, SPARK_START.b * intensity, 1,
-      SPARK_END.r, SPARK_END.g, SPARK_END.b, 0, jitter, 1);
+    // Ionisation decays in flight. Only physical chips fall and rebound.
+    const start = ion ? ION_START : SPARK_START, end = ion ? ION_END : SPARK_END;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, ion ? 0 : -SPARK_GRAVITY, 0, SPARK_DRAG, life,
+      width, width, 0, 0, start.r * intensity, start.g * intensity, start.b * intensity, 1,
+      end.r, end.g, end.b, 0, jitter, 1);
     return slot;
   }
 

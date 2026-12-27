@@ -10,6 +10,7 @@ import {
   createSlicedYield,
   openingFailureIsRetryable,
   prepareFlightPrograms,
+  raceDeadline,
   recordOpeningCookStep,
   registerPostOpeningPipelineGate,
 } from './pipelineReadiness.js';
@@ -35,6 +36,7 @@ import {
   collectPreparedAuthoredCompileRoots,
 } from './partsLibrary.js';
 import {
+  OPENING_LOAD_LIMITS,
   openingLoadPolicy,
 } from './openingLoadPolicy.js';
 import { crowdProgramLayoutSteps } from './instanceLayer/bodyArchetypes.js';
@@ -135,7 +137,7 @@ export function createFlightCook(owner, {
   // Never let that old drain consume the next attempt's unsubmitted entries.
   let speculative = createSpeculativeQueue();
   let queueAttempt = null;
-  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass }) => {
+  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass, openingCook }) => {
     let crowd, restore;
     try {
       if (bodies?.length) {
@@ -151,7 +153,7 @@ export function createFlightCook(owner, {
       syncVisiblePointLightBudget(scene, state.settings?.video);
       const layouts = roots.concat(crowd?.draws || []);
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
-        { isActive, upload, leavesOnly, yieldToMain, gpuPass });
+        { isActive, upload, leavesOnly, yieldToMain, gpuPass, openingCook });
     } finally {
       crowd?.dispose();
       restore?.();
@@ -583,6 +585,18 @@ export function createFlightCook(owner, {
     const pace = createSlicedYield(options.yieldToMain || yieldToBrowser, { sliceMs: 6 });
     const survival = survivalRunHoldsArena(state);
     if (survival && prepareFoundryOpening(state, owner._foundrySet)) owner._shadowMapDirty = true;
+    // Swarm's final arena drain can mount a fresh player boundary after
+    // composition settled. Its first package replaces a resolving marker
+    // on that same root. Join the mount before taking any fitted snapshot,
+    // so the cook admits the hull and still rejects every subsequent refit.
+    if (survival && state.mode === 'loading' && state.playerId != null) {
+      const player = owner._meshes.get(state.playerId) || state.entities?.get(state.playerId)?.mesh;
+      const data = player?.userData;
+      if (data?.authoredAdmissionSubstrate && data.authoredUpgradePromise) {
+        await raceDeadline(data.authoredUpgradePromise, OPENING_LOAD_LIMITS.COMPOSITION_SETTLE_MS, null);
+        if (!active()) return superseded;
+      }
+    }
     const warm = !options.skipCompile && (!options.holdLeftoverFx || options.warmFirstFlightFx);
     const ids = load.roster.liveSectorFirstFlightIds;
     const entities = ids?.size
@@ -686,7 +700,7 @@ export function createFlightCook(owner, {
           try {
             result = options.skipCompile ? { skipped: true, buffers: await upload(uploads) }
               : await run(draws, { isActive: active, upload: () => upload(uploads),
-                leavesOnly: true, yieldToMain: pace, gpuPass,
+                leavesOnly: true, yieldToMain: pace, gpuPass, openingCook: state.mode === 'loading',
                 bodies: warm ? (initial ? [...bodies, ...owner._rosterPrewarmRoots] : draws) : null });
           } finally {
             bootLedger.end('shader-compile');
@@ -714,7 +728,7 @@ export function createFlightCook(owner, {
         bindings: programs.bindings, issued: programs.issued, programs: programs.table,
         textures: buffers.textures, geometries: buffers.geometryResidency?.geometryWorkItems,
         uploadMs: Math.round(cookUploadMs), compileMs: Math.round(cookCompileMs),
-        offTable: programs.offTable, offTableNew: programs.offTableNew,
+        offTable: programs.offTable, offTableNew: programs.offTableNew, offTableProvisional: programs.offTableProvisional,
         offTableNames: programs.offTableNames?.length ? programs.offTableNames.join(' | ') : undefined,
         issueTurns: programs.issueTurns, issueMs: programs.issueMs, linkWaitMs: programs.linkWaitMs,
       });

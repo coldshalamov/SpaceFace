@@ -9,6 +9,7 @@
 // Rows come from the achievement ledger (src/systems/achievements.js): the live ledger the game
 // booted, or the stored bag when it has not booted one, so the title and Pause read the same truth.
 // Hidden achievements stay masked until earned; counted goals show their progress.
+import { nav } from '../screenNavigation.js';
 import { ACHIEVEMENT_CATEGORIES } from '../../data/achievements.js';
 import { ACHIEVEMENT_UNLOCKED_EVENT, readAchievementRows, readAdventureSkillMarks } from '../../systems/achievements.js';
 import { el, words, settle, cue } from '../kit/index.js';
@@ -24,14 +25,6 @@ export const ACHIEVEMENT_SECTIONS = Object.freeze([
   Object.freeze({ id: 'all', label: 'All' }),
   ...ACHIEVEMENT_CATEGORIES.map((category) => Object.freeze({ id: category.id, label: category.label })),
 ]);
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  return null;
-}
 
 export function achievementSummaryText(rows) {
   const list = Array.isArray(rows) ? rows : [];
@@ -270,9 +263,7 @@ export const achievementsScreen = {
       size: 'emph',
       ariaLabel: 'Achievements actions',
       onPick: () => {
-        const mgr = getManager(ctx);
-        if (mgr && typeof mgr.popScreen === 'function') mgr.popScreen();
-        else if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:popScreen', {});
+        nav(ctx, 'popScreen');
       },
     });
     back.querySelector('.k-word')?.classList.add('sf-back', 'con-back');

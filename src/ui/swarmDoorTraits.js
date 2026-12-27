@@ -22,7 +22,7 @@ import { buildSlotList } from '../data/rigShelves.js';
 import { fittingsFromDefaultModules } from '../systems/shipSpec.js';
 import { shipStatSheet } from './ship/shipStats.js';
 import { starterAirCard } from './starterAirCard.js';
-import { SWARM_DEFAULT_GUN_ID, crucibleHullChoices, swarmOpeningGuns } from './crucibleLaunch.js';
+import { crucibleHullChoices, swarmOpeningGuns, swarmDoorGunFor } from './crucibleLaunch.js';
 
 export const SWARM_DOOR_HULLS = Object.freeze([
   Object.freeze({ shipId: 'ship_hornet', name: 'Hornet', role: 'Gunship', summary: 'Light and quick. Three gun mounts to fill.' }),
@@ -67,7 +67,7 @@ export function swarmDoorPlayerFor(starter) {
  * slots with the chosen opening gun in the slot the run will fit it to, everything else empty.
  * No Adventure starter module is counted that the Swarm run will not carry.
  */
-export function swarmDoorFittings(starter, gunDefId = SWARM_DEFAULT_GUN_ID) {
+export function swarmDoorFittings(starter, gunDefId) {
   if (!starter || !starter.shipId) return [];
   const swarmModules = Array.isArray(starter.swarmFittedModules)
     ? starter.swarmFittedModules
@@ -81,11 +81,8 @@ export function swarmDoorFittings(starter, gunDefId = SWARM_DEFAULT_GUN_ID) {
   if (!ship) return [];
   const slots = buildSlotList(ship);
   const fittings = new Array(slots.length).fill(null);
-  const guns = swarmOpeningGuns(starter.shipId);
-  const gun = guns.find((entry) => entry.defId === gunDefId)
-    || guns.find((entry) => entry.defId === SWARM_DEFAULT_GUN_ID)
-    || guns[0]
-    || null;
+  const gun = (gunDefId && swarmOpeningGuns(starter.shipId).find(entry => entry.defId === gunDefId))
+    || swarmDoorGunFor(starter.shipId, null);
   if (gun && Number.isInteger(gun.slotIndex) && gun.slotIndex >= 0 && gun.slotIndex < fittings.length) {
     fittings[gun.slotIndex] = gun.defId;
   }
@@ -93,7 +90,7 @@ export function swarmDoorFittings(starter, gunDefId = SWARM_DEFAULT_GUN_ID) {
 }
 
 /** The six-stat sheet the Swarm door prints for one starter and starting gun. */
-export function swarmDoorStarterSheet(starter, gunDefId = SWARM_DEFAULT_GUN_ID) {
+export function swarmDoorStarterSheet(starter, gunDefId) {
   if (!starter || !starter.shipId) return null;
   return shipStatSheet({
     shipId: starter.shipId,
@@ -123,7 +120,7 @@ export function swarmDoorStarterCards(hullIds = []) {
 }
 
 /** The sheet for a card id at the currently chosen gun; null for an unknown id. */
-export function swarmDoorSheetForStarterId(starterId, gunDefId = SWARM_DEFAULT_GUN_ID) {
+export function swarmDoorSheetForStarterId(starterId, gunDefId) {
   return swarmDoorStarterSheet(swarmDoorStarterById(starterId), gunDefId);
 }
 
@@ -132,7 +129,7 @@ export function swarmDoorSheetForStarterId(starterId, gunDefId = SWARM_DEFAULT_G
  * against. Every sheet is built from the same raw readings `shipStatSheet()` derives; the
  * comparison band is a presentation scale over these, never a second calculator.
  */
-export function swarmDoorComparisonSheets(gunDefId = SWARM_DEFAULT_GUN_ID) {
+export function swarmDoorComparisonSheets(gunDefId) {
   return NEW_GAME_STARTERS
     .map((starter) => swarmDoorStarterSheet(starter, gunDefId))
     .filter(Boolean);

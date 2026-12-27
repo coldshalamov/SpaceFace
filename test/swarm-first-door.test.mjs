@@ -1,9 +1,9 @@
-// The first time through the Swarm door: a picture, one line and Launch. Ship, gun, room and
-// difficulty wait until a run has been finished, and every pilot who has one sees them all.
+// First-time pilots get quick launch and direct access to the loadout.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
+import { installPageProfile } from '../src/save/store/saveFileStore.js';
 import { clearCrucibleSetup, lastCrucibleSetup, swarmDoorIsFirst } from '../src/ui/crucibleLaunch.js';
 import { crucibleResultsScreen, crucibleScreen, SWARM_FRONT_PITCH } from '../src/ui/screens/crucible.js';
 import {
@@ -112,7 +112,7 @@ test('only a finished run ends the first visit; launches alone do not', () => {
   assert.equal(swarmDoorIsFirst({ records: { lifetime: {} }, history: [{ outcome: 'defeat' }] }), false);
 });
 
-test('a new pilot meets the title, the line, Launch and Back, and nothing to choose', (t) => {
+test('a new pilot can launch, choose a loadout or go back', (t) => {
   const door = arrive(t);
   assertSimpleDoor(door);
   assert.equal(door.$('.sf-play__title').textContent, 'Swarm');
@@ -120,9 +120,11 @@ test('a new pilot meets the title, the line, Launch and Back, and nothing to cho
   assert.equal(door.$('.sf-play__go').getAttribute('aria-label'), 'Launch round 1');
   assert.equal(door.$('.sf-play__back').hidden, false);
   assert.ok(!door.$('.sf-play__resume'), 'no run to resume, no Resume word');
-  // Up and Down meet only what is drawn: Launch and Back.
+  // Only visible actions receive focus.
   door.press('ArrowUp');
   door.focused(door.$('.sf-play__go'), 'there is nothing above Launch');
+  door.press('ArrowDown');
+  door.focused(door.$('.sf-play__choose'));
   door.press('ArrowDown');
   door.focused(door.$('.sf-play__back'));
   // A request to repair a pick cannot strand focus on a row that is not drawn.
@@ -130,6 +132,23 @@ test('a new pilot meets the title, the line, Launch and Back, and nothing to cho
     door.screen._front.focus(repair);
     door.focused(door.$('.sf-play__go'));
   }
+});
+
+test('the first visit can select a Mule with its own gun and launch without a prior run', t => {
+  const prior = installPageProfile(memoryStorage());
+  t.after(() => installPageProfile(prior, { clearMemory: true }));
+  const door = arrive(t);
+  door.$('.sf-play__choose').click();
+  assert.equal(door.$('.sf-play__choose').hidden, true);
+  assert.equal(door.$('.sf-play-ship').inert, false);
+  const rack = [...door.root.querySelectorAll('.sf-play-ship .k-word')];
+  door.focused(rack.find(b => b.getAttribute('aria-pressed') === 'true'));
+  rack.find(b => b.dataset.hull === 'ship_mule').click();
+  assert.equal(door.pick('gun').hidden, false);
+  assert.ok(swarmDoorIsFirst(loadCrucibleMeta()));
+  door.$('.sf-play__go').click();
+  assert.equal(lastCrucibleSetup().hullId, 'ship_mule');
+  assert.equal(lastCrucibleSetup().loadout[0].defId, 'wpn_concussion_cannon_s');
 });
 
 test('the ship names and gauges are off both sheets on a first door, and the ship stays in the painted one', (t) => {

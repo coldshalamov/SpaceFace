@@ -133,7 +133,6 @@ export const aiPorts = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._pendingManeuvers = new Map();
-    this._pendingOrder = [];
     // Every hull has one slot at the physics boundary. A row reuses its entry
     // across steps, superseding any order queued before the lease changed.
     this._queueCoreControl = (entity, request, row, submittingCast) => {
@@ -233,25 +232,30 @@ export const aiPorts = {
       core.submitControls(state, this._queueCoreControl);
     }
     const pending = this._pendingManeuvers;
-    const order = this._pendingOrder;
-    if (!pending || pending.size === 0) {
-      order.length = 0;
-      return;
-    }
+    if (!pending?.size) return;
     if (!usesSg02DynamicAuthority(state) || !sg02Ready(state)) {
       this._dropPending(usesSg02DynamicAuthority(state) ? 'physics_owner_unavailable' : 'physics_backend_unavailable');
       return;
     }
 
-    // Pack rows arrive in order. Interleaved producers may not. Order only
-    // the winning requests, once, before the first physical write.
-    if (this._sortPending) order.sort(compareManeuvers);
+    // Pack rows already arrive in id order. Only interleaved producers
+    // can need a sort. Iterate the live map so a cancelled or replaced
+    // lease takes effect even between two physical writes.
+    if (this._sortPending) {
+      const order = Array.from(pending.values()).sort(compareManeuvers);
+      pending.clear();
+      for (const entry of order) pending.set(entry.key, entry);
+    }
     const cast = this._cast();
-    for (let i = 0; i < order.length; i++) {
-      const key = order[i].key;
-      const entry = pending.get(key);
-      if (!entry) continue;
-      pending.delete(key);
+    // A live iterator also sees reissued commands. Bound this turn by the
+    // submitted controls and never carry a stale drive into the next tick.
+    let remaining = pending.size;
+    for (const entry of pending.values()) {
+      if (remaining-- === 0) {
+        pending.clear();
+        break;
+      }
+      pending.delete(entry.key);
       const entity = getEntity(state, entry.request.entityId);
       if (!isLiveCraft(entity) || entity !== entry.entity || entity.occupantGeneration !== entry.generation) {
         this._diag.droppedManeuvers++;
@@ -288,8 +292,6 @@ export const aiPorts = {
       }
       this._diag.flushedManeuvers++;
     }
-    order.length = 0;
-    pending.clear();
   },
 
   inspect() {
@@ -384,25 +386,12 @@ export const aiPorts = {
       entry.producer = producer;
       entry.lease = null;
     }
-    const order = this._pendingOrder;
     const size = pending.size;
     pending.set(key, entry);
     if (pending.size === size) return entry;
-    if (!size) {
-      order.length = 0;
-      this._sortPending = false;
-    } else if (!this._sortPending && compareManeuvers(order[order.length - 1], entry) > 0) {
-      this._sortPending = true;
-    }
-    order.push(entry);
+    this._sortPending = size > 0 && (this._sortPending || compareIds(this._lastManeuverId, entity.id) > 0);
+    this._lastManeuverId = entity.id;
     return entry;
-  },
-
-  _unstageManeuver(key) {
-    if (!this._pendingManeuvers.delete(key)) return;
-    const order = this._pendingOrder;
-    const at = order.findIndex(entry => entry.key === key);
-    if (at >= 0) order.splice(at, 1);
   },
 
   _bindManeuverActivity(entity, entry) {
@@ -448,7 +437,7 @@ export const aiPorts = {
       || entity.physicsBody !== record.body) return false;
     const key = stableId(entity.id);
     const entry = this._pendingManeuvers.get(key);
-    if (entry?.lease === lease) this._unstageManeuver(key);
+    if (entry?.lease === lease) this._pendingManeuvers.delete(key);
     if (record.receipt) cancelOwnedPhysicsControl(entity, record.receipt);
     if (this._maneuverActivityOwners.get(entity) === lease) this._maneuverActivityOwners.delete(entity);
     this._maneuverActivityRecords.delete(lease);
@@ -498,7 +487,6 @@ export const aiPorts = {
     this._diag.droppedManeuvers += this._pendingManeuvers.size;
     this._diag.lastDropReason = reason;
     this._pendingManeuvers.clear();
-    if (this._pendingOrder) this._pendingOrder.length = 0;
   },
 
   _issueEncounterCommand(command = {}) {

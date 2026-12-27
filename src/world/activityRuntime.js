@@ -1833,34 +1833,36 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
   const simTime = pass.simTime;
   const tick = state.tick | 0;
   let visits = 0, settled = 0, quiet = 0;
-  for (const rec of records) {
-    if (select && owner.records.get(rec.entity) !== rec) continue;
+  // Array snapshot (select path) walks by index; the live Map walk keeps
+  // iterator semantics so records appended mid-sweep are still visited.
+  const visit = (rec) => {
+    if (select && owner.records.get(rec.entity) !== rec) return;
     if (!select && rec.wall && wallIsQuiet(owner, rec)) {
       quiet++;
       if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
-      continue;
+      return;
     }
     visits++;
     const entity = rec.entity;
     if (!entity || entity.alive === false || entity.id !== rec.id
       || (occupancy && occupancy.get(rec.id) !== entity)) {
       ownerRetire(runtime, owner, rec, false);
-      continue;
+      return;
     }
     if (rec.life !== occupantLifeOf(entity)) {
       // Restamped body: replace the stale admitted record with the current
       // life instead of evaluating (or retaining) the previous life's stamp.
       ownerRetire(runtime, owner, rec, false);
-      if (isPlainBoundBullet(entity)) continue;
+      if (isPlainBoundBullet(entity)) return;
       const fresh = ownerEnsureRec(runtime, owner, entity);
       fresh.queued = passNo;
       if (select) ownerEvaluate(state, runtime, owner, pass, ctx, fresh, entity, canWriteWorld);
-      continue; // walk mode: the appended record is reached later in this iteration
+      return; // walk mode: the appended record is reached later in this iteration
     }
     if (entity.type === 'projectile' && isPlainBoundBullet(entity)) {
       // The same life acquired a flight row after activity admission.
       ownerRetire(runtime, owner, rec, false);
-      continue;
+      return;
     }
     const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
       || (!boundary && rec.bodyRef !== entity.physicsBody);
@@ -1887,6 +1889,11 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
         }
       }
     }
+  };
+  if (Array.isArray(records)) {
+    for (let recIndex = 0; recIndex < records.length; recIndex++) visit(records[recIndex]);
+  } else {
+    for (const rec of records) visit(rec);
   }
   stats.recordVisits += visits;
   stats.totalVisits += visits;

@@ -25,7 +25,7 @@ import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
 import { loadMotionBank } from './motionBank.js';
 import { lookupAsset } from './assetIndex.js';
-import { dedupeGltfTextureSources, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
+import { scheduleTextureDedupe, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
 import {
   createSourceDetachManifest,
   dropPackageDetachManifest,
@@ -802,7 +802,10 @@ export function createAuthoredAssetLease(renderer, options = {}) {
     isActive,
     load(url, requestOptions = {}) {
       if (!active) return Promise.resolve(null);
-      return loadAuthoredPart(url, { ...requestOptions, renderer, ...loadOptions });
+      return loadAuthoredPart(url, {
+        admissionVisible: role === ASSET_RETAIN_ROLE.PREVIEW,
+        ...requestOptions, renderer, ...loadOptions,
+      });
     },
     release(reason = 'authored-asset-lease-released') {
       if (!active) return 0;
@@ -917,12 +920,9 @@ export async function loadAuthoredPart(url, options = {}) {
         runtime.renderPackages.regradeCompileFor(renderPackagePilot.metadataUrl, joinClass);
       }
     }
-    const packageLoad = wrapDecodeClass
-      ? () => wrapDecodeClass(() => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))
-      : () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options);
-    // This is per consumer, outside the shared decode task. An admission that joins a
-    // decode-only warm still queues the same texture objects on its renderer.
-    return packageLoad().then((record) => {
+    const priority = options.admissionVisible === true ? 'visible' : deadlineClass ? 'deadline' : 'ambient';
+    const load = () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options, priority);
+    return (wrapDecodeClass ? wrapDecodeClass(load) : load()).then((record) => {
       if (record && preuploadTextures) preuploadAuthoredTextures(renderer, record);
       return record;
     });
@@ -1680,7 +1680,7 @@ function subscribeExactPackageTaskToStaleness(renderPackage, runtime, cacheKey, 
   });
 }
 
-export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, options) {
+export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, options, priority = activeDecodeClass()) {
   const slot = options.slot || null;
   const optional = options.optional === true;
   const cacheKey = authoredPartCacheKey(url, slot);
@@ -1712,6 +1712,12 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   };
   const task = admitAuthoredAssetTask(runtime, cacheKey, (admission) => (
     runtime.renderPackages.load(metadataUrl, {
+      // A visible load can overlap hundreds of ambient requests. Only a borrower
+      // of this exact model can promote its parse while metadata is in flight.
+      getDecodeClass() {
+        const joined = joinedPackageTaskClasses.get(task);
+        return DECODE_CLASS_RANK[joined] > DECODE_CLASS_RANK[priority] ? joined : priority;
+      },
       signal: admission.signal,
       // Byte progress re-arms this task's 120 s admission wall: a slow-but-flowing handset
       // download must not be aborted mid-stream while it is actively arriving (D188).
@@ -1802,7 +1808,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     if (handoff && !handoff.shouldDecode()) return null;
     if (stalePackage) {
       if (handoff) handoff.cancel('stale-cache-hit');
-      return loadAuthoredRenderPackagePilot(runtime, pilot, url, options);
+      return loadAuthoredRenderPackagePilot(runtime, pilot, url, options, priority);
     }
     if (handoff && record.renderPackage !== cachedPackage) return null;
     const owner = packageConsumer.residencyOwner;
@@ -2590,6 +2596,13 @@ function validateAssetMetadata(meta, expectedSlot, errors) {
   }
 }
 
+// Program canonicalization fills empty slots *after* source admission. On
+// readmission validate the original slots. A neutral texel is neither an
+// authored image nor a substitute for a missing required texture.
+function authoredMap(texture) {
+  return texture?.isSpacefaceNeutralMap === true ? null : texture;
+}
+
 function validatePrimitive(node, material, canopy, gltf, metadata, errors, warnings) {
   const prefix = label(node);
   const geometry = node.geometry;
@@ -2609,11 +2622,11 @@ function validatePrimitive(node, material, canopy, gltf, metadata, errors, warni
     return;
   }
 
-  const map = material.map;
-  const normal = material.normalMap;
-  const ao = material.aoMap;
-  const rough = material.roughnessMap;
-  const metal = material.metalnessMap;
+  const map = authoredMap(material.map);
+  const normal = authoredMap(material.normalMap);
+  const ao = authoredMap(material.aoMap);
+  const rough = authoredMap(material.roughnessMap);
+  const metal = authoredMap(material.metalnessMap);
   if (!map && !legacyPart && !factorOnly) errors.push(`${prefix} is missing baseColor map`);
   if (!normal && !legacyPart && !factorOnly) errors.push(`${prefix} is missing tangent-space normal map`);
   if ((!ao || !rough || !metal) && !legacyPart && !factorOnly) errors.push(`${prefix} is missing packed ORM assignments (aoMap + roughnessMap + metalnessMap)`);
@@ -2785,7 +2798,7 @@ export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch
     // The dedupe's texture walk + source bookkeeping is synchronous — pace it through the
     // class lanes so a parse-cluster burst can't stack several walks in one microtask drain.
     // Its async digests already yield off-main.
-    await scheduleGltfCompile(() => dedupeGltfTextureSources(gltf), activeDecodeClass(), parseToken);
+    await scheduleTextureDedupe(gltf, activeDecodeClass(), parseToken);
     noteSourceDetachRef(gltf, await sourceDetachRefFor(requestUrl, loader, fetchImpl));
     return gltf;
   }
@@ -2801,7 +2814,7 @@ export async function loadGltfDocument(url, loader, fetchImpl = globalThis.fetch
   if (errors.length) throw new AssetContractError(url, errors);
   const parsed = await scheduleGltfParse(() => loader.parseAsync(buffer, assetBasePath(requestUrl)), parseToken, parseIsLive);
   if (parsed == null) return null;
-  await scheduleGltfCompile(() => dedupeGltfTextureSources(parsed), activeDecodeClass(), parseToken);
+  await scheduleTextureDedupe(parsed, activeDecodeClass(), parseToken);
   noteSourceDetachRef(parsed, await sourceDetachRefFor(requestUrl, loader, fetchImpl, bytes));
   return parsed;
 }

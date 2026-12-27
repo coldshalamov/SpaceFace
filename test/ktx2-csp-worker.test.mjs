@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createKtx2TranscoderWorkerSource } from '../scripts/build-ktx2-transcoder-worker.mjs';
 import { RGBAFormat, UnsignedByteType } from 'three';
 import { createDefaultContainer, write } from '../vendor/addons/libs/ktx-parse.module.js';
+import { createDecodeTaskBudget, resolveDecodeTaskBudgetLimit } from '../src/render/decodeTasks.js';
 import { WorkerPool } from '../vendor/addons/utils/WorkerPool.js';
 import {
   ASSET_RUNTIME_DECODER_CONTRACT,
@@ -301,6 +302,8 @@ test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async (t)
   configureCspSafeKtx2Loader(loader, {
     fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }),
     WorkerImpl: IdleWorker,
+    // The shared budget may already have sampled the actual host in a prior test.
+    decodeBudget: createDecodeTaskBudget(resolveDecodeTaskBudgetLimit(navigator.hardwareConcurrency)),
     idleTrimMs: 5,
     setTimer,
     clearTimer,

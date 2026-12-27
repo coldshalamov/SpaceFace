@@ -159,6 +159,12 @@ test('actual authored base Wasp source uses the same calibrated blueprint respon
   assert.deepEqual(cyan.emissive.toArray(), [.11443537473678589, .8069522380828857, 1]);
   prepareRenderPackageBlueprint(pilot, gltf, {});
   assert.ok(Math.abs(cyan.emissiveIntensity - 1.65) < 1e-9);
+  // A real 1px paint map still has to pass the source colour and format checks.
+  const beacon = gltf.scene.getObjectByName('LOD0_Lights_Amber_beacon').material;
+  assert.equal(beacon.map.isSpacefaceNeutralMap, true);
+  beacon.map = new THREE.DataTexture(new Uint8Array([23, 4, 7, 255]), 1, 1);
+  assert.throws(() => prepareRenderPackageBlueprint(pilot, gltf, {}),
+    /LOD0_Lights_Amber_beacon" baseColor map is not tagged sRGB/);
 });
 for (const [lod, key] of ['wasp', 'wasp-production-v1-lod1', 'wasp-production-v1-lod2'].entries()) {
   test(`real packaged LOD${lod} admission quarters only cyan and survives reprofiling`, async () => {

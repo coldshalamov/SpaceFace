@@ -32,6 +32,9 @@ const BASE = {
   'check:lonely': 'node scripts/lonely.mjs',
 };
 
+const liveScripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+const liveBaseline = JSON.parse(readFileSync(new URL('./gate-reachability.baseline.json', import.meta.url), 'utf8'));
+
 test('reachability follows nested npm run chains from both roots', () => {
   const reachable = collectReachable(BASE);
   assert.deepEqual([...reachable].sort(), ['check:alpha', 'check:beta', 'check:gamma']);
@@ -100,8 +103,8 @@ test('direct dependency parsing only treats npm run segments as aggregate member
 });
 
 test('the live package.json and baseline pass the audit', () => {
-  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  const baseline = JSON.parse(readFileSync(new URL('./gate-reachability.baseline.json', import.meta.url), 'utf8'));
+  const scripts = liveScripts;
+  const baseline = liveBaseline;
   const report = auditReachability(scripts, baseline);
   assert.equal(report.ok, true, report.failures.join('\n'));
 });
@@ -159,8 +162,20 @@ test('resolution throws when the root is not a declared script', () => {
   assert.throws(() => resolveAggregateCommand(DELEGATING, 'check:nope'), /does not declare a runnable script/);
 });
 
+test('CI runs both strict 47-A replays against the early and late reload envelopes', () => {
+  const scripts = liveScripts;
+  const gates = collectReachable(scripts);
+  for (const [name, tick] of [['check:sim:v3', 60], ['check:sim', 600]]) {
+    assert.ok(gates.has(name));
+    const args = scripts[name].split(/\s+/);
+    assert.equal(Number(args[args.indexOf('--reload-at') + 1]), tick);
+    assert.match(args[args.indexOf('--expect') + 1], /^test\/47a\.telemetry.*\.expected\.json$/);
+    assert.ok(Number(args[args.indexOf('--repeat') + 1]) >= 5);
+  }
+});
+
 test('the live check and check:ci aggregates run the same gates', () => {
-  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const scripts = liveScripts;
   assert.equal(resolveAggregateCommand(scripts, 'check:ci'), resolveAggregateCommand(scripts, 'check'));
   for (const gate of collectReachable(scripts)) {
     assert.equal(
@@ -172,8 +187,8 @@ test('the live check and check:ci aggregates run the same gates', () => {
 });
 
 test('Chromium parity gate is a single pinned member of the real CI matrix', () => {
-  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  const baseline = JSON.parse(readFileSync(new URL('./gate-reachability.baseline.json', import.meta.url), 'utf8'));
+  const scripts = liveScripts;
+  const baseline = liveBaseline;
   const gate = 'check:lab-chromium-parity';
 
   assert.equal(
@@ -187,8 +202,8 @@ test('Chromium parity gate is a single pinned member of the real CI matrix', () 
 });
 
 test('the atlas program suite is pinned and reachable, not merely green', () => {
-  const scripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
-  const baseline = JSON.parse(readFileSync(new URL('./gate-reachability.baseline.json', import.meta.url), 'utf8'));
+  const scripts = liveScripts;
+  const baseline = liveBaseline;
   const reachable = collectReachable(scripts);
   const atlasGates = directNpmDependencies(scripts['check:atlas']);
   for (const gate of atlasGates) {
@@ -199,7 +214,7 @@ test('the atlas program suite is pinned and reachable, not merely green', () => 
 
 // These quick Node acceptance files are independent matrix leaves, not a browser or broad-suite job.
 test('CI reaches the combat query and station exit regressions exactly once in one static shard', () => {
-  const packageScripts = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
+  const packageScripts = liveScripts;
   const matrix = ciReport.buildCommandMatrix(
     resolveAggregateCommand(packageScripts, 'check:ci'), packageScripts,
   );

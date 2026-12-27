@@ -99,5 +99,7 @@ test('applyCasSetup matches the ffx_cas.h CasSetup contract', () => {
   // Identity sizes -> unit ratio, zero offset.
   assert.equal(u2f(uniforms.uConst0.value[0]), 1);
   assert.equal(u2f(uniforms.uConst0.value[2]), 0);
-  assert.equal(CAS_SHARPNESS, 0, 'shipping sharpness is AMD default');
+  applyCasSetup(uniforms, CAS_SHARPNESS, 1280, 720, 1920, 1080);
+  const scaledWeight = u2f(uniforms.uConst1.value[0]);
+  assert.ok(scaledWeight < -1 / 8 && scaledWeight > -1 / 7, 'a small boost below the high-ringing end');
 });

@@ -89,7 +89,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   };
 
 
-  h.tape47a = (frames = []) => {
+  h.tape47a = (frames = [], steer = null) => {
     const ordered = frames.map((frame) => ({
       tick: frame.tick,
       input: frame.input || {},
@@ -99,12 +99,17 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     let current = ordered[0] ? ordered[0].input : {};
     let sent = null;
     let groupKey = null;
-    const padFrame = (input) => {
-      const buttons = Array.from({ length: 17 }, (_, i) => ({
-        pressed: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
-        touched: (i === 5 && !!input.boost) || (i === 7 && !!input.fire),
-        value: (i === 5 && !!input.boost) || (i === 7 && !!input.fire) ? 1 : 0,
+    let releaseBoostClick = false;
+    // Fresh tapes own their initial connected sample. A resumed prefix
+    // starts behind the same held-input fence as a mid-tape reload.
+    let releaseStick = h.state.tick > 0;
+    const padFrame = (input, clickBoost = false) => {
+      const buttons = Array.from({ length: 17 }, () => ({
+        pressed: false, touched: false, value: 0,
       }));
+      if (input.fire) buttons[7] = { pressed: true, touched: true, value: 1 }; // R2
+      if (clickBoost) buttons[10] = { pressed: true, touched: true, value: 1 }; // L3
+      if (input.brake) buttons[15] = { pressed: true, touched: true, value: 1 }; // D-pad right
       return { type: 'gamepadFrame', promptDevice: 'gamepad', frame: { captureMode: false, pads: [{
         id: 'simhost-47a-tape', index: 0, mapping: 'standard', connected: true,
         axes: [Number(input.moveX) || 0, -(Number(input.moveZ) || 0), 0, 0],
@@ -112,9 +117,11 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
         timestamp: 0,
       }] } };
     };
-    const sameInput = (a, b) => ['moveX', 'moveZ', 'boost', 'fire', 'aimAngle'].every((k) => (a[k] || 0) === (b[k] || 0));
     const sendInput = (input) => {
-      h.input.ingestLaneDomEvent(padFrame(input));
+      // The tape records a level. The live stick button toggles boost on a
+      // rising edge, so click it for one tick only when that level changes.
+      releaseBoostClick = !!input.boost !== !!h.state.input.boost;
+      h.input.ingestLaneDomEvent(padFrame(input, releaseBoostClick));
       const player = h.state.entities.get(h.state.playerId);
       const angle = Number(input.aimAngle) || 0;
       const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
@@ -125,7 +132,6 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
       if (groupKey && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keyup', code: groupKey, key: groupKey.replace(/^Digit/, ''), repeat: false });
       if (nextGroup && groupKey !== nextGroup) h.input.ingestLaneDomEvent({ type: 'keydown', code: nextGroup, key: nextGroup.replace(/^Digit/, ''), repeat: false });
       groupKey = nextGroup;
-      sent = { ...input };
     };
     const pendingBranches = [];
     const applyBranchCommands = (commands) => {
@@ -150,21 +156,32 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
       }
     };
     return {
+      releaseControls() { releaseStick = true; },
       async apply(tick) {
-        const { applyTapeCommands } = await import('../../src/sim/runtime/simScenarioDriver.js');
+        if (releaseBoostClick) {
+          h.input.ingestLaneDomEvent(padFrame(current));
+          releaseBoostClick = false;
+        }
         while (index < ordered.length && ordered[index].tick <= tick) {
           current = ordered[index].input || {};
           const commands = ordered[index].commands || [];
-          applyTapeCommands(h.state, h.runtime.getHelpers(), commands.filter((command) => command && command.kind !== 'scenarioBranch'));
-          applyBranchCommands(commands.filter((command) => command && command.kind === 'scenarioBranch'));
           index++;
+          if (commands.length) {
+            const { applyTapeCommands } = await import('../../src/sim/runtime/simScenarioDriver.js');
+            applyTapeCommands(h.state, h.runtime.getHelpers(), commands.filter((command) => command && command.kind !== 'scenarioBranch'));
+            applyBranchCommands(commands.filter((command) => command && command.kind === 'scenarioBranch'));
+          }
         }
         if (pendingBranches.length) {
           const retry = pendingBranches.splice(0, pendingBranches.length);
           applyBranchCommands(retry);
         }
-        if (!sent || !sameInput(sent, current) || (sent.fireGroup || null) !== (current.fireGroup || null)) sendInput(current);
-        return current;
+        const input = releaseStick ? {} : steer?.(tick, current) ?? current;
+        if (releaseStick || !sent || (sent !== input && ['moveX', 'moveZ', 'brake', 'boost', 'fire', 'aimAngle', 'fireGroup']
+          .some(key => (sent[key] || 0) !== (input[key] || 0)))) sendInput(input);
+        releaseStick = false;
+        sent = input;
+        return input;
       },
       finish() {
         if (pendingBranches.length) {

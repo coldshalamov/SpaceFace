@@ -791,7 +791,7 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     // journal does not track it. Read-only; never mints or changes a generation.
     // Same, but only for the very entity object the journal spawned: an id reused by a body the
     // journal does not present must not inherit the previous occupant's generation.
-    activePoseEntities: () => activeEntities.values(),
+    activePoseEntities: () => activeEntities,
     getActiveGenerationFor: (entity) => (entity && activeEntities.get(entity.id) === entity
       ? activeGenerations[entity.id] : 0),
     getActiveGeneration: (entityId) => (Number.isSafeInteger(entityId) && entityId > 0

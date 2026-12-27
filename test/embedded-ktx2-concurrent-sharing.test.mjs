@@ -4,12 +4,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {EmbeddedKtx2TexturePlugin} from '../src/render/embeddedKtx2Textures.js';
 import {fetchVerifiedRenderResources} from '../src/render/renderPackageLoader.js';
-import {
-  imageSourceDedupeStats,
-  resetImageSourceDedupeForTests,
-  sharedImageSourceUserCount,
-} from '../src/render/imageSourceDedupe.js';
-import {bankTextureRefCount, resetTextureBankForTests, textureBankStats} from '../src/render/textureBank.js';
+import { imageSourceDedupeStats, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import {sharedImageSourceUserCount, bankTextureRefCount, resetTextureBankForTests, textureBankStats} from '../src/render/textureBank.js';
 
 // The released ship packages now reference one shared external KTX2 map by content hash.
 // Both packages declare the same uri/sha256, so concurrent loads must resolve to one identity.

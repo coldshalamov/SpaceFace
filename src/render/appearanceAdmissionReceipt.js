@@ -46,7 +46,7 @@ function fittedRoot(subject) {
 
 // A staged replacement may not be in the mesh map yet. Its caller supplies
 // the actor. Mounted descendants take their identity from the bound root.
-export function captureFittedLife(state, subject, resolveEntity, actor = null) {
+export function captureFittedLife(state, subject, resolveEntity, actor = null, stockMounted = null) {
   const root = fittedRoot(subject);
   const data = root?.userData;
   const id = actor?.id ?? data?.presentationEntityId;
@@ -73,7 +73,10 @@ export function captureFittedLife(state, subject, resolveEntity, actor = null) {
       }
       const live = root?.userData;
       return state.render === render && render?.admissionRunGeneration === admission
-        && state.run === run && state.world === world && world?.enterSerial === enter
+        // The title can hand its still-mounted specimen to the opening.
+        // Never transfer a bound entity or change a package's attachment.
+        && (stockMounted && id == null ? stockMounted()
+          : state.run === run && state.world === world && world?.enterSerial === enter)
         && subject?.parent === parent && fittedRoot(subject) === root
         && live?.presentationEntityId === boundId && live?.presentationOccupantGeneration === boundGeneration
         && live?.loadoutFingerprint === fingerprint && live?.presentationShipRecipeKey === shipRecipe

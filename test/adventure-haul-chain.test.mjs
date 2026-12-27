@@ -85,9 +85,19 @@ test('break raiders, sell them, buy the rock, tow the Winch in, feed it, leave a
   assert.ok(h.job(), 'and the job still waits for its first load');
 
   // The first load flies itself home and closes the job.
+  const freightSales = [];
+  h.bus.on('cargo:delivered', sale => freightSales.push(sale));
   for (let i = 0; i < 240 && h.job(); i++) h.step(60);
   assert.equal(h.job(), undefined);
   const load = h.heard['site:courierDelivered'].find(p => p.siteId === site.id);
   assert.equal(load.stationId, 'station_helios');
-  assert.ok(load.goodId && load.creditedCr > 0);
+  // A mixed pod has no single goodId. Check the named goods actually delivered
+  // to this buyer on the same sale, including the quantity and money banked.
+  const delivered = freightSales.filter(sale => sale.stationId === load.stationId
+    && sale.commodityId && sale.receiptId === load.receipt.id + ':' + sale.commodityId);
+  assert.ok(delivered.length, 'the buyer receives named goods on this receipt');
+  assert.equal(delivered.reduce((n, sale) => n + sale.qty, 0), load.units);
+  assert.equal(load.goodId, delivered.length === 1 && !load.receipt.returned ? delivered[0].commodityId : null);
+  assert.ok(load.creditedCr > 0);
+  assert.equal(load.creditedCr, load.receipt.credited);
 });

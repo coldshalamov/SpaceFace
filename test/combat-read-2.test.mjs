@@ -54,11 +54,11 @@ test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between i
   const bus = createBus();
   const sys = Object.create(vfx);
   sys.init({ state, bus, helpers: {} });
-  // Headless Node omits window/Image so install flipbook buckets explicitly to exercise flipWisp.
+  // Give the headless harness the same set of sheets as a browser.
   const stubTex = new THREE.Texture();
   sys._spriteBatches = createInstancedSpriteBuckets(
     state.render.scene, 16, stubTex, stubTex, stubTex, stubTex,
-    { fire: stubTex, smoke: stubTex, ring: stubTex, spark: stubTex, wisp: stubTex, motion: stubTex },
+    { fire: stubTex, smoke: stubTex, ring: stubTex, spark: stubTex, rupture: stubTex, motion: stubTex },
   );
   try {
     const cam = new THREE.PerspectiveCamera(45, 16 / 9, 1, 2000);
@@ -70,7 +70,7 @@ test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between i
     sys._integrateSprites(1 / 60);
 
     assert.ok(sys._tetherCable.mesh.visible && sys._tetherCable.curveFrame.slackBow !== 0);
-    assert.equal(sys._spriteBatches.flip.wisp.mesh.count, 0, 'only the curved ribbon spans the latch');
+    assert.ok(sys._spriteBatches.films.every(b => b.mesh.count === 0), 'only the curved ribbon spans the latch');
   } finally {
     sys.destroy?.();
   }

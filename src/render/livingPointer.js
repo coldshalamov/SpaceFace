@@ -2,9 +2,8 @@
 // bright centre sits on the very pixel the mouse is on, the same frame, always; everything alive about
 // it happens round that point. The same grains leave it to do what the pilot asks and come home after:
 //
-//   LOOSE   two shoals chasing each other round the centre, with real depth. Left alone they set into an
-//           arc of gear teeth that ticks, then melt again. A fast hand streams them out behind it.
-//   MARK    two banks of teeth point at a hostile, square brackets hold cargo, blue pins mark a friend.
+//   LOOSE   a barbed glass needle, its paired filaments and a wake of loose motes. Only the wake drifts.
+//   MARK    two halves of a faceted rosette bite a hostile, square clasps hold cargo, blue arcs greet a friend.
 //   HAND    the corners of whatever Telekinesis has hold of.
 //   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
@@ -27,8 +26,8 @@ const ROLES = 8;
 export const POINTER_ROLE = Object.freeze({ LOOSE, MARK, HAND, GRIP, CHASER, VISIT, STRAND, POUR });
 
 export const LIVING_POINTER = Object.freeze({
-  radiusPx: 18,       // the loose ball, at 720 lines
-  looseMin: 28,       // always this many left with the pilot
+  radiusPx: 18,       // radius within which the pointer notices its own ship
+  looseMin: 28,       // the paired filaments stay with the pilot
   markS: 0.1,         // a lock closes in this time
   homeS: 0.34,
   openS: 1.0,         // a run opens with it leaving the hull and settling on the cursor
@@ -36,9 +35,6 @@ export const LIVING_POINTER = Object.freeze({
   visitors: 6,
   visitS: 1.7,
   visitEveryS: 7,
-  beatS: 0.9,         // one escapement step per beat
-  snapFrac: 0.17,
-  stepRad: Math.PI / 12,
   handsMax: 32,
   pourS: 1.3,         // waking: up the Rope and into the hull
   hushS: 2.1,         // then nothing, until here
@@ -46,18 +42,19 @@ export const LIVING_POINTER = Object.freeze({
 const P = LIVING_POINTER;
 const TAU = Math.PI * 2;
 
-/** The one escapement: a fast eased step of one tooth per beat, then rest. */
-export function escapementAngle(clock) {
-  const beat = Math.max(0, Number(clock) || 0) / P.beatS;
-  const n = Math.floor(beat);
-  const t = Math.min(1, (beat - n) / P.snapFrac);
-  return ((n % 24) + 1 - (1 - t) * (1 - t) * (1 - t)) * P.stepRad;
-}
+// A consistent hand silhouette. The nose stays on the input pixel. The two
+// filaments bend behind the hand without spinning the sight when aim reverses.
+const AFT_X = 0.37, AFT_Y = -Math.sqrt(1 - AFT_X * AFT_X);
+const JOINTS = P.looseMin / 2;
+// Five crystal bays per side. The gaps at twelve and six leave the lead glyph
+// and the latch / hail stencils unobstructed.
+const arcX = Float32Array.from({ length: 11 }, (_, i) => Math.cos((i - 5) * TAU / 25));
+const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * TAU / 25));
 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
-const EXTRA = 3; // lead glyph, hit tick, centre
-const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3;
+const EXTRA = 4; // lead glyph, hit tick, centre and the light between the seated facets
+const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
 
 const VERT = /* glsl */`
@@ -79,6 +76,16 @@ void main() {
   vHeat = aGlass.w;
   vWide = abs(aRun.w);
   vTail = aRun.w < 0.0 ? 1.0 : 0.0;
+  if (vShape == 4.0) {
+    // The same tilted plane as facet(), in the camera's own basis. Keep
+    // depth testing so a craft can pass through the light on its near side.
+    vHalf = 0.0;
+    vQ = position.xy;
+    vec4 centre = modelViewMatrix * vec4(aAt.xyz, 1.0);
+    centre.xyz += vec3(vQ.x * aRun.x, vQ.y * aRun.y - aRun.w, -vQ.y * aRun.z);
+    gl_Position = projectionMatrix * centre;
+    return;
+  }
   vec2 at = aGlass.xy;
   float depth = -1.0;
   vec2 run = aRun.xy;
@@ -96,6 +103,11 @@ void main() {
   float room = vWide + 5.0;
   if (vShape > 0.5) { vHalf = 0.0; along = vec2(1.0, 0.0); room = vWide; }
   vQ = vec2(position.x * (vHalf + room), position.y * room);
+  if (vShape == 1.0 && vHeat > 0.0) {
+    // The asymmetric crop follows the long axis of the glass needle.
+    along = aRun.xy;
+    vQ = vec2((position.x + 1.0) * (vWide + 12.0) * 0.5 - 12.0, position.y * (8.0 + 0.32 * vWide));
+  }
   vec2 px = along * vQ.x + vec2(-along.y, along.x) * vQ.y;
   gl_Position = vec4(at + px * 2.0 / uRes, depth, 1.0);
 }
@@ -132,13 +144,72 @@ void main() {
     light = mix(vTint.rgb, vec3(1.0), heart * heat) * body * (1.0 + 0.35 * heat) + vTint.rgb * glow * (1.0 - body) * 0.3;
     cover = max(body * 0.85, edge * ink * mix(1.0, along, vTail));
   } else if (vShape < 1.5) {
-    // The exact point. White, in a firm dark ring, in its own light.
+    // The pilot has a single white pip. When awake, carry its glint
+    // into the knife edge. The front vertex stays on the input pixel.
     float r = length(vQ);
-    float body = 1.0 - smoothstep(2.4 - aa, 2.4 + aa, r);
-    float edge = 1.0 - smoothstep(4.0 - aa, 4.0 + aa, r);
+    float pip = vHeat > 0.0 ? 1.36 : 2.4;
+    float body = 1.0 - smoothstep(pip - aa, pip + aa, r);
+    float edge = 1.0 - smoothstep(pip + 1.6 - aa, pip + 1.6 + aa, r);
     light = mix(vTint.rgb, vec3(1.0), 0.9 - 0.35 * smoothstep(0.8, 2.4, r)) * body * 1.25
       + vTint.rgb * exp(-r * r * 0.035) * 0.34 * (1.0 - edge * 0.7);
     cover = edge * 0.85;
+    if (vHeat > 0.0) {
+      // A split obsidian carapace around a cut crystal. Distances are in
+      // design pixels, with a dark keyline even on bright steel.
+      float s = vWide / 34.0;
+      vec2 p = vQ / s;
+      float x = p.x, y = abs(p.y);
+      float lens = max(y - 0.345 * x, y + 0.63 * (x - 23.5));
+      float bow = x - 17.0;
+      float barb = abs(y - (0.37 * x + 0.029 * bow * bow)) + 0.017 * bow * bow - 1.95;
+      float fork = abs(y - 2.55) + 0.028 * (x - 23.0) * (x - 23.0) - 1.55;
+      float shell = min(barb, fork);
+      float d = min(lens, shell) * s;
+      float rim = 1.0 - smoothstep(0.12, 0.50 + aa, abs(d));
+      float facet = smoothstep(-0.4, 0.4, p.y);
+      float spine = 1.0 - smoothstep(0.06, 0.44 + aa, y * s);
+      float gem = y + abs(x - 15.5) * 0.70;
+      float eye = 1.0 - smoothstep(0.92, 2.48, gem);
+      float prism = 1.0 - smoothstep(0.0, 0.55 + aa, abs(gem - 4.42) * s);
+      vec3 glass = mix(vec3(0.006,0.045,0.18), vTint.rgb * 0.61, facet);
+      glass += vec3(0.66,0.93,1.0) * (prism * 0.78 + eye * (0.83 + vHeat) + spine * 0.52);
+      vec3 steel = vec3(0.004,0.012,0.045) + vec3(0.075,0.14,0.32) * facet;
+      vec3 cut = mix(steel, glass, smoothstep(0.0, 0.8, shell - lens));
+      cut = mix(cut, mix(vTint.rgb, vec3(1.0), 0.32 + 0.38 * facet), rim);
+      light += cut * (1.0 - smoothstep(0.1-aa, 0.1+aa, d)) * (1.0 - body);
+      cover = max(cover, (1.0 - smoothstep(1.18-aa, 1.18+aa, d)) * 0.98);
+    }
+  } else if (vShape == 4.0) {
+    // The angular period is exactly two of the crystal bays in arcX/arcY.
+    // Two fine orbits, a diamond at each junction, a moving glint and no
+    // fill in the target's centre. Filter the engravings at their actual
+    // projected width, including at the compressed far lip.
+    float r = length(vQ);
+    float dr = max(0.0005, fwidth(r));
+    if (r < 0.43 || r > 0.99) discard;
+    float a = atan(vQ.y, abs(vQ.x) + 0.0001);
+    float cell = abs(fract(a * 1.9894368 + 0.5) - 0.5);
+    float inner = abs(r - 0.604);
+    float lip = abs(r - 0.892);
+    float d = min(inner, lip);
+    float resolved = 1.0 - smoothstep(0.022, 0.056, dr);
+    float wire = min(abs(r - 0.657), abs(r - 0.845));
+    float cut = abs(abs(r - 0.756) + cell * 0.38 - 0.097);
+    float pulse = max(0.0, 0.5 + 0.5 * cos(a * 4.0 - vHeat));
+    float radial = 1.0 - smoothstep(0.008, 0.012 + 1.9 * dr, cell);
+    float vein = min(1.0, radial + 0.6 * (1.0 - smoothstep(0.0, dr, cut)))
+      * smoothstep(0.54, 0.65, r) * (1.0 - smoothstep(0.83, 0.89, r));
+    float core = 1.0 - smoothstep(0.0, 1.12 * dr, d);
+    float lace = (1.0 - smoothstep(0.0, 0.87 * dr, wire)) * (0.28 + 0.42 * pulse);
+    float jewel = 1.0 - smoothstep(0.006, 0.024 + dr, cell * 0.44 + abs(r - 0.892));
+    // A fine toothed track runs inside the moving facets. On a small or
+    // foreshortened lock the teeth merge back into the continuous wire.
+    float ticks = 1.0 - smoothstep(0.04, 0.22, abs(fract(a * 13.926 + 0.5) - 0.5));
+    float teeth = ticks * (1.0 - smoothstep(0.011, 0.022 + dr, abs(r - 0.566)));
+    float glow = 1.0 - smoothstep(0.0, 0.032 + dr, d);
+    float fine = core + resolved * (lace + 0.84 * vein + teeth * 0.96);
+    light = vTint.rgb * (0.87 * fine + 0.22 * glow) + vec3(1.0, 0.78, 0.73) * (0.42 * core + jewel * (0.9 + pulse) + 0.32 * teeth * resolved);
+    cover = min(0.78, 0.40 * fine + 0.33 * glow);
   } else {
     // Hard glyphs: a lit line in a dark under-stroke, so they read on a light shaft and on tan decking alike.
     vec2 p = vQ;
@@ -171,7 +242,7 @@ void main() {
 // ---- colours ----------------------------------------------------------------------------------------
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const BLUE = rgb(0x33a0ff);
-const CYAN = rgb(0x52e0ff); // the second shoal, half a hue off the first, so you can follow each of them
+const CYAN = rgb(0x52eaff);
 const GREY = rgb(0xc6d6ea);
 const WHITE = [1, 1, 1];
 const ROPE_BLUE = rgb(MASSLINE_CABLE_BLUE);
@@ -184,7 +255,7 @@ const easeOut = (t) => { const u = 1 - clamp01(t); return 1 - u * u * u; };
 /** The record a caller fills each frame. Positions are in the render's own local frame. */
 export function createPointerFrame() {
   return {
-    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, crowd: false, tuck: false,
+    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, crowd: false, tuck: false, pilotView: 0,
     width: 1280, height: 720,
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
@@ -256,19 +327,19 @@ export function createLivingPointer() {
   const seated = new Int32Array(ROLES);
   const owner = Array.from({ length: ROLES }, () => new Int16Array(GRAINS).fill(-1));
 
-  // The shoals. `trail` is how far behind its leader a grain swims: most of them close up, a few far back.
+  // The first 28 form two continuous, jointed filaments. The rest can detach
+  // individually. Sample the spine once, then scatter the shoal along it.
   const shoal = new Uint8Array(GRAINS), trail = new Float32Array(GRAINS);
-  const loose = new Float32Array(GRAINS * 3), odd = new Float32Array(GRAINS);
+  const scatter = new Float32Array(GRAINS), odd = new Float32Array(GRAINS);
   for (let i = 0; i < GRAINS; i++) {
     shoal[i] = i & 1;
     trail[i] = hash(i, 1) ** 1.45;
     odd[i] = hash(i, 5);
-    for (let k = 0; k < 3; k++) loose[i * 3 + k] = (hash(i, 7 + k) + hash(i, 17 + k) - 1);
+    scatter[i] = hash(i, 7) + hash(i, 17) - 1;
   }
-  const lead = new Float32Array(2);               // each leader's angle
-  const axis = new Float32Array(12);              // two spanning vectors per shoal
-  let whip = 0, velX = 0, velY = 0, lastX = 0, lastY = 0, moved = false;
-  let rest = 0, teeth = 0, small = 0, folded = 0, lastDirX = 0, lastDirY = 0;
+  const spine = new Float32Array(4 * (JOINTS + 1));
+  let velX = 0, velY = 0, lastX = 0, lastY = 0, moved = false;
+  let small = 0, folded = 0, scale = 1, wakeX = 0, wakeY = 0;
   let visitT = -1, quiet = 0, visitTurn = 1;
   let chaseOn = false, chaseT = 0, lapT = -1;
   let pourT = -1, pourX = 0, pourZ = 0, hush = false;
@@ -294,106 +365,69 @@ export function createLivingPointer() {
   function swim(dt) {
     const c = F.core, now = F.reduced ? 0 : F.t;
     const sx = (c.nx + 1) * 0.5 * F.width, sy = (c.ny + 1) * 0.5 * F.height;
-    if (!moved || dt >= 0.1) { lastX = sx; lastY = sy; velX = velY = 0; moved = true; }
+    if (!moved || dt >= 0.1 || F.snap || F.reduced) {
+      lastX = sx; lastY = sy; velX = velY = 0; moved = true;
+    }
     if (dt > 1e-4) {
       const f = 1 - Math.exp(-dt / 0.045);
       velX += ((sx - lastX) / dt - velX) * f; velY += ((sy - lastY) / dt - velY) * f;
     }
     lastX = sx; lastY = sy;
-    const speed = Math.hypot(velX, velY);
-    if (speed > 60) {
-      // A sharp turn whips the whole thing round.
-      const ux = velX / speed, uy = velY / speed;
-      whip = Math.min(1, whip + Math.max(0, 1 - (ux * lastDirX + uy * lastDirY)) * 0.5 * Math.min(1, speed / 700) + dt * 0.8);
-      const f = 1 - Math.exp(-dt / 0.08);
-      lastDirX += (ux - lastDirX) * f; lastDirY += (uy - lastDirY) * f;
-    } else { lastDirX *= Math.exp(-dt * 6); lastDirY *= Math.exp(-dt * 6); }
-    whip *= Math.exp(-dt * 2.4);
-    rest = speed < 25 ? rest + dt : 0;
-    // Left alone the teeth set, tick for a while, and melt, and later they set again somewhere else.
-    const beat = rest % 5.4;
-    const setting = rest > 0.8 && beat > 0.8 && beat < 3.7 && !F.crowd && !F.tuck && !F.mark.on;
-    teeth = clamp01(teeth + (setting ? dt / 0.5 : -dt / 0.4));
     small += ((F.crowd || F.tuck ? 1 : 0) - small) * (F.reduced ? 1 : 1 - Math.exp(-dt * 5));
-    folded += ((F.mark.on ? 1 : 0) - folded) * (F.reduced ? 1 : 1 - Math.exp(-dt * 10));
-    for (let s = 0; s < 2; s++) {
-      // They twirl round each other: half a turn apart, now closing, now running, each in its own leaning plane.
-      const turn = s ? -1 : 1;
-      if (s === 0) lead[0] += dt * 2.9 * (1 + 0.3 * Math.sin(now * 0.9) + 5 * whip);
-      else lead[1] = lead[0] + Math.PI + 0.85 * Math.sin(now * 0.63) + 0.35 * Math.sin(now * 1.7);
-      const a = 0.75 + 0.4 * Math.sin(now * 0.41 + s * 2.4), b = now * 0.47 * turn + s * 2.2;
-      const nx = Math.sin(a) * Math.cos(b), ny = Math.sin(a) * Math.sin(b), nz = Math.cos(a);
-      // Any vector across n, then the one across both.
-      const l = Math.hypot(nz, nx) || 1, o = s * 6;
-      axis[o] = nz / l; axis[o + 1] = 0; axis[o + 2] = -nx / l;
-      axis[o + 3] = ny * axis[o + 2] - nz * axis[o + 1];
-      axis[o + 4] = nz * axis[o] - nx * axis[o + 2];
-      axis[o + 5] = nx * axis[o + 1] - ny * axis[o];
+    folded += ((F.mark.on && !F.mark.scout ? 1 : 0) - folded) * (F.reduced ? 1 : 1 - Math.exp(-dt * 14));
+    const ui = Math.min(1.7, Math.max(0.9, F.height / 720));
+    scale = ui * (1 - 0.38 * small) * (1 - 0.22 * folded);
+    // The wake bends on a quick turn. The first joint is welded to the
+    // crystal; the last hears the hand about 55 ms later, up to one tail.
+    const lag = Math.min(0.055, 42 * scale / Math.max(1, Math.hypot(velX, velY)));
+    wakeX = -velX * lag; wakeY = -velY * lag;
+    for (let j = 0; j <= JOINTS; j++) {
+      const u = j / JOINTS;
+      const wave = Math.sin(7 * u - now * 2.4) * u * 4;
+      const spread = 3.5 + Math.sin(9 * u - now * 3.4) * u * 5;
+      const bend = u * u;
+      for (let s = 0; s < 2; s++) {
+        const i = j * 4 + s * 2;
+        const along = (15 + u * (s ? 32 : 29)) * scale;
+        const across = (wave + (s ? spread : -spread)) * scale;
+        spine[i] = AFT_X * along - AFT_Y * across + wakeX * bend;
+        spine[i + 1] = AFT_Y * along + AFT_X * across + wakeY * bend;
+      }
     }
   }
 
-  /** A loose grain, in px off the centre, y up, with NEAR from -1 (behind) to 1 (in front). */
+  /** Glass offsets and stroke vectors in CSS px. Positive NEAR draws over the distant motes. */
   function placeLoose(i) {
-    const ui = Math.min(1.7, Math.max(0.9, F.height / 720));
-    const s = shoal[i], o = s * 6, q = trail[i];
-    const still = F.reduced;
-    const t = still ? 0 : F.t;
-    const ball = P.radiusPx * ui * (1 - 0.48 * small) * (1 - 0.16 * folded) * (still ? 1 : 1 + 0.06 * Math.sin(t * 1.35));
-    const at = (still ? s * Math.PI : lead[s]) - q * 3.1;
-    // Tight round the leader, loose and wide by the tail.
-    const stray = i % 9 === 4 ? 0.55 : 0; // a few always drift wide
-    const wide = 0.56 + 0.36 * Math.sin(q * 2.4 + t * 0.7 + s * 2.1) ** 2 + 0.16 * q + stray;
-    const mess = 0.2 + 0.42 * q;
-    const ca = Math.cos(at) * wide, sa = Math.sin(at) * wide;
-    const bob = still ? 0 : Math.sin(t * (1.1 + odd[i]) + i) * 0.08;
-    const x = axis[o] * ca + axis[o + 3] * sa + loose[i * 3] * mess + bob;
-    const y = axis[o + 1] * ca + axis[o + 4] * sa + loose[i * 3 + 1] * mess;
-    NEAR = Math.max(-1, Math.min(1, axis[o + 2] * ca + axis[o + 5] * sa + loose[i * 3 + 2] * mess));
-    DX = x * ball; DY = y * ball;
-    // Which way it swims.
-    const tx = axis[o + 3] * Math.cos(at) - axis[o] * Math.sin(at);
-    const ty = axis[o + 4] * Math.cos(at) - axis[o + 1] * Math.sin(at);
-    const near = 0.5 + 0.5 * NEAR;
-    const long = (0.6 + 2.1 * near * near * (1 - 0.6 * q)) * ui;
-    SX = tx * long; SY = ty * long;
-    // Each shoal has its leaders, big and hot, so you see two of them and not a cloud.
-    const head = Math.max(0, 1 - q / 0.1);
-    W = -(0.5 + 1.05 * near * near * (0.55 + 0.9 * odd[i]) + 0.75 * head * near) * (1 - 0.3 * q) * ui;
-    const twinkle = still || F.calm ? 1 : 0.86 + 0.14 * Math.sin(t * (3 + 3 * odd[i]) + i * 1.7);
-    tint(hues[s], (0.2 + 0.8 * near * near + 0.3 * head) * (1 - 0.25 * q) * twinkle, 0.12 + 0.7 * near * near * (1 - q));
-    INK = 4;
+    const s = shoal[i], joint = i < P.looseMin;
+    const t = F.reduced ? 0 : F.t;
+    const cycle = trail[i] + t * (0.28 + 0.25 * odd[i]);
+    const k = joint ? (i >> 1) / JOINTS : cycle - Math.floor(cycle);
+    const u = joint ? k : k * (0.50 + 0.50 * k);
+    const j = joint ? i >> 1 : Math.min(JOINTS - 1, Math.floor(u * JOINTS));
+    const o = j * 4 + s * 2, dx = spine[o + 4] - spine[o], dy = spine[o + 5] - spine[o + 1];
+    const dim = (1 - 0.48 * small) * (1 - 0.30 * folded);
+    if (joint) {
+      DX = spine[o] + dx * 0.5; DY = spine[o + 1] + dy * 0.5;
+      SX = dx * 0.5; SY = dy * 0.5;
+      NEAR = 1; INK = 2; W = (0.82 - 0.42 * u) * Math.max(0.88, scale);
+      const glint = F.reduced || F.calm ? 0.5 : 0.5 + 0.5 * Math.cos(TAU * u - 4.3 * t);
+      tint(hues[s], (0.82 + 0.18 * glint) * (1 - u * u) * dim, 0.22 + 0.60 * glint);
+      return;
+    }
 
-    // The gear tooth it stands in when the swarm is at rest.
-    if (teeth > 0 && i < 56 && !still) {
-      const g = i % 28, base = i >= 28;
-      const k = smooth(teeth * 1.6 - (g / 28) * 0.6);
-      if (k > 0) {
-        const turn = Math.floor(rest / 5.4) * 2.1;
-        const ang = -0.6 + turn + (Math.floor(g / 2) + (base ? (g & 1 ? 0.27 : 0.73) : 0)) * P.stepRad - escapementAngle(t);
-        const c = Math.cos(ang), n = Math.sin(ang);
-        const far = (base ? 14.2 : g & 1 ? 18.4 : 16.2) * ui;
-        const l = (base ? 1.15 : 1.3) * ui;
-        DX += (c * far - DX) * k; DY += (n * far - DY) * k;
-        SX += ((base ? -n : c) * l - SX) * k; SY += ((base ? c : n) * l - SY) * k;
-        NEAR += (0.5 - NEAR) * k;
-        W = k > 0.5 ? 0.95 * ui : W;
-        A += (0.92 - A) * k; HEAT += (0.45 - HEAT) * k;
-      }
-    }
-    if (small > 0.01 && i % 4 > 1) A *= 1 - 0.62 * small;
-    // Nothing in front sits on the sight.
-    const off = Math.hypot(DX, DY);
-    if (NEAR > 0 && off < 5.5 * ui) A *= smooth(off / (5.5 * ui));
-    if (!still) {
-      // A fast hand streams it out: the further from the centre, the later it hears.
-      const late = 0.06 * Math.min(1.25, off / ball) * (0.55 + 0.9 * odd[i]);
-      let lx = -velX * late, ly = -velY * late;
-      const l = Math.hypot(lx, ly), cap = ball * 0.75 * (0.5 + 0.8 * odd[i]);
-      if (l > cap) { lx *= cap / l; ly *= cap / l; }
-      DX += lx; DY += ly;
-      const stretch = Math.min(1, Math.hypot(velX, velY) / 1100);
-      SX += (lx * 0.42 - SX) * stretch; SY += (ly * 0.42 - SY) * stretch;
-    }
+    const frac = u * JOINTS - j;
+    const spread = scatter[i] * (6 + 10 * u) * scale;
+    const slip = (odd[i] - 0.5) * 5 * scale;
+    DX = spine[o] + dx * frac - AFT_Y * spread + AFT_X * slip + wakeX * k * 0.42;
+    DY = spine[o + 1] + dy * frac + AFT_X * spread + AFT_Y * slip + wakeY * k * 0.42;
+    const close = odd[i] > 0.77;
+    const streak = close ? 0.28 : 0.10;
+    SX = dx * streak + wakeX * k * 0.042;
+    SY = dy * streak + wakeY * k * 0.042;
+    NEAR = close ? 0.5 : -0.5; INK = close ? 2 : 0;
+    W = -(close ? 0.86 : 0.53) * Math.max(0.86, scale);
+    const life = smooth(k * 9) * smooth((1 - k) * 4);
+    tint(hues[s], (close ? 0.62 : 0.22) * life * dim, close ? 0.65 : 0.2);
   }
   function looseInWorld(i) {
     placeLoose(i);
@@ -401,56 +435,117 @@ export function createLivingPointer() {
     X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
   }
 
-  const LEAN = 0.5;
+  const LEAN = 0.57;
   function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the mark, px
-    const px = m.wpp, low = -(m.radius * LEAN + m.r * 0.3) - 11 * px;
-    plane(m.x, 0, m.z, x * px, low + y * px, -m.r * 1.2);
+    const px = m.wpp, low = -(pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN + m.r * 0.3) - 11 * px;
+    plane(m.x, 0, m.z, x * px, low + y * px, pilotSight() ? 0 : -m.r * 1.2);
     lay(dx * px, dy * px, 0); W = w; DEEP = false;
     tint(WHITE, 1, 0.9); INK = 9;
   }
 
-  const markCount = (m) => (m.scout ? 14 : m.klass === 'hostile' ? 72 : (m.klass === 'friendly' ? 40 : 44)
-    + (m.hail ? 11 : 0) + (m.letter ? 3 : 0));
+  // In the pilot's optic the computer retains the lock. The big plane under
+  // a hull would streak across the camera on a point-blank pass.
+  const pilotSight = () => F.asleep || F.pilotView >= 0.5;
+  const markBody = (m) => pilotSight() ? 12 : m.scout ? 14 : m.klass === 'hostile' ? 72 : m.klass === 'friendly' ? 40 : 44;
+  const markCount = (m) => markBody(m) + (m.hail ? 11 : 0) + (m.letter ? 3 : 0);
+  const sightExtent = (m) => Math.max(18, Math.min(78, m.r * 1.16 / m.wpp + 7)) * (m.ready ? 0.88 : 1);
+  function pilotCorner(m, side, n) {
+    const px = m.wpp, reach = sightExtent(m);
+    const top = n < 3 ? 1 : -1, k = n % 3;
+    const cut = m.klass === 'hostile' ? 4 : m.klass === 'friendly' ? 2.4 : 0;
+    const length = Math.min(13, reach * 0.48), height = reach * 0.63;
+    const x0 = reach - (k === 0 ? length : k === 1 ? cut : 0);
+    const x1 = reach - (k === 0 ? cut : 0);
+    const y0 = height - (k === 2 ? cut : 0);
+    const y1 = height - (k === 2 ? length : k === 1 ? cut : 0);
+    plane(m.x, 0, m.z, side * (x0 + x1) * px * 0.5, top * (y0 + y1) * px * 0.5, 0);
+    lay(side * (x1 - x0) * px * 0.5, top * (y1 - y0) * px * 0.5, 0);
+    DEEP = false; W = k === 1 ? 1.24 : 0.94; HEAT = k === 1 ? 0.54 : 0.22;
+    A = m.scout ? 0.46 : m.out ? (k === 1 ? 0 : 0.53) : 0.96;
+  }
+  // Each facet is one of the same grains, pulled into a stroke in the tilted
+  // plane beneath the hull. Keep the far lip above the Foundry deck.
+  function facet(m, side, r, ax, ay, bx, by, width, alpha, heat) {
+    const deep = Math.min(16, m.r * 0.86);
+    const y = (ay + by) * 0.5, dy = (by - ay) * 0.5;
+    plane(m.x, 0, m.z, side * r * (ax + bx) * 0.5, r * LEAN * y - m.r * 0.30, deep * y);
+    lay(side * r * (bx - ax) * 0.5, r * LEAN * dy, deep * dy);
+    W = width; A = alpha; HEAT = heat;
+  }
   function placeMark(j) {
     const m = F.mark;
-    DEEP = true; INK = 7;
-    // Keep the vertical axis open. Two banks slide inward on a clean throw.
-    // The upper and lower teeth still pass behind and in front of the hull.
+    DEEP = true; INK = 5;
     const hostile = m.klass === 'hostile', friendly = m.klass === 'friendly';
-    const plain = m.scout ? 14 : hostile ? 72 : friendly ? 40 : 44;
+    const plain = markBody(m);
     if (j < plain) {
       const side = j & 1 ? 1 : -1, n = j >> 1;
-      const r = m.radius * (m.ready ? .88 : 1);
-      if (hostile || m.scout) {
-        // A bent rack, and on it six teeth of three grains biting at the hull.
-        const tooth = !m.scout && n >= 18, k = (n - 18) % 3;
-        const t = m.scout ? n / 3 - 1 : tooth ? Math.floor((n - 18) / 3) / 2.5 - 1 : n / 8.5 - 1;
-        const x = (tooth ? .87 - .055 * k : .92) + .2 * Math.abs(t);
-        plane(m.x, 0, m.z, side * r * x, r * t * .34 - m.r * .19, m.r * t * .65);
-        if (tooth) lay(side * r * .03, 0, 0); else lay(side * Math.sign(t) * r * .013, r * .022, m.r * .04);
-        W = tooth ? 1.5 - .4 * k : m.scout ? .85 : 1.32;
-        A = .98; HEAT = tooth ? .15 : .45;
+      const r = m.radius * (m.ready ? 0.88 : 1);
+      const detail = smooth((r / m.wpp - 16) / 24) * (F.asleep ? 0 : (1 - F.pilotView));
+      if (pilotSight()) {
+        pilotCorner(m, side, n);
+      } else if (m.scout) {
+        // First contact gives a hint, never the full silhouette of a lock.
+        const k = n + 1;
+        facet(m, side, r, arcX[k], arcY[k], arcX[k + 1], arcY[k + 1], 1.1, 0.9, 0.25);
+      } else if (hostile) {
+        if (n < 30) {
+          // The outside cuts are the acquisition shape. A smaller inverted
+          // crown interlocks with them as the hull fills more screen pixels.
+          const petal = Math.floor(n / 6), band = (n >> 1) % 3;
+          const centre = petal * 2 + 1, rim = petal * 2 + (n & 1) * 2;
+          const a = band === 2 ? 0.60 : 0.90;
+          const b = band === 2 ? 0.86 : band === 1 ? 0.68 : 1 + (petal % 2 ? 0.036 : 0.14) * detail;
+          const opacity = band === 0 ? 1 : band === 1 ? 0.74 * detail : 0.52 * detail;
+          if (band) INK = 2;
+          facet(m, side, r, arcX[rim] * a, arcY[rim] * a, arcX[centre] * b, arcY[centre] * b,
+            band ? 0.61 : 0.97, opacity, band ? 0.26 : 0.55);
+        } else {
+          const k = (n - 30) * 2;
+          const x = arcX[k] * 0.90, y = arcY[k] * 0.90;
+          const flare = F.reduced || F.calm ? 0.5 : 0.5 + 0.5 * Math.cos(4 * F.t - k * 0.55);
+          facet(m, side, r, x, y, x, y, 1.18 + 0.54 * flare * detail, 1, 0.45 + 0.42 * flare);
+        }
       } else if (friendly) {
-        const t = (Math.floor(n / 4) - 2) * .18;
-        plane(m.x, 0, m.z, side * r * (.89 + (n % 4) * .034), r * t - m.r * .19, t * m.r * 2);
-        lay(0, 0, 0); W = t === 0 ? 1.7 : 1; A = .93; HEAT = .4;
+        // Open blue crescents. The five fine pins point away from the hull.
+        const k = n % 10;
+        if (n < 10) facet(m, side, r, arcX[k], arcY[k], arcX[k + 1], arcY[k + 1], 1, 0.94, 0.25);
+        else {
+          const i = (k >> 1) * 2 + 1;
+          const outer = k & 1;
+          const x = arcX[i], y = arcY[i];
+          facet(m, side, r, x, y, x * (outer ? 1.14 : 1), y * (outer ? 1.14 : 1),
+            outer ? 0.8 : 1.6, outer ? 0.8 * detail : 0.98, outer ? 0.22 : 0.7);
+        }
+        if (m.out) A *= k & 1 ? 0.16 : 0.64;
       } else {
+        // Four square clasps around the load. Each corner folds back on
+        // itself like the split tip of the needle. A grey dash means too far.
         const end = n < 11 ? 1 : -1, k = n % 11;
-        const h = Math.max(0, k - 6), v = end * (.42 - .047 * Math.max(0, 6 - k));
-        plane(m.x, 0, m.z, side * r * (.95 - h * .05), r * v - m.r * .19, v * m.r * 2);
-        lay(h ? r * .026 : 0, h ? 0 : r * .025, 0);
-        W = 1; A = m.out ? (k & 1 ? .12 : .5) : .88; HEAT = m.out ? 0 : .15;
+        const opacity = m.out ? (k & 1 ? 0.10 : 0.53) : 0.94;
+        if (k < 4) {
+          const y = end * (0.28 + k * 0.13);
+          facet(m, side, r, 0.95, y, 0.95, y + end * 0.13, 1, opacity, 0.18);
+        } else if (k < 8) {
+          const x = 0.95 - (k - 4) * 0.09;
+          facet(m, side, r, x, end * 0.80, x - 0.09, end * 0.80, 1, opacity, 0.18);
+        } else if (k === 8) {
+          facet(m, side, r, 0.95, end * 0.80, 0.95, end * 0.80, 1.72, opacity, 0.7);
+        } else {
+          facet(m, side, r, 0.84, end * 0.63, k === 9 ? 0.84 : 0.65, end * (k === 9 ? 0.38 : 0.63),
+            0.65, opacity * detail * 0.72, 0.1);
+        }
       }
     }
     if (j >= plain) {
       const extra = j - plain;
       if (m.hail && extra < 11) {
         // Somebody will answer: a point with two arcs going out from it, over the top of the mark.
-        const px = m.wpp, high = m.radius * LEAN - m.r * 0.3 + 9 * px;
-        if (extra === 0) { plane(m.x, 0, m.z, 0, high, -m.r * 1.2); lay(0, 0, 0); W = 1.9; }
+        const px = m.wpp, high = (pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN - m.r * 0.3) + 9 * px;
+        const depth = pilotSight() ? 0 : -m.r * 1.2;
+        if (extra === 0) { plane(m.x, 0, m.z, 0, high, depth); lay(0, 0, 0); W = 1.9; }
         else {
           const n = (extra - 1) % 5, wide = extra > 5 ? 11 : 6.2, ang = Math.PI / 2 + (n - 2) * 0.42;
-          plane(m.x, 0, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, -m.r * 1.2);
+          plane(m.x, 0, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, depth);
           lay(-Math.sin(ang) * wide * 0.2 * px, Math.cos(ang) * wide * 0.2 * px, 0); W = 1;
         }
         DEEP = false; tint(WHITE, 1, 0.8); INK = 9;
@@ -489,7 +584,11 @@ export function createLivingPointer() {
     tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
   }
 
-  const CLAW = 8;
+  // A pair of hook-shaped glass blades. The heel grows out of the cable;
+  // the serrated shoulder sticks out behind the closing, tapered fingertip.
+  const talonAlong = [0.90, 0.20, 0.44, -0.46, -0.88];
+  const talonWide = [0, 0.65, 1.04, 0.78, 0.32];
+  const CLAW = 2 * (talonAlong.length - 1);
   /** Light running home along the Rope, toward the pilot. */
   const pulse = (u) => (F.reduced || F.calm || F.asleep ? 1 : 0.5 + Math.max(0, Math.sin((u + F.t * 0.9) * TAU)));
   function placeGrip(j) {
@@ -499,14 +598,17 @@ export function createLivingPointer() {
     R = ROPE_BLUE[0] + (ROPE_RED[0] - ROPE_BLUE[0]) * heat;
     G = ROPE_BLUE[1] + (ROPE_RED[1] - ROPE_BLUE[1]) * heat;
     B = ROPE_BLUE[2] + (ROPE_RED[2] - ROPE_BLUE[2]) * heat;
-    const shake = still ? 0 : heat * 0.35 * Math.sin(F.t * 47 + j * 2.3);
-    // Two bent fingers from the line, open toward the catch. The harder it pulls, the tighter they shut.
     const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1), size = 5 + 2 * g.heavy;
-    const wide = side * size * (1 - 0.35 * g.load) * Math.sin(0.35 + u * 1.75) + shake, along = size * (0.75 - 1.5 * u);
+    const shake = still ? 0 : heat * 0.30 * Math.sin(F.t * 47 + side);
+    const spread = side * (size * (1 - 0.35 * g.load) + shake);
+    const along = (talonAlong[k] + talonAlong[k + 1]) * size * 0.5;
+    const wide = (talonWide[k] + talonWide[k + 1]) * spread * 0.5;
     X = g.x + g.dx * along - g.dz * wide; Z = g.z + g.dz * along + g.dx * wide;
-    const turn = side * (1 - 0.35 * g.load) * Math.cos(0.35 + u * 1.75) * 1.75, l = size * 0.17;
-    HX = (-g.dx * 1.5 - g.dz * turn) * l; HZ = (-g.dz * 1.5 + g.dx * turn) * l;
-    W = 1.9 - 0.8 * u; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(-u * 0.3);
+    const da = (talonAlong[k] - talonAlong[k + 1]) * size * 0.5;
+    const dw = (talonWide[k] - talonWide[k + 1]) * spread * 0.5;
+    HX = g.dx * da - g.dz * dw; HZ = g.dz * da + g.dx * dw;
+    W = k === 3 ? -2.1 : k === 1 ? 1.75 : 1.15;
+    A = 0.98; HEAT = (0.32 + 0.26 * g.load) * pulse(-u * 0.46);
   }
 
   function placeChaser(j) {
@@ -627,12 +729,14 @@ export function createLivingPointer() {
       push[i * 2] = F.hands.ux * (16 + 14 * odd[i]); push[i * 2 + 1] = F.hands.uz * (16 + 14 * odd[i]);
     }
   }
-  let search = 0;
+  let search = P.looseMin - 1;
   function borrow() {
-    for (let n = 0; n < GRAINS; n++) {
-      search = search + 1 === GRAINS ? 0 : search + 1;
+    for (let n = P.looseMin; n < GRAINS; n++) {
+      search = search + 1 === GRAINS ? P.looseMin : search + 1;
       if (role[search] === LOOSE) return search;
     }
+    // The first awakening can spend the filaments too; there is no hand yet.
+    for (let i = 0; i < P.looseMin; i++) if (role[i] === LOOSE) return i;
     return -1;
   }
   const HOW_LONG = [0, P.markS, 0.13, 0.17, 0.22, 0, 0.06, 0];
@@ -698,6 +802,7 @@ export function createLivingPointer() {
     const { core: c, ship: s } = F, dt = F.dt;
     uniforms.uRes.value.set(F.width, F.height);
     if (F.reduced || F.asleep) { visitT = -1; chaseOn = false; }
+    if (F.pilotView > 0) visitT = -1;
     swim(F.reduced ? 0 : dt);
     openT += dt;
 
@@ -710,7 +815,7 @@ export function createLivingPointer() {
     }
     // A visit to the ship when things are quiet, or when the sight sweeps across the hull.
     if (visitT >= 0) { visitT += dt; if (visitT > P.visitS + 0.35 || F.crowd || !c.on || !s.on) visitT = -1; }
-    else if (c.on && s.on && !F.crowd && !F.asleep && !F.reduced && pourT < 0 && openT > P.openS) {
+    else if (c.on && s.on && !F.crowd && !F.asleep && !F.reduced && !F.pilotView && pourT < 0 && openT > P.openS) {
       const over = Math.hypot(c.x - s.x, c.z - s.z) < s.r + P.radiusPx * c.wpp;
       quiet += F.mark.on || F.hands.n ? 0 : dt * (over ? 4 : 1);
       if (quiet > P.visitEveryS) visit();
@@ -732,12 +837,17 @@ export function createLivingPointer() {
     assign();
     if (F.snap) run.fill(1); // nothing is still on its way in a picture the player comes back to
 
-    const looseShown = c.on && !F.asleep && !hush && pourT < 0 ? 1 : 0;
+    const looseShown = c.on && !F.asleep && !hush && pourT < 0 ? 1 - F.pilotView : 0;
     for (let i = 0; i < GRAINS; i++) {
       const o = i * 3;
       const free = role[i] === LOOSE;
-      if (run[i] < 1) run[i] = Math.min(1, run[i] + dt * pace[i]);
+      if (run[i] < 1) run[i] = F.pilotView === 1 && role[i] === MARK ? 1 : Math.min(1, run[i] + dt * pace[i]);
       if (free && run[i] >= 1) {
+        if (!looseShown) {
+          // Stowed. Keep a current launch point for a power, skip all mote work.
+          here[o] = c.x; here[o + 1] = 0; here[o + 2] = c.z; pass[i] = 0;
+          continue;
+        }
         looseInWorld(i);
         here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
         A *= looseShown; HX = SX; HY = SY; HZ = 0;
@@ -769,6 +879,16 @@ export function createLivingPointer() {
     F.hands.thrown = false;
 
     used = 0;
+    const m = F.mark;
+    if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
+      // No second draw or effect clock. The returning half of the swarm
+      // extinguishes its field as soon as the target is released.
+      const lead = owner[MARK][0], r = m.radius * (m.ready ? 0.88 : 1);
+      const focus = smooth((r / m.wpp - 15) / 21) * (1 - smooth(F.pilotView * 2));
+      const settled = lead < 0 ? 0 : smooth((run[lead] - 0.60) / 0.40);
+      put(SHAPE_ORBIT, m.x, 0, m.z, 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
+        m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), m.r * 0.30);
+    }
     for (let layer = 1; layer <= 3; layer++) {
       for (let i = 0; i < GRAINS; i++) if (pass[i] === layer) {
         const o = i * FLOATS, d = used * FLOATS;
@@ -782,7 +902,13 @@ export function createLivingPointer() {
       }
     }
     // The sight is last, so nothing the swarm does can ever cover it.
-    if (c.on) put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, 0, BLUE[0], BLUE[1], BLUE[2], F.fade, 0, 0, 0, 13);
+    if (c.on) {
+      const bloom = looseShown * (F.reduced ? 1 : smooth((openT - 0.36) / 0.46));
+      const tip = bloom > 0.22;
+      const glint = F.reduced || F.calm ? 0.78 : 0.80 + 0.20 * Math.sin(F.t * 3.8);
+      put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, tip ? glint : 0,
+        CYAN[0], CYAN[1], CYAN[2], F.fade, AFT_X, AFT_Y, 0, tip ? Math.max(26, 39 * scale) * bloom : 13);
+    }
     geometry.instanceCount = used;
     mesh.visible = used > 0;
     if (used) {

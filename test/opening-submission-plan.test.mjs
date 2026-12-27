@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stampOpeningReceipt } from '../src/render/openingScenePlan.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
+import { joinStandInBatch, syncStandInBatches } from '../src/render/standInBatch.js';
+import { buildScenePlan, stampOpeningReceipt } from '../src/render/openingScenePlan.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -1026,4 +1028,95 @@ test('production startup no longer invokes a hidden opening discovery render or 
     'the first-draw guard reads the receipt from the LoadSession picture group of its own instance state');
   assert.doesNotMatch(firstDrawGuard, /(?<!\.)\bstate\.render\.openingSubmission/,
     'drawPreparedFrame must use its renderer instance state after Continue');
+});
+
+test('opening seats a waiting ship batch without counting a marker as an authored hull', () => {
+  const scene = new THREE.Scene();
+  const pilot = productionMetadata(new THREE.Group());
+  pilot.add(mesh('pilot hull'));
+  const marker = new THREE.Group(), parts = new THREE.Group();
+  const silhouette = mesh('temporary surface');
+  silhouette.userData.authoredResolvingMarker = true;
+  parts.add(silhouette);
+  marker.userData.standInMergedGroup = parts;
+  marker.add(parts);
+  scene.add(pilot, marker);
+  const stray = mesh('StandIn_Batch');
+  stray.userData.authoredResolvingMarker = true;
+  scene.add(stray);
+  assert.ok(joinStandInBatch(scene, marker, marker));
+  assert.equal(syncStandInBatches(scene), 1);
+  const state = { render: {}, playerId: 1, entities: new Map(), run: { kind: 'adventure' } };
+  const owner = { _meshes: new Map([[1, pilot]]), _collectOpeningDerivedPoolRoots: () => [], _shadowDepthEnabled: () => false };
+  const plan = drain(buildScenePlan(owner, { state, scene, cam: {}, route: 'graph',
+    openingSubmissionCamera: () => null, openingRoster: () => openingResourceRosterFor(owner, state, scene) }));
+  assert.deepEqual(plan.drawLeaves.map(row => row.name), ['pilot hull']);
+  assert.deepEqual(plan.pooledResourceIdentitySets.geometryBufferIds, ['uuid:' + silhouette.geometry.uuid]);
+  assert.ok(plan.pooledResourceSubjects.some(draw => draw.isInstancedMesh && draw.geometry === silhouette.geometry));
+});
+
+test('a pool proxy returned to direct drawing without a graft rejoins the opening census', () => {
+  const scene = new THREE.Scene();
+  const root = productionMetadata(new THREE.Group());
+  const lamp = mesh('nav lamp');
+  root.add(lamp);
+  scene.add(root);
+  const state = { render: {} };
+  const roster = openingResourceRosterFor({ _meshes: new Map() }, state, scene);
+  lamp.isMesh = false;
+  lamp.userData.spacefaceInstanceProxy = true;
+  const hull = mesh('body');
+  root.add(hull);
+  const initial = drain(roster.refreshSteps());
+  const plan = createOpeningSubmissionPlan({ frame: initial, scene, candidates: [{ root, role: 'player' }] });
+  assert.deepEqual(initial.visible(scene).map(row => row.name), ['body']);
+  assert.ok(!initial.select([root]).includes(lamp));
+  lamp.isMesh = true;
+  lamp.userData = { spacefacePackagePoolCandidate: true };
+  const fresh = drain(roster.refreshSteps());
+  assert.ok(fresh.visible(scene).includes(lamp));
+  assert.ok(openingPlanIsCurrent(plan), 'restoring a sibling draw did not replace the prepared hull');
+  lamp.isMesh = false;
+  lamp.userData = { spacefaceInstanceProxy: true };
+  assert.deepEqual(drain(roster.refreshSteps()).visible(scene).map(row => row.name), ['body']);
+  assert.ok(openingPlanIsCurrent(plan));
+  hull.geometry = hull.geometry.clone();
+  assert.equal(openingPlanIsCurrent(plan), false, 'changing the prepared geometry must still refuse publication');
+});
+
+test('portrait opening includes the whole rigid hull group that Three submits at the screen edge', () => {
+  const scene = new THREE.Scene();
+  const ship = productionMetadata(new THREE.Group());
+  const hull = mesh('hull'), lamp = mesh('starboard lamp'), hidden = mesh('dark'), masked = mesh('other layer');
+  lamp.position.x = 4;
+  hidden.visible = false;
+  masked.layers.set(1);
+  const off = new THREE.MeshBasicMaterial();
+  off.visible = false;
+  const dark = mesh('material off', off);
+  const grouped = mesh('group off', [off, new THREE.MeshBasicMaterial()]);
+  grouped.geometry.clearGroups();
+  grouped.geometry.addGroup(0, 3, 0);
+  dark.position.x = grouped.position.x = 4;
+  ship.add(hull, lamp, hidden, masked, dark, grouped);
+  ship.position.set(0, 0, -10);
+  scene.add(ship);
+  freezeStaticChildMatrices(ship);
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 1000);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  const view = { frustum, layers: camera.layers };
+  assert.ok(ship.sfRigidGroup);
+  assert.ok(!frustum.intersectsObject(lamp));
+  assert.ok(frustum.intersectsSphere(ship.sfRigidGroup.sphere.clone().applyMatrix4(ship.matrixWorld)));
+  const roster = openingResourceRosterFor({ _meshes: new Map() }, { render: {} }, scene);
+  const frame = drain(roster.refreshSteps());
+  const plan = createOpeningSubmissionPlan({ frame, scene, camera: view, candidates: [{ root: ship, role: 'player' }] });
+  assert.deepEqual(plan.drawLeaves.map(row => row.name), ['hull', 'starboard lamp']);
+  assert.ok(plan.resourceIdentitySets.geometryBufferIds.includes('uuid:' + lamp.geometry.uuid));
+  grouped.geometry.addGroup(3, 3, 1);
+  assert.deepEqual(frame.visible(scene, view).map(row => row.name), ['hull', 'starboard lamp', 'group off']);
+  ship.position.x = 40;
+  scene.updateMatrixWorld(true);
+  assert.equal(frame.visible(scene, view).length, 0);
 });

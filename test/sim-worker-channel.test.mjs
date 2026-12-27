@@ -674,6 +674,8 @@ test('shutdown before boot terminates at once and a late handshake posts no init
 
   channel.shutdown('retire-before-boot');
 
+  assert.equal(channel.simInitParts, null, 'the retired channel releases the shared tables');
+  assert.equal(channel.saveHost, null);
   assert.equal(worker.terminations, 1, 'a never-booted worker is terminated at once, not queued behind init');
   assert.equal(worker.terminated, true);
   assert.equal(worker.onmessage, null);

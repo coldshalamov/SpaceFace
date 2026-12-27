@@ -3,10 +3,13 @@ import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Scene } from 'three';
+import { Scene, SpotLight } from 'three';
 import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
 import { resolveLookMood, resolveLookMoodId } from '../src/data/lookMoods.js';
 import { createCryoSet } from '../src/render/arenaSets/cryoSet.js';
+import { ICE_CEILING_Y, seatedCryoProps } from '../src/render/arenaSets/cryoIce.js';
+import { isGlacier, pressureRidges } from '../src/render/arenaSets/cryoGlacier.js';
+import { CRYO_SPACE_LEVEL } from '../src/data/cryoLevel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -18,8 +21,126 @@ import {
 } from '../src/data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
 import { resolveDeepFieldStructureRecipe } from '../src/render/deepFieldStructureRecipes.js';
+
+test('the bergs rise through the ice at varied heights without shifting their physical footprints', () => {
+  const { setpieces } = CRYO_SPACE_LEVEL();
+  const dressed = seatedCryoProps(setpieces);
+  const peaks = new Set();
+  for (const [i, original] of setpieces.entries()) {
+    const prop = dressed[i].prop;
+    if (original.toys[0]?.spaceStructure !== 'rim') {
+      assert.equal(dressed[i], original);
+      continue;
+    }
+    for (const key of ['x', 'z', 'fit', 'yaw']) assert.equal(prop[key], original.prop[key]);
+    assert.equal(original.prop.y, 0);
+    assert.ok(prop.y < 0);
+    if (prop.file === 'place_rock_ice_monolith') {
+      assert.ok(prop.y < ICE_CEILING_Y);
+      assert.ok(prop.y + prop.height > 0);
+      peaks.add(Math.round(prop.y + prop.height));
+    }
+  }
+  assert.ok(peaks.size >= 8);
+});
 import { STELLAR_FORMATIONS, stellarFormationIndex } from '../src/render/deepFieldStars.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
+
+test('Cryo splits the wreck on its actual collision faces and opens its roof for the overhead pilot', async () => {
+  const { islands, corridors } = CRYO_SPACE_LEVEL();
+  const corridor = corridors.find(c => c.id === 'cathedral-corridor');
+  const lamp = new SpotLight();
+  const stage = createCryoSet(new Scene(), { nocturne: { playerHeadlight: lamp } });
+  try {
+    await stage.ready;
+    const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
+    const rays = stage.root.getObjectByName('SF_Cryo_LampDust');
+    assert.deepEqual(hull.position.toArray(), [islands.cathedral.x, 0, islands.cathedral.z]);
+    assert.equal(rays, undefined, 'a camera-facing sheet cannot stand in for dust');
+    assert.equal(hull.material.depthWrite, true);
+    assert.equal(hull.material.transparent, false);
+    assert.equal(hull.material.uniforms.uWreckLight.value.isData3DTexture, true);
+    assert.equal(hull.receiveShadow, true);
+    const { position, color, uv } = hull.geometry.attributes;
+    let roof = 0, exposed = 0;
+    let quarantine = 0, suspended = 0;
+    let face = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const z = Math.abs(position.getZ(i)), y = position.getY(i);
+      assert.ok(Number.isFinite(z) && Number.isFinite(y));
+      const u = uv.getX(i), v = uv.getY(i);
+      assert.ok(u >= 0 && u <= 1 && v >= 0 && v <= 1, 'atlas coordinate outside the two plates');
+      if (u > .5) quarantine++;
+      if (color.getY(i) <= -8) {
+        suspended++;
+        assert.ok(color.getZ(i) > .5 && y > 10, 'the hoist must cut away overhead');
+      }
+      if (color.getZ(i) > 0.5) {
+        if (z < corridor.halfWidth) { roof++; assert.ok(y > 10, 'an arch hangs into the flight path'); }
+      } else if (z < corridor.halfWidth - 0.01) {
+        assert.ok(y < -10, 'solid metal obscures the pilot within the playable opening');
+        exposed++;
+      } else if (Math.abs(y) < 5) face = Math.min(face, z);
+    }
+    assert.ok(roof > 0 && exposed > 0);
+    assert.ok(quarantine > suspended && suspended > 0);
+    assert.ok(Math.abs(face - corridor.halfWidth) < 0.01);
+    const { uniforms } = hull.material;
+    assert.equal(uniforms.uBowSource.value, lamp.position);
+    assert.equal(uniforms.uBowTarget.value, lamp.target.position);
+    stage.frame(0.08);
+    const t = uniforms.uClock.value;
+    assert.ok(t > 0 && uniforms.uBowGain.value > 0);
+    lamp.intensity = 0;
+    stage.frame(0.08, { flashReduce: true });
+    stage.frame(0.08, { motionReduce: true });
+    assert.equal(uniforms.uBowGain.value, 0);
+    assert.equal(uniforms.uClock.value, t);
+    assert.equal(uniforms.uCircuit.value.y, 1);
+    hull.onBeforeRender();
+    assert.equal(uniforms.uBowGain.value, 0);
+    assert.equal(uniforms.uShadowEncoding.value, -1);
+  } finally {
+    stage.dispose();
+    lamp.dispose();
+  }
+});
+
+test('the colony responds to the bow in the re-centred aisle, then settles after it sweeps past', async t => {
+  const lamp = new SpotLight(0xffffff,1450);
+  const stage = createCryoSet(new Scene(),{ nocturne:{ playerHeadlight:lamp } });
+  t.after(()=>{ stage.dispose(); lamp.dispose(); });
+  await stage.ready;
+  const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
+  const { uInstinct, uClock } = hull.material.uniforms;
+  const eye = uInstinct.value;
+  const shift = { toLocal(p,out) { out.x=p.x+870; out.z=p.z-170; } };
+  const aim = (x,z) => {
+    lamp.position.set(870-130+x,6,hull.position.z-170);
+    lamp.target.position.set(870-130,4,hull.position.z-170+z);
+  };
+  const advance = n => { while (n-- > 0) stage.frame(1/30,{ membrane:shift }); };
+  aim(-23,-110);
+  advance(10);
+  assert.ok(eye.x>.9 && eye.y<0);
+  assert.ok(eye.z>0 && eye.z<eye.x,'the reflected pulse follows the aperture');
+  aim(23,-110);
+  advance(14);
+  assert.ok(eye.y>0);
+  aim(0,110);
+  advance(12);
+  assert.ok(eye.x<.41 && eye.z>eye.x,'do not blink out the instant the lamp turns');
+  aim(0,-110);
+  const now=uClock.value;
+  stage.frame(.09,{ membrane:shift, motionReduce:true });
+  assert.equal(uClock.value,now);
+  assert.equal(eye.y,0);
+  assert.equal(eye.x,eye.z);
+  lamp.intensity=0;
+  advance(80);
+  assert.ok(eye.x<.01 && eye.z<.02);
+  assert.ok(hull.geometry.index.count/3 < 19000);
+});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -81,4 +202,31 @@ test('Cryo stands under its own split ice shelf and drops the shared sector\'s w
     assert.ok((n & 0xff) > (n >> 16), `${hex} reads cold (blue over red)`);
   }
   assert.ok(formation.anchor[0] < 0, 'the stream sits left, clear of the ice shelf breaking in from the right');
+});
+
+test('fractured pressure ridges fit all the existing rim bodies without a second set of round rocks', async t => {
+  const level = CRYO_SPACE_LEVEL();
+  const pieces = seatedCryoProps(level.setpieces).filter(isGlacier);
+  const stage = createCryoSet(new Scene());
+  t.after(()=>stage.dispose());
+  await stage.ready;
+  const ridge = stage.root.getObjectByName('SF_Cryo_PressureRidge');
+  const shelf = stage.root.getObjectByName('cryo-ice');
+  assert.equal(pieces.length,16);
+  assert.equal(ridge.material.uniforms.uPressure.value,shelf.material.uniforms.uPressure.value);
+  assert.equal(ridge.material.uniforms.uFossil.value,shelf.material.uniforms.uFossil.value);
+  assert.equal(pressureRidges([]),null);
+  const { position:p } = ridge.geometry.attributes;
+  const reach = new Map(pieces.map(piece=>[piece,[-Infinity,Infinity]]));
+  for(let i=0;i<p.count;i++) {
+    const piece = pieces.find(({prop,toys})=>Math.hypot(p.getX(i)-prop.x,p.getZ(i)-prop.z)<toys[0].radius);
+    assert.ok(piece,'preserve the clear space between collision bodies');
+    const span = reach.get(piece);
+    span[0]=Math.max(span[0],p.getY(i));
+    span[1]=Math.min(span[1],p.getY(i));
+  }
+  for(const [hi,lo] of reach.values()) {
+    assert.ok(hi > 50 && lo < ICE_CEILING_Y,'a ridge straddles the flight and ice planes');
+  }
+  assert.ok(ridge.geometry.index.count/3 < 12000);
 });

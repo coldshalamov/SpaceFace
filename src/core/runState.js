@@ -402,11 +402,13 @@ export function isSwarmRun(run) {
 }
 
 export function liveSwarmRun(state) {
-  return isSwarmRun(state?.run) ? liveSurvivalRun(state) : null;
+  const run = state?.run;
+  return isSwarmRun(run) ? validatedLiveRun(state, run) : null;
 }
 
 export function liveSwarmRunUntilEnded(state) {
-  return state?.run?.phase === 'ended' ? null : liveSwarmRun(state);
+  const run = state?.run;
+  return isSwarmRun(run) && run.phase !== 'ended' ? validatedLiveRun(state, run) : null;
 }
 
 // The one gate for a Swarm run content may still fire in: survival kind, Swarm ruleset, and a
@@ -428,8 +430,11 @@ export function isLiveSurvivalRun(state) {
 
 export function liveSurvivalRun(state) {
   const run = state?.run;
-  if (run?.kind !== 'survival' || run.phase === 'inactive') return null;
-  return validateRunStateForTick(run, state.tick).ok ? run : null;
+  return run?.kind === 'survival' ? validatedLiveRun(state, run) : null;
+}
+
+function validatedLiveRun(state, run) {
+  return run.phase !== 'inactive' && validateRunStateForTick(run, state.tick).ok ? run : null;
 }
 
 export function canTransition(fromPhase, toPhase) {

@@ -1,3 +1,4 @@
+import { nav } from '../screenNavigation.js';
 import { formatCredits } from '../../core/numberFormat.js';
 import { authoredCinderRoute, cinderJournalAction, CINDER_TAG } from '../../missions/cinderRoute.js';
 import { worksNextStep } from '../../data/worksContractWords.js';
@@ -442,15 +443,6 @@ function wordText(label) {
     .replace(/\b(ending|route) ([a-e])(?![a-z0-9])/g, (whole, word, letter) => word + ' ' + letter.toUpperCase())
     // Roman numerals keep their case: "Act I", "Act IV".
     .replace(/\b(i|ii|iii|iv|v|vi|vii|viii|ix|x)\b/g, (whole) => whole.toUpperCase());
-}
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
 }
 
 function prettyId(value, fallback = 'Target') {
@@ -2589,8 +2581,7 @@ export const missionLogScreen = {
     back.type = 'button';
     back.setAttribute('aria-label', 'Close Mission Log');
     back.addEventListener('click', () => {
-      const mgr = getManager(ctx);
-      if (mgr) mgr.popScreen();
+      nav(ctx, 'popScreen');
     });
     foot.appendChild(back);
     rootEl.appendChild(foot);
@@ -2837,8 +2828,7 @@ export const missionLogScreen = {
 
   onKey(ev) {
     if (isMissionLogKey(ev)) {
-      const mgr = getManager(this._ctx);
-      if (mgr) mgr.popScreen();
+      nav(this._ctx, 'popScreen');
       return true; // consumed
     }
     return false;

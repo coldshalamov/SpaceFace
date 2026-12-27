@@ -28,9 +28,9 @@ import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/rend
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import {
-  checkOpeningGpuResult, createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
+  checkOpeningGpuResult, createOpeningLoadingAdmission, waitForOpeningFirstPicture,
   waitForOpeningFirstPictureWithSingleOwnerRetry, OPENING_GPU_ABORT_REASONS, openingGpuAbortReason,
-  holdOpeningPresentationUntilPaint, openingLoadingModeResetAction, publishRequirementReadiness,
+  holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   admitRequiredOpeningShipMeshes,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
@@ -876,52 +876,50 @@ function fixture(overrides = {}, seed = null) {
   return { state, calls };
 }
 
-test('a strict sector receipt admits the current picture once and still drains the pending warm work', async () => {
-  const { state, calls } = fixture();
-  const render = state.render;
-  const capture = render.captureOpeningSubmissionPlan;
-  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
-  render.prepareLiveSectorBeforeFlight = async ({ isActive }) => ({
-    exactFirstPicture: true,
-    ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
-  });
-  render.drainPendingPipelineAdmissions = async () => {
-    assert.notEqual(getLoadSession(render).picture.ready, true, 'the picture is not ready while the warm work drains');
-    calls.push('warm');
-    return { remainingCount: 0 };
-  };
-
-  assert.equal(await waitForOpeningFirstPicture(state), true);
-  assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources', 'warm']);
-  assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, true);
-  assert.equal(getLoadSession(render).picture.ready, true);
+test('cold and resident sectors each precede one strict capture, residency and warm drain', async () => {
+  for (const resident of [false, true]) {
+    const { state, calls } = fixture();
+    const render = state.render;
+    const session = getLoadSession(render);
+    const capture = render.captureOpeningSubmissionPlan;
+    let plan;
+    render.captureOpeningSubmissionPlan = () => (session.picture.plan = plan = capture());
+    render.prepareLiveSectorBeforeFlight = async ({ isActive }) => {
+      assert.ok(isActive());
+      calls.push('sector');
+      return resident ? { skipped: true, reason: 'session-recook-keep-gpu', rehearse() {
+        assert.notEqual(session.picture.ready, true);
+        calls.push('rehearse');
+      } } : { skipped: false };
+    };
+    render.drainPendingPipelineAdmissions = async () => {
+      assert.notEqual(session.picture.ready, true);
+      calls.push('warm');
+      return { remainingCount: 0 };
+    };
+    assert.equal(await waitForOpeningFirstPicture(state, { isActive: () => true }), true);
+    assert.deepEqual(calls, ['begin', 'sector', 'seal', 'capture', 'submission', 'resources',
+      ...(resident ? ['rehearse'] : []), 'warm']);
+    assert.equal(session.census.requiredPackageAdmission.ready, true);
+    assert.equal(session.picture.plan, plan);
+    assert.equal(session.requirement.snapshot().prepared, true);
+    assert.ok(openingFirstPictureIsReady(state));
+  }
 });
 
-// B4 (outermost-only publication): the nested strict helper inside the sector
-// cook must NOT certify `prepared` while the outer wait still owes its
-// post-opening pipelines. Publication happens only at the outer authority.
-test('a nested strict sector helper cannot publish prepared before the outer post-opening settle', async () => {
+test('post-opening work must finish before the current picture is published', async () => {
   const { state, calls } = fixture();
   const render = state.render;
-  const capture = render.captureOpeningSubmissionPlan;
-  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
-  render.prepareLiveSectorBeforeFlight = async ({ isActive }) => ({
-    exactFirstPicture: true,
-    ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
-  });
-  let finishPostOpening;
-  render.preparePostOpeningPipelines = () => new Promise((resolve) => { finishPostOpening = resolve; });
-
+  const post = Promise.withResolvers();
+  const reached = Promise.withResolvers();
+  render.preparePostOpeningPipelines = () => { reached.resolve(); return post.promise; };
   const opening = waitForOpeningFirstPicture(state);
-  // Let the nested strict drain finish; the outer wait then blocks on the
-  // still-pending post-opening pipelines.
-  for (let i = 0; i < 50 && !calls.includes('resources'); i++) await new Promise((r) => setImmediate(r));
-  assert.ok(calls.includes('resources'), 'the nested strict work ran');
-  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  await Promise.race([reached.promise, opening]);
+  assert.ok(calls.includes('resources'));
   const requirement = getLoadSession(render).requirement;
-  assert.equal(requirement.snapshot().prepared, false,
-    'nested strict completion must not certify prepared while outer gates remain');
-  finishPostOpening({ ok: true });
+  assert.equal(requirement.snapshot().prepared, false);
+  assert.equal(openingFirstPictureIsReady(state), false);
+  post.resolve({ ok: true });
   assert.equal(await opening, true);
   assert.equal(requirement.snapshot().prepared, true, 'the outer authority publishes after every gate settles');
 });
@@ -1020,10 +1018,7 @@ test('joined wrapper attempts share one run and bind failure to its requirement 
   assert.equal(requirement.snapshot().failure.code, 'JOINED_BOOM');
 });
 
-// B3 (mobile freeze ownership): a matching replacement installed while the
-// helper awaits capture is NOT this route's failure target — only a
-// requirement the route itself created may be re-bound at freeze.
-test('mobile freeze does not adopt a replacement requirement it did not create (B3)', async () => {
+test('replacing the requirement during capture aborts before the strict drain', async () => {
   const { state } = fixture();
   const render = state.render;
   let replacement = null;
@@ -1039,23 +1034,18 @@ test('mobile freeze does not adopt a replacement requirement it did not create (
     throw Object.assign(new Error('drain boom'), { code: 'DRAIN_BOOM' });
   };
   await assert.rejects(
-    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
-    /superseded/);
-  assert.equal(drained, false, 'the stale helper stops before draining into the replacement');
+    waitForOpeningFirstPicture(state),
+    { name: 'AbortError', message: /superseded/ });
+  assert.equal(drained, false, 'the superseded wait stops before draining into the replacement');
   assert.ok(replacement);
   assert.equal(replacement.snapshot().failure, null,
-    'the replacement never receives the old helper\'s failure');
+    'the replacement never receives the old wait\'s failure');
   assert.equal(replacement.verdict().kind, 'pending');
   assert.equal(replacement.snapshot().requiredUnits, 1,
-    'the stale helper never recaptured/freezed the replacement\'s membership');
+    'the superseded wait never froze the replacement\'s membership');
 });
 
-// B3 (Astra #5): a MISMATCHED replacement (different key) installed while
-// the stale helper awaits must survive untouched — ownership is established
-// BEFORE the creation branch, so the stale helper never creates over it.
-// The drain here is the REAL flightCook.submit, and a strict submit with
-// no originating owner refuses before any work.
-test('mismatched mobile replacement survives; real flightCook refuses ownerless strict submit (B3)', async () => {
+test('a different arrival survives replacement; real flightCook refuses ownerless strict submit (B3)', async () => {
   const { state } = fixture();
   const render = state.render;
   const session = getLoadSession(render);
@@ -1084,15 +1074,15 @@ test('mismatched mobile replacement survives; real flightCook refuses ownerless 
     return flightCook.submit(plan, options);
   };
   await assert.rejects(
-    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
-    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
-  assert.equal(drainCalls, 0, 'the stale helper stops before the real drain');
+    waitForOpeningFirstPicture(state),
+    { name: 'AbortError', message: /superseded/ });
+  assert.equal(drainCalls, 0, 'the superseded wait stops before the real drain');
   assert.ok(replacement);
   assert.equal(replacement.snapshot().cancelled, null,
     'the mismatched replacement was NOT cancelled/superseded by stale-helper creation');
   assert.equal(replacement.verdict().kind, 'pending');
   assert.equal(replacement.snapshot().requiredUnits, 1,
-    'the stale helper never recaptured the replacement membership');
+    'the superseded wait never recaptured the replacement membership');
   // Real submit, strict, no originating owner: refused before any work.
   await assert.rejects(
     flightCook.submit({
@@ -1103,46 +1093,21 @@ test('mismatched mobile replacement survives; real flightCook refuses ownerless 
     (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
 });
 
-// B4 (Astra #5): standalone sector with NO pre-existing requirement — the
-// helper creates the requirement, and that ONE owner travels out on the
-// result so the renderer exit publishes it. Ownerless publication fails.
-test('standalone strict helper publishes its own created requirement (B4)', async () => {
-  const { state } = fixture();
-  const render = state.render;
-  const capture = render.captureOpeningSubmissionPlan;
-  render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
-  const admitted = await prepareMobileOpeningFirstPicture(render, { state, strict: true });
-  assert.ok(admitted.publicationRequirement, 'the helper-created owner travels out');
-  assert.equal(admitted.publicationRequirement, getLoadSession(render).requirement);
-  assert.equal(admitted.publicationRequirement.snapshot().prepared, true,
-    'standalone publication landed — never success-covered without an owner');
-  await assert.rejects(
-    publishRequirementReadiness(render, 0, null),
-    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
-});
-
-// B3 (Astra #6): REAL session rebind — the same requirement object is
-// rebound onto a replacement session mid-helper (the Retry-transfer
-// shape). Object identity alone must not pass: the stale helper stops
-// and never freezes/mutates the rebound requirement.
-test('same-object session rebind fails the helper stale check (B3)', async () => {
+test('Retry transfer during capture cannot freeze the same requirement on a new session', async () => {
   const { state } = fixture();
   const render = state.render;
   const session = getLoadSession(render);
-  const requirement = session.beginRequirement({
-    generation: 1, arrival: 'helios', contextEpoch: null, units: [{ id: 'leaf:entry' }],
-  });
-  // Production Retry topology: reopen with the live launch identity, then
-  // the replay's REAL session replacement carries the requirement onto
-  // the INSTALLED next session (token + generation + arrival bound).
-  requirement.fail('submission', new Error('entry failure'));
-  requirement.retry({ generation: 1, arrival: 'helios', contextEpoch: null });
+  let requirement;
   let drainCalls = 0;
   render.drainOpeningSubmissionPlan = async () => {
     drainCalls += 1;
     return { ok: true };
   };
   render.captureOpeningSubmissionPlan = () => {
+    // Reopen here: the wait acknowledges any earlier replay at entry.
+    requirement = session.requirement;
+    requirement.fail('submission', new Error('entry failure'));
+    requirement.retry({ generation: 1, arrival: 'helios', contextEpoch: null });
     replaceLoadSession(state.render, state, {
       reason: 'mode-loading', generation: 1, carryArrival: 'helios',
       carryToken: requirement.snapshot().replayToken,
@@ -1150,22 +1115,19 @@ test('same-object session rebind fails the helper stale check (B3)', async () =>
     return { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
   };
   await assert.rejects(
-    prepareMobileOpeningFirstPicture(render, { state, strict: true }),
-    (error) => error?.code === 'OPENING_EXACT_OWNER_INACTIVE');
-  assert.equal(drainCalls, 0, 'the stale helper never reaches the drain');
+    waitForOpeningFirstPicture(state),
+    { name: 'AbortError', message: /superseded/ });
+  assert.equal(drainCalls, 0, 'the superseded wait never reaches the drain');
   assert.equal(requirement.snapshot().ownerSession, getLoadSession(render),
     'the requirement belongs to the INSTALLED live session (production carry topology)');
   assert.equal(requirement.snapshot().frozen, false,
-    'the stale helper never recaptured/froze the rebound requirement');
+    'the superseded wait never recaptured/froze the rebound requirement');
   assert.equal(requirement.verdict().kind, 'pending',
     'the rebound successor received no stale verdict');
   assert.equal(requirement.snapshot().cancelled, null);
 });
 
-// B4 (Astra #6): standalone strict admission WITH a populated ship cohort
-// — the helper runs the ship admission producer itself, and the deferred
-// renderer-exit publication lands on the helper's owner.
-test('standalone helper admits a populated ship cohort before publication (B4)', async () => {
+test('the opening gate admits a populated ship cohort before publication', async () => {
   const { state } = fixture();
   const render = state.render;
   const session = getLoadSession(render);
@@ -1180,18 +1142,9 @@ test('standalone helper admits a populated ship cohort before publication (B4)',
   render.prepareRequiredOpeningShipMeshes = ({ isActive }) => admitRequiredOpeningShipMeshes(cohort, {
     render, isActive, rootFor: () => root, isBound: () => true, admit: async () => true,
   });
-  const admitted = await prepareMobileOpeningFirstPicture(render, {
-    state, strict: true, deferPublication: true,
-  });
-  assert.ok(admitted.publicationRequirement, 'the helper owner travels out');
-  assert.equal(admitted.publicationRequirement.snapshot().prepared, false,
-    'deferred: nothing publishes before the renderer exit');
-  // The deferred renderer exit, composed exactly as production does it.
-  const published = await publishRequirementReadiness(
-    render, state.contextRestoreSeq ?? null, admitted.publicationRequirement);
-  assert.equal(published, true, 'renderer-exit publication lands');
-  assert.equal(admitted.publicationRequirement.snapshot().prepared, true,
-    'the populated standalone picture prepares — ships admitted by the producer');
+  assert.equal(await waitForOpeningFirstPicture(state), true);
+  assert.equal(session.requirement.snapshot().prepared, true);
+  assert.ok(openingFirstPictureIsReady(state));
 });
 
 // B3/B4 (Astra #8): a successor session must NOT join the previous
@@ -1208,7 +1161,7 @@ test('successor session does not join the previous session outer wait (B3/B4)', 
   render.prepareLiveSectorBeforeFlight = async () => {
     sectorCalls += 1;
     await gate;
-    return { exactFirstPicture: true };
+    return { skipped: false };
   };
   const first = waitForOpeningFirstPicture(state);
   const firstRequirement = getLoadSession(render).requirement;
@@ -1249,42 +1202,13 @@ test('a retryable rejected sector cook is retired before recapture recooks (B3)'
     if (sectorCalls === 1) {
       throw Object.assign(new Error('owner went inactive'), { code: 'OPENING_EXACT_OWNER_INACTIVE' });
     }
-    return {
-      exactFirstPicture: true,
-      ...await prepareMobileOpeningFirstPicture(render, { state, strict: true, isActive }),
-    };
+    return { skipped: false };
   };
   const ready = await waitForOpeningFirstPictureWithSingleOwnerRetry(state, { isTransitionCurrent: () => true });
   assert.equal(ready, true);
   assert.equal(sectorCalls, 2, 'recapture recooked instead of reusing the rejected sector promise');
 });
 
-test('the outer gate runs its strict path for lenient, unrecognized or stale sector receipts', async () => {
-  for (const reason of ['lenient', 'unrecognized', 'plan', 'context']) {
-    const { state, calls } = fixture();
-    const render = state.render;
-    const capture = render.captureOpeningSubmissionPlan;
-    const drain = render.drainOpeningSubmissionPlan;
-    render.captureOpeningSubmissionPlan = () => (getLoadSession(render).picture.plan = capture());
-    render.drainOpeningSubmissionPlan = (plan, options) => {
-      if (options) return drain(plan, options);
-      calls.push('lenient');
-      return { ok: true };
-    };
-    const strict = reason !== 'lenient';
-    const cooked = await prepareMobileOpeningFirstPicture(render, { state, strict });
-    if (reason === 'unrecognized') cooked.exactOpeningReceipt = { ...cooked.exactOpeningReceipt };
-    if (reason === 'plan') getLoadSession(render).picture.plan = { ...getLoadSession(render).picture.plan };
-    if (reason === 'context') state.contextRestoreSeq = 1;
-    getLoadSession(render).promises.openingLiveSector = Promise.resolve({ exactFirstPicture: true, ...cooked });
-
-    assert.equal(await waitForOpeningFirstPicture(state), true, reason);
-    assert.deepEqual(calls, [
-      'seal', 'capture', strict ? 'submission' : 'lenient', 'resources',
-      'begin', 'seal', 'capture', 'submission', 'resources',
-    ], reason);
-  }
-});
 
 test('loading snapshots references and admits an authored subject while another is still preparing', async () => {
   const a = { id: 1 }, b = { id: 2 };
@@ -1763,14 +1687,14 @@ test('a completed picture cannot authorize a different context, sector, run or r
 });
 
 test('incomplete plans, partial residency and failed resources cannot accept flight', async () => {
-  for (const override of [
-    { captureOpeningSubmissionPlan: () => ({ complete: false }) },
-    { prepareOpeningGpuResources: async () => ({ skipped: true, reason: 'loading-budget' }) },
-    { prepareOpeningGpuResources: async () => ({ skipped: false, partial: true }) },
-    { prepareOpeningGpuResources: async () => { throw new Error('required ship.glb missing'); } },
+  for (const [override, failure] of [
+    [{ captureOpeningSubmissionPlan: () => ({ complete: false }) }, /opening submission plan is incomplete/],
+    [{ prepareOpeningGpuResources: async () => ({ skipped: true, reason: 'loading-budget' }) }, /Required opening GPU resources were not admitted/],
+    [{ prepareOpeningGpuResources: async () => ({ skipped: false, partial: true }) }, /Required opening GPU resources were not admitted/],
+    [{ prepareOpeningGpuResources: async () => { throw new Error('required ship.glb missing'); } }, /required ship\.glb missing/],
   ]) {
     const { state } = fixture(override);
-    await assert.rejects(waitForOpeningFirstPicture(state), /incomplete|loading-budget|did not complete|ship.glb missing/);
+    await assert.rejects(waitForOpeningFirstPicture(state), failure);
     assert.notEqual(getLoadSession(state.render).census.requiredPackageAdmission?.status, 'accepted');
     assert.notEqual(getLoadSession(state).picture.ready, true);
   }

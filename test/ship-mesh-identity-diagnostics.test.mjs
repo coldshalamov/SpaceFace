@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import * as THREE from 'three';
-import { createShipMeshIdentityObserver, bindShipMeshIdentityObserver } from '../scripts/lib/shipMeshIdentityDiagnostics.mjs';
+import { bindShipMeshIdentityObserver } from '../scripts/probe-ship-visual-stability.mjs';
+import { createShipMeshIdentityObserver } from '../scripts/lib/shipMeshIdentityDiagnostics.mjs';
 const context = { entityId: 356, generation: 1, lodLevel: 'lod0' };
 function mesh(name) { const m = new THREE.Mesh(); m.name = name; return m; }
 

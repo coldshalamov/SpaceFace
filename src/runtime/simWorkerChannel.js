@@ -615,6 +615,12 @@ class WorkerChannel {
       this.raw.onmessageerror = null;
     }
     try { (this.raw ?? this.adapter)?.terminate?.(); } catch { /* already gone */ }
+    // A retired channel can outlive its worker through a rejected launch or a
+    // cached handle. Do not keep the shared simulation tables or host alive.
+    this.simInitParts = this.physicsModules = null;
+    this.unsubscribeMessage = this.unsubscribeError = null;
+    this.adapter = this.saveHost = null;
+    this.byeTimer = undefined;
   }
 }
 
@@ -666,6 +672,9 @@ export class SimWorkerHost {
   lifecycleGeneration = 0;
 
   get current() { return this.#channel?.terminated ? null : this.#channel; }
+
+  // A failed channel stays the owner's last worker until disposal or replacement.
+  ownsChannel(channel) { return this.#channel === channel; }
 
   get pendingAttempt() {
     const pending = this.#pendingAttempt;

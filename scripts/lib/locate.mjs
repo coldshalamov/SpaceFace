@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { init, parse } from 'es-module-lexer';
 import { closingBracket, isEventName, pageToWorker, scanEvents, systemLocations } from '../build-code-index.mjs';
 
+import { isTest } from '../test-kit/focused.mjs';
+export { focusedTestArgs } from '../test-kit/focused.mjs';
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 function matches(terms, paths, word = false) {
   try {
@@ -129,9 +132,8 @@ export async function locate(query) {
   return { file, systems, callers, tests, ...(viaFixture && { viaFixture }), ...(unparsed.length ? { unparsed } : {}) };
 }
 
-const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
+export const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
 const sourceOrFixture = path => /^src\/.+\.js$|^(?:test\/helpers|tools\/art)\/.+\.m?js$/.test(path);
-const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
 
 // A short answer should lead with the requested owner, its tests and the
 // installed systems, before an alphabetical list of incidental mentions.
@@ -203,19 +205,10 @@ async function incoming(files, includeCallers = false, followFixtures = true) {
   return results;
 }
 
-/** Same isolated runner as --own. Explicit test paths always win over discovery. */
-export async function focusedTestArgs(args) {
-  const files = new Set(), tests = new Set();
+export async function discoverFocusedTests(files) {
+  const tests = new Set();
   const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  for (const arg of args) {
-    const file = sourceFor(posix.normalize(arg.replaceAll('\\', '/')));
-    if (!/^(?:src|scripts|test|tools\/art)\/[^,]+$/.test(file) || !existsSync(join(root, file))) {
-      throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
-    }
-    files.add(file);
-    if (isTest(file)) tests.add(file);
-  }
-  const infer = tests.size ? [] : [...files].filter(sourceOrFixture);
+  const infer = files.filter(sourceOrFixture);
   for (const [file, { tests: direct }] of await incoming(infer)) {
     const stem = normalize(posix.parse(file).name).replace(/v\d+$/, '');
     const score = p => {
@@ -228,7 +221,5 @@ export async function focusedTestArgs(args) {
     for (const test of sample) tests.add(test);
     if (direct.length > sample.length) console.log(file + ': sampling ' + sample.length + ' of ' + direct.length + ' tests. See sf where ' + file + ' --all for the rest.');
   }
-  if (!tests.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
-  for (const test of tests) files.add(test);
-  return ['--own=' + [...files].join(','), '--', 'node', '--import=./scripts/test-kit/register.mjs', '--test', '--test-concurrency=1', ...tests];
+  return tests;
 }

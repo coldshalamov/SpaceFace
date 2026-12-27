@@ -29,6 +29,7 @@ export const NOCTURNE_LIGHT_PROFILES = freeze({
   gate: light('point', 0x9c83ff, 3800, 220, 2),
   gate_cyan: light('point', 0x61e5ff, 2800, 175, 2),
   research: light('spot', 0x85d5ff, 4600, 190, 2, { angle: 0.5, penumbra: 0.5, shadow: true }),
+  vigil_work: light('spot', 0xbfecff, 3200, 177, 2, { angle: 0.36, penumbra: 0.65, decay: 1.45 }),
   security: light('spot', 0xff5b69, 4200, 200, 2, { angle: 0.5, penumbra: 0.45, shadow: true }),
   emergency: light('point', 0xff3349, 1800, 100, 2, { rhythm: 'emergency' }),
   reactor: light('point', 0x70e4ff, 5200, 165, 2, { response: 'heat' }),

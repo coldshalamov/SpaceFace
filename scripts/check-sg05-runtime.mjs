@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { validateEvidenceCorpus, formatEvidenceIssue } from '../src/contracts/evidenceSchemas.js';
+import { BASE_TAPE_PATH as INPUT_PATH, SCENARIO_PATH, readJson, runJson } from './lib/check-47a-common.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const INPUT_PATH = 'test/47a.inputs.json';
 const ENVELOPE_PATH = 'test/47a.telemetry.save-v27.expected.json';
-const SCENARIO_PATH = 'src/data/scenarios/47a.scenario.json';
 const envelope = readJson(ENVELOPE_PATH);
 const scenario = readJson(SCENARIO_PATH);
 const expectedActorCount = scenario.actors.length;
@@ -17,33 +10,43 @@ const expectedActorCount = scenario.actors.length;
 const evidence = validateEvidenceCorpus([
   { path: INPUT_PATH, data: readJson(INPUT_PATH) },
   { path: ENVELOPE_PATH, data: envelope },
-  { path: SCENARIO_PATH, data: readJson(SCENARIO_PATH) },
+  { path: SCENARIO_PATH, data: scenario },
 ]);
 assert(evidence.ok, evidence.issues.map(formatEvidenceIssue).join('\n'));
 
-const trace = runJson([
-  'scripts/sf.mjs',
-  'trace',
-  '47a',
-  '--seed',
-  '47',
-  '--ticks',
-  '720',
-  '--inputs',
-  INPUT_PATH,
-  '--events',
-  'scenario.*,tether.*,combat.*,story.*,presentation.*',
-  '--limit',
-  '300',
-  '--physics-backend',
-  'rapier-dynamic',
-]);
+function scenarioTrace(ticks, encounter = false) {
+  const trace = runJson([
+    'scripts/sf.mjs', 'trace', '47a', '--seed', '47', '--ticks', String(ticks),
+    '--inputs', INPUT_PATH, '--physics-backend', 'rapier-dynamic',
+    '--events', 'scenario.*,combat:actionStarted,tether:attached,presentation:cue', '--limit', '1500',
+    ...(encounter ? ['--scavenger-refusal'] : []),
+  ]);
+  assert.equal(trace.schema, 'spaceface.sfCliResult.v1', 'sf trace should use the canonical CLI envelope');
+  assert.equal(trace.ok, true);
+  assert.equal(trace.result.schema, 'spaceface.sfSimTraceResult.v1');
+  assert.equal(trace.result.trace.records[0]?.seq, 0, 'the trace must retain the opening commands');
+  return trace.result;
+}
 
-assert.equal(trace.schema, 'spaceface.sfCliResult.v1', 'sf trace should use the canonical CLI envelope');
-assert.equal(trace.ok, true, 'sf trace should succeed');
-assert.equal(trace.result.schema, 'spaceface.sfSimTraceResult.v1', 'sf trace should wrap the sim trace result');
+function authoredCues({ trace, metrics }) {
+  // Sector traffic can attach a different tow on the same flight. Match the
+  // command, both endpoints and the presentation cue to the pilot's line.
+  const request = trace.records.find(({ type, payload }) => type === 'combat:actionStarted'
+    && payload.actionId === 'action_attach' && payload.source?.controllerId === 'golden-tape');
+  assert(request?.payload.target?.entityId != null, 'the opening attach must name its target');
+  const lines = trace.records.filter(({ type, payload }) => type === 'tether:attached'
+    && payload.attachmentDefId === 'attachment_massline' && payload.actorId === request.payload.actorId
+    && payload.targetId === request.payload.target.entityId);
+  assert.equal(lines.length, 1, 'the pilot should attach one Massline to the spindle');
+  assert.equal(metrics.masslineAttached, 1);
+  assert.equal(lines[0].tick, metrics.firstTetherAttachTick);
+  assert.equal(lines[0].tick, 4, 'the first Massline must attach at tick 4');
+  return trace.records.filter(({ type, payload }) => type === 'presentation:cue'
+    && (payload.id.startsWith('scenario.') || (payload.id.startsWith('tether.')
+      && payload.payload?.attachmentId === lines[0].payload.attachmentId)));
+}
 
-const result = trace.result;
+const result = scenarioTrace(720);
 assert.equal(result.scenarioContract.id, 'scenario.47a.mass-discrepancy', 'trace should load the canonical 47-A scenario contract');
 assert.equal(result.scenarioContract.source, SCENARIO_PATH, 'trace should report the canonical scenario contract path');
 assert.equal(result.scenarioContract.activeBeatId, 'drop_wreck_field', '720-tick smoke run should honestly enter only the first 47-A beat');
@@ -62,21 +65,8 @@ assert.equal(counts['scenario:beatEntered'], 1, 'scenario trace should prove bea
 // scenario clock. This tape starts in flight and never undocks, so Kessler stays quiet through it;
 // test/fair-start.test.mjs drives the live cues.
 assert.equal(counts['scenario:dialogueLine'] || 0, 0, 'the job does not talk on the clock: no undock on this tape, no Kessler line');
-assert.equal(counts['tether:attached'], 1, 'scenario trace should prove the first Massline attach');
-const isAuthoredScenarioTetherCue = (record) => {
-  const payload = record && record.payload || {};
-  const id = String(payload.id || '');
-  if (id.startsWith('scenario.')) return true;
-  // Ambient traffic can attach ordinary tow lines during the long scenario run. The authored
-  // 47-A evidence line is the player's Massline; counting every generic tether.attach cue would
-  // pin unrelated sector traffic rather than the scenario handoff.
-  return id.startsWith('tether.') && payload.payload && payload.payload.attachmentDefId === 'attachment_massline';
-};
-const smokePresentationCues = result.trace.records.filter((record) => record.type === 'presentation:cue');
-const smokeScenarioTetherCues = smokePresentationCues.filter(isAuthoredScenarioTetherCue);
-// The ordinary action_attach Massline is fail-closed against load-induced breakage. A warning
-// here would claim a failure that this input tape cannot cause. Real overload warning routing is
-// exercised with an explicitly breakable endpoint in check-sg02-tether-resilience.mjs.
+const smokeScenarioTetherCues = authoredCues(result);
+// The spindle permits overload. The gentle opening should keep it below the warning.
 assert.equal(result.metrics.masslineNearBreak, 0, 'ordinary scenario Massline towing must not invent impending breakage');
 assert.equal(result.metrics.masslineBroken, 0, 'ordinary scenario Massline towing must retain its line');
 assert.equal(smokeScenarioTetherCues.length, 2,
@@ -96,28 +86,11 @@ assert(result.trace.records.some((record) => record.type === 'presentation:cue'
 assert(!result.trace.records.some((record) => record.type === 'scenario:dialogueLine'),
   'the first Kessler line waits for the undock it describes, not the first beat\'s clock');
 
-const progressedTrace = runJson([
-  'scripts/sf.mjs',
-  'trace',
-  '47a',
-  '--seed',
-  '47',
-  '--ticks',
-  '5100',
-  '--inputs',
-  INPUT_PATH,
-  '--events',
-  'scenario.*,tether.*,combat.*,story.*,presentation.*',
-  '--limit',
-  '600',
-  '--physics-backend',
-  'rapier-dynamic',
-]);
-assert.equal(progressedTrace.schema, 'spaceface.sfCliResult.v1', 'progressed trace should use the canonical CLI envelope');
-assert.equal(progressedTrace.ok, true, 'progressed trace should succeed');
-const progressed = progressedTrace.result;
+// The protected tutorial does not authorize scavenger fire. Fly the refusal
+// through its full warning window and require the shot by the authored deadline.
+const progressed = scenarioTrace(envelope.acceptanceCriteria.firstHostileShotTickMax, true);
 assert.equal(progressed.scenarioContract.activeBeatId, 'scavenger_arrival',
-  '5100-tick run should enter the third 47-A beat');
+  'refusal run should enter the third 47-A beat');
 assert.deepEqual(progressed.scenarioContract.enteredBeatIds,
   ['drop_wreck_field', 'stabilize_spindle', 'scavenger_arrival'],
   'progressed run should honestly report every entered beat through scavenger arrival');
@@ -127,8 +100,7 @@ assert((progressed.traceSummary.types['scenario:beatEntered'] || 0) >= 3,
   'progressed trace should prove the first three beat entries');
 assert.equal(progressed.traceSummary.types['scenario:dialogueLine'] || 0, 0,
   'entering a beat no longer speaks its line: the undock, rope and tow lines wait for the pilot to do those things');
-const progressedPresentationCues = progressed.trace.records.filter((record) => record.type === 'presentation:cue');
-const progressedScenarioTetherCues = progressedPresentationCues.filter(isAuthoredScenarioTetherCue);
+const progressedScenarioTetherCues = authoredCues(progressed);
 assert.equal(progressed.metrics.masslineNearBreak, 0,
   'the ordinary scenario Massline must not acquire a false overload warning in later beats');
 assert.equal(progressed.metrics.masslineBroken, 0,
@@ -178,23 +150,6 @@ assert.equal(compare.candidate.scenarioContract.activeBeatId, 'drop_wreck_field'
 assert.equal(compare.baseline.scenarioContract.boundActorCount, expectedActorCount, 'baseline should preserve complete actor binding');
 assert.equal(compare.candidate.scenarioContract.boundActorCount, expectedActorCount, 'reload candidate should preserve complete actor binding');
 assert.equal(compare.comparison.ok, true, 'scenario runtime should not introduce replay diffs');
-const unexpectedCompareDiffs = compare.comparison.diffs.filter((diff) => !isPending47aEnvelopeDiff(diff));
-assert.deepEqual(unexpectedCompareDiffs, [], 'scenario runtime should not introduce non-envelope replay diffs');
+assert.deepEqual(compare.comparison.diffs, [], 'scenario runtime should preserve every strict envelope check');
 
 console.log('SG-05 scenario runtime bridge checks OK');
-
-function isPending47aEnvelopeDiff(diff) {
-  return diff && (diff.kind === 'expectedHash' || diff.kind === 'expectedTraceCount');
-}
-
-function runJson(args) {
-  return JSON.parse(execFileSync(process.execPath, args, {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 20 * 1024 * 1024,
-  }));
-}
-
-function readJson(rel) {
-  return JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
-}

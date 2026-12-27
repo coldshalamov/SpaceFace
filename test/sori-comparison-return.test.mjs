@@ -105,12 +105,12 @@ test('repeat visits and JSON Continue keep the exact result without writes',()=>
   assert.deepEqual(soriComparisonContact(JSON.parse(before),STATION),expected);
 });
 
-test('mission offer window uses pinned deferred-enter clock and initialized cadence',()=>{
+test('mission offer window uses simulation time and initialized cadence',()=>{
  const s=fixture(),o=next(s);o.expiresAtEpoch=1;s.simTime=600;
  assert.equal(soriComparisonReply(s,STATION,'work').missionOffer,undefined);
- s.render={_deferredEnterClock:599};assert.strictEqual(soriComparisonReply(s,STATION,'work').missionOffer,o);
+ s.simTime=599;assert.strictEqual(soriComparisonReply(s,STATION,'work').missionOffer,o);
  s.missions.config.refreshSec=300;assert.equal(soriComparisonReply(s,STATION,'work').missionOffer,undefined);
- s.render._deferredEnterClock=299;assert.strictEqual(soriComparisonReply(s,STATION,'work').missionOffer,o);
+ s.simTime=299;assert.strictEqual(soriComparisonReply(s,STATION,'work').missionOffer,o);
  for(const refreshSec of [0,-1,NaN,'300']) {s.missions.config={refreshSec};assert.equal(soriComparisonReply(s,STATION,'work').missionOffer,undefined);}
  delete s.missions.config;assert.equal(soriComparisonReply(s,STATION,'work').missionOffer,undefined);
 });

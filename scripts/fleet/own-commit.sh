@@ -19,10 +19,10 @@
 # `begin` (three-way: HEAD + (now − snapshot)). Edits already in the file at `begin` stay in the
 # working tree, uncommitted, exactly as they were. The snapshot is a picture of the whole file, so an
 # edit another agent makes AFTER your `begin` and before your commit counts as yours and rides along;
-# it is never dropped, and their own commit then finds it already in HEAD. If your change overlaps
-# theirs so the two cannot be separated, the whole current file is committed instead (their part
-# rides along — that is allowed; unfinished work is worse than a shared commit). A path with no
-# snapshot, or a new file, is committed whole. The index and the working tree are never reset,
+# coordinate before editing the same lines. If the three-way merge cannot separate an earlier
+# edit, the entire batch stops without changing HEAD, the index, the files or the snapshots.
+# A path with no snapshot is a whole-file commit: use this only for new files and paths you have
+# checked are yours alone. The index and the working tree are never reset,
 # stashed or checked out; HEAD moves by compare-and-swap, so other agents' commits landing meanwhile
 # are kept. After a commit the owner's snapshot becomes exactly the bytes that were committed from.
 #
@@ -31,6 +31,9 @@
 # cat-file --batch, one hash-object --stdin-paths, one update-index --index-info per index), and a
 # retry after another agent moved HEAD reuses the blobs when HEAD did not change those paths.
 set -u
+MERGE_HELPER=own-commit-merge.mjs
+[[ ${BASH_SOURCE[0]} == */* ]] && MERGE_HELPER="${BASH_SOURCE[0]%/*}/$MERGE_HELPER"
+[[ $MERGE_HELPER == /* || $MERGE_HELPER =~ ^[A-Za-z]:/ ]] || MERGE_HELPER="$PWD/$MERGE_HELPER"
 { IFS= read -r TOPG && IFS= read -r GITD; } < <(git rev-parse --show-toplevel --absolute-git-dir) || exit 1
 cd "$TOPG" || exit 1
 TOP=$PWD
@@ -134,16 +137,29 @@ else
   for p in "${P[@]}"; do FILT[$p]=1; done
 fi
 
+overlap() {
+  echo "own-commit: overlap in $1$AS. Nothing committed. Compare '$REPLY' with '$1', separate the edits and retry commit without another begin." >&2
+}
+
 # From the HEAD listing in $TMPD/ls: merge each path, hash the results, write $TMPD/entries
-# (update-index --index-info records) and set CHANGED. Returns 1 when a git step failed.
+# (update-index --index-info records) and set CHANGED. Returns 3 for an overlap, 1 for a git failure.
 compute() {
   local i p sha size hdr off total
   local -a MERGE=() OUT=() SHA=() BATCH=() NOSNAP=()
   read_ls "$TMPD/ls"; NOTE=""; CHANGED=0
   for ((i = 0; i < N; i++)); do
     p=${P[$i]}; skey "$p"; OUT[$i]=""; NOSNAP[$i]=""
-    if [ ! -e "$TMPD/cur-$i" ]; then :
+    if [ ! -e "$TMPD/cur-$i" ]; then
+      # Deleting a file would also discard any pre-existing hunks in it.
+      if [ -n "${HM[$p]:-}" ] && [ -f "$REPLY" ]; then
+        sha=$(git hash-object --path="$p" -- "$REPLY") || return 1
+        if [ "$sha" != "${HS[$p]}" ]; then overlap "$p"; return 3; fi
+      fi
     elif [ -n "${HM[$p]:-}" ] && [ -f "$REPLY" ]; then MERGE+=("$i")
+    elif [ -s "$REPLY" ]; then
+      # HEAD no longer has this path, or the snapshot already held untracked work.
+      # Restoring the whole file here would silently adopt that work.
+      if ! cmp -s "$REPLY" "$TMPD/cur-$i"; then overlap "$p"; return 3; fi
     else OUT[$i]="$TMPD/cur-$i"; [ -n "${HM[$p]:-}" ] && NOSNAP[$i]=1; fi
   done
   if [ ${#MERGE[@]} -gt 0 ]; then
@@ -162,9 +178,13 @@ compute() {
     fi
     for i in "${MERGE[@]}"; do
       p=${P[$i]}; skey "$p"
-      # HEAD + (now − snapshot)
-      if git merge-file -p "$TMPD/head-$i" "$REPLY" "$TMPD/cur-$i" > "$TMPD/out-$i" 2>/dev/null; then OUT[$i]="$TMPD/out-$i"
-      else OUT[$i]="$TMPD/cur-$i"; NOTE="$NOTE [$p: overlapped another agent's edit — committed whole]"; fi
+      # Git groups touching lines into one conflict. Retry just that path with the
+      # text and ending of each line separate. Never substitute the mixed file.
+      if ! git merge-file -p "$TMPD/head-$i" "$REPLY" "$TMPD/cur-$i" > "$TMPD/out-$i" 2>/dev/null &&
+         ! node --max-old-space-size=1024 "$MERGE_HELPER" "$TMPD/head-$i" "$REPLY" "$TMPD/cur-$i" "$TMPD/out-$i"; then
+        overlap "$p"; return 3
+      fi
+      OUT[$i]="$TMPD/out-$i"
     done
   fi
   for ((i = 0; i < N; i++)); do
@@ -205,7 +225,12 @@ for try in 1 2 3 4 5 6 7 8; do
   if ! git --literal-pathspecs ls-tree -z -l "$OLD" -- "${P[@]}" > "$TMPD/ls"; then wait $RT; sleep 2; continue; fi
   # HEAD moved under a retry: recompute only when it changed these paths.
   if [ $DONE = 0 ] || ! cmp -s "$TMPD/ls" "$TMPD/ls-done"; then
-    if ! compute; then wait $RT; sleep 2; continue; fi
+    compute; rc=$?
+    if [ "$rc" -ne 0 ]; then
+      wait "$RT"
+      [ "$rc" = 3 ] && exit 3
+      sleep 2; continue
+    fi
     cp "$TMPD/ls" "$TMPD/ls-done"; DONE=1
   fi
   if [ $CHANGED = 0 ]; then wait $RT; echo "own-commit: nothing of yours to commit in: ${P[*]}"; exit 0; fi

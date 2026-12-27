@@ -14,6 +14,7 @@
 // src/ui/orrery/archiveLayouts.js and the drawings src/ui/orrery/archiveInstruments.js. Reads
 // state.story + the pure-data narrative tables; never mutates sim state.
 
+import { nav } from '../screenNavigation.js';
 import { SHIP, COLD_START, REFS, FIGURES, COMMS, GRAFFITI, BEAT_CONTENT, ENDGAME_CHOICES, PERSISTENT_CARGO } from '../../data/narrative.js';
 import { writtenEndingArchive } from '../../story/endings/index.js';
 import { TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/tethysBlackMarket.js';
@@ -150,20 +151,6 @@ const FIGURE_FACTION = Object.freeze({
   slate: 'faction_pitborn',
   elroy: 'faction_pitborn',
 });
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
 
 /** The live tab's one-line description under the title. */
 const TAB_LINES = Object.freeze({

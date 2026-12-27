@@ -99,6 +99,49 @@ test('shielded concussion/flak/rail/missile leave the contact to the damage owne
   }
 });
 
+test('ion hits shed short blue needles, and a shell still throws hot falling metal', t => {
+  for (const weaponId of ['wpn_pulse_laser_s', 'wpn_saucer_annihilator', 'wpn_autocannon_s']) {
+    const w = combatWorld(t), target = w.receiver();
+    const hit = w.strike(target, { x: 120, z: 0 }, weaponId);
+    w.bus.emit('projectile:hit', hit);
+    const sparks = w.system._leanEffects.families.spark;
+    assert.ok(sparks.spawned > 0, weaponId);
+    // Read the actual particle attributes, including velocity, life,
+    // acceleration and both endpoints of the colour ramp.
+    const { aGp1, aGp2, aGp4, aGp5 } = sparks.geometry.attributes;
+    assert.ok(aGp1.getX(0) < 0, 'the measured hit reflects back from the plate');
+    if (weaponId === 'wpn_autocannon_s') {
+      assert.ok(aGp2.getY(0) < 0 && aGp1.getW(0) >= 0.25);
+      assert.ok(aGp4.getX(0) > aGp4.getZ(0) && aGp5.getX(0) > aGp5.getZ(0));
+    } else {
+      assert.equal(aGp2.getY(0), 0);
+      assert.ok(aGp1.getW(0) < 0.21);
+      assert.ok(aGp4.getZ(0) > aGp4.getX(0) && aGp5.getZ(0) > aGp5.getX(0));
+      assert.equal(w.system._gas.liveCount, 0);
+      assert.equal(w.system._explosions.activeCount, 0);
+      assert.equal(w.system._spr.some(s => s.alive && (s.kind === 2 || s.kind === 4)), false);
+    }
+  }
+});
+
+test('a real torpedo burns its charge once on a surviving hull and leaves cooling soot', t => {
+  const w = combatWorld(t), target = w.receiver();
+  const hit = w.strike(target, { x: 145, z: 0 }, 'wpn_torpedo_l');
+  w.bus.emit('projectile:hit', hit);
+  const fx = w.system;
+  assert.ok(target.alive && target.hull > 0);
+  assert.equal(fx._explosions.activeCount, 1);
+  const event = fx._explosions.entries.find(e => e.active);
+  assert.equal(event.sourceType, 'warhead');
+  assert.ok(event.impulseX < 0 && event.impulseZ === 0);
+  fx._explosions.update(0.02, fx._explosionEmitter);
+  assert.ok(fx._spr.some(s => s.alive && s.kind === 4));
+  fx._explosions.update(0.8, fx._explosionEmitter);
+  assert.ok(fx._spr.some(s => s.alive && s.kind === 2 && s.r < 0.1 && s.op1 === 0));
+  fx._explosions.update(1, fx._explosionEmitter);
+  assert.equal(fx._explosions.activeCount, 0);
+});
+
 test('a shielded pulse hit asks for no pooled hot-spark fan; a bare-hull pulse still does', () => {
   const shielded = makeHarness({ shield: 25 });
   let shieldedCones = 0;

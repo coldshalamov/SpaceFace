@@ -1,10 +1,11 @@
 // calm-contact-one-rule: in Swarm, a bump the player did not cause costs no hull. A furnace an
 // enemy drifts into takes nothing from it. Anything the player puts in motion (shot, thrown,
 // roped, rammed, fielded) is theirs and hurts as authored. Adventure keeps its 15 percent clamp
-// and its authored rams. (The 18000-tick idle soaks live in calm-world-no-input-soak.test.mjs.)
+// and its authored rams. (The 18000-tick idle soaks run separately for each world.)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { observeCalmContacts } from './helpers/calmWorld.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -199,4 +200,23 @@ test('Swarm freight lane: an unplaced enemy is shoved aside and loses no hull; a
     assert.ok(h.contacts.some((c) => c.targetId === placed.id), 'the placed body met the lane');
     assert.ok(placed.hull < 100 || placed.alive === false, 'a body the player placed takes the lane damage');
   } finally { h.destroy(); }
+});
+
+test('idle contact watcher matches either event order within one tick and permits unrelated kills', () => {
+  for (const offset of [-2, -1, 0, 1, 2]) {
+    const state = { tick: 20, playerId: 1 };
+    const bus = createBus();
+    const check = observeCalmContacts({ state, bus }, false);
+    const hit = () => bus.emit('combat:collisionConsequence', { targetId: 2, uncaused: true, impactDamage: 15 });
+    const kill = () => bus.emit('entity:killed', { id: 2 });
+    (offset < 0 ? kill : hit)();
+    state.tick += Math.abs(offset);
+    (offset < 0 ? hit : kill)();
+    if (Math.abs(offset) <= 1) assert.throws(check, /non-player death/);
+    else check();
+  }
+  const bus = createBus();
+  const check = observeCalmContacts({ state: { tick: 20, playerId: 1 }, bus }, true);
+  bus.emit('combat:collisionConsequence', { targetId: 2, uncaused: true, impactDamage: 1 });
+  assert.throws(check, /Swarm collision damage/);
 });

@@ -149,6 +149,64 @@ test('rapid repair ticks coalesce, pause holds, floating-origin shifts preserve 
   out.clear();assert.equal(out.mesh.visible,false);out.dispose();
 });
 
+test('a hull skim leaves a short cut at the face and filings opposite the relative slide',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  const ship=s.entities.get(1),face=s.entities.get(2);
+  ship.radius=14;ship.vel={x:32,z:6};face.pos={x:0,z:21};face.vel={x:0,z:0};
+  const hit={shipId:1,contactId:2,active:true,sliding:true,contactDistance:1};
+  function skim(){
+    assert.ok(out.emit('flight:sweptHull',hit,s));
+    s.simTime+=.09;out.update(s);
+    const [origin,path,shape,tint]=out.batch.attributes;
+    for(let i=0;i<out.batch.count;i++){
+      assert.equal(origin.getX(i),0);assert.equal(origin.getZ(i),15);
+      assert.equal(path.getX(i),ACTION_PRIMITIVES.deposition);
+      assert.ok(Math.abs(path.getY(i))<7&&Math.abs(path.getZ(i))<7);
+      assert.ok(shape.getX(i)<=.35&&shape.getZ(i)===0,'narrow strokes, no expanding wall');
+      assert.ok(tint.getX(i)>tint.getZ(i));
+    }
+    return Math.cos(origin.getW(0));
+  }
+  try{
+    assert.ok(skim()<-.99);assert.equal(out.batch.count,4);
+    s.simTime+=.15;out.update(s);assert.equal(out.batch.count,0);
+    face.vel.x=64;assert.ok(skim()>.99,'faster obstacle reverses the tangential slide');
+    out.clear();s.settings.video.motionReduce=true;
+    skim();assert.equal(out.batch.count,1,'stationary glint with reduced motion');
+    assert.equal(out.particles.live,0);
+  }finally{out.dispose();}
+});
+
+test('a scrap receipt closes into the moving hull without towing a cable to the spent drop',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene()),ship=s.entities.get(1);
+  const drop={pickupId:87,collectorId:ship.id,kind:'credits',amount:45,pos:{x:26,z:0}};
+  ship.radius=18;ship.rot=0;
+  try{
+    assert.equal(out.emit('pickup:collected',{...drop,acceptedAmount:0},s),false);
+    assert.ok(out.emit('pickup:collected',drop,s));
+    ship.pos.x=80;ship.pos.z=50;ship.rot=Math.PI/2;
+    s.simTime+=.07;out.update(s);
+    const [origin,path,shape]=out.batch.attributes;
+    assert.ok(out.batch.count>1&&out.batch.count<=4);
+    for(let i=0;i<out.batch.count;i++){
+      assert.equal(origin.getX(i),80);assert.equal(origin.getZ(i),68);
+      assert.ok(Math.sin(origin.getW(i))<-.99,'the collector turns the inlet inward with it');
+      assert.equal(path.getX(i),ACTION_PRIMITIVES.connection);
+      assert.ok(Math.abs(path.getY(i))<=8&&Math.abs(path.getZ(i))<=8);
+      assert.ok(shape.getX(i)<=.33&&shape.getY(i)<=.25,'fine intake filaments');
+    }
+    const early=path.getZ(1);
+    s.simTime+=.04;out.update(s);
+    assert.ok(path.getZ(1)>early,'the leading filament moves into the hold');
+    s.simTime+=.10;out.update(s);
+    assert.equal(out.batch.count,0);assert.equal(out.particles.live,0);
+    s.settings.video.motionReduce=true;
+    assert.ok(out.emit('pickup:collected',drop,s));
+    s.simTime+=.07;out.update(s);
+    assert.equal(out.batch.count,1,'a seated glint remains with reduced motion');
+  }finally{out.dispose();}
+});
+
 test('action pool is bounded, rejects missing positions, and clears after a clock rewind',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   assert.equal(out.emit('well:capture',{},{}),false);

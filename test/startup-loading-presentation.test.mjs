@@ -1252,9 +1252,12 @@ test('only a new Adventure or Swarm picture releases a short, non-interactive la
       doc.createElement = tag => {
         const node = create(tag);
         node.remove = () => node.parentNode?.removeChild(node);
+        let arc;
         node.getContext = () => ({
-          createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-          putImageData: frame => { drew ||= frame.data.some(Boolean); },
+          translate() {}, clearRect() {}, moveTo() {}, lineTo() {},
+          beginPath() { arc = false; },
+          arc(x, y, r, a, b) { arc ||= r > 0 && b > a; },
+          stroke() { drew ||= arc && this.globalAlpha > 0 && this.lineWidth > 0; },
         });
         return node;
       };

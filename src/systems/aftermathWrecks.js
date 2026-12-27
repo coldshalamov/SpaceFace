@@ -16,7 +16,6 @@ import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
 import { breakupConsumed, peekPendingSlam, IMPACT_TEAROFF_LAW, reserveFracture, spawnCollisionTearOff,
@@ -1344,6 +1343,10 @@ export const aftermathWrecks = {
       }
     };
     this._onSaveError = () => { this._saveRestoring = false; };
+    this._onHaulRelease = () => {
+      const sectorId = arenaWreckSectorId(this.state);
+      if (sectorId) this._enforceArenaWreckCap(sectorId, 0);
+    };
     this._onLooseImpact = (payload) => this._shedImpactChips(payload || {});
     this._onRuptureFired = (payload) => this._setRuptureClipFired(payload || {});
 
@@ -1356,6 +1359,8 @@ export const aftermathWrecks = {
       this.bus.on('entity:destroyedBatch', this._onDestroyed);
       this.bus.on('wreckField:source', this._onFieldSource);
       this.bus.on('physics:impact', this._onLooseImpact);
+      this.bus.on('haul:dropped', this._onHaulRelease);
+      this.bus.on('haul:shed', this._onHaulRelease);
       // Render-side rupture-clip reports: sim owns the durable fractureRuptureFired latch.
       this.bus.on('wreck:ruptureFired', this._onRuptureFired);
       this.bus.on('sector:enter', this._onSectorEnter);
@@ -1977,7 +1982,8 @@ export const aftermathWrecks = {
     for (const marker of list) {
       if (!marker || isProtectedMarker(marker)) continue;
       const entity = this._resolveBoundWreck(marker.markerId);
-      if (entity) bound.push({ marker, entity });
+      // Aboard hulls share their carrier's body until haul returns them to physics.
+      if (entity && !(entity._haul === 'aboard' && entity.physicsBody === false)) bound.push({ marker, entity });
     }
     return bound;
   },
@@ -2005,7 +2011,7 @@ export const aftermathWrecks = {
         const distSq = dx * dx + dz * dz;
         if (distSq > farthestSq) { farthestSq = distSq; pick = i; }
       }
-      if (pick < 0) break;
+      if (pick < 0) return false;
       const { marker, entity } = bound.splice(pick, 1)[0];
       this._writeBackBoundWreck(marker);
       entity.alive = false;
@@ -2042,7 +2048,7 @@ export const aftermathWrecks = {
     // A duplicate kill receipt must not mint a second body on the same marker.
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
-    if (this._cinderBodyDeferred(marker)) return null;
+    if (this._bodyDeferred(marker)) return null;
     // Fresh-window peek: a slam note whose kill never landed in-window must not suppress this
     // wreck or its companion shard (D168 — the tickless peek used to read stale notes as live).
     if (skipIfFracture && peekPendingSlam(this.state, marker.victimId, this.state.tick)) return null;
@@ -2075,9 +2081,7 @@ export const aftermathWrecks = {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
-    if (this._cinderBodyDeferred(marker)) return null;
-    // Other kills may have queued bodies since the admission check at kill time.
-    if (isArenaWreckSectorId(marker.sectorId)) this._enforceArenaWreckCap(marker.sectorId);
+    if (this._bodyDeferred(marker, true)) return null;
     const entity = this.helpers.spawnEntity(this._specForMarker(marker, { atKill: true }));
     if (!entity) return null;
     if (run && entity.data) {
@@ -2405,7 +2409,7 @@ export const aftermathWrecks = {
     const existing = this._resolveBoundWreck(marker.markerId);
     // Mining must respect the durable owner's capacity refusal rather than create an
     // anonymous fallback body beside a real deferred marker.
-    if (!existing && this._cinderBodyDeferred(marker)) {
+    if (!existing && this._bodyDeferred(marker)) {
       return { markerId: marker.markerId, entityId: null, spec: null, deferred: true };
     }
     // The kill's body is already owed by the deferred spawn lane (the same emit enqueued
@@ -2541,7 +2545,14 @@ export const aftermathWrecks = {
     return null;
   },
 
-  _cinderBodyDeferred(marker) {
+  _bodyDeferred(marker, atMint = false) {
+    // Deferred kills compete for slots. If every body or its shard is in
+    // use, keep the marker and refuse both the mint and mining's fallback.
+    if (isArenaWreckSectorId(marker?.sectorId)) {
+      if (isProtectedMarker(marker)) return false;
+      return atMint ? this._enforceArenaWreckCap(marker.sectorId) === false
+        : this._arenaWreckBodies(marker.sectorId).length >= ARENA_WRECK_CAP;
+    }
     if (!marker || !cinderRetentionIds(this.state, marker).has(marker.markerId)) return false;
     let live = 0;
     const seen = new Set();
@@ -2902,7 +2913,7 @@ export const aftermathWrecks = {
         }
       }
       if (this._resolveBoundWreck(marker.markerId)) continue;
-      if (this._cinderBodyDeferred(marker)) continue;
+      if (this._bodyDeferred(marker)) continue;
       // Markers retire mid-slice (salvage completion, arena cap) while this pass is
       // suspended — spawning for a dead marker leaves an orphan body that claims nothing.
       const liveBag = own.bySector[marker.sectorId];
@@ -3435,7 +3446,7 @@ export const aftermathWrecks = {
       zoneId: source.zoneId || null,
       kind: source.kind || 'aftermath',
       pos,
-      bornAt: Number.isFinite(source.bornAt) ? source.bornAt : (Number(deferredEnterNow(state)) || 0),
+      bornAt: Number.isFinite(source.bornAt) ? source.bornAt : (Number(state?.simTime) || 0),
       inhabitedAt: null,
       decayed: false,
       budget: WRECK_ECOLOGY_BUDGET,
@@ -3499,7 +3510,7 @@ export const aftermathWrecks = {
         if (Number.isFinite(t) && t < bornAt) bornAt = t;
         if (!pos && marker.pos) pos = marker.pos;
       }
-      if (!Number.isFinite(bornAt)) bornAt = Number(deferredEnterNow(this.state)) || 0;
+      if (!Number.isFinite(bornAt)) bornAt = Number(this.state?.simTime) || 0;
       this.registerWreckFieldSource({
         fieldId,
         sectorId,
@@ -3513,7 +3524,7 @@ export const aftermathWrecks = {
 
   _populateField(field) {
     if (!field || this._saveRestoring) return 0;
-    const now = Number(deferredEnterNow(this.state)) || 0;
+    const now = Number(this.state?.simTime) || 0;
     const age = now - (Number.isFinite(field.bornAt) ? field.bornAt : 0);
     if (field.decayed || age >= WRECK_ECOLOGY_DECAY_S) {
       this._decayField(field);
@@ -3932,6 +3943,10 @@ export const aftermathWrecks = {
       if (this._onDestroyed) this.bus.off('entity:destroyedBatch', this._onDestroyed);
       if (this._onFieldSource) this.bus.off('wreckField:source', this._onFieldSource);
       if (this._onLooseImpact) this.bus.off('physics:impact', this._onLooseImpact);
+      if (this._onHaulRelease) {
+        this.bus.off('haul:dropped', this._onHaulRelease);
+        this.bus.off('haul:shed', this._onHaulRelease);
+      }
       if (this._onSectorEnter) this.bus.off('sector:enter', this._onSectorEnter);
       if (this._onSectorExit) this.bus.off('sector:exit', this._onSectorExit);
       if (this._onPatrolPulse) this.bus.off('scan:pulse', this._onPatrolPulse);

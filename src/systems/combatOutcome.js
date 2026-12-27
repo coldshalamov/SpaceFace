@@ -12,7 +12,7 @@ import { isLiveSurvivalRun } from '../core/runState.js';
 import { isHostileToPlayer } from './scanner.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
-import { indexedShipLikeScan, indexedTypeScan, entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, indexedTypeScan, entityMembershipVersion } from '../world/livingWorldViews.js';
 
 // Quiet latch skips the 4-tick shipLike flee-scan when no unrecalled flee candidates
 // remain. Wakes on kill/flee/disable/surrender / spawn/destroy / save/sector/new-game /
@@ -221,7 +221,6 @@ export const combatOutcome = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._combatOutcomeQuiet = null;
-    this._combatOutcomeWakeSeq = 0;
     this._choiceSig = '';
     this._aftermathContextSig = '';
     this._unsubs = [];
@@ -261,6 +260,11 @@ export const combatOutcome = {
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('combat:aftermathChosen', chosen);
     };
     if (this.bus && typeof this.bus.on === 'function') {
+      const resetOutcomes = () => {
+        if (this.state) this.state.combatOutcome = { schemaVersion: STATE_VERSION, outcomes: [], byEntity: {} };
+        this._choiceSig = '';
+        this._wakeCombatOutcomeQuiet();
+      };
       const onWreckSettled = (payload) => {
         if (payload?.sectorId && payload.sectorId === this.state?.world?.currentSectorId) this._publishAftermath();
       };
@@ -276,20 +280,8 @@ export const combatOutcome = {
         this.bus.on('save:loaded', () => this._wakeCombatOutcomeQuiet()),
         // Run boundary: byEntity dedup must not leak into the next game — entity ids recycle
         // (nextEntityId resets to 1), so stale dedup rows would silently drop new records.
-        this.bus.on('game:new', () => {
-          if (this.state) {
-            this.state.combatOutcome = { schemaVersion: STATE_VERSION, outcomes: [], byEntity: {} };
-          }
-          this._choiceSig = '';
-          this._wakeCombatOutcomeQuiet();
-        }),
-        this.bus.on('game:newGame', () => {
-          if (this.state) {
-            this.state.combatOutcome = { schemaVersion: STATE_VERSION, outcomes: [], byEntity: {} };
-          }
-          this._choiceSig = '';
-          this._wakeCombatOutcomeQuiet();
-        }),
+        this.bus.on('game:new', resetOutcomes),
+        this.bus.on('game:newGame', resetOutcomes),
         this.bus.on('sector:enter', () => {
           this._wakeCombatOutcomeQuiet();
           this._publishAftermath('sector:enter');
@@ -320,13 +312,10 @@ export const combatOutcome = {
     // outcome seams / spawn·destroy / save·sector·new-game / 0.5 s rescan.
     const quiet = this._combatOutcomeQuiet;
     if (quiet) {
-      const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
-      const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-      const wakeSeq = this._combatOutcomeWakeSeq | 0;
+      const membership = entityMembershipVersion(state, COMBAT_OUTCOME_QUIET_LANES);
       const nowS = Number(state && state.simTime) || 0;
       if (membership != null
         && quiet.membership === membership
-        && quiet.wakeSeq === wakeSeq
         && (nowS - (Number(quiet.armedSimT) || 0)) < COMBAT_OUTCOME_QUIET_RESCAN_S) {
         publishCombatOutcomeQuiet(state, true);
         return;
@@ -351,13 +340,11 @@ export const combatOutcome = {
       }
     }
 
-    const laneVersion = entityIndexLaneVersion(state, COMBAT_OUTCOME_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, COMBAT_OUTCOME_QUIET_LANES);
     if (membership != null && recorded === 0) {
       this._combatOutcomeQuiet = {
         membership,
         armedSimT: Number(state.simTime) || 0,
-        wakeSeq: this._combatOutcomeWakeSeq | 0,
       };
       publishCombatOutcomeQuiet(state, true);
     } else {
@@ -367,12 +354,11 @@ export const combatOutcome = {
   },
 
   _wakeCombatOutcomeQuiet() {
-    this._combatOutcomeWakeSeq = (this._combatOutcomeWakeSeq | 0) + 1;
     this._combatOutcomeQuiet = null;
   },
 
   _onEntitySpawned(payload) {
-    this._wakeCombatOutcomeQuiet();
+    if ((payload?.type ?? payload?.entity?.type) !== 'projectile') this._wakeCombatOutcomeQuiet();
     const id = payload && payload.id != null ? payload.id : null;
     const own = this.state && this.state.combatOutcome;
     const prior = id != null && own && own.byEntity ? own.byEntity[id] : null;
@@ -382,7 +368,7 @@ export const combatOutcome = {
   },
 
   _onEntityDestroyed(payload) {
-    this._wakeCombatOutcomeQuiet();
+    if ((payload?.type ?? payload?.entity?.type) !== 'projectile') this._wakeCombatOutcomeQuiet();
     const id = payload && payload.id != null ? payload.id : null;
     const own = this.state && this.state.combatOutcome;
     if (id == null || !own || !own.byEntity || !own.byEntity[id]) return;
@@ -691,7 +677,6 @@ export const combatOutcome = {
     }
     this._unsubs = [];
     this._combatOutcomeQuiet = null;
-    this._combatOutcomeWakeSeq = 0;
     this._choiceSig = '';
     this._onKilled = this._onFlee = this._onDisabled = this._onSurrendered = this._onAftermathChoose = null;
   },

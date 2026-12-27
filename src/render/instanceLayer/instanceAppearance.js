@@ -61,6 +61,9 @@ export function writeSurface(values, slot, row) {
   const b = light.b * gain + (hit?.b || 0);
   const rim = row.leaf.userData.powerPlowRim || 0;
   const frost = row.actor.root.userData.cryoFrost || 0;
+  // Three already applies an explicit map's intensity. Only inherited
+  // lighting needs the extra hull multiplier, just like a direct draw.
+  const env = m.envMap || !Number.isFinite(m.envMapIntensity) ? 1 : m.envMapIntensity;
   const data = m.userData;
   const layout = data.spacefaceHullLayout;
   const accent = accentRgb(layout);
@@ -78,7 +81,7 @@ export function writeSurface(values, slot, row) {
       && values[i + 4] === Math.fround(r) && values[i + 5] === Math.fround(g)
       && values[i + 6] === Math.fround(b) && values[i + 7] === Math.fround(m.metalness)
       && values[i + 8] === Math.fround(rim) && values[i + 9] === Math.fround(frost)
-      && values[i + 10] === Math.fround(m.envMapIntensity) && values[i + 11] === Math.fround(phase)
+      && values[i + 10] === Math.fround(env) && values[i + 11] === Math.fround(phase)
       && values[i + 12] === accent && values[i + 13] === Math.fround(seamX)
       && values[i + 14] === Math.fround(seamZ) && values[i + 15] === kind
       && values[i + 16] === Math.fround(wear) && values[i + 17] === Math.fround(strikeX)
@@ -93,7 +96,7 @@ export function writeSurface(values, slot, row) {
   values[i++] = m.metalness;
   values[i++] = rim;
   values[i++] = frost;
-  values[i++] = m.envMapIntensity;
+  values[i++] = env;
   values[i++] = phase;
   values[i++] = accent;
   values[i++] = seamX;

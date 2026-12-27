@@ -169,6 +169,47 @@ test('presented socket table builds once per update and exposes socket poses', (
   }
 });
 
+test('a new pilot pose on a zero-delta frame carries the active drive without advancing effects', t => {
+  const o = makeHarness();
+  t.after(() => o.system.destroy());
+  const { player, system } = o;
+  const root = new THREE.Group();
+  const bell = new THREE.Object3D();
+  bell.name = 'SOCKET_Engine_Main';
+  bell.userData.spacefaceSocket = true;
+  bell.position.set(-5, 0, 0);
+  root.add(bell);
+  player.view = { root };
+  player.vel.x = 160;
+  player._flightFrame.acceleration = { x: 10, z: 0 };
+  advance(o, 15);
+  const stream = system._energy.plasmaStream;
+  const table = system._presentedSockets;
+  const builds = table.builds;
+  const envelope = stream.inspect().envelope;
+  const time = stream._ribbons._time;
+  assert.ok(stream._throat.visible);
+  for (let i = 1; i <= 10; ++i) {
+    // A newly committed actor can advance while the world's effect clock holds.
+    root.userData.sfPoseWriteSeq = i;
+    root.position.set(i * 15, 0, i);
+    root.rotation.y = i * 0.08;
+    system.update(0);
+    const expected = bell.getWorldPosition(new THREE.Vector3());
+    assert.ok(expected.distanceTo(stream._throat.position) < 1e-5, 'the ring stays on the drawn socket');
+    assert.ok(expected.distanceTo(stream._ribbons.material.uniforms.uNozzlePos.value) < 1e-5);
+    assert.ok(expected.distanceTo(stream.eventLightSource()) < 1e-5);
+    const head = stream._trails[0].samplePositions()[0];
+    assert.ok(expected.distanceTo(head) < 1e-4, 'the trail stays joined to the moving jet');
+  }
+  assert.equal(table.builds, builds, 'the held frame does not rescan the fleet');
+  assert.equal(stream._ribbons._time, time);
+  assert.deepEqual(stream.inspect().envelope, envelope);
+  const version = stream._throat.instanceMatrix.version;
+  system.update(0);
+  assert.equal(stream._throat.instanceMatrix.version, version, 'an unchanged hold does not stream more transforms');
+});
+
 test('only the control roles in use read sockets, once per presented frame', () => {
   const o = makeHarness();
   try {

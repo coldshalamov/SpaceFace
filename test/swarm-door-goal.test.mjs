@@ -2,8 +2,11 @@
 // earns it, and a banked checkpoint — read from the landed ladder record and unlock catalog.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync, statSync } from 'node:fs';
 
 import { SHIPS } from '../src/data/ships.js';
+import { swarmOpeningGuns } from '../src/data/survivalDraft.js';
+import { swarmFitFile } from '../src/ui/swarmHullPoster.js';
 import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS, SWARM_HULL_UNLOCKS } from '../src/data/survivalUnlocks.js';
@@ -20,6 +23,28 @@ function memoryStorage() {
   const rows = new Map();
   return { getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => rows.set(key, String(value)), removeItem: (key) => rows.delete(key) };
 }
+
+test('every legal starter fit has a launch photo and a matching overhead sprite', () => {
+  const dir = new URL('../assets/ui/renders/hulls/', import.meta.url);
+  const { hulls } = JSON.parse(readFileSync(new URL('manifest.json', dir)));
+  for (const { id, stockGuns } of SHIPS) {
+    const row = hulls[id];
+    for (const view of ['hero', 'side', 'top']) {
+      assert.equal(statSync(new URL(row[view].file, dir)).size, row[view].bytes, id + ' ' + view);
+    }
+    for (const { defId } of swarmOpeningGuns(id)) {
+      const isStock = stockGuns?.length === 1 && stockGuns[0] === defId;
+      for (const view of ['hero', 'top']) {
+        const file = swarmFitFile(id, defId, view);
+        assert.equal(!file, isStock, id + ' ' + defId);
+        const path = file || row[view].file;
+        assert.ok(statSync(new URL(path, dir)).size > 0, path);
+        if (view === 'hero') assert.equal(row.startingGuns[defId], path);
+      }
+    }
+  }
+  assert.deepEqual(hulls.ship_saucer.startingGuns, {});
+});
 
 // FND-PLAY-BETWEEN-RUNS: while the between-runs queue is shut, its head is the chase.
 test('a fresh profile shows only the next unlock', () => {
@@ -190,6 +215,9 @@ test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it 
   active().click();
   const rig = root.querySelector('.sf-rig');
   assert.ok(rig);
+  const poster = root.querySelector('.sf-play-ship__hero img');
+  const fittedPhoto = poster.src;
+  assert.equal(rig.querySelector('.sf-rig__photo').src, fittedPhoto);
   const parts = rig.querySelectorAll('.sf-rig__shelf button');
   assert.equal(parts.length, 3);
   assert.equal(rig.querySelectorAll('.sf-rig__faces button').length, 8);
@@ -198,15 +226,20 @@ test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it 
   dispatch(next, 'focus');
   const strip = rig.querySelector('.sf-rig__strip');
   assert.match(strip.textContent, /Preview.*Mass.*Handling.*DPS/);
+  const trialPhoto = rig.querySelector('.sf-rig__photo').src;
+  assert.notEqual(trialPhoto, fittedPhoto);
+  assert.equal(poster.src, fittedPhoto);
   assert.equal(rig.querySelector('.sf-rig__mount').dataset.preview, '1');
   assert.notEqual(active().dataset.value, next.dataset.rigPart);
   assert.ok(screen.onEscape());
   assert.equal(root.querySelector('.sf-rig'), null);
+  assert.equal(poster.src, fittedPhoto);
   assert.equal(root.ownerDocument.activeElement, active());
   active().click();
   const choice = [...root.querySelectorAll('.sf-rig__shelf button')].find(b => b.dataset.rigPart === next.dataset.rigPart);
   choice.click();
   assert.equal(active().dataset.value, choice.dataset.rigPart);
+  assert.equal(poster.src, trialPhoto);
   // Fitting closes the Rig. Compared with ===: an assertion formatter handed a node walks the whole tree.
   assert.ok(!screen._front.rigOpen, 'fitting closes the Rig');
   assert.ok(root.ownerDocument.activeElement === active(), 'after fitting another gun the gun row holds focus');

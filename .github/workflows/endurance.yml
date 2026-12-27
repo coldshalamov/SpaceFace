@@ -1,0 +1,72 @@
+name: endurance
+on:
+  push:
+    branches: [master, main, 'foundation/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+# Keep the six-minute simulations and software WebGL off the short check queue.
+# Each command still runs and reports its own failure.
+concurrency:
+  group: endurance-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: campaign, shard: 1/5 }
+          - { group: campaign, shard: 2/5 }
+          - { group: campaign, shard: 3/5 }
+          - { group: campaign, shard: 4/5 }
+          - { group: campaign, shard: 5/5 }
+          - { group: visual, shard: 1/2 }
+          - { group: visual, shard: 2/2 }
+          - { group: residency, shard: 1/1 }
+    # The campaign commands consume source, fixtures and manifests. Only
+    # browser jobs need the multi-gigabyte asset trees.
+    env:
+      SOURCE_PATHS: |
+        /*
+        !/*/
+        /src/
+        /scripts/
+        /test/
+        /vendor/
+        /styles/
+        /.github/
+        /assets/cooked/archetypes.index.json
+        /assets/wreck-court/variants.json
+        /assets/ui/generated/achievements/manifest.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ matrix.group == 'campaign' && env.SOURCE_PATHS || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: matrix.group != 'campaign'
+        run: npx playwright install --with-deps chromium
+      # The regular test shards cap a whole file at 180 s. This traversal has
+      # its own ten-minute deadline and must close its browser and save host.
+      - if: matrix.group == 'residency'
+        run: node --import ./scripts/test-kit/register.mjs --test --test-timeout=630000 test/asset-residency-traversal.browser.mjs
+      - if: matrix.group != 'residency'
+        run: node scripts/check-ci-report.mjs --group=${{ matrix.group }} --shard=${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endurance-${{ matrix.group }}-${{ strategy.job-index }}
+          path: scratch/check-ci-report/
+          if-no-files-found: ignore
+          retention-days: 7

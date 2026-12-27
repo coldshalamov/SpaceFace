@@ -14,8 +14,10 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
   // and bilinear sampling without changing a texture during the bloom chain.
   const dust = new Uint32Array(counts.length / 4);
   const aperture = new THREE.Vector4(gate.x - gate.dir * gate.hx, gate.z, gate.doorHalfWidth, floor);
-  const source = new THREE.Vector4();
-  const furnace = new THREE.Vector4();
+  // Vector4 defaults to w = 1. Before the first fixture frame that made
+  // both volumes look alive, pinning scene depth for an empty room.
+  const source = new THREE.Vector4(0, 0, 0, 0);
+  const furnace = new THREE.Vector4(0, 0, 0, 0);
   const toHall = new THREE.Matrix4();
   const toClip = new THREE.Matrix4(), corner = new THREE.Vector4();
   const eye = new THREE.Vector3();
@@ -76,6 +78,7 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
       source.set(open, gain, reduceMotion ? 0 : time, active ? 2 : 1);
       // Only the nearest furnace mouth needs the heat-haze accent. Fade it
       // off at distance so changing the nearest seat never flashes the room.
+      furnace.w = 0;
       if (!camera?.position) return;
       eye.copy(camera.position).applyMatrix4(toHall);
       let best = Infinity;
@@ -150,34 +153,43 @@ export const HALL_SHAFT_GLSL = /* glsl */`
     return any(lessThan(uv, bounds.xy)) || any(greaterThan(uv, bounds.zw));
   }
 
+  // Parametric interval between the lens and the first opaque surface.
+  // Restrict all eight taps to the actual volumes. A horizontal or upward
+  // view from inside a shaft must not cut it in half at the vanishing line.
+  vec2 hallInterval(vec3 origin, vec3 invRay, vec3 centre, vec3 halfSize) {
+    vec3 t = (centre - origin) * invRay;
+    vec3 r = halfSize * abs(invRay);
+    vec3 lo = t - r, hi = t + r;
+    return vec2(max(0.0, max(lo.x, max(lo.y, lo.z))), min(1.0, min(hi.x, min(hi.y, hi.z))));
+  }
   vec3 hallRay(vec2 uv) {
-    if (outsideHallLight(uv, uHallGateBounds) && outsideHallLight(uv, uHallMouthBounds)) return vec3(0.0);
+    bool gate = !outsideHallLight(uv, uHallGateBounds);
+    bool mouth = !outsideHallLight(uv, uHallMouthBounds);
+    if (!gate && !mouth) return vec3(0.0);
     vec2 clip = uv * 2.0 - 1.0;
     vec4 nearP = uClipToHall * vec4(clip, -1.0, 1.0);
     vec4 hitP = uClipToHall * vec4(clip, 2.0 * textureLod(tHallDepth, uv, 0.0).x - 1.0, 1.0);
     vec3 start = nearP.xyz / nearP.w;
     vec3 ray = hitP.xyz / hitP.w - start;
-    if (ray.y >= -0.001) return vec3(0.0);
-    float from = max(0.0, (uHallGate.w + 68.0 - start.y) / ray.y);
-    float to = min(1.0, (uHallGate.w - start.y) / ray.y);
-    if (from >= to) return vec3(0.0);
+    vec3 invRay = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), ray)) / max(abs(ray), vec3(0.0001));
+    vec2 span = vec2(1.0, 0.0);
+    if (gate) {
+      vec2 g = hallInterval(start, invRay, vec3(uHallGate.x + 165.0, uHallGate.w + 34.0, uHallGate.y),
+        vec3(165.0, 34.0, 150.0));
+      gate = g.x < g.y;
+      if (gate) span = g;
+    }
+    if (mouth) {
+      float radius = 1.5 * uHallMouth.z;
+      vec2 m = hallInterval(start, invRay, vec3(uHallMouth.x, uHallGate.w + 22.5, uHallMouth.y),
+        vec3(radius, 22.5, radius));
+      mouth = m.x < m.y;
+      if (mouth) span = vec2(min(span.x, m.x), max(span.y, m.y));
+    }
+    if (!gate && !mouth) return vec3(0.0);
+    float from = span.x, to = span.y;
     vec3 stepRay = ray * ((to - from) / float(${HALL_STEPS}));
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    // All eight samples lie between the actual jittered endpoints. Reject
-    // a whole ray only outside both lights' support, before any dust or
-    // furnace work. Keep the original sampling order inside that support.
-    vec3 first = start + ray * from + stepRay * jitter;
-    vec3 last = start + ray * from + stepRay * (jitter + ${(HALL_STEPS - 1).toFixed(1)});
-    vec3 lo = min(first, last), hi = max(first, last);
-    bool gate = uHallSource.x > 0.01 && hi.x - uHallGate.x > 0.0 && lo.x - uHallGate.x < 330.0
-      && hi.z - uHallGate.y > -150.0 && lo.z - uHallGate.y < 150.0;
-    // A valid mouth sample has dot(v, v) < 1.5, hence each component
-    // is strictly inside this slightly looser rectangle.
-    float reach = 1.5 * uHallMouth.z;
-    bool mouth = uHallMouth.w > 0.0 && lo.y - uHallGate.w < 45.0
-      && all(greaterThan(hi.xz - uHallMouth.xy, vec2(-reach)))
-      && all(lessThan(lo.xz - uHallMouth.xy, vec2(reach)));
-    if (!gate && !mouth) return vec3(0.0);
     vec3 sum = vec3(0.0);
     for (int i = 0; i < ${HALL_STEPS}; ++i) {
       vec3 p = start + ray * from + stepRay * (jitter + float(i));
@@ -186,20 +198,21 @@ export const HALL_SHAFT_GLSL = /* glsl */`
       // The moving leaves expose the source. Incoming bands fan out and
       // rake down from the gate while lifted dust picks up their light.
       float open = uHallSource.x;
-      if (gate && q.x > 0.0 && q.x < 330.0 && abs(q.y) < 150.0) {
+      if (gate && q.x > 0.0 && q.x < 330.0 && abs(q.y) < 150.0 && h > 0.0 && h < 68.0) {
         float lane = (q.y - q.x * .10) / (uHallGate.z * open + .17 * q.x);
         float height = (h - 41.0 + .136 * q.x) / (12.0 + q.x * .055);
         float envelope = 1.0 - smoothstep(.18, 1.0, lane * lane + height * height);
         if (envelope > 0.0) {
-          float grate = .55 + .45 * smoothstep(.26, .4, abs(fract(lane * 2.5) - .5));
+          float grate = .18 + .82 * smoothstep(.21, .43, abs(fract(lane * 2.5) - .5));
           float dust = uHallSource.w > 1.5 ? hallDust(q / ${SPAN.toFixed(1)} + vec2(.25, .5)) : 0.0;
           float drift = .90 + .10 * sin(q.x * .06 + q.y * .08 + uHallSource.z);
           float light = open * envelope * grate * drift * (.62 + dust * 1.35)
             * (1.0 - smoothstep(80.0, 330.0, q.x));
-          sum += vec3(1.0, .63, .31) * light;
+          // The door's white maintenance lights cut through its warm exhaust.
+          sum += mix(vec3(.64, .26, .08), vec3(.55, .82, 1.0), grate * grate) * light;
         }
       }
-      if (mouth && h < 45.0) {
+      if (mouth && h > 0.0 && h < 45.0) {
         vec2 v = (p.xz - uHallMouth.xy) / uHallMouth.z;
         if (dot(v,v) < 1.5) {
           v.x += .12 * sin(h * .26 + v.y * 4.0 - uHallSource.z * 2.8);
@@ -208,6 +221,6 @@ export const HALL_SHAFT_GLSL = /* glsl */`
         }
       }
     }
-    return sum * (uHallGain * min(length(stepRay), 16.0) * .008);
+    return sum * (uHallGain * min(length(stepRay), 13.0) * .006);
   }
 `;

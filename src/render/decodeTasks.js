@@ -243,7 +243,7 @@ function scheduleDecodeStart(keys, token, run, decodeClass, isCurrent) {
   const key = token ? {} : null;
   if (key) keys.set(token, key);
   const priority = DECODE_CLASS_RANK[decodeClass] || 0;
-  return afterPresent({ run, isCurrent, key, priority, estimateMs: 2,
+  return afterPresent({ run, isCurrent, key, reserved: true, priority, estimateMs: 2,
     maxWaitMs: priority ? 48 : 160 });
 }
 

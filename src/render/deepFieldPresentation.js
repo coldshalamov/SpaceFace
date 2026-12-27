@@ -27,9 +27,9 @@ export function resolveDebrisFinish(palette) {
   return DEEP_FIELD_FINISHES.core;
 }
 
-/** Two closed, independently-normaled silhouettes, the same 80 triangles as the former flake. */
-export function createFracturedDebrisGeometry() {
-  const geometry = new THREE.IcosahedronGeometry(1, 1);
+/** Two closed, independently-normaled silhouettes. Only the large stones need the bevel cuts. */
+export function createFracturedDebrisGeometry(grain = false) {
+  const geometry = new THREE.IcosahedronGeometry(1, grain ? 0 : 1);
   const other = geometry.clone();
   const scratch = [0, 0, 0];
   for (let variant = 0; variant < 2; variant++) {
@@ -37,7 +37,11 @@ export function createFracturedDebrisGeometry() {
     const positions = target.getAttribute('position');
     for (let i = 0; i < positions.count; i++) {
       projectDebrisVertex(positions.getX(i), positions.getY(i), positions.getZ(i), variant, scratch);
-      positions.setXYZ(i, scratch[0], scratch[1], scratch[2]);
+      // Removing the subdivision would shrink the specks. Match mean
+      // projected area using sqrt(surface80 / surface20), 1.13 on both
+      // shapes, and stay inside the same conservative wrap bound.
+      const scale = grain ? Math.min(1.13, 1.52 / Math.hypot(...scratch)) : 1;
+      positions.setXYZ(i, scratch[0] * scale, scratch[1] * scale, scratch[2] * scale);
     }
     target.computeVertexNormals();
     target.computeBoundingSphere();

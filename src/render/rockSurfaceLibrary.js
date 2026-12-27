@@ -9,6 +9,8 @@ export const ROCK_SURFACE_ASSETS = Object.freeze({
   orm: '/assets/ships/release/surfaces/common-rock/rock_orm.png',
 });
 export const ROCK_SURFACE_TEXTURE_REPEAT = 1.65;
+// Slate beneath the displaced mesh's fracture colours while the scan decodes.
+export const ROCK_SURFACE_BARE_COLOR = 0x70757d;
 
 /**
  * Per-variant surface response for the five common-rock instance variants. The displacement
@@ -74,9 +76,8 @@ let readyTextures = null;
 let readyPromise = null;
 
 /**
- * Decode the shared common-rock maps before flight admission. The visual factory reads only the
- * resolved set, so a live asteroid never publishes a flat/clay material and swaps texture identity
- * a few frames later.
+ * Start the shared common-rock maps before flight admission. Publish all three
+ * together. Until then both field rocks and optic stones keep their vertex colours.
  */
 export function preloadRockSurfaceLibrary(renderer, options = {}) {
   if (readyTextures) return Promise.resolve(readyTextures);

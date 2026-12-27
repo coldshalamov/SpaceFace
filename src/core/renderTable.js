@@ -627,23 +627,23 @@ export function createRenderTableWriter(descriptor, options = {}) {
       const roster = restore || (rebuilding && publishActors) ? null : journal?.activePoseEntities?.();
       const live = roster && typeof state.entities?.get === 'function' ? state.entities : null;
       const list = restore ? restoredLives(state)
-        : roster || (state.entities instanceof Map ? state.entities.values() : (state.entityList || []));
-      for (const e of list) {
-        if (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || (live && live.get(e.id) !== e)) continue;
-        if (include && !include(e)) continue;
+        : roster || (state.entities instanceof Map ? state.entities : (state.entityList || []));
+      const writeOne = (e) => {
+        if (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || (live && live.get(e.id) !== e)) return;
+        if (include && !include(e)) return;
         const g = journal
           ? (roster || !journal.getActiveGenerationFor ? journal.getActiveGeneration(e.id) : journal.getActiveGenerationFor(e))
           : (generationOf ? generationOf(e) : e.occupantGeneration);
         const generation = Number.isSafeInteger(g) && g > 0 ? g : 0;
         const untracked = journal && !generation && !(restore && e.pos && e.occupantGeneration > 0);
-        if (untracked && !publishActors) continue;
-        if (count >= capacity) { dropped++; continue; }
+        if (untracked && !publishActors) return;
+        if (count >= capacity) { dropped++; return; }
         const a = archetypeOf ? archetypeOf(state, e) : 0;
         const archetype = Number.isSafeInteger(a) && a > 0 ? a : 0;
         const offset = rowBase + count * RENDER_ROW_STRIDE;
         fillRow(slots, offset, state, e, generation, archetype);
         const represented = publishActors && actors.writeActor(state, e, slots, offset, ACTOR_ROW);
-        if (untracked && !represented) continue;
+        if (untracked && !represented) return;
         options.vitals?.visit(state, e);
         const occupant = slots[offset + RENDER_ROW.OCCUPANT];
         if (!changed) {
@@ -654,6 +654,15 @@ export function createRenderTableWriter(descriptor, options = {}) {
             || slots[prior + RENDER_ROW.ARCHETYPE] !== archetype;
         }
         count++;
+      };
+      // Index/forEach walks allocate no per-row iterator result; generator and
+      // foreign iterator rosters keep the plain for..of path.
+      if (Array.isArray(list)) {
+        for (let i = 0; i < list.length; i++) writeOne(list[i]);
+      } else if (list instanceof Map) {
+        list.forEach(writeOne);
+      } else {
+        for (const e of list) writeOne(e);
       }
       if (count !== prevCount) changed = true;
       if (changed) membership = (membership + 1) & INT32_MAX;

@@ -69,6 +69,8 @@ export function runTrace({
   tacticalAI = false,
   counterTetherProbe = null,
   reloadAt = null,
+  encounter = false,
+  towTarget = null,
 } = {}) {
   const args = [
     'trace',
@@ -89,6 +91,8 @@ export function runTrace({
   if (tacticalAI) args.push('--tactical-ai');
   if (counterTetherProbe) args.push('--counter-tether-probe', counterTetherProbe);
   if (reloadAt != null) args.push('--reload-at', String(reloadAt));
+  if (encounter) args.push('--scavenger-refusal');
+  if (towTarget) args.push('--tow-target', towTarget);
   return runSfSim(args);
 }
 
@@ -239,6 +243,83 @@ export function makeCombatCommand({ actor = 'player_kestrel', actionId, source =
   };
 }
 
+export function lineAction(tick, actionId) {
+  return { tick, command: makeCombatCommand({ actionId, attachment: 'latestOwned' }) };
+}
+
+// The two checks exercise the identical live approaches. Only the delivery
+// uses the sling. Neither asks the policy helper to choose its own result.
+export const HANDOFF_TACTICS = [
+  {
+    id: 'control_specialist', branchId: 'surrender_evidence',
+    predicateId: 'predicate.47a.surrender_evidence.live_state',
+    distanceTargetActorId: 'official_recovery_tug',
+    requiredActionId: 'action_reel', forbiddenActionIds: ['action_sling', 'action_cut'],
+    commands: [720, 820, 920, 1020].map(tick => lineAction(tick, 'action_reel')),
+  },
+  {
+    id: 'covert_courier', branchId: 'deliver_to_contact',
+    predicateId: 'predicate.47a.deliver_to_contact.live_state',
+    distanceTargetActorId: 'kessler_handoff_beacon',
+    requiredActionId: 'action_sling', forbiddenActionIds: ['action_cut'], expectSlingImpulse: true,
+    commands: [lineAction(720, 'action_reel'), lineAction(820, 'action_reel'),
+      lineAction(900, 'action_sling'), lineAction(1020, 'action_reel')],
+  },
+];
+
+export const TACTICS_47A = [
+  { id: 'precision_pilot', branchId: 'escape_with_evidence', commands: [] },
+  {
+    id: 'momentum_predator', branchId: 'destroy_evidence',
+    commands: [lineAction(720, 'action_reel'), lineAction(722, 'action_sling'), lineAction(726, 'action_cut')],
+  },
+  ...HANDOFF_TACTICS,
+];
+
+export const TACTIC_END_TICK = 36120;
+
+export function run47aTactic(tactic, branch, reloadAt = null, ticks = TACTIC_END_TICK) {
+  const commands = tactic.commands.slice();
+  if (!tactic.predicateId) commands.push({
+    tick: 36010, command: { kind: 'scenarioBranch', branchId: branch.id, source: branch.policyId },
+  });
+  const tape = writeTapeWithCommands({
+    id: `47a-tactic-${tactic.id.replaceAll('_', '-')}`, commands, dropScenarioBranches: true,
+  });
+  try {
+    if (tactic.predicateId) {
+      const { frames } = JSON.parse(readFileSync(tape.path, 'utf8'));
+      assert(!frames.some(f => f.commands?.some(c => c.kind === 'scenarioBranch')),
+        'a live handoff cannot contain a branch command');
+    }
+    const result = runTrace({
+      ticks, inputPath: tape.path, reloadAt, encounter: true, towTarget: tactic.distanceTargetActorId,
+      events: 'combat:actionStarted,tether:attached,tether:broken,scenario.*', limit: 700,
+    });
+    const label = tactic.id;
+    assert.equal(result.ticks, ticks, `${label} must run the requested encounter length`);
+    assert.equal(result.metrics.firstMeaningfulSteeringTick, 1, `${label} must steer after connecting at rest`);
+    const stick = result.metrics.firstAcceptedSteering;
+    assert(stick?.moveZ > 0 && stick.moveX === 0 && stick.turnIntent === 0,
+      `${label} must thrust toward the spindle without turning`);
+    assertNoRejectedActions(result.opening, label);
+    if (ticks < TACTIC_END_TICK) return result; // explicitly bounded encounter probe
+    assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
+    assert.equal(result.scenarioContract.resolvedBranchId, branch.id,
+      `${label} should resolve ${branch.id} (${result.metrics.tow ?? 'no final approach'})`);
+    assert.equal(result.metrics.scenarioBranchResolved, 1, `${label} should resolve once`);
+    assert.equal(result.metrics.scenarioFactChanged, branch.worldFactEffects.length);
+    const { resolution, factValues } = result.scenarioContract;
+    assert.equal(resolution.source, tactic.predicateId ? 'live-state' : branch.policyId);
+    if (tactic.predicateId) assert.equal(resolution.predicateId, tactic.predicateId);
+    assert.deepEqual(resolution.lifecycle, branch.lifecycle);
+    for (const effect of branch.worldFactEffects) assert.equal(factValues[effect.factId], effect.value);
+    return result;
+  } finally {
+    tape.cleanup();
+  }
+}
+
 export function writeTapeWithCommands({ id, notes = [], commands = [], dropScenarioBranches = false }) {
   const baseTape = readJson(BASE_TAPE_PATH);
   const byTick = new Map();
@@ -284,4 +365,76 @@ function frameAt(byTick, tick) {
   };
   byTick.set(tick, frame);
   return frame;
+}
+
+export function runHandoffReload(tactic, branch) {
+  const RELOAD_AFTER_LIVE_EVIDENCE_TICK = 12000;
+  const resumed = run47aTactic(tactic, branch, RELOAD_AFTER_LIVE_EVIDENCE_TICK);
+  assert.equal(resumed.metrics.saveReloads, 1);
+  assertLivePredicateResolution(resumed, tactic, true);
+  return resumed;
+}
+
+export function checkHandoffReload(tactic, branch, trace) {
+  assertLivePredicateResolution(trace, tactic, false);
+  const resumed = runHandoffReload(tactic, branch);
+  // Native contact warm-start state is transient. Compare the actual outcome.
+  assert.equal(resumed.scenarioContract.resolvedBranchId, trace.scenarioContract.resolvedBranchId);
+  assert.deepEqual(resumed.scenarioContract.factValues, trace.scenarioContract.factValues);
+  assert.equal(resumed.scenarioContract.resolution.predicateId, trace.scenarioContract.resolution.predicateId);
+  console.log(`47-A ${branch.id} resolved by ${tactic.predicateId} before and after reload`);
+}
+
+function assertLivePredicateResolution(trace, liveCase, afterReload) {
+  const label = `${liveCase.id}:${afterReload ? 'reload' : 'uninterrupted'}`;
+  assert.equal(trace.metrics.masslineBroken, 0, `${label} should keep the evidence tether intact`);
+  assert.equal(trace.traceSummary.types['scenario:branchResolved'], 1,
+    `${label} trace should include branch resolution evidence`);
+  assert(trace.opening.records.some((record) => record.type === 'combat:actionStarted'
+    && record.payload.actionId === liveCase.requiredActionId),
+  `${label} trace should include the SG-03 action that unlocked ${liveCase.branchId}`);
+  assert(trace.trace.records.some((record) => record.type === 'scenario:branchResolved'
+    && record.payload.branchId === liveCase.branchId
+    && record.payload.source === 'live-state'),
+  `${label} trace should carry live-state branch payload`);
+
+  const conditions = trace.scenarioContract.resolution.predicateEvidence.conditions || [];
+  const actionCondition = conditions.find((condition) =>
+    condition.kind === 'actionStarted' && condition.actionId === liveCase.requiredActionId);
+  assert(actionCondition, `${label} predicate should require ${liveCase.requiredActionId}`);
+  assert.equal(actionCondition.targetActorId, 'evidence_spindle_47a',
+    `${label} predicate should target the evidence spindle`);
+  const attachmentCondition = conditions.find((condition) =>
+    condition.kind === 'attachmentActive' && condition.targetActorId === 'evidence_spindle_47a');
+  assert(attachmentCondition, `${label} predicate should require an active Massline`);
+  assert.equal(attachmentCondition.count, 1,
+    `${label} predicate should require a final active player-owned Massline`);
+  const distanceCondition = conditions.find((condition) =>
+    condition.kind === 'actorDistance' && condition.targetActorId === liveCase.distanceTargetActorId);
+  assert(distanceCondition, `${label} predicate should require ${liveCase.distanceTargetActorId} proximity`);
+  assert(distanceCondition.distance <= distanceCondition.maxDistance,
+    `${label} predicate should prove final handoff proximity`);
+  const tetherBreakCondition = conditions.find((condition) =>
+    condition.kind === 'eventCount' && condition.eventType === 'tether:broken');
+  assert(tetherBreakCondition, `${label} predicate should include no-break evidence`);
+  assert.equal(tetherBreakCondition.count, 0,
+    `${label} predicate should prove no tether break occurred`);
+  for (const actionId of liveCase.forbiddenActionIds || []) {
+    const forbidden = conditions.find((condition) =>
+      condition.kind === 'eventCount'
+      && condition.eventType === 'combat:actionStarted'
+      && condition.actionId === actionId
+      && condition.count === 0
+      && condition.latestTick == null);
+    assert(forbidden, `${label} predicate should reject forbidden action ${actionId}`);
+  }
+
+  assert.equal(combatTraceHas(trace.opening, 'physics.impulse', { actionId: 'action_sling' }),
+    !!liveCase.expectSlingImpulse, `${label} should match the actual opening sling impulse`);
+  if (afterReload) {
+    assert(!combatTraceHas(trace, 'physics.impulse', { actionId: 'action_sling' }),
+      `${label} should not repeat the sling on load`);
+  }
+  assert(!combatTraceHas(trace.opening, 'attachment.broken', { reason: 'action_cut' }),
+    `${label} should not convert live branch resolution into evidence destruction`);
 }

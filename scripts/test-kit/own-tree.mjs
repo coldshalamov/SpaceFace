@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 let argv = process.argv.slice(2);
 if (argv[0] === '--focused') {
-  const { focusedTestArgs } = await import('../lib/locate.mjs');
+  const { focusedTestArgs } = await import('./focused.mjs');
   try {
     const verbose = argv.includes('--verbose');
     argv = await focusedTestArgs(argv.slice(1).filter(arg => arg !== '--verbose'));

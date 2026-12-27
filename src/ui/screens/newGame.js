@@ -4,6 +4,7 @@
 // Field Hardware, not leftover underlined words. Pilot name + a picked starter (defaulting to
 // Hitch / ship_kestrel) + difficulty emit game:new. The save system owns newGame() and the
 // switch to flight.
+import { nav } from '../screenNavigation.js';
 import { leftoverNewRunLine } from '../../core/newGamePlus.js';
 import { FITTING_BY_ID } from '../../data/fittings.js';
 import {
@@ -13,7 +14,6 @@ import {
   starterById,
 } from '../../data/newGameDefaults.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
-import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
 import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
@@ -146,20 +146,6 @@ function readNewGamePlusCandidateAsync(ctx) {
   }
 }
 
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
-
 // First-run splash (spec2/03 §3): after START, a single full-screen line on black, 2.5s, then B0.
 // Fires only once per profile (page profile key), so returning players skip straight into flight.
 // It is a cinematic, not a screen: its rules live in styles/ui.css beside the Continue veil.
@@ -242,13 +228,6 @@ const STARTER_UTILITY_NOTES = Object.freeze({
   mod_winch_hd: 'Heavier Line tow capacity',
   mod_ram_plate: 'Harder bow rams, less self-damage',
 });
-
-function starterRoleLabel(starter) {
-  const lattice = starter && describeHullRole(starter.shipId);
-  if (lattice && lattice.roleLabel) return lattice.roleLabel;
-  const card = starter ? starterAirCard(starter) : null;
-  return (card && card.railLabel) || (starter && starter.tag) || '';
-}
 
 function starterLoadoutRows(starter) {
   const labels = {
@@ -367,8 +346,7 @@ export const newGameScreen = {
     const starterWords = words(NEW_GAME_STARTERS.map((s) => ({
       action: 'starter:' + s.id,
       label: s.name,
-      // Use the same authored hull role label Shipyard prints (Starter Scout, Prospect Miner, Light Fighter).
-      sub: starterRoleLabel(s),
+      sub: s.tag,
     })), {
       row: true, size: 'body', ariaLabel: 'Start as',
       onPick: (action) => this._setStarter(action.slice('starter:'.length)),
@@ -748,13 +726,17 @@ export const newGameScreen = {
     caption.appendChild(sheetHost);
     this._paintStarterSheet = (starter) => {
       const card = starterAirCard(starter);
+      const guns = starterLoadoutRows(starter).filter(row => row[0] === 'Primary').map(row => row[1]);
+      const armament = guns.length > 1 && guns.every(name => name === guns[0])
+        ? guns.length + ' × ' + guns[0] : guns.join(' + ');
       sheetHost.innerHTML = shipSheetHtml(card.sheet, {
         compact: true,
         verdict: starter.summary || '',
+        sentence: [armament, card.massT + ' t loaded'].filter(Boolean).join(' · '),
       });
       const rootSheet = sheetHost.querySelector('[data-sfs]');
       const sheetWordEl = sheetHost.querySelector('.sfs__word');
-      if (sheetWordEl) sheetWordEl.textContent = starter.tag || starterRoleLabel(starter);
+      if (sheetWordEl) sheetWordEl.textContent = starter.tag;
       const list = rootSheet && rootSheet.querySelector('.sfs__stats');
       const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
       const clearStatMeaning = () => {

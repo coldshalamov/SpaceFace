@@ -57,15 +57,17 @@ function sweepArrival(state, pos) {
   const side = dx * fz - dz * fx;
   // Reserve the first boost and a full working turn of the wedge beside it.
   // A tug born just outside hull clearance can still swing into the idle pilot.
-  if (along < -range || along > 220 + range
-    || Math.abs(side) > range + SWEEP_TUNING.wedgeRadiusWu + spawnClearanceRadius(SWEEP_TUNING.sweeperRadius)) return east;
+  const turnRoom = SWEEP_TUNING.wedgeRadiusWu + spawnClearanceRadius(SWEEP_TUNING.sweeperRadius);
+  if (along < -range || along > 220 + range || Math.abs(side) > range + turnRoom) return east;
   const bearing = seat.heading + (side < 0 ? Math.PI / 2 : -Math.PI / 2);
   const at = i => {
     const offset = Math.ceil(i / 2) * Math.PI / 9 * (i % 2 ? 1 : -1);
     return { x: pos.x + range * Math.cos(bearing + offset), z: pos.z + range * Math.sin(bearing + offset) };
   };
+  // When the spill itself leaves room for a full turn, the tug can also
+  // approach nearly parallel to the lane (+/-80 degrees) past a busy berth.
   const point = findClearSpawnPoint(state, {
-    ...at(0), radius: SWEEP_TUNING.sweeperRadius, attempts: 7, candidateAt: at,
+    ...at(0), radius: SWEEP_TUNING.sweeperRadius, attempts: Math.abs(side) >= turnRoom ? 9 : 7, candidateAt: at,
   });
   return point && { x: point.x, z: point.z };
 }
@@ -167,6 +169,7 @@ export const sweepingLineOps = {
     const sweeper = typeof spawnEntity === 'function'
       ? spawnEntity({
         type: 'ship',
+        homeSectorId: this.state.world?.currentSectorId,
         pos: arrival,
         vel: { x: 0, z: 0 },
         radius: SWEEP_TUNING.sweeperRadius,

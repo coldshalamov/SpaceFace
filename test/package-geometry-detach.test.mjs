@@ -25,12 +25,8 @@ import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { hasUnresidentGeometry, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 import { preparePreviewDetachedPayloads } from '../src/ui/shipPreviewMount.js';
-import {
-  claimSharedImageTexture,
-  resetImageSourceDedupeForTests,
-  restoreSharedCompressedMips,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { claimSharedImageTexture, restoreBankCompressedMips as restoreSharedCompressedMips, sharedImageTextureFor } from '../src/render/textureBank.js';
 import {
   createPackageDetachManifest,
   assertPackageGeometryRefillReady,

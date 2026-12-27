@@ -156,7 +156,7 @@ export const products = [
   product('modulepreload', ['index.html'], 'scripts/sync-modulepreload.mjs', {
     after: ['game-graph'], seconds: 1,
     inputs: ['scripts/sync-modulepreload.mjs', 'scripts/gen-game-graph-waves.mjs',
-      'index.html', 'src/ui/gameGraphModules.js', 'src/ui/gameGraphWaves.js'],
+      'index.html', 'src/**'],
   }),
   product('localization', ['src/localization/catalogs/en-US.generated.json', 'src/localization/catalogs/readiness.generated.js'],
     'scripts/extract-localization.mjs', {
@@ -338,9 +338,29 @@ function expandPatterns(patterns, source) {
   return [...found].sort();
 }
 
-function digestPaths(paths, source) {
+// The graph consumes the document's import map. Writing title hints after
+// computing the graph must not immediately make the graph stale again.
+export function graphDocumentInput(html) {
+  return html.replace(/<!-- modulepreload:registry:begin -->[\s\S]*?<!-- modulepreload:registry:end -->/, '');
+}
+
+// The boot graph writes path lists after event discovery. Only the surrounding
+// loader code can declare events. Hashing the lists forces another full census.
+export function eventSurfaceInput(js) {
+  return js.replace(/\/\/ <generated:waves>[\s\S]*?\/\/ <\/generated:waves>/, '');
+}
+function digestPaths(paths, source, productId) {
   const hash = createHash('sha256');
-  for (const path of paths) hash.update(path + '\0' + (source.digestOf(path) ?? 'missing') + '\n');
+  for (const path of paths) {
+    if (productId === 'event-surface' && path === 'src/ui/gameGraphModules.js') continue;
+    let digest;
+    if (productId === 'event-surface' && path === 'src/ui/gameGraphWaves.js') {
+      digest = sha256(eventSurfaceInput(source.readText(path)));
+    } else if (productId === 'game-graph' && path === 'index.html') {
+      digest = sha256(graphDocumentInput(source.readText(path)));
+    } else digest = source.digestOf(path);
+    hash.update(path + '\0' + (digest ?? 'missing') + '\n');
+  }
   return hash.digest('hex');
 }
 
@@ -353,7 +373,7 @@ function rowDigests(row, source) {
   for (const path of shaderPaths) shaderHash.update(path + '\0' + source.shaderDigestOf(path) + '\n');
   return {
     inputPaths: [...inputPaths, ...shaderPaths], outputPaths,
-    inputs: digestPaths(inputPaths, source) + (shaderPaths.length ? shaderHash.digest('hex') : ''),
+    inputs: digestPaths(inputPaths, source, row.id) + (shaderPaths.length ? shaderHash.digest('hex') : ''),
     outputs: digestPaths(outputPaths, source),
     missingInputs: row.inputs.filter(p => isLiteral(p) && !inputPaths.includes(p)),
     missingOutputs: row.outputs.filter(p => isLiteral(p) && !outputPaths.includes(p)),
@@ -523,12 +543,13 @@ function exportHead(ref, rows) {
     mkdirSync(cleanRoot, { recursive: true });
     const tar = process.platform === 'win32'
       ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-    // Code indexes need the runtime, not the cooked art, all fixtures and release packages.
-    const paths = rows.every(row => ['event-surface', 'game-graph', 'code-index', 'module-map'].includes(row.id))
-      ? ['src', 'scripts', 'vendor', 'package.json', 'index.html',
+    // Source-derived products need only the runtime and their declared outputs.
+    const paths = rows.every(row => ['audio-worklet', 'save-schema', 'event-surface', 'game-graph', 'modulepreload',
+      'code-index', 'module-map'].includes(row.id))
+      ? ['src', 'scripts', 'vendor', 'package.json', 'package-lock.json', 'index.html',
         'assets/cooked/archetypes.index.json', 'assets/wreck-court/variants.json',
         'assets/ui/generated/achievements/manifest.json',
-        ...rows.flatMap(row => row.outputs).filter(p => p.startsWith('docs/'))]
+        ...rows.flatMap(row => row.outputs).filter(p => /^(docs\/|SAVE_SCHEMA\.md$|design\/)/.test(p))]
       : EXPORT_PATHS;
     const git = spawn('git', ['archive', '--format=tar', ref, '--', ...paths], {
       cwd: ROOT, windowsHide: true,
@@ -563,6 +584,7 @@ async function writeHead(ref, { only, cheap, also }) {
     if (only) args.push('--only=' + only.join(','));
     const res = spawnSync(process.execPath, [join(cleanRoot, 'scripts/fresh.mjs'), ...args], {
       cwd: cleanRoot, windowsHide: true, stdio: 'inherit',
+      env: { ...process.env, SPACEFACE_SOURCE_COMMIT: ref },
     });
     if (res.error) throw res.error;
     if (res.status !== 0) throw new Error('rebuild in committed export failed (exit ' + res.status + ')');

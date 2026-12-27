@@ -68,6 +68,18 @@ test('latched ticks skip the scan inside the 0.5 s rescan window', () => {
   assert.equal(h.state.combatOutcomeRuntime?.quietLatched, true);
 });
 
+test('projectile turnover does not rescan ships for retreats', () => {
+  const h = makeHarness();
+  step(h, 8);
+  const armed = h.sys._combatOutcomeQuiet;
+  for (let i = 0; i < 12; i++) {
+    h.bus.emit('entity:spawned', { id: 301, entity: { id: 301, type: 'projectile' } });
+    h.bus.emit('entity:destroyed', { id: 301, type: 'projectile' });
+    step(h, 1);
+  }
+  assert.equal(h.sys._combatOutcomeQuiet, armed);
+});
+
 test('silent forceFlee stamp is still recorded by the 0.5 s rescan', () => {
   const h = makeHarness();
   step(h, 8);
@@ -133,10 +145,11 @@ test('ai:flee event path still records immediately while latched', () => {
   assert.equal(combatOutcomeForEntity(h.state, target.id)?.reason, 'ai:flee');
 });
 
-test('destroy unsubscribes wake listeners', () => {
+test('destroy unsubscribes wake listeners', t => {
   const h = makeHarness();
   step(h, 8);
   h.sys.destroy();
+  const wake = t.mock.method(h.sys, '_wakeCombatOutcomeQuiet');
   h.bus.emit('combat:damage', { applied: 1 });
-  assert.equal(h.sys._combatOutcomeWakeSeq, 0);
+  assert.equal(wake.mock.callCount(), 0);
 });

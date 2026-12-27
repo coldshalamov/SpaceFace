@@ -2,8 +2,8 @@
 // read flat against the void at gameplay distance: on default flight captures the hull's dark
 // side sat at the SAME luminance as the dead sky floor (min 11/255 both), so the silhouette
 // had no edge to separate it from space. One real SpotLight rakes the hull's top faces from
-// beyond the ship — the side away from the chase camera, which never yaws — in the Look's
-// opposing edge hue (cool cyan against the warm sun key), so the hero reads at any zoom
+// beyond the ship on the side away from the chase camera. The warm edge
+// separates painted metal from blue space, so the hero reads at any zoom
 // without lifting the world's authored darkness around it.
 //
 // Census note (2026-11-01 look-gate follow-up, "rim absent in some sectors"): investigated —
@@ -48,7 +48,7 @@ const HERO_RIM = Object.freeze({
   penumbra: 1.0,        // fully soft: a rake, never a disc
   decay: 2.0,           // physical inverse-square, shared by every local light
   offsetY: 34,          // above the hull, on the far side from the camera — low enough to rake
-  offsetZ: 46,          // the chase camera sits at -Z behind the ship; the rake comes from +Z
+  offsetZ: 46,          // on the far side of the ship, along the camera bearing
   offsetX: 14,          // slight lateral bias so the rim is asymmetric, not a halo
   aimZ: -10,            // cone axis lands just past the hull toward the camera
   fadeSeconds: 0.4,     // fade with the presented hull, never pop
@@ -163,11 +163,17 @@ export class HeroRig {
       x = _local.x;
       z = _local.z;
     }
-    // The rake comes from beyond the hull relative to the camera (which never yaws), so the
-    // treatment survives the top-down angle: grazing light on the top faces and the far edge
-    // of the silhouette, which is exactly the edge that was disappearing into the void.
-    this.light.position.set(x + look.offsetX, look.offsetY, z + look.offsetZ);
-    this.light.target.position.set(x, 0, z + look.aimZ);
+    // The overhead composition has a fixed north. In chase, use the presented
+    // camera's bearing, including its follow lag, to keep the key off the near
+    // side of the hull even when the pilot turns back through the sun.
+    const y = root?.parent && root.visible !== false ? (root.position.y || 0) : (player.pos.y || 0);
+    const view = state.render?.camera?.matrixWorld?.elements;
+    const mix = state.camera?.viewMix || 0;
+    const yawKey = view && mix > 0 ? Math.atan2(-view[8], -view[10]) * mix : 0;
+    const dx = Math.sin(yawKey), dz = Math.cos(yawKey);
+    this.light.position.set(x + look.offsetX * dz + look.offsetZ * dx, y + look.offsetY,
+      z + look.offsetZ * dz - look.offsetX * dx);
+    this.light.target.position.set(x + look.aimZ * dx, y, z + look.aimZ * dz);
     this.light.target.updateMatrixWorld();
     const eased = this._level * this._level * (3 - 2 * this._level);
     this.light.intensity = look.intensity * eased;
@@ -190,7 +196,7 @@ export class HeroRig {
       aftX = -Math.cos(heading) * aft;
       aftZ = -Math.sin(heading) * aft;
     }
-    this.pilotLamp.position.set(x + aftX, pilot.deckY, z + aftZ);
+    this.pilotLamp.position.set(x + aftX, y + pilot.deckY, z + aftZ);
     this.pilotLamp.scale.set(size, size, 1);
     this.pilotLamp.material.opacity = pilot.opacity * eased;
   }

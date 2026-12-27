@@ -1,5 +1,8 @@
 # 07 — Look and light: every glow has a source, and every light lands
 
+**Current flight direction.** Start with the [December 26 art direction](../bible/areas/art-direction.md)
+and [effects](../bible/areas/vfx.md). Use the techniques below where they serve the shot.
+
 **Director, 2026-11-18.** `design/program/finish/bible/LOOK.md` (2026-11-06) already prescribes the
 right pipeline — AgX or Khronos Neutral tone mapping, an energy-conserving mip-chain bloom at a low mix,
 HDR emissive sources, light that lands, a value hierarchy, rim light on every body. It stands. This
@@ -64,7 +67,7 @@ Every item reports its frame cost on the owner's laptop at preset low before it 
 |---|---|---|
 | Brown fog cone in front of every ship | `02` B3; `LOOK_HEADLIGHT.beam` (`src/data/lookMoods.js:143`, density 0.0005) | **Beam medium off in clear space.** The headlight spot stays and lands on what it hits; the beam is visible only inside dust or gas, where the shadow map shapes it. |
 | White smear for Pull, orange crescents for Shove | `02` B5, B6 | Force + light + matter (§7, `03` §4) |
-| Red rings as the way to find enemies | `02` B19 | Silhouette and paint (G08); no ring on a body at all (owner ruling, 2026-11-28; §7) |
+| A permanent halo on every enemy | `02` B19 | Silhouette and paint identify threats. Only the actual lock gets the swarm's seal. |
 | Flat blue "paper cut-out" ships behind the player | `02` C1 | Real distant hulls at LOD with the sector's light, or nothing |
 | 2D threat plates over 3D enemies (Swarm `syncSwarmThreatPlate`, `src/render/visualFactory.js`) | reported by the previous agent; verify | Hulls that read on their own (§6) |
 | A blown-out white boulder | `02` B20 (LOOK-03, on hold) | Find and fix at its owner when it recurs |
@@ -123,13 +126,11 @@ Every effect has three parts, and switching the effect off leaves the bodies' mo
 2. **A light** that lands on what the force touches.
 3. **Matter** that moves because of it — debris, sparks, dust shed from surfaces, the bodies themselves.
 
-**Owner ruling (2026-11-28): no rings around anything.** The one exception (owner, 2026-12-07): the
-3D selection circle — red on enemies, gray on objects — is the one ring allowed on screen. No other
-ring is drawn around a ship, a target, a boss or a minimap glyph — the owner hates "Sonic rings" and
-reads them as a sticker pasted over the picture. An effect that announces force is force made visible
-on surfaces (§4 gives it something to land on): a shockwave travels across plating, rock or decking,
-and the body it hits moves. The one other ring is geometry the player flies past (Helios' lane
-segment, §5) — scenery, not a marker over a body.
+**December 26 update.** The living pointer makes the overhead selection. Red facets close
+under a hostile, grey clasps grip an object and open blue crescents mark a friend. Keep the
+interior clear and let the little engravings fall away at distance. In chase the pilot still
+needs the lead sight. Annular engines, rolling plasma fronts and broken orbital structures
+each mark a different physical event or place. Give each one a source, a scale and a lifetime.
 
 Rebuild list (`03` §4, §6, §7 have the physics):
 
@@ -213,9 +214,9 @@ still-running bay with no black veil (FX-DOCK-APPROACH).
 
 ### 8A.5 Rules that hold for all of it
 
-No rings as markers. No routine screen shake. No forced camera move. Nothing is made sparser or
-plainer to pay for an effect: record its frame cost in a crowd and build it so it fits. House style
-is gear teeth, riveted plate, stencil and spray lit by neon.
+Protect aim and the horizon. Keep camera motion restrained. Budget the effect in a crowd
+by sharing buffers and lights and dropping detail below the size of a pixel. Put riveted
+plate, stencil and spray on working hardware. Let the swarm make the impossible shapes.
 
 ## 9. Who builds what
 

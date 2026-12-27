@@ -12,7 +12,6 @@ import { salvagePoolForWreck } from '../data/salvageLegality.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { syncEntitySectorMembership } from '../core/entityIndex.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { normalizeRunShareWreck, runShareWreckId } from '../core/runShareCode.js';
 import { blackBoxRecording } from '../sim/blackBoxTape.js';
@@ -630,7 +629,7 @@ export const uniqueWrecks = {
 
   _receipt(type, wreckId) {
     const own = this._ensureState();
-    own.receipts.push({ type, wreckId, t: Math.max(0, numberOr(deferredEnterNow(this.state), 0)) });
+    own.receipts.push({ type, wreckId, t: Math.max(0, numberOr(this.state?.simTime, 0)) });
     if (own.receipts.length > UNIQUE_WRECK_RECEIPT_LIMIT) {
       own.receipts.splice(0, own.receipts.length - UNIQUE_WRECK_RECEIPT_LIMIT);
     }
@@ -829,7 +828,7 @@ export const uniqueWrecks = {
       phase: 'rumored',
       sourceRef,
       channelId: payload.recordedChannelId || payload.channelId || source.channelId,
-      heardAtS: Math.max(0, numberOr(deferredEnterNow(this.state), 0)),
+      heardAtS: Math.max(0, numberOr(this.state?.simTime, 0)),
       coordSpace: 'global_v1',
       bearingCenter: { ...placement.bearingCenterGlobal },
       radius: placement.radius,
@@ -956,7 +955,7 @@ export const uniqueWrecks = {
   // is inert until a call site passes that trigger through here.
   _scheduleSeededTimers(def, trigger) {
     const own = this._ensureState();
-    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(this.state?.simTime, 0));
     for (const timer of Array.isArray(def && def.seededTimers) ? def.seededTimers : []) {
       if (timer.trigger && timer.trigger !== trigger) continue;
       const key = `${def.id}:timer:${timer.id}`;
@@ -992,7 +991,7 @@ export const uniqueWrecks = {
 
   _pumpComplications() {
     const own = this._ensureState();
-    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(this.state?.simTime, 0));
     for (const record of Object.values(own.complications)) {
       if (!record || record.status !== 'scheduled' || record.dueAt == null || record.dueAt > now) continue;
       record.status = 'triggered';
@@ -1136,7 +1135,7 @@ export const uniqueWrecks = {
     if (existing && !(options.allowCompletedRepeat === true && existing.status === 'completed')) {
       return existing;
     }
-    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(this.state?.simTime, 0));
     const sectorId = typeof options.sectorId === 'string'
       ? options.sectorId
       : typeof bearing.sectorId === 'string' ? bearing.sectorId : def.sectorId;
@@ -1202,7 +1201,7 @@ export const uniqueWrecks = {
       bearing,
       complication,
       sectorId,
-      simTime: deferredEnterNow(this.state),
+      simTime: this.state?.simTime,
       shape,
     });
     if (!item || !Array.isArray(item.ships) || !item.ships.length) return false;
@@ -1213,7 +1212,7 @@ export const uniqueWrecks = {
       uniqueWreckId: def.id,
       uniqueWreckEncounterId: complication.encounterId,
     };
-    director._fire(dir, this.state, item, shape, Math.max(0, numberOr(deferredEnterNow(this.state), 0)));
+    director._fire(dir, this.state, item, shape, Math.max(0, numberOr(this.state?.simTime, 0)));
     if (!dir.live[encounterId]) return false;
     complication.status = 'active';
     this.bus.emit('uniqueWreck:encounterActivated', {
@@ -1634,7 +1633,7 @@ export const uniqueWrecks = {
     // returns and the claim would never open. A hull with no running fuse past its due time comes
     // back disarmed and salvageable (and stays so on every re-bind); a hull whose fuse is already
     // ticking in this session keeps it.
-    const fuseNow = numberOr(deferredEnterNow(this.state), numberOr(this.state && this.state.simTime, 0));
+    const fuseNow = numberOr(this.state?.simTime, numberOr(this.state && this.state.simTime, 0));
     const fuseElapsed = record.reactorDueAt != null && numberOr(record.reactorDueAt, 0) <= fuseNow;
     const fuseRunning = !!(data.unstableReactor && typeof data.unstableReactor === 'object'
       && !data.unstableReactor.burst);
@@ -1652,7 +1651,7 @@ export const uniqueWrecks = {
       data.authoredScanLabel = data.scanLabel;
       if (arm) {
         data.unstableReactor = {
-          dueAt: numberOr(deferredEnterNow(this.state)) + def.reactor.timerS,
+          dueAt: numberOr(this.state?.simTime) + def.reactor.timerS,
           damage: def.reactor.damage,
           vented: false,
           burst: false,

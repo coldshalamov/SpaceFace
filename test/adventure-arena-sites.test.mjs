@@ -238,3 +238,19 @@ test('docked players discover but take no physics', () => {
   assert.equal(bus.find('adventureArenaSite:entered').length, 1, 'discovery still lands');
   assert.equal(rock.vel.x, 0, 'no forces while docked');
 });
+
+test('hazards use the live grid, include edge hits and exclude docked and fixed bodies', async () => {
+  const { dynamicBodiesNear } = await import('../src/systems/environmentBodies.js');
+  const { buildStepSpatialQuery } = await import('../src/core/spatialQuery.js');
+  const entityList = [9, 7, 5, 3, 1, 6].map(id => ({ id, type: 'ship', alive: true, pos: { x: id, z: 0 } }));
+  entityList[1].docked = true;
+  entityList[2].physicsBody = { dynamic: false };
+  entityList[3].alive = false;
+  const state = { tick: 1, entityList, entities: new Map(entityList.map(body => [body.id, body])) };
+  buildStepSpatialQuery(state);
+  const center = { x: 0, z: 0 };
+  const direct = dynamicBodiesNear({ entities: state.entities }, center, 6);
+  assert.deepEqual(direct.map(body => body.id), [1, 6]);
+  state.entities.forEach = () => assert.fail('scanned every entity despite an active spatial grid');
+  assert.deepEqual(dynamicBodiesNear(state, center, 6), direct);
+});

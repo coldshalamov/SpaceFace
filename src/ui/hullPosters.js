@@ -1,8 +1,9 @@
 // Produced hull renders for the interface (design/frontend/ONE_PHOTOGRAPH.md §9, asset #1).
 //
 // A ship in a menu is a real object, so it is produced art at display size, never a CSS drawing
-// and never an empty frame waiting on WebGL. Each starter hull has two Cycles renders of the same
-// GLB the game flies (assets/ships/parts/wholeships/*.glb, collision shell hidden):
+// and never an empty frame waiting on WebGL. tools/art/render_hull_posters.mjs loads the
+// flight assembly, including the working attachments and the default battery on each ship.
+// swarmHullPoster.js selects one-gun variants photographed in the same pose.
 //   hero: three-quarter from the nose, port side, slightly above; transparent film; 2400 x 1350.
 //   side: orthographic starboard elevation, nose to the right; transparent film; 2400 x 1100.
 //   top:  orthographic plan view, nose up; transparent film; 1024 x 1024.

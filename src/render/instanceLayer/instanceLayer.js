@@ -34,6 +34,8 @@ import { dedupWarn } from '../../core/warnDedup.js';
 import { assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries,
   registerPackageGeometryView, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { composePoseOffset } from './poseOffsets.js';
+import { upgradeBareOpticStone } from '../opticCellPresentation.js';
+import { getReadyRockSurfaceTextures } from '../rockSurfaceLibrary.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
@@ -473,6 +475,7 @@ export function createAsteroidInstancePool(scene, options = {}) {
     keyed: new Map(),
     nextKeyedIndex: 0,
     byEntity: new Map(),
+    pendingOpticStones: new Set(),
     // The leaf owns its identity even when a saved entity id is reissued.
     // Keep the actual detail records together for motion and appearance writes.
     byDetail: new Map(),       // leaf -> record
@@ -686,6 +689,7 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
     details.add(record);
   } else {
     pool.byEntity.set(entity.id, { bucket, record });
+    if (ownerRoot.userData.sfOpticFinal === false) pool.pendingOpticStones.add(record);
   }
   // Defer hiding the source leaf to the sync that first submits its instance:
   // the bucket's count still excludes this record until then, so the leaf keeps
@@ -713,6 +717,8 @@ export function registerAsteroidBaseLeaf(pool, entity, ownerRoot) {
 
   let adopted = false;
   if (!pool.byEntity.has(entity.id)) {
+    // A saved or prepared root can join after the renderer's decode sweep.
+    if (ownerRoot.userData.sfOpticFinal === false) upgradeBareOpticStone(ownerRoot);
     adopted = adoptPoolLeaf(pool, entity, ownerRoot, leaf, false);
   }
   // A detail follows its own finish into a keyed draw, even without a pooled base.
@@ -794,6 +800,7 @@ export function releaseAsteroidInstancesForEntity(pool, entityId, ownerRoot = nu
   let released = false;
   const owned = pool.byEntity.get(entityId);
   if (owned && (!ownerRoot || owned.record.ownerRoot === ownerRoot)) {
+    pool.pendingOpticStones.delete(owned.record);
     releasePoolRecord(owned.bucket, owned.record);
     pool.byEntity.delete(entityId);
     released = true;
@@ -1074,12 +1081,32 @@ export function warmAsteroidInstanceKeys(pool, resources, requiredByKey) {
     ensureCapacity(pool, bucket, Math.max(1, bucket.capacity | 0, floor), bucket.mesh != null);
     if (bucket.mesh) warmed += 1;
   }
+  if (pool.pendingOpticStones.size) seatDecodedOptics(pool);
   return warmed;
+}
+
+// Keyed draws hold the original material, even if the decode sweep already
+// changed the leaf. Move the exact waiting lives through ordinary admission.
+// The record owns the current id across restore; a captured entity would not.
+function seatDecodedOptics(pool) {
+  if (!getReadyRockSurfaceTextures()) return;
+  for (const record of pool.pendingOpticStones) {
+    pool.pendingOpticStones.delete(record);
+    const { entityId: id, generation, ownerRoot, leaf, bucket } = record;
+    if (pool.byEntity.get(id)?.record !== record) continue;
+    upgradeBareOpticStone(ownerRoot);
+    if (bucket.material === leaf.material) continue;
+    releaseAsteroidInstancesForEntity(pool, id, ownerRoot);
+    registerAsteroidBaseLeaf(pool, { type: 'asteroid', id, occupantGeneration: generation }, ownerRoot);
+  }
 }
 
 export function syncAsteroidInstancePool(pool, options = {}) {
   if (!pool || pool.disposed) return null;
   if (!pool.cameraState) return null;
+  // A late decode may miss the warm pass. Resolve before the static fast path
+  // even in held photos, at distant LOD and for motion-sleeping bodies.
+  if (pool.pendingOpticStones.size) seatDecodedOptics(pool);
   const classifiedRecords = Array.isArray(options.records) ? options.records : null;
   const hasClassifications = classifiedRecords !== null && classifiedRecords.every(
     (record) => record && typeof record.renderDirty === 'boolean');
@@ -1691,6 +1718,7 @@ export function clearAsteroidInstancePool(pool) {
     }
   }
   pool.byEntity.clear();
+  pool.pendingOpticStones.clear();
   pool.byDetail.clear();
   pool.byDetailOwner.clear();
   pool.unbasedDetailOwners.clear();

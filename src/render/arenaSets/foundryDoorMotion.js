@@ -20,22 +20,19 @@ export function foundryDoorStroke(open, opening) {
   const u = (c - 0.8) / 0.2;
   return (1 / 3) * (1 - u * u);
 }
-/** Keep each blast door's four leaf rows and two lamp rows until their inputs change. */
+// The lift's 18 WU pockets each take four nested panels of its 72 WU
+// shutter. Their extra rows follow the regular doors' leading edges.
+export const LIFT_PANELS = 4;
+export const doorLeafCount = doors => doors.length * 4 + (LIFT_PANELS - 1) * 4;
+
+/** Keep each blast door's leaf, rail and lamp rows until their inputs change. */
 export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, hazardColor }) {
   const pose = new Object3D();
   const leaf = new Color(leafColor);
   const band = new Color(hazardColor);
   const published = doors.map(() => ({ open: undefined, lit: undefined }));
   let firstFrame = true;
-  let lastBankYaw;
-
-  return (dt, elapsed, bankYaw) => {
-    const yawChanged = !Object.is(bankYaw, lastBankYaw);
-    if (yawChanged) {
-      // The hall's bank pose also supplies the door rotation. Retain that existing input.
-      pose.rotation.y = bankYaw;
-      lastBankYaw = bankYaw;
-    }
+  return (dt, elapsed, flashReduce = false) => {
     let leavesChanged = false;
     let lampsChanged = false;
     for (let index = 0; index < doors.length; index++) {
@@ -60,36 +57,48 @@ export function createFoundryDoorMotion({ doors, leaves, doorLamps, leafColor, h
 
       const door = state.door;
       const w = door.halfWidth;
-      if (yawChanged || state.open !== prior.open || settled) {
-        prior.open = state.open;
+      // Each door is axis-aligned in the hall, independent of the loose
+      // plates. Publish the physical stroke once for doors, lights and fog.
+      const eased = state.aperture = foundryDoorStroke(state.open, state.target === 1);
+      if (eased !== prior.open || settled) {
+        prior.open = eased;
         leavesChanged = true;
-        const eased = foundryDoorStroke(state.open, state.target === 1);
         const h = state.top - FOUNDRY_FLOOR_TOP_Y - 8;
         const alongX = Math.abs(door.along.x) > 0.5;
-        let slot = index * 4;
-        for (let side = -1; side <= 1; side += 2) {
-          const slide = side * (w / 2 + eased * (w + 2));
-          const px = door.local.x + door.along.x * slide + door.normal.x * 3;
-          const pz = door.local.z + door.along.z * slide + door.normal.z * 3;
-          pose.position.set(px, FOUNDRY_FLOOR_TOP_Y + h / 2, pz);
-          pose.scale.set(alongX ? w + 1 : 5, h, alongX ? 5 : w + 1);
-          pose.updateMatrix();
-          leaves.setMatrixAt(slot, pose.matrix);
-          if (firstFrame) leaves.setColorAt(slot, leaf);
-          slot++;
-          pose.position.set(px + door.normal.x * 2.6, FOUNDRY_FLOOR_TOP_Y + h * 0.42, pz + door.normal.z * 2.6);
-          pose.scale.set(alongX ? w + 1 : 1, 7, alongX ? 1 : w + 1);
-          pose.updateMatrix();
-          leaves.setMatrixAt(slot, pose.matrix);
-          if (firstFrame) leaves.setColorAt(slot, band);
-          slot++;
+        const lift = door.opening === true;
+        const n = lift ? LIFT_PANELS : 1;
+        const pitch = w / n;
+        for (let panel = 0; panel < n; panel++) {
+          let slot = panel === 0 ? index * 4 : (doors.length + panel - 1) * 4;
+          const depth = lift ? 5.4 - 1.5 * panel : 3;
+          const width = lift ? pitch + (panel === 0 ? -.12 : .34) : w + 1;
+          const thick = lift ? .94 : 5;
+          const seat = Math.min(w + .48, pitch * panel + eased * (w + .48));
+          for (let side = -1; side <= 1; side += 2) {
+            const slide = side * (pitch / 2 + (lift ? seat : eased * (w + 2)));
+            const px = door.local.x + door.along.x * slide + door.normal.x * depth;
+            const pz = door.local.z + door.along.z * slide + door.normal.z * depth;
+            pose.position.set(px, FOUNDRY_FLOOR_TOP_Y + h / 2, pz);
+            pose.scale.set(alongX ? width : thick, h, alongX ? thick : width);
+            pose.updateMatrix();
+            leaves.setMatrixAt(slot, pose.matrix);
+            if (firstFrame) leaves.setColorAt(slot, leaf);
+            slot++;
+            const stepOut = lift ? .59 : 2.6, rail = lift ? .34 : 1;
+            pose.position.set(px + door.normal.x * stepOut, FOUNDRY_FLOOR_TOP_Y + h * 0.42, pz + door.normal.z * stepOut);
+            pose.scale.set(alongX ? width : rail, 7, alongX ? rail : width);
+            pose.updateMatrix();
+            leaves.setMatrixAt(slot, pose.matrix);
+            if (firstFrame) leaves.setColorAt(slot, band);
+            slot++;
+          }
         }
       }
 
       // The lamps blink on their existing absolute clock through warning, motion and hold.
       const warning = state.target === 1 && state.open < 0.001;
-      const lit = (state.open > 0.001 || warning) && Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0;
-      if (yawChanged || lit !== prior.lit) {
+      const lit = (state.open > 0.001 || warning) && (flashReduce || Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0);
+      if (lit !== prior.lit) {
         prior.lit = lit;
         lampsChanged = true;
         let slot = index * 2;

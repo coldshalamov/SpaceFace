@@ -21,6 +21,7 @@ import {
   resolveSectorVisualProfile,
 } from '../src/data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
+import { HELIOS_ORBIT } from '../src/render/deepFieldDesign.js';
 import { decodePng, measurePlate } from '../tools/art/bake_deep_sky_plates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,9 +78,7 @@ test('each family profile resolves its dropped sky through the registered plate'
   }
 });
 
-test('live sectors resolve a baked sky, and the rigs inherit their family sky', () => {
-  // The family skies cover every authored sector: way-of-life rigs share the family's sky
-  // exactly as they share its accent plate.
+test('live sectors resolve a baked sky, with the abandoned Ceres mine distinct from Vesta', () => {
   for (const sectorId of [
     'sector_helios_prime', 'sector_tethys_junction', 'sector_frontier_east_ridge',
     'sector_ceres_belt', 'sector_vesta_forge', 'sector_pallas_drift',
@@ -95,8 +94,8 @@ test('live sectors resolve a baked sky, and the rigs inherit their family sky', 
   );
   assert.equal(
     resolveBackgroundSky(SECTOR_VISUAL_PROFILES.ceres_belt).plate,
-    'sky-belt-broken-dust-lane',
-    'ceres_belt inherits the belt sky',
+    'sky-ceres-graveyard',
+    'the graveyard is visible on approach to Ceres',
   );
   assert.equal(
     resolveBackgroundSky(SECTOR_VISUAL_PROFILES.pallas_drift).plate,
@@ -142,16 +141,21 @@ test('the baked skies stay under the action-over-sky luminance bound', () => {
   }
 });
 
-// Helios is a painting with a bright limb, so it answers a different question from the dark set above:
-// is the light kept to the upper right, and is it dark where the ship flies and fights?
-test('the Helios painting keeps its light in one corner and the flight lane dark', () => {
+// SKY_BASE_GLSL projects the upper 528 rows sunward and the next 413 behind the pilot.
+test('Helios keeps the limb and the torn shipyard on opposite bearings with room to fly', () => {
   const art = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
   assert.equal(resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core), null, 'nothing is mixed over it');
   const plate = DEEP_SKY_PLATES[art.plate];
   const image = decodePng(readFileSync(resolve(ROOT, `.${plate.url}`)));
   assert.deepEqual([image.width, image.height], [plate.width, plate.height]);
-  const stats = measurePlate(image.rgb8, image.width, image.height);
-  assert.ok(stats.median < 0.06 && stats.corridorCoverage05 < 0.02, JSON.stringify(stats));
-  const { upperRight, ...rest } = stats.quadrantMean;
-  assert.ok(upperRight > 3 * Math.max(...Object.values(rest)), JSON.stringify(stats.quadrantMean));
+  const { frontHeight, originalHeight, sideHeight } = HELIOS_ORBIT;
+  const front = measurePlate(image.rgb8, image.width, frontHeight);
+  const aft = measurePlate(image.rgb8.subarray(image.width * frontHeight * 3), image.width, originalHeight - frontHeight);
+  const sides = measurePlate(image.rgb8.subarray(image.width * (image.height - sideHeight) * 3), image.width, sideHeight);
+  assert.ok(sides.median < 0.06 && sides.edgeMean < .02, 'side bearings return to deep space');
+  assert.ok(front.median < 0.06 && aft.median < 0.06);
+  assert.ok(front.quadrantMean.lowerLeft < 0.02 && front.corridorCoverage05 < 0.03);
+  assert.ok(front.quadrantMean.upperRight > 3 * front.quadrantMean.upperLeft);
+  assert.ok(aft.quadrantMean.upperLeft > 3 * Math.max(aft.quadrantMean.upperRight, aft.quadrantMean.lowerRight));
+  assert.ok(aft.edgeMean < 0.02, 'the broken yard fades out before the projection seam');
 });

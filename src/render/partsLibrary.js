@@ -95,6 +95,9 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
+import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish } from './heliosStationFinish.js';
+import { fitCrewHabitat } from './crewHabitatFittings.js';
+import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
@@ -160,6 +163,15 @@ import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadiu
 import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
+import { installSaucerDrive } from './ships/saucerDrive.js';
+import { installShivFinish } from './ships/shivFinish.js';
+import { fitMuleRam } from './ships/muleRam.js';
+import { fitHitchTowRig } from './ships/hitchTowRig.js';
+import { fitIronbackCrusher } from './ships/ironbackCrusher.js';
+import { fitHawserTrawl } from './ships/hawserTrawl.js';
+import { fitDrifterHearse } from './ships/drifterHearse.js';
+import { installLeviathanCrown } from './ships/leviathanCrown.js';
+import { installFittedGuns } from './fittedGuns.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, installStaticLodLeafMatrixUpdate } from './staticChildMatrices.js';
@@ -309,6 +321,7 @@ import {
   noteCanonicalProgramsLinked,
 } from './programCanon.js';
 import { installWorldSitePresentation } from './worldSitePresentation.js';
+import { installVigilCutawaySteps } from './vigilCutaway.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
 import {
   entityRequiresAuthoredPresentation,
@@ -4616,6 +4629,7 @@ export function usesRescueRockSurface(entity) {
 
 /** The palette a place prop's shared materials are keyed and finished with (its surface variant flags). */
 export function placePropInstancePalette(entity, palette) {
+  if (isCriticalStartingHub(entity)) return { ...palette, heliosStation: true };
   if (usesSwarmPebbleHotSlag(entity)) return { ...(palette || {}), swarmPebbleHotSlag: true };
   if (usesRescueRockSurface(entity)) return { ...(palette || {}), rescueRockSurface: true };
   return palette;
@@ -4763,15 +4777,19 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   if (staticBatches) yield* staticBatches.flushSteps();
   yield;
   normalizePlacePropBindings(bindings);
+  if (placeId === 'place_habitat_pod') fitCrewHabitat(root);
+  if (instancePalette?.rescueRockSurface && placeId === 'place_rock_silicate_boulder') fitRescueBoulder(root, record.bounds, scale);
   yield;
   centerAuthoredPlaceRoot(root, record, scale, originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
   yield;
-  // Stations key on the placeFile stem recorded on the boundary (e.g. place_station_trade_hub),
-  // not the GLB's internal assetId.
+  // Stations key on the placeFile stem recorded on the boundary.
   installAuthoredApproachYaw(root, entity, ownerBoundary?.userData?.placeId || placeId);
   installWorldSitePresentation(root, entity);
   yield;
   yield* installWreckCathedralOpaqueDepthPrepass(root, placeId, bindings);
+  if (placeId === WRECK_CATHEDRAL_PLACE_ID && data.worldSiteId === 'world_site_wreck_cathedral') {
+    yield* installVigilCutawaySteps(root, ownerBoundary, scale);
+  }
   yield* installStationOpaqueDepthPrepass(root, entity, bindings);
   yield* specializeClaimRelayOpaqueMaterials(root, placeId);
   yield;
@@ -7266,6 +7284,37 @@ export function exactTargetSkipBackedByInstancePool(root) {
   return poolBacked && !directColorDrawable;
 }
 
+// A second hull can transfer a direct draw to its instance pool during
+// the first hull's paced rebind. Require the exact, published slot. A
+// stale proxy stamp, a pending chunk or a detached leaf still owes a draw.
+export async function rebindAuthoredDraws(scene, life, missing, prepare, redraw) {
+  const transferred = draw => {
+    const data = draw.userData;
+    if (draw.isMesh !== false || !data?.spacefaceRenderPackagePooled
+        || !data.spacefaceInstanceProxy || !life.current(draw)) return false;
+    const pool = sceneStates.get(scene)?.pools.get(data.spacefaceInstancePoolKey);
+    return pool?.chunks.some(chunk => {
+      if (chunk.ordinal !== data.spacefaceInstancePoolChunk || chunk.retired
+          || chunk.packageAdmission || chunk.mesh.parent !== scene) return false;
+      const slot = chunk.slots.get(data.spacefaceInstancePoolSlot);
+      return slot?.proxy === draw && !slot.released && !slot.admission;
+    }) === true;
+  };
+  const direct = missing.filter(draw => !transferred(draw));
+  if (direct.length) {
+    try { await prepare(direct); }
+    catch (error) {
+      // Three selected the view while the parts were Meshes but visited
+      // only proxies. A failed link or even one remaining mesh is fatal.
+      if (error?.message !== 'No flight program selected' || !direct.every(transferred)) throw error;
+    }
+  }
+  const fresh = await redraw();
+  const drawn = new Set(fresh?.drawnLeafIds);
+  const omitted = missing.find(draw => !drawn.has(draw.uuid) && !transferred(draw));
+  return { fresh, drawn, omitted };
+}
+
 // During admission a packaged body has no scene parent. Keep the live
 // owner reachable for driver link reports only while its compile is running.
 const compilingOwners = new WeakMap();
@@ -7285,12 +7334,20 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
   const contextLosses = recovery && recovery.losses;
   const contextGeneration = recovery && recovery.generation;
   const combatActorEpoch = boundary?.userData?.combatActorEpoch;
-  const ownerKey = {};
+  // Adventure adopts this title group with its uploads still in flight. These
+  // specimens belong to the attached group, never to the menu's run object.
+  const stock = boundary?.parent;
+  const openingStock = stock?.userData?.rosterPrewarm === 'opening-species-warm'
+    && stock.userData.warmBuilding === true && stock.parent === runtime?.scene;
+  const stockMounted = openingStock ? () => boundary.parent === stock && stock.parent === runtime.scene
+    && stock.userData.warmBuilding === true : null;
+  const ownerKey = { stockMounted };
   const ownerActive = () => !!boundary && !!entity && entity.alive !== false
     && (combatActorEpoch == null || (render?.combatActors?.epoch === combatActorEpoch
       && boundary.userData?.combatActorEpoch === combatActorEpoch
       && representativeActorForId(liveState, entity.id) === entity))
-    && (!runtime || (!!liveState && liveState.run === run && getAuthoredRuntimeState() === liveState))
+    && (!runtime || (!!liveState && getAuthoredRuntimeState() === liveState
+      && (stockMounted ? stockMounted() : liveState.run === run)))
     && (!render || (getAuthoredRuntimeState() === liveState && liveState.render === render
       && render.renderer === nativeRenderer && render.admissionRunGeneration === generation
       && render.contextRecovery === recovery && (!recovery || (recovery.losses === contextLosses
@@ -11575,8 +11632,8 @@ export function residencyRegistryForStandInRecord(record) {
 }
 
 function recordUrlEndsWith(record, file, renderer = null) {
-  if (!recordIsResident(record, renderer) || typeof record.url !== 'string' || !record.url) return false;
-  return normalizePartUrl(record.url).endsWith(file);
+  return typeof record?.url === 'string' && !!record.url && normalizePartUrl(record.url).endsWith(file)
+    && recordIsResident(record, renderer);
 }
 
 function recordIsResident(record, renderer = null) {
@@ -11708,13 +11765,15 @@ export function missingAuthoredPreloadEntries(library, plan, limit = 12) {
   for (const [slot, files] of Object.entries(plan || {})) {
     const records = library instanceof Map ? library.get(slot) : null;
     for (const file of files || []) {
-      if (Array.isArray(records) && records.some((record) => recordUrlEndsWith(record, file))) continue;
-      const arrived = Array.isArray(records) && records.some(
-        (record) => record && typeof record.url === 'string' && normalizePartUrl(record.url).endsWith(file),
-      );
+      let arrived = false;
+      if (Array.isArray(records) && records.some(record => {
+        if (typeof record?.url !== 'string' || !normalizePartUrl(record.url).endsWith(file)) return false;
+        arrived = true;
+        return recordIsResident(record);
+      })) continue;
       missing.push(`${slot}:${file}${arrived ? ' (not resident)' : ''}`);
       if (missing.length >= limit) {
-        missing.push('â€¦');
+        missing.push('…');
         return missing;
       }
     }
@@ -12747,6 +12806,14 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
   installAuthoredLod(root, bindings, safetyCore, levels, wholeShip);
   root.userData.updateLod('lod0');
   yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
+  if (wholeShip && entity.data?.defId === 'ship_mule') fitMuleRam(root, hull, entity);
+  if (wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
+    if (entity.data?.defId === 'ship_kestrel') fitHitchTowRig(root, hull, entity);
+    if (entity.data?.defId === 'ship_ironback') fitIronbackCrusher(root, hull, entity);
+    if (entity.data?.defId === 'ship_hawser') fitHawserTrawl(root, hull, entity);
+    if (entity.data?.defId === 'ship_drifter') fitDrifterHearse(root, hull, entity);
+    installFittedGuns(root, hull, entity);
+  }
 }
 
 // The camera metadata pass already visits every live node in order. A
@@ -13468,6 +13535,15 @@ export function unpoolStaticPropLeaves(scene, boundary) {
 }
 
 function finishComposedShip(authored, entity) {
+  if (authored?.wholeShip && entity.data?.defId === 'ship_leviathan') {
+    installLeviathanCrown(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
+  if (authored?.wholeShip && entity.data?.defId === 'ship_wasp') {
+    installShivFinish(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
+  if (authored?.wholeShip && entity.data?.defId === 'ship_saucer') {
+    installSaucerDrive(authored.root, authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
   const root = authored.root;
   const hull = root.userData.hull;
@@ -13762,6 +13838,7 @@ export function flightRootTemplateKey({
     team: entity && entity.team,
     radius: entity && entity.radius,
     swarmDrawScale: swarmCharacterDrawSpec(entity).scale,
+    showFittedGuns: !!(entity?.isPlayer || data.showFittedGuns),
     appearance: shipAppearanceSignature(data.appearance, data.defId),
     palette: {
       hull: palette && palette.hull,
@@ -18468,7 +18545,13 @@ export function sharedMaterialFor(base, tags, palette) {
     && base.transparent !== true && !(Number(base.transmission) > 0) && role === 'none';
   // Glass policy (canopy single-pass) is chosen from tags at clone time, so the
   // canopy/decal distinction has to be in the pool key or the first caller wins.
+  // Resolve the wheel and the harbour on their Forge keys before flat lanes,
+  // static merges and instance pools take ownership of the shared material.
+  const plate = palette?.heliosStation && heliosStationPlate(base);
+  const vigil = base.userData.forgeShip === 'place_landmark_candle_fleet' && candleFleetFinish[base.userData.forgeKey];
   const signature = authoredBindingKey(base, base, descriptor, true)
+    + (plate ? '|helios:' + plate : '')
+    + (vigil ? '|vigil:' + base.userData.forgeKey : '')
     + (glass ? '|' + !!tags?.canopy + '|' + !!tags?.decal : '');
   const neutralPalette = (glass && role === 'none') || lampTrim;
   const finish = neutralPalette ? '-' : palette.finish || 'authored';
@@ -18499,6 +18582,8 @@ export function sharedMaterialFor(base, tags, palette) {
     }
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
+    if (plate) finishHeliosStationPlate(material, plate);
+    if (vigil) vigil(material);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const tintToken = hullMaterialSuffix(tint);
     material.userData = {

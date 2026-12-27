@@ -205,19 +205,15 @@ test('classifier maps live receipts onto all eight families and refuses ordinary
   assert.equal(classifyCausalVfxFamily('presentation:vfxCue', { family: 'chain' }), 'chain');
 });
 
-test('causalKindsFromAttackSpec agrees with causalKindsFromSpec', () => {
-  const specs = [
-    {},
-    { emitter: { rootCount: 3 } },
-    { trajectory: { bounces: 2 } },
-    { propagation: { chain: { count: 2 } } },
-    { propagation: { split: { count: 2 }, pierce: 1 } },
-    { propagation: { orbit: { count: 1 } } },
-    { payload: [{ kind: 'status' }] },
-  ];
-  for (const spec of specs) {
-    assert.deepEqual(causalKindsFromAttackSpec(spec), causalKindsFromSpec(spec));
-  }
+test('weapons and presentation share ordered attack tags, including combined attacks', () => {
+  assert.equal(causalKindsFromAttackSpec, causalKindsFromSpec);
+  assert.deepEqual(causalKindsFromSpec(null), []);
+  assert.deepEqual(causalKindsFromSpec({}), ['DIRECT']);
+  assert.deepEqual(causalKindsFromSpec({
+    emitter: { rootCount: 3 }, trajectory: { bounces: 2 },
+    propagation: { chain: { count: 2 }, split: { count: 2 }, pierce: 1, orbit: { count: 1 } },
+    payload: [null, { kind: 'status' }, { kind: 'status' }],
+  }), ['VOLLEY', 'BANK', 'CHAIN', 'SPLIT', 'PIERCE', 'ORBIT', 'STATUS']);
 });
 
 test('hero admission sits in the reserved band and keeps relative order', () => {

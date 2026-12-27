@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import {
   FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
-  createFoundrySet, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
+  createFoundrySet, FOUNDRY_SINTER_TEXTURE, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
 } from '../src/render/arenaSets/foundrySet.js';
-import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
+import { FOUNDRY_CLERESTORY, FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
 import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM, SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
@@ -59,13 +59,15 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const warmed = [];
   const deck = new THREE.Texture();
   const steelSheet = new THREE.Texture();
+  const sinter = new THREE.Texture();
   const farWorks = new THREE.Texture();
   const slats = new THREE.Texture();
   const slider = new THREE.Texture();
   // Each image the hall asks for by its own path: the deck plates, the machines' steel sheet, the far works,
   // the press slats and the ram's toothed rack.
   const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_NIGHT_STEEL_TEXTURE, steelSheet], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
-    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider]]);
+    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider], [FOUNDRY_CLERESTORY, new THREE.Texture()],
+    [FOUNDRY_SINTER_TEXTURE, sinter]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const propMaterial = new THREE.MeshStandardMaterial();
@@ -123,6 +125,19 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.ok(deck.generateMipmaps && deck.minFilter === THREE.LinearMipmapLinearFilter && deck.anisotropy > 1,
     'the deck map gets its mip chain on upload, trilinear and anisotropic');
   const far = set.root.getObjectByName('Foundry far works');
+  const mill = set.root.getObjectByName('Foundry upper mill');
+  assert.equal(mill.material.map, images.get(FOUNDRY_CLERESTORY));
+  assert.equal(mill.material.depthWrite, false);
+  const pilot = new THREE.PerspectiveCamera(54, 16 / 9, 1, 20000);
+  pilot.position.set(0, 42, -30);
+  pilot.lookAt(0, 2, 150);
+  pilot.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(pilot);
+  assert.ok(mill.visible && !far.visible, 'a low pilot sees the mill behind the wall');
+  preview.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(preview);
+  assert.equal(mill.visible, false, 'no overhead draw for the upper mill');
+  set.applyStaticSectorVisibility(null);
   assert.equal(far.material.map, farWorks, 'the far works band draws the painted skyline');
   assert.deepEqual([farWorks.wrapS, farWorks.wrapT], [THREE.MirroredRepeatWrapping, THREE.ClampToEdgeWrapping],
     'the skyline repeats mirrored along the wall and is clamped top and bottom');
@@ -214,18 +229,38 @@ test('the Foundry admits stored room light without additive pools or practical-l
     assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
   }
   for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
-  for (const name of ['gatehouse roof', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
+  const doorTrim = set.root.getObjectByName('Foundry blast door leaves').geometry.attributes.foundryIsland;
+  const extra = [STEEL.cheek, STEEL.column, STEEL.toothOchre];
+  const ordinary = FOUNDRY_LEVEL_PLAN.doors.length * 4;
+  assert.equal(doorTrim.count, ordinary + extra.length * 4);
+  for (let i = 0; i < doorTrim.count; i++) {
+    const panel = i < ordinary ? STEEL.shutter : extra[(i - ordinary) >> 2];
+    assert.equal(Math.round(doorTrim.getY(i) * 255), i % 2 ? STEEL.rail : panel,
+      'each moving leaf wears its own steel and crash rail');
+  }
+  for (const name of ['gatehouse roof', 'lift brake', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
+  const furnace = { ...THREE.ShaderLib.basic, uniforms: {} };
+  heat.material.onBeforeCompile(furnace);
+  assert.equal(shader.uniforms.foundrySinter.value, sinter);
+  assert.equal(furnace.uniforms.foundrySinter, shader.uniforms.foundrySinter, 'one heat tile for both the furnace and the works below deck');
+  assert.equal(furnace.uniforms.foundryHeatClock, shader.uniforms.foundryHeatClock, 'the same reduced-motion clock');
+  assert.equal(furnace.uniforms.foundryHeatClock.value.y, 1);
+  assert.equal(warmed.filter(texture => texture === sinter).length, 1);
+  assert.equal(sinter.colorSpace, THREE.NoColorSpace);
+  assert.deepEqual([sinter.wrapS, sinter.wrapT], [THREE.RepeatWrapping, THREE.RepeatWrapping]);
   // The pools, and under them the night through the roof: one picture, one of the sixteen a chip can bind.
   const picture = shader.uniforms.foundryPicture.value;
   assert.deepEqual([picture.x, picture.y], [1040, 800]);
   assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, picture.y + picture.w]);
-  assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);
+  assert.match(shader.fragmentShader, /vec2 reflection = foundryDeckXZ \+ away \* invRange/);
+  assert.match(shader.fragmentShader, /foundryLightAt\(reflection\)/);
+  assert.match(shader.fragmentShader, /sfLampView \* sfReach \* sfLens \* sfFace/);
   const bodyShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   const bodyTint = makeFoundryBodyLightMaterial(propMaterial, { uniforms: shader.uniforms });
   t.after(() => bodyTint.dispose());
@@ -690,6 +725,22 @@ test('the level anchors the set at its centre; round plates stand on foundations
   assert.ok(Math.abs(matrix.elements[12] + at.x - bank.pos.x) < 1e-4);
   assert.ok(Math.abs(matrix.elements[14] + at.z - bank.pos.z) < 1e-4);
   const authoredFoundation = matrix.clone();
+  const parts = new THREE.Box3();
+  const wallTrim = walls.geometry.attributes.foundryIsland;
+  const sides = [];
+  for (let index = 0; index < walls.count; index++) {
+    walls.getMatrixAt(index, matrix);
+    parts.union(walls.geometry.boundingBox.clone().applyMatrix4(matrix));
+    sides.push(Math.round(wallTrim.getY(index) * 255));
+  }
+  assert.ok(2 * shape.halfDepth - (foundation.max.z - foundation.min.z) > 1, 'the rail is recessed to avoid coplanar faces');
+  // Each end's position is rounded independently into the instanced Float32 buffer.
+  assert.ok(Math.abs(parts.max.x - parts.min.x - 2 * shape.halfWidth) < 2e-5);
+  assert.ok(Math.abs(parts.max.z - parts.min.z - 2 * shape.halfDepth) < 2e-5);
+  assert.equal(sides.filter(id => id === STEEL.hub).length, 2, 'two hydraulic seats in either build');
+  assert.ok(parts.max.y > 0.9 * shape.halfHeight && parts.max.y <= shape.halfHeight,
+    'the through-deck cover sits above the stencil and stays below the impact rim');
+  assert.equal(sides.filter(id => id === STEEL.toothOchre).length, 4, 'a pair of shoes per bank face');
   const bankCamera = new THREE.PerspectiveCamera();
   bankCamera.position.set(300, 100, -320);
   bankCamera.updateMatrixWorld(true);
@@ -711,10 +762,30 @@ test('the level anchors the set at its centre; round plates stand on foundations
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);
   assert.equal(bankLenses.instanceColor, null, 'bank marker lenses omit unused instanceColor to share program');
+  // A non-axis-aligned bank used to turn its foundation the opposite way to
+  // its live collision slab. Include every fitting and the plate's low pass.
+  const angle = 0.39;
+  const oblique = { ...bank, rot: angle, data: { ...bank.data, roomSolidId: 'survival-room-w4-foundry_plate_1' } };
+  assert.equal(set.installBanks([levelRow, oblique], 4), true);
+  const inverse = new THREE.Matrix4().makeRotationY(-angle).setPosition(300, 0, -200).invert();
+  let cap = -1;
+  for (let index = 0; index < walls.count; index++) {
+    walls.getMatrixAt(index, matrix);
+    matrix.premultiply(inverse);
+    const bounds = walls.geometry.boundingBox.clone().applyMatrix4(matrix);
+    assert.ok(Math.max(-bounds.min.x, bounds.max.x) <= shape.halfWidth + 1e-4);
+    assert.ok(Math.max(-bounds.min.z, bounds.max.z) <= shape.halfDepth + 1e-4);
+    if (bounds.max.y > 0) cap = index;
+  }
+  assert.ok(cap >= 0);
+  bankCamera.position.set(300, 6, -250);
+  bankCamera.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(bankCamera, bankFocus.set(300, 0, -150));
+  assert.equal(walls.userData.sightlineHidden[cap], 0, 'the service cover stays on the plate at low altitude');
   const authoritativeCenter = { x: -510, z: 760 };
   set.anchorHall(authoritativeCenter);
   levelRow.alive = false;
-  assert.equal(set.installBanks([], 4), true, 'the transported hall remains mounted without any live marker row');
+  assert.equal(set.installBanks([], 5), true, 'the transported hall remains mounted without any live marker row');
   set.frame(0);
   assert.deepEqual([set.root.position.x, set.root.position.z], [authoritativeCenter.x, authoritativeCenter.z]);
   set.dispose();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMobileRenderContext } from '../src/render/renderCapabilityProfile.js';
-import { prepareMobileOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { admitOpeningPicture } from '../src/render/pipelineReadiness.js';
 import { bootLedger, getLoadSession, stageLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
 
 test('a mobile shader incompatibility preserves the driver log instead of becoming a timeout', async () => {
@@ -9,7 +9,7 @@ test('a mobile shader incompatibility preserves the driver log instead of becomi
     name: 'opening hull', diagnostics: { runnable: false, programLog: 'unsupported sampler precision',
       vertexShader: { log: '' }, fragmentShader: { log: 'ERROR: sampler type not supported' } },
   }] } } });
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render), (error) => {
+  await assert.rejects(admitOpeningPicture(fixture.render), (error) => {
     assert.equal(error.code, 'GPU_SHADER_LINK_FAILED');
     assert.equal(error.stage, 'gpu-resources');
     assert.match(error.message, /opening hull.*unsupported sampler precision/);
@@ -21,7 +21,7 @@ test('a mobile shader incompatibility preserves the driver log instead of becomi
 
 test('mobile context loss is reported distinctly from unfinished resources', async () => {
   const fixture = mobileAdmissionFixture({ contextLost: true });
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render), (error) => {
+  await assert.rejects(admitOpeningPicture(fixture.render), (error) => {
     assert.equal(error.code, 'GPU_CONTEXT_LOST');
     assert.match(error.message, /context was lost/);
     return true;
@@ -60,7 +60,7 @@ function mobileAdmissionFixture(overrides = {}) {
 
 test('mobile first-picture gate admits the real producer plan before stamping its GPU resources', async () => {
   const fixture = mobileAdmissionFixture();
-  const result = await prepareMobileOpeningFirstPicture(fixture.render, { yieldToMain: async () => {} });
+  const result = await admitOpeningPicture(fixture.render, { yieldToMain: async () => {} });
   assert.equal(result.plan, fixture.plan);
   assert.equal(result.resources, fixture.resources);
   assert.deepEqual(fixture.calls, ['prepare', 'capture', 'admit', 'resources']);
@@ -72,13 +72,13 @@ test('incomplete producer plans and rejected GPU admission fail mobile launch', 
   const incomplete = mobileAdmissionFixture({
     *captureOpeningSubmissionPlanSteps() { return { complete: true, firstPlayablePipelineSet: { complete: false } }; },
   });
-  await assert.rejects(prepareMobileOpeningFirstPicture(incomplete.render), /submission plan is incomplete/);
+  await assert.rejects(admitOpeningPicture(incomplete.render), /submission plan is incomplete/);
   assert.deepEqual(incomplete.calls, ['prepare']);
   const failed = mobileAdmissionFixture({ async drainOpeningSubmissionPlan() { throw new Error('shader link failed'); } });
-  await assert.rejects(prepareMobileOpeningFirstPicture(failed.render), /shader link failed/);
+  await assert.rejects(admitOpeningPicture(failed.render), /shader link failed/);
   assert.deepEqual(failed.calls, ['prepare', 'capture']);
   const resources = mobileAdmissionFixture({ async prepareOpeningGpuResources() { return { skipped: true, reason: 'loading-budget' }; } });
-  await assert.rejects(prepareMobileOpeningFirstPicture(resources.render, { yieldToMain: async () => {} }), /resources were not admitted/);
+  await assert.rejects(admitOpeningPicture(resources.render, { yieldToMain: async () => {} }), /resources were not admitted/);
 });
 
 test('mobile required residency stops publishing after replacement', async () => {
@@ -90,7 +90,7 @@ test('mobile required residency stops publishing after replacement', async () =>
     active = false;
     return fixture.resources;
   };
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render, {
+  await assert.rejects(admitOpeningPicture(fixture.render, {
     isActive: () => active,
     yieldToMain: async () => {},
   }), /superseded/);
@@ -109,7 +109,7 @@ test('mobile required residency rejects partial and lost-context results', async
       async prepareOpeningGpuResources() { return value; },
     });
     await assert.rejects(
-      prepareMobileOpeningFirstPicture(fixture.render, { yieldToMain: async () => {} }),
+      admitOpeningPicture(fixture.render, { yieldToMain: async () => {} }),
       /resources were not admitted/,
       `partial/context-lost residency result must reject: ${JSON.stringify(value)}`,
     );
@@ -119,7 +119,7 @@ test('mobile required residency rejects partial and lost-context results', async
 test('a replaced opening never captures or publishes into the new generation', async () => {
   let active = true;
   const fixture = mobileAdmissionFixture({ async prepareOpeningFirstPicture() { active = false; return true; } });
-  await assert.rejects(prepareMobileOpeningFirstPicture(fixture.render, { isActive: () => active }), /superseded/);
+  await assert.rejects(admitOpeningPicture(fixture.render, { isActive: () => active }), /superseded/);
   assert.deepEqual(fixture.calls, []);
 });
 

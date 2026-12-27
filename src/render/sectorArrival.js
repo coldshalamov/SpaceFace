@@ -1,6 +1,5 @@
 import {
-  FIRST_FLIGHT_ROCK_COOK_CAP, asteroidFirstFlightCookKey, collectFirstFlightCookEntities,
-  collectFirstFlightCookEntitiesSteps, firstFlightRockCookRadiusWu,
+  collectFirstFlightCookEntities, collectFirstFlightCookEntitiesSteps,
   holdAuthoredUpgradeQueueForFirstFlight, resumeAuthoredUpgradeQueueForLoadingHulls,
 } from './partsLibrary.js';
 import { PACED_FRAME_BUDGET_MS, notePacedFrameSpend, pacedFrameSpend } from './decodeTasks.js';
@@ -13,17 +12,14 @@ import {
   prepareStartupGpuResidency,
 } from './residencyManager.js';
 import { clearEntityMeshReference } from './entityMeshReference.js';
-import { closeCookStepsIter, createSectorStepRunner, stormWarn } from './rendererShared.js';
+import { createSectorStepRunner, stormWarn } from './rendererShared.js';
 import {
   collectMeshPresentationEntities, collectMeshPresentationEntitiesChunked, warmNearbyLedgerRows,
   warmNearbyLedgerRowsSteps,
 } from '../world/presentationSources.js';
-import { drainDeferredEnterMaterializers } from '../core/sectorEnterDefer.js';
 import { entityWithinPlayerRadiusScan, makeHoldExemptScanContext } from './runtime/residencyAdmissionQueries.js';
 import { getLoadSession } from '../core/loadSession.js';
-import { laneCommandSink } from '../core/simLaneCommands.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
-import { promoteAsteroidFieldRock, queryAsteroidFieldNearestSteps } from '../world/asteroidField.js';
 import { releaseAsteroidInstancesForEntity } from './instanceLayer/instanceLayer.js';
 import { yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
 
@@ -53,11 +49,9 @@ export function createSectorEnterMaterializer({
         return { skipped: true, reason: 'stale-enter-superseded' };
       }
       if (state.mode !== 'flight' && state.mode !== 'paused') {
-        drainDeferredEnterMaterializers(state, sector);
         return { skipped: true, reason: 'not-flight' };
       }
       if (getLoadSession(state).holds.sectorShellAdmission !== true) {
-        drainDeferredEnterMaterializers(state, sector);
         return { skipped: true, reason: 'no-sector-shell' };
       }
       const yieldLiveSectorGpu = async () => {
@@ -91,7 +85,7 @@ export function createSectorEnterMaterializer({
           throw new Error('webgl-context-lost-during-live-sector-cook');
         }
         // Same drain-ride as the opening cook — the departed-sector sweep's
-        // providerYield seams inherit it through the shared yield helper.
+        // yieldCookSlice seams inherit it through the shared yield helper.
         // Unfreeze rides too: the depart sweep's hide wave + the new sector's
         // bound restores queue re-show rows the whole cook long.
         this._drainHiddenFreezeQueue?.();
@@ -127,210 +121,25 @@ export function createSectorEnterMaterializer({
             () => bindEnvironmentToStandardMaterials(scene, scene.environment));
           if (cookStale()) return cookSuperseded;
         }
-        const player = state.entities && typeof state.entities.get === 'function'
-          ? state.entities.get(state.playerId)
-          : null;
-        if (player && player.pos && !laneCommandSink()) {
-          const px = Number(player.pos.x) || 0;
-          const pz = Number(player.pos.z) || 0;
-          const rockCookRadius = firstFlightRockCookRadiusWu(state);
-          // Ring-ascending emit instead of collect-all + O(H log H) sort (F9
-          // parity): the promote consumes the stream directly so a dense field
-          // no longer pays a whole in-radius collect + unsuspendable sort.
-          const rockHits = [];
-          const rockEmit = queryAsteroidFieldNearestSteps(state, player.pos, rockHits,
-            1024, rockCookRadius);
-          const seenRockKeys = new Set();
-          let rockCursor = 0;
-          let rockDone = false;
-          let rockPromotesSinceYield = 0;
-          while (!rockDone && seenRockKeys.size < FIRST_FLIGHT_ROCK_COOK_CAP) {
-            try {
-              if (rockEmit.next().done) rockDone = true;
-            } catch (driveError) {
-              // A throwing emit abandons its tail — the collected prefix is a
-              // legal partial promotion set (unpromoted rocks stay instanced).
-              closeCookStepsIter(rockEmit);
-              stormWarn('rock-emit-drive-failed-promoting-the-collected-p', '[render] rock emit drive failed; promoting the collected prefix', driveError);
-              rockDone = true;
-            }
-            for (; rockCursor < rockHits.length
-                && seenRockKeys.size < FIRST_FLIGHT_ROCK_COOK_CAP; rockCursor += 1) {
-              const rec = rockHits[rockCursor];
-              const dx = rec.pos.x - px;
-              const dz = rec.pos.z - pz;
-              const reach = rockCookRadius + (Number(rec.radius) || 0);
-              if (dx * dx + dz * dz > reach * reach) continue;
-              const key = asteroidFirstFlightCookKey(rec);
-              if (seenRockKeys.has(key)) continue;
-              const promoted = promoteAsteroidFieldRock(state, rec.id, this._simHelpers, 'first-flight-cook');
-              if (!promoted) continue;
-              seenRockKeys.add(key);
-              // A promote fans a synchronous entity:spawned emit to ~24 listeners —
-              // pace the burst or the cook's slice clock parks for the whole tail.
-              if ((++rockPromotesSinceYield % 4) === 0) {
-                if (cookStale()) return cookSuperseded;
-                await yieldLiveSectorGpu();
-              }
-            }
-            if (rockDone) break;
-            if (cookStale()) return cookSuperseded;
-            await yieldLiveSectorGpu();
-          }
-        }
-        // Deterministic population arm: systems that materialize bodies on sector:enter
-        // (the vesper ensemble, wingmen, aftermath markers, missions, uniqueWrecks, traffic,
-        // intervention, factionPresence, heistFacilities, asteroidSites, salvage, automation)
-        // register here so their spawn lands inside this census rather than on listener
-        // registration order or the emit slice boundary. A NON-provider enter materializer
-        // is only covered when its listener registers before 'render' in
-        // PRODUCTION_INIT_ORDER — render's own handler sits in the drained tail past the
-        // SECTOR_ENTER_LISTENER_BUDGET slice, so anything registered later (or spawned past
-        // the drain window) mounts post-census. Route new enter-time materializers through
-        // sectorCookProviders instead of relying on that ordering.
-        const cookProviders = this._simHelpers && this._simHelpers.sectorCookProviders;
-        if (cookStale()) return cookSuperseded;
-        const providerNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-        const queue = state.render?.deferredEnterMaterializers;
-        const liveEpoch = state.world?.enterSerial;
-        const censusProviders = [];
-        let deferred = null;
-        if (Array.isArray(queue) && queue.length) {
-          // Keep emit order and the last emit stamp for each provider. Never replay
-          // its registered twin: that would spawn a second cohort during the jump.
-          deferred = new Map();
-          for (const entry of queue.splice(0)) {
-            const provider = entry?.provider;
-            if (typeof provider === 'function'
-                && (entry.epoch == null || liveEpoch == null || entry.epoch === liveEpoch)) {
-              censusProviders.push(provider);
-              deferred.set(provider, { clock: entry.clock, tick: entry.tick });
-            }
-            // Both live and superseded entries restart from scratch on the next enter.
-            try { entry?.iterator?.return?.(); }
-            catch (error) {
-              try {
-                recordOpeningCookStep(state.render, 'jump.deferredEnterSplice', providerNow(),
-                  'return-failed', { reason: String(error?.message || error) });
-              } catch { /* diagnostics only */ }
-            }
-          }
-        }
-        if (Array.isArray(cookProviders)) {
-          for (const provider of cookProviders) {
-            if (!deferred?.has(provider)) censusProviders.push(provider);
-          }
-        }
-        let providerSliceStart = providerNow();
+        const now = () => performance.now();
+        let sliceStart = now();
         // The debit gate captures the mode the slice opened under — a mid-slice
         // mode flip must not forfeit the slice's posted spend.
-        let providerSliceModeArmed = state.mode === 'flight';
+        let sliceModeArmed = state.mode === 'flight';
         // This cook runs while real flight frames present, so its slices ride the
         // shared wallet too: yield early when a sibling lane already spent the
         // frame, and post the slice's own spend on the way out.
-        const providerSliceDue = () => providerNow() - providerSliceStart >= 8
+        const sliceDue = () => now() - sliceStart >= 8
           || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS);
-        const providerYield = async () => {
-          if (providerSliceModeArmed) notePacedFrameSpend(providerNow() - providerSliceStart);
+        const yieldCookSlice = async () => {
+          if (sliceModeArmed) notePacedFrameSpend(now() - sliceStart);
           await yieldLiveSectorGpu();
-          providerSliceStart = providerNow();
-          providerSliceModeArmed = state.mode === 'flight';
+          sliceStart = now();
+          sliceModeArmed = state.mode === 'flight';
           if (cookStale()) return cookSuperseded;
           return null;
         };
-        // A callback may remove its own registration. Always walk the snapshot.
-        for (const provider of censusProviders) {
-          if (cookStale()) return cookSuperseded;
-          const entry = deferred?.get(provider);
-          const deferredEnterClock = entry?.clock;
-          const deferredEnterTick = entry?.tick;
-          const providerRender = state.render;
-          const prevDeferredEnterClock = providerRender._deferredEnterClock;
-          const prevDeferredEnterTick = providerRender._deferredEnterTick;
-          const pinDeferredEnter = () => {
-            if (deferredEnterClock != null) providerRender._deferredEnterClock = deferredEnterClock;
-            if (deferredEnterTick != null) providerRender._deferredEnterTick = deferredEnterTick;
-          };
-          const unpinDeferredEnter = () => {
-            providerRender._deferredEnterClock = prevDeferredEnterClock;
-            providerRender._deferredEnterTick = prevDeferredEnterTick;
-          };
-          let iterator = null;
-          let iteratorDone = false;
-          let yieldedSuperseded = null;
-          try {
-            pinDeferredEnter();
-            iterator = provider(sector);
-            // Chunked providers return an iterator the census drives serially to completion
-            // before the next provider starts (cross-provider adoption order holds), yielding
-            // between atomic items on the same slice clock. The pin only covers synchronous
-            // provider code — each awaited yield restores it so a yielded frame can't leak
-            // the entry's emit clock to live-path callers of the pin helpers.
-            if (iterator && typeof iterator.next === 'function') {
-              for (;;) {
-                // Staleness is consulted per atomic item too: a continuous membership
-                // flip mid-drive must not mint into a sector the cook no longer owns.
-
-                if (cookStale()) break;
-                const step = iterator.next();
-                if (step.done) { iteratorDone = true; break; }
-                if (providerSliceDue()) {
-                  unpinDeferredEnter();
-                  let superseded = null;
-                  try { superseded = await providerYield(); } finally { pinDeferredEnter(); }
-                  if (superseded) { yieldedSuperseded = superseded; break; }
-                }
-              }
-            }
-          } catch (providerError) {
-            if (cookStale()) return cookSuperseded;
-            try {
-              recordOpeningCookStep(state.render, 'jump.sectorCookProvider', providerSliceStart,
-                'failed', { reason: String(providerError && providerError.message || providerError) });
-            } catch { /* ledger bookkeeping only */ }
-            if (cookStale()) return cookSuperseded;
-            continue;
-          } finally {
-
-            // Close a truncated provider while its emit clock is still pinned —
-            // a provider finally doing durable-clock work inside return() must see
-            // the entry's own clock, not the restored outer one. A throwing
-            // return() rides here instead of inside the provider try so it can't
-            // be recorded as a provider failure or swallow the supersession (after
-            // the last provider there is no loop-head recheck).
-            if (iterator && !iteratorDone && typeof iterator.return === 'function') {
-              try {
-                iterator.return();
-              } catch (returnError) {
-                try {
-                  recordOpeningCookStep(state.render, 'jump.sectorCookProvider', providerSliceStart,
-                    'return-failed', { reason: String(returnError && returnError.message || returnError) });
-                } catch { /* ledger bookkeeping only */ }
-              }
-            }
-            // Restore the previous pin — a suspended outer driver (another drain,
-            // a superseded cook's own provider window) may still be holding one.
-            // Restore lands on the captured render object, not a replacement
-            // that may have been installed while this provider was suspended.
-            providerRender._deferredEnterClock = prevDeferredEnterClock;
-            providerRender._deferredEnterTick = prevDeferredEnterTick;
-          }
-          if (cookStale() || yieldedSuperseded) {
-            return yieldedSuperseded || cookSuperseded;
-          }
-          if (providerSliceDue()) {
-            const superseded = await providerYield();
-            if (superseded) return superseded;
-          }
-        }
-        // The entity collect and teardown ride the SAME clock as the provider drive — a
-        // fresh clock would let the last provider slice + collect + the first teardown
-        // slice run ~16ms+ contiguous between GPU yields.
-        if (providerSliceDue()) {
-          const superseded = await providerYield();
-          if (superseded) return superseded;
-        }
-        const run = createSectorStepRunner(state, cookStale, providerYield, providerSliceDue);
+        const run = createSectorStepRunner(state, cookStale, yieldCookSlice, sliceDue);
         const firstFlightEntities = await run('firstFlightCensus', collectFirstFlightCookEntitiesSteps(state),
           () => collectFirstFlightCookEntities(state), []);
         if (cookStale()) return cookSuperseded;
@@ -349,7 +158,7 @@ export function createSectorEnterMaterializer({
           }
           // The collect seam (journal walk + ledger scratch loops + this union walk) ran
           // ~5-12 ms atomic between GPU yields — visible inside the transition. Drive the
-          // chunked twin on the provider slice clock, and keep the array LOCAL: a
+          // chunked twin on the shared slice clock, and keep the array LOCAL: a
           // suspended walk's out buffer spans beats, so sharing it with another
           // walk's collect would silently drop rows either side writes.
           const presentation = [];
@@ -369,8 +178,8 @@ export function createSectorEnterMaterializer({
                 && !entityWithinPlayerRadiusScan(entity, state, jumpWidenScan.prefetchRadius, jumpWidenScan)) continue;
             cookSeen.add(entity.id);
             firstFlightEntities.push(entity);
-            if (providerSliceDue()) {
-              const superseded = await providerYield();
+            if (sliceDue()) {
+              const superseded = await yieldCookSlice();
               if (superseded) return superseded;
             }
           }
@@ -411,14 +220,14 @@ export function createSectorEnterMaterializer({
               departDone = true;
             }
             if (departDone) break;
-            if (providerSliceDue()) {
-              const superseded = await providerYield();
+            if (sliceDue()) {
+              const superseded = await yieldCookSlice();
               if (superseded) return superseded;
             }
           }
           noteShadowMeshRemoved(this, mesh, departTorn ? null : departMeasure.receivers);
-          if (providerSliceDue()) {
-            const superseded = await providerYield();
+          if (sliceDue()) {
+            const superseded = await yieldCookSlice();
             if (superseded) return superseded;
           }
         }
@@ -439,10 +248,10 @@ export function createSectorEnterMaterializer({
         // identical either way).
         let jumpBuilt = 0;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length) {
-          // Ride the provider slice clock like the legs above: a sibling-spent
+          // Ride the shared slice clock like the legs above: a sibling-spent
           // frame yields before this pass's drain, not after it.
-          if (providerSliceDue()) {
-            const superseded = await providerYield();
+          if (sliceDue()) {
+            const superseded = await yieldCookSlice();
             if (superseded) return superseded;
           }
           jumpBuilt += this._drainMeshBuildQueue(RUNTIME_MESH_BUILD_BUDGET) || 0;

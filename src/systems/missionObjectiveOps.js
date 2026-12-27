@@ -22,7 +22,6 @@ import { playerWreckMarker } from './aftermathWrecks.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { makeEnemySpawnSpec } from './combat.js';
-import { deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { setPieceFacilityWorldPos } from './heistFacilities.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -2344,7 +2343,7 @@ export const missionObjectiveOps = {
         const escortActor = rescueEscortActor || {};
         const pos = authoredRescuePos(escortActor, i, defaultPos);
         const spec = makeEnemySpawnSpec(escortActor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
-          startedTick: deferredEnterTick(this.state),
+          startedTick: this.state?.tick,
         });
         spec.data = spec.data || {};
         spec.data.missionTag = m.id;
@@ -2406,7 +2405,7 @@ export const missionObjectiveOps = {
         let spec;
         if (actor.kind === 'ship') {
           spec = makeEnemySpawnSpec(actor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
-            startedTick: deferredEnterTick(this.state),
+            startedTick: this.state?.tick,
           });
           spec.data = spec.data || {};
           if (Number.isFinite(actor.hull)) {
@@ -2494,7 +2493,7 @@ export const missionObjectiveOps = {
         let spec;
         if (actor.kind === 'ship') {
           spec = makeEnemySpawnSpec(actor.archetype || 'wasp_swarmer', level, pos, {
-            startedTick: deferredEnterTick(state),
+            startedTick: state?.tick,
           });
           spec.data = spec.data || {};
           if (Number.isFinite(actor.hull)) {
@@ -2507,7 +2506,7 @@ export const missionObjectiveOps = {
           }
           // The wedge faces back up the lane, at the approach.
           spec.rot = Math.atan2(-stage.lane.uz, -stage.lane.ux);
-          if (actor.held) Object.assign(spec.data.ai, rackBowlHold(pos, deferredEnterTick(state)));
+          if (actor.held) Object.assign(spec.data.ai, rackBowlHold(pos, state?.tick));
         } else {
           spec = {
             type: actor.kind === 'asteroid' ? 'asteroid' : 'wreck',
@@ -2646,7 +2645,7 @@ export const missionObjectiveOps = {
         let spec;
         if (actor.kind === 'ship') {
           spec = makeEnemySpawnSpec(actor.archetype || 'bruiser_brawler', Math.round((lvLo + lvHi) / 2), pos, {
-            startedTick: deferredEnterTick(state),
+            startedTick: state?.tick,
             motive: 'capital_interdiction',
             engagementTrigger: 'capital_boss_contract',
           });

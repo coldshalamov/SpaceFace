@@ -95,6 +95,37 @@ test('authored construction is deterministic across builds', () => {
   }
 });
 
+test('tumbling hull plates are closed and keep raw steel at the tear on both faces', () => {
+  const bare = fragmentBandRect('metal', 'bare');
+  for (const [detail, budget] of [['near', 112], ['far', 40]]) {
+    const geo = buildFragmentGeometry('metal', { detail });
+    const { position: p, uv } = geo.attributes;
+    assert.ok(p.count / 3 <= budget);
+    assert.equal(geo.groups.length, 0, 'one instanced material');
+    const edges = new Set();
+    const area = [0, 0], exposed = [0, 0];
+    const point = i => [p.getX(i), p.getY(i), p.getZ(i)].join(',');
+    for (let i = 0; i < p.count; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = point(i + j), b = point(i + (j + 1) % 3);
+        if (!edges.delete(b + '/' + a)) edges.add(a + '/' + b);
+      }
+      // Signed XZ projection separates the skin and back and ignores the thin side walls.
+      const span = (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))
+        - (p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i));
+      const face = span < 0 ? 0 : 1;
+      area[face] += Math.abs(span);
+      if (uv.getY(i) >= bare.v0 && uv.getY(i) <= bare.v1) exposed[face] += Math.abs(span);
+    }
+    assert.equal(edges.size, 0, 'every edge has an oppositely wound neighbour');
+    for (const face of [0, 1]) {
+      assert.ok(exposed[face] / area[face] < 0.15, 'no full-face silver cap');
+      if (detail === 'near') assert.ok(exposed[face] > 0, 'the ripped lip catches light');
+    }
+    geo.dispose();
+  }
+});
+
 test('every face is UV-mapped inside its own family region of the shared atlas', () => {
   for (const family of FRAGMENT_FAMILY_LIST) {
     for (const detail of [FRAGMENT_DETAIL.NEAR, FRAGMENT_DETAIL.FAR]) {

@@ -1,17 +1,16 @@
-// The Foundry's steel sheet: one 1024 map (tools/art/foundry_night.py) holding every worn face the hall's machines
-// wear. A box row names an island for its top and one for its sides; plain rows stay on island 0, the seamless rolled
-// plate, laid in hall space. One material, one texture lookup, whatever the row wears.
+// Left square: the machines' trim islands. Right square: full-resolution access
+// panel for the vertical walls seen at nose range. One lookup per face.
 import * as THREE from 'three';
 
-export const FOUNDRY_NIGHT_STEEL_TEXTURE = 'assets/background/foundry-night-steel.webp';
-const SHEET_PX = 1024;
-// Duplicated texels inside every rectangle, so trilinear mips never pull in a neighbour.
+export const FOUNDRY_NIGHT_STEEL_TEXTURE = 'assets/background/foundry-machine-trim.webp';
+const SHEET_WIDTH = 2048, SHEET_HEIGHT = 1024;
+// Leave the worn outer bleed of each island outside the sampled area.
 const GUTTER_PX = 8;
 
 /** Island ids, as rows carry them. */
 export const STEEL = Object.freeze({
   rolled: 0, cheek: 1, cheekTagged: 2, cheekSide: 3, column: 4, strap: 5, flange: 6, rail: 7, foot: 8,
-  tooth: 9, toothOchre: 10, hub: 11, ring: 12, spoke: 13,
+  tooth: 9, toothOchre: 10, hub: 11, ring: 12, spoke: 13, shutter: 14,
 });
 
 // [x, y, w, h] in px from the top left, then the face's own width : height, and whether it repeats along its length.
@@ -30,6 +29,7 @@ const ISLANDS = Object.freeze([
   [768, 512, 256, 256, 1, false],
   [512, 768, 256, 128, 2.4, false],
   [512, 896, 256, 128, 4.3, false],
+  [1024, 0, 1024, 1024, 1, true],
 ]);
 
 /** The WU one repeat of the rolled plate covers, laid in hall space on every plain face. */
@@ -37,8 +37,9 @@ export const ROLLED_STEEL_PERIOD_WU = 60;
 
 /** The island's inside, as texture [u, v, width, height] with v measured up from the bottom (Three flips the image). */
 function insetRect([x, y, w, h]) {
-  return [(x + GUTTER_PX) / SHEET_PX, 1 - (y + h - GUTTER_PX) / SHEET_PX,
-    (w - 2 * GUTTER_PX) / SHEET_PX, (h - 2 * GUTTER_PX) / SHEET_PX];
+  const pad = x === 1024 ? 3 : GUTTER_PX;
+  return [(x + pad) / SHEET_WIDTH, 1 - (y + h - pad) / SHEET_HEIGHT,
+    (w - 2 * pad) / SHEET_WIDTH, (h - 2 * pad) / SHEET_HEIGHT];
 }
 
 /** Sheet UV of a point on an island: `u` runs right and `down` runs down the face, both 0..1. */
@@ -129,6 +130,12 @@ export const steelSheetVertex = /* glsl */`
       // Hall +X is screen left and +Z is screen up, so both run backwards across the picture.
       vec2 at = 0.5 - (topFace ? position.xz : abs(normal.x) > 0.5 ? position.zy : position.xy);
       vec2 extent = topFace ? size.xz : abs(normal.x) > 0.5 ? size.zy : size.xy;
+      // A return at the end of a blast wall is a slim upright, never a
+      // whole maintenance hatch squeezed into a strip.
+      if (island == ${STEEL.shutter} && extent.x < extent.y * 0.43) {
+        island = ${STEEL.column};
+        foundryTrimRect = foundryIslandRect[island];
+      }
       vec2 fit = foundryIslandFit[island];
       if (fit.x > 1.5 && extent.y > extent.x) { at = at.yx; extent = extent.yx; }
       float repeats = fit.y > 0.5 ? max(1.0, floor(extent.x / max(extent.y * fit.x, 0.001) + 0.5)) : 1.0;
@@ -145,7 +152,7 @@ varying vec2 foundryTrim;
 `;
 
 const texel = (uv, rect) => `textureGrad(foundrySteel, ${rect}.xy + fract(${uv}) * ${rect}.zw, dFdx(${uv}) * ${rect}.zw, dFdy(${uv}) * ${rect}.zw).rgb`;
-const ROLLED = 'mix(vec3(0.66), vec3(1.22), foundryTexel)';
+const ROLLED = 'mix(vec3(0.31), vec3(1.72), foundryTexel)';
 
 /** One lookup: islands carry their own paint; rolled plate lifts and dirties the row's own colour. */
 export const steelSheetAlbedo = /* glsl */`

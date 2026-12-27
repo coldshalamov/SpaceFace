@@ -133,7 +133,12 @@ test('the shader is injected once per stage and every family shares one program'
   for (const key of ['sfTpAlbedo', 'sfTpNormal', 'sfTpOn', 'sfTpTile', 'sfTpTint']) assert.ok(key in shader.uniforms, key);
   assert.match(shader.vertexShader, /vTpPos = position/);
   assert.match(shader.fragmentShader, /whiteout|abs\(sfTpNx\.z\)/i);
-  assert.match(shader.fragmentShader, /normal = normalize\(normalMatrix \* sfTpNormalOut\)/);
+  assert.match(shader.vertexShader, /vTpNormalToView = normalMatrix;/);
+  assert.match(shader.vertexShader, /vTpNormalToView \* sfTpBasis\(instanceMatrix\)/);
+  assert.match(shader.fragmentShader, /normal = normalize\(vTpNormalToView \* sfTpNormalOut\)/);
+  const dx = shader.fragmentShader.indexOf('dFdx(sfTpUv)');
+  assert.ok(dx >= 0 && dx < shader.fragmentShader.indexOf('if (sfTpWeights.x'));
+  assert.equal(shader.fragmentShader.match(/textureGrad\(sfTp(?:Normal|Albedo),/g).length, 6);
 });
 
 test('the same rock shader keeps its authored flat color until the maps upload and whenever they are off', async () => {

@@ -8,7 +8,7 @@
 // and encounter state remain with their canonical owners through events.
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
-import { entityIndexVersion, entityIndexLaneVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { isHostileToPlayer } from './scanner.js';
 import { ensureMoralMemory, pendingMoralDebt, rememberMoralDebt, settleMoralDebt } from './moralMemory.js';
@@ -144,8 +144,7 @@ export const surrenderRecovery = {
       // The adoption walk only discovers something when the indexed actor set changed — a
       // saved annotation or a surrender that arrived before a spawn/load bumped the version.
       // Live surrenders register through the bus handlers instead, so a latched walk is enough.
-      const laneVersion = entityIndexLaneVersion(state, READOPT_LANES);
-      const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+      const version = entityMembershipVersion(state, READOPT_LANES);
       if (version == null || own._readoptVersion !== version) {
         own._readoptVersion = version == null ? -1 : version;
         forEachLivingWorldActor(state, (entity) => {

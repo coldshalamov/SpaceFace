@@ -42,12 +42,12 @@ test('the browser flipbook buckets also wake and sleep independently', () => {
     THREE.TextureLoader.prototype.load=function(){return new THREE.Texture()};
     const scene=new THREE.Scene(), buckets=createInstancedSpriteBuckets(scene,4);
     const flip=Object.values(buckets.flip);
-    assert.equal(flip.length,5);assert.ok(flip.every(b=>!b.mesh.material.visible));
+    assert.equal(flip.length,4);assert.ok(flip.every(b=>!b.mesh.material.visible));
     resetInstancedSpriteBuckets(buckets);
-    writeInstancedSpriteFields(buckets,'flipWisp',0,0,0,1,1,1,0,1,1,1,1);
+    writeInstancedSpriteFields(buckets,'flipSpark',0,0,0,1,1,1,0,1,1,1,1);
     commitInstancedSpriteBuckets(buckets);
-    assert.equal(buckets.flip.wisp.mesh.count,1);assert.equal(buckets.flip.wisp.mesh.material.visible,true);
-    assert.ok(flip.filter(b=>b!==buckets.flip.wisp).every(b=>!b.mesh.material.visible));
+    assert.equal(buckets.flip.spark.mesh.count,1);assert.equal(buckets.flip.spark.mesh.material.visible,true);
+    assert.ok(flip.filter(b=>b!==buckets.flip.spark).every(b=>!b.mesh.material.visible));
     resetInstancedSpriteBuckets(buckets);commitInstancedSpriteBuckets(buckets);
     assert.ok(flip.every(b=>!b.mesh.material.visible));
   } finally {

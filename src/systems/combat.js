@@ -10,7 +10,7 @@ import { isSwarmRun } from '../core/runState.js';
 import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
-import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
+import { createVictimRewardRng, isShardVictimType, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
@@ -1043,7 +1043,7 @@ export const combat = {
     // lootShards owns the physical kill burst (chips + materials) for player-authored hostile
     // kills. Granting bounty/loot here, spawning authored pickups, or emitting a second loot:drop
     // would pay the same hull twice (AC-01: death does not grant; collection does).
-    const shardsOwnKillBurst = authoredRewardEligible && targetHostileToPlayer;
+    const shardsOwnKillBurst = authoredRewardEligible && targetHostileToPlayer && isShardVictimType(t.type);
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,

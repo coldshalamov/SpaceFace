@@ -24,7 +24,7 @@ test('Helios stands its window on the painted harbour sky plate', () => {
   const helios = uiStageBerthSpecFor('station_helios');
   const painted = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
   assert.equal(helios.sky.plate.plate, painted.plate);
-  assert.match(helios.sky.plate.url, /sky-helios-sunward-limb\.png$/);
+  assert.match(helios.sky.plate.url, /sky-helios-sundered-orbit\.png$/);
   assert.ok(helios.sky.plate.strength > 0.5, 'the painting is the window, not a faint accent');
   assert.equal(uiStageBerthSpecFor('station_helios'), helios, 'one frozen spec, built once');
 });

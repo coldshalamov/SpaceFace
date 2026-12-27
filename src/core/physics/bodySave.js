@@ -12,6 +12,7 @@ import {
   setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
+import { readBodySleep } from './sleepPolicy.js';
 import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecReadScratch } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
@@ -28,7 +29,7 @@ export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
 export function exportBodyRecords(owner) {
   if (!owner._bodyPlugins.exportReady(owner)) return null;
   const bodies = {};
-  const bodyOrder = [];
+  const bodyOrder = new Array(owner.records.size);
   const attachments = {};
   const attachmentOrder = [];
   for (const [id, attachment] of owner.attachments) {
@@ -52,15 +53,22 @@ export function exportBodyRecords(owner) {
     };
     attachmentOrder.push(key);
   }
-  for (const [id, rec] of owner.records) {
-    if (!rec || !rec.body || !rec.entity || !owner._bodyPlugins.exportRecordReady(owner, rec)) return null;
+  // Keep the map's order and keys without allocating an [id, record] pair per body.
+  let count = 0, valid = true;
+  owner.records.forEach((rec, id) => {
+    if (!valid) return;
+    if (!rec?.body || !rec.entity || !owner._bodyPlugins.exportRecordReady(owner, rec)) {
+      valid = false;
+      return;
+    }
     const entity = rec.entity, key = String(id);
+    const pos = entity.pos, vel = entity.vel;
     const row = {
-      x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x), vz: finite(entity.vel?.z),
+      x: finite(pos?.x), z: finite(pos?.z), vx: finite(vel?.x), vz: finite(vel?.z),
       yaw: finite(entity.rot), wy: finite(entity.angVel),
-      sleeping: rec.spec.dynamic === true && rec.body.isSleeping() === true,
+      sleeping: readBodySleep(rec),
       sleepAllowed: rec._sleepAllowed ?? null,
-      sourceLife: occupantGenerationOf(entity) ?? null,
+      sourceLife: occupantGenerationOf(entity),
       entityType: entity.type,
     };
     const stableKey = stableEntityKeyOf(entity);
@@ -85,8 +93,9 @@ export function exportBodyRecords(owner) {
         w: [finite(w.x), finite(w.y), finite(w.z)] };
     }
     bodies[key] = row;
-    bodyOrder.push(key);
-  }
+    bodyOrder[count++] = key;
+  });
+  if (!valid) return null;
   return {
     schema: SG02_BODY_RECORDS_SCHEMA_VERSION,
     backend: 'rapier-dynamic',
@@ -301,11 +310,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   const previousFailures = owner._pendingNativeRebuilds;
   // Native staging must not publish a partial set of sleeping mirrors either. Game entities
   // use ordinary data properties; refuse accessor/read-only destinations before writing any.
-  for (const rec of candidate.records.values()) {
-    const entity = rec.entity, value = rec.spec.dynamic && rec.body.isSleeping();
-    if (entity.physicsSleeping === value) continue;
-    mirrors.push({ entity, key: 'physicsSleeping', value });
-  }
   for (const mirror of mirrors) {
     const descriptor = Object.getOwnPropertyDescriptor(mirror.entity, mirror.key);
     let writable = false;

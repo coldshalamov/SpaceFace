@@ -9,22 +9,108 @@
 #                                     then {"finished":true} if the shard got to the end
 # A shard whose machine died has no file. Its job log names each test file as it started and ended.
 name: all-tests
+run-name: ${{ inputs.probe && inputs.probe != 'none' && format('Game check · {0}', inputs.probe) || inputs.tests && 'Focused tests' || github.event.pull_request.title || format('Full suite · {0}', github.ref_name) }}
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'foundation/**']
   pull_request:
     branches: [master, main]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Space-separated test paths for a focused run. Leave empty for all shards.
+        type: string
+        required: false
+      probe:
+        description: Run one browser or simulation route independently of the full suite
+        type: choice
+        options: [none, residency, controls, reload, precision_pilot, control_specialist, covert_courier, covert_courier_reload, momentum_predator]
+        default: none
+      ticks:
+        description: Tick limit for a 47-A pilot (empty runs the full route)
+        type: string
+        required: false
+      source_only:
+        description: Omit art, audio and packaging for source-only tests
+        type: boolean
+        default: false
 
 # A run that has started always finishes: with cancel-on-push, a busy day never completes one.
 # Pushes made meanwhile collapse into a single queued run of the newest commit.
 concurrency:
-  group: all-tests-${{ github.ref }}
+  group: all-tests-${{ (inputs.tests || (inputs.probe && inputs.probe != 'none')) && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  focused:
+    if: inputs.tests != '' || (inputs.probe && inputs.probe != 'none')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PROBE: ${{ inputs.probe }}
+      TICKS: ${{ inputs.ticks }}
+      SOURCE_PATHS: |
+        /*
+        !/*/
+        /src/
+        /scripts/
+        /test/
+        /vendor/
+        /styles/
+        /.github/
+        /assets/cooked/archetypes.index.json
+        /assets/wreck-court/variants.json
+        /assets/ui/generated/achievements/manifest.json
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ inputs.source_only && env.SOURCE_PATHS || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ inputs.source_only && '1' || '' }}
+      - if: env.PROBE == 'controls' || env.PROBE == 'residency'
+        run: npx playwright install --with-deps chromium
+      - name: Run a single route
+        if: env.PROBE != 'none' && env.PROBE != ''
+        run: |
+          case "$PROBE" in
+            residency) node --import ./scripts/test-kit/register.mjs --test --test-timeout=630000 test/asset-residency-traversal.browser.mjs ;;
+            controls) node scripts/probe-flight-visual.mjs --clean-runs 1 --strict-warnings --no-write ;;
+            reload) npm run check:sim:long:compare ;;
+            covert_courier_reload) node scripts/check-47a-tactics.mjs --case covert_courier --reload-only ;;
+            precision_pilot|control_specialist|covert_courier|momentum_predator)
+              args=(--case "$PROBE")
+              if [[ -n "$TICKS" ]]; then
+                [[ $TICKS =~ ^[0-9]{1,5}$ ]] || exit 2
+                args+=(--ticks "$TICKS")
+              fi
+              node scripts/check-47a-tactics.mjs "${args[@]}" ;;
+            *) exit 2 ;;
+          esac
+      - name: Run named tests
+        if: inputs.tests != ''
+        env:
+          TEST_FILES: ${{ inputs.tests }}
+        run: |
+          read -ra tests <<< "${TEST_FILES//$'\n'/ }"
+          (( ${#tests[@]} )) || exit 2
+          for path in "${tests[@]}"; do
+            [[ $path =~ ^test/[a-zA-Z0-9_./-]+\.(test|spec)\.mjs$ && $path != *..* && -f $path ]] || { echo 'Expected paths to existing tests under test/.'; exit 2; }
+          done
+          ulimit -d 6291456
+          node --import ./scripts/test-kit/register.mjs --test --test-concurrency=2 --test-timeout=180000 --test-force-exit --test-reporter=./scripts/test-kit/brief.mjs "${tests[@]}"
+
   test:
+    if: inputs.tests == '' && (!inputs.probe || inputs.probe == 'none')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -32,8 +118,14 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
+      # Give Git a chance to retry a stalled transfer instead of spending
+      # the entire 90-minute test budget waiting for the checkout.
       - name: Checkout
         uses: actions/checkout@v4
+        timeout-minutes: 15
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1024'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           fetch-depth: 0
           filter: blob:none
@@ -77,7 +169,7 @@ jobs:
 
   report:
     needs: test
-    if: always()
+    if: always() && inputs.tests == '' && (!inputs.probe || inputs.probe == 'none')
     runs-on: ubuntu-latest
     steps:
       # Checkout empties the folder, so it comes before the download.

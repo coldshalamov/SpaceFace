@@ -31,13 +31,8 @@ import {
   retainPresentedTextureLeases,
   measureLivePackageCpuPayloads,
 } from '../src/render/packageCpuDetach.js';
-import {
-  claimSharedImageTexture,
-  imageSourceKeyAsync,
-  releaseSharedImageSource,
-  resetImageSourceDedupeForTests,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceKeyAsync, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { claimSharedImageTexture, releaseSharedBankImageSource as releaseSharedImageSource, sharedImageTextureFor } from '../src/render/textureBank.js';
 import { prepareStartupGpuResidency } from '../src/render/residencyManager.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

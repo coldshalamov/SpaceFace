@@ -16,6 +16,7 @@ import {
   sectorGlobalOrigin,
 } from '../data/sectorCoordinates.js';
 import { isPlayerWanted } from '../systems/heatReadModel.js';
+import { isDispatchedSecurityResponse } from '../systems/lawResponseReadModel.js';
 import {
   AMBIENT_OBJECTIVE_KIND, entityById, nonEmpty, targetIsDisabled, isHostileForAI,
   isAuthorizedPredationRelation, isAuthorizedAmbientPredationRelation,
@@ -582,14 +583,6 @@ function ownershipEligible(state, actor, target) {
   // registering them would only starve ambient attackers of slots the responders do not need.
   if (isDispatchedSecurityResponse(ai, target)) return false;
   return isHostileForAI(state, actor, target);
-}
-
-function isDispatchedSecurityResponse(ai, target) {
-  return !!(ai && ai.lawful === true
-    && ai.engagementTrigger === 'security_response'
-    && ai.securityTargetId != null
-    && target && target.id != null
-    && ai.securityTargetId === target.id);
 }
 
 // An attacker slot is a *commitment to fire*, so candidacy follows the stack's own

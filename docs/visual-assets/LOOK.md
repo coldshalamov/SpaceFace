@@ -1,5 +1,16 @@
 # The Look — Working Hardware in Deep Space
 
+**For new work, read the [flight direction](../../design/bible/areas/art-direction.md) first.**
+The ship, the swarm and the distant structure need very different scales of detail.
+
+| In play | Where to work |
+|---|---|
+| Broken orbit and the Sedna signal | `src/render/deepSkyPlates.js` holds the two source paintings and byte estimates. Keep the logical Helios key for berth and map consumers. Rebuild compressed sidecars via `scripts/encode-world-ktx2.mjs`. `deepFieldDesign.js` projects the chase bearing. `spaceBackground.js` seats the stars independently. |
+| Painted steel, machinery and upper mill | The hatch is one gasketed plate. Keep the trim sheet aligned with `src/render/arenaSets/foundrySteelSheet.js`. The upper mill wraps the outside of the room in chase. The old `foundry_night.py` deck and steel images are historical. [Painting recipes](../../art/masters/prompts.json) give the sources. |
+| Convoy under the ice | Edit `tools/art/convoy-rib.sculta`, then run `node tools/art/bake-convoy-rib.mjs` with Sculta on PATH. `cryoIce.js` breaks and twists the ribs, bakes light into a two-channel map and batches the six hulls. The map belongs to this room. |
+| Lock, release and impact | `targetReticle.js` reads aim. `livingPointer.js` draws it. The pilot's contact point stays put while the trailing filaments move. `vfx/explosionPresentationVfx.js` separates hot ordnance, fracture and energy discharge. Preserve reduced flash and motion settings. |
+| Flight shaders | Rebuild the flight program table when a shader changes. Check the actual title-to-flight route, then change camera while turning. A correctly compiled lab preview can miss an unprepared material or a detached engine on a held picture. |
+
 Active art direction for the 3D picture. The 2026-11-14 owner review rejects the fleet's washed-out
 paint, bright continuous neon, blurred spill and near-black shapes. Preserve the game's energetic
 colour and distinct silhouettes, but make objects read as tangible, purposeful hardware with visible

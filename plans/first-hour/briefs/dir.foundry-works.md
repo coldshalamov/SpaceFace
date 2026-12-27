@@ -1,5 +1,10 @@
 # The Foundry · a working hall from the first frame
 
+**December 26 flight revision.** Use the [current art direction](../../../design/bible/areas/art-direction.md)
+and the [working materials](../../../docs/visual-assets/LOOK.md) for any remaining jobs.
+Keep the cold upper hall and the blast shutters. Give the heat a source below the deck.
+Reserve the brilliant rings for the lock, engines and moments of discharge.
+
 **Player gets.** Every Swarm run opens in a foundry that is working when the pilot arrives: sodium work-lights pooled over machines, deep blue steel between them, presses stamping in their shops like the hands of a clock, the crane running loads overhead, and the pilot a cool bright shape that the eye finds first. Each bay has its own light, so a glance at the deck tells the pilot where in the hall they are. The view past the far wall changes with the shift, and boss rounds open onto a live pour.
 
 **Files.** This brief touches no source. Its seven jobs (group `foundry-working-hall`) name their own files. Rows already on the board carry the rest; see "Changes to existing rows" at the bottom.
@@ -48,9 +53,11 @@ The light recipe uses only levers the hall already has: the bake lamp list, `FOU
 
 **Start court.** The start-pocket lamp (foundryLightBake.js:29, radius 390, strength 0.88, centred on the pilot) moves to hall-local `(-170, 260)`, radius 200, strength 0.75: over the opening rocks and the gate apron, with the pilot at its rim. The hearth FIRE lamp (0, 0, radius 275) stays.
 
-**Fill.** `FOUNDRY_HEMI_SKY` hue `0x9fa0a6` → `0x2f4f86` (deep steel blue). Its luminance stays the same, so `FOUNDRY_DECK_FILL_RATIO` (0.18) and the "deck is never black" test hold. `FOUNDRY_HEMI_GROUND` stays warm `0x6b4a38`.
+The Foundry roof now casts desaturated steel blue (`0x4e6272`) over a warm bounce (`0x6b4a38`).
+Preserve the open plate value and the contrast against the cyan companion under both light sources.
 
-**No rings.** Every pool is a bake pool on the deck with a fixture above it (§4 pendants, door floods). No halo sprite and no ring.
+Tie each steady pool to a fixture above the deck. The moving beams follow the bow.
+Impacts can light the ground and nearby steel while the pressure front passes.
 
 **Each lamp has a source** (job FX-FOUNDRY-PENDANTS). Each bay lamp hangs as a caged pendant: an amber lens 8 x 2.4 x 8 WU at y 70, a dark cage pan under it (the level's automatic lamp housing), and a 1.6 WU cable up to y 139. Each door pool comes from a flood lens 24 x 2 x 4 WU on the door lintel at the wall top + 3.
 
@@ -58,7 +65,7 @@ The light recipe uses only levers the hall already has: the bake lamp list, `FOU
 
 | | Call |
 |---|---|
-| Material | Keep the shipped scuffed plate (`foundry-deck-x3.webp`, blue-grey finishes at 0.11 linear albedo). Under sodium it reads warm worn steel; in the fill it reads blue steel. Two looks from one material, set by the light alone |
+| Material | `foundry-hatch.webp` catches the amber grates, cold fill and two bow reflectors. Keep a quiet centre on each plate so the alien can be read against it. |
 | Wear | Scorch decals (landed) carry the fight's history. New: **temper fans**, heat-stained steel in front of each of the 12 smelter mouths. Past the hazard band come three flat paint rows, each wider and cooler than the last: straw `0x7a6a44`, bronze `0x6a4a3c`, temper blue `0x3c3f66`. This is how real steel colours near a furnace. It is a fan, never a ring. Each smelter's ingot stack stands on its fan, as stock does in a real shop, so all 36 rows show |
 | Paint rule | Paint is **continuous** (a solid line) or **tape** (hazard and black alternating at 12 WU, no bare deck between). It is never a dash with deck showing between. Dashes with gaps are road paint |
 | Scale | Tape blocks are 12 WU and a Wasp is about 24 WU, so two blocks make one Wasp. Corner brackets are 60 WU arms, so a bay corner is about two hull lengths. These marks give ships a size without a grid |

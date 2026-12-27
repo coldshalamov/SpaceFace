@@ -606,7 +606,9 @@ export class ArcadeStructuralFx {
       hero,
     });
     // Admitted cue only. Jets and debris are not a second presenter that ignores the arbiter.
-    const gas = this._resolveLayer(this._gas);
+    // Ion strikes leave the solid damage and the charge fan. A pierced
+    // rock can still release its own mineral dust.
+    const gas = view?.ion && !brittle ? null : this._resolveLayer(this._gas);
     if (gas?.emitFromImpact) gas.emitFromImpact(rec);
     if (brittle) return spawned + debris.spawnBrittleImpact(rec, view);
     if (debris?.emitFromImpact) debris.emitFromImpact(rec, view);

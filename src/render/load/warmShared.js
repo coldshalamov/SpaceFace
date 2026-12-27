@@ -4,7 +4,7 @@ import { wreckPackagedFile } from '../visualFactory.js';
 import { packagedPropSpec } from '../visualOverrides.js';
 import { HULL_HALF_FILES } from '../../data/hullHalves.js';
 import {
-  authoredPreloadPlanForEntity,
+  authoredPreloadPlanForEntity, authoredReadmissionStatus,
   collectFirstFlightCookEntities,
   preloadAuthoredAssetsForEntity,
   wholeShipVisualForEntity,
@@ -23,6 +23,7 @@ import { FOUNDRY_ARENA_ID } from '../../data/survivalArenas.js';
 import { warmHullHitFlash } from '../hullHitFlash.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
+import { afterPresent } from '../../core/pacedSlice.js';
 import { stormWarn } from '../rendererShared.js';
 
 /**
@@ -287,6 +288,34 @@ export function stampCanonicalSurfaceProgramKeys(root) {
   if (!root.userData) root.userData = {};
   root.userData.spacefaceProgramKeyCanonicalized = true;
   return root;
+}
+
+// A slow frame can revisit the same visible boundary before its callback runs.
+// Share one request through completion. A loading model can earn a promotion,
+// but settled models and procedural meshes have no upgrade to schedule.
+const visibleUpgrades = new WeakMap();
+export function canUpgradeBoundary(mesh) {
+  const data = mesh?.userData;
+  return typeof data?.requestAuthoredUpgrade === 'function'
+    && (data.authoredAssetState === 'loading' || authoredReadmissionStatus(data.authoredAssetState));
+}
+
+export function queueVisibleUpgrade(mesh, signal, run) {
+  const active = visibleUpgrades.get(mesh);
+  const epoch = mesh.userData.admissionEpoch;
+  if (active && active.signal === signal && active.epoch === epoch) return active.work;
+  const entry = { signal, epoch };
+  visibleUpgrades.set(mesh, entry);
+  const current = () => visibleUpgrades.get(mesh) === entry;
+  const release = () => { if (current()) visibleUpgrades.delete(mesh); };
+  entry.work = afterPresent({ signal, priority: 2, maxWaitMs: 48, run,
+    isCurrent: () => current() && mesh.parent && mesh.userData.admissionEpoch === epoch && canUpgradeBoundary(mesh),
+  });
+  entry.work.then(release, error => {
+    release();
+    stormWarn('authored-upgrade-visible', '[render] visible upgrade failed', error);
+  });
+  return entry.work;
 }
 
 export function requestAuthoredUpgrade(mesh, renderer, scene, options = {}) {

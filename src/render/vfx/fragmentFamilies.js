@@ -7,9 +7,8 @@
 //
 // Each family has its own construction. The two cryogenic families share ice's surface bands:
 //
-//   metal  — torn hull plate: real thickness, a crease that breaks the top into two facets,
-//            knife-edged tear teeth against clean manufactured edges, a weld seam, and a paint
-//            coating that steps down to bare steel at the tear.
+//   metal  — pressed hull plate: a buckled skin and a reinforcing rib on the back, both
+//            sheared through to exposed steel at the curled, knife-edged tear.
 //   stone  — fracture block: two conchoidal top facets meeting at an arris, a quantised bedding
 //            staircase down one flank, and a mineral vein standing proud of the weathered face.
 //   ice    — shear wedge: one mirror-flat shear plane against a terraced fracture underside,
@@ -255,14 +254,23 @@ function paintAlbedoPages() {
   const C = FRAGMENT_FAMILY.CARGO;
 
   // --- metal -----------------------------------------------------------------------------
-  // coat: industrial paint with two worn scuff runs and a ragged lower edge where the coating
-  // has peeled back off the tear.
+  // The negative-Z end of a plate is torn. Smoke stains run into blue-black primer
+  // there. The factory end still carries its joint, fasteners and chipped ochre index.
   let b = bandBox(M, 'coat');
-  rect(albedo, b.x, b.y, b.w, b.h, [58, 66, 76]);
-  rect(albedo, b.x, b.y + 9, b.w, 4, [78, 86, 96]);
-  rect(albedo, b.x, b.y + 26, b.w, 3, [44, 50, 58]);
-  raggedBand(albedo, b.x, b.y + b.h - 8, b.w, 8, [138, 146, 156], 11, 3);
-  paintSurface(surface, M, 'coat', 0.56, 0.18);
+  rect(albedo, b.x, b.y, b.w, b.h, [63, 78, 90]);
+  raggedBand(albedo, b.x, b.y + 1, b.w, 14, [36, 42, 49], 11, 3);
+  raggedBand(albedo, b.x, b.y + 3, b.w, 7, [78, 58, 47], 13, 2);
+  rect(albedo, b.x + 19, b.y + 6, 5, 33, [33, 45, 55]);
+  rect(albedo, b.x + 24, b.y + 6, 2, 33, [123, 138, 140]);
+  rect(albedo, b.x, b.y + 29, b.w, 2, [23, 30, 36]);
+  rect(albedo, b.x, b.y + 31, b.w, 1, [124, 134, 141]);
+  for (let x = 21; x < 118; x += 17) {
+    rect(albedo, b.x + x, b.y + 33, 5, 2, [29, 40, 51]);
+    rect(albedo, b.x + x + 1, b.y + 33, 3, 1, [156, 160, 154]);
+  }
+  diagonalBars(albedo, b.x + 81, b.y + 24, 32, 4, [194, 128, 57], 12, 7);
+  rect(albedo, b.x + 92, b.y + 24, 11, 1, [84, 91, 95]);
+  paintSurface(surface, M, 'coat', 0.59, 0.24);
 
   // bare: raw steel under the paint, with one drag-polished streak from the tear.
   b = bandBox(M, 'bare');
@@ -442,103 +450,63 @@ function createSink(family, extent) {
   };
 }
 
-// Rounded-rectangle perimeter: a plate is not an ellipse and not a hexagon.
-function superPoint(angle, halfX, halfZ, power) {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return [
-    Math.sign(c) * Math.pow(Math.abs(c), power) * halfX,
-    0,
-    Math.sign(s) * Math.pow(Math.abs(s), power) * halfZ,
-  ];
-}
-
 // --- metal: torn hull plate --------------------------------------------------------------------
+
+// Transverse press sections. The two long teeth curl in opposite directions. Their
+// roots retain the thickness of the stamped skin and its broken backing channel.
+//              x     cut Z    curl   fold width  crown  back depth   stock Z
+const PLATE_SECTIONS = [
+  [-0.330, -0.295, -0.028, 0.054,  0.004, 0.023, 0.324],
+  [-0.240, -0.548,  0.104, 0.095,  0.004, 0.030, 0.466],
+  [-0.176, -0.359,  0.037, 0.048,  0.032, 0.099, 0.466],
+  [-0.063, -0.147, -0.009, 0.038,  0.032, 0.099, 0.466],
+  [ 0.092, -0.343, -0.026, 0.078, -0.019, 0.027, 0.466],
+  [ 0.150, -0.482, -0.105, 0.112,  0.012, 0.028, 0.466],
+  [ 0.304, -0.272, -0.050, 0.045,  0.012, 0.028, 0.389],
+];
 
 function buildMetalPlate(detail) {
   const near = detail !== FRAGMENT_DETAIL.FAR;
-  const N = near ? 18 : 10;
-  const halfX = 0.36;
-  const halfZ = 0.52;
-  const T = 0.045;
-  const ridgeZ = 0.09;
-  const ridgeH = 0.062;
-  const ridgeW = 0.34;
-  const rand = mulberry32UnsignedZeroSeed(0x5f1a27);
-  const sink = createSink(FRAGMENT_FAMILY.METAL, { x: halfX * 2.4, y: 0.3, z: halfZ * 2.4 });
+  const sink = createSink(FRAGMENT_FAMILY.METAL, { x: 0.34, z: 0.56 });
 
-  // tent crease: piecewise linear so the two halves stay genuinely non-coplanar
-  const crease = (z) => ridgeH * Math.max(0, 1 - Math.abs(z - ridgeZ) / ridgeW);
-
-  const rim = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    // One long side and one short side are factory cuts; the rest was ripped off a hull.
-    const manufactured = a > 0.15 && a < 2.45;
-    const p = superPoint(a, halfX, halfZ, 0.62);
-    let scale = 1;
-    let tip = false;
-    if (!manufactured) {
-      const tooth = (i % 2) === 0 ? 0.13 : -0.17;
-      scale = 1 + tooth + (rand() - 0.5) * 0.09;
-      tip = (i % 2) === 0;
-    } else {
-      scale = 1 + (rand() - 0.5) * 0.02;
+  // A continuous skin over the buckle keeps highlights travelling down the spars
+  // as the plate rolls. Carry the back through the same bends with its own rib depth.
+  const sections = near ? PLATE_SECTIONS : [0, 1, 3, 5, 6].map(i => PLATE_SECTIONS[i]);
+  const rails = sections.map(([x, cut, curl, width, crown, depth, end]) => {
+    const points = [[x, cut, curl + 0.009, curl - 0.009]];
+    if (near) {
+      const root = 0.52 * curl + 0.48 * crown;
+      points.push([x, cut + width, root + 0.028, root - depth * 0.61]);
+      points.push([x, 0.105 - x * 0.24, crown + 0.053, crown + 0.019 - depth]);
     }
-    const x = p[0] * scale;
-    const z = p[2] * scale;
-    rim.push({ x, z, manufactured, thin: tip ? 0.2 : 1 });
-  }
+    points.push([x, end, crown + 0.017, crown - 0.012 - depth]);
+    return {
+      skin: points.map(([x, z, upper]) => [x, upper, z]),
+      back: points.map(([x, z, , lower]) => [x, lower, z]),
+    };
+  });
 
-  const top = rim.map((p) => [p.x, T * p.thin + crease(p.z), p.z]);
-  const bottom = rim.map((p) => [p.x, -T * p.thin, p.z]);
-  const apex = [0, T + ridgeH, ridgeZ];
-
-  if (near) {
-    // The coating stops short of the tear: an inset ring sits one paint-thickness proud of the
-    // steel, so a torn plate shows a painted cap with a bare bevel running round its edge.
-    const COAT = 0.84;
-    const coatLift = 0.015;
-    const ring = rim.map((p) => {
-      const x = p.x * COAT;
-      const z = p.z * COAT;
-      return [x, T + crease(z) + coatLift, z];
-    });
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      sink.tri(apex, ring[j], ring[i], 'coat');
-      sink.quad(ring[i], top[i], top[j], ring[j], 'bare');
+  const last = rails.length - 1;
+  const end = rails[0].skin.length - 1;
+  for (let i = 0; i < last; i++) {
+    const a = rails[i], b = rails[i + 1];
+    for (let j = 0; j < end; j++) {
+      const k = j + 1;
+      const torn = near && j === 0;
+      sink.quad(a.skin[j], a.skin[k], b.skin[k], b.skin[j],
+        torn ? 'bare' : near && i === 4 ? 'weld' : 'coat');
+      sink.quad(a.back[j], b.back[j], b.back[k], a.back[k],
+        torn ? 'bare' : near && i === 1 ? 'weld' : 'coat');
     }
-    // Manufactured weld seam across the plate: two narrow raised quads, the clearest "built"
-    // signal a four-pixel fragment can carry.
-    const wz = -0.30 * halfZ;
-    const wh = 0.020;
-    const wHalf = 0.028;
-    const wx = halfX * 0.74;
-    const yw = (z) => T + crease(z) + coatLift;
-    sink.quad(
-      [-wx, yw(wz - wHalf), wz - wHalf], [wx, yw(wz - wHalf), wz - wHalf],
-      [wx, yw(wz) + wh, wz], [-wx, yw(wz) + wh, wz], 'weld',
-    );
-    sink.quad(
-      [-wx, yw(wz) + wh, wz], [wx, yw(wz) + wh, wz],
-      [wx, yw(wz + wHalf), wz + wHalf], [-wx, yw(wz + wHalf), wz + wHalf], 'weld',
-    );
-  } else {
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      sink.tri(apex, top[j], top[i], 'coat');
-    }
+    sink.quad(a.skin[0], b.skin[0], b.back[0], a.back[0], 'bare');
+    sink.quad(b.skin[end], a.skin[end], a.back[end], b.back[end], 'weld');
   }
-
-  const under = [0, -T - 0.014, 0];
-  for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N;
-    sink.tri(under, bottom[i], bottom[j], 'bare');
-    // The rim IS the thickness. Torn tips converge to a knife edge; factory edges stay square.
-    sink.quad(top[i], bottom[i], bottom[j], top[j], rim[i].manufactured ? 'weld' : 'bare');
+  const left = rails[0], right = rails[last];
+  for (let j = 0; j < end; j++) {
+    const k = j + 1;
+    sink.quad(left.skin[k], left.skin[j], left.back[j], left.back[k], 'weld');
+    sink.quad(right.skin[j], right.skin[k], right.back[k], right.back[j], 'bare');
   }
-
   return sink.build();
 }
 

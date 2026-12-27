@@ -772,7 +772,7 @@ test('47a subprocess receipt: valid reload and reload2 derive the reloaded tick 
       pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 },
     }]);
     assert.deepEqual(result.final, { sha256: RELOAD_HASH }, `${variant}: no metrics/trace digests off main`);
-    assert.deepEqual(result.eventsByName, {});
+    assert.deepEqual(result.eventsByName, payload.traceSummary.types);
     assert.deepEqual(result.reloaded, { ok: true, tick: payload.reloadAt },
       `${variant}: the tick comes from the validated reloadAt echo, which pinned it to spec.reloadAt`);
     assert.equal(result.reloaded.tick, SPEC47A.reloadAt);

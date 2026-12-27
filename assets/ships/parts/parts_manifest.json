@@ -3493,8 +3493,8 @@
       "budgetClass": "landmark",
       "textureSize": 512,
       "mount": "origin",
-      "tris": 258746,
-      "bytes": 19616480,
+      "tris": 54278,
+      "bytes": 14071088,
       "hooks": [],
       "sockets": [
         "SOCKET_Flythrough_Entry",
@@ -3503,22 +3503,22 @@
       ],
       "bounds": {
         "min": [
-          -288.6275949937867,
-          -72.45375128988184,
-          -139.20145853912663
+          -287.9936218261719,
+          -72.5,
+          -138.99468994140625
         ],
         "max": [
-          320.6463601187267,
-          148.27045586763836,
-          113.22222498205917
+          320.0063781738281,
+          148,
+          113.00531005859375
         ],
         "dimensionsM": [
-          609.2739551125135,
-          220.7242071575202,
-          252.4236835211858
+          608,
+          220.5,
+          252
         ]
       },
-      "note": "PQ-018 Wreck Cathedral hero landmark; re-authored construction language (source sha256 7c2f3fcd… superseding REVISE baseline f335935f…). Explicit LOD0/1/2 roots at 166944/68684/18024 tris and 8 draw groups each; 8 semantic materials, 26 authored 512/256px PBR maps. Outer cladding plates + casemate section lips + rooted rupture members; materials separate armor/frame/alloy/propulsion/service/emissive. Semantic markers SOCKET_Flythrough_Entry/Exit, SOCKET_TheMarker, ZONE_*, SALVAGE_*, INTERACTION_HangarCavity preserved through release. Declares a 72m x 58m clear +X/-X fly-through envelope. Whole-asset G1/G2/G4 KEEP remains for cathedral-reauthor-h1/review."
+      "note": "PQ-018 Wreck Cathedral. Concord cruiser rebuilt with nine pierced vaults, a fractured hangar, five dead nozzles and a nine-hour relay clock. Source tools/art/cathedral/build.mjs, LOD0/1/2 at 33388/16954/3936 triangles, eight draw groups per level, 26 PBR maps. Preserves the flight, bridge, salvage and interaction sockets and the 108 by 74 metre clear passage."
     },
     {
       "id": "place_lane_beacon",

@@ -1,10 +1,12 @@
 # Effects
 
+See [Flight, December 26](art-direction.md#flight-december-26) for how the combat effects belong to the world.
+
 ### VFX-01 What is an effect for?
 
-**Decision.** The thing that was hit is the effect: a bent plate, a lost light, a spin. Glow is allowed only as a source: a cut edge, a hot shell, an engine. With every particle deleted the fight must still make sense. Then: see the force, follow the consequence, get the solid world back.
+**Decision.** Begin with what happened. The hull rolls, a lamp goes out, a plate buckles. Exaggerate the instant of contact with a white core, a pressure front that travels in the flight plane and a spray along the impact seam. Let heavy pieces carry on in the direction of travel as the light drops. Reserve the largest response for a hard-earned hit.
 
-**Why.** Effects explain. They do not decorate.
+**Why.** The player should feel the hit, then have room to line up the next one.
 
 **Check.** Delete particles in a test. A viewer can still tell who hit whom.
 
@@ -14,9 +16,9 @@
 
 ### VFX-02 What does the Rope look like?
 
-**Decision.** 1.5 to 2.5 pixels at 1080p. Blue #6FC3FF at rest to red #FF4A38 near its limit (start), with fine motes running along it toward the load. Drawn under the ships. It lights nothing. Same stuff as the pointer.
+**Decision.** Blue under normal load, moving toward red as the Rope strains. Two luminous talons close at the grip. Keep a clear centre line through the swing. Let go and the swarm can chase the load, a cyan front can open out across the deck, and the light falls off with it.
 
-**Why.** The line explains the lump. It must never be the subject.
+**Why.** Both ends of the Rope tell you who has the weight.
 
 **Check.** One still at 160 and one at 300. The line is there and you looked at the ball.
 
@@ -26,7 +28,7 @@
 
 ### VFX-03 How do powers look?
 
-**Decision.** Each is one clockwork motion, violet, and nothing else in the world is violet. Pull ratchets in by teeth. Shove is one hammer stroke. Pin is a stamp. The bomb is a watch ticking faster. The Plow is a scoop on rails. Telekinesis is a held breath: the box is ruled in light and the world goes quiet inside it. No filled discs, no rings.
+**Decision.** The companion channels cold cyan, white and electric blue through filaments and repeating facets. Distinguish verbs by motion. Pull coils inward. Shove drives a front out. Pin converges and holds. The bomb ticks faster, then the expanding ring follows the actual sweep. The Plow gathers material at the bow. Telekinesis quiets the scene inside the selection. Save violet for an uncanny accent such as the growth in the wrecks under Cryo.
 
 **Why.** Six shapes you can tell apart with the colour removed.
 
@@ -74,7 +76,7 @@
 
 ### VFX-07 How are fire, smoke and gas done?
 
-**Decision.** Baked volume flipbooks lit by the room, short-lived, thinner than you think. Smoke never covers a threat. Fire belongs to Darts, furnaces and bosses.
+**Decision.** A human warhead burns its own fuel. Send hot sparks back off the plate, then let an amber fireball roll into dark soot. An ion hit leaves white-blue needles and no smoke. If it ruptures a tank, the tank can burn. Show the distinction even when both fire in the same room.
 
 **Why.** A fight in fog is not a harder fight, only a worse one.
 

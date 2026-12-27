@@ -103,15 +103,18 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
     vec2 horiz = aSpriteScale * bound;
     float yScale = min(max(0.01, sqrt(horiz.x * horiz.y) * 0.20), 1.6);
     vec3 scale = vec3(horiz.x, yScale, horiz.y);
-    vec3 local = uEventKind > 3.5
-      ? sfEventPressureLocal(uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0))
-      : sfEventLocal(uEventKind, uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0));
-    vec3 p = rotateHeading(local * scale, aSpriteAxis);
+    // A wave is hollow. Its narrow front travels the full reported diameter,
+    // even when a solid flash of the same extent would have to be capped.
+    bool pressure = uEventKind > 3.5;
+    vec3 local = pressure
+      ? sfEventPressureLocal(uv, aEventSection, aSpritePhase.y, aSpritePhase.x, aSpriteScale.x)
+      : sfEventLocal(uEventKind, uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0)) * scale;
+    vec3 p = rotateHeading(local, aSpriteAxis);
     // Medium/large flashes sit below ship roof height so opaque hulls cut cleanly in front.
-    float yDrop = -smoothstep(4.5, 11.0, max(horiz.x, horiz.y)) * 1.65;
+    float yDrop = pressure ? 0.0 : -smoothstep(4.5, 11.0, max(horiz.x, horiz.y)) * 1.65;
     vec4 world = modelMatrix * vec4(aSpritePosition + vec3(p.x, p.y + yDrop, p.z), 1.0);
     vWorld = world.xyz;
-    vUv = uv;
+    vUv = pressure ? vec2(uv.x,cos(uv.y*SF_EVENT_TAU)) : uv;
     vSection = aEventSection.x;
     vKind = uEventKind;
     vPhase = aSpritePhase;
@@ -123,6 +126,8 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
 
 const EVENT_BUCKET_FRAGMENT = /* glsl */`
   ${EVENT_VOLUME_GLSL}
+  uniform sampler2D uRupture;
+  uniform float uHasRupture;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vSection;
@@ -133,7 +138,27 @@ const EVENT_BUCKET_FRAGMENT = /* glsl */`
   void main() {
     vec4 event = sfEventSurface(vKind, vUv, vec2(vSection, vSection), vPhase.y, vPhase.x,
       vWorld, vSpriteColor, vSpriteOpacity, 0.72);
-    event.a = min(event.a * 0.68, 0.42);
+    if (vKind > 3.5 && uHasRupture > .5) {
+      // Thread the discharge through the moving annulus. Both halves of
+      // its cross-section sample the same longitude, including the seam.
+      float age = vPhase.x;
+      float az = (vSection+vUv.x)*(SF_EVENT_TAU/3.) + vPhase.y*SF_EVENT_TAU;
+      float d = vUv.y-.30;
+      float surge = sin(az*5.+age*6.);
+      float angle = az+.21*age+.038*d*surge;
+      vec2 dir = vec2(cos(angle),sin(angle));
+      float r = .342 + .007*surge + d*(.117-.037*age);
+      vec3 ink = texture2D(uRupture,vec2(.75,.25)+dir*.5*r).rgb;
+      float knot = smoothstep(.004,.23,ink.g);
+      float eddy = min(1.,ink.b*1.6 + .21*knot);
+      float life = 1.-smoothstep(.35,.98,age);
+      float charge = eddy*(.66+.31*surge)*life;
+      // Colour comes from the impact. Only a few knots go white.
+      vec3 stream = mix(vSpriteColor*2.5, vec3(2.8,2.64,2.38), ink.r);
+      event.rgb = mix(event.rgb,stream,charge*(1.-.57*event.a));
+      event.a = min(.91,event.a + vSpriteOpacity*charge*(1.-event.a));
+    }
+    if (vKind < 3.5) event.a = min(event.a * 0.68, 0.42);
     if (event.a < 0.003) discard;
     gl_FragColor = event;
     #include <tonemapping_fragment>
@@ -282,6 +307,8 @@ export function createTransientVfxMaterial(kind, radiance, densityTexture = null
         uObjectToWorld: { value: new THREE.Matrix4() },
       } : {
         uEventKind: { value: eventKind },
+        uRupture: { value: null },
+        uHasRupture: { value: 0 },
       }),
     },
     vertexShader: volume ? VOLUME_VERTEX : EVENT_BUCKET_VERTEX,

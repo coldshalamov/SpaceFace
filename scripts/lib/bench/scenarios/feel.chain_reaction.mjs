@@ -21,6 +21,7 @@
 // attachment records.
 
 import { FIELD_DEFS } from '../../../../src/data/fields.js';
+import { ONE_FEEL } from '../../../../src/data/swarmFeelProfile.js';
 import { CHAIN_REACTION } from '../../../../src/data/impulseCharges.js';
 import { WEAPONS } from '../../../../src/data/weapons.js';
 import { COLLISION_CONSEQUENCE_LIMITS, resolveWeaponImpulseForHit } from '../../../../src/combat/impulseKernel.js';
@@ -46,7 +47,7 @@ const CLUSTER_POS = Object.freeze([
 
 const THROW_TICKS = 240;   // the plate has to fly ~140 WU and stick on its own
 const CHAIN_TICKS = 300;   // 5 s of consequences after the shove
-const WELL_TICKS = 480;    // 8 s, inside the well's 9 s authored lifetime
+const WELL_TICKS = Math.ceil((ONE_FEEL.pull.yankS + ONE_FEEL.pull.holdS) / REAL_PATH_DT);
 
 // The well arm's geometry. The two hulls fall in SIDE BY SIDE rather than head-on: a well pulls
 // everything to one point, and two hulls arriving from opposite sides meet at twice the
@@ -58,10 +59,7 @@ const WELL_BODY_POS = Object.freeze([{ x: -70, z: -18 }, { x: -70, z: 18 }]);
 // Where the convergence speed is read: inside the well, but off the singular centre where the
 // clump has arrived and the geometry — not the law — is what holds the speed down.
 const WELL_SAMPLE_BAND = Object.freeze({ lo: 0.05, hi: 0.9 });
-// The leaf's band. The reading is the PEAK speed a body reaches while the well is acting on it:
-// the law's fixed point is strength/damping and a body approaches it from below, so the peak IS
-// the equilibrium the body actually got to. Without the velocity term the same run peaks at
-// 81 WU/s and climbs — a runaway fall, not a convergence.
+// The steady hold has a 45 WU/s fixed point. The opening yank deliberately pulls harder.
 const WELL_BAND = Object.freeze({ lo: 30, hi: 60 });
 
 // The id this scenario's clauses are filed under. PQ-137.09 has NO FEEL_CONTRACT §B bar — its
@@ -87,7 +85,9 @@ export const scenario = {
     const barMet = chain.measured === true
       && consequences >= 3
       && well.measured === true
+      && well.yankPeak > WELL_BAND.hi
       && well.convergenceMet === true
+      && well.grinds >= 1
       && well.grindPrimes >= 2;
 
     return {
@@ -125,6 +125,7 @@ export const scenario = {
         maxSlamDeltaV: chain.maxSlamDeltaV,
 
         // The well half of the leaf.
+        wellYankPeak: well.yankPeak,
         wellConvergenceSpeed: well.convergenceSpeed,
         wellConvergenceMean: well.meanSpeed,
         wellConvergenceSamples: well.samples,
@@ -171,7 +172,7 @@ export const scenario = {
             'well primes a clump it ground together',
             well.grindPrimes,
             'count',
-            well.measured === true && well.grindPrimes >= 2,
+            well.measured === true && well.grinds >= 1 && well.grindPrimes >= 2,
             well.measured === true,
             'the well never held two hulls in contact long enough to read a grind',
           ),
@@ -362,11 +363,6 @@ async function runChainArm(seed, { eventTrace }) {
 // ── the well arm ─────────────────────────────────────────────────────────────────────────────
 
 async function runWellArm(seed, { eventTrace }) {
-  // The fields system is a strict no-op under node unless this is opted in (src/data/fields.js
-  // documents the headless opt-in). Without it the whole arm prints a clean table of zeros.
-  // THE OPT-IN AND THE BOOT ARE BOTH INSIDE THE try: verbBench runs every scenario in ONE process,
-  // so a boot that throws after the flag was raised would leave field forces switched on for every
-  // lane that runs after this one — the exact golden-safety gate the flag exists to hold.
   let host = null;
   try {
     host = await bootRealPath({
@@ -381,72 +377,80 @@ async function runWellArm(seed, { eventTrace }) {
       }],
     });
     const state = host.state;
-    const a = host.spawnShip({ hullId: LIGHT_HULL_ID, pos: { ...WELL_BODY_POS[0] }, rot: 0, team: 1 });
-    const b = host.spawnShip({ hullId: LIGHT_HULL_ID, pos: { ...WELL_BODY_POS[1] }, rot: 0, team: 1 });
-    // Same contract as the chain arm: these hulls are the player's targets, not ambient traffic.
-    for (const e of [a, b]) {
+    const target = pos => {
+      const e = host.spawnShip({ hullId: LIGHT_HULL_ID, pos: { ...pos }, rot: 0, team: 1 });
       const data = e.data || (e.data = {});
       (data.ai || (data.ai = {})).combatant = true;
-    }
+      return e;
+    };
+    const radius = FIELD_DEFS.well.radius;
+    const probe = target({ x: radius * 0.8, z: 0 });
+    const targets = [probe];
     const park = () => {
-      for (const e of [a, b]) {
+      for (const e of targets) {
         const data = e.data || (e.data = {});
         const intent = data.intent || (data.intent = {});
         intent.moveX = 0; intent.moveZ = 0; intent.turnIntent = 0;
         intent.boost = false; intent.brake = false; intent.fire = false; intent.fireGroup = null;
       }
     };
-    park();
 
-    const grinds = [];
-    const grindPrimes = [];
+    let pair, grinds = 0;
+    const grindPrimes = new Set();
     // Convergence is a property of UNMARKED craft — once the well's own grind cooks a hull, the
     // law deliberately withholds its velocity term so the primed body arrives as a slam (see
     // FIELD_DEFS.well.damping and WELL_CLUSTER: "a primed light skips that velocity term"). Its
     // post-prime acceleration is ammunition in flight, not convergence, so it leaves the sample.
     const primedIds = new Set();
-    host.bus.on('well:grind', (p) => grinds.push({ tick: state.tick | 0, aId: p && p.aId, bId: p && p.bId, ticks: p && p.ticks }));
+    host.bus.on('well:grind', ({ aId, bId }) => {
+      if (pair?.every(e => e.id === aId || e.id === bId)) grinds++;
+    });
     host.bus.on('chain:primed', (p) => {
       if (p && p.victimId != null) primedIds.add(p.victimId);
-      if (p && p.reason === 'well_grind') grindPrimes.push({ tick: state.tick | 0, victimId: p.victimId });
+      if (p?.reason === 'well_grind' && pair?.some(e => e.id === p.victimId)) grindPrimes.add(p.victimId);
     });
 
     let ticks = host.step(1, { before: () => { writeRealPathInput(state, {}); park(); } });
-    host.assertBodies([a, b], 'chain reaction well arm');
-    const proof = host.proof();
+    host.assertBodies(targets, 'chain reaction yank');
 
     // Deploy the Well at the site with the player's own verb, at the aim point.
-    let deployed = false;
+    let deployment, proof, yankPeak = 0;
+    host.bus.on('fields:deployed', event => {
+      if (event.kind === 'well') deployment = state.fields.deployed[event.fieldId];
+    });
     const samples = [];
-    const radius = FIELD_DEFS.well.radius;
     ticks += host.step(WELL_TICKS, {
-      before: () => {
+      before: ({ index }) => {
         writeRealPathInput(state, {});
-        park();
         state.input.aimWorld = { x: WELL_CENTER.x, z: WELL_CENTER.z };
-        if (!deployed) {
-          state.input.actions.deployWell = true;
-          deployed = true;
+        if (index === 0) state.input.actions.deployWell = true;
+        // The opening yank slams the pair to pieces before it can grind.
+        // Admit them from rest when the same live cast enters its hold.
+        if (deployment && !pair && state.simTime >= deployment.deployedAt + deployment.swarmFeelPhases.punchS) {
+          pair = WELL_BODY_POS.map(target);
+          targets.push(...pair);
         }
+        park();
       },
       after: () => {
-        // Speed RELATIVE TO THE WELL (the emitter is static, so this is the body's own speed),
-        // sampled only in the band where the field is unambiguously acting and the body has had
-        // room to reach the law's equilibrium.
-        for (const e of [a, b]) {
-          if (!e.alive || primedIds.has(e.id)) continue;
-          const r = Math.hypot(e.pos.x - WELL_CENTER.x, e.pos.z - WELL_CENTER.z);
-          const frac = r / radius;
-          if (frac < WELL_SAMPLE_BAND.lo || frac > WELL_SAMPLE_BAND.hi) continue;
-          samples.push(speedOf(e));
+        if (!deployment || state.simTime >= deployment.expireAt) return;
+        if (!pair) {
+          if (probe.alive) yankPeak = Math.max(yankPeak, speedOf(probe));
+          return;
         }
-        return undefined;
+        if (!proof) {
+          host.assertBodies(pair, 'chain reaction hold');
+          proof = host.proof();
+        }
+        for (const e of pair) {
+          if (!e.alive || primedIds.has(e.id)) continue;
+          const frac = Math.hypot(e.pos.x - WELL_CENTER.x, e.pos.z - WELL_CENTER.z) / radius;
+          if (frac >= WELL_SAMPLE_BAND.lo && frac <= WELL_SAMPLE_BAND.hi) samples.push(speedOf(e));
+        }
       },
     });
 
-    const fieldsRuntime = state.fields || {};
-    const everRegistered = deployed && (grinds.length > 0 || samples.length > 0
-      || (Array.isArray(fieldsRuntime.snapshot) && fieldsRuntime.snapshot.length > 0));
+    const deployed = !!deployment;
     const convergenceSpeed = samples.length > 0 ? Math.max(...samples) : null;
     const meanSpeed = samples.length > 0
       ? samples.reduce((s, v) => s + v, 0) / samples.length
@@ -459,24 +463,26 @@ async function runWellArm(seed, { eventTrace }) {
       type: 'chain:well',
       data: {
         deployed,
+        yankPeak,
         samples: samples.length,
         convergenceSpeed,
-        grinds: grinds.length,
-        grindPrimes: grindPrimes.length,
+        grinds,
+        grindPrimes: grindPrimes.size,
       },
     });
 
     return {
       measured: samples.length > 0,
-      deployed: everRegistered,
+      deployed,
+      yankPeak,
       ticks,
       realPath: proof,
       samples: samples.length,
       convergenceSpeed,
       meanSpeed,
       convergenceMet,
-      grinds: grinds.length,
-      grindPrimes: grindPrimes.length,
+      grinds,
+      grindPrimes: grindPrimes.size,
     };
   } finally {
     if (host) host.dispose();

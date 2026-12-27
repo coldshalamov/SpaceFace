@@ -81,7 +81,7 @@ import { scanCinderFilament } from '../missions/cinderRoute.js';
 import { scanFurnaceCable } from '../missions/furnaceWorksiteRuntime.js';
 import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEcho,
   playerHullEchoReadout } from '../world/playerHullEcho.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { fittedModuleDefs, fittedReductionMultiplier, hasFittedModuleFlag } from '../core/fittedModules.js';
@@ -1822,8 +1822,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
   const faunaCache = ae._faunaScanCache || (ae._faunaScanCache = {
     version: -1, sectorId: null, fauna: [], shepherds: [], kelp: 0, predatorSiteIds: new Set(),
   });
-  const faunaLaneVersion = entityIndexLaneVersion(state, FAUNA_SCAN_LANES);
-  const faunaVersion = faunaLaneVersion === -1 ? entityIndexVersion(state) : faunaLaneVersion;
+  const faunaVersion = entityMembershipVersion(state, FAUNA_SCAN_LANES);
   // A null version means the index is not ready — walk every tick rather than cache-stale.
   if (faunaVersion == null || !(faunaCache.predatorSiteIds instanceof Set)
       || faunaCache.version !== faunaVersion

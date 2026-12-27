@@ -80,7 +80,7 @@ test('DRAW11 a direct mine keeps reduced contact contrast and returns its finish
   assert.equal(base.emissive.r * base.emissiveIntensity, red);
 });
 
-test('a shared environment texture keeps authored and scene reflection intensity programs distinct', t => {
+test('authored and scene maps share a program and apply hull reflection intensity exactly once', t => {
   const scene = new THREE.Scene();
   scene.environment = new THREE.Texture();
   scene.environment.mapping = THREE.CubeUVReflectionMapping;
@@ -95,12 +95,22 @@ test('a shared environment texture keeps authored and scene reflection intensity
     const key = material.customProgramCacheKey();
     const shader = { ...THREE.ShaderLib.physical, uniforms: {} };
     material.onBeforeCompile(shader, {});
-    return { key, fragment: shader.fragmentShader };
+    const values = new Float32Array(20);
+    const row = { source, leaf: { userData: {} }, actor: { root: { userData: {} } } };
+    assert.equal(writeSurface(values, 0, row), true);
+    assert.equal(writeSurface(values, 0, row), false);
+    const multiplier = values[10];
+    source.envMapIntensity = 0.75;
+    assert.equal(writeSurface(values, 0, row), !envMap);
+    assert.equal(values[10], envMap ? 1 : 0.75);
+    return { key, fragment: shader.fragmentShader, multiplier };
   };
   const inherited = make(null), authored = make(scene.environment);
   assert.match(inherited.fragment, /envMapIntensity \* vBodyFinish\.z \* sfLookSceneEnv/);
-  assert.match(authored.fragment, /envMapIntensity \* 1\.0 \* sfLookSceneEnv/);
-  assert.notEqual(authored.key, inherited.key, 'the first hull drawn cannot select the other intensity expression');
+  assert.equal(authored.fragment, inherited.fragment);
+  assert.equal(authored.key, inherited.key);
+  assert.equal(authored.multiplier, 1);
+  assert.equal(inherited.multiplier, Math.fround(.4));
 });
 
 test('only moving members reproject, while flash, frost and shoves reach the drawn slot', t => {

@@ -569,6 +569,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   registerSurfaceMaterialLease(scene, surfaceLease);
   const active = [];
   const visibleActors = new Set();
+  // A shelved wreck can still have an authored scene body. Its ledger owns
+  // the life, while the pose journal (and therefore the view list) omits it.
+  const farWrecks = new Set();
+  const wreckClip = new THREE.Matrix4(), wreckView = new THREE.Frustum();
   const directHits = [];
   const flashingRows = new Set();
   const buckets = new Array(partCount).fill(null);
@@ -626,7 +630,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function forget(actor, refit = false) {
-    if (!refit) detachHullFlash(actor.root);
+    if (!refit) {
+      if (actor.ledgerWreck) farWrecks.delete(actor);
+      detachHullFlash(actor.root);
+    }
     dropTable(actor);
     visibleActors.delete(actor);
     actor.root.removeEventListener('removed', actor.invalidate);
@@ -977,13 +984,15 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   function bind(root, world, id, generation, type, run, options = null) {
     if (disposed) return;
     const player = options?.player === true;
+    const ledgerWreck = type === 'wreck' && generation == null ? world?.farActors?.byId?.get(id) : undefined;
     const old = actors.get(root);
     if (old && old.id === id && old.generation === generation && old.world === world
         && old.run === run && old.serial === world?.enterSerial && old.type === type
-        && old.player === player) return old;
+        && old.player === player && old.ledgerWreck === ledgerWreck) return old;
     const previous = byId.get(id);
     const actor = {
-      ...bodyProfile(root, type), world, run, id, generation, player, serial: world?.enterSerial, rows: [], groups: [],
+      ...bodyProfile(root, type), world, run, id, generation, player, ledgerWreck,
+      serial: world?.enterSerial, rows: [], groups: [],
       chip: root.userData.pickupVisual === 'credit_chip',
       invalidate: () => {
         if (actor.dirty) return;
@@ -998,6 +1007,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (previous && previous !== old) release(previous.root);
     actors.set(root, actor);
     if (id != null) byId.set(id, actor);
+    if (ledgerWreck?.farResident) farWrecks.add(actor);
     return actor;
   }
 
@@ -1044,7 +1054,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     return body;
   }
 
-  function selectActor(actor, checked, contactOnly) {
+  function selectActor(actor, checked, contactOnly, sourceView = null) {
     if (actor.motionAncestors && countMotionWriters(actor.motionAncestors) !== actor.motionWriters) {
       actor.dirty = true;
     }
@@ -1077,7 +1087,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // original mesh has exact per-leaf frustum culling, unlike the
       // all-or-nothing InstancedMesh. Leave shadow casters and multi-draw
       // (which already culls its parts) on their ordinary path.
-      if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row, body)) {
+      if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row, body)
+          || (sourceView && row.leaf.frustumCulled && !sourceView.intersectsObject(row.leaf))) {
         unseat(row);
         if (row.flash) keepHitVisible(row);
       } else if (row.index < 0) {
@@ -1155,6 +1166,27 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         root.updateWorldMatrix(true, true);
       }
       selectActor(actor, pending, state && record.contactOnly);
+    }
+    // A carrier has no per-instance frustum test. Retain Three's exact
+    // source bounds for these ledger-only bodies. Rejected rows keep their
+    // original mesh, including any shadow or alternate camera submission.
+    if (farWrecks.size && state?.render?.camera?.isCamera) {
+      const { camera, meshes } = state.render;
+      const ledger = state.world?.farActors?.byId;
+      wreckView.setFromProjectionMatrix(wreckClip.multiplyMatrices(camera.projectionMatrix,
+        camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      for (const actor of farWrecks) {
+        const { root, id, ledgerWreck: wreck } = actor;
+        const data = root.userData;
+        if (actor.frame === frame || !root.visible || root.parent !== scene || actor.world !== state.world
+            || actor.serial !== state.world?.enterSerial || actor.run !== state.run || meshes?.get(id) !== root
+            || data.presentationEntityId !== id || data.presentationOccupantGeneration != null
+            || data.pipelinesPending || data.geometryPending || data.authoredAssetState !== 'authored'
+            || !data.authoredVisualRoot?.startsWith('place_aftermath_')) continue;
+        if (ledger?.get(id) !== wreck || !wreck.farResident || wreck.type !== 'wreck'
+            || wreck.alive === false || state.entities?.has(id)) continue;
+        selectActor(actor, false, false, wreckView);
+      }
     }
     // The renderer supplies the current view, so a missing root is also a
     // visibility edge, even if the actor itself remains alive off screen.

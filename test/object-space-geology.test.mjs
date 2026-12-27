@@ -6,8 +6,7 @@ import {
   COMMON_ROCK_UV_TRANSFORMS,
   COMMON_ROCK_VARIANTS,
   displacementScalar,
-  geologyLatticeHash,
-  macroTone,
+  commonRockRelief,
   sampleGeology,
   silhouetteRadius,
   surfaceResponse,
@@ -15,9 +14,26 @@ import {
 
 test('five common-rock buckets have deterministic structural identities', () => {
   assert.equal(COMMON_ROCK_VARIANTS.length, 5);
-  const hashes = COMMON_ROCK_VARIANTS.map((_, index) => geologyLatticeHash(index));
-  assert.equal(new Set(hashes).size, 5, 'variants must differ in geometry fields, not only tint');
-  assert.deepEqual(hashes, COMMON_ROCK_VARIANTS.map((_, index) => geologyLatticeHash(index)));
+  // Sample the same unit-sphere lattice that identified each authored shape
+  // before the geometry builder shared its fault calculations.
+  const hashes = COMMON_ROCK_VARIANTS.map((_, variant) => {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+      const theta = Math.PI * 2 * ((i + 0.5) / 16) * 1.6180339887;
+      const phi = Math.acos(2 * ((j + 0.5) / 16) - 1);
+      const x = Math.sin(phi) * Math.cos(theta), y = Math.cos(phi), z = Math.sin(phi) * Math.sin(theta);
+      const sample = sampleGeology(x, y, z, variant);
+      const { radius, displacement } = commonRockRelief(x, y, z, variant);
+      assert.equal(radius, silhouetteRadius(x, y, z, variant));
+      assert.equal(displacement, displacementScalar(x, y, z, variant));
+      for (const value of [sample.strata, sample.fracture, sample.regolith, sample.mineral, sample.height, radius]) {
+        const quantized = Math.floor(value * 1e6);
+        for (let shift = 0; shift < 32; shift += 8) hash = Math.imul(hash ^ ((quantized >>> shift) & 255), 0x01000193);
+      }
+    }
+    return (hash >>> 0).toString(16);
+  });
+  assert.deepEqual(hashes, ['ae652946', '6fddc1c3', '63d9dc19', '669a585c', 'aa01a56d']);
 });
 
 test('the raised ledge ends at its underside instead of extending through the lower bench', () => {
@@ -58,7 +74,7 @@ test('macro geology stays bounded and carries joints, strata, and regolith', () 
       const displacement = displacementScalar(x, y, z, variant);
       minHeight = Math.min(minHeight, displacement);
       maxHeight = Math.max(maxHeight, displacement);
-      const color = macroTone(x, y, z, variant);
+      const color = surfaceResponse(x, y, z, variant).baseColor;
       assert(color.every((channel) => Number.isFinite(channel) && channel >= 0.3 && channel <= 1.35));
     }
     assert.equal(sawJoint, true, `variant ${variant} exposes structural joints`);

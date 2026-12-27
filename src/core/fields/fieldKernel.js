@@ -512,6 +512,15 @@ export function fieldsRelevantAlongCorridor(fields, a, b, profile) {
 
 const _rawScratch = { ax: 0, az: 0 };
 const _fieldOrder = [];
+const _fieldIdStrings = new WeakMap();
+function fieldIdString(field) {
+  if (!field || field.id == null) return '';
+  const cached = _fieldIdStrings.get(field);
+  if (cached && cached.id === field.id) return cached.str;
+  const str = String(field.id);
+  _fieldIdStrings.set(field, { id: field.id, str });
+  return str;
+}
 
 // Id order, stable for equal ids. Already-sorted lists (kernel.list()) keep their
 // index sequence, so the float sum stays bit-identical to the previous convention.
@@ -522,11 +531,11 @@ const _fieldOrder = [];
 function fieldSumOrder(fields) {
   const n = fields.length;
   if (n <= 1) return null;
-  let prevId = fields[0] && fields[0].id != null ? String(fields[0].id) : '';
+  let prevId = fieldIdString(fields[0]);
   let inverted = false;
   for (let i = 1; i < n; i++) {
     const field = fields[i];
-    const id = field && field.id != null ? String(field.id) : '';
+    const id = fieldIdString(field);
     if (id < prevId) { inverted = true; break; }
     prevId = id;
   }
@@ -535,11 +544,11 @@ function fieldSumOrder(fields) {
   for (let i = 0; i < n; i++) _fieldOrder[i] = i;
   for (let i = 1; i < n; i++) {
     const idx = _fieldOrder[i];
-    const id = fields[idx] && fields[idx].id != null ? String(fields[idx].id) : '';
+    const id = fieldIdString(fields[idx]);
     let j = i - 1;
     while (j >= 0) {
       const other = fields[_fieldOrder[j]];
-      const oid = other && other.id != null ? String(other.id) : '';
+      const oid = fieldIdString(other);
       if (oid <= id) break;
       _fieldOrder[j + 1] = _fieldOrder[j];
       j--;

@@ -51,6 +51,7 @@ import { takeKillcamTape } from '../sim/killcamTape.js';
 import { wallNowMs as stageNow } from '../core/wallNow.js';
 import { SECTOR_VISUAL_PROFILES, resolveBackgroundSky } from '../data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from './deepSkyPlates.js';
+import { HELIOS_ORBIT } from './deepFieldDesign.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
@@ -203,9 +204,10 @@ const BERTH_STATION_LOOKS = Object.freeze({
     skyPlate: Object.freeze({
       plate: HELIOS_HARBOUR_PLATE.plate,
       url: DEEP_SKY_PLATES[HELIOS_HARBOUR_PLATE.plate].url,
+      topSpan: HELIOS_ORBIT.frontHeight / HELIOS_ORBIT.height,
       strength: 0.9,
       spanH: 1.9, // radians of azimuth the painting covers, centred on the camera's aim
-      spanV: 1.07,
+      spanV: 0.60,
       elevation: 0.02,
     }),
     keyColor: 0xffb46b, // 3200 K
@@ -1426,6 +1428,7 @@ async function loadSkyPlate(built, skyMesh, spec) {
     const aim = new THREE.Vector3(...spec.camera.target).sub(new THREE.Vector3(...spec.camera.at));
     const uniforms = skyMesh.material.uniforms;
     uniforms.uPlate.value = texture;
+    uniforms.uPlateSpan.value = plate.topSpan ?? 1;
     uniforms.uPlateAim.value.set(Math.atan2(aim.x, -aim.z), plate.elevation, plate.spanH, plate.spanV);
     uniforms.uPlateMix.value = plate.strength;
     skyMesh.userData.plateTexture = texture;
@@ -1450,6 +1453,7 @@ function buildSky(sky) {
       uSoftness: { value: sky.horizonSoftness },
       uPlate: { value: null },
       uPlateMix: { value: 0 },
+      uPlateSpan: { value: 1 },
       uPlateAim: { value: new THREE.Vector4(0, 0.02, 1.9, 1.07) },
     },
     vertexShader: `
@@ -1468,6 +1472,7 @@ function buildSky(sky) {
       uniform float uSoftness;
       uniform sampler2D uPlate;
       uniform float uPlateMix;
+      uniform float uPlateSpan;
       uniform vec4 uPlateAim; // azimuth of the frame centre, elevation of the plate centre, spanH, spanV
       varying vec3 vDir;
       #include <common>
@@ -1491,6 +1496,7 @@ function buildSky(sky) {
           az = az - 6.28318530718 * floor((az + 3.14159265359) / 6.28318530718);
           vec2 puv = vec2(az / uPlateAim.z + 0.5, (asin(clamp(vDir.y, -1.0, 1.0)) - uPlateAim.y) / uPlateAim.w + 0.5);
           vec2 edge = smoothstep(0.0, 0.12, puv) * (1.0 - smoothstep(0.88, 1.0, puv));
+          puv.y = 1.0 - (1.0 - puv.y) * uPlateSpan;
           vec3 painted = texture2D(uPlate, clamp(puv, 0.0, 1.0)).rgb;
           base = mix(base, painted, uPlateMix * edge.x * edge.y);
         }

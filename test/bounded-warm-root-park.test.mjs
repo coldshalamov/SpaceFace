@@ -228,3 +228,48 @@ test('the warm roots are parked after the last pass that draws them and before t
   assert.ok(postOpening > 0 && park > postOpening, 'park follows the post-opening touches');
   assert.ok(census > park, 'park precedes the first-frame census');
 });
+
+test('a zero-budget census leaves a queued upload alive until its own settlement', async t => {
+  const root = warmRoot('opening-species-warm', 0);
+  root.userData.warmBuilding = true;
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve());
+  const owner = Object.create(render);
+  owner.renderer = {};
+  owner.scene = new THREE.Scene();
+  owner.scene.add(root);
+  owner.state = { mode: 'loading', render: { renderer: owner.renderer }, world: {} };
+  const warm = {
+    root, profile: 'opening', building: true, pendingAttachments: [pending.promise],
+    decodes: [], shipSpecs: [], settleDeadlineAt: Date.now() + 5000,
+  };
+  await owner._finishCrucibleBoundedRosterWarmCore(warm, { budgetRemainingMs: () => 0 });
+  assert.equal(warm.building, true, 'the census cannot cancel a pending asset admission');
+  assert.equal(root.userData.warmBuilding, true);
+  pending.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warm.building, false);
+  assert.equal(root.userData.warmBuilding, false);
+});
+
+test('finished warm work leaves no build or decode deadline running', async t => {
+  const owner = Object.create(render);
+  owner.renderer = {};
+  owner.scene = new THREE.Scene();
+  owner.state = { mode: 'loading', render: { renderer: owner.renderer }, world: {} };
+  const root = warmRoot('opening-species-warm', 0);
+  owner.scene.add(root);
+  const warm = { root, profile: 'opening', building: true, buildsReady: Promise.resolve(),
+    pendingAttachments: [], decodes: [], shipSpecs: [] };
+  const timers = new Set();
+  t.mock.method(globalThis, 'setTimeout', (_fn, ms) => {
+    const token = { ms };
+    timers.add(token);
+    return token;
+  });
+  t.mock.method(globalThis, 'clearTimeout', token => timers.delete(token));
+  await owner._finishCrucibleBoundedRosterWarmCore(warm);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warm.building, false);
+  assert.deepEqual([...timers], []);
+});

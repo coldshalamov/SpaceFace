@@ -1003,10 +1003,14 @@ test('prewarmed deck and hull programs reject out-of-range lights before attenua
       const range = body.indexOf(`${light}.distance <= 0.0 || dot( sfToLight, sfToLight ) <= ${light}.distance * ${light}.distance`);
       assert.ok(range > body.indexOf('vec3 sfToLight =') && range >= 0, `${name} ${light} keeps infinite lights`);
       assert.ok(range < body.indexOf('LightInfo('), `${name} ${light} gates Three's own attenuation`);
-      assert.match(body, /if \( directLight.visible \) \{ RE_Direct/);
       if (light === 'pointLight') {
+        assert.match(body, /if \( directLight.visible \) \{ RE_Direct/);
         assert.match(body, /UNROLLED_LOOP_INDEX >= NUM_POINT_LIGHT_SHADOWS/);
       } else {
+        // The pilot's twin reflectors shape only a visible spot, before
+        // the same guarded lighting call. Dark lamps skip both operations.
+        assert.match(body, /if \( directLight.visible \) \{\s*#if \( UNROLLED_LOOP_INDEX == 0 \)/);
+        assert.match(body, /directLight\.color \*= [^;]*sfLens;\s*\}\s*#endif\s*RE_Direct/);
         assert.match(body, /UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS \+ NUM_SPOT_LIGHT_MAPS - NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS/);
         assert.match(body, /texture2D\( spotLightMap/);
       }

@@ -1,7 +1,6 @@
 // Zero-g space-arena visual kit — the shared A-list pieces both open-space levels mount.
 //
-// Presentation only: no collisions, no sim writes, no runtime THREE.PointLight mutations, no
-// `RingGeometry`/`TorusGeometry` (owner ruling: no rings around anything). Every builder is
+// Presentation only: no collisions, no sim writes or runtime THREE.PointLight mutations. Every builder is
 // deterministic, honours motionReduce/flashReduce, and registers its shader/material variants in
 // `createSpaceArenaPrecompileGroup()` so the first live frame never compiles on glass (R27).
 //
@@ -25,12 +24,27 @@ import { FOUNDRY_STENCIL_TEXTURE_PATH, stencilCellUv } from './foundryStencils.j
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { addCryoIcePrecompile } from './cryoIce.js';
+import { addCryoCathedralPrecompile } from './cryoCathedral.js';
 import { addLagrangeWellPrecompile } from './lagrangeWell.js';
 
 const PLANET_SURFACES = Object.freeze({
   ice: 'assets/ships/release/surfaces/planet-detail/arena-ice.webp',
   scorched: 'assets/ships/release/surfaces/planet-detail/arena-scorched.webp',
 });
+
+// A room can retire while its surfaces decode. Only install the texture on
+// the room that asked for it. The loader owns no per-room state.
+const surfaceLoader = new THREE.TextureLoader();
+export async function loadSpaceSurface(ctx, source, anisotropy = ANISOTROPY_MAX) {
+  if (!source || typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  const map = await surfaceLoader.loadAsync(source).catch(() => null);
+  if (!map) return null;
+  if (ctx.isActive?.() === false) { map.dispose(); return null; }
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.min(ANISOTROPY_MAX, anisotropy);
+  map.needsUpdate = true;
+  return ctx.own(map);
+}
 
 let _neutralPlanetMap = null;
 function neutralPlanetMap() {
@@ -123,21 +137,11 @@ export function mountBelowPlanePlanet(ctx, opts = {}) {
   group.add(body);
   ctx.root.add(group);
 
-  const source = PLANET_SURFACES[opts.planetType];
-  const ready = source && typeof document !== 'undefined'
-    ? new THREE.TextureLoader().loadAsync(source).then((texture) => {
-      if (ctx.isActive?.() === false) {
-        texture.dispose();
-        return;
-      }
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.anisotropy = ANISOTROPY_MAX;
-      texture.needsUpdate = true;
-      material.uniforms.uMap.value = ctx.own(texture);
-    }).catch(() => {
-      // The low-contrast neutral surface still preserves the playing field on a failed fetch.
-    }) : Promise.resolve();
+  const ready = loadSpaceSurface(ctx, PLANET_SURFACES[opts.planetType]).then(texture => {
+    if (!texture) return;
+    texture.wrapS = THREE.RepeatWrapping;
+    material.uniforms.uMap.value = texture;
+  });
   return { group, body, ready };
 }
 
@@ -340,7 +344,7 @@ function loadStencilAtlas() {
   if (!_stencilAtlasPromise) {
     _stencilAtlasPromise = typeof document === 'undefined' || typeof Image === 'undefined'
       ? Promise.resolve(null)
-      : new THREE.TextureLoader().loadAsync(FOUNDRY_STENCIL_TEXTURE_PATH)
+      : surfaceLoader.loadAsync(FOUNDRY_STENCIL_TEXTURE_PATH)
         .then((texture) => {
           texture.colorSpace = THREE.SRGBColorSpace;
           texture.anisotropy = ANISOTROPY_MAX;
@@ -431,7 +435,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
       for (const endpoint of [corridor.a, corridor.b]) {
         for (const side of [-1, 1]) {
           hdrRows.push([endpoint.x - dz * offset * side, 34, endpoint.z + dx * offset * side,
-            22, 5, 5, accentHex, yaw]);
+            20, 2.1, 1.85, accentHex, yaw]);
         }
       }
     }
@@ -504,6 +508,7 @@ export function createSpaceArenaPrecompileGroup() {
   add('SF_Precompile_SpaceArenaPlanet', sphere, planetSurfaceMaterial(atm));
   add('SF_Precompile_SpaceArenaPlume', thermalPlumeGeometry(1, 0.2), thermalPlumeMaterial(0xff7b38, 1, 0.2));
   addCryoIcePrecompile(add);
+  addCryoCathedralPrecompile(add);
   addLagrangeWellPrecompile(add);
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());

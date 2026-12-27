@@ -638,8 +638,22 @@ export function allocateThrusters(layout, wrench, pose = null, out = null) {
   const retroCap = fx > THRUSTER_DEADBAND ? 0 : (fightingPull ? 1.30 : 1.15);
   const rcsCap = fightingPull ? 1.30 : 1.15;
 
-  // Projected Gauss-Seidel coordinate descent for convex box-constrained NNLS.
-  for (let iter = 0; iter < NNLS_ITERS; iter++) {
+  // On every hull the axial banks are symmetric. With no steering demand their
+  // lateral terms cancel, leaving a single regularized least-squares equation.
+  // Iterating one bow jet first instead can leave a false yaw and light side jets.
+  const axial = fz === 0 && tau === 0;
+  if (axial) {
+    let denominator = NNLS_LAMBDA;
+    for (let i = 0; i < n; i++) {
+      const x = thrusters[i].bfx;
+      if (fx * x > 0) denominator += wfx * x * x;
+    }
+    const cap = fx > 0 ? mainCap : retroCap;
+    for (let i = 0; i < n; i++) acts[i] = clamp(rhs[i] / denominator, 0, cap);
+  }
+
+  // Projected Gauss-Seidel coordinate descent for mixed force and torque.
+  for (let iter = 0; !axial && iter < NNLS_ITERS; iter++) {
     for (let i = 0; i < n; i++) {
       const rowOff = i * n;
       let dot = 0;

@@ -40,13 +40,18 @@ Source GLBs under `assets/ships/parts/` are authoring/build inputs. Normal play 
 ### Controls
 | Action | Key |
 |---|---|
-| Move / strafe | **W A S D** |
-| Aim | **Mouse** |
-| Fire weapons | **Left‑mouse** (the mouse is the gun; Space is not fire) |
-| Massline — latch / cut (tap), line control (hold) | **Space** (alias **F**); **0** is the zero-thrust brake |
-| Mining beam | **Right‑mouse** (hold, near an asteroid) / **LT** on gamepad |
-| Afterburner | **Shift** / **RB** on gamepad |
-| Countermeasure | **X** / **R3** on gamepad |
+| Thrust / reverse | **W / S** |
+| Turn | **A / D** or **← / →** |
+| Strafe | **, / .** |
+| Aim / fire | **Mouse / left click** |
+| Telekinesis | **Right mouse** |
+| Rope | **F** to latch, **F** again to let go |
+| Reel in / pay out | **[ / ]** or scroll the wheel while attached |
+| Brake | **X** |
+| Roll | **Space** |
+| Mining beam | **G** to select, hold to mine |
+| Boost | **Shift** |
+| Context wheel | Hold **Q** for more actions, including countermeasures |
 | Dock | **E** when the dock prompt shows; **Enter** is a secondary key |
 | Local map | **M** |
 | Star map | **N** |
@@ -55,7 +60,7 @@ Source GLBs under `assets/ships/parts/` are authoring/build inputs. Normal play 
 | Codex | **K** |
 | Pause / back | **Esc** |
 | Quick save / load | **F5 / F9** |
-| Zoom | **Mouse wheel** |
+| Zoom | **Mouse wheel** while the Rope is free |
 
 Asteroids live out in the **belt sectors** (e.g. Ceres Belt) — the starting hub is a populated station system, so jump out to a belt to mine.
 

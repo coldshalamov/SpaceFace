@@ -7,6 +7,7 @@ import { ensureOpeningGeneratedScenarioPropPackage } from './precompile.js';
 import { bindOpeningEnvironment } from './residencyManager.js';
 import { collectOpeningEntityRootCandidatesSteps } from './runtime/openingAdmissionPlanning.js';
 import { createOpeningSubmissionPlan } from './openingSubmissionPlan.js';
+import { visitStandInBatchMeshes } from './standInBatch.js';
 import { updateMatrixWorldSteps } from './staticChildMatrices.js';
 
 export function* buildScenePlan(owner, { state, scene, cam, openingRoster, openingSubmissionCamera, route }, onCandidate = null) {
@@ -116,7 +117,11 @@ export function* buildScenePlan(owner, { state, scene, cam, openingRoster, openi
   // emission submits that same geometry inside the measured frame. Declare every drawable the
   // pools/first-flight effect roots already own so the receipt's allowed set covers the 0->N
   // growth without weakening the gate for objects that do not exist yet.
-  const pooledResourceSubjects = frame.select([...derivedPoolRoots, ...vfxRoots])
+  // A waiting ship's instanced silhouette owns real buffers, but cannot
+  // substitute for the finished hull in the authored leaf census.
+  const poolRoots = [...derivedPoolRoots, ...vfxRoots];
+  visitStandInBatchMeshes(scene, mesh => poolRoots.push(mesh));
+  const pooledResourceSubjects = frame.select(poolRoots)
     .filter(draw => draw.geometry);
   yield;
   let propPackageVisited = 0;

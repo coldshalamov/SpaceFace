@@ -5,7 +5,7 @@ import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
-import { emergentWeaponByKind } from '../src/data/emergentPrimitives.js';
+import { EMERGENT_TUNING, emergentWeaponByKind } from '../src/data/emergentPrimitives.js';
 import { emergentPrimitives, ensureEmergent, launchEmergent } from '../src/systems/emergentPrimitives.js';
 const DT = 1 / 60;
 function spawn(state, spec) {
@@ -40,9 +40,13 @@ for (const kind of ['grav', 'polarity']) test(`${kind} halves a real rock pair's
 }));
 test('Sticky Detonator throws a radius-30 rock rather than delivering a fighter-sized twitch', async () => fixture(async (state, step) => {
   const rock = spawn(state, {}); const world = ensureEmergent(state); world.hot = true;
+  const bystander = spawn(state, { pos: { x: -30 - EMERGENT_TUNING.stickyBlastRadius, z: 0 } });
   world.stickies.push({ hostId: rock.id, ox: -30, oz: 0, ownerId: -1, armed: true });
   state.input.actions = { chargeDetonate: true }; step(1); state.input.actions.chargeDetonate = false;
-  assert.ok(Math.hypot(rock.vel.x, rock.vel.z) >= 40);
+  assert.ok(rock.vel.x >= 40, `planted kick along the surface normal: ${rock.vel.x}`);
+  // Equal bodies, opposite directions. At one blast radius the splash is half strength.
+  assert.ok(Math.abs(bystander.vel.x / rock.vel.x + 0.65 / 2) < 1e-4,
+    `bystander must still get radial falloff: ${bystander.vel.x}`);
 }));
 
 for (const kind of ['grav', 'polarity']) test(`${kind} closes half a 100-unit rock-to-hull gap`, async () => fixture(async (state, step) => {

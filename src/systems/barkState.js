@@ -1,5 +1,5 @@
 // Run-owned radio state and the save projection shared by both capture lanes.
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { observerProfile } from '../combat/stuntWitnesses.js';
 
 /** Membership lanes for the quiet latch — the census walks living actors (shipLike,
@@ -7,8 +7,7 @@ import { observerProfile } from '../combat/stuntWitnesses.js';
 const BARK_QUIET_LANES = ['shipLike', 'stations', 'wrecks'];
 
 export function barkMembership(state) {
-  const version = entityIndexLaneVersion(state, BARK_QUIET_LANES);
-  return version === -1 ? entityIndexVersion(state) : version;
+  return entityMembershipVersion(state, BARK_QUIET_LANES);
 }
 
 export function freshState() {

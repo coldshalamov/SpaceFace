@@ -86,7 +86,16 @@ let posted = false;
 let wake = null;
 let frameDeadline = 0;
 let preferRequired = true;
+let preferPriority = true;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
+
+// Read on demand so the queue can be diagnosed without a per-frame log.
+export function afterPresentStats() {
+  return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
+    queued: nextTicket, through, required: pending.filter(t => t.required).length,
+    priority: pending.filter(t => t.priority > 0).length,
+    frameAgeMs: Math.round(paceNow() - frameOpenedAt) };
+}
 
 function cancelWake() {
   if (wake !== null) clearTimeout(wake);
@@ -120,6 +129,7 @@ function removeTask(index) {
   if (!pending.length) {
     cancelWake();
     preferRequired = true;
+    preferPriority = true;
   }
   return task;
 }
@@ -140,7 +150,7 @@ function pruneRetiredTasks() {
  * Never await a returned promise in the drain: it may need another queued job.
  */
 export function afterPresent({ run, signal, isCurrent, required = false, priority = 0,
-  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, continuation = false } = {}) {
+  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, reserved = false, continuation = false } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   // Leave room for the opening, restore and boot owners even at peak decode.
   const cap = required ? MAX_PENDING : MAX_PENDING - MAX_STARTS;
@@ -150,7 +160,7 @@ export function afterPresent({ run, signal, isCurrent, required = false, priorit
   }
   return new Promise((resolve, reject) => {
     const task = { ticket: ++nextTicket, run, resolve, reject, signal, isCurrent, key,
-      required, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
+      required, reserved, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
     if (signal) {
       task.cancel = () => {
         const index = pending.indexOf(task);
@@ -207,8 +217,15 @@ export function promoteAfterPresent(key, priority) {
   return true;
 }
 
+function earlierPriorityTurn(task, other) {
+  if (!other) return true;
+  if (task.reserved !== other.reserved) return task.reserved;
+  if (task.priority !== other.priority) return task.priority > other.priority;
+  return task.ticket < other.ticket;
+}
+
 function pickTask(now, remaining, allowOverrun) {
-  let best = -1, background = -1, required = -1;
+  let best = -1, background = -1, required = -1, urgent = -1;
   for (let i = 0; i < pending.length; i++) {
     const task = pending[i];
     if (task.ticket > through && !task.continuation) continue;
@@ -216,21 +233,29 @@ function pickTask(now, remaining, allowOverrun) {
     if (task.due <= now && (fits || allowOverrun)) {
       if (task.required) {
         if (required < 0 || task.ticket < pending[required].ticket) required = i;
-      } else if (background < 0 || task.ticket < pending[background].ticket) background = i;
+      } else {
+        if (background < 0 || task.ticket < pending[background].ticket) background = i;
+        // Once overdue, let an operation holding a shared slot finish on
+        // the priority turn. Keep its actual visibility class for promotion.
+        if ((task.reserved || task.priority > 0) && earlierPriorityTurn(task, pending[urgent])) urgent = i;
+      }
     }
     if (!fits) continue;
     if (best < 0 || (task.required !== pending[best].required
       ? task.required : task.priority > pending[best].priority)) best = i;
   }
   if (background < 0 && required < 0) return best;
-  // Alternate overdue classes, then take the oldest ticket in that class.
-  // Promotion changes priority, never the age of a queued request.
-  return background < 0 || (preferRequired && required >= 0) ? required : background;
+  // In a GPU-bound frame everything may already be overdue. Reserve alternating
+  // background turns for the highest priority and oldest ticket respectively.
+  if (background < 0 || (preferRequired && required >= 0)) return required;
+  return preferPriority && urgent >= 0 ? urgent : background;
 }
 
 async function runAfterPresent() {
   posted = true;
-  const stop = expectingFrame ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
+  // A GPU stall can delay this callback well past the last frame. Use the
+  // same idle window as the spend ledger instead of forcing one start per stall.
+  const stop = expectingFrame && framesArriving() ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
   let started = 0;
   try {
     // A fresh wait for a picture cannot requeue itself into this batch.
@@ -250,7 +275,10 @@ async function runAfterPresent() {
         }
         started++;
         ran = true;
-        if (task.due <= now) preferRequired = !task.required;
+        if (task.due <= now && pending.length) {
+          preferRequired = !task.required;
+          if (!task.required) preferPriority = !preferPriority;
+        }
         const deadline = now + (forced ? task.estimateMs : remaining);
         task.resolve(task.run ? task.run(deadline) : deadline);
       } catch (error) {

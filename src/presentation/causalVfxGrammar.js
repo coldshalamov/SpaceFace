@@ -4,6 +4,9 @@
 // Identity is silhouette + motion + primitive mix, so colour-blind and forced-colors still read.
 // Presentation only: no sim writes, no Math.random, no new meshes.
 
+import { causalKindsFromSpec as causalKindsFromAttackSpec } from '../combat/attackKinds.js';
+export { causalKindsFromAttackSpec };
+
 export const CAUSAL_VFX_FAMILY_LIST = Object.freeze([
   'direct',
   'bank',
@@ -304,32 +307,6 @@ export function shapeTierViolations(familyRows) {
 export function mapCausalKindToFamily(kind) {
   if (kind == null) return null;
   return KIND_TO_FAMILY[String(kind).toUpperCase()] || canonicalCausalFamily(String(kind));
-}
-
-/** Mirror of causalKindsFromSpec so presentation does not import systems. Same output tokens. */
-export function causalKindsFromAttackSpec(spec) {
-  const kinds = [];
-  if (!spec || typeof spec !== 'object') return kinds;
-  const root = spec.emitter && spec.emitter.rootCount > 1;
-  const bank = spec.trajectory && spec.trajectory.bounces > 0;
-  const chain = spec.propagation && spec.propagation.chain && spec.propagation.chain.count > 0;
-  const split = spec.propagation && spec.propagation.split && spec.propagation.split.count > 0;
-  const pierce = spec.propagation && spec.propagation.pierce > 0;
-  const orbit = spec.propagation && spec.propagation.orbit && spec.propagation.orbit.count > 0;
-  const payload = Array.isArray(spec.payload) ? spec.payload : [];
-  let status = false;
-  for (let i = 0; i < payload.length; i++) {
-    if (payload[i] && payload[i].kind === 'status') status = true;
-  }
-  if (root) kinds.push('VOLLEY');
-  if (bank) kinds.push('BANK');
-  if (chain) kinds.push('CHAIN');
-  if (split) kinds.push('SPLIT');
-  if (pierce) kinds.push('PIERCE');
-  if (orbit) kinds.push('ORBIT');
-  if (status) kinds.push('STATUS');
-  if (kinds.length === 0) kinds.push('DIRECT');
-  return kinds;
 }
 
 function familyFromKindList(kinds) {

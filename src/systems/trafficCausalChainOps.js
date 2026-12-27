@@ -8,7 +8,6 @@ import { normalizeCharonSupply, releaseCharonSupply } from '../world/charonSalva
 import { findHeliosClaimFace, stepHeliosClaimOpening } from './heliosClaimOpening.js';
 import { forEachJobInteractable, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { CERES_ACTIVITY_SECTOR_ID, TETHYS_ACTIVITY_SECTOR_ID, activityActorSlotById, activityPocketsForSector } from '../data/sectorActivityPockets.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { missReservedRichSeamOpportunity, openRichSeamOpportunity } from './fieldDepletion.js';
@@ -408,7 +407,7 @@ export const trafficCausalChainOps = {
     // A ledger left over from another sector's chain (continuous exits never reset it) is torn
     // down before this sector's own chain arms.
     if (this._ceresCausal) this._resetCeresCausalChain('wrong_sector');
-    const simTime = Number.isFinite(deferredEnterNow(this.state)) ? deferredEnterNow(this.state) : 0;
+    const simTime = Number.isFinite(this.state?.simTime) ? this.state?.simTime : 0;
     this._ceresCausal = {
       schema: spec.schema,
       sectorId,
@@ -436,7 +435,7 @@ export const trafficCausalChainOps = {
   _rebaseCeresCausalPhaseEnds() {
     const chain = this._ceresCausal;
     if (!chain || !Array.isArray(chain.active) || !chain.active.length) return;
-    const deferredNow = deferredEnterNow(this.state);
+    const deferredNow = this.state?.simTime;
     const simTime = Number.isFinite(deferredNow) ? deferredNow : 0;
     for (let i = 0; i < chain.active.length; i++) {
       const live = chain.active[i];
@@ -644,7 +643,7 @@ export const trafficCausalChainOps = {
       schema: chain && chain.schema || CERES_CAUSAL_CHAIN_SCHEMA,
       kind: String(kind || 'tick'),
       sectorId: chain && chain.sectorId || CERES_ACTIVITY_SECTOR_ID,
-      simTime: Number.isFinite(deferredEnterNow(this.state)) ? deferredEnterNow(this.state) : 0,
+      simTime: Number.isFinite(this.state?.simTime) ? this.state?.simTime : 0,
       cycle: chain ? chain.cycle | 0 : 0,
       activeCount: chain && Array.isArray(chain.active) ? chain.active.length : 0,
       completed: chain && Array.isArray(chain.completed) ? chain.completed.slice() : [],
@@ -2925,7 +2924,7 @@ export const trafficCausalChainOps = {
 
   _resetRngForSector(sectorId) {
     this._ensureState();
-    this.state.traffic.rngSeed = hash32(this.state.meta && this.state.meta.seed, 'traffic', sectorId, deferredEnterTick(this.state) || 0);
+    this.state.traffic.rngSeed = hash32(this.state.meta && this.state.meta.seed, 'traffic', sectorId, this.state?.tick || 0);
   },
 
   _rng() {

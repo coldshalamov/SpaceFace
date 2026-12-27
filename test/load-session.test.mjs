@@ -30,6 +30,7 @@ import {
 } from '../src/render/residencyManager.js';
 import * as THREE from 'three';
 import { createFlightCook } from '../src/render/flightCook.js';
+import { captureFittedLife } from '../src/render/appearanceAdmissionReceipt.js';
 import {
   admitRequiredOpeningShipMeshes,
   failPendingHardAdmissionGates,
@@ -1078,21 +1079,25 @@ test('flightCook.cook runs a valid fitted picture and invalidates a changed one 
       getRenderTarget: () => null,
       getContext: () => gl,
     };
+    const actor = { id: 1, type: 'ship' };
+    const resolve = () => actor;
     const flightCook = createFlightCook(owner, {
       state, renderer, scene, cam: {},
       captureLiveSectorCookStale: () => () => false,
       rendererGenerationIsActive: () => true,
-      resolveWorldPresentationEntity: (_state, id) => ({ id, type: 'ship' }),
+      resolveWorldPresentationEntity: resolve,
       touchExactTargetSubjects: async () => ({ drawnLeafIds: [] }),
       mintTouchDrawableSession: () => null,
       warmOpeningShadowPipelines: async () => ({ ok: true }),
       createOpeningSpecimenCohort: () => ({ leaves: [], dispose: () => {} }),
       captureGpuPass: () => ({
         current: () => true,
-        life: () => ({ current: lifeCurrent }),
+        life: (subject, entity) => lifeCurrent
+          ? { current: lifeCurrent }
+          : captureFittedLife(state, subject, resolve, entity),
       }),
     });
-    return { flightCook, requirement, state };
+    return { flightCook, requirement, state, root };
   };
 
   // Unchanged fitted life: the broad cook completes (this is the path the
@@ -1101,6 +1106,22 @@ test('flightCook.cook runs a valid fitted picture and invalidates a changed one 
   const done = await unchanged.flightCook.cook({ skipCompile: true, skipBuffers: true });
   assert.equal(done.skipped, false, 'a valid fitted picture cooks without throwing');
   assert.equal(unchanged.requirement.snapshot().completedUnits, 1, 'sector completion landed');
+
+  // Swarm can rebuild the player's boundary during its final mesh drain.
+  // Its first authored package replaces a resolving marker on that same root.
+  const fresh = makeCook();
+  fresh.state.playerId = 1;
+  fresh.state.run = { kind: 'survival', phase: 'active' };
+  const data = fresh.root.userData;
+  data.authoredAdmissionSubstrate = true;
+  data.authoredUpgradePromise = Promise.resolve().then(() => {
+    delete data.authoredAdmissionSubstrate;
+    data.loadoutFingerprint = 'first';
+    data.playerFlightPackage = { metadata: { fitKey: 'ship_kestrel' } };
+  });
+  const mounted = await fresh.flightCook.cook({ skipCompile: true, skipBuffers: true });
+  assert.equal(mounted.skipped, false, 'initial player publication precedes the fitted snapshot');
+  assert.equal(fresh.requirement.snapshot().completedUnits, 1);
 
   // Fitted life changes after the first check (during the async warm window):
   // the recheck invalidates and throws instead of completing the sector.

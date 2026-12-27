@@ -28,6 +28,15 @@ export async function createBenchArrival(page, url, { timeoutMs }) {
       page.emit?.('spaceface:bench-navigation-end', { ...marker, committed });
     }
     await page.waitForFunction(() => window.__BENCH_READY === true, null, { timeout: timeoutMs });
+    // The dock mounts before the staggered contract rows are visible to hit testing.
+    // Wait for the actual entry motion, leaving continuous sign effects alone.
+    if (shot?.screen === 'station' && shot.tab === 'contracts') {
+      await page.waitForFunction(() => {
+        const board = document.querySelector('.sx-ct');
+        return !!board && !board.getAnimations({ subtree: true }).some(animation =>
+          animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+      }, null, { timeout: timeoutMs });
+    }
     // Settings can take input before the lazy flight instruments are painted.
     if (shot?.screen === 'settings') {
       await page.waitForFunction(() => {

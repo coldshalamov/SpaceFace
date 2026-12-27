@@ -10,9 +10,11 @@ import { ciMatrixSourceCommand } from './lib/ciGateGraph.mjs';
 
 const DEFAULT_TIMEOUT_MS = 180000;
 const LONG_TIMEOUT_MS = 420000;
+const CAMPAIGN_CHECKS = new Set(['check-sim-long-compare', 'check-47a-tactics', 'check-47a-live-branch']);
+const VISUAL_CHECKS = new Set(['probe-flight-visual', 'probe-ship-visual-stability']);
 const COMMAND_TIMEOUT_OVERRIDES_MS = {
-  // 2026-10-11: five clean rounds measure ~160s each on current software-GL runners (the ~110s
-  // figure below is Sep-30 vintage) — observed SIGKILL at 814s against the 720s cap, mid-proof.
+  // Each campaign command simulates up to two full 36,120-tick routes.
+  ...Object.fromEntries([...CAMPAIGN_CHECKS].map(id => [id, 40 * 60_000])),
   'probe-flight-visual': 1050000,
   // D224: the probe's serial-route budgets grew (resolve 360 s + flight-ready 180 s + nav/boot
   // 180 s worst case), so the 660 s cap could kill a healthy run mid-proof.
@@ -129,6 +131,7 @@ async function runCli() {
 
   let selected = commands;
   if (group) selected = selectGroup(selected, group, scripts);
+  if (group === 'campaign') selected = await campaignFlights(selected);
   if (shard) selected = selectShard(selected, shard);
 
   const selectionLabel = [
@@ -273,10 +276,6 @@ export function buildCommandMatrix(checkCommand = '', scripts = {}) {
     const resolvedCommand = npmScript && typeof scripts[npmScript] === 'string'
       ? scripts[npmScript]
       : command;
-    // Per-command overrides: a few probes legitimately outrun the 420s LONG class on shared
-    // software-GL runners (probe-flight-visual's five clean desktop+mobile rounds measure
-    // ~110s each; probe-ship-visual-stability's resolve window alone is 240s plus boot/flight
-    // budgets) — 2026-09-30 both observed killed mid-proof at the cap, not failing.
     const timeoutMs = COMMAND_TIMEOUT_OVERRIDES_MS[id]
       ?? (/((?:^|:)(?:long|browser|electron)(?:$|:)|flight:clean|check:art\b|check:bundle\b|playwright|\b(?:probe|capture|soak|performance)\b)/i.test(resolvedCommand)
         ? LONG_TIMEOUT_MS
@@ -333,36 +332,9 @@ function splitCommandChain(command) {
 }
 
 // ---------------------------------------------------------------------------
-// PARTITION — named groups and deterministic shards
-// ---------------------------------------------------------------------------
-//
-// Why this exists
-// ---------------
-// `check:ci` used to be ONE CI job: ~280 commands, sequential, behind a Playwright Chromium install
-// that blocked all of them, under a 35-minute ceiling. Every master run ended cancelled or timed out,
-// so a red "check" told a PR author nothing about the PR. The fix is not to run less; it is to run
-// the same matrix in four parallel jobs, only one of which needs a browser.
-//
-// Two orthogonal knobs:
-//   * `--group=<name>` — a semantic partition of the matrix. Every command lands in EXACTLY one
-//     group; a command in no group is a hard error, because it would otherwise run in no job at all
-//     while the gate still went green.
-//   * `--shard=<i>/<n>` — a mechanical partition, round-robin by position in the selected list, so
-//     `n` runners cover the list exactly once with no overlap. Composable with `--group` (filter to
-//     the group first, then shard inside it) for when one group outgrows its own job.
-//
-// Group meanings, in cost terms rather than taxonomy terms:
-//   * `browser` — spawns Playwright/Chromium (or a raw Chrome + CDP). The only group whose job needs
-//     `npx playwright install`, and the only one that needs a browser cache.
-//   * `sim`     — determinism, the 47-A golden envelope, save/reload continuation, massline. Long,
-//     CPU-bound, and the group whose failures mean "a golden moved".
-//   * `feel`    — the FEEL_CONTRACT handling surface: flight, brake/governor/RCS, propulsion, camera,
-//     draw-to-fly, route following, combat grammar, Crucible. The job also runs
-//     `check:feel:scenarios` and `check:fun-bench` as explicit steps — those bars are NOT in the
-//     package `check` chain, so they are workflow steps, not matrix members.
-//   * `static`  — everything else: pure-Node data refs, schema, source scans, UI/label contracts,
-//     asset manifests, control-plane readers. No browser, no golden, fast per command.
-export const COMMAND_GROUPS = Object.freeze(['static', 'sim', 'browser', 'feel']);
+// Each command belongs to one group, then round-robin sharding distributes it.
+// Check runs the short routes, endurance runs campaign and visual independently.
+export const COMMAND_GROUPS = Object.freeze(['static', 'sim', 'browser', 'feel', 'campaign', 'visual']);
 
 // Leaf files that transitively launch a real browser. Derived by walking each matrix command down to
 // its leaf `node <file>` invocations, following relative imports inside scripts/, test/ and tools/,
@@ -431,6 +403,8 @@ export function resolveLeafCommands(command, scripts = {}, stack = []) {
  */
 export function classifyCommandGroup(def = {}, scripts = {}) {
   const id = String(def.id || '');
+  if (CAMPAIGN_CHECKS.has(id)) return 'campaign';
+  if (VISUAL_CHECKS.has(id)) return 'visual';
   const command = String(def.command || '');
   const leaves = resolveLeafCommands(command, scripts);
   const leafText = leaves.join(' && ');
@@ -450,6 +424,21 @@ export function classifyCommandGroup(def = {}, scripts = {}) {
 /** Commands that belong to no group. A non-empty result is a defect, not a warning. */
 export function findUnclassifiedCommands(commands = [], scripts = {}) {
   return commands.filter((def) => classifyCommandGroup(def, scripts) === null);
+}
+
+// A handoff's uninterrupted flight satisfies both sets of assertions. Run
+// it once, then repeat with a real save. Each pilot has its own runner.
+export async function campaignFlights(commands) {
+  const tactics = commands.find(c => c.id === 'check-47a-tactics');
+  const live = commands.find(c => c.id === 'check-47a-live-branch');
+  if (!tactics || !live) return commands;
+  const { TACTICS_47A } = await import('./lib/check-47a-common.mjs');
+  return [
+    ...commands.filter(c => c !== tactics && c !== live),
+    ...TACTICS_47A.map(({ id, predicateId }) => cmd('check-47a-' + id,
+      'node scripts/check-47a-tactics.mjs --case ' + id + (predicateId ? ' --reload' : ''),
+      predicateId ? live.timeoutMs : tactics.timeoutMs)),
+  ];
 }
 
 /** The commands in one named group, in matrix order. An empty group is legal, not an error. */
@@ -573,7 +562,8 @@ export function createCommandResult({
     signal,
     timedOut,
     durationMs: normalizedDurationMs,
-    reason: summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
+    reason: classification.category === 'visual_failure' ? classification.evidence
+      : summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
     classification,
     artifactPath,
     structured: summarizeStructured(parsedStructured),
@@ -680,6 +670,30 @@ export function classifyCommandResult(input = {}) {
   return { ...base, flake };
 }
 
+// Visual probes print their verdict to stdout and their progress to stderr. Keep the
+// large frame/ship records in the artifact and promote only the failed observations.
+function visualFailure(stdout) {
+  const report = extractLastJsonObject(stdout);
+  if (report?.ok !== false) return '';
+  const failures = report.stability?.failures;
+  if (Array.isArray(failures) && failures.length) {
+    const { reason, frame, ship, detail } = failures[0];
+    const reasons = [...new Set(failures.map(f => f.reason))].join(', ');
+    const sample = [ship?.defId, ship?.id != null && '#' + ship.id, frame != null && 'frame ' + frame,
+      detail?.authoredState].filter(Boolean).join(' ');
+    return `${failures.length} visual findings: ${reasons || reason}${sample ? ' (' + sample + ')' : ''}`;
+  }
+  if (Array.isArray(report.results)) {
+    const errors = report.results.filter(row => row.ok === false).map(row => {
+      const failed = Object.entries(row.checks || {}).filter(([, ok]) => !ok).map(([name]) => name);
+      const message = row.error?.split(': {')[0] || failed.join(', ') || 'failed';
+      return `${row.viewport}: ${message}`;
+    });
+    if (errors.length) return errors.join(' / ');
+  }
+  return report.pageErrors?.[0]?.message || report.pageErrors?.[0] || '';
+}
+
 function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stderr, structured }) {
   const text = `${stderr || ''}\n${stdout || ''}`.replace(/\r/g, '').trim();
   const context = `${id || ''} ${command || ''} ${text}`;
@@ -710,6 +724,10 @@ function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stde
   }
   if (code === 0) {
     return diagnostic('passed', 'high', 'command exited with code 0');
+  }
+  if (VISUAL_CHECKS.has(id)) {
+    const finding = visualFailure(stdout);
+    if (finding) return diagnostic('visual_failure', 'high', finding);
   }
   if (/(?:stale|out[- ]of[- ]date)\s+(?:source\s+)?pin\b|\bsource pin\b.*(?:stale|mismatch|does not match)|\b(?:commit|source) pin\b.*(?:stale|mismatch|does not match)/i.test(text)) {
     return diagnostic('stale_source_pin', 'high', matchingEvidence(text, /source pin|commit pin|stale/i));

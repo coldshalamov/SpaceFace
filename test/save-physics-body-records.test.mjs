@@ -83,6 +83,18 @@ test('121-body save: the physics read is a pure table read, <= 1 ms, and the cap
   } finally { owner.dispose(); }
 });
 
+test('saving a permanently awake pilot skips the native sleep query', async t => {
+  const entities = field(2), owner = await world(entities);
+  try {
+    run(owner, entities, 2);
+    const pilot = owner.records.get(1);
+    assert.equal(pilot._createdCanSleep, false);
+    const sleep = t.mock.method(pilot.body, 'isSleeping');
+    assert.equal(owner.exportBodyRecords().bodies[1].sleeping, false);
+    assert.equal(sleep.mock.callCount(), 0);
+  } finally { owner.dispose(); }
+});
+
 test('export is pure: it does not touch the live world and repeated exports are identical', async () => {
   const ents = field(40), owner = await world(ents);
   try {

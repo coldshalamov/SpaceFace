@@ -4,7 +4,6 @@ import { syncWorksContractOffers } from '../missions/worksContractRuntime.js';
 import { starterWorkSite, STARTER_WORKDAY_VERSION } from '../missions/starterWorkday.js';
 // Row 413 extraction — methods moved verbatim out of missions.js;
 // spread back onto the missions object, so `this` still binds to the system at call time.
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { POI_CAUSAL_BOARD_CAP, validatePoiCausalOffer } from '../missions/poiCausalOffers.js';
 import { QUIET_PASSAGE, buildQuietPassageOffer } from '../data/heatLure.js';
 import { WARM_CARGO_CONTRACT, isShortageGateRepair } from '../data/economyContractTemplates.js';
@@ -82,7 +81,7 @@ export const missionBoardOps = {
    *  via the per-station hash, but all advance on the same cadence). */
   _epoch() {
     const cfg = this.state.missions.config || MISSION_TUNING;
-    return Math.floor((deferredEnterNow(this.state) || 0) / (cfg.refreshSec || 600));
+    return Math.floor((this.state?.simTime || 0) / (cfg.refreshSec || 600));
   },
 
   /** The Helios first dock leads with one job, Kessler's story-installed 47-A
@@ -1893,7 +1892,7 @@ export const missionBoardOps = {
    *  seam. Board generation is a dock-side boundary; per-tick simulation never sees it. Same
    *  'YYYY-MM-DD' UTC key the Crucible daily board uses, so "today" means one thing everywhere. */
   _dayKey() {
-    return `sim-day:${Math.floor(Math.max(0, Number(deferredEnterNow(this.state)) || 0) / 86400)}`;
+    return `sim-day:${Math.floor(Math.max(0, Number(this.state?.simTime) || 0) / 86400)}`;
   },
 
   /** One generated offer per station per day bucket pays the featured premium. The pick is a

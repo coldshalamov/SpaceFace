@@ -6,8 +6,7 @@
 import { hash32 } from '../core/rng.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
-import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, entityMembershipVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
@@ -567,8 +566,7 @@ export const factionPresence = {
       this._conductAt = conductNow;
       this._conductTick();
     }
-    const laneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, PRESENCE_QUIET_LANES);
     const tick = state.tick | 0;
     const wakeSeq = this._presenceWakeSeq | 0;
     const quiet = this._presenceQuiet;
@@ -591,8 +589,7 @@ export const factionPresence = {
     this._updateFulfillmentRoutes();
     this._updateBoarding();
 
-    const armLaneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-    const armMembership = armLaneVersion === -1 ? entityIndexVersion(state) : armLaneVersion;
+    const armMembership = entityMembershipVersion(state, PRESENCE_QUIET_LANES);
     const census = this._censusPresenceWork();
     if (armMembership != null && !own.boarding && !census.busy) {
       this._presenceQuiet = {
@@ -701,7 +698,7 @@ export const factionPresence = {
     const own = ensureOwnState(state);
     const carriers = this._presenceCarrierIndex(sectorId);
     for (const presencePlan of plans) {
-      const tenderContext = ceresTenderContext(presencePlan, seed, deferredEnterTick(state));
+      const tenderContext = ceresTenderContext(presencePlan, seed, state?.tick);
       if (tenderContext) {
         this._bindCeresRefineryTender(tenderContext, own);
         continue;
@@ -733,7 +730,7 @@ export const factionPresence = {
         routeId: presencePlan.routeId || null,
       };
       const receipt = {
-        t: deferredEnterNow(state) || 0,
+        t: state?.simTime || 0,
         sectorId,
         factionId: presencePlan.factionId,
         entityId: entity.id || null,
@@ -1057,7 +1054,7 @@ export const factionPresence = {
 
     const canonicalSpec = makePresenceSpec(context.plan, state);
     canonicalSpec.homeSectorId = CERES_ACTIVITY_SECTOR_ID;
-    canonicalSpec.data.recordCreatedTick = deferredEnterTick(state) | 0;
+    canonicalSpec.data.recordCreatedTick = state?.tick | 0;
     stampCeresTenderIdentity(canonicalSpec, context);
 
     let entity = live;
@@ -1102,7 +1099,7 @@ export const factionPresence = {
 
     if (spawned) {
       const receipt = {
-        t: deferredEnterNow(state) || 0,
+        t: state?.simTime || 0,
         sectorId: CERES_ACTIVITY_SECTOR_ID,
         factionId: context.plan.factionId,
         entityId: entity.id || null,
@@ -1288,7 +1285,7 @@ export const factionPresence = {
         ...(ai.activity || {}),
         kind: 'attack_run',
         reason: 'fulfillment_variance_response',
-        startedTick: deferredEnterTick(this.state) | 0,
+        startedTick: this.state?.tick | 0,
         targetId: playerId,
       };
       activated++;
@@ -1343,7 +1340,7 @@ export const factionPresence = {
       const seed = ((this.state.meta && this.state.meta.seed) || 1) >>> 0;
       const tenderPlan = planFactionPresence({ sectorId, seed })
         .find((plan) => matchesCeresRefineryTender(plan));
-      const context = tenderPlan && ceresTenderContext(tenderPlan, seed, deferredEnterTick(this.state));
+      const context = tenderPlan && ceresTenderContext(tenderPlan, seed, this.state?.tick);
       if (context) this._bindCeresRefineryTender(context, ensureOwnState(this.state));
     }
     const boarding = ensureOwnState(this.state).boarding;

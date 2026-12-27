@@ -11,7 +11,9 @@ export const VFX_EVENT_TRIANGLES = VFX_EVENT_LOBES * VFX_EVENT_ROWS * VFX_EVENT_
  * same triangle budget, but spends it on three closed 16x8 volumes with real parallax.
  * Instance descriptors supply the physical family and lifecycle; no geometry is rebuilt.
  */
-export function createVfxEventGeometry({ instanced = false, rows = VFX_EVENT_ROWS, columns = VFX_EVENT_COLUMNS } = {}) {
+export function createVfxEventGeometry({
+  instanced = false, rows = VFX_EVENT_ROWS, columns = VFX_EVENT_COLUMNS, tapered = false,
+} = {}) {
   const VFX_EVENT_ROWS_N = Math.max(2, rows | 0), VFX_EVENT_COLUMNS_N = Math.max(2, columns | 0);
   const positions = [];
   const uvs = [];
@@ -34,7 +36,11 @@ export function createVfxEventGeometry({ instanced = false, rows = VFX_EVENT_ROW
       for (let column = 0; column < VFX_EVENT_COLUMNS_N; column++) {
         const a = base + row * (VFX_EVENT_COLUMNS_N + 1) + column;
         const b = a + VFX_EVENT_COLUMNS_N + 1;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
+        // sfEventLocal closes every glow lobe at both poles. One triangle per
+        // end cell has two coincident points. Keep the UVs of the other triangle
+        // exactly as authored. Pressure fronts are tubes, with no collapsed ends.
+        if (!tapered || row !== 0) indices.push(a, b, a + 1);
+        if (!tapered || row !== VFX_EVENT_ROWS_N - 1) indices.push(a + 1, b, b + 1);
       }
     }
   }
@@ -47,6 +53,6 @@ export function createVfxEventGeometry({ instanced = false, rows = VFX_EVENT_ROW
   if (instanced) geometry.instanceCount = 0;
   geometry.name = 'SF_VFX_closed-event-volumes';
   geometry.userData.spacefaceTransientTechnique = 'closed-folded-event-volumes';
-  geometry.userData.triangleBudget = VFX_EVENT_LOBES * VFX_EVENT_ROWS_N * VFX_EVENT_COLUMNS_N * 2;
+  geometry.userData.triangleBudget = indices.length / 3;
   return geometry;
 }

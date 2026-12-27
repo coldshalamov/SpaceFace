@@ -19,7 +19,7 @@ import {
   dropPackageDetachManifest,
   packageDetachDiagnostics,
 } from './packageCpuDetach.js';
-import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey, verifiedImageSourceKey } from './imageSourceDedupe.js';
+import { scheduleTextureDedupe, rememberVerifiedImageSourceKey, verifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cloneObjectPreservingUserData } from './userDataClone.js';
 import {
@@ -228,7 +228,7 @@ export function createRenderPackageLoader(options = {}) {
     const joinDecode = (entry) => {
       const signal = requestAdmission.signal;
       const consumer = { signal, isLive: decodeConsumerActive, retain: retainConsumer,
-        progress: loadOptions.onFetchProgress };
+        progress: loadOptions.onFetchProgress, noteStage: requestAdmission.noteStage };
       consumer.cancel = () => {
         const group = entry.liveConsumers;
         if (!group || !group.delete(consumer) || entry.loaded) return;
@@ -239,6 +239,7 @@ export function createRenderPackageLoader(options = {}) {
       entry.liveConsumers.add(consumer);
       signal.addEventListener('abort', consumer.cancel, { once: true });
     };
+    const decodeClass = loadOptions.getDecodeClass?.() ?? activeDecodeClass();
     const existing = resident || cache.get(contentHash);
     if (existing) {
       if (existing.signature !== signature) {
@@ -246,7 +247,7 @@ export function createRenderPackageLoader(options = {}) {
       }
       if (existing.liveConsumers && !existing.loaded) {
         joinDecode(existing);
-        promoteEntry(existing, activeDecodeClass());
+        promoteEntry(existing, decodeClass);
       }
       let loaded;
       try {
@@ -305,7 +306,7 @@ export function createRenderPackageLoader(options = {}) {
       evicted: false,
       admission: newAdmission(`render-package:${metadata.assetId || contentHash}`),
       parseToken: {},
-      decodeClass: activeDecodeClass(),
+      decodeClass,
       refCount: 1,
       liveConsumers: new Set(),
     };
@@ -325,6 +326,14 @@ export function createRenderPackageLoader(options = {}) {
       decodeWarm,
       decodeServed,
     });
+    // Entry and borrower deadlines can expire in either order. Keep the last
+    // real phase on both without extending the timeout or retaining a trace.
+    const noteStage = phase => {
+      if (!entry.liveConsumers) return;
+      if (entry.request) entry.request.stage = phase;
+      decodeAdmission.noteStage(phase);
+      for (const consumer of entry.liveConsumers) consumer.noteStage(metadata.assetId + '/' + phase);
+    };
     const decodeWork = Promise.resolve()
       .then(() => {
         if (counters && counters.isEnabled()) counters.countPackageDecode(metadata.assetId);
@@ -349,7 +358,7 @@ export function createRenderPackageLoader(options = {}) {
           if (entry.liveConsumers) {
             for (const consumer of entry.liveConsumers) consumer.progress?.();
           }
-        }, null, { signal: decodeAdmission.signal, isLive, token: entry.parseToken,
+        }, noteStage, { signal: decodeAdmission.signal, isLive, token: entry.parseToken,
           get decodeClass() { return entry.decodeClass; } });
         return Promise.resolve(decoding).then((decoded) => {
           finishDecodeNote('ok', decoded);
@@ -363,9 +372,11 @@ export function createRenderPackageLoader(options = {}) {
         // A decoder can return a full scene after its owner has gone. Release
         // it now, even if a paused renderer never grants another compile turn.
         if (!decoded || !isLive()) return abandonDecode(decoded);
+        noteStage('compile:queued');
         return scheduleGltfCompile(() => {
           // The last consumer can also leave while live work waits its turn.
           if (!isLive()) return abandonDecode(decoded);
+          noteStage('compile:start');
           return preparePackageTail(decoded);
         }, entry.decodeClass, entry.promise);
       });
@@ -1988,12 +1999,7 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   // Cross-package image-source dedupe: embedded PNG/JPEG copies collapse onto one THREE.Source
   // per distinct byte payload; embedded KTX2 sources already dedupe inside the texture plugin.
   // Paced through the class lanes so clustered parse replies can't stack the sync walk.
-  trace?.('dedupe:queued');
-  await scheduleGltfCompile(() => {
-    trace?.('dedupe:start');
-    return dedupeGltfTextureSources(gltf);
-  }, options.request?.decodeClass || activeDecodeClass(), options.parseToken);
-  trace?.('dedupe:complete');
+  await scheduleTextureDedupe(gltf, options.request?.decodeClass || activeDecodeClass(), options.parseToken, trace);
   return gltf;
 }
 

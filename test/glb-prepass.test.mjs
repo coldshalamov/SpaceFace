@@ -354,7 +354,7 @@ test('prepass retires idle workers and respawns them for a later stream', async 
     terminate() { terminated += 1; }
   }
   const prepasser = createGlbPrepasser({
-    WorkerImpl: IdleWorker, workerUrl: 'x', cores: 8, idleTrimMs: 5, setTimer, clearTimer,
+    WorkerImpl: IdleWorker, workerUrl: 'x', budget: createDecodeTaskBudget(4), idleTrimMs: 5, setTimer, clearTimer,
   });
   t.after(() => prepasser.dispose());
   const glb = readAb(PACKAGE);

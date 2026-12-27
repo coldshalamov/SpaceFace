@@ -12,7 +12,7 @@
 // zero registry edits.
 
 import { STAGE_KILLERS, STAGE_KILLER_BASE_BOUNTY_CR } from '../data/stageKillers.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { dynamicBodiesNear, shove } from './environmentBodies.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 
 function worldBag(state) {
@@ -22,36 +22,6 @@ function worldBag(state) {
   const fresh = { discovered: {}, kills: {} };
   world.stageKillers = fresh;
   return fresh;
-}
-
-function dist2(a, b) {
-  const dx = (a.x || 0) - (b.x || 0);
-  const dz = (a.z || 0) - (b.z || 0);
-  return dx * dx + dz * dz;
-}
-
-function shove(entity, ix, iz, source) {
-  if (typeof queuePhysicsImpulse === 'function') {
-    queuePhysicsImpulse(entity, { x: ix, z: iz }, { source });
-  } else if (entity.vel && Number.isFinite(entity.vel.x)) {
-    entity.vel.x += ix / Math.max(1, entity.mass || 1);
-    entity.vel.z += iz / Math.max(1, entity.mass || 1);
-  }
-}
-
-function dynamicBodiesNear(state, center, radius) {
-  const out = [];
-  const entities = state.entities;
-  if (!entities || typeof entities.forEach !== 'function') return out;
-  const r2 = radius * radius;
-  entities.forEach((entity) => {
-    if (!entity || entity.alive === false || !entity.pos) return;
-    if (entity.physicsBody && entity.physicsBody.dynamic === false) return;
-    if (entity.docked === true || (entity.data && entity.data.docked === true)) return;
-    if (dist2(entity.pos, center) > r2) return;
-    out.push(entity);
-  });
-  return out;
 }
 
 function isPlayerEntity(state, entity) {

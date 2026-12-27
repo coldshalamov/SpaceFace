@@ -1,6 +1,6 @@
 // The Empty Plinth is an attended job of npcJobsRuntime. This module has no
 // registry entry, clock, motion integration, economy writer or private entities.
-import { lanternWardActorSpec } from '../world/lanternWardActors.js';
+import { lanternWardActorSpec, LANTERN_WARD_ACTOR_ROLES as ACTORS } from '../world/lanternWardActors.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { removeCargo, sellableCargoQty } from './cargo.js';
 import { writeOwnedPhysicsControl, cancelOwnedPhysicsControl, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -17,14 +17,13 @@ import {
   LANTERN_WARD_PART_SERIAL as PART_SERIAL,
   LANTERN_WARD_HARDWARE_ROLES, lanternWardCanonicalAnchor,
   lanternWardHardwareSpec, isLanternWardHardwareEntity,
-  isLanternWardWorkpieceEligible,
+  isLanternWardWorkpieceEligible, lanternWardRecordHasCustody,
 } from '../data/lanternWardHardware.js';
 import { finite, clampNumber, distXZOrInfinity } from '../core/math.js';
 
 const STORY = 'lw_helios_empty_plinth';
 const RECEIPT = 'lantern-ward:venn-family-lamp:service:01';
 const ROLES = Object.keys(IDS);
-const ACTORS = ['tug', 'commuter', 'maintenance'];
 const CONTROL = 'lantern_ward_attended_work';
 const runtimes = new WeakMap();
 const _wardEntityScratch = [];
@@ -225,6 +224,19 @@ function ensureBodies(owner, anchor, w) {
   w.initialized = true;
   if (admitting) for (const role of ROLES) bodies[role] = entityFor(owner, role);
   return bodies;
+}
+
+// The short freight route can finish while the crew is still working.
+// Keep its identity on Continue, but let claimActor earn a new live control lease.
+export function lanternWardKeepsJob(owner, entry, entity) {
+  if (entry.job.payload?.lanternWard !== true || entity.playerOwned || entity.data?.playerOwned) return false;
+  const role = entity.data?.lanternWardActor;
+  if (!ACTORS.includes(role) || IDS[role] !== entry.worldRecordId
+      || entity.data.itinerary?.lanternWard?.workLease !== CONTROL) return false;
+  const record = owner.state.world?.records?.byId?.[entry.worldRecordId];
+  return record?.jobId === entry.job.id && owner.state.npcJobs?.byId?.[entry.job.id] === entry
+    && lanternWardRecordHasCustody(record)
+    && entityFor(owner, role) === entity;
 }
 
 function claimActor(owner, e) {

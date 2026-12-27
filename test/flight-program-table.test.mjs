@@ -20,6 +20,19 @@ test('only the engine trail program requires its history buffer', async () => {
   trail.dispose();
 });
 
+test('the first warhead and cold release share a linked program with the travelling front', async t => {
+  const { createFlipbookMaterial, FLIPBOOK_SHEETS } = await import('../src/render/combat/flipbookSprites.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const family = effects.find(f => f.name === 'rupture');
+  for (const id of Object.keys(FLIPBOOK_SHEETS).filter(id => FLIPBOOK_SHEETS[id].blend)) {
+    const m = createFlipbookMaterial(id, new THREE.Texture(), new THREE.Texture());
+    t.after(() => m.dispose());
+    const key = effectKey(m.vertexShader, m.fragmentShader, m.defines);
+    assert.ok(family.keys.includes(key), id);
+  }
+});
+
 test('the Rope is ready before the first latch, not compiled by it', async () => {
   const { createMasslineRopeMaterial } = await import('../src/render/masslineRope.js');
   const { effects } = await import('../src/render/flightPrograms.generated.js');
@@ -37,7 +50,7 @@ test("the Lagrange well and Cryo shelf are ready when the room opens", async () 
   const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
   const group = createSpaceArenaPrecompileGroup();
   for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks',
-    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy']) {
+    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy', 'SF_Precompile_CryoCathedral']) {
     const { material } = group.getObjectByName(name);
     const key = effectKey(material.vertexShader, material.fragmentShader, material.defines);
     assert.ok(effects.some(effect => effect.keys.includes(key)), name + ': run node scripts/engine/world-stills.mjs programs --bake');
@@ -112,6 +125,19 @@ const { createCryoSet } = await import('../src/render/arenaSets/cryoSet.js');
 const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession, createLoadRequirement } = await import('../src/core/loadSession.js');
+
+test('the first burn has the fitted discharge channel, collar and swept jet in the flight table', async t => {
+  const { PlasmaStreamSystem } = await import('../src/render/thruster/systems/plasmaStream.js');
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  for (const mesh of [stream._throat, stream._forge.mesh, stream._ribbons.mesh]) {
+    const { vertexShader, fragmentShader, defines } = mesh.material;
+    const entry = flightProgramLookup({ vertexShader, fragmentShader, defines, instancing: true }, spacefaceProgramSourceKey);
+    assert.equal(entry?.kind, 'effect');
+    assert.ok(!entry.missing, (mesh.name || 'drive shader') + ' missing on first thrust');
+  }
+});
 
 test('both native composites bypass the pyramid family and its filter inputs', async t => {
   const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
@@ -390,6 +416,54 @@ test('physical flight programs reuse the mapped view sample while lighting base 
     const skip = direct.indexOf('if ( dotNL == 0.0 ) return;');
     assert.ok(coat > 0 && coat < direct.indexOf('BRDF_GGX_Clearcoat(') && direct.indexOf('BRDF_GGX_Clearcoat(') < skip, surface);
     assert.ok(skip < direct.indexOf('BRDF_GGX_Multiscatter('), surface);
+  }
+});
+
+test('Cryo reserves distinct texture units for the deadlight volume, shadow comparison and ordinary maps', t => {
+  const stage = createCryoSet(new THREE.Scene());
+  t.after(() => stage.dispose());
+  for (const name of ['SF_Cryo_PressureRidge', 'SF_Cryo_Cathedral', 'cryo-ice', 'cryo-convoy']) {
+    const m = stage.root.getObjectByName(name).material;
+    const p = { vertexShader:m.vertexShader, fragmentShader:m.fragmentShader, uniforms:m.uniforms,
+      defines:m.defines, outputColorSpace:THREE.LinearSRGBColorSpace };
+    flightProgramFactory.select(p);
+    m.onBeforeCompile(p);
+    flightProgramFactory.bind(p,null,spacefaceProgramSourceKey);
+    if (name.startsWith('SF_')) {
+      assert.equal(p.flightEffect.name,'cryo');
+      for (const shader of [p.flightEffect.vertexShader,p.flightEffect.fragmentShader]) {
+        assert.doesNotMatch(shader,/\bvEye\b/,'both eyes must be remapped into the common varying layout');
+      }
+      // WebGL checks the whole linked program. An omitted sampler in an
+      // inactive branch aliases unit zero and rejects even an ordinary draw.
+      for (const key of ['uFossil','uPressure','tShadow','tShadowCompare','uBaySkin','uWreckLight']) {
+        assert.ok(Object.hasOwn(p.uniforms,key), name + ' must reserve ' + key);
+      }
+      if (name === 'SF_Cryo_PressureRidge') {
+        assert.equal(p.uniforms.tShadowCompare.value,null);
+        assert.equal(p.uniforms.uWreckLight.value,null);
+      } else {
+        assert.ok(p.uniforms.tShadowCompare.value.isDepthTexture);
+        assert.ok(p.uniforms.uWreckLight.value.isData3DTexture);
+      }
+    } else {
+      assert.equal(p.flightEffect.name,'radiance');
+      assert.doesNotMatch(p.flightEffect.fragmentShader,/sampler3D|sampler2DShadow/);
+    }
+  }
+});
+
+test('the material upload preserves the renderer-owned finish on each batched ship', async () => {
+  const { surfaces } = await import('../src/render/flightPrograms.generated.js');
+  const batched = surfaces.filter(s => s.vertexShader.includes('batchingFinishTexture'));
+  assert.ok(batched.some(s => s.name === 'illustrated-instance'));
+  for (const family of batched) {
+    const p = { shaderID: 'physical', uniforms: {}, batching: true, vertexShader: '', fragmentShader: '' };
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, null, () => family.keys[0]);
+    assert.equal(p.flightSurface, family.name);
+    assert.ok(!Object.hasOwn(p.uniforms, 'batchingFinishTexture'), family.name);
+    assert.ok(!Object.hasOwn(p.uniforms, 'batchingTexture'), family.name);
   }
 });
 
@@ -1193,7 +1267,7 @@ test('changed recipes and capability inputs invalidate the generation fingerprin
   const base = recipesFingerprint([recipe], options);
   assert.notEqual(recipesFingerprint([{ ...recipe, fragmentShader: recipe.fragmentShader.replace('1.0', '0.5') }], options), base, 'a changed recipe invalidates the fingerprint');
   assert.notEqual(recipesFingerprint([{ ...recipe, defines: { A: '2' } }], options), base);
-  assert.notEqual(recipesFingerprint([recipe], { ...options, abi: 'spaceface.flightProgramTable.v3' }), base);
+  assert.notEqual(recipesFingerprint([recipe], { ...options, abi: FLIGHT_PROGRAM_TABLE_ABI + '.next' }), base);
   assert.notEqual(recipesFingerprint([recipe], { ...options, generator: 'changed-generator' }), base);
   const desktop = FLIGHT_CAPABILITY_PROFILES.desktop, phone = FLIGHT_CAPABILITY_PROFILES.phone;
   assert.equal(desktop.precision, 'highp');
@@ -1522,11 +1596,42 @@ test('the scene carrier lease hands one material to warm and live owners and nev
   source.dispose();
 });
 
+test('late slag and rescue finishes share the baked stone program in the hall and in space', async t => {
+  const { installIllustratedSurface } = await import('../src/render/illustratedSurface.js');
+  const { installRescueRockSurface, installSwarmPebbleHotSlag } = await import('../src/render/rockTriplanar.js');
+  const { createSurfaceMaterial } = await import('../src/render/materials/registry.js');
+  const { makeFoundryBodyLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { flightProgramLookup } = await import('../src/render/programTable.js');
+  for (const attach of [installSwarmPebbleHotSlag, installRescueRockSurface]) {
+    const rock = new THREE.MeshStandardMaterial();
+    rock.userData = { spacefaceMaterialRole: 'geology', forgeShip: 'place_rock_slag_pebble' };
+    assert.ok(installIllustratedSurface(rock));
+    assert.ok(attach(rock));
+    const carrier = createSurfaceMaterial(rock, 'geology');
+    const hall = makeFoundryBodyLightMaterial(carrier, { uniforms: {} });
+    const lit = makeFoundryBodyLightMaterial(rock, { uniforms: {} });
+    const mounted = createSurfaceMaterial(lit, 'geology');
+    t.after(() => lit.dispose());
+    let hallKey;
+    for (const material of [rock, carrier, hall, mounted]) {
+      t.after(() => material.dispose());
+      const shader = { ...THREE.ShaderLib.physical, shaderID: 'physical', uniforms: {} };
+      material.onBeforeCompile(shader, null);
+      const hit = flightProgramLookup(shader, spacefaceProgramSourceKey);
+      assert.equal(hit.family, material === rock ? 'triplanar' : 'triplanar-instance');
+      if (material === hall) hallKey = hit.key;
+      if (material === mounted) assert.equal(hit.key, hallKey);
+      assert.ok(shader.uniforms.sfTpAlbedo && shader.uniforms.sfLookSceneEnv);
+      if (attach === installSwarmPebbleHotSlag) assert.ok(shader.uniforms.sfTpEmber.value > 1);
+    }
+  }
+});
+
 test('a surface family with no layout row stops the bake and names itself', async () => {
   const { surfaceLayouts } = await import('../scripts/engine/flight-programs.mjs');
   assert.throws(() => surfaceLayouts('made-up-family'), /"made-up-family"/);
-  assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced']);
-  assert.deepEqual(surfaceLayouts('triplanar-instance-env'), ['instanced']);
+  assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced', 'batched']);
+  assert.throws(() => surfaceLayouts('triplanar-instance-env'), /no row/);
 });
 
 // A launch links a hull's or a rock's program from what it wears in the round. Compile the declared

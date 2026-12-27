@@ -45,6 +45,7 @@ export const ALLOWED_SECTOR_RESTAMP_FILES = new Map([
   ['src/world/asteroidField.js', 'promoted rock gets record homeSectorId post-spawn'],
   ['src/world/spillVultures.js', 'spill-vulture skiff stamps its spawn sector post-spawn, then funnels'],
   ['src/world/farActorTable.js', 'promoted far actor gets record homeSectorId post-spawn'],
+  ['src/systems/strangeCargo.js', 'towed cargo crosses a gate with its carrier'],
   ['src/systems/npcJobsRuntime.js', 'occupational scavenger/target adoption stamps ceres sector'],
   ['src/world/worldRecords.js', 'bindEntityToRecord restamps record sector — callers funnel'],
   ['src/systems/lastArgument.js', 'siege-ark bind stamps boss home sector on live entity'],

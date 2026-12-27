@@ -25,6 +25,7 @@ import {
   validateSaveJsonAsync,
 } from '../src/save/saveWorker.js';
 import { mulberry32 } from '../src/core/rng.js';
+import { captureRunIds } from '../src/core/runIdentity.js';
 import { pathToFileURL } from 'node:url';
 
 // ── named-reason contract ──────────────────────────────────────────────────────────────────
@@ -50,6 +51,8 @@ const NAMED_SET = new Set(NAMED_REASONS);
 // ── seed envelope (seed 4242 world, real checksum) ─────────────────────────────────────────
 export function seedEnvelope() {
   const data = {
+    runIds: captureRunIds({}),
+    barkDirector: null,
     meta: { seed: 4242, playtimeS: 3600, createdAt: '2026-09-28T00:00:00.000Z', lastSavedAt: '2026-09-28T01:00:00.000Z' },
     player: { credits: 4200, activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel', fittings: [] }] },
     cargo: { items: {}, capVolume: 40, capMass: 40 },

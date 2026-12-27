@@ -37,7 +37,6 @@
 
 import { ROOK_BOOTH } from '../data/rook.js';
 import { rookBoothEligible, rookDeliveryCheck, rookPadPosition } from '../characters/rookRules.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
 import { isPlayerWanted } from './heat.js';
@@ -195,10 +194,7 @@ function ensureMarket(state) {
   const story = state && state.story;
   if (!story || typeof story !== 'object') return null;
   const m = story.rookMarket && typeof story.rookMarket === 'object' ? story.rookMarket : null;
-  // deferredEnterNow, not raw simTime: ensureMarket also runs inside _sync's deferred
-  // sector-enter provider, where the cohort contract stamps the EMIT's clock so deferred
-  // and inline delivery mint identical ledger times. Outside a drain it IS simTime.
-  const nowSim = Number.isFinite(deferredEnterNow(state)) ? deferredEnterNow(state) : 0;
+  const nowSim = Number.isFinite(state?.simTime) ? state?.simTime : 0;
   // m.stands as an array passes the typeof guard but loses named rows on the next JSON
   // round-trip — a wrong-shape stands block rebuilds wholesale like any other bad ledger.
   if (!m || m.schemaVersion !== 1 || !m.stands || typeof m.stands !== 'object' || Array.isArray(m.stands)) {
@@ -336,7 +332,7 @@ export function createRookBooth() {
   return {
     name: 'rookBooth',
     init(ctx) {
-      // Singleton re-init retires the old listener set and provider first (ravel/docket law).
+      // Singleton re-init retires the old listener set first (ravel/docket law).
       this.destroy();
       this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
       this.registry = ctx.registry || null;

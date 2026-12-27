@@ -35,16 +35,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import {
-  adoptSharedImageSourceClone,
-  adoptTextureImageSource,
-  claimSharedImageTexture,
-  imageSourceDedupeStats,
-  resetImageSourceDedupeForTests,
-  sharedImageSourceEntry,
-  sharedImageSourceUserCount,
-  sharedImageTextureFor,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceDedupeStats, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { adoptSharedImageSourceClone, adoptTextureImageSource, claimSharedImageTexture, sharedImageSourceEntry, sharedImageSourceUserCount, sharedImageTextureFor } from '../src/render/textureBank.js';
 import {
   detachStashedStaleWebGlDisposeListeners,
   stashStaleWebGlDisposeProvenance,

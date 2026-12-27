@@ -16,7 +16,7 @@ name: boot
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'foundation/**']
   pull_request:
     branches: [master, main]
   workflow_dispatch:

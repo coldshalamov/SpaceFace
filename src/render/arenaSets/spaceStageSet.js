@@ -16,11 +16,13 @@ import {
 import { setpiecePropJob } from '../../data/spaceSetpieceCatalog.js';
 export { preloadThemedRocks } from './stageDeckUtils.js';
 import {
+  loadSpaceSurface,
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
   mountThermalPlume,
 } from './spaceArenaKit.js';
 import { mountCryoIce } from './cryoIce.js';
+import { cathedralHull, mountCryoCathedral } from './cryoCathedral.js';
 import { mountLagrangeWell } from './lagrangeWell.js';
 
 /** What Lagrange's light turns to as its star fills. */
@@ -62,6 +64,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     own,
     isActive,
     cheapMat,
+    loadSurface(path, anisotropy) { return loadSpaceSurface(ctx, path, anisotropy); },
     addFrame(fn) { if (typeof fn === 'function') frameHandlers.push(fn); },
     loadAuthored,
   };
@@ -93,7 +96,10 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
         accentHex: level.plume.accentHex ?? 0xff7b38,
       });
     }
-    if (arenaId === 'cryo_drift') ice = mountCryoIce(ctx, level, center);
+    if (arenaId === 'cryo_drift') {
+      ice = mountCryoIce(ctx, level, center, nocturne?.playerHeadlight);
+      readyTasks.push(ice.ready);
+    }
     perimeter = mountPerimeterGatesAndBuoys(ctx, {
       gates: level.gates || [],
       halfX: level.halfX,
@@ -106,7 +112,12 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {
-      const jobs = setpiecePropJob(level.setpieces);
+      let placements = level.setpieces;
+      if (ice) {
+        readyTasks.push(mountCryoCathedral(ctx, level, nocturne));
+        placements = ice.otherPieces.filter(piece => !cathedralHull(piece));
+      }
+      const jobs = setpiecePropJob(placements);
       for (const job of jobs) readyTasks.push(loadAuthored(job[0], job[1], 'space-arena-setpieces'));
     }
   }

@@ -79,7 +79,7 @@ import {
 } from '../data/stationContactPresence.js';
 import { TOW_ASSIST_FEE_CR } from '../data/yardContracts.js';
 import { ruudTowAssistFeeQuote } from './ruud.js'; // SP2-123: the stamped tow-assist grade
-import { entityIndexVersion, entityIndexLaneVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { makeShipEntitySpec } from './ships.js';
 import {
   captureEntitySelection,
@@ -1589,8 +1589,7 @@ export const scanner = {
     // the cadence walk would push the same (usually empty) list every 8 ticks.
     const collect = this._ghostCollect || (this._ghostCollect = { flagSeq: -1, version: -1 });
     const ghosts = this._ghostScratch || (this._ghostScratch = []);
-    const laneVersion = entityIndexLaneVersion(state, SCANNER_GHOST_LANES);
-    const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const version = entityMembershipVersion(state, SCANNER_GHOST_LANES);
     if (collect.flagSeq !== _ghostFlagSeq || collect.version !== version) {
       ghosts.length = 0;
       forEachLivingWorldActor(state, (entity) => {

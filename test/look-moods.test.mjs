@@ -77,7 +77,7 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     runtime.getSystem('world').enterSector(HELIOS_SECTOR_ID, { opening: true });
     camera.follow({ gameDt: 0, steerDt: 0, wallDt: 0 });
     assert.equal(camera.lookState().active?.kind, 'framing');
-    assert.deepEqual(urls.filter(url => url.includes('sky')), ['/assets/background/deep-sky/sky-helios-sunward-limb.png'],
+    assert.deepEqual(urls.filter(url => url.includes('sky')), ['/assets/background/deep-sky/sky-helios-sundered-orbit.png'],
       'one painting is the whole sky');
     for (const ready of textures) ready();
     sky.deepSkyBases.pump({ beforeFlight: true });

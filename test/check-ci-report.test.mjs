@@ -289,7 +289,7 @@ test('builds a schema-v2 complete diagnostic matrix with compact failing entries
 // ---------------------------------------------------------------------------
 // Partition: shards and groups
 // ---------------------------------------------------------------------------
-// CI runs this matrix as four parallel jobs. If the partition is not exact, a command either runs
+// CI runs the matrix in parallel. If the partition is not exact, a command either runs
 // twice (wasted minutes) or — the failure that matters — runs in NO job while the gate goes green.
 
 test('shards partition the whole matrix exactly: union is the matrix, and no two shards overlap', () => {
@@ -343,7 +343,7 @@ test('groups partition the whole matrix exactly, and every command is classified
   const matrix = realMatrix();
 
   // Fails closed the moment someone adds a check the classifier cannot place. That is the point: an
-  // unplaced command would run in none of the four parallel jobs while the gate still went green.
+  // unplaced command would run in none of the parallel jobs while the gate still went green.
   assert.deepEqual(
     ciReport.findUnclassifiedCommands(matrix, packageScripts).map((c) => `${c.id}: ${c.command}`),
     [],
@@ -354,11 +354,11 @@ test('groups partition the whole matrix exactly, and every command is classified
     (group) => ciReport.selectGroup(matrix, group, packageScripts),
   );
   const union = groups.flat();
-  assert.equal(union.length, matrix.length, 'the four groups must cover every command exactly once');
+  assert.equal(union.length, matrix.length, 'the groups must cover every command exactly once');
   assert.deepEqual(
     union.map((c) => c.id).sort(),
     matrix.map((c) => c.id).sort(),
-    'the four groups must reconstruct the matrix',
+    'the groups must reconstruct the matrix',
   );
 
   for (let a = 0; a < groups.length; a++) {
@@ -567,4 +567,36 @@ for (const code of [0, 1]) test(`spec reporter case names cannot manufacture sta
   });
   assert.equal(result.ok, code === 0);
   assert.equal(result.classification.category, code ? 'assertion_failure' : 'passed');
+});
+
+test('visual verdicts identify failed controls and unresolved hulls ahead of stderr progress', () => {
+  const result = (id, payload, extra) => ciReport.createCommandResult({
+    def: { id }, code: 1, stderr: '[ship-stability] title\n[ship-stability] sampling',
+    stdout: JSON.stringify({ ok: false, ...payload }, null, 2), ...extra,
+  });
+  const failures = Array.from({ length: 9 }, (_, id) => ({ reason: 'ship-never-resolved-past-window',
+    frame: 165, ship: { id, defId: 'ship_drifter' }, detail: { authoredState: 'compiling-pipelines' } }));
+  const ship = result('probe-ship-visual-stability', { stability: { failures } });
+  assert.match(ship.reason, /9 visual findings: ship-never-resolved-past-window .*ship_drifter #0 frame 165 compiling-pipelines/);
+  assert.equal(ship.classification.evidence, ship.reason);
+  assert.equal(ship.ok, false);
+  const results = [
+    { ok: false, viewport: 'desktop', error: 'No throttle response: {"before":{}}' },
+    { ok: false, viewport: 'mobile', error: 'No boost response: {"before":{}}' },
+  ];
+  const flight = result('probe-flight-visual', { results });
+  assert.equal(flight.reason, 'desktop: No throttle response / mobile: No boost response');
+  assert.equal(result('probe-flight-visual', { results }, { timedOut: true }).reason, 'timed out');
+});
+
+test('campaign runners fly each pilot once, plus both reload branches and the world comparison', async () => {
+  const group = ciReport.selectGroup(realMatrix(), 'campaign', packageScripts);
+  const runs = await ciReport.campaignFlights(group);
+  const lanes = Array.from({ length: 5 }, (_, i) => ciReport.selectShard(runs, { index: i + 1, total: 5 }));
+  assert.deepEqual(lanes.map(lane => lane.length), [1, 1, 1, 1, 1]);
+  assert.ok(runs.includes(group.find(c => c.id === 'check-sim-long-compare')));
+  const pilots = runs.filter(c => c.command.includes(' --case '));
+  assert.deepEqual(pilots.map(c => c.command.split(' --case ')[1]).sort(), [
+    'control_specialist --reload', 'covert_courier --reload', 'momentum_predator', 'precision_pilot',
+  ]);
 });

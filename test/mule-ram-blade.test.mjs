@@ -23,6 +23,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { starterRamKill } from '../src/data/starterJobs.js';
+import { SHIP_BY_ID } from '../src/data/ships.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
@@ -162,10 +163,13 @@ test('a ship over one and a half times the Mule stops the charge and spends it',
 
 test('scraping along a wall keeps the charge; running into one spends it', async t => {
   const wall = { radius: 80, mass: 1e6 };
-  const graze = await boot(t, [['wall', 230, 88.8, wall], ['wasp_swarmer', 330, 0]], { swarm: false });
+  const mule = SHIP_BY_ID.get('ship_mule');
+  const edge = mule.collisionRadius * mule.signature.blade.halfWidth;
+  const graze = await boot(t, [['wall', 230, wall.radius + edge - 0.5, wall], ['wasp_swarmer', 330, 0]], { swarm: false });
   charge(graze);
   const [side, wasp] = graze.spawned;
-  assert.ok(graze.hits.some(x => [x.a, x.b].includes(side.id) && [x.a, x.b].includes(graze.pilot.id)), 'it does scrape');
+  const scrape = graze.hits.find(x => [x.a, x.b].includes(side.id) && [x.a, x.b].includes(graze.pilot.id));
+  assert.ok(scrape && scrape.closing < mule.signature.blade.minClosing, 'the cheek contacts the wall at grazing speed');
   assert.deepEqual(graze.struck.map(p => [p.targetId, p.stopped]), [[wasp.id, false]]);
   const front = await boot(t, [['wall', 300, 0, wall]], { swarm: false });
   charge(front);
@@ -191,6 +195,21 @@ test('Snowplow does not kill the ship the blade is throwing', async t => {
   while (!h.struck.length && h.state.tick < 200) h.step();
   h.step();
   assert.ok(h.struck.length === 1 && h.spawned[0].alive && speed(h.spawned[0]) > speed(h.pilot));
+});
+
+test('a straight run arms the production plow without spending boost', async t => {
+  const h = await boot(t, [['wasp_swarmer', 465, 0]], { swarm: false });
+  let teeth = 0;
+  h.bus.on('hull:trick', p => { if (p.trick === 'plate' && p.fresh) teeth++; });
+  h.down('KeyW');
+  h.run(60);
+  assert.ok(speed(h.pilot) < 110 && teeth === 0, 'the laden nose takes time to get moving');
+  while (!h.struck.length && h.state.tick < 360) h.step();
+  assert.equal(teeth, 1);
+  assert.equal(h.dashes.length, 0);
+  assert.equal(h.struck[0]?.targetId, h.spawned[0].id);
+  assert.equal(h.struck[0]?.stopped, false);
+  assert.ok(h.struck[0]?.speed > 200);
 });
 
 test('a slow Mule and a Hitch push ships; they do not throw them', async t => {

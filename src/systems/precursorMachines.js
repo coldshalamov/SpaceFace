@@ -24,7 +24,7 @@ import {
 import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { grantAlienUnique } from '../data/alienEcology.js';
 import { insertDressingRow } from '../world/dressingTable.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityMembershipVersion, indexedTypeScan } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { hasRelic } from '../data/relics.js';
 import { hasFittedModuleFlag } from '../core/fittedModules.js';
@@ -1276,8 +1276,7 @@ function machineScanForSector(state, sectorId) {
   const machinesCache = ae._machineScanCache || (ae._machineScanCache = {
     version: -1, sectorId: null, machines: [],
   });
-  const laneVersion = entityIndexLaneVersion(state, MACHINE_SCAN_LANES);
-  const machinesVersion = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+  const machinesVersion = entityMembershipVersion(state, MACHINE_SCAN_LANES);
   // A null version means the index is not ready — walk every call rather than cache-stale.
   if (machinesVersion == null
       || machinesCache.version !== machinesVersion
@@ -1326,8 +1325,7 @@ function sorterTargetsForSector(state, sectorId) {
   const cache = ae._sorterTargetCache || (ae._sorterTargetCache = {
     version: -1, sectorId: null, targets: [],
   });
-  const laneVersion = entityIndexLaneVersion(state, SORTER_TARGET_LANES);
-  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+  const version = entityMembershipVersion(state, SORTER_TARGET_LANES);
   if (version == null || cache.version !== version || cache.sectorId !== sectorId) {
     cache.version = version == null ? -1 : version;
     cache.sectorId = sectorId;

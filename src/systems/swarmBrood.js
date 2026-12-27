@@ -228,6 +228,7 @@ const ROCK_STORAGE_MAX = ROCK_CACHE_MAX + BOSS_CHUNK_CACHE_MAX + HANDLED_ROCK_CA
 const MOVER_CACHE_MAX = 96;
 
 const EMPTY_FIELDS = [];
+const OBSERVE_ONLY_OPTS = Object.freeze({ observeOnly: true });
 
 /** Deterministic per-wave stream. Same run seed + wave => same cohort and same flock. */
 export function broodStreamSeed(seed, wave) {
@@ -1315,7 +1316,7 @@ export function createBroodEngine(deps = {}) {
         || (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0))
       );
     }
-    return readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
+    return readPlayerAssistChain(entity, state, OBSERVE_ONLY_OPTS) != null;
   }
 
   function cacheRock(e, credited) {

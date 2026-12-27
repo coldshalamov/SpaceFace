@@ -88,8 +88,14 @@ export function stepEgressExits(state, shipLikeList = null, bus = null) {
     // lands only after settlement — _handoffFleeingTarget strips these stamps on settle,
     // which is what makes the hull takeable here. A stamp already placed releases the same
     // way the wing's does.
+    // A bound scenario ship can still be a handoff target during a retreat.
+    // Release it at resolution, or as soon as the binding moves to another hull.
+    const scenario = data.scenarioActorId && state.scenario;
+    const binding = scenario?.active && !scenario.resolution?.branchId
+      && scenario.actorBindings?.[data.scenarioActorId];
     if (data.missionPinned === true || (entity.flags && entity.flags.missionPinned === true)
-      || data.missionId != null || data.missionTag != null) {
+      || data.missionId != null || data.missionTag != null
+      || (binding?.status === 'bound' && binding.entityId === entity.id)) {
       if (ours) { delete data.despawnAt; delete data._egressExitAt; }
       continue;
     }

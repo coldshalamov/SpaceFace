@@ -123,7 +123,10 @@ test('illustration skips unused local light slots without gating the directional
   const fragment = shader.fragmentShader;
   assert.match(fragment, /if \( pointLight.color != vec3\(0.0\) \) \{\s*getPointLightInfo/);
   assert.match(fragment, /if \( spotLight.color != vec3\(0.0\) \) \{\s*getSpotLightInfo/);
-  assert.equal((fragment.match(/if \( directLight.visible \) \{\s*RE_Direct\(/g) || []).length, 2);
+  const localSlots = fragment.split('if ( directLight.visible ) {');
+  assert.equal(localSlots.length, 3);
+  assert.match(localSlots[1], /^\s*RE_Direct\(/);
+  assert.match(localSlots[2], /^\s*#if \( UNROLLED_LOOP_INDEX == 0 \)[\s\S]*?directLight\.color \*= .*sfLens;\s*\}\s*#endif\s*RE_Direct\(/);
   assert.match(fragment, /sfShadowedDirectional\[ i \] = directLight.color;\s*RE_Direct\(/);
 });
 

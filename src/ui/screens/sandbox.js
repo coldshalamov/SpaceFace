@@ -10,6 +10,7 @@
 // the title row that opens it shows only when devSurfacesOpen asks — devMode.js), (3) mount() bails
 // if IS_DEV is false. Gameplay itself never forks.
 
+import { nav } from '../screenNavigation.js';
 import { IS_DEV } from '../../core/devMode.js';
 import { labelCase } from '../labelCase.js';
 import { SHIPS } from '../../data/ships.js';
@@ -139,14 +140,6 @@ function pickerRow(labelText, select, actionBtn) {
   if (select) row.appendChild(select);
   if (actionBtn) row.appendChild(actionBtn);
   return row;
-}
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  return null;
 }
 
 function fillSelect(sel, options, value) {
@@ -832,8 +825,7 @@ export const sandboxScreen = {
     const back = el('button', 'k-word k-word--emph', 'Back');
     back.type = 'button';
     back.addEventListener('click', () => {
-      const mgr = getManager(ctx);
-      if (mgr && typeof mgr.popScreen === 'function') mgr.popScreen();
+      nav(ctx, 'popScreen');
     });
     apron.appendChild(back);
     // In the stage's flow, after fine-tune: see the .sf-apron rule in injectStyle.

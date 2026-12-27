@@ -184,3 +184,66 @@ test('a full queue prunes retired tasks before rejecting fresh work', async t =>
   await Promise.all([warm, opening]);
   assert.equal(ran, 2);
 });
+
+test('visible decodes get through an overdue warm backlog without starving it', async t => {
+  const { frame } = host(t);
+  const order = [];
+  const queue = (id, lane) => scheduleGltfCompile(() => order.push(id), lane);
+  const jobs = [queue('warm1', 'ambient'), queue('warm2', 'ambient'),
+    queue('preview1', 'visible'), queue('preview2', 'visible')];
+  for (let i = 0; i < jobs.length; i++) await frame({ cost: 14, elapsed: 500 });
+  await Promise.all(jobs);
+  assert.deepEqual(order, ['preview1', 'warm1', 'preview2', 'warm2']);
+});
+
+test('a stalled presentation callback gets one bounded idle slice, not one start per stalled frame', async t => {
+  const { spend, frame } = host(t);
+  const order = [];
+  const jobs = Array.from({ length: 8 }, (_, i) => afterPresent({ run: () => order.push(i) }));
+  beginPacedFrame();
+  spend(2300);
+  t.mock.timers.tick(0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, [0, 1, 2, 3]);
+  await frame();
+  await Promise.all(jobs);
+  assert.equal(order.length, 8);
+});
+
+test('repeated visible mesh sweeps share one upload and retired bindings cannot start it', async t => {
+  const { canUpgradeBoundary, queueVisibleUpgrade } = await import('../src/render/load/warmShared.js');
+  const { frame } = host(t);
+  const data = { admissionEpoch: 1, requestAuthoredUpgrade() {} };
+  const mesh = { parent: {}, userData: data };
+  let starts = 0;
+  const schedule = () => queueVisibleUpgrade(mesh, null, () => ++starts);
+  assert.equal(canUpgradeBoundary({ userData: {} }), false);
+  const first = schedule();
+  for (let n = 0; n < 100; n++) assert.equal(schedule(), first);
+  data.admissionEpoch++;
+  const replacement = schedule();
+  await frame();
+  assert.equal(await first, null);
+  assert.equal(await replacement, 1);
+  data.authoredAssetState = 'loading';
+  const late = schedule();
+  data.authoredAssetState = 'authored';
+  assert.equal(canUpgradeBoundary(mesh), false);
+  await frame();
+  assert.equal(await late, null);
+  assert.equal(starts, 1);
+});
+
+test('a reserved decode gets through a slow frame full of mesh work without starving it', async t => {
+  const { frame } = host(t);
+  const order = [];
+  const controller = new AbortController();
+  const meshes = Array.from({ length: 128 }, (_, i) => afterPresent({
+    priority: 2, signal: controller.signal, run: () => order.push(i),
+  }));
+  const parse = scheduleGltfParse(() => order.push('parse'), {}, null, 'ambient');
+  for (let i = 0; i < 2; i++) await frame({ cost: 14, elapsed: 500 });
+  assert.deepEqual(order.slice().sort(), [0, 'parse']);
+  controller.abort();
+  await Promise.all([parse, ...meshes]);
+});

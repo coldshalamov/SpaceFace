@@ -387,8 +387,6 @@ const DYNAMIC_SITES = [
   ['src/ui/encounterChoicePrompt.js', 'event', ['claim:defenseGo', 'claim:defenseIgnore', 'claim:defenseDelegate']],
   ['src/ui/ilexArkPrompt.js', '`ilexArk:${id}`', ['ilexArk:accept', 'ilexArk:deliver', 'ilexArk:finish', 'ilexArk:course']],
   ['src/ui/pilotCards.js', 'event', []],   // local emit() relay
-  ...['codex', 'help', 'mainMenu', 'newGame', 'pause', 'saveLoad', 'settings'].map(screen => [
-    `src/ui/screens/${screen}.js`, "'ui:' + method", ['ui:pushScreen', 'ui:popScreen', 'ui:replaceScreen']]),
   ['src/ui/screens/crucibleDraft.js', 'event', ['run:draftPickRequested', 'run:draftRerollRequested',
     'run:refitFitRequested', 'run:refitSellRequested', 'run:refitStripRequested']],
   ['src/ui/screens/missionLog.js', 'action.event', ['cinderglassJob:action']],

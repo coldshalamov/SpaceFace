@@ -258,7 +258,9 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     // but no longer reaches as far along itself.
     // The colour target has just level zero. Explicit LOD keeps the four
     // optional reads independent of derivatives across the branch boundary.
-    if (contrast > max(0.016, lumaMax * 0.12)) {
+    // Flat scuffs and hairline tool marks keep their original sample. A
+    // genuine silhouette still gets the full directional edge resolve.
+    if (contrast > max(0.021, lumaMax * 0.16)) {
       vec2 dir = vec2(
         -((lumaNW + lumaNE) - (lumaSW + lumaSE)),
         ((lumaNW + lumaSW) - (lumaNE + lumaSE)));

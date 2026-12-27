@@ -7,7 +7,9 @@ import { hash32 } from '../../core/rng.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
-import { LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
+import { BOW_REFLECTORS, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
+import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE } from '../../data/foundryHall.js';
 import { createFoundryOccupancy, FOUNDRY_CONTACT_RADIUS } from './foundryOccupancy.js';
 
 /** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
@@ -56,13 +58,14 @@ const shadeTo = (hex, target) => {
 };
 // Cold grey steel above, warm dark bounce below. The display's toe roughly cubes a colour ratio this far down: this
 // near-grey lands on screen as the blue-black steel of the painting, and a bluer one as a navy floor.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x605f63, FOUNDRY_HEMI_FILL);
+export const FOUNDRY_HEMI_SKY = shadeTo(0x4e6272, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 /** Night through the roof monitors: pale grey-blue, a third of a pool at its best. */
-export const FOUNDRY_NIGHT_LIGHT = Object.freeze([0.42, 0.49, 0.57]);
+export const FOUNDRY_NIGHT_LIGHT = Object.freeze([0.28, 0.60, 0.82]);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
+const liftOrigin = `vec2(${FOUNDRY_GATE_FACE_X.toFixed(1)}, ${FOUNDRY_GATEHOUSE.z.toFixed(1)})`;
 
 const storedLightUniforms = /* glsl */`
 uniform sampler2D foundryLayers; // the stored pools, and under them the night through the roof
@@ -133,15 +136,30 @@ const hallLightsChunk = [
   ['#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['#if ( NUM_HEMI_LIGHTS > 0 )', '#if 0'],
-  // Ship headlamps and the hero rake are spot lights: on the deck they bleached a cream disc that followed
-  // every hull and hid the yellow Wasps. The hall is lit by the furnace and work-lights (stored pools and
-  // the pooled points); hulls still take the lamps through their own materials.
+  // Exclude the hero rake and NPC lamps from the floor. Only the pilot lamp
+  // reaches the steel and uses a gentler exposure than it does on open space.
   ['#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0'],
   ['getAmbientLightIrradiance( ambientLightColor )', 'vec3( 0.0 )'],
 ].reduce((chunk, [from, to]) => chunk.replace(from, to), LOCAL_LIGHT_CHUNK);
 export const FOUNDRY_HALL_LIGHTS_STRIPPED = !/NUM_DIR_LIGHTS > 0 \) && defined|NUM_SPOT_LIGHTS > 0 \) && defined|ambientLightColor/.test(hallLightsChunk);
 const hallLightsOnly = '';
 const ownLightsBegin = hallLightsChunk;
+
+// The deck has no environment light. In chase, the same reflector projection
+// used by hulls picks out steel in front of the pilot. Keep overhead quiet.
+const hallBowLamp = /* glsl */`
+  #if ( NUM_SPOT_LIGHTS > 0 ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 )
+    float sfLampView = smoothstep(0.55, 0.92, viewMatrix[1][1]);
+    if (sfLampView > 0.0 && spotLights[0].color != vec3(0.0)) {
+      ${BOW_REFLECTORS}
+      float sfReach = smoothstep(0.0, 26.0, sfLensDepth)
+        * (1.0 - smoothstep(55.0, spotLights[0].distance, sfLensDepth));
+      float sfFace = max(0.0, dot(geometryNormal, sfLensRay)) / max(1.0, sfLensDepth);
+      foundryIrradiance += spotLights[0].color * (${(5 / LOOK_HEADLIGHT.intensity).toFixed(7)}
+        * sfLampView * sfReach * sfLens * sfFace);
+    }
+  #endif
+`;
 
 // Wall and machine footprints (R) and the deck's soft contact shadow beside them (G), over the stored-light bounds.
 export const FOUNDRY_CONTACT_SHADOW = 0.5;
@@ -244,7 +262,7 @@ function makeLightPicture({ layers, width, height, minX, minZ, maxX, maxZ }) {
   return { texture, picture: new THREE.Vector4(width, height, nightWidth, nightRows) };
 }
 
-export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null) {
+export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null, sinter = null) {
   const { texture, picture } = makeLightPicture(bake);
   const eventLight = own(createFoundryEventLight(renderer));
   const occupancy = createFoundryOccupancy(bake);
@@ -270,7 +288,7 @@ export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), re
     foundryEventRect: { value: eventLight.rect },
     foundryOccupancy: { value: occupancy.texture },
   });
-  const lighting = Object.freeze({ worldToHall, dials, housePulse, works, uniforms, eventLight, occupancy });
+  const lighting = Object.freeze({ worldToHall, dials, housePulse, works, uniforms, eventLight, occupancy, sinter });
   lightingOwnerKeys.set(lighting, nextLightingOwnerKey++);
   return lighting;
 }
@@ -366,6 +384,9 @@ export function makeFoundryStoredLightMaterial(source, lighting, {
     const transformUniform = 'uniform mat4 foundryWorldToHall;';
     if (floor) {
       shader.uniforms.foundryFloorLightResponse = { value: floorLightResponse };
+      Object.assign(shader.uniforms, lighting.sinter || {
+        foundrySinter: { value: null }, foundryHeatClock: { value: new THREE.Vector2() },
+      });
       shader.vertexShader = `${transformUniform}
 varying vec2 foundryDeckXZ;
 ${floorVertexPars}${shader.vertexShader}`
@@ -394,23 +415,47 @@ ${floorFragmentPars}${shader.fragmentShader}`
         .replace('#include <lights_fragment_end>', /* glsl */`
           #include <lights_fragment_end>
           {
-            vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
-            vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
             float crane = foundryCraneShade(foundryDeckXZ);
             vec4 deckLight = foundrySample(foundryDeckXZ, crane);
             deckLight.rgb *= foundryOpen;
             totalEmissiveRadiance += foundryFire * foundryDials.g;
+            vec3 flash = foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r);
             float wear = 1.0;
             if (foundryFloorLightResponse > 1.0) {
-              // The plate (the one floor that answers above 1): rubbed steel takes the light and soot refuses it. The heat
-              // gathers at its source and its hottest part glints along the brushing, so a pool is lit steel, not a stain.
-              wear = mix(0.6, 1.9, smoothstep(0.05, 0.20, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
-              if (deckLight.r > 0.01) {
-                // Broad soft roll marks with hair-fine scratches in them: rolled plate. One coarse grain read as floorboards.
-                float brush = 0.55 * foundryGrain(foundryDeckXZ * vec2(4.6, 0.09)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.035, 0.012) + 37.0);
-                wear *= mix(0.88, 1.12, brush) * (0.6 + 0.8 * deckLight.r) + 1.3 * deckLight.r * smoothstep(0.52, 0.8, brush);
+              // Look along the plate toward the *reflected* roof, not back toward the
+              // camera. Keep the projection finite at the chase horizon. The existing
+              // light atlas supplies the windows and the hot pools, even on Lambert.
+              vec3 eye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xyz;
+              vec2 away = foundryDeckXZ - eye.xz;
+              float above = max(.1, eye.y - (${FOUNDRY_FLOOR_TOP_Y.toFixed(1)}));
+              float invRange = inversesqrt(max(1.0, dot(away, away) + above * above));
+              float grazing = 1.0 - min(1.0, above * invRange);
+              float brush = foundryGrain(foundryDeckXZ * vec2(0.051, 0.30));
+              float polish = smoothstep(0.052, 0.21, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+              wear = mix(0.58, 1.52, polish) * (0.78 + 0.44 * brush);
+              vec2 reflection = foundryDeckXZ + away * invRange * (92.0 + 12.0 * (brush - 0.5));
+              vec3 sheen = foundryLightAt(reflection) * (0.012 + 0.095 * grazing * grazing);
+              // The two cage lights reflect at the actual glancing angle.
+              // A rough brushed strip breaks the reflected image up. Only
+              // the apron in front of the sliding leaves sees these lamps.
+              vec2 gate = foundryDeckXZ - ${liftOrigin};
+              if (gate.x > 8.0 && gate.x < 198.0 && abs(gate.y) < 158.0) {
+                vec3 toLamp = vec3(10.5 - gate.x, sign(gate.y) * 78.4 - gate.y, 36.0);
+                float dist2 = dot(toLamp, toLamp);
+                vec3 L = toLamp * inversesqrt(dist2);
+                vec3 ref = vec3(away, above) * invRange;
+                float rough = 0.016 + .035 * (1.0 - polish) + .018 * brush;
+                float lobe = rough / (rough + max(0.0, 1.0 - dot(ref, L)));
+                float beam = smoothstep(8.0, 22.0, gate.x) * (1.0 - smoothstep(4800.0, 32600.0, dist2));
+                vec3 lamp = vec3(.48, .81, 1.0) * beam * (foundryWorks.y * .38 + foundryDials.b * .62);
+                sheen += lamp * lobe * lobe * (.17 + .34 * grazing);
+                deckLight.rgb += lamp * L.z * L.z * .96;
               }
+              // Event light arrives at the same time as the blast. Broken highlights
+              // stay on clean, exposed metal and never span the seams or machinery.
+              totalEmissiveRadiance += (sheen + flash * (0.022 + 0.045 * grazing))
+                * polish * (0.5 + brush) * foundryOpen * (1.0 - foundryOccHere.g);
             } else if (foundryFloorLightResponse < 0.5) {
               // Floor paint: boots and hulls have chipped it back to the plate.
               float chip = 0.55 * foundryGrain(foundryDeckXZ * vec2(1.3, 0.7)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.16, 0.07) + 11.0);
@@ -418,18 +463,14 @@ ${floorFragmentPars}${shader.fragmentShader}`
             }
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0)) * (foundryFloorLightResponse > 1.0 ? 2.0 : 1.0) * mix(0.55, 1.0, crane) * foundryOpen
               + deckLight.rgb * foundryFloorLightResponse * wear
-              + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
+              + flash)
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
+            ${hallBowLamp}
             // Contact shadow under each column, a thin grey lip just outside it.
             float toolEdge = max(0.0, 1.0 - 7.0 * abs(deckLight.a - 0.64));
             foundryIrradiance *= mix(0.42, 1.0, smoothstep(0.40, 0.86, deckLight.a));
             foundryIrradiance += vec3(0.11, 0.10, 0.09) * toolEdge * foundryFloorLightResponse;
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
-            #ifdef STANDARD
-              float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
-              reflectedLight.indirectSpecular += foundryLightAt(foundryDeckXZ + sheenOffset)
-                * smoothness * 0.012 * foundryFloorLightResponse;
-            #endif
           }
         `);
     } else {
@@ -480,8 +521,11 @@ ${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
       // Every structure material declares the cell, so the hall's architecture and its props share
       // one program; only the architecture asks for any.
       shader.uniforms.foundryStructureFill = { value: fill };
-      shader.fragmentShader = `${hallLightsOnly}uniform float foundryStructureFill;
+      shader.fragmentShader = `${hallLightsOnly}${transformUniform}
+uniform float foundryStructureFill;
 uniform vec4 foundryBounds;
+uniform vec3 foundryDials;
+uniform vec2 foundryWorks;
 ${eventAtGlsl}
 ${hemisphereGlsl}
 ${occupancyGlsl}
@@ -518,7 +562,28 @@ ${shader.fragmentShader}`
             vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;
             vec2 faceOcc = foundryOcc(foundryOut);
             foundryIrradiance += 0.6 * foundryEventLit(foundryOut, faceOcc) * (1.0 - faceOcc.r);
+            // Cool light caught between the exposed brake shoes. The same
+            // lamp falls off across the moving leaf and dies at the jamb.
+            vec2 gate = foundryEventXZ - ${liftOrigin};
+            if (abs(gate.x - 8.0) < 34.0 && abs(abs(gate.y) - 78.4) < 39.0) {
+              vec3 lamp = vec3(13.6 - gate.x, clamp(foundryHeight, 1.0, 22.0) - foundryHeight,
+                sign(gate.y) * 78.4 - gate.y);
+              float d = dot(lamp, lamp) + 7.0;
+              float facing = max(0.0, dot(foundryFaceN, lamp) * inversesqrt(d));
+              float falloff = (1.0 - smoothstep(65.0, 1080.0, d)) / (1.0 + .016 * d);
+              foundryIrradiance += vec3(.64, 1.59, 2.2) * falloff * (.16 + facing)
+                * (foundryWorks.y * .38 + foundryDials.b * .62);
+            }
+            ${hallBowLamp}
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
+            // Cold worklight on the exposed shoulders, furnace bounce under the lip.
+            float highEdge = smoothstep(2.0, 32.0, foundryHeight);
+            float rake = max(0.0, dot(foundryFaceN, vec3(0.74, 0.38, -0.55)));
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * rake * highEdge * vec3(0.065, 0.16, 0.22);
+            // A little particulate extinction separates distant gantries in the
+            // low camera. Keep the near wall and the overhead view crisp.
+            float haze = smoothstep(0.55, 0.92, viewMatrix[1][1]) * smoothstep(180.0, 1240.0, -geometryPosition.z);
+            totalEmissiveRadiance += vec3(0.006, 0.020, 0.031) * haze;
           }
         `);
     }
@@ -540,6 +605,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
   material.onBeforeCompile = function foundryBodyLightShader(shader, renderer) {
     compileSurface.call(this, shader, renderer);
     Object.assign(shader.uniforms, lighting.uniforms);
+    // A stone can join a shared draw before or after it enters the hall.
+    // Put the seat lookup before projection (the carrier writes after it)
+    // and the varyings at common so either order produces identical GLSL.
     shader.vertexShader = `${storedLightUniforms}
       ${eventAtGlsl}
       uniform mat4 foundryWorldToHall;
@@ -547,7 +615,6 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       varying vec3 foundryBodyFlare;
       ${shader.vertexShader}`
       .replace('#include <project_vertex>', /* glsl */`
-        #include <project_vertex>
         vec4 seat = vec4(0.0, 0.0, 0.0, 1.0);
         #ifdef USE_BATCHING
           seat = batchingMatrix * seat;
@@ -559,8 +626,9 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
         foundryBodyLight = clamp(foundryLightAt(hallSeat), 0.0, 1.0);
         // Blasts, slag and fire light the hulls beside them the way they light the deck.
         foundryBodyFlare = foundryEventAt(hallSeat);
-      `);
-    shader.fragmentShader = `varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n${shader.fragmentShader}`
+        #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n#include <common>')
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= mix(vec3(0.74), vec3(1.2), foundryBodyLight);
         diffuseColor.rgb *= vec3(1.0) + 0.9 * foundryBodyFlare;

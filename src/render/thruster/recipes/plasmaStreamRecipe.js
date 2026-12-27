@@ -4,7 +4,7 @@
  *  1. `jet`    Physical envelope of the exhaust: length, exit radius, shock train.
  *              These are engine properties, so the plume never scales with hull speed. The ribbon
  *              block below says what the gas inside this envelope looks like.
- *  2. `throat` The over-range pinpoint inside the bell that an emission integral cannot reach.
+ *  2. `throat` Annular discharge channel and recessed cathode at each engine mouth.
  *  3. `thread` Path-thread release timing. The legacy hidden "snake" strip mesh was deleted; the
  *              live jet is the swept ribbon plume and the recorded wake is the contrail.
  *
@@ -20,19 +20,11 @@ export function smoothstep(edge0, edge1, x) {
 }
 
 export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
-  id: 'player_liquid_plasma_v29.0',
+  id: 'player_liquid_plasma_v30.0',
   kind: 'swept_ribbon_plasma',
   displayName: 'Player continuous liquid plasma thruster',
-  notes: 'v29: the live jet grew rotational memory (owner ruling 2026-09-30 — a turn must bend '
-    + 'the jet and let it flow back onto the bell, not swing it like a bolted tail): '
-    + 'jet.lag drives the heading-history spine in ribbon/exhaustLag.js. The column gains a '
-    + 'standing shock-cell train (jet.shock, already authored) and a petal-clumped sheet fan '
-    + '(ribbon.clump), and the bell reads as machinery: hotter structured throat, brighter forge '
-    + 'lip, and the sustained hull light that the family-plume path used to owe the bell. '
-    + 'v28: wake rework — the recorded contrail grows a searing burn core pinned on the flown '
-    + 'line (the inner strand pair) inside a tighter corded sheath, and the live jet roots inside '
-    + 'the bell (uEmbed) so exhaust visibly exits the throat instead of appearing beside it. '
-    + 'Hotter sear phase, tighter ribbon cord, lit throat.',
+  notes: 'A recessed cathode and an annular discharge channel feed each folded jet. '
+    + 'The jet and its cooling filaments follow the same bounded path for each engine.',
 
   // ---- Physical envelope of the plume -------------------------------------------------------
   jet: {
@@ -87,6 +79,7 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
   ribbon: {
     jetLength: 17,
     throatRadius: 1.32,
+    embedWU: 0.15,
     // The luminous cord occupies the inner part of the bell. The collar and
     // the throat lamp keep the physical radius, even on a twin drive.
     filamentScale: 0.54,
@@ -118,18 +111,13 @@ export const PLAYER_PLASMA_STREAM_RECIPE = freezeDeep({
     boostLengthMul: 1.55,
   },
 
-  // Nozzle-interior glow discs (one per socket): the lit engine core inside the bell.
-  // (retro jets are configured separately — PLAYER_RETRO_VOLUME_RECIPE, same ribbon family)
-  // v29: brighter and structured. The owner's read on the shipped base was "cheap"; the disc now
-  // carries a drive-driven bell-interior ring with gas spokes scrubbing the wall and a mottled
-  // combustion face, so the mouth is machinery you look INTO, not a decal stuck on the hull.
-  // Still radius-bound (the oversized white ball is a documented failure) — the extra light is
-  // earned by structure, not by size.
+  // Heated hardware stays the same diameter across a burn. Its light follows
+  // the chamber temperature, including the short ember after release.
   throat: {
-    radiusWU: 1.15,
-    opacity: 0.72,
+    radiusWU: 1.24,
+    opacity: 0.86,
     radiance: 2.7,
-    color: [0.62, 0.93, 1.0],
+    color: [0.025, 0.62, 1.0],
   },
 });
 

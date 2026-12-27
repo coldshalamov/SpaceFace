@@ -25,7 +25,9 @@ const probes = [
     },
     assert(result) {
       assert.equal(result.metrics.enemyActionDash > 0, true, 'SG-06 thief should start action_dash as counter-tether overload');
-      assertSg06Action(result, 'action_dash');
+      const line = assertLiveMassline(result);
+      assert.equal(result.metrics.masslineAttached, 1, 'the pilot should own the dash probe line');
+      assertSg06Action(result, 'action_dash', line.targetId);
       assertEvent(result, 'ai:counterTether', (record) => record.payload && record.payload.kind === 'overload_dash');
     },
   },
@@ -42,13 +44,16 @@ const probes = [
     },
     assert(result) {
       assert.equal(result.metrics.enemyActionCut > 0, true, 'SG-06 thief should start action_cut on its exposed Massline');
-      assertSg06Action(result, 'action_cut');
+      // The thief owns this line. The player-only counter cannot see it.
+      const line = assertLiveMassline(result);
+      assertSg06Action(result, 'action_cut', line.actorId);
       assertEvent(result, 'ai:counterTether', (record) => record.payload
         && record.payload.kind === 'line_cut'
         && record.payload.durationTicks >= 60
         && record.payload.readyTick > record.payload.tick);
       assert(result.combatTrace.events.some((event) =>
-        event.kind === 'attachment.broken' && event.reason === 'action_cut'),
+        event.kind === 'attachment.broken' && event.reason === 'action_cut'
+        && event.attachmentId === line.attachmentId && event.actorId === line.actorId),
       'SG-06 line-cut probe should break the live SG-02 attachment through action_cut');
     },
   },
@@ -123,7 +128,6 @@ function assertCore(result, probeId) {
   assert(result.metrics.systems.includes('tacticalAI'), `${probeId} should run the SG-06 tactical system`);
   assert(result.metrics.systems.includes('aiPorts'), `${probeId} should run production AI ports`);
   assert(result.metrics.systems.includes('aiEncounter'), `${probeId} should run the encounter owner`);
-  assert.equal(result.metrics.masslineAttached > 0, true, `${probeId} should create a live Massline attachment`);
   assert.equal(result.metrics.enemyCounterTetherBehavior > 0, true, `${probeId} should count SG-06-origin enemy counterplay`);
   assert(result.metrics.aiPorts && result.metrics.aiPorts.flushedManeuvers > 0,
     `${probeId} should flush SG-06 maneuver requests into SG-02`);
@@ -133,9 +137,21 @@ function assertCore(result, probeId) {
     `${probeId} should not reject scripted or SG-06 actions`);
 }
 
-function assertSg06Action(result, actionId) {
+function assertLiveMassline(result) {
+  const attach = result.combatTrace.events.find(event => event.kind === 'action.started'
+    && event.actionId === 'action_attach' && event.source?.controllerId === 'golden-tape');
+  assert(attach, 'the probe should initiate a real attachment');
+  const lines = result.trace.records.filter(({ type, payload }) => type === 'tether:attached'
+    && payload.attachmentDefId === 'attachment_massline'
+    && payload.actorId === attach.actorId && payload.targetId === attach.target?.entityId);
+  assert.equal(lines.length, 1, 'the named endpoints should have exactly one live Massline');
+  return lines[0].payload;
+}
+
+function assertSg06Action(result, actionId, actorId) {
   assert(result.combatTrace.events.some((event) =>
     event.kind === 'action.started'
+    && event.actorId === actorId
     && event.actionId === actionId
     && event.source
     && event.source.kind === 'ai'

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import { fitRescueBoulder } from '../src/render/rescueBoulder.js';
 
 import {
   ROCK_TRIPLANAR_FAMILIES, installRescueRockSurface, preloadRockTriplanarLibrary, requestRockTriplanarFamily,
@@ -38,6 +39,40 @@ function compileUniforms(material) {
 }
 
 const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+test('the throwable uses the three original surfaces at each LOD and retires with its source', () => {
+  const root = new THREE.Group(), original = [];
+  const arbitrary = new THREE.Object3D();
+  root.add(arbitrary);
+  for (const lod of ['lod0','lod1','lod2']) for (const layer of ['Stone','Stone_deep','Stone_strata']) {
+    const leaf = new THREE.Mesh();
+    leaf.scale.setScalar(3);
+    leaf.material.userData = { spacefaceRescueRock: true, spacefaceAuthoredMaterialName: 'Material_' + layer };
+    leaf.userData.spacefaceTags = { lod };
+    original.push(leaf.geometry);
+    root.add(leaf);
+  }
+  const twin = root.clone();
+  for (const model of [root, twin]) fitRescueBoulder(model, { size: [10, 10, 10], center: [0,0,0] }, 3);
+  const counts = [0, 0, 0];
+  const v = new THREE.Vector3();
+  for (let i = 1; i < root.children.length; i++) {
+    const g = root.children[i].geometry;
+    assert.equal(g, twin.children[i].geometry);
+    assert.notEqual(g, original[i-1]);
+    assert.ok(g.index.count > 0);
+    counts[Math.floor((i-1)/3)] += g.index.count / 3;
+    for (let j = 0; j < g.attributes.position.count; j++) {
+      assert.ok(v.fromBufferAttribute(g.attributes.position,j).length() <= 6);
+      assert.ok(Math.abs(v.fromBufferAttribute(g.attributes.normal,j).length() - 1) < 0.012);
+    }
+  }
+  assert.ok(counts[0] < 1500 && counts[0] > counts[1] && counts[1] > counts[2]);
+  let retired = 0;
+  root.children[1].geometry.addEventListener('dispose', () => { retired++; });
+  original[0].dispose();
+  assert.equal(retired, 1);
+});
 
 test('the opening\'s rescue rock and its Adventure recipe take the rescue surface; field rock does not', () => {
   const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);

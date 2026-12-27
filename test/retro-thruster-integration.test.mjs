@@ -367,6 +367,7 @@ test('the high-speed brake has one subtle camera bite per engagement and respect
     _retroParams: {},
     _spawnLocalXZ: {},
     _productionRcsFirings: [],
+    _presentedRowFor: vfx._presentedRowFor,
     _rcsSocketObjects: () => null,
     _writeRetroSocketPose: () => false,
     _rcsScaleFor: () => ({ main: 50, reverse: 50, strafe: 40, yaw: 2 }),

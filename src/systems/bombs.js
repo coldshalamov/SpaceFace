@@ -43,7 +43,7 @@ import {
   integrateBombDrift, sweptBombContact, compareBombEntityIds, bombSurfaceFalloff,
   bombRadialDirection, bombFieldEnvelope, fillBombViscosityImpulse, bombInteractionState,
 } from '../combat/bombDynamics.js';
-import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { bumpCollidesFlipEpoch, entityMembershipVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
 import { freezeAll as freezeDeep } from '../core/deepFreeze.js';
@@ -134,11 +134,6 @@ const BOMBS_EMPTY_QUIET_RESCAN_TICKS = 30;
 /** Membership lanes for the empty-quiet latch — the bomb census reads the typed
  * 'bombs' bucket only, so ship/pickup/asteroid churn can't wake it. */
 const BOMBS_QUIET_LANES = ['bombs'];
-
-function bombsMembershipVersion(state) {
-  const lane = entityIndexLaneVersion(state, BOMBS_QUIET_LANES);
-  return lane === -1 ? entityIndexVersion(state) : lane;
-}
 
 /** True when a ready typed bombs bucket exists (latch refuses entityList fallback). */
 function readyBombsBucket(state) {
@@ -729,7 +724,7 @@ export const bombs = {
     // Without a versioned bombs bucket the latch refuses so the entityList fallback stays live.
     // ensureRuntime (rack normalize) stays AFTER the latch so quiet ticks skip it too.
     if (!dropEdge && !command && !cycleEdge) {
-      const membership = bombsMembershipVersion(state);
+      const membership = entityMembershipVersion(state, BOMBS_QUIET_LANES);
       if (membership != null && readyBombsBucket(state)) {
         const tick = state.tick | 0;
         const quiet = this._bombsQuiet;

@@ -17,7 +17,7 @@ test('a blocked seat search reuses its footprints and refreshes after a caller r
   const readsPerFootprint = reads;
   reads = 0;
   assert.equal(findSwarmArrival(state, proposed, 12), null);
-  assert.equal(reads, 2 * readsPerFootprint, 'one direct probe and one resolved footprint for all retries');
+  assert.equal(reads, readsPerFootprint, 'one footprint serves the first probe and all nearby retries');
 
   const entering = { id: 10, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, radius: 14 };
   state.entities = new Map([[entering.id, entering]]);
@@ -28,6 +28,27 @@ test('a blocked seat search reuses its footprints and refreshes after a caller r
     return false;
   } }), null);
   assert.equal(seatsTried, 1, 'the caller made every subsequent seat unsafe');
+});
+
+test('local seat scans include crossing sweeps, oversized hulls and the next cluster', () => {
+  const proposed = { x: 300, z: 0 };
+  const other = { x: 1500, z: 750 };
+  const rock = (pos, radius = 15, vel) => ({ type: 'asteroid', alive: true, pos, radius, vel });
+  const cases = [
+    [[rock({ x: 1100, z: 0 }, 12, { x: -700, z: 0 })], { velocity: { x: 370, z: 0 } }],
+    [[rock({ x: 300, z: 600 }, 12, { x: 0, z: -400 })], { velocity: { x: 0, z: 400 } }],
+    [[rock({ x: 1150, z: 0 }, 852)], {}],
+    [[rock(proposed), rock(other)], { clusterCenter: other, clusterRadius: 110 }],
+  ];
+  for (const [rocks, options] of cases) {
+    const state = { entities: new Map(rocks.map((body, id) => [id, body])) };
+    // A caller predicate forces the independent live, unfiltered occupancy check.
+    const expected = findSwarmArrival(state, proposed, 12, { ...options, inside: () => true });
+    assert.ok(expected);
+    assert.notDeepEqual(expected, proposed);
+    assert.notDeepEqual(expected, other);
+    assert.deepEqual(findSwarmArrival(state, proposed, 12, options), expected);
+  }
 });
 
 test('an entirely obstructed swarm gate defers rather than teleporting far beyond the fight', () => {
