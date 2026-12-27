@@ -22,6 +22,7 @@ import { collectPlayerTowBodies } from '../core/loadSession.js';
 import { authoredPrewarmRequestsForEntities } from './partsLibrary.js';
 import { wreckPackagedFile } from './visualFactory.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { CERES_NINTH_MOUTH } from '../data/ceresNinthMouth.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { worldSiteAssetBinding } from '../data/worldSiteAssetBindings.js';
 import { HULL_HALF_FILES } from '../data/hullHalves.js';
@@ -242,6 +243,18 @@ function buildStaticCastEntries(stack, { includeMode = true, approach = null } =
         && (row.family === 'dock-preview' || row.family === 'sector-ambient'
           || row.family === 'traffic-role' || String(row.id).startsWith('dressing:'))) continue;
       addCastRow(byKey, row);
+    }
+    if (!approach && level.levelId === 'sector:' + CERES_NINTH_MOUTH.sectorId) {
+      // Crew in trouble on the arrival lane. Pull their existing hull, cut
+      // faces and worklights forward without expanding the sector lease.
+      const lift = file => {
+        const item = file && byKey.get(file.toLowerCase());
+        if (item && item.priority > SECTOR_CAST_PRIORITY.landmark) {
+          item.priority = SECTOR_CAST_PRIORITY.landmark;
+        }
+      };
+      lift(WHOLE_SHIP_FILE_BY_DEF_ID[CERES_NINTH_MOUTH.barge.defId]);
+      for (const body of CERES_NINTH_MOUTH.definitions) lift(body.file);
     }
   }
   return byKey;

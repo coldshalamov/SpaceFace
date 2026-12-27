@@ -23,6 +23,12 @@ test('an empty destination starts its permanent landmarks with the gates while t
   assert.equal(roots[0].slot, 'place');
   assert.equal(roots[0].priority, cast.items.find(row => row.kind === 'gate').priority);
   assert.equal(cast.overlay.some(cathedral), false);
+  for (const file of ['ironback_production_v1.glb', 'place_asteroid_rock_a.glb', 'place_worklight_tower.glb']) {
+    const kit = cast.items.filter(item => item.url.endsWith('/' + file));
+    assert.equal(kit.length, 1, file);
+    assert.equal(kit[0].priority, roots[0].priority, file);
+    assert.equal(kit[0].slot, file.startsWith('ironback') ? 'hull' : 'place');
+  }
   assert.equal(collectSectorCastSpecs(state).items.some(cathedral), false);
   assert.equal(collectSectorCastSpecs(state, cast.sectorId, { approach: () => false }).items.some(cathedral), false);
   assert.equal(collectSectorCastSpecs(state, cast.sectorId, { isSurvival: true }).items.some(cathedral), false);
