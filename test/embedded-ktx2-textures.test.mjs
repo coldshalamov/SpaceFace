@@ -118,6 +118,36 @@ test('texture and source caches behave like the stock parser', async () => {
   assert.equal(a.minFilter, THREE.LinearMipmapLinearFilter);
 });
 
+test('banked hull paint gets a bounded grazing-angle filter without widening linear and nearest views', async () => {
+  const parser = fakeParser({
+    ktx2Loader: {
+      parse(_buffer, onLoad) {
+        const levels = [4, 2, 1].map(size => ({ data: new Uint8Array(16), width: size, height: size }));
+        onLoad(new THREE.CompressedTexture(levels, 4, 4));
+      },
+    },
+    images: [{ bufferView: 45, mimeType: 'image/ktx2' }],
+    textures: [0, 0, 1, 0].map(sampler => ({ sampler, extensions: { KHR_texture_basisu: { source: 0 } } })),
+    samplers: [{ magFilter: 9729, minFilter: 9987 }, { magFilter: 9728, minFilter: 9984 }],
+  });
+  parser.json.materials = [
+    { pbrMetallicRoughness: { baseColorTexture: { index: 0 } }, normalTexture: { index: 1 } },
+    { emissiveTexture: { index: 2 }, occlusionTexture: { index: 3 } },
+    { pbrMetallicRoughness: { baseColorTexture: { index: 3 } } },
+  ];
+  const plugin = new EmbeddedKtx2TexturePlugin(parser);
+  const paint = await plugin.loadTexture(0);
+  assert.equal(paint.anisotropy, 2);
+  assert.equal(paint.minFilter, THREE.LinearMipmapLinearFilter);
+  for (const index of [1, 2, 3]) {
+    const view = await plugin.loadTexture(index);
+    assert.equal(view.anisotropy, 1);
+    assert.equal(view.mipmaps.length, 3);
+  }
+  assert.equal(paint.anisotropy, 2);
+  assert.ok(await plugin.loadTexture(0) === paint);
+});
+
 test('non-basisu textures, URI images and a missing loader follow the stock rules', async () => {
   const ktx2Loader = fakeKtx2Loader();
   const parser = fakeParser({

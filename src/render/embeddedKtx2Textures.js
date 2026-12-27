@@ -191,7 +191,9 @@ const SRGB_MATERIAL_TEXTURE_SLOTS = Object.freeze([
 ]);
 
 function inspectTextureUsageInJson(json, textureIndex) {
-  let colorSpace = '';
+  // NoColorSpace is itself the empty string. A linear slot visited before
+  // a colour slot must still count as a mixed view.
+  let colorSpace = null;
   let mixedColorSpace = false;
   let usesCloneTransform = false;
   const materials = Array.isArray(json && json.materials) ? json.materials : null;
@@ -201,7 +203,7 @@ function inspectTextureUsageInJson(json, textureIndex) {
     if ((Number(info.texCoord) || 0) > 0) usesCloneTransform = true;
     if (info.extensions && info.extensions.KHR_texture_transform) usesCloneTransform = true;
     const roleSpace = isSrgb ? SRGBColorSpace : NoColorSpace;
-    if (!colorSpace) colorSpace = roleSpace;
+    if (colorSpace === null) colorSpace = roleSpace;
     else if (colorSpace !== roleSpace) mixedColorSpace = true;
   };
   for (let i = 0; i < materials.length; i++) {
@@ -228,7 +230,7 @@ function inspectTextureUsageInJson(json, textureIndex) {
     }
   }
   return {
-    colorSpace: mixedColorSpace ? '' : colorSpace,
+    colorSpace: mixedColorSpace ? NoColorSpace : colorSpace ?? NoColorSpace,
     usesCloneTransform: usesCloneTransform || mixedColorSpace,
   };
 }
@@ -254,6 +256,12 @@ function applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef
   if (!texture.name) texture.name = textureDef.name || sourceDef.name || '';
   texture.magFilter = samplerDesc.magFilter;
   texture.minFilter = samplerDesc.minFilter;
+  // Preserve the paint across a banked wing without paying to widen every
+  // normal/ORM lookup or forcing a finer mip. Sampler and colour space are
+  // already part of the bank key. Set both outcomes since a clone may
+  // inherit the colour view's sampler when the same image has two uses.
+  texture.anisotropy = colorSpace === SRGBColorSpace && texture.magFilter === LinearFilter
+    && texture.minFilter === LinearMipmapLinearFilter && texture.mipmaps?.length > 1 ? 2 : 1;
   texture.wrapS = samplerDesc.wrapS;
   texture.wrapT = samplerDesc.wrapT;
   texture.generateMipmaps = !texture.isCompressedTexture
