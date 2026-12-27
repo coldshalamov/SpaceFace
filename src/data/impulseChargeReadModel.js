@@ -9,7 +9,7 @@ import { isPlayerSaucer } from './saucer.js';
 import { powerPressPoint } from './powerVerbBindings.js';
 import { emergentPicture } from './emergentPrimitives.js';
 import { isSwarmRun } from '../core/runState.js';
-import { floorBodyHalfExtents } from '../core/physics/bodyRecord.js';
+import { floorBodyHalfExtents } from '../core/physics/bodyShape.js';
 import { arenaFloorLawFor, FLOOR_CARRY_DECK_GAP, FLOOR_CARRY_RATE, isFloorLawBody } from './arenaFloorLaw.js';
 
 // A Swarm draft supplies new charges. Adventure pilots can refill a fitted

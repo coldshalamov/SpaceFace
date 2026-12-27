@@ -1,6 +1,7 @@
 import { firstBuoyReceivingReceipt } from '../../missions/starterBuoyAftermath.js';
 import { heliosCampaignStage, isFirstShiftDeskReceipt } from './heliosCampaignHandoff.js';
 import { sellableCargoQuantity } from '../../systems/cargo.js';
+import { pluralWord } from '../../core/numberFormat.js';
 import {
   activeOwnedShip,
   shipCarriesModule,
@@ -229,11 +230,11 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
     ? `${receipt.rewardCr} cr paid for the cut. You keep the iron.`
     : `Iron run · ${receipt.outcome}. No pay.`;
   const stock = slip
-    ? `${slip.freeIron} ${slip.freeIron === 1 ? 'unit' : 'units'} of free iron. Sell at Market or keep it.`
+    ? `${slip.freeIron} ${pluralWord(slip.freeIron, 'unit')} of free iron. Sell at Market or keep it.`
     : held > 0 ? 'The iron aboard’s spoken for.'
       : 'No iron is aboard.';
   const sold = sale
-    ? `Last sale here. ${sale.qty} ${sale.qty === 1 ? 'unit' : 'units'} for ${sale.total} cr.`
+    ? `Last sale here. ${sale.qty} ${pluralWord(sale.qty, 'unit')} for ${sale.total} cr.`
     : 'No later Helios iron sale.';
   const campaign = heliosCampaignStage(state, stationId)
     ? ' Ask me about 47-A.' : '';

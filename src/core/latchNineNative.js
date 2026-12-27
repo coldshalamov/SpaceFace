@@ -1,5 +1,5 @@
 import { invalidateColliderRadius } from './articulatedColliderBounds.js';
-import { coincidentSpineForCollider } from './physics/bodyRecord.js';
+import { coincidentSpineForCollider } from './physics/bodyShape.js';
 // Latch-only physical paddle motor; native contacts and accepted angles have one writer.
 import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
 import {LATCH_BODY_ID,LATCH_RADIUS,isLatchBody,latchPaddlePose,latchPaddleSweep} from '../data/latchNineBody.js';

@@ -64,6 +64,7 @@ import {
 } from './profileSettings.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { assignPilotSeat } from '../systems/shipControlTransfer.js';
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -4184,7 +4185,7 @@ export const save = {
       // index source stamp still reads synced and the next preStep would keep the
       // outgoing world's lanes (and skip the projectile-store rebind). Invalidate it.
       const entityIndex = state.entityIndex;
-      if (entityIndex && entityIndex.__spacefaceEntityIndexV1) entityIndex._sourceLength = -1;
+      if (entityIndexMarked(entityIndex)) entityIndex._sourceLength = -1;
     }
     if (restoreError == null && state.restoreRuntimeStamps instanceof Map && state.entities) {
       // Final stamp pass: owners that adopt or re-spawn bodies after the respawn loop

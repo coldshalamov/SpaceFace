@@ -35,7 +35,7 @@ import {
   buildIllicitStacksFromCargo,
   buildProjectedMissionStacks,
 } from '../economy/customsRisk.js';
-import { counted } from './numberFormat.js';
+import { counted, pluralWord } from './numberFormat.js';
 
 
 const STATION_SECTOR_ID_BY_ID = new Map();
@@ -916,7 +916,7 @@ export function missionPreflight(m, state) {
       chips.push({
         kind: fits ? 'ok' : 'bad',
         text: m.type === 'salvage_retrieval' && inShipStores(p.cmdtyId)
-          ? `${fmtHoldUnits(cargoNeed.qty)} ${cargoNeed.qty === 1 ? 'unit' : 'units'} · no hold space needed`
+          ? `${fmtHoldUnits(cargoNeed.qty)} ${pluralWord(cargoNeed.qty, 'unit')} · no hold space needed`
           : `${fmtHoldUnits(cargoNeed.qty)} units hold required`,
       });
     } else {

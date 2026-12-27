@@ -178,6 +178,7 @@ test('continuous beam emits begin/update/end presentation phases without muzzle 
   host._hardpointDir = () => 0;
   host._muzzle = () => ({ x: 5, z: 7 });
   const state = { combat: { beams: [] } };
+  host.state = state;
   const entity = { id: 41, factionId: 'test', pos: { x: 0, z: 0 }, rot: 0 };
   const weapon = { defId: 'wpn_beam_laser_m', slotIndex: 2, _heat: 0 };
   const def = { continuous: true, range: 250, damageType: 'energy' };

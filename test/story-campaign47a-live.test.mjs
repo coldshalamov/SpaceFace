@@ -348,6 +348,13 @@ function completeSpineSetPiece(h, mission) {
       .map((id) => h.state.entities.get(id))
       .find((entity) => entity && entity.data && entity.data.physicalRole === role);
     assert.ok(target, `climax needs ${role}`);
+    if (role === 'jam_hulk') {
+      // The blockade ends by parking the hulk: rope it, then dock with it in tow.
+      h.state.player.tether = { active: true, targetId: target.id, phase: 'loaded' };
+      h.bus.emit('tether:latched', { targetId: target.id });
+      h.bus.emit('dock:docked', { stationId: mission.destStationId });
+      return;
+    }
     h.bus.emit('tether:whipImpact', {
       victimId: target.id, targetId: h.state.playerId, rating: 'solid', relSpeed: 90,
     });
@@ -856,8 +863,8 @@ check('one canonical story reward grant per beat advance (B0–B6 credits)', () 
   advanceToB7(h, 'traders');
   const storyReasons = storyGrants(h).map((g) => g.reason);
   // B1–B4 pay through their authored missions exactly once; the other beats retain story grants.
+  assert.equal(storyReasons.includes('story:cold_start'), false, 'B0 pays on its ticket, not a second time');
   const expected = [
-    'story:cold_start',
     'story:proving_ground',
     'story:empire_seed',
   ];

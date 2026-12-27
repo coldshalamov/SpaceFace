@@ -126,7 +126,8 @@ test('original loaded tub yields one real ore batch, retires durably, and sells 
     const cold = await coldContinue(envelope, recordId);
     assert.equal(cold.ok, true); assert.equal(cold.tubs, 0);
     assert.equal(cold.record.alive, false); assert.equal(cold.record.retentionClass, 'permanent');
-    assert.equal(cold.ore.length, 0, 'ordinary unclaimed pickups are not restored as permanent possessions');
+    assert.deepEqual(cold.ore, [{ amount: 25, despawnAt: pickup.data.despawnAt }],
+      'loose ore floats on after Continue with the time it had left, once');
     console.log('RING_MATERIAL_COLD', JSON.stringify({ tubs: cold.tubs, unclaimedOrePickups: cold.ore.length,
       permanentOriginalOutcome: cold.record.outcome }));
 

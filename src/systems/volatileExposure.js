@@ -37,6 +37,7 @@
 // clock. Presentation observes accepted facts (bus events + presentation:vfxCue lane).
 
 import { clamp01 } from '../core/math.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { hash32 } from '../core/rng.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
@@ -496,7 +497,7 @@ export const volatileExposure = {
       });
       this.bus.emit('audio:cue', { id: 'alert' });
     }
-    announceVolatile(this, `Volatile load venting. ${ventQty} ${ventQty === 1 ? 'unit' : 'units'} boiled off. Handle it gently.`);
+    announceVolatile(this, `Volatile load venting. ${ventQty} ${pluralWord(ventQty, 'unit')} boiled off. Handle it gently.`);
   },
 
   // RUPTURE — the abused lot cooks off through the ORDINARY damage owner. The cue publishes

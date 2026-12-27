@@ -209,13 +209,16 @@ test('real typed Save with an actual old capsule/native cache uses authoritative
   assert.equal(await coldPhys.prepareBackend(cold.state), true);
   assert.equal(coldPhys._sg02.records.size, 0, 'fresh native owner has no outgoing body/cache');
   assert.equal(coldSaver.loadEnvelope(prepared.env, 'full-hulk-old-capsule'), true);
+  // Wrecks come back on the first moment of play, not inside the load itself.
+  cold.step(1 / 60);
   const restored = cold.state.entityList.find(e => e.alive && e.data?.provenance?.markerId === value.markerId);
   assert.ok(restored); assert.equal(isPhysicsBoundWholeHulk(restored), true);
   assert.equal(coldPhys._sg02.records.get(restored.id).colliders.length, 10);
   assert.equal(cold.state.physicsRuntime.nativeRestore.mode, 'body-records');
   assert.equal(cold.state.physicsRuntime.nativeRestore.exact, true);
-  assert.deepEqual([restored.rot,restored.pitch,restored.bank,restored.vel.x,restored.vel.z,restored.angVel,restored.mass],
-    [e.rot,e.pitch,e.bank,e.vel.x,e.vel.z,e.angVel,e.mass]);
+  [[restored.rot, e.rot + e.angVel / 60], [restored.pitch, e.pitch], [restored.bank, e.bank], [restored.vel.x, e.vel.x],
+    [restored.vel.z, e.vel.z], [restored.angVel, e.angVel], [restored.mass, e.mass]]
+    .forEach(([got, want], i) => assert.ok(Math.abs(got - want) < 1e-3, `motion ${i}: ${got} against ${want}`));
   assert.deepEqual(restored.data.salvagePool, { cmdty_scrap_metal: 3 });
   assert.ok(coldSaver.serialize('full-hulk-after-fallback').data.physics.bodyOrder.length > 0);
   console.log('full-hulk old native restore:', JSON.stringify(cold.state.physicsRuntime.nativeRestore));

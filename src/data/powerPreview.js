@@ -52,7 +52,7 @@ import { primitiveEntry } from '../core/collisionProxySweep.js';
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
 import { steerToward } from '../combat/hullTricks.js';
 import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
-import { floorBodyHalfExtents } from '../core/physics/bodyRecord.js';
+import { floorBodyHalfExtents } from '../core/physics/bodyShape.js';
 import { FLOOR_LAW_LOOSE_TYPES, arenaFloorLawFor } from './arenaFloorLaw.js';
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
