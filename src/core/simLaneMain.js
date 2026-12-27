@@ -48,7 +48,6 @@ import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
 import {
   setActivePoseFeed,
   POSE_ROW_STRIDE,
-  applyPosePlayerScalars,
 } from './simPoseTable.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
@@ -1161,8 +1160,6 @@ function buildLane({
       if (!applyRenderTableRow(row, rows, o, stride)) continue;
       touched++;
     }
-    const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;
-    applyPosePlayerScalars(snap, player);
     poseFacadeRows = touched;
   }
   // The table already applied every actor's pose in the same pass as nearby debris; only the

@@ -788,10 +788,10 @@ test('render-row life matching lets an exact occupant beat a reminted journal ge
 
 // ---- a compact live table lane ------------------------------------------------------------------
 
-function livePoseLane(t) {
+function livePoseLane(t, { playerId = 0 } = {}) {
   const parts = buildSimInitParts({ renderTableCapacity: 8 });
   const writer = createRenderTableWriter(parts.renderTableDescriptor);
-  const source = { entities: new Map(), tick: 0, simTime: 0, playerId: 0 };
+  const source = { entities: new Map(), tick: 0, simTime: 0, playerId };
   const state = {
     entities: new Map(), entityList: [],
     settings: { controls: { mouse: {} }, video: {} }, mode: 'flight', render: {},
@@ -885,6 +885,45 @@ test('a live table row owns pose, motion history, vertical velocity, throttle an
   h.publish(4, [ship({ pos: { x: 123, y: 0, z: 0 }, hull: 1, shield: 1 })]);
   assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [20, 5, -7]);
   assert.deepStrictEqual([row.hull, row.shield], [60, 5]);
+});
+
+test('the full render-table player row is the sole writer of displayed player vitals', (t) => {
+  const h = livePoseLane(t, { playerId: 7 });
+  let hull = 100, shield = 50, hullWrites = 0, shieldWrites = 0;
+  const row = {
+    id: 7, type: 'ship', alive: true, occupantGeneration: 5, isPlayer: true,
+    pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 }, rot: 0, prevRot: 0,
+    bank: 0, pitch: 0, vel: { x: 0, y: 0, z: 0 }, angVel: 0,
+    boost: { energy: 0, max: 0 }, flags: {},
+  };
+  Object.defineProperty(row, 'hull', {
+    enumerable: true, configurable: true,
+    get: () => hull, set: (value) => { hullWrites++; hull = value; },
+  });
+  Object.defineProperty(row, 'shield', {
+    enumerable: true, configurable: true,
+    get: () => shield, set: (value) => { shieldWrites++; shield = value; },
+  });
+  h.state.playerId = 7;
+  h.state.entities.set(7, row);
+  const player = {
+    id: 7, type: 'ship', alive: true, occupantGeneration: 5, isPlayer: true,
+    pos: { x: 4, y: 1, z: -2 }, vel: { x: 0, y: 0, z: 0 }, rot: 0.25,
+    hull: 73, hullMax: 100, shield: 12, shieldMax: 30,
+    cap: 45, capMax: 60, fuel: 6, fuelMax: 8, heat: 0.3, heatMax: 1,
+    boost: { energy: 8, max: 11 }, flags: {},
+  };
+  h.publish(1, [player]);
+  assert.equal(hullWrites, 1, 'one accepted full player row writes hull once');
+  assert.equal(shieldWrites, 1, 'one accepted full player row writes shield once');
+  assert.deepStrictEqual([row.pos.x, row.pos.y, row.pos.z], [4, 1, -2]);
+  assert.deepStrictEqual([row.hull, row.hullMax, row.shield, row.shieldMax], [73, 100, 12, 30]);
+  assert.deepStrictEqual([row.cap, row.fuel, row.heat], [45, 6, 0.3]);
+  assert.deepStrictEqual([row.boost.energy, row.boost.max], [8, 11]);
+
+  h.publish(1, [], false);
+  assert.equal(hullWrites, 1, 'an unchanged publication does not rewrite player vitals');
+  assert.equal(shieldWrites, 1);
 });
 
 // ---- a live lean lane ---------------------------------------------------------------------------
