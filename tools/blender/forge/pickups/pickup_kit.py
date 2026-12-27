@@ -347,7 +347,7 @@ def export_js(path):
         idx = []
         for p in me.polygons:
             a, b, c = p.vertices
-            idx.extend((a, c, b))   # axis conversion mirrors handedness: flip winding
+            idx.extend((a, b, c))   # (x, z, -y) rotates about X and preserves winding
         flat = [x for v in verts for x in v]
         lines.append(f"  {name}: Object.freeze({{ tris: {len(me.polygons)}, "
                      f"positions: {flat}, indices: {idx} }}),")

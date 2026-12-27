@@ -15,6 +15,7 @@ import { isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { gunSteelMaterial } from './fittedGuns.js';
+import { mountServiceHoist } from './serviceHoist.js';
 import { getGeometry } from './visualResources.js';
 import { buildKestrelHero } from './ships/kestrelHero.js';
 import { buildConcordPatrol } from './ships/concordPatrol.js';
@@ -509,7 +510,15 @@ function standInMergedParts(record, primitives) {
       const uv = source.getAttribute('uv');
       if (uv && uv.array && uv.itemSize === 2 && uv.array.length >= uv.count * 2) {
         const uvCopy = new Float32Array(uv.count * 2);
-        for (let k = 0; k < uvCopy.length; k++) uvCopy[k] = uv.array[k];
+        // Package UVs can be normalized Uint16 or share a stride with other channels.
+        if (!uv.isInterleavedBufferAttribute && uv.array instanceof Float32Array && uv.array.length === uvCopy.length) {
+          uvCopy.set(uv.array);
+        } else {
+          for (let k = 0; k < uv.count; k++) {
+            uvCopy[k * 2] = uv.getX(k);
+            uvCopy[k * 2 + 1] = uv.getY(k);
+          }
+        }
         piece.setAttribute('uv', new THREE.BufferAttribute(uvCopy, 2));
       }
       const normal = source.getAttribute('normal');
@@ -532,17 +541,15 @@ function standInMergedParts(record, primitives) {
         }
         piece.setIndex(new THREE.BufferAttribute(idxCopy, 1));
       } else if (flipWinding) {
-        const arr = posAttr.array;
-        for (let k = 0; k + 2 < posAttr.count; k += 3) {
-          const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
-          for (let c = 0; c < 3; c++) { const tmp = arr[i1 + c]; arr[i1 + c] = arr[i2 + c]; arr[i2 + c] = tmp; }
-        }
-        const nAttr = piece.getAttribute('normal');
-        if (nAttr) {
-          const nArr = nAttr.array;
-          for (let k = 0; k + 2 < nAttr.count; k += 3) {
-            const i1 = (k + 1) * 3, i2 = (k + 2) * 3;
-            for (let c = 0; c < 3; c++) { const tmp = nArr[i1 + c]; nArr[i1 + c] = nArr[i2 + c]; nArr[i2 + c] = tmp; }
+        // Reverse whole corners so the paint stays on the same side of each seam.
+        for (const { array, itemSize, count } of Object.values(piece.attributes)) {
+          for (let k = 0; k + 2 < count; k += 3) {
+            const a = (k + 1) * itemSize, b = a + itemSize;
+            for (let c = 0; c < itemSize; c++) {
+              const value = array[a + c];
+              array[a + c] = array[b + c];
+              array[b + c] = value;
+            }
           }
         }
       }
@@ -1949,6 +1956,9 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         if ((await driveLeg(fitPackagedGroupSteps(packaged, packagedFitRadius(entity, spec)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return false;
+        }
+        if (liveEntity?.data?.ninthMouthRole && spec.file === 'places/place_asteroid_rock_a.glb') {
+          mountServiceHoist(packaged, liveEntity.data.ninthMouthRole, gunSteelMaterial);
         }
         // The Foundry sockets are authored relative to the upright physics seat.
         // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.

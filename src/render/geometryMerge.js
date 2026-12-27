@@ -7,6 +7,35 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// Parts are private to this static merge and disposed by its caller. Preserve
+// each corner (including sharp normals and UV seams). A flat die gets sequential
+// indices only when the complete run is smaller, counting the whole index buffer.
+export function prepareRigidPartIndices(parts, bytesPerVertex = 32) {
+  let vertices = 0, corners = 0, hasNormals = true;
+  for (const part of parts) {
+    const n = part.attributes.position.count;
+    vertices += n;
+    corners += part.index?.count ?? n;
+    if (part.index && !part.attributes.normal) hasNormals = false;
+  }
+  // Computing normals on an expanded face and on a shared vertex gives
+  // different shading. Leave input with missing normals on the flat path.
+  const Index = vertices > 65535 ? Uint32Array : Uint16Array;
+  const keep = hasNormals && (corners - vertices) * bytesPerVertex > corners * Index.BYTES_PER_ELEMENT;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!keep && part.index) {
+      parts[i] = part.toNonIndexed();
+      part.dispose();
+    } else if (keep && !part.index) {
+      const order = new Index(part.attributes.position.count);
+      for (let j = 0; j < order.length; j++) order[j] = j;
+      part.setIndex(new THREE.BufferAttribute(order, 1));
+    }
+  }
+  return parts;
+}
+
 function attributeArrayType(attr) {
   const array = attr && (attr.array || (attr.data && attr.data.array));
   return (array && array.constructor) || Float32Array;

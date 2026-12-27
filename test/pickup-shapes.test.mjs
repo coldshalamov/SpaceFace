@@ -2,6 +2,7 @@
 // sound, and the visual factory wires it in without disturbing the motion/tint contracts.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Vector3 } from 'three';
 
 import { COMMODITIES } from '../src/data/commodities.js';
 import {
@@ -52,6 +53,25 @@ test('every commodity resolves to a kit shape; gems read as gems; unknown ids ke
   assert.equal(pickupShapeForCommodity('cmdty_gas_hydrogen'), 'gas');
   assert.equal(pickupShapeForCommodity('not_a_commodity'), null);
   assert.equal(pickupShapeForCommodity(null), null);
+});
+
+test('all pickup solids present their exterior to the front-sided metal finish', () => {
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (const name of Object.keys(PICKUP_SHAPES)) {
+    const geo = buildPickupGeometry(name);
+    const pos = geo.attributes.position;
+    // Signed volume detects a reversed export even on concave, multi-part shapes
+    // where individual faces can legitimately point back toward the centre.
+    let volume6 = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i);
+      b.fromBufferAttribute(pos, i + 1);
+      c.fromBufferAttribute(pos, i + 2);
+      volume6 += a.dot(b.cross(c));
+    }
+    geo.dispose();
+    assert.ok(volume6 > 0, `${name}: exterior winding must be counterclockwise`);
+  }
 });
 
 test('geometry is flat-shaded: non-indexed, one normal per face, unit-length normals', () => {

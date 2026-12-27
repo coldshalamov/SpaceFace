@@ -1,0 +1,15 @@
+# No. 9 transfer hoist. One bay, old scale: twelve shop units to the metre.
+# The sprocket is a separate turned part; the stone shows through the braced web.
+frame = [(-297,-81),(-250,-127),(181,-127),(214,-104),(264,-104),(296,-51),(296,71),(234,132),(20,132),(-16,102),(-166,102),(-224,132),(-273,132),(-297,104)]
+bays = [[(-256,-60),(-144,-98),(-238,18)],[(-195,-8),(-126,-89),(-84,-61),(-142,67),(-185,67)],[(-110,70),(-56,-57),(10,26),(-9,71)],[(4,-91),(37,-2),(62,-91)],[(99,-78),(76,20),(119,84),(236,84),(248,-33),(211,-67)],[(-266,95),(-257,53),(-219,88)]]
+yoke = extrude2d(frame,-32,9,holes=bays) | bevel(top_rim,5) | flat() | mat("yoke",color=(.12,.21,.26),metallic=.72,roughness=.54)
+
+# Service guard punches expose the drum locking pins. Recessed area carries the cut number.
+face = [(60,-74),(83,-99),(178,-99),(204,-75),(240,-75),(270,-32),(270,64),(223,110),(65,110),(43,79)]
+slots = [[(70,66),(196,66),(215,85),(71,85)],[(231,37),(252,58),(252,-14),(231,-30)]]
+guard = extrude2d(face,10,33,holes=slots) | bevel(top_rim,5) | flat() | mat("guard",color=(.82,.38,.05),metallic=.57,roughness=.49)
+
+# One end of the jaw is worn to a smooth silver crown where the haulage cable turned.
+shoe = [(-274,-103),(-237,-103),(-214,-66),(-214,38),(-241,104),(-274,104),(-283,88),(-271,2),(-284,-70)]
+slot = [[(-255,-54),(-238,-54),(-238,23),(-249,50)]]
+claw = extrude2d(shoe,7,47,holes=slot) | bevel(top_rim,7) | flat() | mat("claw",color=(.73,.29,.04),metallic=.63,roughness=.37)
