@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import {
+  BALANCED_BLOOM_MAX_LEVELS,
   BLOOM_DOWNSAMPLE_FRAG,
   BLOOM_KNEE,
   BLOOM_PYRAMID_NORM,
@@ -18,7 +19,7 @@ import {
   bloomChainWeights,
   bloomLevelCountForSize,
   DEFAULT_BLOOM_STRENGTH,
-  DEFAULT_POST_PRESENTATION,
+  DEFAULT_POST_OPTIONS,
   normalizePackedHdrMode,
   PACKED_HDR_MODE,
   packedHdrTargetOptions,
@@ -44,13 +45,7 @@ import { clampNumber, finiteOr } from '../../core/math.js';
 
 export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
-const POST_DEFAULTS = Object.freeze({
-  bloom: true,
-  bloomThreshold: 1.0,
-  exposure: 1.0,
-  acesToneMapping: true,
-  ...DEFAULT_POST_PRESENTATION,
-});
+const POST_DEFAULTS = DEFAULT_POST_OPTIONS;
 
 // The three authored looks. `id` order is the overlay's cycle order; camera.js's
 // PHOTO_FILTER_LOOK_DEFAULT names the first entry (keep the two in step).
@@ -390,7 +385,7 @@ export class SpaceRenderGraph {
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
       bloomKnee: finiteOr(options.bloomKnee, BLOOM_KNEE),
-      bloomLevels: finiteOr(options.bloomLevels, 2),
+      bloomLevels: finiteOr(options.bloomLevels, BALANCED_BLOOM_MAX_LEVELS),
       compactBloom: options.compactBloom === true,
       aoStrength: finiteOr(options.aoStrength, 0.72),
       exposure: post.exposure,

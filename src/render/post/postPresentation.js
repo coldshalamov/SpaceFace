@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SLOW_TIME_POST_GLSL } from './compositeSlowTime.js';
 import { HALL_SHAFT_GLSL } from './hallShafts.js';
 
-const BALANCED_BLOOM_MAX_LEVELS = 2;
+export const BALANCED_BLOOM_MAX_LEVELS = 2;
 // The `bloomLevels` setting is a quality tier (1 = tight glow only, 2 = the full halo), not a
 // target count. Tier 2 builds this many pyramid levels (1/2, 1/4, 1/8, 1/16): the two deep levels
 // together cover 1/51 of the scene's pixels, and they are what turns a lit strip into neon — a
@@ -26,6 +26,14 @@ export const POST_GRAIN_FPS = 12;
 // stay crisp. Per-sector profiles keep their at-or-above-baseline contract.
 export const DEFAULT_BLOOM_STRENGTH = 0.40;
 export const DEFAULT_POST_PRESENTATION = Object.freeze({ grain: 0, vignette: 0, grade: 0, toe: 0 });
+/** Shared pipeline-option defaults consumed by the renderer transition and post graph owners. */
+export const DEFAULT_POST_OPTIONS = Object.freeze({
+  bloom: true,
+  bloomThreshold: 1.0,
+  exposure: 1.0,
+  acesToneMapping: true,
+  ...DEFAULT_POST_PRESENTATION,
+});
 // A linear-space toe of 0.020 encoded to an RGB floor around byte 35-42, not the documented
 // perceptual target around byte 12. This calibrated value lands at roughly 11/12/14 after sRGB and
 // retains the deliberately cool space-black bias without laying a grey-blue veil over the frame.

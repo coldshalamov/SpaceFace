@@ -24,7 +24,7 @@ Trace game:new -> newGameBoot -> game:started through coreSystem, laneSimulation
 
 Use a comparable existing fight profile or `npm run fight -- --profile --scene=adventure` once, then select the largest repeated scan or allocation with a production caller. Compare Swarm combat and Adventure traffic. Trace entityIndexRead, the owning system and spatial index maintenance. Replace redundant scans with the existing ordered membership or grid where safe. Check against a simple serial oracle on dense, empty, teleported, boundary, tied, oversized and recycled bodies. Count visited rows or allocations, check ordered results, events and state. Use A2. Repeat for each distinct demonstrated dominant scan in those two workloads, without timing tiny edits.
 
-## F04 [ ] Separate independent work from authoritative mutation - A3
+## F04 [~] Separate independent work from authoritative mutation - A3
 
 On the F03 kernel separate read-only candidate generation from ordered commit where dependencies allow. Reuse existing job infrastructure. Test reversed and late completion, duplicate replies, cancellation, worker loss and shared-memory fallback against serial inputs. No main-thread wait, second state writer or detached buffer reuse. Parallel execution is conditional on independence and actual end-to-end benefit including transfer, waiting and merge. If serial is the right choice record why, keep the simplest correct production path and close the decision. Use A3 and the kernel's own parity test.
 
@@ -32,7 +32,7 @@ On the F03 kernel separate read-only candidate generation from ordered commit wh
 
 Follow diffAuxTables, replyDetail, leanTransport and simLaneMain for an idle turn, one changed row, catch-up and a roster replacement. Remove duplicate projection or unneeded scratch allocation on unchanged data. Reuse only storage no reader or transfer owns. Test dirty updates, family moves, deletes, overflow, torn reads, epoch changes and fallback without shared memory. Compare emitted rows, bytes or writes and ordered reliable events. No silent drops. Use lean-transport-worker, lean-transport-facade and A1.
 
-## F06 [ ] One clock for displayed combat and one delivery per input - A6
+## F06 [x] One clock for displayed combat and one delivery per input - A6
 
 Follow inputCapture/inputRing -> simLaneCommands -> flightActionLedger -> liveFlightStep -> committedCombatFrame -> presented actors and HUD. Fix duplicate sampling, obsolete queues and any disagreement about commit identity. Preserve independent pointer aim, press/release edges, held inputs, pause, focus loss, controller reconnect and touch. Test stalls, reordered replies and ID reuse. An action resolves once, aim stays current, projectile, tether and actor agree on the presented tick. Use A6, combat-table-route and combat-one-clock-playout. A submission timestamp is not display latency.
 
@@ -60,11 +60,11 @@ Follow saveSystem, save worker, workerContinueTransition and lane restore owners
 
 Trace creation and teardown of workers, ports, listeners, scheduled callbacks, pools, shared slots and audio/visual owners across menu -> flight -> menu -> other mode. Remove leaks and duplicate disposal. Invalidate stale replies by generation. Test a late callback after close, resize, context loss, pause/resume, input recovery and repeated entry. Counts return to their steady bound and old state cannot mutate a fresh session. Use A5, R8, R9. A separate render thread is conditional on a measured main-thread bottleneck and preserved input/DOM behavior.
 
-## F13 [ ] Keep renderer internals behind the live owner - R2, R4, R5
+## F13 [x] Keep renderer internals behind the live owner - R2, R4, R5
 
 Use queue.mjs --lane=device and --lane=post plus the actual caller chain. Move duplicated device setup, capability branching, material equations or post constants into the existing owner where shared. Keep one renderer, compatible shader variants, warmed fallback and identical pass order. Exercise affected real material families, color/alpha, bloom, motion, depth, VFX and HUD at play size. Reuse R2/R4/R5. Avoid abstract wrappers around a single unchanged call.
 
-## F14 [ ] Decide the graphics backend on equivalent work - R0-R11
+## F14 [~] Decide the graphics backend on equivalent work - R0-R11
 
 Separate portable foundation work from a platform bet. Use A0/R6 evidence to distinguish CPU simulation, preparation, submission, GPU passes and waiting. Check the existing R0/R1 comparison tools against equal content. A WebGPU trial requires a relevant constraint and a supported device. If justified, run R2-R6 on one representative live frame, then expand through R7-R11 only if it warrants it. Require image and behavior parity, repeatable end-to-end benefit, recovery and retained unsupported-device fallback before any default switch. Otherwise keep WebGL, state what remains untested and close the decision without claiming a port. Never leave a second unused production renderer.
 

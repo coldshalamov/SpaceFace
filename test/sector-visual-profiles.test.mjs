@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_BLOOM_STRENGTH,
   DEFAULT_CINEMATIC_TOE,
+  DEFAULT_POST_OPTIONS,
   resolveEffectiveSectorPost,
   resolvePostToeFloorSrgb,
 } from '../src/render/post/postPresentation.js';
@@ -238,6 +239,15 @@ test('visual profiles are immutable shared data and unknown sectors fall back sa
   assert.equal(Object.isFrozen(profile), true);
   assert.equal(Object.isFrozen(profile.lighting), true);
   assert.throws(() => { profile.lighting.key = 99; }, TypeError);
+});
+
+test('renderer transition starts from the shared post defaults owned by the graph', () => {
+  const transition = createSectorPostTransition();
+  assert.deepEqual(transition.options, { ...DEFAULT_POST_OPTIONS, bloomStrength: 0 });
+  assert.equal(Object.isFrozen(DEFAULT_POST_OPTIONS), true);
+  assert.equal(DEFAULT_POST_OPTIONS.bloom, true);
+  assert.equal(DEFAULT_POST_OPTIONS.exposure, 1);
+  assert.equal(DEFAULT_POST_OPTIONS.acesToneMapping, true);
 });
 
 test('sector grade waits for crossing stock, retargets mid-flight and publishes the last frame once', () => {
