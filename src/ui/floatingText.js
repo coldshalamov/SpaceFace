@@ -24,6 +24,7 @@ import { liveTeachVerb } from './powerRail.js';
 import { teachLaneRect } from './threatHalo.js';
 import { nearestSwarmFloorPad, swarmFloorPadCanBuy } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
+import { setText } from './kit/bind.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo } from './flightViewProjection.js';
@@ -821,7 +822,7 @@ export function createFloatingText(ctx, shared = null) {
     if (n.entry) { ledger.release(n.entry); n.entry = null; }
     if (activeCount > 0) activeCount--;
     n.el.style.display = 'none';
-    n.label.textContent = '';
+    setText(n.label, '');
     n._sfHudTransform = '';
     n._sfOpacity = '';
     n.stemGeometry = '';
@@ -882,7 +883,7 @@ export function createFloatingText(ctx, shared = null) {
     n.entry = entry; n.w = 0; n.h = 0; n.sizePending = !isPip;
     if (entry) {
       entry.node = n;
-      entry.refresh = (t) => { n.label.textContent = t; n.age = 0; if (!wordObserver) n.sizePending = true; };
+      entry.refresh = (t) => { setText(n.label, t); n.age = 0; if (!wordObserver) n.sizePending = true; };
       entry.evict = () => { entry.node = null; n.entry = null; retire(n); };
     }
     n.priority = priority;
@@ -907,7 +908,7 @@ export function createFloatingText(ctx, shared = null) {
     n.oy = opts.oy || 0;                            // birth offset — a callout can open clear of the hit number
     // Control receipts are flat marks — the rise animation belongs to damage numbers.
     n.el.className = 'sf-ft ' + cls + (n.worldReceipt ? ' sf-ft--world-receipt' : '');
-    n.label.textContent = text;
+    setText(n.label, text);
     n.el.style.display = 'block';
     n.el.style.opacity = n.worldReceipt || n.light || (wordObserver && !isPip) ? '0' : '1';
     if (wordObserver && !isPip) {
@@ -1005,7 +1006,7 @@ export function createFloatingText(ctx, shared = null) {
         if (Math.abs(wx - (last?.x ?? n.wx)) + Math.abs(wz - (last?.z ?? n.wz)) > 2 * (n.entity.radius || 40) + 40) continue;
       }
       n.damage += amount;
-      n.label.textContent = String(Math.round(n.damage));
+      setText(n.label, Math.round(n.damage));
       n.el.className = 'sf-ft ' + cls + (n.damage >= 25 ? ' sf-ft--big' : '');
       if (!wordObserver) n.sizePending = true;
       n.age = 0;
@@ -1107,7 +1108,7 @@ export function createFloatingText(ctx, shared = null) {
     if (awardLabel?.alive && awardLabel.awardUnit === unit && awardLabel.entity === player
         && awardLabel.generation === player.occupantGeneration && awardLabel.age <= (combat ? .38 : .15)) {
       awardLabel.scrap += amount;
-      awardLabel.label.textContent = '+' + awardLabel.scrap + ' ' + unit;
+      setText(awardLabel.label, '+' + awardLabel.scrap + ' ' + unit);
       awardLabel.age = 0;
       if (!wordObserver) awardLabel.sizePending = true;
       return;
