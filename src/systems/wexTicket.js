@@ -87,7 +87,7 @@ export function createWexTicket() {
       if (!this.state?.story) return;
       const flags = this._flag();
       if (!this._adventure() || flags?.[WEX_TICKET.flagId] === true) { this._removeOwned(); return; }
-      if (!this._entity() && this.helpers.spawnEntity) this.helpers.spawnEntity(wexTicketSpec());
+      if (!this._entity() && this.state?.restoreInProgress !== true && this.helpers.spawnEntity) this.helpers.spawnEntity(wexTicketSpec());
     },
     _collected(p) {
       if (!p || p.kind !== WEX_TICKET.kind || p.collectorId !== this.state?.playerId) return;

@@ -1455,6 +1455,7 @@ export const uniqueWrecks = {
     if (def.sectorId !== (this.state.world && this.state.world.currentSectorId)) return null;
     let entity = this._findLive(wreckId);
     if (!entity) {
+      if (this.state?.restoreInProgress === true) return null;
       if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
       const authored = promoteToAuthored({
         authoredWreckId: def.id,

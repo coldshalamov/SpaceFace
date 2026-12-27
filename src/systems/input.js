@@ -1779,6 +1779,10 @@ export const input = {
     // Every restore (including a quick-load into the same slot) retires the outgoing helm.
     // Do it as restore starts, never at flight entry: a fresh W during loading must survive.
     const offRestore = bus.on('save:restoring', () => {
+      // Sliced dispatch can deliver this after the restore already closed; the new
+      // helm owns the committed input by then, and retiring it would zero live flight.
+      const saveSys = this._inputContext?.registry?.get?.('save');
+      if (saveSys && saveSys._restoring !== true) return;
       releaseHullControls('input-context-changed');
       this._selPending.length = 0;
       this._tkPending.length = 0;
@@ -1820,7 +1824,7 @@ export const input = {
       // samples state.input during the pause must see the menu's truth. Held steering stays in
       // `_keys` so it resumes after the screen closes (ruling 2026-11-21); commands were cleared above.
       const committed = this.state && this.state.input;
-      if (committed) {
+      if (committed && this.state?.restoreInProgress !== true) {
         committed.moveX = 0;
         committed.moveZ = 0;
         committed.turnIntent = 0;
@@ -1891,9 +1895,15 @@ export const input = {
         if (swallowed[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
       }
       if (keys) for (const code in keys) {
-        if (keys[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
+        // A restore is custody, not a menu birth: a fire key held through Continue
+        // keeps firing exactly as straight play left it. Confirm codes stay fenced.
+        const restoreFire = _reason === 'input-context-changed'
+          && actionForCode(this.state, code) === 'fire' && !BIRTH_CONFIRM_CODES.has(code);
+        if (keys[code] && isBirthFencedCode(this.state, code) && !restoreFire) fence[code] = true;
       }
-      if (this._m0 === true || this._launchMouseHold === true) this._birthFenceMouse0 = true;
+      // Restore custody: a trigger held through Continue keeps firing (the mouse lane
+      // reports changes only, so fencing it here would strand the hold until re-press).
+      if (_reason !== 'input-context-changed' && (this._m0 === true || this._launchMouseHold === true)) this._birthFenceMouse0 = true;
     }
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
     const touchQuarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
@@ -1905,12 +1915,24 @@ export const input = {
     this._cancelPowerHolds(this.state);
     if (this._swallowedFlightKeys) this._swallowedFlightKeys = Object.create(null);
     if (keys) {
-      for (const code in keys) keys[code] = false;
+      for (const code in keys) {
+        // Restore custody: continuous holds (thrust/boost/brake/steering) and held fire
+        // survive Continue exactly; the capture lane only reports changes, so clearing
+        // them here would strand a still-held key until its next physical re-press. The
+        // rope key keeps its retire: its grammar re-derives the hold on the first tick.
+        if (_reason === 'input-context-changed') {
+          const action = actionForCode(this.state, code);
+          if (action === 'fire' || canResumeFlightHold(this.state, action)) continue;
+        }
+        keys[code] = false;
+      }
     }
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
-    this._m0 = false;
-    this._launchMouseHold = false;
+    if (_reason !== 'input-context-changed') {
+      this._m0 = false;
+      this._launchMouseHold = false;
+    }
     this._m1 = false;
     this._wheelLatches = Object.create(null);
     this._viewAim = null;
@@ -1921,7 +1943,10 @@ export const input = {
     if (committedInput && committedInput.pointerScreen) {
       committedInput.pointerScreen.active = false;
     }
-    if (committedInput) {
+    // Mid-restore the committed input already belongs to the incoming world (the
+    // restore replaces the input slice wholesale); zeroing it would erase the first
+    // post-load tick the restored slice just sampled.
+    if (committedInput && this.state?.restoreInProgress !== true) {
       committedInput.moveX = 0;
       committedInput.moveZ = 0;
       committedInput.turnIntent = 0;

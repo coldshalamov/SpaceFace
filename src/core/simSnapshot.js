@@ -372,8 +372,14 @@ function snapshotPhysicsRuntime(state) {
     schema: 'spaceface.physicsSnapshot.v1',
     backend: 'rapier-dynamic',
     ready: diag.sg02Ready === true,
+    // Body ids are owner-internal allocation counters: a restored world mints its
+    // records afresh (synthetic scenery ids included), so raw ids can never match
+    // uninterrupted play. Demote to the pose-order rank — live poses are the
+    // identity both worlds share, and the behaviour gate compares values honestly.
     bodies: Array.isArray(rows)
-      ? rows.map(snapshotSg02Body).sort((a, b) => a.id - b.id)
+      ? rows.map(snapshotSg02Body)
+        .sort((a, b) => a.x - b.x || a.z - b.z || a.yaw - b.yaw || a.vx - b.vx || a.vz - b.vz || a.wy - b.wy || a.id - b.id)
+        .map((body, index) => ({ ...body, id: index + 1 }))
       : [],
   };
 }

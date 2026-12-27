@@ -1225,8 +1225,8 @@
         "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
-        "src/save/saveSystem.js": 6488,
-        "src/systems/aftermathWrecks.js": 3992,
+        "src/save/saveSystem.js": 6671,
+        "src/systems/aftermathWrecks.js": 4016,
         "src/systems/alienEcology.js": 4354,
         "src/systems/asteroidSites.js": 5653,
         "src/systems/automation.js": 4439,
@@ -1243,12 +1243,12 @@
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6698,
         "src/systems/npcJobsRuntime.js": 7470,
-        "src/systems/onboarding.js": 4566,
+        "src/systems/onboarding.js": 4569,
         "src/systems/swarmBrood.js": 4741,
-        "src/systems/tetherGameplay.js": 4283,
+        "src/systems/tetherGameplay.js": 4287,
         "src/systems/traffic.js": 5114,
         "src/systems/weapons.js": 4619,
-        "src/systems/world.js": 9310,
+        "src/systems/world.js": 9324,
         "src/ui/asteroid/asteroidRenderer3d.js": 8856,
         "src/ui/asteroid/asteroidScreen.js": 3728,
         "src/ui/chart/chartMarks.js": 4313,
@@ -3368,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "F11 review repair: drop machine transient admission (shared site keys collapsed multi-machine sites), narrow plant props to adopting owners, cap transient admissions at the import limit (saveSystem 6487->6488, onboarding 4559->4566). Restored training/power-sit props re-stage; roster pruning re-opens adoption. Straight play unchanged."
+  "changeReason": "F11 Continue determinism packet: allocator/reserved-id rebuild order, dressing/catalog/gate twin suppression and adoption, input custody, runtime-slice stamps, projectile store admission and live-list flight, entity-index invalidation, fixed-body saved-row application, dormant-row rebuild inclusion, snapshot body-id pose-rank demotion, sparse scanner-custody purge. Straight play unchanged; tick-451 physics solver epsilons and dormant spinner yaw named in GOAL F11, baseline not repinned. (saveSystem 6488->6671, aftermathWrecks 3992->4016, onboarding 4566->4569, tetherGameplay 4283->4287, world 9310->9324)"
 }

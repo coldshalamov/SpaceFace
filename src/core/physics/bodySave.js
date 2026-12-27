@@ -231,9 +231,28 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     if (id == null) continue;
     const rec = byId.get(String(id));
     const entity = originals.get(rec?.entity), original = originalContracts.get(entity);
-    if (!entity || entity.alive === false || !rec.spec.dynamic
+    if (!entity || entity.alive === false
       || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+    if (!rec.spec.dynamic) {
+      // Fixed scenery keeps its authored pose on a scalar rebuild, but a body whose
+      // yaw the live world rotated (doors, gates, fixtures) saved its true pose in
+      // the row: re-apply translation and yaw so the restored world matches it.
+      const local0 = globalToFrame(saved, owner._frameOrigin, {});
+      const staged0 = rec.entity;
+      staged0.pos.x = saved.x; staged0.pos.z = saved.z;
+      if (staged0.prevPos && typeof staged0.prevPos === 'object') {
+        staged0.prevPos.x = saved.x; staged0.prevPos.z = saved.z;
+      }
+      staged0.rot = saved.yaw;
+      setBodyTranslationXYZ(rec.body, local0.x, 0, local0.z);
+      if (!rec.floorBody) setBodyYaw(rec.body, saved.yaw);
+      invalidatePreStepYaw(rec);
+      owner._setBodyPose(rec, local0.x, local0.z);
+      owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, saved.yaw, 0);
+      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, 0, 0, 0);
+      continue;
+    }
     // A row from before the shard key split names a shard by its parent boulder's key; the
     // explicit remap already proved which body it is, so that old key still matches it.
     if ((saved.entityType && entity.type !== saved.entityType)

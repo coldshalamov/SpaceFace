@@ -3207,7 +3207,24 @@ export const world = {
       // During Continue the envelope may carry earned station recoil/attachment state.
       // Materialize that exact carrier at the catalog's normal slot, so its bag/anchors
       // and the later persistent pass all refer to one body rather than a fresh twin.
-      const ent = spawnRestoredCatalogStation(this.state, this.helpers, st.id, sector.id, pos)
+      const existing = (this.state.entityList || []).find((e) => e?.alive !== false && e.type === 'station'
+        && e.data?.homeSectorId === sector.id
+        && (e.data?.stationId === st.id
+          || (st.id == null && e.pos && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 2)));
+      let ent = existing || null;
+      if (!ent && this.state?.restoreInProgress === true && st.id == null && this.state.restoreStationPosIds instanceof Map) {
+        const posIds = this.state.restoreStationPosIds;
+        let savedStationId = null;
+        for (let dx = -2; dx <= 2 && savedStationId == null; dx += 1) {
+          for (let dz = -2; dz <= 2; dz += 1) {
+            const hit = posIds.get(`${sector.id}|${Math.round(pos.x) + dx},${Math.round(pos.z) + dz}`);
+            if (hit != null) { savedStationId = hit; break; }
+          }
+        }
+        if (savedStationId != null) ent = { id: savedStationId, pos: { x: pos.x, z: pos.z }, data: {} };
+      }
+      ent = ent
+        || spawnRestoredCatalogStation(this.state, this.helpers, st.id, sector.id, pos)
         || this.helpers.spawnEntity(makeCatalogStationSpawnSpec(st, sector, pos, this._sectorOrigin(sector.id), {
           privateDock: st.id === TETHYS_BLACK_MARKET_RUN.stationId && !hasTethysBlackMarketAccess(this.state),
         }));
@@ -3835,6 +3852,20 @@ export const world = {
       const corridorBearingDeg = sectorOrigin && Number.isFinite(sectorOrigin.x)
         ? Math.atan2(sectorOrigin.z - pos.z, sectorOrigin.x - pos.x) * (180 / Math.PI)
         : null;
+      const existingGate = (this.state.entityList || []).find((e) => e?.alive !== false && e.type === 'station'
+        && e.data?.isGate === true && e.data?.gateTo === nbId && !!e.data?.isWormhole === !!opts.wormhole
+        && e.data?.homeSectorId === sector.id);
+      if (existingGate) {
+        active.gates.push({ id: existingGate.id, to: nbId, pos: { x: existingGate.pos.x, z: existingGate.pos.z }, wormhole: !!opts.wormhole });
+        return;
+      }
+      if (this.state?.restoreInProgress === true && this.state.restoreGateIds instanceof Map) {
+        const savedGateId = this.state.restoreGateIds.get(`${sector.id}|${nbId}|${opts.wormhole ? 1 : 0}`);
+        if (savedGateId != null) {
+          active.gates.push({ id: savedGateId, to: nbId, pos: { x: pos.x, z: pos.z }, wormhole: !!opts.wormhole });
+          return;
+        }
+      }
       const ent = this.helpers.spawnEntity({
         type: 'station', factionId: sector.factionId, pos,
         radius: collisionRadius, mass: 1e6, hull: 1e6, hullMax: 1e6, collides: true,

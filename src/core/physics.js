@@ -3,6 +3,7 @@ import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { bodyRestore } from './physics/bodyPlugins.js';
+import { normalizePhysicsSavePayload } from './physics/bodySave.js';
 import { registerOrchardPoseReader, isCurrentOrchardPoseReader } from './orchardPoseReader.js';
 export { readOrchardNativePose } from './orchardPoseReader.js';
 import { queryProxySweepCandidates, sweepCollisionProxyInto } from './collisionProxySweep.js';
@@ -653,6 +654,21 @@ export const physics = {
     }
     const activity = ensureActivityClassified(state);
     const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
+    // Dormant dressing rows can own saved bodies (spinning solid props whose live
+    // body outlived residency): the activity lists omit them, so their saved rows
+    // would orphan and the rebuilt world would re-author their poses. Include any
+    // dressing row the payload describes; sync ignores rows without a body spec.
+    const dressingById = state.world?.dressing?.byId;
+    if (dressingById && payload && typeof payload === 'object') {
+      const savedRows = normalizePhysicsSavePayload(payload)?.rows;
+      if (savedRows) {
+        const included = new Set(entities);
+        for (const savedId of savedRows.keys()) {
+          const row = dressingById.get(Number(savedId)) || dressingById.get(savedId);
+          if (row && !included.has(row)) { included.add(row); entities.push(row); }
+        }
+      }
+    }
     if (!current()) return 'superseded';
     // Recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
@@ -999,9 +1015,18 @@ export const physics = {
       return;
     }
 
-    if (this._nativeRestoreDeferred) return;
+    if (this._nativeRestoreDeferred) {
+      // Projectile flight is JS-owned (flyProjectiles), not native: keep rounds moving
+      // on any live tick even while the native restore is deferred, or they lag a tick
+      // behind straight play after every Continue.
+      if (dt > 0) this._integrateProjectiles(state, this._sg02, 1);
+      return;
+    }
     if (this._nativeRestorePending) this._finishNativeRestore(onStage);
-    if (this._nativeRestorePending) {this._diag.rapierReady=false;this._diag.sg02Ready=false;return;}
+    if (this._nativeRestorePending) {
+      if (dt > 0) this._integrateProjectiles(state, this._sg02, 1);
+      this._diag.rapierReady=false;this._diag.sg02Ready=false;return;
+    }
     if (!this._sg02?.orchardAuthorityAvailable()) {
       const retainedOwner=this._sg02,retainedWorld=retainedOwner?.world,retainedEpoch=this._sg02Token;
       const recovered=retainedOwner?.recoverOrchardFrame();
@@ -1040,6 +1065,12 @@ export const physics = {
     const previousTail = owner.completedOrchardTail();
     const nativeTickBefore = owner.tick;
     const sdiag = owner.step(dt, tick, SG02_STEP_SUMMARY_OPTIONS);
+    if (owner.tick === nativeTickBefore && dt > 0) {
+      // First step after a restore can complete zero native steps (boundary not yet
+      // ready): projectile flight is JS-owned, so keep rounds moving on the live tick
+      // instead of lagging one tick behind straight play after every Continue.
+      this._integrateProjectiles(state, owner, 1);
+    }
     if (owner.tick !== nativeTickBefore) {
       this._integrateProjectiles(state, owner, owner.tick - nativeTickBefore);
     }
@@ -1385,7 +1416,10 @@ export const physics = {
     ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
     ctx.store = projectileStoreFor(state);
     ctx.state = state;
-    flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
+    // The entity list is the always-current lane source: the type index reconciles at
+    // preStep, so on the first tick after a restore it still holds the outgoing world's
+    // rounds and respawned rounds would miss their first flight (and ttl) tick.
+    flyProjectiles(state.entityList, ctx);
   },
 
   sweepProjectiles(dt, state, profile = null, posesSynced = false) {

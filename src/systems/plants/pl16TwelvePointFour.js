@@ -59,6 +59,11 @@ export const pl16TwelvePointFour = {
 
     // The plaque in this town.
     let mark = this._markIds.get(sectorId) != null ? state.entities.get(this._markIds.get(sectorId)) : null;
+    if (!mark || mark.alive === false) {
+      mark = (state.entityList || []).find((e) => e?.alive !== false && e.data?.pl16Mark === true
+        && e.pos && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 2) || null;
+      if (mark && mark.id != null) this._markIds.set(sectorId, mark.id);
+    }
     if ((!mark || mark.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       mark = this.helpers.spawnEntity({
         type: 'prop', mass: 0, radius: 6, collides: false,

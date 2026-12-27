@@ -16,7 +16,7 @@ export function stableEntityKeyOf(entity) {
   if (d.asteroidSlotId != null) return 'asteroid:' + sector + ':' + (d.fieldId ?? '') + ':' + d.asteroidSlotId;
   if (d.opticStructureId != null) return 'optic:' + sector + ':' + d.opticStructureId + ':' + (d.opticCell ?? '');
   if (d.ecology && d.ecology.siteId != null) return 'ecology:' + d.ecology.siteId;
-  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId;
+  if (d.machine && d.machine.siteId != null) return 'machine:' + d.machine.siteId + ':' + (d.machine.kind ?? '');
   if (d.oneOffId != null) return 'oneoff:' + d.oneOffId;
   return null;
 }

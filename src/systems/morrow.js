@@ -106,6 +106,7 @@ export function createMorrow() {
         }
       }
       if (!found) found = this._entity();
+      if (!found && this.state?.restoreInProgress === true) return;
       if (!found && this.helpers.spawnEntity) found = this.helpers.spawnEntity(morrowEntitySpec(this.state.morrow));
       // Adopted/restored owned bodies need the same resident identity as newly minted ones.
       // The lean far row cannot retain our ritual/pose state; shelving it would mint a twin.

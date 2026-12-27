@@ -4298,7 +4298,9 @@ export const onboarding = {
       const raider = this._raidActor('raider');
       if (!raider || ob.beatDoneAt.raider != null) {
         // Any onboarding mark still up here is spent (the raid's own, or the berth just reached).
-        if (existing?.onboarding) {
+        // Mid-restore the cast is not adopted yet: the restored waypoint must survive until
+        // the stamp can re-derive it from the live cast, exactly as straight play left it.
+        if (existing?.onboarding && st.restoreInProgress !== true) {
           st.nav.waypoint = null;
         }
         return;
@@ -4357,7 +4359,7 @@ export const onboarding = {
     // The job pick waits at the same berth.
     else if (beat && beat.key === 'ticket') target = this._findHelios();
     if (!target || !target.pos) {
-      if (existing && existing.onboarding) st.nav.waypoint = null;
+      if (existing && existing.onboarding && st.restoreInProgress !== true) st.nav.waypoint = null;
       return;
     }
     // HUD mission tracker reads wp.reason || wp.label as the sole persistent actionable line
@@ -4371,6 +4373,7 @@ export const onboarding = {
   },
 
   _clearObjectiveWaypoint() {
+    if (this.state && this.state.restoreInProgress === true) return;
     const nav = this.state && this.state.nav;
     if (nav && nav.waypoint && nav.waypoint.onboarding) nav.waypoint = null;
   },

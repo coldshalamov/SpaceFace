@@ -100,6 +100,7 @@ export function createAnselsDish() {
       const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('dock:range', (p) => this._onDock(p));
+      on('save:loaded', () => { this._adoptRestoredProps(); });
       // The sector transition owns leaving: sector:exit drops the props, and sector:enter for
       // anywhere else drops what a chunked enter's drain ticks (still in Helios) set back out.
       on('sector:exit', () => this._drop());
@@ -109,8 +110,20 @@ export function createAnselsDish() {
     destroy: encounter.destroySession,
 
     _resetSession() {
-      this._drop();
+      if (!this._adoptRestoredProps()) this._drop();
       this._thanksNight = -1;
+    },
+
+    _adoptRestoredProps() {
+      const list = this.state?.entityList || [];
+      const sill = list.find((e) => e?.alive !== false && e.data?.plantsPl273Sill === true);
+      if (!sill) return false;
+      const bell = list.find((e) => e?.alive !== false && e.data?.plantsPl273Bell === true);
+      const dish = list.find((e) => e?.alive !== false && e.data?.plantsPl273Dish === true);
+      this._sillId = sill.id;
+      this._bellId = bell ? bell.id : null;
+      this._dishId = dish ? dish.id : null;
+      return true;
     },
 
     _drop() {

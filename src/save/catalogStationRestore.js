@@ -144,7 +144,8 @@ export function spawnRestoredCatalogStation(state, helpers, stationId, sectorId,
   // the next allocateEntityId throws.
   if (!(Number.isSafeInteger(spec.id) && spec.id > 0 && spec.id < Number.MAX_SAFE_INTEGER
     && !state.entities?.has(spec.id)
-    && !worldLedgerHoldsId(state.world, spec.id))) delete spec.id;
+    && (!worldLedgerHoldsId(state.world, spec.id)
+      || (state.restoreReservedEntityIds instanceof Set && state.restoreReservedEntityIds.has(spec.id))))) delete spec.id;
   if (!Number.isFinite(spec.ttl) || spec.ttl <= 0) spec.ttl = Infinity;
   spec.flags = { ...spec.flags, persistent: true, noInterp: true };
   const activity = spec.activity;

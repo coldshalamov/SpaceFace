@@ -48,7 +48,7 @@ export function createBracket() {
       on('entity:killed', p => this._killed(p));
       on('game:newGame', () => this.newGame());
       on('save:restoring', () => { this._restoring = true; this._cancel(false); });
-      on('save:loaded', () => { this._removeAll(); this._reset(); this._sync(); });
+      on('save:loaded', () => { this._reset(); this._adoptRestoredParts(); this._sync(); });
       on('sector:enter', () => {
         // A restore enters the sector before save:loaded rebuilds the court. Building here
         // would spawn one court only to remove it and spawn a second, leaving extra births
@@ -67,6 +67,12 @@ export function createBracket() {
       this._discovered = false; this._inside = false; this._quietSeconds = 0;
       this._gesture = ''; this._gestureAt = -100; this._goalAt = -100; this._goalX = 0;
       this._bumps = {}; this._restoring = false; this._lastSaveAt = -100; this._closedUntil = 0;
+    },
+    _adoptRestoredParts() {
+      for (const e of this.state?.entityList || []) {
+        const part = e?.alive && e.data?.bracketPart;
+        if (part === 'keeper' || part === 'ball' || STATIC_PARTS.includes(part)) this._ids[part] = e.id;
+      }
     },
     newGame() { this._removeAll(); this.state.bracket = freshBracketMemory(); this._reset(); },
     serialize() {

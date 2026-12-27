@@ -283,11 +283,16 @@ function attachSignalSubjects(own, step, oldId, newId) {
  * matches the remapped body — occupantGeneration excepted, a respawn legitimately re-mints
  * it. A bare numeric match never rebinds.
  */
+function signalStampHasDescriptor(stamp) {
+  return !!stamp && typeof stamp === 'object'
+    && ['role', 'factionId', 'name', 'kind', 'fieldId', 'asteroidSlotId', 'activityObjectSlotId']
+      .some((key) => stamp[key] != null);
+}
+
 function remappedEntityForRecord(state, record) {
   const stamp = record && record.entityStable && record.entityStable.stamp;
   if (!stamp || typeof stamp !== 'object') return null;
-  const hasDescriptor = ['role', 'factionId', 'name', 'kind', 'fieldId', 'asteroidSlotId', 'activityObjectSlotId']
-    .some((key) => stamp[key] != null);
+  const hasDescriptor = signalStampHasDescriptor(stamp);
   if (!hasDescriptor) return null;
   const remap = state && state.sessionEntityIdRemap;
   if (!remap || typeof remap.get !== 'function') return null;
@@ -341,6 +346,11 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     const current = record.entityStable ? recordEntity(state, record) : null;
     let entity = current;
     if (!entity && record.entityStable) entity = remappedEntityForRecord(state, record);
+    // A sparse transient stamp ({type, occupantGeneration} only) purges fail-closed
+    // on restore even when the respawned body carries the saved generation: it
+    // proves any same-type body, so custody must never resurrect on it.
+    if (entity && unresolved?.has(id) && record.entityStable && record.entityStable.durable !== true
+      && !signalStampHasDescriptor(record.entityStable.stamp)) entity = null;
     if (!entity) continue;
     // A restored body keeps its saved id but is stamped with a fresh occupant generation;
     // enter the plan so its stamp is refreshed instead of purging the custody as dead.
@@ -424,7 +434,9 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     const record = own.records[staleId];
     if (!record) { unresolved.delete(staleId); continue; }
     const entity = record.entityStable ? recordEntity(state, record) : null;
-    if (entity) { unresolved.delete(staleId); continue; }
+    if (entity && (record.entityStable && record.entityStable.durable !== true && !signalStampHasDescriptor(record.entityStable.stamp))) {
+      // Sparse transient custody: never resolved by stamp+number alone (see phase 1).
+    } else if (entity) { unresolved.delete(staleId); continue; }
     if (!allowTerminal || !record.entityStable) continue;
     if (record.entityStable.durable === true) {
       // Absence from the record's own materialized sector is proof of death; a different

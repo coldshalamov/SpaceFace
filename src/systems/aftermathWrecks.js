@@ -1336,7 +1336,11 @@ export const aftermathWrecks = {
       this._saveRestoring = false;
       this._spawned.clear();
       if (this._shards) this._shards.clear();
-      this._spawnForSector(this.state && this.state.world && this.state.world.currentSectorId);
+      // A marker whose kill-wreck sat on the deferred spawn lane at save time spawns
+      // on the first restored tick, not at the load boundary, so its allocation
+      // lands where the straight run's deferred job lands it.
+      if (this.state?.restoreInProgress === true) this._pendingLoadSpawn = true;
+      else this._spawnForSector(this.state && this.state.world && this.state.world.currentSectorId);
       if (this._siteAdmissionPending) {
         this._siteAdmissionPending = false;
         this.admitSiteWreck(WARM_FREIGHTER_HOST.siteId);
@@ -1412,6 +1416,23 @@ export const aftermathWrecks = {
     this._flushImpactChips();
     const sectorId = state && state.world && state.world.currentSectorId;
     if (!sectorId || this._saveRestoring) return;
+    if (this._pendingLoadSpawn) {
+      this._pendingLoadSpawn = false;
+      // Re-enqueue lane-pending kill wrecks so they mint on the deferred lane's
+      // own cadence, exactly as the straight run's queued jobs do.
+      if (this._pendingKillWrecks && this._pendingKillWrecks.size
+        && this.helpers && typeof this.helpers.deferEntitySpawnJob === 'function') {
+        for (const markerId of [...this._pendingKillWrecks]) {
+          const marker = this._markerById(markerId);
+          if (!marker) { this._pendingKillWrecks.delete(markerId); continue; }
+          this.helpers.deferEntitySpawnJob(() => {
+            if (this._pendingKillWrecks) this._pendingKillWrecks.delete(markerId);
+            this._materializeArenaKillWreck(marker, null, null, null);
+          });
+        }
+      }
+      this._spawnForSector(sectorId);
+    }
     this._reconcileSiteWreck();
     this._syncEcologyForSector(sectorId);
     this._driveScavengers(state, sectorId);
@@ -2862,7 +2883,7 @@ export const aftermathWrecks = {
     // Save restore re-enters the incoming sector before this system receives/deserializes the
     // incoming aftermath bag. Spawning in that window would materialize the outgoing run's markers
     // as orphaned, salvageable wrecks. The save:loaded edge below owns the one post-deserialize spawn.
-    if (this._saveRestoring) return 0;
+    if (this._saveRestoring || state?.restoreInProgress === true) return 0;
     if (!state || !sectorId || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return 0;
     // Explicit saved zero is unavailable, not proof of a kill receipt. Keep its
     // canonical row for diagnosis; never mint a healed body or a false retirement.
@@ -2913,6 +2934,7 @@ export const aftermathWrecks = {
         }
       }
       if (this._resolveBoundWreck(marker.markerId)) continue;
+      if (this._pendingKillWrecks?.has(marker.markerId)) continue;
       if (this._bodyDeferred(marker)) continue;
       // Markers retire mid-slice (salvage completion, arena cap) while this pass is
       // suspended — spawning for a dead marker leaves an orphan body that claims nothing.
@@ -3380,6 +3402,8 @@ export const aftermathWrecks = {
       // written before the field existed; deserialize defaults the absent key to {}.
       ...(own.patrolObservations && Object.keys(own.patrolObservations).length
         ? { patrolObservations: normalizePatrolObservations(own.patrolObservations) } : {}),
+      ...(this._pendingKillWrecks && this._pendingKillWrecks.size
+        ? { pendingKillWrecks: [...this._pendingKillWrecks] } : {}),
       causes: trimCauses(own.causes),
       ecology: serializeEcology(own.ecology),
     };
@@ -3404,6 +3428,8 @@ export const aftermathWrecks = {
     own.patrolObservations = normalizePatrolObservations(data && data.patrolObservations);
     own.causes = trimCauses(data && data.causes);
     own.ecology = serializeEcology(data && data.ecology);
+    this._pendingKillWrecks = new Set(Array.isArray(data?.pendingKillWrecks)
+      ? data.pendingKillWrecks.filter((x) => typeof x === 'string') : []);
     // The ambient-news throttle is session-transient; a rewind to an earlier save must not
     // inherit the outgoing session's timestamp (it would suppress publishes until simTime
     // overtook it).
