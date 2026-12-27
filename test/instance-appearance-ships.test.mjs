@@ -535,6 +535,31 @@ test('DRAW13 E lamp phase, flash and wear update only their own row', t => {
   assert.deepEqual(b.sfBodyPaint.data.array, other);
 });
 
+test('an arrival draws the baked prop once without reviving its original beacon geometry', () => {
+  const root = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial();
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  beacon.name = 'LOD0_Beacon_Amber';
+  beacon.isMesh = false;
+  beacon.userData.spacefaceStaticBatchProxy = true;
+  const batch = new THREE.Mesh(beacon.geometry.clone(), material);
+  root.add(beacon, batch);
+  const owner = { scene: new THREE.Scene(), cam: { obj: null }, renderer: { info: { render: { calls: 0 } } } };
+  for (const pooled of [false, true]) {
+    batch.isMesh = !pooled;
+    batch.userData.spacefaceInstanceProxy = pooled;
+    const drawn = [];
+    assert.ok(submitResidentPicture(owner, root, node => {
+      assert.ok(node.isMesh);
+      drawn.push(node.geometry.id);
+      owner.renderer.info.render.calls++;
+    }));
+    assert.deepEqual(drawn, [batch.geometry.id]);
+    assert.equal(batch.isMesh, !pooled);
+    assert.equal(beacon.isMesh, false);
+  }
+});
+
 test('a body carried for one more picture leaves out glass, which needs its own pass', () => {
   const root = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());

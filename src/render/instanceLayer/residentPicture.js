@@ -12,8 +12,10 @@ export function submitResidentPicture(owner, picture, draw, boundary = null) {
   finally { picture.parent = parent; }
   function submit(node) {
     if (!node.visible && node !== picture) return;
-    const proxy = node.geometry && node.material
-      && (node.userData.spacefaceInstanceProxy || node.userData.spacefaceStaticBatchProxy);
+    // Only an instance loan needs a direct draw when its carrier misses.
+    // A static batch already contains its source geometry. The source nodes
+    // stay attached for picking and bounds, and have no resident draw of their own.
+    const proxy = node.geometry && node.material && node.userData.spacefaceInstanceProxy;
     // Glass needs the copied picture behind it, which only its own pass prepares.
     if ((node.isMesh || proxy) && !node.userData.sharedContactShadow && !node.material?.transparent
         && !(node.material?.transmission > 0)) {
