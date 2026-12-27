@@ -30,13 +30,14 @@ export const COMMON_ROCK_MINERAL_SHEEN = Object.freeze([0.64, 0.60, 0.56]);
 
 // UV transforms live on the five shared geometries, not on the shared material. This keeps a single
 // draw-compatible material while ensuring the Rock023 microstructure is attached, deterministic,
-// and not stamped with the same whorl orientation on every body.
+// and not stamped with the same whorl orientation on every body. Rotate and offset the
+// scan to vary the grain. Excessively unequal axes stretched narrow ledges into broad stripes.
 export const COMMON_ROCK_UV_TRANSFORMS = Object.freeze([
-  Object.freeze({ scale: [1.38, 0.62], rotation: 0.02, offset: [0.08, 0.17] }),
-  Object.freeze({ scale: [0.74, 1.3], rotation: 0.43, offset: [0.31, 0.06] }),
-  Object.freeze({ scale: [1.08, 1.08], rotation: 1.08, offset: [0.13, 0.39] }),
-  Object.freeze({ scale: [1.56, 0.56], rotation: -0.28, offset: [0.42, 0.22] }),
-  Object.freeze({ scale: [0.86, 1.28], rotation: 0.76, offset: [0.24, 0.48] }),
+  Object.freeze({ scale: [1.38, 1.26], rotation: 0.02, offset: [0.08, 0.17] }),
+  Object.freeze({ scale: [1.22, 1.32], rotation: 0.43, offset: [0.31, 0.06] }),
+  Object.freeze({ scale: [1.28, 1.28], rotation: 1.08, offset: [0.13, 0.39] }),
+  Object.freeze({ scale: [1.50, 1.38], rotation: -0.28, offset: [0.42, 0.22] }),
+  Object.freeze({ scale: [1.26, 1.36], rotation: 0.76, offset: [0.24, 0.48] }),
 ]);
 
 const dot = (x, y, z, axis) => x * axis[0] + y * axis[1] + z * axis[2];

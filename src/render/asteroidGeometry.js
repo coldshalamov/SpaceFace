@@ -74,13 +74,14 @@ function indexRock(geometry, corners) {
   return geometry;
 }
 
-function applyBoxAsteroidUvs(geometry, scaleU = 0.5, scaleV = 0.5) {
+function applyBoxAsteroidUvs(geometry, scaleU, scaleV, followSurface) {
   const pos = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
   if (!pos || !uv) return;
   const ax = new THREE.Vector3(), bx = new THREE.Vector3(), cx = new THREE.Vector3();
   const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
   const verts = [ax, bx, cx];
+  const n = followSurface && geometry.attributes.normal.array;
   for (let i = 0; i + 2 < pos.count; i += 3) {
     ax.fromBufferAttribute(pos, i);
     bx.fromBufferAttribute(pos, i + 1);
@@ -88,7 +89,18 @@ function applyBoxAsteroidUvs(geometry, scaleU = 0.5, scaleV = 0.5) {
     e1.subVectors(bx, ax);
     e2.subVectors(cx, ax);
     fn.crossVectors(e1, e2);
-    const nx = Math.abs(fn.x), ny = Math.abs(fn.y), nz = Math.abs(fn.z);
+    let nx = Math.abs(fn.x), ny = Math.abs(fn.y), nz = Math.abs(fn.z);
+    if (n) {
+      // Follow the interpolated surface across small dents. Picking an axis
+      // from every individual face cuts the grain on shallow triangle edges.
+      // Keep steep faces on their own projection to bound foreshortening.
+      const j = i * 3;
+      const sx = Math.abs(n[j] + n[j+3] + n[j+6]);
+      const sy = Math.abs(n[j+1] + n[j+4] + n[j+7]);
+      const sz = Math.abs(n[j+2] + n[j+5] + n[j+8]);
+      const aligned = sy >= sx && sy >= sz ? ny : sx >= sz ? nx : nz;
+      if (aligned * aligned >= 0.25 * fn.lengthSq()) { nx = sx; ny = sy; nz = sz; }
+    }
     for (let k = 0; k < 3; k++) {
       const p = verts[k];
       let uRaw, vRaw;
@@ -197,10 +209,13 @@ export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
   if (geologyPbr) geo.setAttribute('sfGeologyPbr', new THREE.BufferAttribute(geologyPbr, 4));
 
   const family = def.variant === 'metal' || def.variant === 'crystal' || def.variant === 'exotic';
-  applyBoxAsteroidUvs(geo, isCommonRock ? 0.52 : family ? 0.25 : 0.5, isCommonRock ? 0.52 : 0.5);
-  const uvTransform = isCommonRock ? transformCommonRockUvs(geo, variantIdx) : null;
-  const creaseDegrees = isCommonRock || def.variant === 'crystal' ? 34 : isIce ? 30 : family ? 32 : 38;
+  // A chip inside a facet should not catch a separate specular rim on
+  // every triangle. Keep the hard breaks between displaced fracture planes.
+  const creaseDegrees = isCommonRock ? 38 : isIce ? 42 : def.variant === 'metal' ? 44
+    : def.variant === 'crystal' ? 34 : family ? 32 : 38;
   const surfaced = toCreasedNormals(geo, THREE.MathUtils.degToRad(creaseDegrees));
+  applyBoxAsteroidUvs(surfaced, isCommonRock ? 0.52 : family ? 0.25 : 0.5, isCommonRock ? 0.52 : 0.5, isCommonRock);
+  const uvTransform = isCommonRock ? transformCommonRockUvs(surfaced, variantIdx) : null;
   surfaced.userData.spacefaceGeology = isCommonRock ? {
     schema: 'spaceface.commonRockGeology.v4',
     surfaceRevision: 'bedded-fracture-mineral-v6',
@@ -213,7 +228,7 @@ export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
     deterministic: true,
     pbrAttribute: 'sfGeologyPbr',
     pbrAttributeChannels: ['ao', 'roughness', 'metalness', 'normalStrength'],
-    normalPolicy: '34-degree selective crease with smooth intra-plane normals',
+    normalPolicy: `${creaseDegrees}-degree selective crease with smooth intra-plane normals`,
   } : {
     schema: 'spaceface.asteroidSurfaceNormals.v1',
     typeId,

@@ -3,9 +3,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
+import jpeg from 'jpeg-js';
+import { ROCK_TRIPLANAR_FAMILIES } from '../src/render/rockTriplanar.js';
 
 import {
-  asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, createVisualFactory,
+  asteroidLeafResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, createVisualFactory,
 } from '../src/render/visualFactory.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import { buildAsteroidGeometry } from '../src/render/asteroidGeometry.js';
@@ -34,6 +37,55 @@ test('metal, crystal, exotic and ice rocks share the one triplanar surface famil
     keys.add(material.customProgramCacheKey());
   }
   assert.equal(keys.size, 1, 'one program for every triplanar rock');
+});
+
+test('Ceres metal, crystal and ice keep visible grain on a close pass', () => {
+  for (const typeId of ['ast_metallic', 'ast_crystalline', 'ast_icy']) {
+    const material = bodyMaterial(typeId);
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader, null);
+    const { sfTpTile, sfTpSat, sfTpContrast, sfTpFloor } = shader.uniforms;
+    const family = ROCK_TRIPLANAR_FAMILIES[material.userData.spacefaceTriplanarRock];
+    const scan = jpeg.decode(readFileSync(new URL('..' + family.files.baseColor, import.meta.url)));
+    assert.ok(scan.width * sfTpTile.value >= 25, typeId + ' needs at least 25 texels per world unit');
+
+    // A high-contrast grade on an already dark scan can replace almost every
+    // grain with the pigment floor. Measure the actual scan in linear light.
+    const linear = Array.from({ length: 256 }, (_, i) => new THREE.Color().setRGB(
+      i / 255, i / 255, i / 255, THREE.SRGBColorSpace).r);
+    let clipped = 0;
+    for (let i = 0; i < scan.data.length; i += 4) {
+      const r = linear[scan.data[i]], g = linear[scan.data[i+1]], b = linear[scan.data[i+2]];
+      const luma = .2126 * r + .7152 * g + .0722 * b;
+      const peak = luma + (Math.max(r, g, b) - luma) * sfTpSat.value;
+      if ((peak - .16) * sfTpContrast.value + .16 <= sfTpFloor.value) clipped++;
+    }
+    assert.ok(clipped < scan.width * scan.height * .20, typeId + ' loses the scan in the shadows');
+  }
+});
+
+test('common rock keeps the grain in proportion across the sloped faces of every bucket', () => {
+  const x = new THREE.Vector3(), y = new THREE.Vector3(), point = new THREE.Vector3();
+  const u = new THREE.Vector2(), v = new THREE.Vector2(), origin = new THREE.Vector2();
+  for (let variant = 0; variant < 5; variant++) {
+    const { geometry } = asteroidLeafResources('ast_common_rock', variant);
+    const { position, uv } = geometry.attributes, indices = geometry.index.array;
+    let worst = 1;
+    for (let i = 0; i < indices.length; i += 3) {
+      point.fromBufferAttribute(position, indices[i]);
+      origin.fromBufferAttribute(uv, indices[i]);
+      x.fromBufferAttribute(position, indices[i+1]).sub(point);
+      y.fromBufferAttribute(position, indices[i+2]).sub(point);
+      u.fromBufferAttribute(uv, indices[i+1]).sub(origin);
+      v.fromBufferAttribute(uv, indices[i+2]).sub(origin);
+      // Area-normalized stretch is r + 1/r, where r is the ratio of
+      // the two principal texel densities. This is independent of shape.
+      const area = Math.sqrt(x.lengthSq() * y.lengthSq() - x.dot(y) ** 2);
+      const stretch = u.lengthSq() * y.lengthSq() + v.lengthSq() * x.lengthSq() - 2 * u.dot(v) * x.dot(y);
+      worst = Math.max(worst, stretch / (area * Math.abs(u.cross(v))));
+    }
+    assert.ok(worst <= 2.25 + 1 / 2.25, 'stretched mineral grain on bucket ' + variant);
+  }
 });
 
 test('a tinted common rock is warmed with the same program axes as a live tinted rock', () => {

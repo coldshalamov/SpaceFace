@@ -32,14 +32,17 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // the substance, not like a white placeholder). Picked from the authored rock palettes beside these families.
   silicate: Object.freeze({ files: { baseColor: `${ROOT}silicate_basecolor.jpg`, normal: `${ROOT}silicate_normal.png` }, tile: 30, normal: 1.50, tint: [1.85, 1.80, 1.72], sat: 0.16, contrast: 1.48, rough: 0.92, ao: 1.30, ember: 0, metal: 0, frost: 0, floor: 0.10, rim: [0.35, 0.2, 0.08], flat: 0x6b665e }),
   slag: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.48, tint: [0.46, 0.45, 0.48], sat: 0.14, contrast: 1.60, rough: 0.70, ao: 1.30, ember: 3.8, metal: 0, frost: 0, floor: 0.050, rim: [0.062, 0.078, 0.135], flat: 0x4a4038 }),
-  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 26, normal: 1.55, tint: [1.36, 1.50, 1.70], sat: 0.20, contrast: 1.65, rough: 0.84, ao: 1.30, ember: 0, metal: 0.65, frost: 0, floor: 0.10, rim: [0.35, 0.2, 0.08], flat: 0x5b5650 }),
-  crystal: Object.freeze({ files: { baseColor: `${ROOT}crystal_basecolor.jpg`, normal: `${ROOT}crystal_normal.png` }, tile: 26, normal: 1.35, tint: [0.88, 0.84, 0.98], sat: 0.30, contrast: 1.62, rough: 0.84, ao: 1.25, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.060, 0.052, 0.120], flat: 0x4a4458 }),
+  // On the 512px ore scan the median linear value lies below the contrast pivot.
+  // Keep rust/grain through the shadows. A 0.10 floor at 1.65 contrast flattened
+  // three quarters of the scan, leaving only the glossy normal map on approach.
+  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 18, normal: 1.24, tint: [1.64, 1.66, 1.77], sat: 0.40, contrast: 1.10, rough: 0.86, ao: 1.18, ember: 0, metal: 0.65, frost: 0, floor: 0.044, rim: [0.35, 0.2, 0.08], flat: 0x5b5650 }),
+  crystal: Object.freeze({ files: { baseColor: `${ROOT}crystal_basecolor.jpg`, normal: `${ROOT}crystal_normal.png` }, tile: 19, normal: 1.24, tint: [0.88, 0.84, 0.98], sat: 0.33, contrast: 1.32, rough: 0.84, ao: 1.22, ember: 0, metal: 0, frost: 0, floor: 0.040, rim: [0.060, 0.052, 0.120], flat: 0x4a4458 }),
   exotic: Object.freeze({ files: null, alias: 'crystal', tile: 24, normal: 1.42, tint: [0.72, 0.68, 0.78], sat: 0.20, contrast: 1.68, rough: 0.84, ao: 1.30, ember: 0, metal: 0.20, frost: 0, floor: 0.042, rim: [0.075, 0.045, 0.125], flat: 0x4e3a4a }),
   // Solid ice rock, never glass: the tint stays near unity (the pale albedo already carries the
   // value, so a >1.4 multiplier blew it to blue-white), roughness sits with the other stone
   // families so the environment does not wash it into a hologram, and frost is a whisper on the
   // pale facets only — the tight rim (pow 3.4 below) is what separates it from space.
-  ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 30, normal: 1.25, tint: [0.88, 0.98, 1.10], sat: 0.50, contrast: 1.55, rough: 0.82, ao: 1.20, ember: 0, metal: 0, frost: 0.10, floor: 0.065, rim: [0.055, 0.09, 0.14], flat: 0x7496a8 }),
+  ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 20, normal: 1.25, tint: [0.88, 0.98, 1.10], sat: 0.50, contrast: 1.55, rough: 0.82, ao: 1.20, ember: 0, metal: 0, frost: 0.10, floor: 0.065, rim: [0.055, 0.09, 0.14], flat: 0x7496a8 }),
   cooked: Object.freeze({ files: null, alias: 'silicate', tile: 30, normal: 1.42, tint: [1.22, 0.88, 0.66], sat: 0.42, contrast: 1.50, rough: 0.88, ao: 1.22, ember: 1.15, metal: 0, frost: 0, floor: 0.050, rim: [0.080, 0.100, 0.172], flat: 0x5a473a }),
   // The exposed mineral holds the green volatile cue under Helios's amber light.
   gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.52, 1.38, 0.90], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
