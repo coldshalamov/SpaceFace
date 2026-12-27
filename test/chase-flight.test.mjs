@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { applyLaneCameraFrame, laneCameraFramePayload } from '../src/core/simLaneCommands.js';
+import { chaseBounds, isChaseFlight, levelChaseFlight, stepChaseFlight } from '../src/core/flight/chaseFlight.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { input } from '../src/systems/input.js';
+import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
+import { createInputTapeDriver } from '../src/testing/lab/inputTape.js';
+
+const dt = 1 / 60;
+
+function rig() {
+  const state = createGameState(173);
+  const ship = { id: 1, type: 'ship', isPlayer: true, alive: true, flags: {}, mass: 24, radius: 6,
+    hull: 100, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0,
+    boost: { max: 100, energy: 100 },
+    data: { defId: 'ship_kestrel' }, physicsBody: { schemaVersion: 1, radius: 6, mass: 24,
+      inertiaY: 48, dynamic: true, ccd: true, revision: 0 } };
+  Object.assign(state, { mode: 'flight', playerId: 1, entities: new Map([[1, ship]]), entityList: [ship],
+    player: { alive: true, tether: { active: false } }, ui: { screenStack: [] } });
+  Object.assign(state.settings.gameplay, { steeringView: 'racing', physicsBackend: 'rapier-dynamic' });
+  const bus = createBus();
+  const host = Object.assign(Object.create(input), { state, bus, _keys: {}, _ndc: { x: 0, y: 0 },
+    _screen: { x: 0, y: 0, active: false }, gamepad: null, touch: null,
+    helpers: { raycastToPlane: () => ({ x: 125, z: 73 }) } });
+  const flight = Object.create(flightV3);
+  flight.init({ state, bus });
+  function fly(...codes) {
+    host._keys = Object.fromEntries(codes.map(code => [code, true]));
+    state.tick++;
+    state.simTime += dt;
+    host.update(dt, state);
+    flight._stepCraft(ship, state.input, dt, state, true);
+    return consumePhysicsCommand(ship).control;
+  }
+  return { state, ship, host, fly };
+}
+
+test('manual chase converts W/S to dive/climb and A/D to bank plus physical steering', () => {
+  for (const sign of [-1, 1]) {
+    const { state, ship, fly } = rig();
+    assert.equal(fly().force.x, 0, 'changing views at rest never starts the engine');
+    const command = sign < 0 ? fly('KeyW', 'KeyA') : fly('KeyS', 'KeyD');
+    assert.equal(state.input.pitchIntent, sign);
+    assert.equal(state.input.moveZ, 0);
+    assert.equal(state.input.brake, false);
+    assert.ok(ship.pitch * sign > 0 && ship.vel.y * sign > 0);
+    assert.ok(ship.bank * sign > 0 && command.torque.y * sign > 0);
+    assert.ok(command.force.x > 0);
+    assert.ok(fly().force.x > 0, 'cruise continues after release');
+    fly('KeyX');
+    assert.equal(fly().force.x, 0, 'a stop disarms cruise');
+    assert.ok(fly('ShiftLeft').force.x > 0);
+    assert.equal(ship.flags.boosting, true);
+    state.ui.screenStack.push('pause');
+    fly();
+    assert.equal(state.input.pitchIntent, undefined);
+    assert.equal(ship._chaseThrottle, 0);
+  }
+});
+
+test('zoom override reaches the worker immediately, clears explicitly and respects race controls', () => {
+  const { state, fly, ship } = rig();
+  const camera = { zoomView: 'overhead', viewMix: 1 };
+  applyLaneCameraFrame(state, laneCameraFramePayload(camera));
+  fly('KeyW');
+  assert.equal(state.input.moveZ, 1);
+  assert.equal(state.input.pitchIntent, undefined);
+  camera.zoomView = null;
+  camera.viewMix = 0;
+  applyLaneCameraFrame(state, laneCameraFramePayload(camera));
+  state.settings.controls.bindings = { forward: ['KeyI'] };
+  fly('KeyI');
+  assert.equal(state.input.pitchIntent, -1);
+  ship.vel.x = 120;
+  fly('KeyS');
+  assert.equal(state.input.brake, false);
+  state.missions = { active: [{ type: 'race', status: 'active' }] };
+  assert.equal(isChaseFlight(state), false);
+  fly('KeyS');
+  assert.equal(state.input.brake, true);
+});
+
+test('chase bounds, level release and overhead return work across simulation rates', () => {
+  const heights = [];
+  for (const hz of [30, 60, 120]) {
+    const { ship, state } = rig();
+    ship.vel.x = 100;
+    const step = pitch => {
+      stepChaseFlight(ship, state, { turn: pitch, throttle: 0 }, pitch, 1 / hz, 1);
+      ship.pos.y += ship.vel.y / hz;
+    };
+    for (let i = 0; i < hz / 2; i++) step(1);
+    heights.push(ship.pos.y);
+    assert.ok(ship.pos.y > 15 && ship.bank > 0.85);
+    for (let i = 0; i < 3 * hz; i++) step(1);
+    assert.ok(ship.pos.y > 43 && ship.pos.y <= 45 && ship.pitch < 0.01);
+    for (let i = 0; i < hz; i++) step(0);
+    assert.ok(ship.pos.y < 25 && ship.bank === 0 && ship.pitch === 0);
+    for (let i = 0; i < 2 * hz; i++) {
+      levelChaseFlight(ship, 1 / hz);
+      ship.pos.y += ship.vel.y / hz;
+    }
+    assert.equal(ship._chaseFlight, false);
+    assert.ok(Math.abs(ship.pos.y) < 0.025 && ship.vel.y === 0);
+    state.run = { arenaId: FOUNDRY_ARENA_ID };
+    for (let i = 0; i < 2 * hz; i++) step(-1);
+    assert.equal(chaseBounds(state, ship).floorY, -17);
+    assert.ok(ship.pos.y >= -17 && ship.pos.y < -16);
+  }
+  assert.ok(Math.max(...heights) - Math.min(...heights) < 2);
+});
+
+test('an empty capacitor cannot start chase cruise', () => {
+  const { ship, fly } = rig();
+  ship.boost.energy = 0;
+  for (let i = 0; i < 30; i++) assert.equal(fly('ShiftLeft').force.x, 0);
+  assert.equal(fly().force.x, 0);
+});
+
+test('pitch and pointer height survive worker input, fixed-tick command record and sticky lab tape', () => {
+  const { state, host, fly } = rig();
+  host.helpers = {};
+  host._screen.active = true;
+  host.ingestLaneDomEvent({ type: 'cursorProjection', x: 15, y: -23, z: 72 });
+  fly('KeyS');
+  assert.deepEqual(state.input.aimWorld, { x: 15, y: -23, z: 72 });
+  const history = createInputCommandHistory({ capacity: 2 });
+  history.record(1, state.input);
+  const driver = createInputTapeDriver(history.toTape());
+  state.input.pitchIntent = 0;
+  driver.apply(state, 1, dt);
+  assert.equal(state.input.pitchIntent, 1);
+  assert.equal(state.input.aimWorld.y, -23);
+  state.input.pitchIntent = 0;
+  driver.resetFromTape(1, 1, state);
+  assert.equal(state.input.pitchIntent, 1);
+  host.ingestLaneDomEvent({ type: 'cursorProjection', x: 51, z: 94 });
+  fly();
+  assert.deepEqual(state.input.aimWorld, { x: 51, z: 94 });
+});
+
+test('linked controller sticks separate steering from aim while chasing', () => {
+  const { state, host, fly } = rig();
+  state.settings.controls.gamepad.scheme = 'twinstick';
+  host.gamepad = { isConnected: () => true, tick() {}, actions: {}, helmGestureEdge: true,
+    axes: { leftX: -0.6, leftY: 0.7, rightX: 1, rightY: 0 } };
+  fly();
+  assert.ok(state.input.turnIntent < 0 && state.input.pitchIntent > 0);
+  assert.equal(state.input.turnIntentFromAim, false);
+  assert.equal(state.input.aimFromStick, true);
+  assert.equal(state.input.brake, false);
+  host.gamepad.actions.brake = { pressed: true, held: true };
+  fly();
+  assert.equal(state.input.brake, true);
+});
+
+test('touch stick pull climbs during the camera blend and the Back button stops', () => {
+  const { state, host, fly } = rig();
+  state.camera = { viewMix: 0.1 };
+  const touch = host.touch = {};
+  enhanceMobileTouch(touch, { state }, {
+    doc: { body: { classList: { contains: () => false } }, documentElement: { dataset: {} } },
+    win: { innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 5 }, matchMedia: () => ({ matches: true }) },
+    mountView: () => ({ root: {}, render() {}, destroy() {}, cancelAll() {}, applyConfig() {} }),
+  });
+  touch.autoDetect();
+  const model = touch.mobile.model;
+  model.begin(1, 'stick', 100, 200, 0, 70);
+  model.move(1, 100, 270, 100);
+  fly();
+  assert.equal(state.input.pitchIntent, 1);
+  assert.equal(state.input.brake, false);
+  model.begin(2, 'reverse', 200, 300, 120);
+  fly();
+  assert.equal(state.input.brake, true);
+  touch.destroy();
+});

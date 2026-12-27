@@ -122,6 +122,7 @@ export function laneCameraFramePayload(cam, aspect = null, fieldRunway = cam?.fi
   const focus = cam.focus;
   return {
     zoom: Number.isFinite(cam.zoom) ? cam.zoom : null,
+    zoomView: cam.zoomView === 'racing' || cam.zoomView === 'overhead' ? cam.zoomView : null,
     displayedZoom: Number.isFinite(cam.displayedZoom) ? cam.displayedZoom : null,
     speedZoomFactor: Number.isFinite(cam.speedZoomFactor) ? cam.speedZoomFactor : null,
     focusX: focus && Number.isFinite(focus.x) ? focus.x : null,

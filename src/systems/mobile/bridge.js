@@ -4,6 +4,7 @@ import { TOUCH_ACTIONS } from './catalog.js';
 import { createTouchReducer, resolveDeckActions } from './laneTouchReducer.js';
 import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
+import { isChaseFlight } from '../../core/flight/chaseFlight.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
 import { HAPTIC_VERB_PULSES, hullTrickPulse, normalizeHapticLevel } from '../gamepad.js';
 
@@ -255,10 +256,17 @@ export function enhanceMobileTouch(touch, ctx = {}, {
         ? { x: world.x, z: world.z, active: true } : null;
     }
     frame.linePointer = linePointer;
-    const direction = mix < 1 && frame.flight.magnitude > 0
+    const chase = isChaseFlight(live);
+    const direction = !chase && mix < 1 && frame.flight.magnitude > 0
       ? screenDirection(frame.flight.x, frame.flight.y, ctx.helpers, p, width, height) : null;
     const drive = steerToward(direction, p?.rot || 0, frame.flight.magnitude);
-    if (mix > 0) {
+    if (chase) {
+      const { x, y, magnitude } = frame.flight;
+      drive.turn = magnitude ? x * magnitude : 0;
+      drive.thrust = magnitude ? -y * magnitude : 0;
+      if (frame.actions.reverse) frame.flight.brake = true;
+      if (frame.flight.brake) frame.flight.boost = false;
+    } else if (mix > 0) {
       const racing = racingTouchDrive(frame.flight);
       drive.turn += (racing.turn - drive.turn) * mix;
       drive.thrust += (racing.thrust - drive.thrust) * mix;
@@ -268,11 +276,11 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     // ship backs away along its tail, a thumb on the stick still swings the nose, and the
     // input merge brakes a forward glide before it backs up, as it does for S. A resting stick
     // thumb's hold-still brake gives way to the deliberate press.
-    if (frame.actions.reverse) {
+    if (!chase && frame.actions.reverse) {
       drive.thrust = -1; drive.brake = false;
       frame.flight.brake = false;
     }
-    if (mix >= 0.5) {
+    if (!chase && mix >= 0.5) {
       frame.flight.brake = drive.brake;
       frame.flight.boost = frame.flight.boost && !drive.brake && drive.thrust > 0.1;
     }

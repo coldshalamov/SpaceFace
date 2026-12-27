@@ -24,6 +24,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
 
 import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
+import { isChaseFlight, levelChaseFlight, stepChaseFlight } from '../core/flight/chaseFlight.js';
 import { cancelPhaseBlink, stepPhaseBlink } from './phaseBlink.js';
 // FB-095: _diag.tickMs is diagnostics-only — it reads the classified instrumentation clock
 // (perfNow in perfRuntime) so this simulation owner never touches wall time itself.
@@ -477,6 +478,7 @@ export const flightV3 = {
           st.input.moveX = 0;
           st.input.moveZ = 0;
           st.input.turnIntent = 0;
+          delete st.input.pitchIntent;
           st.input.boost = false;
           st.input.brake = false;
           if (st.input.actions) st.input.actions.brake = false;
@@ -569,6 +571,7 @@ export const flightV3 = {
       player._wasBoosting = player.flags.boosting;
     } else if (player) {
       settleBank(player, dt);
+      levelChaseFlight(player, dt);
       this._cancelPlayerBoost(player);
       cancelPhaseBlink(player);
       this._clearSwingCommit();
@@ -629,6 +632,15 @@ export const flightV3 = {
     const maneuvers = !saucer && state.heroManeuverRuntime;
     const maneuverIntent = maneuvers?.heroManeuverIntent;
     const heroManeuverActive = currentManeuver(maneuverIntent, entity, state);
+    const cryoScale = helmControlScaleFromCombat(state, entity.id);
+    const chase = !saucer && !gridHeld && !heroManeuverActive && !autopilot?.active
+      && !rawInput?.blocked && !rawInput?.autopark && Number.isFinite(rawInput?.pitchIntent)
+      && playerFlightControlsActive(state, entity) && isChaseFlight(state);
+    if (chase) {
+      stepChaseFlight(entity, state, input, rawInput?.pitchIntent, dt, cryoScale);
+    } else {
+      levelChaseFlight(entity, dt);
+    }
     const pinballBoostRequest = maneuvers?.heroManeuverBoost;
     const pinballBoostActive = currentManeuver(pinballBoostRequest, entity, state)
       && pinballBoostRequest.suppressBoost === true;
@@ -733,7 +745,11 @@ export const flightV3 = {
     input.manualReverse = manualHelm;
     const freeBoost = boosting && manualHelm && !input.brake && !requestedTravelBurn
       && !tether?.active && !Number.isFinite(entity.boost._burnDir);
-    if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
+    if (freeBoost && chase && input.strafe === 0 && input.throttle >= 0) {
+      // Only a paid boost may launch from rest. A dry Shift hold cannot light cruise.
+      entity._chaseThrottle = 0.68;
+      input.throttle = 1;
+    } else if (freeBoost && input.throttle === 0 && input.strafe === 0) input.throttle = 1;
     profile = boostProfile(profile, entity, state, dt, boosting, freeBoost && input.throttle > 0);
     applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
     // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
@@ -805,7 +821,6 @@ export const flightV3 = {
     input.poweredBoost = boosting && !gridHeld && !saucer && !heroManeuverActive
       && !autopilot?.active && !input.brake && input.throttle > 0 && input.travelDrive?.state !== 'engaged';
     const result = stepCraftDrive(resultSlot, dt, body, body, input, profile, flightEnvironment(state, profile), writeControl);
-    const cryoScale = helmControlScaleFromCombat(state, entity.id);
     if (saucer) {
       const automatic = !!(autopilot?.active);
       const controls = playerFlightControlsActive(state, entity) && !gridHeld;
@@ -847,7 +862,7 @@ export const flightV3 = {
       };
     }
     if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
-    finishDrive(entity, input, result, profile, dt, boosting);
+    finishDrive(entity, input, result, profile, dt, boosting, entity, chase);
     if (saucer) entity.bank = 0;
     const frame = entity._flightFrame || (entity._flightFrame = {});
     frame.autopursuit = null;
@@ -1633,7 +1648,7 @@ function applyRoll(entity, body, state, roll) {
   if (roll.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
 }
 
-function finishDrive(entity, input, result, profile, dt, boosting, motion = entity) {
+function finishDrive(entity, input, result, profile, dt, boosting, motion = entity, chase = false) {
   result.runtime.previousBoost = !!input.boost;
   (entity.flags ||= {}).boosting = boosting;
   result.telemetry.mode = input.assistMode;
@@ -1649,7 +1664,7 @@ function finishDrive(entity, input, result, profile, dt, boosting, motion = enti
   if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
   if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
   if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
-  updateBank(entity, dt, profile, motion, motion === entity ? undefined : result.telemetry.forwardSpeed);
+  if (!chase) updateBank(entity, dt, profile, motion, motion === entity ? undefined : result.telemetry.forwardSpeed);
 }
 
 function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
@@ -2134,6 +2149,7 @@ function hasManualFlightInput(input) {
   // ("interrupted: manual") a moment after it began. Keys, strafe, thrust, boost and brake cancel.
   const turnIsHand = input.turnIntentFromAim !== true;
   return Math.abs(finite(input.moveX ?? input.strafe, 0)) > 0.08 ||
+    Math.abs(finite(input.pitchIntent)) > 0.08 ||
     Math.abs(finite(input.moveZ ?? input.throttle, 0)) > 0.08 ||
     (turnIsHand && Math.abs(finite(input.turnIntent ?? input.turn, 0)) > 0.08) ||
     !!input.boost ||

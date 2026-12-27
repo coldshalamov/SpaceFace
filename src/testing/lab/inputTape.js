@@ -3,6 +3,17 @@
 
 import { transitionFlightKeyState } from '../../systems/input.js';
 import { createMasslineInputGrammar } from '../../systems/masslineInputGrammar.js';
+import { isChaseFlight } from '../../core/flight/chaseFlight.js';
+
+function verticalStick(state, frame, derived) {
+  if (isChaseFlight(state)) {
+    state.input.pitchIntent = finite(frame.pitchIntent, -derived.moveZ);
+    state.input.moveZ = finite(frame.moveZ, 0);
+  } else {
+    delete state.input.pitchIntent;
+    state.input.moveZ = finite(frame.moveZ, derived.moveZ);
+  }
+}
 
 /**
  * Normalize compiled tape into per-tick buckets (events ordered by sequence, frames last-wins).
@@ -154,7 +165,6 @@ export function createInputTapeDriver(tape, options = {}) {
         const frameInput = (frame && frame.input) || {};
         const derived = deriveAxesFromKeys(keys);
         const moveX = finite(frameInput.moveX, derived.moveX);
-        const moveZ = finite(frameInput.moveZ, derived.moveZ);
         const turnIntent = finite(frameInput.turnIntent, derived.turnIntent);
         const boost = frameInput.boost != null ? !!frameInput.boost : derived.boost;
         const fire = frameInput.fire != null ? !!frameInput.fire : !!keys.KeyJ;
@@ -166,7 +176,7 @@ export function createInputTapeDriver(tape, options = {}) {
         state.input = state.input || {};
         state.input.moveX = moveX;
         state.input.saucerViewYaw = finite(frameInput.saucerViewYaw, null);
-        state.input.moveZ = moveZ;
+        verticalStick(state, frameInput, derived);
         state.input.turnIntent = turnIntent;
         state.input.boost = boost;
         state.input.fire = fire;
@@ -179,6 +189,7 @@ export function createInputTapeDriver(tape, options = {}) {
           x: origin.x + Math.cos(aimAngle) * 1000,
           z: origin.z + Math.sin(aimAngle) * 1000,
         };
+        if (Number.isFinite(frameInput.aimWorldY)) state.input.aimWorld.y = frameInput.aimWorldY;
         state.input.actions = state.input.actions || {};
         state.input.actions.reelDelta = reelDelta;
         // Held lash like masslineHeld: frame input wins; else a real Quote hold.
@@ -230,7 +241,6 @@ export function createInputTapeDriver(tape, options = {}) {
       // Axes: frame input wins when authored; otherwise derive from held keys.
       const derived = deriveAxesFromKeys(keys);
       const moveX = finite(frameInput.moveX, derived.moveX);
-      const moveZ = finite(frameInput.moveZ, derived.moveZ);
       const turnIntent = finite(frameInput.turnIntent, derived.turnIntent);
       const boost = frameInput.boost != null ? !!frameInput.boost : derived.boost;
       const fire = frameInput.fire != null ? !!frameInput.fire : !!keys.KeyJ;
@@ -240,7 +250,7 @@ export function createInputTapeDriver(tape, options = {}) {
       state.input = state.input || {};
       state.input.moveX = moveX;
       state.input.saucerViewYaw = finite(frameInput.saucerViewYaw, null);
-      state.input.moveZ = moveZ;
+      verticalStick(state, frameInput, derived);
       state.input.turnIntent = turnIntent;
       state.input.boost = boost;
       state.input.fire = fire;
@@ -253,6 +263,7 @@ export function createInputTapeDriver(tape, options = {}) {
         x: origin.x + Math.cos(aimAngle) * 1000,
         z: origin.z + Math.sin(aimAngle) * 1000,
       };
+      if (Number.isFinite(frameInput.aimWorldY)) state.input.aimWorld.y = frameInput.aimWorldY;
 
       state.input.actions = state.input.actions || {};
       state.input.actions.reelDelta = reelDelta;
@@ -294,7 +305,7 @@ export function createInputTapeDriver(tape, options = {}) {
 
       return {
         moveX,
-        moveZ,
+        moveZ: state.input.moveZ,
         turnIntent,
         boost,
         fire,

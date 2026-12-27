@@ -74,6 +74,7 @@ const AXIS_KEYS = Object.freeze([
   'moveZ',
   'turnIntent',
   'aimWorldX',
+  'aimWorldY',
   'aimWorldZ',
   'aimAngle',
   'mouseNdcX',
@@ -82,6 +83,7 @@ const AXIS_KEYS = Object.freeze([
   'pointerScreenY',
   'pointerScreenActive',
   'saucerViewYaw',
+  'pitchIntent',
 ]);
 
 const AUTO_TARGET_KEYS = Object.freeze([
@@ -209,6 +211,7 @@ function packCommand(row, at, input) {
   row[at++] = finite(source.moveZ);
   row[at++] = finite(source.turnIntent);
   row[at++] = finite(aimWorld.x);
+  row[at++] = Number.isFinite(aimWorld.y) ? aimWorld.y : null;
   row[at++] = finite(aimWorld.z);
   row[at++] = finite(source.aimAngle);
   row[at++] = finite(mouseNdc.x);
@@ -217,6 +220,7 @@ function packCommand(row, at, input) {
   row[at++] = finite(pointer.y);
   row[at++] = pointer.active === true;
   row[at++] = Number.isFinite(source.saucerViewYaw) ? source.saucerViewYaw : null;
+  row[at++] = Number.isFinite(source.pitchIntent) ? source.pitchIntent : null;
 
   for (const key of ACTION_KEYS) row[at++] = commandValue(actions[key]);
   for (const key of MASSLINE_KEYS) row[at++] = commandValue(massline[key]);
@@ -268,6 +272,8 @@ export function projectInputCommandRecord(data, keys = null, authored = null) {
     gyreSnare: actions.gyreSnare === true,
   };
   if (Number.isFinite(axes.saucerViewYaw)) out.saucerViewYaw = axes.saucerViewYaw;
+  if (Number.isFinite(axes.pitchIntent)) out.pitchIntent = axes.pitchIntent;
+  if (Number.isFinite(axes.aimWorldY)) out.aimWorldY = axes.aimWorldY;
   if (authored && typeof authored === 'object') {
     if (Number.isFinite(authored.aimAngle)) out.aimAngle = Number(authored.aimAngle);
     if (typeof authored.masslineHeld === 'boolean') out.masslineHeld = authored.masslineHeld;

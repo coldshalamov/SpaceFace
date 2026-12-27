@@ -1,4 +1,5 @@
 import { isPlayerSaucer } from '../data/saucer.js';
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.js';
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
 import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
@@ -908,6 +909,11 @@ export function domKeyEvent(host, d = {}) {
   });
 }
 
+function copyAimHeight(to, from) {
+  if (Number.isFinite(from?.y)) to.y = from.y;
+  else if ('y' in to) delete to.y;
+}
+
 // Keep a stationary pilot's last deliberate point while the eye travels around
 // the ship. Run here after device arbitration, for both local and worker input.
 // Track the last sample separately because UI and lock-on may also read aimWorld.
@@ -939,6 +945,7 @@ function mouseAimDuringViewChange(host, state, player, fresh, pressed) {
   }
   if (Number.isFinite(fresh?.x) && Number.isFinite(fresh?.z)) {
     sample.x = fresh.x; sample.z = fresh.z;
+    copyAimHeight(sample, fresh);
     sample.sx = screen.x; sample.sy = screen.y;
   }
   return fresh;
@@ -971,18 +978,20 @@ function capturePointerWorldForHost(host, clientX, clientY, over = host._tetherP
       || shouldNeutralizeFlightInput(host.state, modalInputActive())) return null;
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
   const { width, height } = viewportSize();
-  let x, z;
+  let x, y, z;
   if (typeof host.helpers?.raycastToPlane === 'function') {
     const ndc = host._captureNdc || (host._captureNdc = { x: 0, y: 0 });
     ndc.x = width > 0 ? clientX / width * 2 - 1 : 0;
     ndc.y = height > 0 ? 1 - clientY / height * 2 : 0;
     const hit = host.helpers.raycastToPlane(ndc, host._captureHit || (host._captureHit = { x: 0, z: 0 }));
-    if (Number.isFinite(hit?.x) && Number.isFinite(hit?.z)) { x = hit.x; z = hit.z; }
+    if (Number.isFinite(hit?.x) && Number.isFinite(hit?.z)) { x = hit.x; y = hit.y; z = hit.z; }
   } else if (host._laneCursorProjection) {
     x = host._laneCursorProjection.x; z = host._laneCursorProjection.z;
+    y = host._laneCursorProjection.y;
   }
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const world = { x, z, active: true };
+  if (Number.isFinite(y)) world.y = y;
   const pick = host._inputContext?.registry?.get?.('ui')?.worldObject?.pointerPick?.(clientX, clientY);
   if (pick) {
     world.pickId = pick.pickId ?? null;
@@ -996,6 +1005,7 @@ function seatPointerWorld(host, d, world) {
   if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.z)) return false;
   const hit = host._laneCursorProjection || (host._laneCursorProjection = { x: 0, z: 0 });
   hit.x = world.x; hit.z = world.z;
+  copyAimHeight(hit, world);
   if (d.overFlightCanvas === false || d.neutralize === true || d.modalBlocked === true
       || host.state?.input?.autoFire) {
     host._laneTetherPointer = null;
@@ -1439,6 +1449,7 @@ export const input = {
         if (Number.isFinite(d.x) && Number.isFinite(d.z)) {
           const hit = this._laneCursorProjection || (this._laneCursorProjection = { x: 0, z: 0 });
           hit.x = d.x; hit.z = d.z;
+          copyAimHeight(hit, d);
         }
         this._laneTetherPointer = d.tetherPointer?.active === true ? d.tetherPointer : null;
         break;
@@ -1824,6 +1835,7 @@ export const input = {
         committed.moveX = 0;
         committed.moveZ = 0;
         committed.turnIntent = 0;
+        delete committed.pitchIntent;
         committed.fire = false;
         committed.boost = false;
         committed.brake = false;
@@ -1925,6 +1937,7 @@ export const input = {
       committedInput.moveX = 0;
       committedInput.moveZ = 0;
       committedInput.turnIntent = 0;
+      delete committedInput.pitchIntent;
       // Break-roll fields are present only while live (like viewAimHeld): clearing drops them.
       delete committedInput.breakStickX;
       delete committedInput.breakLeft;
@@ -2418,6 +2431,7 @@ export const input = {
       if (inp.pointerScreen) inp.pointerScreen.active = false;
       // No flight input while docked/modal: zero thrust/turn/fire but keep aim so the reticle rests.
       inp.moveX = 0; inp.moveZ = 0; inp.turnIntent = 0;
+      delete inp.pitchIntent;
       acts.directionalStick = false;
       delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
       inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
@@ -2498,7 +2512,7 @@ export const input = {
           && gp.actions && gp.actions[action] && gp.actions[action].held);
         const tpHeld = (action) => !!(tp && tp.actions && tp.actions[action] && tp.actions[action].held);
         htEdges.boost = this._held(state, 'boost') || padHeld('boost') || tpHeld('boost');
-        htEdges.brake = this._held(state, 'brake') || this._held(state, 'reverse')
+        htEdges.brake = this._held(state, 'brake') || (!isChaseFlight(state) && this._held(state, 'reverse'))
           || padHeld('brake') || tpHeld('brake');
         htEdges.gyreSnare = gyreHeldThroughModal;
         htEdges.massline = masslineHeldThroughModal;
@@ -2516,7 +2530,8 @@ export const input = {
     };
     // --- direction: yaw the nose + throttle forward/reverse along the nose (rebindable) ---
     const scheme = activeScheme(state);
-    const pilot = scheme === 'pilot';
+    const chase = isChaseFlight(state);
+    const pilot = chase || scheme === 'pilot';
     const up = this._held(state, 'forward');
     const down = this._held(state, 'reverse');
     const kbdBrakeHeld = this._held(state, 'brake');
@@ -2576,7 +2591,7 @@ export const input = {
       ? state.entities.get(state.playerId)
       : null;
     const padCfg = (state.settings && state.settings.controls && state.settings.controls.gamepad) || {};
-    const screenDrive = padCfg.scheme !== 'drive';
+    const screenDrive = !chase && padCfg.scheme !== 'drive';
     const linkedAim = padCfg.scheme === 'twinstick';
     // FB-004: response shaping applies to derived intents only — gp.axes keep the raw deadzoned
     // truth. 'linear' with sensitivity 1 reproduces the shipped numbers exactly.
@@ -2723,7 +2738,14 @@ export const input = {
     // Twin-stick keeps the authored drive vector under the brake — LB decomposes counter-
     // velocity below rather than forcing a flat reverse, and hard stick-down is a legit
     // drive direction, not the drive scheme's brake gesture.
-    inp.moveZ = kbdMoveZ || (gpBrake && !screenDrive ? -1 : gpMoveZ) || tpMoveZ;
+    if (chase) {
+      // Keep stick-down out of reverse, the S brake and the travel-burn cancel path.
+      inp.pitchIntent = -(kbdMoveZ || gpMoveZ || tpMoveZ) || 0;
+      inp.moveZ = 0;
+    } else {
+      delete inp.pitchIntent;
+      inp.moveZ = kbdMoveZ || (gpBrake && !screenDrive ? -1 : gpMoveZ) || tpMoveZ;
+    }
     // FB-113: opt-in press-to-toggle latches for the hold verbs. The raw samples above are
     // untouched — the latch only adds an alternative "held" after a fresh press edge, until the
     // next press or a context change (the neutralize branch drops every latch outright).
@@ -2762,7 +2784,7 @@ export const input = {
     // Explicit device input interrupts G-stick steering without switching off gun targeting.
     // Do not infer this from the auto pilot's axes one system later: those include reverse
     // components while turning and used to silently press the player's brake.
-    if (inp.autoFire || Object.prototype.hasOwnProperty.call(inp, 'manualFlightInput')) {
+    if (chase || inp.autoFire || Object.prototype.hasOwnProperty.call(inp, 'manualFlightInput')) {
       inp.manualFlightInput = !!(inp.brake || kbdTurn || kbdMoveX || kbdMoveZ
         || gpTurn || gpMoveZ || gpMoveX || tpTurn || tpMoveX || tpMoveZ);
     }
@@ -2827,6 +2849,7 @@ export const input = {
       inp.aimAngle = angle;
       aimWorld.x = p.pos.x + Math.cos(angle) * dist;
       aimWorld.z = p.pos.z + Math.sin(angle) * dist;
+      delete aimWorld.y;
       if (aimIsPad) inp.tetherPointer = { x: aimWorld.x, z: aimWorld.z, active: true };
       inp.mouseNdc.x = ax;
       inp.mouseNdc.y = ay;
@@ -2876,6 +2899,7 @@ export const input = {
       const aimNdc = keepBearing ? inp.mouseNdc : this._ndc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;
+      copyAimHeight(aimWorld, w);
       if (p && p.pos) inp.aimAngle = Math.atan2(w.z - p.pos.z, w.x - p.pos.x);
       inp.mouseNdc.x = aimNdc.x; inp.mouseNdc.y = aimNdc.y;
       const pointerScreen = inp.pointerScreen || (inp.pointerScreen = { x: 0, y: 0, active: false });

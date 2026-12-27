@@ -1,0 +1,86 @@
+import { clampNumber, damp, finite } from '../math.js';
+import { resolveCraftProportions } from '../craftProportions.js';
+import { arenaFloorLawFor } from '../../data/arenaFloorLaw.js';
+import { isPlayerSaucer } from '../../data/saucer.js';
+import { activeRaceMission, activeSteerLock, resolveSteeringView } from '../../systems/racingSteer.js';
+import { isRacingCorridorSession } from '../../world/racingCorridor.js';
+
+// A contract can put the camera at the stern without changing its planar helm.
+// Resolve the requested view, never the yaw or blend of the camera following it.
+export function isChaseFlight(state) {
+  if (resolveSteeringView(state) !== 'racing' || activeSteerLock(state) || isRacingCorridorSession(state)) return false;
+  const race = activeRaceMission(state);
+  if (race && (!race.params?.sectionMission || ['grid', 'chase'].includes(race.params.phase))) return false;
+  return !isPlayerSaucer(state.entities?.get?.(state.playerId));
+}
+
+const OPEN_SKY = Object.freeze({ floorY: -45, ceilingY: 45 });
+
+export function chaseBounds(state, entity) {
+  const deck = arenaFloorLawFor(state?.run?.arenaId);
+  let { floorY, ceilingY } = OPEN_SKY;
+  if (deck) {
+    // Match the Foundry keel collider. Leave a little daylight under the keel.
+    const radius = entity.physicsBody?.radius || entity.radius || 14;
+    const halfHeight = Math.max(6, (resolveCraftProportions(entity).height || 0.35) * radius);
+    floorY = Math.min(0, deck.floorTopY + halfHeight + 1);
+  }
+  for (const box of state?.depthBoxes || []) {
+    if (!box?.at || Math.abs(entity.pos.x - box.at.x) > box.halfX
+      || Math.abs(entity.pos.z - box.at.z) > box.halfZ || box.floorY > 0 || box.ceilingY < 0) continue;
+    floorY = Math.max(floorY, box.floorY);
+    ceilingY = Math.min(ceilingY, box.ceilingY);
+  }
+  return floorY === OPEN_SKY.floorY && ceilingY === OPEN_SKY.ceilingY ? OPEN_SKY : { floorY, ceilingY };
+}
+
+// Only the physics owner integrates position. Positive Y climbs, positive bank
+// lowers the right wing. This servo yields to contact impulses between ticks.
+export function stepChaseFlight(entity, state, input, pitchIntent, dt, authority) {
+  const y = finite(entity.pos.y);
+  const { floorY, ceilingY } = chaseBounds(state, entity);
+  const pitch = input.brake ? 0 : clampNumber(finite(pitchIntent), -1, 1) * authority;
+  const turn = input.turn;
+  const room = pitch > 0 ? ceilingY - y : y - floorY;
+  const bank = damp(finite(entity.bank), turn * 0.98 * authority, turn ? 9 : 12, dt);
+  entity.bank = Math.abs(bank) < 0.0005 ? 0 : bank;
+  // Feed the stick through immediately while the wings catch up. The existing
+  // drive kernel still limits yaw with the hull's own torque and turn authority.
+  input.turn = turn * (0.65 + 0.35 * Math.max(0, Math.sign(turn) * bank / 0.98));
+  const target = pitch * 0.54 * clampNumber(room / 12, 0, 1);
+  entity.pitch = damp(finite(entity.pitch), target, pitch ? 10 : 13, dt);
+  if (Math.abs(entity.pitch) < 0.0005) entity.pitch = 0;
+  const heading = finite(entity.rot);
+  const forward = finite(entity.vel.x) * Math.cos(heading) + finite(entity.vel.z) * Math.sin(heading);
+  const climb = Math.sin(entity.pitch) * clampNumber(forward + 36, 36, 116);
+  const recenter = clampNumber(-y * 1.3, -27, 27);
+  const desired = pitch ? climb : recenter;
+  entity.vel.y = clampNumber(damp(finite(entity.vel.y), desired, 13, dt),
+    Math.min(0, floorY - y) * 7, Math.max(0, ceilingY - y) * 7);
+  entity._chaseFlight = true;
+  entity._chaseFloorY = floorY;
+  entity._chaseCeilingY = ceilingY;
+
+  // The first deliberate steering gesture lights cruise. A full stop disarms
+  // it until the pilot flies again, even if still sliding after a brake tap.
+  if (input.brake || (state.input?.autoFire && state.input.autoTargetVector?.active && !state.input.manualFlightInput)) {
+    entity._chaseThrottle = 0;
+    return;
+  }
+  if (pitch || turn || entity._chaseThrottle) {
+    entity._chaseThrottle = damp(finite(entity._chaseThrottle), 0.68, 4, dt);
+  }
+  if (!input.throttle) input.throttle = finite(entity._chaseThrottle) * Math.cos(entity.pitch);
+}
+
+export function levelChaseFlight(entity, dt) {
+  if (!entity._chaseFlight) return;
+  entity._chaseThrottle = 0;
+  entity.pitch = damp(finite(entity.pitch), 0, 12, dt);
+  const y = finite(entity.pos.y);
+  entity.vel.y = clampNumber(-y * 8, -66, 66);
+  if (Math.abs(y) < 0.025 && Math.abs(entity.pitch) < 0.001) {
+    entity.vel.y = entity.pitch = 0;
+    entity._chaseFlight = false;
+  }
+}

@@ -628,6 +628,7 @@ function stampCursorWorld(d, aimSample) {
   const aim = typeof aimSample === 'function' ? aimSample() : aimSample;
   if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
   const world = { x: aim.x, z: aim.z };
+  if (Number.isFinite(aim.y)) world.y = aim.y;
   if (aim.active === true) world.active = true;
   if ('pickId' in aim) world.pickId = aim.pickId ?? null;
   if ('pickGeneration' in aim) world.pickGeneration = aim.pickGeneration ?? null;

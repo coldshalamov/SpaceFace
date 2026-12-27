@@ -312,6 +312,10 @@ export function applyLaneCameraFrame(state, p) {
   const cam = state.camera || (state.camera = {});
   let wrote = false;
   if (Number.isFinite(p.zoom)) { cam.zoom = p.zoom; wrote = true; }
+  if (p.zoomView === null || p.zoomView === 'racing' || p.zoomView === 'overhead') {
+    cam.zoomView = p.zoomView;
+    wrote = true;
+  }
   if (Number.isFinite(p.displayedZoom)) { cam.displayedZoom = p.displayedZoom; wrote = true; }
   if (Number.isFinite(p.speedZoomFactor)) { cam.speedZoomFactor = p.speedZoomFactor; wrote = true; }
   if (Number.isFinite(p.focusX)) { cam.focusX = p.focusX; wrote = true; }
