@@ -1266,6 +1266,10 @@ export const aftermathWrecks = {
     // immediateWreckPlan inside the same entity:killed emit and must stand down (deferred),
     // exactly as it does for a cinder capacity refusal.
     this._pendingKillWrecks = new Set();
+    // Enqueue-time cohort facts per pending marker (run/wave/settled), persisted
+    // so a save landing in the deferred window restores the same wreck facts
+    // the straight drain would have used.
+    this._pendingKillWreckFacts = new Map();
     this._saveRestoring = false;
     ensureAftermathState(this.state);
 
@@ -1410,6 +1414,7 @@ export const aftermathWrecks = {
     if (this._ecologyLiveToKey) this._ecologyLiveToKey.clear();
     if (this._pendingOffers) this._pendingOffers.clear();
     if (this._pendingKillWrecks) this._pendingKillWrecks.clear();
+    if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.clear();
   },
 
   update(_dt, state) {
@@ -1424,10 +1429,19 @@ export const aftermathWrecks = {
         && this.helpers && typeof this.helpers.deferEntitySpawnJob === 'function') {
         for (const markerId of [...this._pendingKillWrecks]) {
           const marker = this._markerById(markerId);
-          if (!marker) { this._pendingKillWrecks.delete(markerId); continue; }
+          if (!marker) {
+            this._pendingKillWrecks.delete(markerId);
+            if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.delete(markerId);
+            continue;
+          }
+          const facts = this._pendingKillWreckFacts ? this._pendingKillWreckFacts.get(markerId) : null;
           this.helpers.deferEntitySpawnJob(() => {
             if (this._pendingKillWrecks) this._pendingKillWrecks.delete(markerId);
-            this._materializeArenaKillWreck(marker, null, null, null);
+            if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.delete(markerId);
+            this._materializeArenaKillWreck(marker,
+              facts && facts.run ? { wave: facts.runWave } : null,
+              facts ? facts.runWave : null,
+              facts && facts.settled ? clonePlain(facts.settled) : null);
           });
         }
       }
@@ -2085,9 +2099,14 @@ export const aftermathWrecks = {
     const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
     if (typeof deferJob === 'function') {
       if (!this._pendingKillWrecks) this._pendingKillWrecks = new Set();
+      if (!this._pendingKillWreckFacts) this._pendingKillWreckFacts = new Map();
       this._pendingKillWrecks.add(marker.markerId);
+      this._pendingKillWreckFacts.set(marker.markerId, {
+        run: !!run, runWave, settled: settled ? clonePlain(settled) : null,
+      });
       deferJob(() => {
         if (this._pendingKillWrecks) this._pendingKillWrecks.delete(marker.markerId);
+        if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.delete(marker.markerId);
         this._materializeArenaKillWreck(marker, run, runWave, settled);
       });
       return null;
@@ -3404,6 +3423,12 @@ export const aftermathWrecks = {
         ? { patrolObservations: normalizePatrolObservations(own.patrolObservations) } : {}),
       ...(this._pendingKillWrecks && this._pendingKillWrecks.size
         ? { pendingKillWrecks: [...this._pendingKillWrecks] } : {}),
+      ...(this._pendingKillWreckFacts && this._pendingKillWreckFacts.size
+        ? { pendingKillWreckFacts: [...this._pendingKillWreckFacts].map(([markerId, f]) => ({
+            markerId, run: !!(f && f.run),
+            runWave: f && Number.isInteger(f.runWave) ? f.runWave : null,
+            settled: f && f.settled ? clonePlain(f.settled) : null,
+          })) } : {}),
       causes: trimCauses(own.causes),
       ecology: serializeEcology(own.ecology),
     };
@@ -3430,6 +3455,14 @@ export const aftermathWrecks = {
     own.ecology = serializeEcology(data && data.ecology);
     this._pendingKillWrecks = new Set(Array.isArray(data?.pendingKillWrecks)
       ? data.pendingKillWrecks.filter((x) => typeof x === 'string') : []);
+    this._pendingKillWreckFacts = new Map(
+      (Array.isArray(data?.pendingKillWreckFacts) ? data.pendingKillWreckFacts : [])
+        .filter((f) => f && typeof f.markerId === 'string')
+        .map((f) => [f.markerId, {
+          run: f.run === true,
+          runWave: Number.isInteger(f.runWave) ? f.runWave : null,
+          settled: f.settled && typeof f.settled === 'object' ? clonePlain(f.settled) : null,
+        }]));
     // The ambient-news throttle is session-transient; a rewind to an earlier save must not
     // inherit the outgoing session's timestamp (it would suppress publishes until simTime
     // overtook it).
@@ -4010,6 +4043,7 @@ export const aftermathWrecks = {
     if (this._ecologyLiveToKey) this._ecologyLiveToKey.clear();
     if (this._pendingOffers) this._pendingOffers.clear();
     if (this._pendingKillWrecks) this._pendingKillWrecks.clear();
+    if (this._pendingKillWreckFacts) this._pendingKillWreckFacts.clear();
   },
 };
 

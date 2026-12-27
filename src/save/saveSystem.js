@@ -3348,6 +3348,8 @@ export const save = {
         for (const key of SAVED_RUNTIME_STAMP_KEYS) {
           if (key in d) subset[key] = clonePlain(d[key]);
         }
+        subset._stableKey = stableEntityKeyOf(saved);
+        subset._occupantGeneration = Number.isSafeInteger(saved.occupantGeneration) ? saved.occupantGeneration : null;
         state.restoreRuntimeStamps.set(saved.id, subset);
       }
       if (saved.type !== 'station') continue;
@@ -3365,6 +3367,8 @@ export const save = {
       for (const key of SAVED_RUNTIME_STAMP_KEYS) {
         if (key in savedPlayerRow.data) subset[key] = clonePlain(savedPlayerRow.data[key]);
       }
+      subset._stableKey = stableEntityKeyOf(savedPlayerRow);
+      subset._occupantGeneration = Number.isSafeInteger(savedPlayerRow.occupantGeneration) ? savedPlayerRow.occupantGeneration : null;
       state.restoreRuntimeStamps.set(savedPlayerRow.id, subset);
     }
     const reserved = (savedPersistentList || []).filter((s) => s && Number.isSafeInteger(s.id) && s.id > 0 && s.id < Number.MAX_SAFE_INTEGER).map((s) => s.id);
@@ -3402,6 +3406,10 @@ export const save = {
       delete state.restoreEnvelopeRecordIds;
       delete state.restoreEnvelopeStations;
       delete state.restoreReservedEntityIds;
+      delete state.restoreGateIds;
+      delete state.restoreStationPosIds;
+      delete state.restoreChunkReservedIds;
+      delete state.restoreRuntimeStamps;
       delete state.restoreInProgress;
       let drainedRunTransition = null;
       if (pendingRunTransition) {
@@ -4188,10 +4196,16 @@ export const save = {
       for (const [savedId, subset] of state.restoreRuntimeStamps) {
         const entity = state.entities.get(savedId);
         if (!entity || entity.alive === false) continue;
+        // Squatter guard: when reclaim failed, the saved id may sit on an unrelated
+        // chunked body — never stamp saved runtime keys onto it.
+        if (subset._stableKey && stableEntityKeyOf(entity) !== subset._stableKey) continue;
         if (!entity.data || typeof entity.data !== 'object') entity.data = {};
         for (const key of SAVED_RUNTIME_STAMP_KEYS) {
           if (key in subset) entity.data[key] = clonePlain(subset[key]);
           else delete entity.data[key];
+        }
+        if (entity.type !== 'station' && Number.isSafeInteger(subset._occupantGeneration)) {
+          entity.occupantGeneration = subset._occupantGeneration;
         }
       }
     }

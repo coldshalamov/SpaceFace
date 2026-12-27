@@ -321,7 +321,7 @@ export function flyProjectiles(list, ctx) {
   // live round in the lane falls back to the full lane walk for this call.
   const laneUncovered = !!(lane && lane.some((e) => e && e.alive && e.type === 'projectile'
     && e.physicsBody !== false && e.vel
-    && (e._slot == null || store.entities[e._slot] !== e || !store.active.includes(e))));
+    && (e._slot == null || store.entities[e._slot] !== e || !store.activePos.has(e))));
   const useOrdered = !laneUncovered && store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
   // The owned inbox and the numeric kernel never replace a projectile.
   // A callback, custom kernel or excluded ordnance keeps the validating walk.

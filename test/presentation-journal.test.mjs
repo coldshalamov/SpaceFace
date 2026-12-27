@@ -263,6 +263,24 @@ test('PresentationJournal overflow is explicit and a full rebuild republishes th
   assert.equal(journal.getDiagnostics().lastRebuildRecordCount, 2);
 });
 
+test('PresentationJournal rebuild tolerates a dressing twin sharing the respawned entity id', () => {
+  // Restore can leave a dormant dressing twin holding the same id as the
+  // respawned entity; the first publisher wins instead of failing the roster.
+  const journal = createPresentationJournal(16);
+  const wreck = entity(7, { type: 'wreck', x: 10, z: 20 });
+  const twin = entity(7, { type: 'fx', x: 99, z: 99 });
+  const other = entity(8, { type: 'ship', x: 1, z: 2 });
+  journal.requestRebuild('save-loaded');
+
+  assert.equal(journal.rebuildFrom([wreck, twin, other], 5), true);
+  assert.equal(journal.needsRebuild(), false);
+  assert.equal(journal.getDiagnostics().lastRebuildRecordCount, 2);
+  const spawn = readRecord(journal, journal.getLastRebuildStart() + 1);
+  assert.equal(spawn.kind, PRESENTATION_JOURNAL_KINDS.SPAWN);
+  assert.equal(spawn.entityId, 7);
+  assert.equal(spawn.entityType, 'wreck');
+});
+
 test('PresentationJournal rebuild failure stays diagnostic and does not throw into simulation', () => {
   const journal = createPresentationJournal(1);
   const first = entity(1);

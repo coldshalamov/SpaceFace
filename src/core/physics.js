@@ -668,6 +668,9 @@ export const physics = {
       }
       admittedDressingRows.length = 0;
     };
+    // The finally also covers throws and generator abandonment parked at a
+    // paced yield: dormant-row admission stamps must never leak.
+    try {
     if (dressingById && payload && typeof payload === 'object') {
       const savedRows = normalizePhysicsSavePayload(payload)?.rows;
       if (savedRows) {
@@ -733,6 +736,9 @@ export const physics = {
     if (!state.physicsRuntime) state.physicsRuntime = {};
     state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
     return true;
+    } finally {
+      restoreAdmittedDressingRows();
+    }
   },
 
   _finishNativeRestore(onStage = null) {

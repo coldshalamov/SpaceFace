@@ -1783,7 +1783,7 @@ export const input = {
       // helm owns the committed input by then, and retiring it would zero live flight.
       const saveSys = this._inputContext?.registry?.get?.('save');
       if (saveSys && saveSys._restoring !== true) return;
-      releaseHullControls('input-context-changed');
+      releaseHullControls('restore-custody');
       this._selPending.length = 0;
       this._tkPending.length = 0;
       this._laneCursorProjection = null;
@@ -1870,7 +1870,7 @@ export const input = {
     this._reelNotchS = 0;
     const keys = this._keys;
     this._edgeBuffer?.clear();
-    if (_reason === 'input-context-changed' || _reason === 'graphics-context-lost'
+    if (_reason === 'input-context-changed' || _reason === 'restore-custody' || _reason === 'graphics-context-lost'
         || _reason === 'graphics-context-restored' || _reason === 'input-overflow' || _reason === 'new-game') {
       clearFlightEdges(this, _reason);
     } else dropUnreleasedHeldEdges(this, keys, _reason);
@@ -1888,7 +1888,7 @@ export const input = {
       if (i >= 0) this._selPending.splice(i, 1);
     }
     // Remember held fire before clearing the outgoing keys. Blur still allows repeat rearming.
-    if (_reason === 'new-game' || _reason === 'input-context-changed') {
+    if (_reason === 'new-game' || _reason === 'input-context-changed' || _reason === 'restore-custody') {
       const fence = birthFenceKeys(this);
       const swallowed = this._swallowedFlightKeys;
       if (swallowed) for (const code in swallowed) {
@@ -1897,13 +1897,13 @@ export const input = {
       if (keys) for (const code in keys) {
         // A restore is custody, not a menu birth: a fire key held through Continue
         // keeps firing exactly as straight play left it. Confirm codes stay fenced.
-        const restoreFire = _reason === 'input-context-changed'
+        const restoreFire = _reason === 'restore-custody'
           && actionForCode(this.state, code) === 'fire' && !BIRTH_CONFIRM_CODES.has(code);
         if (keys[code] && isBirthFencedCode(this.state, code) && !restoreFire) fence[code] = true;
       }
       // Restore custody: a trigger held through Continue keeps firing (the mouse lane
       // reports changes only, so fencing it here would strand the hold until re-press).
-      if (_reason !== 'input-context-changed' && (this._m0 === true || this._launchMouseHold === true)) this._birthFenceMouse0 = true;
+      if (_reason !== 'restore-custody' && (this._m0 === true || this._launchMouseHold === true)) this._birthFenceMouse0 = true;
     }
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
     const touchQuarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
@@ -1920,7 +1920,7 @@ export const input = {
         // survive Continue exactly; the capture lane only reports changes, so clearing
         // them here would strand a still-held key until its next physical re-press. The
         // rope key keeps its retire: its grammar re-derives the hold on the first tick.
-        if (_reason === 'input-context-changed') {
+        if (_reason === 'restore-custody') {
           const action = actionForCode(this.state, code);
           if (action === 'fire' || canResumeFlightHold(this.state, action)) continue;
         }
@@ -1929,7 +1929,7 @@ export const input = {
     }
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
-    if (_reason !== 'input-context-changed') {
+    if (_reason !== 'restore-custody') {
       this._m0 = false;
       this._launchMouseHold = false;
     }

@@ -238,11 +238,25 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     if (!entity || entity.alive === false
       || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+    // Identity proofs apply to fixed bodies too: type must match, a stable key must
+    // match (or the remap-gated legacy key), and dynamic rows must additionally
+    // carry the saved occupant generation. Fixed rows may legitimately carry no
+    // sourceLife (dormant dressing), so theirs is only checked when present.
+    // A row from before the shard key split names a shard by its parent boulder's key; the
+    // explicit remap already proved which body it is, so that old key still matches it.
+    if ((saved.entityType && entity.type !== saved.entityType)
+      || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey
+        && !(remapped != null && legacyStableEntityKeyOf(entity) === saved.stableKey))) continue;
+    if (!remap && Number.isSafeInteger(saved.sourceLife) && saved.sourceLife > 0
+      && occupantGenerationOf(entity) !== saved.sourceLife) continue;
+    if (!remap && rec.spec.dynamic
+      && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0)) continue;
     if (!rec.spec.dynamic) {
       // Fixed scenery keeps its authored pose on a scalar rebuild, but a body whose
       // yaw the live world rotated (doors, gates, fixtures) saved its true pose in
       // the row: re-apply translation and yaw so the restored world matches it.
       const local0 = globalToFrame(saved, owner._frameOrigin, {});
+      const floorBody0 = rec.floorBody === true, f0 = saved.floor;
       const staged0 = rec.entity;
       staged0.pos.x = saved.x; staged0.pos.z = saved.z;
       if (staged0.prevPos && typeof staged0.prevPos === 'object') {
@@ -250,21 +264,19 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       }
       staged0.rot = saved.yaw;
       original.restoredRot = true;
-      setBodyTranslationXYZ(rec.body, local0.x, 0, local0.z);
-      if (!rec.floorBody) setBodyYaw(rec.body, saved.yaw);
+      setBodyTranslationXYZ(rec.body, local0.x,
+        floorBody0 ? f0?.y ?? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0, local0.z);
+      if (!floorBody0) setBodyYaw(rec.body, saved.yaw);
+      if (f0 && floorBody0) {
+        setBodyRotation(rec.body, { x: f0.q[0], y: f0.q[1], z: f0.q[2], w: f0.q[3] }, false);
+        setBodyAngvelXYZ(rec.body, f0.w[0], f0.w[1], f0.w[2], false);
+      }
       invalidatePreStepYaw(rec);
       owner._setBodyPose(rec, local0.x, local0.z);
       owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, saved.yaw, 0);
       stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, 0, 0, 0);
       continue;
     }
-    // A row from before the shard key split names a shard by its parent boulder's key; the
-    // explicit remap already proved which body it is, so that old key still matches it.
-    if ((saved.entityType && entity.type !== saved.entityType)
-      || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey
-        && !(remapped != null && legacyStableEntityKeyOf(entity) === saved.stableKey))) continue;
-    if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
-      || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
     const episode = saved.contactEpisode;
     // S1: recent-throw provenance survives rebuild for ANY body (thrown rocks and hulls are
     // not players) — restored as a stamp behind the restore tick, never a refreshed window.
@@ -313,10 +325,13 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
     // velocity mirror is the stale pre-sleep value Rapier itself zeroed —
     // otherwise the first step applies a full penetration correction to a
     // resting contact straight play never resolves.
+    if (saved.sleepAllowed != null) rec._sleepAllowed = saved.sleepAllowed;
     if (typeof rec.body.isSleeping === 'function') {
-      if (saved.sleeping === true && (rec.floorBody === true || rec._createdCanSleep === true)
+      if (saved.sleeping === true && saved.sleepAllowed !== false
+        && (rec.floorBody === true || rec._createdCanSleep === true)
         && !rec.body.isSleeping()) sleepBody(rec.body);
-      else if (saved.sleeping !== true && rec.body.isSleeping()) wakeBody(rec.body);
+      // Legacy (schema 3/4) rows have no sleeping field: never wake on their default.
+      else if (saved.sleeping !== true && !saved.legacy && rec.body.isSleeping()) wakeBody(rec.body);
     }
     if (entity.isPlayer !== true || saved.isPlayer !== true) continue;
     // A stale episode is still honest provenance: older envelopes serialized the world tick
@@ -470,7 +485,7 @@ export function normalizePhysicsSavePayload(payload) {
         entityType: typeof r.entityType === 'string' ? r.entityType : null,
         stableKey: typeof r.stableKey === 'string' ? r.stableKey : null,
         massScale: positiveOr1(r.massScale), inertiaScale: positiveOr1(r.inertiaScale), tumble: r.tumble === true,
-        contactEpisode: null, floor: null };
+        contactEpisode: null, floor: null, legacy: false };
     } else {
       const s = r.state;
       if (!s || typeof s !== 'object' || !['x', 'z', 'vx', 'vz', 'yaw', 'wy'].every(k => Number.isFinite(s[k]))) continue;
@@ -478,7 +493,7 @@ export function normalizePhysicsSavePayload(payload) {
         sleepAllowed: typeof r.sleepAllowed === 'boolean' ? r.sleepAllowed : null,
         sourceLife: nat(r.sourceLife) ? r.sourceLife : null, isPlayer: r.identity?.isPlayer === true,
         massScale: positiveOr1(r.bodyResponseMassScale), inertiaScale: positiveOr1(r.bodyResponseInertiaScale),
-        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null };
+        tumble: r.tumbleMaterial === true, contactEpisode: null, floor: null, legacy: true };
     }
     const c = r.contactEpisode;
     if (c && typeof c === 'object' && (c.lastTick === null || nat(c.lastTick))
