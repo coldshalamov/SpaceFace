@@ -7480,7 +7480,7 @@ export const render = {
       },
     });
     if (this._livingHullPresentation) this._livingHullPresentation.dispose();
-    this._livingHullPresentation = createLivingHullPresentation();
+    this._livingHullPresentation = createLivingHullPresentation({ singlePassDecals: true });
     if (this._crucibleGhostPresentation) this._crucibleGhostPresentation.dispose();
     this._crucibleGhostPresentation = createCrucibleGhostPresentation();
     if (this._phaseBlinkPresentation) this._phaseBlinkPresentation.dispose();
@@ -15835,7 +15835,7 @@ export const render = {
     if (entity.id === this.state.playerId || entity.type !== 'ship' || !entity.data?.nemesis) return;
     if (!owned) {
       if (!entity.data.livingHull) return;
-      owned = { entityId: entity.id, presentation: createLivingHullPresentation() };
+      owned = { entityId: entity.id, presentation: createLivingHullPresentation({ singlePassDecals: true }) };
       if (!this._nemesisHullPresentations) this._nemesisHullPresentations = new Map();
       this._nemesisHullPresentations.set(mesh, owned);
     }
