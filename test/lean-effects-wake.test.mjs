@@ -632,6 +632,20 @@ test('the Roaming Burn carries its original skin between pulses and vents with t
   const plan = strip.zonePlans[0];
   const version = ring.geometry.attributes.position.version;
   const height = strip.scratch.indexCount;
+  const camera = new THREE.OrthographicCamera(-60, 60, 40, -40, .1, 600);
+  const frustum = new THREE.Frustum();
+  function presented(x) {
+    camera.position.set(x, 180, -.1);
+    camera.lookAt(x, 0, 0);
+    camera.updateMatrixWorld(true);
+    strip.mesh.updateMatrixWorld(true);
+    frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return strip.mesh.children.filter(p => !p.frustumCulled || frustum.intersectsObject(p));
+  }
+  assert.ok(!strip.mesh.layers.test(camera.layers));
+  assert.equal(presented(-700).length, 0);
+  assert.ok(presented(150).includes(ring));
+  assert.ok(strip.mesh.children.slice(2).every(p => p.geometry.boundingSphere.radius < 5));
   state.simTime += .05;
   zone.center.x -= 7;
   zone.center.z += 4;

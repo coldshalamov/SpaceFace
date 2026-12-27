@@ -37,6 +37,7 @@ import {
   sustainPlowPower,
 } from './powerVisuals.js';
 import { isVfxBudgetActive } from '../vfxBudget.js';
+import { fieldEmitterHeight } from '../../forceLanguage/fieldEmitterHeight.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { drawnBody } from '../../frameView.js';
 import { emitSheet, powerBody } from './powerVisualShared.js';
@@ -423,14 +424,14 @@ export class PowerFx {
     well.markedLife = body.generation;
   }
 
-  _pullMotes(x, z, R, seed, base, n, t0) {
+  _pullMotes(x, z, R, seed, base, n, t0, y = 0) {
     // Motes start on the rim and fall the whole radius in ~0.9 s (r(t) = R - a t^2 / 2), spiralling.
     const p = this.p;
     for (let i = 0; i < n; i++) {
       const a = unit(seed, base + i) * TAU;
       const rho = R * (0.82 + 0.18 * unit(seed, base + 5000 + i));
       const fallS = 0.75 + 0.35 * unit(seed, base + 9000 + i);
-      p.x = x + Math.cos(a) * rho; p.y = 1.3; p.z = z + Math.sin(a) * rho;
+      p.x = x + Math.cos(a) * rho; p.y = y + 1.3; p.z = z + Math.sin(a) * rho;
       p.vx = 0; p.vy = 0; p.vz = 0; p.birth = t0 + 0.04 * unit(seed, base + 7000 + i); p.life = fallS * 0.97;
       p.size0 = 2.0; p.size1 = 1.2; p.drag = 0; p.stretch = 0.08;
       p.r0 = 0.9; p.g0 = 1.0; p.b0 = 2.4; p.r1 = 4.5; p.g1 = 3.8; p.b1 = 7.5; p.shape = SPARK_SHAPE.STREAK; p.blend = SPARK_ADD;
@@ -1094,14 +1095,15 @@ export class PowerFx {
             flow.next = t + 0.42;
             flow.n++;
             const R = Math.min(f.radius, 320);
+            const y = fieldEmitterHeight(f, state);
             if (f.kind === 'well') {
-              this._pullMotes(x, z, R, flow.seed, 10000 + flow.n * 32, 10, t);
+              this._pullMotes(x, z, R, flow.seed, 10000 + flow.n * 32, 10, t, y);
             } else {
               for (let k = 0; k < 8; k++) {
                 const a = unit(flow.seed, 4000 + flow.n * 19 + k) * TAU;
                 const rho = 18 + R * 0.72 * unit(flow.seed, 5000 + flow.n * 19 + k);
                 const v = 55 + 65 * unit(flow.seed, 6000 + flow.n * 19 + k);
-                this._spark(x + Math.cos(a) * rho, 1.1, z + Math.sin(a) * rho, Math.cos(a) * v, 0, Math.sin(a) * v,
+                this._spark(x + Math.cos(a) * rho, y + 1.1, z + Math.sin(a) * rho, Math.cos(a) * v, 0, Math.sin(a) * v,
                   t, 0.55, 1.2, 0.4, 2.0, 0.03, 1.8, 1.2, 0.6, 0.45, 0.25, 0.08, SPARK_SHAPE.STREAK, SPARK_ADD);
               }
             }

@@ -42,6 +42,7 @@ import {
   resolveWeaponRecipe, weaponDrawRecipe,
 } from './recipes.js';
 import { FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
+import { fieldEmitterHeight } from '../forceLanguage/fieldEmitterHeight.js';
 import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -185,7 +186,6 @@ export const WELL_DISTORTION_REF_GPU_STRENGTH = 1;
 export const WELL_DISTORTION_GPU_STRENGTH_MAX = 1;
 export const WELL_DISTORTION_CAPTURE_WIDTH_PX = 1280;
 export const DISTORTION_ENCODED_OFFSET_SCALE = POWER_LENS_MAX_PIXELS / WELL_DISTORTION_CAPTURE_WIDTH_PX;
-const WELL_DISTORTION_Y = 0;
 
 export function wellDistortionGpuStrength(radius, strength) {
   return Number(radius) > 0 && Number(strength) > 0 ? 1 : 0;
@@ -1190,7 +1190,7 @@ export class WeaponVfxPresenter {
       const s = slots[live++];
       s.alive = 1;
       s.x = local.x;
-      s.y = WELL_DISTORTION_Y;
+      s.y = fieldEmitterHeight(rec, this.state);
       s.z = local.z;
       s.radius = radius;
       s.strength = wellDistortionGpuStrength(radius, strength);

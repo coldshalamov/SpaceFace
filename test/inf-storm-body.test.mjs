@@ -73,6 +73,23 @@ test('zones cull by range, cap at four, and unknown families fall to the house a
   assert.equal(odd[0].colorHex, 0xffb35c, 'an unlisted family reads quiet amber like the hull static');
 });
 
+test('flight keeps the same skin until the nearest four, their order or the live reading changes', () => {
+  const list = [60, 70, 10, 50, -10, 80, 25].map(x => makeZone('radiation', x, 0, .5));
+  const scratch = {};
+  const see = (x, last) => resolveStormZonePlans(list, { x, z: 0 }, 0, last, scratch);
+  const left = see(0);
+  assert.deepEqual(left.map(p => p.cx), [10, -10, 25, 50]);
+  assert.equal(see(.75, left), left);
+  const right = see(65, left);
+  assert.deepEqual(right.map(p => p.cx), [60, 70, 50, 80]);
+  list[0].intensityScale = .99;
+  const changed = see(65, right);
+  assert.ok(changed[0].brightness < right[0].brightness);
+  assert.equal(changed[1], right[1]);
+  assert.equal(see(4100, changed).length, 0);
+  assert.deepEqual(see(0).map(p => p.cx), [10, -10, 25, 50]);
+});
+
 test('the churn turns on the sim clock and freezes with a frozen sim', () => {
   const plans = resolveStormZonePlans([makeZone('radiation', 600, -400, 0.7)], FOCUS, 0);
   const geoA = createStormZoneGeometry();

@@ -25,7 +25,7 @@ import { hash32 } from '../core/rng.js';
 
 /** Readability cull: past center+this the zone skin is sub-pixel; skip it. */
 export const STORM_ZONE_MAX_RANGE_WU = 3200;
-/** One mesh, one draw call; four live zones fit the biggest authored sector with margin. */
+/** Four live zones share an indexed strip, with independent ring and orbit ranges. */
 export const STORM_ZONE_CAP = 4;
 export const STORM_ZONE_QUADS = 176;
 
@@ -89,31 +89,54 @@ function clamp01(value) {
  * STORM_ZONE_CAP zones inside readability range win; each plan carries its family hue, live
  * density, churn phase (hashed from the zone identity), and per-mote orbit parameters.
  */
-export function resolveStormZonePlans(zones, focus, simTime, previous = null) {
+export function resolveStormZonePlans(zones, focus, simTime, previous = null, scratch = {}) {
   const list = Array.isArray(zones) ? zones : [];
   const fx = Number.isFinite(focus && focus.x) ? focus.x : 0;
   const fz = Number.isFinite(focus && focus.z) ? focus.z : 0;
-  const candidates = [];
-  for (let i = 0; i < list.length && candidates.length < 12; i++) {
+  // Re-evaluate reach and distance order even when the camera alone has moved.
+  // Retain at most four candidates, with stable ties in authored order.
+  const candidates = scratch.candidates || (scratch.candidates = []);
+  let count = 0, eligible = 0;
+  for (let i = 0; i < list.length && eligible < 12; i++) {
     const zone = list[i];
     if (!zone || !zone.center || !Number.isFinite(zone.center.x) || !Number.isFinite(zone.center.z)) continue;
     const radius = Number.isFinite(zone.radius) && zone.radius > 0 ? zone.radius : 400;
-    const dist = Math.hypot(zone.center.x - fx, zone.center.z - fz);
-    if (dist > radius + STORM_ZONE_MAX_RANGE_WU) continue;
-    candidates.push({ zone, dist, radius });
+    const dx = zone.center.x - fx, dz = zone.center.z - fz;
+    const dist = dx * dx + dz * dz;
+    if (dist > (radius + STORM_ZONE_MAX_RANGE_WU) ** 2) continue;
+    eligible++;
+    if (count === STORM_ZONE_CAP && dist >= candidates[count - 1].dist) continue;
+    const entry = candidates[Math.min(count, STORM_ZONE_CAP - 1)] || {};
+    let at = Math.min(count, STORM_ZONE_CAP - 1);
+    while (at && candidates[at - 1].dist > dist) {
+      candidates[at] = candidates[at - 1];
+      at--;
+    }
+    entry.index = i; entry.dist = dist; entry.radius = radius;
+    candidates[at] = entry;
+    if (count < STORM_ZONE_CAP) count++;
   }
-  candidates.sort((a, b) => a.dist - b.dist);
-  const plans = [];
-  for (let i = 0; i < candidates.length && plans.length < STORM_ZONE_CAP; i++) {
-    const { zone, radius } = candidates[i];
+  let plans = previous?.length === count ? previous : [];
+  for (let i = 0; i < count; i++) {
+    const { index, radius } = candidates[i];
+    const zone = list[index];
     const type = String(zone.type || '');
     // The Roaming Burn moves several metres per picture. Its live centre
     // seats the retained strips, never the random pattern on those strips.
     // Match the radiation tick, including the Lighthouse vent window.
     const density = clamp01(Number(zone.intensity) * (Number(zone.intensityScale) || 1));
-    const seed = zone.moving && zone.id ? hash(`storm-zone:${type}:${zone.id}`)
+    const motionId = (zone.moving && zone.id) || null;
+    const last = previous?.[i];
+    if (last && last.type === type && last.radius === radius && last.density === density
+        && last.motionId === motionId && last.cx === zone.center.x && last.cz === zone.center.z) {
+      if (plans !== previous) plans.push(last);
+      continue;
+    }
+    if (plans === previous) plans = previous.slice(0, i);
+    const moving = motionId && last?.motionId === motionId && last.type === type;
+    const seed = moving ? last.seed : motionId ? hash(`storm-zone:${type}:${motionId}`)
       : hash(`storm-zone:${type}:${Number(zone.center.x).toFixed(0)},${Number(zone.center.z).toFixed(0)}`);
-    const motes = previous?.find(plan => plan.seed === seed)?.motes ?? [];
+    const motes = moving ? last.motes : previous?.find(plan => plan.seed === seed)?.motes ?? [];
     for (let m = motes.length; m < STORM_ZONE_MOTES; m++) {
       motes.push({
         orbitFrac: 0.25 + noise01(seed, m) * 0.55,
@@ -123,7 +146,7 @@ export function resolveStormZonePlans(zones, focus, simTime, previous = null) {
       });
     }
     plans.push({
-      type,
+      type, motionId,
       colorHex: resolveStormZoneColorHex(type),
       familyHasHue: Object.prototype.hasOwnProperty.call(STORM_ZONE_COLORS, type),
       cx: Number(zone.center.x),

@@ -8,6 +8,7 @@ import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
 import { worldNowFor } from '../worldFrame.js';
 import { presentedAlpha } from '../presentedFrameRecord.js';
+import { fieldEmitterHeight } from './fieldEmitterHeight.js';
 import { clamp01Number, finite } from '../../core/math.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
@@ -159,7 +160,8 @@ export class FieldForcePresentation {
       slot.seed.expireAt=finite(seed?.expireAt,this.time);
     }
     slot.x=field.center.x;slot.z=field.center.z;slot.radius=field.radius;
-    slot.y=BURST_STYLE[field.kind]?finite(field.center.y):field.kind==='seed'?finite(state.massSeed?.lockPos?.y)+0.45:0.45;
+    slot.emitterY=fieldEmitterHeight(field,state);
+    slot.y=slot.emitterY+(BURST_STYLE[field.kind]?0:0.45);
     slot.pitch=finite(field.pitch);
     slot.noseWidth=BURST_STYLE[field.kind]?finite(field.halfWidth):0;
     const dx=finite(field.dir?.x,1),dz=finite(field.dir?.z);
@@ -424,11 +426,11 @@ export class FieldForcePresentation {
       if(at<0)continue;
       for(let i=out.length-1;i>at;i--){
         const to=out[i],from=out[i-1];
-        to.active=from.active;to.score=from.score;to.x=from.x;to.z=from.z;to.radius=from.radius;to.level=from.level;to.color.copy(from.color);
+        to.active=from.active;to.id=from.id;to.score=from.score;to.x=from.x;to.y=from.y;to.z=from.z;to.radius=from.radius;to.level=from.level;to.color.copy(from.color);
       }
       const r=out[at];
       this._position(s);
-      r.active=true;r.score=score;r.x=this.local.x;r.z=this.local.z;r.radius=s.radius;r.level=level;
+      r.active=true;r.id=s.id;r.score=score;r.x=this.local.x;r.y=s.emitterY;r.z=this.local.z;r.radius=s.radius;r.level=level;
       r.color.copy(COLORS.get((BURST_STYLE[s.kind]||sig).color)||COLORS.get(sig.color));
     }
     return out;

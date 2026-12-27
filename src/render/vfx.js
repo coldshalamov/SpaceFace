@@ -1410,7 +1410,7 @@ function clearCueParts(record) {
 function hideCue(record) {
   if (!record) return;
   clearCueParts(record);
-  record.key = record.tint = record.plans = record.hazardInputs = record.zonePlans = null;
+  record.key = record.tint = record.plans = record.zonePlans = null;
   record.scratch.indexCount = 0;
   record.mesh.visible = false;
   record.mesh.material.opacity = 0;
@@ -1436,11 +1436,14 @@ function cuePart(record, start, count) {
   const root = record.mesh;
   const geo = new THREE.BufferGeometry();
   geo.setIndex(root.geometry.index);
-  geo.setAttribute('position', root.geometry.attributes.position);
   geo.setAttribute('color', root.geometry.attributes.color);
   geo.setDrawRange(start, count);
+  // Indexed quads use six indices for twelve position floats. Three's
+  // default sphere would include every other range and the unused tail.
+  geo.setAttribute('position', new THREE.BufferAttribute(record.scratch.positions.subarray(start * 2, (start + count) * 2), 3));
+  geo.computeBoundingSphere();
+  geo.setAttribute('position', root.geometry.attributes.position);
   const part = new THREE.Mesh(geo, root.material);
-  part.frustumCulled = false;
   part.renderOrder = root.renderOrder;
   root.add(part);
   return part;
@@ -8159,6 +8162,8 @@ export const vfx = {
   _initStormZones() {
     if (!this._scene) return;
     this._stormZones = createCueStrip(this._scene, 'storm-zones', createStormZoneGeometry(), 5);
+    // Only the ranges carry visible geometry. Keep the empty buffer owner out of the draw list.
+    this._stormZones.mesh.layers.disableAll();
   },
 
   _updateStormZones() {
@@ -8176,20 +8181,16 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const reducedMotion = accessibility.id.includes('motion');
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const inputs = [focus.x, focus.z];
-    for (const zone of hazards) inputs.push(zone?.id, zone?.type, zone?.center?.x, zone?.center?.z,
-      zone?.radius, zone?.intensity, zone?.intensityScale, zone?.moving);
-    if (!sz.hazardInputs || inputs.length !== sz.hazardInputs.length || inputs.some((v, i) => v !== sz.hazardInputs[i])) {
-      sz.hazardInputs = inputs;
-      sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime, sz.zonePlans);
-    }
-    const plans = sz.zonePlans;
+    const plans = sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime, sz.zonePlans, sz);
     if (!plans.length) { hideCue(sz); return false; }
-    const fields = hazards.map(zone => zone?.id);
+    const fields = sz.nextKey || (sz.nextKey = []);
+    fields.length = 0;
     for (const plan of plans) {
       fields.push(plan.type, plan.seed, plan.radius, plan.ring1Arcs, plan.ring2Arcs);
     }
+    const oldKey = sz.key;
     const dirty = cueChanged(this, sz, fields, plans[0].cx, plans[0].cz);
+    if (dirty) sz.nextKey = oldKey;
     if (dirty) {
       // Spin each ring and each tangent streak about its own zone centre.
       // All draws reference ranges of the same retained strip and material.
@@ -10908,7 +10909,7 @@ export const vfx = {
   // Refresh the two highest ranked fields, player casts first.
   _syncFieldPowerLights() {
     const reads = this._fieldGlowReads || (this._fieldGlowReads = FIELD_POWER_LIGHT_KEYS.map(() => ({
-      active: false, score: 0, x: 0, z: 0, radius: 0, level: 0, color: new THREE.Color(),
+      active: false, id: null, score: 0, x: 0, y: 0, z: 0, radius: 0, level: 0, color: new THREE.Color(),
     })));
     if (this._fieldGeom) {
       const pp = this._playerPos();
@@ -10917,22 +10918,14 @@ export const vfx = {
       for (const r of reads) r.active = false;
     }
     const preset = presetFor('field', 'sustain');
-    let firstField;
     for (let i = 0; i < FIELD_POWER_LIGHT_KEYS.length; i++) {
       const key = FIELD_POWER_LIGHT_KEYS[i];
       const read = reads[i];
       if (!read.active || !(read.level > 0)) continue;
       const spanScale = Math.min(2.2, Math.max(1, (read.radius * 0.5) / 22));
-      // glowRead publishes local positions without ids. Keep the same source when ranks swap.
-      const field = this._fieldGeom.slots?.find(s => {
-        if (s === firstField || s.id == null || s.radius !== read.radius || this._powerFx?.castFields?.has(String(s.id))) return false;
-        const local = this._toLocalXZ(s.x, s.z, this._spawnLocalXZ);
-        return local.x === read.x && local.z === read.z;
-      });
-      if (i === 0) firstField = field;
-      this._sustainEffect(field ? 'field-power' : key, read.x, 26, read.z, read.color,
+      this._sustainEffect(read.id == null ? key : 'field-power', read.x, (read.y ?? 0) + 26, read.z, read.color,
         preset.peak * read.level * spanScale * spanScale,
-        Math.max(90, read.radius * preset.distance), preset.priority, field?.id);
+        Math.max(90, read.radius * preset.distance), preset.priority, read.id);
     }
   },
   // Independent VFX fixtures without a runtime keep logical lamps at model sockets.
