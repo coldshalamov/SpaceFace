@@ -8,6 +8,7 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { HAUL } from '../src/data/haul.js';
+import { SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
 import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 
@@ -96,7 +97,10 @@ function crossSwinging(t, h, core) {
     speeds.set(state.tick, speed(core));
     // The pilot goes on swinging it through the break, and leaves it alone as each stop comes.
     const planned = heard['run:wavePlanned'][0]?.tick;
-    if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + 87)) return;
+    if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + SURVIVAL_WAVE_INTRO_TICKS - 3)) return;
+    // Change direction once per blocked swing. A stuck partner needs time to
+    // clear the obstruction before reversing again.
+    if (planned != null && speed(core) < 45 && (state.tick - planned) % 5 !== 0) return;
     swing();
   });
   h.step();
@@ -184,7 +188,10 @@ for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as t
     flew++;
     speeds.set(state.tick, speed(core));
   };
-  h.nextRound(watch);
+  // A collision can clear the round while the pilot is still releasing the
+  // Rope. Sample flight before accepting the card even in that case.
+  watch();
+  h.nextRound(watch, () => flew >= 2);
   assert.deepEqual([core.alive, core.data.roomOwner], [true, undefined]);
   // It may still be up as round two starts.
   for (let i = 0; i < HAUL.flightTicks && state.haulFlying; i++) { h.step(); watch(); }
@@ -202,24 +209,33 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     h.rope(crate);
     h.gather(crate, 7);
     // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
-    const ships = state.haul.ships.map(ship => state.entities.get(ship.id)), speeds = new Map();
-    const note = () => speeds.set(state.tick, new Map(ships.filter(e => e.alive !== false).map(e => [e, speed(e)])));
-    // One can still smash itself on the hall across the very tick of a stop: the pilot's kill, not the room's doing.
-    const smashed = new Set();
-    h.bus.on('entity:killed', p => { if (p.killerId === h.player.id) smashed.add(state.entities.get(p.id)); });
-    // Let go where the hall leaves them room until the stop: after the card, down its length; before it,
-    // outward from the pilot.
+    const ships = state.haul.ships.map(ship => state.entities.get(ship.id));
+    // Physics runs before the room settles. A wall impact on the same tick can
+    // legitimately remove speed. Measure the real settle itself, without a
+    // neighboring solver step, and require exact velocity on both axes.
+    const arena = h.runtime.getSystem('swarmArena'), settle = arena._settleRoom;
+    const snapshot = () => new Map(ships.filter(e => e.alive).map(e => [e, [e.vel.x, e.vel.z]]));
+    const stops = new Map();
+    arena._settleRoom = function (...args) {
+      const before = snapshot();
+      const result = settle.apply(this, args);
+      stops.set(state.tick, { before, after: snapshot() });
+      return result;
+    };
+    // After the card, use the nearby machine bed to split the haul just before
+    // play resumes. Before the card, throw away from the pilot.
     const out = v => {
-      if (stop === 'run:waveStarted') return h.push(crate, v, 0);
+      if (stop === 'run:waveStarted') return h.push(crate, crate.pos.x < 0 ? -v : v, 0);
       const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
       h.push(crate, v * x / d, v * z / d);
     };
     // None of them about to knock another: that takes speed too, and it is the room which must not.
     const apart = () => ships.every((a, i) => ships.every((b, j) => j <= i || a.alive === false || b.alive === false
       || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > a.radius + b.radius + 10));
-    const ready = () => (stop === 'run:waveStarted' ? state.tick >= heard['run:wavePlanned'][0]?.tick + 10 : state.run.phase === 'draft');
+    const ready = () => (stop === 'run:waveStarted'
+      ? state.tick >= heard['run:wavePlanned'][0]?.tick + SURVIVAL_WAVE_INTRO_TICKS - 16
+      : state.run.phase === 'draft');
     h.nextRound(() => {
-      note();
       if (heard['haul:launched'].length > 0) { if (state.haulFlying) out(200); return; }
       // Held still through the break, and then let go.
       if (!ready()) { h.push(crate, 0, 0); return; }
@@ -229,14 +245,13 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
     }, () => stop === 'run:waveStarted' || (state.tick >= heard['haul:burst'][0]?.tick + 8 && apart())
       // Or soon all the same, before the pieces have had time to pile into a wall or a wreck.
       || state.tick >= heard['haul:burst'][0]?.tick + 16);
-    h.step();
-    note();
-    const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
+    arena._settleRoom = settle;
+    const { tick } = heard[stop][0];
+    const { before, after } = stops.get(tick);
     assert.ok(heard['haul:burst'].length === 1 && heard['haul:burst'][0].tick < tick, `${name}: it bursts first`);
-    const moving = [...before.keys()].filter(e => before.get(e) > 6 && !(smashed.has(e) && !after.has(e)));
-    t.diagnostic(`${name}: ${moving.map(e => `${before.get(e).toFixed(0)} to ${after.get(e)?.toFixed(0)}`).join(', ')}`);
+    const moving = [...before.keys()].filter(e => Math.hypot(...before.get(e)) > 6);
     assert.ok(moving.length > 3, `${name}: ${moving.length} of them are flying, more than the few the room lets a pilot's rocks keep`);
-    for (const e of moving) assert.ok(after.get(e) > 0.8 * before.get(e), `${name}: ${before.get(e)} to ${after.get(e)}`);
+    for (const e of moving) assert.deepEqual(after.get(e), before.get(e), `${name}: room moved ship ${e.id}`);
     const told = heard['swarmArena:debrisCarried'].find(p => p.tick === tick);
     assert.ok(moving.every(e => told?.ids.includes(e.id)), 'and the room says all of them are still in here');
   }
