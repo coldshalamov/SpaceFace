@@ -8,6 +8,7 @@ import { globalToFrame } from '../core/coordinates.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { markWideReceiver } from './opaqueStateSort.js';
 import { freezeStaticTransformRoot } from './staticChildMatrices.js';
 
 import { railSun, yardSolarPars } from './harbourSun.js';
@@ -517,8 +518,14 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   const pilot = new THREE.Vector2();
   const lifts = CRANES.map(() => new THREE.Vector4());
   const engines = LINES.map(() => new THREE.Vector3());
-  const material = createYardMaterial(sun, approach, pilot, lifts, engines);
+  // The entire freight railway is below the flight plane. Let ships, rocks
+  // and the port reject its hidden pixels before running the yard shader.
+  const material = markWideReceiver(createYardMaterial(sun, approach, pilot, lifts, engines), { underlay: true });
   const bodies = cutMoving(moving);
+  // Sort the fixed pieces once, before packing the instance attributes.
+  // Put the gantries and rails ahead of their wide foundations. The indices
+  // for live trains, spreaders and loads still refer to the original order.
+  standing.pieces.sort((a, b) => b.local.elements[13] - a.local.elements[13]);
   const still = instanced(box, material, standing.pieces, 'Helios_Freight_Line');
   const live = instanced(box, material, moving.pieces, 'Helios_Freight_Traffic');
   box.dispose();
