@@ -53,12 +53,16 @@ ${P} .sf-runover__w, ${P} .sf-runover__label, ${C} .sf-cabinet-board__label {
   letter-spacing:.025em !important; text-transform:uppercase !important; color:#c8c6be;
 }
 ${P} > .sf-runover__facts {
-  flex:1 1 0; min-height:0; display:grid; align-content:start; container:receipt / size; grid-template-columns:repeat(2, minmax(0,1fr)); gap:2vw;
+  flex:1 1 0; min-height:0; display:grid; align-content:start; container:receipt / size; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--air) 2vw;
   overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:3px; margin:-3px;
 }
 ${P} .sf-runover__rows { min-width:0; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:var(--air); }
 ${P} .sf-runover__rows:empty { display:none; }
 ${P} .sf-runover__rows:empty + .sf-runover__loadout { grid-column:1 / -1; }
+/* A rookie has no build column. Give their killer and best moment equal billing. */
+${P} .sf-runover__rows:first-child:not(:empty):has(+ .sf-runover__loadout:empty) {
+  grid-column:1 / -1; display:grid; grid-template-columns:subgrid; gap:var(--air) 2vw;
+}
 .sf-runover[data-plate="defeat"] .sf-runover__rows:first-child .sf-runover__row:first-child .sf-runover__label { color:#ff8069 !important; }
 ${P} .sf-runover__main { margin:2px 0 0; font:700 clamp(16px, 2.8vh, 30px)/1.18 var(--dp-face-read), sans-serif !important; color:white; }
 ${P} .sf-runover__detail, ${P} .sf-runover__next { margin:3px 0 0; font:500 clamp(14px, 2.15vh, 22px)/1.25 var(--dp-face-read), sans-serif !important; color:#e2e1d9; }
@@ -67,8 +71,39 @@ ${P} .sf-runover__detail, ${P} .sf-runover__next { margin:3px 0 0; font:500 clam
   ${P} .sf-runover__main { font-size:16px !important; }
   ${P} :is(.sf-runover__detail,.sf-runover__next,.sf-runover__feats) { font-size:14px !important; line-height:1.17 !important; }
 }
-${P} .sf-runover__bridge { white-space:normal; }
-${P} :is(.sf-runover__bridge, .sf-runover__new) { color:#ffcf5c; }
+${P} .sf-runover__new {
+  grid-column:1 / -1; display:flex; align-items:center; gap:.55em; margin:0; color:#ffcf5c; overflow-wrap:anywhere;
+  padding-top:var(--air); border-top:1px solid #ece6d844;
+}
+${P} .sf-runover__new::before {
+  content:""; flex:none; width:1.18em; height:.92em; transform:skewX(-24deg); margin-left:.21em;
+  background:repeating-linear-gradient(90deg,currentColor 0 21%,transparent 21% 39%);
+}
+/* A separate tear-off slip. Pin marks a destination, it does not grant a rig. */
+${P} .sf-runover__route {
+  grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) 39%; align-items:center;
+  gap:var(--air); padding:clamp(8px, 4cqh, 20px) clamp(10px, 3cqw, 24px);
+  background:linear-gradient(110deg,#233133eb,#172224de); border-block:1px dashed #95b8af99;
+  clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));
+}
+${P} .sf-runover__rig-lead { margin:0; overflow-wrap:anywhere; }
+${P} .sf-runover__offer { display:block; margin-bottom:.2em; font-size:1.2em; color:#fff9e7; }
+${P} .sf-runover__seller { text-wrap:pretty; color:#c7dbd6; }
+${P} .sf-runover__route .sf-runover__bridge {
+  display:flex !important; align-items:center; gap:.65em; cursor:pointer; min-height:44px; margin:0;
+  background:#101b1c !important; border:1px solid currentColor !important; border-radius:0 !important;
+  color:#a6f2dd !important; padding:.48em .65em !important; font-weight:700 !important;
+  white-space:normal !important; text-wrap:balance; text-align:left; overflow-wrap:anywhere; letter-spacing:0 !important;
+}
+${P} .sf-runover__bridge::before {
+  content:""; width:.82em; height:1.24em; background:currentColor; flex:none;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
+}
+${P} .sf-runover__route .sf-runover__bridge:is(:hover,[aria-pressed=true]) { color:#142220 !important; background:#a6f2dd !important; }
+${P} .sf-runover__bridge:focus-visible { outline:2px solid white !important; outline-offset:2px !important; }
+@container receipt (max-width:440px) {
+  ${P} .sf-runover__route { grid-template-columns:1fr; }
+}
 ${P}.is-sharing > :is(.sf-cabinet-entry,.sf-runover__facts,.sf-runover__figures) { display:none !important; }
 ${P} > .sf-runover__share { flex:1; }
 ${C}, ${C} .sf-cabinet-board, ${C} label, ${C} .k-words {
@@ -108,21 +143,24 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
   ${P} .sf-runover__figure { display:flex; gap:6px; align-items:baseline; }
   ${P} .sf-runover__w { font-size:14px !important; }
   ${P} .sf-runover__n { font-size:clamp(16px, calc((var(--sheet) - 296px) / var(--ro-em, 5)), 6.4vh) !important; }
-  ${P} .sf-runover__main { font-size:14px !important; }
+  ${P} .sf-runover__main { font-size:16px !important; }
   ${P} .sf-runover__detail, ${P} .sf-runover__next { font-size:14px !important; line-height:1.18 !important; }
-  ${P} .sf-runover__again-readback, ${P} .sf-runover__key { display:none !important; }
-  ${P} .sf-runover__again { height:46px !important; }
+  ${P} .sf-runover__key { display:none !important; }
+  ${P} .sf-runover__again { height:46px !important; grid-template-columns:auto minmax(0,1fr); }
+  ${P} .sf-runover__again-readback { grid-column:2; justify-self:end; }
   ${P} .sf-runover__foot { gap:0 2vw; }
   ${P} .sf-runover__quiet { height:44px; font-size:14px !important; }
   ${C}, ${C} .k-words, ${C} .sf-cabinet-board { gap:6px; font-size:14px !important; }
   ${C} .k-word { min-height:44px; }
   ${C} { padding-top:4px; }
   ${C}:has([role="status"]:not(:empty)) { padding-top:16px; }
-  ${C} label { font-size:0 !important; gap:0; }
   ${C}.is-pad-entry .sf-cabinet-board__label { display:none; }
   ${C} .sf-cabinet-entry__cells { gap:3px; }
   ${C} .sf-cabinet-entry__cell { width:32px !important; }
   ${C} input { min-height:40px; }
+}
+@media (max-width:920px) {
+  ${C} label { font-size:0 !important; gap:0; }
 }
 /* The lift already shows where the last hit landed. */
 @media (max-height:640px) and (min-width:761px) {
@@ -135,6 +173,7 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
   ${P} .sf-runover__figure { display:grid; }
   ${P} .sf-runover__n { font-size:clamp(16px, calc((var(--sheet) - 120px) / var(--ro-em, 5)), 38px) !important; }
   ${P} .sf-runover__facts { grid-template-columns:1fr; }
+  ${P} .sf-runover__again-readback { display:none !important; }
   ${C} { flex-wrap:wrap; }
   ${C} .sf-cabinet-board { margin-inline:auto; }
   ${P} .sf-runover__foot { justify-content:space-between; }

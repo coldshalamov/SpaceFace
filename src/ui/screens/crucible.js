@@ -4881,9 +4881,17 @@ export const crucibleResultsScreen = {
       const prereqs = TECH_NODES.find(node => node.id === id)?.prereqs;
       return prereqs?.length === 1 ? techDisplayName(prereqs[0]) + ' → ' + techDisplayName(id) : techDisplayName(id);
     } }) : null;
+    buildRow.appendChild(buildBody);
+    if (!newPilot) loadout.appendChild(buildRow);
+    if (result.clean?.length) row('Clean', result.clean.join(' '));
+    // List beaten twists after the build, never between the killer and the build.
+    const twistsLine = runOverTwistsLine(result);
+    if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail);
+    // Separate what the pilot just earned from the optional Adventure purchase.
+    const newThingLine = runOverNewThingLine(result);
+    if (newThingLine) facts.appendChild(el('p', 'sf-runover__main sf-runover__new', newThingLine));
     if (sold) {
-      // First runs show only the witnessed trick in the spare column.
-      const leadBody = newPilot ? el('div', 'sf-runover__row sf-runover__body') : buildBody;
+      const leadBody = el('div', 'sf-runover__route');
       const pin = el('button', 'sf-runover__detail sf-runover__bridge k-word fh-key fh-key--small');
       pin.type = 'button';
       const paint = pinned => {
@@ -4896,21 +4904,18 @@ export const crucibleResultsScreen = {
         if (pinSwarmRank(next ? rigLead.id : null)) paint(next);
         else pin.textContent = 'Couldn’t save · Try again';
       });
-      const seller = el('p', 'sf-runover__detail sf-runover__rig-lead', [
-        sold.rig.name, sold.price.toLocaleString('en-US') + ' cr', sold.gate,
-        (sold.seller || 'Shipworks') + ' → Utility'].filter(Boolean).join(' · '));
+      const seller = el('p', 'sf-runover__detail sf-runover__rig-lead');
+      seller.appendChild(el('strong', 'sf-runover__offer',
+        sold.rig.name + ' · ' + sold.price.toLocaleString('en-US') + ' cr'));
+      seller.appendChild(el('span', 'sr-only', ' · '));
+      seller.appendChild(el('span', 'sf-runover__seller', [
+        sold.gate, (sold.seller || 'Shipworks') + ' → Utility'].filter(Boolean).join(' · ')));
       seller.id = 'sf-runover-rig-lead';
       pin.setAttribute('aria-describedby', seller.id);
-      leadBody.appendChild(pin);
       leadBody.appendChild(seller);
-      if (newPilot) loadout.appendChild(leadBody);
+      leadBody.appendChild(pin);
+      facts.appendChild(leadBody);
     }
-    buildRow.appendChild(buildBody);
-    if (!newPilot) loadout.appendChild(buildRow);
-    if (result.clean?.length) row('Clean', result.clean.join(' '));
-    // List beaten twists after the build, never between the killer and the build.
-    const twistsLine = runOverTwistsLine(result);
-    if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail);
     const figs = keepInk(el('div', 'sf-runover__figures'));
     const deltas = runOverFigureDeltas(result, profile);
     // A best beaten is told out loud, once: this card can be drawn again for the same run.
@@ -4943,9 +4948,6 @@ export const crucibleResultsScreen = {
     const figureInk = runOverFigures(result).map(([, value]) => String(value)).join('');
     figs.style.setProperty?.('--ro-em', (figureInk.replace(/\D/g, '').length * 0.69 + figureInk.replace(/\d/g, '').length * 0.3).toFixed(2));
     plate.appendChild(figs);
-    // One new thing waiting in the next run, shown as an object.
-    const newThingLine = runOverNewThingLine(result);
-    if (newThingLine) row('', newThingLine, '', null, loadout, ' sf-runover__new');
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
