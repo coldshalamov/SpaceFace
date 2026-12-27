@@ -104,6 +104,8 @@ export const STILLS = [
     ['red-barrels', 'One shot sets off a red barrel, its sister, and the ships beside them', [{ slotIndex: 0, defId: 'wpn_autocannon_m' }]],
     ['strafe', 'Full speed, then a hard strafe each way: side jets and lean'],
     ['brake', 'Full speed, then the brake: the pair of jets in the nose'],
+    ['tow', 'The Rope catches a boulder at speed: the snatch, the buck, the tow'],
+    ['swing', 'A Bruiser on the Rope, thrust held across the line: the pair spin up'],
     ['minigun', 'The Minigun from cold: wind-up, then the stream', [{ slotIndex: 0, defId: 'wpn_bank_stream_m' }]]].flatMap(([stage, covers, loadout]) =>
     ['', '-chase'].map((view) => ({ id: `motion-${stage}${view}`, replay: 'swarm-r1', hull: loadout ? { hullId: 'ship_hornet', loadout } : {}, tick: 60, stage,
       ...(view ? { look: { steeringView: 'racing' } } : {}), covers }))),

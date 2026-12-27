@@ -468,6 +468,7 @@ export const api = {
   /** A still's verb stage (stages.mjs): runs after the digests, before attach. It only prepares; capture() emits the held events after settle. */
   stage(name) {
     const { rt } = S;
+    if (window.__wsFlags?.steeringView) rt.state.settings.gameplay.steeringView = window.__wsFlags.steeringView;
     const out = applyStage(name, {
       state: rt.state,
       spawn: (spec) => rt.getHelpers().spawnEntity(spec),

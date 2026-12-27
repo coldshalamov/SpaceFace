@@ -20,6 +20,9 @@ function clearDeck({ state }, x, z, rot = -Math.PI / 2) {
   noteSwarmPilotAction(state);
   return { pl, hall };
 }
+const inChase = (c) => c.state.settings.gameplay.steeringView === 'racing';
+/** From above, centre on the action. From behind, the camera keeps the ship's own seat. */
+const lookAt = (c, at) => (inChase(c) ? null : at);
 const aimAhead = (pl, d = 300) => ({ x: pl.pos.x + Math.cos(pl.rot) * d, z: pl.pos.z + Math.sin(pl.rot) * d });
 
 /** A Bomb goes off against a mined column and its top drum comes down on the ships behind it. */
@@ -39,9 +42,7 @@ function columnTopple(c) {
     }
     return { keys: keys(), aim: { x: column.pos.x, z: column.pos.z - 60 } };
   });
-  return { events: [], holdFrames: 90, strip: 9, foes: foes.length,
-    // From behind, the camera stays on the ship's own seat.
-    focus: state.settings.gameplay.steeringView === 'racing' ? null : { x: column.pos.x, z: column.pos.z - 30 } };
+  return { events: [], holdFrames: 90, strip: 9, foes: foes.length, focus: lookAt(c, { x: column.pos.x, z: column.pos.z - 30 }) };
 }
 
 /** One shot at a red barrel: it goes up, takes its sister with it, and the ships beside them go flying. */
@@ -52,14 +53,14 @@ function redBarrels(c) {
   [[0, -130], [70, -165]].forEach(([x, z], i) => barrels[i] && Object.assign(barrels[i].pos, at(x, z)));
   for (const [x, z] of [[32, -160], [-34, -140], [96, -190]]) c.spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(x, z)), rot: Math.PI / 2 });
   c.pilot((tick) => ({ keys: keys(), aim: at(0, -130), fire: tick > 6 && barrels[0]?.alive !== false }));
-  return { events: [], holdFrames: 90, strip: 9, focus: at(20, -90) };
+  return { events: [], holdFrames: 90, strip: 9, focus: lookAt(c, at(20, -90)) };
 }
 
 /** Flat out, then a hard strafe one way and back the other. */
 function strafe(c) {
   const { pl } = clearDeck(c, 0, 60);
   // In the chase view W pitches the nose down, and the ship cruises by itself once it is moving.
-  const on = c.state.settings.gameplay.steeringView === 'racing' ? 'ShiftLeft' : 'KeyW';
+  const on = inChase(c) ? 'ShiftLeft' : 'KeyW';
   c.pilot((tick) => ({ aim: aimAhead(pl), keys: tick < 40 ? keys(on) : keys(on, tick < 90 ? 'Period' : 'Comma') }));
   c.step(40);
   return { events: [], holdFrames: 90, strip: 9 };
@@ -68,9 +69,40 @@ function strafe(c) {
 /** Flat out, then the brake held until the ship is backing up: the pair in the nose. */
 function brake(c) {
   const { pl } = clearDeck(c, 0, 60);
-  const on = c.state.settings.gameplay.steeringView === 'racing' ? 'ShiftLeft' : 'KeyW';
+  const on = inChase(c) ? 'ShiftLeft' : 'KeyW';
   c.pilot((tick) => ({ aim: aimAhead(pl), keys: tick < 50 ? keys(on) : keys('KeyX') }));
   c.step(40);
+  return { events: [], holdFrames: 72, strip: 9 };
+}
+
+/** At speed, the Rope catches a boulder behind the ship, forward held throughout: the snatch, the buck, the tow. */
+function tow(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  const on = inChase(c) ? 'ShiftLeft' : 'KeyW';
+  let rock = null;
+  c.pilot((tick) => {
+    if (tick === 0) rock = c.spawn({ type: 'asteroid', pos: { x: pl.pos.x + 12, z: pl.pos.z + 50 }, vel: { x: 0, z: 0 }, radius: 13, mass: 160,
+      hull: 4000, hullMax: 4000, collides: true, data: { typeId: 'ast_common_rock', tetherPayload: true } });
+    if (tick === 24) c.system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: rock.id });
+    return { aim: aimAhead(pl), keys: keys(on) };
+  });
+  c.step(20);
+  return { events: [], holdFrames: 72, strip: 9 };
+}
+
+/** A Bruiser on the Rope, thrust held across the line: the pair spin up round each other. */
+function swing(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  let foe = null;
+  c.pilot((tick) => {
+    if (tick === 0) {
+      foe = c.spawn(makeEnemySpawnSpec('bruiser_brawler', 1, { x: pl.pos.x + 80, z: pl.pos.z }));
+      pl.vel.z = -60;
+    }
+    if (tick === 2) c.system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: foe.id });
+    return { aim: aimAhead(pl), keys: keys(inChase(c) ? 'ShiftLeft' : 'KeyW') };
+  });
+  c.step(110);
   return { events: [], holdFrames: 72, strip: 9 };
 }
 
@@ -95,5 +127,5 @@ const viewSwing = (to) => (c) => {
 };
 
 export const MOTION_STAGES = {
-  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
+  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, tow, swing, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
 };
