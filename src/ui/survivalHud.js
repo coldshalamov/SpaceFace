@@ -855,12 +855,16 @@ export const survivalHud = {
     const showThreat = run.phase === 'active' || run.phase === 'cleanup';
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
+    // The cohort's own total can be larger: it includes the light swarm, which the run's threat budget does
+    // not. Never smaller than the census, so with no light swarm the bar reads as it always has.
+    const cohortTotal = waveProgress?.completionKind === 'cohort' && waveProgress.total > census.total
+      ? waveProgress.total : census.total;
     if (showThreat) {
       setHidden(dom.threat, false);
       const populationLabel = threatPopulationLabel(run.ruleset, planForWave?.objective);
       setText(dom.threatWord, populationLabel);
-      setText(dom.threatFig, `${cohortRemaining} / ${Math.max(census.total, cohortRemaining)}`);
-      const fill = census.total > 0 ? (census.total - cohortRemaining) / census.total : 1;
+      setText(dom.threatFig, `${cohortRemaining} / ${Math.max(cohortTotal, cohortRemaining)}`);
+      const fill = cohortTotal > 0 ? (cohortTotal - cohortRemaining) / cohortTotal : 1;
       setStyle(dom.threatFill, 'width', `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`);
       setAttr(dom.threat, 'aria-label', `${populationLabel.toLowerCase()} remaining`);
       setAttr(dom.threat, 'aria-valuenow', String(cohortRemaining));

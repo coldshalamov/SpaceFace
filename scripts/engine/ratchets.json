@@ -3374,5 +3374,5 @@
       }
     }
   },
-  "changeReason": "Blood battle, game side (jobs G1, G2: W2, L1, L2, R5): the battle system, kind rows and the one door for hits land switched off, before the per-enemy code they replace is deleted in stage 4 (A3, R8). No existing limit raised."
+  "changeReason": "Blood battle in the HUD and camera (job D5): one reader of the light rows feeds the halo, map, threat count and near zoom, before the per-ship crowd readers are deleted in stage 4 (D6, R8). No existing limit raised."
 }

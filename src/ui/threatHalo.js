@@ -30,6 +30,7 @@ import { edgeArrowLengthPx, gunRangeWu } from './fightGlass.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { bossOf } from '../systems/capitalBossRecord.js';
+import { CROWD_DANGER_MOST, CROWD_SECTORS } from '../render/lightCrowd.js';
 
 
 export {
@@ -274,6 +275,12 @@ export function countermeasureSlotState(readiness, threatPresent) {
   return { mode: 'ready', frac: 1, label: null };
 }
 
+// The light swarm's pressure band lies on the very edge of the glass, outside the arrows.
+const BAND_INSET_PX = 3;
+const BAND_MIN_STRENGTH = 0.08;   // fainter than this is nothing to act on
+const BAND_THICK_MIN_PX = 3;
+const BAND_THICK_MAX_PX = 10;
+
 const HOSTILE_OPACITY_BASE = 0.55;
 const HOSTILE_OPACITY_MAX = 0.9;
 const HOSTILE_CLOSING_FOR_MAX = 180;
@@ -504,8 +511,21 @@ export function createThreatHalo(root, bus) {
   const missileRecords = new Array(MISSILE_LIMIT);
   for (let i = 0; i < HOSTILE_LIMIT; i++) hostileRecords[i] = createHostileRecord();
   for (let i = 0; i < MISSILE_LIMIT; i++) missileRecords[i] = createMissileRecord();
+  // The light swarm has no marker per body: a band by direction, one arrow a side for the bodies out of
+  // frame, and a mark of its own only for an attack about to land from out there.
+  const bandRecords = Array.from({ length: CROWD_SECTORS }, () => ({ show: false, x: 0, y: 0, w: 0, h: 0, edge: EDGE_TOP, strength: 0 }));
+  const groupRecords = Array.from({ length: 4 }, createHostileRecord);
+  const imminentRecords = Array.from({ length: CROWD_DANGER_MOST }, createHostileRecord);
+  let crowdNow = null;
+  // The crowd's off-frame bodies, re-sorted onto the screen's sides (top, right, bottom, left).
+  const offCount = new Uint32Array(4);
+  const offWx = new Float64Array(4);
+  const offWz = new Float64Array(4);
   const records = {
     visible: false,
+    band: bandRecords,
+    groups: groupRecords,
+    imminent: imminentRecords,
     hostiles: hostileRecords,
     hostileCount: HOSTILE_LIMIT,
     missiles: missileRecords,
@@ -561,7 +581,7 @@ export function createThreatHalo(root, bus) {
     slot.arrowPx = show ? edgeArrowLengthPx(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z), range) : 24;
     const edge = placement.edge;
     if (swarm) {
-      slot.tagKind = '×' + sideCount[edgeToIndex(edge)];
+      slot.tagKind = '×' + (sideCount[edgeToIndex(edge)] + (crowdNow ? offCount[edgeToIndex(edge)] : 0));
       slot.tagSide = edgeTagSide(edge, placement.x, placement.y, slot.tagKind.length);
       slot.tagShow = !!slot.tagSide;
       return labelled;
@@ -1168,7 +1188,174 @@ export function createThreatHalo(root, bus) {
     return true;
   }
 
+  // ---- the light swarm --------------------------------------------------------------------------------
+
+  const pilotWorld = { x: 0, y: 0, z: 0 };
+  const pilotScreen = { x: 0, y: 0 };
+  const axisX = { x: 0, y: 0 };
+  const axisZ = { x: 0, y: 0 };
+
+  function hideCrowd() {
+    for (const rec of bandRecords) rec.show = false;
+    for (const rec of groupRecords) rec.show = false;
+    for (const rec of imminentRecords) rec.show = false;
+  }
+
+  function projectCrowdPoint(project, x, z, out) {
+    pilotWorld.x = x; pilotWorld.z = z;
+    const projected = project(pilotWorld, projectionScreen);
+    if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return false;
+    out.x = projected.x; out.y = projected.y;
+    return true;
+  }
+
+  /**
+   * The screen's two world axes at the pilot, and from them how far the glass reaches round him. The reach is
+   * handed to the reader, which counts the bodies past it on its next pass.
+   */
+  function measureCrowdView(crowd, player, project) {
+    const x = player.pos.x, z = player.pos.z;
+    if (!projectCrowdPoint(project, x, z, pilotScreen) || !projectCrowdPoint(project, x + 100, z, axisX)
+      || !projectCrowdPoint(project, x, z + 100, axisZ)) return false;
+    axisX.x -= pilotScreen.x; axisX.y -= pilotScreen.y;
+    axisZ.x -= pilotScreen.x; axisZ.y -= pilotScreen.y;
+    const perX = Math.abs(axisX.x) / 100, perZ = Math.abs(axisZ.y) / 100;
+    if (!(perX > 1e-6 && perZ > 1e-6)) return false;
+    // `view.left` is the reach toward world +X and `view.up` toward +Z: where the chase camera puts them,
+    // read from the projection rather than assumed.
+    const toLeft = Math.max(0, pilotScreen.x), toRight = Math.max(0, viewportW - pilotScreen.x);
+    const toTop = Math.max(0, pilotScreen.y), toBottom = Math.max(0, viewportH - pilotScreen.y);
+    const view = crowd.view;
+    view.left = (axisX.x < 0 ? toLeft : toRight) / perX;
+    view.right = (axisX.x < 0 ? toRight : toLeft) / perX;
+    view.up = (axisZ.y < 0 ? toTop : toBottom) / perZ;
+    view.down = (axisZ.y < 0 ? toBottom : toTop) / perZ;
+
+    offCount.fill(0); offWx.fill(0); offWz.fill(0);
+    for (let k = 0; k < 4; k++) {
+      const n = crowd.off[k];
+      if (!n) continue;
+      const dir = screenBearing(crowd.offX[k], crowd.offZ[k]);
+      const side = edgeToIndex(shooterSide((1 + dir.x) * viewportW, (1 + dir.y) * viewportH, viewportW * 2, viewportH * 2));
+      offCount[side] += n;
+      offWx[side] += crowd.offX[k] * n;
+      offWz[side] += crowd.offZ[k] * n;
+    }
+    return true;
+  }
+
+  /** Screen direction of a world bearing, from the measured axes. */
+  const bearing = { x: 0, y: 0 };
+  function screenBearing(wx, wz) {
+    const x = axisX.x * wx + axisZ.x * wz, y = axisX.y * wx + axisZ.y * wz;
+    const length = Math.hypot(x, y) || 1;
+    bearing.x = x / length; bearing.y = y / length;
+    return bearing;
+  }
+
+  function applyBand(crowd) {
+    const halfArc = Math.PI / CROWD_SECTORS;
+    const cx = viewportW * 0.5, cy = viewportH * 0.5;
+    let shown = 0;
+    for (let i = 0; i < CROWD_SECTORS; i++) {
+      const rec = bandRecords[i];
+      const strength = crowd.strength[i];
+      rec.show = false;
+      if (!(strength >= BAND_MIN_STRENGTH)) continue;
+      const angle = i / CROWD_SECTORS * Math.PI * 2;
+      let dir = screenBearing(Math.cos(angle), Math.sin(angle));
+      const sides = Math.abs(dir.x) / cx >= Math.abs(dir.y) / cy;
+      const edge = sides ? (dir.x < 0 ? EDGE_LEFT : EDGE_RIGHT) : (dir.y < 0 ? EDGE_TOP : EDGE_BOTTOM);
+      const length = sides ? viewportH : viewportW;
+      // Both ends of the sector's arc, run out to the same screen edge.
+      let from = 0, to = 0;
+      for (let end = -1; end <= 1; end += 2) {
+        dir = screenBearing(Math.cos(angle + end * halfArc), Math.sin(angle + end * halfArc));
+        const cross = sides ? Math.abs(dir.x) : Math.abs(dir.y);
+        const out = sides ? dir.y : dir.x;
+        const along = clamp((sides ? cy : cx) + out * (sides ? cx : cy) / Math.max(1e-6, cross), 0, length);
+        if (end < 0) from = along; else to = along;
+      }
+      let start = Math.min(from, to) + 1;
+      let stop = Math.max(from, to) - 1;
+      const thick = BAND_THICK_MIN_PX + (BAND_THICK_MAX_PX - BAND_THICK_MIN_PX) * strength;
+      const across = sides ? (edge === EDGE_LEFT ? BAND_INSET_PX : viewportW - BAND_INSET_PX - thick)
+        : (edge === EDGE_TOP ? BAND_INSET_PX : viewportH - BAND_INSET_PX - thick);
+      // A HUD plate on this edge cuts the stretch short; the longer piece that is left stays.
+      for (let r = 0; r < reservedRects.length; r++) {
+        const plate = reservedRects[r];
+        const low = sides ? plate.x : plate.y, size = sides ? plate.width : plate.height;
+        if (!(plate.width > 0 && plate.height > 0) || across >= low + size || across + thick <= low) continue;
+        const a = sides ? plate.y : plate.x, b = a + (sides ? plate.height : plate.width);
+        if (b <= start || a >= stop) continue;
+        if (a - start >= stop - b) stop = a;
+        else start = b;
+      }
+      const span = stop - start;
+      if (!(span > 6)) continue;
+      rec.x = sides ? across : start;
+      rec.y = sides ? start : across;
+      rec.w = sides ? thick : span;
+      rec.h = sides ? span : thick;
+      rec.edge = edge;
+      rec.strength = strength;
+      rec.show = true;
+      shown++;
+    }
+    return shown;
+  }
+
+  /** Seat one crowd arrow toward a world bearing from the pilot, at the frame's edge. */
+  function seatCrowdArrow(rec, wx, wz) {
+    const dir = screenBearing(wx, wz);
+    const far = viewportW + viewportH;
+    if (!resolvePlacement(viewportW * 0.5 + dir.x * far, viewportH * 0.5 + dir.y * far, false)) return false;
+    rec.show = true;
+    rec.edge = placement.edge;
+    rec.x = Math.round(placement.x * 10) / 10;
+    rec.y = Math.round(placement.y * 10) / 10;
+    rec.deg = Math.round(Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90);
+    return true;
+  }
+
+  function applyCrowdArrows(crowd, player, swarm) {
+    let shown = 0;
+    for (let i = 0; i < CROWD_DANGER_MOST; i++) {
+      const rec = imminentRecords[i];
+      rec.show = false;
+      if (i >= crowd.dangerCount) continue;
+      const danger = crowd.dangers[i];
+      pilotWorld.x = danger.x; pilotWorld.z = danger.z;
+      const projected = projectWorld(pilotWorld, projectionScreen);
+      // In frame the floor already shows the warning.
+      if (!projected || projected.onScreen === true) continue;
+      if (!seatCrowdArrow(rec, danger.x - player.pos.x, danger.z - player.pos.z)) continue;
+      rec.telegraph = true;
+      rec.solidTell = swarm;
+      rec.opacity = telegraphOpacity;
+      shown++;
+    }
+    for (let side = 0; side < 4; side++) {
+      const rec = groupRecords[side];
+      rec.show = false;
+      const count = offCount[side];
+      // A Swarm side led by a full ship already carries these in its count.
+      if (!count || (swarm && sideCount[side])) continue;
+      if (!seatCrowdArrow(rec, offWx[side] / count, offWz[side] / count)) continue;
+      rec.opacity = HOSTILE_OPACITY_BASE + (HOSTILE_OPACITY_MAX - HOSTILE_OPACITY_BASE) * Math.min(1, count / 40);
+      rec.arrowPx = 24 + Math.min(12, Math.round(count / 10));
+      rec.tagKind = '×' + count;
+      rec.tagSide = edgeTagSide(rec.edge, placement.x, placement.y, rec.tagKind.length);
+      rec.tagShow = !!rec.tagSide;
+      shown++;
+    }
+    return shown;
+  }
+
+  let projectWorld = null;
+
   function hideAllSlots() {
+    hideCrowd();
     for (let i = 0; i < HOSTILE_LIMIT; i++) {
       hideHostileRecord(hostileRecords[i]);
       hostileRecords[i]._sfShownAt = 0;
@@ -1519,7 +1706,7 @@ export function createThreatHalo(root, bus) {
     rec._bossCastId = null;
   }
 
-  function applySlots(player, state, swarm, cmState, shop) {
+  function applySlots(player, state, swarm, cmState, shop, crowd) {
     const range = winners.length ? gunRangeWu(player) : 0;
     let shown = 0;
     let labelled = 0;
@@ -1621,6 +1808,9 @@ export function createThreatHalo(root, bus) {
       shown++;
     }
 
+    if (crowd) shown += applyCrowdArrows(crowd, player, swarm) + applyBand(crowd);
+    else hideCrowd();
+
     records.price = 0;
     if (shop && resolvePlacement(shop.x, shop.y, false, false, true)) {
       records.price = shop.price;
@@ -1686,7 +1876,10 @@ export function createThreatHalo(root, bus) {
       // seeker holds a halo slot AND a CM is fitted (countermeasureReadiness → null otherwise),
       // so it is a contextual instrument over the exact threat the verb answers.
       const cmState = nearest.length ? countermeasureSlotState(countermeasureReadiness(player), true) : null;
-      applySlots(player, state, swarm, cmState, shop);
+      projectWorld = projections?.project || worldToScreen;
+      const crowd = state.render?.lightCrowd;
+      crowdNow = crowd && crowd.total > 0 && measureCrowdView(crowd, player, projectWorld) ? crowd : null;
+      applySlots(player, state, swarm, cmState, shop, crowdNow);
       return reranked;
     },
     destroy() {

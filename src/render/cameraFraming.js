@@ -547,6 +547,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     threatSpring: createCriticalSpring2D(0, 0),
     groupSpring: createCriticalSpring2D(0, 0),
     lineSpring: createCriticalSpring2D(0, 0),
+    crowd: null, // the light swarm eased as one mass (stepCrowdFraming)
     boostLag: 0, latchSpring: createLatchSpring(),
     latch: { latched: false, heavy: false, anchorX: 0, anchorZ: 0, playerX: 0, playerZ: 0, motionReduced: false },
     zoomSpring: createCriticalSpring(initialZoom),
@@ -670,6 +671,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   if (framingState.groupSpring) resetCriticalSpring2D(framingState.groupSpring, 0, 0);
   if (framingState.groupHolds) framingState.groupHolds.clear();
   resetCriticalSpring2D(framingState.lineSpring, 0, 0);
+  framingState.crowd = null;
   framingState.boostLag = 0;
   framingState.latchSpring = createLatchSpring();
   resetCriticalSpring(framingState.zoomSpring, z);
@@ -730,6 +732,34 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.groupFocusX = 0;
   framingState.output.groupFocusZ = 0;
   return framingState;
+}
+
+/**
+ * The light swarm as one mass (render/lightCrowd.js), eased so that bodies dying and arriving never move the
+ * frame in steps. Returns null when there is no crowd and nothing left to fade: the frame is then exactly the
+ * one without a swarm.
+ */
+function stepCrowdFraming(framingState, crowd, dt, snap, cfg) {
+  const live = !!crowd && crowd.total > 0;
+  let held = framingState.crowd;
+  if (!live && !held) return null;
+  held ||= framingState.crowd = { mass: 0, x: 0, z: 0, reach: [0, 0, 0, 0] };
+  const k = snap ? 1 : 1 - Math.exp(-dt / cfg.settleS);
+  if (live && crowd.mass > 0) {
+    held.x += (crowd.massX - held.x) * k;
+    held.z += (crowd.massZ - held.z) * k;
+  }
+  held.mass += ((live ? crowd.mass : 0) - held.mass) * k;
+  let reach = 0;
+  for (let side = 0; side < 4; side++) {
+    const n = live ? crowd.sideCount[side] : 0;
+    // A lone straggler on one side asks for little; the ask grows with the bodies there.
+    const want = n ? crowd.reach[side] * n / (n + cfg.halfCount) : 0;
+    held.reach[side] += (want - held.reach[side]) * k;
+    reach = Math.max(reach, held.reach[side]);
+  }
+  if (!live && held.mass < 0.02 && reach < 1) return (framingState.crowd = null);
+  return held;
 }
 
 /** Shift frame-local coordinates on floating-origin rebase without disturbing relative springs. */
@@ -1636,6 +1666,28 @@ export function stepCameraFraming(
     }
   }
 
+  // The crowd joins the same centroid as one more subject, before the cap, so it can never drown the rest.
+  // The bearing the velocity lead reads stays the ships' own: a surrounding crowd has its mass almost on the
+  // pilot, and the direction of so short a vector swings freely.
+  const shipSumDx = threatSumDx, shipSumDz = threatSumDz, shipWeightSum = threatWeightSum;
+  const crowdCfg = cfg.threatBias.crowd;
+  const crowd = stepCrowdFraming(framingState, state && state.render && state.render.lightCrowd, step, snap, crowdCfg);
+  if (crowd && !haulShot) {
+    const share = crowd.mass / (crowd.mass + crowdCfg.halfMass);
+    projectGroundPointNdc(px + crowd.x, pz + crowd.z, px, pz, baseZoom, fov, aspect, tiltDeg, threatProj);
+    if (threatProj.depth > 1 && Number.isFinite(threatProj.ndcX) && Number.isFinite(threatProj.ndcY)) {
+      const sx = clamp(-threatProj.ndcX * 0.5, -1.5, 1.5);
+      const sz = clamp(threatProj.ndcY * 0.5, -1.5, 1.5);
+      const w = crowdCfg.weight * share / (0.35 + Math.hypot(crowd.x / screenW, crowd.z / screenH));
+      // The pull itself is scaled by the share too: a lone mite alone must not pull like a fleet.
+      threatWeightSum += w;
+      threatSumScreenX += sx * share * w;
+      threatSumScreenZ += sz * share * w;
+      threatSumDx += crowd.x * share * w;
+      threatSumDz += crowd.z * share * w;
+    }
+  }
+
   let targetThreatBiasX = 0;
   let targetThreatBiasZ = 0;
   let centroidDirX = 0;
@@ -1643,8 +1695,8 @@ export function stepCameraFraming(
   let hasCentroidDir = false;
   // A haul needs nearly all of the glass, so its shot leaves no room for the threat pull or the lead.
   if (threatWeightSum > 0 && !haulShot) {
-    const cx = threatSumDx / threatWeightSum;
-    const cz = threatSumDz / threatWeightSum;
+    const cx = shipWeightSum > 0 ? shipSumDx / shipWeightSum : 0;
+    const cz = shipWeightSum > 0 ? shipSumDz / shipWeightSum : 0;
     const cLen = Math.hypot(cx, cz);
     if (cLen > 1e-3) {
       centroidDirX = cx / cLen;
@@ -2013,6 +2065,13 @@ export function stepCameraFraming(
   };
 
   includeActorInExtent(px, pz, playerRadius);
+  if (crowd && !haulShot) {
+    // The crowd's edge on each screen side (top, right, bottom, left); screen right is world -X.
+    includeActorInExtent(px, pz + crowd.reach[0], 0);
+    includeActorInExtent(px - crowd.reach[1], pz, 0);
+    includeActorInExtent(px, pz - crowd.reach[2], 0);
+    includeActorInExtent(px + crowd.reach[3], pz, 0);
+  }
   for (let i = 0; i < threatCount; i++) {
     const t = threats[i];
     includeActorInExtent(t.x, t.z, t.radius);

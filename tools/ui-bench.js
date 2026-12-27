@@ -1708,7 +1708,7 @@ async function goto(rawId) {
       // The game marks <body> with its mode (screenManager) and the shell hides #hud outside
       // flight. A flight shot must carry the same mark or it photographs an empty frame.
       document.body.dataset.gameMode = 'flight';
-      if (id === 'crucibleHud') await mountCrucibleHud();
+      if (id === 'crucibleHud') await mountCrucibleHud({ crowd: String(shot.overlay || '').startsWith('swarm-crowd') });
       else await mountFlightHud({
         lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked',
         blockedLine: rawId === 'flight-line-blocked',
@@ -2757,6 +2757,19 @@ async function mountFlightHud(opts = {}) {
     };
   }
 
+  // The crowd states need the chase camera's handedness (world +X is screen left) and an honest off-screen
+  // answer, or no arrow and no mark for an attack out of frame could show.
+  if (opts.crowd) {
+    ctx.helpers.worldToScreen = (world, out = {}) => {
+      const pilot = state.entities.get(state.playerId)?.pos;
+      const x = window.innerWidth / 2 - ((world?.x || 0) - (pilot?.x || 0)) * 0.5;
+      const y = window.innerHeight / 2 - ((world?.z || 0) - (pilot?.z || 0)) * 0.5;
+      out.x = x; out.y = y; out.onScreen = x >= 0 && x <= window.innerWidth && y >= 0 && y <= window.innerHeight;
+      out.behind = false;
+      return out;
+    };
+  }
+
   // Mount calm-state secondary controls in the exact uiRoot.js order: comms (+ its own hail prompt)
   // before createHud so hud.js adopts them into the top-right utility row, then bandHud, fieldBuild, and
   // racingHud AFTER createHud (since createHud resets #hud.innerHTML).
@@ -2941,8 +2954,8 @@ async function mountFlightHud(opts = {}) {
 }
 
 /** Flight HUD plus the Crucible run readout, in the swarm state the demo plays. */
-async function mountCrucibleHud() {
-  await mountFlightHud({ dockCue: false, adventure: false });
+async function mountCrucibleHud(options = {}) {
+  await mountFlightHud({ dockCue: false, adventure: false, crowd: options.crowd === true });
   document.body.classList.add('sf-swarm-flight');
   const run = state.run || (state.run = {});
   run.kind = 'survival';

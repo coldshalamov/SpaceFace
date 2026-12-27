@@ -30,6 +30,9 @@ import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo } from './flightViewProjection.js';
 
 const POOL = 56;
+// The light swarm's damage totals: this many at once, and none over the pilot's own hull.
+export const LIGHT_NUMBERS_ON_SCREEN = 4;
+const LIGHT_PILOT_CLEAR_PX = 110; // the square round the pilot they keep out of; chosen
 
 // Retained worldToScreen scratch — projection results are consumed synchronously.
 const _ftWorld = { x: 0, y: 0, z: 0 };
@@ -1025,6 +1028,23 @@ export function createFloatingText(ctx, shared = null) {
     for (const g of p?.groups || []) {
       const amount = Math.round(g.amount);
       if (!(amount > 0)) continue;
+      // At most a handful on the glass: past that a total grows the nearest number already up.
+      let live = 0, near = null, nearD2 = Infinity;
+      for (const n of nodes) {
+        if (!n.alive || n.damageClass !== 'sf-ft--light') continue;
+        live++;
+        const d2 = (n.wx - g.x) ** 2 + (n.wz - g.z) ** 2;
+        if (d2 < nearD2) { nearD2 = d2; near = n; }
+      }
+      if (live >= LIGHT_NUMBERS_ON_SCREEN) {
+        near.damage += amount;
+        setText(near.label, Math.round(near.damage));
+        near.el.className = 'sf-ft sf-ft--hull' + (near.damage >= 100 ? ' sf-ft--big' : '');
+        if (!wordObserver) near.sizePending = true;
+        // It keeps its place and its life, so steady fire opens fresh totals instead of one that
+        // hops about and climbs for ever.
+        continue;
+      }
       const big = amount >= 100;
       spawn(String(amount), 'sf-ft--hull' + (big ? ' sf-ft--big' : ''), g.x, g.z, null,
         { life: 0.72, vy: 42, damage: amount, damageClass: 'sf-ft--light', playerCaused: true });
@@ -1255,6 +1275,18 @@ export function createFloatingText(ctx, shared = null) {
     return false;
   }
 
+  const _pilotAt = { x: 0, y: 0, z: 0 };
+  const _pilotOn = { x: 0, y: 0, onScreen: false };
+  function withPilotBox(obstacles) {
+    const player = state.entities?.get?.(state.playerId);
+    if (!player?.pos) return obstacles;
+    readPresentedWorldPosition(state, player, _pilotAt);
+    const at = projectionMemo.project(_pilotAt, _pilotOn, player);
+    if (!at) return obstacles;
+    return [...obstacles, { x: at.x - LIGHT_PILOT_CLEAR_PX / 2, y: at.y - LIGHT_PILOT_CLEAR_PX / 2,
+      w: LIGHT_PILOT_CLEAR_PX, h: LIGHT_PILOT_CLEAR_PX }];
+  }
+
   function update(dt) {
     if (!shared) projectionMemo.begin(helpers?.worldToScreen, state);
     // Pad labels are persistent furniture — they keep reading while the transient pool is
@@ -1265,6 +1297,7 @@ export function createFloatingText(ctx, shared = null) {
     // Viewport for the edge-overshoot fade — the same measures worldToScreen maps NDC against.
     const { width: vw, height: vh } = projectionMemo;
     const obstacles = avoid.get();
+    let lightObstacles = null; // the same, plus the pilot: built only on a frame with a swarm total up
     const reduced = motionReduced();
     for (let i = 0; i < POOL; i++) {
       const n = nodes[i];
@@ -1308,8 +1341,12 @@ export function createFloatingText(ctx, shared = null) {
       let px = s.x + across, py = s.y + riseY, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
       if (n.w > 0 && n.h > 0) {
-        const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, obstacles, { w: vw, h: vh });
+        let blocked = obstacles;
+        if (n.damageClass === 'sf-ft--light') blocked = lightObstacles ||= withPilotBox(obstacles);
+        const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, blocked, { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
+        // A total with no clear seat is left out rather than printed dim over the ship.
+        if (n.damageClass === 'sf-ft--light' && seat.fade < 1) seatFade = 0;
       }
       // Written only after a half-pixel move or a visible scale step; the string is built then.
       const qs = Math.round(sc * 200) / 200;

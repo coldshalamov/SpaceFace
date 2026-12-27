@@ -687,6 +687,11 @@ export function swarmNearFloor(state, player, requestedZoom, rangeWU) {
   const resting = Math.abs(requestedZoom - SWARM_ZOOM.rest) < 1e-6;
   if (!isSwarmControls(state) || !resting || !player?.pos) return 0;
   const rangeSq = rangeWU * rangeWU;
+  // Light enemies are rows, not entities: the crowd's nearest body holds the same floor.
+  const crowd = state.render?.lightCrowd;
+  if (crowd && crowd.total > 0 && crowd.nearest <= rangeWU) {
+    return resolveChaseBaseZoom(SWARM_ZOOM.near, state.settings?.video?.chaseClose);
+  }
   for (const e of cameraThreatCandidates(state)) {
     if (e === player || !isComposableThreatType(e) || e.alive === false || e.hull <= 0 || !e.pos) continue;
     const dx = e.pos.x - player.pos.x;

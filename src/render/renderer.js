@@ -310,7 +310,7 @@ import {
   createDisplaySample,
   snapshotHasEntityGeneration,
 } from './snapshotFence.js';
-import { drawLightSwarm, warmLightSwarmBehindShell } from './lightSwarmHost.js';
+import { drawLightSwarm, readFrameCrowd, warmLightSwarmBehindShell } from './lightSwarmHost.js';
 import { beginFrameRecord, presentedAlpha, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
@@ -6828,7 +6828,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._snapshotFence = null;
   owner._lightSwarm?.dispose();
   owner._lightSwarm = null;
-  if (owner.state?.render) owner.state.render.lightSwarm = null;
+  if (owner.state?.render) owner.state.render.lightSwarm = owner.state.render.lightCrowd = null;
   owner._entityFrame = null;
   owner._entityFrameRebuildPending = false;
   owner._dynamicBuffers = null;
@@ -20938,6 +20938,7 @@ export const render = {
     }
     const fence = this._snapshotFence;
     if (fence) alpha = fence.sample(worldFrame.gameT, worldFrame.bracket);
+    readFrameCrowd(this);
     // Shared clock for visualFactory self-animation (nav blinkers, spinning gems).
     setFactoryPresentationNow(worldFrame.free ? worldFrame.phase : worldFrame.t);
     const record = beginFrameRecord(this.state, alpha, fence);

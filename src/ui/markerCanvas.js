@@ -955,9 +955,36 @@ function drawHaloMissileRecord(ctx, layer, rec, now, reduced) {
   ctx.restore();
 }
 
+/**
+ * The light swarm's pressure on one stretch of the frame's edge: a dark red plate, thicker and brighter the
+ * more bodies and the closer they are, with one bright seam on its inner side.
+ */
+function drawCrowdBand(ctx, layer, rec) {
+  const red = layer.colors.red;
+  const x = layer.snap(rec.x), y = layer.snap(rec.y);
+  const w = Math.round(rec.w), h = Math.round(rec.h);
+  ctx.save();
+  ctx.fillStyle = red;
+  ctx.globalAlpha *= .12 + .38 * rec.strength;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = red;
+  ctx.globalAlpha *= .4 + .6 * rec.strength;
+  if (rec.edge === 'left') ctx.fillRect(x + w - 1.5, y, 1.5, h);
+  else if (rec.edge === 'right') ctx.fillRect(x, y, 1.5, h);
+  else if (rec.edge === 'top') ctx.fillRect(x, y + h - 1.5, w, 1.5);
+  else ctx.fillRect(x, y, w, 1.5);
+  ctx.restore();
+}
+
 /** The off-screen threat halo, from threatHalo.js lean records. */
 export function drawThreatHaloRecords(ctx, layer, halo, now, reduced) {
   if (!halo || !halo.visible) return;
+  // Under the arrows. Optional: hosts that build their own records carry no crowd.
+  if (halo.band) for (const rec of halo.band) if (rec.show) drawCrowdBand(ctx, layer, rec);
+  if (halo.groups) for (const rec of halo.groups) if (rec.show) drawHaloArcRecord(ctx, layer, rec, now, reduced);
+  if (halo.imminent) for (const rec of halo.imminent) if (rec.show) drawHaloArcRecord(ctx, layer, rec, now, reduced);
   for (let i = 0; i < halo.hostileCount; i++) {
     const rec = halo.hostiles[i];
     if (rec && rec.show) drawHaloArcRecord(ctx, layer, rec, now, reduced);

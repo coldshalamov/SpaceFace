@@ -1,6 +1,7 @@
 // The renderer's side of the light swarm: make it, warm it behind the loading screen, feed it each frame.
 // `warn` is the renderer's own once-per-key warning.
 import { createLightSwarm } from './lightSwarm.js';
+import { createLightCrowd, readLightCrowd } from './lightCrowd.js';
 import { ensureLightHullBytes, lightHullBytes } from './lightHulls.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 
@@ -38,6 +39,16 @@ export async function warmLightSwarmBehindShell(owner, isActive, warn) {
   } catch (error) {
     warn('light-swarm-warm-failed', '[render] light swarm warm failed', error);
   }
+}
+// The one reading of the rows that the camera, the threat halo, the counts and the minimap share. Taken right
+// after the frame picks its ticks, so the camera frames what this frame draws.
+export function readFrameCrowd(owner) {
+  const state = owner.state, render = state?.render;
+  if (!render) return;
+  const slot = owner._snapshotFence?.pair?.slotB;
+  if (!render.lightCrowd && !slot?.lightCount) return;
+  render.lightCrowd ||= createLightCrowd();
+  readLightCrowd(render.lightCrowd, slot, state.entities?.get?.(state.playerId));
 }
 // The light swarm is drawn from the very pair and alpha the ships are posed with, or it would slide against
 // them and the rope. Without the big swarm no tick carries light rows and nothing is built here.
