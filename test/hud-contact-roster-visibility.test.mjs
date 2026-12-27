@@ -672,6 +672,37 @@ test('a selected Wasp caption clears the 720p instrument island even when the ch
   } finally { fixture.restore(); }
 });
 
+test('a held contact uses presented altitude and reserves the measured large caption, even on a paused tick', () => {
+  const fixture = mountHudFixture({
+    targetId: 'threat-1',
+    worldToScreen(point, out = {}) {
+      const y = 540 - (point.y || 0) * 20;
+      return Object.assign(out, { x: 960 + point.x, y, onScreen: y >= 0 && y < 1080 });
+    },
+  });
+  try {
+    const target = fixture.state.entities.get('threat-1');
+    target.data.callsign = 'Wasp';
+    target.pos.y = 40;
+    const position = { x: 0, y: -40, z: 0 };
+    fixture.state.render = { meshes: new Map([[target.id, { visible: true, position }]]) };
+    const { targetEdge, targetEdgeLabel } = hudMarkerSource(fixture);
+    targetEdgeLabel.getBoundingClientRect = () => ({ left: 0, right: 334, top: 0, bottom: 35, width: 334, height: 35 });
+    const island = { left: 70, right: 822, top: 806, bottom: 1000, width: 752, height: 194 };
+    fixture.document.querySelector('.orr-cluster').getBoundingClientRect = () => island;
+    fixture.hud.frame(.1);
+    assert.equal(targetEdge.dataset.edge, 'bottom');
+    assert.equal(targetEdge.style.transform, 'translate3d(960px,776px,0)', 'the caption reaches the island even when the glyph clears it');
+    position.y = 40;
+    fixture.hud.frame(.1);
+    assert.equal(targetEdge.dataset.edge, 'top');
+    position.y = 0;
+    fixture.hud.frame(.1);
+    assert.equal(targetEdge.style.display, 'none');
+    assert.equal(fixture.document.getElementById('hud').getAttribute('data-target-xy'), '960,540');
+  } finally { fixture.restore(); }
+});
+
 test('selected bearing clears cached portrait touch controls without changing its direction', () => {
   const marker = { x: 248, y: 778, edge: 'bottom', angleRad: 1.42 };
   const touch = [

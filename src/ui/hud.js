@@ -2654,6 +2654,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     decisionRect: decisionDeckBox,
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
+  const helmMode = root.querySelector('.sf-helm-mode');
   if (typeof window !== 'undefined' && window.addEventListener) {
     const resizeFlightHelm = () => { projections.invalidate(); flightHelm.resize(); };
     hudUnsubscribers.push(ownListener(window, 'resize', resizeFlightHelm));
@@ -2890,7 +2891,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   const objectiveProjectionWorld = { x: 0, y: 0, z: 0 };
   const guidanceShipScreen = { x: 0, y: 0, onScreen: false };
   const objectiveProjectionScreen = { x: 0, y: 0, onScreen: false };
-  const objectiveEdgeRecord = { x: 0, y: 0, edge: 'top', angleRad: 0 };
+  const objectiveEdgeRecord = { x: 0, y: 0, edge: 'top', angleRad: 0, bounds: {} };
   const objectiveEdgeBase = { x: 0, y: 0, edge: 'top', angleRad: 0 };
 
   // ---- combat HUD: lock-on ring and target lock diamond ----
@@ -4041,7 +4042,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (plates.left) reserved.push(plates.left);
     if (plates.rail) reserved.push(plates.rail);
     if (plates.right) reserved.push(plates.right);
+    if (plates.helm) reserved.push(plates.helm);
     if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
+    if (arrow.style.display !== 'none' && arrow.classList.contains('sf-objarrow--edge')) reserved.push(objectiveEdgeRecord.bounds);
     // The marker canvas paints off-screen threat tags after this pass;
     // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
     const haloRecords = threatHalo.records;
@@ -6042,7 +6045,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     // --- world-space DOM overlays: batch transform/opacity writes ---
     if (overlayTick) floatingText.update(overlayPassDt || frameDt);
-    // The warning yields to this frame's selected bearing and Swarm floor labels.
+    // The warning yields to both of this frame's bearings and Swarm floor labels.
+    if (overlayTick || slow || guidanceChanged) updateObjectiveArrow(guidance);
     warning.placement = null;
     updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
@@ -6052,9 +6056,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         ? projectPresentedHudAnchor(state, projections, p, tellProjectionWorld, tellProjectionScreen) : null;
       dmgInd.tick(overlayPassDt || frameDt, helpers, projections, pilot);
     }
-
-    // --- off-screen objective arrow ---
-    if (overlayTick || slow || guidanceChanged) updateObjectiveArrow(guidance);
 
     if (overlayTick && trackedDockCue) placeFlightReadouts(window.innerWidth, window.innerHeight, trackedDockCue);
     if (overlayTick || guidanceChanged) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight, guidance);
@@ -6129,7 +6130,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const travel = goal.travel;
     const bearingOnly = !!station && (trackerOwnsGoal || (goal === view.berth && !!view.offer));
     objectiveProjectionWorld.x = wp.x;
-    objectiveProjectionWorld.y = station?.pos.y || 0;
+    objectiveProjectionWorld.y = station?.pos.y ?? wp.y ?? 0;
     objectiveProjectionWorld.z = wp.z;
     const proj = projections.project(objectiveProjectionWorld, objectiveProjectionScreen);
     if (!proj) { setDisplay(arrow, false); return; }
@@ -6261,17 +6262,18 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     } else if (right && marker.x > right.left && marker.y > right.top - 14 && marker.y < right.bottom + 14) {
       marker.x = right.left - 18;
     }
-    if (selected) clampSelectedTargetMarkerY(marker, h);
+    clampSelectedTargetMarkerY(marker, h);
     const inset = Math.max(0, (w - h * 16 / 9) / 2);
     if (inset) marker.x = Math.min(Math.max(marker.x, inset + 34), w - inset - 34);
-    const maxWidth = Math.min(selected ? TARGET_EDGE_LABEL_MAX_WIDTH : GOAL_EDGE_LABEL_MAX_WIDTH, w - 80);
+    const maxWidth = Math.min(TARGET_EDGE_LABEL_MAX_WIDTH, w - 80);
     if (marker.edge === 'top' || marker.edge === 'bottom') {
       const half = maxWidth / 2;
       // A top caption extends left of the glyph. Keep its full width alongside the tracker.
       const minX = marker.edge === 'top' && left ? left.right + half + 4 : half;
       marker.x = Math.min(Math.max(minX, marker.x), w - half - 16);
     }
-    avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), h, right, rail, maxWidth);
+    avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), h, right, rail, maxWidth,
+      geometry.rect(targetEdgeLabel), boxes.helm);
   }
 
   // Plate boxes for the objective edge arrow. Layout is stable across settled flight; only
@@ -6287,6 +6289,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     orrery: null,
     orreryEl: null,
     utility: null,
+    helm: null,
     roster: null,
     minimap: null,
     panels: [],
@@ -6361,6 +6364,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       ? plateBox(utilityRow) : null;
     objectiveEdgeBoxes.roster = plateBox(elOverview);
     objectiveEdgeBoxes.minimap = minimap ? plateBox(minimap.el) : null;
+    // Observe the hidden chip too so engaging autopilot invalidates this layout.
+    objectiveEdgeBoxes.helm = plateBox(helmMode);
+    if (helmMode?.hidden) objectiveEdgeBoxes.helm = null;
     const panels = [];
     const addPanel = (kind, box) => {
       if (!box || !(box.width > 0) || !(box.height > 0)) return;
@@ -6369,6 +6375,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     };
     addPanel('objective', objectiveEdgeBoxes.left);
     addPanel('utility', objectiveEdgeBoxes.utility);
+    addPanel('helm', objectiveEdgeBoxes.helm);
     addPanel('roster', objectiveEdgeBoxes.roster);
     addPanel('minimap', objectiveEdgeBoxes.minimap);
     addPanel('dock', objectiveEdgeBoxes.right);

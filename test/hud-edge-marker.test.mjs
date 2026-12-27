@@ -79,6 +79,8 @@ async function readMarker(page) {
       ['overview', '.sf-overview'],
       ['right dock', '.sf-rightdock'],
       ['bottom-left cluster', '.orr-cluster'],
+      ['helm', '.sf-helm-mode:not([hidden])'],
+      ['warning', '.sf-tell.is-on'],
     ];
     const panels = panelSelectors.flatMap(([name, selector]) => {
       const el = document.querySelector(selector);
@@ -103,6 +105,11 @@ async function readMarker(page) {
       angleRad: rotate ? Number(rotate[1]) : null,
       arrowRect: box(arrow),
       labelText: label.textContent,
+      nameFits: label.firstElementChild.scrollWidth <= label.firstElementChild.clientWidth + 1
+        && label.firstElementChild.scrollHeight <= label.firstElementChild.clientHeight + 1,
+      fontSize: parseFloat(getComputedStyle(label.firstElementChild).fontSize),
+      aria: arrow.getAttribute('aria-label'),
+      fight: document.getElementById('hud').dataset.hudAttention === 'fight',
       labelRect: box(label),
       labelDisplay: getComputedStyle(label).display,
       labelVisibility: getComputedStyle(label).visibility,
@@ -117,6 +124,22 @@ async function readMarker(page) {
 
 function rectsIntersect(a, b) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function assertGoalReadable(present, distance, tag) {
+  const [width, height] = present.viewport;
+  assert.equal(present.labelText, 'GOAL · HELIOS RELAY', `${tag}: the bearing leaves duplicate readings off the glass`);
+  const spoken = 'Current objective: HELIOS RELAY' + (present.fight ? '' : `, ${distance}`);
+  assert.ok(present.aria === spoken || (!present.fight && present.aria.startsWith(spoken + ', ETA ')),
+    `${tag}: the spoken bearing follows the active HUD mode (${present.aria})`);
+  assert.ok(present.fontSize >= 12 && present.labelRect.height > 10 && present.labelRect.width > 0,
+    `${tag}: the goal keeps the flight text floor`);
+  assert.ok(present.nameFits && present.labelScrollWidth <= present.labelClientWidth + 1,
+    `${tag}: both the name and the complete strip fit without clipping`);
+  for (const rect of [present.labelRect, present.arrowRect]) {
+    assert.ok(rect.left >= 0 && rect.right <= width && rect.top >= 0 && rect.bottom <= height,
+      `${tag}: the whole goal stays on the glass`);
+  }
 }
 
 test('an off-screen goal strip clears the top-right utility row and returns to the plain edge clamp without it', async (t) => {
@@ -137,12 +160,7 @@ test('an off-screen goal strip clears the top-right utility row and returns to t
     assert.ok(present.buttons.length >= 3, 'the live utility row paints its buttons');
     assert.equal(present.labelVisibility, 'visible');
     assert.notEqual(present.labelDisplay, 'none');
-    assert.ok(present.labelRect.width > 150 && present.labelRect.height > 10,
-      'the goal strip is painted at readable size (never shrunk or hidden to fit)');
-    assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.6 km/, 'the full goal strip remains readable');
-    assert.ok(!present.labelText.includes('…'), 'the label is not truncated to fit');
-    assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
-      'the rendered strip does not clip its text');
+    assertGoalReadable(present, '4.6 km', '1280x720');
     for (const button of present.buttons) {
       assert.equal(rectsIntersect(present.labelRect, button.rect), false,
         `the goal strip must not sit under or touch the ${button.text} button`);
@@ -158,6 +176,7 @@ test('an off-screen goal strip clears the top-right utility row and returns to t
     await openFlight(page, server.baseUrl, { width: 1000, height: 576 }, { waypoint: HELIOS_RELAY });
     const absent = await readMarker(page);
     assert.ok(absent, 'the flight HUD paints the goal marker on the small window');
+    assertGoalReadable(absent, '4.6 km', '1000x576');
     assert.equal(absent.buttons.length, 0, 'the utility row is absent at 1000×576');
     const plain = expectedPlacement(1000, 576, HELIOS_RELAY);
     assert.ok(Math.abs(absent.x - plain.x) < 0.01,
@@ -204,12 +223,7 @@ test('an off-screen goal strip steps above the bottom-right dock on the right ed
       assert.match(present.className, /sf-objarrow--edge/, `${tag}: the east-low goal is an edge marker`);
       assert.equal(present.edge, 'right', `${tag}: the east-low goal sits on the right edge`);
       assert.equal(present.labelVisibility, 'visible');
-      assert.ok(present.labelRect.width > 150 && present.labelRect.height > 10,
-        `${tag}: the goal strip stays readable`);
-      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.2 km/, `${tag}: the full goal strip remains readable`);
-      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
-      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
-        `${tag}: the rendered strip does not clip its text`);
+      assertGoalReadable(present, '4.2 km', tag);
       const dock = present.panels.find((panel) => panel.name === 'right dock');
       assert.ok(dock && dock.rect.height > 100, `${tag}: the bottom-right contacts/controls dock is painted`);
       assert.equal(rectsIntersect(present.labelRect, dock.rect), false,
@@ -245,12 +259,7 @@ test('an off-screen goal strip steps right of the bottom-left cluster on the bot
       assert.match(present.className, /sf-objarrow--edge/, `${tag}: the south-west goal is an edge marker`);
       assert.equal(present.edge, 'bottom', `${tag}: the south-west goal sits on the bottom edge`);
       assert.equal(present.labelVisibility, 'visible');
-      assert.ok(present.labelRect.width > 150 && present.labelRect.height > 10,
-        `${tag}: the goal strip stays readable`);
-      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.3 km/, `${tag}: the full goal strip remains readable`);
-      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
-      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
-        `${tag}: the rendered strip does not clip its text`);
+      assertGoalReadable(present, '4.3 km', tag);
       const cluster = present.panels.find((panel) => panel.name === 'bottom-left cluster');
       assert.ok(cluster && cluster.rect.height > 100, `${tag}: the bottom-left instrument cluster is painted`);
       assert.equal(rectsIntersect(present.labelRect, cluster.rect), false,
@@ -270,7 +279,7 @@ test('an off-screen goal strip steps right of the bottom-left cluster on the bot
   }
 });
 
-test('at Large text a top-edge goal beside the utility row reserves the measured caption box at 1920x1080 and 1280x720', async () => {
+test('at Large text the goal reserves its measured caption across compact and wide flight windows', async () => {
   const { chromium } = await loadPlaywright();
   const server = await startBenchServer();
   let browser;
@@ -278,7 +287,8 @@ test('at Large text a top-edge goal beside the utility row reserves the measured
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(90_000);
-    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 },
+      { width: 1280, height: 720 }, { width: 960, height: 540 }]) {
       const tag = `${viewport.width}x${viewport.height}`;
       await openFlight(page, server.baseUrl, viewport, { waypoint: NORTH_BESIDE_UTILITY, largeText: true });
       const present = await readMarker(page);
@@ -287,11 +297,16 @@ test('at Large text a top-edge goal beside the utility row reserves the measured
       assert.match(present.className, /sf-objarrow--edge/, `${tag}: the north goal is an edge marker`);
       assert.equal(present.edge, 'top', `${tag}: the north goal sits on the top edge`);
       assert.equal(present.labelVisibility, 'visible');
+      assertGoalReadable(present, '4.6 km', tag);
+      assertStripClearsPanels(present, tag);
+      const bearing = expectedPlacement(viewport.width, viewport.height, NORTH_BESIDE_UTILITY);
+      assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
+        `${tag}: the chevron still points along the true bearing`);
+      if (viewport.width < 1100) {
+        assert.equal(present.buttons.length, 0, 'the compact layout moves utilities off the flight row');
+        continue;
+      }
       assert.ok(present.buttons.length >= 3, `${tag}: the live utility row paints its buttons`);
-      assert.match(present.labelText, /GOAL · HELIOS RELAY · 4\.6 km/, `${tag}: the full goal strip remains readable`);
-      assert.ok(!present.labelText.includes('…'), `${tag}: the label is not truncated`);
-      assert.ok(present.labelScrollWidth <= present.labelClientWidth + 1,
-        `${tag}: the rendered strip does not clip its text`);
       if (viewport.width >= 1920) {
         assert.ok(present.labelRect.width > present.labelText.length * 8,
           `${tag}: Large text widens the laid-out caption past the old 8px-per-character guess (${present.labelRect.width}px)`);
@@ -306,10 +321,6 @@ test('at Large text a top-edge goal beside the utility row reserves the measured
         `${tag}: the goal chevron must not sit on the utility row`);
       assert.ok(present.labelRect.right <= utility.rect.left - 11,
         `${tag}: the caption reserves its measured width beside the utility row (caption right ${present.labelRect.right}, row left ${utility.rect.left})`);
-      assertStripClearsPanels(present, tag);
-      const bearing = expectedPlacement(viewport.width, viewport.height, NORTH_BESIDE_UTILITY);
-      assert.ok(present.angleRad != null && Math.abs(present.angleRad - bearing.angleRad) < 1e-4,
-        `${tag}: the chevron still points along the true bearing`);
     }
   } finally {
     await browser?.close();

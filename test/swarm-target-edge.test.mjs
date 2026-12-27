@@ -47,6 +47,11 @@ test('Swarm keeps the Tab bearing on the glass until the Wasp is framed or the l
         tickSelection(state);
         window.__benchHud.frame(1 / 60);
       }
+      // Swarm suppresses Adventure's FLYBY. Put a live incoming-mass
+      // warning on the same bearing as the selected contact instead.
+      bus.emit('ai:telegraph', {
+        phase: 'incoming_mass', entityId: wasp.id, targetId: player.id, durationTicks: 600,
+      });
       // Empty seen list is the input system's Tab edge when every hostile is outside the frame.
       frame({ kind: 'tab', x: null, z: null, seen: [] });
       for (let i = 0; i <= 48; i++) {
@@ -57,7 +62,9 @@ test('Swarm keeps the Tab bearing on the glass until the Wasp is framed or the l
         }
       }
       const aft = label.textContent;
-      const warning = root.querySelector('.sf-tell.is-on').getBoundingClientRect();
+      const tell = root.querySelector('.sf-tell--INCOMING.is-on');
+      if (!tell || !inside(tell)) throw new Error('Swarm must actually paint the incoming warning');
+      const warning = tell.getBoundingClientRect();
       const caption = label.getBoundingClientRect();
       const clear = warning.bottom <= caption.top || warning.top >= caption.bottom
         || warning.right <= caption.left || warning.left >= caption.right;
@@ -78,7 +85,7 @@ test('Swarm keeps the Tab bearing on the glass until the Wasp is framed or the l
       return { aft, clear, framed, side, corner, longName, dropped };
     });
     assert.equal(result.aft, 'TARGET AFT · Wasp', 'no units in a fight: the lock chevron carries no distance');
-    assert.ok(result.clear, 'the FLYBY warning leaves the lock caption readable');
+    assert.ok(result.clear, 'the incoming warning leaves the lock caption readable');
     assert.ok(result.framed, 'the on-screen selection takes over immediately');
     assert.ok(result.side, 'the same lock gets its side arrow back the instant it leaves the frame');
     assert.ok(result.corner, 'the caption stays inside the viewport near a top corner');

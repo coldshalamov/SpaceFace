@@ -427,10 +427,33 @@ function northUp(point) {
   return { x, y, onScreen: x >= 0 && x < 1920 && y >= 0 && y < 1080 };
 }
 
+test('an airborne fix changes edges as its height changes and forgets altitude on a flat fix', () => {
+  const fx = mountArrowFixture({
+    worldToScreen(point, out = {}) {
+      const y = 540 - (point.y || 0) * 20;
+      return Object.assign(out, { x: 960 + point.x, y, onScreen: y >= 0 && y < 1080 });
+    },
+  });
+  try {
+    const pos = { x: 16, y: 40, z: 250 };
+    fx.state.nav.waypoint = { kind: 'navigation', label: 'Surveyor', pos };
+    fx.step(); fx.step();
+    const first = edgePresentation(fx.arrow());
+    assert.equal(first.edge, 'top');
+    pos.y = -40;
+    fx.step(); fx.step();
+    const second = edgePresentation(fx.arrow());
+    assert.equal(second.edge, 'bottom');
+    assert.equal(second.aria, first.aria, 'the chart range stays planar');
+    delete pos.y;
+    for (let i = 0; i < 8; ++i) fx.step();
+    assert.ok(fx.arrow().classList.contains('sf-objarrow--onscreen'));
+  } finally { fx.restore(); }
+});
+
 test('an off-screen objective seats the chevron on the true edge with the direction angle and the tracker label', () => {
   // Goal 600 WU north of the player (+Z). Radar and chase view draw +Z as screen UP, so the
-  // chevron must sit on the TOP edge pointing up-screen (-pi/2), carrying the tracker's own
-  // distance/ETA wording.
+  // chevron must sit on the TOP edge pointing up-screen (-pi/2).
   const fx = mountArrowFixture({ worldToScreen: northUp });
   try {
     fx.state.nav.waypoint = { kind: 'navigation', label: 'Ore Silo', pos: { x: 0, z: 600 } };
@@ -449,11 +472,10 @@ test('an off-screen objective seats the chevron on the true edge with the direct
     assert.ok(view.angleRad != null, 'the edge chevron glyph has a rotation');
     assert.ok(Math.abs(view.angleRad - (-Math.PI / 2)) < 1e-9,
       `the angle must name up-screen toward +Z, got ${view.angleRad}`);
-    assert.equal(view.label, `GOAL · ORE SILO · ${travel.distanceText}`,
-      'the strip carries the next step and distance with no ETA while the ship is not closing; the placeholder dash is gone');
+    assert.equal(view.label, 'GOAL · ORE SILO', 'the bearing leaves the range on the tracker');
     assert.doesNotMatch(view.label, /ETA|—/, 'an unknown ETA is hidden entirely');
     assert.equal(view.aria, 'Current objective: ORE SILO, 600 m',
-      'the accessible name matches the strip and hides the unknown ETA');
+      'the accessible name retains the range and hides the unknown ETA');
     assert.equal(fx.arrow().title, 'Ore Silo', 'the hover title names the goal');
   } finally {
     fx.restore();
@@ -481,8 +503,7 @@ test('D135 north-up: flying SOUTH toward the goal seats the chevron on the LOW e
       'the chevron seats on the bottom margin, below screen center');
     assert.ok(view.angleRad != null && Math.abs(view.angleRad - Math.PI / 2) < 1e-9,
       `the angle must point down-screen (+pi/2), got ${view.angleRad}`);
-    assert.equal(view.label, `GOAL · SOUTH BEACON · ${travel.distanceText} · ${travel.etaText}`,
-      'the strip keeps distance and ETA while the ship is closing');
+    assert.equal(view.label, 'GOAL · SOUTH BEACON', 'closing does not duplicate the tracker readings');
     assert.equal(view.aria, 'Current objective: SOUTH BEACON, 800 m, ETA 16s',
       'the accessible name carries the same closing ETA');
   } finally {

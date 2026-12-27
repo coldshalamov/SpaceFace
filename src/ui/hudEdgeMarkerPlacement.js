@@ -47,7 +47,8 @@ export const TARGET_EDGE_LABEL_MAX_WIDTH = 360; // .sf-objarrow--edge .sf-objarr
 
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
 // selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
-export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null, maxWidth = TARGET_EDGE_LABEL_MAX_WIDTH, labelBox = null) {
+export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null,
+  maxWidth = TARGET_EDGE_LABEL_MAX_WIDTH, labelBox = null, helm = null) {
   const measuredWidth = labelBox && Number.isFinite(labelBox.width) && labelBox.width > 0 ? labelBox.width : null;
   const measuredHeight = labelBox && Number.isFinite(labelBox.height) && labelBox.height > 0 ? labelBox.height : null;
   const labelWidth = Math.min(maxWidth, measuredWidth || Math.max(80, String(text || '').length * 8));
@@ -58,13 +59,16 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   if (edge === 'left') right = Math.max(right, x + 20 + labelWidth);
   else if (edge === 'right') left = Math.min(left, x - 20 - labelWidth);
   else { left = Math.min(left, x + 8 - labelWidth / 2); right = Math.max(right, x + 8 + labelWidth / 2); }
-  const above = edge === 'bottom' ? (measuredHeight ? Math.max(5, measuredHeight + 4) : 36) : 10;
-  const below = edge === 'top' ? (measuredHeight ? Math.max(21, measuredHeight + 20) : 52) : 26;
+  // Side captions are centred on the 16 px anchor. A wrapped name can
+  // extend past the glyph on both sides at the larger text sizes.
+  const half = (edge === 'left' || edge === 'right') ? measuredHeight * .5 : 0;
+  const above = edge === 'bottom' ? (measuredHeight ? Math.max(5, measuredHeight + 4) : 36) : Math.max(10, half - 8);
+  const below = edge === 'top' ? (measuredHeight ? Math.max(21, measuredHeight + 20) : 52) : Math.max(26, half + 8);
   const cards = Array.isArray(obstacles) ? obstacles : [];
-  for (let pass = 0; pass <= cards.length + 1; pass++) {
+  for (let pass = 0; pass <= cards.length + 2; pass++) {
     let blocked = null;
-    for (let i = 0; i <= cards.length + 1; i++) {
-      const rect = i === 0 ? radar : i === 1 ? instruments : cards[i - 2];
+    for (let i = -1; i <= cards.length + 1; i++) {
+      const rect = i === -1 ? helm : i === 0 ? radar : i === 1 ? instruments : cards[i - 2];
       if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout'
         && rect.owner !== 'decision' && rect.owner !== 'utility')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {

@@ -217,6 +217,7 @@ export function projectFlightGuidance(state, waypoint = state.nav?.waypoint) {
   function fix(body, pos) {
     if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) return null;
     const point = { x: pos.x, z: pos.z };
+    if (Number.isFinite(pos.y)) point.y = pos.y;
     return { station: body, pos: point, travel: travelFromPose(pilot, point) };
   }
   const anchor = station && berthAnchorFor(station, hull);
@@ -260,6 +261,10 @@ export function refreshFlightPose(view, hull) {
       if (Number.isFinite(live?.x) && Number.isFinite(live?.z)) {
         goal.pos.x = live.x;
         goal.pos.z = live.z;
+        // The chart and travel clock remain planar. The windshield points
+        // at the moving contact, including a return to a flat authored fix.
+        if (Number.isFinite(live.y)) goal.pos.y = live.y;
+        else if (goal.pos.y !== undefined) delete goal.pos.y;
       }
     }
     travelFromPose(pilot, goal.pos, goal.travel);
