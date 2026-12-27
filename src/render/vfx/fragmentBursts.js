@@ -222,7 +222,7 @@ export class FragmentBursts {
 
   // Two opposed curls of red enamel and a few torn straps from a small
   // pressure vessel. The fuel burn already owns the incandescent chips.
-  spawnTankCasing(x, z, radius, axis, seed, motionReduced, full) {
+  spawnTankCasing(x, y, z, radius, axis, seed, motionReduced, full) {
     const count = this._count(full ? 6 : 3);
     const motion = motionReduced ? .19 : 1;
     for (let i = 0; i < count; ++i) {
@@ -233,7 +233,7 @@ export class FragmentBursts {
       const speed = motion * ((shell ? 27 : 48) + range(key, 16) * 27);
       const roll = motion * side * (4 + range(key, 24) * 9);
       this.pool.spawnFragment(this.pool.families.metal, i < 4 ? RED_ENAMEL : METAL,
-        x + dx * radius * .48, .8, z + dz * radius * .48,
+        x + dx * radius * .48, y + .8, z + dz * radius * .48,
         dx * speed, motion * (4 + range(key, 0) * 8), dz * speed,
         radius * (shell ? .62 : .24), .55 + .24 * range(key, 8), -axis, roll * .58,
         (shell ? 3 : 2) + range(key, 16) * .99, -roll);
@@ -263,6 +263,7 @@ export class FragmentBursts {
   // No slab, cargo or broad ember spray is implied by a fuel vent.
   spawnHotEdges(x, z, entry, count, flashScale) {
     const type = flashScale < 1 ? DIM_EDGE : HOT_EDGE;
+    const y = Number.isFinite(entry.y) ? entry.y : 0;
     const base = hash32(entry.serial, entry.phaseIndex);
     const scale = Math.min(1.8, Math.sqrt(entry.extent / 10)) * entry.power;
     const remaining = entry.schedule.duration - entry.age;
@@ -272,7 +273,7 @@ export class FragmentBursts {
       const speed = (type.speed + type.speedVar * range(seed, 8)) * scale * (this.reduced ? 0.55 : 1);
       const size = (type.size + type.sizeVar * range(seed, 16)) * scale;
       const life = Math.min(remaining, type.life + type.lifeVar * range(seed, 24));
-      this.pool.spawnFragment(this.pool.families.metal, type, x, 0.65, z,
+      this.pool.spawnFragment(this.pool.families.metal, type, x, y + 0.65, z,
         entry.impulseX + Math.cos(a) * speed, speed * 0.21, entry.impulseZ + Math.sin(a) * speed,
         size, life, -a, 9, 3 + range(seed, 16) * 0.99, -7);
     }

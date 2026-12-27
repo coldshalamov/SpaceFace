@@ -15,13 +15,13 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
       && !owner._tableVfxCulled(pos.x, pos.z);
   }
 
-  function pressure(pos, radius, reach, life, color, angle) {
+  function pressure(pos, radius, reach, life, color, angle, y = 0) {
     const settings = owner.state.settings;
     const level = arcadeEffectsLevel(settings);
     if (motionReducedFromSettings(settings) || level === 'off') return;
     const gain = resolveVfxAccessibilityProfile(settings).flashOpacityScale;
     const opacity = level === 'full' ? .66 : .4;
-    owner._spawnSprite(SPR_PRESSURE, pos.x, .7, pos.z, life,
+    owner._spawnSprite(SPR_PRESSURE, pos.x, y + .7, pos.z, life,
       radius * 1.45, reach * 2, opacity * gain, 0, color, 0, 0, 1, angle, 1);
   }
 
@@ -30,13 +30,18 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
     // detonation carries the actual origin, even on delayed chain hits.
     if (!canDraw(p?.pos)) return;
     const { x, z } = p.pos;
-    const source = owner.state.entities.get(p.barrelId);
+    // Older receipts carry only x/z. A matching live tank can supply
+    // missing attributes, but never replace a pose measured at detonation.
+    const sized = Number.isFinite(p.radius) && p.radius > 0;
+    const source = Number.isFinite(p.pos.y) && Number.isFinite(p.rot) && sized
+      ? null : owner.state.entities.get(p.barrelId);
     const tank = source?.data?.volatileBarrel && source.pos?.x === x && source.pos?.z === z ? source : null;
-    const radius = tank?.radius || PL66_TUNING.barrelRadius;
-    // The two caps lie on local +/-Z. When the actor has retired only its
-    // authored resting orientation survives on the position-only receipt.
+    const radius = sized ? p.radius : tank?.radius || PL66_TUNING.barrelRadius;
+    const y = Number.isFinite(p.pos.y) ? p.pos.y : Number.isFinite(tank?.pos.y) ? tank.pos.y : 0;
+    const yaw = Number.isFinite(p.rot) ? p.rot : Number.isFinite(tank?.rot) ? tank.rot : 0;
+    // The two caps lie on local +/-Z.
     const end = explosionPattern01(p.barrelId, 'rupture') > .5 ? 1 : -1;
-    const axis = (tank?.rot || 0) + end * Math.PI / 2;
+    const axis = yaw + end * Math.PI / 2;
     const settings = owner.state.settings;
     const motion = motionReducedFromSettings(settings);
     const full = !motion && arcadeEffectsLevel(settings) === 'full'
@@ -45,20 +50,20 @@ export function bindFoundryPropImpacts(owner, add, { SPR_PRESSURE, SPR_FLASH, SP
     // Its short burn stays on the torn tank. The real shove reaches much
     // farther and has no secondary reservoir ignition.
     owner._explosions.start({
-      x, z, radius, angle: axis, power: full ? 1.35 : .9, priority: .9,
+      x, y, z, radius, rot: yaw, angle: axis, power: full ? 1.35 : .9, priority: .9,
       classId: 'small', sourceType: 'volatileBarrel', materialId: 'fuel',
       cause: 'explosive', killFlash: !full || p.cause === 'chain',
     });
-    pressure(p.pos, radius, PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis);
+    pressure(p.pos, radius, PL66_TUNING.blastRadiusWu, .39, '#ff7325', axis, y);
     const fragments = owner._leanEffects?.fragments;
     if (fragments?.spawnTankCasing && arcadeEffectsLevel(settings) !== 'off') {
       const local = owner._toLocalXZ(x, z, owner._spawnLocalXZ);
-      fragments.spawnTankCasing(local.x, local.z, radius, axis, p.barrelId, motion, full);
+      fragments.spawnTankCasing(local.x, y, local.z, radius, axis, p.barrelId, motion, full);
     }
     if (!full) return;
     // The valve vents through one end before the two shell halves fall away.
     const dx = Math.cos(axis), dz = Math.sin(axis);
-    owner._spawnSprite(SPR_COMBUSTION, x + dx * radius * .6, 1.5, z + dz * radius * .6,
+    owner._spawnSprite(SPR_COMBUSTION, x + dx * radius * .6, y + 1.5, z + dz * radius * .6,
       .33, 3.5, 8, .86, 0, '#ff4b16', dx * 25, dz * 25, 2.6, axis, .9);
   });
 

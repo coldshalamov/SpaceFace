@@ -154,7 +154,11 @@ export const pl66RedBarrels = {
       }
     }
     if (this.bus) {
-      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos: { x: barrel.pos.x, z: barrel.pos.z }, t: now });
+      // The frame receiving this event can already have retired the actor.
+      // Preserve its last published height, heading and size for the burn.
+      const pos = { x: barrel.pos.x, z: barrel.pos.z };
+      if (Number.isFinite(barrel.pos.y)) pos.y = barrel.pos.y;
+      this.bus.emit(PL66_DETONATED_EVENT, { barrelId, cause, pos, rot: barrel.rot, radius: barrel.radius, t: now });
       this.bus.emit('entity:retired', { id: barrelId, cause: 'plants:pl66:detonated', t: now });
       this.bus.emit('audio:cue', { id: 'sfx_explosion_small', position: barrel.pos, gain: 0.9, rate: 1 });
     }

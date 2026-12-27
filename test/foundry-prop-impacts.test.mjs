@@ -102,6 +102,38 @@ test('a real barrel retires before its burn, then the next tank bursts at its ow
   assert.equal(r.actor._explosions.activeCount, 0);
 });
 
+test('the burn stays on the fallen drum after the worker retires it and the id is reused', t => {
+  const r = room(t);
+  const [tank, sister] = r.barrels;
+  sister.pos.x += 700;
+  const y = -18.4;
+  tank.pos.y = y;
+  tank.rot = Math.PI / 2;
+  tank.radius = 6;
+  r.hit(tank.id, 7);
+  r.state.entities.set(tank.id, { ...tank, alive: true, pos: { ...tank.pos, y: 0 }, rot: 0, radius: 26 });
+  r.step(.01);
+  const burn = r.actor._explosions.entries.find(e => e.active);
+  assert.deepEqual([burn.y, burn.rot, burn.radius], [y, Math.PI / 2, 6]);
+  const [front] = r.fronts();
+  assert.equal(front[2], y + .7);
+  const jet = r.sprites.find(s => s[0] === 4 && s[12] === 2.6);
+  assert.ok(Math.abs(jet[10]) > 24 && Math.abs(jet[11]) < 1e-6, 'rotated valve vents along X');
+  assert.ok(r.lights[0][2].height > y && r.lights[0][2].height < y + burn.radius);
+  r.step(.3);
+  assert.ok(r.sprites.some(s => s[0] === 2), 'residual fuel smoke has started');
+  assert.ok(r.sprites.every(s => Math.abs(s[2] - y) < 2), 'flash, flames, wave and smoke stay together');
+  const metal = r.pool.families.metal;
+  assert.ok(metal.spawned > 6, 'enamel shells and both beats of hot metal');
+  for (let i = 0; i < metal.spawned; i++) {
+    const h = metal.data[i * GPU_PARTICLE_RECORD_STRIDE + 1];
+    assert.ok(h >= y && h < y + 1, 'a hot fragment started off the drum');
+  }
+  r.step(1);
+  const next = r.actor._explosions.start({ x: 0, z: 10, radius: 7, classId: 'small', materialId: 'fuel' });
+  assert.equal(next.y, 0, 'reusing the burn slot for a planar event clears its old floor height');
+});
+
 test('only a thrown strike radiates from the mounted plate, the crowd receipt lights the lamps', t => {
   const r = room(t);
   r.hit(r.gong.id, 7);

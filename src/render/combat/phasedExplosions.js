@@ -241,6 +241,7 @@ export class PhasedExplosionLifecycle {
       age: 0,
       phaseIndex: 0,
       x: 0,
+      y: 0,
       z: 0,
       radius: 3,
       dirX: 1,
@@ -327,6 +328,7 @@ export class PhasedExplosionLifecycle {
     entry.age = 0;
     entry.phaseIndex = 0;
     entry.x = finite(input.x, 0);
+    entry.y = finite(input.y, 0);
     entry.z = finite(input.z, 0);
     entry.centerX = entry.x;
     entry.centerZ = entry.z;

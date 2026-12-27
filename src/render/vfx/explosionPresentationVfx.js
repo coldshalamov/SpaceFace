@@ -259,6 +259,10 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const span = Math.min(cap / 1.35, reservoir ? entry.fuelBlastRadius * .59
         : Math.min(warhead ? 57 : 38, Math.max(3, extent * power * 1.42)));
       const x = entry.x + vx * age, z = entry.z + vz * age;
+      // Loose fuel can be on the deck below the ships. Keep every phase
+      // relative to its source, including late smoke and the light pool.
+      const y = Number.isFinite(entry.y) ? entry.y : 0;
+      const lightHeight = y === 0 ? undefined : y + Math.min(6, extent * .65);
       const remaining = fraction => duration * fraction - age;
       const fade = fraction => Math.min(1, Math.max(0, duration * fraction - entry.age)
         / (duration * fraction - entry.phaseAt));
@@ -273,21 +277,21 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         if (entry.age >= duration * 0.36) return;
         const flashLife = warhead ? 0.17 : 0.1;
         if (!entry.killFlash && entry.age < flashLife) {
-          this._spawnSprite(SPR_FLASH, x, warhead ? 2.8 : 0.6, z, flashLife - age,
+          this._spawnSprite(SPR_FLASH, x, y + (warhead ? 2.8 : 0.6), z, flashLife - age,
             span * (warhead ? 0.55 : 0.14), span * (warhead ? 0.93 : 0.4),
             0.85 * (direct ? profile.flashOpacityScale : 1), 0, '#fff1cc', vx, vz, 1, angle, entry.priority);
         }
         // The sprite pool applies flash accessibility to film radiance. A crowd bursting at once
         // shares the picture's flash budget: the first few are full size, the rest stay local.
         const lit = this._flashSize ? this._flashSize(span) : span;
-        this._spawnSprite(SPR_COMBUSTION, x, 0.75, z, remaining(0.36),
+        this._spawnSprite(SPR_COMBUSTION, x, y + 0.75, z, remaining(0.36),
           lit * (warhead ? 0.55 : 0.18), lit, 0.96 * fade(0.36), 0,
           '#fff2d2', vx, vz, 1.14, angle, entry.priority);
         // The station has already applied one blast. Send one skin of
         // compressed gas to that radius from the centre, then vent the
         // remaining fuel out of the split casing. This is purely visual.
         if (reservoir && entry.age < .42 && !motionReducedFromSettings(settings)) {
-          this._spawnSprite(SPR_PRESSURE, entry.centerX, 1.15, entry.centerZ, .42 - age,
+          this._spawnSprite(SPR_PRESSURE, entry.centerX, y + 1.15, entry.centerZ, .42 - age,
             extent * 1.4, entry.fuelBlastRadius * 2, .69 * profile.flashOpacityScale, 0,
             '#ff822d', 0, 0, 1, angle, entry.priority);
         }
@@ -299,7 +303,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
               && arcadeEffectsLevel(settings) === 'full') {
             // The first reflected edge catches a little of the charge. Keep
             // this short and broken, below the brightness of a heavy throw.
-            this._spawnSprite(SPR_PRESSURE, x, 0.65, z, 0.27, lit * 0.37, lit * 2.76,
+            this._spawnSprite(SPR_PRESSURE, x, y + 0.65, z, 0.27, lit * 0.37, lit * 2.76,
               0.56, 0, '#ff7322', vx, vz, 1, angle, entry.priority);
           }
           this._c0.set('#ffdf90').multiplyScalar(4.5);
@@ -311,7 +315,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
             const dx = Math.cos(a), dz = Math.sin(a);
             this._spawnParticle(x + dx, z + dz, dx * speed, dz * speed,
               0.22 + seed * 0.19, 1.15 + seed * 1.25, 0.2, this._c0, this._c1,
-              2.9, 1.8, 3 + seed * 12, a, lit * (0.33 + seed * 0.49), entry.priority);
+              2.9, y + 1.8, 3 + seed * 12, a, lit * (0.33 + seed * 0.49), entry.priority);
           }
         } else {
           eject(reservoir ? 11 : compact ? 4 : 7);
@@ -320,7 +324,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         this._eventLight?.({ x, z }, 'explosion', {
           contact, severity: entry.materialId === 'reactor' ? 'reactor' : warhead || reservoir ? 'burst' : 'beat',
           distance: 36 + span * 2, decay: reservoir ? 10 : compact ? 28 : 15, peakMul: power,
-          groundSize: compact ? 'small-kill' : 'large-kill',
+          groundSize: compact ? 'small-kill' : 'large-kill', height: lightHeight,
         });
         return;
       }
@@ -330,17 +334,17 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const tight = span * 1.35 >= cap * 0.8 || this._explosions?.activeCount > 4
         || this._leanEffects?.fragments?.budget;
       if (phase === 'rupture') {
-        this._eventLight?.({ x, z }, 'explosion', { contact, severity: 'breach',
+        this._eventLight?.({ x, z }, 'explosion', { contact, severity: 'breach', height: lightHeight,
           distance: 36 + span, decay: 20, peakMul: power * 0.5 });
       } else if (phase === 'debris') {
         if (entry.age < duration * 0.65) eject(compact ? 2 : 4);
       } else if (phase === 'residue') {
         const size = span * (tight ? 0.46 : reservoir ? 1.04 : 0.82);
-        this._spawnSprite(SPR_PUFF, x, reservoir ? extent*.7 : -0.9, z, remaining(1), size * 0.46, size,
+        this._spawnSprite(SPR_PUFF, x, y + (reservoir ? extent*.7 : -0.9), z, remaining(1), size * 0.46, size,
           RESIDUE_SMOKE_PEAK_OPACITY * fade(1), RESIDUE_SMOKE_END_OPACITY, RESIDUE_SMOKE_COLOUR,
           vx, vz, 1.18, angle - 0.6, 0.15);
         if (!tight && entry.sourceType === 'ship' && !compact && entry.age < duration * 0.87) {
-          this._spawnSprite(SPR_PUFF, x - Math.cos(angle) * size * 0.24, -1.1,
+          this._spawnSprite(SPR_PUFF, x - Math.cos(angle) * size * 0.24, y - 1.1,
             z - Math.sin(angle) * size * 0.24, remaining(0.87), size * 0.26, size * 0.63,
             0.1 * fade(0.87), 0, RESIDUE_SMOKE_COLOUR, vx, vz, 1.1, angle, 0.15);
         }
@@ -355,7 +359,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         const offset = span * (second ? 0.39 : outer ? 0.32 : 0.24);
         const size = span * (second ? reservoir ? .65 : .41 : outer ? .55 : .69);
         const height = reservoir ? extent * (second ? 1.05 : outer ? .78 : .51) : .52;
-        this._spawnSprite(SPR_COMBUSTION, x + Math.cos(turn) * offset, height,
+        this._spawnSprite(SPR_COMBUSTION, x + Math.cos(turn) * offset, y + height,
           z + Math.sin(turn) * offset, life, size * 0.31, size,
           (second ? 0.72 : 0.56) * opacity, 0, '#ff812c', vx, vz, 1.32, turn, entry.priority);
       }
