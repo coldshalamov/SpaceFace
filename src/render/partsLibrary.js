@@ -160,7 +160,7 @@ import {
   tableOpeningCompositionWu,
   tableTravelSpeed,
 } from './tabletopPolicy.js';
-import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, isAutopilotGate, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
+import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, isAutopilotStructure, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
@@ -6231,8 +6231,9 @@ export function authoredUpgradePriority(job) {
     return entity?.type === 'asteroid' ? 1.35 : 0.75;
   }
   if (isCriticalHubInCurrentSector(entity, live && live.world && live.world.currentSectorId)) return 1;
+  if (entity?.type === 'fx' && isAutopilotStructure(entity, live)) return 1.25;
   const gate = boundPacketGate(job, live);
-  if (gate && (isAutopilotGate(gate, live) || entityIsOnAuthoredGlassBand(gate, live))) return 1.25;
+  if (gate && (isAutopilotStructure(gate, live) || entityIsOnAuthoredGlassBand(gate, live))) return 1.25;
   const background = backgroundUpgradePriority(job);
   // A sector arrival hands this queue the destination's whole authored population in one burst, and
   // steady-flight admission is serial, so queue order decides what the player sees first. Staged
@@ -7509,7 +7510,10 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const isActive = authoredAdmissionGuard(compile, admissionOptions.isResidencyOwnerActive);
           const st = getAuthoredRuntimeState();
           const liveEntity = boundaryLiveEntity(boundary, entity);
-          const onGlass = !!(st && st.mode === 'flight' && entityIsOnscreen(liveEntity, st));
+          // This root is still detached from its entity while it compiles. Carry
+          // the selected course through to uploads instead of losing it here.
+          const deadline = st?.mode === 'flight'
+            && (isAutopilotStructure(liveEntity, st) || entityIsOnscreen(liveEntity, st));
           const required = openingRequired();
           const isFoundryReserve = foundryPreparationEntities.has(liveEntity);
           const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
@@ -7519,7 +7523,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const compileOptions = {
             // Title stock cannot wait on the ambient hold for a first flight
             // frame. Submit just this body and keep its GPU work paced.
-            urgent: onGlass || foundryShipBetweenRounds || menuSliced,
+            urgent: deadline || foundryShipBetweenRounds || menuSliced,
             ...(menuSliced ? { menuSliced: true } : {}),
             openingRequired: required,
             foundryFlightReserve: isFoundryReserve,
@@ -7595,8 +7599,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           // Same lane rule for the texture/geometry upload pass: unSliced puts
           // the uploads on the urgent residency chain instead of behind ambient
           // uploads already queued there.
-          const onGlass = !!(st && st.mode === 'flight'
-            && entityIsOnscreen(boundaryLiveEntity(boundary, entity), st));
+          const liveEntity = boundaryLiveEntity(boundary, entity);
+          const deadline = st?.mode === 'flight'
+            && (isAutopilotStructure(liveEntity, st) || entityIsOnscreen(liveEntity, st));
           const required = openingRequired();
           const isActive = authoredAdmissionGuard(residency, admissionOptions.isResidencyOwnerActive);
           const foundryFlightReserve = hasFoundryReserveOwner();
@@ -7604,7 +7609,7 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           return trackOpeningWork(residency.call(root, {
             isActive,
             ownerKey: isActive.ownerKey,
-            unSliced: !menuSliced && (admissionOptions.unSliced === true || onGlass),
+            unSliced: !menuSliced && (admissionOptions.unSliced === true || deadline),
             ...(menuSliced ? { menuSliced: true } : {}),
             openingRequired: required,
             foundryFlightReserve,

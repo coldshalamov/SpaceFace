@@ -26,7 +26,7 @@ import {
   timeToEnterRadiusSeconds,
 } from '../tabletopPolicy.js';
 import { SHADOW_ORTHO_EXTENT } from '../shadowCasterPolicy.js';
-import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius, isAutopilotGate } from '../authoredAdmissionPolicy.js';
+import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius, isAutopilotStructure } from '../authoredAdmissionPolicy.js';
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
@@ -317,7 +317,7 @@ export function isInboundDecodeHull(entity, state, radius = null, admissionEnv =
   if (!entity || entity.alive === false) return false;
   if (entity.isPlayer === true || (state && entity.id === state.playerId)) return false;
   const stationBoundary = entity.type === 'station';
-  if (stationBoundary && isAutopilotGate(entity, state)) return true;
+  if (isAutopilotStructure(entity, state)) return true;
   if (!stationBoundary
       && entity.type !== 'ship' && entity.type !== 'wreck' && entity.type !== 'drone'
       && entity.type !== 'payload' && entity.type !== 'beacon') return false;
@@ -413,7 +413,7 @@ export function isFirstFlightProtectedEntity(entity) {
  */
 export function isHoldExemptMeshBuildCore(entity, state, glassIds, onReadableGlass, admissionEnv) {
   if (!entity || entity.alive === false) return false;
-  if (isFirstFlightProtectedEntity(entity) || isAutopilotGate(entity, state)) return true;
+  if (isFirstFlightProtectedEntity(entity) || isAutopilotStructure(entity, state)) return true;
   if (entityIsExplicitRenderFocus(entity, state)) return true;
   if (glassIds) {
     if (typeof glassIds.has === 'function' ? glassIds.has(entity.id) : glassIds.includes(entity.id)) {

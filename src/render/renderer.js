@@ -622,7 +622,7 @@ import {
 } from './contextResourceLifecycle.js';
 import { submitWorldHoldPicture } from './focusPausePlate.js';
 import { createDynamicBufferCoordinator, unregisterDynamicBufferOwner } from './dynamicBufferRanges.js';
-import { isAutopilotGate, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
+import { autopilotStructureId, isAutopilotStructure, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import {
   unfreezeHiddenSubtreeMatrices,
   updateMatrixWorldSteps,
@@ -1765,7 +1765,7 @@ export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, qu
 // ledger rocks and props absent from the sim's completed activity snapshot.
 function inFlightLead(entity, state, scan, env = scan?.env) {
   if (state?.mode !== 'flight' || !entity?.pos || entity.alive === false) return false;
-  if (isAutopilotGate(entity, state)) return true;
+  if (isAutopilotStructure(entity, state)) return true;
   if (!(scan ? scan.player : playerEntityForRenderState(state))?.pos) return false;
   return entityTimeToGlassSeconds(entity, env || renderAdmissionEnv(state), state,
     RESIDENCY_LOOKAHEAD_S) <= RESIDENCY_LOOKAHEAD_S;
@@ -3558,16 +3558,15 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     return 'held-opening-control';
   }
   const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
-  // A course can target a packet-owned gate absent from the journal walk. Queue that
-  // one life at commitment, ahead of ambient builds but behind the on-glass deadline.
-  const course = owner.state?.nav?.autopilot;
-  const gateId = course?.active && owner.state.mode === 'flight' ? course.targetEntityId : null;
-  if (gateId != null && owner._meshes && !owner._meshes.has(gateId)
-      && owner._meshBuildQueuedIds && !owner._meshBuildQueuedIds.has(gateId) && owner._meshBuildQueue) {
-    const gate = resolveWorldPresentationEntity(owner.state, gateId);
-    if (isAutopilotGate(gate, owner.state)
-        && enqueueMeshBuildCandidate(gate, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
-      promoteMeshBuilds(owner, owner._meshBuildQueue, [gateId]);
+  // The journal need not mention an existing site or packet gate when a pilot
+  // sets a new course. Enqueue only that root through the regular bounded drain.
+  const structureId = owner.state?.mode === 'flight' ? autopilotStructureId(owner.state) : null;
+  if (structureId != null && owner._meshes && !owner._meshes.has(structureId)
+      && owner._meshBuildQueuedIds && !owner._meshBuildQueuedIds.has(structureId) && owner._meshBuildQueue) {
+    const structure = resolveWorldPresentationEntity(owner.state, structureId);
+    if (isAutopilotStructure(structure, owner.state)
+        && enqueueMeshBuildCandidate(structure, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
+      promoteMeshBuilds(owner, owner._meshBuildQueue, [structureId]);
       owner._holdExemptRepartition = true;
     }
   }
@@ -4727,7 +4726,7 @@ function collectContactHorizonIds(owner, world, radii) {
 
 function entityPredictedOnDeadlineGlass(entity, state, env = null) {
   if (!entity || entity.alive === false || !state) return false;
-  if (isAutopilotGate(entity, state) || entityIsOnDeadlineGlass(entity, state)) return true;
+  if (isAutopilotStructure(entity, state) || entityIsOnDeadlineGlass(entity, state)) return true;
   // Near and solid is deadline work even when the camera rectangle has not caught it:
   // a body the player can hit inside the contact horizon may never arrive unready.
   if (entityInsideNearSolidDeadlineBand(entity, state)) return true;

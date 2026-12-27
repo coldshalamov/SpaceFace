@@ -14,8 +14,11 @@ import {
   tablePrefetchZoomFromState,
   tableTravelSpeed,
 } from './tabletopPolicy.js';
+import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
+import { entityIndexObject } from '../core/entityIndexRead.js';
 import { isPresentationLedgerRow } from '../world/presentationSources.js';
 import { entityVisualCullRadius } from './visualCullRadius.js';
+import { worldNowFor } from './worldFrame.js';
 import { itineraryVelocityInto } from '../world/worldCatchup.js';
 
 const _authoredLookDelta = { x: 0, z: 0 };
@@ -48,15 +51,74 @@ export function authoredRunwayHorizonSeconds(entity) {
   return entity && entity.type === 'station' ? TABLE_DECODE_RUNWAY_SECONDS : TABLE_PROMOTE_HORIZON_SECONDS;
 }
 
-// Start the chosen gate's model when the course commits. Waiting for the first turn
-// to put it in the velocity cone can leave an empty objective marker at jump range.
-export function isAutopilotGate(entity, state) {
-  if (entity?.type !== 'station' || entity.data?.isGate !== true || entity.alive === false) return false;
-  const autopilot = state?.nav?.autopilot;
-  if (autopilot?.active !== true) return false;
-  if (autopilot.targetEntityId != null) return autopilot.targetEntityId === entity.id;
-  const target = autopilot.target;
-  return !!(target && entity.pos && target.x === entity.pos.x && target.z === entity.pos.z);
+// A chart course ends outside a landmark's collision envelope. Use its published
+// stopping point to start the visual root at commitment, without pulling in its
+// payloads, other sites, or changing the position the pilot will actually fly to.
+const courseSites = WORLD_SITE_MANIFESTS.filter(s => s.placement?.coordinateSpace === 'global_v1')
+  .map(s => ({ sector: s.sectorId, id: s.id, record: s.worldObjectId + '/root',
+    point: s.mapAnnotation?.coursePos || s.placement.pos }));
+
+function courseSite(state, target) {
+  if (!target) return null;
+  const sector = state.world?.currentSectorId;
+  for (let i = 0; i < courseSites.length; i++) {
+    const site = courseSites[i];
+    if (site.sector === sector && Math.abs(target.x - site.point.x) < 0.01
+        && Math.abs(target.z - site.point.z) < 0.01) return site;
+  }
+  return null;
+}
+
+const courseRootByPicture = new WeakMap();
+
+export function autopilotStructureId(state) {
+  const course = state?.nav?.autopilot;
+  if (course?.active !== true) return null;
+  if (course.targetEntityId != null) return course.targetEntityId;
+  const site = courseSite(state, course.target);
+  if (!site) return null;
+  const index = entityIndexObject(state);
+  if (index?.ready) return index.byWorldRecordId?.get(site.record)?.id ?? null;
+  // The worker's player picture omits the simulation index. Resolve once at
+  // course selection, then validate that life by ID. Retry a missing root on a
+  // roster change or a bounded beat while the arrival packet is still filling.
+  const list = state.entityList;
+  if (!list) return null;
+  let last = courseRootByPicture.get(state);
+  const now = worldNowFor(state);
+  if (last?.site === site) {
+    if (last.id != null) {
+      const root = state.entities?.get(last.id);
+      if (root && root.alive !== false && root.data?.worldRecordId === site.record) return last.id;
+    } else if (last.count === list.length && now >= last.time && now - last.time < 0.5) return null;
+  } else {
+    last = { site };
+    courseRootByPicture.set(state, last);
+  }
+  last.count = list.length;
+  last.time = now;
+  last.id = null;
+  for (let i = 0; i < list.length; i++) {
+    const root = list[i];
+    if (root?.type === 'fx' && root.alive !== false && root.data?.worldRecordId === site.record) {
+      last.id = root.id;
+      break;
+    }
+  }
+  return last.id;
+}
+
+export function isAutopilotStructure(entity, state) {
+  if (!entity || entity.alive === false) return false;
+  const gate = entity.type === 'station' && entity.data?.isGate === true;
+  if (!gate && !(entity.type === 'fx' && entity.data?.role === 'world_site_root')) return false;
+  const course = state?.nav?.autopilot;
+  if (course?.active !== true) return false;
+  if (course.targetEntityId != null) return course.targetEntityId === entity.id;
+  const target = course.target;
+  if (gate) return !!(target && entity.pos && target.x === entity.pos.x && target.z === entity.pos.z);
+  const site = courseSite(state, target);
+  return !!site && site.id === entity.data.worldSiteId && site.record === entity.data.worldRecordId;
 }
 
 // Declared drawn footprint — the single read for both stamp slots: live writers go through
@@ -93,7 +155,7 @@ export function willEntityEnterAuthoredUpgradeRunway(entity, state, {
   if (!entity || entity.alive === false) return false;
   if (entity.id === state?.playerId || entity.isPlayer === true) return true;
   if (entity.flags?.forceRender || entity.flags?.neverCull) return true;
-  if (isAutopilotGate(entity, state)) return true;
+  if (isAutopilotStructure(entity, state)) return true;
 
   const player = ctx ? ctx.player : playerEntity(state);
   const targetId = state?.player?.targetId != null

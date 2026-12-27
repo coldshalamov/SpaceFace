@@ -13,7 +13,8 @@ import {
   isEntityRenderRelevant,
   serviceRenderMeshResidency,
 } from '../src/render/renderer.js';
-import { willEntityEnterAuthoredUpgradeRunway } from '../src/render/authoredAdmissionPolicy.js';
+import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
+import { autopilotStructureId, isAutopilotStructure, willEntityEnterAuthoredUpgradeRunway } from '../src/render/authoredAdmissionPolicy.js';
 import {
   admissionAnchorPos,
   authoredPrefetchRadius,
@@ -64,6 +65,49 @@ test('evict stays farther than admit so a lip oscillation does not thrash', () =
   assert.ok(TABLE_RESIDENCY_EVICT_SECONDS > TABLE_RESIDENCY_PREFETCH_SECONDS);
   assert.ok(residencyEvictRadius() > residencyPrefetchRadius());
   assert.equal(authoredPrefetchRadius(), TABLE_AUTHORED_DECODE_SECONDS * TABLE_REFERENCE_SPEED_WU);
+});
+
+test('the Wreck Cathedral starts at course selection, far outside its safe stopping point', () => {
+  const { state } = boot();
+  const site = worldSiteManifestById('world_site_wreck_cathedral');
+  const root = { id: 924, type: 'fx', alive: true, radius: 360, pos: { ...site.placement.pos },
+    data: { role: 'world_site_root', worldSiteId: site.id, worldRecordId: site.worldObjectId + '/root' } };
+  state.world.currentSectorId = site.sectorId;
+  const empty = new Set();
+  state.render.activityFrame = { complete: true, renderGlassIds: empty, renderRunwayIds: empty };
+  state.entityIndex.byWorldRecordId.set(root.data.worldRecordId, root);
+  state.entityIndex.ready = true;
+  const course = { active: true, target: { ...site.mapAnnotation.coursePos } };
+  state.nav = { autopilot: course };
+  assert.notDeepEqual(root.pos, course.target);
+  assert.equal(autopilotStructureId(state), root.id);
+  const picture = { nav: state.nav, world: state.world, entities: new Map(), entityList: [] };
+  assert.equal(autopilotStructureId(picture), null);
+  picture.entities.set(root.id, root);
+  picture.entityList.push(root);
+  assert.equal(autopilotStructureId(picture), root.id, 'arriving worker root');
+  const next = { ...root, id: 977 };
+  picture.entities.delete(root.id);
+  picture.entities.set(next.id, next);
+  picture.entityList[0] = next;
+  assert.equal(autopilotStructureId(picture), next.id, 'same-size roster replacement');
+  assert.ok(isHoldExemptMeshBuild(root, state, empty));
+  assert.ok(isEntityRenderRelevant(root, state));
+  assert.ok(isEntityAuthoredUpgradeRelevant(root, state));
+  assert.ok(willEntityEnterAuthoredUpgradeRunway(root, state));
+  assert.equal(isAutopilotStructure({ ...root, data: { ...root.data, role: 'payload' } }, state), false);
+  course.targetEntityId = 923;
+  assert.equal(isAutopilotStructure(root, state), false);
+  course.targetEntityId = null;
+  course.target.x += 20;
+  assert.equal(autopilotStructureId(state), null);
+  course.target.x -= 20;
+  state.world.currentSectorId = 'sector_helios_prime';
+  assert.equal(isAutopilotStructure(root, state), false);
+  state.world.currentSectorId = site.sectorId;
+  course.active = false;
+  assert.equal(autopilotStructureId(state), null);
+  assert.equal(isAutopilotStructure(root, state), false);
 });
 
 test('plotting a distant gate starts its mesh and decode before the opening hold ends', () => {
