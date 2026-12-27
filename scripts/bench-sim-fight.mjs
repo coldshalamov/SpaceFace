@@ -58,6 +58,7 @@ if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
   --crowd=N                     Top the Swarm room to N AI ships (1–60, bench only)
+  --light=N                     Also hold N light enemies (rows of the battle table) beside --crowd
   --steps=3600 --warm=900          Measured and warm-up steps (Adventure warms 1200)
   --soak=20min                   Swarm 12 retention check (node --expose-gc, no profiler)
   --weapon=<id>                   Fit one weapon using the existing ships owner
@@ -123,6 +124,7 @@ if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const PARITY = argv.parity === true || (ARENA && Object.keys(argv).every(k => ['arena', 'out'].includes(k)));
+const LIGHT = Number(argv.light ?? 0);
 const CROWD = SOAK ? 12 : Number(argv.crowd ?? (SCENE === 'swarm12' && argv.profile === true ? 30 : 0));
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
@@ -623,6 +625,8 @@ if (!Number.isInteger(CROWD) || CROWD < 0 || CROWD > 60) {
   throw new RangeError('--crowd expects an integer from 0 to 60');
 }
 
+if (!Number.isInteger(LIGHT) || LIGHT < 0 || LIGHT > 4000 || (LIGHT && !CROWD)) throw new RangeError('--light expects 0 to 4000, beside --crowd');
+
 const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate', 'wasp_swarmer',
   'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
 const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
@@ -854,11 +858,16 @@ async function runArm(label) {
       out.ranks = rankSpec;
     }
 
+    const { createCrowdRig } = await import('./lib/crowdRig.mjs');
+    const lightRig = LIGHT ? createCrowdRig(h, { helpers: h.runtime.getHelpers() }, { light: LIGHT }) : null;
+    const lightHeld = [];
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
     const parity = PARITY ? aimedShotTally(lane.host.bus, state) : null;
     const aim = () => {
       const p0 = player();
+      const row = lightRig?.aimPoint();
+      if (row) return { kind: 'domEvent', d: { type: 'cursorProjection', x: row.x, z: row.z } };
       let best = null; let bestD = Infinity;
       for (const e of state.entityList) {
         if (!e || e.alive === false || e.type !== 'ship' || e.id === state.playerId || !e.pos || !p0 || !p0.pos) continue;
@@ -1004,6 +1013,8 @@ async function runArm(label) {
         // The stress rig fills the room before each timed worker command.
         const start = now();
         topUpCrowd(h, crowdTarget);
+        const rows = lightRig?.holdLight();
+        if (lightRig && i >= WARM) lightHeld.push(rows);
         if (i >= WARM) topUpMs += now() - start;
       }
       if (god) await holdGodLoad();
@@ -1093,6 +1104,7 @@ async function runArm(label) {
     out.measuredSimS = r2((state.simTime || 0) - simFrom);
     out.publication = Object.fromEntries(Object.entries(publishCounts()).map(([k, n]) => [k, n - publishedFrom[k]]));
     if (out.crowd) out.crowd.topUpMs = r2(topUpMs);
+    if (lightRig) out.crowd.light = { target: LIGHT, mean: r2(lightHeld.reduce((a, b) => a + b, 0) / Math.max(1, lightHeld.length)), least: Math.min(...lightHeld) };
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
     for (const row of rowCollectors) if (row.afterRun) await row.afterRun(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
@@ -1303,7 +1315,7 @@ if (SOURCE_AB) {
     const args = [...heap, self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
-    args.push(`--crowd=${CROWD}`);
+    args.push(`--crowd=${CROWD}`, `--light=${LIGHT}`);
     if (LOAD.god) args.push('--load=god', '--ranks=' + LOAD.ranks);
     if (LOAD.gateMs) args.push('--gate=' + LOAD.gateMs);
     args.push('--hash', '--source-arm');
@@ -1423,6 +1435,7 @@ if (SOURCE_AB) {
   }
   if (res.crowd) {
     console.log(`crowd refill outside step timing: ${res.crowd.topUpMs} ms total`);
+    if (res.crowd.light) console.log(`light enemies held: mean ${res.crowd.light.mean}, least ${res.crowd.light.least} (target ${res.crowd.light.target})`);
     console.log(`crowd mean AI ships per step: ${r2(res.crowd.meanAiShips)} (target ${res.crowd.effective})`);
     if (res.crowd.aiProfile) for (const [id, ms] of Object.entries(res.crowd.aiProfile)) {
       console.log(`  ${id} ${ms} ms/step`);

@@ -187,7 +187,7 @@ export function createCrowdRig(host, deps, { full = 0, light = 0, keepBrood = fa
     return best;
   }
 
-  return { prepare, hold, census, aimPoint, isKnownEnemy: (id) => ids.has(id) };
+  return { prepare, hold, holdLight, census, aimPoint, isKnownEnemy: (id) => ids.has(id) };
 }
 
 /**

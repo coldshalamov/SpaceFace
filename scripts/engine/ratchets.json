@@ -3371,5 +3371,5 @@
       }
     }
   },
-  "changeReason": "Blood battle, the Brood as light rows (jobs A3, part of R8): the old Brood engine (4,741 lines) and its presentation file are deleted; families, strains, moods and remains live in engine/battle/brood.blood, and swarmBroodWaves.js only plans and places. Raised: lightSwarm.js materials 4 to 5, one shared Brood body material in place of the four broodPresentation.js made."
+  "changeReason": "The fight bench can hold N light enemies beside its full ships (--light=N), so step cost with a big swarm is measured by the bench everyone already uses. No existing limit raised."
 }
