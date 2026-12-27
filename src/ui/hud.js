@@ -3044,8 +3044,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }, { presentation: true });
   }
 
-  // FR-1: prograde (velocity-vector) tick. An always-on, unlabeled read of where inertia carries
-  // the ship if thrust cuts now — projected through the authoritative worldToScreen, never a magic
+  // FR-1: prograde (velocity-vector) tick. An unlabeled arrowhead for where inertia carries
+  // the ship if thrust cuts now, shown only while that differs from where the nose points — projected through the authoritative worldToScreen, never a magic
   // screen anchor. It is a gauge (constant size, never animates) that fades out near rest. When it
   // and the centered sight diverge, you can read "facing vs travel" without instruments.
   const proTick = { x: 0, y: 0, rotateDeg: 0, opacity: 0 };
@@ -5986,14 +5986,14 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
         syncWantedAlert();
       }
 
-      // FR-1: prograde tick — where inertia is carrying us, projected each frame. Fades below
-      // 2 wu/s so a stationary ship shows nothing (never animates at rest).
+      // FR-1: prograde tick — where inertia is carrying us, projected each frame. A ship at rest
+      // or going where it points shows nothing; it fades in from about 11 to 28 degrees of drift.
       {
         const vel = p.vel;
         const vy = vel?.y || 0;
         const spd = vy ? Math.hypot(frameSpeed, vy) : frameSpeed;
-        const wantA = spd > 2 ? 0.9 : 0;
-        _proAlpha += (wantA - _proAlpha) * (1 - Math.exp(-6 * frameDt));
+        const along = spd > 6 ? (vel.x * Math.cos(p.rot || 0) + vel.z * Math.sin(p.rot || 0)) / spd : 1;
+        _proAlpha += (0.9 * clamp01((0.98 - along) / 0.1) - _proAlpha) * (1 - Math.exp(-6 * frameDt));
         if (_proAlpha <= 0.02 || !helpers.worldToScreen || !p.pos) {
           proTick.opacity = 0;
         } else {

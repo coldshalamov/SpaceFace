@@ -676,8 +676,7 @@ function drawProTick(ctx, layer, pos) {
     ctx.lineWidth = width;
     ctx.globalAlpha *= alpha;
     ctx.beginPath();
-    ctx.moveTo(-9, 0); ctx.lineTo(-3, 0);
-    ctx.moveTo(3, 0); ctx.lineTo(9, 0);
+    ctx.moveTo(-3, -6); ctx.lineTo(4, 0); ctx.lineTo(-3, 6);
     ctx.stroke();
     ctx.globalAlpha /= alpha;
   }

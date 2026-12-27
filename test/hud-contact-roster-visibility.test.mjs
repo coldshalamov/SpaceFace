@@ -243,6 +243,7 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       return out;
     };
     const fixture = mountHudFixture({ worldToScreen, targetId: null });
+    fixture.player.rot = Math.PI / 4; // the nose never lines up with either leg, so the mark stays lit
     try {
       const frames = fps * 2;
       for (let frame = 0; frame < frames; frame += 1) {
@@ -334,6 +335,25 @@ test('the chase sight follows an elevated target and projects a rim even when lo
     position.y = -15;
     fixture.hud.frame(.02);
     assert.equal(bars.y, 347);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('the drift mark stays off while the ship goes where it points, and comes on when it slides', () => {
+  const fixture = mountHudFixture({
+    targetId: null, worldToScreen(point) { return { x: 960 + point.x, y: 540 + point.z, onScreen: true }; },
+  });
+  try {
+    const ship = fixture.player;
+    const tick = () => hudMarkerSource(fixture).proTick;
+    ship.rot = 0;
+    Object.assign(ship.vel, { x: 80, z: 0 });
+    for (let i = 0; i < 60; i++) fixture.hud.frame(1 / 60);
+    assert.equal(tick().opacity, 0, 'flying straight says nothing');
+    Object.assign(ship.vel, { x: 40, z: 60 });
+    for (let i = 0; i < 60; i++) fixture.hud.frame(1 / 60);
+    assert.ok(tick().opacity > .85 && Math.abs(tick().rotateDeg - 56.3) < .1, 'a slide points the way it is going');
   } finally {
     fixture.restore();
   }
