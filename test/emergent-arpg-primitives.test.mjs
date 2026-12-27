@@ -266,6 +266,76 @@ test('lab: all 11 primitives, three synergies, both seeds, no drift and no pool 
   }
 });
 
+test('a chase sticky clears lower hulls and keeps its impact height on the moving host', () => {
+  const state = world(4242);
+  const player = spawn(state, { type: 'ship', isPlayer: true, pos: { x: 0, z: 0 },
+    data: { weapons: [{ defId: 'wpn_sticky_detonator', _cooldown: 0, slotIndex: 0 }] } });
+  state.playerId = player.id;
+  player._chaseFlight = true;
+  player.pos.y = 40;
+  const mirror = spawn(state, { type: 'ship', pos: { x: 32, z: 0 }, radius: 7 });
+  mirror.reflectivity = 1;
+  spawn(state, { type: 'ship', pos: { x: 50, z: 0 }, radius: 6 });
+  const target = spawn(state, { type: 'ship', pos: { x: 80, z: 0 }, radius: 6 });
+  target.pos.y = 80;
+  Object.assign(state.input, { aimIntentActive: true, autoFire: false, aimFromStick: false,
+    aimWorld: { x: 80, y: 80, z: 0 } });
+  const host = Object.create(weapons);
+  host.bus = createBus();
+  host.helpers = { getEntity: id => state.entities.get(id) };
+  host._byId = new Map(WEAPONS.map(def => [def.id, def]));
+  host._rng = () => 0.25;
+  host._serviceShip(player, true, true, DT, state, 0, null, null);
+  const shot = state.emergent.projectiles.find(s => s.alive);
+  assert.ok(shot.y > player.pos.y && Math.abs(shot.vy / shot.vx - 0.5) < 1e-8);
+  state.input.aimWorld.y = -100;
+  for (let i = 0; i < 30 && shot.alive; i++) emergentPrimitives.update(DT, state);
+  assert.equal(shot.bounces, 0);
+  assert.equal(state.emergent.stickies.length, 1);
+  const plant = state.emergent.stickies[0];
+  assert.equal(plant.hostId, target.id);
+  assert.equal(plant.oy, shot.y - target.pos.y);
+  assert.ok(Math.abs(plant.oy - plant.ox * 0.5) < 1e-8);
+
+  target.pos.y += 15;
+  state.input.actions.chargeDetonate = true;
+  emergentPrimitives.update(DT, state);
+  const fragments = state.emergent.projectiles.filter(s => s.alive && s.kind === 'shrapnel');
+  assert.ok(fragments.length > 0);
+  for (const fragment of fragments) {
+    assert.equal(fragment.y, target.pos.y + plant.oy);
+    assert.equal(fragment.vy, 0);
+  }
+});
+
+test('a tracked dive keeps bolt speed, then a planar cast reuses the slot without vertical drift', () => {
+  const state = world(8008);
+  const player = spawn(state, { type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  player.pos.y = 60;
+  player._chaseFlight = true;
+  const target = spawn(state, { type: 'ship', pos: { x: 80, z: 0 } });
+  state.player.gunTargetId = target.id;
+  state.input.aimIntentActive = false;
+  const def = emergentWeaponByKind('primer');
+  launchEmergent(state, player, def, 0);
+  const shot = state.emergent.projectiles.find(s => s.alive);
+  const speed = Math.hypot(shot.vx, shot.vy, shot.vz);
+  assert.ok(Math.abs(shot.vy / shot.vx + 0.75) < 1e-8);
+  for (let i = 0; i < 60 && shot.alive; i++) emergentPrimitives.update(DT, state);
+  assert.equal(state.emergent.coatings[0].hostId, target.id);
+  player.pos.y = 0;
+  player._chaseFlight = false;
+  launchEmergent(state, player, def, 0);
+  assert.ok(shot.alive && Math.abs(shot.vx - speed) < 1e-8);
+  assert.equal(shot.y, 0);
+  assert.equal(shot.vy, 0);
+  delete shot.y;
+  delete shot.vy;
+  emergentPrimitives.update(DT, state);
+  assert.equal(shot.y, 0, 'an old in-flight round without Y remains planar');
+});
+
 test('the Bomb command leaves an enemy sticky attached to its own target', async () => {
   const owner = await createSg02DynamicBodyOwner({ fixedDt: DT, publishTelemetry: false });
   try {

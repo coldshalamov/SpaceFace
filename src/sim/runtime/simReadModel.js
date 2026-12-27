@@ -1,4 +1,5 @@
 // Worker domain projections and delta publisher. Page consumers import simFacade directly.
+import { projectEmergent } from './emergentProjection.js';
 import {
   DOMAIN_MIRROR_KEYS, DOMAIN_COLD_BYTES, DOMAIN_COLD_TICKS, domainConfigRevision,
   activeDomainConfig, domainContainerKind, isCanonicalObject, cloneDomainValue, canonicalClone,
@@ -198,9 +199,13 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && segs[0] === 'economyContracts.massScale.slips') return { project: 'heliosWeightSlip', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'missions') return { project: 'contractHistory' };
   if (segs.length === 1 && segs[0] === 'stationServices') return { project: 'stationYard' };
+  if (segs.length === 1 && segs[0] === 'lawSecurity.customsWeir') return { hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'drill') return { project: 'drillPresentation', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'lineProgression') return { project: 'lineProgression', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'masslineAcquisition') return { project: 'masslineAcquisition' };
+  if (segs.length === 1 && (segs[0] === 'emergent' || segs[0] === 'massSeed' || segs[0] === 'hullBurst')) {
+    return { project: segs[0], hotPresentation: true };
+  }
   if (segs.length === 1 && segs[0] === 'thrownCarryBodies') return { project: 'thrownBodies', hotPresentation: true };
   if (segs.length === 1 && ['massline2', 'fields', 'gyreSnare', 'travelLanes'].includes(segs[0])) {
     return { project: segs[0], hotPresentation: true };
@@ -346,7 +351,7 @@ const LINE_SOLUTION_FIELDS = ['valid','onSolution','errorRad','tolRad','intercep
 const FIELD_PRESENTATION_FIELDS = ['id','kind','sourceId','ownerId','tag','center','dir','radius','strength',
   'falloff','phase','lifecyclePhase','halfAngleRad','halfWidth','volume','palette','expireAt','engaged',
   'distortionRadius','distortionStrength','hitchedCount','edgeSoftRad','innerRadius','innerSoft','damping',
-  'thermal','filters','frame','lockStrength'];
+  'thermal','filters','frame','lockStrength','pitch'];
 const GYRE_PRESENTATION_FIELDS = ['phase','nose','maw','coneLen','halfAngleRad','endRadius','coreId',
   'coreMaterial','coreTypeId','clumpMass','clumpRadius','absorbs','maxClumpMass','strain01','corePos',
   'coreAngVel','launchDir','members','launchedId','ballPos','ballVx','ballVz','ballAngVel','ballMass',
@@ -516,6 +521,13 @@ function projectDomainLeaf(rule, v, state) {
   }
   // Unfiled Ashfall jumps keep their actual destination inside the worker.
   if (rule?.project === 'jump' && v?._unfiled) return { ...v, targetSectorId: null };
+  if (rule?.project === 'emergent') return projectEmergent(v);
+  if (rule?.project === 'hullBurst') return v?.phase === 'active'
+    ? { phase: 'active', kind: v.kind, hits: v.hits | 0, grip: !!v.grip } : null;
+  if (rule?.project === 'massSeed') {
+    if (!v || v.seedId == null || v.phase === 'idle') return null;
+    return selectPresentationFields(v, ['seedId', 'phase', 'lockPos', 'lockAt', 'activeAt', 'warnAt', 'expireAt']);
+  }
   if (rule?.project === 'thrownBodies') return projectThrownBodies(v);
   if (rule?.project === 'aftermathCauses') return projectAftermathCauses(v);
   if (rule?.project === 'drillPresentation') return projectDrillPresentation(v);
@@ -612,6 +624,7 @@ function builtinExpandDepthFor(segs) {
   // These roots are bounded presentation projections, even when a diagnostic
   // profile expands every root. Expanding their raw sources would bypass the
   // projector, and the facade must retain the same atomic projected path.
+  if (segs[0] === 'emergent' || segs[0] === 'massSeed' || segs[0] === 'hullBurst') return null;
   if (segs[0] === 'drill' || segs[0] === 'capitalBossEncounters' || segs[0] === 'planet.ships'
     || segs[0] === 'planet.orchardForecast' || segs[0] === 'ilexGreenhousePublic'
     || segs[0] === 'aftermathWrecks.causes' || segs[0] === 'lineProgression'
@@ -1463,7 +1476,8 @@ export function createDomainDiffer(options = {}) {
           rootNode = getOrCreateNode(key, [key]);
           rootNodes[rootIndex] = rootNode;
         }
-        if (key === options.omitRoot) continue;
+        if (key === options.omitRoot || (options.combatDrawTransport
+            && (key === 'masslineAcquisition' || key === 'emergent' || key === 'hullBurst'))) continue;
         let walkSegs = rootNode.segs;
         if (walkSegs.length !== 1 || walkSegs[0] !== key) {
           walkSegs = rootAliasSegs[rootIndex];

@@ -172,12 +172,12 @@ test('yard raid: nothing outside the ring, one far-rim cast on entry, clear once
   const cleared = bus.find('episode:cleared');
   assert.equal(cleared.length, 1, 'episode:cleared fires once');
   assert.equal(cleared[0].payload.id, row.id);
-  assert.deepEqual(state.missions.episodes[row.id], { clearedAt: 754 });
+  assert.deepEqual(state.missions.episodes[row.id], { clearedAt: 754, rankRewarded: false });
 
   // The clear survives the save carrier, the board stops offering the yard raid, and the
   // sluice tier opens behind it.
   const roundtripped = normalizeFirstHourMissionRows(JSON.parse(JSON.stringify(state.missions)));
-  assert.deepEqual(roundtripped.episodes, { episode_yard_raid: { clearedAt: 754 } });
+  assert.deepEqual(roundtripped.episodes, { episode_yard_raid: { clearedAt: 754, rankRewarded: false } });
   assert.equal(starterEpisodeOfferReady(state), false, 'a cleared episode is no longer offered');
   assert.deepEqual(starterEpisodeOfferIdsReady(state), ['episode_sluice_run']);
 
@@ -221,7 +221,7 @@ test('sluice run: the yard clear gates the ring, then the cast fields and clears
   updateAdventureArenaSites(state, bus, 1 / 60, helpers);
   assert.equal(bus.find('episode:cleared').length, 1);
   assert.equal(bus.find('episode:cleared')[0].payload.id, 'episode_sluice_run');
-  assert.deepEqual(state.missions.episodes.episode_sluice_run, { clearedAt: 1234 });
+  assert.deepEqual(state.missions.episodes.episode_sluice_run, { clearedAt: 1234, rankRewarded: false });
   assert.equal(sluiceRunEpisodeOfferReady(state), false, 'a cleared sluice run is not re-offered');
 });
 
@@ -239,7 +239,7 @@ test('an unhealed pre-episode save clear writes through the normalize path and k
   killAll(state, 'episode_yard_raid');
   state.simTime = 900;
   updateAdventureArenaSites(state, bus, 1 / 60, helpers);
-  assert.deepEqual(state.missions.episodes, { episode_yard_raid: { clearedAt: 900 } },
+  assert.deepEqual(state.missions.episodes, { episode_yard_raid: { clearedAt: 900, rankRewarded: false } },
     'the open-map episodes bag is healed around the clear');
   assert.equal(state.missions.starterJobStep.starter_hitch, 1, 'the rest of the bag survives');
 });
@@ -368,7 +368,7 @@ test('a recycled id under a tracked hull counts down by generation, not by the s
   updateAdventureArenaSites(state, bus, 1 / 60, helpers);
   assert.equal(bus.find('episode:cleared').length, 1,
     'the recycled slot counts as the down hull it replaced, so the clear lands');
-  assert.deepEqual(state.missions.episodes.episode_yard_raid, { clearedAt: 812 });
+  assert.deepEqual(state.missions.episodes.episode_yard_raid, { clearedAt: 812, rankRewarded: false });
 });
 
 test('a dead pilot in the ring spawns nothing', () => {

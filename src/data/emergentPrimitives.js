@@ -17,6 +17,20 @@ export const EMERGENT_POOL = Object.freeze({
   audio: 32,
 });
 
+// Shared by the clocked renderer and the diagnostic snapshot path.
+export const EMERGENT_HOST_FIELDS = Object.freeze({
+  stickies: ['hostId', 'ownerId', 'armed', 'ox', 'oy', 'oz'],
+  coatings: ['hostId', 'until'], polarities: ['hostId', 'charge'],
+  hijacks: ['hostId', 'until'], gongs: ['hostId', 'next'],
+  springs: ['aId', 'bId', 'rest'], links: ['aId', 'bId'],
+});
+
+// In local play these are the live ledgers. Worker flight owns the same
+// presentation fields inside a read-only packet, separate from simulation.
+export function emergentPicture(state) {
+  return state?.emergent?.picture ?? state?.emergent;
+}
+
 export const EMERGENT_LIMITS = Object.freeze({
   arcDepth: 4,
   prismBounces: 4,

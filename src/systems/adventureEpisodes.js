@@ -240,9 +240,9 @@ function clearEpisode(state, bus, row) {
   const clearedAt = Number(state.simTime) || 0;
   const bag = applyFirstHourDefaults('mission_save', state.missions);
   const { rewardCr, salvageCr } = episodeRewardQuote(state, row);
-  // Consume the rank before either synchronous listener can award it or save
-  // a deferred claim. A full hold never delays a cash substitute.
-  const receipt = salvageCr ? { clearedAt, rankRewarded: true } : { clearedAt };
+  // Only an explicit false is an unpaid rank. Older clears can lack the flag
+  // entirely. A cash substitute consumes the rank before either listener runs.
+  const receipt = row.rewardItemId ? { clearedAt, rankRewarded: salvageCr > 0 } : { clearedAt };
   bag.episodes = { ...(bag.episodes || {}), [row.id]: receipt };
   state.missions = bag;
   if (bus && typeof bus.emit === 'function') {

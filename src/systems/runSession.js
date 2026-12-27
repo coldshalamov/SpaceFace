@@ -47,6 +47,7 @@ import {
   createAdventurePilot,
   normalizeAdventurePilot,
 } from '../data/pilotAdventure.js';
+import { samePilotValue } from '../data/pilotValue.js';
 import { TELEKINESIS_NODE_ID } from '../data/pilotRecord.js';
 import { telekinesisLevelFor, telekinesisMaxBoxes, telekinesisRechargeS } from '../data/telekinesis.js';
 import { builderSkillsCovering } from '../data/pilotWork.js';
@@ -284,9 +285,8 @@ export const runSession = {
       if (!dock?.stationId || !this._adventureDoorOpen()) return;
       for (const row of ADVENTURE_EPISODES) {
         const claim = this.state.missions?.episodes?.[row.id];
-        if (claim?.clearedAt == null || claim.rankRewarded) continue;
-        // A legacy clear with no rank flag predates the fitted reward. Install
-        // directly at the berth, including if the pilot still has a full hold.
+        // Older builds explicitly deferred a rank to the berth on a full hold.
+        if (claim?.clearedAt == null || claim.rankRewarded !== false) continue;
         if (this.grantEpisodeRank(row, true)) {
           this._emit('toast', { text: row.name + ' · reward fitted at the berth.', kind: 'success', ttl: 4 });
         }
@@ -1049,8 +1049,15 @@ export const runSession = {
     if (!this._adventureDoorOpen()) return false;
     const xp = Math.min(ADVENTURE_XP_AWARD_CAP, toNonNegativeInt(request && request.xp));
     if (xp <= 0) return false;
-    const before = normalizeAdventurePilot(this.state.player.pilot);
-    const next = normalizeAdventurePilot({ ...before, xp: before.xp + xp });
+    const raw = this.state.player.pilot;
+    const before = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+    const previousXp = toNonNegativeInt(before?.xp);
+    const previousLevel = adventureLevelForXp(previousXp);
+    const next = normalizeAdventurePilot({ ...before, xp: previousXp + xp });
+    // Ordinary kill XP is not a refit. Keep the published build identities
+    // unless normalization actually repaired a legacy or malformed record.
+    if (samePilotValue(before?.nodes, next.nodes)) next.nodes = before.nodes;
+    if (samePilotValue(before?.fitted, next.fitted)) next.fitted = before.fitted;
     this.state.player.pilot = next;
     this._emit('pilot:xpAwarded', {
       xp,
@@ -1059,11 +1066,11 @@ export const runSession = {
       source: typeof request.source === 'string' ? request.source : null,
       label: typeof request.label === 'string' ? request.label : null,
     });
-    if (next.level > before.level) {
+    if (next.level > previousLevel) {
       this._emit('pilot:levelUp', {
         door: 'adventure',
         level: next.level,
-        previousLevel: before.level,
+        previousLevel,
         banked: next.banked,
         entityId: this.state.playerId,
       });
@@ -1082,18 +1089,8 @@ export const runSession = {
     if (!this._adventureDoorOpen()) return false;
     const row = ADVENTURE_EPISODES.find((episode) => episode.id === payload?.id);
     const receipt = this.state.missions?.episodes?.[row?.id];
-    if (!row?.rewardItemId || !receipt || receipt.clearedAt == null || receipt.rankRewarded) return false;
-    if (!atBerth) {
-      if (receipt.rankRewarded === false) return false;
-      const hold = this.state.player.cargo;
-      if (hold && ((hold.capVolume > 0 && hold.usedVolume >= hold.capVolume)
-        || (hold.capMass > 0 && hold.usedMass >= hold.capMass)
-        || (hold.slotCount > 0 && hold.slots?.length >= hold.slotCount))) {
-        receipt.rankRewarded = false;
-        this._emit('toast', { text: 'Hold full. Dock anywhere to fit your ' + row.name + ' reward.', kind: 'info', ttl: 5 });
-        return false;
-      }
-    }
+    if (!row?.rewardItemId || receipt?.clearedAt == null || receipt.rankRewarded !== false) return false;
+    if (!atBerth && payload.clearedAt !== receipt.clearedAt) return false;
     const id = Object.keys(SWARM_RANK_TRAITS).find(key => SWARM_RANK_TRAITS[key] === row.rewardItemId);
     if (!id) return false;
     receipt.rankRewarded = true;

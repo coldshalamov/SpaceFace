@@ -1,10 +1,11 @@
 // Read-only emergent combat presentation. Four bounded draws, four physical verbs:
 // connected current, rupturing pressure, deposited matter, and optical fracture.
 import * as THREE from 'three';
-import { EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
+import { EMERGENT_TUNING, emergentPicture } from '../../data/emergentPrimitives.js';
 import { sampleDischargeLifecycle, sampleFieldLifecycle } from './effectLifecycle.js';
 import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { worldNowFor } from '../worldFrame.js';
+import { createRowPublisher } from '../dynamicBufferRanges.js';
 import { finite } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
@@ -444,7 +445,7 @@ export function createEmergentPrimitivePools() {
   const group=new THREE.Group();group.name='emergent-primitive-pools';
   const uniforms={uTime:{value:0},uMotion:{value:1},uFlash:{value:1}};
   const geometries=[currentGeometry(),pressureGeometry(),depositGeometry(),prismGeometry()];
-  const meshes=[],slots=[];
+  const meshes=[],slots=[],streams=[];
   for(let family=0;family<4;family++) {
     const geometry=geometries[family];
     geometry.setAttribute('iResponse',new THREE.InstancedBufferAttribute(new Float32Array(CAPS[family]*4),4).setUsage(THREE.DynamicDrawUsage));
@@ -452,7 +453,9 @@ export function createEmergentPrimitivePools() {
     const inst=new THREE.InstancedMesh(geometry,material(family,uniforms),CAPS[family]);
     inst.name=`emergent-${KINDS[family]}`;inst.count=0;inst.visible=false;inst.frustumCulled=false;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);meshes.push(inst);group.add(inst);
-    slots.push(Array.from({length:CAPS[family]},()=>({key:null,x:0,z:0,x2:0,z2:0,scale:0,yaw:0,born:0,seed:0,seen:false})));
+    streams.push({pose:createRowPublisher(inst.instanceMatrix),response:createRowPublisher(geometry.attributes.iResponse),
+      born:createRowPublisher(geometry.attributes.iBorn)});
+    slots.push(Array.from({length:CAPS[family]},()=>({key:null,x:0,y:0,z:0,x2:0,y2:0,z2:0,scale:0,yaw:0,born:0,seed:0,seen:false})));
   }
   const [arcs,rings,gels,prisms]=meshes;
   const particles=new ForceParticleFlow(group,{capacity:96});
@@ -472,16 +475,18 @@ export function createEmergentPrimitivePools() {
     sources:new Map(),nextSource:new Int16Array(capacity),
     free:new Uint16Array(capacity),freeCount:0,unseen:0,
   }));
-  function samePose(slot,x,z,x2,z2,extent,yaw) {
-    return slot.x===x&&slot.z===z&&slot.x2===x2&&slot.z2===z2&&slot.scale===extent&&slot.yaw===yaw;
+  function samePose(slot,x,y,z,x2,y2,z2,extent,yaw) {
+    return slot.x===x&&slot.y===y&&slot.z===z&&slot.x2===x2&&slot.y2===y2&&slot.z2===z2&&slot.scale===extent&&slot.yaw===yaw;
   }
   const matrix=new THREE.Matrix4(),quaternion=new THREE.Quaternion(),position=new THREE.Vector3(),scaleVec=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  const tilt=new THREE.Euler(0,0,0,'YXZ');
   const envelope={length:1,width:1,opacity:1,build:1,release:0,scale:1,crossScale:1,stage:''};
   let clock=0,disposed=false;
   function map(x,z,toLocal) {
     if(typeof toLocal==='function')toLocal(x,z,local);else {local.x=x;local.z=z;}
   }
   function sourceOf(world,item,family) {
+    if(Number.isFinite(item.ttl)||Number.isFinite(item.life))return item;
     const list=family===2?world.fields:family===3?world.prisms:world.flashes;
     if(!list)return null;
     let best=null;
@@ -496,10 +501,10 @@ export function createEmergentPrimitivePools() {
     }
     return best;
   }
-  function response(inst,index,seed,growth,heat,retirement) {
-    const attr=inst.geometry.attributes.iResponse,a=attr.array,at=index*4;
+  function response(family,index,seed,growth,heat,retirement) {
+    const attr=meshes[family].geometry.attributes.iResponse,a=attr.array,at=index*4;
     if(a[at]!==Math.fround(seed)||a[at+1]!==Math.fround(growth)||a[at+2]!==Math.fround(heat)||a[at+3]!==Math.fround(retirement)) {
-      a[at]=seed;a[at+1]=growth;a[at+2]=heat;a[at+3]=retirement;attr.needsUpdate=true;
+      a[at]=seed;a[at+1]=growth;a[at+2]=heat;a[at+3]=retirement;streams[family].response.mark(index);
     }
   }
   return {
@@ -508,6 +513,13 @@ export function createEmergentPrimitivePools() {
       if(disposed)return counts;
       const now=finite(worldNowFor(state),clock);
       const rewound=now<clock,dt=Math.max(0,now-clock);
+      const world=emergentPicture(state),items=world?.presentation;
+      const count=Math.min(items?.length||0,Math.max(0,world?.presentationCount|0));
+      // After the last expiring parcel, leave the 120 slots and lookup maps asleep.
+      if(!count&&!arcs.count&&!rings.count&&!gels.count&&!prisms.count&&!particles.live){
+        clock=now;originSet=false;
+        return counts;
+      }
       const hadCurrent=arcs.count>0&&!rewound,hadPressure=rings.count>0&&!rewound;
       if(rewound){for(const family of slots)for(const slot of family)slot.key=null;particles.clear();}
       clock=now;uniforms.uTime.value=clock;
@@ -540,29 +552,27 @@ export function createEmergentPrimitivePools() {
           }
         }
       }
-      const world=state?.emergent,items=world?.presentation;
-      const count=Math.min(items?.length||0,Math.max(0,world?.presentationCount|0));
       for(let i=0;i<count;i++) {
         const item=items[i];if(!item)continue;
         const family=KINDS.indexOf(item.kind);
         if(family<0||admitted[family]>=CAPS[family])continue;
-        const x=finite(item.x),z=finite(item.z),x2=finite(item.x2,x),z2=finite(item.z2,z);
+        const x=finite(item.x),y=finite(item.y),z=finite(item.z),x2=finite(item.x2,x),y2=finite(item.y2,y),z2=finite(item.z2,z);
         const extent=Number.isFinite(item.scale)&&item.scale>0?item.scale:family===2?12:family===3?2.4:8,yaw=finite(item.yaw);
-        if(family===0&&Math.hypot(x2-x,z2-z)<=0.05)continue;
+        if(family===0&&Math.hypot(x2-x,y2-y,z2-z)<=0.05)continue;
         // The thermal producer publishes a new overlapping flash every tick. One connection
         // carries that energy; do not stack a dozen opaque copies of the same silhouette.
         const book=lookup[family],rows=slots[family],bucket=poseBucket(x,z,x2,z2,extent,yaw);
         let duplicate=false;
         for(let j=book.seen[bucket];j>=0;j=book.nextSeen[j]) {
-          if(samePose(rows[j],x,z,x2,z2,extent,yaw)){duplicate=true;break;}
+          if(samePose(rows[j],x,y,z,x2,y2,z2,extent,yaw)){duplicate=true;break;}
         }
         if(duplicate)continue;
         const source=sourceOf(world,item,family);
         let slotIndex=-1;
         for(let j=book.old[bucket];j>=0;j=book.nextOld[j]) {
-          if(!rows[j].seen&&samePose(rows[j],x,z,x2,z2,extent,yaw)){slotIndex=j;break;}
+          if(!rows[j].seen&&samePose(rows[j],x,y,z,x2,y2,z2,extent,yaw)){slotIndex=j;break;}
         }
-        if(source) {
+        if(source&&source!==item) {
           let j=book.sources.get(source)??-1;
           while(j>=0&&rows[j].seen)j=book.nextSource[j];
           if(j>=0&&(slotIndex<0||j<slotIndex))slotIndex=j;
@@ -577,17 +587,18 @@ export function createEmergentPrimitivePools() {
         const slot=rows[slotIndex];
         if(fresh){slot.born=clock;slot.seed=seedFor(item,clock);}
         book.nextSeen[slotIndex]=book.seen[bucket];book.seen[bucket]=slotIndex;
-        slot.key=source||true;slot.x=x;slot.z=z;slot.x2=x2;slot.z2=z2;slot.scale=extent;slot.yaw=yaw;slot.seen=true;
+        // A fixed publication slot is reused for unrelated impacts.
+        slot.key=source===item?true:source||true;slot.x=x;slot.y=y;slot.z=z;slot.x2=x2;slot.y2=y2;slot.z2=z2;slot.scale=extent;slot.yaw=yaw;slot.seen=true;
         const index=admitted[family]++,inst=meshes[family];
         const bornAttribute=inst.geometry.attributes.iBorn;
-        if(bornAttribute.array[index]!==Math.fround(slot.born)){bornAttribute.array[index]=slot.born;bornAttribute.needsUpdate=true;}
+        if(bornAttribute.array[index]!==Math.fround(slot.born)){bornAttribute.array[index]=slot.born;streams[family].born.mark(index);}
         map(x,z,toLocal);const ax=local.x,az=local.z;
         if(family===0) {
-          map(x2,z2,toLocal);const dx=local.x-ax,dz=local.z-az,len=Math.hypot(dx,dz),width=Math.min(3,Math.max(0.85,len*0.055));
-          position.set((ax+local.x)*0.5,0.5,(az+local.z)*0.5);scaleVec.set(len,width,width);
-          quaternion.setFromAxisAngle(up,-Math.atan2(dz,dx));
+          map(x2,z2,toLocal);const dx=local.x-ax,dy=y2-y,dz=local.z-az,len=Math.hypot(dx,dy,dz),width=Math.min(3,Math.max(0.85,len*0.055));
+          position.set((ax+local.x)*0.5,y+dy*0.5+0.5,(az+local.z)*0.5);scaleVec.set(len,width,width);
+          quaternion.setFromEuler(tilt.set(0,-Math.atan2(dz,dx),dy?Math.atan2(dy,Math.hypot(dx,dz)):0));
         } else {
-          position.set(ax,family===3?0.6:0.2,az);
+          position.set(ax,y+(family===3?0.6:0.2),az);
           // The viscosity radius is a horizontal force footprint, not the height of a
           // mountain. Preserve its reach while keeping the moving wet crests below hulls.
           scaleVec.set(extent,family===2?Math.min(5,extent*0.10):extent,extent);
@@ -597,32 +608,35 @@ export function createEmergentPrimitivePools() {
         // receipts every tick; while this family remains powered those are not new ignitions.
         // Saturation favors existing parcels and caps all current/pressure residue at 96.
         if(fresh&&((family===0&&!hadCurrent)||(family===1&&!hadPressure))) {
-          burst.kind=family===0?'current':'repulsor';burst.x=ax;burst.z=az;burst.seed=slot.seed;
+          burst.kind=family===0?'current':'repulsor';burst.x=ax;burst.y=y+0.5;burst.z=az;burst.seed=slot.seed;
           burst.dx=family===0?local.x-ax:1;burst.dz=family===0?local.z-az:0;
-          burst.radius=family===0?Math.hypot(local.x-ax,local.z-az):extent;
+          burst.radius=family===0?scaleVec.x:extent;
+          burst.pitchSin=family===0?(y2-y)/burst.radius:0;
+          burst.pitchCos=burst.pitchSin?Math.hypot(burst.dx,burst.dz)/burst.radius:1;
           burst.count=family===0?6:10;burst.life=family===0?0.22:0.32;burst.strength=family===0?1.1:0.8;
           particles.emit(burst);
         }
         matrix.compose(position,quaternion,scaleVec);
         const target=inst.instanceMatrix.array,offset=index*16,values=matrix.elements;
         let dirty=false;for(let j=0;j<16;j++)if(target[offset+j]!==Math.fround(values[j])){target[offset+j]=values[j];dirty=true;}
-        if(dirty)inst.instanceMatrix.needsUpdate=true;
+        if(dirty)streams[family].pose.mark(index);
         let age=Math.max(0,clock-slot.born);
         if(family<2) {
           if(Number.isFinite(source?.ttl))age=Math.max(0,0.22-source.ttl);
           const phase=source?Math.min(1,age/0.22):Math.min(0.45,age/0.22);
           sampleDischargeLifecycle(phase*0.22,0.22,reducedMotion,envelope);
-          response(inst,index,slot.seed,family===0?envelope.width:envelope.length,envelope.opacity,phase);
+          response(family,index,slot.seed,family===0?envelope.width:envelope.length,envelope.opacity,phase);
         } else {
           const life=family===2?EMERGENT_TUNING.viscosityLife:EMERGENT_TUNING.prismLife;
           const cycle=family===2?DEPOSIT_CYCLE:PRISM_CYCLE;
           if(Number.isFinite(source?.life))age=Math.max(0,life-source.life);
           const releaseAt=Number.isFinite(source?.life)&&age>=life-cycle.release?life-cycle.release:-1;
           sampleFieldLifecycle(age,0,releaseAt,cycle,envelope);
-          response(inst,index,slot.seed,reducedMotion?1:envelope.build,0.7+0.3*envelope.build,envelope.release);
+          response(family,index,slot.seed,reducedMotion?1:envelope.build,0.7+0.3*envelope.build,envelope.release);
         }
       }
       for(let family=0;family<4;family++) {
+        const stream=streams[family];stream.pose.flush();stream.response.flush();stream.born.flush();
         meshes[family].count=admitted[family];meshes[family].visible=admitted[family]>0;
         for(const slot of slots[family])if(!slot.seen)slot.key=null;
       }

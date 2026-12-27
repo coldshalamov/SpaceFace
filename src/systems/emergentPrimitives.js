@@ -2,6 +2,7 @@
 // Idle when nothing is armed, so an untouched flight pays one null check.
 
 import { bombCommand } from '../data/impulseChargeReadModel.js';
+import { isAirborne, solveMountLead } from '../combat/aimAssist.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   dipoleImpulse,
@@ -73,7 +74,7 @@ function nearbyEntities(state, x, z, radius) {
 
 function blankProjectile() {
   return {
-    alive: false, kind: '', x: 0, z: 0, vx: 0, vz: 0,
+    alive: false, kind: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     age: 0, life: 1, ownerId: 0, mass: 1, ignoreId: 0, weaponId: '',
     bounces: 0, skipPrism: -1,
   };
@@ -201,9 +202,9 @@ function cue(state, id, x, z, impulse = 0, contact = null) {
   }
 }
 
-function flash(world, kind, x, z, x2 = x, z2 = z, scale = 1, yaw = 0) {
+function flash(world, kind, x, z, x2 = x, z2 = z, scale = 1, yaw = 0, y = 0, y2 = y) {
   if (world.flashes.length >= EMERGENT_POOL.presentation) world.flashes.shift();
-  world.flashes.push({ kind, x, z, x2, z2, scale, yaw, ttl: 0.22 });
+  world.flashes.push({ kind, x, y, z, x2, y2, z2, scale, yaw, ttl: 0.22 });
 }
 
 function give(state, entity, jx, jz, provenance, tick) {
@@ -274,7 +275,7 @@ function addHeat(state, entity, amount, sys) {
     hurt(sys, state, entity, Math.max(numberOr(entity.hull, 1), 1), 'thermal', null);
     if (!(sys && sys.helpers && typeof sys.helpers.routeCombatDamage === 'function')) entity.hull = 0;
     cue(state, 'sfx_emergent_crumple', entity.pos.x, entity.pos.z, profile.mass * 4);
-    flash(state.emergent, 'ring', entity.pos.x, entity.pos.z, entity.pos.x, entity.pos.z, profile.radius * 1.4);
+    flash(state.emergent, 'ring', entity.pos.x, entity.pos.z, entity.pos.x, entity.pos.z, profile.radius * 1.4, 0, entity.pos.y);
     const dir = shrapnelDirections(state.rng || (() => 0.37), 1)[0];
     give(state, entity, dir.x * profile.mass * 6, dir.z * profile.mass * 6, 'thermal_fracture', state.tick);
   }
@@ -310,20 +311,22 @@ function addHeat(state, entity, amount, sys) {
     const blast = 900 + profile.fuelVolatile * 1400 + profile.mass * 4;
     give(state, entity, blast, blast * 0.15, 'reactor_cookoff', state.tick);
     hurt(sys, state, entity, 18 + profile.mass * 0.05, 'explosive', null);
-    spawnShrapnel(state, entity.pos.x, entity.pos.z, entity.id, null);
+    spawnShrapnel(state, entity.pos.x, entity.pos.z, entity.id, null, entity.pos.y);
     cue(state, 'sfx_emergent_cook', entity.pos.x, entity.pos.z, blast);
-    flash(state.emergent, 'ring', entity.pos.x, entity.pos.z, entity.pos.x, entity.pos.z, 14);
+    flash(state.emergent, 'ring', entity.pos.x, entity.pos.z, entity.pos.x, entity.pos.z, 14, 0, entity.pos.y);
   }
 }
 
-function spawnShrapnel(state, x, z, ignoreId, ownerId) {
+function spawnShrapnel(state, x, z, ignoreId, ownerId, y = 0) {
   const world = ensureEmergent(state);
   const dirs = shrapnelDirections(state.rng || (() => 0.5), T.shrapnelCount);
   for (let i = 0; i < dirs.length; i++) {
     const slot = allocProjectile(world);
     slot.kind = 'shrapnel';
     slot.x = x;
+    slot.y = numberOr(y);
     slot.z = z;
+    slot.vy = 0;
     slot.vx = dirs[i].x * T.shrapnelSpeed;
     slot.vz = dirs[i].z * T.shrapnelSpeed;
     slot.age = 0;
@@ -336,23 +339,39 @@ function spawnShrapnel(state, x, z, ignoreId, ownerId) {
   world.hot = true;
 }
 
-function muzzle(owner, angle) {
-  const reach = (owner.radius || 1) + 1.5;
-  return {
-    x: owner.pos.x + Math.cos(angle) * reach,
-    z: owner.pos.z + Math.sin(angle) * reach,
-  };
+// Weapons has already chosen the bearing and validated the gun target this tick.
+// These bolts fly at world speed and do not inherit the ship's velocity.
+function boltPitch(state, owner, speed) {
+  const input = owner.id === state.playerId ? state.input : null;
+  const id = state.player?.gunTargetId;
+  const forced = id != null && (input?.autoAim?.targetId === id || state.player.tether?.targetId === id);
+  const pointer = input?.aimIntentActive && !input.aimFromStick && !input.autoFire
+    && !forced && Number.isFinite(input.aimWorld?.x) && Number.isFinite(input.aimWorld.z) && input.aimWorld;
+  const target = input && !pointer && ent(state, id);
+  if (!isAirborne(owner) && !isAirborne(target)) return 0;
+  let point = pointer;
+  if (target?.pos && target.alive !== false) {
+    const lead = Number.isFinite(speed) && solveMountLead(owner.pos, null, target, speed, true, true);
+    point = lead.valid ? lead.aimPoint : target.pos;
+  } else if (!Number.isFinite(pointer?.y)) return numberOr(owner.pitch);
+  return Math.atan2(numberOr(point.y) - numberOr(owner.pos.y),
+    Math.hypot(point.x - owner.pos.x, point.z - owner.pos.z));
 }
 
 function launchBolt(state, owner, angle, kind, speed, life, mass, weaponId) {
   const world = ensureEmergent(state);
-  const from = muzzle(owner, angle);
+  const pitch = boltPitch(state, owner, speed);
+  const horizontal = Math.cos(pitch);
+  const dx = Math.cos(angle) * horizontal, dy = Math.sin(pitch), dz = Math.sin(angle) * horizontal;
+  const reach = (owner.radius || 1) + 1.5;
   const slot = allocProjectile(world);
   slot.kind = kind;
-  slot.x = from.x;
-  slot.z = from.z;
-  slot.vx = Math.cos(angle) * speed;
-  slot.vz = Math.sin(angle) * speed;
+  slot.x = owner.pos.x + dx * reach;
+  slot.y = numberOr(owner.pos.y) + dy * reach;
+  slot.z = owner.pos.z + dz * reach;
+  slot.vx = dx * speed;
+  slot.vy = dy * speed;
+  slot.vz = dz * speed;
   slot.age = 0;
   slot.life = life;
   slot.ownerId = owner.id;
@@ -418,11 +437,12 @@ export function launchEmergent(state, owner, def, angle) {
   }
   if (kind === 'viscosity' || kind === 'prism') {
     const drop = kind === 'prism' ? T.prismDrop : T.fieldDrop;
-    const x = owner.pos.x + Math.cos(aim) * drop;
-    const z = owner.pos.z + Math.sin(aim) * drop;
+    const pitch = boltPitch(state, owner, Infinity);
+    const dx = Math.cos(aim) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.sin(aim) * Math.cos(pitch);
+    const x = owner.pos.x + dx * drop, y = numberOr(owner.pos.y) + dy * drop, z = owner.pos.z + dz * drop;
     if (kind === 'viscosity') {
       pushCap(world.fields, {
-        x, z,
+        x, y, z,
         axisX: Math.cos(aim),
         axisZ: Math.sin(aim),
         life: T.viscosityLife,
@@ -435,12 +455,12 @@ export function launchEmergent(state, owner, def, angle) {
       const nx = Math.cos(nAng);
       const nz = Math.sin(nAng);
       pushCap(world.prisms, {
-        x, z, nx, nz, yaw: nAng,
+        x, y, z, nx, nz, yaw: nAng,
         life: T.prismLife,
         radius: T.prismRadius,
         ownerId: owner.id,
       }, EMERGENT_POOL.prisms);
-      const coatedBody = firstAlong(state, owner.pos.x, owner.pos.z, Math.cos(aim), Math.sin(aim), drop + 8, owner.id);
+      const coatedBody = firstAlong(state, owner.pos.x, numberOr(owner.pos.y), owner.pos.z, dx, dy, dz, drop + 8, owner.id);
       if (coatedBody) {
         coatedBody.entity.reflectivity = 1;
         const coatData = dataOf(coatedBody.entity);
@@ -468,7 +488,7 @@ export function setEmergentRay(state, owner, def, angle) {
   const aim = Number.isFinite(angle) ? angle : numberOr(owner.rot);
   world.ray = {
     ownerId: owner.id,
-    angle: aim,
+    angle: aim, pitch: boltPitch(state, owner, Infinity),
     weaponId: def && def.id,
     range: def && Number.isFinite(def.range) ? def.range : T.thermalRange,
   };
@@ -487,7 +507,7 @@ function dist2(ax, az, bx, bz) {
   return dx * dx + dz * dz;
 }
 
-function firstAlong(state, x, z, dx, dz, range, ignoreId) {
+function firstAlong(state, x, y, z, dx, dy, dz, range, ignoreId) {
   let best = null;
   let bestT = range;
   // Hittable centers sit within ~range of the muzzle; pad for large radii.
@@ -495,68 +515,77 @@ function firstAlong(state, x, z, dx, dz, range, ignoreId) {
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (!e || !e.pos || e.id === ignoreId || e.type === 'fx') continue;
-    const px = e.pos.x - x;
-    const pz = e.pos.z - z;
-    const t = px * dx + pz * dz;
+    const px = e.pos.x - x, py = numberOr(e.pos.y) - y, pz = e.pos.z - z;
+    const t = px * dx + py * dy + pz * dz;
     if (t < 0 || t > bestT) continue;
     const ox = px - dx * t;
     const oz = pz - dz * t;
     const rad = e.radius || 1;
-    if (ox * ox + oz * oz <= rad * rad) {
+    if (ox * ox + (py - dy * t) ** 2 + oz * oz <= rad * rad) {
       bestT = t;
       best = e;
     }
   }
-  return best ? { entity: best, t: bestT, x: x + dx * bestT, z: z + dz * bestT } : null;
+  return best ? { entity: best, t: bestT, x: x + dx * bestT, y: y + dy * bestT, z: z + dz * bestT } : null;
 }
 
-function firstPrism(world, x, z, dx, dz, range, ignoreIndex) {
+function firstPrism(world, x, y, z, dx, dy, dz, range, ignoreIndex) {
   let best = null;
   let bestT = range;
   for (let i = 0; i < world.prisms.length; i++) {
     if (i === ignoreIndex) continue;
     const p = world.prisms[i];
-    const px = p.x - x;
-    const pz = p.z - z;
-    const t = px * dx + pz * dz;
+    const px = p.x - x, py = numberOr(p.y) - y, pz = p.z - z;
+    const t = px * dx + py * dy + pz * dz;
     if (t < 0 || t > bestT) continue;
     const ox = px - dx * t;
     const oz = pz - dz * t;
-    if (ox * ox + oz * oz <= p.radius * p.radius) {
+    if (ox * ox + (py - dy * t) ** 2 + oz * oz <= p.radius * p.radius) {
       bestT = t;
-      best = { index: i, prism: p, t, x: x + dx * t, z: z + dz * t };
+      best = { index: i, prism: p, t, x: x + dx * t, y: y + dy * t, z: z + dz * t };
     }
   }
   return best;
 }
 
-function traceRay(state, x, z, angle, range, ignoreId) {
+// Publish the actual segments. A reflected burn must bend at the prism, and
+// a mite or hull before that facet stops both the light and the damage.
+function traceRay(state, owner, ray, dt) {
   const world = state.emergent;
-  let dx = Math.cos(angle);
-  let dz = Math.sin(angle);
-  let left = range;
-  let speed = 1;
-  let skipPrism = -1;
-  for (let bounce = 0; bounce < EMERGENT_LIMITS.prismBounces; bounce++) {
-    const prism = firstPrism(world, x, z, dx, dz, left, skipPrism);
-    const body = firstAlong(state, x, z, dx, dz, left, ignoreId);
-    if (prism && (!body || prism.t <= body.t)) {
-      const reflected = reflectVelocity(dx * speed, dz * speed, prism.prism.nx, prism.prism.nz, T.prismGain);
-      const sp = Math.hypot(reflected.x, reflected.z) || 1;
-      flash(world, 'prism', prism.x, prism.z, prism.x, prism.z, prism.prism.radius, prism.prism.yaw);
-      cue(state, 'sfx_emergent_prism', prism.x, prism.z, sp);
-      dx = reflected.x / sp;
-      dz = reflected.z / sp;
-      speed = sp;
-      left -= prism.t;
-      x = prism.x + dx * 0.8;
-      z = prism.z + dz * 0.8;
-      skipPrism = prism.index;
-      ignoreId = 0;
-      continue;
+  const pitch = numberOr(ray.pitch), horizontal = Math.cos(pitch), dy = Math.sin(pitch);
+  let dx = Math.cos(ray.angle) * horizontal, dz = Math.sin(ray.angle) * horizontal;
+  const nose = (owner.radius || 1) + 1.5;
+  let x = owner.pos.x + dx * nose, y = numberOr(owner.pos.y) + dy * nose, z = owner.pos.z + dz * nose;
+  let left = ray.range, ignoreId = owner.id, speed = 1, skipPrism = -1;
+  for (let bounce = 0; bounce < EMERGENT_LIMITS.prismBounces && left > 0; bounce++) {
+    const prism = firstPrism(world, x, y, z, dx, dy, dz, left, skipPrism);
+    const body = firstAlong(state, x, y, z, dx, dy, dz, left, ignoreId);
+    const facet = prism && (!body || prism.t <= body.t);
+    const end = facet ? prism : body;
+    if (owner.id === state.playerId && boundHelpers?.brood) {
+      const mite = boundHelpers.brood.targetOnLine({ from: { x, y, z },
+        to: end || { x: x + dx * left, y: y + dy * left, z: z + dz * left }, radius: 1 });
+      if (mite) {
+        flash(world, 'arc', x, z, mite.pos.x, mite.pos.z, 1, 0, y, numberOr(mite.pos.y));
+        boundHelpers.brood.strikeTarget(mite.id, { damage: T.thermalHeatPerSec * dt, ownerId: owner.id });
+        return null;
+      }
     }
-    if (body) return { entity: body.entity, x: body.x, z: body.z, speed };
-    return null;
+    const length = end ? end.t : Math.min(left, 24);
+    flash(world, 'arc', x, z, x + dx * length, z + dz * length, 1, 0, y, y + dy * length);
+    if (!facet) return body && { entity: body.entity, x: body.x, y: body.y, z: body.z, speed };
+    const reflected = reflectVelocity(dx * speed, dz * speed, prism.prism.nx, prism.prism.nz, T.prismGain);
+    speed = Math.hypot(reflected.x, reflected.z) / Math.max(horizontal, 1e-7) || 1;
+    flash(world, 'prism', prism.x, prism.z, prism.x, prism.z, prism.prism.radius, prism.prism.yaw, prism.y);
+    cue(state, 'sfx_emergent_prism', prism.x, prism.z, speed);
+    dx = reflected.x / speed;
+    dz = reflected.z / speed;
+    left -= prism.t;
+    x = prism.x + dx * 0.8;
+    y = prism.y + dy * 0.8;
+    z = prism.z + dz * 0.8;
+    skipPrism = prism.index;
+    ignoreId = 0;
   }
   return null;
 }
@@ -570,7 +599,8 @@ function hitEntities(state, slot) {
     const e = list[i];
     if (!e || !e.pos || e.id === slot.ignoreId || e.id === slot.ownerId || e.type === 'fx') continue;
     const reach = (e.radius || 1) + 1.1;
-    const d2 = dist2(slot.x, slot.z, e.pos.x, e.pos.z);
+    const dy = slot.y - numberOr(e.pos.y);
+    const d2 = dist2(slot.x, slot.z, e.pos.x, e.pos.z) + dy * dy;
     if (d2 <= reach * reach && d2 < bestD) {
       best = e;
       bestD = d2;
@@ -588,17 +618,17 @@ function hitMite(state, slot, dt) {
   const pack = boundHelpers?.brood;
   if (!pack || slot.ownerId !== state.playerId) return null;
   if (slot.kind === 'mass') {
-    pack.line({ from: { x: slot.x - slot.vx * dt, z: slot.z - slot.vz * dt }, to: slot, radius: 3,
+    pack.line({ from: { x: slot.x - slot.vx * dt, y: slot.y - slot.vy * dt, z: slot.z - slot.vz * dt }, to: slot, radius: 3,
       damage: SLUG_MITE_DAMAGE, cause: 'collision', ownerId: slot.ownerId, sourceId: slot.weaponId });
     return null; // it does not stop for them
   }
   if (!HITS_MITES.has(slot.kind)) return null;
-  const half = Math.hypot(slot.vx, slot.vz) * dt * 0.5;
-  const mid = { x: slot.x - slot.vx * dt * 0.5, z: slot.z - slot.vz * dt * 0.5 };
+  const half = Math.hypot(slot.vx, slot.vy, slot.vz) * dt * 0.5;
+  const mid = { x: slot.x - slot.vx * dt * 0.5, y: slot.y - slot.vy * dt * 0.5, z: slot.z - slot.vz * dt * 0.5 };
   let best = null;
   let bestD = Infinity;
   for (const mite of pack.targetsNear(mid, 40)) {
-    const d = Math.hypot(mite.pos.x - mid.x, mite.pos.z - mid.z) - mite.radius;
+    const d = Math.hypot(mite.pos.x - mid.x, numberOr(mite.pos.y) - mid.y, mite.pos.z - mid.z) - mite.radius;
     if (d <= half + 1.1 && d < bestD) { best = mite; bestD = d; }
   }
   return best;
@@ -610,6 +640,7 @@ function onHit(state, slot, target, sys) {
     pushCap(state.emergent.stickies, {
       hostId: target.id,
       ox: slot.x - target.pos.x,
+      oy: slot.y - numberOr(target.pos.y),
       oz: slot.z - target.pos.z,
       ownerId: slot.ownerId,
       armed: true,
@@ -643,7 +674,7 @@ function onHit(state, slot, target, sys) {
       const sp = Math.hypot(slot.vx, slot.vz) || 1;
       const imp = numberOr(def.impulsePerHit);
       give(state, target, (slot.vx / sp) * imp, (slot.vz / sp) * imp, 'arc_caster', state.tick);
-      flash(world, 'arc', slot.x, slot.z, target.pos.x, target.pos.z, 1);
+      flash(world, 'arc', slot.x, slot.z, target.pos.x, target.pos.z, 1, 0, slot.y, numberOr(target.pos.y));
       cue(state, 'sfx_emergent_crackle', target.pos.x, target.pos.z, imp);
       let lineage = null;
       const compiled = compileEmergentAttack(def);
@@ -790,12 +821,13 @@ function detonateStickies(state, sys, selected) {
     armed.splice(i, 1);
     const x = host && host.pos ? host.pos.x + charge.ox : 0;
     const z = host && host.pos ? host.pos.z + charge.oz : 0;
+    const y = numberOr(host?.pos?.y) + numberOr(charge.oy);
     const radius = T.stickyBlastRadius;
-    schedulePhysicalBlast(state, { center: { x, z }, radius, helpers: sys?.helpers,
+    schedulePhysicalBlast(state, { center: { x, y, z }, radius, helpers: sys?.helpers,
       payload: { kind: 'sticky_detonator', sourceId: charge.ownerId, weaponId: 'wpn_sticky_detonator', baseImpulse: T.stickyYield },
       onBody: body => {
         const dx = body.pos.x - x, dz = body.pos.z - z;
-        const dist = Math.hypot(dx, dz);
+        const dist = Math.hypot(dx, numberOr(body.pos.y) - y, dz);
         // The charge is planted on this surface. The offset to its centre
         // sets the kick direction, not a second penalty for the host's size.
         const fall = body === host ? 1 : 1 / (1 + (dist / radius) ** 2);
@@ -805,11 +837,11 @@ function detonateStickies(state, sys, selected) {
         else give(state, body, nx * j * 0.65, nz * j * 0.65, 'sticky_detonator', state.tick);
       },
     });
-    boundHelpers?.brood?.strike({ pos: { x, z }, radius, edge: 0, damage: STICKY_MITE_DAMAGE, cause: 'explosive', ownerId: charge.ownerId });
+    boundHelpers?.brood?.strike({ pos: { x, y, z }, radius, edge: 0, damage: STICKY_MITE_DAMAGE, cause: 'explosive', ownerId: charge.ownerId });
     if (host) addHeat(state, host, T.stickyCookHeat, sys);
-    spawnShrapnel(state, x, z, host ? host.id : 0, charge.ownerId);
+    spawnShrapnel(state, x, z, host ? host.id : 0, charge.ownerId, y);
     cue(state, 'sfx_emergent_cook', x, z, T.stickyYield);
-    flash(world, 'ring', x, z, x, z, 18);
+    flash(world, 'ring', x, z, x, z, 18, 0, y);
   }
 }
 
@@ -842,7 +874,7 @@ function arcFrom(state, source, sys, parent, visited, spec) {
       const candidate = list[i];
       if (!candidate || !candidate.pos || visited.has(candidate.id) || candidate.type === 'fx') continue;
       if (!spec.accept(candidate)) continue;
-      const d = Math.hypot(candidate.pos.x - cursor.pos.x, candidate.pos.z - cursor.pos.z);
+      const d = Math.hypot(candidate.pos.x - cursor.pos.x, numberOr(candidate.pos.y) - numberOr(cursor.pos.y), candidate.pos.z - cursor.pos.z);
       if (d < bestD || (best && d === bestD && candidate.id < best.id)) {
         best = candidate;
         bestD = d;
@@ -866,7 +898,7 @@ function arcFrom(state, source, sys, parent, visited, spec) {
     give(state, best, (dx / len) * spec.impulse, (dz / len) * spec.impulse, spec.provenance, state.tick);
     hurt(sys, state, best, typeof spec.damage === 'function' ? spec.damage(depth + 1) : spec.damage, 'emp', spec.attackerId == null ? null : spec.attackerId);
     addHeat(state, best, spec.heat, sys);
-    flash(world, 'arc', cursor.pos.x, cursor.pos.z, best.pos.x, best.pos.z, 1);
+    flash(world, 'arc', cursor.pos.x, cursor.pos.z, best.pos.x, best.pos.z, 1, 0, cursor.pos.y, numberOr(best.pos.y));
     cue(state, 'sfx_emergent_crackle', best.pos.x, best.pos.z, spec.impulse);
     cursor = best;
   }
@@ -949,6 +981,8 @@ function tickProjectiles(state, dt, sys) {
     }
     dragProjectile(world, slot, dt);
     slot.x += slot.vx * dt;
+    slot.vy = numberOr(slot.vy);
+    slot.y = numberOr(slot.y) + slot.vy * dt;
     slot.z += slot.vz * dt;
     reflectProjectile(state, slot);
     const hit = hitEntities(state, slot) || hitMite(state, slot, dt);
@@ -965,7 +999,7 @@ function reflectProjectile(state, slot) {
   for (let i = 0; i < prisms.length; i++) {
     if (slot.skipPrism === i) continue;
     const prism = prisms[i];
-    if (Math.hypot(slot.x - prism.x, slot.z - prism.z) > prism.radius) continue;
+    if (Math.hypot(slot.x - prism.x, numberOr(slot.y) - numberOr(prism.y), slot.z - prism.z) > prism.radius) continue;
     const reflected = reflectVelocity(slot.vx, slot.vz, prism.nx, prism.nz, T.prismGain);
     slot.vx = reflected.x;
     slot.vz = reflected.z;
@@ -987,7 +1021,7 @@ function reflectProjectile(state, slot) {
       isEnvironmentalBody(body) ? (physicalProfile(body) || {}).reflectivity : 0));
     if (reflectivity < 0.5) continue;
     const reach = (body.radius || 1) + 1.2;
-    if (Math.hypot(slot.x - body.pos.x, slot.z - body.pos.z) > reach) continue;
+    if (Math.hypot(slot.x - body.pos.x, slot.y - numberOr(body.pos.y), slot.z - body.pos.z) > reach) continue;
     const normal = body.data && body.data.reflectNormal;
     const nx = normal && Number.isFinite(normal.x) ? normal.x : slot.x - body.pos.x;
     const nz = normal && Number.isFinite(normal.z) ? normal.z : slot.z - body.pos.z;
@@ -1009,7 +1043,7 @@ function dragProjectile(world, slot, dt) {
   const fields = world.fields;
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i];
-    if (dist2(slot.x, slot.z, field.x, field.z) > field.radius * field.radius) continue;
+    if (dist2(slot.x, slot.z, field.x, field.z) + (numberOr(slot.y) - numberOr(field.y)) ** 2 > field.radius * field.radius) continue;
     const drag = viscousImpulse(slot.vx, slot.vz, field.axisX, field.axisZ, slot.mass, T.viscosityParallel, T.viscosityPerp, dt);
     slot.vx += drag.jx / slot.mass;
     slot.vz += drag.jz / slot.mass;
@@ -1030,7 +1064,7 @@ function tickSprings(state, dt, sys) {
     if (!impulse) continue;
     const ja = give(state, a, impulse.jax, impulse.jaz, 'grav_anchor', state.tick);
     give(state, b, impulse.jbx, impulse.jbz, 'grav_anchor', state.tick);
-    flash(state.emergent, 'arc', a.pos.x, a.pos.z, b.pos.x, b.pos.z, 1);
+    flash(state.emergent, 'arc', a.pos.x, a.pos.z, b.pos.x, b.pos.z, 1, 0, a.pos.y, numberOr(b.pos.y));
     if (impulse.dist <= (a.radius || 1) + (b.radius || 1)) {
       const rvx = numberOr(b.vel && b.vel.x) - numberOr(a.vel && a.vel.x);
       const rvz = numberOr(b.vel && b.vel.z) - numberOr(a.vel && a.vel.z);
@@ -1090,7 +1124,7 @@ function tickFields(state, dt, sys) {
     for (let n = 0; n < list.length; n++) {
       const body = list[n];
       if (!body || !body.pos || !body.vel || body.type === 'fx' || body.type === 'projectile') continue;
-      if (dist2(body.pos.x, body.pos.z, field.x, field.z) > field.radius * field.radius) continue;
+      if (dist2(body.pos.x, body.pos.z, field.x, field.z) + (numberOr(body.pos.y) - numberOr(field.y)) ** 2 > field.radius * field.radius) continue;
       const profile = physicalProfile(body);
       const drag = viscousImpulse(numberOr(body.vel.x), numberOr(body.vel.z), field.axisX, field.axisZ, profile.mass, T.viscosityParallel, T.viscosityPerp, dt);
       give(state, body, drag.jx, drag.jz, 'viscosity_drag', state.tick);
@@ -1145,7 +1179,7 @@ function tickGongs(state, sys) {
       const body = list[n];
       if (!body || !body.pos || body.id === host.id) continue;
       const wave = shockImpulse(host.pos.x, host.pos.z, body.pos.x, body.pos.z, amplitude, T.gongRadius);
-      if (wave.dist > T.gongRadius) continue;
+      if (Math.hypot(wave.dist, numberOr(body.pos.y) - numberOr(host.pos.y)) > T.gongRadius) continue;
       if (body.type === 'projectile' || (body.data && body.data.tracking === 'homing')) {
         give(state, body, -wave.jz, wave.jx, 'seismic_deflect', state.tick);
       } else if (body.type !== 'fx') {
@@ -1158,12 +1192,12 @@ function tickGongs(state, sys) {
       const bolt = bolts[n];
       if (!bolt.alive) continue;
       const wave = shockImpulse(host.pos.x, host.pos.z, bolt.x, bolt.z, amplitude * 0.02, T.gongRadius);
-      if (wave.dist > T.gongRadius) continue;
+      if (Math.hypot(wave.dist, numberOr(bolt.y) - numberOr(host.pos.y)) > T.gongRadius) continue;
       bolt.vx += -wave.jz * 0.02;
       bolt.vz += wave.jx * 0.02;
     }
     cue(state, 'sfx_emergent_seismic', host.pos.x, host.pos.z, amplitude);
-    flash(state.emergent, 'ring', host.pos.x, host.pos.z, host.pos.x, host.pos.z, 8 + (T.gongWaves - gong.left) * 6);
+    flash(state.emergent, 'ring', host.pos.x, host.pos.z, host.pos.x, host.pos.z, 8 + (T.gongWaves - gong.left) * 6, 0, host.pos.y);
     if (gong.left <= 0) gongs.splice(i, 1);
   }
 }
@@ -1174,18 +1208,7 @@ function tickRay(state, dt, sys) {
   const owner = ent(state, ray.ownerId);
   state.emergent.ray = null;
   if (!owner || !owner.pos) return;
-  const from = muzzle(owner, ray.angle);
-  const reach = { x: from.x + Math.cos(ray.angle) * ray.range, z: from.z + Math.sin(ray.angle) * ray.range };
-  const far = firstAlong(state, from.x, from.z, Math.cos(ray.angle), Math.sin(ray.angle), ray.range, owner.id) || reach;
-  // The heat stops at the first body, mite or hull. A mite cooks through; a hull only heats.
-  const mite = boundHelpers?.brood?.targetOnLine({ from, to: far, radius: 1 });
-  if (mite && owner.id === state.playerId) {
-    boundHelpers.brood.strikeTarget(mite.id, { damage: T.thermalHeatPerSec * dt, ownerId: owner.id });
-    flash(state.emergent, 'arc', from.x, from.z, mite.pos.x, mite.pos.z, 1);
-    return;
-  }
-  const hit = traceRay(state, from.x, from.z, ray.angle, ray.range, owner.id);
-  flash(state.emergent, 'arc', from.x, from.z, hit ? hit.x : from.x + Math.cos(ray.angle) * 24, hit ? hit.z : from.z + Math.sin(ray.angle) * 24, 1);
+  const hit = traceRay(state, owner, ray, dt);
   if (!hit) return;
   addHeat(state, hit.entity, T.thermalHeatPerSec * dt, sys);
   const j = 6 * dt * 60;
@@ -1232,27 +1255,25 @@ function rebuildPresentation(state, dt) {
   }
   let count = 0;
   const out = world.presentation;
-  const write = (item) => {
+  const write = (item, kind = item.kind) => {
     if (count >= out.length) return;
     const slot = out[count];
-    slot.kind = item.kind;
+    slot.kind = kind;
     slot.x = item.x;
+    slot.y = numberOr(item.y);
     slot.z = item.z;
-    slot.x2 = item.x2;
-    slot.z2 = item.z2;
-    slot.scale = item.scale;
+    slot.x2 = item.x2 ?? item.x;
+    slot.y2 = item.y2 ?? slot.y;
+    slot.z2 = item.z2 ?? item.z;
+    slot.scale = item.scale ?? item.radius;
     slot.yaw = item.yaw || 0;
+    slot.ttl = item.ttl;
+    slot.life = item.life;
     count += 1;
   };
   for (let i = 0; i < flashes.length; i++) write(flashes[i]);
-  for (let i = 0; i < world.fields.length; i++) {
-    const field = world.fields[i];
-    write({ kind: 'gel', x: field.x, z: field.z, x2: field.x, z2: field.z, scale: field.radius, yaw: 0 });
-  }
-  for (let i = 0; i < world.prisms.length; i++) {
-    const prism = world.prisms[i];
-    write({ kind: 'prism', x: prism.x, z: prism.z, x2: prism.x, z2: prism.z, scale: prism.radius, yaw: prism.yaw });
-  }
+  for (let i = 0; i < world.fields.length; i++) write(world.fields[i], 'gel');
+  for (let i = 0; i < world.prisms.length; i++) write(world.prisms[i], 'prism');
   world.presentationCount = count;
 }
 

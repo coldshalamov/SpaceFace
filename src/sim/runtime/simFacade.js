@@ -1,6 +1,7 @@
 // Page-side entity roster, staged projection and shared domain wire format.
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.js';
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
+import { samePilotValue } from '../../data/pilotValue.js';
 import { bindCeresCradlePublicLayout } from '../../core/ceresWorkfleetLayoutAdmission.js';
 import { bindCeresWorkfleetPublicActuation } from '../../core/ceresWorkfleetActuation.js';
 import { ANVIL_ORCHARD } from '../../data/anvilOrchard.js';
@@ -1141,7 +1142,7 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // at zero, a bought doctrine shown as never bought. Appended so existing slots keep their cadence.
   'sites.empire',
   // The station desk needs the current fine and work progress, not the incident ledger.
-  'lawSecurity.fineOffer',
+  'lawSecurity.fineOffer', 'lawSecurity.customsWeir',
   // Who runs the berth you are docked at, and the fences' ledger behind the bar's fence.
   'factionPresence.desk',
   'encounterDirector.stats.fences',
@@ -1149,6 +1150,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'thrownCarryBodies',
   // The spool and transit drive the travel sky, controls and interdiction bearing in worker flight.
   'jump',
+  // Only live weapon pictures and the pilot's current lock timing, never pool internals.
+  'emergent', 'massSeed', 'hullBurst',
 ]);
 
 export const DOMAIN_COLD_BYTES = 4 * 1024;
@@ -1349,13 +1352,19 @@ function isContainer(value) {
   return value !== null && typeof value === 'object';
 }
 
-export function deepAssignInPlace(target, source, touched) {
+// The rank and weapon readers use these immutable leaves as revision keys.
+const PILOT_BUILD = Object.freeze({ __proto__: null, nodes: true, fitted: true });
+const RUN_BUILD = Object.freeze({ __proto__: null, pilot: PILOT_BUILD, modifiers: true });
+const PLAYER_BUILD = Object.freeze({ __proto__: null, pilot: PILOT_BUILD });
+
+export function deepAssignInPlace(target, source, touched, build) {
   if (Object.is(target, source)) return target;
   if (!isContainer(target) || !isContainer(source)) return source;
   if (touched) {
     if (touched.has(target)) return source;
     touched.add(target);
   }
+  if (build === true) return samePilotValue(target, source) ? target : source;
   if (Array.isArray(source)) {
     if (!Array.isArray(target)) return source;
     for (let i = 0; i < source.length; i++) {
@@ -1404,7 +1413,7 @@ export function deepAssignInPlace(target, source, touched) {
   }
   for (const k in source) {
     if (Object.hasOwn(source, k)) {
-      target[k] = deepAssignInPlace(target[k], source[k], touched);
+      target[k] = deepAssignInPlace(target[k], source[k], touched, build && build[k]);
     }
   }
   return target;
@@ -1425,7 +1434,8 @@ export function domainPathSegments(segs) {
 // Both the staged Map and the live page own a root. Preserve it while
 // merging nested fields. Only a whole-root replacement can change its kind.
 export function mergeDomainRoot(value, segs, update, touched) {
-  if (segs.length === 1) return update.del ? undefined : deepAssignInPlace(value, update.v, touched);
+  let build = segs[0] === 'run' ? RUN_BUILD : segs[0] === 'player' ? PLAYER_BUILD : undefined;
+  if (segs.length === 1) return update.del ? undefined : deepAssignInPlace(value, update.v, touched, build);
   if (!isCanonicalObject(value)) {
     if (update.del) return value;
     value = {};
@@ -1434,9 +1444,17 @@ export function mergeDomainRoot(value, segs, update, touched) {
   for (let i = 1; i < segs.length - 1; i++) {
     const key = segs[i];
     let next = node[key];
+    build = build && build[key];
     if (!isCanonicalObject(next)) {
       if (update.del) return value;
       node[key] = next = {};
+    } else if (build === true) {
+      // A finer-grained profile can publish an individual fitted rank.
+      const rank = segs[i + 1];
+      const present = Object.hasOwn(next, rank);
+      if (update.del ? !present : present && samePilotValue(next[rank], update.v)) return value;
+      node[key] = next = { ...next };
+      build = undefined;
     }
     node = next;
   }
@@ -1451,7 +1469,7 @@ export function mergeDomainRoot(value, segs, update, touched) {
       if (Object.hasOwn(update.v, id)) rows[id] = deepAssignInPlace(rows[id], update.v[id], touched);
     }
   } else {
-    node[last] = deepAssignInPlace(node[last], update.v, touched);
+    node[last] = deepAssignInPlace(node[last], update.v, touched, build && build[last]);
   }
   return value;
 }

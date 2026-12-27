@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { activePilotRecord } from '../data/pilotRecord.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
@@ -186,16 +187,22 @@ export function installFittedGunMotion(root, ownedMaterials, updateKit) {
     gun.pending = true;
   };
   const prior = root.userData.updateAuthoredMotion;
-  let last, lastNodes, lastFittings;
+  let last, lastNodes, lastFittings, lastRanks, lastModifiers;
   root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
     prior?.(live, now, a11y, state);
     if (!Number.isFinite(now)) return;
-    const nodes = state?.run?.pilot?.nodes;
+    const pilot = activePilotRecord(state);
+    const nodes = pilot?.nodes;
+    const ranks = pilot?.fitted;
+    const modifiers = state?.run?.modifiers;
     const fittings = live?.data?.fittings;
-    if (updateKit && live && (nodes !== lastNodes || fittings !== lastFittings)) {
-      updateKit(group, fittedGuns, live, nodes);
+    if (updateKit && live && (nodes !== lastNodes || fittings !== lastFittings
+        || ranks !== lastRanks || modifiers !== lastModifiers)) {
+      updateKit(group, fittedGuns, live, nodes, state);
       lastNodes = nodes;
       lastFittings = fittings;
+      lastRanks = ranks;
+      lastModifiers = modifiers;
     }
     const dt = last == null ? 0 : Math.max(0, now - last);
     last = now;

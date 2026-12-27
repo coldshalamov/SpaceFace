@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
+import { adventureFittedRank } from '../data/pilotAdventure.js';
+import { activePilotRecord } from '../data/pilotRecord.js';
+import { SWARM_RANK_KNOCK_ID } from '../data/swarmRanks.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { buildSlotList, fits, mountClassOf } from '../data/rigShelves.js';
@@ -122,11 +126,23 @@ function gunBuffers(mounts, key, hullId, fit) {
   return buildGunModels(mounts, hullId, fit).map((geometry, i) => rememberStaticBatchGeometry(keys[i], geometry));
 }
 
+// Equipment can carry its own traits (Mirrorjaw, for example). Resolve
+// those and permanent Adventure rewards exactly where a new fit is admitted.
+// Knockback is an impulse skill, outside the attack modifier stack.
+const knockPin = pilotPylonFit(null, [SWARM_RANK_KNOCK_ID]);
+function installedPins(entity, nodes, state) {
+  let fit = pilotPylonFit(entity.data?.fittings, nodes);
+  const traits = collectAttackModifiers(state, entity);
+  if (traits.length) fit |= pilotPylonFit(traits.map(row => row[0]));
+  if (adventureFittedRank(activePilotRecord(state), SWARM_RANK_KNOCK_ID)) fit |= knockPin;
+  return fit;
+}
+
 // A card changes two buffers on one player. Leave the published socket
 // objects, material programs, weapon cycles and all other pilots alone.
 // Ephemeral combinations should not displace any of the cached shipyard fits.
-export function updateFlightGunKit(group, mounts, live, nodes) {
-  const fit = pilotPylonFit(live.data?.fittings, nodes);
+export function updateFlightGunKit(group, mounts, live, nodes, state) {
+  const fit = installedPins(live, nodes, state);
   if (fit === group.userData.pylonFit) return;
   const hullId = live.data?.defId;
   const geometry = buildGunModels(mounts, hullId, fit);
@@ -146,7 +162,7 @@ export function updateFlightGunKit(group, mounts, live, nodes) {
 // retain the two draws when the package subtree is replaced.
 export function installFittedGuns(root, hull, entity) {
   const mounts = fittedGunMounts(entity);
-  const fit = pilotPylonFit(entity.data.fittings);
+  const fit = installedPins(entity);
   const key = 'fitted-guns/' + entity.data.defId + '/' + fit + '/' + mounts.map(m => m.slotIndex + '=' + m.defId).join(',');
   const existing = hull.children.find(o => o.name === 'FittedGuns');
   root.userData.fittedGuns = mounts;
