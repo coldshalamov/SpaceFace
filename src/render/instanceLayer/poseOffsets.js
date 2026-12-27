@@ -22,7 +22,7 @@ const priorAutoUpdate = new WeakMap();
 export function projectHullSocket(out, x, z, yaw, pose, local = null, y = 0) {
   const valid = local?.positionValid;
   rotation.set(valid ? local.rx : pose?.bank || 0, valid ? local.ry : 0,
-    valid ? local.rz : pose?.pitch || 0, 'XYZ');
+    valid ? local.rz : pose?.pitch || 0, local?.rotationOrder || 'XYZ');
   position.set(x, y, z);
   if (valid) {
     position.x *= local.stretchX ?? 1;
@@ -81,7 +81,7 @@ export function readDrawnTurn(out, root, hull = null) {
   rotation.set(root.rotation.x, root.rotation.y, root.rotation.z, 'XYZ');
   turn.setFromEuler(rotation);
   if (hull) {
-    rotation.set(hull.rotation.x, hull.rotation.y, hull.rotation.z, 'XYZ');
+    rotation.set(hull.rotation.x, hull.rotation.y, hull.rotation.z, hull.rotation.order || 'XYZ');
     turn.multiply(quaternion.setFromEuler(rotation));
   }
   return turn;
@@ -110,9 +110,14 @@ export function applyLocalMotionPose(body, pose) {
   if (pose.positionValid && body.position) {
     body.position.x = pose.x; body.position.y = pose.y; body.position.z = pose.z;
   }
-  body.rotation.x = pose.rx;
-  if (pose.yawValid) body.rotation.y = pose.ry;
-  body.rotation.z = pose.rz;
+  // One quaternion update per pose, including a change of local roll axis.
+  const rot = body.rotation;
+  if (rot.isEuler) rot.set(pose.rx, pose.yawValid ? pose.ry : rot.y, pose.rz, pose.rotationOrder || rot.order);
+  else {
+    rot.x = pose.rx;
+    if (pose.yawValid) rot.y = pose.ry;
+    rot.z = pose.rz;
+  }
   if (pose.scaleValid && body.scale) {
     if (typeof body.scale.set === 'function') body.scale.set(pose.sx, pose.sy, pose.sz);
     else if (typeof body.scale.setScalar === 'function' && pose.sx === pose.sy && pose.sy === pose.sz) body.scale.setScalar(pose.sx);

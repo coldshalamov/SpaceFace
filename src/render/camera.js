@@ -30,7 +30,7 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
-import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend } from './racingCameraBlend.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend, followFlightHeight } from './racingCameraBlend.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -119,7 +119,7 @@ export {
 
 // M2 floating origin: chase focus / camera pose are frame-local. Entity.pos stays galactic-global.
 const _frameOriginScratch = { x: 0, z: 0 };
-const _playerLocalScratch = { x: 0, z: 0 };
+const _playerLocalScratch = { x: 0, y: 0, z: 0 };
 const _playerLocalProxy = { pos: _playerLocalScratch };
 // The drawn pose of the followed hull, read through the frame record's one reader (presented()).
 const _drawnGlobalScratch = { x: 0, z: 0, rot: 0 };
@@ -134,6 +134,7 @@ function readDrawnLocal(state, p, frameOrigin) {
   if (!rec || !p) return null;
   const drawn = rec.presented(p.id, _drawnGlobalScratch);
   if (!drawn || !Number.isFinite(drawn.x) || !Number.isFinite(drawn.z)) return null;
+  _drawnLocalScratch.y = drawn.y;
   return globalToFrame(drawn, frameOrigin, _drawnLocalScratch);
 }
 
@@ -146,6 +147,7 @@ function readDrawnLocal(state, p, frameOrigin) {
  * same prevPos→pos interpolation the fence would produce for a single-tick pack.
  */
 function resolvePlayerAnchorLocal(p, alpha, frameOrigin, presentedLocal, out) {
+  out.y = Number.isFinite(presentedLocal?.y) ? presentedLocal.y : p.pos.y || 0;
   if (presentedLocal && Number.isFinite(presentedLocal.x) && Number.isFinite(presentedLocal.z)) {
     out.x = presentedLocal.x;
     out.z = presentedLocal.z;
@@ -183,7 +185,7 @@ function quantizeChaseLookAtRetainPos(value) {
  * Retain keys may be quantized (0.25 WU); lookAt always uses exact floats.
  * Returns true when Three lookAt ran; false when the cached base quat was restored.
  */
-export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache = null) {
+export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache = null, targetY = 0) {
   if (!cam) return false;
   const tx = Number.isFinite(targetX) ? targetX : 0;
   const tz = Number.isFinite(targetZ) ? targetZ : 0;
@@ -194,11 +196,11 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
   const qTz = quantizeChaseLookAtRetainPos(tz);
   if (cache && cache.baseQuat
       && qEyeX === cache.eyeX && qEyeY === cache.eyeY && qEyeZ === cache.eyeZ
-      && qTx === cache.targetX && qTz === cache.targetZ) {
+      && qTx === cache.targetX && qTz === cache.targetZ && targetY === (cache.targetY || 0)) {
     cam.quaternion.copy(cache.baseQuat);
     return false;
   }
-  cam.lookAt(tx, 0, tz);
+  cam.lookAt(tx, targetY, tz);
   if (cache) {
     if (!cache.baseQuat) cache.baseQuat = cam.quaternion.clone();
     else cache.baseQuat.copy(cam.quaternion);
@@ -206,6 +208,7 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
     cache.eyeY = qEyeY;
     cache.eyeZ = qEyeZ;
     cache.targetX = qTx;
+    cache.targetY = targetY;
     cache.targetZ = qTz;
   }
   return true;
@@ -1574,25 +1577,28 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         launching == null ? _racingMotion : null);
       // BOTH views use the same predictive solid-clearance solver. The stern rig is anchored
       // to the presented hull, not the overhead camera's velocity/threat-biased focus.
-      let camX = pose.eyeX, camY = pose.eyeY, camZ = pose.eyeZ;
+      const lookY = behind && launching == null ? followFlightHeight(pose, _playerLocalScratch,
+        p.pitch, _racingBlend.mix, reduced) : 0;
+      let camX = pose.eyeX, camY = pose.eyeY - lookY, camZ = pose.eyeZ;
       if (typeof clearanceAt === 'function' && typeof clearanceAt.roofAt === 'function') {
         const rx = camX - pose.lookX, rz = camZ - pose.lookZ;
         const ceiling = Number.isFinite(cam.far) && cam.far > 0 ? cam.far : 14000;
         const scale = stepCameraGlide(_glide, worldDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling, _racingBlend.mix,
           launching == null ? _racingMotion : null,
-          p && !_deathCam && !photo?.active && launching == null ? _racingAnchor : null);
+          p && !_deathCam && !photo?.active && launching == null ? _racingAnchor : null, lookY);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;
       }
+      camY += lookY;
       cam.position.set(camX, camY, camZ);
       applyChaseLookAt(
         cam, camX, camY, camZ,
         pose.lookX,
         pose.lookZ,
         // The close orbit needs the exact look ray, even on its first sub-cell step.
-        _racingBlend.mix > 0 ? null : _lookAtCache,
+        _racingBlend.mix > 0 ? null : _lookAtCache, lookY,
       );
       // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
       camRoll = 0;

@@ -38,6 +38,22 @@ export const RACING_CAMERA = Object.freeze({
   turnRateSmoothS: 0.18,
 });
 
+// Lift with the presented hull. Tilt only a fraction of a climb around the
+// pilot's centre. Retain useful deck in the shot at the top of a climb and
+// a level horizon during rolls. The roof solver consumes eyeY - lookY.
+export function followFlightHeight(pose, anchor, pitch, mix, reduced) {
+  if (!(mix > 0)) return 0;
+  const h = (anchor.y || 0) * mix;
+  const tilt = reduced || !Number.isFinite(pitch) || Math.abs(pitch) > .65 ? 0 : pitch;
+  if (h === 0 && tilt === 0) return 0;
+  const arm = Math.hypot(pose.eyeX - anchor.x, pose.eyeZ - anchor.z);
+  const lead = Math.hypot(pose.lookX - anchor.x, pose.lookZ - anchor.z);
+  const slope = reduced ? 0 : clamp((tilt * .31 - h * .0019) * mix * mix,
+    -.18, .58 * pose.eyeY / Math.max(1, arm + lead));
+  pose.eyeY += h - slope * arm;
+  return h + slope * lead;
+}
+
 export function createRacingCameraBlend() {
   return { mix: 0, phase: 0, arc: 0, duration: 0, yaw: NaN, nose: NaN, rate: 0, launch: 0 };
 }

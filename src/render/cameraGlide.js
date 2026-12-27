@@ -62,12 +62,12 @@ export function createCameraGlide(tuning = GLIDE_TUNING) {
   const n = tuning.slotCount;
   const glide = {
     tuning,
-    roofAt: null,
+    roofAt: null, targetHeight: 0,
     ceiling: Infinity,
     // Created once: rejects broken bounds (past the far plane) so a corrupt mesh can never lift the shot.
     roof: (x, z, pad) => {
       const f = glide.roofAt(x, z, pad);
-      return Number.isFinite(f) && f <= glide.ceiling ? f : -Infinity;
+      return Number.isFinite(f) && f <= glide.ceiling ? f - glide.targetHeight : -Infinity;
     },
     scale: 1,
     rate: 0,
@@ -226,14 +226,16 @@ export function nearbySolidScale(roofAt, lookX, lookZ, eyeY, currentScale) {
  * @param {{vx:number,vz:number}} [motion] pilot velocity, independent of the view's orbit
  * @returns {number} dolly scale to apply to (rx, ry, rz)
  */
-export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity, viewMix, motion, pilot) {
+export function stepCameraGlide(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling = Infinity, viewMix, motion, pilot, targetHeight = 0) {
+  // Solve in the look point's frame. Roof heights are absolute world Y.
+  glide.targetHeight = targetHeight;
   // One frame's roof queries share a validated structural snapshot (see cameraRoofAt). The bracket
   // closes even if a caller's roof callback throws, so no snapshot outlives the frame.
   if (typeof roofAt !== 'function' || !(ry > 1)) {
     return stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, 0);
   }
   // An openable interior needs the hull, not just the point ahead of its nose.
-  beginCameraRoofFrame(pilot || viewMix > .98 ? ry : Infinity, tx, tz, pilot);
+  beginCameraRoofFrame(pilot || viewMix > .98 ? ry + targetHeight : Infinity, tx, tz, pilot);
   try {
     const stern = Math.min(1, Math.max(0, viewMix || 0));
     const scale = stepCameraGlideFrame(glide, dt, tx, tz, rx, ry, rz, roofAt, ceiling, stern, motion);

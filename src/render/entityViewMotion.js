@@ -1,4 +1,5 @@
 // Visible-row effects and world-clock motion.
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { applyStationDockLampFlash } from './shipEffectPools.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity, submitAsteroidPose } from './instanceLayer/instanceLayer.js';
@@ -33,6 +34,7 @@ function craftOptions(state, a11y) {
   craft.motionReduce = a11y.reducedMotion;
   craft.playerMiningActive = !!pilot?.miningBeam?.active;
   craft.playerId = state.playerId;
+  craft.chase = isChaseFlight(state);
   craft.playerTargetId = pilot && pilot.targetId;
   craft.entities = state.entities;
   craft.run = state.run;

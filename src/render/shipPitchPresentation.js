@@ -3,6 +3,7 @@
 //
 // Massline UVP: when combat reports status_tumbling or drive-disabled, bank/pitch are driven by
 // pure tumble body language (multi-axis thrash) instead of thrust lean. Physics is not written here.
+import { isChaseFlight } from '../core/flight/chaseFlight.js';
 import { finite } from '../core/math.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
@@ -329,7 +330,8 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       continue;
     }
 
-    const flightPitch = flightPitchTarget(entity);
+    const flying = state.playerId != null && entity.id === state.playerId && isChaseFlight(state);
+    const flightPitch = flying ? finite(entity.pitch) : flightPitchTarget(entity);
     if (entity.pitch == null || entity.bank == null) {
       writeShipPresentationAngles(entity, entity.bank ?? 0, entity.pitch ?? 0, noteChanged);
     }

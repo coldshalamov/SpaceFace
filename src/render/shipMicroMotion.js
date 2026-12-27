@@ -2498,6 +2498,11 @@ export function createShipMicroMotionTracker() {
     rec.pace = hullSettlePace(entity.mass);
     rec.frameSim = simTime;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
+    const piloted = isPlayer && options.chase;
+    // Local roll is about the pitched fuselage. Keep all the attachments
+    // on that same rotation, including the two independently sampled jets.
+    if (piloted) motion.rotationOrder = 'ZYX';
+    else if (motion.rotationOrder) motion.rotationOrder = 'XYZ';
     // God-rank ship look (fh2-feel-swarm-curve-25): player only, from the live run record
     // the renderer passes as options.run (the same record the rank picker writes).
     const rankParams = isPlayer ? godRankShipParams(swarmRankTotal(options && options.run)) : null;
@@ -2603,7 +2608,7 @@ export function createShipMicroMotionTracker() {
         const rollOwned = !!(held && (held.externalShove || held.tumbleRecover
           || held.tumble?.mode === 'drifting'));
         motion.x = motion.y = motion.z = 0;
-        motion.rx = rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0 : 0;
+        motion.rx = piloted || rollOwned || Math.abs(bank0) >= Math.PI * 0.5 ? bank0 : 0;
         motion.rz = Number.isFinite(entity.pitch) ? entity.pitch : 0;
         if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
         motion.ry = rec.hullYawBase;
@@ -2756,7 +2761,7 @@ export function createShipMicroMotionTracker() {
     bank.lateralCommand = latN;
     bank.bankAuthority = hullBankAuthorityFor(entity);
     bank.reducedMotion = reducedMotion;
-    rec.turnBank = isTumblingPose ? 0
+    rec.turnBank = isTumblingPose || piloted ? 0
       : integrateHullBank(rec.turnBank, targetHullBankRad(bank), dt, bank.bankAuthority);
 
     // Throttle load: the real velocity change along the hull. Turning the nose is not braking, and
@@ -3170,7 +3175,7 @@ export function createShipMicroMotionTracker() {
     // leaving tumble/recovery roll untouched.
     motion.rx = hull.rotation.x;
     motion.rz = hull.rotation.z;
-    if (!isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
+    if (!piloted && !isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
       // The external impulse spring owns the base roll until it settles.
       motion.rx += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
     }
