@@ -75,6 +75,19 @@ test('the assembled starter hulls carry baked recesses and exposed surfaces thro
   }
 });
 
+test('the dead hulk keeps its rib shadows when its visible level of detail changes', async () => {
+  const { gltf, plan, metadata } = await decode('dead-hulk');
+  const pilot = { assetId: metadata.assetId, runtimeAssetId: 'place_dead_hulk',
+    sourceUrl: 'assets/ships/release/parts/places/place_dead_hulk.glb', slot: 'place' };
+  const prepared = prepareRenderPackageBlueprint(pilot, gltf, metadata, { plan });
+  for (const level of [0, 1, 2]) {
+    const panel = prepared.primitives.find(p => p.name === `LOD${level}_deadmetal`);
+    const field = panel?.geometry.getAttribute('sfHullPosition');
+    assert.equal(field?.itemSize, 4);
+    assert.ok(field.array.some((v, i) => i % 4 === 3 && v < -.55));
+  }
+});
+
 test('the four opening hulls keep dark glass and their own moving specular response', async () => {
   const glass = {};
   for (const id of ['kestrel', 'wasp', 'mule', 'hornet']) {
