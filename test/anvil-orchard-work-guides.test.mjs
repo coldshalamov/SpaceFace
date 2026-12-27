@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ANVIL_ORCHARD, createOrchardRecord, normalizeOrchardRecord } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY as G, orchardFrameBodySpec, orchardPodBodySpec } from '../src/data/anvilOrchardBody.js';
 import { createOrchardWorkGuides } from '../src/render/anvilOrchardGuides.js';
+import { freezeStaticChildMatrices, freezeStaticTransformRootMarked } from '../src/render/staticChildMatrices.js';
 import { createOrchardVisualDriver } from '../src/render/anvilOrchardVisuals.js';
 import { ORCHARD_FRAME_FILE } from '../src/data/anvilOrchardIdentity.js';
 import { registerOrchardPoseReader } from '../src/core/orchardPoseReader.js';
@@ -104,14 +105,25 @@ test('a live authored site binding supersedes Orchard guides for both selected l
 });
 
 test('outward cue follows the single released live pod and disappears on loss, replacement, or disposal', () => {
-  const f = fixture(), pod = release(f), arrow = f.group.getObjectByName('OrchardPodOutwardGuide');
+  const f = fixture(), arrow = f.group.getObjectByName('OrchardPodOutwardGuide');
+  freezeStaticChildMatrices(f.root);
+  freezeStaticTransformRootMarked(f.root);
+  f.scene.updateMatrixWorld(true);
+  assert.equal(f.group.getObjectByName('OrchardSocketGuide1').matrixAutoUpdate, false);
+  const pod = release(f);
   f.guides.update(f.frame, f.state, f.pose);
+  f.scene.updateMatrixWorld();
   assert.equal(arrow.visible, true);
   assert.deepEqual(arrow.position.toArray(), [30, 10, 0]);
+  assert.deepEqual(arrow.matrixWorld.elements.slice(12, 15), [130, 10, 0]);
   pod.pos.z = 20; pod.mesh.position.z = 20; f.scene.updateMatrixWorld(true);
   f.guides.update(f.frame, f.state, f.pose);
+  f.scene.updateMatrixWorld();
   assert.equal(arrow.position.z, 20);
   assert.ok(arrow.rotation.y < 0, 'arrow points radially away from the planet');
+  assert.deepEqual(arrow.matrixWorld.elements.slice(12, 15), [130, 10, 20]);
+  const direction = new THREE.Vector3(1, 0, 0).transformDirection(arrow.matrixWorld);
+  assert.ok(direction.distanceTo(new THREE.Vector3(130, 0, 20).normalize()) < 1e-10);
   f.state.entityIndex.byWorldRecordIdCount.set(pod.data.worldRecordId, 2);
   f.guides.update(f.frame, f.state, f.pose); assert.equal(arrow.visible, false);
   f.state.entityIndex.byWorldRecordIdCount.set(pod.data.worldRecordId, 1);

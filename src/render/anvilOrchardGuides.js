@@ -88,6 +88,9 @@ export function createOrchardWorkGuides(root) {
   });
   const exit = new THREE.LineSegments(exitGeometry(), selected);
   exit.name = 'OrchardPodOutwardGuide';
+  // Installed before place admission freezes the frame. Only this guide
+  // follows a free pod; the socket markers stay fixed on the rack.
+  exit.userData.animated = true;
   exit.visible = false;
   group.add(exit);
   root.add(group);

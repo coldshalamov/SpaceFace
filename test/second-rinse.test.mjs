@@ -23,6 +23,8 @@ import { localToWorld } from '../src/data/secondRinse.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import * as THREE from 'three';
 import { createSecondRinseVisualDriver } from '../src/render/secondRinseVisuals.js';
+import { attachAuthoredMotionDriver } from '../src/render/authoredMotion.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 
 function fixture() {
   const bus = createBus(), voices = [];
@@ -185,6 +187,45 @@ test('a swept pass reaches the cord even with both endpoints outside the pocket'
   assert.equal(f.state.secondRinse.flag, 'open');
   f.at(400, 26); f.step();
   assert.equal(f.state.secondRinse.flag, 'cut');
+});
+
+test('admitted laundry sweeps the physical contact corners, then claps its rigid print upside down', t => {
+  const f = fixture(), root = new THREE.Group();
+  t.after(() => { root.userData.detachAuthoredMotion?.(); f.system.destroy(); });
+  root.position.set(f.skiff.pos.x, 0, f.skiff.pos.z);
+  root.rotation.y = -f.skiff.rot;
+  attachAuthoredMotionDriver(root, f.skiff, []);
+  freezeStaticChildMatrices(root);
+  root.updateMatrixWorld(true);
+  const blue = root.getObjectByName('second-rinse-blue-sheet');
+  const boat = root.getObjectByName('second-rinse-boat-print');
+  assert.equal(boat.matrixAutoUpdate, false, 'the print is carried by its pivot');
+  const draw = time => {
+    f.state.simTime = time;
+    root.userData.updateAuthoredMotion(f.skiff, time, {}, f.state);
+    root.updateMatrixWorld();
+  };
+  const cloth = blue.geometry.attributes.position;
+  for (const time of [C.whipPeriod / 4, C.whipPeriod * 3 / 4]) {
+    const version = cloth.version;
+    draw(time);
+    assert.equal(cloth.version, version + 1);
+    const corners = localsToWorld(f.skiff.pos, f.skiff.rot, blueSheetLocal(time, 'open'));
+    // PlaneGeometry begins at top left, the long end of the sheet.
+    const row = blue.geometry.parameters.widthSegments + 1;
+    const indices = [cloth.count - row, 0, row - 1, cloth.count - 1];
+    corners.forEach((point, i) => {
+      const shown = new THREE.Vector3().fromBufferAttribute(cloth, indices[i]).applyMatrix4(blue.matrixWorld);
+      assert.ok(Math.hypot(point.x - shown.x, point.z - shown.z) < 1e-6, 'cloth and contact agree');
+    });
+    draw(time);
+    assert.equal(cloth.version, version + 1, 'held clock retains the cloth buffer');
+  }
+  f.system.deserialize({ flag: 'crooked' });
+  draw(3);
+  const across = new THREE.Vector3(1, 0, 0).transformDirection(blue.matrixWorld);
+  const printed = new THREE.Vector3(1, 0, 0).transformDirection(boat.matrixWorld);
+  assert.ok(across.dot(printed) < -.9999);
 });
 
 test('laundry keeps the admitted Forge hull visible and resets after a saved cut', () => {

@@ -243,6 +243,11 @@ export function createSecondRinseVisualDriver(root, entity) {
   spark.position.set(C.mast.x, 9.2, C.mast.z + 1);
   group.add(spark);
 
+  // The Forge mount freezes descendants after this driver binds. Keep only
+  // local pose writers live. Ribs, hems, print and claw ride their pivots.
+  for (const part of [tumbler, ...whites, whip, blue, boatPivot, arm, puff, spark, figure]) {
+    part.userData.animated = true;
+  }
   root.add(group);
   const cloth = blue.geometry.attributes.position;
   const clothBase = cloth.array.slice();
