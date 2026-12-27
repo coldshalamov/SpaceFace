@@ -14,6 +14,20 @@ import {
 import { authoredPrewarmRequestsForEntities, spawnablePackagedBodyPrewarmFiles } from '../src/render/partsLibrary.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 
+test('an empty destination starts its permanent landmarks with the gates while the player is still in Helios', () => {
+  const state = { run: { kind: 'adventure' }, world: { currentSectorId: 'sector_helios_prime' } };
+  const cast = collectSectorCastSpecs(state, 'sector_ceres_belt');
+  const cathedral = item => item.url.endsWith('/place_landmark_wreck_cathedral.glb');
+  const roots = cast.items.filter(cathedral);
+  assert.equal(roots.length, 1);
+  assert.equal(roots[0].slot, 'place');
+  assert.equal(roots[0].priority, cast.items.find(row => row.kind === 'gate').priority);
+  assert.equal(cast.overlay.some(cathedral), false);
+  assert.equal(collectSectorCastSpecs(state).items.some(cathedral), false);
+  assert.equal(collectSectorCastSpecs(state, cast.sectorId, { approach: () => false }).items.some(cathedral), false);
+  assert.equal(collectSectorCastSpecs(state, cast.sectorId, { isSurvival: true }).items.some(cathedral), false);
+});
+
 test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventure sectors', () => {
   for (const sector of SECTORS) {
     const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });

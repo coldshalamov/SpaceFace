@@ -22,6 +22,8 @@ import { collectPlayerTowBodies } from '../core/loadSession.js';
 import { authoredPrewarmRequestsForEntities } from './partsLibrary.js';
 import { wreckPackagedFile } from './visualFactory.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
+import { worldSiteAssetBinding } from '../data/worldSiteAssetBindings.js';
 import { HULL_HALF_FILES } from '../data/hullHalves.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residency/planTable.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
@@ -70,7 +72,7 @@ export function resolveSectorCastItemLoadSpec(item) {
 // ---------------------------------------------------------------------------------------------
 
 const SECTOR_CAST_PRIORITY = Object.freeze({
-  player: 0, tow: 0, station: 1, gate: 1, ship: 2, enemy: 2, part: 2, rock: 3, wreck: 4, payload: 4, place: 5, dressing: 6,
+  player: 0, tow: 0, station: 1, gate: 1, landmark: 1, ship: 2, enemy: 2, part: 2, rock: 3, wreck: 4, payload: 4, place: 5, dressing: 6,
 });
 const WRECK_SURFACE_KINDS = new Set(['ship', 'player', 'enemy', 'wreck']);
 
@@ -221,6 +223,17 @@ function buildStaticCastEntries(stack, { includeMode = true, approach = null } =
     // An Adventure launch keeps its mode tier resident; a Swarm run has nothing resident, so its
     // load is the whole stack, mode tier (every hull the run can field) included.
     if (level.tier === 'mode' && !includeMode) continue;
+    // The world-site kernel publishes these roots on arrival. Start their
+    // actual place packages with the gates, before the destination has bodies.
+    // A local departure scan still loads only the sites in its approach.
+    if (!approach && level.tier === 'sector') {
+      for (const site of WORLD_SITE_MANIFESTS) {
+        if (level.levelId !== 'sector:' + site.sectorId || site.producer?.kind !== 'authored_static'
+          || !(site.visualRoot?.visualRadius >= 160)) continue;
+        const file = worldSiteAssetBinding(site.visualRoot.placeId)?.release?.path;
+        if (file) addCastItem(byKey, file, 'landmark', 'world-site', 'place');
+      }
+    }
     for (const row of level.rows) {
       // Shipyard inventories, all possible encounters and the unrolled
       // dressing pool are alternatives. During departure, take their actual
