@@ -2,6 +2,7 @@
 // `warn` is the renderer's own once-per-key warning.
 import { createLightSwarm } from './lightSwarm.js';
 import { ensureLightHullBytes, lightHullBytes } from './lightHulls.js';
+import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 
 // The light swarm's meshes live as long as this renderer generation. A rebuilt renderer makes them again from
 // hull bytes already decoded, so nothing waits on a file in flight.
@@ -25,7 +26,7 @@ export function ensureLightSwarm(owner, warn) {
 export async function warmLightSwarmBehindShell(owner, isActive, warn) {
   const state = owner.state;
   const live = () => !!state && state === owner.state && state.mode === 'loading' && !(isActive && isActive() === false);
-  if (state?.settings?.gameplay?.lightSwarm !== true || !live()) return;
+  if (!bigSwarmOn(state?.settings) || !live()) return;
   try {
     const bytes = await ensureLightHullBytes();
     if (!live()) return;

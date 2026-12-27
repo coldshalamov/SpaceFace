@@ -104,6 +104,25 @@ function mergePendingProofs(record,pending,tick) {
   }
   return record;
 }
+/** Deaths in one step that make a chain worth naming. */
+export const LIGHT_CHAIN_KILLS=5;
+// Light enemies leave no evidence chain for the detector, so only the plain cases earn style: a ram, a body thrown
+// into them, and a chain. One act per case per step, so a crowd cannot buy more than its own budget. It moves the
+// style meter only: no reputation or salvage rights, which stay with recognised tricks.
+function creditLightKills(combo,rows,tick) {
+  const mine=rows.filter(r=>r.credited);
+  for(const r of mine) recordKill(combo,{lifeId:r.key,threatClass:r.threat.threatClass,playerOwned:true,tick});
+  const cases=[['wrecking_ball','Ram',mine.filter(r=>r.how==='ram')],
+    ['bank_job','Thrown Into',mine.filter(r=>r.how==='thrown')],
+    ['one_two',`Chain of ${mine.length}`,mine.length>=LIGHT_CHAIN_KILLS?mine:[]]];
+  for(const [trickId,name,victims] of cases) {
+    if(!victims.length) continue;
+    recordTrick(combo,{trickId,variantName:name,modifiers:{light:true},episodeId:`light:${trickId}:${tick}`,tick,rootTick:tick,
+      victimLives:victims.slice(0,8).map(r=>({lifeId:r.key,threatClass:r.threat.threatClass,dead:true}))});
+    for(const r of victims.slice(0,8)) attributeTrickKill(combo,r.key);
+  }
+}
+
 export const stuntGrammar={
   id:'stuntGrammar',name:'stuntGrammar',
   // The byte-budget pass also seals the snapshot.
@@ -114,7 +133,7 @@ export const stuntGrammar={
     for(const entity of this.state.entities?.values?.()??[]) this._admit(entity);
     for(const event of ['combat:collisionConsequence','combat:projectileConsequence','tether:releaseRated','entity:killed','combat:kill','entity:spawned',
       'run:started','game:started','game:newGame','save:restoring','save:loaded','run:waveCleared','run:wavePlanned','player:death','player:died','combat:damage','physics:impact',
-      'pickup:collected','massline:bridleLinked','massline:bridleCut','massline:bridleEnded']) {
+      'pickup:collected','massline:bridleLinked','massline:bridleCut','massline:bridleEnded','light:killed']) {
       const off=this.bus?.on(event,p=>this._event(event,p??{}));if(typeof off==='function')this._unsubs.push(off);
     }
   },
@@ -258,6 +277,10 @@ export const stuntGrammar={
     }
     if(event==='player:died'||event==='player:death') { settleCrash(st.combo,{playerDeath:true,tick});this._publishBanks(bankBefore);return; }
     const survival=s.run?.kind==='survival'&&s.run.phase!=='inactive';
+    if(event==='light:killed') {
+      if(survival) creditLightKills(st.combo,p.rows??[],tick);
+      this._publishBanks(bankBefore);return;
+    }
     if(event==='entity:killed'||event==='combat:kill') {
       const entity=s.entities?.get?.(p.id??p.targetId??p.victimId);if(!entity)return;
       const life=noteBodyDeath(entity,s);

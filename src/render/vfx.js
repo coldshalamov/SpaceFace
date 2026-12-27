@@ -2970,6 +2970,7 @@ export const vfx = {
     // S6: every brood kill winks out — a ≤0.25 s pop on the instanced spark pool at the kill
     // receipt's own position, so the horde visibly thins under your fire.
     add('swarm:broodKills', (p) => this._onBroodKills(p));
+    add('light:killed', (p) => { for (const b of p.batches) this._onBroodKills(b); });
     // inf-mayday-flare: a mayday starts here — the pod tearing clear of a killed crew reads
     // on the glass, not just in the speaker.
     add('survivorPod:ejected', (p) => this._onSurvivorPodEjected(p));

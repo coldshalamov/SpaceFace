@@ -41,7 +41,8 @@ export function comboPay(record) {
   let reputation = 0, salvageRights = 0;
   for (const act of acts) {
     const def = TRICK_DEFINITIONS[act?.trickId];
-    if (!def) continue;
+    // A light-swarm act borrows a trick's id for its style only: it was never recognised, so it pays no standing.
+    if (!def || act.modifiers?.light === true) continue;
     reputation += STUNT_REP_BY_RARITY[def.rarity] || 0;
     salvageRights += STUNT_SALVAGE_RIGHTS_BY_RARITY[def.rarity] || 0;
   }

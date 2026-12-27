@@ -111,6 +111,7 @@ export const swarmSupply = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => { for (const b of p.batches) this._onBroodKills(b); }));
     this._unsubs.push(this.bus.on('run:loadoutReady', () => this._resupplyCharges(true)));
     this._unsubs.push(this.bus.on('run:transitioned', p => {
       if (p?.phase === 'draft') this._resupplyCharges(false);

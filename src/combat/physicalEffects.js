@@ -251,8 +251,8 @@ const PACK_HEARS_THE_DETONATION = new Set(['bomb_blast', 'impulse_charge']);
 const PACK_MASS = 10;
 const PACK_MAX_SHOVE = 90;
 function strikePack({ center, radius, payload, helpers }) {
-  if (!payload || !helpers?.brood || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
-  helpers.brood.strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
+  if (!payload || !(helpers?.pack || helpers?.brood) || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
+  (helpers.pack || helpers.brood).strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
     damage: numberOr(payload.damage), dv: Math.min(PACK_MAX_SHOVE, numberOr(payload.baseImpulse) / PACK_MASS) });
 }
 

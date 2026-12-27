@@ -47,13 +47,14 @@
 // renderer consumes the same retained buffers through the published view.
 
 import { killRewardOrigin } from '../combat/killPayout.js';
+import { playerOwnsBody } from '../combat/playerOwnsBody.js';
 import { finite, finiteXZ } from '../core/math.js';
 import { mulberry32 } from '../core/rng.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
-import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { liveSwarmRun } from '../core/runState.js';
@@ -229,7 +230,6 @@ const ROCK_STORAGE_MAX = ROCK_CACHE_MAX + BOSS_CHUNK_CACHE_MAX + HANDLED_ROCK_CA
 const MOVER_CACHE_MAX = 96;
 
 const EMPTY_FIELDS = [];
-const OBSERVE_ONLY_OPTS = Object.freeze({ observeOnly: true });
 
 /** Deterministic per-wave stream. Same run seed + wave => same cohort and same flock. */
 export function broodStreamSeed(seed, wave) {
@@ -1306,21 +1306,6 @@ export function createBroodEngine(deps = {}) {
     playerRad = finite(signatureRef && signatureRef.radius, 6);
     const body = signatureRef && resolvePhysicsBodySpec(signatureRef);
     playerMass = Math.max(1, finite(body?.mass, finite(signatureRef?.mass, 400)));
-  }
-
-  function playerOwnsBody(state, entity) {
-    const playerId = state?.playerId;
-    if (playerId == null || !entity) return false;
-    if (entity.id === playerId) {
-      // SWARM-TRUTH-1: non-boost Brood plowing pays nothing. Only an active boost ram
-      // (or Ram Plate / Tow Flail) credits direct player-hull Brood plows.
-      const derived = entity.data && entity.data.derived;
-      return !!(
-        (entity.flags && entity.flags.boosting)
-        || (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0))
-      );
-    }
-    return readPlayerAssistChain(entity, state, OBSERVE_ONLY_OPTS) != null;
   }
 
   function cacheRock(e, credited) {

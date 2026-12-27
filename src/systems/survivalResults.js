@@ -567,6 +567,7 @@ export const survivalResults = {
     // Brood deaths are not entities — they arrive only as these batched receipts, so without
     // this count the results plate's KILLS reads zero beside a hundred-body chain.
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => this._onBroodKills(p)));
+    this._unsubs.push(this.bus.on('light:killed', (p) => { for (const b of p.batches) this._onBroodKills(b); }));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     // O42: game speed is also sampled the moment it changes, not only at the next wave start.
     this._unsubs.push(this.bus.on('settings:changed', (p) => this._onSettingsChanged(p)));

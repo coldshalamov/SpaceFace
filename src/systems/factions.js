@@ -527,6 +527,25 @@ export const factions = {
       }
     });
 
+    // Light enemies have no hull for the law to adjudicate: the witness test is the only one, as when law
+    // is absent. Runs are sealed from standing.
+    bus.on('light:killed', (p) => {
+      if (state.run?.kind === 'survival' || !p?.rows) return;
+      for (const row of p.rows) {
+        if (!row.credited || !row.factionId) continue;
+        if (this._witnessed({ x: row.x, z: row.z }, row.factionId)) {
+          const mult = KILL_CLASS_MULT[row.shipClass] != null ? KILL_CLASS_MULT[row.shipClass] : 1.0;
+          this.applyRep(row.factionId, KILL_BASE * mult, 'kill_faction_ship');
+        }
+        for (const other of FACTION_IDS) {
+          if (other !== row.factionId && relationWeightFor(state, row.factionId, other) < 0) {
+            this.applyRep(other, ENEMY_KILL_BONUS, 'kill_faction_enemy_ship');
+          }
+        }
+        this._feedTensionForKill(row.factionId);
+      }
+    });
+
     // Wrecking-ball clause: a thrown mass or a caused slam can kill with no conventional
     // killerId (missionConditions documents the slung-rock case), so the rep-gated listener
     // above never sees it. The compact causality receipt still says the player caused it —

@@ -203,6 +203,8 @@ const declarations = [
   system(380, 'physics', table(ALL), { module: '../core/physics.js' }),
   system(410, 'reactiveMatter', table(ADVENTURE), { shared: true, events: ADVENTURE }),
   system(390, 'latchNine', table(ADVENTURE), { events: ADVENTURE }),
+  // The light swarm's rows move on what physics just solved, before combat reads the step's hits.
+  system(3000, 'battle', table(ALL)),
   system(680, 'combat', table(ALL)),
   system(690, 'combatOutcome', near(ALL, 6, 3)),
   system(700, 'aftermathWrecks', calendar(ADVENTURE, 46)),
@@ -544,6 +546,8 @@ export const ORDER_CONSTRAINT = Object.freeze([
   ['tumbleStates', 'weapons', 'disabled controls'],
   ['collisionConsequences', 'weapons', 'stagger'],
   ['weapons', 'physics', 'projectile launch'],
+  ['physics', 'battle', 'light rows read solved bodies'],
+  ['battle', 'combat', 'light hits'],
   ['impulseCharges', 'uniqueLootAbilities', 'charge impulse'],
   ['uniqueLootAbilities', 'fields', 'special impulses'],
   ['massSeed', 'fields', 'material flips'],

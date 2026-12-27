@@ -120,6 +120,7 @@ const CHANGES = {
     orbitAssistStrength: 'off',
     targetAssistStrength: 'light',
     damageNumbers: false,
+    lightSwarm: true,
     stuntMoments: 'cinematic',
     stuntMomentsDefaultVersion: 1,
     gameSpeed: 0.8,

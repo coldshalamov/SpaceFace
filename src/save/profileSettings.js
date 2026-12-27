@@ -64,6 +64,8 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   orbitAssistStrength: (g) => g.orbitAssistStrength,
   targetAssistStrength: (g) => g.targetAssistStrength,
   damageNumbers: (g) => g.damageNumbers !== false,
+  // Settings → Gameplay → "Big swarm". Off unless the player turns it on.
+  lightSwarm: (g) => g.lightSwarm === true,
   stuntMoments: (g) => (g.stuntMoments === 'cinematic' ? 'cinematic' : 'flow'),
   stuntMomentsDefaultVersion: (g) => Number.isSafeInteger(g.stuntMomentsDefaultVersion) ? g.stuntMomentsDefaultVersion : undefined,
   gameSpeed: (g) => normalizeGameSpeed(g.gameSpeed),
@@ -92,6 +94,7 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
  */
 export const RUN_SCOPED_GAMEPLAY_KEYS = Object.freeze({
   difficulty: 'chosen per run; Ironman is latched into the save slot itself',
+  bigSwarmLaunch: 'set by ?bigSwarm=1 for one launch; the Big swarm toggle only ever clears it',
 });
 
 export const PROFILE_GAMEPLAY_KEYS = Object.freeze(Object.keys(PROFILE_GAMEPLAY_PICKERS));

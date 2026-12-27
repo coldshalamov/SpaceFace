@@ -275,7 +275,7 @@ export function buildVfxWakeTable(deps = {}) {
     },
     {
       id: 'brood',
-      wakeOn: ['swarm:broodBurst', 'swarm:broodKills'],
+      wakeOn: ['swarm:broodBurst', 'swarm:broodKills', 'light:killed'],
       wakeWhile: ['brood'],
       run: (host, dt) => {
         const live = host._updateBroodPresentation(dt) ? 1 : 0;

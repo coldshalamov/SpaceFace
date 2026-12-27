@@ -206,6 +206,17 @@ const DETONATOR = Object.freeze({
 });
 // A live fuse stays marked for the entire armed window, including the final charge.
 export const DETONATOR_TELEGRAPH_TICKS = DOCTRINE_TELEGRAPH_TICKS + DETONATOR.maxTicks;
+/** The clocks a light row borrows from the doctrine its ship flies (data/lightKinds.js). */
+export const DOCTRINE_TIMINGS = Object.freeze({
+  tell: DOCTRINE_TELEGRAPH_TICKS,
+  interceptor: Object.freeze({ range: INTERCEPTOR.range, strikeTicks: INTERCEPTOR.minTicks,
+    recoverTicks: INTERCEPTOR.exitTicks, cooldownTicks: INTERCEPTOR.reformTicks }),
+  // Declared below; read when asked, after the module has loaded.
+  get ranged() {
+    return { strikeTicks: RANGED_FIRE_TICKS, recoverTicks: RANGED_RESET_TICKS, cooldownTicks: RANGED_REPOSITION_TICKS };
+  },
+  mine: Object.freeze({ strikeTicks: MINE_DROP_TICKS, recoverTicks: MINE_DISENGAGE_TICKS, cooldownTicks: MINE_REFORM_TICKS }),
+});
 const ATTACK_RUNS = Object.freeze({
   __proto__: null,
   [CombatDoctrineId.INTERCEPTOR_FLYBY]: INTERCEPTOR,

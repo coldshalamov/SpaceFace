@@ -1020,6 +1020,16 @@ export function createFloatingText(ctx, shared = null) {
       { life: big ? 0.95 : 0.72, vy: big ? 58 : 42, damage: amount, damageClass: cls, generation, y,
         playerHit, playerCaused });
   }, { presentation: true });
+  // Light enemies have no hull to hang a number on: the battle system sends a few totals, a few times a second.
+  on('light:hurt', (p) => {
+    for (const g of p?.groups || []) {
+      const amount = Math.round(g.amount);
+      if (!(amount > 0)) continue;
+      const big = amount >= 100;
+      spawn(String(amount), 'sf-ft--hull' + (big ? ' sf-ft--big' : ''), g.x, g.z, null,
+        { life: 0.72, vy: 42, damage: amount, damageClass: 'sf-ft--light', playerCaused: true });
+    }
+  }, { presentation: true });
   // Weak-point hit (BP-02): a player shot landed in the target's exposed subsystem arc. Callout at the
   // captured hit point so the bonus reads as skill even after the victim moves.
   // The callout rises faster than the damage numbers (42-58 px/s) so the two never stack on the

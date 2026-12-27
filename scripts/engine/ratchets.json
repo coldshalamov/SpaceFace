@@ -3374,5 +3374,5 @@
       }
     }
   },
-  "changeReason": "Blood light-swarm drawing (jobs D1, D2, DV) lands switched off, before the per-ship light drawing it replaces is deleted in stage 4 (D6, R8). New entries only: five shared materials (hulls, plain dart, floor marks, glow, lobs), two shader hooks and one scene add draw every light body. No existing limit raised."
+  "changeReason": "Blood battle, game side (jobs G1, G2: W2, L1, L2, R5): the battle system, kind rows and the one door for hits land switched off, before the per-enemy code they replace is deleted in stage 4 (A3, R8). No existing limit raised."
 }

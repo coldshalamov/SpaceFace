@@ -61,11 +61,13 @@ export function createSwarmFortifyEffects({ state, bus, helpers, registry } = {}
       const entityTarget = nearestTarget(turret.entity, hostiles, hostileCount, effect.range);
       const arena = registry?.get?.('swarmArena');
       let broodTarget = null;
-      if (typeof arena?.queryBroodTarget === 'function') {
+      const pack = helpers?.pack;
+      if (pack || typeof arena?.queryBroodTarget === 'function') {
         broodQueryScratch.from.x = turret.entity.pos.x;
         broodQueryScratch.from.z = turret.entity.pos.z;
         broodQueryScratch.range = effect.range;
-        broodTarget = arena.queryBroodTarget(broodQueryScratch, broodTargetScratch);
+        broodTarget = pack ? pack.nearest(broodQueryScratch, broodTargetScratch)
+          : arena.queryBroodTarget(broodQueryScratch, broodTargetScratch);
       }
       const target = chooseNearestTarget(turret.entity, entityTarget, broodTarget);
       if (!target) {
@@ -297,11 +299,13 @@ function fireTeslaSweep({ state, bus, helpers, registry, pair, hostiles, hostile
     if (result?.ok === true) appliedHits += 1;
   }
   const arena = registry?.get?.('swarmArena');
-  if (arena && typeof arena.damageBroodSegment === 'function') {
-    const result = arena.damageBroodSegment({
+  const pack = helpers?.pack;
+  if (pack || (arena && typeof arena.damageBroodSegment === 'function')) {
+    const sweep = {
       from: a.pos, to: b.pos, radius: TESLA_BEAM_RADIUS, damage,
       ownerId: a.id, sourceId: weaponId, maxTargets: MAX_TESLA_TARGETS_PER_SWEEP,
-    });
+    };
+    const result = pack ? pack.line(sweep) : arena.damageBroodSegment(sweep);
     appliedHits += Number.isInteger(result?.hits) ? result.hits : 0;
   }
   if (bus && typeof bus.emit === 'function') {

@@ -685,6 +685,7 @@ export const lootShards = {
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));
+      this._unsubs.push(this.bus.on('light:killed', (p) => this._onLightKilled(p)));
       this._unsubs.push(this.bus.on('physics:impact', (p) => this._onPodImpact(p || {})));
       this._unsubs.push(this.bus.on('entity:spawned', ({ entity } = {}) => {
         if (entity?.data?.playerThrownFuse === true) this._fuseQuiet = null;
@@ -1287,6 +1288,22 @@ export const lootShards = {
       reason: 'kill:recovery',
       killReward: killRewardOrigin(victim, victim.pos || payload.pos, 1, recipe.tier),
     });
+  },
+
+  // The same recovery fee a hostile hull pays, for rows that have no hull. A run pays through survivalRewards.
+  _onLightKilled(payload) {
+    const state = this.state;
+    if (state.run?.kind === 'survival' || !payload?.rows) return;
+    for (const row of payload.rows) {
+      if (!row.credited) continue;
+      const victim = { id: row.key, type: 'ship', data: { shipClass: row.shipClass }, pos: { x: row.x, z: row.z } };
+      const recipe = killRewardRecipeFor(victim);
+      this.bus.emit('economy:grantCredits', {
+        amount: rollHullRecoveryCredits(createVictimRewardRng(state.meta?.seed, victim, SHARD_REWARD_SALT), recipe),
+        reason: 'kill:recovery',
+        killReward: killRewardOrigin(victim, victim.pos, 1, recipe.tier),
+      });
+    }
   },
 
   settleBrokenRack(payload, victim, spine, rack) {

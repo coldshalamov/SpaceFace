@@ -1,0 +1,105 @@
+// The battle table as the game speaks to it: world positions in f64, kinds by row, one handle per body.
+// Only this file knows the origin and the step order, so the game never sees either.
+import { laneBattle } from './battleCore.js';
+import * as L from './battleLayout.js';
+
+/** Shared blocks every export takes: a pointer and a length for each of the twelve. */
+const SHARED_ARGS = 24;
+const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, think: 0, attack: 0,
+  zones: 0, collide: 0, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5 });
+/** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
+const CREDIT_S = 5;
+
+/** Takes the lane's one battle world: physics boot loads its wasm (initializePhysicsModules). */
+export function createLightTable({ kinds, seed = 1 } = {}) {
+  const world = laneBattle();
+  if (!world) throw new Error('battle: the battle core was not loaded before the first light enemy');
+  // Every pass and door is required, with exactly its numbers: a core that cannot do its job must stop the boot,
+  // never run as a quieter game.
+  for (const [name, own] of Object.entries(REQUIRED)) {
+    const fn = world.exports[`bt_${name}`];
+    if (!fn) throw new Error(`battle: the wasm has no bt_${name}`);
+    if (fn.length !== SHARED_ARGS + own) throw new Error(`battle: bt_${name} takes ${fn.length - SHARED_ARGS} numbers, expected ${own}`);
+  }
+  // The contract's order.
+  const passes = ['grid', 'think', 'attack', 'zones', 'collide', 'move', 'shots', 'status', 'reap'];
+  const n = world.caps.bodies;
+  const { body, mark, h, f } = world;
+  const origin = { x: 0, z: 0, set: false };
+
+  function loadKinds() {
+    kinds.rows.forEach((row, at) => {
+      if (!row) return;
+      for (const [name, value] of Object.entries(row)) {
+        world.k[at * L.K_W + L[`K_${name}`]] = name === 'PATTERN' ? L[`P_${value}`] : value;
+      }
+    });
+  }
+
+  function reset(nextSeed) {
+    world.call.reset(nextSeed >>> 0 || 1);
+    world.k.fill(0);
+    loadKinds();
+    h[L.H_EN] = 0;
+    origin.x = origin.z = 0;
+    origin.set = false;
+  }
+  reset(seed);
+
+  const live = (slot, gen) => slot >= 0 && slot < h[L.H_BHIGH] && mark.CLASS[slot] !== 0 && mark.CLASS[slot] !== L.HELD
+    && mark.GEN[slot] === gen && (mark.FLAGS[slot] & L.FLAG_DEAD) === 0;
+
+  return {
+    world,
+    passes,
+    origin,
+    reset,
+    live,
+    /** Enemies in the table, dead-but-unburied included: a wave is not clear until they are told. */
+    enemies: () => h[L.H_ENEMIES],
+    /** Rows of any class: a mine outlives the enemy that dropped it. */
+    rows: () => h[L.H_BLIVE],
+    idle: () => h[L.H_BLIVE] === 0 && h[L.H_EN] === 0 && h[L.H_QN] === 0,
+    /** Keep f32 positions small: follow the anchor once it is 4096 away. */
+    follow(x, z) {
+      if (!origin.set) { origin.x = x; origin.z = z; origin.set = true; return; }
+      const dx = x - origin.x, dz = z - origin.z;
+      if (dx * dx + dz * dz <= 4096 * 4096) return;
+      world.call.shift(-dx, -dz);
+      origin.x = x;
+      origin.z = z;
+    },
+    spawn(kind, cls, x, z, vx = 0, vz = 0, hx = 1, hz = 0) {
+      return world.call.spawn(kind, cls, x - origin.x, z - origin.z, vx, vz, hx, hz);
+    },
+    /** Slots of live rows touching a disc, as of the last grid. */
+    disc(x, z, r) {
+      const count = world.call.disc(x - origin.x, z - origin.z, r);
+      return Array.from(world.found.subarray(0, count));
+    },
+    nearest(x, z, r) { return world.call.nearest(x - origin.x, z - origin.z, r); },
+    x: (i) => body.X[i] + origin.x,
+    z: (i) => body.Z[i] + origin.z,
+    /** Returns the hull lost. Death is only marked; `dead` says so. */
+    hit: (slot, amount, cause, credited) => world.call.hit(slot, mark.GEN[slot], amount, cause, credited ? 1 : 0),
+    dead: (slot) => (mark.FLAGS[slot] & L.FLAG_DEAD) !== 0,
+    /** A hit that sets fire. The status pass starts the fire's own clock; ice, shields and wards refuse it. */
+    burn(slot, seconds, heat) {
+      const flags = mark.FLAGS[slot];
+      if (!(seconds > 0) || (flags & (L.FLAG_DEAD | L.FLAG_SHIELDED)) || (mark.WARD[slot] & (1 << L.C_FIRE))
+        || body.COLD[slot] > 0 || !(world.k[mark.KIND[slot] * L.K_W + L.K_BURNS] > 0)) return false;
+      body.BURN[slot] = Math.max(body.BURN[slot], seconds);
+      body.HEAT[slot] = Math.max(body.HEAT[slot], heat);
+      return true;
+    },
+    push: (slot, dvx, dvz, fling = 0, credited = false) => world.call.push(slot, dvx, dvz, fling, credited ? CREDIT_S : 0),
+    /** One step's passes, in the contract's order. The caller has written f, o, z and any spawns. */
+    run() {
+      for (const name of passes) world.call[name]();
+      world.call.grid();
+    },
+    begin() { world.call.begin(); },
+    F: f,
+    N: n,
+  };
+}

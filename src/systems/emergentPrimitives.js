@@ -210,7 +210,7 @@ function give(state, entity, jx, jz, provenance, tick) {
   if (!entity || (!(jx * jx + jz * jz > 0))) return 0;
   if (entity.type === 'brood') {
     const j = Math.hypot(jx, jz);
-    boundHelpers.brood.strikeTarget(entity.id, { dir: { x: jx / j, z: jz / j }, dv: Math.min(90, j / 10), ownerId: state.playerId });
+    (boundHelpers.pack || boundHelpers.brood).strikeTarget(entity.id, { dir: { x: jx / j, z: jz / j }, dv: Math.min(90, j / 10), ownerId: state.playerId });
     return j;
   }
   const continuous = provenance === 'grav_anchor' || provenance === 'polarity_dipole' || provenance === 'viscosity_drag' || provenance === 'thermal_cooker';
@@ -230,7 +230,7 @@ function giveTorque(entity, torque, provenance, tick) {
 function hurt(sys, state, target, amount, damageType, attackerId) {
   if (!(amount > 0) || !target) return;
   if (target.type === 'brood') {
-    boundHelpers.brood.strikeTarget(target.id, { damage: amount, ownerId: attackerId });
+    (boundHelpers.pack || boundHelpers.brood).strikeTarget(target.id, { damage: amount, ownerId: attackerId });
     return;
   }
   const pos = target.pos || { x: 0, z: 0 };
@@ -585,7 +585,7 @@ const STICKY_MITE_DAMAGE = 24;
 
 /** The mite this shot of the pilot's touched on its last step. Shots that need a host fly past them. */
 function hitMite(state, slot, dt) {
-  const pack = boundHelpers?.brood;
+  const pack = (boundHelpers?.pack || boundHelpers?.brood);
   if (!pack || slot.ownerId !== state.playerId) return null;
   if (slot.kind === 'mass') {
     pack.line({ from: { x: slot.x - slot.vx * dt, z: slot.z - slot.vz * dt }, to: slot, radius: 3,
@@ -805,7 +805,7 @@ function detonateStickies(state, sys, selected) {
         else give(state, body, nx * j * 0.65, nz * j * 0.65, 'sticky_detonator', state.tick);
       },
     });
-    boundHelpers?.brood?.strike({ pos: { x, z }, radius, edge: 0, damage: STICKY_MITE_DAMAGE, cause: 'explosive', ownerId: charge.ownerId });
+    (boundHelpers?.pack || boundHelpers?.brood)?.strike({ pos: { x, z }, radius, edge: 0, damage: STICKY_MITE_DAMAGE, cause: 'explosive', ownerId: charge.ownerId });
     if (host) addHeat(state, host, T.stickyCookHeat, sys);
     spawnShrapnel(state, x, z, host ? host.id : 0, charge.ownerId);
     cue(state, 'sfx_emergent_cook', x, z, T.stickyYield);
@@ -837,7 +837,7 @@ function arcFrom(state, source, sys, parent, visited, spec) {
     let best = null;
     let bestD = spec.range;
     const list = nearbyEntities(state, cursor.pos.x, cursor.pos.z, spec.range);
-    if (spec.attackerId != null && spec.attackerId === state.playerId) boundHelpers?.brood?.targetsNear(cursor.pos, spec.range, list);
+    if (spec.attackerId != null && spec.attackerId === state.playerId) (boundHelpers?.pack || boundHelpers?.brood)?.targetsNear(cursor.pos, spec.range, list);
     for (let i = 0; i < list.length; i++) {
       const candidate = list[i];
       if (!candidate || !candidate.pos || visited.has(candidate.id) || candidate.type === 'fx') continue;
@@ -1178,9 +1178,9 @@ function tickRay(state, dt, sys) {
   const reach = { x: from.x + Math.cos(ray.angle) * ray.range, z: from.z + Math.sin(ray.angle) * ray.range };
   const far = firstAlong(state, from.x, from.z, Math.cos(ray.angle), Math.sin(ray.angle), ray.range, owner.id) || reach;
   // The heat stops at the first body, mite or hull. A mite cooks through; a hull only heats.
-  const mite = boundHelpers?.brood?.targetOnLine({ from, to: far, radius: 1 });
+  const mite = (boundHelpers?.pack || boundHelpers?.brood)?.targetOnLine({ from, to: far, radius: 1 });
   if (mite && owner.id === state.playerId) {
-    boundHelpers.brood.strikeTarget(mite.id, { damage: T.thermalHeatPerSec * dt, ownerId: owner.id });
+    (boundHelpers.pack || boundHelpers.brood).strikeTarget(mite.id, { damage: T.thermalHeatPerSec * dt, ownerId: owner.id });
     flash(state.emergent, 'arc', from.x, from.z, mite.pos.x, mite.pos.z, 1);
     return;
   }

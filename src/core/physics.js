@@ -1458,6 +1458,8 @@ export const physics = {
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
     const swarmArena = this.registry?.get?.('swarmArena');
+    // The one door to light enemies, in every mode; without it, the Brood's own.
+    const pack = this.helpers?.pack;
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';
     const sweepOne = (proj, boundSlot) => {
@@ -1508,13 +1510,14 @@ export const physics = {
         // An entity already overlapping at the start wins every Brood tie.
         // Only the pilot and credited allies can strike the pack.
         let broodCandidate = null;
-        if (swarmRoundIsLive && (!bestTarget || this._bestSegmentHitScratch.t > 0)
-          && typeof swarmArena?.queryBroodProjectileHit === 'function'
-          && (proj.ownerId === state.playerId || swarmArena.creditsBroodHit?.(proj.ownerId))) {
+        if ((swarmRoundIsLive || pack?.any()) && (!bestTarget || this._bestSegmentHitScratch.t > 0)
+          && (pack || typeof swarmArena?.queryBroodProjectileHit === 'function')
+          && (proj.ownerId === state.playerId || swarmArena?.creditsBroodHit?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
           request.radius = radius;
           request.projectile = proj;
-          broodCandidate = swarmArena.queryBroodProjectileHit(request, this._broodHitScratch);
+          broodCandidate = pack ? pack.sweep(request, this._broodHitScratch)
+            : swarmArena.queryBroodProjectileHit(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
@@ -1555,13 +1558,15 @@ export const physics = {
           const previousX = proj.pos.x, previousZ = proj.pos.z;
           proj.pos.x = broodCandidate.x;
           proj.pos.z = broodCandidate.z;
-          const brood = swarmArena.commitBroodProjectileHit(broodCandidate, {
+          const contact = {
             projectileId: proj.id,
             ownerId: proj.ownerId,
             damage: projectileDamageOf(proj),
             sourceId: proj.data?.weaponId || null,
             damageType: proj.data?.damageType || null,
-          });
+          };
+          const brood = pack ? pack.commit(broodCandidate, contact)
+            : swarmArena.commitBroodProjectileHit(broodCandidate, contact);
           if (brood?.ok === true) {
             this._diag.sweptProjectileHits++;
             struck = brood.target;

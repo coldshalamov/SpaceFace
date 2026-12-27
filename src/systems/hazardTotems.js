@@ -577,12 +577,12 @@ export function createHazardTotemDirector(ctx) {
   // reaches them here; a coil standing alone is the room's, and leaves them be.
 
   function strikePack(request) {
-    ctx?.helpers?.brood?.strike({ ...request, ownerId: state.playerId });
+    (ctx?.helpers?.pack || ctx?.helpers?.brood)?.strike({ ...request, ownerId: state.playerId });
   }
 
   /** The nearest few mites take a bolt each. Returns the drawn segments. */
   function arcToPack(origin, tune) {
-    const pack = ctx?.helpers?.brood;
+    const pack = (ctx?.helpers?.pack || ctx?.helpers?.brood);
     if (!pack) return [];
     const away = (mite) => Math.hypot(mite.pos.x - origin.x, mite.pos.z - origin.z);
     return pack.targetsNear(origin, tune.reachWu)
@@ -596,7 +596,7 @@ export function createHazardTotemDirector(ctx) {
   }
 
   function burnPackInWake(fire, reach, pointReach) {
-    const pack = ctx?.helpers?.brood;
+    const pack = (ctx?.helpers?.pack || ctx?.helpers?.brood);
     if (!pack) return;
     for (const mite of pack.targetsNear(fireCenter, reach)) {
       for (let i = 0; i < fire.count; i++) {

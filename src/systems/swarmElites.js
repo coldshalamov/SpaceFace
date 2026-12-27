@@ -186,6 +186,9 @@ export const swarmElites = {
     this._unsubs.push(this.bus.on('swarm:broodKills', (p) => {
       if (p?.count > 0) this._openGuns(SWARM_OVERCLOCK_MITE_SECONDS);
     }));
+    this._unsubs.push(this.bus.on('light:killed', (p) => {
+      if (p?.count > 0) this._openGuns(SWARM_OVERCLOCK_MITE_SECONDS);
+    }));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onRideDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onCoverDamage(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDiveDamage(p)));

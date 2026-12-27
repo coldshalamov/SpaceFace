@@ -292,7 +292,7 @@ export function createSwarmCardTricks(ctx) {
       if (d < bestD) { bestD = d; best = pos; }
     };
     for (const body of entityIndexLane(state, 'shipLike') || state.entityList) if (hostile(body)) consider(body.pos);
-    for (const mite of helpers.brood?.targetsNear?.(job, reach, []) || []) consider(mite.pos);
+    for (const mite of (helpers.pack || helpers.brood)?.targetsNear?.(job, reach, []) || []) consider(mite.pos);
     if (best) burst(best, CARD_TRICKS.chain, 'chain_reactor');
   }
 
@@ -309,7 +309,7 @@ export function createSwarmCardTricks(ctx) {
       hurt(body, spec.damage, 'thermal', job, 'burn_through');
       lit = true;
     }
-    const pack = helpers.brood?.strike?.({ pos: job, radius: spec.reach, dir: job.dir, halfAngleDeg: spec.halfAngleDeg,
+    const pack = (helpers.pack || helpers.brood)?.strike?.({ pos: job, radius: spec.reach, dir: job.dir, halfAngleDeg: spec.halfAngleDeg,
       damage: spec.mite, ownerId: state.playerId });
     const points = [];
     for (let i = 1; i <= 5; i++) points.push({ x: job.x + job.dir.x * i * 22, z: job.z + job.dir.z * i * 22, tick: state.tick });
@@ -463,7 +463,7 @@ export function createSwarmCardTricks(ctx) {
     const sweeping = cuts && Math.max(Math.abs(shipAcross), Math.abs(loadAcross)) >= spec.sweep;
     const damage = (sweeping ? spec.cutMite : 0) + (burns ? spec.burnMite : 0);
     if (damage > 0) {
-      const hit = helpers.brood?.line?.({ from: seg.from, to: seg.to, radius: spec.width, damage, ownerId: state.playerId,
+      const hit = (helpers.pack || helpers.brood)?.line?.({ from: seg.from, to: seg.to, radius: spec.width, damage, ownerId: state.playerId,
         sourceId: 'swarm_rope', maxTargets: 16 });
       if (burns && (hit?.hits > 0 || hit?.length > 0)) touched = load.pos;
     }
@@ -517,7 +517,7 @@ export function createSwarmCardTricks(ctx) {
     const spec = CARD_TRICKS.shots;
     if (pull && state.simTime >= pull.until) pull = null;
     if (pull) {
-      helpers.brood?.turnLobs?.(pull, pull.radius, CARD_TRICKS.acidHome, true);
+      (helpers.pack || helpers.brood)?.turnLobs?.(pull, pull.radius, CARD_TRICKS.acidHome, true);
       const keeps = swarmPairLive(run, 'spit_back');
       const lane = entityIndexLane(state, 'projectiles') || state.entityList;
       for (let i = 0; i < lane.length; i++) {
@@ -554,7 +554,7 @@ export function createSwarmCardTricks(ctx) {
 
   function bat(job, run, ship) {
     const spec = CARD_TRICKS.shots;
-    helpers.brood?.turnLobs?.(job, job.radius, CARD_TRICKS.acidBack, false, acid);
+    (helpers.pack || helpers.brood)?.turnLobs?.(job, job.radius, CARD_TRICKS.acidBack, false, acid);
     const lane = entityIndexLane(state, 'projectiles') || state.entityList;
     for (let i = 0; i < lane.length; i++) {
       const shot = lane[i];
@@ -605,6 +605,7 @@ export function createSwarmCardTricks(ctx) {
       const on = (event, fn) => unsubs.push(bus.on(event, fn));
       on('entity:killed', onKilled);
       on('swarm:broodKills', onPackKills);
+      on('light:killed', (p) => { for (const b of p.batches) onPackKills(b); });
       on('shieldDown', onShieldDown);
       on('physics:impact', onImpact);
       on('combat:damage', onDamage);
