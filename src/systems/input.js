@@ -1450,6 +1450,9 @@ export const input = {
           const hit = this._laneCursorProjection || (this._laneCursorProjection = { x: 0, z: 0 });
           hit.x = d.x; hit.z = d.z;
           copyAimHeight(hit, d);
+        } else if (this._laneCursorProjection) {
+          // Keep the last planar bearing on a miss, but never a stale depth lock.
+          delete this._laneCursorProjection.y;
         }
         this._laneTetherPointer = d.tetherPointer?.active === true ? d.tetherPointer : null;
         break;

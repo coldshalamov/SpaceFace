@@ -140,6 +140,9 @@ test('pitch and pointer height survive worker input, fixed-tick command record a
   state.input.pitchIntent = 0;
   driver.resetFromTape(1, 1, state);
   assert.equal(state.input.pitchIntent, 1);
+  host.ingestLaneDomEvent({ type: 'cursorProjection', x: null, z: null });
+  fly();
+  assert.equal('y' in state.input.aimWorld, false);
   host.ingestLaneDomEvent({ type: 'cursorProjection', x: 51, z: 94 });
   fly();
   assert.deepEqual(state.input.aimWorld, { x: 51, z: 94 });
