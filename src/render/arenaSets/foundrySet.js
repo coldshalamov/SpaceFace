@@ -716,10 +716,20 @@ export function foundryProceduralMeshes() {
   }));
 }
 
+// A lock may lift foreground scenery, never the cover between the pilot and
+// that target. Keep its corridor narrow so a near miss doesn't open a wall.
+const LOCK_ENTER = { padWu: 2, clearanceWu: 1 };
+const LOCK_EXIT = { padWu: 4, clearanceWu: 2 };
+const SOLID_RAY = { padWu: 0, clearanceWu: 0 };
+function blocksLock(row, eye, pilot, lock, wasHidden) {
+  return foundryRowBlocksSightline(row, eye, lock, wasHidden ? LOCK_EXIT : LOCK_ENTER)
+    && !foundryRowBlocksSightline(row, pilot, lock, SOLID_RAY);
+}
+
 // Cut away procedural rows crossing the camera→player ray. Packed batches
 // omit them entirely; fixed-slot machinery keeps its near-zero-scale pose.
 // Check newly intersecting cells and previously cut cells (wider exit corridor).
-export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
+export function createMachinerySightlineCutaway(mesh, rows, cells = null, keepCover = false) {
   const matrices = mesh.instanceMatrix;
   const authored = cells ? null : matrices.array.slice();
   const hidden = new Uint8Array(rows.length);
@@ -781,7 +791,8 @@ export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
           && row[2] + r >= minZ && row[2] - r <= maxZ
           && (foundryRowBlocksSightline(row, cameraLocal, focusLocal, test)
             || (!!load && foundryRowBlocksSightline(row, cameraLocal, loadLocal, test))
-            || (!!lock && foundryRowBlocksSightline(row, cameraLocal, lockLocal, test)));
+            || (!!lock && (keepCover ? blocksLock(row, cameraLocal, focusLocal, lockLocal, wasHidden)
+              : foundryRowBlocksSightline(row, cameraLocal, lockLocal, test))));
         if (cut) group.cut = true;
         if (cut === wasHidden) continue;
         hidden[i] = cut ? 1 : 0;
@@ -1500,7 +1511,7 @@ function* createFoundrySetSteps(scene, {
   const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
   let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses, machinery, frameMesh]);
   const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches, staticRows.movingRows(machinery));
-  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows);
+  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows, true);
   const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
@@ -1672,6 +1683,32 @@ function* createFoundrySetSteps(scene, {
   const spokenPresses = new Set();
   const seenArrivals = new Set();
   const doorBodies = [];
+  // Bay occupancy and camera obstruction are independent. The roof, ribs
+  // and tally board are one assembly, separate from the live door leaves.
+  let bayOpen = false, roofCut = false;
+  const roofEye = new THREE.Vector3(), roofPilot = new THREE.Vector3(), roofAction = new THREE.Vector3();
+  const roofInverse = new THREE.Matrix4();
+  function syncRoof() {
+    gateRoof.visible = !bayOpen && !roofCut;
+    tallyBoard?.setVisible(gateRoof.visible);
+  }
+  function publishRoofCutaway(camera, pilot, load, lock) {
+    let cut = false;
+    if (camera && pilot) {
+      const slab = LEVEL_ROWS.roof[0];
+      const test = roofCut ? LOCK_EXIT : LOCK_ENTER;
+      roofInverse.copy(gateRoof.matrixWorld).invert();
+      camera.getWorldPosition(roofEye).applyMatrix4(roofInverse);
+      roofPilot.copy(pilot).applyMatrix4(roofInverse);
+      cut = foundryRowBlocksSightline(slab, roofEye, roofPilot, test)
+        || (!!load && foundryRowBlocksSightline(slab, roofEye, roofAction.copy(load).applyMatrix4(roofInverse), test))
+        || (!!lock && blocksLock(slab, roofEye, roofPilot, roofAction.copy(lock).applyMatrix4(roofInverse), roofCut));
+    }
+    if (cut === roofCut) return false;
+    roofCut = cut;
+    syncRoof();
+    return !bayOpen;
+  }
   function updateDoors(wave, pilotAt) {
     if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
     const door = gateDoor?.door;
@@ -1714,8 +1751,8 @@ function* createFoundrySetSteps(scene, {
     }
     const inBay = pilotAt && Math.abs(pilotAt.x - center.x - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
       && Math.abs(pilotAt.z - center.z - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
-    gateRoof.visible = !inBay && !openingPackInBay;
-    tallyBoard?.setVisible(gateRoof.visible);
+    bayOpen = inBay || openingPackInBay;
+    syncRoof();
   }
 
   let arrivalWave = null;
@@ -1921,16 +1958,17 @@ function* createFoundrySetSteps(scene, {
       const rowsChanged = staticRows?.publish(camera) ?? false;
       const heatChanged = publishHeatVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
-      const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
+      const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
+      const lock = actionPoint(meshes, player?.targetId, focusWorld, lockPoint);
+      const roofChanged = publishRoofCutaway(camera, focusWorld, load, lock);
+      const cutawayChanged = publishMachinerySightlineCutaway(camera, focusWorld, load, lock);
       if (cutawayChanged) {
         const hidden = machinery.userData.sightlineHidden;
         for (let i = 0; i < lampSeats.length; i++) hiddenLamps[i] = hidden[lampSeats[i]];
         staticRows?.setHiddenRows(lenses, hiddenLamps);
       }
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
-      const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
-      const load = actionPoint(meshes, player?.tether?.targetId, focusWorld, loadPoint);
-      const lock = actionPoint(meshes, player?.targetId, focusWorld, lockPoint);
+      const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld, load, lock) ?? false;
       const ramChanged = publishRamCutaway(camera, focusWorld, load, lock);
       const frameChanged = publishFrameCutaway(camera, focusWorld, load, lock);
       const jawChanged = publishJawCutaway(camera, focusWorld, load, lock);
@@ -1940,7 +1978,7 @@ function* createFoundrySetSteps(scene, {
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld, load, lock);
       const railChanged = publishRailCutaway(camera, focusWorld, load, lock);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld, load, lock);
-      return rowsChanged || heatChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+      return rowsChanged || heatChanged || propsChanged || roofChanged || cutawayChanged || bankCutawayChanged || ramChanged
         || frameChanged || jawChanged || beaconChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged || clampChanged;
     },
@@ -2173,7 +2211,7 @@ function* createFoundrySetSteps(scene, {
       walls.count = i;
       bankLenses.count = j;
       publishBankSightlineCutaway = wallRows.length > 0
-        ? createMachinerySightlineCutaway(walls, wallRows)
+        ? createMachinerySightlineCutaway(walls, wallRows, null, true)
         : null;
       for (const mesh of [walls, bankLenses]) {
         mesh.instanceMatrix.needsUpdate = true;

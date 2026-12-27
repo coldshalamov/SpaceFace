@@ -69,6 +69,75 @@ test('Foundry machinery cutaway hides and restores the blocking instance in hall
   assert.deepEqual(mesh.instanceMatrix.array, authored);
 });
 
+test('a pitched camera clears only intervening Foundry steel for nearby action', async () => {
+  const scene = new THREE.Scene();
+  const set = createFoundrySet(scene);
+  try {
+    await set.ready;
+    set.installBanks([{ pos: { x: 300, z: -200 }, rot: .39, alive: true,
+      data: { roomKind: 'plate', roomToyId: 'foundry_plate_1' } }], 3);
+    const eye = new THREE.PerspectiveCamera(65, 16 / 9, .1, 1600);
+    const body = new THREE.Group();
+    const meshes = new Map([[2, body]]);
+    scene.add(body);
+    const ray = new THREE.Raycaster();
+    const pilot = new THREE.Vector3();
+    const tag = set.root.getObjectByName('Foundry wall tag');
+    const publish = player => set.applyStaticSectorVisibility(eye, pilot, meshes, player);
+    for (const name of ['machinery and trusses', 'gatehouse roof', 'bank foundations', 'work-lamp lenses']) {
+      const steel = set.root.getObjectByName('Foundry ' + name);
+      const wall = name === 'machinery and trusses';
+      if (name === 'gatehouse roof') {
+        eye.position.set(-480, 97.2, 260);
+        body.position.set(-240, 10, 260);
+        pilot.set(-240, 10, 520);
+      } else if (wall) {
+        eye.position.set(-320, 56, 290);
+        body.position.set(-320, 12, 60);
+        pilot.set(-154, 12, 60);
+      } else if (name === 'bank foundations') {
+        eye.position.set(300, 12, 10);
+        body.position.set(300, -18, -280);
+        pilot.set(530, 0, -280);
+      } else {
+        const lens = new THREE.Matrix4();
+        steel.getMatrixAt(0, lens);
+        const centre = new THREE.Vector3().setFromMatrixPosition(lens);
+        eye.position.copy(centre).add(new THREE.Vector3(0, 12, 125));
+        body.position.copy(centre).add(new THREE.Vector3(0, -12, -125));
+        pilot.copy(body.position).x += 230;
+      }
+      eye.lookAt(body.position);
+      eye.updateMatrixWorld(true);
+      scene.updateMatrixWorld(true);
+      ray.setFromCamera({ x: 0, y: 0 }, eye);
+      const blocked = () => steel.visible && ray.intersectObject(steel, false)
+        .some(hit => hit.distance < eye.position.distanceTo(body.position));
+      publish({});
+      assert.ok(blocked(), 'the actual foreground batch crosses the secondary ray');
+      publish({ tether: { targetId: 2 } });
+      assert.equal(blocked(), false);
+      if (wall) assert.equal(tag.visible, false);
+      publish({ targetId: 2 });
+      assert.equal(blocked(), false, 'a reachable lock holds the opening');
+      if (wall) {
+        pilot.set(-315, 12, 210);
+        publish({ targetId: 2 });
+        assert.ok(blocked(), 'the same wall is real cover between pilot and lock');
+        assert.equal(tag.visible, true);
+      }
+      pilot.copy(body.position).x += 400;
+      publish({ targetId: 2 });
+      assert.ok(blocked(), 'a remote lock cannot erase foreground steel');
+      pilot.copy(body.position);
+      publish({});
+      assert.equal(blocked(), false, 'pilot is outside the bay but still behind the obstruction');
+      set.applyStaticSectorVisibility(null);
+      assert.ok(blocked());
+    }
+  } finally { set.dispose(); }
+});
+
 test('a press lens clears the chase camera with the column and returns with its warning intact', async () => {
   const set = createFoundrySet(new THREE.Scene());
   try {
