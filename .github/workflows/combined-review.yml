@@ -1,29 +1,33 @@
-name: Cook checked resources
+name: Integration follow-up
 on:
   push:
     branches: [qa/combined-245]
 permissions:
   contents: read
 jobs:
-  cook:
+  clean:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: c8a22f5c0ef48dfea3fb610dca4e64f99922d1a7
+          ref: 0ee333764faa70b496bce53a24fe1b81e7d2914e
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: |
-          node scripts/build-archetype-table.mjs
-          node scripts/build-archetype-table.mjs --check
-          git diff --name-only
-          git diff --binary -- assets/cooked src/render/flightPrograms.generated.js src/data/archetypeNames.generated.js > "$RUNNER_TEMP/cook.patch"
+          node scripts/fresh.mjs --write --only=landing-profile
+          node scripts/fresh.mjs --only=landing-profile
+          node --import ./scripts/test-kit/register.mjs --test test/landing-profile.test.mjs
+          git diff --binary -- scripts/fresh-manifest.json test/fixtures/landing-profile > "$RUNNER_TEMP/landing.patch"
       - uses: actions/upload-artifact@v4
         with:
-          name: cooked
-          path: ${{ runner.temp }}/cook.patch
+          name: landing
+          path: ${{ runner.temp }}/landing.patch
+      - if: always()
+        run: node scripts/check-bundle.mjs
+      - if: always()
+        run: node --import ./scripts/test-kit/register.mjs --test test/m6-packaging-parity.test.mjs
