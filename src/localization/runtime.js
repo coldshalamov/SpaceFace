@@ -65,8 +65,8 @@ export function pseudoLocalize(message) {
       // Per-character growth only: length-total padding would break placeholder interpolation.
       if ('aeiouAEIOUyY'.includes(char)) body += rendered;
       if (char === ' ' || char === '\u00a0') body += PAD_CHAR;
-      // One extra tick on the most common English consonant so the mean lands near +40%.
-      if (char === 't' || char === 'T') body += PAD_CHAR;
+      // Extra ticks on two English consonants keep the mean of the shipped wording just over +40%.
+      if ('tTbB'.includes(char)) body += PAD_CHAR;
     }
   }
   return `⟦${body}⟧`;

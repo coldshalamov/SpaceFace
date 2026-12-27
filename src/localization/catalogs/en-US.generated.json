@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "25f6cc778b982d08839d3d6b3b2ce8a86b5325004e7d5995aadcd904dedd3a08",
+  "inventoryDigest": "e2ab137f433c3cc36410afb90ba9accac9faaa80499f81fe02a459418a0f44ac",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -16514,8 +16514,8 @@
     "loc.src.ui.screens.mainmenu.field.label.aaaf728db6a2": "Customize Swarm",
     "loc.src.ui.screens.mainmenu.field.label.e8457b02a895": "Circuits",
     "loc.src.ui.screens.mainmenu.field.label.eda7047e19f2": "Load",
+    "loc.src.ui.screens.mainmenu.field.line.0f8ccf36205d": "Haul, build, fight, get paid.",
     "loc.src.ui.screens.mainmenu.field.line.1188ecab9cf5": "You're out on bail. Kiln holds the deposit.",
-    "loc.src.ui.screens.mainmenu.field.line.adc8173e9fd7": "Work, build and fight in a living system.",
     "loc.src.ui.screens.mainmenu.field.name.2496f0d4b42b": "Swarm",
     "loc.src.ui.screens.mainmenu.field.name.99042a371366": "Adventure",
     "loc.src.ui.screens.mainmenu.field.title.5d40bf0e8649": "Raise the stakes?",

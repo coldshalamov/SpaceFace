@@ -298,7 +298,7 @@ function showTitleLoad(r, show) {
  */
 export const TITLE_DOORS = Object.freeze({
   swarm: Object.freeze({ kicker: 'Madame Kiln presents', name: 'Swarm', line: "You're out on bail. Kiln holds the deposit.", go: 'Play Swarm' }),
-  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Work, build and fight in a living system.', go: 'New adventure', goSaved: 'Continue' }),
+  adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Haul, build, fight, get paid.', go: 'New adventure', goSaved: 'Continue' }),
 });
 
 /** The one line under the name. */

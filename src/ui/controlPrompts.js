@@ -83,7 +83,7 @@ function buildKbmPromptsRaw(state, helm) {
     combat: `Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${roll} roll to dodge`,
     station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
     gate: `${BINDINGS.starmap.label} open Star Map  •  Select destination  •  Jump to travel between systems`,
-    tutorialFlight: `Follow the yellow nav arrow to the bad reading. ${forwardSecond ? `${forwardFirst} / ${forwardSecond}` : forwardFirst} thrusts, ${yaw} steer, and the mouse aims.`,
+    tutorialFlight: `Follow the GOAL arrow to the bad reading; red means brake. ${forwardSecond ? `${forwardFirst} / ${forwardSecond}` : forwardFirst} thrusts, ${yaw} steer, and the mouse aims.`,
     tutorialMine: `The Hitch is armed: ${fire} fires the Pulse Laser S. Hold ${mine} on the marked rock to mine the mass reading, then collect the drift.`,
     tutorialDock: `Follow the cyan station arrow. Press ${BINDINGS.dock.label} at the dock prompt. Bring the 47-A sample back before someone edits it out.`,
     firstFlight: `${forwardFirst} thrusts. ${yaw} steer. Mouse aims.`,
@@ -97,7 +97,7 @@ function buildKbmPromptsRaw(state, helm) {
       ...classic,
       flight: `${helm || `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim`}  •  Hold ${fire} to fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${roll} roll  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
       combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Hold ${fire} to fire  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${roll} roll to dodge`,
-      tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Rope: tap to latch, tap again to let go.`,
+      tutorialFlight: `Follow the GOAL arrow; red means brake. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Rope: tap to latch, tap again to let go.`,
       firstFlight: `${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop. ${yaw} turn. Mouse aims.`,
       firstCombat: `Hold ${fire} to fire. ${tether} Rope: tap to latch, tap again to let go. ${shove} shove. ${autoFire} toggles auto-target.`,
     };
@@ -119,7 +119,7 @@ function buildPadPrompts(helm) {
   combat: `${heldFire}  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb, again to detonate  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,
   gate: `${padGlyph('map')} open Star Map  •  Select destination  •  Jump to travel between systems`,
-  tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
+  tutorialFlight: 'Follow the GOAL arrow to the bad reading; red means brake. Left stick flies and right stick aims.',
   tutorialMine: `The Hitch is armed: ${padGlyph('fire')} fires the Pulse Laser S. Hold ${padGlyph('mine')} on the marked rock to mine the mass reading, then collect the drift.`,
   tutorialDock: `Follow the cyan station arrow. Press ${padGlyph('dock')} at the dock prompt. Bring the 47-A sample back before someone edits it out.`,
   firstFlight: 'Left stick flies. Right stick aims.',
@@ -137,7 +137,7 @@ function buildTouchPrompts(stick, aim) {
     combat: `Hold the ${aim} side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the ${stick} side sideways twice to dodge`,
     station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
-    tutorialFlight: `Follow the yellow nav arrow to the bad reading. Drag the ${stick} side to fly and the ${aim} side to aim.`,
+    tutorialFlight: `Follow the GOAL arrow to the bad reading; red means brake. Drag the ${stick} side to fly and the ${aim} side to aim.`,
     tutorialMine: `The Hitch is armed: Hold your thumb on the ${aim} side to shoot the Pulse Laser S at the marked rock and break out the mass reading, then collect the drift.`,
     tutorialDock: 'Follow the cyan station arrow. Tap the Dock key when the station prompt appears. Bring the 47-A sample back before someone edits it out.',
     firstFlight: `Drag the ${stick} side to fly. Drag the ${aim} side to aim.`,
@@ -258,7 +258,7 @@ export function telekinesisStage(state) {
 }
 
 function chaseHelm(state, device, tutorial, touch) {
-  const lead = tutorial ? 'Follow the yellow nav arrow. ' : '';
+  const lead = tutorial ? 'GOAL arrow: red means brake. ' : '';
   if (device === 'gamepad' || device === 'touch') {
     const pad = device === 'gamepad';
     const brake = pad ? padGlyph('brake') : 'Back';

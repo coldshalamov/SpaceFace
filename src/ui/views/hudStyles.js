@@ -2263,6 +2263,10 @@ export const HUD_CSS = `
   @media (min-width:1100px) {
     #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
   }
+  /* A small window has no room for a centred card: it stands right of the objective, never over it. */
+  @media (min-width:761px) and (max-width:1099px) {
+    :root:not([data-sf-mobile="1"]) #alerts > .sf-stage__item { align-self:flex-end; margin-right:16px; max-width:calc(100vw - 364px); }
+  }
 
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
