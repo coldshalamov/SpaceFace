@@ -858,7 +858,7 @@ export function createFloatingText(ctx, shared = null) {
         const merged = adm.entry.node;
         // The merged card hangs off the freshest body it counts, not the first one's stale spot.
         if (merged && opts.worldReceipt) {
-          merged.wx = wx; merged.wz = wz;
+          merged.wx = wx; merged.wy = opts.y || 0; merged.wz = wz;
           merged.life = Math.max(merged.life, opts.life || 0);
           merged.age = 0;
         }
@@ -1045,21 +1045,22 @@ export function createFloatingText(ctx, shared = null) {
       : 'sf-ft--pickup';
     const rich = p.richCore ? ' sf-ft--big' : '';
     spawn('+' + reported + ' ' + name, cls + rich, p.pos.x, p.pos.z, null, {
+      y: p.pos.y,
       life: p.richCore ? 1.35 : 1.05,
       vy: p.richCore ? 48 : 40,
     });
   });
-  on('loot:drop', (p) => { if (p && p.pos && p.credits > 0) spawn('+' + p.credits + ' cr', 'sf-ft--credits', p.pos.x, p.pos.z, null, { life: 1.4, vy: 36 }); });
+  on('loot:drop', (p) => { if (p && p.pos && p.credits > 0) spawn('+' + p.credits + ' cr', 'sf-ft--credits', p.pos.x, p.pos.z, null, { y: p.pos.y, life: 1.4, vy: 36 }); });
   // Combat ore a full hold refused pays credits (combat.arcadeLoot): show the payout where it landed.
   on('loot:overflowConverted', (p) => {
-    if (p && p.pos && p.credits > 0) spawn('+' + p.credits + ' cr', 'sf-ft--credits', p.pos.x, p.pos.z, null, { life: 1.2, vy: 38 });
+    if (p && p.pos && p.credits > 0) spawn('+' + p.credits + ' cr', 'sf-ft--credits', p.pos.x, p.pos.z, null, { y: p.pos.y, life: 1.2, vy: 38 });
   });
   // A rated trick mints its claim chit at the contact site — mark the mint so the payout reads
   // where it happened, not only when the chit is later scooped.
   on('loot:drop', (p) => {
     if (!p || !p.pos || !Array.isArray(p.items)) return;
     const rights = salvageRightsItemsOf(p.items).reduce((n, it) => n + (Number(it.salvageRights) || 0), 0);
-    if (rights > 0) spawn(salvageRightsGainText(rights, state), 'sf-ft--rights', p.pos.x, p.pos.z, null, { life: 1.4, vy: 36 });
+    if (rights > 0) spawn(salvageRightsGainText(rights, state), 'sf-ft--rights', p.pos.x, p.pos.z, null, { y: p.pos.y, life: 1.4, vy: 36 });
   });
   // Dash feedback is pure world VFX (violet afterburner burst in render/vfx.js) — no floating
   // "DASH" label; word-pop combat juice reads as arcade-corny for a thruster impulse.
@@ -1114,8 +1115,9 @@ export function createFloatingText(ctx, shared = null) {
       return;
     }
     if (combat && awardLabel?.alive && awardLabel.awardUnit) retire(awardLabel);
-    awardLabel = spawn('+' + amount + ' ' + unit, 'sf-ft--credits', player.pos.x, player.pos.z, player.id,
-      { controlReceipt: 'scrap', scrap: amount, awardUnit: unit, life: .73, oy: -36, vy: 22 });
+    readPresentedWorldPosition(state, player, _ftWorld);
+    awardLabel = spawn('+' + amount + ' ' + unit, 'sf-ft--credits', _ftWorld.x, _ftWorld.z, player.id,
+      { y: _ftWorld.y, controlReceipt: 'scrap', scrap: amount, awardUnit: unit, life: .73, oy: -36, vy: 22 });
     if (awardLabel) awardLabel.credit = true;
   }
   on('run:awarded', p => {
@@ -1134,16 +1136,16 @@ export function createFloatingText(ctx, shared = null) {
   // here. It costs one pooled mark with no blur, so it is the same at every graphics quality.
   // Reduced flash holds it dim and even for longer; the envelope lives in update().
   const CREDIT_SEAT_WU = 12;
-  function lightCreditSeat(x, z) {
+  function lightCreditSeat(x, y = 0, z) {
     const calm = state.settings?.accessibility?.flashReduce === true;
     // Chips landing on one spot share one light, so a scooped pile never stacks into a glare.
     for (const n of nodes) {
-      if (!n.alive || !n.light || Math.hypot(n.wx - x, n.wz - z) > CREDIT_SEAT_WU) continue;
-      n.wx = x; n.wz = z; n.age = 0;
+      if (!n.alive || !n.light || Math.hypot(n.wx - x, n.wy - y, n.wz - z) > CREDIT_SEAT_WU) continue;
+      n.wx = x; n.wy = y; n.wz = z; n.age = 0;
       return;
     }
     spawn('', 'sf-ft--credit-light', x, z, null,
-      { life: calm ? 0.6 : 0.34, vy: 0, calm, controlReceipt: 'credit' });
+      { y, life: calm ? 0.6 : 0.34, vy: 0, calm, controlReceipt: 'credit' });
   }
 
   // ---- pickup collected (ore / cargo / module) ----------------------------------------------
@@ -1158,9 +1160,9 @@ export function createFloatingText(ctx, shared = null) {
     const worldReceipt = isAdventureFlight(state)
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const credit = spec.cls === 'sf-ft--credits';
-    if (credit) lightCreditSeat(p.pos.x, p.pos.z);
+    if (credit) lightCreditSeat(p.pos.x, p.pos.y, p.pos.z);
     const word = spawn(spec.text, spec.cls, p.pos.x, p.pos.z, null, {
-      worldReceipt, life: worldReceipt ? 2.2 : 1.2, vy: 38, oy: credit && !worldReceipt ? -18 : 0,
+      y: p.pos.y, worldReceipt, life: worldReceipt ? 2.2 : 1.2, vy: 38, oy: credit && !worldReceipt ? -18 : 0,
     });
     if (word && credit) word.credit = true;
   });
@@ -1269,7 +1271,7 @@ export function createFloatingText(ctx, shared = null) {
       if (n.chipValue && !live) { retire(n); continue; }
       if (live) {
         readPresentedWorldPosition(state, n.entity, _ftWorld);
-        n.wx = _ftWorld.x; n.wz = _ftWorld.z;
+        n.wx = _ftWorld.x; n.wy = _ftWorld.y; n.wz = _ftWorld.z;
       } else {
         _ftWorld.x = n.wx; _ftWorld.y = n.wy; _ftWorld.z = n.wz;
       }

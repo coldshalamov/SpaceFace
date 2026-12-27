@@ -53,6 +53,7 @@ import {
   writePickupRemainder,
 } from '../core/pickupAcceptance.js';
 import { pickupCustodyIdentity } from '../core/pickupCustody.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { describeEntity } from './interactionDescriptors.js';
@@ -1995,7 +1996,7 @@ export const mining = {
           kind: 'cargo',
           amount: requested,
           commodityId,
-          pos: { x: payloadEntity.pos.x, z: payloadEntity.pos.z },
+          pos: combatEventPosition(payloadEntity.pos),
           ...(data.richLotSource ? { richLotSource: data.richLotSource } : {}),
           ...(data.worldSiteId ? {
             worldSiteId: data.worldSiteId,
@@ -3133,7 +3134,7 @@ export const mining = {
       kind: pickup.data.kind || 'ore',
       amount: requested,
       commodityId: pickup.data.commodityId,
-      pos: { x: pickup.pos.x, z: pickup.pos.z },
+      pos: combatEventPosition(pickup.pos),
       ...(holdRefuses ? { acceptedAmount: 0, rejectedAmount: requested } : {}),
       ...(isCreditChipPickup(pickup.data) ? {
         credits: requested,
@@ -3241,7 +3242,7 @@ export const mining = {
       commodityId: data.commodityId || null,
       units,
       credits,
-      pos: { x: pickup.pos.x, z: pickup.pos.z },
+      pos: combatEventPosition(pickup.pos),
     });
     return true;
   },

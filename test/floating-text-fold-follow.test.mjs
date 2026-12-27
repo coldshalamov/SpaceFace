@@ -7,6 +7,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 import { createFloatLedger } from '../src/ui/floatingTextRules.js';
+import { mining } from '../src/systems/mining.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 function setup(t, ledger, { defaultView, avoidRects, projections, worldToScreen } = {}) {
   const prev = globalThis.document;
@@ -14,7 +16,7 @@ function setup(t, ledger, { defaultView, avoidRects, projections, worldToScreen 
   const doc = {
     defaultView,
     createElement() {
-      const el = { id: '', style: {}, className: '', children: [],
+      const el = { id: '', style: { setProperty() {} }, className: '', children: [],
         get textContent() { return this._text !== undefined ? this._text : this.children.map((c) => c.textContent).join(''); },
         set textContent(v) { this.children.length = 0; this._text = v; },
         appendChild(c) { this.children.push(c); return c; } };
@@ -43,6 +45,50 @@ function hull(state, id, x, z) {
   state.entities.set(id, e);
   return e;
 }
+
+test('an intake award keeps its last presented XYZ when the pilot slot turns over', t => {
+  const seen = [];
+  const { state, bus, text } = setup(t, undefined, { worldToScreen(p, out = {}) {
+    seen.push([p.x, p.y, p.z]);
+    return Object.assign(out, { x: p.x, y: p.z, onScreen: true });
+  } });
+  state.playerId = 1;
+  const pilot = hull(state, 1, 100, 120);
+  pilot.pos.y = 60;
+  pilot.occupantGeneration = 1;
+  pilot.mesh = { position: { x: 90, y: 20, z: 110 } };
+  bus.emit('presentation:rewardLanded', { playerId: 1, credits: 20 });
+  text.update(.01);
+  pilot.mesh.position = { x: 95, y: -15, z: 115 };
+  text.update(.01);
+  pilot.occupantGeneration++;
+  pilot.mesh.position.y = 90;
+  text.update(.01);
+  assert.deepEqual(seen, [[90, 20, 110], [95, -15, 115], [95, -15, 115]]);
+});
+
+test('the credit light and merged pickup word keep the collected height through the worker bridge', t => {
+  const heights = [];
+  const { state, bus, text } = setup(t, undefined, { worldToScreen(p, out = {}) {
+    heights.push(p.y);
+    return Object.assign(out, { x: p.x, y: p.z - p.y, onScreen: true });
+  } });
+  state.mode = 'flight';
+  state.playerId = 1;
+  const pilot = hull(state, 1, 340, 230);
+  for (const y of [-30, -22, 0]) {
+    const pickup = { id: 50 + y, alive: true, pos: { x: 340, y, z: 230 }, data: { kind: 'credits', amount: 3 } };
+    mining._collectPickupViaEvent.call({ state, bus: { emit(type, payload) {
+      const { flat } = projectBridgeEvent(type, payload);
+      assert.deepEqual(flat.pos, y ? pickup.pos : { x: 340, z: 230 });
+      bus.emit(type, flat);
+    } } }, pickup, pilot);
+    heights.length = 0;
+    text.update(.01);
+    assert.equal(text._activeCount(), y ? 2 : 3, 'one word, one light per distinct landing');
+    assert.deepEqual(heights.sort((a, b) => a - b), y ? [y] : [-22, 0], 'coincident projections share one sample');
+  }
+});
 
 test('the intake folds a kill chain into one confirmed award, independently of damage numbers', t => {
   const { state, bus, text } = setup(t);

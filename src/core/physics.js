@@ -34,6 +34,7 @@ import {
   writePickupRemainder,
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
 import { arenaFloorLawFor, isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isRedBarrel } from '../data/redBarrel.js';
@@ -2416,7 +2417,7 @@ function emitPickupCollected(bus, pk, col) {
     kind: d.kind,
     amount: d.amount,
     commodityId: d.commodityId,
-    pos: { x: pk.pos.x, z: pk.pos.z },
+    pos: combatEventPosition(pk.pos),
     ...(d.worldSiteId ? { worldSiteId: d.worldSiteId, worldSitePayloadId: d.worldSitePayloadId } : {}),
     ...(d.richLotSource ? { richLotSource: d.richLotSource } : {}),
   };
