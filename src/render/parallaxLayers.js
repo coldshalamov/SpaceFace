@@ -72,17 +72,30 @@ function freezeWrapTile(authored, y) {
 // Trimming only the tail preserves the immutable instance buffers, shader
 // phase, palette and draw order. Most overhead views miss whole bands.
 function chipDrawCount(layer, planes, x, z, worldX, worldZ) {
-  const { mesh, tile, factor, reach } = layer;
+  const { mesh, tile, factor, reach, windUniforms, windPhase } = layer;
   const positions = mesh.instanceMatrix.array;
   const dx = Math.fround(Math.fround(worldX) * Math.fround(factor));
   const dz = Math.fround(Math.fround(worldZ) * Math.fround(factor));
   // Include rounding of the GLSL wrap and projection. At the seam the
   // shader has already shrunk the chip to zero on both sides.
-  const pad = reach + 0.1 + (Math.abs(dx) + Math.abs(dz)) * 1e-6;
+  let pad = reach + 0.1 + (Math.abs(dx) + Math.abs(dz)) * 1e-6;
+  let wx = 0, wz = 0;
+  if (windUniforms) {
+    wx = Math.fround(windUniforms.travel.value.x);
+    wz = Math.fround(windUniforms.travel.value.y);
+    // A streak stretches the rotated offsets, never the centre. Include
+    // both its full length and float rounding at the fastest shear rate.
+    pad += 5 * reach * windUniforms.streakAmount.value + (Math.abs(wx) + Math.abs(wz)) * 2e-6;
+  }
   const period = 1 / tile;
   outer: for (let i = mesh.instanceMatrix.count - 1; i >= 0; --i) {
     const j = i * 16 + 12;
-    const u = positions[j] - dx, v = positions[j + 2] - dz;
+    let u = positions[j] - dx, v = positions[j + 2] - dz;
+    if (windPhase) {
+      const shear = 0.6 + 0.8 * windPhase.array[i];
+      u -= wx * shear;
+      v -= wz * shear;
+    }
     const cx = x + u - Math.floor(u * period + 0.5) * tile;
     const cz = z + v - Math.floor(v * period + 0.5) * tile;
     const cy = positions[j + 1];
@@ -233,13 +246,10 @@ class ParallaxLayers {
       tailTime: { value: 0 },
     };
 
-    // inf-belt-wind — the drift sheet's weather clock. The wind lerps alongside the palette
-    // transition; the TIME accumulation is the motion clock (frozen under reduced motion —
-    // animation, not membership: the sheet stays put on screen, it just stops drifting).
+    // The weather follows the same short-arc transition as the sector palette.
     this._windFrom = resolveSectorWind(this._paletteIdentity);
     this._windTo = this._windFrom;
-    this._windUniform = { x: 0, z: 0, speedWuPerS: this._windFrom.speedWuPerS };
-    this._windTime = 0;
+    this._windUniform = lerpedWindUniforms(this._windFrom, this._windTo, 1);
 
     this._createFarDust();
     this._createMidDebris();
@@ -247,7 +257,6 @@ class ParallaxLayers {
     this._createDriftSheet();
     this._syncQuality();
     this._applyPaletteColor(this._colorCurrent);
-    this._applyWindUniform();
   }
 
   syncBackdropVisibility() {
@@ -293,24 +302,16 @@ class ParallaxLayers {
       this._matrix.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
       planes = this._chipFrustum.setFromProjectionMatrix(this._matrix, eye.coordinateSystem, eye.reversedDepth).planes;
     }
-    for (let i = 0; i < this._layers.length; i++) {
-      const layer = this._layers[i];
-      layer.group.position.x = localX;
-      layer.group.position.z = localZ;
-      layer.motionUniforms.worldFocus.value.set(worldX, worldZ);
-      // The wind sheet has additional per-grain travel and streaks.
-      if (layer.reach) {
-        const mesh = layer.mesh;
-        mesh.count = planes ? chipDrawCount(layer, planes, localX, localZ, worldX, worldZ) : mesh.instanceMatrix.count;
-        mesh.visible = mesh.count !== 0;
-      }
-    }
-
+    // Finish the weather handoff before testing the same positions the GPU sees.
     this._updatePalette(frameDt);
     this._updateDebris(frameDt);
-    if (!this._motionReduce) this._windTime += frameDt;
     const drift = this._driftWindUniforms;
-    drift.windTime.value = this._windTime;
+    // A new heading affects only this step. Reapplying it to the whole session
+    // would fling grains across the sky at a late sector crossing, even when paused.
+    if (!this._motionReduce) {
+      drift.travel.value.x += this._windUniform.x * frameDt;
+      drift.travel.value.y += this._windUniform.z * frameDt;
+    }
     const hull = this.state.entities?.get?.(this.state.playerId);
     const vx = hull?.vel?.x ?? 0;
     const vz = hull?.vel?.z ?? 0;
@@ -319,6 +320,15 @@ class ParallaxLayers {
     if (speed > 0 && Number.isFinite(speed)) direction.set(vx / speed, vz / speed);
     else direction.set(0, 0);
     drift.streakAmount.value = driftStreakAmount(speed, hull?.maxSpeed, this._motionReduce);
+    for (let i = 0; i < this._layers.length; i++) {
+      const layer = this._layers[i];
+      layer.group.position.x = localX;
+      layer.group.position.z = localZ;
+      layer.motionUniforms.worldFocus.value.set(worldX, worldZ);
+      const mesh = layer.mesh;
+      mesh.count = planes ? chipDrawCount(layer, planes, localX, localZ, worldX, worldZ) : mesh.instanceMatrix.count;
+      mesh.visible = mesh.count !== 0;
+    }
   }
 
   dispose() {
@@ -381,8 +391,7 @@ class ParallaxLayers {
 
   _createDriftSheet() {
     this._driftWindUniforms = {
-      wind: { value: new THREE.Vector2(this._windUniform.x, this._windUniform.z) },
-      windTime: { value: 0 },
+      travel: { value: new THREE.Vector2() },
       streakDirection: { value: new THREE.Vector2() },
       streakAmount: { value: 0 },
     };
@@ -398,7 +407,6 @@ class ParallaxLayers {
     });
     this._driftGroup = band.group;
     this._driftMesh = band.mesh;
-    this._applyWindUniform();
   }
 
   _spawnChipBand({ spec, name, layer, renderOrder, seed, colorMul, spin, windUniforms }) {
@@ -504,8 +512,9 @@ class ParallaxLayers {
     this.scene.add(group);
     this.groups.push(group);
     // The greater of the two maximum axis scales bounds every rotation.
-    const reach = windUniforms ? 0 : geometry.boundingSphere.radius * spec.radius1 * 1.55;
-    this._layers.push({ group, mesh, reach, factor: spec.factor, tile: spec.tile, y: spec.y, effTile: spec.tile, motionUniforms });
+    const reach = geometry.boundingSphere.radius * spec.radius1 * 1.55;
+    this._layers.push({ group, mesh, reach, factor: spec.factor, tile: spec.tile, y: spec.y, effTile: spec.tile,
+      motionUniforms, windUniforms, windPhase });
     this._bandMaterials.push({ material, colorMul });
     return { group, mesh, motionUniforms };
   }
@@ -642,19 +651,12 @@ class ParallaxLayers {
     this._finishCurrent.normalStrength = from.normalStrength + (to.normalStrength - from.normalStrength) * t;
     this._applyPaletteColor(this._colorCurrent);
     this._windUniform = lerpedWindUniforms(this._windFrom, this._windTo, t);
-    this._applyWindUniform();
     if (rawT >= 1) {
       this._paletteActive = false;
       this._colorCurrent.copy(this._colorTarget);
       this._applyPaletteColor(this._colorCurrent);
       this._windUniform = lerpedWindUniforms(this._windTo, this._windTo, 1);
-      this._applyWindUniform();
     }
-  }
-
-  _applyWindUniform() {
-    if (!this._driftWindUniforms) return;
-    this._driftWindUniforms.wind.value.set(this._windUniform.x, this._windUniform.z);
   }
 
   _applyPaletteColor(color) {
@@ -736,8 +738,7 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
       shader.uniforms.uParallaxTailTime = spinUniforms.tailTime;
     }
     if (wind) {
-      shader.uniforms.uParallaxWind = windUniforms.wind;
-      shader.uniforms.uParallaxWindTime = windUniforms.windTime;
+      shader.uniforms.uParallaxWindTravel = windUniforms.travel;
       shader.uniforms.uParallaxStreakDirection = windUniforms.streakDirection;
       shader.uniforms.uParallaxStreakAmount = windUniforms.streakAmount;
     }
@@ -764,8 +765,7 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
     if (wind) {
       declarations.push(
         `attribute float ${DRIFT_WIND_ATTRIBUTE};`,
-        'uniform vec2 uParallaxWind;',
-        'uniform float uParallaxWindTime;',
+        'uniform vec2 uParallaxWindTravel;',
         'uniform vec2 uParallaxStreakDirection;',
         'uniform float uParallaxStreakAmount;',
       );
@@ -802,7 +802,7 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
     ];
     if (wind) {
       wrapLines.push(
-        `vec2 sfParallaxWindDrift = uParallaxWind * (uParallaxWindTime * (0.6 + 0.8 * ${DRIFT_WIND_ATTRIBUTE}));`,
+        `vec2 sfParallaxWindDrift = uParallaxWindTravel * (0.6 + 0.8 * ${DRIFT_WIND_ATTRIBUTE});`,
         'sfParallaxBaseCenter -= sfParallaxWindDrift;',
       );
     }
@@ -811,7 +811,10 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
       '  sfParallaxBaseCenter - uParallaxWorldFocus * uParallaxFactor + uParallaxTile * 0.5,',
       '  uParallaxTile',
       ') - uParallaxTile * 0.5;',
-      'vec2 sfParallaxDelta = sfParallaxWrappedCenter - sfParallaxBaseCenter;',
+      // project_vertex starts at the original instance translation. Subtracting
+      // the wind-shifted centre here would cancel the drift between tile seams.
+      wind ? 'vec2 sfParallaxDelta = sfParallaxWrappedCenter - instanceMatrix[3].xz;'
+        : 'vec2 sfParallaxDelta = sfParallaxWrappedCenter - sfParallaxBaseCenter;',
       'float sfParallaxEdge = max(abs(sfParallaxWrappedCenter.x), abs(sfParallaxWrappedCenter.y))',
       '  / (uParallaxTile * 0.5);',
       'transformed *= 1.0 - smoothstep(0.78, 0.97, sfParallaxEdge);',

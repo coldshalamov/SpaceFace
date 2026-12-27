@@ -62,6 +62,30 @@ test('trains, cranes, barges and the counting wheel all work, from the clock alo
   assert.equal(harbourWheelTeeth(3.1), 2);
 });
 
+test('the escapement uploads moving teeth once, including ticks skipped by the camera', t => {
+  const yard = buildHarbourUnderlay('sector_helios_prime');
+  t.after(() => disposeHarbourUnderlay(yard));
+  const buffer = yard.live.instanceMatrix, tail = yard.bodies.pinion.end * 16;
+  const gpu = new Float32Array(buffer.array.length);
+  function upload(first) {
+    assert.deepEqual(buffer.updateRanges, [{ start: first, count: gpu.length - first }]);
+    gpu.set(buffer.array.subarray(first), first);
+    assert.deepEqual(gpu, buffer.array);
+    buffer.onUploadCallback();
+  }
+  upload(0);
+  updateHarbourUnderlay(yard, .5, null);
+  upload(0);
+  updateHarbourUnderlay(yard, .8, null);
+  upload(tail);
+  updateHarbourUnderlay(yard, 1.66, null);
+  updateHarbourUnderlay(yard, 2.1, null);
+  updateHarbourUnderlay(yard, 2.7, null);
+  upload(0);
+  updateHarbourUnderlay(yard, 2.9, null);
+  upload(tail);
+});
+
 test('the freight line shortens in frame, sleeps on departure and returns in phase after a rebase', t => {
   const yard = buildHarbourUnderlay('sector_helios_prime');
   t.after(() => disposeHarbourUnderlay(yard));

@@ -46,6 +46,36 @@ let readyPromise = null;
 let textureLoader = null;
 const pendingTextures = new Map();
 
+// The sole authored planet-site is also an on-demand colour map. Match the
+// complete recipe so a different world or seed never inherits Anvil weather.
+export function preparedPlanetSurfaceUrl(site) {
+  return site.siteId === 'planet_tethys_anvil' && site.planetType === 'oceanic' && site.seed === 424213
+    ? `${ROOT}anvil.webp` : null;
+}
+
+let anvilSurface = null;
+export function requestPlanetSurface(site) {
+  const url = preparedPlanetSurfaceUrl(site);
+  if (!url || !textureLoader) return null;
+  if (!anvilSurface) {
+    anvilSurface = loadSurface(url).catch(error => {
+      anvilSurface = null;
+      console.warn('[planets] Anvil map unavailable, keeping the local weather preview.', error);
+      return null;
+    });
+  }
+  return anvilSurface;
+}
+
+async function loadSurface(url) {
+  const texture = await textureLoader(url);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = ANISOTROPY_MAX;
+  texture.userData.spacefaceSurfaceRole = 'planet-albedo-anvil';
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function configureTile(texture, name) {
   // A relief multiplier is data, not colour: 0.5 grey is exactly a x1.0 multiplier.
   texture.colorSpace = THREE.NoColorSpace;

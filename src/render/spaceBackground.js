@@ -1195,10 +1195,12 @@ const WORMHOLE_FRAG = /* glsl */`
     // pulse: slow breathing, +-8%
     float pulse = 1.0 + 0.08 * sin(uTime * 0.9);
 
-    // counter-rotating spiral streak layers
+    // fbm repeats every unit. Complete 14 and -10 cycles (including the
+    // final 2x scale) so the two sides of atan's cut meet as the sky turns.
+    const float turn = 6.28318530718;
     float lr = log(r + 0.05);
-    float s1 = fbm(vec2(theta * 1.11 + uTime * 0.055, lr * 1.4 - uTime * 0.03) * 2.0, 3, 4.0, 11.0);
-    float s2 = fbm(vec2(theta * -0.79 - uTime * 0.045, lr * 1.2 + uTime * 0.024) * 2.0, 3, 4.0, 19.0);
+    float s1 = fbm(vec2(theta * (7.0 / turn) + uTime * 0.055, lr * 1.4 - uTime * 0.03) * 2.0, 3, 4.0, 11.0);
+    float s2 = fbm(vec2(theta * (-5.0 / turn) - uTime * 0.045, lr * 1.2 + uTime * 0.024) * 2.0, 3, 4.0, 19.0);
     float streaks = pow(clamp((s1 + s2) * 0.62, 0.0, 1.0), 1.6);
 
     // dark throat + doppler-beamed accretion rim

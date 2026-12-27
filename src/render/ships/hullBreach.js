@@ -74,6 +74,8 @@ const FRAG = /* glsl */`
     p.y *= .82;
     vec2 cut = vec2(p.x - .36*p.z, p.z - .48*p.y);
     float aa = min(.18, max(.008, fwidth(cut.y)));
+    float ribPhase = cut.x * 4.8 + cut.y * .6;
+    float ribPx = fwidth(ribPhase);
     float d = length(p * vec3(.84, 1.06, 1.23));
     if (d > 1.52) return surface;
     float grain = sfSplitGrain(cut * vec2(16., 27.) + sin(cut.yx * 32.0));
@@ -90,7 +92,12 @@ const FRAG = /* glsl */`
     float tear = max(cleft * 2.25 + .26 * abs(cut.x), .54 * d) + .093 * grain;
     float lip = 1.0 - smoothstep(.007, .040 + aa, abs(tear - .39));
     float openSeam = (1.0 - smoothstep(.29 - aa, .32 + aa, tear)) * burnt;
-    float ribs = smoothstep(.36, .48, abs(fract(cut.x * 4.8 + cut.y * .6) - .5));
+    // Widen each unresolved rib to one pixel, reducing its peak by the
+    // same factor. The two smooth edges cover 2 * (.50 - .42) per period.
+    float ribGain = .16 / clamp(ribPx, .16, .5);
+    float ribDist = .5 - abs(fract(ribPhase) - .5);
+    float ribs = (1.0 - smoothstep(.02, .14, ribDist * ribGain)) * ribGain;
+    ribs = mix(ribs, .16, smoothstep(.30, .50, ribPx));
     float seam = 1.0 - smoothstep(.04, .095 + aa, cleft);
     float heat = openSeam * (1.0 - .8 * ribs) * (.17 + .82 * seam) * (.67 + .55 * strip);
     heat *= primary ? 1.0 : .62;

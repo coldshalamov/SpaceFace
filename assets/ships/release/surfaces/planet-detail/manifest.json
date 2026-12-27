@@ -21,14 +21,14 @@
       "arena-ice.webp": {
         "use": "Cryo Graveyard background planet",
         "sourceTiles": ["ice.jpg"],
-        "sha256": "e937dd1d60fcd94657dbea367a871265053b5d5fb6414fdff8bc9cf6c102dad9",
-        "bytes": 806752
+        "sha256": "a6ba645aed612deef9f5b0a377149ca298b724166285609a198e0cbe8cfa8b2d",
+        "bytes": 798312
       },
       "arena-scorched.webp": {
         "use": "Lagrange Rift reentry shelf",
         "sourceTiles": ["rock.jpg", "lava.jpg"],
-        "sha256": "e348c6aaf81ef8cf18d85fce8ac176d2821cd066856e3d9a6609172ce41b97a5",
-        "bytes": 699740
+        "sha256": "4a6db30f6522d7cff5c18a5446cdb17d20a85108e367d6f39ec5fa3fbfe72d8b",
+        "bytes": 701088
       }
     }
   }

@@ -193,8 +193,15 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
       '\tfloat n = sfWreckNoise( p * 56.0 );',
       '\tfloat warp = sfWreckNoise( p * 13.8 + 13.0 ) - 0.5;',
       '\tfloat d = sfWreckThroat(p);',
-      '\tfloat band = abs( fract( ( p.x + p.y * 0.42 + p.z * 0.48 ) * 3.67 + warp * 0.78 + n * 0.26 ) - 0.5 );',
-      '\tfloat ridge = 1.0 - smoothstep( 0.004, 0.043, band );',
+      // Measure the unwrapped pitch before noise displaces the ridges.
+      // Their integrated width is .004 + .043. Keep that much ember
+      // light when a pixel spans a ridge or even several repeats.
+      '\tfloat phase = ( p.x + p.y * 0.42 + p.z * 0.48 ) * 3.67;',
+      '\tfloat ridgePx = fwidth(phase);',
+      '\tfloat band = abs( fract( phase + warp * 0.78 + n * 0.26 ) - 0.5 );',
+      '\tfloat ridgeGain = 0.047 / clamp(ridgePx, 0.047, 0.5);',
+      '\tfloat ridge = (1.0 - smoothstep(0.004, 0.043, band * ridgeGain)) * ridgeGain;',
+      '\tridge = mix(ridge, 0.047, smoothstep(0.30, 0.50, ridgePx));',
       '\tfloat fissure = (1.0 - smoothstep(0.000, 0.028, abs(d + warp * 0.062 - 0.018))) * (0.58 + n);',
       '\tfloat edges = 0.09 + 0.91 * smoothstep(0.32, 0.69, n - 0.39 * warp);',
       '\treturn edges * (1.45 * fissure + 0.61 * ridge * (1.0 - smoothstep(0.05, 0.40, d)) + 0.16 * (1.0 - smoothstep(0.0,0.087,d)));',

@@ -8,6 +8,7 @@ import { globalToFrame } from '../core/coordinates.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { createRowPublisher } from './dynamicBufferRanges.js';
 import { markWideReceiver } from './opaqueStateSort.js';
 import { freezeStaticTransformRoot } from './staticChildMatrices.js';
 
@@ -69,16 +70,20 @@ uniform vec2 sfYardApproach;
 uniform vec2 sfYardPilot;
 varying vec2 vYard;
 varying vec2 vRail;
-varying vec3 vYardLocal;
-varying vec3 vYardSize;
-varying vec3 vYardFace;
+varying vec4 vYardPlate;
+varying vec2 vYardSide;
 varying float vYardDepth;
 `;
 const VERTEX_BODY = /* glsl */`#include <begin_vertex>
   vYard = yard;
-  vYardSize = vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
-  vYardLocal = position * vYardSize;
-  vYardFace = normal;
+  // A unit box has separate corners for every face. Orient the paint here
+  // so a whole deck interpolates one continuous long run and one cross run.
+  vec3 span = vec3( length( instanceMatrix[0].xyz ), length( instanceMatrix[1].xyz ), length( instanceMatrix[2].xyz ) );
+  vec3 corner = position * span;
+  vYardPlate = abs( normal.y ) > .5
+    ? (span.x >= span.z ? vec4(corner.xz, span.xz) : vec4(corner.zx, span.zx))
+    : (abs( normal.x ) > .5 ? vec4(corner.zy, span.zy) : vec4(corner.xy, span.xy));
+  vYardSide = vec2( normal.y, corner.y + .5 * span.y );
   vec4 yardPoint = instanceMatrix * vec4(position, 1.0);
   vec2 toYard = yardPoint.xz - vec2(${YARD.x.toFixed(1)}, ${YARD.z.toFixed(1)});
   vec2 turn = vec2(${Math.cos(frameYaw).toFixed(7)}, ${Math.sin(frameYaw).toFixed(7)});
@@ -102,10 +107,17 @@ uniform vec4 sfYardLift[3];
 uniform vec3 sfTrainLamps[2];
 varying vec2 vYard;
 varying vec2 vRail;
-varying vec3 vYardLocal;
-varying vec3 vYardSize;
-varying vec3 vYardFace;
+varying vec4 vYardPlate;
+varying vec2 vYardSide;
 varying float vYardDepth;
+// Integrate one equal-width stripe pair over the pixel. A distant rack
+// settles to the mean paint coverage even when its phase is moving.
+float yardStripe( float phase ) {
+  float width = clamp( fwidth( phase ), .0001, 1. );
+  vec2 p = fract( phase ) + vec2(-.5, .5) * width;
+  vec2 area = .5 * floor( p ) + max( fract( p ) - .5, 0. );
+  return (area.y - area.x) / width;
+}
 float yardHash( vec2 p ) { return fract( sin( dot( p, vec2( 41.7, 289.1 ) ) ) * 4373.5 ); }
 // A line of half width w every period, faded out before it can shimmer.
 float yardLine( float x, float period, float w ) {
@@ -114,13 +126,8 @@ float yardLine( float x, float period, float w ) {
 }
 `;
 const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
-  vec3 yardA = abs( vYardFace );
-  bool yardTop = yardA.y > 0.5;
-  // Face coordinates: the long run first, then the other axis of that face.
-  vec2 yardP = yardTop ? ( vYardSize.x >= vYardSize.z ? vYardLocal.xz : vYardLocal.zx )
-    : ( yardA.x > 0.5 ? vYardLocal.zy : vYardLocal.xy );
-  vec2 yardS = yardTop ? ( vYardSize.x >= vYardSize.z ? vYardSize.xz : vYardSize.zx )
-    : ( yardA.x > 0.5 ? vYardSize.zy : vYardSize.xy );
+  bool yardTop = abs( vYardSide.x ) > 0.5;
+  vec2 yardP = vYardPlate.xy, yardS = vYardPlate.zw;
   vec2 yardEdge = yardS * 0.5 - abs( yardP );
   float yardRim = min( yardEdge.x, yardEdge.y );
   float yardKind = floor( vYard.x + 0.5 );
@@ -159,22 +166,21 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
     vec3 windowColor = mix(vec3(1.,.55,.21),vec3(.52,.81,1.),step(.86,yardHash(floor(id/vec2(4.,2.)))));
     yardLight = windowColor * pane * on * 1.35;
   } else if ( yardKind == 3.0 ) {
-    float tooth = step( 0.5, fract( yardP.x / 1.9 ) );
-    diffuseColor.rgb *= mix( 0.28 + 0.95 * tooth, 0.75, smoothstep( 0.2, 0.6, fwidth( yardP.x ) ) );
+    diffuseColor.rgb *= 0.28 + 0.95 * yardStripe( yardP.x / 1.9 );
   } else if ( yardKind == 4.0 ) {
     float bay = max( min( yardS.y, 9.0 ), 3.0 );
     vec2 q = vec2( abs( fract( yardP.x / bay ) - 0.5 ) * 2.0, yardP.y / yardS.y + 0.5 );
     float brace = 1.0 - smoothstep( 0.12, 0.2, abs( q.x - q.y ) );
     diffuseColor.rgb *= max( brace, 1.0 - step( 0.7, yardRim ) ) * 0.94 + 0.06;
   } else if ( yardKind == 6.0 ) {
-    float bar = step( 0.5, fract( ( yardP.x + yardP.y ) / 3.2 ) );
+    float bar = yardStripe( ( yardP.x + yardP.y ) / 3.2 );
     diffuseColor.rgb *= mix( 0.16, 1.2, bar );
   } else if (yardKind == ${GUIDE}.0) {
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.67,.925,1.),(vYard.x-8.)/.42);
   }
   // Worn edges catch the star; the foot of anything standing sits in its own shade.
   diffuseColor.rgb *= 1.0 + 0.75 * ( 1.0 - smoothstep( 0.1, 0.34, yardRim ) ) * step( 1.2, min( yardS.x, yardS.y ) );
-  if ( ! yardTop ) diffuseColor.rgb *= 0.55 + 0.45 * smoothstep( 0.0, 4.0, vYardLocal.y + vYardSize.y * 0.5 );
+  if ( ! yardTop ) diffuseColor.rgb *= 0.55 + 0.45 * smoothstep( 0.0, 4.0, vYardSide.y );
   totalEmissiveRadiance += yardLight + diffuseColor.rgb * yardGlow;`;
 // The gantries cast cool worklight across individual rails, with a break
 // for the counting wheel. No additional Three lights or shadow draw.
@@ -196,7 +202,7 @@ const FRAGMENT_HAZE = /* glsl */`
               * step(abs(lamp), ${YARD.reach.toFixed(1)});
   vec2 q = vec2(along * 0.058, (vRail.y - ${(mastRow + 10).toFixed(1)}) * 0.038);
   float spill = clear * max(0.0, 1.0 - dot(q,q));
-  float steel = 0.34 + 0.66 * max(0.0, vYardFace.y);
+  float steel = 0.34 + 0.66 * max(0.0, vYardSide.x);
   outgoingLight += diffuseColor.rgb * vec3(1.10, 2.75, 4.55) * (spill * spill * steel);
   // The freight engines rake the rail ahead. Clip each pool at the
   // bulkhead and to its own line. The crane lights ride the trolley.
@@ -590,6 +596,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   const handle = {
     sectorId, centre, group, still, live, bodies, disposed: false, elapsed: NaN,
     state: options.state, pilot, lifts, engines, blocks, frustum: new THREE.Frustum(),
+    trafficRows: createRowPublisher(live.instanceMatrix),
     pieces: moving.pieces, sun, approach, frame, matrix, pose: new THREE.Matrix4(), origin: { x: NaN, z: NaN }, local: { x: 0, z: 0 },
   };
   placeInFrame(handle, options.frameOrigin);
@@ -600,10 +607,30 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
 
 function poseBody(handle, body, s, y, t, yaw = 0, scale = 1, vertical = scale) {
   const { pose, matrix, frame, live, pieces } = handle;
+  const sliding = yaw === body.yaw && scale === body.scale && vertical === body.vertical;
+  if (sliding && s === body.lastS && t === body.lastT && y === body.lastY) return;
+  body.lastS = s;
+  body.lastT = t;
+  body.lastY = y;
   pose.makeRotationY(yaw);
   if (scale !== 1 || vertical !== 1) pose.scale(_scale.set(scale, vertical, scale));
   pose.setPosition(s, y, t).premultiply(frame);
-  for (let i = body.first; i < body.end; i++) live.setMatrixAt(i, matrix.multiplyMatrices(pose, pieces[i].local));
+  if (!sliding) {
+    body.yaw = yaw;
+    body.scale = scale;
+    body.vertical = vertical;
+    for (let i = body.first; i < body.end; i++) live.setMatrixAt(i, matrix.multiplyMatrices(pose, pieces[i].local));
+    return;
+  }
+  // Rails and gantries translate without turning. The yard pivots around
+  // Y only. Reproject the original offsets to avoid accumulating drift.
+  const a = pose.elements, out = live.instanceMatrix.array;
+  for (let i = body.first; i < body.end; i++) {
+    const b = pieces[i].local.elements, k = i * 16 + 12;
+    out[k] = a[0] * b[12] + a[8] * b[14] + a[12];
+    out[k + 1] = a[5] * b[13] + a[13];
+    out[k + 2] = a[2] * b[12] + a[10] * b[14] + a[14];
+  }
 }
 const _scale = new THREE.Vector3();
 const wrap = (x) => x - Math.floor(x);
@@ -648,6 +675,7 @@ function poseTraffic(handle, time) {
   handle.elapsed = time;
   const { ring, pinion, trains, cranes, barges } = handle.bodies;
   const teeth = harbourWheelTeeth(time);
+  const firstMoving = teeth === handle.gearPosition ? pinion.end : ring.first;
   if (teeth !== handle.gearPosition) {
     handle.gearPosition = teeth;
     poseBody(handle, ring, WHEEL.s, -2.5, -8, teeth * TAU / WHEEL.teeth);
@@ -675,7 +703,10 @@ function poseTraffic(handle, time) {
     const near = Math.min(1, Math.min(p, 1 - p) * run / 40); // slips in and out of the haze at either end
     poseBody(handle, barge, barge.s0 + span * p, barge.y - YARD.deck, barge.t, span > 0 ? 0 : Math.PI, Math.max(0.001, near));
   }
-  handle.live.instanceMatrix.needsUpdate = true;
+  // Leave the stationary gears on the card. A tick awaiting a skipped
+  // upload stays in the shared range until the renderer consumes it.
+  handle.trafficRows.mark(firstMoving, handle.pieces.length - firstMoving);
+  handle.trafficRows.flush();
 }
 
 // Scene space is frame-local: the yard goes through the same transform as the station above it, so a

@@ -143,15 +143,15 @@ test('only the drift sheet carries the wind: attribute, uniforms, shader terms, 
       fragmentShader: 'void main() {}',
     };
     drift.material.onBeforeCompile(shader, {});
-    assert.equal(shader.uniforms.uParallaxWind, wind.uniforms.wind, 'the wind vector uniform binds');
-    assert.equal(shader.uniforms.uParallaxWindTime, wind.uniforms.windTime, 'the wind clock uniform binds');
+    assert.equal(shader.uniforms.uParallaxWindTravel, wind.uniforms.travel);
     assert.match(shader.vertexShader, /attribute float aParallaxWindPhase;/);
-    assert.match(shader.vertexShader, /uParallaxWind \* \(uParallaxWindTime \* \(0\.6 \+ 0\.8 \* aParallaxWindPhase\)\)/,
+    assert.match(shader.vertexShader, /uParallaxWindTravel \* \(0\.6 \+ 0\.8 \* aParallaxWindPhase\)/,
       'the wrap subtracts the staggered wind drift');
+    assert.match(shader.vertexShader, /sfParallaxBaseCenter -= sfParallaxWindDrift;/);
+    assert.match(shader.vertexShader, /sfParallaxDelta = sfParallaxWrappedCenter - instanceMatrix\[3\]\.xz;/,
+      'subtract the original instance centre so wind still moves a grain between seams');
     assert.match(drift.material.customProgramCacheKey(), /drift-wind-v2/,
       'the drift sheet carries its own wind program key');
-    // No other band carries weather: the geology chips stay put.
-
     // No other band carries weather: the geology chips stay put.
     for (const group of stack.groups) {
       if (group.userData.layer === 'driftSheet') continue;
@@ -166,33 +166,95 @@ test('only the drift sheet carries the wind: attribute, uniforms, shader terms, 
   }
 });
 
-test('the weather clock advances with flight time, freezes under reduced motion, and hands over with the sky', () => {
+test('a late wind change only affects new travel and reduced motion freezes the sheet through a handoff', () => {
   const scene = new THREE.Scene();
   const state = makeState({ particleQuality: 'medium', motionReduce: false }, BELT);
   const stack = parallaxLayers.init(scene, state, null, BELT);
   try {
     const drift = findDriftMesh(stack);
-    const wind = drift.material.userData.spacefaceParallaxDriftWind;
-    const windX0 = wind.uniforms.wind.value.x;
-    parallaxLayers.update(1 / 60);
-    const t1 = wind.uniforms.windTime.value;
-    assert.ok(t1 > 0, 'the wind clock advances in flight');
-    parallaxLayers.update(1 / 60);
-    assert.ok(Math.abs(wind.uniforms.windTime.value - 2 * t1) < 1e-9, 'the clock accumulates presentation dt');
-    state.settings.video.motionReduce = true;
-    parallaxLayers.update(1 / 60);
-    assert.equal(wind.uniforms.windTime.value, 2 * t1, 'reduced motion freezes the weather clock');
-    state.settings.video.motionReduce = false;
-
-    // Hand the sky to the core: the wind vector eases to the core's own weather.
+    const travel = drift.material.userData.spacefaceParallaxDriftWind.uniforms.travel.value;
+    const belt = resolveSectorWind(BELT);
+    const core = resolveSectorWind(CORE);
+    const dt = 0.1;
+    const beltVelocity = new THREE.Vector2(belt.dirX, belt.dirZ).multiplyScalar(belt.speedWuPerS);
+    parallaxLayers.update(dt);
+    assert.ok(travel.distanceTo(beltVelocity.clone().multiplyScalar(dt)) < 1e-9, 'initial sky has wind immediately');
+    travel.copy(beltVelocity).multiplyScalar(3600);
+    const start = travel.clone();
     state.render.sectorPalette = CORE;
-    parallaxLayers.update(1 / 60);
-    const coreWind = resolveSectorWind(CORE);
-    assert.ok(Math.abs(wind.uniforms.wind.value.x - windX0) > 1e-6, 'the wind vector leaves the belt value');
-    for (let i = 0; i < 120; i++) parallaxLayers.update(1 / 60);
-    assert.ok(Math.abs(wind.uniforms.wind.value.x - coreWind.dirX * coreWind.speedWuPerS) < 1e-6,
-      'after the transition the sheet rides the core wind exactly');
-    assert.ok(Math.abs(wind.uniforms.wind.value.y - coreWind.dirZ * coreWind.speedWuPerS) < 1e-6);
+    parallaxLayers.update(dt);
+    assert.ok(travel.distanceTo(start) > dt * core.speedWuPerS && travel.distanceTo(start) < dt * belt.speedWuPerS,
+      'the first transitional step eases between winds without redirecting the previous hour');
+    state.settings.video.motionReduce = true;
+    const frozen = travel.clone();
+    for (let i = 0; i < 16; i++) parallaxLayers.update(dt);
+    assert.deepEqual(travel, frozen);
+    state.settings.video.motionReduce = false;
+    parallaxLayers.update(dt);
+    const expected = frozen.addScaledVector(new THREE.Vector2(core.dirX, core.dirZ), dt * core.speedWuPerS);
+    assert.ok(travel.distanceTo(expected) < 1e-9, 'resumes with one step in the new wind');
+  } finally {
+    parallaxLayers.dispose();
+  }
+});
+
+test('the drift draw follows signed wind shear across tile wraps, camera motion and origin rebases', () => {
+  const state = makeState({ particleQuality: 'medium' }, BELT);
+  const eye = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1500);
+  state.camera.obj = eye;
+  state.world = { frameOrigin: { x: 0, z: 0 } };
+  const origin = state.world.frameOrigin;
+  const stack = parallaxLayers.init(new THREE.Scene(), state, null, BELT);
+  try {
+    const drift = findDriftMesh(stack);
+    const { tile, factor } = parallaxLayers.PARALLAX_BANDS.drift;
+    const travel = drift.material.userData.spacefaceParallaxDriftWind.uniforms.travel.value;
+    const phase = drift.geometry.getAttribute('aParallaxWindPhase');
+    const matrix = drift.instanceMatrix;
+    const last = matrix.count - 1;
+    const shear = 0.6 + 0.8 * phase.getX(last);
+    const versions = [matrix.version, phase.version, drift.instanceColor.version];
+    const focusAt = x => {
+      state.camera.focus = { x, y: 0, z: 0 };
+      eye.position.set(x, 240, -0.001);
+      eye.lookAt(x, 0, 0);
+      parallaxLayers.update(0);
+    };
+    for (const period of [tile, -tile]) {
+      // Aim at the last grain after several positive and negative tile crossings.
+      travel.set(4 * period, -3 * period);
+      origin.x = (matrix.array[last * 16 + 12] - travel.x * shear - 2 * period) / factor;
+      origin.z = (matrix.array[last * 16 + 14] - travel.y * shear + 3 * period) / factor;
+      focusAt(0);
+      assert.equal(drift.count, matrix.count);
+      focusAt(680);
+      assert.ok(drift.count < matrix.count, 'moving past that grain trims the draw');
+      assert.equal(drift.visible, drift.count !== 0);
+      origin.x -= 680;
+      focusAt(680);
+      assert.equal(drift.count, matrix.count, 'same world focus restores the whole prefix');
+      assert.ok(drift.visible);
+    }
+    // Put the last grain one unit outside a narrow view. Its stretched bounds
+    // must still be submitted at speed, even immediately after a hidden frame.
+    travel.set(0, 0);
+    origin.x = (matrix.array[last * 16 + 12] - 11) / factor;
+    origin.z = matrix.array[last * 16 + 14] / factor;
+    const narrow = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 1500);
+    narrow.position.set(0, 240, 0);
+    narrow.up.set(0, 0, -1);
+    narrow.lookAt(0, 0, 0);
+    state.camera.obj = narrow;
+    state.camera.focus = { x: 0, y: 0, z: 0 };
+    state.entities.set(1, { vel: { x: 100, z: 0 }, maxSpeed: 64 });
+    state.settings.video.motionReduce = true;
+    parallaxLayers.update(0);
+    assert.equal(drift.visible, false);
+    state.settings.video.motionReduce = false;
+    parallaxLayers.update(0);
+    assert.ok(drift.visible);
+    assert.equal(drift.count, matrix.count);
+    assert.deepEqual([matrix.version, phase.version, drift.instanceColor.version], versions);
   } finally {
     parallaxLayers.dispose();
   }

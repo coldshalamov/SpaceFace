@@ -46,6 +46,26 @@ function assertBackgroundMaterial(material, label) {
   assert.equal(material.depthWrite, false, `${label} must not occlude later gameplay transparencies`);
 }
 
+test('both moving wormhole streaks sample the same noise phase across the atan cut', () => {
+  const background = backgroundHarness();
+  background._spawnWormhole({ frac: 0.1 });
+  const { fragmentShader } = background.wormhole.material;
+  const turn = Number(fragmentShader.match(/const float turn = ([\d.]+);/)?.[1]);
+  const layers = [...fragmentShader.matchAll(/theta \* \((-?[\d.]+) \/ turn\) ([+-]) uTime \* ([\d.]+), lr .+?\) \* ([\d.]+),/g)];
+  assert.equal(layers.length, 2);
+  const f = Math.fround;
+  for (const [, cycles, sign, speed, scale] of layers) {
+    const rate = f(Number(cycles) / f(turn));
+    const phase = (theta, t) => f(f(f(theta) * rate) + f(t * Number(sign + speed))) * Number(scale);
+    for (const t of [0, 1.5, 106.5]) {
+      const span = phase(Math.PI, t) - phase(-Math.PI, t);
+      // The base noise repeats every unit. Each successive octave doubles
+      // frequency and period together, so the same check covers every octave.
+      assert.ok(Math.abs(span - Math.round(span)) < 1e-5 && Math.abs(span) >= 1);
+    }
+  }
+});
+
 test('live celestial layers depth-test behind ships and never write depth', () => {
   const background = backgroundHarness();
   background._createStars();
