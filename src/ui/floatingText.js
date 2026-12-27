@@ -896,6 +896,7 @@ export function createFloatingText(ctx, shared = null) {
     n.damageClass = opts.damageClass || null;
     n.chipValue = opts.chipValue === true;
     n.scrap = opts.scrap || 0;
+    n.awardUnit = opts.awardUnit;
     n.worldReceipt = opts.worldReceipt === true;
     n.light = opts.controlReceipt === 'credit';
     n.calm = opts.calm === true;
@@ -1100,20 +1101,31 @@ export function createFloatingText(ctx, shared = null) {
     chipLabel = selected && spawn(value + ' Scrap', 'sf-ft--credits sf-ft--chip-value',
       selected.pos.x, selected.pos.z, selected.id, { controlReceipt: 'chip', chipValue: true, oy: -18, vy: 0 });
   }
-  on('run:awarded', (p) => {
-    const text = scrapAwardText(p);
-    if (!text) return;
+  function showAward(amount, unit, combat = true) {
     const player = state.entities?.get?.(state.playerId);
-    if (!player?.pos) return;
-    if (awardLabel?.alive && awardLabel.scrap && awardLabel.entity === player && awardLabel.age <= 0.15) {
-      awardLabel.scrap += Math.floor(p.credits);
-      awardLabel.label.textContent = '+' + awardLabel.scrap + ' Scrap';
+    if (!player?.pos || player.alive === false || !(amount > 0)) return;
+    if (awardLabel?.alive && awardLabel.awardUnit === unit && awardLabel.entity === player
+        && awardLabel.generation === player.occupantGeneration && awardLabel.age <= (combat ? .38 : .15)) {
+      awardLabel.scrap += amount;
+      awardLabel.label.textContent = '+' + awardLabel.scrap + ' ' + unit;
       awardLabel.age = 0;
       if (!wordObserver) awardLabel.sizePending = true;
       return;
     }
-    awardLabel = spawn(text, 'sf-ft--credits', player.pos.x, player.pos.z, player.id,
-      { controlReceipt: 'scrap', scrap: Math.floor(p.credits), life: 0.55, oy: -28, vy: 16 / 0.55 });
+    if (combat && awardLabel?.alive && awardLabel.awardUnit) retire(awardLabel);
+    awardLabel = spawn('+' + amount + ' ' + unit, 'sf-ft--credits', player.pos.x, player.pos.z, player.id,
+      { controlReceipt: 'scrap', scrap: amount, awardUnit: unit, life: .73, oy: -36, vy: 22 });
+    if (awardLabel) awardLabel.credit = true;
+  }
+  on('run:awarded', p => {
+    if (scrapAwardText(p)) showAward(Math.floor(p.credits), 'Scrap', false);
+  });
+  on('presentation:rewardLanded', p => {
+    if (p?.playerId !== state.playerId) return;
+    // The level meter already shows XP. Use one line at the intake, even
+    // for a chain kill. A cohort with no cash can still visibly pay XP.
+    if (p.credits >= 1) showAward(Math.floor(p.credits), p.wallet === 'run' ? 'Scrap' : 'cr');
+    else if (p.xp >= 1) showAward(Math.floor(p.xp), 'XP');
   });
 
   // The light where credits were picked up. It is its own flat mark, not part of the '+N cr' word: the

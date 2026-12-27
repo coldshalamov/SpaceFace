@@ -38,6 +38,18 @@ test('converted overflow ore climbs the scoop chime ladder like accepted pickups
   });
 });
 
+test('one intake chime per cluster, with no freight latch on a combat award', () => {
+  withStubbedAudio(plays => {
+    audio._onRewardLanded({ playerId: 2, credits: 1 });
+    audio._onRewardLanded({ playerId: 1, credits: 4 });
+    audio._onRewardLanded({ playerId: 1, credits: 9 });
+    audio.state.simTime += .2;
+    audio._onRewardLanded({ playerId: 1, xp: 3 });
+    assert.deepEqual(plays.map(p => p.id), ['sfx_pickup_chime', 'sfx_pickup_chime']);
+    assert.ok(plays[1].opts.rate > plays[0].opts.rate);
+  });
+});
+
 test('a payout of nothing makes no sound', () => {
   withStubbedAudio((plays) => {
     audio._onOverflowConverted({ pickupId: 1, credits: 0, pos: { x: 0, z: 0 } });

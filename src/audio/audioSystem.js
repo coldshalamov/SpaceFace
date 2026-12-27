@@ -1579,13 +1579,12 @@ export const audio = {
     bus.on('massline:releaseCancelled', () => this.play(combatVerbRecipe('massline:releaseCancelled'), { gain: 0.28 }));
     bus.on('weapons:momentumSinkPlanted', () => this.play(combatVerbRecipe('weapons:momentumSinkPlanted'), { gain: 0.4 }));
     bus.on('weapons:momentumSinkReleased', () => this.play(combatVerbRecipe('weapons:momentumSinkReleased'), { gain: 0.35 }));
-    // Ceres living-work stamps already carry the calving on lamp/text channels; audio joins for
-    // the rock's two own beats only (groan before the split, the split itself). The receipt has no
-    // position — the bound actor is resolved read-only from the live cast, and play() culls
-    // anything past world-hearing range, so a pocket the player left stays silent.
+    // Ceres calving uses the bound actor's position for its groan and
+    // split. Leaving the pocket naturally puts both out of earshot.
     bus.on('traffic:ceresCausalChain', (p) => this._onCeresCausalChain(p));
     bus.on(CERES_JOB_ACTION_RECEIPT_EVENT, (p) => this._onCeresWorkAction(p));
     bus.on('pickup:collected', (p) => this._onPickupCollected(p));
+    bus.on('presentation:rewardLanded', p => this._onRewardLanded(p));
     bus.on('cargo:changed', () => this._onPickupHoldChanged());
     bus.on('cargo:full', (p) => this._onPickupHoldChanged(p));
     bus.on('loot:overflowConverted', (p) => this._onOverflowConverted(p));

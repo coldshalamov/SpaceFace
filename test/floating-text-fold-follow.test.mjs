@@ -44,6 +44,26 @@ function hull(state, id, x, z) {
   return e;
 }
 
+test('the intake folds a kill chain into one confirmed award, independently of damage numbers', t => {
+  const { state, bus, text } = setup(t);
+  state.settings.gameplay.damageNumbers = false;
+  state.playerId = 1;
+  hull(state, 1, 300, 220);
+  const land = p => bus.emit('presentation:rewardLanded', { playerId: 1, wallet: 'run', ...p });
+  land({ credits: 6, xp: 14 });
+  text.update(.17);
+  land({ credits: 12, xp: 8 });
+  text.update(.04);
+  assert.match(document.body.textContent, /\+18 Scrap/);
+  assert.doesNotMatch(document.body.textContent, /\+6 Scrap/);
+  land({ playerId: 2, credits: 21 });
+  land({ credits: 0, xp: 7 });
+  assert.match(document.body.textContent, /\+7 XP/);
+  land({ wallet: 'adventure', credits: 32 });
+  assert.match(document.body.textContent, /\+32 cr/);
+  assert.doesNotMatch(document.body.textContent, /\+39/);
+});
+
 test('a chip request shows no credit until the run wallet actually pays', t => {
   const {state,bus,text} = setup(t);
   state.settings.gameplay.damageNumbers = false;

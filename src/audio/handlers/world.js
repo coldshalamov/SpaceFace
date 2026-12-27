@@ -203,19 +203,34 @@ export const worldHandlers = {
     if (successfulPickupAmount(p) <= 0) return;
     const isPlayer = !p || p.collectorId == null
       || (this.state && p.collectorId === this.state.playerId);
+    this._playScoop(p && p.pos, isPlayer, false);
+  },
+
+  _onRewardLanded(p) {
+    if (!this.rt || p?.playerId !== this.state?.playerId) return;
+    // A chain kill can seat a whole fan at once. Give it one clean
+    // rising chime. The cargo-bay latch belongs to physical freight.
+    this._playScoop(null, true, true);
+  },
+
+  _playScoop(pos, isPlayer, reward) {
     const nowS = this.rt && this.rt.ctx
       ? this.rt.ctx.currentTime
       : Math.max(0, Number(this.state && this.state.simTime) || 0);
+    if (reward) {
+      if (nowS >= this.rt._rewardAt && nowS - this.rt._rewardAt < .085) return;
+      this.rt._rewardAt = nowS;
+    }
     const combo = this.rt && (this.rt._scoopCombo || (this.rt._scoopCombo = { count: 0, lastAt: -Infinity }));
     if (combo && nowS - combo.lastAt <= 2.4) combo.count += 1;
     else if (combo) combo.count = 0;
     if (combo) combo.lastAt = nowS;
-    this.play('sfx_cargo_seat', { position: p && p.pos, gain: 0.8 });
+    if (!reward) this.play('sfx_cargo_seat', { position: pos, gain: 0.8 });
     if (isPlayer && combo) {
       const step = Math.min(combo.count, SCOOP_CHIME_RATES.length - 1);
       this.play('sfx_pickup_chime', {
-        position: p && p.pos,
-        gain: 0.55,
+        position: pos,
+        gain: reward ? 0.49 : 0.55,
         rate: SCOOP_CHIME_RATES[step],
       });
     }
