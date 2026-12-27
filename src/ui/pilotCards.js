@@ -380,14 +380,18 @@ export function injectPilotCardsCss(doc) {
   ensureStyle(doc, PILOT_CARDS_STYLE_ID, PILOT_CARDS_CSS);
 }
 
-/** A missing print leaves solid ink. The Rig hangs exactly the same poster. */
+/** Stamp the branch on the backing while its painted sheet travels. */
 function hangPoster(doc, art, face) {
+  const stamp = branchStamp(doc, face.kind === 'evolution' ? 'evolution' : face.branches?.[0]?.id);
+  stamp.className = 'pc__underprint';
+  art.appendChild(stamp);
   const src = pilotCardPosterUrl(face);
   if (!src) return;
   const print = make(doc, 'img', 'pc__poster');
   print.alt = '';
   print.draggable = false;
   print.addEventListener('error', () => art.removeChild(print), { once: true });
+  print.decoding = 'sync';
   print.src = src;
   art.appendChild(print);
 }

@@ -70,8 +70,13 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__pip[data-held="1"] { background:currentColor; }
 .pc__pip[data-next="1"] { background:repeating-linear-gradient(115deg,currentColor 0 2px,transparent 2px 4px); }
 .sx-rig-card .pc__pips { color:var(--pc); }
-.pc__art { display:block; overflow:hidden; min-height:0; background:var(--pc-flood); }
-.pc__poster { display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
+.pc__art { position:relative; display:block; overflow:hidden; min-height:0; background:var(--pc-flood); }
+.pc__underprint { position:absolute; inset:0; display:grid; place-items:center; color:#12161a;
+  background:linear-gradient(144deg,transparent 27%,currentColor 27% 29%,#ffe9b8 29% 65%,currentColor 65% 68%,transparent 68%),
+    radial-gradient(#1a171ac7 18%,transparent 22%) 0 0 / 11px 11px; }
+.pc__underprint svg { width:65%; height:65%; transform:rotate(-13deg); }
+.pc__underprint .dp-icon .accent { fill:currentColor; }
+.pc__poster { position:relative; display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
 .pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:130px; box-sizing:border-box;
   background:linear-gradient(115deg,#1b232b,#10151c 52%,#0b0e13); box-shadow:inset 0 2px #05080a; }
 .pc__name { color:#f6f1e4; font:400 7.4cqi/1.05 var(--dp-face-stencil); text-transform:uppercase; }
@@ -154,7 +159,6 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
   .pc .pc__head { gap:8px; }
   .pc__plate { grid-template-columns:38% minmax(0,1fr); grid-template-rows:30px 1fr 34px; }
   .pc__top, .pc__foot { grid-column:1 / -1; }
-  .pc__art { position:relative; }
   .pc__poster { position:absolute; }
   .pc__body { padding:10px; font-size:16px; justify-content:center; }
   .pc__name { font-size:22px; }

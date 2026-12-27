@@ -53,11 +53,17 @@ export function sendHandAway(cards, doc) {
   layer.className = 'pc__exits';
   layer.setAttribute('aria-hidden', 'true');
   layer.inert = true;
+  const plates = [];
   for (const card of cards) {
     if (still && !card.dataset.chosen) continue;
     const r = card.getBoundingClientRect?.();
-    if (!r?.width || !card.cloneNode) continue;
-    const copy = card.cloneNode(true);
+    const plate = card.firstElementChild;
+    if (!r?.width || !card.cloneNode || !plate) continue;
+    // Keep the decoded print under the stamp. Cloning an image can
+    // start another load and leave solid paper for the entire strike.
+    const copy = card.cloneNode(false);
+    plates.push([card, plate]);
+    copy.appendChild(plate);
     copy.tabIndex = -1;
     const z = card.currentCSSZoom || 1;
     Object.assign(copy.style, {
@@ -69,5 +75,9 @@ export function sendHandAway(cards, doc) {
   if (!layer.children.length) return null;
   doc.body.appendChild(layer);
   const timer = setTimeout(() => layer.remove(), still ? 190 : 350);
-  return () => { clearTimeout(timer); layer.remove(); };
+  return () => {
+    clearTimeout(timer);
+    for (const [card, plate] of plates) card.appendChild(plate);
+    layer.remove();
+  };
 }
