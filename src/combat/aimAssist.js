@@ -98,6 +98,24 @@ export function launchPitch(ship, muzzle, target, pointer, speed, missile) {
   const aim = target?.pos
     ? missile ? target.pos : solveMountLead(muzzle, ship.vel, target, speed, true, true).aimPoint
     : Number.isFinite(pointer?.y) ? pointer : null;
+  return sightPitch(ship, muzzle, aim);
+}
+
+// Hitscan meets the current point. Keep a fixed forward battery parallel
+// to the nose even when the pointer is looking over a wing.
+export function beamPitch(ship, muzzle, target, pointer) {
+  if (!isAirborne(ship) && !isAirborne(target)) return null;
+  return sightPitch(ship, muzzle, target?.pos || (Number.isFinite(pointer?.y) ? pointer : null));
+}
+
+export function beamTip(from, dir, range, pitch) {
+  const run = pitch == null ? range : range * Math.cos(pitch);
+  const to = { x: from.x + Math.cos(dir) * run, z: from.z + Math.sin(dir) * run };
+  if (pitch != null) to.y = (from.y || 0) + Math.sin(pitch) * range;
+  return to;
+}
+
+function sightPitch(ship, muzzle, aim) {
   if (!aim) return ship.pitch || 0;
   return Math.atan2((aim.y || 0) - (muzzle.y || 0), Math.hypot(aim.x - muzzle.x, aim.z - muzzle.z));
 }

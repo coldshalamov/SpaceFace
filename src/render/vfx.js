@@ -3778,39 +3778,49 @@ export const vfx = {
       timeoutS: 0.14,
       scene: this._scene,
     });
-    // Sustained beams are refreshed once per simulation tick, so a turning ship used to drag its
-    // aperture in 60 Hz steps behind the hull. This resolver re-seats the DRAWN origin on the
-    // firing socket every displayed frame. It cannot touch the contact end, which stays exactly
-    // where the simulation put it, so no hit can be invented here.
-    const beamPose = { x: 0, z: 0, toX: 0, toZ: 0 };
-    const targetPose = { x: 0, z: 0 };
+    // Follow the displayed apertures between ticks. The firing tick owns the
+    // slope, the point on a moving receiver and the decision to stop the ray.
+    const beamPose = { x: 0, y: 0, z: 0, rot: 0, toX: 0, toY: 0, toZ: 0 };
+    const targetPose = { x: 0, y: 0, z: 0, rot: 0 };
     this._beamOriginResolver = (entry) => {
       if (entry.thermalClass) {
         const owner = this._ent(entry.ownerId);
         if (!owner || owner.alive === false || (entry.sourceLife != null && owner.occupantGeneration !== entry.sourceLife)) return null;
-        const alpha = this._renderInterpolationAlpha();
-        presentedAnchorXZ(owner, alpha, beamPose, -1, this.state);
-        const yaw = presentedAnchorRot(owner, alpha, -1, this.state);
+        readPresentedPose(owner, this.state, beamPose);
+        const yaw = beamPose.rot;
         const c = Math.cos(yaw), s = Math.sin(yaw);
         beamPose.x += c * entry.sourceLocalForward - s * entry.sourceLocalSide;
         beamPose.z += s * entry.sourceLocalForward + c * entry.sourceLocalSide;
-        beamPose.toX = entry.toX; beamPose.toZ = entry.toZ;
+        beamPose.y = Number.isFinite(entry.sourceLocalY) ? beamPose.y + entry.sourceLocalY : entry.y;
+        beamPose.toX = entry.toX; beamPose.toY = entry.toY; beamPose.toZ = entry.toZ;
+        const rise = entry.toY - entry.y;
         if (!entry.blocked) {
           const length = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
           beamPose.toX = beamPose.x + c * length; beamPose.toZ = beamPose.z + s * length;
+          beamPose.toY = beamPose.y + rise;
         } else if (entry.contactId != null && Number.isFinite(entry.contactLocalX)) {
           const victim = this._ent(entry.contactId);
           if (victim && victim.alive !== false && (entry.contactLife == null || victim.occupantGeneration === entry.contactLife)) {
-            presentedAnchorXZ(victim, alpha, targetPose, -1, this.state);
-            const a = presentedAnchorRot(victim, alpha, -1, this.state);
+            readPresentedPose(victim, this.state, targetPose);
+            const a = targetPose.rot;
             beamPose.toX = targetPose.x + Math.cos(a) * entry.contactLocalX - Math.sin(a) * entry.contactLocalZ;
             beamPose.toZ = targetPose.z + Math.sin(a) * entry.contactLocalX + Math.cos(a) * entry.contactLocalZ;
+            if (Number.isFinite(entry.contactLocalY)) beamPose.toY = targetPose.y + entry.contactLocalY;
           }
         }
         // An interpolated victim seat may move laterally during a fast turn. Clip the
         // displayed ray by its longitudinal projection; never draw a gimballed twin.
         if (entry.blocked) {
-          const along = Math.max(0, (beamPose.toX - beamPose.x) * c + (beamPose.toZ - beamPose.z) * s);
+          let along = (beamPose.toX - beamPose.x) * c + (beamPose.toZ - beamPose.z) * s;
+          if (entry.spatial) {
+            // Project onto the firing tick's slope, never a later pointer or pitch.
+            const run = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
+            const length2 = run * run + rise * rise;
+            const scale = length2 > 0
+              ? Math.max(0, (along * run + (beamPose.toY - beamPose.y) * rise) / length2) : 0;
+            along = run * scale;
+            beamPose.toY = beamPose.y + rise * scale;
+          } else along = Math.max(0, along);
           beamPose.toX = beamPose.x + c * along;
           beamPose.toZ = beamPose.z + s * along;
         }
@@ -3823,8 +3833,11 @@ export const vfx = {
       if (entry.weaponId === SAUCER_WEAPON_SLOTS[0]) {
         const disc = this._ent(entry.ownerId);
         if (!disc) return null;
-        presentedAnchorXZ(disc, this._renderInterpolationAlpha(), beamPose, -1, this.state);
-        return discEmitter(beamPose, disc.radius, entry.bearing, entry.slotIdx);
+        readPresentedPose(disc, this.state, beamPose);
+        const y = beamPose.y;
+        discEmitter(beamPose, disc.radius, entry.bearing, entry.slotIdx, beamPose);
+        beamPose.y = y;
+        return beamPose;
       }
       const fitted = entry.ownerId === this.state.playerId && Number.isInteger(entry.slotIdx)
         && helpers.socketWorldPose(entry.ownerId, fittedGunSocketName(entry.slotIdx));
@@ -11279,6 +11292,8 @@ export const vfx = {
           effectProfile,
           worldSizeForPixels(camDist, 8, cam && cam.fov, viewportH),
           this._beamOriginResolver,
+          cam?.position,
+          this.state.camera?.viewMix || 0,
         ) > 0 ? 1 : 0;
       }
     } else {

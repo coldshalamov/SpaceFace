@@ -22,6 +22,36 @@ import { vfx } from '../src/render/vfx.js';
 const ID = 'wpn_incinerator_m', DT = 1/60;
 const def = WEAPONS.find(w => w.id === ID);
 
+test('a thermal ray keeps the sampled slope on a climbing hull, during release and across a missing owner', t => {
+  const owner = { id: 1, alive: true, pos: { x: 10, y: 24, z: 2 }, prevPos: { x: 10, y: 16, z: 2 },
+    rot: 0, pitch: -.6, occupantGeneration: 9 };
+  const actors = new Map([[1, owner]]);
+  const fx = { _scene: new THREE.Scene(), _ent: id => actors.get(id),
+    state: { render: { frameRecord: { fallbackAlpha: .5 } }, entities: actors } };
+  vfx._initCombatBeams.call(fx);
+  const pool = fx._combatBeams;
+  t.after(() => pool.dispose());
+  const beam = { ownerId: 1, sourceLife: 9, beamKey: '1:0', weaponId: ID, sourceLocalForward: 2,
+    sourceLocalSide: 1, sourceLocalY: 1, from: { x: 12, y: 23, z: 3 }, to: { x: 52, y: 3, z: 3 } };
+  const local = (x, z, out) => { out.x = x - 10; out.z = z; };
+  const draw = time => {
+    pool.update(time, local, null, 0, fx._beamOriginResolver);
+    const p = pool.geometry.attributes.position;
+    return [p.getX(0), p.getY(0), p.getX(2), p.getY(2)];
+  };
+  pool.upsert(beam, 0);
+  assert.deepEqual(draw(.04), [2, 21, 42, 1]);
+  actors.set(2, { id: 2, alive: true, occupantGeneration: 8, pos: { x: 32, y: 11, z: 3 }, rot: 0 });
+  pool.upsert({ ...beam, blocked: true, contactId: 2, contactLife: 8,
+    contactLocalX: 0, contactLocalY: 0, contactLocalZ: 0 }, .045);
+  assert.deepEqual(draw(.045), [2, 21, 22, 11]);
+  pool.stop(beam, .05);
+  actors.clear();
+  assert.deepEqual(draw(.06), [2, 21, 22, 11]);
+  pool.upsert(beam, .1);
+  assert.deepEqual(draw(.11), [2, 23, 42, 3]);
+});
+
 function world() {
   const state = createGameState(9032), bus = createBus(), helpers = {};
   state.mode = 'flight';
@@ -49,6 +79,57 @@ function world() {
   }
   return {state,bus,ship,target,tick};
 }
+test('climbing twin apertures bank with the nose, clear deck traffic and strike separate raised ships', () => {
+  const w = world();
+  Object.assign(w.ship, { _chaseFlight: true, pitch: .24, bank: .46 });
+  w.ship.pos.y = 18;
+  const below = [w.target(40, -1.92), w.target(70, 1.92)];
+  w.tick();
+  assert.ok(below.every(t => t.hull === t.hullMax));
+  const [left, right] = w.state.combat.beams;
+  assert.ok(left.from.y - right.from.y > 1.5);
+  const above = [left, right].map(({ from, to }, i) => {
+    const run = to.x - from.x;
+    assert.ok(Math.abs((to.y - from.y) / run - Math.tan(w.ship.pitch)) < 1e-8);
+    assert.ok(Math.abs(Math.hypot(run, to.y - from.y) - def.range) < 1e-7);
+    const x = 40 + 30 * i;
+    const victim = w.target(x, from.z);
+    victim.pos.y = from.y + (x - from.x) * Math.tan(w.ship.pitch);
+    return victim;
+  });
+  const hits = [];
+  w.bus.on('combat:fire', p => hits.push(projectBridgeEvent('combat:fire', p)));
+  w.tick();
+  assert.equal(hits.length, 2);
+  for (const [i, { flat: shot }] of hits.entries()) {
+    assert.equal(shot.contactId, above[i].id);
+    assert.ok(above[i].hull < above[i].hullMax);
+    assert.equal(shot.sourceLocalY, shot.from.y - w.ship.pos.y);
+    assert.equal(shot.contactLocalY, shot.to.y - above[i].pos.y);
+  }
+});
+
+test('a pointer beam hits the higher ship through a clear lane and stamps the entry wound there', () => {
+  const w = world();
+  w.ship.data.weapons[0].defId = 'wpn_beam_laser_m';
+  w.ship._chaseFlight = true;
+  w.ship.pos.y = 19;
+  const high = w.target(76, 0);
+  high.pos.y = 38;
+  const low = w.target(35, 0);
+  Object.assign(w.state.input, { aimWorld: { ...high.pos }, aimIntentActive: true });
+  let seat;
+  w.bus.on('combat:damage', p => { seat = p.beamContact; });
+  w.tick();
+  const [beam] = w.state.combat.beams;
+  assert.equal(beam.contactId, high.id);
+  assert.equal(low.hull, low.hullMax);
+  assert.ok(high.hull < high.hullMax);
+  assert.ok(beam.to.y > 37 && beam.to.y < high.pos.y);
+  assert.ok(Math.abs(beam.to.y - 19 - beam.to.x / 4) < 1e-7);
+  assert.equal(seat.contactLocalY, beam.to.y - high.pos.y);
+});
+
 test('Incinerator is a late-run, continuous thermal battery with its own red presentation',()=>{
   assert.equal(def.rof,0); assert.equal(def.continuous,true); assert.equal(def.damageType,'thermal');
   assert.ok(SWARM_DRAFT_OFFERS.some(o=>o.defId===ID&&o.fromWave===10));

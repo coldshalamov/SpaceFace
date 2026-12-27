@@ -460,7 +460,7 @@ export class HullScorchPool {
 
   // A single short-lived thermal tongue per beam, refreshed in place.
   // No persistent history and no independent sprite emitter on the twin path.
-  workFace(p, local, nx, nz, flash) {
+  workFace(p, local, nx, nz, flash, y = .35, ny = .25) {
     const tick = p.simTick ?? p.tick;
     if (p.beamKey == null || !Number.isSafeInteger(tick)) return;
     let slot = this.slots.find(s => s.alive && s.workKey === p.beamKey
@@ -473,8 +473,8 @@ export class HullScorchPool {
       Object.assign(slot, { workKey: p.beamKey, workLife: p.contactLife, workOwner: p.ownerId, life: .16 });
     }
     if (slot.workTick === tick) return;
-    Object.assign(slot, { workTick: tick, localX: local.x, localY: .35, localZ: local.z,
-      nx, ny: .25, nz, age: .025, heat0: flash, opacity: flash });
+    Object.assign(slot, { workTick: tick, localX: local.x, localY: y, localZ: local.z,
+      nx, ny, nz, age: .025, heat0: flash, opacity: flash });
   }
 
   endCut(key) {

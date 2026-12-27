@@ -13,6 +13,9 @@ export const ACTIVE_COMBAT_BEAM_CAPACITY = 64;
 // exact signed integer outside [-pi, pi]. Unseated rays retain the original
 // layout. Never truncate an id or generation to fit the transport.
 const LIFE_BASE = 2 ** 32;
+// Outside atan2's range and below all contact tags. The endpoints still
+// encode yaw, and a true height of .35 is distinct from the planar lift.
+const SPATIAL_RAY = 4;
 function contactTag(beam) {
   if (!beam.blocked || (beam.thermalContact !== 'material' && beam.thermalContact !== 'shield')
       || !Number.isSafeInteger(beam.contactId) || beam.contactId < 1
@@ -49,12 +52,13 @@ export function fillCombatBeamRows(state, { beams, beamCapacity }) {
     beams[offset + BEAM.WEAPON_KEY] = key;
     beams[offset + BEAM.FROM_X] = beam.from.x;
     const tag = contactTag(beam);
+    const spatial = Number.isFinite(beam.to.y);
     beams[offset + BEAM.FROM_Y] = tag ? beam.contactLocalX : beam.from.y ?? 0.35;
     beams[offset + BEAM.FROM_Z] = beam.from.z;
     beams[offset + BEAM.TO_X] = beam.to.x;
-    beams[offset + BEAM.TO_Y] = tag ? beam.contactLocalZ : beam.to.y ?? 0.35;
+    beams[offset + BEAM.TO_Y] = tag ? beam.contactLocalZ : beam.to.y ?? beam.from.y ?? 0.35;
     beams[offset + BEAM.TO_Z] = beam.to.z;
-    beams[offset + BEAM.DIR] = tag || Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x);
+    beams[offset + BEAM.DIR] = tag || (spatial ? SPATIAL_RAY : Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x));
     beams[offset + BEAM.BURST] = beam.beamBurst;
   }
   return requested;
@@ -118,7 +122,8 @@ export function createCombatBeamDrawView() {
       beam.to.x = rows[at + BEAM.TO_X];
       beam.to.y = tag ? 0.35 : rows[at + BEAM.TO_Y];
       beam.to.z = rows[at + BEAM.TO_Z];
-      beam.dir = tag ? Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x) : dir;
+      beam.spatial = dir === SPATIAL_RAY;
+      beam.dir = tag || beam.spatial ? Math.atan2(beam.to.z - beam.from.z, beam.to.x - beam.from.x) : dir;
       beam.origin = beam.from;
       beam.sequence = frame.sequence;
       beam.tick = frame.coverageTick;

@@ -222,6 +222,7 @@ export function applyReflectedVelocity(body, velocity) {
   } else {
     body.vel = { x: outgoing.x, z: outgoing.z };
   }
+  if (Number.isFinite(velocity?.y) && Number.isFinite(velocity.z)) body.vel.y = quantizeSurface(velocity.y);
   body.rot = Math.atan2(outgoing.z, outgoing.x);
   return body;
 }

@@ -12,8 +12,7 @@ import {
 } from './effectsCause.js';
 import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
 import { readWeaponContact } from '../combat/impactRead.js';
-import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
-import { presentedAlpha } from '../presentedFrameRecord.js';
+import { readPresentedPose } from '../presentedFrameRecord.js';
 import { boltHueFamily, boltHueFor, recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponEffect } from '../../data/vfxProfiles.js';
@@ -135,6 +134,9 @@ export function createWeaponImpactVfxMethods({
       presenter.scorches.endCut(p.beamKey);
       return;
     }
+    const spatial = p.spatial ?? (Number.isFinite(p.contactLocalY)
+      || (Number.isFinite(p.from?.y) && Number.isFinite(p.to?.y)));
+    const hitY = spatial && Number.isFinite(p.to?.y) ? p.to.y : .35;
     // A draw packet can admit the ray without admitting the victim. Only
     // its reported endpoint is usable then. Never leave a retained seam.
     if (!target && !presenter._mesh(p.contactId)) {
@@ -142,27 +144,30 @@ export function createWeaponImpactVfxMethods({
       if (!Number.isFinite(p.to?.x) || !Number.isFinite(p.to?.z) || !Number.isFinite(p.dir)
         || this._tableVfxCulled(p.to.x, p.to.z)) return;
       const end = this._toLocalXZ(p.to.x, p.to.z, this._spawnLocalXZ);
-      presenter.scorches.workFace(p, end, -Math.cos(p.dir), -Math.sin(p.dir),
-        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
+      const dx = p.from?.x - p.to.x, dy = p.from?.y - hitY, dz = p.from?.z - p.to.z;
+      const length = spatial ? Math.hypot(dx, dy, dz) : 0;
+      presenter.scorches.workFace(p, end, length ? dx/length : -Math.cos(p.dir), length ? dz/length : -Math.sin(p.dir),
+        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale, hitY, length ? dy/length : .25);
       return;
     }
     if (!target || target.alive === false || target.occupantGeneration !== p.contactLife) return;
     const meshLife = this.state.render?.meshes?.get(p.contactId)?.userData?.presentationOccupantGeneration;
     if (meshLife != null && meshLife !== p.contactLife) return;
-    const alpha = presentedAlpha(this.state);
-    const centre = presentedAnchorXZ(target, alpha, this._cutCentre ||= {}, -1, this.state);
-    const yaw = presentedAnchorRot(target, alpha, -1, this.state);
+    const centre = readPresentedPose(target, this.state, this._cutCentre ||= { x: 0, y: 0, z: 0, rot: 0 });
+    const yaw = centre.rot;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = c * p.contactLocalX - s * p.contactLocalZ;
     const dz = s * p.contactLocalX + c * p.contactLocalZ;
-    const r = Math.hypot(dx, dz);
+    const y = spatial && Number.isFinite(p.contactLocalY) ? centre.y + p.contactLocalY : hitY;
+    const dy = spatial ? y - centre.y : 0;
+    const r = Math.hypot(dx, dy, dz);
     if (!(r > 1e-5) || this._tableVfxCulled(centre.x + dx, centre.z + dz)) return;
     const local = this._toLocalXZ(centre.x + dx, centre.z + dz, this._spawnLocalXZ);
-    const seat = presenter._captureTargetLocal(p.contactId, local.x, .35, local.z, dx/r, .08, dz/r, 0, 0, 0, p);
+    const seat = presenter._captureTargetLocal(p.contactId, local.x, y, local.z, dx/r, spatial ? dy/r : .08, dz/r, 0, 0, 0, p, spatial);
     if (!seat.attached) {
       presenter.scorches.endCut(p.beamKey);
       if (!presenter._mesh(p.contactId)) presenter.scorches.workFace(p, local, dx/r, dz/r,
-        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
+        resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale, y, spatial ? dy/r : .25);
       return;
     }
     presenter.scorches.cut(p, seat, resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);

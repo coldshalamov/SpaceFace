@@ -5,6 +5,44 @@ import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.j
 import { createCombatBeamDrawView } from '../src/runtime/combatBeamFrames.js';
 import { createCombatTable } from './helpers/combatTableFeed.mjs';
 
+test('a single committed mount switches from a planar seat to a climbing beam and back', t => {
+  const ray = { ownerId: 4, sourceLife: 11, beamBurst: 6, weaponId: 'wpn_beam_laser_m', beamKey: '4:0',
+    from: { x: 8, z: 10 }, to: { x: 11, z: 10 }, blocked: true, thermalContact: 'material',
+    contactId: 21, contactLife: 3, contactLocalX: 2, contactLocalZ: -5 };
+  const state = { combat: { beams: [ray] } };
+  const table = createCombatTable(), view = createCombatBeamDrawView();
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 1 });
+  t.after(() => pool.dispose());
+  function draw(tick) {
+    state.tick = tick;
+    assert.ok(view.applyTable(table.publish(state)));
+    pool.applyCombatFrame({ active: true, epoch: view.epoch, sequence: view.sequence,
+      tick: view.tick, beams: view.beams }, tick / 60, () => null);
+    pool.update(tick / 60, null, null, 0, () => ({ x: 8, y: 0, z: 10 }));
+    return view.beams[0];
+  }
+  const p = pool.geometry.attributes.position;
+  const seat = draw(1);
+  assert.equal(seat.contactId, 21);
+  assert.equal(p.getY(0), Math.fround(.35));
+  ray.from.y = 0;
+  ray.to.y = 4;
+  const beam = draw(2);
+  assert.equal(beam, seat);
+  assert.deepEqual([beam.contactId, beam.contactLife, beam.contactLocalX, beam.contactLocalZ], [null, null, null, null]);
+  assert.equal(beam.dir, 0);
+  assert.deepEqual([p.getY(0), p.getY(2)], [0, 4]);
+  assert.equal(pool.geometry.attributes.aSfAxial.getX(2), 5);
+  ray.to.y = 0;
+  draw(3);
+  assert.equal(p.getY(2), 0);
+  delete ray.from.y;
+  delete ray.to.y;
+  const again = draw(4);
+  assert.equal(again.contactLocalZ, -5);
+  assert.deepEqual([p.getY(0), p.getY(2)], [Math.fround(.35), Math.fround(.35)]);
+});
+
 test('the committed beam moves and cools without compatibility updates, preserving its exact life and clipped endpoint', () => {
   const nativeBeam = { ownerId: 4, sourceLife: 11, beamBurst: 6, weaponId: 'wpn_beam_laser_m', beamKey: '4:0',
     from: { x: 8, z: 10 }, to: { x: 27, z: 10 } };

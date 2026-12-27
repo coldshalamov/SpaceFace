@@ -861,6 +861,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         sourceLife: beam.sourceLife, simTick: state.tick, blocked: true,
         contactId: beam.contactId, contactLife: beam.contactLife,
         contactLocalX: beam.contactLocalX, contactLocalZ: beam.contactLocalZ,
+        ...(beam.contactLocalY == null ? null : { contactLocalY: beam.contactLocalY }),
         thermalContact: armorDamage > 0 || hullDamage > 0 || isEnvironmentalBody(target)
           ? 'material' : shieldDamage > 0 ? 'shield' : null,
       } : null;

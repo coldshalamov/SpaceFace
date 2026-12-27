@@ -294,17 +294,19 @@ export class PersistentCombatBeamPool {
       packetSequence: 0,
       packetTick: -1,
       weaponId: null,
-      sourceLife: null, sourceLocalForward: null, sourceLocalSide: null,
-      blocked: false, contactId: null, contactLife: null, contactLocalX: null, contactLocalZ: null,
+      sourceLife: null, sourceLocalForward: null, sourceLocalSide: null, sourceLocalY: null,
+      blocked: false, contactId: null, contactLife: null, contactLocalX: null, contactLocalZ: null, contactLocalY: null,
       thermalClass: 0, radiance: 1, slotIdx: 0, bearing: 0,
+      thermalSeat: { x: 0, y: 0, z: 0, toX: 0, toY: 0, toZ: 0 },
       fromX: 0,
       fromZ: 0,
       toX: 0,
       toZ: 0,
-      y: 0.35,
+      y: 0.35, toY: 0.35, spatial: false,
       widthMul: 1,
       quadValid: false,
-      quadAx: 0, quadAz: 0, quadBx: 0, quadBz: 0, quadY: 0, quadWidth: 0,
+      across: new THREE.Vector3(),
+      quadAx: 0, quadAz: 0, quadBx: 0, quadBz: 0, quadY: 0, quadToY: 0, quadWidth: 0,
       quadStopping: false, quadThermal: false, quadReduced: false,
       bornAt: -Infinity,
       lastSeen: -Infinity,
@@ -321,6 +323,11 @@ export class PersistentCombatBeamPool {
 
     this._localA = { x: 0, z: 0 };
     this._localB = { x: 0, z: 0 };
+    this._eye = new THREE.Vector3();
+    this._viewMix = 0;
+    this._ray = new THREE.Vector3();
+    this._towardEye = new THREE.Vector3();
+    this._facing = new THREE.Vector3();
     this._color = new THREE.Color();
     // Shared uniform objects: one time base and one accessibility pulse scale for both layers.
     this._beamShaderShared = { time: { value: 0 }, pulse: { value: 1 } };
@@ -409,6 +416,9 @@ export class PersistentCombatBeamPool {
     entry.bearing = Math.atan2(entry.toZ - entry.fromZ, entry.toX - entry.fromX);
     entry.slotIdx = payload.hardpointIdx ?? entry.slotIdx;
     entry.y = finiteOr(from.y, finiteOr(payload.y, 0.35));
+    entry.toY = finiteOr(to.y, entry.y);
+    // A legacy muzzle may have its own lift. Only a measured end makes a spatial ray.
+    entry.spatial = payload.spatial ?? Number.isFinite(to.y);
     entry.widthMul = Math.max(0.5, finiteOr(profile && profile.sizeMul, 1))
       * (Number.isFinite(payload.beamWidthMult) && payload.beamWidthMult > 0 ? payload.beamWidthMult : 1);
     entry.ownerId = payload.ownerId == null ? entry.ownerId : payload.ownerId;
@@ -420,11 +430,13 @@ export class PersistentCombatBeamPool {
     entry.sourceLife = payload.sourceLife ?? null;
     entry.sourceLocalForward = payload.sourceLocalForward ?? null;
     entry.sourceLocalSide = payload.sourceLocalSide ?? null;
+    entry.sourceLocalY = payload.sourceLocalY ?? null;
     entry.blocked = payload.blocked === true;
     entry.contactId = payload.contactId ?? null;
     entry.contactLife = payload.contactLife ?? null;
     entry.contactLocalX = payload.contactLocalX ?? null;
     entry.contactLocalZ = payload.contactLocalZ ?? null;
+    entry.contactLocalY = payload.contactLocalY ?? null;
     entry.lastSeen = finiteOr(timeS, 0);
     const birth = beamBirthGlow(entry.lastSeen - entry.bornAt);
     // Shader arrival supplies the directional load, but the source lip needs enough authored
@@ -489,6 +501,7 @@ export class PersistentCombatBeamPool {
       if (entry.weaponId === 'wpn_incinerator_m' && payload.beamKey == null) continue;
       entry.toX = finiteOr(payload.pos.x, entry.toX);
       entry.toZ = finiteOr(payload.pos.z, entry.toZ);
+      entry.toY = finiteOr(payload.pos.y, entry.toY);
       entry.lastSeen = finiteOr(timeS, entry.lastSeen);
       updated++;
     }
@@ -514,7 +527,7 @@ export class PersistentCombatBeamPool {
    *   turns, instead of stepping. It only moves the drawn origin - the contact end stays exactly
    *   where the simulation put it, so nothing here can invent a hit.
    */
-  update(timeS, toLocal, accessibility = null, cameraFloor = 0, resolveOrigin = null) {
+  update(timeS, toLocal, accessibility = null, cameraFloor = 0, resolveOrigin = null, eye = null, viewMix = 1) {
     // Quiet open flight: capacity walk (prod 16) + shader uniform refresh while
     // activeCount===0 was pure CPU; group.visible already false after last release.
     if (!(this.activeCount > 0)) {
@@ -523,6 +536,11 @@ export class PersistentCombatBeamPool {
     }
     const localize = typeof toLocal === 'function' ? toLocal : identityLocal;
     const socketOf = typeof resolveOrigin === 'function' ? resolveOrigin : null;
+    const mix = viewMix > 0 && Number.isFinite(eye?.x) && Number.isFinite(eye.y) && Number.isFinite(eye.z)
+      ? Math.min(1, viewMix) : 0;
+    const viewChanged = mix !== this._viewMix || (mix > 0 && !this._eye.equals(eye));
+    if (mix > 0 && viewChanged) this._eye.copy(eye);
+    this._viewMix = mix;
     const now = finiteOr(timeS, 0);
     const reducedFlash = !!(accessibility && (
       accessibility.reducedFlash || accessibility.flashOpacityScale < 1
@@ -543,26 +561,42 @@ export class PersistentCombatBeamPool {
       }
       // Thermal sockets carry per-ray local seats; the live resolver must never fall back
       // to a generic single aperture for a twin. Keep last measured geometry on loss.
-      if (socketOf && entry.ownerId != null && !entry.thermalClass) {
+      let ay = entry.y, by = entry.toY;
+      if (entry.stopping && entry.spatial && entry.quadValid) {
+        ay = entry.quadY;
+      } else if (socketOf && entry.ownerId != null && !entry.thermalClass) {
         const socket = socketOf(entry);
         if (socket && Number.isFinite(socket.x) && Number.isFinite(socket.z)) {
-          // XZ ONLY, deliberately. SOCKET_Weapon_Front sits anywhere from y 0.0 to 0.82 depending
-          // on the hull, while the beam quad carries ONE y for all four vertices. Taking the
-          // socket's height would tilt nothing and lift everything: the far end would float off
-          // the contact point and out of the plane the impact owner draws in. The aperture
-          // follows the gun across the deck; the beam stays in the combat plane.
+          // A planar receipt keeps its authored lift even on a raised gun.
+          if (entry.spatial) ay = finiteOr(socket.y, ay);
           entry.fromX = socket.x;
           entry.fromZ = socket.z;
         }
       }
       // Thermal source/target transforms are returned as presentation-only overrides.
       // Keep the authoritative receipt intact for repeated updates and rebases.
-      const thermalPose = entry.thermalClass && !entry.stopping && socketOf
-        && Number.isFinite(entry.sourceLocalForward) ? socketOf(entry) : null;
-      localize(finiteOr(thermalPose?.x, entry.fromX), finiteOr(thermalPose?.z, entry.fromZ), this._localA);
+      let thermalPose = null;
+      if (entry.thermalClass) {
+        // Drain the last displayed ray in world space, even across a rebase.
+        // The resolver reuses one scratch pose for both guns, so copy each pair.
+        thermalPose = entry.thermalSeat;
+        if (!entry.stopping || !entry.quadValid || !entry.quadThermal) {
+          const seat = !entry.stopping && socketOf && Number.isFinite(entry.sourceLocalForward)
+            ? socketOf(entry) : null;
+          thermalPose.x = finiteOr(seat?.x, entry.fromX);
+          thermalPose.y = finiteOr(seat?.y, entry.y);
+          thermalPose.z = finiteOr(seat?.z, entry.fromZ);
+          thermalPose.toX = finiteOr(seat?.toX, entry.toX);
+          thermalPose.toY = finiteOr(seat?.toY, entry.toY);
+          thermalPose.toZ = finiteOr(seat?.toZ, entry.toZ);
+        }
+        ay = thermalPose.y;
+        by = thermalPose.toY;
+      }
+      localize(thermalPose?.x ?? entry.fromX, thermalPose?.z ?? entry.fromZ, this._localA);
       const ax = this._localA.x;
       const az = this._localA.z;
-      localize(finiteOr(thermalPose?.toX, entry.toX), finiteOr(thermalPose?.toZ, entry.toZ), this._localB);
+      localize(thermalPose?.toX ?? entry.toX, thermalPose?.toZ ?? entry.toZ, this._localB);
       const bx = this._localB.x;
       const bz = this._localB.z;
       // Preserve a stable core through the normal route's video downscale as well as fixed stills.
@@ -588,22 +622,51 @@ export class PersistentCombatBeamPool {
       // floor or an origin shift still redraws even on a repeated sim receipt.
       // Time-dependent light runs in the shader independently of the quad.
       const thermal = !!entry.thermalClass;
-      if (entry.quadValid && entry.quadAx === ax && entry.quadAz === az
-          && entry.quadBx === bx && entry.quadBz === bz && entry.quadY === entry.y
+      if (!viewChanged && entry.quadValid && entry.quadAx === ax && entry.quadAz === az
+          && entry.quadBx === bx && entry.quadBz === bz && entry.quadY === ay && entry.quadToY === by
           && entry.quadWidth === width && entry.quadStopping === entry.stopping
           && entry.quadThermal === thermal && entry.quadReduced === reducedFlash) continue;
+      const hadPose = entry.quadValid;
       entry.quadValid = true;
       entry.quadAx = ax; entry.quadAz = az;
       entry.quadBx = bx; entry.quadBz = bz;
-      entry.quadY = entry.y; entry.quadWidth = width;
+      entry.quadY = ay; entry.quadToY = by; entry.quadWidth = width;
       entry.quadStopping = entry.stopping;
       entry.quadThermal = thermal; entry.quadReduced = reducedFlash;
-      const length = Math.max(0.01, Math.hypot(bx - ax, bz - az));
+      const run = Math.hypot(bx - ax, bz - az);
+      const length = Math.max(0.01, by === ay ? run : Math.hypot(run, by - ay));
       this._mark(0, entry.slot);
-      const nx = -(bz - az) / length, nz = (bx - ax) / length;
+      const nx = run > 1e-8 ? -(bz - az) / run : 0, nz = run > 1e-8 ? (bx - ax) / run : 1;
+      const across = entry.across;
+      if (mix > 0) {
+        // One width axis for the entire ray, perpendicular to both its travel
+        // and the sightline. Use the previous side when looking down the bore.
+        const ray = this._ray.set(bx - ax, by - ay, bz - az);
+        const sight = this._towardEye.set(eye.x - ax, eye.y - ay, eye.z - az);
+        const facing = this._facing.crossVectors(ray, sight);
+        if (facing.lengthSq() <= 1e-12 * ray.lengthSq() * sight.lengthSq()) {
+          if (hadPose) facing.copy(across).projectOnPlane(ray);
+          if (!hadPose || facing.lengthSq() < 1e-12) facing.set(nx, 0, nz);
+        }
+        facing.normalize();
+        // The two signs describe the same ribbon. Blend on the short arc
+        // from overhead, then keep vertex order as the eye crosses the ray.
+        const alignment = facing.x * nx + facing.z * nz;
+        // At the horizon either sign is equally close to the old width.
+        // Keep the same one while blending through a shallow dive.
+        if ((hadPose && Math.abs(alignment) < .1 ? facing.dot(across) : alignment) < 0) facing.negate();
+        if (mix < 1) {
+          facing.multiplyScalar(mix);
+          facing.x += nx * (1 - mix);
+          facing.z += nz * (1 - mix);
+          facing.normalize();
+        }
+        if (hadPose && facing.dot(across) < 0) facing.negate();
+        across.copy(facing);
+      } else across.set(nx, 0, nz);
       const start = entry.slot * 4;
-      this._quad(this.core.geometry.attributes.position, start, ax, az, bx, bz, entry.y, nx, nz, width);
-      this._quad(this.halo.geometry.attributes.position, start, ax, az, bx, bz, entry.y - 0.01, nx, nz,
+      this._quad(this.core.geometry.attributes.position, start, ax, ay, az, bx, by, bz, across, width);
+      this._quad(this.halo.geometry.attributes.position, start, ax, ay - 0.01, az, bx, by - 0.01, bz, across,
         width * (thermal ? 4.0 : 3.4));
       // The aperture stays at zero. Both contacts carry true world length
       // so a moving target never stretches the packet wavelength.
@@ -715,12 +778,12 @@ export class PersistentCombatBeamPool {
     }
   }
 
-  _quad(position, start, ax, az, bx, bz, y, nx, nz, width) {
-    const hx = nx * width * 0.5, hz = nz * width * 0.5;
-    position.setXYZ(start, ax + hx, y, az + hz);
-    position.setXYZ(start + 1, ax - hx, y, az - hz);
-    position.setXYZ(start + 2, bx - hx, y, bz - hz);
-    position.setXYZ(start + 3, bx + hx, y, bz + hz);
+  _quad(position, start, ax, ay, az, bx, by, bz, across, width) {
+    const hx = across.x * width * 0.5, hy = across.y * width * 0.5, hz = across.z * width * 0.5;
+    position.setXYZ(start, ax + hx, ay + hy, az + hz);
+    position.setXYZ(start + 1, ax - hx, ay - hy, az - hz);
+    position.setXYZ(start + 2, bx - hx, by - hy, bz - hz);
+    position.setXYZ(start + 3, bx + hx, by + hy, bz + hz);
   }
 
   _mark(binding, slot) {

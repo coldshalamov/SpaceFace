@@ -1,5 +1,6 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
-import { flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
+import { beamPitch, beamTip, flightSocket, isAirborne, launchPitch, solveMountLead } from '../combat/aimAssist.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
 import { entityIndexFresh, registerEntityTag } from '../core/entityQuery.js';
@@ -1615,7 +1616,8 @@ export const weapons = {
     // A continuous beam still originates from its hardpoint facing and gimbal-assists toward aim.
     const twinThermal = def.id === 'wpn_incinerator_m';
     const dir = twinThermal ? (Number.isFinite(e.rot) ? e.rot : 0) : (arcadeAim || pilotAim ? beamAim : this._hardpointDir(e, w, beamAim != null ? beamAim : e.rot, 0));
-    const to = { x: origin.x + Math.cos(dir) * range, z: origin.z + Math.sin(dir) * range };
+    const opponent = arcadeTarget || (!twinThermal && !isPlayerBeam && this._resolveTarget(e));
+    const pitch = twinThermal ? (isAirborne(e) ? e.pitch || 0 : null) : beamPitch(e, origin, opponent, point);
     // RW-01: a siege-class beam pushes its firing hull backward for as long as it holds the beam.
     // Continuous player_maneuver provenance — full strength, braceable through a taut winch line.
     const beamRecoilPerSec = Number(def.recoilImpulsePerSec) || 0;
@@ -1674,14 +1676,15 @@ export const weapons = {
         if (phase === 'begin') {
           twinMeta.beamBurst = this._beamBurstSequence = (this._beamBurstSequence || 0) + 1;
         }
-        const from = origins[side];
-        const endpoint = { x: from.x + Math.cos(dir) * range, z: from.z + Math.sin(dir) * range };
+        const from = flightSocket(e, origins[side]);
+        const endpoint = beamTip(from, dir, range, pitch);
         if (state.combat && Array.isArray(state.combat.beams)) state.combat.beams.push({
           ownerId: e.id, sourceLife: ownerGeneration, sourceTeam: e.team, factionId: e.factionId,
           weaponId: w.defId, from, to: endpoint, dmgType: damageType, dpsThisTick: damage / 2,
           damagePacket: beamDamagePacket(wForPacket, def, damage / 2, damageType, dt),
           beamKey: key, beamBurst: twinMeta.beamBurst, twinThermal: true, hardpointIdx: w.slotIndex, dir, range, phase,
           rayRadius: 0.45,
+          ...(pitch == null ? null : { sourceLocalY: from.y - (e.pos.y || 0) }),
           sourceLocalForward: (from.x - e.pos.x) * Math.cos(dir) + (from.z - e.pos.z) * Math.sin(dir),
           sourceLocalSide: -(from.x - e.pos.x) * Math.sin(dir) + (from.z - e.pos.z) * Math.cos(dir),
         });
@@ -1689,6 +1692,7 @@ export const weapons = {
       // Combat publishes each final ray on the existing fire channel after resolving cover.
       return capLeft;
     }
+    const to = beamTip(origin, dir, range, pitch);
     this._beamFiring.add(beamKey);
     let beamMeta = this._beamActiveMeta.get(beamKey);
     const replacedLife = beamMeta && beamMeta.ownerGeneration !== ownerGeneration;
@@ -1726,7 +1730,7 @@ export const weapons = {
       }
       state.combat.beams.push({
         ownerId: e.id, sourceLife: occupantGenerationOf(e), sourceTeam: e.team, factionId: e.factionId, weaponId: w.defId,
-        from: { x: origin.x, z: origin.z }, to,
+        from: pitch == null ? { x: origin.x, z: origin.z } : { x: origin.x, y: origin.y || 0, z: origin.z }, to,
         dmgType: damageType,
         dpsThisTick: damage,
         damagePacket: beamPacket,
@@ -3766,25 +3770,21 @@ function handleOpticProjectileHit(host, payload) {
   // AttackSpec resolve. Reflect keeps the same body — leave _attackLive for a later non-optic hit.
   if (plan.kind !== 'reflect' && live && host._attackLive.get(projectile) === live) host._attackLive.delete(projectile);
   if (plan.kind === 'prism') spawnOpticChildren(host, book, projectile, plan.rays);
-  if (host.bus) {
-    const pos = payload.pos && Number.isFinite(payload.pos.x)
-      ? { x: payload.pos.x, z: payload.pos.z }
-      : (target.pos ? { x: target.pos.x, z: target.pos.z } : null);
-    host.bus.emit('optic:contact', {
-      kind: plan.kind,
-      reason: plan.reason,
-      materialId: plan.materialId,
-      projectileId: projectile.id,
-      targetId: target.id,
-      ownerId: projectile.ownerId == null ? null : projectile.ownerId,
-      pos,
-      rays: plan.rays ? plan.rays.length : 0,
-      // Set when this contact discharged (or re-discharged) the prism — the cell reads
-      // 'spent' until its quiet stretch completes.
-      spent: plan.spentAt != null,
-    });
-  }
+  emitOpticContact(host.bus, plan, projectile, target, payload.pos);
   return true;
+}
+
+// Beams share the same contact semantics as rounds, including a deck-height hit on an elevated body.
+function emitOpticContact(bus, plan, projectile, target, point, beam = false) {
+  if (!bus) return;
+  const pos = Number.isFinite(point?.x) ? combatEventPosition(point, target.pos?.y)
+    : (target.pos ? combatEventPosition(target.pos) : null);
+  bus.emit('optic:contact', {
+    kind: plan.kind, reason: plan.reason, materialId: plan.materialId,
+    projectileId: projectile.id, targetId: target.id, ownerId: projectile.ownerId ?? null,
+    pos, rays: plan.rays?.length ?? 0, spent: plan.spentAt != null,
+    ...(beam ? { via: 'beam' } : null),
+  });
 }
 
 /**
@@ -3835,20 +3835,7 @@ function handleOpticBeamContact(host, req) {
   }
   if (plan.kind === 'prism') spawnOpticChildren(host, book, pseudo, plan.rays);
   releaseIdleOpticBook(host, book);
-  if (host.bus) {
-    host.bus.emit('optic:contact', {
-      kind: plan.kind,
-      reason: plan.reason,
-      materialId: plan.materialId,
-      projectileId: pseudo.id,
-      targetId: target.id,
-      ownerId: pseudo.ownerId == null ? null : pseudo.ownerId,
-      pos: req.pos ? { x: req.pos.x, z: req.pos.z } : (target.pos ? { x: target.pos.x, z: target.pos.z } : null),
-      rays: plan.rays ? plan.rays.length : 0,
-      spent: plan.spentAt != null,
-      via: 'beam',
-    });
-  }
+  emitOpticContact(host.bus, plan, pseudo, target, req.pos, true);
 }
 
 /**
@@ -4081,7 +4068,7 @@ function measuredIncineratorLanes(row, count) {
   return result;
 }
 
-/** Symmetric front-hull apertures in the simulation plane; each beam remains nose-parallel. */
+/** Symmetric front apertures before roll and pitch. flightSocket applies them to both seats. */
 export function incineratorBeamOrigins(ship, muzzle, ordinal = 0, batteryCount = 1) {
   const dir = Number.isFinite(ship.rot) ? ship.rot : 0;
   const c = Math.cos(dir), s = Math.sin(dir);

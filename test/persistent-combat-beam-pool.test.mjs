@@ -82,6 +82,109 @@ test('persistent combat beams update in place with a bounded two-draw pool', () 
   pool.dispose();
 });
 
+test('a spatial beam follows the muzzle, seats on a zero-height hit and retains vertical width', t => {
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 1 });
+  t.after(() => pool.dispose());
+  const ray = { ownerId: 1, beamKey: '1:0', from: { x: 10, y: 15, z: 3 }, to: { x: 14, y: -6, z: 3 } };
+  pool.upsert(ray, 0);
+  pool.update(.01, identityLocal);
+  const p = pool.geometry.attributes.position;
+  assert.deepEqual([p.getY(0), p.getY(2)], [15, -6]);
+  assert.equal(pool.retarget({ attackerId: 1, pos: { x: 10, y: 0, z: 3 } }, .02), 1);
+  pool.update(.03, identityLocal, null, 0, () => ({ x: 10, y: 17, z: 3 }));
+  assert.deepEqual([p.getY(0), p.getY(2)], [17, 0]);
+  assert.ok(Math.abs(p.getZ(0) - p.getZ(1)) > 0);
+  assert.equal(pool.geometry.attributes.aSfAxial.getX(2), 17);
+  pool.stop(ray, .04);
+  pool.update(.05, identityLocal);
+  assert.deepEqual([p.getY(0), p.getY(2)], [17, 0]);
+});
+
+test('Chase projects a full-width ribbon across level, climbing, forward and vertical rays', t => {
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 1 });
+  t.after(() => pool.dispose());
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 1000);
+  const expected = 1000 / (100 * Math.tan(Math.PI / 6));
+  const projected = mesh => {
+    const v = i => new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i);
+    const a = v(0).lerp(v(3), .5).project(camera);
+    const b = v(1).lerp(v(2), .5).project(camera);
+    return 500 * Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  for (const [label, from, to, mix] of [
+    ['broadside', [-40, 0, 0], [40, 0, 0], 1],
+    ['climbing', [-40, -30, 0], [40, 30, 0], 1],
+    ['forward', [0, 0, 30], [0, 0, -30], 1],
+    ['vertical', [0, -40, 0], [0, 40, 0], 1],
+    ['overhead', [-40, 0, 0], [40, 0, 0], 0],
+  ]) {
+    pool.clear();
+    pool.upsert({ ownerId: 1, from: new THREE.Vector3(...from), to: new THREE.Vector3(...to) }, 0);
+    camera.position.set(0, 100 * (1 - mix), 100 * mix);
+    camera.up.set(0, mix, 1 - mix);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    pool.update(.1, null, null, 2, null, camera.position, mix);
+    assert.ok(Math.abs(projected(pool.core) - expected) < .001, label);
+    assert.ok(Math.abs(projected(pool.halo) - expected * 3.4) < .01, label + ' sheath');
+  }
+});
+
+test('only Chase eye changes tilt a stationary beam and crossing the bore preserves edge order', t => {
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 1, timeoutS: 1 });
+  t.after(() => pool.dispose());
+  pool.upsert({ ownerId: 1, from: { x: 0, z: 0 }, to: { x: 100, z: 0 } }, 0);
+  const eye = new THREE.Vector3(-20, .35, 1);
+  const p = pool.geometry.attributes.position;
+  const draw = mix => {
+    pool.update(.1, null, null, 2, null, eye, mix);
+    return new THREE.Vector3().fromBufferAttribute(p, 0).sub(new THREE.Vector3().fromBufferAttribute(p, 1));
+  };
+  const original = draw(0), version = p.data.version;
+  eye.z = 2;
+  assert.ok(draw(0).equals(original));
+  assert.equal(p.data.version, version);
+  assert.ok(Math.abs(draw(.5).length() - 2) < 1e-5);
+  const edge = draw(1);
+  assert.ok(Math.abs(edge.y) > 1.99);
+  for (const z of [1e-9, 0, -1e-9, -2]) {
+    eye.z = z;
+    assert.ok(draw(1).dot(edge) > 3.99);
+  }
+  assert.ok(draw(0).equals(original));
+});
+
+test('twin thermal beams drain at separate displayed seats across a rebase and slot reuse', t => {
+  const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 2, timeoutS: .14 });
+  t.after(() => pool.dispose());
+  const beam = { ownerId: 1, weaponId: 'wpn_incinerator_m', sourceLocalForward: 2,
+    from: { x: 1, z: 2 }, to: { x: 60, z: 2 } };
+  const first = { ...beam, beamKey: '1:0', hardpointIdx: 0 };
+  const second = { ...beam, beamKey: '1:1', hardpointIdx: 1 };
+  pool.upsert(first, 0);
+  pool.upsert(second, 0);
+  const scratch = {};
+  const seat = e => Object.assign(scratch, { x: 8, z: 14 + e.slotIdx, toX: 72 + e.slotIdx, toZ: 14 + e.slotIdx });
+  const span = slot => {
+    const p = pool.geometry.attributes.position, i = slot * 4;
+    const mid = j => [(p.getX(j) + p.getX(j + 1)) / 2, (p.getZ(j) + p.getZ(j + 1)) / 2];
+    return [...mid(i), ...mid(i + 2)].map(n => Math.round(n * 1000) / 1000);
+  };
+  pool.update(.05, identityLocal, null, 0, seat);
+  assert.deepEqual(span(0), [8, 14, 72, 14]);
+  pool.stop(first, .06);
+  // First explicitly stopped, second timed out. Neither follows a new muzzle.
+  pool.update(.16, (x, z, out) => { out.x = x - 100; out.z = z; }, null, 0,
+    () => assert.fail('a draining ray must not consult the next pose'));
+  assert.deepEqual(span(0), [-92, 14, -28, 14]);
+  assert.deepEqual(span(1), [-92, 15, -27, 15]);
+  pool.clear();
+  pool.upsert(first, 1);
+  pool.stop(first, 1.01);
+  pool.update(1.02, identityLocal);
+  assert.deepEqual(span(0), [1, 2, 60, 2], 'a burst stopped before first draw uses its own receipt');
+});
+
 test('persistent combat beams retire on bounded timeout if a stop event is lost', () => {
   const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 2, timeoutS: 0.1 });
   pool.upsert({ beamKey: 'npc:1', from: { x: 0, z: 0 }, to: { x: 5, z: 5 } }, 2);

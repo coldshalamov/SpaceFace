@@ -8,8 +8,10 @@
 // pass with no optic contact on it, when it rekindles to live crystal.
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { heightSweep } from '../core/physics/projectileSweep.js';
 import { isFloorLawBody } from '../data/arenaFloorLaw.js';
-import { applyReflectedVelocity, reflectVelocity } from '../core/surfaceContact.js';
+import { applyReflectedVelocity } from '../core/surfaceContact.js';
+import { reflectShot } from './surfaceReflection.js';
 import { armAttackContinue, requestAttackContinue } from './attackHit.js';
 
 export const OPTIC_MATERIALS = Object.freeze({
@@ -363,12 +365,18 @@ export function planOpticContact({
     const normal = payload && payload.normal
       ? { x: Number(payload.normal.x) || 0, z: Number(payload.normal.z) || 0 }
       : outwardNormal(target, payload && payload.pos);
+    if (Number.isFinite(payload?.normal?.y)) normal.y = payload.normal.y;
     const remaining = Number.isInteger(projectile.data?.materialBouncesRemaining) ? projectile.data.materialBouncesRemaining : OPTIC_MATERIAL_BOUNCES;
     if (!(remaining > 0)) return { kind: 'absorb', reason: 'material_budget', materialId: material.id };
     const sv = payload?.receipt?.surfaceVelocity || target.vel || { x: 0, z: 0 };
     const incoming = payload?.receipt?.velocity || projectile.vel || { x: 0, z: 0 };
-    const relative = reflectVelocity({ x: incoming.x - (Number(sv.x) || 0), z: incoming.z - (Number(sv.z) || 0) }, normal);
-    const velocity = { x: relative.x + (Number(sv.x) || 0), z: relative.z + (Number(sv.z) || 0) };
+    const vx = Number(sv.x) || 0, vz = Number(sv.z) || 0, vy = Number(sv.y) || 0;
+    const approach = { x: incoming.x - vx, z: incoming.z - vz };
+    if (normal.y != null || incoming.y) approach.y = (incoming.y || 0) - vy;
+    const velocity = reflectShot(approach, normal);
+    velocity.x += vx;
+    velocity.z += vz;
+    if (approach.y != null) velocity.y = (velocity.y || 0) + vy;
     return { kind: 'reflect', reason: 'metal', materialId: material.id, velocity, normal };
   }
   if (response !== 'prism') return null;
@@ -399,6 +407,7 @@ export function planOpticContact({
       heading: origin.heading,
       x: origin.x,
       z: origin.z,
+      ...(center.y ? { y: center.y } : null),
       generation: nextGeneration,
       familyId,
       damageScale: OPTIC_DAMAGE_SCALE,
@@ -440,14 +449,14 @@ export function opticChildSpec(parent, ray) {
   data.damageType = 'energy';
   data.opticFamilyId = ray.familyId;
   data.opticGeneration = ray.generation;
-  data.spawnPos = { x: ray.x, z: ray.z };
+  data.spawnPos = ray.y ? { x: ray.x, y: ray.y, z: ray.z } : { x: ray.x, z: ray.z };
   data.maxDistance = OPTIC_RAY_RANGE;
   data.ownerId = parent ? parent.ownerId : null;
   const heading = ray.heading;
   const speed = OPTIC_RAY_SPEED;
   return {
     type: 'projectile',
-    pos: { x: ray.x, z: ray.z },
+    pos: { ...data.spawnPos },
     vel: { x: Math.cos(heading) * speed, z: Math.sin(heading) * speed },
     rot: heading,
     radius: OPTIC_RAY_RADIUS,
@@ -465,7 +474,9 @@ function placeOutside(projectile, target, normal) {
   const pad = (Number(target && target.radius) || 0) + (Number(projectile && projectile.radius) || 0) + OPTIC_RAY_CLEARANCE;
   const nx = normal && Number.isFinite(normal.x) ? normal.x : 1;
   const nz = normal && Number.isFinite(normal.z) ? normal.z : 0;
-  const length = Math.hypot(nx, nz) || 1;
+  const ny = normal?.y || 0;
+  const length = (ny ? Math.hypot(nx, ny, nz) : Math.hypot(nx, nz)) || 1;
+  if (normal?.y != null) projectile.pos.y = (target.pos.y || 0) + (ny / length) * pad;
   projectile.pos.x = target.pos.x + (nx / length) * pad;
   projectile.pos.z = target.pos.z + (nz / length) * pad;
 }
@@ -482,15 +493,17 @@ export function bindOpticReflectTravel(projectile) {
   const data = projectile.data || (projectile.data = {});
   const px = Number(projectile.pos.x) || 0;
   const pz = Number(projectile.pos.z) || 0;
+  const py = Number(projectile.pos.y) || 0;
   const origin = data.spawnPos;
   let maxDistance = Number(data.maxDistance);
   if (origin && Number.isFinite(origin.x) && Number.isFinite(origin.z) && maxDistance > 0) {
-    const traveled = Math.hypot(px - origin.x, pz - origin.z);
+    const dy = py - (origin.y || 0);
+    const traveled = dy ? Math.hypot(px - origin.x, dy, pz - origin.z) : Math.hypot(px - origin.x, pz - origin.z);
     maxDistance = Math.max(0, maxDistance - traveled);
   } else if (!(maxDistance > 0)) {
     maxDistance = OPTIC_RAY_RANGE;
   }
-  data.spawnPos = { x: px, z: pz };
+  data.spawnPos = py || origin?.y != null ? { x: px, y: py, z: pz } : { x: px, z: pz };
   data.maxDistance = maxDistance;
   // physics treats maxDistance <= 0 as "no limit"; refuse continue instead.
   return maxDistance > 0;
@@ -551,6 +564,11 @@ export function settleOpticContact(projectile, target, payload, book, ctx) {
 // combat owns "what does the ray meet first". When the first body on the ray is an optic
 // surface, weapons settles it through this module with the same book/spend rules as a bolt.
 
+const beamSweep = {};
+function beamHit3d(hit) {
+  return { t: hit.t, pos: { x: hit.x, y: hit.y, z: hit.z }, normal: { x: hit.nx, y: hit.ny, z: hit.nz } };
+}
+
 /**
  * Where a beam segment first crosses an optic body — the ENTRY point on the surface
  * (radius + OPTIC_RAY_RADIUS), not the closest-approach point inside the rock, so a beam
@@ -562,7 +580,19 @@ export function opticBeamHit(beam, target, physics) {
   if (isFloorLawBody(target) && physics?.sweepFloorBody) {
     const hit = {};
     if (!physics.sweepFloorBody(hit, target, beam.from, beam.to, rayRadius)) return null;
+    if (beam.to.y != null) {
+      // A horizontal floor cast at the hover datum omits its redundant Y.
+      hit.y ??= beam.from.y ?? 0;
+      hit.ny ??= 0;
+      return beamHit3d(hit);
+    }
     return { t: hit.t, pos: { x: hit.x, z: hit.z }, normal: { x: hit.nx, z: hit.nz } };
+  }
+  if (beam.to.y != null || target.pos.y) {
+    const hit = beamSweep;
+    const reach = (Number(target.radius) || 0) + rayRadius;
+    if (!heightSweep(hit, target, null, beam.from, beam.to, rayRadius, reach, false)) return null;
+    return beamHit3d(hit);
   }
   const fx = Number(beam.from.x) || 0;
   const fz = Number(beam.from.z) || 0;
@@ -597,13 +627,23 @@ export function opticBeamBolt(beam, contact, owner) {
   const to = beam && beam.to ? beam.to : from;
   const dx = (Number(to.x) || 0) - (Number(from.x) || 0);
   const dz = (Number(to.z) || 0) - (Number(from.z) || 0);
-  const len = Math.hypot(dx, dz) || 1;
+  const spatial = Number.isFinite(to.y);
+  const dy = spatial ? to.y - (from.y || 0) : 0;
+  const len = (dy ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dz)) || 1;
   const pos = contact && contact.pos ? contact.pos : from;
+  const vel = { x: dx / len * OPTIC_RAY_SPEED, z: dz / len * OPTIC_RAY_SPEED };
+  const start = { x: Number(from.x) || 0, z: Number(from.z) || 0 };
+  const point = { x: Number(pos.x) || 0, z: Number(pos.z) || 0 };
+  if (spatial) {
+    point.y = pos.y ?? from.y ?? 0;
+    start.y = from.y || 0;
+    vel.y = dy / len * OPTIC_RAY_SPEED;
+  }
   return {
     id: `beam:${beam && beam.beamKey != null ? beam.beamKey : (beam && beam.ownerId) || 'beam'}`,
     type: 'projectile',
-    pos: { x: Number(pos.x) || 0, z: Number(pos.z) || 0 },
-    vel: { x: (dx / len) * OPTIC_RAY_SPEED, z: (dz / len) * OPTIC_RAY_SPEED },
+    pos: point,
+    vel,
     radius: OPTIC_RAY_RADIUS,
     ownerId: beam && beam.ownerId != null ? beam.ownerId : null,
     team: owner && Number.isFinite(owner.team) ? owner.team : 0,
@@ -616,7 +656,7 @@ export function opticBeamBolt(beam, contact, owner) {
       weaponId: beam && beam.weaponId != null ? beam.weaponId : null,
       opticFamilyId: beam && typeof beam.opticFamilyId === 'string' ? beam.opticFamilyId : undefined,
       opticGeneration: 0,
-      spawnPos: { x: Number(from.x) || 0, z: Number(from.z) || 0 },
+      spawnPos: start,
       maxDistance: OPTIC_RAY_RANGE,
     },
   };

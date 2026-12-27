@@ -4,6 +4,27 @@ import * as THREE from 'three';
 import { CONTACT_MARK_KINDS, HULL_SCORCH_CAPACITY, HullScorchPool } from '../src/render/weapons/contactMarks.js';
 import { planPlayerSurfaceSplash, surfaceResponseKind, PLAYER_SPLASH_QUALITY } from '../src/render/weapons/playerSurfaceSplash.js';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
+import { createWeaponImpactVfxMethods } from '../src/render/vfx/weaponImpactVfx.js';
+
+test('a thermal work face follows the measured hit and a vertical receiver, then restores planar clearance', t => {
+  const scorches = new HullScorchPool(null, { capacity: 4 });
+  t.after(() => scorches.dispose());
+  const beam = { beamKey: 'a', simTick: 1, contactId: 2, contactLife: 3, thermalContact: 'material', blocked: true,
+    contactLocalX: 0, contactLocalZ: 0, contactLocalY: 1, from: { x: 0, y: 16, z: 3 }, to: { x: 0, y: 0, z: 3 }, dir: 0 };
+  let target;
+  const fx = { ...createWeaponImpactVfxMethods({}), state: { settings: {} }, _ent: () => target,
+    _tableVfxCulled: () => false, _toLocalXZ: (x, z) => ({ x, z }),
+    _weaponPresenter: { scorches, _mesh: () => null, _captureTargetLocal: () => ({ attached: false }) } };
+  fx._seatCut(beam);
+  const slot = scorches.slots[0];
+  assert.deepEqual([slot.localY, slot.ny], [0, 1]);
+  target = { pos: { x: 0, y: 18, z: 3 }, occupantGeneration: 3 };
+  fx._seatCut({ ...beam, simTick: 2 });
+  assert.deepEqual([slot.localY, slot.ny], [19, 1]);
+  fx._seatCut({ ...beam, simTick: 3, spatial: false, contactLocalX: 1, contactLocalY: null });
+  assert.deepEqual([slot.localY, slot.ny], [.35, .25]);
+  assert.equal(scorches.slots.filter(s => s.alive).length, 1);
+});
 
 const common = {
   ownerId: 1, playerId: 1, targetType: 'asteroid', targetAlive: true,

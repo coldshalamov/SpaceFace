@@ -14,9 +14,12 @@ export function isPlayerSaucer(entity) {
 /** Seconds into the test flight at which the hall's breaker is pulled: a kick, then for good. */
 export const DISC_BLACKOUT_S = Object.freeze([0.7, 1.05]);
 /** The disc has no nose. Its emitters ride the rim to face the aim: a ray each side, the battery between. */
-export function discEmitter(pos, radius, bearing, slot) {
+export function discEmitter(pos, radius, bearing, slot, out = {}) {
   const at = bearing + (slot === 0 ? -0.36 : slot === 1 ? 0.36 : 0), reach = radius * 0.86;
-  return { x: pos.x + Math.cos(at) * reach, z: pos.z + Math.sin(at) * reach, y: 0 };
+  out.x = pos.x + Math.cos(at) * reach;
+  out.z = pos.z + Math.sin(at) * reach;
+  out.y = 0;
+  return out;
 }
 /** Prevent paying for conventional drives or boost verbs this ship cannot use. */
 export function saucerFittingRefusal(hullId, def) {

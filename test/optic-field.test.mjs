@@ -632,6 +632,37 @@ test('visited diamond keys treat number and string ids as the same surface', () 
   assert.equal(again.reason, 'spent');
 });
 
+test('a descending bolt reflects off raised metal in its moving frame and spends altitude as range', () => {
+  const metal = makeEntity({ id: 3, type: 'asteroid', pos: { x: 0, z: 0 },
+    radius: 16, collides: true, data: { opticMaterial: 'metal' } });
+  metal.pos.y = 12;
+  metal.vel.y = 2;
+  const energy = bolt(4, 0, 0, 0);
+  energy.pos.y = 30;
+  energy.vel.y = -30;
+  energy.data.spawnPos.y = 40;
+  energy.data.maxDistance = 40;
+  const plan = settleOpticContact(energy, metal,
+    { pos: { x: 0, y: 29, z: 0 }, normal: { x: 0, y: 1, z: 0 } }, book());
+  assert.equal(plan.kind, 'reflect');
+  assert.equal(energy.vel.y, 34);
+  assert.ok(energy.pos.y > 29);
+  assert.equal(energy.data.spawnPos.y, energy.pos.y);
+  assert.equal(energy.data.maxDistance, energy.pos.y);
+});
+
+test('a raised diamond sends all eight rays out at its own height', () => {
+  const crystal = diamond(3, 0, 0), parent = bolt(4, 0, 0, 300);
+  crystal.pos.y = 12;
+  const plan = settleOpticContact(parent, crystal, { pos: { x: 0, y: 25, z: 0 } }, book());
+  assert.equal(plan.rays.length, 8);
+  for (const ray of plan.rays) {
+    const child = makeEntity(opticChildSpec(parent, ray));
+    assert.equal(child.pos.y, 12);
+    assert.equal(child.data.spawnPos.y, 12);
+  }
+});
+
 test('metal reflect keeps the same body alive through the physics retire handshake', () => {
   const metal = makeEntity({
     id: 3, type: 'asteroid', pos: { x: 0, z: 0 }, radius: 16, collides: true,

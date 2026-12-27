@@ -1704,8 +1704,7 @@ export const combat = {
         const wall = interceptSegment(state, PYLON_CONTACT.BEAM, beam.ownerId, ax, az, beam.to.x, beam.to.z, 0,
           { fallbackTeam: beam.sourceTeam ?? owner?.team, sourceLife: beam.sourceLife === undefined ? occupantGenerationOf(owner) : beam.sourceLife });
         if (wall && wall.t < (bestE ? bestT : Infinity) && wall.t < (opticE ? opticT : Infinity)) {
-          beam.to.x = ax + dx * wall.t;
-          beam.to.z = az + dz * wall.t;
+          stopBeam(beam, wall.t);
           acceptIntercept(state, wall, PYLON_CONTACT.BEAM, { damage: beam.dpsThisTick }, beam.ownerId);
           if (beam.twinThermal) { beam.thermalContact = 'shield'; beam.blocked = true; }
           continue;
@@ -1717,8 +1716,7 @@ export const combat = {
         if (!admitted) {
           // Budget exhaustion delays the physical response, never makes solid cover transparent.
           const contactT = opticE ? opticT : bestT;
-          beam.to.x = ax + dx * contactT;
-          beam.to.z = az + dz * contactT;
+          stopBeam(beam, contactT);
           // Do not show a material burning until promotion and the damage/heat owner accepts it.
           if (beam.twinThermal) beam.blocked = true;
           continue;
@@ -1739,14 +1737,14 @@ export const combat = {
           // The surface ate the ray — the beam ends at the contact, never reaching hulls past it.
           beam.to.x = opticHit.pos.x;
           beam.to.z = opticHit.pos.z;
+          if (beam.to.y != null) beam.to.y = opticHit.pos.y;
           continue;
         }
       }
       if (bestE) {
         // Presentation and damage end at the same skin. The previous center projection drew
         // the ray through cover (and could hit a small hull behind a larger, nearer surface).
-        beam.to.x = ax + dx * bestT;
-        beam.to.z = az + dz * bestT;
+        stopBeam(beam, bestT);
         beam.blocked = true;
         beam.contactId = bestE.id;
         beam.contactLife = occupantGenerationOf(bestE);
@@ -1754,6 +1752,7 @@ export const combat = {
         const cx = beam.to.x - bestE.pos.x, cz = beam.to.z - bestE.pos.z;
         beam.contactLocalX = cx * Math.cos(yaw) + cz * Math.sin(yaw);
         beam.contactLocalZ = -cx * Math.sin(yaw) + cz * Math.cos(yaw);
+        if (beam.to.y != null) beam.contactLocalY = beam.to.y - (bestE.pos.y || 0);
         const result = this.onHit({
           beamContact: beam.twinThermal ? null : beam,
           targetId: bestE.id,
@@ -1768,7 +1767,7 @@ export const combat = {
             damageType: beam.dmgType || 'energy', pos: beam.to, approach: { x: dx, z: dz } }),
           weaponId: beam.weaponId || null,
           ...(beam.twinThermal ? { origin: { kind: 'weapon', id: beam.weaponId, beamKey: beam.beamKey } } : null),
-          pos: { x: beam.to.x, z: beam.to.z },
+          pos: { ...beam.to },
         });
         beam.thermalContact = result?.armorDamage > 0 || result?.hullDamage > 0 || isEnvironmentalBody(bestE)
           ? 'material' : result?.shieldDamage > 0 ? 'shield' : null;
@@ -1795,6 +1794,7 @@ export const combat = {
         sourceLife: beam.sourceLife, sourceLocalForward: beam.sourceLocalForward, sourceLocalSide: beam.sourceLocalSide,
         blocked: beam.blocked === true, contactId: beam.contactId ?? null, contactLife: beam.contactLife ?? null,
         contactLocalX: beam.contactLocalX ?? null, contactLocalZ: beam.contactLocalZ ?? null,
+        ...(beam.to.y == null ? null : { sourceLocalY: beam.sourceLocalY, contactLocalY: beam.contactLocalY ?? null }),
         simTick: state.tick,
       });
     }
@@ -1804,6 +1804,13 @@ export const combat = {
 // Scratch origin for the beam sweep's friendly-fire admission read (consumed synchronously).
 const BROOD_BEAM_RADIUS = 3;
 const BEAM_ADMISSION_ORIGIN = { kind: 'weapon', id: null, weaponId: null };
+
+// Every receiver, including a refused field admission, clips the same segment.
+function stopBeam({ from, to }, t) {
+  to.x = from.x + (to.x - from.x) * t;
+  to.z = from.z + (to.z - from.z) * t;
+  if (to.y != null) to.y = (from.y || 0) + (to.y - (from.y || 0)) * t;
+}
 
 function beamEnvironmentCandidates(host, state, beam, dx, dz, len2, radius, disc) {
   const ax = beam.from.x, az = beam.from.z;
