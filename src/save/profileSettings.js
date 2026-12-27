@@ -64,8 +64,8 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   orbitAssistStrength: (g) => g.orbitAssistStrength,
   targetAssistStrength: (g) => g.targetAssistStrength,
   damageNumbers: (g) => g.damageNumbers !== false,
-  // Settings → Gameplay → "Big swarm". Off unless the player turns it on.
-  lightSwarm: (g) => g.lightSwarm === true,
+  // Settings → Gameplay → "Big swarm". Saved only once the player turns it on.
+  lightSwarm: (g) => (g.lightSwarm === true ? true : undefined),
   stuntMoments: (g) => (g.stuntMoments === 'cinematic' ? 'cinematic' : 'flow'),
   stuntMomentsDefaultVersion: (g) => Number.isSafeInteger(g.stuntMomentsDefaultVersion) ? g.stuntMomentsDefaultVersion : undefined,
   gameSpeed: (g) => normalizeGameSpeed(g.gameSpeed),

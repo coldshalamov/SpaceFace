@@ -601,7 +601,7 @@ export const swarmElites = {
 
   _stampBody(state, run, e) {
     const data = entityData(e);
-    if (!data || data.runCohort !== 'survival') return;
+    if (!data || data.runCohort !== 'survival' || data.lightRow) return;
     const threats = run.telemetry && Array.isArray(run.telemetry.threats) ? run.telemetry.threats : [];
     this._stampAffix(state, run, e, swarmAffixFromWave(threats));
   },

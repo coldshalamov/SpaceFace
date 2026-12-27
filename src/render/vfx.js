@@ -4576,6 +4576,8 @@ export const vfx = {
   // the beat; eligibility lives in arrivalRead.js (pure, headless-tested).
   _onShipDropIn(p) {
     const entity = p && p.entity;
+    // A light enemy taken by the Rope was already on screen: no arrival flash.
+    if (entity?.data?.lightRow) return;
     const plan = arrivalReadForSpawn(entity, {
       simTime: this._causeNow(),
       sectorEnteredAtT: this._dropInEnteredAtT,
@@ -5711,6 +5713,8 @@ export const vfx = {
     // The intact Counterweight bodies also retire silently after scoring.
     const reason = p?.reason;
     if (reason === 'save_restore' || reason === 'run_reset' || reason === 'counterweight_retire') return;
+    // A grabbed light body going back to its row (or cleared with it) is not a death.
+    if (reason === 'light_row' || reason === 'light_reset') return;
     if (!this._scene) return;
     const t = p.type;
     if (t === 'wreck' && reason === 'combat_killed') return;

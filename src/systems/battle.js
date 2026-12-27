@@ -4,6 +4,8 @@
 import { createLightTable } from '../core/battle/lightTable.js';
 import { createPackFront } from '../core/battle/packFront.js';
 import * as L from '../core/battle/battleLayout.js';
+import { bindLightGrab } from '../core/battle/lightGrab.js';
+import { createLightBodies } from './lightBodies.js';
 import { buildLightKinds } from '../data/lightKinds.js';
 import { BROOD_LEECHER_BRAKE_ACCEL, BROOD_PLASMA_TYPE, BROOD_PLAYER_RAM_SPEED,
   BROOD_PLOW_MIN_MASS, BROOD_PLOW_MIN_SPEED, BROOD_CHARGER_SHOVE_DV, BROOD_CHARGER_SLAM_DAMAGE } from '../data/swarmBrood.js';
@@ -77,6 +79,11 @@ export const battle = {
     this._hurt = new Map();
     this._hurtAt = 0;
     this._unsubs = [];
+    /** How a body grabbed out of the table died, for the kill row told at the next reap. */
+    this._how = new Map();
+    /** Rows the Rope or telekinesis hold as full bodies. */
+    this.bodies = createLightBodies(this);
+    bindLightGrab(ctx.state, this.bodies);
     this.pack = createPackFront({
       table: () => this._table,
       brood: () => this.helpers.brood || null,
@@ -85,6 +92,7 @@ export const battle = {
       getEntity: (id) => this.state.entities?.get?.(id) || null,
       spawn: (request) => this._enqueue(request),
       queued: () => this._queue.length,
+      held: () => this.bodies.heldEnemies(),
     });
     this.helpers.pack = this.pack;
     /** Lasting areas on the rows: each owner sets one source, asked every step that rows are alive. */
@@ -109,6 +117,8 @@ export const battle = {
     this._hurt.clear();
     this._hurtAt = 0;
     this._epoch = (this._epoch || 0) + 1;
+    this.bodies?.reset();
+    this._how?.clear();
     this._table?.reset(this._seed());
     if (this.state?.battle) this._publish();
   },
@@ -127,6 +137,7 @@ export const battle = {
     const table = this._ensureTable();
     table.follow(signature.pos.x, signature.pos.z);
     table.begin();
+    this.bodies.settle();
     this._writeSettings(table, dt, state, player, signature);
     this._writeOutside(table, state, player, signature);
     this._writeZones(table, state);
@@ -140,7 +151,7 @@ export const battle = {
   _publish() {
     const t = this._table;
     const out = this.state.battle ||= { enemies: 0, queued: 0, origin: { x: 0, z: 0 } };
-    out.enemies = t?.enemies() || 0;
+    out.enemies = (t?.enemies() || 0) + (this.bodies?.heldEnemies() || 0);
     out.queued = this._queue.length;
     out.origin.x = t?.origin.x || 0;
     out.origin.z = t?.origin.z || 0;
@@ -370,12 +381,13 @@ export const battle = {
         const died = meta[c];
         if (a !== L.C_CLEAR && died && died.role !== 'none') {
           dead.push({ kind: died.id, cause: CAUSE_NAMES[a] || 'direct', credited: b > 0, x: wx, z: wz,
-            how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || null : null,
+            how: b > 0 && a === L.C_CRASH ? how.get(`${slot}:${gen}`) || this._how.get(`${slot}:${gen}`) || null : null,
             key: `light:${slot}:${gen}`, level: died.level, threat: died.threat, role: died.role,
             factionId: died.factionId, bountyCr: died.bountyCr, shipClass: died.shipClass, mass: died.mass });
         }
       }
     });
+    this._how.clear();
     if (dead.length && this._epoch === epoch) this._tellKills(dead);
   },
 

@@ -44,6 +44,7 @@ export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { hitContactGeometry, publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
@@ -573,6 +574,11 @@ export const tetherGameplay = {
       }
     }
     if (marked && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
+    // The view picks meshes only. A pointer squarely on a light enemy means it, not the hull the view snapped to.
+    if (marked?.pointerPick) {
+      const picked = lineTarget(state, marked.targetId);
+      if (picked && !picked.lightRow && lightGrabOf(state)?.under(captured.aim, picked)?.lightRow) marked = null;
+    }
     let selectionReceipt = marked ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
     const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
@@ -670,6 +676,15 @@ export const tetherGameplay = {
     if (target.fieldResident) {
       target = promoteAsteroidFieldRock(state, target.id, this.helpers, 'tether') || target;
     }
+    if (target.lightRow) {
+      target = lightGrabOf(state)?.take(target.id);
+      // No room for another full ship: the row flies on and the press is refused like any other.
+      if (!target) {
+        this.bus.emit('tether:latchDenied', { reason: 'create_failed', ...lineActionFields });
+        this._sayRoverRefused(drillIntent, 'create_failed');
+        return;
+      }
+    }
 
     // Both ends leave the tether socket, or the measured hardpoint when the body has no socket.
     const attachWorlds = contextualAttachmentWorlds(player, target, latch.targetWorld);
@@ -680,6 +695,8 @@ export const tetherGameplay = {
       ...attachWorlds,
     });
     if (!result || !result.ok || !result.attachment) {
+      // No joint, no reason to stay a full ship.
+      if (target.data?.lightRow) lightGrabOf(state)?.giveBack(target.id);
       // Passthrough of the attachment authority's existing result.reason (e.g. owner_attachment_limit).
       this.bus.emit('tether:latchDenied', {
         reason: (result && result.reason) || 'create_failed',
@@ -823,6 +840,13 @@ export const tetherGameplay = {
     }
     if (target.fieldResident) {
       target = promoteAsteroidFieldRock(state, target.id, this.helpers, 'tether') || target;
+    }
+    if (target.lightRow) {
+      target = lightGrabOf(state)?.take(target.id);
+      if (!target) {
+        this._denyTwinBridle(state, 'create_failed');
+        return true;
+      }
     }
 
     const receiptId = nearestOnly ? null : (state.masslineAcquisition && state.masslineAcquisition.id) || null;
@@ -1363,6 +1387,9 @@ export const tetherGameplay = {
       for (const rock of queryAsteroidField(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
         this._fieldTargetScratch ||= [])) appendExactCandidate(entities, rock);
     }
+    const rows = lightGrabOf(state);
+    rows?.near(player.pos, maxLength + COMMAND_ACQUIRE_PAD, entities);
+    if (fallback?.aim?.active) rows?.near(fallback.aim, maxLength, entities);
     const obstacles = collectAcquisitionObstacles(this, state, player, entities, maxLength);
     const aim = fallback?.aim;
     const point = aim?.active && Number.isFinite(aim.x) && Number.isFinite(aim.z) ? aim : player.pos;

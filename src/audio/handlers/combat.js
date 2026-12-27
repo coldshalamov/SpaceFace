@@ -692,6 +692,8 @@ export const combatHandlers = {
     // teardown bookkeeping — they are not deaths: skip the explosion voices + station hush that
     // would otherwise burst behind the loading veil against the old player position.
     if (p.reason === 'run_reset' || p.reason === 'combat_killed') return;
+    // Nor is a grabbed light body going back to its row.
+    if (p.reason === 'light_row' || p.reason === 'light_reset') return;
     // The combat fireball owns its kill voice. This path covers other physical removals of
     // drones, wrecks and stations. Asteroids have their own asteroid:destroyed handler.
     if (p.type === 'drone' || p.type === 'wreck' || p.type === 'station') {

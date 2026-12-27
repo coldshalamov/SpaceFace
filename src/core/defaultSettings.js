@@ -50,8 +50,6 @@ export function defaultSettings() {
       // This is the one damage-numbers key: floatingText suppresses on `=== false`.
       damageNumbers: true,
       difficulty: 'standard',
-      // The big light swarm in Swarm rounds. Off until the owner has flown it.
-      lightSwarm: false,
       pauseOnFocusLoss: true,
       physicsBackend: 'rapier-dynamic',
       aiBackend: 'sg06-tactical',

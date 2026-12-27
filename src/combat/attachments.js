@@ -623,7 +623,8 @@ export function createAttachmentService(context) {
       actionInstanceId: spec.actionInstanceId || null,
       tetherPolicy: effectiveTetherPolicy(def, controller || owner, state),
     };
-    const physicsResult = createPhysicsAttachment(attachment, def);
+    // A body grabbed out of the light swarm was born this tick: the joint has to admit it itself.
+    const physicsResult = createPhysicsAttachment(attachment, def, target.data?.lightRow ? target : null);
     if (!physicsResult.ok) return fail(physicsResult.reason, physicsResult.error);
     attachment.physicsHandle = serializableHandle(physicsResult.physicsHandle);
     state.combat.attachments.byId[id] = attachment;

@@ -1106,6 +1106,8 @@ export const save = {
       const isPlayer = e.id === state.playerId;
       // A defeated wreck must still serialize. Skipping it writes player:null and poisons the slot.
       if (!isPlayer && !e.alive && !stuntBodies.has(e.id)) continue;
+      // A grabbed row's body is never saved: the table it belongs to is not.
+      if (e.data?.lightRow) continue;
       const finiteRef = !isPlayer && ceresWorkfleetEntityRef(e);
       if (finiteRef) {
         ceresWorkfleetRefs.set(ceresWorkfleetRefKey(finiteRef), { saveId: String(e.id),

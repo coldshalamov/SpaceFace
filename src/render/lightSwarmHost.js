@@ -3,6 +3,7 @@
 import { createLightSwarm } from './lightSwarm.js';
 import { createLightCrowd, readLightCrowd } from './lightCrowd.js';
 import { ensureLightHullBytes, lightHullBytes } from './lightHulls.js';
+import { lightPieceMesh } from './lightPieceMesh.js';
 import { bigSwarmOn } from '../core/bigSwarmFlag.js';
 
 // The light swarm's meshes live as long as this renderer generation. A rebuilt renderer makes them again from
@@ -33,9 +34,13 @@ export async function warmLightSwarmBehindShell(owner, isActive, warn) {
     if (!live()) return;
     const swarm = ensureLightSwarm(owner, warn);
     swarm?.setHulls(bytes);
-    await swarm?.warm((mesh) => state.render.compileObjectPipelines(mesh, {
+    const compile = (mesh) => state.render.compileObjectPipelines(mesh, {
       explicit: true, openingRequired: true, debugBy: 'light-swarm', isActive: live,
-    }));
+    });
+    await swarm?.warm(compile);
+    // A grabbed wreck piece is one plain mesh with its own program.
+    const piece = lightPieceMesh({ radius: 1, data: { lightRow: { slot: 0 } } });
+    if (piece) await compile(piece);
   } catch (error) {
     warn('light-swarm-warm-failed', '[render] light swarm warm failed', error);
   }

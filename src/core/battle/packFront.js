@@ -28,6 +28,7 @@ const causeOf = (cause) => cause === 'explosive' ? L.C_BLAST : cause === 'collis
  * @param {Function} io.getEntity (id) => entity
  * @param {Function} io.spawn     queue one light enemy
  * @param {Function} io.queued    how many wait to be born
+ * @param {Function} [io.held]    enemies a full body is playing (roped or lifted)
  */
 export function createPackFront(io) {
   const struckBy = new WeakMap();
@@ -299,8 +300,8 @@ export function createPackFront(io) {
     any: () => !!active(),
     /** Queue a light enemy: {enemyId, x, z, vx?, vz?, hx?, hz?, swarm?}. Born at the next step. */
     spawn: (request) => io.spawn(request),
-    /** Light enemies alive or waiting to be born. The Brood keeps its own count. */
-    count: () => (io.table()?.enemies() || 0) + io.queued(),
+    /** Light enemies alive, grabbed or waiting to be born. The Brood keeps its own count. */
+    count: () => (io.table()?.enemies() || 0) + io.queued() + (io.held?.() || 0),
   };
   return pack;
 }

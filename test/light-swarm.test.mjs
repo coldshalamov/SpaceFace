@@ -362,6 +362,8 @@ test('renderer: the loading screen warms every mesh, and only when the big swarm
   owner.state.settings.gameplay.lightSwarm = true;
   await warmLightSwarmBehindShell(owner, undefined, warn);
   assert.deepEqual(warnings, []);
-  assert.equal(seen.length, owner._lightSwarm.meshes().length);
+  // Every swarm mesh, and the one a grabbed wreck piece is drawn with.
+  assert.equal(seen.length, owner._lightSwarm.meshes().length + 1);
+  assert.ok(seen.includes('sf-light-grabbed-piece'));
   for (const name of LIGHT_SKIN_NAMES.filter(Boolean)) assert.ok(seen.includes(`sf-light-${name}`), name);
 });

@@ -222,7 +222,8 @@ function survivalRunIsLive(state) {
 
 function onRoleSpawn(payload) {
   const entity = payload && payload.entity;
-  if (!entity) return;
+  // A grabbed row's body is the same enemy, not an arrival.
+  if (!entity || entity.data?.lightRow) return;
   const state = boundCtx && boundCtx.state;
   if (!survivalRunIsLive(state) && !(entity.data && entity.data.runRole)) return;
   const beforeAnchor = !!(entity.data && entity.data.fieldAnchor);

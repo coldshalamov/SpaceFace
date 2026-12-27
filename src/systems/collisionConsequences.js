@@ -1154,6 +1154,8 @@ export const collisionConsequences = {
   _maybeTearOffPlating(target, receipt, damageResult, tick) {
     if (!damageResult || damageResult.ok !== true || target.alive === false) return;
     if (!DAMAGEABLE_MOTION.has(target.type)) return;
+    // A grabbed light body breaks into its row's own pieces, or it would leave salvage behind when it goes back.
+    if (target.data?.lightRow) return;
     const debrisCount = Math.max(0, Number(receipt.debrisCount) || 0);
     if (debrisCount < TEAROFF_MIN_DEBRIS_COUNT) return;
     spawnCollisionTearOff(this, {

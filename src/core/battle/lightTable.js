@@ -6,7 +6,8 @@ import * as L from './battleLayout.js';
 /** Shared blocks every export takes: a pointer and a length for each of the twelve. */
 const SHARED_ARGS = 24;
 const REQUIRED = Object.freeze({ reset: 1, shift: 2, begin: 0, spawn: 8, grid: 0, disc: 3, nearest: 3, think: 0, attack: 0,
-  zones: 0, collide: 0, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5 });
+  zones: 0, collide: 0, move: 0, shots: 0, status: 0, reap: 0, hit: 5, push: 5,
+  hold: 1, release: 8, free: 1 });
 /** Seconds a shove stays the pilot's: the same claim hurt() gives a wound (layout.blood). */
 const CREDIT_S = 5;
 
@@ -72,6 +73,10 @@ export function createLightTable({ kinds, seed = 1 } = {}) {
     spawn(kind, cls, x, z, vx = 0, vz = 0, hx = 1, hz = 0) {
       return world.call.spawn(kind, cls, x - origin.x, z - origin.z, vx, vz, hx, hz);
     },
+    /** A full body takes the row over: no pass sees it until release. */
+    hold: (slot) => world.call.hold(slot),
+    release: (slot, { x, z, vx, vz, hx, hz, hull }) => world.call.release(slot, x - origin.x, z - origin.z, vx, vz, hx, hz, hull),
+    free: (slot) => world.call.free(slot),
     /** Slots of live rows touching a disc, as of the last grid. */
     disc(x, z, r) {
       const count = world.call.disc(x - origin.x, z - origin.z, r);

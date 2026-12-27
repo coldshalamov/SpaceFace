@@ -106,10 +106,13 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
 @export("bt_hold") pub fn hold(mut h: [u32], f: [f32], b: [f32], mut u: [u32], k: [f32], o: [f32], q: [f32], z: [f32], mut e: [f32], g: [u32], c: [f32], p: [f32], slot: u32) {
     let n = h[H_BCAP].to_u64()
     let i = slot.to_u64()
-    if slot < h[H_BHIGH] && u[CLASS * n + i] == ENEMY {
+    let class = if slot < h[H_BHIGH] { u[CLASS * n + i] } else { 0 }
+    if class == ENEMY || class == PIECE {
         let_go(mut h, b, mut u, mut e, i)
         u[CLASS * n + i] = HELD
-        h[H_ENEMIES] -= 1
+        // NEXT only chains free rows, so while held it remembers what to give back.
+        u[NEXT * n + i] = class
+        if class == ENEMY { h[H_ENEMIES] -= 1 }
     }
 }
 
@@ -118,9 +121,9 @@ pub fn free_row(mut h: [u32], mut u: [u32], i: u64) {
     let n = h[H_BCAP].to_u64()
     let i = slot.to_u64()
     if slot < h[H_BHIGH] && u[CLASS * n + i] == HELD {
-        u[CLASS * n + i] = ENEMY
+        u[CLASS * n + i] = u[NEXT * n + i]
         u[PHASE * n + i] = IDLE
-        h[H_ENEMIES] += 1
+        if u[CLASS * n + i] == ENEMY { h[H_ENEMIES] += 1 }
         b[X * n + i] = x
         b[Z * n + i] = z0
         b[VX * n + i] = vx

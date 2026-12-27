@@ -1,4 +1,5 @@
 import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
+import { lightPieceMesh } from './lightPieceMesh.js';
 import { buildHangingGong, buildHeckler, buildIronJaw, buildJanitor, buildVolatileDrum } from './foundryRoundProps.js';
 import { buildAdventureProp } from './adventurePropVisuals.js';
 export { buildFoundryBillet } from './foundryBillet.js';
@@ -4086,7 +4087,7 @@ function buildProjectile(e) {
     const { family, core: color, sheath: fringe } = boltHueFor(e.team);
     const isTorpedo = presentation.variant === 'torpedo' || wid.includes('torpedo');
     const key = 'proj:shell:' + (isTorpedo ? 'torpedo:' : 'missile:') + family;
-    const body = new THREE.Mesh(getGeometry(key, () => motorCasing(isTorpedo, hue.family)), gunSteelMaterial);
+    const body = new THREE.Mesh(getGeometry(key, () => motorCasing(isTorpedo, family)), gunSteelMaterial);
     body.scale.setScalar(R);
     body.name = 'ProjectileMissileBody';
     g.add(body);
@@ -8011,6 +8012,8 @@ export function createVisualFactory({
             return stampBuiltVisual(residentActor('masslineSnareAnchor', endpoint, e, () => buildMasslineSnareAnchorShape(endpoint), bindMasslineSnareAnchor));
           }
           case 'wreck': {
+            const piece = lightPieceMesh(e);
+            if (piece) return stampBuiltVisual(piece);
             const file = wreckPackagedFile(e);
             return stampBuiltVisual(readyPackagedWreck(readyBodies, file, e)
               || attachPackagedBody(freezeStaticPresentation(buildWreck(e), { merge: false }), file, e, readyBodies));

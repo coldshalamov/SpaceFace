@@ -23,6 +23,6 @@ test('the launch flag survives the new-game boot in the sim', async (t) => {
     await new Promise((ok) => setImmediate(ok));
     await h.send(4);
   }
-  assert.equal(h.state.settings.gameplay.lightSwarm, false);
+  assert.ok(!h.state.settings.gameplay.lightSwarm);
   assert.ok(wave._light?.total > 0);
 });

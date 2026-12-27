@@ -2,6 +2,7 @@
 // combat system: the damage pipeline (shield→armor→hull), shield/cap regen, death + loot +
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
+import { lightGrabOf } from '../core/battle/lightGrab.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
 import { STATION_PART_DEFS } from '../data/stationLife.js';
@@ -999,6 +1000,8 @@ export const combat = {
       return;
     }
     if (!t.alive) return;
+    // A body grabbed out of the light swarm dies as its row: paid and counted once, by the light rules.
+    if (d.lightRow && lightGrabOf(state)?.died(t, killerId, lethal)) return;
     if (d.orbitHeld && !lethal.shattered && this.registry?.get('telekinesis')?.shatterOrbitPlate(t) === false) {
       t.hull = 1;
       return;

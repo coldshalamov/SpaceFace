@@ -253,14 +253,14 @@ test('a ram, a throw and a chain earn style acts; a lone shot does not', () => {
 test('?bigSwarm=1 turns the swarm on for the launch and never reaches the profile', () => {
   const state = createGameState(3);
   const writes = [];
-  assert.equal(state.settings.gameplay.lightSwarm, false);
+  assert.ok(!state.settings.gameplay.lightSwarm);
   assert.equal(applyBigSwarmFlag(state, '?bigSwarm=0', () => writes.push(1)), false);
   assert.equal(bigSwarmOn(state.settings), false);
   assert.equal(applyBigSwarmFlag(state, '?bigSwarm=1', (s, key, value) => writes.push([key, value])), true);
   assert.equal(bigSwarmOn(state.settings), true);
   assert.deepEqual(writes, [['settings.gameplay.bigSwarmLaunch', true]]);
   const saved = profileSettingsSnapshot(state.settings).gameplay;
-  assert.equal(saved.lightSwarm, false);
+  assert.ok(!saved.lightSwarm);
   assert.equal('bigSwarmLaunch' in saved, false);
 });
 
