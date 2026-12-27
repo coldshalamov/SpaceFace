@@ -48,6 +48,8 @@ test('Anchor field keeps four corner guides readable through floor cover', () =>
   assert.equal(cue.visible, true);
   assert.equal(cue.geometry.attributes.position.count, 16, 'one two-triangle tick per field corner');
   assert.equal(cue.geometry.index.count, 24);
+  assert.equal(cue.material.side, THREE.DoubleSide, 'the field edge remains visible from below');
+  assert.equal(cue.material.forceSinglePass, true, 'four disjoint flat guides need one submission');
   assert.equal(cue.material.depthTest, false, 'the boundary guide reads through Foundry bay cover');
   assert.ok(cue.renderOrder > 0, 'the guide draws in the overlay pass');
   const position = cue.geometry.attributes.position;
@@ -152,6 +154,8 @@ test('Jackal mounted on the compact pose reads its same-life structural phase', 
   update(pose, 1, state);
   const wake = root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE');
   assert.equal(wake?.visible, true);
+  assert.equal(wake.material.side, THREE.DoubleSide);
+  assert.equal(wake.material.forceSinglePass, true, 'all mine wake bars share one world plane');
   assert.ok(Math.abs(pivot.quaternion.w) < .999);
   const points = wake.geometry.attributes.position;
   assert.ok(Math.abs(laneCorners(points, 0).x - 15) < 1e-5);

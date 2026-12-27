@@ -207,7 +207,10 @@ test('procedural nose art keeps the personal motto out of NPCs and stations, and
       let found = false;
       root.traverse((node) => {
         for (const material of [node.material].flat()) {
-          if (material?.map?.image?.text?.includes('BORROWED TIME')) found = true;
+          if (material?.map?.image?.text?.includes('BORROWED TIME')) {
+            assert.equal(material.forceSinglePass, true, 'each flat flank card needs one submission');
+            found = true;
+          }
         }
       });
       return found;

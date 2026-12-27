@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BoxGeometry, Matrix3, Mesh, Vector3 } from 'three';
+import { Box3, BoxGeometry, Matrix3, Mesh, Vector3 } from 'three';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { createVisualFactory, invalidateVisualFactoryCaches, weaponCoolingFinGeometry } from '../src/render/visualFactory.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
@@ -26,6 +27,51 @@ function ship(id, fittings) {
   return { id, type: 'ship', radius: 14, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
     team: 0, data: { defId: 'ship_hornet', fittings } };
 }
+
+test('rack and lens follow the hardpoint once, with independent turbine motion after freezing the hull', t => {
+  const previous = globalThis.document;
+  globalThis.document = canvasDocument();
+  t.after(() => {
+    invalidateVisualFactoryCaches();
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  const factory = createVisualFactory();
+  let first = null;
+  for (const radius of [7, 14, 35]) {
+    const entity = ship(radius, ['wpn_missile_rack_m', 'wpn_beam_laser_m']);
+    entity.radius = radius;
+    const root = factory.build(entity);
+    const sizes = root.userData.weapons.map(weapon => new Box3()
+      .setFromObject(weapon.userData.barrel, true).getSize(new Vector3()).divideScalar(radius));
+    assert.equal(sizes.length, 2);
+    for (let i = 0; i < 2; ++i) {
+      assert.ok(sizes[i].x > .1 && sizes[i].x < .23);
+      if (first) assert.ok(sizes[i].distanceTo(first[i]) < 1e-6, 'no squared scaling at ' + radius);
+    }
+    first ||= sizes;
+    freezeStaticChildMatrices(root);
+    const { fan, plume } = root.userData.engines[0].userData;
+    assert.ok(fan.parent && plume.parent, 'rotor and exhaust survived sibling batching');
+    assert.ok(fan.matrixAutoUpdate && plume.matrixAutoUpdate);
+    const step = time => {
+      root.userData.updateDriveState(entity, time);
+      root.updateMatrixWorld(true);
+    };
+    step(1);
+    const front = () => new Box3().setFromObject(plume, true).max.x;
+    const lip = front(), start = fan.matrixWorld.clone();
+    const idleLength = plume.scale.x;
+    entity.vel.y = 125;
+    step(1.15);
+    assert.ok(!fan.matrixWorld.equals(start));
+    assert.ok(plume.scale.x > idleLength * 1.25);
+    assert.ok(Math.abs(front() - lip) < 1e-5);
+    const turning = fan.matrixWorld.clone();
+    step(1.15);
+    assert.ok(fan.matrixWorld.equals(turning), 'drawing a held instant never spins the rotor');
+  }
+});
 
 // Compare the indexed triangles as seen in barrel-local coordinates, including the normal and UV
 // on every corner. This checks the original box layout, not just the combined bounding box.

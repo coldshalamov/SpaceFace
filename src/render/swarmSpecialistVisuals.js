@@ -79,7 +79,7 @@ function buildWake(root) {
   geometry.setIndex(indices);
   // An overlay guide like the anchor's ticks, so floor cover never hides where a mine will be.
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xff8a12,
-    transparent: true, opacity: .8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    transparent: true, opacity: .8, depthTest: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   mesh.name = 'SF_SWARM_JACKAL_MINE_WAKE'; mesh.visible = false; mesh.renderOrder = 9;
   mesh.frustumCulled = false; root.add(mesh);
   return { mesh, source: new THREE.Vector3() };
@@ -168,7 +168,7 @@ function buildRing(root) {
   // treatment the Orchard work guides use) so every corner reads through cover without
   // growing the field's footprint into a fence.
   const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x71bea8,
-    side: THREE.DoubleSide, transparent: true, opacity: .35, depthTest: false, depthWrite: false }));
+    side: THREE.DoubleSide, forceSinglePass: true, transparent: true, opacity: .35, depthTest: false, depthWrite: false }));
   ring.name = 'SF_SWARM_ANCHOR_FIELD_EDGE'; ring.position.y = .28; ring.visible = false;
   ring.renderOrder = 9;
   ring.frustumCulled = false; root.add(ring); return ring;

@@ -99,7 +99,9 @@ import { SHIP_BY_ID } from '../data/ships.js';
 import { WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
 import { MODULE_BY_ID as MOD_BY_ID } from '../data/modules.js';
 import { commodityPresentationFor } from '../data/commodities.js';
-import { SITE_MACHINE_BY_ID } from '../data/sites.js';
+import { castYardSlag } from './yardSlagPuck.js';
+import { nacelleShellGeometry, nacelleHardwareGeometry, nacelleGlowGeometry, nacelleFanGeometry } from './engineNacelle.js';
+import { createDriveSpool } from './ships/driveSpool.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
 import { isSurvivorPodEntity, MAYDAY_LAMP_COLOR, MAYDAY_LAMP_CORE_COLOR } from './survivorPodVisual.js';
 import { worthTierFor, worthReadFor } from './pickupWorthRead.js';
@@ -581,7 +583,7 @@ function freezeStaticPresentation(root, options = {}) {
 function isBatchCandidate(obj) {
   if (!obj || !obj.isMesh || obj.isBatchedMesh || obj.isInstancedMesh) return false;
   if (isFlightStaticPackageObject(obj)) return false;
-  if (obj.userData?.contactShadowReceiver === true) return false;
+  if (obj.userData?.animated || obj.userData?.contactShadowReceiver === true) return false;
   if (obj.onBeforeRender && obj.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   if (obj.children && obj.children.length) return false;
   const g = obj.geometry, m = obj.material;
@@ -945,14 +947,7 @@ function plumeMaterial(color) {
 function engineGlow(pal, x, z, scale) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
-  // bright nozzle ring at the hull
-  const nozzle = new THREE.Mesh(
-    getGeometry('eng:nozzle', () => new THREE.CylinderGeometry(0.34, 0.22, 0.32, 12).rotateZ(Math.PI / 2)),
-    emissiveMaterial(pal.thruster, 0.85, SHARED_MATERIAL_ROLE.PLUME),
-  );
-  nozzle.scale.setScalar(scale);
-  nozzle.userData.spacefaceTags = { vfxRole: 'driveNozzleGlow' };
-  g.add(nozzle);
+  // Both layers start at the physical lip, .16 units aft of the socket.
   // tight exhaust plume: a short, fat cone trailing back (-X) — a flame, not a needle. apex points
   // -X (rear) via rotateZ(+90deg). A brighter inner cone gives a white-hot core.
   const plume = new THREE.Mesh(
@@ -960,7 +955,8 @@ function engineGlow(pal, x, z, scale) {
     plumeMaterial(pal.thruster),
   );
   plume.scale.set(scale * 0.95, scale * 0.74, scale * 0.74);
-  plume.position.x = -0.72 * scale;
+  plume.position.x = -(.16 + .475 * .95) * scale;
+  plume.userData.animated = true;
   plume.userData.spacefaceTags = { vfxRole: 'drivePlume' };
   g.add(plume);
   g.userData.plume = plume;
@@ -969,7 +965,7 @@ function engineGlow(pal, x, z, scale) {
     plumeMaterial('#eaffff'),
   );
   core.scale.set(scale * 0.9, scale * 0.6, scale * 0.6);
-  core.position.x = -0.52 * scale;
+  core.position.x = -(.16 + .31 * .9) * scale;
   core.userData.spacefaceTags = { vfxRole: 'driveCore' };
   g.add(core);
   return g;
@@ -1122,23 +1118,40 @@ function weaponProp(wdefId, facing, size, pal, R, tier) {
     const tubeMat = hullMaterial(pal, 6);
     const tubes = size === 'L' ? 4 : 3;
     for (let i = 0; i < tubes; i++) {
-      const tube = new THREE.Mesh(getGeometry('wpn:tube', () => new THREE.CylinderGeometry(0.11, 0.11, 1.1, 6).rotateZ(Math.PI / 2)), tubeMat);
-      tube.position.set(0.2, 0, (i - (tubes - 1) / 2) * 0.2); tube.scale.setScalar(s); rack.add(tube);
-      // tube mouth ring
-      const mouth = new THREE.Mesh(getGeometry('wpn:tubemouth', () => new THREE.TorusGeometry(0.11, 0.015, 5, 8).rotateY(Math.PI / 2)), darkWpnMat());
-      mouth.position.set(0.74 * s, 0, (i - (tubes - 1) / 2) * 0.2 * s); rack.add(mouth);
+      const tube = new THREE.Mesh(getGeometry('wpn:tube',
+        () => new THREE.CylinderGeometry(.11, .11, .95, 8).rotateZ(Math.PI / 2)), tubeMat);
+      tube.position.set(.125 * s, 0, (i - (tubes - 1) / 2) * .26 * s);
+      tube.scale.setScalar(s);
+      rack.add(tube);
+      // The outer sleeve projects beyond the tube, leaving its firing
+      // plane visible at the back of each bore even on a large launcher.
+      const mouth = new THREE.Mesh(getGeometry('wpn:tubemouth', () => new THREE.LatheGeometry([
+        new THREE.Vector2(.11, .54), new THREE.Vector2(.125, .57), new THREE.Vector2(.123, .75),
+        new THREE.Vector2(.082, .75), new THREE.Vector2(.078, .595),
+      ], 8).rotateZ(-Math.PI / 2)), darkWpnMat());
+      mouth.position.z = tube.position.z;
+      mouth.scale.setScalar(s);
+      rack.add(mouth);
     }
     barrel = rack;
   } else if (isBeam) {
     // beam/lance: a focusing-array housing with a primary lens + secondary emitter crystals + heat fins
-    const lensHousing = new THREE.Mesh(getGeometry('wpn:lens', () => new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8).rotateZ(Math.PI / 2)), housingMat);
-    lensHousing.scale.setScalar(s); barrel = lensHousing;
-    const emitter = new THREE.Mesh(getGeometry('wpn:emitter', () => new THREE.SphereGeometry(0.18, 12, 10)), accentMat);
-    emitter.position.x = 0.5 * s; barrel.add(emitter);
-    // secondary focusing crystals flanking the lens
-    for (const sgn of [1, -1]) {
-      const crystal = new THREE.Mesh(getGeometry('wpn:crystal', () => new THREE.OctahedronGeometry(0.07, 0)), accentMat);
-      crystal.position.set(0.3 * s, 0.12 * s, sgn * 0.16 * s); barrel.add(crystal);
+    // Keep the recoil pivot in mount units. A scaled mesh as the parent
+    // used to apply the ship radius twice to the lens, fins and crystals.
+    barrel = new THREE.Group();
+    const lensHousing = new THREE.Mesh(getGeometry('wpn:lens',
+      () => new THREE.CylinderGeometry(.17, .205, .9, 10).rotateZ(Math.PI / 2)), housingMat);
+    lensHousing.scale.setScalar(s);
+    barrel.add(lensHousing);
+    const emitter = new THREE.Mesh(getGeometry('wpn:emitter', () => new THREE.SphereGeometry(.172, 10, 7)), accentMat);
+    emitter.position.x = .5 * s;
+    emitter.scale.setScalar(s);
+    barrel.add(emitter);
+    for (const sign of [1, -1]) {
+      const crystal = new THREE.Mesh(getGeometry('wpn:crystal', () => new THREE.OctahedronGeometry(.083, 0)), accentMat);
+      crystal.position.set(.34 * s, .12 * s, sign * .16 * s);
+      crystal.scale.setScalar(s);
+      barrel.add(crystal);
     }
     // heat-dissipation fins along the housing
     const fin = new THREE.Mesh(weaponCoolingFinGeometry(true), cloneMaterialPreservingShaderHooks(housingMat));
@@ -1152,9 +1165,20 @@ function weaponProp(wdefId, facing, size, pal, R, tier) {
     breech.position.x = -0.1 * s; breech.scale.setScalar(s); barrel = new THREE.Group(); barrel.add(breech);
     const cyl = new THREE.Mesh(getGeometry('wpn:barrel', () => new THREE.CylinderGeometry(0.1, 0.1, 1.0, 10).rotateZ(Math.PI / 2)), housingMat);
     cyl.position.x = 0.05 * s; cyl.scale.set(s * len, s, s); barrel.add(cyl);
-    // muzzle brake (thicker ring at the end)
-    const muzzle = new THREE.Mesh(getGeometry('wpn:muzzle', () => new THREE.TorusGeometry(0.14, 0.05, 8, 12).rotateY(Math.PI / 2)), housingMat);
-    muzzle.position.x = (0.05 + 0.5 * len) * s; muzzle.scale.setScalar(s); barrel.add(muzzle);
+    // The hot aperture follows both turret aim and recoil. Turn the lip
+    // back into the bore so the bright contact sits behind a cold edge.
+    const muzzle = new THREE.Mesh(getGeometry('wpn:muzzle', () => new THREE.LatheGeometry([
+      new THREE.Vector2(.099, -.11), new THREE.Vector2(.156, -.09), new THREE.Vector2(.174, .025),
+      new THREE.Vector2(.147, .075), new THREE.Vector2(.078, .075), new THREE.Vector2(.069, -.022),
+    ], 10).rotateZ(-Math.PI / 2)), housingMat);
+    muzzle.position.x = (.05 + .5 * len) * s;
+    muzzle.scale.setScalar(s);
+    barrel.add(muzzle);
+    const port = new THREE.Mesh(getGeometry('wpn:port',
+      () => new THREE.CircleGeometry(.071, 10).rotateY(Math.PI / 2)), emissiveMaterial(pal.accent, .9));
+    port.position.x = muzzle.position.x + .012 * s;
+    port.scale.setScalar(s);
+    barrel.add(port);
     // cooling fins wrapping the barrel (read as a heavy machine gun / railgun) — sized to be clearly visible
     const finCount = size === 'L' ? 5 : size === 'M' ? 4 : 3;
     const fin = new THREE.Mesh(weaponCoolingFinGeometry(false, finCount), cloneMaterialPreservingShaderHooks(housingMat));
@@ -1171,15 +1195,6 @@ function weaponProp(wdefId, facing, size, pal, R, tier) {
   g.userData.barrelBaseX = barrel.position.x;
   g.userData.animated = true;
   barrel.userData.animated = true;
-  const port = new THREE.Mesh(
-    getGeometry('wpn:port', () => new THREE.CylinderGeometry(0.07, 0.05, 0.09, 10).rotateZ(Math.PI / 2)),
-    emissiveMaterial(pal.accent, 0.9),
-  );
-  port.position.x = 0.6 * s;
-  port.scale.setScalar(s);
-  g.add(port);
-  // turrets get a rotating head: stash the barrel group so the per-frame driver can sweep it slowly,
-  // selling the "tracks its target" read. (Static ships still get a gentle idle sweep.)
   if (isTurret) {
     g.userData.turretHead = barrel;
     g.userData.isTurret = true;
@@ -1207,41 +1222,24 @@ function engineProp(pal, R, scaleK, engineClass) {
   const darkMat = getMaterial('eng:dark', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x0c1016, roughness: 0.72, metalness: 0.68,
   }), SHARED_MATERIAL_ROLE.HULL));
-  // engine nacelle housing (cylinder lying along X) with an intake lip at the front
-  const nacelle = new THREE.Mesh(getGeometry('eng:nacelle', () => new THREE.CylinderGeometry(0.3, 0.34, 0.7, 12).rotateZ(Math.PI / 2)), housingMat);
-  nacelle.scale.set(s, s, s); g.add(nacelle);
-  // intake lip (flared ring at the front of the nacelle)
-  const intake = new THREE.Mesh(getGeometry('eng:intake', () => new THREE.TorusGeometry(0.3, 0.04, 6, 12).rotateY(Math.PI / 2)), housingMat);
-  intake.position.x = 0.36 * s; intake.scale.setScalar(s); g.add(intake);
-  // bright nozzle ring at the rear
-  const nozzle = new THREE.Mesh(getGeometry('eng:nozzle2', () => new THREE.CylinderGeometry(0.30, 0.20, 0.18, 12).rotateZ(Math.PI / 2)), nozzleMat);
-  nozzle.position.x = -0.34 * s; nozzle.scale.set(s, s, s);
+  // A single open bell, with a dark working rotor in front of the hot
+  // throat. The blade tips, bearings and static ribs share one axis.
+  const housing = new THREE.Mesh(getGeometry('eng:casing', nacelleShellGeometry), housingMat);
+  const ribs = new THREE.Mesh(getGeometry('eng:ribs', nacelleHardwareGeometry), darkMat);
+  const nozzle = new THREE.Mesh(getGeometry('eng:throat', nacelleGlowGeometry), nozzleMat);
   nozzle.userData.spacefaceTags = { vfxRole: 'driveNozzleGlow' };
-  g.add(nozzle);
-  // VISIBLE TURBINE FAN inside the nozzle — a spoked disk that the per-frame driver spins, so engines
-  // read as real machinery with moving internals, not a glowing tube. Sat just inside the nozzle.
-  const fan = new THREE.Group();
-  const hub = new THREE.Mesh(getGeometry('eng:hub', () => new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8).rotateZ(Math.PI / 2)), darkMat);
-  fan.add(hub);
-  const bladeGeo = getGeometry('eng:blade', () => new THREE.BoxGeometry(0.02, 0.22, 0.05));
-  for (let i = 0; i < 6; i++) {
-    const blade = new THREE.Mesh(bladeGeo, darkMat);
-    blade.rotation.x = (i / 6) * Math.PI * 2; blade.rotation.z = 0.5; // pitched fan blades
-    fan.add(blade);
-  }
-  fan.position.x = -0.3 * s; fan.scale.setScalar(s); g.add(fan);
+  const fan = new THREE.Mesh(getGeometry('eng:rotor', nacelleFanGeometry), darkMat);
+  fan.userData.animated = true;
   g.userData.fan = fan;
-  // exhaust manifold ribs (heat-management fins on the nacelle exterior)
-  for (let i = 0; i < 3; i++) {
-    const rib = new THREE.Mesh(getGeometry('eng:manifold', () => new THREE.CylinderGeometry(0.35, 0.35, 0.03, 12).rotateZ(Math.PI / 2)), darkMat);
-    rib.position.x = (0.1 - i * 0.14) * s; rib.scale.setScalar(s); g.add(rib);
+  for (const part of [housing, ribs, nozzle, fan]) {
+    part.scale.setScalar(s);
+    g.add(part);
   }
   // exhaust plume (the existing directional flame) via engineGlow, scaled
   const flame = engineGlow(pal, -0.55 * s, 0, s * 0.9);
   g.add(flame);
   g.userData.plume = flame.userData.plume;
   g.userData.plumePose = flame.userData.plume ? kit.captureDrivePose(flame.userData.plume) : null;
-  g.userData.plumeBase = flame.userData.plume ? { x: flame.userData.plume.scale.x, y: flame.userData.plume.scale.y, z: flame.userData.plume.scale.z } : null;
   g.userData.trailSocketOffset = new THREE.Vector3(-0.55 * s, 0, 0);
   g.userData.nacelleScale = s;
   return g;
@@ -1254,7 +1252,7 @@ function seatEngineOnHull(engine, ctx) {
   const s = engine.userData && engine.userData.nacelleScale;
   if (!fit || fit.aftX == null || !(s > 0) || !(ctx.R > 0)) return;
   const aft = fit.aftX * ctx.R;
-  // Nozzle ring is at local x = -0.34*s. Sit that ring just proud of the aft face.
+  // Expose the vent belt and leave the front of the nacelle seated inside the stern.
   const seatedX = aft + 0.32 * s;
   if (engine.position.x < seatedX) engine.position.x = seatedX;
 }
@@ -1526,7 +1524,7 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
         map: tex, transparent: true, depthWrite: false,
         color: 0xffffff, roughness: 0.6, metalness: 0.1,
         emissive: new THREE.Color(pal.emissive), emissiveIntensity: 0.05,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
       }), SHARED_MATERIAL_ROLE.HULL);
     });
     // Flank decal, lying on the fuselage skin (plane normal ±Z). A 90° yaw turns the
@@ -2356,46 +2354,35 @@ function buildShipMesh(e, pal, chromeMaterials) {
     dish.scale.setScalar(dishR / 0.12); g.add(dish);
   }
 
-  // 9) NAV BLINKERS (port green / starboard red / white stern) seated on the fuselage.
+  // 9) NAV BLINKERS (port red / starboard green / white stern) seated on the fuselage.
   addNavBlinkers(g, R, ctx.vis.halfWidth, ctx.vis.length, blinkers, ctx.fit);
   } else if (!outer.userData.weapons) {
     outer.userData.weapons = [];
   }
 
-  // 10) self-animation: engine plume throb + fan spin + nav blinker pulse + capital sensor ring
-  //     spin + turret-head idle sweep. The driver must live on a renderable child (Three only fires
-  //     onBeforeRender on meshes/sprites).
+  // Run once on the same clock as the authored ships, before matrices are
+  // frozen for drawing. The tracking and recoil driver owns turret aim.
   const engines = outer.userData.engines;
-  // collect turret heads (weapon props flagged isTurret) so the driver can sweep them
-  const turretHeads = [];
-  g.traverse((c) => { if (c.userData && c.userData.isTurret && c.userData.turretHead) turretHeads.push(c.userData.turretHead); });
-  const driver = firstMesh(g);
-  if (driver) {
-    driver.frustumCulled = false;
-    const ph = (seed % 100) / 100 * Math.PI * 2;
-    driver.onBeforeRender = () => {
-      const t = nowSec();
-      for (let i = 0; i < engines.length; i++) {
-        const b = engines[i].userData.plumeBase;
-        const p = engines[i].userData.plume;
-        const pose = engines[i].userData.plumePose || (p ? kit.captureDrivePose(p) : null);
-        if (p && b && pose) {
-          const s = 1 + 0.18 * Math.sin(t * 9 + ph + i);
-          kit.applyDrivePoseScale(p, pose, { x: s, y: 1, z: 1 }, { lockForwardEdgeX: true });
+  const ring = ctx.sensorRing;
+  if (ring) ring.userData.animated = true;
+  if (engines.length || blinkers.length || ring) {
+    const phase = (seed % 100) / 100 * Math.PI * 2;
+    const advance = createDriveSpool();
+    const stretch = new THREE.Vector3(1, 1, 1);
+    const lockNozzle = { lockForwardEdgeX: true };
+    outer.userData.updateDriveState = (live, now) => {
+      const t = Number.isFinite(now) ? now : nowSec();
+      if (engines.length) {
+        const { drive, working, angle } = advance((live || e).vel, t);
+        for (let i = 0; i < engines.length; i++) {
+          const { fan, plume, plumePose } = engines[i].userData;
+          if (fan.rotation.x !== angle) fan.rotation.x = angle;
+          stretch.x = .88 + drive * .40 + .034 * working * Math.sin(t * 9 + phase + i);
+          kit.applyDrivePoseScale(plume, plumePose, stretch, lockNozzle);
         }
-        const fan = engines[i].userData.fan;       // spin the turbine fan — reads as live machinery
-        if (fan) fan.rotation.x = t * 18;
       }
-      for (let i = 0; i < blinkers.length; i++) {
-        const bl = blinkers[i], bd = bl.userData.blink;
-        const on = ((((t * (bd.hz || 0.6)) + bd.phase) % 1) + 1) % 1 > 0.5 ? 1 : 0.25;
-        bl.material.emissiveIntensity = (bd.base || 1.25) * (0.18 + 0.82 * on);
-      }
-      if (ctx.sensorRing) ctx.sensorRing.rotation.z = t * 0.3;
-      // turret heads sweep ±35° seeking a target — sells the "auto-tracking" read even when idle
-      for (let i = 0; i < turretHeads.length; i++) {
-        turretHeads[i].rotation.y = Math.sin(t * 0.8 + i * 1.7) * 0.6;
-      }
+      pulseBlinkers(blinkers, t);
+      if (ring) ring.rotation.z = t * .3;
     };
   }
   outer.userData.kind = 'ship';
@@ -2425,12 +2412,12 @@ function buildShipMesh(e, pal, chromeMaterials) {
   return outer;
 }
 
-// first renderable Mesh descendant (the body/spine/hull is always added first) — used as the
-// host for onBeforeRender drivers, since Three never fires that callback on a plain Group.
-function firstMesh(obj) {
-  let found = null;
-  obj.traverse((c) => { if (!found && c.isMesh) found = c; });
-  return found;
+function pulseBlinkers(blinkers, t) {
+  for (let i = 0; i < blinkers.length; i++) {
+    const b = blinkers[i], bl = b.userData.blink;
+    const on = (((t * bl.hz + bl.phase) % 1) + 1) % 1 > .5 ? 1 : .25;
+    b.material.emissiveIntensity = bl.base * (.18 + .82 * on);
+  }
 }
 
 // lightweight deterministic rng for layout jitter (separate from sim rng; cosmetic only)
@@ -2864,62 +2851,16 @@ export function buildFoundrySpillCrate(e) {
   return g;
 }
 
-/**
- * A poured slag puck (src/systems/yardSlag.js): a squat basalt disc with an ember rim and
- * core. Fresh pours spawn hot (tag hotUntil ahead) and glow, then cool in place over the
- * Smelter's slag.hotS; cold re-spawns on sector entry wear the same disc dark. The cooling
- * decay is presentation-only and rides the body mesh's onBeforeRender, like animateStation's
- * blinkers; a hot puck marks its group animated so no static-freeze path parks the glow.
- */
+function slagMaterial(color, roughness, metalness) {
+  return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color, vertexColors: true, roughness, metalness, emissiveIntensity: 0,
+  }), SHARED_MATERIAL_ROLE.HULL);
+}
+
 export function buildYardSlagPuck(e) {
-  const R = Math.max(3, Number(e.radius) || 5);
-  const hot = (Number(e.data?.yardSlag?.hotUntil) || 0) > 0;
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    getGeometry('yardslag:puck', () => new THREE.CylinderGeometry(1, 0.88, 0.55, 14)),
-    getMaterial('yardslag:basalt', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x2e2622, roughness: 0.95, metalness: 0.08,
-    }), SHARED_MATERIAL_ROLE.HULL)),
-  );
-  body.scale.set(R, R, R);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-
-  const ember = hot
-    ? cloneMaterialPreservingShaderHooks(emissiveMaterial('#ff7a26', 2.4))
-    : getMaterial('yardslag:cold', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-        color: 0x17100d, emissive: new THREE.Color('#93350f'), emissiveIntensity: 0.06,
-        roughness: 1, metalness: 0,
-      }), SHARED_MATERIAL_ROLE.HULL));
-  const rim = new THREE.Mesh(
-    getGeometry('yardslag:rim', () => new THREE.TorusGeometry(0.97, 0.1, 8, 20).rotateX(Math.PI / 2)),
-    ember,
-  );
-  rim.scale.setScalar(R);
-  rim.position.y = 0.24 * R;
-  const core = new THREE.Mesh(
-    getGeometry('yardslag:core', () => new THREE.CylinderGeometry(0.52, 0.52, 0.06, 14)),
-    ember,
-  );
-  core.scale.setScalar(R);
-  core.position.y = 0.29 * R;
-  g.add(rim, core);
-
-  if (hot) {
-    const t0 = nowSec();
-    const hotS = Math.max(1, Number(SITE_MACHINE_BY_ID.get('sm_refinery')?.slag?.hotS) || 30);
-    body.frustumCulled = false;
-    body.onBeforeRender = () => {
-      const left = 1 - (nowSec() - t0) / hotS;
-      if (left <= 0) { ember.emissiveIntensity = 0; body.onBeforeRender = null; return; }
-      ember.emissiveIntensity = 2.4 * left * left;
-    };
-    g.userData.animated = true;
-  }
-  g.userData.kind = 'prop';
-  g.userData.roomToy = 'yard_slag';
-  return g;
+  return castYardSlag(e,
+    getMaterial('yardslag:basalt', () => slagMaterial(0xffffff, 0.89, 0.14)),
+    getMaterial('yardslag:glass', () => slagMaterial(0x4b403b, 0.82, 0.24)));
 }
 
 function buildSpillCrateDecal() {
@@ -3118,14 +3059,7 @@ function blinkerFixture(color, scale, phase, blinkers) {
 function animateStation(host, blinkers) {
   if (!host || !blinkers.length) return;
   if (blinkers.length !== 1 || blinkers[0] !== host) host.frustumCulled = false; // A remote host drives its visible lamps.
-  host.onBeforeRender = () => {
-    const t = nowSec();
-    for (let i = 0; i < blinkers.length; i++) {
-      const b = blinkers[i], bl = b.userData.blink;
-      const on = (((t * bl.hz + bl.phase) % 1) + 1) % 1 > 0.5 ? 1 : 0.25; // step(0.5, fract(...))
-      b.material.emissiveIntensity = bl.base * (0.18 + 0.82 * on);
-    }
-  };
+  host.onBeforeRender = () => pulseBlinkers(blinkers, nowSec());
 }
 
 function structureVisualRadius(e, fallback = 40) {
@@ -3613,6 +3547,7 @@ function applyStructureProfile(g, pal, R, seed) {
       return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
         map: tex, transparent: true, depthWrite: false, color: 0xffffff, roughness: 0.6, metalness: 0.1,
         emissive: new THREE.Color(pal.emissive), emissiveIntensity: 0.08, side: THREE.DoubleSide,
+        forceSinglePass: true,
       }), SHARED_MATERIAL_ROLE.STATION);
     });
     const banner = new THREE.Mesh(getGeometry('stat:banner', () => new THREE.PlaneGeometry(0.6, 0.4)), naMat);

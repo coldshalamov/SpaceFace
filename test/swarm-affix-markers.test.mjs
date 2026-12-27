@@ -80,6 +80,39 @@ test('every catalog affix grows its own named mark under the hull', () => {
   }
 });
 
+test('nose lights, fin tips and cover lips stay seated at both hull scales through motion', () => {
+  const dressing = createLawArenaDressing();
+  const fittings = [
+    ['splitter', 'tip', 2, [0, -0.13, 0], [0.05, 0.05, 0.05]],
+    ['hasted', 'tip', 2, [-0.14, 0, 0], [0.05, 0.03, 0.05]],
+    ['cover', 'lip', 1, [0, 0, 0.2], [0.095, 0.012, 0.03]],
+  ];
+  for (const [radius, scale] of [[8, 1], [40, 40]]) {
+    for (const [id, suffix, count, offset, size] of fittings) {
+      const entity = eliteEntity(`${id}-${radius}`, { swarmAffix: id, swarmCover: { life: 5 } });
+      entity.radius = radius;
+      entity.occupantGeneration = 5;
+      const mesh = hullMesh();
+      mesh.userData.hull.scale.setScalar(scale);
+      for (const time of [1, 1.35]) {
+        dressing.updateBossDressing(entity, mesh, time, 1, {});
+        mesh.updateMatrixWorld(true);
+        const lamps = meshesUnder(markGroup(mesh, id)).filter(m => m.name.endsWith('-' + suffix));
+        assert.equal(lamps.length, count);
+        for (const lamp of lamps) {
+          assert.ok(lamp.visible);
+          const center = lamp.getWorldPosition(new THREE.Vector3()).sub(lamp.parent.getWorldPosition(new THREE.Vector3()));
+          // Remove the carrier's turn but retain its physical dimensions.
+          center.applyQuaternion(lamp.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+          const extent = lamp.getWorldScale(new THREE.Vector3());
+          assert.ok(center.divideScalar(radius).distanceTo(new THREE.Vector3(...offset)) < 1e-6, id);
+          assert.ok(extent.divideScalar(radius).distanceTo(new THREE.Vector3(...size)) < 1e-6, id);
+        }
+      }
+    }
+  }
+});
+
 test('each affix mark is a distinct silhouette — no two tricks share a shape', () => {
   const dressing = createLawArenaDressing();
   const signatures = new Map();

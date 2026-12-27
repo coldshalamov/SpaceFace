@@ -875,8 +875,10 @@ function buildAffixSplitter(r, sink) {
     pod.position.set(0, r * 0.05, side * r * 0.21);
     group.add(pod);
     const tip = mesh(shared.boxGeo, seam, 'sf-swarm-threat-affix-splitter-tip');
-    tip.scale.set(r * 0.05, r * 0.05, r * 0.05);
-    tip.position.set(r * 0.13, 0, 0); // the pod's nose, child of the turned pod
+    // The scaled cylinder carries the lamp. Local -Y points down the
+    // ship's +X axis after the pod turns, just beyond its half-length.
+    tip.scale.setScalar(r * 0.05).divide(pod.scale);
+    tip.position.y = -r * 0.13 / pod.scale.y;
     pod.add(tip);
     pods.push({ pod, side, baseY: pod.position.y });
   }
@@ -1001,8 +1003,8 @@ function buildAffixHasted(r, sink) {
     fin.rotation.y = side * 0.6; // swept back — the chevron opens aft
     group.add(fin);
     const tip = mesh(shared.boxGeo, seam, 'sf-swarm-threat-affix-hasted-tip');
-    tip.scale.set(r * 0.05, r * 0.03, r * 0.05);
-    tip.position.set(-r * 0.14, 0, 0); // hot trailing edge, child of the swept fin
+    tip.scale.set(r * 0.05, r * 0.03, r * 0.05).divide(fin.scale);
+    tip.position.x = -r * 0.14 / fin.scale.x; // ride the trailing edge through its flutter
     fin.add(tip);
     fins.push({ fin, side });
   }
@@ -1078,8 +1080,8 @@ function buildAffixCover(r, sink) {
   notch.position.set(0, r * 0.06, r * 0.16); // the peek slot the hull aims around
   group.add(notch);
   const lip = mesh(shared.boxGeo, seam, 'sf-swarm-threat-affix-cover-lip');
-  lip.scale.set(r * 0.095, r * 0.012, r * 0.03);
-  lip.position.set(0, 0, r * 0.5); // the lit edge a muzzle peeks past
+  lip.scale.set(r * 0.095, r * 0.012, r * 0.03).divide(plate.scale);
+  lip.position.z = 0.5; // outer face of the unit plate, already offset to the flank
   plate.add(lip);
   markAnimated(plate); // tick leans the hug-plate (lip toggles visibility only)
   return {
