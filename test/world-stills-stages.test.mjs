@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { STILLS, specForStill } from '../scripts/engine/world-stills.mjs';
 import { isSpaceLevelArena } from '../src/data/swarmSpaceLevels.js';
 import { applyStage, STAGES, nearestBodies } from '../scripts/engine/world-stills/stages.mjs';
+import { MOTION_STAGES } from '../scripts/engine/world-stills/motionStages.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../design/program/engine/replays/manifest.json', import.meta.url), 'utf8'));
 const byId = new Map(STILLS.map((s) => [s.id, s]));
@@ -137,7 +138,9 @@ test('every frozen-slice stage runs over a frozen simulation slice without writi
   const LIVE_CTX_STAGES = ['launch-lit', 'launch-spin', 'launch-shot',
     'star-quiet', 'star-half', 'star-brim', 'star-swell', 'star-burst',
     'haul-swing', 'ship-halves', 'ship-halves-late', 'ship-trick',
-    'rock-stream-warning', 'rock-stream'];
+    'rock-stream-warning', 'rock-stream',
+    // Movement sheets fly the real simulation while they are drawn.
+    ...Object.keys(MOTION_STAGES)];
   const holds = { slowtime: 3, tumble: 20, herobeat: 8, shatter: 3, bolts: 3,
     'bolts-rank0': 4, 'bolts-rank3': 4, 'bolts-rank12': 4,
     'godship-rank0': 3, 'godship-rank6': 3, 'godship-rank12': 3, 'wreck-pileup': 18,

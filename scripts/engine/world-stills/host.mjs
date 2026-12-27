@@ -448,6 +448,7 @@ export const api = {
       const i = S.step;
       // A motion stage drives the pilot itself: it returns the keys, aim and trigger for this step.
       let intent = S.pilot ? S.pilot(i - S.pilotFrom) : null;
+      S.pilotAim = intent?.aim || null;
       if (spec.driver.kind === 'tape') {
         for (const cmd of tape.get(i) || []) if (cmd.kind === 'domEvent') input.ingestLaneDomEvent(cmd.d);
       } else if (spec.driver.kind !== 'idle') {
@@ -623,6 +624,9 @@ export const api = {
       render.init(ctx);
       // Without HUD insets the telekinesis overlay uses the full canvas.
       vfx.init({ ...ctx, helpers: { ...ctx.helpers, raycastToPlane: undefined } });
+      // A motion stage points at a place in the hall. With a camera up, the game asks the lens where the pointer is.
+      const { raycastToPlane: cast } = ctx.helpers;
+      if (cast) ctx.helpers.raycastToPlane = (ndc, out = {}) => (S.pilotAim ? Object.assign(out, S.pilotAim) : cast(ndc, out));
       attachSectorDimmer(ctx.bus);
       S.enteredAtS = arrival.deliver();
       await render._foundryIblPromise;

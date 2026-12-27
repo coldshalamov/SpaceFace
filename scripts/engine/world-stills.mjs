@@ -100,7 +100,10 @@ export const STILLS = [
   { id: 'trick-atlas', replay: 'swarm-r1', hull: { hullId: 'ship_atlas', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Atlas broadside: the fan blown out behind the guns' },
   { id: 'trick-ranger', replay: 'swarm-r1', hull: { hullId: 'ship_ranger', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ranger mark: cut corners on the ship it points at' },
   // Movement, tiled nine pictures to a sheet, in both views (scripts/engine/world-stills/motionStages.mjs).
-  ...[['column-topple', 'A bombed column comes down on the ships behind it'], ['strafe', 'Full speed, then a hard strafe each way: side jets and lean'],
+  ...[['column-topple', 'A bombed column comes down on the ships behind it'],
+    ['red-barrels', 'One shot sets off a red barrel, its sister, and the ships beside them', [{ slotIndex: 0, defId: 'wpn_autocannon_m' }]],
+    ['strafe', 'Full speed, then a hard strafe each way: side jets and lean'],
+    ['brake', 'Full speed, then the brake: the pair of jets in the nose'],
     ['minigun', 'The Minigun from cold: wind-up, then the stream', [{ slotIndex: 0, defId: 'wpn_bank_stream_m' }]]].flatMap(([stage, covers, loadout]) =>
     ['', '-chase'].map((view) => ({ id: `motion-${stage}${view}`, replay: 'swarm-r1', hull: loadout ? { hullId: 'ship_hornet', loadout } : {}, tick: 60, stage,
       ...(view ? { look: { steeringView: 'racing' } } : {}), covers }))),

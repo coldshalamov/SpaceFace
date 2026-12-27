@@ -4,6 +4,7 @@
 import { activeFoundryHall } from '../../../src/systems/foundryHallRuntime.js';
 import { queryRoomSolid } from '../../../src/core/entityQuery.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
+import { isRedBarrel } from '../../../src/data/redBarrel.js';
 import { noteSwarmPilotAction } from '../../../src/systems/swarmSafety.js';
 
 const keys = (...codes) => new Set(codes);
@@ -38,7 +39,20 @@ function columnTopple(c) {
     }
     return { keys: keys(), aim: { x: column.pos.x, z: column.pos.z - 60 } };
   });
-  return { events: [], holdFrames: 90, strip: 9, foes: foes.length, focus: { x: column.pos.x, z: column.pos.z - 30 } };
+  return { events: [], holdFrames: 90, strip: 9, foes: foes.length,
+    // From behind, the camera stays on the ship's own seat.
+    focus: state.settings.gameplay.steeringView === 'racing' ? null : { x: column.pos.x, z: column.pos.z - 30 } };
+}
+
+/** One shot at a red barrel: it goes up, takes its sister with it, and the ships beside them go flying. */
+function redBarrels(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  const at = (x, z) => ({ x: pl.pos.x + x, z: pl.pos.z + z });
+  const barrels = c.state.entityList.filter((e) => e.alive !== false && isRedBarrel(e));
+  [[0, -130], [70, -165]].forEach(([x, z], i) => barrels[i] && Object.assign(barrels[i].pos, at(x, z)));
+  for (const [x, z] of [[32, -160], [-34, -140], [96, -190]]) c.spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(x, z)), rot: Math.PI / 2 });
+  c.pilot((tick) => ({ keys: keys(), aim: at(0, -130), fire: tick > 6 && barrels[0]?.alive !== false }));
+  return { events: [], holdFrames: 90, strip: 9, focus: at(20, -90) };
 }
 
 /** Flat out, then a hard strafe one way and back the other. */
@@ -49,6 +63,15 @@ function strafe(c) {
   c.pilot((tick) => ({ aim: aimAhead(pl), keys: tick < 40 ? keys(on) : keys(on, tick < 90 ? 'Period' : 'Comma') }));
   c.step(40);
   return { events: [], holdFrames: 90, strip: 9 };
+}
+
+/** Flat out, then the brake held until the ship is backing up: the pair in the nose. */
+function brake(c) {
+  const { pl } = clearDeck(c, 0, 60);
+  const on = c.state.settings.gameplay.steeringView === 'racing' ? 'ShiftLeft' : 'KeyW';
+  c.pilot((tick) => ({ aim: aimAhead(pl), keys: tick < 50 ? keys(on) : keys('KeyX') }));
+  c.step(40);
+  return { events: [], holdFrames: 72, strip: 9 };
 }
 
 /** The Minigun from cold: the wind-up, then the stream into three hulls. */
@@ -72,5 +95,5 @@ const viewSwing = (to) => (c) => {
 };
 
 export const MOTION_STAGES = {
-  'column-topple': columnTopple, strafe, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
+  'column-topple': columnTopple, 'red-barrels': redBarrels, strafe, brake, minigun, 'to-chase': viewSwing('racing'), 'to-overhead': viewSwing('overhead'),
 };
