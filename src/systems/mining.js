@@ -2189,6 +2189,8 @@ export const mining = {
 
     const vx = Number(victim?.vel?.x ?? p?.vel?.x) || 0;
     const vz = Number(victim?.vel?.z ?? p?.vel?.z) || 0;
+    const vy = finite(victim?.vel?.y, finite(p.vel?.y));
+    const birthY = Number.isFinite(pos.y) ? pos.y : finite(victim?.pos?.y);
     const victimAngVel = Number(victim?.angVel ?? p?.angVel);
     const angVel = Number.isFinite(victimAngVel) && (p.swarmBreak || note || line || Math.abs(victimAngVel) > 0.05)
       ? victimAngVel
@@ -2201,8 +2203,8 @@ export const mining = {
 
     const spec = aftermathPlan && aftermathPlan.spec || {
       type: 'wreck',
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: vx, z: vz },
+      pos: combatEventPosition(pos, birthY),
+      vel: vy ? { x: vx, y: vy, z: vz } : { x: vx, z: vz },
       angVel,
       rot,
       pitch,
@@ -2236,8 +2238,8 @@ export const mining = {
     if (!p.swarmBreak && !note && !line && wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
       spawnKillPlates(this, {
         victimId: p.id,
-        pos: { x: pos.x, z: pos.z },
-        vel: { x: vx, z: vz },
+        pos: combatEventPosition(pos, birthY),
+        vel: vy ? { x: vx, y: vy, z: vz } : { x: vx, z: vz },
         angVel,
         mass,
         radius: Number(victim?.radius) || 7,

@@ -128,6 +128,46 @@ function speedOf(vel) {
   return Math.hypot(vel.x, vel.z);
 }
 
+test('a climbing kill, its loose shard and the settled wreck keep their flight height through Continue', () => {
+  const h = integratedHarness();
+  const victim = addMovingVictim(h.state, { vel: { x: 0, y: 90, z: 0 }, angVel: 0.3, mass: 40 });
+  victim.pos.y = 28;
+  const kill = killPayload(victim);
+  delete kill.pos.y; // Older kills send a level cue while the body is still available.
+  h.bus.emit('entity:killed', kill);
+  const marker = aftermathForSector(h.state, SECTOR_ID)[0];
+  const body = h.state.entityList.find(e => e.data?.markerId === marker.markerId);
+  const chip = h.state.entityList.find(e => e.data?.arenaShardOf === marker.markerId);
+  assert.deepEqual([marker.pos.y, marker.victimVel.y, body.pos.y, body.vel.y], [28, 90, 28, 90]);
+  assert.deepEqual([chip.pos.y, chip.vel.y], [28, 90]);
+  body.pos.y = -36;
+  body.vel = { x: 450, y: -600, z: 0 };
+  const save = JSON.parse(JSON.stringify(aftermathWrecks.serialize()));
+  aftermathWrecks.destroy();
+
+  const back = integratedHarness(baseState());
+  aftermathWrecks.deserialize(save);
+  const saved = aftermathForSector(back.state, SECTOR_ID)[0];
+  const spec = aftermathWrecks._specForMarker(saved);
+  assert.equal(spec.pos.y, -36);
+  assert.deepEqual(spec.vel, { x: 240, y: -320, z: 0 });
+  aftermathWrecks.destroy();
+});
+
+test('an explicit deck impact takes priority over a stale raised pose and birth speed clamps as one vector', () => {
+  const h = integratedHarness();
+  const victim = addMovingVictim(h.state, { vel: { x: 600, y: -800, z: 0 }, angVel: 0, mass: 40 });
+  victim.pos.y = -21;
+  const kill = killPayload(victim);
+  kill.pos.y = 0;
+  h.bus.emit('entity:killed', kill);
+  const marker = aftermathForSector(h.state, SECTOR_ID)[0];
+  const spec = aftermathWrecks._specForMarker(marker, { atKill: true });
+  assert.deepEqual(spec.pos, { x: victim.pos.x, z: victim.pos.z });
+  assert.deepEqual(spec.vel, { x: 360, y: -480, z: 0 });
+  aftermathWrecks.destroy();
+});
+
 test('a marker recorded from a kill at cruise carries the victim velocity, spin and mass', () => {
   const h = integratedHarness();
   const victim = addMovingVictim(h.state, { vel: { x: 120, z: 90 }, angVel: 1.4, mass: 40 });

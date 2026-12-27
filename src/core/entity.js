@@ -298,10 +298,25 @@ export class EntityRoster extends Map {
   get vacatedIds() { return this.#vacated; }
 }
 
-// These bodies can be born on a raised flight path. Keep ordinary room
-// fixtures on the deck even when their source is a point on an airborne ship.
+// Only things released into flight carry vertical momentum. A placed
+// fixture stays on its deck even if the author sampled a raised ship.
+const AIRBORNE_FREIGHT = new Set([
+  'cut_panel', 'pull_module', 'decode_blackbox', 'vent_reactor',
+  'jettisoned_cargo', 'civilian_manifest',
+]);
+export function looseFlightBody(body) {
+  if (body.type === 'pickup') return true;
+  if (body.type === 'debris') return body.data?.detachedBossPlate === true;
+  if (body.type === 'asteroid') return body.data?.isChunk === true;
+  if (body.type === 'payload') return AIRBORNE_FREIGHT.has(body.data?.payloadType);
+  if (body.type !== 'wreck') return false;
+  const d = body.data;
+  return d?.killedAt != null || d?.physicalBreakup === true || d?.parentType === 'ship'
+    || d?.swarmBossChunk === true || d?.mawHalf === true || d?.isChunk === true || !!d?.capitalPlate;
+}
+
 export function hasLaunchHeight(body) {
-  return body.type === 'ship' || body.type === 'drone'
+  return body.type === 'ship' || body.type === 'drone' || looseFlightBody(body)
     || (body.type === 'payload' && body.data?.payloadType === 'charge_cell');
 }
 
@@ -319,8 +334,11 @@ export function makeEntity(spec = {}, transforms = null) {
   const airborne = spec.type === 'vectormine' || spec.type === 'charge' || spec.type === 'massSeed'
     || (spec.type === 'projectile' && (spec.data?.spawnPos?.y != null || velocity?.y));
   const height = (airborne || hasLaunchHeight(spec)) && Number.isFinite(start?.y) ? start.y : 0;
+  // Floor gravity and free-flight sites need the actual velocity on entry.
+  // The ordinary lane solver holds the launch height after that first solve.
+  const rise = Number.isFinite(velocity?.y) && (airborne || looseFlightBody(spec)) ? velocity.y : 0;
   pos.set(start?.x || 0, height, start?.z || 0);
-  vel.set(velocity?.x || 0, airborne ? velocity?.y || 0 : 0, velocity?.z || 0);
+  vel.set(velocity?.x || 0, rise, velocity?.z || 0);
   const e = stableEntityFields(spec, pos, vel, prevPos);
   for (const k in spec) {
     if (k === 'pos' || k === 'vel' || k === 'prevPos' || k === 'rot') continue;

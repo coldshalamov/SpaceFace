@@ -12,6 +12,7 @@ import { forwardSeam, HULL_HALVES } from '../data/hullHalves.js';
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { ownBodyOf, ownMassOf } from '../combat/haulState.js';
 import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, recordImpulseProvenance, stampAssistChain } from '../combat/impulseKernel.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
@@ -44,6 +45,17 @@ const FRACTURE_BIRTH_SWEEP_S = 4 / 60;
 // hull. Guns, walls it flew into and the haul on the Rope leave it one whole wreck.
 export const SMALL_HULL_SPLIT_CLOSING = 2 * fractureThresholdWU;
 const HALF_SPIN = 1.6;
+
+// Separation and recoil are horizontal. Carry the source plane through
+// their offsets, without adding a new field to historical flat records.
+export function fractureVector(x, z, y) {
+  return Number.isFinite(y) && y !== 0 ? { x, y, z } : { x, z };
+}
+
+function fractureSnapshot(v) {
+  return fractureVector(finite(v?.x), finite(v?.z), v?.y);
+}
+
 export const PHYSICAL_BREAKUP_LAW = Object.freeze({ livePieceCap: 32, tearOffLifetimeS: 60 });
 
 function lifeKey(id, generation) {
@@ -202,6 +214,7 @@ export function reserveFracture(state, count, { removals = 0, primary = false, p
 // Each producer supplies the final masses, including any retained core, and `ownBody` when the
 // source spins as part of something heavier than itself.
 export function balanceFracture(source, specs, ownBody = source.physicsBody) {
+  const y = finite(source.pos.y), vy = finite(source.vel?.y);
   let mass = 0, x = 0, z = 0, vx = 0, vz = 0;
   for (const p of specs) {
     mass += p.mass;
@@ -216,7 +229,10 @@ export function balanceFracture(source, specs, ownBody = source.physicsBody) {
     p.pos.x -= x / mass;
     p.pos.z -= z / mass;
     const dx = p.pos.x - source.pos.x, dz = p.pos.z - source.pos.z;
+    if (y && !Number.isFinite(p.pos.y)) p.pos.y = y;
+    const pieceVy = finite(p.vel?.y, vy);
     p.vel = { x: finite(p.vel?.x) - vx / mass, z: finite(p.vel?.z) - vz / mass };
+    if (pieceVy || vy) p.vel.y = pieceVy;
     const body = p.physicsBody ||= {};
     body.mass = p.mass;
     body.inertiaY ??= 0.5 * p.mass * (body.radius ?? p.radius) ** 2;
@@ -522,14 +538,8 @@ export function notePendingSlam(state, target, slam = {}) {
     closingSpeed,
     thrown: slam.thrown === true,
     tick,
-    pos: {
-      x: finite(target.pos && target.pos.x),
-      z: finite(target.pos && target.pos.z),
-    },
-    vel: {
-      x: finite(target.vel && target.vel.x),
-      z: finite(target.vel && target.vel.z),
-    },
+    pos: fractureSnapshot(target.pos),
+    vel: fractureSnapshot(target.vel),
     angVel: finite(target.angVel),
     mass: Math.max(0.1, finite(ownMassOf(state, target), 1)),
     radius: Math.max(1, finite(target.radius, 7)),
@@ -634,14 +644,8 @@ export function overkillNoteForKill({ victim, blow, mass = victim?.mass } = {}) 
     originKind: blow.originKind,
     blow: blow.rawBlow,
     tick: Math.max(0, Math.trunc(finite(blow.tick))),
-    pos: {
-      x: finite(victim.pos && victim.pos.x),
-      z: finite(victim.pos && victim.pos.z),
-    },
-    vel: {
-      x: finite(victim.vel && victim.vel.x),
-      z: finite(victim.vel && victim.vel.z),
-    },
+    pos: fractureSnapshot(victim.pos),
+    vel: fractureSnapshot(victim.vel),
     angVel: finite(victim.angVel),
     mass: Math.max(0.1, finite(mass, 1)),
     radius: Math.max(1, finite(victim.radius, 7)),
@@ -707,8 +711,8 @@ function wreckPhysicsBody(mass, radius) {
 function pieceSpec({ note, mass, radius, offset, seam, role, salvagePool, label, markerId, victimVisual, victimRadius, killedAt, capitalHot }) {
   return {
     type: 'wreck',
-    pos: { x: note.pos.x + offset.x, z: note.pos.z + offset.z },
-    vel: { x: note.vel.x, z: note.vel.z },
+    pos: fractureVector(note.pos.x + offset.x, note.pos.z + offset.z, note.pos.y),
+    vel: combatEventPosition(note.vel),
     rot: finite(note.rot),
     angVel: finite(note.angVel),
     radius,
@@ -939,9 +943,9 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       [FRACTURE_PRESENTATION]: {
         victimGeneration: note.victimGeneration ?? victim?.occupantGeneration ?? null,
         tick: state.tick,
-        pos: { x: seat.x, z: seat.z },
+        pos: fractureVector(seat.x, seat.z, note.pos.y),
         rot: finite(note.rot),
-        vel: { x: note.vel.x, z: note.vel.z },
+        vel: combatEventPosition(note.vel),
         angVel: finite(note.angVel),
         impulse: { x: jx, z: jz },
         pieceGenerations: pieces.map(piece => piece.occupantGeneration ?? null),
@@ -957,7 +961,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     // The audio owner pairs this cue with the split so the sub plays once.
     ctx.bus.emit('audio:cue', {
       id: 'presentation.mining.fracture_break',
-      position: { x: note.pos.x, z: note.pos.z },
+      position: combatEventPosition(note.pos),
       gain: note.overkill === true ? 1 : 0.85,
     });
     // Smaller hulls die in one rupture; a medium or larger hull's long throwable death gets
@@ -965,7 +969,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     // hull:fractured. Once per victim rides the same consumeBreakup guard as the pieces.
     if (pieces.length && classId !== 'light') {
       ctx.bus.emit('wreck:split', {
-        pos: { x: note.pos.x, z: note.pos.z },
+        pos: combatEventPosition(note.pos),
         massClass: classId,
         pieces: pieces.length,
       });
@@ -1003,7 +1007,8 @@ export function shedArenaShard(state, helpers, parent, spec, speed) {
   const spin = finite(parent.angVel);
   const dx = speed * x / radius - spin * z, dz = speed * z / radius + spin * x;
   spec.mass = spec.physicsBody.mass = spent;
-  spec.vel = { x: parent.vel.x + dx, z: parent.vel.z + dz };
+  if (!Number.isFinite(spec.pos.y) && finite(parent.pos.y)) spec.pos.y = parent.pos.y;
+  spec.vel = fractureVector(parent.vel.x + dx, parent.vel.z + dz, parent.vel.y);
   spec.angVel = spin;
   const group = admission.commit(helpers, [spec], () => {
     spendWreckMass(parent, mass, spent);
@@ -1097,11 +1102,11 @@ export function spawnKillPlates(ctx, note, options = {}) {
 // with the contact damage it deals (15 percent of the shattering impact, authored by the
 // emergentPrimitives plan).
 
-function shatterShardSpec({ plan, shard, index, sectorId, killedAt }) {
+function shatterShardSpec({ plan, shard, index, sectorId, killedAt, victim }) {
   const mass = plan.shardMass;
   return {
     type: 'wreck',
-    pos: { x: shard.pos.x, z: shard.pos.z },
+    pos: combatEventPosition(shard.pos, victim.pos.y),
     vel: shard.vel,
     angVel: ((index % 3) - 1) * 1.7,
     radius: plan.shardRadius,
@@ -1143,7 +1148,7 @@ export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   const sectorId = state.world && state.world.currentSectorId || null;
   const killedAt = Number(state.simTime) || 0;
   const specs = plan.shards.map((shard, index) => shatterShardSpec({
-    plan, shard, index, sectorId, killedAt,
+    plan, shard, index, sectorId, killedAt, victim,
   }));
   balanceFracture(victim, specs, ownBodyOf(state, victim));
   const spawned = ring.commit(helpers, specs, pieces => {
@@ -1154,7 +1159,7 @@ export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   if (!spawned) return null;
   if (ctx.bus && typeof ctx.bus.emit === 'function') {
     ctx.bus.emit('combat:shattered', {
-      pos: { x: finite(victim.pos && victim.pos.x), z: finite(victim.pos && victim.pos.z) },
+      pos: fractureSnapshot(victim.pos),
       count: spawned.length,
     });
   }
@@ -1194,8 +1199,9 @@ function tearOffSpec({ note, dir, speed, mass, radius, sectorId }) {
   const tangent = finite(note.angVel) * offset;
   return {
     type: 'wreck',
-    pos: { x: note.pos.x + dir.x * offset, z: note.pos.z + dir.z * offset },
-    vel: { x: note.vel.x + dir.x * speed - dir.z * tangent, z: note.vel.z + dir.z * speed + dir.x * tangent },
+    pos: fractureVector(note.pos.x + dir.x * offset, note.pos.z + dir.z * offset, note.pos.y),
+    vel: fractureVector(note.vel.x + dir.x * speed - dir.z * tangent,
+      note.vel.z + dir.z * speed + dir.x * tangent, note.vel.y),
     // The slab keeps the victim's spin; the tear adds speed in the same rotational sense instead
     // of cancelling it. Unspinning debris still picks a deterministic contact-side twist.
     angVel: finite(note.angVel) + ((Math.abs(finite(note.angVel)) > 0.2
@@ -1350,13 +1356,13 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
       victimId: note.victimId,
       pieceIds: spawned.map((piece) => piece.id),
       pieceCount: spawned.length,
-      pos: { x: note.pos.x, z: note.pos.z },
+      pos: combatEventPosition(note.pos, victim?.pos?.y),
       momentum: finite(note.momentum, 0),
       closingSpeed: finite(note.closingSpeed, 0),
     });
     ctx.bus.emit('audio:cue', {
       id: 'sfx_hull_scrape',
-      position: { x: note.pos.x, z: note.pos.z },
+      position: combatEventPosition(note.pos, victim?.pos?.y),
       gain: 0.55,
     });
   }

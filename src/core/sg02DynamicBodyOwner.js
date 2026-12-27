@@ -48,7 +48,7 @@ import {
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
-import { hasLaunchHeight, occupantGenerationOf } from './entity.js';
+import { hasLaunchHeight, looseFlightBody, occupantGenerationOf } from './entity.js';
 import { loadRapierCompatRuntime } from './rapierCompatRuntime.js';
 import { observeAppliedImpulse, recordOwnedContact, journalFor } from '../combat/stuntEvidence.js';
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
@@ -78,7 +78,7 @@ import {
   computeCollisionGroups, configureContactEvents, normalizePlanarDirection,
 } from './physics/contactResponse.js';
 import {
-  floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
+  depthBoxAt, floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
   buildKeelColliderDesc, launchFloorThrow, flyLevelOnRelease, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
 } from './physics/floorLaw.js';
 import {
@@ -2168,6 +2168,12 @@ export class Sg02DynamicBodyOwner {
     if (preparation) plugins.custody.retain(this, record, preparation);
     for (const ownedCollider of colliders) this._colliderOwners.set(ownedCollider.handle, { rec: record, collider: ownedCollider });
     this._syncBodyPlugins(record);
+    // An open lane keeps the birth height, with vertical travel locked.
+    // A site accepts the launch impulse when prepareDepth opens that axis.
+    if (!floorBody && spec.dynamic && vel.y && looseFlightBody(entity)
+        && (material.ghost || spec.material === 'sensor' || !depthBoxAt(this, globalX, globalZ, laneY))) {
+      entity.vel.y = 0;
+    }
     // Aboard a haul it had no floor body to let go of. This is the first one it has had since, so it
     // starts its flight here (`_haulFreed`, src/systems/haul.js).
     if (floorBody && entity._haulFreed) flyLevelOnRelease(record, this.fixedDt);

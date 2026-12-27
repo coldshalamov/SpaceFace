@@ -23,8 +23,9 @@ import {
   capitalBossInRange,
 } from './capitalBossEncounters.js';
 import { spawnCapitalBossWing } from '../missions/capitalBossSpawn.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { requireCapitalBossEncounter, capitalBossEncounter } from '../data/encounters/capital-boss.js';
-import { balanceFracture, inheritFractureCredit, livePiecesFit, reserveFracture } from './hullFracture.js';
+import { balanceFracture, fractureVector, inheritFractureCredit, livePiecesFit, reserveFracture } from './hullFracture.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryHallEnclosed } from '../data/foundryHall.js';
 import { makeEnemySpawnSpec } from './combat.js';
@@ -305,7 +306,7 @@ function seatSwarmBreak(state, boss, specs, keelCount) {
   const seated = [];
   // Thirteen tries round the hull; in the hall, thirteen more a hull's width off the wall.
   const room = hall && roomwardOf(boss, slabs);
-  const aside = room && { pos: room, vel: boss.vel, angVel: boss.angVel,
+  const aside = room && { pos: combatEventPosition(room, boss.pos.y), vel: boss.vel, angVel: boss.angVel,
     physicsBody: boss.physicsBody, radius: boss.radius };
   for (let attempt = 0; attempt < (aside ? 26 : 13); attempt++) {
     const source = attempt < 13 ? boss : aside;
@@ -427,9 +428,9 @@ function spawnMawLoot({ state, helpers }, record, boss, halves) {
     const speed = slow + (i % 9) * ((fast - slow) / 8);
     const entity = spawn({
       type: 'pickup', team: 2,
-      pos: { x: mouthX + Math.cos(angle) * (8 + (i % 5) * 3),
-        z: mouthZ + Math.sin(angle) * (8 + (i % 5) * 3) },
-      vel: { x: Math.cos(angle) * speed + vel.x, z: Math.sin(angle) * speed + vel.z },
+      pos: fractureVector(mouthX + Math.cos(angle) * (8 + (i % 5) * 3),
+        mouthZ + Math.sin(angle) * (8 + (i % 5) * 3), boss.pos.y),
+      vel: fractureVector(Math.cos(angle) * speed + vel.x, Math.sin(angle) * speed + vel.z, vel.y),
       radius: 2, mass: 1, hull: 1, hullMax: 1,
       collides: false, physicsBody: false,
       ttl: death.scrapTtlSeconds,
@@ -536,7 +537,7 @@ function withSwarmBossRites(system) {
               halves: [...death.halves], scrap: [...death.scrap], scrapCount: death.scrap.length,
               houseLightSeconds: death.houseLightSeconds, seamFireSeconds: death.seamFireSeconds,
               killFeedLine: death.killFeedLine,
-              pos: boss && boss.pos ? { x: boss.pos.x, z: boss.pos.z } : null,
+              pos: boss?.pos ? combatEventPosition(boss.pos) : null,
               bossRot: Number(boss?.rot) || 0, bossRadius: Number(boss?.radius) || 0,
             });
           }
@@ -593,10 +594,10 @@ function withBossArmorPlates(system) {
         exposedArcCenterDeg: plate.arcCenterDeg,
         exposedArcHalfDeg: plate.arcHalfDeg,
       });
-      bus.emit('audio:sfx', { id: 'boss_plate_tear', pos: boss.pos && { x: boss.pos.x, z: boss.pos.z } });
+      bus.emit('audio:sfx', { id: 'boss_plate_tear', pos: boss.pos && combatEventPosition(boss.pos) });
       const at = outcome.spawnSpec.pos;
       if (at) {
-        bus.emit('presentation:vfxCue', { id: 'capital.plateTear', lane: 'capital', pos: { x: at.x, z: at.z },
+        bus.emit('presentation:vfxCue', { id: 'capital.plateTear', lane: 'capital', pos: combatEventPosition(at, boss.pos?.y),
           color: '#ffb35c', particles: 14, lights: 1, magnitude: 3 });
       }
       bus.emit('toast', { text: 'Armor plate ripped off — weak spot exposed!', kind: 'good', ttl: 2.6 });

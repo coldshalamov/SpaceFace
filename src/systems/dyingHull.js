@@ -48,8 +48,9 @@ import {
   dyingWindowS,
 } from '../combat/lifecycle.js';
 import { ownBodyOf } from '../combat/haulState.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { aftermathForSector } from './aftermathWrecks.js';
-import { spawnCollisionTearOff } from './hullFracture.js';
+import { fractureVector, spawnCollisionTearOff } from './hullFracture.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { swarmFeel } from '../data/swarmFeelProfile.js';
 
@@ -355,8 +356,8 @@ export const dyingHull = {
         mass,
         radius: rec.radius,
         cause: rec.cause,
-        pos: { x: wreck.pos.x, z: wreck.pos.z },
-        vel: { x: finite(wreck.vel && wreck.vel.x), z: finite(wreck.vel && wreck.vel.z) },
+        pos: combatEventPosition(wreck.pos),
+        vel: fractureVector(finite(wreck.vel?.x), finite(wreck.vel?.z), wreck.vel?.y),
         direction: dir,
       });
     }
@@ -413,8 +414,8 @@ export const dyingHull = {
     rec.ruptured = true;
     const rt = state[DYING_RUNTIME_KEY];
     rt.ruptured += 1;
-    const pos = { x: wreck.pos.x, z: wreck.pos.z };
-    const vel = { x: finite(wreck.vel && wreck.vel.x), z: finite(wreck.vel && wreck.vel.z) };
+    const pos = combatEventPosition(wreck.pos);
+    const vel = fractureVector(finite(wreck.vel?.x), finite(wreck.vel?.z), wreck.vel?.y);
     const speed = Math.hypot(vel.x, vel.z);
     // Directional ejection: the way the killing blow travelled, else the way the hull was moving.
     let dir = rec.direction;

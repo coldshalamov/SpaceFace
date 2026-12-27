@@ -37,6 +37,7 @@ import {
   normalizeCausalAftermath,
 } from '../world/encounterCausality.js';
 import { getFarActor, removeFarRecord } from '../world/farActorTable.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { rememberChainDeath, bindChainWreck, clearChainWreckWitnesses } from '../combat/killCausality.js';
 import { announceWreckSettled, haulOwnBody, noteHaulLeavings, ownMassOf, readHaulStamp, settleFacts } from '../combat/haulState.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel, warmFreighterWorldScale } from '../data/warmFreighter.js';
@@ -362,49 +363,40 @@ function posFrom(payload, entity) {
   const x = Number(pos.x);
   const z = Number(pos.z);
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
-  return { x, z };
+  const y = Number.isFinite(pos.y) ? pos.y : entity?.pos?.y;
+  return Number.isFinite(y) && y !== 0 ? { x, y, z } : { x, z };
 }
 
 // Bounds on momentum the wreck ALREADY inherited. Not drag, not damping: the vector is scaled
 // whole (never per-axis, which would rotate the direction) and the spin by magnitude, sign kept.
-function boundedDriftVel(vel) {
+function boundedWreckVelocity(vel, limit, fallbackY = 0) {
   const x = Number(vel && vel.x);
   const z = Number(vel && vel.z);
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { x: 0, z: 0 };
-  const speed = Math.hypot(x, z);
+  const y = Number.isFinite(vel?.y) ? vel.y : Number.isFinite(fallbackY) ? fallbackY : 0;
+  const speed = y ? Math.hypot(x, y, z) : Math.hypot(x, z);
   if (!(speed > 0)) return { x: 0, z: 0 };
-  if (speed <= MAX_WRECK_DRIFT_SPEED) return { x, z };
-  const scale = MAX_WRECK_DRIFT_SPEED / speed;
-  return { x: x * scale, z: z * scale };
+  const scale = speed > limit ? limit / speed : 1;
+  return y ? { x: x * scale, y: y * scale, z: z * scale } : { x: x * scale, z: z * scale };
 }
 
-function boundedTumble(angVel) {
+function boundedDriftVel(vel) {
+  return boundedWreckVelocity(vel, MAX_WRECK_DRIFT_SPEED);
+}
+
+function boundedTumble(angVel, limit = MAX_WRECK_TUMBLE) {
   const w = Number(angVel);
-  if (!Number.isFinite(w)) return 0;
-  if (w > MAX_WRECK_TUMBLE) return MAX_WRECK_TUMBLE;
-  if (w < -MAX_WRECK_TUMBLE) return -MAX_WRECK_TUMBLE;
-  return w;
+  return Number.isFinite(w) ? Math.max(-limit, Math.min(w, limit)) : 0;
 }
 
 // At-kill momentum: same whole-vector rule as boundedDriftVel — scale, never per-axis — under
 // the wider kill ceiling so the body keeps moving the way the hull died.
-function boundedKillVel(vel) {
-  const x = Number(vel && vel.x);
-  const z = Number(vel && vel.z);
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return { x: 0, z: 0 };
-  const speed = Math.hypot(x, z);
-  if (!(speed > 0)) return { x: 0, z: 0 };
-  if (speed <= MAX_WRECK_KILL_SPEED) return { x, z };
-  const scale = MAX_WRECK_KILL_SPEED / speed;
-  return { x: x * scale, z: z * scale };
+function boundedKillVel(vel, fallbackY) {
+  return boundedWreckVelocity(vel, MAX_WRECK_KILL_SPEED, fallbackY);
 }
 
 function boundedKillTumble(angVel) {
-  const w = Number(angVel);
-  if (!Number.isFinite(w)) return 0;
-  if (w > MAX_WRECK_KILL_TUMBLE) return MAX_WRECK_KILL_TUMBLE;
-  if (w < -MAX_WRECK_KILL_TUMBLE) return -MAX_WRECK_KILL_TUMBLE;
-  return w;
+  return boundedTumble(angVel, MAX_WRECK_KILL_TUMBLE);
 }
 
 function boundedVictimRadius(radius) {
@@ -787,7 +779,7 @@ function makeMarker(state, payload, entity) {
     // The marker records how the hull actually died — its real velocity, spin, and radius —
     // sanity-bounded at record time. The tighter drift/tumble clamps belong to the re-entry
     // spawn path (_specForMarker), not to the record of the death.
-    victimVel: boundedKillVel(payload && payload.victimVel ? payload.victimVel : entity && entity.vel),
+    victimVel: boundedKillVel(payload?.victimVel || entity?.vel, entity?.vel?.y),
     victimAngVel: boundedKillTumble(entity && entity.angVel),
     victimMass: boundedVictimMass(entity && ownMassOf(state, entity)),
     victimRadius: boundedVictimRadius(entity && entity.radius),
@@ -850,7 +842,7 @@ function makePlayerWreckMarker(state, payload, entity) {
     pos,
     victimId: state.playerId,
     victimClass,
-    victimVel: boundedKillVel(payload && payload.victimVel ? payload.victimVel : entity && entity.vel),
+    victimVel: boundedKillVel(payload?.victimVel || entity?.vel, entity?.vel?.y),
     victimAngVel: boundedKillTumble(entity && entity.angVel),
     victimMass: boundedVictimMass(entity && entity.mass),
     victimRadius: boundedVictimRadius(entity && entity.radius),
@@ -1100,7 +1092,7 @@ function normalizeMarker(input) {
     zoneName: input.zoneName || input.zoneId || 'Unknown Zone',
     zoneType: input.zoneType || null,
     zoneThreat: Number.isFinite(input.zoneThreat) ? input.zoneThreat : 0,
-    pos: { x, z },
+    pos: Number.isFinite(input.pos.y) && input.pos.y !== 0 ? { x, y: input.pos.y, z } : { x, z },
     victimId: input.victimId == null ? null : input.victimId,
     victimClass: input.victimClass || 'ship',
     ...(victimMission ? { victimMission } : {}),
@@ -1534,8 +1526,8 @@ export const aftermathWrecks = {
     const nz = Number(payload.normal && payload.normal.z) || 0;
     const note = {
       victimId: wreck.id,
-      pos: { x: wreck.pos.x, z: wreck.pos.z },
-      vel: { x: wreck.vel ? wreck.vel.x : 0, z: wreck.vel ? wreck.vel.z : 0 },
+      pos: combatEventPosition(wreck.pos),
+      vel: wreck.vel ? combatEventPosition(wreck.vel) : { x: 0, z: 0 },
       normal: { x: wreckIsA ? nx : -nx, z: wreckIsA ? nz : -nz },
       closingSpeed: deltaV,
       count: deltaV >= IMPACT_TEAROFF_LAW.heavyDeltaV ? 2 : 1,
@@ -2186,10 +2178,10 @@ export const aftermathWrecks = {
       + (hash32(seed, marker.markerId, 'shardSpread') % (ARENA_SHARD_MAX_SEPARATION_SPEED - ARENA_SHARD_MIN_SEPARATION_SPEED + 1));
     return shedArenaShard(this.state, this.helpers, parent, {
       type: 'wreck',
-      pos: {
+      pos: combatEventPosition({
         x: marker.pos.x + Math.cos(angle) * offsetR,
         z: marker.pos.z + Math.sin(angle) * offsetR,
-      },
+      }, marker.pos.y),
       radius: shardRadius,
       hull: 1,
       hullMax: 1,
@@ -2502,8 +2494,10 @@ export const aftermathWrecks = {
     // from this same spec already carries the inherited momentum and must never be overwritten.
     const vx = Number(entity.vel && entity.vel.x) || 0;
     const vz = Number(entity.vel && entity.vel.z) || 0;
-    if (!bound && !entity.data.fracturePiece && !entity.data.physicalBreakup && !(Math.hypot(vx, vz) > 1e-6)) {
+    if (!bound && !entity.data.fracturePiece && !entity.data.physicalBreakup
+        && !(Math.hypot(vx, vz, entity.vel?.y || 0) > 1e-6)) {
       entity.vel.x = identity.vel.x; entity.vel.z = identity.vel.z;
+      if (identity.vel.y) entity.vel.y = identity.vel.y;
       entity.angVel = identity.angVel;
       entity.mass = identity.mass;
     }
@@ -3017,8 +3011,8 @@ export const aftermathWrecks = {
     const wreckMass = mass != null ? mass : 1e6;
     const spec = {
       type: 'wreck',
-      pos: { x: marker.pos.x, z: marker.pos.z },
-      vel: { x: vel.x, z: vel.z },
+      pos: combatEventPosition(marker.pos),
+      vel,
       angVel,
       rot,
       pitch,
@@ -3199,7 +3193,7 @@ export const aftermathWrecks = {
   // motion, damage and salvage rules. normalizeMarker detaches the saved lot records.
   _copyWreckState(marker, entity) {
     if (entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
-      marker.pos = { x: entity.pos.x, z: entity.pos.z };
+      marker.pos = combatEventPosition(entity.pos);
     }
     // Pool truth lives on the marker and is normally the SAME object the live wreck drains
     // (player beam, scavenger). A foreign drainer may have REPLACED the live pool object
