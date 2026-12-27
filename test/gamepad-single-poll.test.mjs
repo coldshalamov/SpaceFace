@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getEventListeners } from 'node:events';
 import { createBus } from '../src/core/eventBus.js';
 import { startLoop } from '../src/core/loop.js';
 import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
@@ -13,7 +14,7 @@ import { createIndustryScreen } from '../src/ui/station/screens/industry.js';
 import { pumpUiFrame, startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
-function page(t) {
+function page(t, nativePads = false) {
   const pad = {
     index: 0, id: 'pilot', mapping: 'standard', connected: true, axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
@@ -21,10 +22,12 @@ function page(t) {
   };
   const devices = [pad];
   let reads = 0;
-  const nav = { getGamepads() { reads++; return devices; } };
+  const reader = { getGamepads() { reads++; return devices; } };
+  const nav = nativePads ? Object.create(reader) : reader;
   const win = Object.assign(new EventTarget(), {
     navigator: nav, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
   });
+  if (nativePads) Object.assign(win, { ongamepadconnected: null, ongamepaddisconnected: null });
   const root = Object.assign(new EventTarget(), {
     classList: { add() {}, remove() {}, contains: () => false }, style: {},
     contains: () => true, querySelector: () => root, querySelectorAll: () => [],
@@ -58,6 +61,67 @@ function page(t) {
   }
   return { doc, win, root, ctx, pad, devices, adopt, reads: () => reads };
 }
+
+test('an empty browser sleeps until a connection and samples every live frame, including sparse slots', t => {
+  const { ctx, win, pad, devices, adopt, reads } = page(t, true);
+  devices[0] = null;
+  const ui = adopt(), tick = () => ui.tick(1 / 60);
+  for (let i = 0; i < 120; i++) tick();
+  assert.equal(reads(), 1);
+  const plug = type => win.dispatchEvent(Object.assign(new Event(type), { gamepad: pad }));
+  pad.index = 2;
+  plug('gamepadconnected');
+  assert.equal(reads(), 1, 'connection events never sample outside the input phase');
+  tick(); // the host can publish its slot one frame after the notification
+  devices[2] = pad;
+  pad.buttons[7].value = .8;
+  tick();
+  assert.equal(ctx.gamepadCapture.current.pads[2].buttons[7].value, .8);
+  pad.buttons[7].value = 0;
+  tick();
+  assert.equal(ctx.gamepadCapture.current.pads[2].buttons[7].value, 0);
+  assert.equal(reads(), 4);
+  devices[2] = null;
+  plug('gamepaddisconnected');
+  tick();
+  tick();
+  assert.equal(reads(), 5);
+  assert.ok(ctx.gamepadCapture.current.pads.every(p => p === null));
+  ui.dispose();
+  for (const type of ['gamepadconnected', 'gamepaddisconnected']) {
+    assert.equal(getEventListeners(win, type).length, 0);
+  }
+  ctx.gamepadCapture.poll();
+  ctx.gamepadCapture.poll();
+  assert.equal(reads(), 7, 'a page without a listener resumes ordinary polling');
+});
+
+test('focus and screen handoff refresh dormant pads, and a synthetic override never has to emit events', t => {
+  const { ctx, win, pad, devices, adopt, reads } = page(t, true);
+  devices.length = 0;
+  const ui = adopt(), tick = () => ui.tick(1 / 60);
+  tick();
+  tick();
+  assert.equal(reads(), 1);
+  win.dispatchEvent(new Event('blur'));
+  tick();
+  assert.equal(reads(), 1);
+  win.dispatchEvent(new Event('focus'));
+  tick();
+  tick();
+  assert.equal(reads(), 2);
+  ctx.state.ui.screenStack.push('mainMenu');
+  tick();
+  tick();
+  assert.equal(reads(), 3);
+  // Synthetic browser fixtures override the instance, even on a native window.
+  Object.defineProperty(win.navigator, 'getGamepads', { value: win.navigator.getGamepads });
+  tick();
+  devices[0] = pad;
+  tick();
+  assert.equal(reads(), 5);
+  assert.equal(ctx.gamepadCapture.current.pads[0].id, pad.id);
+});
 
 test('the title hands a held A and Start to the UI without another click, pause or poll', t => {
   const { ctx, doc, win, pad, adopt, reads } = page(t);

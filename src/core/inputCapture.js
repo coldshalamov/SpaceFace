@@ -35,6 +35,27 @@ export function createGamepadCapture(ctx) {
   let blurred = false;
   let rearm = false;
   const carried = [];
+  // Events only wake the page sampler. A connection can arrive before its
+  // slot becomes readable; never stop sampling while the OS advertises a pad.
+  let hardware = null, empty = false;
+  function watchConnections(win = globalThis.window) {
+    if (!win?.navigator || !win.addEventListener || !win.removeEventListener
+        || !('ongamepadconnected' in win) || !('ongamepaddisconnected' in win)) return;
+    const source = hardware = { nav: win.navigator, connected: new Set() };
+    empty = false;
+    function change({ type, gamepad }) {
+      empty = false;
+      if (type === 'gamepadconnected') source.connected.add(gamepad?.index);
+      else source.connected.delete(gamepad?.index);
+    }
+    win.addEventListener('gamepadconnected', change);
+    win.addEventListener('gamepaddisconnected', change);
+    return () => {
+      win.removeEventListener('gamepadconnected', change);
+      win.removeEventListener('gamepaddisconnected', change);
+      if (hardware === source) hardware = null;
+    };
+  }
   function heldControls(pad) {
     const config = ctx?.state?.settings?.controls?.gamepad;
     const dz = config?.deadzone ?? 0.12;
@@ -47,6 +68,7 @@ export function createGamepadCapture(ctx) {
     return bits;
   }
   function handoff({ keepSticks = false } = {}) {
+    empty = false;
     // Keep the connection, but require neutral on every control the old owner
     // was using. Preserve other controls' first fresh edges on the next frame.
     // Menus opening and closing keep the sticks: a held stick goes on steering.
@@ -61,16 +83,23 @@ export function createGamepadCapture(ctx) {
   return {
     get current() { return current; },
     get blurred() { return blurred; },
-    handoff,
+    handoff, watchConnections,
     blur() { blurred = true; handoff(); },
-    focus() { if (blurred) rearm = true; blurred = false; },
-    poll(nav) {
+    focus() { if (blurred) rearm = true; blurred = false; empty = false; },
+    poll(nav = globalThis.navigator) {
       if (blurred) return current;
+      // Browser getGamepads lives on Navigator.prototype. A synthetic pad
+      // can override the instance at any time without posting device events.
+      const native = hardware && nav === hardware.nav && !Object.hasOwn(nav, 'getGamepads');
+      if (native && empty) return current;
       const next = pollGamepads(nav);
+      // A blocked API did not confirm an empty list. Keep trying as before.
+      empty = native && next.sampledAtMs != null && !hardware.connected.size;
       // The new snapshot is still private here. Never patch a published sample.
       for (let i = 0; i < Math.max(next.pads.length, carried.length); i++) {
         const pad = next.pads[i];
         if (!pad) { carried[i] = null; continue; }
+        empty = false;
         let mask = carried[i];
         if (rearm) mask = carried[i] = { id: pad.id, bits: -1 };
         if (!mask || mask.id !== pad.id) { carried[i] = null; continue; }

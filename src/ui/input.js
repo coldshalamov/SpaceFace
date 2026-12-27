@@ -1528,6 +1528,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     },
   });
 
+  const stopWatchingPads = pads.watchConnections();
+  if (stopWatchingPads) unsubscribers.push(stopWatchingPads);
+
   // let other modules (uiRoot Undock button) trigger an undock
   unsubscribers.push(bus.on('ui:undock', undock));
   unsubscribers.push(bus.on('touch:uiAction', ({ action } = {}) => { routeTouchUiAction(action); }));
