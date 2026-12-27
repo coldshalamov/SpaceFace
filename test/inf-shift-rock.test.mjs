@@ -1,8 +1,8 @@
 // SHIFT-33 · Worked stone: a mined/broken chunk (data.isChunk, stamped by the mining
 // split in systems/mining.js and rupture fragments in systems/environmentMaterials.js)
 // wears a lighter fresh-broken mineral face, while intact rock keeps its HEAD hash-picked
-// variant (hashId(id) % 5) untouched. Geometry variant and instance-pool buckets stay five;
-// only the surface spec branches.
+// variant (hashId(id) % 5) untouched. The five intact instance-pool buckets stay
+// separate from the shared geometry and material of the corresponding cuts.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,7 +59,7 @@ test('SHIFT-33: entity selector keeps the HEAD hash path for intact rock and bra
   }
 });
 
-test('SHIFT-33: factory-built chunk wears the fresh face on the intact geometry', () => {
+test('SHIFT-33: factory-built chunks share a cut face without changing the intact variant', () => {
   const originalDocument = globalThis.document;
   globalThis.document = { createElement: () => ({ getContext: () => ({
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
@@ -75,8 +75,17 @@ test('SHIFT-33: factory-built chunk wears the fresh face on the intact geometry'
     const chunkBody = chunkRoot.userData.asteroidBody;
     const intactSpec = ROCK_SURFACE_VARIANTS[headVariant(id)];
 
-    // Same hash-picked geometry for both; only the surface material branches.
-    assert.equal(chunkBody.geometry, intactBody.geometry, 'chunk keeps the HEAD geometry variant');
+    const otherId = 'shift33-rock-d';
+    assert.equal(headVariant(otherId), headVariant(id));
+    const another = factory.build({
+      ...rock({ typeId: 'ast_common_rock', isChunk: true }), id: otherId, radius: 5,
+    }).userData.asteroidBody;
+    assert.equal(chunkBody.geometry.userData.spacefaceGeology.variantIndex, headVariant(id));
+    assert.equal(intactBody.geometry.userData.spacefaceGeology.variantIndex, headVariant(id));
+    assert.notEqual(chunkBody.geometry, intactBody.geometry, 'fresh cleavage is physical');
+    assert.equal(another.geometry, chunkBody.geometry, 'same cut at a different radius reuses the shared mesh');
+    assert.equal(another.material, chunkBody.material);
+    assert.equal(another.scale.x, 5);
     assert.notEqual(chunkBody.material, intactBody.material, 'chunk binds its own fresh-broken material');
 
     assert.ok(Math.abs(intactBody.material.roughness - intactSpec.roughness) < 1e-6);
@@ -97,6 +106,16 @@ test('SHIFT-33: factory-built chunk wears the fresh face on the intact geometry'
     assert.equal(intactBody.userData.asteroidInstanceVariant, headVariant(id));
     assert.equal(chunkBody.userData.asteroidInstanceTypeId, undefined);
     assert.equal(chunkBody.userData.freshBrokenRock, true);
+
+    // A triplanar material is shared by whole and split bodies. Breaking that
+    // geometry key would increase the number of draws in substance fields.
+    for (const extra of [{ tint: 0x657384 }, { substance: 'ice' }]) {
+      const data = { typeId: 'ast_common_rock', ...extra };
+      const whole = factory.build(rock(data)).userData.asteroidBody;
+      const shard = factory.build(rock({ ...data, isChunk: true })).userData.asteroidBody;
+      assert.equal(shard.geometry, whole.geometry);
+      assert.equal(shard.material, whole.material);
+    }
   } finally {
     globalThis.document = originalDocument;
   }
