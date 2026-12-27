@@ -310,6 +310,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'news:render',
   'presentation:audioCue',
   'presentation:caption',
+  'presentation:rewardLanded',
   'presentation:vfxCue',
   'race:armed',
   'race:toggleView',
@@ -371,4 +372,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=242 dynamic=18 legacy=7 excluded=8 total=243 knownUnforwarded=93
+// provenance: census=242 dynamic=18 legacy=7 excluded=8 total=243 knownUnforwarded=94
