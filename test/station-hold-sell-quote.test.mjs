@@ -127,6 +127,7 @@ test('the hold quotes the same sell price the Market pays, not the raw board row
   const state = makeState();
   const owner = makeLiveEconomy(state);
   const quote = owner.quote(SID, CMDTY, 'sell', 1);
+  const lot = owner.quote(SID, CMDTY, 'sell', 6);
   const board = holdUnitSellPrice(state, SID, CMDTY);
   assert.equal(quote.ok, true);
   assert.equal(quote.qty, 1);
@@ -136,11 +137,41 @@ test('the hold quotes the same sell price the Market pays, not the raw board row
   const station = mountStation(state, owner);
   try {
     const { text } = openHoldPopover(station.rootEl);
-    assert.match(text, new RegExp(`cr · ${quote.total} / unit`), 'the / unit figure is the quote the Market sells at');
-    assert.match(text, new RegExp(`^${quote.total * 6}\\b`), 'the row total reads unit × held quantity');
+    assert.equal(lot.qty, 6);
+    assert.match(text, new RegExp(`^${lot.total}\\b`), 'the row total is the actual six-unit sale');
+    if (lot.total === quote.total * 6) assert.match(text, new RegExp(`cr · ${quote.total} / unit`));
+    else assert.match(text, /cr · 6 to sell/);
     assert.doesNotMatch(text, new RegExp(`cr · ${board} / unit`), 'the raw board price is not what the station pays');
   } finally {
     station.restore();
+  }
+});
+
+test('the station quotes only the free part of a delivery and keeps sealed lots inspectable', () => {
+  for (const reserved of [4, 6]) {
+    const state = makeState();
+    const owner = makeLiveEconomy(state);
+    state.missions.active.push({ id: 'delivery', status: 'active', preloadedCargo: true,
+      params: { cmdtyId: CMDTY, qty: reserved } });
+    const station = mountStation(state, owner);
+    try {
+      const { pop, text } = openHoldPopover(station.rootEl);
+      const button = pop.querySelector('[data-hold-item]');
+      const label = button.getAttribute('aria-label');
+      assert.equal(button.getAttribute('data-hold-item'), CMDTY);
+      assert.match(label, /Iron Ore/);
+      if (reserved === 4) {
+        const lot = owner.quote(SID, CMDTY, 'sell', 2);
+        assert.equal(lot.qty, 2);
+        assert.match(text, new RegExp(`^${lot.total} cr · 2 to sell`));
+        assert.match(label, new RegExp(`4 reserved\\. 2 units for ${lot.total} credits`));
+        assert.match(pop.querySelector('.sx-holdrow__load').textContent, /4 reserved/);
+      } else {
+        assert.match(text, /Reserved/);
+        assert.match(label, /View in Market/);
+        assert.doesNotMatch(label, /sell|credits/i);
+      }
+    } finally { station.restore(); }
   }
 });
 

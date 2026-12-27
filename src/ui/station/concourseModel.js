@@ -19,6 +19,7 @@ import { selectStationSign } from './adBoard.js';
 import { generateContacts, missionBoardSlots } from './barContacts.js';
 import { disabledServiceWhy, playerYardSummary } from './serviceQuotes.js';
 import { holdUnitSellPrice } from './stationHubModel.js';
+import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { missionDockAttention } from './missionDockAttention.js';
 import { MISSION_ATTENTION_KIND, isUnassignedContract47a, readyTurnInsAt } from '../../missions/missionAttention.js';
 import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
@@ -550,12 +551,20 @@ export function hasWorksAtStation(state, stationId, stationIdentity) {
   return false;
 }
 
+// Match the Market's Sell dial. A base price alone does not make a local listing.
+export function stationSaleLot(state, stationId, id, held) {
+  const table = state?.economy?.markets?.[stationId];
+  const listed = COMMODITY_BY_ID.has(id) && (!table || Object.hasOwn(table, id));
+  const free = sellableCargoQuantity(state, id);
+  return { listed, available: listed ? free : 0, reserved: held - free };
+}
+
 function marketDoorSummary(state, stationId) {
   const mover = biggestMarketMover(state, stationId);
   const cargoItems = state?.player?.cargo?.items || {};
   let sellableKinds = 0;
   for (const [cmdtyId, qty] of Object.entries(cargoItems)) {
-    if (!(Number(qty) > 0)) continue;
+    if (!(Number(qty) > 0) || !stationSaleLot(state, stationId, cmdtyId, qty).available) continue;
     let price = null;
     try { price = holdUnitSellPrice(state, stationId, cmdtyId); } catch (_) { price = null; }
     if (price != null && price > 0) sellableKinds += 1;
@@ -564,8 +573,8 @@ function marketDoorSummary(state, stationId) {
     ? `${mover.name} ${mover.pct > 0 ? 'up' : 'down'} ${Math.abs(mover.pct)}%`
     : (mover && mover.buy > 0 ? `${mover.name} at ${fmtCr(mover.buy)} cr` : 'Exchange open');
   const holdPart = sellableKinds > 0
-    ? `${counted(sellableKinds, 'good', 'goods')} you carry sell here`
-    : 'Hold empty';
+    ? `${counted(sellableKinds, 'good', 'goods')} available to sell`
+    : 'Nothing to sell here';
   return `${movePart} · ${holdPart}`;
 }
 

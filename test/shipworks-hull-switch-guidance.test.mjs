@@ -22,7 +22,13 @@ test('activation describes actual parked, reserved and incoming cargo before the
     sim.registry.get('ships').recomputeEntity(player.id, state.player.ownedShips[0].fittings);
     assert.equal(hullSwitchCargoGuidance(state, 0), '');
     assert.match(hullSwitchCargoGuidance(state, 1), /No unreserved cargo stays on Hitch.*Pelican has no stored cargo/);
-    assert.equal(addCargo(state, 'cmdty_ore_iron', 10), 10);
+    assert.equal(addCargo(state, 'cmdty_munitions', 60), 60);
+    assert.equal(addCargo(state, 'cmdty_impulse_charge', 4), 4);
+    assert.equal(addCargo(state, 'cmdty_filament_sample', 1), 1);
+    assert.match(hullSwitchCargoGuidance(state, 1), /^No unreserved cargo stays on Hitch\. Pelican has no stored cargo\. Ship stores travel with you\.$/);
+    assert.equal(addCargo(state, 'cmdty_ore_iron', 1), 1);
+    assert.match(hullSwitchCargoGuidance(state, 1), /^1 unreserved unit stays on Hitch\./);
+    assert.equal(addCargo(state, 'cmdty_ore_iron', 9), 9);
     state.missions.active.push({ id: 'sealed-delivery', status: 'active', preloadedCargo: true,
       params: { cmdtyId: 'cmdty_ore_iron', qty: 4 } });
     state.player.ownedShips[1].cargo = { items: { cmdty_silicate: 2 }, usedVolume: 2, usedMass: 1.2 };
@@ -35,5 +41,9 @@ test('activation describes actual parked, reserved and incoming cargo before the
     assert.equal(state.player.ownedShips[0].cargo.items.cmdty_ore_iron, 6);
     assert.equal(state.player.cargo.items.cmdty_ore_iron, 4);
     assert.equal(state.player.cargo.items.cmdty_silicate, 2);
+    for (const [id, qty] of Object.entries({ cmdty_munitions: 60, cmdty_impulse_charge: 4, cmdty_filament_sample: 1 })) {
+      assert.equal(state.player.cargo.items[id], qty);
+      assert.equal(state.player.ownedShips[0].cargo.items[id], undefined);
+    }
   } finally { sim.dispose(); }
 });

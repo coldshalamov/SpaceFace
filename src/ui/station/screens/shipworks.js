@@ -67,6 +67,7 @@ import { impoundLotBoard } from '../../../systems/impoundLot.js';
 
 import { laneCommandSink, nextLaneToken } from '../../../core/simLaneCommands.js';
 import { reservedCargoQuantity } from '../../../systems/cargo.js';
+import { inShipStores } from '../../../systems/shipStores.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
 import { holdsIssuedPart, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
@@ -367,8 +368,14 @@ export function hullSwitchCargoGuidance(state, targetIndex) {
   const name = (owned) => hullNameForOwnedShip(owned, ships.indexOf(owned), state?.meta?.seed)
     || SHIP_BY_ID.get(owned.defId)?.name || 'the hull';
   let stays = 0, protectedUnits = 0, incoming = 0;
+  let hasStores = false;
   for (const [id, amount] of Object.entries(player.cargo?.items || {})) {
     const held = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!held) continue;
+    if (inShipStores(id)) {
+      hasStores = true;
+      continue;
+    }
     const reserved = Math.min(held, Math.max(0, reservedCargoQuantity(state, id)));
     stays += held - reserved;
     protectedUnits += reserved;
@@ -376,12 +383,12 @@ export function hullSwitchCargoGuidance(state, targetIndex) {
   for (const amount of Object.values(ships[targetIndex].cargo?.items || {})) {
     incoming += Math.max(0, Math.floor(Number(amount) || 0));
   }
-  const outgoing = stays ? `${counted(stays, 'unreserved unit', 'unreserved units')} stay on ${name(ships[activeIndex])}.`
+  const outgoing = stays ? `${counted(stays, 'unreserved unit', 'unreserved units')} ${stays === 1 ? 'stays' : 'stay'} on ${name(ships[activeIndex])}.`
     : `No unreserved cargo stays on ${name(ships[activeIndex])}.`;
   const protectedText = protectedUnits ? ` ${counted(protectedUnits, 'sealed or protected unit', 'sealed or protected units')} must fit in ${name(ships[targetIndex])} to travel with you.` : '';
   const incomingText = incoming ? ` ${name(ships[targetIndex])} has ${counted(incoming, 'stored unit', 'stored units')}; it loads what fits and keeps the rest aboard.`
     : ` ${name(ships[targetIndex])} has no stored cargo.`;
-  return outgoing + protectedText + incomingText;
+  return outgoing + protectedText + incomingText + (hasStores ? ' Ship stores travel with you.' : '');
 }
 
 function withCargoMass(player, usedMass) {

@@ -39,11 +39,12 @@ import { createIndustryScreen } from './screens/industry.js';
 import { createBarScreen } from './screens/bar.js';
 import { createLedgerScreen } from './screens/ledger.js';
 import { createConcourseScreen } from './screens/concourse.js';
-import { buildServiceBundle, munitionsService } from './concourseModel.js';
+import { buildServiceBundle, munitionsService, stationSaleLot } from './concourseModel.js';
 import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
-import { COMMODITY_BY_ID as CMDTY_REC, COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
+import { COMMODITY_BY_ID as CMDTY_REC } from '../../data/commodities.js';
+import { commodityDisplayName } from '../commodityNames.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
@@ -780,22 +781,39 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       const def = CMDTY_REC.get(id) || {};
       const volume = qty * Math.max(0, Number(def.volPerU) || 1);
       const mass = qty * Math.max(0, Number(def.massPerU) || 0);
-      let unit = null;
-      try {
-        const q = economy && typeof economy.quote === 'function' ? economy.quote(sid, id, 'sell', 1) : null;
-        if (q && q.ok && q.qty === 1 && Number.isSafeInteger(q.total)) unit = q.total;
-      } catch (_) { unit = null; }
-      if (unit == null) {
-        try { unit = holdUnitSellPrice(s, sid, id); } catch (_) { unit = null; }
+      const { listed, available, reserved } = stationSaleLot(s, sid, id, qty);
+      const name = commodityDisplayName(id);
+      let total = null, unit = null;
+      if (available > 0) {
+        try {
+          if (typeof economy?.quote === 'function') {
+            // Market depth can change the price across a lot. Never extrapolate one unit.
+            const lot = economy.quote(sid, id, 'sell', available);
+            if (lot?.ok && lot.qty === available && Number.isSafeInteger(lot.total)) {
+              total = lot.total;
+              const one = reserved ? null : available === 1 ? lot : economy.quote(sid, id, 'sell', 1);
+              if (one?.ok && one.qty === 1 && Number.isSafeInteger(one.total)) unit = one.total;
+            }
+          } else {
+            unit = holdUnitSellPrice(s, sid, id);
+            if (unit != null) total = unit * available;
+          }
+        } catch (_) { /* no quote */ }
       }
       const legality = titleCaseWords(def.legality || 'legal');
+      const status = reserved === qty ? 'Reserved' : 'No local quote';
+      const detail = total == null ? status : `${counted(available, 'unit', 'units')} for ${fmtCr(total)} credits`;
+      const action = !listed && !reserved ? 'Not traded here' : total == null ? 'View in Market' : 'Sell in Market';
+      const partial = reserved > 0 && reserved < qty;
+      const label = `${action}. ${name}. ${counted(qty, 'unit', 'units')}, ${counted(volume, 'hold unit', 'hold units')}.${partial ? ' ' + fmtCr(reserved) + ' reserved.' : ''} ${detail}.`;
+      const rate = !partial && unit != null && unit * available === total ? fmtCr(unit) + ' / unit' : fmtCr(available) + ' to sell';
       // One row per commodity: name · category, quantity, the station's quote, and the one press
       // that opens the Market's sell view for that good (the manifest itself never sells).
-      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Open the Market to sell ${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +
-        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${fmtCr(volume)} units · ${fmtCr(mass)} t</span></span>` +
-        `<span class="k-row__num sx-holdrow__load">${fmtCr(qty)}<span class="k-t-data k-38"> units</span></span>` +
-        `<span class="k-row__num sx-holdrow__quote">${unit != null ? fmtCr(unit * qty) : '—'}<span class="k-t-data k-38">${unit != null ? ' cr · ' + fmtCr(unit) + ' / unit' : ' no local quote'}</span></span>` +
-        `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">Sell in Market</span></button></li>`;
+      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" ${!listed && !reserved ? 'disabled' : 'data-hold-item="' + escapeHtml(id) + '"'} data-hold-volume="${volume.toFixed(2)}" aria-label="${escapeHtml(label)}">` +
+        `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(name)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${counted(volume, 'unit', 'units')} · ${fmtCr(mass)} t</span></span>` +
+        `<span class="k-row__num sx-holdrow__load">${fmtCr(qty)}<span class="k-t-data k-38"> ${partial ? fmtCr(reserved) + ' reserved' : pluralWord(qty, 'unit', 'units')}</span></span>` +
+        `<span class="k-row__num sx-holdrow__quote">${total != null ? fmtCr(total) : '—'}<span class="k-t-data k-38">${total != null ? ' cr · ' + rate : ' ' + status}</span></span>` +
+        `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">${action}</span></button></li>`;
     }).join('');
     const used = Number(cargo.usedVolume) || 0;
     const cap = Number(cargo.capVolume) || 0;

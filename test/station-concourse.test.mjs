@@ -32,6 +32,21 @@ function makeDockedState(stationId = 'station_helios') {
   return { state, ship };
 }
 
+test('the market door counts only locally listed goods with free units', () => {
+  const { state } = makeDockedState();
+  const id = 'station_helios';
+  const summary = () => buildConcourseDoors(state, id, {}).find(d => d.id === 'market').summary;
+  state.economy = { markets: { [id]: { cmdty_ore_iron: { lastSell: 14 } } } };
+  state.player.cargo.items = { cmdty_ore_iron: 3, cmdty_filament_sample: 1, cmdty_munitions: 60 };
+  state.missions.active.push({ id: 'delivery', status: 'active', preloadedCargo: true,
+    params: { cmdtyId: 'cmdty_ore_iron', qty: 3 } });
+  assert.match(summary(), /Nothing to sell here/);
+  state.player.cargo.items.cmdty_ore_iron++;
+  assert.match(summary(), /1 good available to sell/);
+  state.economy.markets[id].cmdty_munitions = { lastSell: 20 };
+  assert.match(summary(), /2 goods available to sell/);
+});
+
 test('resolveStationIdentity returns station name, authority, and character chartNote', () => {
   const { state } = makeDockedState('station_helios');
   const id = resolveStationIdentity(state, 'station_helios');
