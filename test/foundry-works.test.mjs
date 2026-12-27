@@ -668,6 +668,8 @@ test('the pilot bot ropes the billet only with a hostile in throw reach, then th
     for (const e of state.entityList) {
       if (e.alive && e !== maw && e.type === 'ship' && e.id !== state.playerId) placeEntity(e, e.pos.x - 2000, e.pos.z - 2000, 0);
     }
+    // Let the Line's mark see where they went, or the first press is spent on one that has left.
+    await host.step(6);
     await drive(40);
     assert.equal(latched.filter((p) => p.targetId === billet.id).length, 0, 'no hostile in reach: the bot leaves the billet');
     // The boss comes inside throw reach: the bot ropes the billet and throws it at the boss.

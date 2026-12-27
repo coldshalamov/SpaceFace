@@ -665,7 +665,8 @@ test('personas that do not know the route miss it and keep the tape', async () =
     ['mission', 'first-time-pilot', 'fail'],
     ['crucible-wave', 'first-time-pilot', 'fail'],
     ['save-continue', 'hostile-edge-case-explorer', 'fail'],
-    ['docking', 'reckless-improvisor', 'incomplete'],
+    // Boosts nose first into the station and keeps pushing. It used to be spat out at 940 WU/s.
+    ['docking', 'reckless-improvisor', 'fail'],
     ['combat-death-retry', 'massline-stunt-pilot', 'fail'],
   ];
   for (const [journeyId, personaId, expected] of cases) {

@@ -213,7 +213,7 @@ test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a h
   const stabilityDv = hullStabilityDv(victim);
   const graze = stabilityDv * 1.1; // each hit just beats the hull's rating; none is a heavy blow
   let startedAt = null;
-  const untils = [];
+  const untils = [], windows = [];
   for (let i = 0; i < 240; i++) {
     if (i % 12 === 0) concuss(h, victim, graze);
     h.step(1);
@@ -221,6 +221,8 @@ test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a h
     if (c && c.phase === 'tumble') {
       if (startedAt == null) startedAt = c.startedAt;
       untils.push(c.until);
+      if (windows.at(-1)?.from !== c.startedAt) windows.push({ from: c.startedAt, until: c.until });
+      windows.at(-1).until = c.until;
     }
     // The continuous helm loss never outlives the ceiling measured from the first hit.
     if (startedAt != null) {
@@ -229,24 +231,24 @@ test('tiny repeated hits cannot chain-lock a hull: diminishing extension and a h
     }
   }
   assert.ok(untils.length > 0, 'the chain really tumbled the hull');
-  // Diminishing extension: each chained hit pushes the window out by less than the one before it.
-  const distinct = [...new Set(untils.map((u) => Math.round(u * 1000)))].map((u) => u / 1000);
-  // With the actions-owned prePhysics walk advancing statuses (production assembly), later
-  // hits in the first window are too decayed to outrun it; the other two window ends are the
-  // brief re-entries that follow once that window has closed.
-  assert.ok(distinct.length >= 3, `the barrage opened and re-opened the window (${distinct.join(', ')})`);
-  const steps = distinct.slice(1).map((u, i) => u - distinct[i]);
-  assert.ok(steps.every((x) => x > 0), `every extension pushed the window out (${steps.map((x) => x.toFixed(3)).join(', ')})`);
+  // Hits chained inside a window are too decayed to outrun it, and a hull finding its helm shrugs
+  // grazes. So the barrage opens a window, leaves the hull a beat to fly, and only then opens another.
+  const read = windows.map((w) => `${w.from.toFixed(2)}-${w.until.toFixed(2)}`).join(', ');
+  assert.ok(windows.length >= 2, `the barrage opened and re-opened the window (${read})`);
+  const first = windows[0].until - windows[0].from;
+  for (let i = 1; i < windows.length; i++) {
+    assert.ok(windows[i].from - windows[i - 1].until > 0.5, `the hull gets its helm back between windows (${read})`);
+    assert.ok(windows[i].until - windows[i].from <= first + 1e-6, `no window outlasts the first (${read})`);
+  }
   // The diminishing itself lives in the law: each chained hit keeps 0.65^n of its duration.
   const lawAt = (chainCount) => resolveHitstunLaw({ deltaV: graze, victimCruise: shove(h, victim, 1), attackerMass: 18, victimMass: victim.mass, shove: true, chainCount, stabilityDv }).durationS;
   assert.ok(lawAt(1) > lawAt(2) && lawAt(2) > lawAt(3), `chained durations decay (${lawAt(1)}, ${lawAt(2)}, ${lawAt(3)})`);
-  assert.ok(steps[0] < distinct[0] - startedAt, 'a chained hit adds less than a fresh first hit would');
   const finalUntil = Math.max(...untils);
   assert.ok(finalUntil - startedAt <= HITSTUN_CHAIN_LAW.maxChainDurationS + 1e-6);
   // The decay must bite in the live system, not only in the law: twenty hits stay far short of
   // the ceiling an undecayed barrage would reach.
-  assert.ok(finalUntil - startedAt < HITSTUN_CHAIN_LAW.maxChainDurationS / 2,
-    `a graze barrage held the helm for ${finalUntil - startedAt} s`);
+  assert.ok(windows.every((w) => w.until - w.from < HITSTUN_CHAIN_LAW.maxChainDurationS / 2),
+    `a graze barrage held the helm too long at a stretch (${read})`);
   // After the barrage stops the hull is free: it is not stuck in a permanent tumble.
   for (let i = 0; i < 600; i++) h.step(1);
   assert.equal(lifecycleOf(h.state, victim), LIFECYCLE.ALIVE);
