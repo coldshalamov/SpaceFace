@@ -578,6 +578,21 @@ test('death: a player kill pops the dart where it died and keeps player credit',
   assert.ok(h.impulses.some((r) => r.entityId === 8), 'the wingman is physically shoved');
 });
 
+test('darts that die together go off a couple a step, and every one of them goes off', () => {
+  const h = blastHarness({ dartAlive: false, dartX: 900 });
+  for (let i = 1; i < 6; i++) {
+    const d = dart(20 + i, 900 + i * 400, 0, { alive: false });
+    h.state.entityList.push(d);
+    h.state.entities.set(d.id, d);
+  }
+  for (const id of [7, 21, 22, 23, 24, 25]) h.bus.emit('entity:killed', { id, killerId: 1 });
+  const popped = () => h.events.filter((e) => e.name === 'detonator:detonated').map((e) => e.payload.entityId);
+  const seen = [];
+  for (let i = 0; i < 4; i++) { h.system.update(1 / 60, h.state); seen.push(popped().length); }
+  assert.deepEqual(seen, [2, 4, 6, 6]);
+  assert.deepEqual(popped(), [7, 21, 22, 23, 24, 25], 'oldest first, none lost');
+});
+
 test('an NPC kill does not steal the player chain', () => {
   const h = blastHarness({ dartAlive: false, dartX: 900 });
   h.bus.emit('entity:killed', { id: 7, killerId: 99 });

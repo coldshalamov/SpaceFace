@@ -71,6 +71,9 @@ export {
   repulsionTrapFitted, resolveImpulseChargeCapacity,
 };
 
+/** Darts that may go off in one step, and how many can wait their turn. */
+const DART_POPS_PER_STEP = 2;
+const DART_QUEUE_MAX = 16;
 const CHARGE_COMMODITY = 'cmdty_impulse_charge';
 
 /**
@@ -719,7 +722,7 @@ export const impulseCharges = {
     // A caught Dart has a contact fuse only. Gunfire and deaths during the arming delay are inert.
     if (this._lineDartFuses.get(victim.id)?.ent === victim) return;
     if (!this._pendingDetonations) this._pendingDetonations = [];
-    if (this._pendingDetonations.length >= 8) return;
+    if (this._pendingDetonations.length >= DART_QUEUE_MAX) return;
     // A duplicated kill receipt for a corpse still awaiting its blast used to queue a second
     // pending record harmlessly (the blast's once-gate refused it) — but the commit beat now
     // publishes at queue time, so the once-gate must live here too, on the same object key.
@@ -748,11 +751,14 @@ export const impulseCharges = {
   },
 
   _resolveDetonatorDeaths(state) {
-    const pending = this._pendingDetonations || [];
-    if (!pending.length) return;
-    this._pendingDetonations = [];
+    const queued = this._pendingDetonations || [];
+    if (!queued.length) return;
     // Kill receipts first, same travelling beat as primed deaths: a dart killed inside another
     // dart's blast queues for next tick, so a chain of darts reads as links, not a white frame.
+    // Darts that die together go off a couple a step, oldest first, for the same reason: each
+    // blast can kill a dozen hulls, and eight at once stopped the whole game for forty milliseconds.
+    const pending = queued.slice(0, DART_POPS_PER_STEP);
+    this._pendingDetonations = queued.slice(DART_POPS_PER_STEP);
     for (const rec of pending) {
       if (rec.trigger === 'iron_maw_mouth') {
         if (state.entities.get(rec.id) !== rec.ent) continue;
