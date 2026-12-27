@@ -35,7 +35,7 @@ import {
 } from '../core/fields/fieldReadModel.js';
 import { massSeedLaunchPlan, massSeedPick } from '../systems/massSeed.js';
 import { swarmFieldRadiusScale } from '../systems/runModifierReads.js';
-import { chargeThrowPlan } from './impulseChargeReadModel.js';
+import { chargeTargetHeight, chargeThrowPlan } from './impulseChargeReadModel.js';
 import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombRules.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
@@ -541,7 +541,9 @@ function planChargeThrow(state, player) {
     for (const h of hosts) {
       if (!chargeHostEligible(state, h, player.id, t)) continue;
       const hx = h.pos.x + numberOr(h.vel && h.vel.x) * t, hz = h.pos.z + numberOr(h.vel && h.vel.z) * t;
-      const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z, sy - numberOr(h.vel?.y) * t);
+      const dy = plan.floorTarget && h.id === plan.floorTarget.id
+        ? chargeTargetHeight(plan.floorTarget, t) - numberOr(h.pos.y) : numberOr(h.vel?.y) * t;
+      const gap = chargeHostGap(h, sx - hx + h.pos.x, sz - hz + h.pos.z, sy - dy);
       if (gap <= CHARGE_RADIUS + def.stickRadius && gap < bestD) { bestD = gap; stuck = h; }
     }
     if (i % PATH_EVERY === 0 || stuck) {

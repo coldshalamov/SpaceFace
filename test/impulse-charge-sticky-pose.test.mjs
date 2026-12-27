@@ -15,6 +15,8 @@ import {
   syncStepSpatialQuery,
 } from '../src/core/spatialQuery.js';
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
+import { chargeTargetHeight } from '../src/data/impulseChargeReadModel.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 function entity(id, type, x, z, rot = 0) {
   return {
@@ -50,6 +52,49 @@ test('the plate keeps its launch speed aiming down at zero, while wake drops sta
   const aft = chargeThrowPlan(state, pilot);
   assert.equal(aft.pos.y, 30);
   assert.equal(aft.vel.y, 7);
+});
+
+test('a throw leads a falling floor wreck only when aimed at it, and stops leading on landing', () => {
+  const pilot = entity(1, 'ship', 0, 0);
+  const body = entity(2, 'wreck', 170, 0);
+  body.quat = { x: 0, y: 0, z: 0, w: 1 };
+  body.radius = 9;
+  body.physicsBody = { dynamic: true, mass: 10 };
+  body.pos.y = -.024;
+  body.vel.y = -2.5;
+  const state = { tick: 40, run: { arenaId: FOUNDRY_ARENA_ID }, player: { targetId: body.id },
+    entities: new Map([[body.id, body]]), input: { aimWorld: { x: 170, y: 0, z: 0 }, actions: {} } };
+  const shot = chargeThrowPlan(state, pilot);
+  const t = (170 - shot.pos.x) / shot.vel.x;
+  assert.ok(Math.abs(shot.pos.y + t * shot.vel.y - (-24 + .34 * 9)) < .01);
+  assert.ok(Math.abs(Math.hypot(shot.vel.x, shot.vel.y) - shot.throwSpeed) < 1e-6);
+  state.input.aimWorld.y = 25;
+  assert.ok(chargeThrowPlan(state, pilot).vel.y > 0, 'a high cursor clears the locked wreck');
+  state.input.aimWorld.y = 0;
+  body._levelTick = 39;
+  assert.equal(chargeThrowPlan(state, pilot).floorTarget, undefined, 'still in level flight');
+  state.tick++;
+  assert.ok(chargeThrowPlan(state, pilot).floorTarget);
+  body.pos.y = -20.94;
+  body.vel.y = 0;
+  assert.equal(chargeThrowPlan(state, pilot).floorTarget, undefined, 'no pull to a resting body below the cursor');
+});
+
+test('a rising payload is led during carry only and the preview follows its lift', () => {
+  const pilot = entity(1, 'ship', 0, 0);
+  const body = entity(2, 'payload', 170, -70);
+  body.quat = { x: 0, y: 0, z: 0, w: 1 };
+  body.pos.y = -18;
+  body.vel.y = 20;
+  const tether = { active: true, targetId: body.id };
+  const state = { run: { arenaId: FOUNDRY_ARENA_ID }, player: { targetId: body.id, tether },
+    entities: new Map([[body.id, body]]), input: { aimWorld: { ...body.pos }, actions: {} } };
+  const shot = chargeThrowPlan(state, pilot);
+  assert.equal(chargeTargetHeight(shot.floorTarget, 0), -18);
+  assert.ok(Math.abs(chargeTargetHeight(shot.floorTarget, 1.4)) < .01);
+  assert.ok(Math.abs(shot.vel.y) < .01);
+  tether.active = false;
+  assert.ok(chargeThrowPlan(state, pilot).vel.y < -10, 'released payload no longer gets the carry lead');
 });
 
 test('a plate clears a high hull, follows a close one and keeps its climb on release', () => {

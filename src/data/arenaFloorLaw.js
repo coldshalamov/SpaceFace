@@ -23,6 +23,11 @@
 
 import { FOUNDRY_ARENA_ID, FOUNDRY_FLOOR_TOP_Y } from './swarmArenaLayout.js';
 
+// Rate (s^-1) of the critically damped lift from the deck to the Line.
+export const FLOOR_CARRY_RATE = 8;
+// Lowest clearance (WU) above the resting box while carried.
+export const FLOOR_CARRY_DECK_GAP = 2;
+
 export const FOUNDRY_FLOOR_LAW = Object.freeze({
   id: 'foundry_floor',
   gravity: 150,

@@ -5,9 +5,12 @@ import { compareBombEntityIds } from '../combat/bombDynamics.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULE_BY_ID } from './modules.js';
+import { isPlayerSaucer } from './saucer.js';
 import { powerPressPoint } from './powerVerbBindings.js';
 import { emergentPicture } from './emergentPrimitives.js';
 import { isSwarmRun } from '../core/runState.js';
+import { floorBodyHalfExtents } from '../core/physics/bodyRecord.js';
+import { arenaFloorLawFor, FLOOR_CARRY_DECK_GAP, FLOOR_CARRY_RATE, isFloorLawBody } from './arenaFloorLaw.js';
 
 // A Swarm draft supplies new charges. Adventure pilots can refill a fitted
 // rack at Shipworks or buy loose impulse charges even without a fitted rack.
@@ -173,10 +176,42 @@ export function bombPropulsionAvailable(state) {
   });
 }
 
+// Lead only a selected floor body under the sampled point. A lock alone must
+// never bend an unrelated throw, and a plate already in flight never steers.
+function floorThrowTarget(state, aim) {
+  if (!aim) return null;
+  const law = arenaFloorLawFor(state.run?.arenaId);
+  if (!law) return null;
+  const line = state.player?.tether;
+  const id = state.player?.targetId ?? (line?.active ? line.targetId : null);
+  const host = id == null ? null : state.entities?.get(id);
+  if (!isFloorLawBody(host) || host.alive === false || host._haul || host.data?.craneHeld) return null;
+  const towed = line?.active && line.targetId === id;
+  if (!towed && host.type !== 'wreck' && host.type !== 'asteroid' && host.type !== 'prop') return null;
+  const carried = towed || host.data?.orbitHeld === true;
+  const y = host.pos.y || 0, vy = host.vel?.y || 0;
+  if (!carried && (vy >= 0 || state.tick - host._levelTick <= 1)) return null;
+  if (Math.hypot(aim.x - host.pos.x, (aim.y ?? 0) - y, aim.z - host.pos.z) > host.radius) return null;
+  const rest = law.floorTopY + floorBodyHalfExtents(host, host.physicsBody?.radius > 0 ? host.physicsBody : host).hy;
+  const hover = carried ? Math.max(law.hoverY, rest + FLOOR_CARRY_DECK_GAP) : null;
+  return { id, y, vy, rest, hover, gravity: law.gravity };
+}
+
+/** Unobstructed height estimate for the aimed load, shared with the plate preview. */
+export function chargeTargetHeight(target, t) {
+  const { y, vy, hover, gravity, rest } = target;
+  if (hover == null) return Math.max(rest, y + vy * t - 0.5 * gravity * t * t);
+  const offset = y - hover;
+  return hover + (offset + (vy + FLOOR_CARRY_RATE * offset) * t) * Math.exp(-FLOOR_CARRY_RATE * t);
+}
+
 /** The exact deployment pose shared by the charge command and its held-key preview. */
 export function chargeThrowPlan(state, player) {
   const actions = state.input && state.input.actions;
-  const braking = !!((actions && actions.brake) || state.input.brake || Number(state.input.moveZ) < -0.5);
+  // On the Saucer, down translates across the screen. Only an actual brake
+  // command should switch its aimed throw to a trap or aft drop.
+  const braking = !!(actions?.brake || state.input.brake
+    || (Number(state.input.moveZ) < -0.5 && !isPlayerSaucer(player)));
   const trap = braking && repulsionTrapFitted(state);
   const chargeId = trap ? 'charge_repulsion_trap' : 'charge_standard';
   const def = chargeDef(chargeId);
@@ -186,15 +221,21 @@ export function chargeThrowPlan(state, player) {
   const pointer = state.input?.aimWorld;
   const pressed = powerPressPoint(state, 'bomb');
   const aim = pressed ?? pointer;
+  const floorTarget = !trap && !aftDrop ? floorThrowTarget(state, aim) : null;
+  const noseR = player.radius || 6;
   const dir = trap ? heading + Math.PI : aftDrop ? (player.rot || 0) + Math.PI : aimDir(player, state, aim);
   let cf = Math.cos(dir), sf = Math.sin(dir), rise;
-  if (player._chaseFlight || player.pos.y || player.vel.y || player.pitch || aim?.y) {
+  if (floorTarget || player._chaseFlight || player.pos.y || player.vel.y || player.pitch || aim?.y) {
     // A sampled edge has priority. Never borrow height from a different live
     // pointer position. Wake drops stay level even while pitching the nose.
     rise = 0;
     if (!trap && !aftDrop) {
-      const aimY = aim?.y ?? (aim && aim.x === pointer?.x && aim.z === pointer?.z ? pointer?.y : undefined);
+      let aimY = aim?.y ?? (aim && aim.x === pointer?.x && aim.z === pointer?.z ? pointer?.y : undefined);
       const run = aim ? Math.hypot(aim.x - player.pos.x, aim.z - player.pos.z) : 0;
+      if (floorTarget) {
+        const t = Math.max(0, (Math.hypot(run, floorTarget.y - (player.pos.y || 0)) - noseR) / def.throwSpeed);
+        aimY = chargeTargetHeight(floorTarget, t) - (player.vel.y || 0) * t;
+      }
       const dy = Number.isFinite(aimY) ? aimY - (player.pos.y || 0) : 0;
       const pitch = Number.isFinite(aimY) && (run > 1e-4 || dy)
         ? Math.atan2(dy, run) : player.pitch || 0;
@@ -204,7 +245,6 @@ export function chargeThrowPlan(state, player) {
       rise = Math.sin(pitch);
     }
   }
-  const noseR = player.radius || 6;
   const spawnDistance = trap ? noseR + 22 : aftDrop
     ? Math.max(
       BOMB_PROPULSION_DIALS.minStandoff,
@@ -217,5 +257,6 @@ export function chargeThrowPlan(state, player) {
   const throwSpeed = aftDrop ? BOMB_PROPULSION_DIALS.relativeDropSpeed : def.throwSpeed;
   const plan = { braking, trap, chargeId, def, aftDrop, dir, cf, sf, spawnDistance, throwSpeed };
   if (rise != null) plan.rise = rise;
+  if (floorTarget) plan.floorTarget = floorTarget;
   return Object.assign(plan, chargeLaunchPose(player, plan));
 }
