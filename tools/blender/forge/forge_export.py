@@ -261,16 +261,18 @@ def _mount_motion_pivots(ship, root):
     return pivots
 
 
-def _is_glow_finish(finish):
-    return str(finish).split('.')[0].startswith('glow')
+def _band_kind(finish):
+    base = str(finish).split('.')[0]
+    if base.startswith('glow'):
+        return 'glow'
+    return base if base in ('hazard', 'stripe') else None
 
 
-def _keep_lit_band_boundaries(objs):
-    """Keep lit trim lines thin through the LOD collapse.
+def _keep_band_boundaries(objs):
+    """Keep lit trim, warning bands and livery stripes thin through the LOD collapse.
 
-    ``band()`` cuts a glow finish into an ordinary part. Collapse removes the short edges across
-    such a line first and the surviving glow faces grow to several times their width, so a hull's
-    lit lines become fat clipped bars one tier down (Atlas and Warden, 2026-12-04). The vertices
+    ``band()`` cuts a finish into an ordinary part. Collapse removes the short edges across
+    such a line first and the surviving faces can spread across the hull or stack. The vertices
     on both edges of the line join the ForgeLodKeep group (the recipe's own group when it made
     one), so the collapse eats the surrounding faces first. A part whose main finish is a glow
     (window rows, lamps, drive cores) has no such boundary and keeps its whole LOD budget.
@@ -279,23 +281,84 @@ def _keep_lit_band_boundaries(objs):
         mesh = obj.data
         if not mesh.polygons:
             continue
-        glow = []
+        kinds = []
         for mat in mesh.materials:
             finish = mat.get('forgeKey', mat.get('forgeFinish', 'part')) if mat else 'part'
-            glow.append(_is_glow_finish(finish))
+            kinds.append(_band_kind(finish))
+        if len(set(kinds)) < 2:
+            continue
         counts = {}
         for poly in mesh.polygons:
             counts[poly.material_index] = counts.get(poly.material_index, 0) + 1
-        if glow[max(counts, key=counts.get)]:
+        if kinds[max(counts, key=counts.get)] == 'glow':
             continue
-        lit_vertices, other_vertices = set(), set()
+        # Adjacent warning and glow faces must retain their common seam too.
+        first_kind = {}
+        boundary = set()
         for poly in mesh.polygons:
-            (lit_vertices if glow[poly.material_index] else other_vertices).update(poly.vertices)
-        boundary = sorted(lit_vertices & other_vertices)
+            kind = kinds[poly.material_index]
+            for vertex in poly.vertices:
+                if first_kind.setdefault(vertex, kind) != kind:
+                    boundary.add(vertex)
         if not boundary:
             continue
         group = obj.vertex_groups.get('ForgeLodKeep') or obj.vertex_groups.new(name='ForgeLodKeep')
-        group.add(boundary, 1.0, 'REPLACE')
+        group.add(sorted(boundary), 1.0, 'REPLACE')
+
+
+_LOD_MIN_DOT = 'forge_lod_min_dot'
+
+
+def _carry_lod_smoothing(objs):
+    # Join retains only the active object's properties. Carry each disconnected
+    # part's own finish angle (armor, tubing, domes, rock) on its duplicate faces.
+    for obj in objs:
+        mesh = obj.data
+        limit = math.cos(math.radians(float(obj.get('forge_smooth', 35.0))))
+        layer = mesh.attributes.new(_LOD_MIN_DOT, 'FLOAT', 'FACE')
+        layer.data.foreach_set('value', [limit] * len(mesh.polygons))
+
+
+def _refit_lod_normals(body, original_vertices):
+    mesh = body.data
+    limits = mesh.attributes.get(_LOD_MIN_DOT)
+    if not mesh.polygons or len(mesh.vertices) == original_vertices:
+        if limits is not None:
+            mesh.attributes.remove(limits)
+        return
+    if limits is None:
+        raise RuntimeError(f'{body.name}: collapse lost Forge smoothing angles')
+
+    # Collapsing a bevel creates new corners without their old sharp flags.
+    # Keep all surviving sharp edges and flat faces. Join never welds parts,
+    # so both faces of a shared edge have the same authored angular limit.
+    first = [-1] * len(mesh.edges)
+    creases = []
+    for face in mesh.polygons:
+        normal = face.normal
+        limit = limits.data[face.index].value
+        for corner in face.loop_indices:
+            edge = mesh.loops[corner].edge_index
+            neighbor = first[edge]
+            if neighbor < 0:
+                first[edge] = face.index
+            elif normal.dot(mesh.polygons[neighbor].normal) < limit:
+                creases.append(edge)
+    mesh.attributes.remove(limits)
+    for edge in creases:
+        mesh.edges[edge].use_edge_sharp = True
+
+    # The old split normals described different corner fans. Refit before
+    # material separation so a paint boundary doesn't introduce a crease.
+    # glTF computes MikkTSpace tangents from the final UVs and normals.
+    mesh.free_tangents()
+    if mesh.has_custom_normals:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    weighted = body.modifiers.new('ForgeLodWeightedNormal', 'WEIGHTED_NORMAL')
+    weighted.keep_sharp = True
+    weighted.mode = 'FACE_AREA_WITH_ANGLE'  # discount sliver triangles on curved walls
+    weighted.weight = 50
+    bpy.ops.object.modifier_apply(modifier=weighted.name)
 
 
 def _join_named(objs, level, prefix, lod_ratio=None):
@@ -303,11 +366,13 @@ def _join_named(objs, level, prefix, lod_ratio=None):
         return []
     dups = _duplicate(objs)
     if level > 0:
-        _keep_lit_band_boundaries(dups)
+        _keep_band_boundaries(dups)
+        _carry_lod_smoothing(dups)
     _select_only(dups)
     bpy.ops.object.join()
     body = bpy.context.view_layer.objects.active
     if level > 0:
+        original_vertices = len(body.data.vertices)
         mod = body.modifiers.new('ForgeLod', 'DECIMATE')
         mod.decimate_type = 'COLLAPSE'
         mod.ratio = LOD_RATIOS[level] if lod_ratio is None else lod_ratio
@@ -318,6 +383,7 @@ def _join_named(objs, level, prefix, lod_ratio=None):
             mod.invert_vertex_group = True
             mod.vertex_group_factor = 64.0
         bpy.ops.object.modifier_apply(modifier='ForgeLod')
+        _refit_lod_normals(body, original_vertices)
     _select_only([body])
     bpy.ops.mesh.separate(type='MATERIAL')
     parts = list(bpy.context.selected_objects)

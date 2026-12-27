@@ -7,6 +7,14 @@ import { HULL_CAVITIES } from './hullCavities.generated.js';
 const coordinates = new WeakMap();
 const point = new Vector3();
 const identity = new Matrix4();
+// Each byte is two signed visibility values. A direct lookup avoids repeated
+// string searches and division on the main thread when a sector is admitted.
+const evenSky = new Float32Array(128), oddSky = new Float32Array(128);
+for (let i = 0; i < CAVITY_DIGITS.length; i++) {
+  const code = CAVITY_DIGITS.charCodeAt(i);
+  evenSky[code] = -(i & 7) / 7;
+  oddSky[code] = -(i >> 3) / 7;
+}
 
 // SHIFT-31: an outlaw-patched hull is the generic-ship grammar (kind 1) with the side stripe
 // broken at one repaired panel seam. It needs its own kind value because the kind is the only
@@ -81,7 +89,11 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
   const source = geometry?.attributes?.position;
   if (!source) return geometry;
   const bake = HULL_CAVITIES[assetId];
-  const cavity = bake && source.count ? bake[cavityKey(source, matrix)] : null;
+  // Package-local visibility lives beside the indexed primitive that owns
+  // it. Only single-placement rigid parts carry this stream. No new sampler.
+  const packed = geometry.userData?.spacefaceCavity;
+  const cavity = typeof packed === 'string' && packed.length === Math.ceil(source.count / 2)
+    ? packed : bake && source.count ? bake[cavityKey(source, matrix)] : null;
   if (!cavity && !procedural && !hullLayoutForAsset(assetId)) return geometry;
   const key = matrix.elements.join(',');
   const prior = coordinates.get(geometry);
@@ -101,7 +113,18 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
     const offset = source.isInterleavedBufferAttribute ? source.offset : 0;
     const e = matrix.elements;
     const supported = data instanceof Int16Array || data instanceof Float32Array;
-    if (supported && source.itemSize === 3 && e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1
+    const affine = source.itemSize === 3 && e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1;
+    if (affine && source.normalized && data instanceof Int16Array && e[1] === 0 && e[2] === 0
+        && e[4] === 0 && e[6] === 0 && e[8] === 0 && e[9] === 0) {
+      // Static package plates already face the right way. Preserve the
+      // signed-short endpoint and Three's operation order at paint seams.
+      const sx = e[0], sy = e[5], sz = e[10], tx = e[12], ty = e[13], tz = e[14];
+      for (let i = 0, j = offset, k = 0; i < source.count; i++, j += stride, k += width) {
+        array[k] = sx * Math.max(data[j] / 32767, -1) + tx;
+        array[k + 1] = sy * Math.max(data[j + 1] / 32767, -1) + ty;
+        array[k + 2] = sz * Math.max(data[j + 2] / 32767, -1) + tz;
+      }
+    } else if (supported && affine
         && (!source.normalized || data instanceof Int16Array)) {
       // Release meshes use affine transforms and quantized positions. Decode once per
       // component without the generic accessor/vector dispatch, keeping its exact arithmetic.
@@ -124,9 +147,9 @@ export function prepareHullLayoutGeometry(geometry, matrix, assetId) {
       // Only negative w denotes blocked sky. A three-component buffer supplies
       // +1 in GL and a blank merged attribute supplies zero, both fully open.
       for (let i = 0, k = 3; i < cavity.length; i++, k += 8) {
-        const pair = CAVITY_DIGITS.indexOf(cavity[i]);
-        array[k] = -(pair & 7) / 7;
-        if (k + 4 < array.length) array[k + 4] = -(pair >> 3) / 7;
+        const code = cavity.charCodeAt(i);
+        array[k] = evenSky[code];
+        if (k + 4 < array.length) array[k + 4] = oddSky[code];
       }
     }
     target.setAttribute('sfHullPosition', new BufferAttribute(array, width));

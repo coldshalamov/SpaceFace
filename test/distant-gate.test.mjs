@@ -64,10 +64,25 @@ test('the shipping jump ring keeps its authored moving tips across distance cuts
     });
     return drawn;
   };
+  const shaded = meshes => meshes.filter(mesh => {
+    const attr = mesh.geometry.getAttribute('sfHullPosition');
+    if (attr?.itemSize !== 4) return false;
+    let open = false, blocked = false;
+    for (let i = 0; i < attr.count; i++) {
+      const w = attr.getW(i);
+      assert.ok(w >= -1 && w <= 0);
+      if (w === 0) open = true;
+      if (w < -.25) blocked = true;
+      if (open && blocked) return true;
+    }
+    return false;
+  });
   const close = look(0, 250);
+  assert.ok(shaded(close).length > 1, 'packed armour and mechanical recesses survive real mounting');
   assert.ok(close.some(node => node.name.includes('LOD0_MOTION_GATE_TIP_0')));
   const medium = look(1460, 1900);
   assert.equal(root.userData.authoredLod, 'lod1');
+  assert.ok(shaded(medium).length > 1, 'medium machinery retains its own contact shading');
   const far = look(-5500, 7650);
   assert.deepEqual(far.map(node => node.name).sort(), ['Gate_DistantArmour', 'Gate_DistantLamps', 'Gate_EmitterCarriages']);
   const triangles = far.reduce((sum, node) => sum + node.geometry.index.count / 3, 0);
