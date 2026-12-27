@@ -18,6 +18,13 @@ for worn machinery, the living blue pointer, explosive impacts and the different
   reviews are superseded. No extra paid launches without authorization. No report files.
 - Commit by path. Include `[FND:<id>]` for each completed board outcome. Name intentional simulation changes.
   Say what changed, what you checked and what remains weak or unseen. Keep Play and releases untouched unless asked.
+- Build from this machine's shared local `master`. Land each checked, coherent change there as you finish it,
+  including generated companions. If you work separately, integrate by owned paths against current local master
+  before starting dependent work. A push to a side branch leaves other builders on the old code.
+- Run `node scripts/ci/integration.mjs --status` at handoff and fix failures from your changes. The shared
+  queue tests committed snapshots on `foundation/integration` and advances GitHub master after checks.
+  Leave those two pushes to the queue. Keep building while it runs. Never advance a replay baseline for a
+  refactor. A deliberate gameplay change needs a reviewed reference and a named behavior change.
 
 ## Find the owner
 

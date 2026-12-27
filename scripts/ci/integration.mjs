@@ -1,0 +1,268 @@
+// Test one immutable, committed master prefix at a time. Only --tick writes remote refs.
+// The installed copy runs outside the worktree. A checkout edit cannot change a running gate.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { tmpdir } from 'node:os';
+
+const branch = 'foundation/integration';
+const repo = 'coldshalamov/SpaceFace';
+const core = ['architecture', 'boot', 'gameplay parity'];
+const broad = ['check', 'all-tests', 'endurance'];
+const run = (cmd, args) => execFileSync(cmd, args, {
+  encoding: 'utf8', timeout: 180000, maxBuffer: 8 << 20, windowsHide: true,
+  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+}).trim();
+const git = (...args) => run('git', args);
+const gh = (...args) => run('gh', [...args, '--repo', repo]);
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const assert = (ok, why) => { if (!ok) throw Error(why); };
+
+export function selectRuns(list, ref, sha) {
+  return [...core, ...broad].map(name => {
+    const matches = list.filter(r => r.event === 'push' && r.headSha === sha && r.headBranch === ref && r.workflowName === name);
+    const latest = matches.sort((a, b) => b.databaseId - a.databaseId)[0];
+    return latest || { workflowName: name, status: 'missing' };
+  });
+}
+
+// Keep exact case identities and reasons. Duplicate failures count. A missing shard is never a pass.
+export function failures(dir, workflow) {
+  const result = [];
+  if (workflow === 'all-tests') {
+    for (let i = 1; i <= 14; i++) {
+      const file = join(dir, 'failures-' + i, 'failures-' + i + '.jsonl');
+      const lines = readFileSync(file, 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line));
+      const end = lines.pop();
+      assert(end?.finished === true && end.failed === lines.length, 'Incomplete test shard ' + i);
+      for (const row of lines) {
+        assert(row.file && row.name && row.message && !row.message.includes('(unreadable)'), 'Unidentified failure in ' + file);
+        result.push([row.file, row.name, row.message, row.stderr || '']);
+      }
+    }
+  } else {
+    const groups = workflow === 'check' ? { static: 3, sim: 4, browser: 8, feel: 1 } : { campaign: 5, visual: 2 };
+    let index = 0;
+    for (const [group, count] of Object.entries(groups)) {
+      for (let i = 1; i <= count; i++) {
+        const folder = workflow === 'check' ? 'check-report-' + group + (count > 1 ? '-' + i : '') : 'endurance-' + group + '-' + index++;
+        const root = join(dir, folder);
+        const reports = readdirSync(root).map(id => join(root, id, 'report.json')).filter(existsSync);
+        assert(reports.length === 1, 'Missing or ambiguous report for ' + folder);
+        const r = json(reports[0]);
+        assert(r.group === group && (count === 1 || (r.shard.index === i && r.shard.total === count))
+          && r.results.length > 0 && r.results.length === r.commandCount
+          && r.results.filter(x => !x.ok).length === r.failingCount, 'Incomplete ' + folder);
+        for (const item of r.results) if (!item.ok) {
+          result.push([group, item.id, item.reason, item.classification?.category || '']);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function newFailures(before, after) {
+  const counts = new Map();
+  for (const row of before) {
+    const k = JSON.stringify(row);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  return after.filter(row => {
+    const key = JSON.stringify(row);
+    if (!counts.get(key)) return true;
+    counts.set(key, counts.get(key) - 1);
+    return false;
+  });
+}
+
+export function routeCases(log, step) {
+  const lines = log.split(/\r?\n/).filter(line => {
+    const at = Date.parse(line.split(' ', 1)[0]);
+    return at >= Date.parse(step.startedAt) && at < Date.parse(step.completedAt) + 1000;
+  });
+  const cases = lines.map(line => line.match(/^\S+ not ok \d+ - (.+)$/)?.[1]).filter(Boolean);
+  assert(cases.length && lines.some(line => line.endsWith(' # fail ' + cases.length))
+    && lines.some(line => line.endsWith(' # cancelled 0')), 'Incomplete route results for ' + step.name);
+  return cases;
+}
+
+export function assessJobs(workflow, jobs, getLog) {
+  const extra = [];
+  for (const j of jobs) {
+    if (j.conclusion === 'skipped' && j.name === 'focused' && workflow === 'all-tests') continue;
+    if (j.conclusion === 'success') continue;
+    const failed = j.steps.filter(s => s.conclusion === 'failure');
+    assert(j.conclusion === 'failure' && failed.length, 'Incomplete job ' + j.name);
+    for (const s of failed) {
+      if (workflow === 'all-tests' && /^(Run shard \d+ of 14|Name every unfinished shard and failing file)$/.test(s.name)) continue;
+      if (workflow === 'check' && /^(Run .* check group|Require every check group)/.test(s.name)) continue;
+      if (workflow === 'endurance' && s.name.startsWith('Run node scripts/check-ci-report.mjs ')) continue;
+      // Orchard runs separately from the check reports, in a step with multiple test cases.
+      assert(workflow === 'check' && s.name === 'Validate Orchard worker Continue', 'Unexpected failing step ' + s.name);
+      for (const name of routeCases(getLog(j.databaseId), s)) extra.push([workflow, j.name, s.name, name]);
+    }
+  }
+  return extra;
+}
+
+function runs(ref, sha) {
+  return selectRuns(JSON.parse(gh('run', 'list', '--branch', ref, '--event', 'push', '--commit', sha,
+    '--limit', '50', '--json', 'workflowName,headBranch,headSha,event,status,conclusion,databaseId,attempt')), ref, sha);
+}
+
+function evidence(folder, row) {
+  const id = String(row.databaseId);
+  const name = row.workflowName;
+  const cache = join(folder, id + '-' + row.attempt + '.json');
+  if (existsSync(cache)) return json(cache);
+  const jobs = JSON.parse(gh('run', 'view', id, '--json', 'jobs')).jobs;
+  assert(jobs.length > 0, 'No jobs for ' + id);
+  const extra = assessJobs(name, jobs, jobId => run('gh',
+    ['api', 'repos/' + repo + '/actions/jobs/' + jobId + '/logs', '--allow-escape-sequences']));
+  const temp = mkdtempSync(join(tmpdir(), 'sf-artifacts-'));
+  try {
+    const pattern = { check: 'check-report-*', 'all-tests': 'failures-*', endurance: 'endurance-*' }[name];
+    gh('run', 'download', id, '--pattern', pattern, '--dir', temp);
+    const cases = failures(temp, name);
+    assert((cases.length > 0 || extra.length > 0) === (row.conclusion === 'failure'), 'Unexplained result ' + id);
+    const data = { cases, extra };
+    writeFileSync(cache, JSON.stringify(data));
+    return data;
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+export function compare(reference, candidate) {
+  const added = newFailures(reference.cases, candidate.cases);
+  const extra = newFailures(reference.extra, candidate.extra);
+  return [...extra, ...added];
+}
+
+function inspect(folder, reference, candidate) {
+  const blocked = [];
+  for (const row of candidate) {
+    const name = row.workflowName;
+    const id = row.databaseId;
+    if (row.status !== 'completed' || !['failure', 'success'].includes(row.conclusion)) {
+      blocked.push(name + ' ' + (row.conclusion || row.status));
+    } else if (core.includes(name)) {
+      if (row.conclusion !== 'success') blocked.push(name + ' failed ' + id);
+    } else {
+      const before = reference.find(r => r.workflowName === name);
+      const now = evidence(folder, row);
+      if (!now.cases.length && !now.extra.length) continue;
+      assert(before.status === 'completed' && ['failure', 'success'].includes(before.conclusion),
+        'Missing previous ' + name + ' result');
+      const prior = evidence(folder, before);
+      const delta = compare(prior, now);
+      console.log(name, id, prior.cases.length, '->', now.cases.length, 'failures, new or different:', delta.length);
+      if (delta.length) blocked.push(name + ' ' + id + ': ' + delta.length + ' differences\n' +
+        delta.slice(0, 8).map(x => x.join(' ').slice(0, 180)).join('\n'));
+    }
+  }
+  return blocked;
+}
+
+const masterRef = 'refs/heads/master';
+const stageRef = 'refs/heads/' + branch;
+function remote() {
+  const refs = new Map(git('ls-remote', '--heads', 'origin', masterRef, stageRef)
+    .split('\n').map(line => line.split(/\s+/).reverse()));
+  const master = refs.get(masterRef);
+  assert(master && /^[a-f0-9]{40}$/.test(master), 'No published master');
+  return { master, staged: refs.get(stageRef) };
+}
+
+export function nextAction({ local, master, staged, status }) {
+  if (master === local) return 'current';
+  if (!staged || staged === master) return 'stage';
+  if (status === 'pending') return 'wait';
+  if (status === 'clean') return 'promote';
+  return staged === local ? 'hold' : 'stage';
+}
+
+export function verifyCensus(read) {
+  const expected = read('src/data/modelTruth.js').toString().match(/const CENSUS_SHA256 = '([a-f0-9]{64})'/)?.[1];
+  const digest = createHash('sha256').update(read('src/data/modelTruthCensus.json')).digest('hex');
+  assert(expected === digest, 'Commit the model census and its matching modelTruth.js digest together');
+}
+
+function permittedRange(from, to, folder) {
+  git('merge-base', '--is-ancestor', from, to);
+  const range = from + '..' + to;
+  verifyCensus(file => execFileSync('git', ['show', to + ':' + file], { maxBuffer: 16 << 20, windowsHide: true }));
+  assert(!git('rev-list', '--merges', '-1', range), 'Review merge commits manually');
+  const names = git('log', '--no-renames', '--format=', '--name-only', range);
+  assert(!names.split('\n').some(n => /(^|\/)(?:\.env(?:\.|$)|\.gitmodules$|\.devshots\/|id_rsa$|credentials\.json$)|\.(?:pfx|pem|key)$/i.test(n)),
+    'Review private paths manually');
+  const approved = join(folder, 'reviewed-workflows.txt');
+  if (names.includes('.github/workflows/')) {
+    const revisions = git('rev-list', range, '--', '.github/workflows');
+    assert(existsSync(approved) && revisions === readFileSync(approved, 'utf8').trim().replaceAll('\r', ''),
+      'Review workflow changes before staging');
+  }
+  assert(!git('log', '-1', '--format=%H', '-G', 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|gh[pousr]_[a-zA-Z0-9_]{25}|github_pat_[a-zA-Z0-9_]{20}|AKIA[A-Z0-9]{16}|(^|[^a-zA-Z0-9_-])sk-[a-zA-Z0-9_-]{30}',
+    range, '--', '.'), 'Review possible credentials manually');
+}
+
+function main(args) {
+  assert(args.length === 1 && ['--tick', '--status', '--check'].includes(args[0]), 'Use --status, --check or --tick');
+  const state = resolve(git('rev-parse', '--git-common-dir'), 'integration');
+  const summary = join(state, 'status.txt');
+  const local = git('rev-parse', masterRef);
+  if (args[0] === '--status') {
+    console.log('Local master', local);
+    console.log(existsSync(summary) ? readFileSync(summary, 'utf8').trim() : 'No completed integration check yet.');
+    return;
+  }
+  const write = args[0] === '--tick';
+  mkdirSync(state, { recursive: true });
+  const publish = value => {
+    console.log(value);
+    if (write) writeFileSync(summary, new Date().toISOString() + ' ' + value + '\n');
+  };
+  try {
+    assert(git('remote', 'get-url', '--push', '--all', 'origin') === 'https://github.com/' + repo + '.git', 'Unexpected push destination');
+    const { master, staged } = remote();
+    if (local === master) return publish('Current ' + master);
+    git('merge-base', '--is-ancestor', master, local);
+    if (staged) git('merge-base', '--is-ancestor', staged, local);
+    let status = 'pending', issues = [];
+    if (staged && staged !== master && !isAncestor(staged, master)) {
+      git('merge-base', '--is-ancestor', master, staged);
+      const checks = runs(branch, staged);
+      if (checks.every(c => c.status === 'completed')) {
+        issues = inspect(state, runs('master', master), checks);
+        status = issues.length ? 'blocked' : 'clean';
+      } else issues = checks.filter(c => c.status !== 'completed' || c.conclusion !== 'success')
+        .map(c => c.workflowName + ' ' + (c.conclusion || c.status) + ' ' + (c.databaseId || ''));
+    }
+    const action = nextAction({ local, master, staged: staged && isAncestor(staged, master) ? master : staged, status });
+    const line = action + ' | master ' + master + ' | candidate ' + (staged || '-') + ' | local ' + local;
+    if (action === 'wait' || action === 'hold') return publish([line, ...issues].join('\n'));
+    const promote = action === 'promote';
+    const sha = promote ? staged : local;
+    permittedRange(master, sha, state);
+    const ref = promote ? masterRef : stageRef;
+    if (write) {
+      const latest = remote();
+      assert(master === latest.master && staged === latest.staged, 'Remote advanced during checks. Retry next tick.');
+      git('push', 'origin', sha + ':' + ref);
+      publish((promote ? 'Published ' : 'Testing ') + sha + ' on ' + ref + (issues.length ? '\nPrevious batch: ' + issues.join('\n') : ''));
+    } else publish(['Would ' + line, ...issues].join('\n'));
+  } catch (error) {
+    publish('Held: ' + error.message.split('\n')[0].slice(0, 240));
+    process.exitCode = 1;
+  }
+}
+
+function isAncestor(from, to) {
+  return git('merge-base', from, to) === from;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
