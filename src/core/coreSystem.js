@@ -429,7 +429,8 @@ function snapshotMover(state, e, admitPose) {
   const x = pos.x, z = pos.z;
   if (admitPose) admitPose(e, x, z);
   const vel = e.vel, prev = e.prevPos;
-  const changed = ColumnVec3.planarMotion(vel, prev, x, z) || e.prevRot !== e.rot;
+  const changed = ColumnVec3.planarMotion(vel, prev, x, z) || e.prevRot !== e.rot
+    || (e.isPlayer && (prev.y !== pos.y || e.prevPitch !== e.pitch || e.prevBank !== e.bank));
   if (!changed && e.physicsSleeping === true && !e.flags?.noInterp) {
     const swy = +e.angVel || 0;
     if (swy * swy <= 1e-8) return;
@@ -472,7 +473,7 @@ function markMovedPose(state, e, transforms) {
   if (!isDirty(state, e.id, DIRTY.POSE)) {
     const pos = e.pos, prev = e.prevPos;
     const moved = pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
-      && (pos.x !== prev.x || pos.z !== prev.z);
+      && (pos.x !== prev.x || pos.z !== prev.z || (e.isPlayer && pos.y !== prev.y));
     if ((moved || (e.prevRot != null && e.rot !== e.prevRot)) && e.alive) markDirty(state, e.id, DIRTY.POSE);
   }
 }

@@ -1169,6 +1169,7 @@ export class Sg02DynamicBodyOwner {
     let chipCount = 0;
     this._sweepPosesCurrent = false;
     if (this.floorPhysics.depthBoxes) this.floorPhysics.prepareDepth();
+    else this.floorPhysics.planeRow = this.floorPhysics.stagePlaneRow;
     if (this._restoredSleep) prepareRestoredSleep(this);
     // A queue write can arrive after roster sync or between catch-up substeps.
     // Select the row here. Only the actual command may impart motion (a
@@ -1190,6 +1191,7 @@ export class Sg02DynamicBodyOwner {
         const carry = entity?.carry;
         const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
         const type = entity.type, player = entity.isPlayer, data = entity.data;
+        if (player || rec.depthBox != null) this.floorPhysics.preparePilot(rec);
         const held = refreshBodySleepPolicy(this, rec, activeCarry, type, player, data);
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.

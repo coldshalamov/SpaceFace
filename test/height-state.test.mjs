@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
+import { createRunState } from '../src/core/runState.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { levelChaseFlight, stepChaseFlight } from '../src/core/flight/chaseFlight.js';
 import { bodyHeight, depthBoxAt } from '../src/core/physics/floorLaw.js';
 import { save, runMigrations } from '../src/save/saveSystem.js';
 
@@ -89,6 +93,57 @@ test('faces arrest vertical speed without detaching, and leaving eases to a phys
   assert.deepEqual([player.pos.y, player.vel.y, body.translation().y, body.linvel().y], [0, 0, 0, 0]);
   body.applyImpulse({ x: 0, y: 240, z: 0 }, true);
   assert.equal(body.linvel().y, 0, 'Rapier blocks vertical impulses again');
+});
+
+test('chase climb, deck clearance and a level return use the original Rapier body', async t => {
+  const { sim, player, system } = await flight(t);
+  const rec = system._sg02.records.get(player.id);
+  const body = rec.body;
+  const fly = pitch => {
+    stepChaseFlight(player, sim.state, { turn: 0 }, pitch, dt, 1);
+    sim.step();
+    assert.equal(body.translation().y, player.pos.y);
+    assert.equal(body.linvel().y, player.vel.y);
+  };
+  for (let i=0; i<60; i++) fly(1);
+  assert.ok(player.pos.y > 12 && player.vel.y > 8, 'commanded climb is physical');
+  assert.ok(player.pos.x > box.at.x + 5, 'existing forward velocity retained');
+  sim.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(sim.state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  ensureFoundryHall(sim.state);
+  for (let i=0; i<240; i++) fly(0);
+  assert.ok(system._sg02._floorLaw, 'the hall has gravity');
+  assert.ok(Math.abs(player.pos.y) < .2 && Math.abs(player.vel.y) < .3, 'flight holds altitude under gravity');
+  for (let i=0; i<200; i++) fly(-1);
+  assert.ok(player.pos.y >= -17 && player.pos.y < -15, 'Foundry keel stops above deck');
+  for (let i=0; i<90; i++) {
+    levelChaseFlight(player, dt);
+    sim.step();
+  }
+  assert.equal(body, system._sg02.records.get(player.id).body);
+  assert.deepEqual([body.translation().y, body.linvel().y, player.pos.y, player.vel.y], [0,0,0,0]);
+  body.applyImpulse({ x: 0, y: 240, z: 0 }, true);
+  assert.equal(body.linvel().y, 0);
+});
+
+test('Continue at the top of a dive outside a site settles from the saved height even in overhead', async t => {
+  const { sim, player, saver } = await flight(t);
+  for (let i=0; i<45; i++) {
+    stepChaseFlight(player, sim.state, { turn: 0 }, -1, dt, 1);
+    sim.step();
+  }
+  const save = JSON.parse(JSON.stringify(saver.serialize('air')));
+  const height = player.pos.y;
+  assert.ok(height < -6);
+  assert.equal(save.data.entities.player.pos.y, height);
+  assert.equal(save.data.entities.player.vel.y, player.vel.y);
+  assert.equal(saver.loadEnvelope(save, 'air'), true);
+  const restored = sim.state.entities.get(sim.state.playerId);
+  const pilot = Object.create(flightV3);
+  pilot.init({ state: sim.state, bus: sim.bus });
+  pilot._stepCraft(restored, { moveX: 0, moveZ: 0, pitchIntent: 0 }, dt, sim.state, true);
+  sim.step();
+  assert.ok(restored.pos.y > height && restored.pos.y < height + 1.3, 'Continue remains airborne');
 });
 
 test('v35 Continue migrates every old entity to the lane at rest vertically', async t => {

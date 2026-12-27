@@ -5053,6 +5053,7 @@ export const save = {
     if (!e) return;
     if (saved.pos) { e.pos.set(saved.pos.x || 0, finiteY(saved.pos), saved.pos.z || 0); e.prevPos.copy(e.pos); }
     if (saved.vel) e.vel.set(saved.vel.x || 0, finiteY(saved.vel), saved.vel.z || 0);
+    if (e.pos.y || e.vel.y) e._resumeFlightHeight = true;
     if (typeof saved.rot === 'number') { e.rot = saved.rot; e.prevRot = saved.rot; }
     if (typeof saved.angVel === 'number') e.angVel = saved.angVel;
     e.flags.noInterp = true; // skip interpolation this frame (teleport)
@@ -5715,8 +5716,9 @@ function plainEntity(e, isPlayer, keepHeight = false) {
       out[k] = clonePlain(v);
     }
   }
-  // Height is a depth-box property (state.depthBoxes): everywhere else, including the Foundry
-  // floor whose bodies restore their own height natively, rows stay the compact XZ pair.
+  // Flights use the existing optional depth coordinates. Ordinary rows keep the
+  // compact XZ vectors. The Foundry floor restores loose bodies natively.
+  if (isPlayer && e._chaseFlight) keepHeight = true;
   if (!out.pos && e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
   if (!out.vel && e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
   const y = keepHeight ? finiteY(e.pos) : 0, vy = keepHeight ? finiteY(e.vel) : 0;

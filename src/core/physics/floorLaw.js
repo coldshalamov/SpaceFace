@@ -21,6 +21,7 @@ import {
   configureContactEvents,
 } from './contactResponse.js';
 
+const PILOT_DEPTH = Symbol('pilotDepth');
 const EXIT_SECONDS = 0.5;
 const NO_BOXES = [];
 
@@ -54,13 +55,47 @@ export class FloorLaw {
     this.depthBoxes = boxes?.length ? boxes : this.depthBoxes && NO_BOXES;
   }
 
+  // A chase pilot flies the same rigid body through every contact and tow.
+  // Only the vertical drive belongs here. XZ and yaw still go through the helm.
+  preparePilot(rec) {
+    const { entity, body } = rec;
+    if (!entity.isPlayer || !entity._chaseFlight) {
+      if (rec.depthBox !== PILOT_DEPTH) return;
+      const box = depthBoxAt(this.depthBoxes, entity.pos.x, entity.pos.z, entity.pos.y);
+      body.setGravityScale(1, true);
+      rec.depthBox = box?.id;
+      rec._depthBounds = box;
+      if (!box) {
+        body.setEnabledTranslations(true, false, true, true);
+        entity.pos.y = entity.vel.y = 0;
+      } else this.planeRow = this.depthRow;
+      return;
+    }
+    this.planeRow = this.depthRow;
+    const enter = rec.depthBox !== PILOT_DEPTH;
+    if (enter) {
+      // The drive, unlike dropped wrecks, supplies hover thrust at every
+      // height. Set this on entry even if the arena loads a deck mid-flight.
+      body.setGravityScale(0, true);
+      rec.depthBox = PILOT_DEPTH;
+      rec._depthBounds = rec._depthExit = null;
+      body.setEnabledTranslations(true, true, true, true);
+      const p = bodyTranslation(body, _vecReadScratch);
+      if (p.y !== entity.pos.y) setBodyTranslationXYZ(body, p.x, finite(entity.pos.y), p.z);
+    }
+    const v = bodyLinvel(body, _vecReadScratch);
+    const vy = Math.fround(finite(entity.vel.y));
+    if (v.y !== vy) setBodyLinvelXYZ(body, v.x, vy, v.z);
+    if (enter || vy) wakeSleepingBody(this.owner, rec);
+  }
+
   // Run after roster sync so newly minted and restored bodies join before
   // their first solve. Resting rows also need to wake when a site changes.
   prepareDepth() {
     const boxes = this.depthBoxes;
     let active = false;
     for (const rec of this.owner.dynamicRecords) {
-      if (rec.floorBody) continue;
+      if (rec.floorBody || rec.depthBox === PILOT_DEPTH || (rec.entity.isPlayer && rec.entity._chaseFlight)) continue;
       const { entity, spec, body } = rec;
       const { x, z } = entity.pos;
       if (rec.depthBox != null) {
@@ -99,7 +134,11 @@ export class FloorLaw {
     let y = finite(post[o + PLANAR_TY]);
     let vy = finite(post[o + PLANAR_VY]);
     const box = rec._depthBounds;
-    if (box && inFootprint(box, x, z)) {
+    if (rec.depthBox === PILOT_DEPTH) {
+      const { _chaseFloorY: floor, _chaseCeilingY: ceiling } = rec.entity;
+      if (y <= floor) { y = floor; vy = Math.max(0, vy); }
+      if (y >= ceiling) { y = ceiling; vy = Math.min(0, vy); }
+    } else if (box && inFootprint(box, x, z)) {
       rec._depthExit = null;
       if (y <= box.floorY) { y = box.floorY; vy = Math.max(0, vy); }
       if (y >= box.ceilingY) { y = box.ceilingY; vy = Math.min(0, vy); }

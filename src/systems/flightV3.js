@@ -24,7 +24,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
 
 import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
-import { isChaseFlight, levelChaseFlight, stepChaseFlight } from '../core/flight/chaseFlight.js';
+import { chaseBounds, isChaseFlight, levelChaseFlight, stepChaseFlight } from '../core/flight/chaseFlight.js';
 import { cancelPhaseBlink, stepPhaseBlink } from './phaseBlink.js';
 // FB-095: _diag.tickMs is diagnostics-only — it reads the classified instrumentation clock
 // (perfNow in perfRuntime) so this simulation owner never touches wall time itself.
@@ -633,6 +633,18 @@ export const flightV3 = {
     const maneuverIntent = maneuvers?.heroManeuverIntent;
     const heroManeuverActive = currentManeuver(maneuverIntent, entity, state);
     const cryoScale = helmControlScaleFromCombat(state, entity.id);
+    if (entity._resumeFlightHeight) {
+      entity._resumeFlightHeight = false;
+      // A site restores its own vertical motion. Outside one, even a save
+      // resumed in overhead needs a gentle return from the last climb.
+      const { x, z } = entity.pos;
+      if (!state.depthBoxes?.some(b => b?.at && Math.abs(x - b.at.x) <= b.halfX && Math.abs(z - b.at.z) <= b.halfZ)) {
+        const bounds = chaseBounds(state, entity);
+        entity._chaseFlight = true;
+        entity._chaseFloorY = bounds.floorY;
+        entity._chaseCeilingY = bounds.ceilingY;
+      }
+    }
     const chase = !saucer && !gridHeld && !heroManeuverActive && !autopilot?.active
       && !rawInput?.blocked && !rawInput?.autopark && Number.isFinite(rawInput?.pitchIntent)
       && playerFlightControlsActive(state, entity) && isChaseFlight(state);
