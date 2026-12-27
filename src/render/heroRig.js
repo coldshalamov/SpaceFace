@@ -26,6 +26,7 @@
 // under power. The camera rake never draws a camera-facing engine proxy.
 
 import * as THREE from 'three';
+import { easeSectorTransition } from './sectorVisualTransition.js';
 import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 
 const HERO_RIM = Object.freeze({
@@ -43,7 +44,7 @@ const HERO_RIM = Object.freeze({
 });
 
 const _local = { x: 0, z: 0 };
-const wideRake = new THREE.Color(0xfff0d4);
+const WIDE_RAKE_HEX = 0xfff0d4;
 
 // The far pullback can leave only two pixels across a painted rail. Light the
 // actual bevel more strongly while it is small, then get out of the way of
@@ -66,6 +67,8 @@ export class HeroRig {
     this.light = new THREE.SpotLight(look.colorHex, 0, look.distance, look.angle, look.penumbra, look.decay);
     this.light.name = 'SF_HeroRim';
     this._nearColor = this.light.color.clone();
+    this._wideColor = new THREE.Color(WIDE_RAKE_HEX);
+    this._rake = null;
     this._exposure = look.intensity;
     this.light.castShadow = false;
     this.light.visible = true;
@@ -83,6 +86,28 @@ export class HeroRig {
     }
   }
 
+  // The light colour is an output of the view blend. Retarget both inputs,
+  // using the ice rim up close and the brighter stellar key in a pullback.
+  // The dark ambient is the shadow colour and would bury the painted rails.
+  setSectorRake(mood, lighting, seconds) {
+    const ice = mood === 'cryo_graveyard' || mood === 'lagrange_core';
+    const near = (ice && lighting?.rimColor != null) ? lighting.rimColor : this.look.colorHex;
+    const wide = (ice && lighting?.keyColor != null) ? lighting.keyColor : WIDE_RAKE_HEX;
+    if (seconds > 0) {
+      if (this._rake?.near === near && this._rake.wide === wide) return;
+      if (!this._rake && this._nearColor.getHex() === near && this._wideColor.getHex() === wide) return;
+      this._rake = {
+        near, wide, seconds, elapsed: 0,
+        fromNear: this._nearColor.clone(), fromWide: this._wideColor.clone(),
+        toNear: new THREE.Color(near), toWide: new THREE.Color(wide),
+      };
+    } else {
+      this._rake = null;
+      this._nearColor.setHex(near);
+      this._wideColor.setHex(wide);
+    }
+  }
+
   /**
    * Pose and fade the rim for this frame. Same inputs as HeadlightPool.update: the membrane
    * converts galactic poses to frame-local XZ, and `meshes` (entity id -> presented root)
@@ -92,6 +117,14 @@ export class HeroRig {
     if (!state || !membrane || typeof membrane.toLocal !== 'function') return;
     const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     const look = this.look;
+    const rake = this._rake;
+    if (rake) {
+      rake.elapsed += step;
+      const t = easeSectorTransition(rake.elapsed / rake.seconds);
+      this._nearColor.lerpColors(rake.fromNear, rake.toNear, t);
+      this._wideColor.lerpColors(rake.fromWide, rake.toWide, t);
+      if (t === 1) this._rake = null;
+    }
     const player = state.playerId != null && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     const lit = !!(player && player.alive !== false && player.pos
@@ -157,7 +190,7 @@ export class HeroRig {
     // shouldn't brighten the next hull, cargo rack or wall along with it.
     this.light.angle = look.angle * (1 - 0.53 * wide);
     this.light.distance = look.distance * (1 - 0.5 * wide);
-    this.light.color.lerpColors(this._nearColor, wideRake, wide);
+    this.light.color.lerpColors(this._nearColor, this._wideColor, wide);
     this._exposure = look.intensity * (1 + 4.1 * wide);
     this.light.intensity = this._exposure * eased;
   }

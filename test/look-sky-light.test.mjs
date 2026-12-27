@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color, DirectionalLight, FogExp2, PerspectiveCamera, Scene } from 'three';
-import { resolveLookLighting } from '../src/data/lookMoods.js';
+import { resolveLookLighting, resolveLookMood } from '../src/data/lookMoods.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { resolveBackgroundComposition, resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
-import { resolveLookSkyAngle } from '../src/render/look.js';
+import { arenaLookProfile, resolveLookSkyAngle } from '../src/render/look.js';
 import { createSectorPaletteRig, render } from '../src/render/renderer.js';
 
 const helios = SECTOR_BY_ID.get('sector_helios_prime');
@@ -129,6 +129,25 @@ test('authored-light Adventure moods keep their rig and fill', () => {
   assert.notDeepEqual(keyDirection(owner), departing);
   owner._updateSectorPaletteTransition(0.75);
   assertAuthoredRig(owner, charon);
+});
+
+test('Cryo aims its star without replacing its cold fill on entry or return through Helios', () => {
+  const owner = rendererForSectorLook();
+  const stage = { spaceLevel: true, arenaId: 'cryo_drift' };
+  const cryo = arenaLookProfile(resolveSectorVisualProfile(helios), stage.arenaId);
+  const lighting = resolveLookLighting(cryo);
+  assert.ok(lighting.fill > 0);
+  assert.notEqual(lighting.fillColor, helios.palette.nebulaTint);
+  for (const room of [stage, null, stage]) {
+    owner._arenaStageSet = room;
+    owner._applySectorLook(helios);
+    owner._updateSectorPaletteTransition(1.5);
+    assert.equal(fillColor(owner).getHex(), room ? lighting.fillColor : helios.palette.nebulaTint);
+    if (room) {
+      assert.equal(owner._sectorPaletteRig.lights.fill.intensity, lighting.fill);
+      assertAngle(screenAngle(owner), resolveLookMood(cryo.look).keyAngle);
+    }
+  }
 });
 
 test('a Swarm arena sharing Helios keeps the arena rig when its backdrop has a sky angle', async (t) => {

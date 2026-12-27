@@ -132,7 +132,7 @@ export function retargetSectorPalette(rig, palette, lighting, skyAngle, blend) {
   return true;
 }
 
-export function aimSectorPalette(rig, ndc, tilt, snap) {
+export function aimSectorPalette(rig, ndc, tilt, snap, skyFill = true) {
   const { target, skyAngle } = rig;
   target.keyOffset.copy(SECTOR_KEY_OFFSET);
   target.rimPosition.copy(SECTOR_RIM_POSITION);
@@ -141,7 +141,7 @@ export function aimSectorPalette(rig, ndc, tilt, snap) {
     const reach = Math.hypot(x, z);
     target.keyOffset.set(x, reach > 40 ? reach : 96, z);
   }
-  setLookKeyAngle(target, skyAngle, rig.palette.nebulaTint, tilt);
+  setLookKeyAngle(target, skyAngle, skyFill ? rig.palette.nebulaTint : null, tilt);
   if (ndc || skyAngle != null) {
     target.rimPosition.set(-target.keyOffset.x * 0.9, 96 * 0.45, -target.keyOffset.z * 0.9);
   }

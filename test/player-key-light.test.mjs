@@ -8,8 +8,51 @@ import { createFlightOverheadPresentation } from '../src/render/flightOverheadPr
 import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
+import { HeroRig } from '../src/render/heroRig.js';
+import { createSectorPaletteRig, mountSectorLights } from '../src/render/sectorPaletteRig.js';
+import { arenaLookProfile } from '../src/render/look.js';
+import { SECTOR_PALETTE_CLASSES } from '../src/data/sectors.js';
 import { render } from '../src/render/renderer.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
+
+test('the actual pilot light holds the ice rim after updates, blends on exit and uses the stellar key at distance', () => {
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2();
+  const { ambient, key, rim, fill, hemisphere } = mountSectorLights(scene, SECTOR_PALETTE_CLASSES.core);
+  const pilot = new HeroRig(scene);
+  const player = { id: 1, alive: true, pos: { x: 0, z: 0 }, radius: 6 };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 0, 600);
+  camera.updateMatrixWorld();
+  const state = {
+    mode: 'flight', camera: { viewMix: 1 }, render: { camera },
+    playerId: player.id, entities: new Map([[player.id, player]]),
+  };
+  const owner = Object.assign(Object.create(render), {
+    state, _heroRig: pilot, _sectorPaletteRig: createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere),
+  });
+  const frame = dt => {
+    pilot.update(state, dt, { toLocal: (p, out) => Object.assign(out, p) }, null);
+    return pilot.light.color.getHex();
+  };
+  const room = id => owner._beginSectorPaletteTransition(null, arenaLookProfile(home, id));
+  const home = { lighting: { key: 1.2, rim: 0.3, ambient: 0.7, fill: 0.6 } };
+  room('cryo_drift');
+  assert.equal(frame(0.5), 0x65dbff);
+  state.camera.viewMix = 0;
+  assert.equal(frame(0.1), 0xdfeaff);
+  state.camera.viewMix = 1;
+  room('lagrange_crucible');
+  const middle = frame(0.75);
+  assert.notEqual(middle, 0x65dbff);
+  assert.notEqual(middle, 0x7cc4ff);
+  room('lagrange_crucible');
+  assert.equal(frame(0.75), 0x7cc4ff, 'a duplicate arrival does not restart the blend');
+  room(null);
+  assert.equal(frame(0), 0x7cc4ff);
+  assert.equal(frame(1.5), pilot.look.colorHex);
+  pilot.dispose();
+});
 
 function setup(t) {
   const scene = new THREE.Scene();

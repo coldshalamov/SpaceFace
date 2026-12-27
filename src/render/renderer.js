@@ -19773,12 +19773,9 @@ export const render = {
     // jump shares the rig's lerp.
     const lighting = profile && profile.lighting ? resolveLookLighting(profile) : null;
     const moodId = resolveLookMoodId(profile);
-    if (this._heroRig) {
-      const { light, look } = this._heroRig;
-      light.color.setHex((moodId === 'lagrange_core' || moodId === 'cryo_graveyard') ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
-    }
     const seconds = this._lookMoodApplied === true && this.state.mode !== 'loading'
       ? SECTOR_VISUAL_TRANSITION_SECONDS : 0;
+    this._heroRig?.setSectorRake(moodId, lighting, seconds);
     beginLookMood(moodId, seconds);
     this._lookMoodApplied = true;
     // Arena backdrops can reuse an Adventure sector's sky (including its planet). Their mounted
@@ -19796,7 +19793,8 @@ export const render = {
 
     const ndc = profile?.background?.composition?.signatureHero?.screenNdc;
     this._shadowMapDirty = true;
-    aimSectorPalette(rig, ndc, this.state.camera?.tilt || 60, seconds === 0);
+    // A room can keep a stellar key angle while owning its own fill colour.
+    aimSectorPalette(rig, ndc, this.state.camera?.tilt || 60, seconds === 0, !arenaOwnsRig);
   },
 
   _updateSectorPaletteTransition(frameDt) {
