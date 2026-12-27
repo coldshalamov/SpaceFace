@@ -27,6 +27,7 @@ import {
 import { pluralWord } from './numberFormat.js';
 import { flightHudSize } from './hudSize.js';
 import { edgeArrowLengthPx, gunRangeWu } from './fightGlass.js';
+import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { bossOf } from '../systems/capitalBossRecord.js';
@@ -566,9 +567,9 @@ export function createThreatHalo(root, bus) {
   const tagCount = new Int32Array(HOSTILE_LIMIT);
   const TAG_CLEAR_ALONG_H = 200;
   const TAG_CLEAR_ALONG_V = 64;
-  function applyEdgeTag(slot, e, p, range, swarm, labelled) {
-    let show = !!(e?.pos && p?.pos);
-    slot.arrowPx = show ? edgeArrowLengthPx(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z), range) : 24;
+  function applyEdgeTag(slot, e, dist, range, swarm, labelled) {
+    let show = !!e?.pos;
+    slot.arrowPx = show ? edgeArrowLengthPx(dist, range) : 24;
     const edge = placement.edge;
     if (swarm) {
       slot.tagKind = '×' + sideCount[edgeToIndex(edge)];
@@ -642,6 +643,7 @@ export function createThreatHalo(root, bus) {
   let telegraphOpacity = 1;
 
   const projectionWorld = { x: 0, y: 0, z: 0 };
+  const objectiveEdge = {};
   const projectionScreen = { x: 0, y: 0, onScreen: false };
 
   let viewportW = 0;
@@ -670,16 +672,16 @@ export function createThreatHalo(root, bus) {
     const pos = resolveWaypointPresentationPosition(state, waypoint);
     if (!pos) { rect.width = 0; rect.height = 0; return; }
     projectionWorld.x = pos.x;
-    projectionWorld.y = 0;
+    projectionWorld.y = pos.y ?? 0;
     projectionWorld.z = pos.z;
     const projected = worldToScreen(projectionWorld, projectionScreen);
     if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) {
       rect.width = 0; rect.height = 0; return;
     }
-    // The objective arrow clamps to the same screen edges the arcs patrol (hud.js clamps to
-    // 18..w-18 on-screen and hugs the edge band off-screen), so reserve around the clamped point.
-    const x = clamp(projected.x, 24, width - 24);
-    const y = clamp(projected.y, 24, height - 24);
+    // Reserve the HUD's actual bearing, including its behind-camera correction.
+    const edge = !projected.onScreen && resolveFlightEdgePlacement(width, height, projected, 34, objectiveEdge);
+    const x = edge ? edge.x : clamp(projected.x, 24, width - 24);
+    const y = edge ? edge.y : clamp(projected.y, 24, height - 24);
     rect.width = OBJECTIVE_RECT_W;
     rect.height = OBJECTIVE_RECT_H;
     rect.x = x - rect.width * 0.5;
@@ -1350,6 +1352,7 @@ export function createThreatHalo(root, bus) {
     const frameW = viewportW || 1280;
     const frameH = viewportH || 720;
     const playerVelX = player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
+    const playerVelY = Number.isFinite(player.vel?.y) ? player.vel.y : 0;
     const playerVelZ = player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
     for (let i = 0; i < hostileRosterCount; i++) {
       const slot = hostileRoster[i];
@@ -1390,12 +1393,15 @@ export function createThreatHalo(root, bus) {
       slot.cutLabel = liveTetherCutLabel(entity, cue);
       eligible++;
 
-      const dist = Math.sqrt(distSq);
+      // Scanner and fuse eligibility stay planar. Urgency follows the actual approach.
+      const dy = (entity.pos.y || 0) - (player.pos.y || 0);
+      const dist = Math.sqrt(distSq + dy * dy);
       const evx = entity.vel && Number.isFinite(entity.vel.x) ? entity.vel.x : 0;
       const evz = entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : 0;
       const relX = evx - playerVelX;
+      const relY = (Number.isFinite(entity.vel?.y) ? entity.vel.y : 0) - playerVelY;
       const relZ = evz - playerVelZ;
-      const closing = -((relX * dx + relZ * dz) / Math.max(1, dist));
+      const closing = -((relX * dx + relY * dy + relZ * dz) / Math.max(1, dist));
       const closure = clamp(closing / HOSTILE_CLOSING_FOR_MAX, 0, 1);
       const opacity = HOSTILE_OPACITY_BASE + closure * (HOSTILE_OPACITY_MAX - HOSTILE_OPACITY_BASE);
       const bucket = closingBucketOf(closing);
@@ -1408,6 +1414,7 @@ export function createThreatHalo(root, bus) {
       slot.x = sx;
       slot.y = sy;
       slot.behind = projected.behind === true;
+      slot.dist = dist;
       slot.opacity = opacity;
       slot.tele = telegraphed;
       slot.bucket = bucket;
@@ -1602,7 +1609,7 @@ export function createThreatHalo(root, bus) {
         ? 'DETONATOR — FUSE LIT'
         : hostileLabelFor(row.role, row.bucket, !!cue, mines);
       rec.mines = mines;
-      labelled = applyEdgeTag(rec, live, player, range, swarm, labelled);
+      labelled = applyEdgeTag(rec, live, row.dist, range, swarm, labelled);
       shown++;
     }
     writeSeatedEdgeTags(labelled);

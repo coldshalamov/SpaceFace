@@ -58,8 +58,9 @@ export function aimedGunWarning(player, target, truth, denial) {
   if (denial?.by === 'body') return 'Shot blocked';
   if (!player?.pos || !target.pos || !player.data?.weapons?.length) return '';
   const dx = target.pos.x - player.pos.x, dz = target.pos.z - player.pos.z;
+  const dy = (target.pos.y || 0) - (player.pos.y || 0);
   const reach = gunRangeWu(player) + (target.radius || 0);
-  return dx * dx + dz * dz > reach * reach ? 'Close in' : '';
+  return dx * dx + dy * dy + dz * dz > reach * reach ? 'Close in' : '';
 }
 
 // Show one small stroke only through a real pause in the whole battery.

@@ -79,6 +79,18 @@ test('the firing warning follows the actual gun solution, never a free-aim selec
   assert.equal(warning('body'), '', 'an old lead pip cannot own a warning');
 });
 
+test('Close in respects altitude and still includes near-hull tangency', () => {
+  const pilot = { pos: { x: 0, y: -40, z: 0 }, data: { weapons: [{ range: 45 }] } };
+  const target = { id: 9, pos: { x: 30, y: 0, z: 0 }, radius: 5, alive: true };
+  const truth = { effectiveGunTargetId: target.id };
+  assert.equal(aimedGunWarning(pilot, target, truth), '');
+  target.pos.y = 1;
+  assert.equal(aimedGunWarning(pilot, target, truth), 'Close in');
+  assert.equal(aimedGunWarning(pilot, target, truth, { by: 'body' }), 'Shot blocked');
+  truth.manualAimAuthoritative = true;
+  assert.equal(aimedGunWarning(pilot, target, truth), '');
+});
+
 test('only a genuine pause across the whole gun bank shows recovery', () => {
   const slow = { defId: 'wpn_concussion_cannon_s', _shotInterval: 0.6, _cooldown: 0.3 };
   const pilot = { cap: 4, data: { weapons: [slow] } };

@@ -163,6 +163,53 @@ test('harmless contacts never surface and mass still anchors the top slot', () =
   }
 });
 
+test('hostile arrows rank relative vertical closure and size by flight distance', t => {
+  const previous = globalThis.document;
+  globalThis.document = mockDocument().document;
+  t.after(() => { globalThis.document = previous; });
+  const halo = createThreatHalo(document.createElement('div'), busOf());
+  t.after(() => halo.destroy());
+  const p = player();
+  p.data = { weapons: [{ range: 60 }] };
+  p.pos.y = 40;
+  const entityList = [p, hostile('a', { x: -60, y: -40, z: 0 }, { y: -60 }),
+    hostile('b', { x: 60, y: 120, z: 0 }, { y: -60 })];
+  const state = { tick: 1, simTime: 1 / 60, playerId: p.id, entityList,
+    entities: new Map(entityList.map(e => [e.id, e])) };
+  for (const [vy, first] of [[80, 'b'], [-200, 'a']]) {
+    p.vel.y = vy;
+    halo.update(p, state, projectorFor(15));
+    const [closing, receding] = shownHostiles(halo);
+    assert.equal(closing.id, first);
+    assert.equal(closing.boost, true);
+    assert.equal(receding.boost, false);
+    assert.ok(closing.opacity > receding.opacity);
+    assert.match(closing.ariaLabel, /CLOSING/);
+    assert.equal(closing.arrowPx, 25.5, '100 units away despite being only 60 across');
+  }
+});
+
+test('a waypoint below and behind the pilot clears the hostile arrow on its actual edge', t => {
+  const previous = globalThis.document;
+  globalThis.document = mockDocument().document;
+  t.after(() => { globalThis.document = previous; });
+  const halo = createThreatHalo(document.createElement('div'), busOf());
+  t.after(() => halo.destroy());
+  const p = player();
+  const pos = { x: 0, y: -40, z: 3000 };
+  const state = { tick: 10, simTime: 10 / 60, playerId: p.id,
+    entityList: [p, hostile('left', { x: -1200, z: 0 })], nav: { waypoint: { kind: 'mission', pos } } };
+  const project = (w, out) => Object.assign(out, { x: w.z > 0 ? 1540 : -260,
+    y: w.z > 0 ? 360 + (w.y + 40) * 10 : 360, behind: w.z > 0, onScreen: false });
+  halo.update(p, state, project);
+  const [left] = shownHostiles(halo);
+  assert.equal(left.edge, 'left');
+  assert.ok(Math.abs(left.y - 360) >= 39, 'arrow clears the marker and its own half height');
+  pos.y = 0;
+  halo.update(p, state, project);
+  assert.equal(shownHostiles(halo)[0].y, 360, 'moving the waypoint frees the bearing');
+});
+
 test('seeker slots use flight distance and put a missile directly astern on the bottom edge', t => {
   const previous = globalThis.document;
   globalThis.document = mockDocument().document;
