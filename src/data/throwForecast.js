@@ -18,6 +18,7 @@ import { launchPlan, burstPlan, springAccel } from '../matter/aggregateMass.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
+import { oneFeelPhaseAt } from './swarmFeelProfile.js';
 import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, lagrangeStarAimed, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
 import { SIM_DT } from '../core/clock.js';
 import { numberOr } from '../core/math.js';
@@ -78,9 +79,36 @@ function liveFields(state) {
 }
 
 /**
+ * A deployed Pull or Shove punches, fades and ends on its own schedule. Read that schedule ahead of
+ * time, so the drawn path stops bending when the field does. Fields without one keep today's values.
+ */
+function scheduledFields(state, live) {
+  const deployed = state.fields && state.fields.deployed;
+  let any = false;
+  const rows = live.map((field) => {
+    const dep = deployed && deployed[field.id];
+    const phases = dep && dep.swarmFeelPhases;
+    if (!phases && !Number.isFinite(field.expireAt)) return { field, dep: null, phases: null, endsAt: Infinity };
+    any = true;
+    return { field: phases ? { ...field } : field, dep, phases,
+      endsAt: dep && Number.isFinite(dep.expireAt) ? dep.expireAt : numberOr(field.expireAt, Infinity) };
+  });
+  return any ? rows : null;
+}
+
+function readSchedule(row, at) {
+  const { field, dep, phases } = row;
+  const phase = oneFeelPhaseAt(phases, Math.max(0, at - numberOr(dep.deployedAt, field.createdAt)));
+  field.strength = numberOr(dep.baseStrength, field.strength) * phase.strengthMult;
+  field.damping = numberOr(dep.baseDamping, field.damping) * phase.dampingMult;
+  field.falloff = Number.isFinite(phase.falloff) ? phase.falloff : numberOr(dep.baseFalloff, field.falloff);
+}
+
+/**
  * Forecast a thrown ball. `ball` = the live core entity (read only); `start` = { x, z } where the
  * integration begins and `exit` = { x, z } the velocity there. `opts.steer(x, z, vx, vz, t, out)` adds the
- * turn of a throw that is on its way to the body `opts.goalId` to out.ax and out.az. Returns
+ * turn of a throw that is on its way to the body `opts.goalId` to out.ax and out.az. `opts.afterS` is
+ * how long from now the flight starts (a coil and burst come first). Returns
  * `{ points: [x0,z0,…], hit: {id,t,x,z,relSpeed}|null, moves: [], endT, conditional: true }` or null.
  */
 export function forecastThrow(state, ball, start, exit, opts = {}) {
@@ -131,10 +159,16 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (live.length) {
     const profile = fieldBodyProfile(ball, state, _profile);
     const gated = fieldVelocityTermApplies(ball, profile);
-    const now = simNow(state);
+    const now = simNow(state) + numberOr(opts.afterS);
+    const timed = scheduledFields(state, live);
     fieldAccel = (x, z, vx, vz, t, out) => {
       _inside.length = 0;
-      for (let j = 0; j < live.length; j++) if (fieldContainsPoint(live[j], x, z)) _inside.push(live[j]);
+      for (let j = 0; j < live.length; j++) {
+        const row = timed && timed[j], field = row ? row.field : live[j];
+        if ((row && now + t >= row.endsAt) || !fieldContainsPoint(field, x, z)) continue;
+        if (row && row.phases) readSchedule(row, now + t);
+        _inside.push(field);
+      }
       if (!_inside.length) { out.ax = 0; out.az = 0; return out; }
       _P.x = x; _P.z = z; _V.x = vx; _V.z = vz;
       sampleFieldAcceleration(_P, gated ? _V : null, _inside, now + t, profile, out);
@@ -214,7 +248,7 @@ export function planGyreThrow(state, player) {
   const coil = { x: core.pos.x, z: core.pos.z };
   const start = { x: landed.x, z: landed.z };
   const exit = { x: landed.vx, z: landed.vz };
-  const forecast = forecastThrow(state, core, start, exit, {});
+  const forecast = forecastThrow(state, core, start, exit, { afterS: (plan.windupTicks + plan.ticks) * SIM_DT });
   if (!forecast) return null;
   const areas = [{ kind: 'route', role: 'route', points: [coil.x, coil.z, ...forecast.points] }];
   return {
@@ -236,7 +270,7 @@ export function planKnotThrow(state, knot, dir, tuning) {
     { x: knot.pos.x, z: knot.pos.z, vx: numberOr(knot.vel && knot.vel.x), vz: numberOr(knot.vel && knot.vel.z), mass },
     null, dir, plan, null,
   );
-  const forecast = forecastThrow(state, knot, { x: landed.x, z: landed.z }, { x: landed.vx, z: landed.vz }, {});
+  const forecast = forecastThrow(state, knot, { x: landed.x, z: landed.z }, { x: landed.vx, z: landed.vz }, { afterS: plan.ticks * SIM_DT });
   if (!forecast) return null;
   const areas = [{ kind: 'route', role: 'route', points: [knot.pos.x, knot.pos.z, ...forecast.points] }];
   return {
