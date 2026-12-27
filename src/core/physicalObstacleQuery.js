@@ -3,6 +3,7 @@ import { queryNearbyEntities } from './spatialQuery.js';
 import { physicsBodyNativeReady, resolvePhysicsBodySpec } from './physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { resolveCollisionProxyManifest, proxyOuterRadiusWu, proxyScaleFor } from '../data/collisionProxyManifests.js';
+import { DRESSING_TABLE_SCHEMA, dressingStaticLayerFor } from '../world/dressingTable.js';
 
 function nativeDressingSpec(e) {
   if (!e || e.alive === false || !e.pos || e.collides === false || !physicsBodyNativeReady(e)
@@ -87,24 +88,77 @@ const COHORTS = new WeakMap();
 const EMPTY = Object.freeze([]);
 
 // Dressing insertion/removal and home/pose changes are journalled by table.version.
-// Cache only sector membership; mutable admission/material/pose are read on every call.
+// The physics owner already caches the ordered solid-row roster; reuse it so a query
+// or sight ray does not rescan every non-solid row in the table. Live admission,
+// material and sector checks still run per call, and malformed/hand-built tables keep
+// the original sector-cohort walk.
 // The returned scratch array is consumed synchronously, never retained by a caller.
 export function currentSolidDressingRows(state) {
   const table = state?.world?.dressing;
   if (!table || !Array.isArray(table.rows)) return EMPTY;
   const sectorId = state.world.currentSectorId || null;
   let cache = COHORTS.get(table);
-  if (!cache || cache.version !== table.version || cache.rows !== table.rows
-    || cache.length !== table.rows.length || cache.sectorId !== sectorId) {
-    cache = { version: table.version, rows: table.rows, length: table.rows.length, sectorId, cohort: [], live: [] };
-    for (const row of table.rows) {
-      const home = row?.homeSectorId || row?.data?.homeSectorId;
-      if (row && (!sectorId || !home || home === sectorId)) cache.cohort.push(row);
-    }
+  if (!cache) {
+    cache = {
+      version: -1, rows: null, length: -1, sectorId: undefined, schema: false,
+      layer: null, layerRowsLength: -1, directShapeDrift: false,
+      solidSectorId: undefined, solid: [], cohort: [], live: [],
+    };
     COHORTS.set(table, cache);
   }
+  // Hand-built tables keep the serial cohort walk; normalize only owner-built tables.
+  const schema = table.schema === DRESSING_TABLE_SCHEMA && Number.isFinite(table.version)
+    && table.byId instanceof Map && table.dirtyPoseIds instanceof Set;
+  const layer = schema ? dressingStaticLayerFor(state) : null;
+  if (cache.layer !== layer) {
+    cache.layer = layer;
+    cache.layerRowsLength = table.rows.length;
+    cache.directShapeDrift = false;
+    cache.solidSectorId = undefined;
+  } else if (cache.layerRowsLength !== table.rows.length || cache.rows !== table.rows) {
+    // A direct table write bypassed the dressing owner's version. Keep the full walk
+    // until the next published layer rebuild includes the changed rows.
+    cache.directShapeDrift = true;
+  }
+  const useSolidLayer = !!layer && !cache.directShapeDrift;
+  const rebuildCohort = cache.version !== table.version || cache.rows !== table.rows
+    || cache.length !== table.rows.length || cache.sectorId !== sectorId || cache.schema !== schema;
+  if (rebuildCohort) {
+    cache.version = table.version;
+    cache.rows = table.rows;
+    cache.length = table.rows.length;
+    cache.sectorId = sectorId;
+    cache.schema = schema;
+    cache.cohort.length = 0;
+    if (!useSolidLayer) {
+      for (const row of table.rows) {
+        const home = row?.homeSectorId || row?.data?.homeSectorId;
+        if (row && (!sectorId || !home || home === sectorId)) cache.cohort.push(row);
+      }
+    }
+  }
   cache.live.length = 0;
-  for (const row of cache.cohort) if (row.collides === true && nativeDressingSpec(row)) cache.live.push(row);
+  if (useSolidLayer) {
+    if (cache.solidSectorId !== sectorId) {
+      cache.solidSectorId = sectorId;
+      cache.solid.length = 0;
+      const statics = layer.statics;
+      for (let i = 0; i < statics.length; i++) {
+        const row = statics[i];
+        if (!row) continue;
+        const home = row.homeSectorId || (row.data && row.data.homeSectorId);
+        if (sectorId && home && home !== sectorId) continue;
+        cache.solid.push(row);
+      }
+    }
+    for (let i = 0; i < cache.solid.length; i++) {
+      const row = cache.solid[i];
+      if (row.alive === false || row.collides !== true) continue;
+      if (nativeDressingSpec(row)) cache.live.push(row);
+    }
+  } else {
+    for (const row of cache.cohort) if (row.collides === true && nativeDressingSpec(row)) cache.live.push(row);
+  }
   return cache.live;
 }
 

@@ -20,7 +20,7 @@ Start at `publishRenderRoster` in src/core/wholeSimBrowserWorker.js. The non-fli
 
 Trace game:new -> newGameBoot -> game:started through coreSystem, laneSimulationService and presentationJournal. Replace the host's read of getDiagnostics().rebuildReason for control flow with direct owner state. Check the 60-turn fallback, cancelled launch, duplicate prelude, unrelated rebuild, failed boot, next launch and Continue during a hold. Scope suppression to the matching boot so it cannot suppress a later rebuild. Keep single successful rebuild and latest retained range. Use startup-journal, lean-transport-worker and local-combat-publication. Preserve failures from F01.
 
-## F03 [ ] Bound the simulation work done per tick - A0, A2
+## F03 [x] Bound the simulation work done per tick - A0, A2
 
 Use a comparable existing fight profile or `npm run fight -- --profile --scene=adventure` once, then select the largest repeated scan or allocation with a production caller. Compare Swarm combat and Adventure traffic. Trace entityIndexRead, the owning system and spatial index maintenance. Replace redundant scans with the existing ordered membership or grid where safe. Check against a simple serial oracle on dense, empty, teleported, boundary, tied, oversized and recycled bodies. Count visited rows or allocations, check ordered results, events and state. Use A2. Repeat for each distinct demonstrated dominant scan in those two workloads, without timing tiny edits.
 
