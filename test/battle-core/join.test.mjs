@@ -188,6 +188,10 @@ test('join: cruising shoves, ramming kills, and only the player\'s fire runs thr
   const cruise = plough(0), ram = plough(4);
   assert.ok(cruise.lost === 0 && cruise.tumble === 0 && cruise.speed > 50, `cruising: ${JSON.stringify(cruise)}`);
   assert.ok(ram.lost === 16, `ramming: ${JSON.stringify(ram)}`);
+  // The plough speed kills outright and costs the pilot nothing; a sturdier body or a slower pilot only bumps.
+  const mow = (speed, limit) => { const w = room(open(), { at: [0, 0] }); w.out.O_INVM[0] = 1 / 40; w.out.O_VX[0] = speed; w.out.O_RAM[0] = 0; w.out.O_CREDIT[0] = 1; w.out.O_PLOUGH[0] = 28; w.out.O_PLOUGHHULL[0] = limit;
+    const i = w.call.spawn(1, L.ENEMY, 14, 0, 0, 0, -1, 0); w.call.grid(); w.call.collide(); return w.body.HULL[i]; };
+  assert.deepEqual([mow(29, 20) <= 0, mow(27, 20), mow(29, 16)], [true, 16, 16]);
   // A line of bodies an arm's length apart, the first one alight, long enough for a front to cross.
   const lit = (credit, slow) => { const w = room(open(), { at: [3000, 0] }); const row = [];
     for (let i = 0; i < 8; i++) row.push(w.call.spawn(1, L.ENEMY, i * 40, 0, 0, 0, 1, 0));

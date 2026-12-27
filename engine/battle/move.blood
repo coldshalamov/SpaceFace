@@ -152,6 +152,7 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
         let kind = o[O_KIND * m + w]
         let ram = o[O_RAM * m + w]
         let owned = o[O_CREDIT * m + w] > 0.0
+        let plough = o[O_PLOUGH * m + w]
         let ux = o[O_VX * m + w]
         let uz = o[O_VZ * m + w]
         let vox = ux           // its speed as the shoves so far leave it, so fifty bodies do not each stop it dead
@@ -172,7 +173,19 @@ fn pair(mut h: [u32], f: [f32], mut b: [f32], mut u: [u32], k: [f32], mut e: [f3
                     let reach = radius + b[RAD * n + i]
                     let dd = dx * dx + dz * dz
                     // Something latched on the player is meant to overlap it.
-                    if dd < reach * reach && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED) {
+                    let touching = dd < reach * reach && solid(b, u, n, i) && !(w == 0 && u[PHASE * n + i] == LATCHED)
+                    // Today's plough law: a hull fast enough, and fast against the body, kills a light one outright.
+                    // It goes first and spends nothing: a thrown mass or a ramming ship is not slowed by what it mows.
+                    let ploughed = touching && plough > 0.0 && u[CLASS * n + i] == ENEMY && b[HULL * n + i] < o[O_PLOUGHHULL * m + w] && ux * ux + uz * uz >= plough * plough
+                        && (ux - b[VX * n + i]) * (ux - b[VX * n + i]) + (uz - b[VZ * n + i]) * (uz - b[VZ * n + i]) >= plough * plough
+                    if ploughed {
+                        let lost = hurt(mut h, mut b, mut u, mut e, i, b[HULL * n + i] + b[SHIELD * n + i], C_CRASH, owned || b[CREDIT * n + i] > 0.0)
+                        // A linker's shield or a ward refused it: the bounce below still applies.
+                        if (u[FLAGS * n + i] & FLAG_DEAD) != 0 {
+                            tell(mut h, mut e, E_CRASH, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], w.to_f32(), (ux * ux + uz * uz).sqrt(), lost)
+                        }
+                    }
+                    if touching && !(ploughed && (u[FLAGS * n + i] & FLAG_DEAD) != 0) {
                         let d = dd.sqrt()
                         let nx: f32 = 1.0
                         let nz: f32 = 0.0

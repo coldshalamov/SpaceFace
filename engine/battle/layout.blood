@@ -228,6 +228,8 @@ pub const O_KIND: u64 = 6       // 1 player, 2 ship, 3 loose (rock, wreck, crate
 pub const O_TEAM: u64 = 7
 pub const O_CREDIT: u64 = 8     // 1 = what it hits counts for the player
 pub const O_RAM: u64 = 9        // damage multiplier when it ploughs into a light body; 0 = it only shoves (a pilot cruising, not ramming)
+pub const O_PLOUGH: u64 = 10    // the speed at which it kills a light body under O_PLOUGHHULL outright (today's plough law); 0 = it cannot
+pub const O_PLOUGHHULL: u64 = 11 // ... if that light body has less hull than this
 pub const O_COLS: u64 = 12
 pub const BIG_R: f32 = 24.0     // larger outside bodies skip the grid and sit in the big list
 
@@ -287,7 +289,7 @@ pub const E_SHOVE: f32 = 7.0    // impulse on an outside body: a outside index, 
 pub const E_BLAST: f32 = 8.0    // a radius, b damage, c push speed (slot -1 for a lob): hurts outside bodies through JavaScript's own damage owner | kind, 0, 0, team
 pub const E_LATCH: f32 = 9.0    // a outside index, b 1 on / 0 off
 pub const E_FIRE: f32 = 10.0    // caught fire: a from slot + 1 or 0
-pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it
+pub const E_HURT: f32 = 11.0    // a hull lost, b cause, c 1 if shield took it | kind hurt, 1 if the pilot owns it, 0, its team
 pub const E_FIRED: f32 = 12.0   // shot left the muzzle: a dir x, b dir z, c kind
 pub const E_WARDED: f32 = 13.0  // hit refused by a linker's shield
 
@@ -392,6 +394,7 @@ pub fn hurt(mut h: [u32], mut b: [f32], mut u: [u32], mut e: [f32], i: u64, amou
         u[CAUSE * n + i] = cause
         if hull - lost <= 0.0 { u[FLAGS * n + i] = u[FLAGS * n + i] | FLAG_DEAD }
         tell(mut h, mut e, E_HURT, i.to_f32(), u[GEN * n + i].to_f32(), b[i], b[n + i], lost, cause.to_f32(), if soaked > 0.0 { 1.0 } else { 0.0 })
+        tell_more(h, mut e, u[KIND * n + i].to_f32(), if b[CREDIT * n + i] > 0.0 { 1.0 } else { 0.0 }, 0.0, u[TEAM * n + i].to_f32())
         lost
     }
 }
