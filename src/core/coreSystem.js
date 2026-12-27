@@ -515,6 +515,7 @@ export const core = {
     this._publishPresentation = publishPresentation;
 
     let privateSpawnEpoch = {};
+    let newGameRebuildRequested = false;
     const constructEntity = (spec, fence = null) => {
       const e = makeEntity(spec, state.transforms);
       try {
@@ -852,7 +853,7 @@ export const core = {
       }),
       bus.on('entity:spawnRequest', ({ spec }) => spawnEntity(spec)),
       bus.on('ship:appearanceChanged', ({ id }) => markEntityVisualChanged(id)),
-      bus.on('save:restoring', () => {privateSpawnEpoch={};clearDeferredSpawnJobs();requestPresentationRebuild('save-restoring');}),
+      bus.on('save:restoring', () => {privateSpawnEpoch={};newGameRebuildRequested=false;clearDeferredSpawnJobs();requestPresentationRebuild('save-restoring');}),
       // Hard sector exits retire the decoration queue too: a job captured old-sector
       // markers, and the marker row is what rematerializes the body on the next enter.
       // Continuous membership handoffs keep the world (and the queue) intact.
@@ -863,6 +864,7 @@ export const core = {
       // first preStep cannot invent a multi-day day:tick from _lastDay still sitting at 0.
       bus.on('save:loaded', () => {
         this.syncDayBoundaryFromSimTime(state);
+        newGameRebuildRequested = false;
         requestPresentationRebuild('save-loaded');
       }),
       // A same-sector teleport (world.relocatePlayerInSector) writes pos and prevPos together, so
@@ -870,9 +872,12 @@ export const core = {
       // continuous source across it. A parked hull stayed at the old spot with the camera on it
       // (measured: Helios capture 1915 WU from the sim pose for 55 s). Re-seed like a sector entry.
       bus.on('world:playerRelocated', () => requestPresentationRebuild('player-relocated')),
-      bus.on('game:new', () => {privateSpawnEpoch={};clearDeferredSpawnJobs();requestPresentationRebuild('game-new');}),
-      bus.on('game:newGame', () => {privateSpawnEpoch={};clearDeferredSpawnJobs();requestPresentationRebuild('game-new');}),
-      bus.on('game:started', () => requestPresentationRebuild('game-started')),
+      bus.on('game:new', () => { privateSpawnEpoch = {}; newGameRebuildRequested = true; clearDeferredSpawnJobs(); requestPresentationRebuild('game-new'); }),
+      bus.on('game:newGame', () => { privateSpawnEpoch = {}; newGameRebuildRequested = true; clearDeferredSpawnJobs(); requestPresentationRebuild('game-new'); }),
+      bus.on('game:started', () => {
+        if (newGameRebuildRequested) { newGameRebuildRequested = false; return; }
+        requestPresentationRebuild('game-started');
+      }),
     );
   },
 

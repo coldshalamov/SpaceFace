@@ -302,8 +302,12 @@ function onSimStep(state, journal, stepPhase) {
   localClock.stepCount++;
   laneProgress.complete();
   // A flight commit has already sealed this exact step, including its reliable
-  // outcome watermark. Non-flight steps still publish their own roster.
-  if (lastFlightPublication !== localClock.stepCount) publishRenderRoster(state, journal);
+  // outcome watermark. Non-flight steps still publish their own roster. A
+  // deferred new-game prelude leaves the journal pending until its boot rebuild.
+  if (lastFlightPublication !== localClock.stepCount
+      && !(typeof journal.needsRebuild === 'function' && journal.needsRebuild())) {
+    publishRenderRoster(state, journal);
+  }
   if (localClock.scheduledSteps > 0) localClock.scheduledSteps--;
   // The step boundary stamps events after projection finishes merging impacts.
   if (lean.publisher) lean.publisher.boundaries.push(simulation.host.pendingEvents.length, state.tick);
@@ -1113,9 +1117,13 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   if (localClock.stopped) return;
   localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
-  // Refresh the gauges once on that command. Never overwrite a sealed restore.
+  // Refresh the gauges once on that command. Never overwrite a sealed restore
+  // or publish old-world rows while a journal rebuild is held for its boot.
   if (simulation.host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
-      && !simulation.continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(simulation.host.state, simulation.host.journal);
+      && !simulation.continueAdmissionHeld() && !pendingContinuePicture
+      && simulation.host.journal?.needsRebuild?.() !== true) {
+    publishRenderRoster(simulation.host.state, simulation.host.journal);
+  }
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
   const reply = simulation.projectSimulationTurn(turn, lean.publisher.journalScratch);

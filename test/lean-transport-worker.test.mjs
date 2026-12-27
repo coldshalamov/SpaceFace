@@ -589,6 +589,82 @@ test('a command watermark stays behind events across ring spill and before rich 
 
 // ---- the real worker ---------------------------------------------------------------------------
 
+test('new-game boot rebuilds the journal once and publishes rows with the post-rebuild generation', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('boot-rebuild', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    assert.ok(host.liveStep, 'the live flight step owns the production table publication');
+    // Main forwards game:new before its newGameBoot RPC; both belong to one boot.
+    await worker.turn([{ t: 'bus', seq: 0, p: { emit: 'game:new', payload: { seed: 4242 } } }], 0);
+    assert.equal(createRenderTableReader(table).latest().slot, null,
+      'the held prelude writes no old-world table rows');
+    await worker.turn(BOOT, 0);
+    const bootReply = worker.taps.at(-1);
+    assert.equal(bootReply.journalFullRebuild, true, 'the boot rebuild is reported');
+    const afterBoot = host.journalRebuildCount;
+    assert.equal(afterBoot, 1, 'the prelude game:new coalesces into the boot rebuild');
+    await worker.turn(FLIGHT, 0);
+    const flightReply = worker.taps.at(-1);
+    assert.equal(flightReply.journalFullRebuild, false, 'game:started does not repeat the boot rebuild');
+    assert.equal(host.gameStartedEmits, 1, 'the flight transition emitted game:started once');
+    assert.equal(host.journalRebuildCount, afterBoot, 'the flight transition adds no rebuild');
+    assert.equal(host.rebuildReasons['game-started'], undefined, 'the boot supplies the only new-game rebuild');
+    assert.equal(worker.taps.filter((reply) => reply.journalFullRebuild).length, 1, 'one full rebuild for the boot');
+
+    // The first stepped turn may materialize its scenario in the same turn; rows must carry the
+    // generation of the journal after that turn's rebuild, never the pre-rebuild generation.
+    await worker.turn([], 1);
+    const journal = host.journal;
+    const active = journal.activePoseEntities();
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > 50, 'the stepped turn published the rendered roster');
+    let checked = 0;
+    for (let r = 0, o = 0; r < slot.rowCount; r++, o += RENDER_ROW_STRIDE) {
+      const id = slot.rows[o + RENDER_ROW.ID];
+      if (!active.has(id)) continue;
+      assert.equal(slot.rows[o + RENDER_ROW.GENERATION], journal.getActiveGeneration(id),
+        `entity ${id} table generation matches the post-rebuild journal`);
+      checked++;
+    }
+    assert.ok(checked > 50, `rows carried the post-rebuild generation (${checked})`);
+
+    // New Game from active flight can batch the forwarded game:new with a gameplay step. The
+    // prelude still waits for newGameBoot instead of rebuilding the old roster first.
+    const beforeSecondBoot = host.journalRebuildCount;
+    const preludeReader = createRenderTableReader(table);
+    const preludeSlot = preludeReader.latest().slot;
+    await worker.turn([{ t: 'bus', seq: 3, p: { emit: 'game:new', payload: { seed: 4243 } } }], 1);
+    assert.equal(preludeReader.latest().slot?.publish, preludeSlot.publish,
+      'the held prelude leaves the prior table picture intact');
+    assert.equal(host.journalRebuildCount, beforeSecondBoot, 'the stepped prelude does not rebuild the old roster');
+    assert.equal(host.journal.needsRebuild(), true, 'the prelude rebuild waits for the boot');
+    await worker.turn(BOOT, 0);
+    const secondBoot = worker.taps.at(-1);
+    assert.equal(secondBoot.journalFullRebuild, true, 'the second boot rebuilds the new roster');
+    assert.equal(host.journalRebuildCount, beforeSecondBoot + 1, 'one boot rebuild after a stepped prelude');
+    await worker.turn(FLIGHT, 0);
+    assert.equal(host.journalRebuildCount, beforeSecondBoot + 1, 'game:started still adds no rebuild');
+    await worker.turn([], 1);
+    const secondJournal = host.journal;
+    const secondActive = secondJournal.activePoseEntities();
+    const secondSlot = createRenderTableReader(table).latest().slot;
+    let secondChecked = 0;
+    for (let r = 0, o = 0; r < secondSlot.rowCount; r++, o += RENDER_ROW_STRIDE) {
+      const id = secondSlot.rows[o + RENDER_ROW.ID];
+      if (!secondActive.has(id)) continue;
+      assert.equal(secondSlot.rows[o + RENDER_ROW.GENERATION], secondJournal.getActiveGeneration(id),
+        `entity ${id} second-boot row generation matches its journal`);
+      secondChecked++;
+    }
+    assert.ok(secondChecked > 50, `second boot rows carried the post-rebuild generation (${secondChecked})`);
+  } finally {
+    await worker.shutdown();
+  }
+});
+
 test('lean publishes table + ring + durable channel: the ring equals what the reply carried, no replies, no ACKs', { timeout: 120000 }, async () => {
   const table = createRenderTable({ capacity: 4096, shared: true });
   const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });

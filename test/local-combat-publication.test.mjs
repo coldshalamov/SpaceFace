@@ -18,7 +18,7 @@
 //   test/worker-authority-fault-storage.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-async function bootCombatHost(onFlightCommit) {
+async function bootCombatHost(onFlightCommit, { bridgeAll = false, onRestorePicture } = {}) {
   const { createSimTestHost } = await import('../src/testing/simTestHost.js');
   return createSimTestHost({
     seed: 47,
@@ -27,9 +27,10 @@ async function bootCombatHost(onFlightCommit) {
       // Staging a restored picture happens inside a real save restore; this
       // host only needs the callback present for the gate to arm (the gate
       // unit behaviour itself is pinned in continue-picture-admission).
-      onRestorePicture: (_state, identity) => ({ ...identity, epoch: 2, packetSequence: 1 }),
+      onRestorePicture: onRestorePicture
+        ?? ((_state, identity) => ({ ...identity, epoch: 2, packetSequence: 1 })),
     },
-    initExtra: { combatDrawTransport: true },
+    initExtra: { combatDrawTransport: true, ...(bridgeAll ? { bridgeAll: true } : {}) },
   });
 }
 
@@ -51,6 +52,67 @@ test('worker keepalive steps publish their input snapshot but advance no gamepla
     assert.equal(keepalive.inputPublishes.length, 1, 'the keepalive step still publishes its input snapshot');
     assert.equal(commits.at(-1).gameplay, gameplayCommit,
       'keepalive ticks never publish a new gameplay packet');
+  } finally { host.dispose(); }
+});
+
+test('Continue restore rebuilds the journal before staging the restored table picture', async () => {
+  let restored = null;
+  const host = await bootCombatHost(() => 1, {
+    bridgeAll: true,
+    onRestorePicture: (state, identity, journal) => {
+      restored = {
+        pending: journal.needsRebuild(),
+        generation: journal.getActiveGeneration(state.playerId),
+        rebuildGeneration: journal.getRebuildGeneration(),
+      };
+      return { ...identity, epoch: 9, packetSequence: 1, tableEpoch: 9, tablePublish: 1 };
+    },
+  });
+  try {
+    const save = host.registry.get('save');
+    save._restoreSequence = 0;
+    save.load = async (slot) => {
+      save._restoreSequence = 1;
+      host.bus.emit('save:loaded', { slot });
+      host.bus.emit('save:restoreCommitted', { slot, restoredMotion: { tick: host.state.tick } });
+      return true;
+    };
+    host.onDirective = (directive) => { directive.admissionGeneration = 7; };
+    try {
+      const reply = await host.send(0, {
+        kind: 'rpc', id: 'continue-restore', op: 'saveLoad',
+        args: { slot: 'latest', continueAdmission: 7 },
+      });
+      assert.ok(restored, 'the restore picture callback ran');
+      assert.equal(restored.pending, false, 'the restored picture stages after the rebuild');
+      assert.ok(restored.generation > 0, 'the restored player carries its rebuilt journal generation');
+      assert.ok(restored.rebuildGeneration > 0);
+      assert.equal(reply.journalFullRebuild, true);
+      assert.equal(reply.journalValid, true);
+      assert.ok(reply.journalStart < reply.journalEnd);
+      assert.equal(reply.journalEnd, host.host.journal.getWriteSequence());
+    } finally { host.onDirective = null; }
+  } finally { host.dispose(); }
+});
+
+test('an unpaired new-game prelude releases its deferred rebuild on an idle turn', async () => {
+  const host = await bootCombatHost(() => {});
+  try {
+    const before = host.host.journalRebuildCount;
+    const beforeWrite = host.host.journal.getWriteSequence();
+    const prelude = await host.send(0,
+      { kind: 'spawn', token: 'prelude-write', spec: { type: 'asteroid', pos: { x: 20, z: 10 } } },
+      { kind: 'busEmit', emit: 'game:new', payload: { seed: 47 } });
+    assert.ok(host.host.journal.getWriteSequence() > beforeWrite,
+      'the batch wrote a journal record before game:new');
+    assert.equal(prelude.journalFullRebuild, false);
+    assert.equal(prelude.pack?.count ?? 0, 0, 'the held prelude cannot ship a cleared range');
+    assert.equal(prelude.journalValid, false);
+    assert.equal(host.host.journal.needsRebuild(), true, 'the prelude holds its rebuild for the boot');
+    assert.equal(host.host.journalRebuildCount, before, 'the prelude does not rebuild yet');
+    await host.send(0);
+    assert.equal(host.host.journal.needsRebuild(), false, 'the idle turn releases the deferred rebuild');
+    assert.equal(host.host.journalRebuildCount, before + 1, 'the fallback rebuilds once');
   } finally { host.dispose(); }
 });
 
