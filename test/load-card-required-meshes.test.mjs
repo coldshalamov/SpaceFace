@@ -74,6 +74,33 @@ test('an asset error keeps the bound ship fallback and releases the opening', as
   assert.ok(getLoadSession(state).census.cookLedger.some(row => /ship asset failed/.test(row.reason)));
 });
 
+test('the cook can recover a timed-out Wasp with no resident hull before publication', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { state, ships, pending } = fixture();
+  const wasp = ships[1];
+  wasp.data.defId = 'ship_wasp';
+  const root = wasp.mesh;
+  root.clear();
+  const session = getLoadSession(state.render);
+  const cohort = session.opening.loadingAdmission = createOpeningLoadingAdmission({
+    entities: [wasp], isRequired: () => true,
+  });
+  const attempt = () => admitRequiredOpeningShipMeshes(cohort, {
+    render: state.render, rootFor: () => root, isBound: () => wasp.mesh === root,
+    admit: () => root.userData.requestAuthoredUpgrade(),
+  });
+  const first = attempt();
+  t.mock.timers.tick(4000);
+  await first;
+  assert.equal(cohort.usesResidentShip(root), false, 'an empty root must stay on the upgrade queue');
+  assert.equal(session.picture.shipAdmissions?.size ?? 0, 0);
+  pending[1].resolve();
+  await Promise.resolve();
+  await attempt();
+  assert.equal(root.userData.authoredAssetState, 'authored');
+  assert.equal(session.picture.shipAdmissions.get('ship:2').root, root);
+});
+
 test('a hung player upgrade cannot hold the roster beyond the shared four second wait', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { state, pending } = fixture();

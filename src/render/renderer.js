@@ -1429,6 +1429,9 @@ export function installOpeningCast(owner, cam, rendererGenerationIsActive) {
       },
       rootFor: cohort.rootFor, isBound: cohort.isBound,
       admit: async (_entity, root, owns) => {
+        // Initial loading has no flight residency poll. Give a failed,
+        // empty hull the same bounded re-arm when recapturing the roster.
+        retryFailedAuthoredAdmission(root);
         const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
           isActive: owns, isResidencyOwnerActive: owns });
         if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {

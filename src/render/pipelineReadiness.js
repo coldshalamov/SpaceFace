@@ -252,6 +252,11 @@ function noteOpeningFallback(render, stage, reason, startedAt = ledgerNow()) {
 }
 
 const OPENING_HULL_WAIT_MS = 4000;
+function hasOpeningBody(root) {
+  let found = false;
+  root?.traverse?.(node => { if (node.isMesh && node.geometry && node.material) found = true; });
+  return found;
+}
 const authoredHullReady = root => root.userData?.authoredAssetState === 'authored'
   || root.userData?.authoredAssetState === 'authored-with-cleanup-error';
 
@@ -317,24 +322,29 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
       // A missing root or a stale binding is NOT a successful required
       // admission — the unit stays pending for the stall/Retry path instead
       // of letting flight begin without the required ship's drawable body.
-      let admitted = false;
+      const detail = `ship ${entity.id} (${entity.data?.defId || 'unknown hull'}): ${reason}`;
       if (root && owns()) {
-        cohort.retainResidentShip(root);
         showResident?.(root);
-        root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) admitted = true; });
+        // Retention also removes this root from the cook and retry queues.
+        // A cold Wasp can still be an empty boundary when the timer fires.
+        // Keep it on the original job until it really has a body to draw.
+        if (hasOpeningBody(root)) {
+          cohort.retainResidentShip(root);
+          completeShipUnit(entity, root);
+          noteOpeningFallback(render, 'required-meshes', detail, startedAt);
+          progress?.update(++completed);
+          return;
+        }
       }
-      noteOpeningFallback(render, 'required-meshes', `ship ${entity.id} (${entity.data?.defId || 'unknown hull'}): ${reason}`, startedAt);
-      if (admitted) completeShipUnit(entity, root);
+      recordOpeningCookStep(render, 'opening.required-meshes', startedAt, 'pending', {
+        stage: 'required-meshes', reason: detail,
+      });
       progress?.update(++completed);
     };
     if (!root || !owns()) {
       return fallback(root ? 'stale binding' : entity._meshBuildLastError || 'no root');
     }
-    if (cohort.usesResidentShip(root) && !authoredHullReady(root)) {
-      // R: a resident hull completes the unit only when it is drawable.
-      let drawable = false;
-      root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
-      if (!drawable) return fallback('resident hull not drawable');
+    if (cohort.usesResidentShip(root) && !authoredHullReady(root) && hasOpeningBody(root)) {
       completeShipUnit(entity, root);
       progress?.update(++completed);
       return;
@@ -365,9 +375,7 @@ export async function admitRequiredOpeningShipMeshes(cohort, {
     if (['unavailable', 'fallback-after-error', 'cancelled-before-load'].includes(root.userData?.authoredAssetState)) {
       return fallback(root.userData.authoredAssetState);
     }
-    let drawable = false;
-    root.traverse?.((node) => { if (node.isMesh && node.geometry && node.material) drawable = true; });
-    if (!owns() || !drawable) {
+    if (!owns() || !hasOpeningBody(root)) {
       return fallback('no drawable bound body');
     }
     completeShipUnit(entity, root);
