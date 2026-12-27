@@ -1,16 +1,73 @@
 import * as THREE from 'three';
 import { foundryBreachId, FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 
+// The hall batch omits -Y on every box. Seat two shells back to back
+// so a tumbling piece has a closed underside. The other rows face out
+// of the casting, keeping their own steel-sheet islands. Local units
+// are body radii, inside the .78/.80/.86 half extents of sheared steel.
+function part(row, x, y, z, w, h, d, up = 1) {
+  return { row, matrix: new THREE.Matrix4().makeScale(w, up * h, up * d).setPosition(x, y, z) };
+}
+
+function casting(left, right) {
+  let retained = 0;
+  for (const half of [left, right]) {
+    for (const piece of half) retained |= 1 << piece.row;
+  }
+  return { halves: [null, left, right], retained };
+}
+
+// Row numbers follow patchedSteelRows. The cross slides open to reveal
+// the painted grin on one jaw and the slotted motor on its mate. Leave
+// the amber gauges beside the rail clear. Sink the keys into the deck.
+function cheeks(bed) {
+  const rail = bed ? .24 : .17;
+  const motor = bed ? .42 : .38;
+  const deck = .8 - motor;
+  const guide = new THREE.Matrix4().makeRotationY(-Math.PI / 2)
+    .scale(new THREE.Vector3(1.31, .27, .25)).setPosition(.23, deck + .11, -.15);
+  return casting([
+    part(0, 0, 0, 0, 1.56, 1.60 - 2 * rail, 1.72),
+    part(5, 0, -.8 + rail / 2, 0, 1.56, rail, 1.72, -1),
+    part(1, 0, .79 - rail / 2, .72, 1.54, rail + .02, .24),
+    part(6, -.13, .79 - rail / 2, -.72, 1.28, rail + .02, .24),
+  ], [
+    part(2, 0, 0, 0, 1.56, deck * 2, 1.72),
+    part(8, 0, -.8 + motor / 2, 0, 1.56, motor, 1.72, -1),
+    part(7, -.26, .79 - motor / 2, .01, .68, motor + .02, 1.54),
+    { row: 3, matrix: guide },
+  ]);
+}
+
+// crackedColumnRows gives the bottom half the grooved foot (5) and the
+// top half its circular bearing (6). The straps break into unequal keys
+// on opposite sides of the split, where the two casings met.
+function drum(slot) {
+  const up = slot ? -1 : 1;
+  const lip = slot ? .20 : .35;
+  return [
+    part(2 * slot, 0, up * (lip / 2 - .10), 0, 1.56, 1.40 - lip, 1.72, up),
+    part(5 + slot, 0, up * (-.8 + lip / 2), 0, 1.56, lip, 1.72, -up),
+    part(2 * slot + 1, 0, up * .69, up * .45, 1.55, .22, .36, up),
+    part(7 + slot * 2, -.19 * up, up * .65, -up * .29, 1.12, .14, .18, up),
+  ];
+}
+
+const column = casting(drum(0), drum(1));
+const ingots = cheeks(false);
+const bed = cheeks(true);
+
 // Keep the steel in the machinery batch for its entire life. The two ends
-// follow Rapier, including the floor tumble. The six strips between them get
-// a short ballistic flight and no collision bodies.
+// follow Rapier, including the floor tumble. Loose infill and cladding
+// get a short ballistic flight and no collision bodies.
 export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
   const attr = mesh.instanceMatrix;
   const matrices = moving?.array ?? attr.array;
   const free = mesh.userData.shearedRows = new Uint8Array(rows.length);
   const owners = new Map();
   const panels = ranges.map(({ piece, start, end }) => {
-    const p = { start, end, piece, body: [null, null, null], seen: false, open: false,
+    const mounts = piece.breach.column ? column : piece.obstacle === 'bed' ? bed : ingots;
+    const p = { mounts, start, end, piece, body: [null, null, null], seen: false, open: false,
       original: matrices.slice(16 * start, 16 * end), age: 0, vx: 0, vz: 0 };
     owners.set('survival-room-w0-' + piece.id, { p, slot: 0 });
     owners.set(foundryBreachId(piece.id, -1), { p, slot: 1 });
@@ -18,7 +75,7 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
     return p;
   });
   const pose = new THREE.Object3D();
-  const offset = new THREE.Vector3();
+  const transform = new THREE.Matrix4();
   const hidden = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001).setPosition(0, -10000, 0);
   let visible = false;
   function changed(first, end, detached) {
@@ -35,29 +92,31 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
       if (matrices[start + k] === Math.fround(elements[k])) continue;
       matrix.toArray(matrices, start);
       changed(i, i + 1, true);
-      return;
+      return true;
     }
+    return false;
   }
   function follow(p, slot, center) {
     const e = p.body[slot];
-    const i = p.start + (slot - 1) * 2;
+    const parts = p.mounts.halves[slot];
     if (!e?.pos) {
-      write(i, hidden);
-      write(i + 1, hidden);
+      if (write(p.start + parts[0].row, hidden)) {
+        for (let k = 1; k < parts.length; k++) write(p.start + parts[k].row, hidden);
+      }
       return;
     }
     const r = p.piece.breach.radius;
     if (e.quat) pose.quaternion.copy(e.quat);
     else pose.rotation.set(0, -(e.rot || 0), 0);
     pose.position.set(e.pos.x - center.x, e.pos.y ?? FOUNDRY_FLOOR_TOP_Y + r * 0.8, e.pos.z - center.z);
-    pose.scale.set(r * 1.56, r * 1.6, r * 1.72);
+    pose.scale.setScalar(r);
     pose.updateMatrix();
-    write(i, pose.matrix);
-    offset.set(0, r * 0.8 + 0.85, r * 0.32).applyQuaternion(pose.quaternion);
-    pose.position.add(offset);
-    pose.scale.set(r * 1.58, 1.7, 4);
-    pose.updateMatrix();
-    write(i + 1, pose.matrix);
+    for (let k = 0; k < parts.length; k++) {
+      const fitting = parts[k];
+      transform.multiplyMatrices(pose.matrix, fitting.matrix);
+      // Once a body settles, every other row is rigid to the same pose.
+      if (!write(p.start + fitting.row, transform) && k === 0) return;
+    }
   }
   return {
     begin() {
@@ -97,11 +156,13 @@ export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
         if (p.age > 1) continue;
         const t = p.age = p.age + Math.max(0, dt);
         for (let i = p.start + 4; i < p.end; i++) {
-          const [x, y, z, w, h, d, , yaw] = rows[i];
           const k = i - p.start;
+          if (p.mounts.retained & (1 << k)) continue;
+          const [x, y, z, w, h, d, , yaw] = rows[i];
           const side = k % 2 ? 1 : -1;
           const height = y + (43 + k * 4) * t - 145 * t * t;
-          if (height < FOUNDRY_FLOOR_TOP_Y) { write(i, hidden); continue; }
+          // High column straps can still be above the deck at the last tick.
+          if (t >= 1 || height < FOUNDRY_FLOOR_TOP_Y) { write(i, hidden); continue; }
           pose.position.set(x + (p.vx + side * k * 3) * t, height, z + (p.vz - side * (10 - k) * 5) * t);
           pose.rotation.set(k * t, yaw + side * 3 * t, side * k * t);
           pose.scale.set(w, h, d);
