@@ -36,7 +36,7 @@ import { SWARM_REPAIR_KIND } from '../src/systems/swarmSupply.js';
 import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
 import { draftCatalogFor } from '../src/data/survivalDraft.js';
 import { swarmCatalogOffers } from '../src/data/swarmCatalog.js';
-import { BOSS_HULL_BY_DRESSING_KIND, ordinaryWholeShipVisualForEntity, WHOLE_SHIP_LOD_FAMILY_BY_FILE } from '../src/data/wholeShipVisualIdentity.js';
+import { BOSS_HULL_BY_DRESSING_KIND, ordinaryWholeShipVisualForEntity, wholeShipCarriesInFileTiers, WHOLE_SHIP_LOD_FAMILY_BY_FILE } from '../src/data/wholeShipVisualIdentity.js';
 import { LAST_ARGUMENT } from '../src/data/lastArgument.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -384,8 +384,12 @@ async function cookPlace(id, levels, root, getPackage, names, maxWave, kind = 's
     }
     const refs = [];
     const keys = [];
-    const allFiles = files.filter(Boolean).flatMap(file => !title && WHOLE_SHIP_LOD_FAMILY_BY_FILE[file]
-      ? Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE[file]) : [file]);
+    // Match the live hull selection. Some GLBs already carry all distance tiers,
+    // even though the catalog still has external siblings for older consumers.
+    const allFiles = files.filter(Boolean).flatMap(file => {
+      const family = !title && WHOLE_SHIP_LOD_FAMILY_BY_FILE[file];
+      return family && !wholeShipCarriesInFileTiers(file) ? Object.values(family) : [file];
+    });
     for (const file of unique(allFiles)) {
       const hit = lookupAsset(file);
       if (!hit) throw new Error(`${id} ${key}: unpackaged ${file}`);

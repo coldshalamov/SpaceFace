@@ -51,6 +51,20 @@ test('each arena includes the full mode, its own set, all boss packs and live sp
   }
 });
 
+test('each Swarm arena admits distance tiers once and retains true external families', () => {
+  for (const { id } of COMBAT_LAB_ARENAS) {
+    const place = room(id);
+    for (const hull of ['ashline-dart', 'ashline-rig']) {
+      assert.ok(place.packages[hull], id + ' needs ' + hull);
+      for (const tier of ['-lod1', '-lod2']) {
+        assert.ok(!place.packages[hull + tier], id + ' already ships ' + hull + tier + ' in-file');
+      }
+    }
+    const external = ['kestrel', 'kestrel-lod1', 'kestrel-lod2'];
+    for (const key of external) assert.ok(place.packages[key], id + ' needs ' + key);
+  }
+});
+
 test('removing a live roster hull fails the spawn walk in its own room', () => {
   const place = room('helios_core');
   const key = archetypeKeyOf(makeEnemySpawnSpec(SWARM_ROSTER[0].enemyId, 1, { x: 0, z: 0 }));

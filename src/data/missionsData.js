@@ -410,8 +410,8 @@ export const MISSION_TYPES = [
     // `missions._syncAuthoredSetPieceOffers` is the only poster. heist_intercept stays last.
     type: 'authored_set_piece', riskTierRange: [1, 3], chainable: false, proceduralWeight: 0,
     completionEvent: 'physical method receipt (two reachable solutions per piece)',
-    rewardFormula: 'authored flat payout (AUTHORED_SET_PIECES.rewardCr)',
-    timeFormula: 'round((distance/140 + 60) * slack)', taskTime: 60,
+    rewardFormula: 'economyTerms.rewardCr',
+    timeFormula: 'economyTerms.deadlineS', taskTime: 60,
     failureCondition: 'timer OR the named physical target is lost',
     constraints: { authoredOnly: true, physicalVerb: 'authored' },
   },

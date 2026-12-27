@@ -90,6 +90,7 @@ export const products = [
         'vendor/three.module.js', 'src/render/assetIndex.json',
         'src/data/sectors.js', 'src/data/combatLabSetups.js', 'src/data/enemies.js', 'src/data/ships.js',
         'src/data/weapons.js', 'src/data/swarmArenaLadder.js', 'src/render/bodyAdmissionFamilies.js',
+        'src/data/wholeShipVisualIdentity.js',
         'src/render/vfx/fragmentFamilies.js', 'assets/ships/parts/parts_manifest.json',
         'assets/ships/render-packages/pilots.json'],
       seconds: 35,
@@ -161,7 +162,9 @@ export const products = [
   product('localization', ['src/localization/catalogs/en-US.generated.json', 'src/localization/catalogs/readiness.generated.js'],
     'scripts/extract-localization.mjs', {
       after: ['modulepreload', 'encounters', 'flavor', 'economy'], writeArgs: writeFlag, seconds: 11,
-      inputs: ['scripts/extract-localization.mjs', 'src/localization/pipeline.js', 'src/**'],
+      inputs: ['scripts/extract-localization.mjs', 'scripts/lib/localizationInventory.mjs',
+        'scripts/localization-surfaces.json', 'scripts/localization-exemptions.json', 'index.html',
+        'src/localization/pipeline.js', 'src/**'],
     }),
   product('module-map', ['docs/MODULE_MAP.md'], 'scripts/build-module-map.mjs', {
     after: ['localization'], seconds: 2,
@@ -545,7 +548,7 @@ function exportHead(ref, rows) {
       ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     // Source-derived products need only the runtime and their declared outputs.
     const paths = rows.every(row => ['audio-worklet', 'save-schema', 'event-surface', 'game-graph', 'modulepreload',
-      'code-index', 'module-map'].includes(row.id))
+      'code-index', 'module-map', 'localization'].includes(row.id))
       ? ['src', 'scripts', 'vendor', 'package.json', 'package-lock.json', 'index.html',
         'assets/cooked/archetypes.index.json', 'assets/wreck-court/variants.json',
         'assets/ui/generated/achievements/manifest.json',
