@@ -351,6 +351,9 @@ export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
 export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 /** Doors are ranked from where the pilot is heading, this far ahead (s). */
 const FOUNDRY_DOOR_LEAD_S = 1.2;
+// On release the drift is predictable for longer than an active turn.
+// Meet it past the gatehouse, still clipped by the first unbreakable wall.
+const FOUNDRY_COAST_LEAD_S = 1.6;
 /** The hall's cargo gives way to a ship on its boost, so it too crosses the room: count on this speed (WU/s). */
 const FOUNDRY_BOOST_LEAD_WU_S = 700;
 /** Beyond this crossing the opening pack starts at the inner edge of its doorway. */
@@ -417,7 +420,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // A centred boost drives the nose, including Chase where W/S owns pitch.
   const leadSpeed = state?.run?.wave === 1 ? PILOT_BOOST_LEAD_WU_S : FOUNDRY_BOOST_LEAD_WU_S;
   const course = boosting ? pilotCourse(state, player, leadSpeed) : player?.vel;
-  const from = pilot ? foundryHallAhead(hall, pilot, course, FOUNDRY_DOOR_LEAD_S) : hall.at;
+  const coasting = !boosting && !state.input?.brake && !state.input?.actions?.brake
+    && !state.input?.moveX && !state.input?.moveZ;
+  const from = pilot ? foundryHallAhead(hall, pilot, course, coasting ? FOUNDRY_COAST_LEAD_S : FOUNDRY_DOOR_LEAD_S) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
