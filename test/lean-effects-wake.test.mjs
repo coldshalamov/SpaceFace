@@ -602,6 +602,37 @@ test('installNpcJobLiveSignatureDraw stays exported and passes update() straight
   }
 });
 
+test('the Roaming Burn carries its original skin between pulses and vents with the survey window', () => {
+  const zone = { id:'hazard_ashfall_burn', type:'radiation', moving:true, intensity:.8,
+    intensityScale:1, center:{ x:950, z:0 }, radius:840 };
+  const state = { simTime:1, settings:{}, world:{ currentSectorId:'sector_ashfall_reach', activeSector:{ hazards:[zone] } } };
+  const host = Object.assign(Object.create(vfx), { state, _scene:new THREE.Scene(), helpers:{ player:() => null },
+    _vfxSubsystemLast:{}, _frameMembrane:createRenderFrameMembrane().reset(state) });
+  host._initStormZones();
+  host._updateStormZones();
+  const strip = host._stormZones;
+  const ring = strip.mesh.children[0];
+  const plan = strip.zonePlans[0];
+  const version = ring.geometry.attributes.position.version;
+  const height = strip.scratch.indexCount;
+  state.simTime += .05;
+  zone.center.x -= 7;
+  zone.center.z += 4;
+  host._updateStormZones();
+  assert.ok(strip.mesh.children[0] === ring);
+  assert.equal(ring.geometry.attributes.position.version, version);
+  assert.equal(strip.zonePlans[0].motes, plan.motes);
+  assert.equal(ring.position.x+strip.mesh.position.x,zone.center.x);
+  assert.equal(ring.position.z+strip.mesh.position.z,zone.center.z);
+  zone.intensityScale = .15;
+  host._updateStormZones();
+  assert.equal(strip.zonePlans[0].density,.12);
+  assert.ok(strip.zonePlans[0].brightness<plan.brightness && strip.scratch.indexCount<height);
+  assert.equal(strip.zonePlans[0].phase,plan.phase);
+  state.world.activeSector.hazards.length=0;
+  host._updateStormZones();
+});
+
 test('registered lane, storm and cradle retain positions while danger and lock phases stay live', () => {
   const hazards = [{ type: 'radiation', center: { x: 45, z: 60 }, radius: 200, intensity: .6 }];
   const berth = { x: 42, z: 12 };

@@ -8169,10 +8169,11 @@ export const vfx = {
     const reducedMotion = accessibility.id.includes('motion');
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
     const inputs = [focus.x, focus.z];
-    for (const zone of hazards) inputs.push(zone?.id, zone?.type, zone?.center?.x, zone?.center?.z, zone?.radius, zone?.intensity);
+    for (const zone of hazards) inputs.push(zone?.id, zone?.type, zone?.center?.x, zone?.center?.z,
+      zone?.radius, zone?.intensity, zone?.intensityScale, zone?.moving);
     if (!sz.hazardInputs || inputs.length !== sz.hazardInputs.length || inputs.some((v, i) => v !== sz.hazardInputs[i])) {
       sz.hazardInputs = inputs;
-      sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime);
+      sz.zonePlans = resolveStormZonePlans(hazards, focus, simTime, sz.zonePlans);
     }
     const plans = sz.zonePlans;
     if (!plans.length) { hideCue(sz); return false; }

@@ -89,7 +89,7 @@ function clamp01(value) {
  * STORM_ZONE_CAP zones inside readability range win; each plan carries its family hue, live
  * density, churn phase (hashed from the zone identity), and per-mote orbit parameters.
  */
-export function resolveStormZonePlans(zones, focus, simTime) {
+export function resolveStormZonePlans(zones, focus, simTime, previous = null) {
   const list = Array.isArray(zones) ? zones : [];
   const fx = Number.isFinite(focus && focus.x) ? focus.x : 0;
   const fz = Number.isFinite(focus && focus.z) ? focus.z : 0;
@@ -107,10 +107,14 @@ export function resolveStormZonePlans(zones, focus, simTime) {
   for (let i = 0; i < candidates.length && plans.length < STORM_ZONE_CAP; i++) {
     const { zone, radius } = candidates[i];
     const type = String(zone.type || '');
-    const density = clamp01(Number(zone.intensity));
-    const seed = hash(`storm-zone:${type}:${Number(zone.center.x).toFixed(0)},${Number(zone.center.z).toFixed(0)}`);
-    const motes = [];
-    for (let m = 0; m < STORM_ZONE_MOTES; m++) {
+    // The Roaming Burn moves several metres per picture. Its live centre
+    // seats the retained strips, never the random pattern on those strips.
+    // Match the radiation tick, including the Lighthouse vent window.
+    const density = clamp01(Number(zone.intensity) * (Number(zone.intensityScale) || 1));
+    const seed = zone.moving && zone.id ? hash(`storm-zone:${type}:${zone.id}`)
+      : hash(`storm-zone:${type}:${Number(zone.center.x).toFixed(0)},${Number(zone.center.z).toFixed(0)}`);
+    const motes = previous?.find(plan => plan.seed === seed)?.motes ?? [];
+    for (let m = motes.length; m < STORM_ZONE_MOTES; m++) {
       motes.push({
         orbitFrac: 0.25 + noise01(seed, m) * 0.55,
         angle0: noise01(seed, m + 32) * TAU,
