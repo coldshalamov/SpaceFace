@@ -4086,7 +4086,7 @@ function buildProjectile(e) {
     const { family, core: color, sheath: fringe } = boltHueFor(e.team);
     const isTorpedo = presentation.variant === 'torpedo' || wid.includes('torpedo');
     const key = 'proj:shell:' + (isTorpedo ? 'torpedo:' : 'missile:') + family;
-    const body = new THREE.Mesh(getGeometry(key, () => motorCasing(isTorpedo, hue.family)), gunSteelMaterial);
+    const body = new THREE.Mesh(getGeometry(key, () => motorCasing(isTorpedo, family)), gunSteelMaterial);
     body.scale.setScalar(R);
     body.name = 'ProjectileMissileBody';
     g.add(body);
