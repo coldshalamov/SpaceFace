@@ -265,15 +265,17 @@ test('SHIFT-32: every class bakes rim polish on the flank/nose bands and brighte
   // Seams read brighter where they meet the exposed flanks than across the recessed centre.
   const seamX = Math.round(plan.seams[2] * N);
   const seamAt = (y) => data[(y * N + seamX) * 4 + 3];
-  assert.ok(seamAt(8) > seamAt(512), `seam flank ${seamAt(8)} beats centre ${seamAt(512)}`);
-  assert.ok(seamAt(512) > 0, 'the recessed seam is dimmer, not erased');
-  // No polish rash appears off the bands, anywhere on the sheet.
+  assert.ok(seamAt(8) > seamAt(N / 2), `seam flank ${seamAt(8)} beats centre ${seamAt(N / 2)}`);
+  assert.ok(seamAt(N / 2) > 0, 'the recessed seam is dimmer, not erased');
+  // No polish rash appears away from the edges and raised runners.
   for (let y = 0; y < N; y += 7) {
     for (let x = 0; x < N; x += 7) {
       if (data[(y * N + x) * 4 + 2] > 0) {
         const u = x / N;
         const v = y / N;
-        assert.ok(v < WEAR_RASH_EDGE_V || v > 1 - WEAR_RASH_EDGE_V || u > WEAR_RASH_NOSE_U,
+        const onRail = plan.runs.some(([a, b, beam, width, skew]) =>
+          u >= a - 1 / N && u <= b && Math.abs(v - beam - skew * (u - a) / (b - a)) <= (width + 4) / N);
+        assert.ok(onRail || v < WEAR_RASH_EDGE_V || v > 1 - WEAR_RASH_EDGE_V || u > WEAR_RASH_NOSE_U,
           `rash off-band at u=${u.toFixed(3)} v=${v.toFixed(3)}`);
       }
     }

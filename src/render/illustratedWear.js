@@ -1,4 +1,4 @@
-// Directed wear: ONE trim sheet per hull class (the Hitch, each raider weight) that makes a hull
+// Directed wear: one trim sheet per working hull or raider weight that makes a hull
 // read used where flow and impacts would put the marks: engine streaks running tail-ward off panel
 // seams, scorch behind the nozzles, bright dock rash on the flanks and nose edge.
 //
@@ -13,14 +13,56 @@
 // +u is the nose (hull +x), v runs across the beam. u,v both span the hull's own bounds, so the
 // "edge" bands are the real flanks and nose of the hull, whatever its aspect.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three';
-import { hash32 } from '../core/rng.js';
+import { hash32, mulberry32 } from '../core/rng.js';
 
-export const WEAR_SHEET = 1024;
-export const WEAR_CLASSES = Object.freeze(['hitch', 'raider-light', 'raider-medium', 'raider-heavy']);
+// The chase ship spans about 300 pixels. A two-texel cut now survives that mip.
+// All six sheets together occupy 6 MiB before mips (previously 16 for four).
+export const WEAR_SHEET = 512;
+export function playerWearClass(forgeShip) {
+  switch (forgeShip) {
+    case 'saucer': return null;
+    case 'wasp': return 'shiv';
+    case 'mule': return 'mule';
+    default: return 'hitch';
+  }
+}
+
+// Stations along +X, drive centres across Z, then runs of handled metal.
+// Each run is [aft, forward, beam, width, drift]. Rub through the paint on
+// the raised lip. The channel right beside it collects dark lubricant.
+const stock = {
+  hitch: {
+    seams: [.11, .165, .242, .344, .51, .635, .728, .856],
+    bells: [.5],
+    // The tug's flanking load trays, one long hook slip and the drum shoulders.
+    runs: [[.18,.68,.074,5,0], [.24,.71,.926,5,0], [.21,.39,.16,3,.035],
+      [.205,.329,.288,4,0], [.205,.329,.712,4,0], [.045,.166,.406,2,0], [.045,.166,.594,2,0]],
+  },
+  shiv: {
+    seams: [.066, .14, .249, .325, .486, .588, .723, .792],
+    bells: [.234, .766],
+    // Long race nacelles, then the swept leading edges out to the winglets.
+    runs: [[.092,.69,.20,3,0], [.092,.69,.80,3,0], [.126,.26,.017,2,.155],
+      [.126,.26,.983,2,-.155], [.155,.295,.452,2,0], [.155,.295,.548,2,0]],
+  },
+  mule: {
+    seams: [.09, .19, .29, .513, .593, .692, .805, .889],
+    bells: [.31, .50, .69],
+    // Oily slide rails ending at the hydraulic yoke. Seven impact tracks
+    // cut back from the teeth, longest on the two that take the first hit.
+    runs: [[.17,.58,.187,5,0], [.17,.58,.813,5,0], [.55,.77,.246,6,.02], [.55,.77,.754,6,-.02],
+      [.790,.922,.082,4,.018], [.808,.958,.218,4,.014], [.764,.977,.36,6,.008], [.862,.997,.5,5,0],
+      [.813,.978,.64,4,-.01], [.774,.951,.782,6,-.013], [.806,.916,.918,4,-.015]],
+  },
+  'raider-light': { bells: [.5], runs: [[.104,.286,.33,3,.033], [.15,.29,.718,4,-.04]] },
+  'raider-medium': { bells: [.30,.70], runs: [[.16,.57,.316,5,.04], [.29,.34,.30,5,.17], [.26,.52,.69,3,0]] },
+  'raider-heavy': { bells: [.19,.5,.81], runs: [[.09,.68,.196,5,0], [.09,.44,.804,5,0],
+    [.31,.38,.59,6,.16], [.335,.405,.59,3,.16], [.59,.83,.49,5,.012]] },
+};
+export const WEAR_CLASSES = Object.freeze(Object.keys(stock));
 export const WEAR_STREAKS = 18;
 export const WEAR_SEAMS = 8;
 export const WEAR_RASH_BITES = 60;
-export const WEAR_SCORCH_V = Object.freeze([0.30, 0.50, 0.70]);
 export const WEAR_SCORCH_U_MAX = 0.18;
 export const WEAR_SCORCH_ALPHA = 0.55;
 export const WEAR_RASH_EDGE_V = 0.06;
@@ -47,39 +89,22 @@ export function wearBandWeight(u, v) {
   return Math.max(flank, nose);
 }
 
-function hashString(text) {
-  return hash32(text);
-}
-// Zero-seed mulberry variant: identical draw arithmetic to the canonical
-// core/rng.js mulberry32, but seed 0 is kept instead of mapped to 1, so the
-// wear sheets are unchanged. Name says how this copy differs.
-function mulberry32ZeroSeed(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** The placed marks of one class, in normalised sheet units. Seeded by class id only. */
 export function wearPlanFor(classId) {
-  const rng = mulberry32ZeroSeed(hashString(`sf-wear:${classId}`));
+  const rng = mulberry32(hash32(`sf-wear:${classId}`));
   const range = (lo, hi) => lo + (hi - lo) * rng();
-  // Seam lines across u at hull panel breaks: eight, spread over the hull with a seeded jitter.
-  const seams = [];
-  for (let i = 0; i < WEAR_SEAMS; i++) seams.push(0.10 + (i + 0.5) * (0.82 / WEAR_SEAMS) + range(-0.025, 0.025));
+  const { seams = Array.from({ length: WEAR_SEAMS }, (_, i) =>
+    0.10 + (i + 0.5) * (0.82 / WEAR_SEAMS) + range(-0.025, 0.025)), bells, runs } = stock[classId];
   // Streaks start on a seam and run tail-ward (-u), tapering and fading.
   const streaks = [];
   for (let i = 0; i < WEAR_STREAKS; i++) {
     const head = seams[i % seams.length];
     const length = Math.min(range(0.15, 0.45), head);
-    streaks.push({ head, length, v: range(0.12, 0.88), width: range(0.004, 0.012), drift: range(-0.012, 0.012) });
+    streaks.push({ head, length, v: range(0.12, 0.88), width: range(0.006, 0.012), drift: range(-0.012, 0.012) });
   }
-  const scorch = WEAR_SCORCH_V.map((v) => {
-    const u = range(0.02, 0.05);
-    return { u, v, ru: Math.min(range(0.10, 0.16), WEAR_SCORCH_U_MAX - 0.004 - u), rv: range(0.06, 0.09) };
+  const scorch = bells.map((v) => {
+    const u = classId === 'mule' && v !== .5 ? .103 : .052;
+    return { u, v, ru: WEAR_SCORCH_U_MAX - .004 - u, rv: bells.length === 1 ? .174 : .095 };
   });
   // Dock rash: short bright bites on both flanks and the nose edge, in equal thirds.
   const rash = [];
@@ -99,7 +124,7 @@ export function wearPlanFor(classId) {
     if (part === 2) edgePolish.push({ u: range(0.986, 0.994), v: range(0.08, 0.92), du: 0.004, dv: length });
     else edgePolish.push({ u: range(0.05, 0.90), v: part === 0 ? range(0.002, 0.014) : range(0.986, 0.998), du: length, dv: 0.004 });
   }
-  return { classId, seams, streaks, scorch, rash, edgePolish };
+  return { classId, seams, streaks, scorch, rash, edgePolish, runs };
 }
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -128,10 +153,32 @@ function scorch(data, plan, N) {
       for (let x = lo; x < hi; x++, p += 4) {
         const u = (x + 0.5 - cx) * ix;
         const a = height - u * u;
-        const v = (255 * WEAR_SCORCH_ALPHA * a * a * a * a + 0.5) | 0;
+        const v = (255 * WEAR_SCORCH_ALPHA * a * a + 0.5) | 0;
         if (v > data[p]) data[p] = v;
       }
     }
+  }
+}
+
+// A raised runner seen from above. Interrupted steel reveals a dirty edge,
+// with a hard sill on the outboard side and a soft trapped-oil line inboard.
+function rub(data, [start, end, beam, width, drift], N) {
+  const side = beam > .5 ? -1 : 1;
+  const a = Math.round(start * N), b = Math.round(end * N);
+  let chip = 0;
+  for (let x = a; x < b; x++) {
+    const t = (x - a) / (b - a);
+    const y = Math.round(N * (beam + t * drift));
+    const exposure = Math.min(1, 12 * t, (1 - t) * 8);
+    // Knocked paint gathers into chips, with bare stretches between them.
+    if (x === a || x % 5 === 0) chip = (Math.imul(x ^ a, 0x45d9f3b) >>> 29);
+    const nick = Math.round(exposure * width * (chip + 1) / 8);
+    for (let j = 0; j < width; j++) {
+      paintMax(data, x, y - side * j, 2, exposure * (j < nick ? .74 : .09));
+      paintMax(data, x, y + side * (j + 2), 0, exposure * .84 * (1 - j / width));
+    }
+    paintMax(data, x, y + side, 3, exposure);
+    if (chip >= 5) paintMax(data, x, y - side * (width + 2), 2, .38 * exposure);
   }
 }
 
@@ -149,9 +196,10 @@ function scrape(data, b, N, polish) {
     const power = polish ? 0.91 * lobe : 0.97 - 0.38 * t;
     const depth = polish ? lobe : 1 - t * t;
     const first = Math.floor((1 - depth) * (width - 1) * 0.5);
-    const last = width - first - (slot < 3 && i > 4 ? 1 : 0);
+    const chip = slot < 3 && i > 4 && (!polish || lobe < .91);
+    const last = width - first - (chip ? 1 : 0);
     for (let j = first; j < last; j++) {
-      const skip = j === first && i > 4 && slot <= 3;
+      const skip = j === first && chip;
       paintMax(data, x + (across ? j : i), y + (across ? i : j), 2, skip ? power * 0.22 : power);
     }
     if (t > 0.19 && slot > 2) {
@@ -222,6 +270,7 @@ export function wearSheetPixels(classId) {
     }
   }
   scorch(data, plan, N);
+  for (const run of plan.runs) rub(data, run, N);
   for (const r of plan.rash) scrape(data, r, N, false);
   for (const r of plan.edgePolish) scrape(data, r, N, true);
   plateEdges(data, plan, N);
@@ -235,7 +284,7 @@ export function wearSheetFor(classId) {
   if (!WEAR_CLASSES.includes(classId)) return null;
   let sheet = sheets.get(classId);
   if (!sheet) {
-    // The GPU keeps the sheet; the 4 MB CPU copy is dropped after each upload. The seeded
+    // The GPU keeps the sheet; the 1 MiB CPU copy is dropped after each upload. The seeded
     // generator rebuilds identical bytes if a restored context or a second renderer asks.
     let pixels = wearSheetPixels(classId);
     const texture = new DataTexture(pixels, WEAR_SHEET, WEAR_SHEET, RGBAFormat, UnsignedByteType);
