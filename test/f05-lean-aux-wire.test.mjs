@@ -33,6 +33,8 @@ test('F05 aux diff covers family moves in both traversal orders, deletes, catch-
     await turn(FLIGHT, 0);
     const state = host.state;
     assert.ok(state.world.asteroidField, 'the boot created the asteroid field table');
+    assert.equal(Object.hasOwn(host, 'auxRetiredScratch'), false,
+      'diff pass keeps retirement scratch local and re-entrancy safe');
 
     const counters = () => ({ upserts: host.auxUpsertsTotal, removals: host.auxRemovalsTotal });
     let before = counters();

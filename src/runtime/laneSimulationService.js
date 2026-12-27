@@ -713,7 +713,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // stage-3 aux channel (journal-fed since stage 6)
     auxShipped: new Map(),
     auxTables: new Map(),
-    auxRetiredScratch: new Set(),
     auxUpsertsTotal: 0,
     auxRemovalsTotal: 0,
     auxJournalArmed: 0,         // table-journals armed across all diff passes
@@ -913,12 +912,15 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const world = state && state.world;
     const shipped = host.auxShipped;
     let upserts = null;
-    const retired = host.auxRetiredScratch;
-    retired.clear();
+    // Allocate retirement scratch only on a turn that actually retires an id;
+    // keeping it local makes the synchronous pass re-entrancy safe and idle turns
+    // allocation-free.
+    let retired = null;
+    const retire = (id) => (retired ??= new Set()).add(id);
     const writeRow = (kind, row, ids) => {
       if (!row || !Number.isSafeInteger(row.id)) return;
       ids.add(row.id);
-      retired.delete(row.id);
+      retired?.delete(row.id);
       const block = auxRowBlock(kind, row);
       const sig = `${kind}|${auxSignature(block)}`;
       if (shipped.get(row.id) !== sig) {
@@ -936,14 +938,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         host.auxJournalSkippedRows += Math.max(0, previous.ids.size - journal.dirty.size);
         if (journal.removed.size) {
           for (const id of journal.removed) {
-            if (previous.ids.delete(id)) retired.add(id);
+            if (previous.ids.delete(id)) retire(id);
           }
         }
         if (journal.dirty.size) {
           for (const id of journal.dirty) writeRow(fam.kind, table.byId.get(id), previous.ids);
         }
       } else {
-        if (previous) for (const id of previous.ids) retired.add(id);
+        if (previous) for (const id of previous.ids) retire(id);
         if (table) {
           const ids = new Set();
           for (const row of fam.rows(table) || []) writeRow(fam.kind, row, ids);
@@ -959,10 +961,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }
     }
     let removals = null;
-    if (retired.size) {
-      retire: for (const id of retired) {
+    if (retired) {
+      retireLoop: for (const id of retired) {
         // An ID can move between families in either traversal order.
-        for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retire;
+        for (const { ids } of host.auxTables.values()) if (ids.has(id)) continue retireLoop;
         if (shipped.delete(id)) (removals ??= []).push(id);
       }
     }

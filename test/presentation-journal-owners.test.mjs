@@ -154,6 +154,19 @@ test('game:started suppression is scoped to the matching completed new-game rebu
     assert.equal(requestSerial(), beforeFinal + 2);
     assert.equal(presentationJournal.needsRebuild(), true);
     assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+
+    // A late failure receipt from an earlier launch may clear the current
+    // expectation, but it must never let the current game:started swallow a
+    // rebuild: the safe result is one owned game-started rebuild, not stale rows.
+    bus.emit('game:newGame', { seed: 8 });
+    settle();
+    bus.emit('game:startFailed', { transitionGeneration: 7 });
+    bus.emit('game:started', {});
+    assert.equal(presentationJournal.needsRebuild(), true);
+    assert.equal(presentationJournal.getRebuildReason(), 'game-started');
+    settle();
+    assert.equal(presentationJournal.needsRebuild(), false);
   } finally {
     core.destroy();
   }
