@@ -198,11 +198,29 @@ test('production scar capture preserves distinct normal and skid through hull ro
   assert.equal(vector(roundPose, 'skid').length(), 0, 'round marks clear the retained skid scratch');
 });
 
-test('the live owner is wired: the presenter resolves the skid from the impact payload', () => {
+test('the live discharge uses the same incoming direction and surface normal for a pitched skid', () => {
+  const owner = Object.create(WeaponVfxPresenter.prototype);
+  owner.toLocalXZ = (x, z, out) => Object.assign(out, { x, z });
+  owner._a11y = () => ({});
+  const read = Symbol('mark seated');
+  let captured;
+  owner._captureTargetLocal = (...args) => { captured = args; throw read; };
+  for (const [ny, ay] of [[0.42, -0.6], [0, 0], [undefined, undefined]]) {
+    const hit = {
+      weaponId: 'wpn_autocannon_s', pos: { x: 3, y: 21, z: -9 }, targetId: 7,
+      normal: { x: 1, y: ny, z: 0.12 }, approach: { x: -0.25, y: ay, z: 1 },
+    };
+    // Stop at the real socket handoff, before the presenter allocates effects.
+    assert.throws(() => owner.handleHit(hit, false), error => error === read);
+    const n = ny ?? .08;
+    const s = resolveScarSkid(1, n, .12, -.25, ay ?? 0, 1, {});
+    assert.deepEqual(captured.slice(0, 10), [7, 3, 21, -9, 1, n, .12, s.skidX, s.skidY, s.skidZ]);
+  }
+});
+
+test('the rendered mark reads the hull-local skid', () => {
   const presenter = readFileSync(new URL('../src/render/weapons/presenter.js', import.meta.url), 'utf8');
   assert.match(presenter, /import \{ resolveScarSkid, scarSkidSize \} from '\.\/scarDirection\.js';/);
-  assert.match(presenter, /resolveScarSkid\(nx, 0\.08, nz, ax, 0, az,/,
-    'the skid resolves from the same normal + approach the discharge fan slants with');
   assert.match(presenter, /skidX: captured\.skidX,/, 'the stored hull-local skid reaches the spawn');
   const marks = readFileSync(new URL('../src/render/weapons/contactMarks.js', import.meta.url), 'utf8');
   assert.match(marks, /attribute vec4 aSkid;/, 'the shader reads the skid attribute');

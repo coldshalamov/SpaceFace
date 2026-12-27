@@ -40,6 +40,8 @@ process.on('unhandledRejection', (error) => unhandled.push({ name: error.name, m
 process.on('rejectionHandled', () => {});
 const noop = () => {};
 const env = {
+  // No paint fetch runs in this CPU fixture. Exercise the real cache gate.
+  prepareRigFinish: (await import('../../src/render/ships/rigFinishSheets.js')).prepareRigFinish,
   mayComposeAuthoredShipLive: () => true,
   isEmptyAdmissionSubstrate: () => true,
   beginAdmissionPhaseTimings: () => ({}), monotonicNow: () => 0,

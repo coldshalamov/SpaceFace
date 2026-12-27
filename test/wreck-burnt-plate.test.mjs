@@ -146,10 +146,15 @@ test('installWreckBurntPlate tints the plate lightly toward burnt brown and gate
   // A wreck's parts are small (~2 units on wreck 381). A slow band never reached a ridge centre and
   // every part stayed dark, so the band must run fast enough for a part to cross several ridges and
   // the ridge must stay a thin sub-0.05-phase line (reviewer spec 0.005-0.03 -> ~1-2 px at grab).
-  const bandFreq = built.match(/\) \* ([\d.]+) \+ warp \* /);
+  const bandFreq = built.match(/float phase\s*=\s*\([^;]+\)\s*\*\s*([\d.]+);/);
+  assert.match(built, /fract\(\s*phase \+ warp \*/, 'the displaced ridges use the measured phase');
+  assert.match(built, /fwidth\(phase\)/, 'derive filter width from the unwrapped phase without the noise discontinuity');
   assert.ok(bandFreq && Number(bandFreq[1]) >= 0.8,
     `seam band must cross ridges on small parts, got freq ${bandFreq && bandFreq[1]}`);
-  const ridge = built.match(/smoothstep\( ([\d.]+), ([\d.]+), band \)/);
+  const ridge = built.match(/smoothstep\(\s*([\d.]+),\s*([\d.]+),\s*band \* ridgeGain\)/);
+  const average = built.match(/mix\(ridge,\s*([\d.]+),\s*smoothstep\([^)]*ridgePx\)/);
+  assert.ok(ridge && average && Math.abs(+ridge[1] + +ridge[2] - +average[1]) < 1e-6,
+    'subpixel ridges converge to the integrated line energy');
   assert.ok(ridge && Number(ridge[2]) <= 0.05,
     `seam ridge must be a thin line, got upper ${ridge && ridge[2]}`);
 });

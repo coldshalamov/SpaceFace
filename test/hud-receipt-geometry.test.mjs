@@ -560,7 +560,7 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   takeSeat('--sf-rightdock-left', { style: { setProperty: key => events.push(`write:${key}`) } });
   const context = {
     publishSeat, geometry: { refresh() {}, rect: (el) => el.getBoundingClientRect(), style: () => null },
-    objectiveEdgeBoxes: { stale: true }, leftContext: left, rightDock: right,
+    objectiveEdgeBoxes: { stale: true }, leftContext: left, rightDock: right, helmMode: structural('helm', 456),
     utilityRow: null, elOverview: null, minimap: null,
     orreryCluster: { host: { querySelector: () => rail } }, root: { querySelector: () => rail },
     readReceiptRect: el => el.getBoundingClientRect(),
@@ -579,7 +579,7 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
     .map(([, code]) => code).join('\n') +
     '; ({ objectiveEdgeObstacles, invalidateTransientOverlayGeometry, invalidateAndPlaceHudOverlays })', context);
   api.objectiveEdgeObstacles();
-  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail', 'write:--sf-rightdock-left']);
+  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail', 'read:helm', 'write:--sf-rightdock-left']);
   events.length = 0;
   for (let i = 0; i < 20; i++) {
     api.invalidateTransientOverlayGeometry();
@@ -588,9 +588,12 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   assert.deepEqual(events, [], 'moving callouts do not remeasure settled structural boxes');
   for (const key of ['externalCaptionsStale', 'flightTextObstaclesStale', 'alertLanePlacementStale',
     'receiptLanePlacementDirty']) assert.equal(context[key], true, `${key} still invalidates`);
+  assert.equal(context.objectiveEdgeBoxes.helm.left, 456);
+  context.helmMode.hidden = true;
   api.invalidateAndPlaceHudOverlays();
   api.objectiveEdgeObstacles();
-  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail'], 'resize remeasures, unchanged CSS is not rewritten');
+  assert.equal(context.objectiveEdgeBoxes.helm, null, 'released controls leave room for the arrow');
+  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail', 'read:helm'], 'resize remeasures, unchanged CSS is not rewritten');
   events.length = 0;
   const notice = {};
   const resize = runInNewContext(`(${overlayResizeOwner})`, {
@@ -604,5 +607,5 @@ test('transient invalidation preserves structural boxes; resize batches objectiv
   assert.deepEqual(events, [], 'caption-only ResizeObserver delivery keeps the structural cache');
   resize([{ target: notice }, { target: left }]);
   api.objectiveEdgeObstacles();
-  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail'], 'mixed delivery still remeasures real HUD resize');
+  assert.deepEqual(events, ['read:left', 'read:right', 'read:rail', 'read:helm'], 'mixed delivery still remeasures real HUD resize');
 });
