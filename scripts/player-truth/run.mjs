@@ -682,10 +682,12 @@ async function runOne(args, arena, extra = {}) {
       const observerResponse = await page.evaluate(async (ticks) => {
         try {
           const { laneRpc } = await import('/src/core/simLaneCommands.js');
-          const response = await laneRpc('playerTruthImpulseObserver', { action: 'install', maxTicks: ticks, maxReceipts: 256,
+          const install = laneRpc('playerTruthImpulseObserver', { action: 'install', maxTicks: ticks, maxReceipts: 256,
             // Retain every per-tick point of the bounded streams for this whole opening window.
             maxSeriesPoints: 256 * ticks });
-          return response;
+          // The simulation answers on its next step, and it does not step at the menu.
+          return await Promise.race([install, new Promise(done => setTimeout(done, 20000,
+            { ok: false, status: 'unsupported', reason: 'the simulation is not stepping yet' }))]);
         } catch (error) {
           return { ok: false, status: 'unsupported', reason: String(error?.message || error).slice(0, 200) };
         }
