@@ -377,8 +377,7 @@ export function createInfrastructureMotionTracker() {
         driftShare: null,  // how much of its drift a wreck shows, 0..1; null until it is first drawn
         portalSwirl: 0,
         portalScale: 1.0,
-        portalBase: -1,    // captured lazily — portal/hubGlow bases are R-scaled at build
-        hubGlowBase: -1,
+        portal: null, hubGlow: null, innerRing: null, lensMesh: null,
         arcTimer: 0,
         arcIntensity: 0,
         arcCount: 0,
@@ -423,8 +422,38 @@ export function createInfrastructureMotionTracker() {
     rec.loading = work;
   }
 
+  // Gate parts are frozen by the factory. Their radius and orientation
+  // belong to each mounted node, even if its entity survives a rebuild.
+  function poseGatePart(rec, key, node, turn, gain) {
+    let part = rec[key];
+    if (part && part.node !== node) {
+      writeGatePart(part, 0, 1);
+      part = rec[key] = null;
+    }
+    if (!node) return;
+    if (!part) {
+      const scale = gain == null ? null : node.scale;
+      part = rec[key] = {
+        node, scale, angle: turn == null ? null : (node.rotation.z || 0),
+        x: scale?.x ?? 1, y: scale?.y ?? 1, z: scale?.z ?? 1,
+      };
+    }
+    writeGatePart(part, turn, gain);
+  }
+
+  function writeGatePart(part, turn, gain) {
+    const { node, angle, scale } = part;
+    if (angle != null) node.rotation.z = angle + turn;
+    if (scale?.set) scale.set(part.x * gain, part.y * gain, part.z * gain);
+    else scale?.setScalar?.(part.x * gain);
+    if (node.matrixAutoUpdate === false) node.updateMatrix();
+  }
+
   function releaseInfrastructureRefs(rec) {
     if (!rec) return;
+    if (rec.portal || rec.hubGlow || rec.innerRing || rec.lensMesh) {
+      for (const key of ['portal', 'hubGlow', 'innerRing', 'lensMesh']) poseGatePart(rec, key, null);
+    }
     if (rec.stationScanned) writeStationArms(rec, null);
     setLoadingWork(rec, null);
     rec.loader = null;
@@ -480,38 +509,25 @@ export function createInfrastructureMotionTracker() {
       const hubGlow = mesh.userData.hubGlow;
       const lens = mesh.userData.lensMesh;
 
-      if (innerRing) innerRing.rotation.z = rec.portalSwirl * 0.65;
+      poseGatePart(rec, 'innerRing', innerRing, rec.portalSwirl * 0.65);
+      poseGatePart(rec, 'lensMesh', lens, rec.portalSwirl * 1.35);
+      poseGatePart(rec, 'portal', portal, -rec.portalSwirl, rec.portalScale);
+      poseGatePart(rec, 'hubGlow', hubGlow, null, (1.0 + breath * 1.5) * glowMul);
       if (lens) {
         // Counter-rotating shimmer layer: drawn-world clock drives the shader's ring drift, the mesh's own
         // swirl parallaxes against the portal disc beneath it.
-        lens.rotation.z = rec.portalSwirl * 1.35;
         const lensMat = lens.material;
         if (lensMat && lensMat.uniforms && lensMat.uniforms.uTime) {
           lensMat.uniforms.uTime.value = simTime * (reducedMotion ? 0.25 : 1.0);
         }
       }
       if (portal) {
-        if (rec.portalBase < 0) {
-          rec.portalBase = (portal.scale && Number.isFinite(portal.scale.x)) ? portal.scale.x : 1;
-        }
-        portal.rotation.z = -rec.portalSwirl;
-        if (portal.scale && typeof portal.scale.setScalar === 'function') {
-          portal.scale.setScalar(rec.portalBase * rec.portalScale);
-        }
         // The face's internal drift (event-horizon shader) rides the same reduced-motion
         // convention as the lens: the mesh's onBeforeRender multiplies its clock by this.
         // Named motionScale — the cosmetic shader clock is not the sim's audited timeScale.
         const portalMat = portal.material;
         if (portalMat && portalMat.userData && portalMat.uniforms && portalMat.uniforms.uTime) {
           portalMat.userData.motionScale = reducedMotion ? 0.25 : 1.0;
-        }
-      }
-      if (hubGlow) {
-        if (rec.hubGlowBase < 0) {
-          rec.hubGlowBase = (hubGlow.scale && Number.isFinite(hubGlow.scale.x)) ? hubGlow.scale.x : 1;
-        }
-        if (hubGlow.scale && typeof hubGlow.scale.setScalar === 'function') {
-          hubGlow.scale.setScalar(rec.hubGlowBase * (1.0 + breath * 1.5) * glowMul);
         }
       }
     }

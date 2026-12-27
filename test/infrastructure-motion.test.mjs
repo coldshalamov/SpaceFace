@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
+import { stubCanvas } from './helpers/canvasStub.mjs';
 
 function createMockGateMesh() {
   const innerRing = { rotation: { z: 0 } };
@@ -51,6 +52,41 @@ test('infrastructure motion: jump gate counter-rotation and portal swirl', () =>
   assert.notEqual(r1, r2, 'inner ring rotated');
   assert.notEqual(p1, p2, 'portal swirled');
   assert.ok((r2 - r1) * (p2 - p1) < 0, 'inner ring and portal counter-rotate opposite directions');
+});
+
+test('frozen gate parts publish motion and restore their own mount on same-id rebuild or release', async t => {
+  const previous = globalThis.document;
+  t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
+  const { createVisualFactory } = await import('../src/render/visualFactory.js');
+  globalThis.document = { createElement: stubCanvas };
+  const factory = createVisualFactory(), tracker = createInfrastructureMotionTracker();
+  const gate = { id: 10, type: 'station', radius: 50, data: { isGate: true }, pos: { x: 10, z: 50 } };
+  const first = factory.build(gate);
+  first.updateMatrixWorld(true);
+  const parts = ['portal', 'innerRing', 'hubGlow', 'lensMesh'].map(key => first.userData[key]);
+  const base = parts.map(node => node.matrixWorld.clone());
+  tracker.updateGateMotion(gate, first, .7, .05);
+  first.updateMatrixWorld(true);
+  parts.forEach((node, i) => assert.ok(!base[i].equals(node.matrixWorld)));
+  const gain = first.userData.portal.scale.x / 50;
+  gate.radius = 90;
+  const next = factory.build(gate);
+  const { portal, hubGlow } = next.userData;
+  assert.equal(portal.scale.x, 90);
+  portal.scale.set(-90, 80, 70);
+  portal.rotation.z = .4;
+  tracker.updateGateMotion(gate, next, .7, 0);
+  first.updateMatrixWorld(true);
+  parts.forEach((node, i) => assert.ok(base[i].equals(node.matrixWorld)));
+  tracker.updateGateMotion(gate, next, .7, 0);
+  assert.ok(Math.abs(portal.scale.x + 90 * gain) < 1e-9);
+  assert.ok(Math.abs(portal.scale.y - 80 * gain) < 1e-9);
+  assert.ok(Math.abs(portal.scale.z - 70 * gain) < 1e-9);
+  assert.ok(hubGlow.scale.x > 80);
+  tracker.releaseMesh(next);
+  assert.deepEqual(portal.scale.toArray(), [-90, 80, 70]);
+  assert.equal(portal.rotation.z, .4);
+  assert.equal(hubGlow.scale.x, 90);
 });
 
 test('infrastructure motion: player ship approach surges jump gate vortex', () => {
