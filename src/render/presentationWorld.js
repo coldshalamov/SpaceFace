@@ -757,9 +757,19 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function applyTransform(record, entity = null) {
+  function applyTransform(record, entity = null, poseOwned = false) {
     ensureAlive();
     const slot = assertRecordSlot(record);
+    // Only skip when the table already bound this exact slot's pose. A new or
+    // uncovered row still falls back to its journal pose until the table row lands.
+    if (poseOwned && world.poseOffsets[slot] > 0) {
+      refreshMetadata(slot, entity);
+      world.revisions[slot] = sourceRevision(record);
+      world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
+        ? record.visualRevision >>> 0
+        : world.visualRevisions[slot];
+      return slot;
+    }
     const changed = writePoseValues(slot, record);
     refreshMetadata(slot, entity);
     world.revisions[slot] = sourceRevision(record);
@@ -877,8 +887,8 @@ export function createPresentationWorld(options = {}) {
     return applied;
   }
 
-  function applyVisual(record, entity = null) {
-    const slot = applyTransform(record, entity);
+  function applyVisual(record, entity = null, poseOwned = false) {
+    const slot = applyTransform(record, entity, poseOwned);
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
       ? record.visualRevision >>> 0
       : world.visualRevisions[slot];
@@ -896,7 +906,7 @@ export function createPresentationWorld(options = {}) {
       && world.entityRefs[slot] === entity && world.occupantGenerations[slot] === life;
   }
 
-  function rebuildRecord(record, entity) {
+  function rebuildRecord(record, entity, poseOwned = false) {
     const slot = byId.get(sourceEntityId(record));
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
@@ -904,7 +914,7 @@ export function createPresentationWorld(options = {}) {
       poses.layout = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
-      applyVisual(record, entity);
+      applyVisual(record, entity, poseOwned);
       world.pendingMeshBindings.add(slot);
       return handleForSlot(slot);
     }

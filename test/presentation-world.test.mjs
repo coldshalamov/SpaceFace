@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { createPresentationJournal, PRESENTATION_JOURNAL_KINDS } from '../src/core/presentationJournal.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { setActivePoseFeed } from '../src/core/simPoseTable.js';
+import { render } from '../src/render/renderer.js';
 import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidField.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
   createPresentationWorld,
+  PRESENTATION_DIRTY,
   PRESENTATION_FLAGS,
 } from '../src/render/presentationWorld.js';
 
@@ -317,6 +320,112 @@ test('PresentationWorld signals active and settled interpolation from live state
   ship.prevBank = ship.bank;
   assert.equal(world.refreshVisibleEntity(slot, ship), true);
   assert.equal(world.poseHasDelta(slot), false);
+});
+
+test('a table-owned visual record leaves the accepted table pose and binding cache intact', () => {
+  const world = createPresentationWorld({ capacity: 8 });
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const ship = { ...entity(3, { x: 10 }), occupantGeneration: 27 };
+  const handle = world.allocateEntity({
+    ...ship, pos: { x: 0, y: 0, z: 0 }, prevPos: { x: 0, y: 0, z: 0 },
+  }, 27);
+  const slot = handle.slot;
+  writer.writeTick(stateFor([ship]), 1, 1 / 60, 1);
+  const { snapshot } = reader.read(1);
+  assert.equal(world.applySharedPoseTable(snapshot, true, reader), 1);
+  world.clearDirty(slot);
+  world.applyVisual({
+    entityId: 3, kind: PRESENTATION_JOURNAL_KINDS.VISUAL, generation: 27, revision: 2, tick: 1,
+    x: 99, y: 0, z: 0, prevX: 99, prevY: 0, prevZ: 0, rot: 1, bank: 0, pitch: 0,
+    prevRot: 1, prevBank: 0, prevPitch: 0, visualRevision: 5, entityType: 'ship',
+  }, ship, true);
+  assert.equal(world.x[slot], 10, 'a table-owned visual record cannot move the body');
+  assert.strictEqual(world.poseBinding.latest, snapshot, 'the table binding cache stays valid');
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.VISUAL, PRESENTATION_DIRTY.VISUAL);
+  assert.equal(world.visualRevisions[slot], 5);
+
+  writer.writeTick(stateFor([]), 2, 2 / 60, 2);
+  const { snapshot: released } = reader.read(2);
+  world.applySharedPoseTable(released, true, reader);
+  assert.equal(world.poseOffsets[slot], 0, 'a row released by the table clears its binding');
+  world.clearDirty(slot);
+  world.applyVisual({
+    entityId: 3, kind: PRESENTATION_JOURNAL_KINDS.VISUAL, generation: 27, revision: 3, tick: 2,
+    x: 88, y: 0, z: 0, prevX: 88, prevY: 0, prevZ: 0, rot: 1, bank: 0, pitch: 0,
+    prevRot: 1, prevBank: 0, prevPitch: 0, visualRevision: 6, entityType: 'ship',
+  }, ship, true);
+  assert.equal(world.x[slot], 88, 'a released row takes the journal pose again');
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, PRESENTATION_DIRTY.TRANSFORM);
+});
+
+test('PresentationPublisher skips table-bound pose writes and falls back for uncovered rows or handback', () => {
+  const ship = entity(3, { x: 4 });
+  const state = stateFor([ship]);
+  const journal = createPresentationJournal(16);
+  journal.recordSpawn(1, ship);
+  const world = createPresentationWorld({ capacity: 8 });
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { generationOf: () => 1 });
+  const reader = createRenderTableReader(table);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const frame = {
+    journal, journalStart: 0, journalEnd: 1, journalFullRebuild: false,
+    journalRebuildGeneration: 0, journalValid: true,
+  };
+  const consumeOptions = { tableOwnsPose: true };
+  assert.equal(publisher.consume(frame, consumeOptions).spawnedCount, 1);
+  const slot = world.getSlotForEntityId(3);
+  assert.equal(world.x[slot], 4, 'a new row without a table binding keeps its journal pose');
+  ship.pos.x = 10;
+  writer.writeTick(state, 1, 1 / 60, 1);
+  const { snapshot } = reader.read(1);
+  assert.equal(world.applySharedPoseTable(snapshot, true, reader), 1);
+  assert.equal(world.x[slot], 10);
+  world.clearDirty(slot);
+
+  ship.pos.x = 99;
+  ship.presentationVisualRevision = 5;
+  journal.recordVisual(2, ship);
+  frame.journalStart = 1;
+  frame.journalEnd = 2;
+  assert.equal(publisher.consume(frame, consumeOptions).applied, 1);
+  assert.equal(publisher.getDiagnostics().visualRecords, 1);
+  assert.equal(world.x[slot], 10, 'the journal visual record did not write the stale pose');
+  assert.strictEqual(world.poseBinding.latest, snapshot);
+  assert.equal(world.dirtyMasks[slot] & PRESENTATION_DIRTY.TRANSFORM, 0);
+  assert.equal(world.visualRevisions[slot], 5);
+
+  journal.discardThrough(journal.getWriteSequence());
+  ship.pos.x = 77;
+  ship.presentationVisualRevision = 6;
+  journal.recordVisual(3, ship);
+  frame.journalStart = 2;
+  frame.journalEnd = journal.getWriteSequence();
+  assert.equal(publisher.consume(frame).applied, 1);
+  assert.equal(world.x[slot], 77, 'without table ownership the journal pose handback resumes');
+  assert.notStrictEqual(world.poseBinding.latest, snapshot);
+});
+
+test('flight publication options enable table pose ownership only with an active table feed', () => {
+  const ctx = {
+    _snapshotFence: { newestSnapshot: () => null },
+    _posePackLifecycleGeneration: null, _posePackEpoch: 0, _posePackSectorId: '',
+    state: { world: { currentSectorId: '' } }, _packSimTime: () => 0,
+  };
+  const frame = { journalFullRebuild: false };
+  assert.notEqual(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+  setActivePoseFeed({ active: true, tableReader: null, snapshot: {} });
+  try {
+    assert.notEqual(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+    setActivePoseFeed({ active: true, tableReader: {}, snapshot: {} });
+    assert.equal(render._livePosePublicationOptions.call(ctx, frame).tableOwnsPose, true);
+    assert.equal(render._livePosePublicationOptions.call(ctx, { journalFullRebuild: true }).tableOwnsPose, true);
+  } finally {
+    setActivePoseFeed(null);
+  }
 });
 
 test('PresentationPublisher applies journal ranges idempotently and rebuilds generations', () => {

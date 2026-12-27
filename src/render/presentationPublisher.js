@@ -217,7 +217,7 @@ export function createPresentationPublisher(world, state, options = {}) {
     return result;
   }
 
-  function applyRecord(record, rebuiltIds = null) {
+  function applyRecord(record, rebuiltIds = null, poseOwned = false) {
     const entity = record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY
       ? null : entityForId(state, record.entityId);
     if ((record.kind === PRESENTATION_JOURNAL_KINDS.SPAWN || record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY)
@@ -230,7 +230,7 @@ export function createPresentationPublisher(world, state, options = {}) {
       case PRESENTATION_JOURNAL_KINDS.SPAWN: {
         const firstInRebuild = rebuiltIds && !rebuiltIds.has(record.entityId);
         if (firstInRebuild) {
-          world.rebuildRecord(record, entity);
+          world.rebuildRecord(record, entity, poseOwned);
           rebuiltIds.add(record.entityId);
         } else {
           world.allocateRecord(record, entity);
@@ -246,11 +246,11 @@ export function createPresentationPublisher(world, state, options = {}) {
         diagnostics.destroyRecords++;
         break;
       case PRESENTATION_JOURNAL_KINDS.TRANSFORM:
-        world.applyTransform(record, entity);
+        world.applyTransform(record, entity, poseOwned);
         diagnostics.transformRecords++;
         break;
       case PRESENTATION_JOURNAL_KINDS.VISUAL:
-        world.applyVisual(record, entity);
+        world.applyVisual(record, entity, poseOwned);
         diagnostics.visualRecords++;
         break;
       default:
@@ -261,7 +261,7 @@ export function createPresentationPublisher(world, state, options = {}) {
   // The reader may yield only during loading. Use one cursor for both
   // the initial slice and later presents, reporting just this slice's work.
   function applyPaced(record) {
-    applyRecord(record, pendingVisit.rebuiltIds);
+    applyRecord(record, pendingVisit.rebuiltIds, pendingVisit.poseOwned);
     pendingVisit.last = record.sequence;
     result.applied++;
     diagnostics.appliedRecords++;
@@ -286,6 +286,7 @@ export function createPresentationPublisher(world, state, options = {}) {
     // A live pose pack and its journal acknowledgement describe one completed
     // publication. Admission pacing may span frames; these mutable poses cannot.
     const atomic = consumeOptions?.atomic === true;
+    const poseOwned = consumeOptions?.tableOwnsPose === true;
     diagnostics.consumeCount++;
     const journal = presentationFrame && presentationFrame.journal || defaultJournal;
     const frameStart = presentationFrame
@@ -399,12 +400,12 @@ export function createPresentationPublisher(world, state, options = {}) {
       // single-packet path without a generator, segment copy or per-visit closure.
       if (typeof journal.visitRangeSteps === 'function'
           && (!journal.visitRange || (!atomic && frameEnd - start >= 256))) {
-        pendingVisit = { end: frameEnd, last: start, rebuiltIds,
+        pendingVisit = { end: frameEnd, last: start, rebuiltIds, poseOwned,
           iter: journal.visitRangeSteps(start, frameEnd, scratch, applyPaced) };
         if (!drainVisit(atomic)) return result;
       } else {
         const applied = journal.visitRange(start, frameEnd, scratch,
-          rebuiltIds ? record => applyRecord(record, rebuiltIds) : applyRecord);
+          record => applyRecord(record, rebuiltIds, poseOwned));
         result.applied += applied;
         diagnostics.appliedRecords += applied;
         diagnostics.lastAppliedSequence = lastAppliedSequence = frameEnd;

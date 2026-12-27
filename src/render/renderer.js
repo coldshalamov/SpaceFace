@@ -262,7 +262,9 @@ import {
 } from './presentationWorld.js';
 import { createPresentationPublisher } from './presentationPublisher.js';
 const LIVE_POSE_PUBLICATION = Object.freeze({ atomic: true });
+const LIVE_POSE_PUBLICATION_TABLE = Object.freeze({ atomic: true, tableOwnsPose: true });
 const LIVE_POSE_RECOVERY = Object.freeze({ atomic: true, retainPlayerPose: true });
+const LIVE_POSE_RECOVERY_TABLE = Object.freeze({ atomic: true, retainPlayerPose: true, tableOwnsPose: true });
 import { createContactSlots, createPresentationQueries } from './presentationQueries.js';
 import {
   applyRepresentativeActorPose,
@@ -18755,7 +18757,11 @@ export const render = {
   },
 
   _livePosePublicationOptions(presentationFrame) {
-    if (presentationFrame?.journalFullRebuild !== true) return LIVE_POSE_PUBLICATION;
+    const feed = getActivePoseFeed();
+    const tableOwnsPose = !!(feed?.active === true && feed.tableReader);
+    if (presentationFrame?.journalFullRebuild !== true) {
+      return tableOwnsPose ? LIVE_POSE_PUBLICATION_TABLE : LIVE_POSE_PUBLICATION;
+    }
     const fence = this._snapshotFence;
     const newest = fence?.newestSnapshot();
     const lifecycle = presentationFrame?.lifecycleGeneration;
@@ -18766,9 +18772,9 @@ export const render = {
       && newest?.poseEpoch === this._posePackEpoch
       && this._posePackSectorId === String(this.state.world?.currentSectorId || '')
       && this._packSimTime() >= newest.simTime) {
-      return LIVE_POSE_RECOVERY;
+      return tableOwnsPose ? LIVE_POSE_RECOVERY_TABLE : LIVE_POSE_RECOVERY;
     }
-    return LIVE_POSE_PUBLICATION;
+    return tableOwnsPose ? LIVE_POSE_PUBLICATION_TABLE : LIVE_POSE_PUBLICATION;
   },
 
   _resetRelocatedPlayerPose() {
