@@ -41,10 +41,12 @@ const BARGES = Object.freeze([
   Object.freeze({ s0: -560, s1: 560, t: -92, y: -134, speed: 12, phase: 0.9, cargo: BONE }),
 ]);
 const CRANES = Object.freeze([
-  Object.freeze({ s: -58, swing: 34, period: 46, phase: 0 }),
-  Object.freeze({ s: -286, swing: 40, period: 58, phase: 0.4 }),
-  Object.freeze({ s: 262, swing: 38, period: 52, phase: 0.7 }),
+  Object.freeze({ s: -65, period: 46, phase: 0 }),
+  Object.freeze({ s: -299, period: 58, phase: .21 }),
+  Object.freeze({ s: 273, period: 52, phase: .56 }),
 ]);
+const TRANSFER = [-63.6, -34];
+const GUIDE = 8;
 
 const HARBOURS = Object.freeze({ sector_helios_prime: 'station_helios' });
 const TAU = Math.PI * 2;
@@ -63,6 +65,7 @@ const frameYaw = Math.PI + YARD.slope;
 const VERTEX_HEAD = /* glsl */`
 attribute vec2 yard;
 uniform vec2 sfYardApproach;
+uniform vec2 sfYardPilot;
 varying vec2 vYard;
 varying vec2 vRail;
 varying vec3 vYardLocal;
@@ -84,9 +87,18 @@ const VERTEX_BODY = /* glsl */`#include <begin_vertex>
     // The whole coil brightens with the load. The high teeth take up last.
     float high = clamp((yardPoint.y+${(-YARD.deck).toFixed(1)})*.013,.0,1.);
     vYard.y *= .52 + 1.33 * smoothstep(.09 + .3*high,.96,approach);
+  } else if (yard.x == ${GUIDE}.0) {
+    // Track the arriving ship across the causeway, independently of
+    // chase-camera lag. The next two bays light before the pilot crosses.
+    float bay = vRail.x - sfYardPilot.x;
+    float awake = (1.-smoothstep(22.,104.,abs(bay))) * sfYardPilot.y;
+    vYard.y *= 1. + 3.6*awake;
+    vYard.x = 8. + .42*awake;
   }
   vYardDepth = -(modelMatrix * yardPoint).y;`;
 const FRAGMENT_HEAD = yardSolarPars + /* glsl */`
+uniform vec4 sfYardLift[3];
+uniform vec3 sfTrainLamps[2];
 varying vec2 vYard;
 varying vec2 vRail;
 varying vec3 vYardLocal;
@@ -156,6 +168,8 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   } else if ( yardKind == 6.0 ) {
     float bar = step( 0.5, fract( ( yardP.x + yardP.y ) / 3.2 ) );
     diffuseColor.rgb *= mix( 0.16, 1.2, bar );
+  } else if (yardKind == ${GUIDE}.0) {
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.67,.925,1.),(vYard.x-8.)/.42);
   }
   // Worn edges catch the star; the foot of anything standing sits in its own shade.
   diffuseColor.rgb *= 1.0 + 0.75 * ( 1.0 - smoothstep( 0.1, 0.34, yardRim ) ) * step( 1.2, min( yardS.x, yardS.y ) );
@@ -183,17 +197,42 @@ const FRAGMENT_HAZE = /* glsl */`
   float spill = clear * max(0.0, 1.0 - dot(q,q));
   float steel = 0.34 + 0.66 * max(0.0, vYardFace.y);
   outgoingLight += diffuseColor.rgb * vec3(1.10, 2.75, 4.55) * (spill * spill * steel);
+  // The freight engines rake the rail ahead. Clip each pool at the
+  // bulkhead and to its own line. The crane lights ride the trolley.
+  if (yardHeight < 14. && abs(vRail.y + 8.) < 17. && abs(vRail.x) < 774.) {
+    bool inbound = vRail.y < -8.;
+    vec3 x = (inbound ? sfTrainLamps[0] - vRail.x : vRail.x - sfTrainLamps[1]);
+    vec3 reach = max(vec3(0.),1.-abs(x)*.051);
+    float shoulder = abs(vRail.y - (inbound ? -17. : 1.));
+    float headlamp = max(reach.x,max(reach.y,reach.z)) * (1.-smoothstep(1.,7.,shoulder));
+    outgoingLight += vec3(6.6,4.56,1.83)*headlamp*headlamp*(diffuseColor.rgb+.014);
+  }
+  if (yardHeight < 36. && vRail.y < -16.) {
+    vec4 lift = vRail.x < -182. ? sfYardLift[1] : (vRail.x < 104. ? sfYardLift[0] : sfYardLift[2]);
+    vec2 below = vRail - lift.xy;
+    vec2 d = max(abs(below)-vec2(6.,1.),vec2(0.)) * vec2(.067,.085);
+    float work = max(0.,1.-dot(d,d));
+    // The box blocks the light only while carried. The ends of the
+    // spreader and the deck around its shadow stay in the spill.
+    float shadow = 1.-smoothstep(.35,3.,max(abs(below.x)-9.,abs(below.y)-2.));
+    shadow *= lift.w * (1.-smoothstep(lift.z-3.,lift.z-.7,yardHeight));
+    outgoingLight += vec3(1.65,3.15,4.5) * (work*work*steel) * (diffuseColor.rgb+.016);
+    outgoingLight *= 1.-.74*shadow;
+  }
   float yardHaze = 1.0 - exp( -max( 0.0, vYardDepth - 24.0 ) * 0.0100 );
   outgoingLight = mix( outgoingLight, vec3( 0.004, 0.012, 0.022 ), yardHaze * ( vYard.y > 0.5 ? 0.30 : 0.73 ) );
   #include <opaque_fragment>`;
 
-function createYardMaterial(sun, approach) {
+function createYardMaterial(sun, approach, pilot, lifts, engines) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.18, fog: false });
   material.name = 'SF_HarbourYard';
-  material.customProgramCacheKey = () => 'sf-harbour-yard-v3';
+  material.customProgramCacheKey = () => 'sf-harbour-yard-v4';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.sfYardSun = { value: sun };
     shader.uniforms.sfYardApproach = { value: approach };
+    shader.uniforms.sfYardPilot = { value: pilot };
+    shader.uniforms.sfYardLift = { value: lifts };
+    shader.uniforms.sfTrainLamps = { value: engines };
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY);
     shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader
       .replace('#include <color_fragment>', FRAGMENT_PAINT)
@@ -258,7 +297,7 @@ function cutStanding(cut) {
     if (!onWheel(s, 6)) {
       box(s, -1.4, -8, BLOCK - 1.4, 2, 34, GRAPHITE);
       if (i % 2 === 0) lampMast(cut, s, mastRow);
-      for (const k of [-9.75, -3.25, 3.25, 9.75]) box(s + k, 0.4, 13.6, 1, 0.8, 1, SODIUM, PLATE, 1.6);
+      for (const k of [-9.75, -3.25, 3.25, 9.75]) box(s + k, 0.4, 13.6, 1.65, 0.8, 1.3, SODIUM, GUIDE, 1.2);
     }
     if (!onWheel(s, 2)) farSide(cut, s, i, rng);
     if (!onWheel(s, 2)) nearSide(cut, s, i, rng);
@@ -297,6 +336,19 @@ function lampMast(cut, s, t) {
 function farSide(cut, s, i, rng) {
   const { box } = cut;
   box(s, -1.6, -49, BLOCK - 1, 2.4, 42, DECK, i % 2 ? POOL : PLATE);
+  if (CRANES.some(crane => crane.s === s)) {
+    // These two loading stools belong to the moving box. Stacking
+    // random freight below it drove the hooks through the top two cars.
+    for (const t of TRANSFER) {
+      box(s, 1.3, t, 22, 3.4, 7, GRAPHITE, RACK);
+      for (const end of [-1, 1]) {
+        box(s + end * 10.7, 3, t, 1, 1.25, 7.6, OCHRE, HAZARD);
+        box(s + end * 10.7, 3.72, t, .8, .3, 3.7, CYAN, PLATE, 2.1);
+      }
+    }
+    box(s, .1, -49, 23, 1, 4.8, OCHRE, HAZARD);
+    return;
+  }
   if (((i % 7) + 7) % 7 === 3) { // a way through, so the ground is not one wall of boxes
     box(s, 0.2, -49, 3, 1, 42, OCHRE, HAZARD);
     return;
@@ -374,7 +426,7 @@ function cutMoving(cut) {
   LINES.forEach((line, lane) => line.phases.forEach((phase, n) => {
     const rng = mulberry32(hash32('helios-train', lane * 8 + n));
     const ahead = Math.sign(line.speed);
-    trains.push({ line, phase, ...body(() => {
+    trains.push({ line, lane, n, phase, ...body(() => {
       box(0, 5, 0, 15, 7, 7.6, OCHRE);
       box(ahead * 3, 9.6, 0, 6, 3, 6.4, GRAPHITE, WINDOWS);
       box(ahead * 7.8, 5, 0, 0.8, 2, 5.4, 0xfff0cc, PLATE, 5);
@@ -401,11 +453,22 @@ function cutMoving(cut) {
     trolley: body(() => {
       box(0, 37.6, 0, 20, 3, 8, OXIDE);
       box(0, 39.6, 0, 6, 2, 5, GRAPHITE);
-      for (const s of [-8, 8]) box(s, 27, 0, 0.7, 19, 0.7, STEEL);
-      box(0, 17, 0, 20, 1.4, 6, OCHRE, HAZARD);
-      box(0, 13.4, 0, 20, 5.2, 6, crane.phase ? OXIDE : 0x2d5c5b, CONTAINER);
-      box(0, 35.6, 5.4, 7, 1, 1.4, 0xfff0cc, PLATE, 3);
-    }) }));
+      box(0, 38, 5.4, 7, 4.5, 4, GRAPHITE, WINDOWS);
+      box(0, 40.5, 5.4, 8, .8, 4.8, BONE);
+      for (const side of [-1, 1]) {
+        box(0, 35.6, 4.5*side, 7, 1, 1.4, 0xc6f2ff, PLATE, 3);
+        box(7*side, 39.9, 0, 4, 1.5, 6, STEEL, RACK);
+      }
+    }),
+    ropes: body(() => {
+      for (const x of [-7, 7]) for (const t of [-2, 2]) box(x, 0, t, .39, 1, .39, STEEL);
+    }),
+    spreader: body(() => {
+      box(0, 0, 0, 20, 1.4, 6, OCHRE, HAZARD);
+      for (const end of [-8,8]) box(end, .9, 0, 1.4, 1.1, 5.4, GRAPHITE, RACK);
+    }),
+    load: body(() => box(0, 0, 0, 20, 5.2, 6, crane.phase ? OXIDE : 0x2d5c5b, CONTAINER)),
+  }));
   const barges = BARGES.map((barge) => ({ ...barge, ...body(() => {
     box(0, 0, 0, 44, 4, 15, GRAPHITE);
     box(24, 0.4, 0, 9, 3.4, 10, GRAPHITE);
@@ -451,7 +514,10 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   cutStanding(standing);
   const sun = railSun(standing.pieces);
   const approach = new THREE.Vector2();
-  const material = createYardMaterial(sun, approach);
+  const pilot = new THREE.Vector2();
+  const lifts = CRANES.map(() => new THREE.Vector4());
+  const engines = LINES.map(() => new THREE.Vector3());
+  const material = createYardMaterial(sun, approach, pilot, lifts, engines);
   const bodies = cutMoving(moving);
   const still = instanced(box, material, standing.pieces, 'Helios_Freight_Line');
   const live = instanced(box, material, moving.pieces, 'Helios_Freight_Traffic');
@@ -467,6 +533,7 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   group.add(still, live);
   const handle = {
     sectorId, centre, group, still, live, bodies, disposed: false, elapsed: NaN,
+    state: options.state, pilot, lifts, engines,
     pieces: moving.pieces, sun, approach, frame, matrix, pose: new THREE.Matrix4(), origin: { x: NaN, z: NaN }, local: { x: 0, z: 0 },
   };
   placeInFrame(handle, options.frameOrigin);
@@ -475,15 +542,43 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
   return handle;
 }
 
-function poseBody(handle, body, s, y, t, yaw = 0, scale = 1) {
+function poseBody(handle, body, s, y, t, yaw = 0, scale = 1, vertical = scale) {
   const { pose, matrix, frame, live, pieces } = handle;
   pose.makeRotationY(yaw);
-  if (scale !== 1) pose.scale(_scale.setScalar(scale));
+  if (scale !== 1 || vertical !== 1) pose.scale(_scale.set(scale, vertical, scale));
   pose.setPosition(s, y, t).premultiply(frame);
   for (let i = body.first; i < body.end; i++) live.setMatrixAt(i, matrix.multiplyMatrices(pose, pieces[i].local));
 }
 const _scale = new THREE.Vector3();
 const wrap = (x) => x - Math.floor(x);
+function stroke(t, start, end) {
+  const a = Math.max(0, Math.min(1, (t - start) / (end - start)));
+  return a*a*(3 - 2*a);
+}
+
+// A half-cycle ends at the opposite stool. Release, back away empty,
+// reseat the hooks, lift clear of the tallest stack and only then travel.
+function poseGantry(handle, crane, lift, time) {
+  const half = wrap(time / crane.period + crane.phase) * 2;
+  const p = wrap(half), i = Math.floor(half);
+  const start = TRANSFER[i], end = TRANSFER[1 - i];
+  const empty = stroke(p, 0, .12) - stroke(p, .27, .36);
+  const loaded = stroke(p, .46, .57) - stroke(p, .84, .97);
+  const back = stroke(p, .12, .2) - stroke(p, .2, .27);
+  const transit = stroke(p, .57, .84);
+  const detour = transit * (1 - transit) * 4;
+  const s = crane.s + 20*detour;
+  const t = start + (end - start) * transit;
+  const x = s - 9*back, z = t + (end-start)*.36*back;
+  const y = 8.9 + 20 * (empty + loaded);
+  const hanging = 36.1 - y;
+  lift.set(x, z, y, loaded);
+  poseBody(handle, crane.frame, x, 0, 0);
+  poseBody(handle, crane.trolley, x, 0, z);
+  poseBody(handle, crane.ropes, x, y + .5*hanging, z, 0, 1, hanging);
+  poseBody(handle, crane.spreader, x, y, z);
+  poseBody(handle, crane.load, s, 5.6 + 20 * loaded, t);
+}
 
 /** Escapement: the wheel holds, snaps one tooth past the mark, and settles back on it. */
 export function harbourWheelTeeth(time) {
@@ -514,14 +609,10 @@ function poseTraffic(handle, time) {
     const load = 1-Math.abs(Math.abs(trainCentre)-(YARD.reach-21))/(tail*.5+57);
     if (trainCentre < 0) field.x = Math.max(field.x, load);
     else field.y = Math.max(field.y, load);
+    handle.engines[train.lane].setComponent(train.n, nose + ahead * 21);
     poseBody(handle, train, nose, .6, line.t);
   }
-  for (const crane of cranes) {
-    const p = wrap(time / crane.period + crane.phase) * TAU;
-    const s = crane.s + Math.sin(p) * crane.swing;
-    poseBody(handle, crane.frame, s, 0, 0);
-    poseBody(handle, crane.trolley, s, 0, -40 + 22 * Math.sin(p * 3 + 1));
-  }
+  for (let i=0; i<cranes.length; ++i) poseGantry(handle, cranes[i], handle.lifts[i], time);
   for (const barge of barges) {
     const span = barge.s1 - barge.s0, run = Math.abs(span);
     const p = wrap(barge.phase + time * barge.speed / run);
@@ -549,6 +640,15 @@ function placeInFrame(handle, frameOrigin) {
 export function updateHarbourUnderlay(handle, time, frameOrigin) {
   if (!handle || handle.disposed) return;
   placeInFrame(handle, frameOrigin);
+  const state = handle.state;
+  const ship = state?.entities?.get(state.playerId);
+  if (ship?.pos && ship.alive !== false) {
+    const dx = ship.pos.x - handle.centre.x - YARD.x;
+    const dz = ship.pos.z - handle.centre.z - YARD.z;
+    const across = dx * Math.sin(frameYaw) + dz * Math.cos(frameYaw);
+    handle.pilot.set(dx * Math.cos(frameYaw) - dz * Math.sin(frameYaw),
+      1 - stroke(Math.abs(across), 42, 166));
+  } else handle.pilot.set(0, 0);
   poseTraffic(handle, Number.isFinite(time) ? time : 0);
 }
 
@@ -567,6 +667,7 @@ export function syncHarbourUnderlay(scene, sectorId, { previous = null, ...optio
 export function disposeHarbourUnderlay(handle) {
   if (!handle || handle.disposed) return;
   handle.disposed = true;
+  handle.state = null;
   handle.group.removeFromParent();
   for (const mesh of [handle.still, handle.live]) {
     mesh.geometry.dispose();

@@ -75,6 +75,51 @@ test('the yard stays under the station through a frame rebase', t => {
   assert.equal(yard.still.matrixWorld.elements[12], 5376, 'the drawn meshes follow, not only the root');
 });
 
+test('the gantry releases its load, lifts it clear of the stacks, and lands on the other stool', t => {
+  const yard = buildHarbourUnderlay('sector_helios_prime');
+  t.after(() => disposeHarbourUnderlay(yard));
+  const crane = yard.bodies.cranes[0], inverse = yard.frame.clone().invert();
+  const position = (body, seconds) => {
+    updateHarbourUnderlay(yard, seconds, null);
+    const matrix = new THREE.Matrix4();
+    yard.live.getMatrixAt(body.first, matrix);
+    return new THREE.Vector3().setFromMatrixPosition(matrix.premultiply(inverse));
+  };
+  const span = crane.period / 2;
+  const load = position(crane.load, 0);
+  assert.ok(Math.abs(load.y-5.6)<.001 && Math.abs(load.z+63.6)<.001);
+  assert.ok(load.distanceTo(position(crane.load, span*.2)) < .001);
+  assert.ok(position(crane.spreader, span*.2).y > 28, 'empty hook retracts');
+  const high = position(crane.load, span*.7);
+  assert.ok(high.y-2.6 > 20.5, 'the cargo clears a full four-high stack');
+  assert.ok(Math.abs(high.z-yard.lifts[0].y) < .001 && Math.abs(high.x-yard.lifts[0].x) < .001);
+  const end = position(crane.load, span);
+  assert.ok(Math.abs(end.y-5.6)<.001 && Math.abs(end.z+34)<.001);
+  assert.ok(load.distanceTo(position(crane.load, crane.period)) < .001);
+});
+
+test('approach lamps follow the pilot across a frame rebase and train pools ride actual engines', t => {
+  const ship = { pos: {x:0,z:0} };
+  const state = { playerId: 100, entities: new Map([[100,ship]]) };
+  const yard = buildHarbourUnderlay('sector_helios_prime', { state });
+  t.after(() => disposeHarbourUnderlay(yard));
+  const target = new THREE.Vector3(-103,0,14).applyMatrix4(yard.frame);
+  ship.pos.x = yard.centre.x + target.x; ship.pos.z = yard.centre.z + target.z;
+  updateHarbourUnderlay(yard, 3, {x:4096,z:-4096});
+  assert.ok(Math.abs(yard.pilot.x + 103) < .001 && yard.pilot.y === 1);
+  const inverse = yard.frame.clone().invert();
+  for (const train of yard.bodies.trains) {
+    const matrix = new THREE.Matrix4();
+    yard.live.getMatrixAt(train.first, matrix);
+    const nose = matrix.premultiply(inverse).elements[12];
+    const lead = yard.engines[train.lane].getComponent(train.n) - nose;
+    assert.ok(Math.abs(lead - Math.sign(train.line.speed) * 21) < .001);
+  }
+  ship.alive = false;
+  updateHarbourUnderlay(yard, 3, null);
+  assert.equal(yard.pilot.y, 0);
+});
+
 test('both tracks are open to the actual height of a train inside each induction head', () => {
   const yard=buildHarbourUnderlay('sector_helios_prime');
   const matrix=new THREE.Matrix4(), inverse=yard.frame.clone().invert();
