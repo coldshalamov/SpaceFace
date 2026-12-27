@@ -103,6 +103,25 @@ test('a body straddling the camera→player ray ducks below the sightline', () =
   assert.equal(rec.mesh.matrix.elements[13], -dip, 'local matrix recomposed for pool readers');
 });
 
+test('a hard bank across the Ceres field clears the rock crest on the first exposed frame', () => {
+  const state = createCameraOccluderState();
+  const rock = record(500, 'asteroid', 41, 1382, 802);
+  rock.mesh.userData.asteroidBody = { scale: { x: 41 } };
+  const focus = { x: 1333.28, y: 0, z: 842.57 };
+  updateCameraOccluders(state, [rock], { x: 1313, y: 22, z: 769 }, focus, 1 / 60);
+  assert.equal(rock.mesh.position.y, 0);
+  const eye = { x: 1446, y: 47.52, z: 742.51 };
+  updateCameraOccluders(state, [rock], eye, focus, 1 / 60);
+  const segment = new THREE.Line3(new THREE.Vector3().copy(eye), new THREE.Vector3().copy(focus));
+  const center = rock.mesh.position;
+  assert.ok(segment.closestPointToPoint(center, true, new THREE.Vector3()).distanceTo(center) >= 51.25);
+  assert.equal(rock.entity.pos.y, 0);
+  assert.deepEqual(state.changedIds, [500]);
+  const here = center.y;
+  updateCameraOccluders(state, [rock], { x: 1313, y: 22, z: 769 }, focus, 1 / 60);
+  assert.ok(center.y > here && center.y < 0, 'recovery is still eased');
+});
+
 test('bodies off the corridor or past the player never duck', () => {
   const state = createCameraOccluderState();
   const records = [

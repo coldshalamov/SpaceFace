@@ -1,4 +1,4 @@
-import { stationSightlineDip } from './cameraClearanceGuard.js';
+import { asteroidClearanceSpanHint, stationSightlineDip } from './cameraClearanceGuard.js';
 
 // Camera-sightline occluder relief (presentation only — never writes sim state).
 //
@@ -117,7 +117,8 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
   const camX = cameraPos.x, camY = cameraPos.y, camZ = cameraPos.z;
   const dx = focusPos.x - camX, dz = focusPos.z - camZ;
   const dy = (Number.isFinite(focusPos.y) ? focusPos.y : 0) - camY;
-  const lengthSq = dx * dx + dy * dy + dz * dz;
+  const groundSq = dx * dx + dz * dz;
+  const lengthSq = groundSq + dy * dy;
 
   if (Array.isArray(records) && floorStages.size === 0) {
     for (let i = 0; i < records.length; i++) {
@@ -159,6 +160,26 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
           required = Math.min(Math.max(0, bodyTop - (rayY - CLEARANCE_WU)), maxDip);
         }
       }
+      // In a fast bank the lens can cross an entire shoulder in one
+      // frame. Clear the part already in front of the pilot immediately.
+      // Reuse the same rock envelope as the chase camera, including its
+      // raised ridges. The chord shrinks to zero at a glancing pass.
+      let cover = 0;
+      if (entity.type === 'asteroid' && groundSq > dy * dy && t > 0 && t < 1) {
+        const extent = Math.min(asteroidClearanceSpanHint(mesh.userData) * 0.5, radius * 1.5);
+        const along = (x * dx + z * dz) / groundSq;
+        const side = x * dz - z * dx;
+        const chordSq = extent * extent - side * side / groundSq;
+        if (chordSq > 0 && along > 0 && along < 1) {
+          const height = Math.sqrt(chordSq * lengthSq / groundSq);
+          const gap = camY + dy * along - centreY;
+          if (gap > -height) {
+            cover = Math.min(radius * MAX_DIP_RADIUS_FACTOR + MAX_DIP_PAD_WU,
+              height + CLEARANCE_WU - gap);
+            required = Math.max(required, cover);
+          }
+        }
+      }
       if (required > 0 || entries.has(entity.id)) {
         let entry = entries.get(entity.id);
         if (!entry) {
@@ -175,6 +196,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         // the initial obstruction before handing back control. Moving approaches
         // and the return to the play plane keep the normal easing.
         if (stationDip > 0 && (frameSeen === 1 || dt === 0)) entry.dip = Math.max(entry.dip, stationDip);
+        if (cover > entry.dip) entry.dip = cover;
         entry.mesh = mesh;
         if (entity.type === 'station') entry.stationId = entity.data?.stationId;
         entry.baseY = centreY;

@@ -72,7 +72,7 @@ function quantizeClearanceRetainPos(value) {
   return Math.round(value / q) * q;
 }
 
-function asteroidClearanceSpanHint(data) {
+export function asteroidClearanceSpanHint(data) {
   const body = data && data.asteroidBody;
   if (!body || !body.scale) return 0;
   const scale = Math.abs(Number(body.scale.x) || 0);
