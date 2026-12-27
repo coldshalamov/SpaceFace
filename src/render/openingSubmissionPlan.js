@@ -1995,6 +1995,8 @@ export function* createOpeningSubmissionReceiptSteps(renderer, plan, options = {
   // instead of refusing the picture it already finished serving.
   const programBindingRevalidation = {
     programMaterials: arrayFrom(options.programMaterials),
+    shadowProgramKeys: arrayFrom(options.shadowProgramKeys)
+      .map((key) => String(key ?? '')).filter(Boolean),
     shadowProgramBindingFailures: arrayFrom(options.shadowProgramBindingFailures)
       .map((failure) => String(failure)).filter(Boolean),
   };
@@ -2229,7 +2231,17 @@ export function validateOpeningSubmissionReceipt(receipt, renderer, firstDrawCen
   const uncapturedShadowResourceIds = difference(
     new Set(currentResources.shadowResourceIds), allowedShadowIds,
   );
-  const missingProgramKeys = difference(new Set(required.programCacheKeys), new Set(currentProgramKeys));
+  // A material replaced before the first picture frees its old program, and nothing can draw with
+  // it again. Only a program a live material still names (or a shadow pass uses) can be missed;
+  // a live material left without any program is its own failure in missingProgramBindings.
+  const revalidation = receipt && receipt.plan && receipt.programBindingRevalidation;
+  const neededProgramKeys = revalidation
+    ? new Set([...bindingRevalidation.keys, ...(revalidation.shadowProgramKeys || [])]) : null;
+  const missingProgramKeys = difference(
+    new Set(neededProgramKeys
+      ? required.programCacheKeys.filter((key) => neededProgramKeys.has(key)) : required.programCacheKeys),
+    new Set(currentProgramKeys),
+  );
   const missingGeometryBufferIds = difference(
     new Set(required.geometryBufferIds), new Set(currentResources.geometryBufferIds),
   );

@@ -710,6 +710,24 @@ test('opening submission receipt fails closed on an uncaptured first-draw resour
   assert.equal(missingRequired.ok, false);
   assert.deepEqual(missingRequired.missingProgramKeys, ['opening']);
 
+  // A finish that arrives late swaps the hull's material. The old one frees its program for good.
+  const finished = new THREE.MeshStandardMaterial();
+  finished.customProgramCacheKey = material.customProgramCacheKey;
+  bindings.set(finished, {
+    programs: new Map([['opening-finished', {}]]),
+    currentProgram: { cacheKey: 'opening-finished' },
+  });
+  leaf.material = finished;
+  renderer.info.programs = [
+    { cacheKey: 'opening-finished' }, { cacheKey: 'opening-depth' }, { cacheKey: 'opening-post' },
+  ];
+  const replaced = validateOpeningSubmissionReceipt(receipt, renderer);
+  assert.deepEqual(replaced.missingProgramKeys, [], 'a program no live material names cannot hold the first picture');
+  renderer.info.programs = [{ cacheKey: 'opening-finished' }, { cacheKey: 'opening-post' }];
+  assert.deepEqual(validateOpeningSubmissionReceipt(receipt, renderer).missingProgramKeys, ['opening-depth'],
+    'a lost shadow program still holds it');
+  leaf.material = material;
+
   renderer.info.programs = [
     { cacheKey: 'opening', cacheKeys: new Set(['opening', 'opening:instanced-shape']) },
     { cacheKey: 'opening-depth' },
