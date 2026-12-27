@@ -442,6 +442,25 @@ test('in a fight the ball on your Rope says F · LET GO only until you have let 
   }
 });
 
+test('the charging gate keeps its hover target but the preview clears the aperture', () => {
+  withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hudEl }) => {
+    rock.type = 'station';
+    rock.data = { isGate: true, gateTo: 'ceres', name: 'Ceres' };
+    const pt = pointOn(rock);
+    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+    canvas.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+    tick(1);
+    const tag = hudEl.children[0];
+    assert.equal(tag.hidden, false);
+    state.jump = { via: 'gate', targetSectorId: 'ceres', state: 'CHARGING' };
+    tick(1);
+    assert.equal(tag.hidden, true);
+    state.jump.state = 'IDLE';
+    tick(1);
+    assert.equal(tag.hidden, false);
+  });
+});
+
 test('a depleted rock keeps its mining status when the rope holds a different body', () => {
   withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     rock.data.respawnAt = state.simTime + 999;

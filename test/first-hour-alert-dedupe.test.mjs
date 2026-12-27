@@ -203,6 +203,23 @@ check('alerts exports voice-owned short-status policy (cargo/shield family)', ()
 
 // ── Runtime: voice mirror + parallel short status ────────────────────────────
 
+check('a gate invite yields to charge, restores on abort and disappears on departure', () => {
+  const dom = installDom(), bus = createBus();
+  dom.alerts.querySelectorAll = () => []; // The scheduled seat pass runs after departure.
+  createAlerts({ bus, state: { world: { sectors: { c: { name: 'Ceres' } } } } });
+  const charge = () => bus.emit('jump:chargeStart', { via: 'gate', targetSectorId: 'c' });
+  bus.emit('gate:range', { inRange: true, name: 'Gate to Ceres', gateTo: 'c' });
+  assert.match(dom.alerts.textContent, /open the chart/);
+  charge();
+  assert.match(dom.alerts.textContent, /Gate charging · Ceres/);
+  assert.doesNotMatch(dom.alerts.textContent, /open the chart/);
+  bus.emit('jump:chargeAbort', {});
+  assert.match(dom.alerts.textContent, /open the chart/);
+  charge();
+  bus.emit('jump:start', { via: 'gate', to: 'c' });
+  assert.doesNotMatch(dom.alerts.textContent, /Ceres/);
+});
+
 check('runtime: _fromVoice and Hold full never create toast cards or toast-live text', () => {
   const dom = installDom();
   const bus = createBus();

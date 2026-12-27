@@ -1460,6 +1460,24 @@ test('manual flight near an authored gate remains ordinary FOLLOW', () => {
   assert.equal(frame.nearPlane, 1);
 });
 
+test('only the gate being charged holds the camera after the pilot takes over', () => {
+  const player = entity(1, 0, 0, 7, { team: 0 });
+  const gate = authoredGate(80, 0, 95);
+  const state = stateFor(player, [gate]);
+  state.jump = { state: 'CHARGING', via: 'gate', targetSectorId: 'sector_test' };
+  assert.equal(resolveGateApproachTarget(state, player).gate, gate);
+  state.jump.state = 'JUMPING';
+  assert.equal(resolveGateApproachTarget(state, player).gate, gate);
+  state.jump.via = 'drive';
+  assert.equal(resolveGateApproachTarget(state, player), null);
+  state.jump.via = 'gate';
+  state.jump.targetSectorId = 'elsewhere';
+  assert.equal(resolveGateApproachTarget(state, player), null);
+  state.jump.targetSectorId = gate.data.gateTo;
+  state.jump.state = 'IDLE';
+  assert.equal(resolveGateApproachTarget(state, player), null);
+});
+
 test('autopilot gate approach eases to player + aperture framing from actual bounds', () => {
   const player = entity(1, 0, 0, 7, { team: 0 });
   const gate = authoredGate(80, 0, 360);

@@ -801,6 +801,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // covers fixture/legacy paths and the autopilot frame where the camera holds the ship under
     // the resting cursor ("Hitch / Ship · You · 0 m" over your own tug, FRAME-QA-4 row 6).
     if (player && entity.id === player.id) return hidePreview();
+    // The charge banner identifies this gate. Keep the moving field visible
+    // even when the chart closes under a stationary mouse. Picking stays live.
+    if (entity.data?.isGate && state.jump?.via === 'gate' && entity.data.gateTo === state.jump.targetSectorId
+        && (state.jump.state === 'CHARGING' || state.jump.state === 'JUMPING')) return hidePreview();
     // The centre callout and the held body's throw tag each own the moment while visible.
     const fight = isSwarmGlass(state);
     if (fight && calloutVoiceLive()) return hidePreview();

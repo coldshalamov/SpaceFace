@@ -718,10 +718,24 @@ export function createAlerts(ctx) {
   // transition is entitled to remove the player's still-live range affordance.
   bus.on('dock:committed', () => clear('dock'));
 
-  bus.on('gate:range', ({ inRange, name }) => {
-    if (inRange) raise({ key: 'gate', sev: 'info', text: `${name || 'Jump gate'} open. Press ${BINDINGS.starmap.label} to open the chart.`, ttl: Infinity });
-    else clear('gate');
+  bus.on('gate:range', ({ inRange, name, gateTo }) => {
+    if (!inRange) return clear('gate');
+    const text = `${name || 'Jump gate'} open. Press ${BINDINGS.starmap.label} to open the chart.`;
+    const rec = raise({ key: 'gate', text, ttl: Infinity });
+    rec.gateTo = gateTo;
+    rec.invite = text;
   });
+  bus.on('jump:chargeStart', ({ via, targetSectorId }) => {
+    const gate = map.get('gate');
+    if (via !== 'gate' || !gate || gate.gateTo !== targetSectorId) return;
+    const destination = ctx.state?.world?.sectors?.[targetSectorId]?.name;
+    raise({ key: 'gate', text: destination ? `Gate charging · ${destination}` : 'Gate charging', ttl: Infinity });
+  });
+  bus.on('jump:chargeAbort', () => {
+    const gate = map.get('gate');
+    if (gate?.invite && gate.text !== gate.invite) raise({ key: 'gate', text: gate.invite, ttl: Infinity });
+  });
+  bus.on('jump:start', () => clear('gate'));
 
   bus.on('site:machineStatus', (p) => {
     blockedMills = applyBlockedOutputMachine(blockedMills, p);

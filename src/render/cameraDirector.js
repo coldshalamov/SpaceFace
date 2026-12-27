@@ -550,15 +550,30 @@ export function resolveGateVisualMetrics(gate) {
 }
 
 export function resolveGateApproachTarget(state, player, activeGateId = null) {
-  const autopilot = state && state.nav && state.nav.autopilot;
-  if (!autopilot || autopilot.active !== true || !player || !player.pos) return null;
-  if (autopilot.targetEntityId == null && !autopilot.stable) return null;
-  // The stable stamp is the authority for which entity the armed target id meant — a durable
-  // selection follows a re-materialized gate across sector re-entry where the bare id would
-  // read the despawned slot (or worse, its new occupant).
-  const gate = autopilot.stable
-    ? resolveEntitySelection(state, autopilot.stable)
-    : entityFor(state, autopilot.targetEntityId);
+  if (!player?.pos) return null;
+  const autopilot = state?.nav?.autopilot;
+  const jump = state?.jump;
+  let gate;
+  if (jump?.via === 'gate' && jump.targetSectorId
+      && (jump.state === 'CHARGING' || jump.state === 'JUMPING')) {
+    // AP releases at the dock radius, often just before the burn. Keep this
+    // mouth in frame through the charge even on a manual approach.
+    const gates = entityIndexLane(state, 'gates') || state.entities?.values() || [];
+    for (const candidate of gates) {
+      const data = candidate?.data;
+      if (data?.isGate && data.gateTo === jump.targetSectorId && candidate.alive !== false
+          && (!data.sectorId || data.sectorId === state.world?.currentSectorId)) {
+        gate = candidate;
+        break;
+      }
+    }
+  } else {
+    if (!autopilot?.active || (autopilot.targetEntityId == null && !autopilot.stable)) return null;
+    // A durable selection follows a rematerialized gate across sector re-entry.
+    gate = autopilot.stable
+      ? resolveEntitySelection(state, autopilot.stable)
+      : entityFor(state, autopilot.targetEntityId);
+  }
   // The stable path proves identity but not position — a live gate still composing its body
   // mid-rematerialize resolves yet has no pos, and the metric math below dereferences it.
   if (!gate || !gate.pos || !Number.isFinite(gate.pos.x) || !Number.isFinite(gate.pos.z)) return null;
@@ -1271,7 +1286,7 @@ export function createCameraDirector() {
       }
 
       // Gate approach is lower authority than Flyby Focus, combat tether, and taut-line TWO_BODY.
-      // It is available only while the flight computer owns a concrete gate entity; manual flight
+      // The flight computer or an active gate charge must name a specific mouth. Free flight
       // remains pure FOLLOW.
       if (requestedMode === CameraDirectorMode.FOLLOW && !focusHoldsAuthority) {
         const activeGateId = output.mode === CameraDirectorMode.GATE_APPROACH ? output.targetId : null;
@@ -1590,7 +1605,7 @@ export function createCameraDirector() {
         const focusWeight = 0.45;
         const desiredX = pLx + (tLx - pLx) * focusWeight;
         const desiredZ = pLz + (tLz - pLz) * focusWeight;
-        const apertureMarkerRadius = Math.ceil(clampNumber(gateApproach.metrics.apertureRadius * 0.08, 8, 24));
+        const apertureMarkerRadius = Math.ceil(clampNumber(gateApproach.metrics.apertureRadius * 0.88, 16, 64));
         const pointRequired = Math.max(
           requiredZoomForLocal(
             pLx, pLz, entityRadius(player), desiredX, desiredZ,
