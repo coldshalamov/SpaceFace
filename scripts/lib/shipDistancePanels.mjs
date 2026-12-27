@@ -1,4 +1,5 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { fitSeparateShipTier } from './shipTierSurfaces.mjs';
 
 // Only these rigid skins have been checked against the full silhouettes.
 // Keep the split across materials, the UV seams and all original vertex
@@ -48,6 +49,7 @@ function reducePanel(primitive, fraction, error, importance) {
 }
 
 export async function fitShipDistancePanels(document, assetId) {
+  await fitSeparateShipTier(document, assetId, reducePanel);
   const collector = assetId === 'SF_STORMSHIFT_COLLECTOR_V01';
   const farOnly = distanceOnly.has(assetId);
   if (!collector && !farOnly && !ashline.has(assetId)) return;
