@@ -40,6 +40,6 @@ test('help screen teaches the bomb bay on keyboard and pad', () => {
   assert.ok(flight.some((row) => row[1] === 'cycleBomb'), 'Flight teaches cycle payload');
   const pad = sections['Gamepad (Xbox / PlayStation)'] || [];
   const padText = pad.map((row) => `${row[0]} ${row[2]}`).join('\n');
-  assert.match(padText, /Bomb \(selected bomb\).*Y/);
+  assert.match(padText, /Bomb \(press again to detonate\).*Y/);
   assert.match(padText, /Cycle bombs.*context wheel/);
 });

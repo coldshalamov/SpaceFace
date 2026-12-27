@@ -52,7 +52,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   // The regression this line exists for: a stock map must render the shipped copy, not a
   // differently-spelled one, and must not fall back to "no button".
   const rows = byLabel(gamepadControlRows(null));
-  assert.equal(rows.get('Fire'), 'RT / R2');
+  assert.equal(rows.get('Hold to fire'), 'RT / R2');
   assert.equal(rows.get('Mine beam'), 'D-Pad Left');
   assert.equal(rows.get('Boost'), 'L3');
   assert.equal(rows.get('Brake / full stop'), 'D-Pad Right');
@@ -61,7 +61,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Accept / confirm'), 'A / Cross');
   assert.equal(rows.get('Rope'), 'LT / L2');
   assert.equal(rows.get('Countermeasure'), 'LB / L1 + A / Cross');
-  assert.equal(rows.get('Bomb (selected bomb)'), 'Y / △');
+  assert.equal(rows.get('Bomb (press again to detonate)'), 'Y / △');
   assert.equal(rows.get('Cycle bombs'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Target enemy (Tab)'), 'LB / L1 + R3');
   assert.equal(rows.get('Open chart'), 'View / Select');
@@ -73,7 +73,7 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Station tab: next'), 'RB / R1');
   assert.equal(rows.get('Travel burn'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Auto-target'), 'LB / L1 + D-Pad Up');
-  assert.equal(rows.get('Detonate charge'), undefined, 'the detonate is SHOVE now, not its own row');
+  assert.equal(rows.get('Detonate charge'), undefined, 'Bomb owns detonation on a second press');
   // The LB shift layer prints every button it holds, in the same dual register.
   assert.equal(rows.get('Scanner pulse'), 'LB / L1 + B / ○');
   assert.equal(rows.get('Pin (anchor)'), 'X / □');
@@ -96,7 +96,7 @@ test('a remap re-labels the sheet in the same short register Settings shows', ()
   assert.deepEqual(map.dock, ['home']);
   const rows = byLabel(gamepadControlRows(map));
   assert.equal(rows.get('Dock / activate'), 'Home (when prompted)');
-  assert.equal(rows.get('Fire'), 'RT', 'an untouched verb keeps the stock button');
+  assert.equal(rows.get('Hold to fire'), 'RT', 'an untouched verb keeps the stock button');
   assert.equal(rows.get('Rope'), 'LT');
 });
 
@@ -133,7 +133,7 @@ test('a multi-button binding names every button it holds instead of truncating t
   // at the projection seam rather than claiming a live player path.
   const chordMap = { ...GAMEPAD_DEFAULT_BINDINGS, fire: ['r2', 'r3'] };
   const rows = byLabel(gamepadControlRows(chordMap));
-  assert.equal(rows.get('Fire'), 'RT or R3', 'a chord must not lose its second button');
+  assert.equal(rows.get('Hold to fire'), 'RT or R3', 'a chord must not lose its second button');
 
   assert.deepEqual(gamepadButtonNames('fire', chordMap), ['r2', 'r3']);
   assert.deepEqual(gamepadButtonNames('fire', { fire: ['not_a_button', 'r2'] }), ['r2'],

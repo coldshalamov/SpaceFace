@@ -77,9 +77,9 @@ function buildKbmPromptsRaw(state) {
   const mapChart = `${BINDINGS.localmap.label} map  •  ${BINDINGS.starmap.label} chart`;
 
   const classic = {
-    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  ${fire} fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${roll} roll  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
+    flight: `${forward} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} steer  •  Mouse aim  •  Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${mine} select · hold to use  •  ${beam} site beam  •  ${roll} roll  •  ${boost} boost  •  ${counter} countermeasure  •  Tab cycle targets  •  ${maps}`,
     mining: `${mine} select · hold to mine  •  ${beam} site beam  •  Release to cool  •  Fly through cargo drift  •  ${tether} rope, then ${BINDINGS.drill.label} enter asteroid  •  Tab next signal`,
-    combat: `Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${roll} roll to dodge`,
+    combat: `Hold ${fire} to fire  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Mouse aim at target  •  Tab cycle targets  •  ${counter} countermeasure  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${autoFire} auto-target  •  ${roll} roll to dodge`,
     station: `${BINDINGS.dock.label} dock  •  Hub: move between tabs  •  press to act  •  ${BINDINGS.dock.label} undocks`,
     gate: `${BINDINGS.starmap.label} open Star Map  •  Select destination  •  Jump to travel between systems`,
     tutorialFlight: `Follow the yellow nav arrow to the bad reading. ${forwardSecond ? `${forwardFirst} / ${forwardSecond}` : forwardFirst} thrusts, ${yaw} steer, and the mouse aims.`,
@@ -94,8 +94,8 @@ function buildKbmPromptsRaw(state) {
   if (scheme === 'pilot') {
     return {
       ...classic,
-      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  ${fire} fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${roll} roll  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
-      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Hold ${fire} to fire  •  ${bomb} bomb  •  ${bombCycle} cycle bombs  •  ${roll} roll to dodge`,
+      flight: `${forwardFirst} thrust  •  ${brake} or ${reverse} brake  •  ${yaw} turn  •  Mouse aim  •  Hold ${fire} to fire  •  ${mine} select · hold to use  •  ${autoFire} auto-target  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  ${seed} pin  •  ${roll} roll  •  ${boost} boost  •  Tab cycle targets  •  ${mapChart}`,
+      combat: `${autoFire} auto-target (guns track lock)  •  Right mouse: telekinesis  •  ${tether} Rope: tap to latch, tap again to let go  •  ${shove} shove  •  Hold ${fire} to fire  •  ${bomb} bomb, again to detonate  •  ${bombCycle} cycle bombs  •  ${roll} roll to dodge`,
       tutorialFlight: `Follow the yellow nav arrow. ${forwardFirst} thrusts; ${brake} or ${reverse} brakes; ${yaw.replace(' ', '/')} turns; mouse aims; ${tether} Rope: tap to latch, tap again to let go.`,
       firstFlight: `${forwardFirst} thrusts. ${brake} or ${reverse} brakes to a stop. ${yaw} turn. Mouse aims.`,
       firstCombat: `Hold ${fire} to fire. ${tether} Rope: tap to latch, tap again to let go. ${shove} shove. ${autoFire} toggles auto-target.`,
@@ -109,26 +109,29 @@ function padGlyph(action) {
 }
 
 function buildPadPrompts() {
+  const fire = padGlyph('fire');
+  const heldFire = fire && `Hold ${fire} to fire`;
+  const target = padGlyph('cycleTarget');
   return Object.freeze(Object.fromEntries(Object.entries({
-  flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
+  flight: `Left stick fly  •  Right stick aim  •  ${heldFire}  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
   mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
-  combat: `Hold ${padGlyph('fire')} to fire  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
+  combat: `${heldFire}  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb, again to detonate  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,
   gate: `${padGlyph('map')} open Star Map  •  Select destination  •  Jump to travel between systems`,
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
   tutorialMine: `The Hitch is armed: ${padGlyph('fire')} fires the Pulse Laser S. Hold ${padGlyph('mine')} on the marked rock to mine the mass reading, then collect the drift.`,
   tutorialDock: `Follow the cyan station arrow. Press ${padGlyph('dock')} at the dock prompt. Bring the 47-A sample back before someone edits it out.`,
   firstFlight: 'Left stick flies. Right stick aims.',
-  firstCombat: `Hold ${padGlyph('fire')} to fire. ${padGlyph('cycleTarget')} cycles targets.`,
+  firstCombat: [heldFire && `${heldFire}.`, target && `${target} cycles targets.`].filter(Boolean).join(' ') || 'Right stick aims.',
   firstStation: `Review Departure Check before ${padGlyph('dock')} undocks.`,
   firstGate: `Open the Star Map with ${padGlyph('map')}. Plot a gate route.`,
   }).map(([key, line]) => [key, dropUnboundHints(line)])));
 }
 
 const TOUCH_PROMPTS = Object.freeze({
-  flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
+  flight: 'Left side: drag to fly  •  Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
   mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
-  combat: 'Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go  •  flick the left side sideways twice to dodge',
+  combat: 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the left side sideways twice to dodge',
   station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
   gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setGamepadPromptBindings } from '../src/ui/bindings.js';
+import { GAMEPAD_DEFAULT_BINDINGS } from '../src/systems/gamepad.js';
 
 import {
   CONTROL_PROMPTS,
@@ -10,9 +12,9 @@ import {
 // The keyboard families teach the live bindings. The Line phrase is exactly "Rope: tap to latch, tap again to let go"
 // (director 2026-11-23). Unbound verbs are omitted, so the strings follow the keys that are bound now.
 const CLASSIC_KBM = Object.freeze({
-  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  G select · hold to use  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
+  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  G select · hold to use  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
-  combat: 'Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Space roll to dodge',
+  combat: 'Hold LMB to fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb, again to detonate  •  Space roll to dodge',
   station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. W / Up thrusts, A D steer, and the mouse aims.',
@@ -27,8 +29,8 @@ const CLASSIC_KBM = Object.freeze({
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   pilot: Object.freeze({
-    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
-    combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Hold LMB to fire  •  4 bomb  •  Space roll to dodge',
+    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  Hold LMB to fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  Space roll  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
+    combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Hold LMB to fire  •  4 bomb, again to detonate  •  Space roll to dodge',
     tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Rope: tap to latch, tap again to let go.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
     firstCombat: 'Hold LMB to fire. F Rope: tap to latch, tap again to let go. 2 shove.',
@@ -39,9 +41,9 @@ const SCHEME_OVERRIDES = Object.freeze({
 // the pause button Menu and the Massline A; a connected PlayStation pad reads its own glyphs at runtime.
 const PRESERVED_NON_KBM = Object.freeze({
   gamepad: Object.freeze({
-    flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB roll  •  L3 boost  •  → brake  •  B shove  •  LB + A countermeasure  •  LT Rope: tap to latch, tap again to let go  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → More → Mission Log',
+    flight: 'Left stick fly  •  Right stick aim  •  Hold RT to fire  •  ← mine / selected Site beam  •  RB roll  •  L3 boost  •  → brake  •  B shove  •  LB + A countermeasure  •  LT Rope: tap to latch, tap again to let go  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → More → Mission Log',
     mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  LB + R3 next signal',
-    combat: 'Hold RT to fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb  •  RB roll to dodge  •  Menu pause',
+    combat: 'Hold RT to fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb, again to detonate  •  RB roll to dodge  •  Menu pause',
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
     gate: 'View open Star Map  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Left stick flies and right stick aims.',
@@ -53,9 +55,9 @@ const PRESERVED_NON_KBM = Object.freeze({
     firstGate: 'Open the Star Map with View. Plot a gate route.',
   }),
   touch: Object.freeze({
-    flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
+    flight: 'Left side: drag to fly  •  Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
     mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
-    combat: 'Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go  •  flick the left side sideways twice to dodge',
+    combat: 'Hold the right side to fire, drag to aim  •  Rope key: tap to rope, tap again to let go  •  Tap Bomb again to detonate  •  Flick the left side sideways twice to dodge',
     station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
     gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
     tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',
@@ -96,7 +98,20 @@ test('Pilot prompts contain no rejected pursuit-slot teaching; a stored helm-ass
   }
 });
 
-test('classic, gamepad, and touch prompt families remain unchanged', () => {
+test('held-fire and detonation hints follow the live pad and omit an unbound trigger', () => {
+  try {
+    setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, fire: ['alt'], bomb: ['r2'] });
+    for (const key of ['firstCombat', 'combat', 'flight']) assert.match(controlPrompt(key, 'gamepad'), /Hold Y to fire/);
+    assert.match(controlPrompt('combat', 'gamepad'), /RT bomb, again to detonate/);
+    setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, fire: [], bomb: [] });
+    for (const key of ['firstCombat', 'combat', 'flight']) {
+      const words = controlPrompt(key, 'gamepad');
+      assert.doesNotMatch(words, /Hold  |to fire|again to detonate|LMB/);
+    }
+  } finally { setGamepadPromptBindings(null); }
+});
+
+test('classic, gamepad, and touch prompts show the current controls', () => {
   assert.deepEqual(CONTROL_PROMPTS.kbm, CLASSIC_KBM);
   assert.deepEqual(CONTROL_PROMPTS.gamepad, PRESERVED_NON_KBM.gamepad);
   assert.deepEqual(CONTROL_PROMPTS.touch, PRESERVED_NON_KBM.touch);

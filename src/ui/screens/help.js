@@ -102,7 +102,7 @@ function livePowersLabel(state) {
 // renders the dual Xbox/PlayStation register, a remapped map names each action's current button,
 // and an action with no button says so honestly instead of printing a phantom one.
 export const GAMEPAD_ROW_ACTIONS = Object.freeze([
-  ['Fire', 'fire', (g) => g],
+  ['Hold to fire', 'fire', (g) => g],
   ['Mine beam', 'mine', (g) => g],
   ['Boost', 'boost', (g) => g],
   // G18-02: the overflow verbs are the wheel's slices; hold-Y names the wheel itself.
@@ -112,7 +112,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Accept / confirm', 'accept', (g) => g],
   ['Rope', 'massline', (g) => g],
   ['Countermeasure', 'countermeasure', (g) => g],
-  ['Bomb (selected bomb)', 'bomb', (g) => g],
+  ['Bomb (press again to detonate)', 'bomb', (g) => g],
   ['Cycle bombs', 'cycleBomb', (g) => g],
   ['Target enemy (Tab)', 'cycleTarget', (g) => g],
   ['Open chart', 'map', (g) => g],
@@ -151,8 +151,8 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
 // Gaps between action rows are the static ones above; see gamepadControlRows.
 const GAMEPAD_ROW_ORDER = Object.freeze([
   'Fly (yaw + throttle)', 'Aim weapons',
-  'Fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove: blasts things back', 'Accept / confirm',
-  'Rope', 'Countermeasure', 'Bomb (selected bomb)', 'Cycle bombs',
+  'Hold to fire', 'Mine beam', 'Boost', 'Context wheel (hold: aim a slice, release to choose)', 'Brake / full stop', 'Shove: blasts things back', 'Accept / confirm',
+  'Rope', 'Countermeasure', 'Bomb (press again to detonate)', 'Cycle bombs',
   'Target enemy (Tab)', 'Open chart', 'Open codex', 'Open mission log', 'Pause', 'Dock / activate',
   'Cancel / back', 'Station tab: previous', 'Station tab: next', 'Travel burn', 'Auto-target',
   'Cloak', 'Cruise drive',
