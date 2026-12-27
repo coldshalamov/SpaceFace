@@ -1521,7 +1521,6 @@ export const fields = {
       rt.lastDenial = { kind, reason: 'cooldown', at: now, readyAt: cd };
       this.bus.emit('fields:deployDenied', { kind, reason: 'cooldown', readyAt: cd });
       powerOutcome(this.bus, state, kind === 'well' ? 'pull' : 'shove', 'cooldown', { readyAt: cd });
-      this.bus.emit('toast', { text: `${kind === 'well' ? 'Pull' : 'Shove'} recharging — ${Math.ceil(cd - now)}s`, kind: 'warn', ttl: 1.6 });
       return;
     }
 

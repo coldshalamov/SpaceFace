@@ -372,8 +372,10 @@ test('cap: deploying while live collapses the old seed (seed_replaced) and never
 });
 
 // ── 6. cooldown enforcement ───────────────────────────────────────────────────────────────
-test('cooldown: deny with receipt + toast during cooldown, allow after', () => {
+test('cooldown: answer once through the power HUD during cooldown, allow after', () => {
   const t = boot(9106);
+  const replies = [];
+  t.bus.on('presentation:powerOutcome', p => { if (!p.accepted) replies.push([p.power, p.result, p.readyAt]); });
   deployNow(t);
   assert(runUntil(t, () => t.state.massSeed.phase === 'idle', TICKS.travel + TICKS.anchor + TICKS.collapse + 30));
   const readyAt = t.state.player.massSeed.cooldownUntil;
@@ -385,7 +387,8 @@ test('cooldown: deny with receipt + toast during cooldown, allow after', () => {
   assert.equal(t.state.massSeed.lastDenial.reason, 'cooldown');
   assert.equal(t.state.massSeed.lastDenial.readyAt, readyAt);
   assert.equal(eventsNamed(t, 'massSeed:deployed').length, 1, 'still only the first deploy');
-  assert(eventsNamed(t, 'toast').some((e) => /recharging/i.test(e.p && e.p.text || '')), 'player-facing cooldown toast');
+  assert.deepEqual(replies, [['pin', 'cooldown', readyAt]]);
+  assert.equal(eventsNamed(t, 'toast').some(e => /recharging/i.test(e.p?.text)), false, 'no duplicate number over the power strip');
   assert.equal(t.state.entityList.filter((e) => e.type === 'massSeed').length, 0);
 
   runUntil(t, () => t.state.simTime >= readyAt, TICKS.cooldown + 10);

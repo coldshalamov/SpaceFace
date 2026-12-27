@@ -40,7 +40,7 @@ import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTrigge
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
   chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
-  POWER_ABILITIES, POWER_VERBS, POWER_TINTS, bombUsesCharge, heldPower, playerImpulseCharges,
+  POWER_ABILITIES, POWER_VERBS, POWER_TINTS, bombUsesCharge, heldPower,
   powerUsesReleasePreview, resolveRigTarget,
 } from '../systems/powerVerbs.js';
 import { MASS_SEED_DEF } from './massSeed.js';
@@ -494,8 +494,7 @@ function planPin(state, player, rail) {
 function planChargeThrow(state, player) {
   const hull = player;
   const throwCd = Math.max(0, numberOr(hull.data && hull.data.impulseCharges && hull.data.impulseCharges.throwCdT));
-  const blocked = playerImpulseCharges(state) <= 0 ? 'No impulse charges in cargo'
-    : throwCd > 0 ? `Arming — ${Math.ceil(throwCd)}s` : null;
+  const blocked = throwCd > 0 ? 'Recharging' : null;
   const plan = chargeThrowPlan(state, player);
   // A01-05 Wide Bore: the thrown plate stamps this scale at the throw; draw the resolved reach.
   const def = { ...plan.def, radius: plan.def.radius * swarmFieldRadiusScale(state) * pilotPowerReachScale(state) };

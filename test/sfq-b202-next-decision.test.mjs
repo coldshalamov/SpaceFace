@@ -24,14 +24,14 @@ test('SFQ-B202 a quiet cluster says nothing and a critical hull says break off',
   );
 });
 
-test('SFQ-B202 shield, empty ordnance, and the governed mark speak in that order (no gun-hot line: player heat deleted)', () => {
+test('SFQ-B202 shield danger speaks, an empty secondary or heavy trigger never masks a power caption', () => {
   assert.equal(nextFlightDecision({ ...QUIET, shield: 0 }), 'Shield down — protect the hull');
   assert.equal(nextFlightDecision({ ...QUIET, shield: 1 }), '');
   assert.equal(nextFlightDecision({ ...QUIET, shieldMax: 0, shield: 0, heat: 0.76 }), '', 'a stray heat field words nothing: the reading is retired');
   assert.equal(nextFlightDecision({ ...QUIET, heat: 0.99 }), '');
   assert.equal(
     nextFlightDecision({ ...QUIET, ordnance: { beam: { state: 'ready' }, rack: { state: 'empty', consumable: true } } }),
-    'Out of ordnance — restock',
+    '',
   );
   assert.equal(nextFlightDecision({ ...QUIET, speed: 103, speedRef: 100 }), '');
   assert.equal(nextFlightDecision({ ...QUIET, speed: 102, speedRef: 100 }), '');
@@ -45,12 +45,13 @@ test('a loaded production rail stays quiet when the detonate command has no depl
     entityList: [player], player: { cargo: { items: { cmdty_impulse_charge: 3 } } }, fields: {},
     bombs: { rack: { cells: [{ id: 'bomb_frag', count: 2 }] }, selectedId: 'bomb_frag' } };
   const model = readClusterModel(state, player);
-  // SHOVE carries the detonate since the five powers (2026-10-22): with nothing armed its key is the
-  // repulsor, ready — never an empty consumable that could nag for a restock.
+  // Shove and Bomb stay independent even with no detonation target.
   assert.equal(model.ordnance[String(POWER_SLOT.shove)].state, 'ready');
-  assert.equal(model.ordnance[String(POWER_SLOT.shove)].consumable, undefined);
   assert.equal(nextFlightDecision(model), '');
   state.player.cargo.items.cmdty_impulse_charge = 0;
   state.bombs.rack.cells[0].count = 0;
-  assert.match(nextFlightDecision(readClusterModel(state, player)), /restock/);
+  const dry = readClusterModel(state, player);
+  assert.equal(dry.ordnance[POWER_SLOT.bomb].state, 'empty');
+  assert.match(dry.ordnance[POWER_SLOT.bomb].tip, /rearm at Shipworks/);
+  assert.equal(nextFlightDecision(dry), '');
 });

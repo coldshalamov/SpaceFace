@@ -341,11 +341,6 @@ export const massSeed = {
     if (now < ps.cooldownUntil) {
       ms.lastDenial = { reason: 'cooldown', at: now, readyAt: ps.cooldownUntil };
       this.bus.emit('massSeed:deployDenied', { reason: 'cooldown', readyAt: ps.cooldownUntil });
-      this.bus.emit('toast', {
-        text: `Pin recharging — ${Math.ceil(ps.cooldownUntil - now)}s`,
-        kind: 'warn',
-        ttl: 1.6,
-      });
       powerOutcome(this.bus, state, 'pin', 'cooldown', { readyAt: ps.cooldownUntil });
       return;
     }

@@ -37,7 +37,7 @@ import {
 } from '../combat/shockwaveSweep.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks } from '../core/entity.js';
-import { bombCommand } from '../data/impulseChargeReadModel.js';
+import { bombCommand, emptyOrdnanceHint } from '../data/impulseChargeReadModel.js';
 import { FIELD_COUPLING } from '../data/fields.js';
 import {
   integrateBombDrift, sweptBombContact, compareBombEntityIds, bombSurfaceFalloff,
@@ -766,7 +766,7 @@ export const bombs = {
         if (rt.selectedId) {
           // Dropping the last unit advances the selection before Echo is queued.
           const payloadId = rt.selectedId;
-          const dropped = this.drop(player, payloadId, state);
+          const dropped = this.drop(player, payloadId, state, { reportsOutcome: true });
           const readyAt = Math.max(rt.cooldownUntil || 0, rt.cooldowns[payloadId] || 0);
           const result = dropped ? 'dropped' : readyAt > simNow(state) ? 'cooldown'
             : rt.rack.cells.some(c => c?.id === payloadId && c.count > 0) ? 'full' : 'empty';
@@ -785,7 +785,6 @@ export const bombs = {
           }
         } else {
           powerOutcome(this.bus, state, 'bomb', 'empty');
-          this.bus.emit('toast', { text: 'Bomb rack empty — rearm at a station shipworks.', kind: 'info', ttl: 1.6 });
         }
       }
     }
@@ -828,7 +827,7 @@ export const bombs = {
     const charges = playerImpulseCharges(state);
     if (!loaded.length && charges <= 0) {
       this.bus.emit('bombs:denied', { reason: 'empty_rack' });
-      this.bus.emit('toast', { text: 'Bomb rack empty — rearm at a station shipworks.', kind: 'info', ttl: 1.6 });
+      this.bus.emit('toast', { text: emptyOrdnanceHint(state), kind: 'warn', channel: 'combat', ttl: 2, silent: true });
       return null;
     }
     // The charge leads (it is the default ordnance while aboard), then the loaded cells in rack order.
@@ -1097,9 +1096,9 @@ export const bombs = {
     this._targets.sort(compareBombEntityIds);
   },
 
-  /** A press that did not drop. Other ships stay silent — their bay is not the player's. */
-  _notePlayerBombRefusal(owner, state, text) {
-    if (!owner || !state || owner.id !== state.playerId || !this.bus) return;
+  /** The flight key already publishes one power outcome. Only direct drops need a separate answer. */
+  _notePlayerBombRefusal(owner, state, opts, text) {
+    if (opts?.reportsOutcome || opts?.echo || !owner || !state || owner.id !== state.playerId || !this.bus) return;
     this.bus.emit('toast', { text, kind: 'info', ttl: 1.6 });
   },
 
@@ -1123,14 +1122,14 @@ export const bombs = {
       cell = rt.rack.cells.find((c) => c && c.id === payloadId && c.count > 0) || null;
       if (!cell) {
         this.bus.emit('bombs:denied', { ownerId: owner.id, reason: 'not_loaded', payloadId });
-        this._notePlayerBombRefusal(owner, state, 'That bomb is not loaded');
+        this._notePlayerBombRefusal(owner, state, opts, 'That bomb is not loaded');
         return null;
       }
     }
     let bay = isPlayer ? rt : this._ownerCooldowns.get(owner.id);
     if (!bay) this._ownerCooldowns.set(owner.id, bay = { cooldownUntil: 0, cooldowns: {} });
     if (!echo && now < Math.max(bay.cooldownUntil || 0, bay.cooldowns[payloadId] || 0)) {
-      this._notePlayerBombRefusal(owner, state, 'Bomb bay cycling');
+      this._notePlayerBombRefusal(owner, state, opts, 'Bomb bay cycling');
       return null;
     }
     let owned = 0, total = 0;
@@ -1142,7 +1141,7 @@ export const bombs = {
     if (owned >= BOMB_DRIFT.maxActive || total >= BOMB_DRIFT.maxWorldActive) {
       const reason = owned >= BOMB_DRIFT.maxActive ? 'bay_full' : 'world_full';
       this.bus.emit('bombs:denied', { ownerId: owner.id, reason });
-      this._notePlayerBombRefusal(owner, state, reason === 'world_full'
+      this._notePlayerBombRefusal(owner, state, opts, reason === 'world_full'
         ? 'The field is full of armed ordnance — wait for one to finish'
         : 'Bomb bay full — trigger armed ordnance or let its fuze finish.');
       return null; // no cooldown, no eviction, no free explosion

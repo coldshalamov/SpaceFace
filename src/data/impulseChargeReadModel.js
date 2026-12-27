@@ -6,6 +6,17 @@ import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULE_BY_ID } from './modules.js';
 import { powerPressPoint } from './powerVerbBindings.js';
+import { isSwarmRun } from '../core/runState.js';
+
+// A Swarm draft supplies new charges. Adventure pilots can refill a fitted
+// rack at Shipworks or buy loose impulse charges even without a fitted rack.
+export function emptyOrdnanceHint(state) {
+  if (isSwarmRun(state?.run)) return 'No charges — more next round';
+  const cells = state?.bombs?.rack?.cells;
+  return Array.isArray(cells) && cells.some(cell => cell?.id)
+    ? 'Bomb rack empty — rearm at Shipworks'
+    : 'No impulse charges — buy at a market';
+}
 
 export function arsenalTimeS(state) {
   if (Number.isFinite(state?.simTime)) return state.simTime;

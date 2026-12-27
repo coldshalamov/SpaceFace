@@ -4,7 +4,7 @@ import { telekinesisPrompt } from './controlPrompts.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
-import { armedOrdnanceCounts, countArmedBombs, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
+import { armedOrdnanceCounts, countArmedBombs, emptyOrdnanceHint, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
 import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { bombUsesCharge, playerImpulseCharges } from '../systems/powerVerbs.js';
@@ -466,17 +466,17 @@ export function readBombBayModel(state, nowS, bay = null) {
         state: locked ? 'locked' : 'empty',
         cooldownMs: 0, deployed, armedCount, fields,
         badge: 'BAY',
-        why: locked ? 'Undock to use the bay' : `${dry.name} empty — restock at a station shipworks`,
+        why: locked ? 'Undock to use the bay' : emptyOrdnanceHint(state),
         description: `${dry.name} ×0. ${dry.sentence} ${armedCount} armed; ${fields} active fields. Friendly fire applies.`,
       };
     }
     return {
       name: 'Bomb', glyph: 'weapon',
       state: locked ? 'locked' : 'empty',
-      unowned: true,
+      unowned: !liveSwarmRail(state),
       cooldownMs: 0, deployed, armedCount, fields,
       badge: 'RACK EMPTY',
-      why: locked ? 'Undock to use charges' : 'No charges fitted',
+      why: locked ? 'Undock to use charges' : emptyOrdnanceHint(state),
       description: FLIGHT_POWER_COPY[4].caption,
     };
   }

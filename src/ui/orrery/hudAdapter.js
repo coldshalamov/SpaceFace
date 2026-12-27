@@ -18,6 +18,7 @@ import { flightOptics } from '../../presentation/flightOptics.js';
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
+import { emptyOrdnanceHint } from '../../data/impulseChargeReadModel.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
 import { controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
@@ -282,7 +283,6 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       arsenalId,
     };
     entry.iconOnly = false;
-    if (isBomb) entry.consumable = true;
     if (r.live === true) entry.live = true;
     const progress = tracker?.(slot.index, r);
     if (st === 'cooldown') {
@@ -635,6 +635,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     lastSimTime = now;
     if (step >= 0 && step <= CLOCK_LEAP_S) return step;
     refusedUntil.clear();
+    if (step < 0) clearPowerCaption();
     struckAt = -Infinity;
     ordnance = null;
     cluster.rebase();
@@ -690,17 +691,19 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     showPowerCaption(shown);
   };
 
+  const clearPowerCaption = () => {
+    if (captionTimer) clearTimeout(captionTimer);
+    captionTimer = activeCaption = null;
+    captionUntilWall = 0;
+    cluster.setPowerCaption?.(null);
+  };
+
   const showPowerCaption = (shown) => {
     const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     activeCaption = shown;
     captionUntilWall = nowWall + POWER_CAPTION_DURATION_MS;
     if (captionTimer) clearTimeout(captionTimer);
-    captionTimer = setTimeout(() => {
-      captionTimer = null;
-      activeCaption = null;
-      captionUntilWall = 0;
-      cluster.setPowerCaption?.(null);
-    }, POWER_CAPTION_DURATION_MS);
+    captionTimer = setTimeout(clearPowerCaption, POWER_CAPTION_DURATION_MS);
     cluster.setPowerCaption?.(activeCaption);
   };
 
@@ -765,6 +768,9 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   const met = new Set();
   const unmet = new Set();
   const offStarted = bus?.on?.('run:started', () => {
+    clearPowerCaption();
+    firingUntil.clear();
+    refusedUntil.clear();
     painted = null;
     arrivingUntil = -Infinity;
     met.clear();
@@ -798,22 +804,29 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       if (at < nextReadyAt) nextReadyAt = at;
     }
   };
-  // Refusals the matter tools publish reach the pilot as a toast and as the Pull tip's last line.
+  // Each press gets one answer. The touch deck hides the desktop caption strip.
   const offOutcome = bus?.on?.('presentation:powerOutcome', p => {
     const slot = VERB_TO_SLOT[p?.power];
     if (!slot || p.ownerId !== state.playerId) return;
     ordnance = null; // publish the outcome on this frame, even if no input is held
     refusedUntil.delete(slot);
     if (p.accepted) {
+      if (activeCaption?.result && activeCaption.power === p.power) clearPowerCaption();
       if (slot !== 5) firingUntil.set(slot, performance.now() + FLASH_DURATION_MS);
       triggerPowerCaption(state, slot);
     } else {
       firingUntil.delete(slot);
-      const text = { miss: 'Miss', immune: 'Immune', cooldown: 'Recharging',
-        empty: 'Out of ammo', full: 'Bay full', busy: 'Unavailable' }[p.result];
+      const text = p.power === 'bomb' && p.result === 'empty' ? emptyOrdnanceHint(state)
+        : { miss: 'Miss', immune: 'Immune', cooldown: 'Recharging', full: 'Too many active — wait a moment', busy: 'Unavailable' }[p.result];
       // A miss was a real attempt; everything else here is a power that could not answer.
-      if (text && p.result !== 'miss' && Number.isFinite(state.simTime)) refusedUntil.set(slot, state.simTime + REFUSED_S);
-      if (text) showPowerCaption({ power: p.power, name: FLIGHT_POWER_COPY[slot].name, text });
+      if (!text) return;
+      const readyAt = p.result === 'cooldown' && Number.isFinite(p.readyAt) ? p.readyAt : Infinity;
+      if (p.result !== 'miss' && Number.isFinite(state.simTime)) refusedUntil.set(slot, Math.min(readyAt, state.simTime + REFUSED_S));
+      const name = FLIGHT_POWER_COPY[slot].name;
+      if (document.documentElement?.dataset?.sfMobileFlight === '1') {
+        const ttl = Math.min(1.6, Math.max(.4, readyAt - state.simTime));
+        bus.emit('toast', { text: p.result === 'empty' ? text : `${name} · ${text}`, channel: 'combat', kind: 'warn', ttl, silent: true });
+      } else showPowerCaption({ power: p.power, name, text, result: p.result, readyAt, tick: p.tick });
     }
   });
   let lastDenial = null;
@@ -856,11 +869,6 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       }
       linePressed = firingEdge;
 
-      if (activeCaption && nowWall >= captionUntilWall) {
-        activeCaption = null;
-        captionUntilWall = 0;
-      }
-
       let firingExpired = false;
       if (firingUntil.size) for (const [idx, until] of firingUntil) {
         if (nowWall >= until) {
@@ -893,6 +901,9 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         || claimedDigits !== lastClaimedDigits || liveState.simTime >= nextReadyAt) {
         refreshOrdnance(liveState, held, nowWall, claimedDigits);
       }
+      if (activeCaption && (nowWall >= captionUntilWall || liveState.simTime >= activeCaption.readyAt
+        || ((activeCaption.result === 'empty' || activeCaption.result === 'cooldown') && liveState.tick > activeCaption.tick
+          && ['ready', 'armed'].includes(ordnance[VERB_TO_SLOT[activeCaption.power]]?.state)))) clearPowerCaption();
       fillCluster(model, liveState, p, ordnance, tether, false);
       model.speed = fightGlassOn(liveState, root) ? null : Math.hypot(finite(p.vel?.x), finite(p.vel?.z));
       model.moreKey = moreKey(liveState);

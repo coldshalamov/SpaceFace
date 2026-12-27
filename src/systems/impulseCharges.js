@@ -1585,13 +1585,12 @@ export const impulseCharges = {
     // The arming gap between throws was a silent no-op; say why instead of eating the press.
     if (rt.throwCdT > 0) {
       powerOutcome(this.bus, state, 'bomb', 'cooldown', { readyAt: simNow(state) + rt.throwCdT });
-      this.bus.emit('toast', { text: `Charge arming — ${Math.ceil(rt.throwCdT)}s`, kind: 'warn', ttl: 1.6 });
       return;
     }
     if (player.flags && player.flags.docked) return;
     if (state.ui && state.ui.screenStack && state.ui.screenStack.length > 0) return;
 
-    // The shortage answer needs nothing spatial — check the hold before planning the throw so a
+    // The shortage answer needs nothing spatial — check stock before planning the throw so a
     // bare press can never die on the hull's motion shape.
     const have = Number(state.player && state.player.cargo && state.player.cargo.items
       && state.player.cargo.items[CHARGE_COMMODITY]) || 0;
@@ -1599,13 +1598,11 @@ export const impulseCharges = {
     const nextStock = ordnanceChargeDebit(have, { accepted: true, alreadyPaid });
     if (alreadyPaid || nextStock === have) {
       if (!alreadyPaid) powerOutcome(this.bus, state, 'bomb', 'empty');
-      if (!alreadyPaid) this.bus.emit('toast', { text: 'No impulse charges in cargo', kind: 'error', ttl: 2 });
       return;
     }
     const consumed = removeCargo(state, CHARGE_COMMODITY, 1);
     if (consumed <= 0) {
       powerOutcome(this.bus, state, 'bomb', 'empty');
-      this.bus.emit('toast', { text: 'No impulse charges in cargo', kind: 'error', ttl: 2 });
       return;
     }
     rt.debitedThrowTick = state.tick;

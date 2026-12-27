@@ -174,7 +174,7 @@ test('depletion advances in socket order, not back to the first loaded socket', 
   } finally { t.close(); }
 });
 
-test('a drop consumes one loaded unit; a dry rack refuses the verb and toasts once per press', () => {
+test('a drop consumes one loaded unit; a dry rack answers the power HUD once per press', () => {
   const t = rackScenario();
   try {
     const frag = t.cell('bomb_frag'), full = frag.count;
@@ -189,13 +189,16 @@ test('a drop consumes one loaded unit; a dry rack refuses the verb and toasts on
     assert.equal(t.cell('bomb_frag').count, 0);
     assert.equal(t.cell('bomb_frag').id, 'bomb_frag', 'a dry socket keeps its fit for dock-side restock');
     assert.equal(t.state.bombs.selectedId, 'bomb_goo');
-    // Drain the rack entirely: the verb answers with a toast and drops nothing.
+    // Drain the rack entirely. The visor gets one refusal and no competing toast.
+    const answers = [];
+    t.bus.on('presentation:powerOutcome', p => answers.push([p.power, p.result]));
     t.state.bombs.rack.cells[1].count = 0;
     const droppedBefore = t.dropped.length, toastsBefore = t.toasts.length;
     t.press('dropBomb'); t.tick(1);
     assert.equal(t.dropped.length, droppedBefore, 'no bomb spawned from an empty rack');
     assert.equal(t.state.bombs.selectedId, null);
-    assert.ok(t.toasts.slice(toastsBefore).some((x) => /rack empty/i.test(x.text)));
+    assert.deepEqual(answers, [['bomb', 'empty']]);
+    assert.equal(t.toasts.length, toastsBefore);
     // The player cannot reach unfitted ordnance directly either.
     assert.equal(t.sys.drop(t.player, 'bomb_emp', t.state), null);
     assert.ok(t.denied.some((d) => d.reason === 'not_loaded' && d.payloadId === 'bomb_emp'));

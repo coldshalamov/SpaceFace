@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { powerOutcome } from '../src/systems/powerVerbs.js';
+import { admitReceipt } from '../src/ui/hudAttention.js';
 import { mountOrreryCluster, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
@@ -223,6 +225,73 @@ test('miss, immunity and cooldown cancel the flash and give distinct captions', 
       assert.doesNotMatch(socketOf(root, 'Shove').className, /is-firing/);
       assert.ok(findAll(root, n => n.textContent === label).length, label);
     }
+  } finally { mounted.dispose(); t.restore(); }
+});
+
+test('a dry Bomb only speaks on request, names the live supply, and retires on refill or recovery', () => {
+  const t = installDom();
+  const state = fixture();
+  const player = state.entities.get(state.playerId);
+  player.hull = player.hullMax = 100;
+  state.entityList = [player];
+  state.player.cargo.items.cmdty_impulse_charge = 0;
+  state.bombs.rack.cells[0].count = 0;
+  const bus = createBus(), toasts = [];
+  bus.on('toast', p => toasts.push(p));
+  const root = t.doc.createElement('div');
+  const mounted = mountOrreryCluster(root, state, { bus });
+  const caption = () => findAll(root, n => n.className === 'orr-visor__caption-text')[0].textContent;
+  const update = () => mounted.update(state, player, true);
+  const send = (result, readyAt = null) => {
+    state.tick++;
+    powerOutcome(bus, state, 'bomb', result, { readyAt });
+    update();
+  };
+  try {
+    update();
+    assert.equal(caption(), '');
+    send('empty');
+    assert.match(caption(), /rearm at Shipworks/);
+    assert.equal(findAll(root, n => n.className === 'orr-cluster__next')[0].hidden, true);
+    state.bombs.rack.cells = [null];
+    send('empty');
+    assert.match(caption(), /No impulse charges.*market/);
+    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 6 };
+    bus.emit('run:started', state.run);
+    assert.equal(caption(), '');
+    send('empty');
+    assert.match(caption(), /No charges.*next round/);
+    assert.match(readOrdnanceModel(state)['4'].tip, /next round/);
+    assert.notEqual(readOrdnanceModel(state)['4'].hidden, true, 'a replenishable Swarm slot stays reachable');
+    state.player.cargo.items.cmdty_impulse_charge = 3;
+    state.tick++;
+    update();
+    assert.equal(caption(), '', 'the refill ends the warning');
+    send('cooldown', state.simTime + .15);
+    assert.equal(caption(), 'Recharging');
+    state.simTime += .15;
+    update();
+    assert.equal(caption(), '', 'an expired cooldown never masks a ready power');
+    send('thrown');
+    send('full');
+    assert.match(caption(), /Too many active/);
+    send('thrown');
+    assert.doesNotMatch(caption(), /Too many active/, 'success ends a prior refusal even once the lesson is spent');
+    assert.deepEqual(toasts, []);
+    t.doc.documentElement.dataset.sfMobileFlight = '1';
+    state.player.cargo.items.cmdty_impulse_charge = 0;
+    send('empty');
+    assert.equal(toasts.length, 1, 'the hidden desktop visor yields to one touch notice');
+    assert.match(toasts[0].text, /next round/);
+    assert.equal(admitReceipt({ ...toasts[0], combat: true, state }).admit, true);
+    for (const power of ['shove', 'pull', 'pin']) {
+      state.tick++;
+      powerOutcome(bus, state, power, 'cooldown', { readyAt: state.simTime + .75 });
+      const notice = toasts.at(-1);
+      assert.equal(notice.text, power[0].toUpperCase() + power.slice(1) + ' · Recharging');
+      assert.equal(notice.ttl, .75, 'a short cooldown should not linger on touch');
+    }
+    assert.equal(toasts.length, 4);
   } finally { mounted.dispose(); t.restore(); }
 });
 
