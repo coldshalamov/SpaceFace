@@ -2056,19 +2056,10 @@ export const traffic = {
       // adoption pass cannot see them. Re-adopt here before the next traffic tick can refresh a
       // stable salvage point to its new numeric wreck id. A restored roster is already exact:
       // heal its tracked hulls without adopting unrelated job-owned ships as extra traffic.
-      // Prune roster rows whose hull did not come back as a living ship/freighter;
-      // a pruned or empty roster re-opens adoption so sector traffic can heal.
-      let rosterPruned = false;
-      if (this._freighterRosterRestored === true && Array.isArray(this.state.traffic?.freighters)) {
-        const livingHulls = new Set();
-        for (const e of this.state.entityList || []) {
-          if (e && e.alive !== false && (e.type === 'ship' || e.type === 'freighter')) livingHulls.add(e.id);
-        }
-        const kept = this.state.traffic.freighters.filter((f) => f && livingHulls.has(f.id));
-        rosterPruned = kept.length !== this.state.traffic.freighters.length;
-        if (rosterPruned) this.state.traffic.freighters = kept;
-      }
-      const adoptMissing = this._freighterRosterRestored !== true || rosterPruned
+      // A row whose hull came back under another number follows its durable record; a changed or
+      // empty roster re-opens adoption so sector traffic can heal.
+      const rosterChanged = this._rebindRestoredFreighters();
+      const adoptMissing = this._freighterRosterRestored !== true || rosterChanged
         || !this.state.traffic?.freighters?.length;
       this._freighterRosterRestored = false;
       this._adoptRematerializedTraffic(sectorId, this._sectorStations(), { adoptMissing });
@@ -3381,8 +3372,9 @@ export const traffic = {
     let namedHolders;
     forEachLivingWorldActor(this.state, (e) => {
       if (e.type !== 'ship' || e.isPlayer || claimsTallyAssessor(e)) return;
-      if (!adoptMissing && !tracked.has(e.id)) return;
       const d = e.data || {};
+      // A spill's sweep tug has no roster row and its sweep is not saved: traffic takes it over.
+      if (!adoptMissing && !tracked.has(e.id) && d.plantsSweepSquad !== true) return;
       if (!d.trafficRole && !d.worldRecordId) return;
       // Only adopt freighters that look like traffic/convoy.
       if (!d.trafficRole && !(d.durable && d.worldRecordId)) return;

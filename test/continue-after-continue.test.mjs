@@ -21,6 +21,8 @@ test('a game that was loaded can be saved and loaded again, and again', async ()
     assert.equal(ok, true, `load refused: ${errors.join('; ')}`);
     const after = h.state.entities.get(h.state.playerId).pos;
     assert.ok(Math.hypot(after.x - pilot.x, after.z - pilot.z) < 0.01, 'the pilot is where they saved');
-    assert.deepEqual(tags(), tagged, 'every wreck and actor the world keeps a record of is still that one');
+    // The save may give a record to a body that had none yet; it never swaps or loses one.
+    const now = new Set(tags());
+    assert.deepEqual(tagged.filter((tag) => !now.has(tag)), [], 'every wreck and actor the world keeps a record of is still that one');
   }
 });

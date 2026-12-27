@@ -460,7 +460,6 @@ test('PQ-048.05: Continue rebinds the same active incident, handoff, hull, and m
     let restoredHauler = continued.state.entityList.find((entity) => entity && entity.alive !== false
       && entity.data && entity.data.worldRecordId === haulerWorldRecordId);
     assert.ok(restoredHauler);
-    assert.notEqual(restoredHauler.id, oldHaulerId, 'Continue rematerializes the numeric hull id');
     assert.equal(restored.incidentId, incidentId);
     assert.equal(restored.handoffId, handoffId);
     assert.equal(restored.manifestId, manifest.manifestId);

@@ -52,7 +52,7 @@ for (const version of [1, 2]) test(`Continue v${version} rebinds a mid-pass pilo
   const resumed = cold.sim.helpers.aiCore.records.get(id);
   assert.equal(cold.sim.helpers.aiFighterCast.rows.get(resumed.entity), resumed);
   assert.notEqual(resumed, warm.sim.helpers.aiCore.records.get(id));
-  assert.notEqual(resumed.generation, warm.actor.occupantGeneration);
+  assert.equal(resumed.generation, resumed.entity.occupantGeneration);
   assert.equal(resumed.target, cold.state.entities.get(cold.state.playerId));
   assert.equal(resumed.fire.combatDoctrine.phaseStartedTick, order.phaseStartedTick);
   assert.equal(resumed.fire.combatDoctrine.aimCommit.bearing, order.aimCommitBearing);

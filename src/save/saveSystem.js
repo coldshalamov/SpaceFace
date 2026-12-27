@@ -1147,8 +1147,6 @@ export const save = {
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = plainEntity(e, isPlayer, keepHeight);
       row.occupantGeneration = e.occupantGeneration ?? null;
-      // The save's own copy can carry a record tag the body never had in play.
-      if (row.data?.worldRecordId != null && live.data?.worldRecordId == null) row.recordTagFromSave = true;
       if (isPlayer && e._flightFrame && typeof e._flightFrame === 'object') {
         const frameTravel = {};
         if (Number.isFinite(e._flightFrame.travelCap)) frameTravel.travelCap = e._flightFrame.travelCap;
@@ -3351,7 +3349,6 @@ export const save = {
         for (const key of SAVED_RUNTIME_STAMP_KEYS) {
           if (key in d) subset[key] = clonePlain(d[key]);
         }
-        if (saved.recordTagFromSave) delete subset.worldRecordId; // needed to find its twin during the load, not after
         subset._stableKey = stableEntityKeyOf(saved);
         subset._occupantGeneration = Number.isSafeInteger(saved.occupantGeneration) ? saved.occupantGeneration : null;
         state.restoreRuntimeStamps.set(saved.id, subset);
@@ -4185,15 +4182,6 @@ export const save = {
       const entityIndex = state.entityIndex;
       if (entityIndex && entityIndex.__spacefaceEntityIndexV1) entityIndex._sourceLength = -1;
     }
-    if (restoreError == null && state.entities) {
-      // Respawned rounds are slot-bound but absent from the flight store's ordered
-      // span (admission is a live-spawn seam the restore bypasses): admit them so
-      // the first post-load tick flies and ages them exactly like straight play.
-      const flightStore = projectileStoreFor(state);
-      for (const entity of state.entities.values()) {
-        if (entity && entity.type === 'projectile' && entity.alive !== false) flightStore.admit(entity);
-      }
-    }
     if (restoreError == null && state.restoreRuntimeStamps instanceof Map && state.entities) {
       // Final stamp pass: owners that adopt or re-spawn bodies after the respawn loop
       // (traffic roster, tow sweep, scenario spawns) cannot leave runtime keys diverged.
@@ -4213,6 +4201,9 @@ export const save = {
         }
       }
     }
+    // The flight order remembers each round's life, so it is rebuilt last: a round listed before
+    // the stamps above would be dropped as a stranger and hang still for the first step.
+    if (restoreError == null && state.entityList) projectileStoreFor(state).restore(state.entityList, true);
     delete state.restoreEnvelopeRecordIds;
     delete state.restoreEnvelopeStations;
     delete state.restoreReservedEntityIds;

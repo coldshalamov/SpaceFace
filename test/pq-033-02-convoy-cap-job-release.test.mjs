@@ -74,7 +74,7 @@ function assignHauler(helpers, entity) {
   });
 }
 
-test('a cap refusal excludes the hull and job from autosave but only releases them on demotion', () => {
+test('a cap refusal keeps the record and job out of the autosave but only releases them on demotion', () => {
   const { state, helpers, world, npcJobs } = boot();
   state.world.currentSectorId = SECTOR;
   const kept = [];
@@ -110,7 +110,8 @@ test('a cap refusal excludes the hull and job from autosave but only releases th
   assert.ok(entities.some(e => e.id === kept[0].hull.id));
   assert.ok(jobs[kept[0].jobId]);
   assert.equal(records[refusedRecordId], undefined);
-  assert.ok(!entities.some(e => e.id === refused.id));
+  // The ledger has no room for it, but the pilot saw it: it comes back as passing traffic, jobless.
+  assert.ok(entities.some(e => e.id === refused.id));
   assert.equal(jobs[refusedJobId], undefined);
   assert.equal(refused.data.worldRecordId, refusedRecordId);
   assert.equal(refused.data.jobId, refusedJobId);

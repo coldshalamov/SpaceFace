@@ -53,7 +53,6 @@ test('Continue rebinds a station chase with its original clock and rejects a dif
   const savedStart = responding[0].data.ai.activity.startedTick;
   assert.ok((await host.reload(envelope, 'station-response')).ok);
   const resumed = Object.values(state.lawSecurity.incidents).find(row => row.id === incident.id);
-  assert.notEqual(attacker().id, oldId);
   assert.equal(resumed.attackerId, attacker().id);
   assert.equal(resumed.attackerGeneration, attacker().occupantGeneration);
   assert.deepEqual({ startedAt: resumed.startedAt, lastDamageAt: resumed.lastDamageAt,
@@ -77,7 +76,6 @@ test('Continue rebinds a station chase with its original clock and rejects a dif
   stale.data.lawSecurity.patrolPursuits.rows[0].attackerGeneration++;
   stale.checksum = fnv1a(JSON.stringify(stale.data));
   assert.ok((await host.reload(stale, 'lost-offender')).ok);
-  assert.notEqual(attacker().id, oldId);
   const restored = patrols();
   assert.equal(restored.length, responding.length);
   assert.equal(Object.keys(state.lawSecurity.incidents).length, 0);

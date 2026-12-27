@@ -89,10 +89,10 @@ test('JSON cold Continue preserves the next production sensor cadence, decision 
   assert.notEqual(cold.tactical.brain, stack);
   assert.notEqual(cold.state.entities.get(warm.actor.id), warm.actor);
   const coldActor = cold.state.entities.get(warm.actor.id);
-  assert.notEqual(coldActor.occupantGeneration, warm.actor.occupantGeneration, 'canonical restore issues a fresh physical life');
+  assert.equal(coldActor.occupantGeneration, warm.actor.occupantGeneration, 'Continue brings back the same physical life');
   const coldPerception = cold.tactical.inspect().perception;
   assert.equal(coldPerception[warm.actor.id].self.occupantGeneration, coldActor.occupantGeneration,
-    'the saved sensor actor is explicitly rebound to that fresh canonical life');
+    'the saved sensor actor is explicitly rebound to that life');
   assert.equal(coldPerception[warm.actor.id].tick, expectedPerception[warm.actor.id].tick,
     'rebinding never freshens the saved sensor timestamp');
   assert.deepEqual(cold.tactical.inspect().director, expectedDirector);
@@ -282,8 +282,8 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   assert.ok([...warm.tactical.brain.memory.byEntity.get(second.id).contacts.values()]
     .some((row) => row.id === warm.staleTarget.id), 'the other actor really remembers the target being removed');
   const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('remap-fixture')));
-  // Controlled saved-body fixture: omit the retired prefix body. The canonical restore now
-  // maps player3→1 and actor1→2. Old invalid2 must not invalidate the valid new actor2.
+  // Controlled saved-body fixture: omit the retired prefix body, so the pilot's old number is
+  // remapped onto the missing one's. Whatever pointed at the missing body must lose only that.
   envelope.data.entities.persistent = envelope.data.entities.persistent.filter((row) => row.id !== warm.staleTarget.id);
   envelope.data.physics = null; // Changed body set rebuilds native membership from canonical rows.
   envelope.checksum = fnv1a(JSON.stringify(envelope.data));
@@ -293,11 +293,10 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   assert.equal(cold.saver.loadEnvelope(envelope, 'remap-fixture'), true);
   const mapped = (id) => receipts.find((row) => row.saveId === id).entityId;
   const playerId = mapped(warm.player.id), actorId = mapped(first.id), secondId = mapped(second.id);
-  assert.equal(playerId, 1);
-  assert.equal(playerId, first.id, 'actual old player3→new1 chains through old actor1→new2');
-  assert.equal(actorId, warm.staleTarget.id, 'the valid new actor occupies rejected old target2');
+  assert.equal(playerId, warm.staleTarget.id, 'the pilot now wears the number of the body that did not come back');
+  assert.equal(actorId, first.id);
   const decision = cold.tactical.brain.lastDecisionByEntity.get(actorId);
-  assert.ok(decision, 'the valid follower is retained despite the stale OLD2/current actor2 collision');
+  assert.ok(decision, 'the valid follower is retained although its wingman lost a target');
   assert.equal(decision.entityId, actorId);
   assert.equal(decision.directive.memberId, actorId);
   assert.equal(decision.directive.focusTargetId, playerId);
@@ -308,6 +307,6 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   assert.equal(cold.tactical.brain.lastDecisionByEntity.has(secondId), false, 'stale target drops only its actual source actor cache');
   assert.equal(cold.tactical.brain.perceptionCache.has(secondId), false);
   const actor = cold.state.entities.get(actorId);
-  assert.notEqual(actor.occupantGeneration, first.occupantGeneration);
+  assert.equal(actor.occupantGeneration, first.occupantGeneration);
   assert.equal(cold.tactical.brain.perceptionCache.get(actorId).self.occupantGeneration, actor.occupantGeneration);
 });

@@ -51,7 +51,7 @@ async function checkRestore(speed) {
     // starting sector. The protected behaviour is reacquiring that promoted sector unchanged.
     assert.equal(state.world.currentSectorId, savedSectorId ?? 'sector_helios_prime', 'restored sector matches the saved sector (null repaired to the starting sector)');
     const restored = state.entities.get(state.playerId);
-    assert.notEqual(restored.occupantGeneration, savedLife);
+    assert.equal(restored.occupantGeneration, savedLife, 'the same ship, not a stranger wearing its number');
     camera.follow(beginWorldFrame({ presentedS: state.simTime, jumped: true }));
     const opening = projectedPlayer();
     if (speed === 0) assert(Math.abs(opening.x) < .05, 'the held opening centers a stopped ship');

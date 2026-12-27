@@ -167,6 +167,16 @@ function serializeTrafficFreighterRows(rows) {
   return out;
 }
 
+/** Which durable ship each saved row belongs to: a hull may come back under another number. */
+function trafficFreighterRecordIds(rows, state) {
+  const out = {};
+  for (const row of rows || []) {
+    const recordId = state?.entities?.get(row?.id)?.data?.worldRecordId;
+    if (typeof recordId === 'string' && recordId) out[row.id] = recordId;
+  }
+  return out;
+}
+
 function normalizeTrafficFreighterRows(raw) {
   if (!Array.isArray(raw)) return null;
   const out = [];
@@ -304,6 +314,39 @@ function pocketSpawnPlayer(owner, state, marker) {
 }
 
 export const trafficCausalChainOps = {
+  /**
+   * Put each restored roster row back on its own hull. Returns true when the roster no longer
+   * names every hull the save had, so sector traffic may be adopted afresh. A row follows its
+   * durable ship record, never a number that now belongs to somebody else.
+   */
+  _rebindRestoredFreighters() {
+    const rows = this.state.traffic?.freighters;
+    const recordIds = this._freighterRecordIds;
+    this._freighterRecordIds = null;
+    if (this._freighterRosterRestored !== true || !Array.isArray(rows)) return false;
+    const living = new Map(), byRecord = new Map();
+    for (const e of this.state.entityList || []) {
+      if (!e || e.alive === false || (e.type !== 'ship' && e.type !== 'freighter')) continue;
+      living.set(e.id, e);
+      if (e.data?.worldRecordId && !byRecord.has(e.data.worldRecordId)) byRecord.set(e.data.worldRecordId, e);
+    }
+    let changed = false;
+    const claimed = new Set();
+    const kept = rows.filter((row) => {
+      if (!row) return false;
+      const recordId = recordIds && typeof recordIds === 'object' ? recordIds[row.id] : null;
+      const hull = recordId && living.get(row.id)?.data?.worldRecordId !== recordId
+        ? byRecord.get(recordId) : living.get(row.id);
+      if (!hull || claimed.has(hull.id)) return false;
+      claimed.add(hull.id);
+      if (row.id !== hull.id) { row.id = hull.id; changed = true; }
+      return true;
+    });
+    changed ||= kept.length !== rows.length;
+    if (changed) this.state.traffic.freighters = kept;
+    return changed;
+  },
+
   _stepPocketMeteorPass: pocketEvent('_meteorPass', 'nextMeteorPassAt', 'rockId',
     () => METEOR_PASS_MEAN_INTERVAL_S, '_spawnPocketMeteor'),
   _stepPocketDebrisField: pocketEvent('_debrisField', 'nextDebrisFieldAt', 'pieceIds',
@@ -3187,6 +3230,7 @@ export const trafficCausalChainOps = {
         ? { lastDistressCall: encodeTrafficPlain(this.state.traffic.lastDistressCall) } : {}),
       ...pocketDeadlines(this.state.traffic),
       freighters: serializeTrafficFreighterRows(this.state.traffic.freighters),
+      freighterRecordIds: trafficFreighterRecordIds(this.state.traffic.freighters, this.state),
       ...(Array.isArray(this._violenceRing)
         ? { violenceMemory: encodeTrafficPlain({
           ring: this._violenceRing,
@@ -3292,6 +3336,7 @@ export const trafficCausalChainOps = {
     if (savedFreighters) {
       this.state.traffic.freighters = savedFreighters;
       this._freighterRosterRestored = true;
+      this._freighterRecordIds = data.freighterRecordIds;
     } else {
       this.state.traffic.freighters = [];
       this._freighterRosterRestored = false;

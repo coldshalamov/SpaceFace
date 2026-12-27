@@ -5,6 +5,7 @@ import { clearPhysicsBodyNativeFailure } from '../physicsAuthority.js';
 import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../stableEntityIdentity.js';
 import { occupantGenerationOf } from '../entity.js';
 import { globalToFrame } from '../coordinates.js';
+import { isAnchoredPhysicalBody } from '../physicalResponse.js';
 import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import { ColumnVec3 } from '../transformTable.js';
 import {
@@ -259,12 +260,15 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       // the row: re-apply translation and yaw so the restored world matches it.
       const floorBody0 = rec.floorBody === true, f0 = saved.floor;
       const staged0 = rec.entity;
+      // An anchored body's offset belongs to its recoil row, already applied above; without one it
+      // stands at rest, however far a knock had pushed it when the game was saved.
+      const at = isAnchoredPhysicalBody(entity) ? { x: staged0.pos.x, z: staged0.pos.z } : saved;
       // Already standing where it was saved: leave the pose its own builder gave it, to the last bit.
-      if (!floorBody0 && staged0.pos.x === saved.x && staged0.pos.z === saved.z && staged0.rot === saved.yaw) continue;
-      const local0 = globalToFrame(saved, owner._frameOrigin, {});
-      staged0.pos.x = saved.x; staged0.pos.z = saved.z;
+      if (!floorBody0 && staged0.pos.x === at.x && staged0.pos.z === at.z && staged0.rot === saved.yaw) continue;
+      const local0 = globalToFrame(at, owner._frameOrigin, {});
+      staged0.pos.x = at.x; staged0.pos.z = at.z;
       if (staged0.prevPos && typeof staged0.prevPos === 'object') {
-        staged0.prevPos.x = saved.x; staged0.prevPos.z = saved.z;
+        staged0.prevPos.x = at.x; staged0.prevPos.z = at.z;
       }
       staged0.rot = saved.yaw;
       original.restoredRot = true;
@@ -278,7 +282,7 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       invalidatePreStepYaw(rec);
       owner._setBodyPose(rec, local0.x, local0.z);
       owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, saved.yaw, 0);
-      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, 0, 0, 0);
+      stampBodySnapshot(rec, entity.id, at.x, at.z, saved.yaw, 0, 0, 0);
       continue;
     }
     const episode = saved.contactEpisode;

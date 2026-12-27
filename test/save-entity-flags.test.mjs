@@ -114,7 +114,7 @@ test('a serialized gyre ball rides the save but restores transient — never fla
   save._spawnPersistentEntities(JSON.parse(JSON.stringify(entities.persistent)), new Map());
   const restored = spawned.find((e) => e.data && e.data.gyreLaunched);
   assert.ok(restored, 'the ball respawns on continue');
-  assert.equal(restored.flags.persistent, false,
+  assert.ok(!restored.flags.persistent,
     'a restored gyre ball stays transient like a projectile — a persistent flag would let it survive sector regen as an out-of-timeline marked body and stick forever on a handed-back core');
   assert.equal(restored.flags.noInterp, true);
 });

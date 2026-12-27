@@ -122,7 +122,7 @@ test('mid-task real JSON envelope cold-restores the original lot, cast and coord
     const matches = resumed.state.entityList.filter(e => e.alive && e.data?.stableId === row.state.stableId);
     assert.equal(matches.length, 1, `one original body for ${row.state.stableId}`);
     assert.deepEqual(physical(matches[0]), row.state);
-    assert.notEqual(matches[0].occupantGeneration, row.generation, 'fresh occupant generation');
+    assert.equal(matches[0].occupantGeneration, row.generation, 'the same physical life');
     assert.equal(restored.data.gens[matches[0].id], matches[0].occupantGeneration);
   }
   assert.equal(restored.data.hulkId, resumed.state.entityList.find(e => e.data?.stableId === hulk.data.stableId).id);
