@@ -98,7 +98,7 @@ export function buildConcordPatrol(entity) {
   // ---- bilateral twin engine nacelles (serialized modules, mirror-symmetric) ----
   // Two identical nacelles, one per side — serialized machinery, not a single adapted drive. Each has
   // a chromed intake cap (controlled chrome) and a real turbine fan that spins (drive micro-motion).
-  const nacelleFans = [];
+  const nacelleFans = [], driveCores = [], exhaustVolumes = [];
   for (const side of [-1, 1]) {
     const label = side < 0 ? 'Port' : 'Starboard';
     const nacelle = new THREE.Group(); nacelle.name = `Concord_Nacelle_${label}`;
@@ -116,6 +116,8 @@ export function buildConcordPatrol(entity) {
       driveColor: COLOR.drive, coreColor: COLOR.driveCore, driveGlowOpacity: 0.55,
     });
     nacelleFans.push(drive.fan);
+    driveCores.push(drive.driveCore);
+    exhaustVolumes.push(drive.plume);
   }
 
   // ---- clean regulated light groups (redundant, evenly-spaced formation lights, §8.2) ----
@@ -168,14 +170,10 @@ export function buildConcordPatrol(entity) {
 
   // ---- finalize: merge static plates, wire LOD (drop insignia decals at distance), drive motion,
   //      and readable damage (formation-light groups fail, drive plume destabilizes). ----
-  // The first nacelle drive's parts stand in for the damage driveCore/plume (both nacelles share the
-  // same drive material so destabilizing one reads coherently).
-  const primaryDrive = { fan: nacelleFans[0], driveCore: null, plume: null, plumeMat: null, basePlumeOpacity: 0.30 };
-  // find the first nacelle's plume + core for damage addressing
-  hull.traverse((o) => {
-    if (o.name === 'Concord_Drive_Port_Plume_Mesh' && !primaryDrive.plume) primaryDrive.plume = o;
-    if (o.name === 'Concord_Drive_Port_Core_Mesh' && !primaryDrive.driveCore) primaryDrive.driveCore = o;
-  });
+  const primaryDrive = {
+    fan: nacelleFans[0], driveCore: driveCores[0], plume: exhaustVolumes[0],
+    exhaustVolumes, plumeMat: null, basePlumeOpacity: 0.30,
+  };
 
   kit.mergeStaticByMaterial(hull, new Set([...navLights, ...insigniaDecals, ...nacelleFans]));
 
@@ -185,6 +183,7 @@ export function buildConcordPatrol(entity) {
     driveParts: primaryDrive,
     damageParts: { navLights, navLightBase, driveCore: primaryDrive.driveCore, plume: primaryDrive.plume, secondary: [], armor: [] },
   });
+  kit.synchronizeSecondaryDrives(root, primaryDrive, { driveFans: nacelleFans, driveCores });
 
   root.userData.renderContract = {
     coordinateSystem: '+X forward, +Y up, +Z starboard',

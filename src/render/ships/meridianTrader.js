@@ -124,7 +124,7 @@ export function buildMeridianTrader(entity) {
 
   // ---- twin warm corporate drives (standardized, efficient, §8.3) ----
   // Two identical nozzles flanking the centerline — standardized corporate propulsion.
-  const driveFans = [];
+  const driveFans = [], driveCores = [], exhaustVolumes = [];
   for (const side of [-1, 1]) {
     const d = kit.buildDrive(hull, {
       name: `Meridian_Drive_${side < 0 ? 'Port' : 'Starboard'}`, position: [-9.45, 0.45, side * 1.15], radius: 0.72, length: 1.05,
@@ -132,6 +132,8 @@ export function buildMeridianTrader(entity) {
       driveColor: COLOR.drive, coreColor: COLOR.driveCore, driveGlowOpacity: 0.50,
     });
     driveFans.push(d.fan);
+    driveCores.push(d.driveCore);
+    exhaustVolumes.push(d.plume);
   }
 
   // ---- docking-bay nav lights (the maintained light group; fails on damage, §9.11) ----
@@ -161,11 +163,10 @@ export function buildMeridianTrader(entity) {
   kit.addSocket(hull, 'SOCKET_Cargo_Ventral', [-3.0, -2.3, 0], 'cargo');
 
   // ---- finalize ----
-  const primaryDrive = { fan: driveFans[0], driveCore: null, plume: null, plumeMat: null, basePlumeOpacity: 0.30 };
-  hull.traverse((o) => {
-    if (o.name === 'Meridian_Drive_Port_Plume_Mesh' && !primaryDrive.plume) primaryDrive.plume = o;
-    if (o.name === 'Meridian_Drive_Port_Core_Mesh' && !primaryDrive.driveCore) primaryDrive.driveCore = o;
-  });
+  const primaryDrive = {
+    fan: driveFans[0], driveCore: driveCores[0], plume: exhaustVolumes[0],
+    exhaustVolumes, plumeMat: null, basePlumeOpacity: 0.30,
+  };
 
   kit.mergeStaticByMaterial(hull, new Set([...navLights, ...brandDecals, shedContainer, ...driveFans]));
 
@@ -175,6 +176,7 @@ export function buildMeridianTrader(entity) {
     driveParts: primaryDrive,
     damageParts: { navLights, navLightBase, driveCore: primaryDrive.driveCore, plume: primaryDrive.plume, secondary: [shedContainer], armor: [] },
   });
+  kit.synchronizeSecondaryDrives(root, primaryDrive, { driveFans, driveCores });
 
   root.userData.renderContract = {
     coordinateSystem: '+X forward, +Y up, +Z starboard',

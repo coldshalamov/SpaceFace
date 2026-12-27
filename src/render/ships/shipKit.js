@@ -738,9 +738,10 @@ export function buildDrive(parent, opts) {
   const fan = addCylinderX(parent, driveMat, `${name}_Fan`, radius * 0.72, radius * 0.09, [position[0] + radius * 0.1, position[1], position[2]], 12);
   const driveCore = addCylinderX(parent, coreMat, `${name}_Core_Mesh`, radius * 0.46, radius * 0.12, [position[0] - radius * 0.05, position[1], position[2]], 14);
   const plume = addMesh(parent, new THREE.CircleGeometry(radius * 0.78, 18), plumeMat, `${name}_Plume_Mesh`, [position[0] - radius * 0.12, position[1], position[2]], [0, -Math.PI / 2, 0]);
-  fan.userData.keepSeparate = true;
-  driveCore.userData.keepSeparate = true;
-  plume.userData.keepSeparate = true;
+  for (const part of [fan, driveCore, plume]) {
+    part.userData.keepSeparate = true;
+    part.userData.animated = true;
+  }
   plume.userData.damageRole = 'plume';
   driveCore.userData.damageRole = 'driveCore';
   plume.renderOrder = 2;
