@@ -978,7 +978,7 @@ export const combat = {
       targetId, ownerId, label: wp.label, mult: wp.bonusMult,
       // Earned by the existing arc test; this is presentation metadata, never a chance roll.
       critical: true, criticalLabel: 'CRIT',
-      pos: { x: pos.x, z: pos.z },
+      pos: freezeKillPoint(pos, target.pos?.y),
     });
     return wp.bonusMult;
   },

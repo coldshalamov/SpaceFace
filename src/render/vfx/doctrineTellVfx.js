@@ -25,8 +25,9 @@ const WITHDRAWN = '#8aa0b4';
 const sameLife = (held, stated) => held == null || stated == null || held === stated;
 const flashReduced = (settings) => resolveVfxAccessibilityProfile(settings).id.includes('flash');
 
-function cuePoint(x, z) {
-  return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+function cuePoint(x, z, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  return Number.isFinite(y) ? { x, y, z } : { x, z };
 }
 
 // The cue's body at the pose it is drawn at this frame (frame record presented()), or null when
@@ -140,6 +141,9 @@ function markPose(slot, body) {
   const reach = kind === 'wake_mines' ? -r : kind === 'pack_call' ? 0 : r;
   const socket = reach === r && kind !== 'detonator_fuse' && body ? modelTruthShotOrigin(body, null) : null;
   _mark.x = socket ? socket.x : pos.x + Math.cos(heading) * reach;
+  // Model-truth rotates the offset into world XZ but leaves Y hull-relative.
+  _mark.y = (pos.y ?? 0) + (socket?.y ?? 0);
+  _mark.vy = body?.vel?.y ?? 0;
   _mark.z = socket ? socket.z : pos.z + Math.sin(heading) * reach;
   _mark.heading = reach < 0 ? heading + Math.PI : heading;
   _mark.r = r;
@@ -170,7 +174,7 @@ function relaxTell(owner, slot) {
     owner._spawnParticle(
       mark.x + px * gap * side, mark.z + pz * gap * side,
       mark.vx + px * open * side, mark.vz + pz * open * side,
-      0.32, 1.8, 0.6, owner._c0, owner._c1, 0, 0, 0, mark.heading + side * 0.6, mark.r * 0.7, 0.8,
+      0.32, 1.8, 0.6, owner._c0, owner._c1, 0, mark.y, mark.vy, mark.heading + side * 0.6, mark.r * 0.7, 0.8,
     );
   }
   const path = slot.path;
@@ -344,8 +348,8 @@ export function createDoctrineTellMethods({
       const targetGeneration = p.targetGeneration ?? targetEntity?.occupantGeneration ?? null;
       const enemy = cueActor(this, entityId, sourceGeneration, sourceEntity, _enemyDrawn);
       const target = cueActor(this, targetId, targetGeneration, targetEntity, _targetDrawn);
-      const sourcePoint = cuePoint(p.sourceX, p.sourceZ) ?? cuePoint(enemy?.pos?.x, enemy?.pos?.z);
-      const targetPoint = cuePoint(p.targetX, p.targetZ) ?? cuePoint(target?.pos?.x, target?.pos?.z);
+      const sourcePoint = cuePoint(p.sourceX, p.sourceZ, p.sourceY) ?? cuePoint(enemy?.pos?.x, enemy?.pos?.z, enemy?.pos?.y);
+      const targetPoint = cuePoint(p.targetX, p.targetZ, p.targetY) ?? cuePoint(target?.pos?.x, target?.pos?.z, target?.pos?.y);
       if (!sourcePoint && !enemy?.pos) return;
       const offscreen = !this._doctrineTellOnScreen(enemy || { pos: sourcePoint });
 
@@ -465,7 +469,7 @@ export function createDoctrineTellMethods({
         Number.isFinite(entity.pos.z) ? entity.pos.z : 0,
         this._entityLocalXZ,
       );
-      scratch.set(local.x, 0, local.z);
+      scratch.set(local.x, entity.pos.y ?? 0, local.z);
       scratch.project(camera);
       const pad = 0.12;
       return scratch.x >= -1 - pad && scratch.x <= 1 + pad
@@ -499,12 +503,14 @@ export function createDoctrineTellMethods({
         if (!origin) return;
         const dx = enemyPos.x - origin.x;
         const dz = enemyPos.z - origin.z;
-        const len = Math.hypot(dx, dz);
+        const dy = (enemyPos.y ?? 0) - (origin.y ?? 0);
+        const len = Math.hypot(dx, dy, dz);
         if (!(len > 0) || !Number.isFinite(len)) return;
         const ux = dx / len;
         const uz = dz / len;
-        const cue = this._doctrineTellOffscreenPoint(origin, ux, uz);
-        this._spawnDoctrineTellOffscreenCue(slot, style, cue.x, cue.z, ux, uz, isStart);
+        const uy = dy / len;
+        const cue = this._doctrineTellOffscreenPoint(origin, ux, uz, uy);
+        this._spawnDoctrineTellOffscreenCue(slot, style, cue.x, cue.z, ux, uz, isStart, cue.y, uy);
         return;
       }
 
@@ -520,7 +526,7 @@ export function createDoctrineTellMethods({
 
     // The loaded part: two jaws close on the muzzle as the weapon loads while pressure draws inward.
     _spawnDoctrineTellEnemyMark(slot, style, mark, isStart) {
-      const { x, z, heading, r, vx, vz } = mark;
+      const { x, y, z, heading, r, vx, vy, vz } = mark;
       const load = tellLoad(slot);
       const life = slot.reduced ? 0.34 : 0.24;
       if (!slot.kitLit && tellMarkLit(slot.telegraphKind, load, slot.steady || slot.still)) {
@@ -528,7 +534,7 @@ export function createDoctrineTellMethods({
         const opacity = isStart && !slot.steady ? style.coreOp : style.markOp * 0.8;
         const size = Math.max(3.5, r * (0.6 + 0.6 * load));
         this._spawnSprite(
-          SPR_FLASH, x, 0.2, z, 0.2, slot.steady ? size : size * 0.6, size,
+          SPR_FLASH, x, y + 0.2, z, 0.2, slot.steady ? size : size * 0.6, size,
           opacity, slot.steady ? opacity : 0, isStart && !slot.steady ? style.color1 : style.color0,
           vx, vz, 1.35, heading,
         );
@@ -541,7 +547,7 @@ export function createDoctrineTellMethods({
           if (!mineLampLit(k, load, slot.steady || slot.still)) continue;
           const reach = r * (0.8 + 0.6 * k);
           this._spawnSprite(
-            SPR_FLASH, x + Math.cos(heading) * reach, 0.2, z + Math.sin(heading) * reach, 0.2,
+            SPR_FLASH, x + Math.cos(heading) * reach, y + 0.2, z + Math.sin(heading) * reach, 0.2,
             r * 0.3, r * 0.3, lampOpacity, slot.steady ? lampOpacity : 0, style.color1,
             vx, vz, 1.35, heading,
           );
@@ -555,7 +561,7 @@ export function createDoctrineTellMethods({
         // Hinged at the hull; the tips meet ahead of the muzzle when the load is complete.
         this._spawnParticle(
           x + ux * r * 0.35 - uz * gap * side, z + uz * r * 0.35 + ux * gap * side, vx, vz,
-          life, 2, 1.6, this._c0, this._c1, 0, 0, 0, heading - side * 0.5 * load, r * 0.75, 1,
+          life, 2, 1.6, this._c0, this._c1, 0, y, vy, heading - side * 0.5 * load, r * 0.75, 1,
         );
       }
       if (!slot.still && !slot.launched) {
@@ -565,12 +571,12 @@ export function createDoctrineTellMethods({
           const dx = Math.cos(a), dz = Math.sin(a), reach = r * 1.5;
           this._spawnParticle(
             x + dx * reach, z + dz * reach, vx - dx * reach / life, vz - dz * reach / life,
-            life, 1.6, 0.5, this._c1, this._c0, 0, 0, 0, a + Math.PI, r * 0.4, 1,
+            life, 1.6, 0.5, this._c1, this._c0, 0, y, vy, a + Math.PI, r * 0.4, 1,
           );
         }
       }
       if (style.useLight && isStart && !slot.kitLit) {
-        this._eventLight({ x, z }, 'tell', {
+        this._eventLight({ x, y, z }, 'tell', {
           severity: slot.reduced ? 'mark-calm' : 'mark',
           color: style.light,
         });
@@ -618,8 +624,9 @@ export function createDoctrineTellMethods({
       }
     },
 
-    _doctrineTellOffscreenPoint(origin, ux, uz) {
+    _doctrineTellOffscreenPoint(origin, ux, uz, uy = 0) {
       const ox = Number(origin && origin.x) || 0;
+      const oy = origin?.y ?? 0;
       const oz = Number(origin && origin.z) || 0;
       const fallbackR = tableDoctrineTellCueWu(this.state);
       const camera = this.state && this.state.render && this.state.render.camera;
@@ -630,7 +637,7 @@ export function createDoctrineTellMethods({
         && typeof camera.updateMatrixWorld === 'function'
       );
       if (!canProject) {
-        return { x: ox + ux * fallbackR, z: oz + uz * fallbackR };
+        return { x: ox + ux * fallbackR, y: oy + uy * fallbackR, z: oz + uz * fallbackR };
       }
       const scratch = this._doctrineTellScreenScratch || this._trailScreenScratch;
       const pad = 0.78;
@@ -640,7 +647,7 @@ export function createDoctrineTellMethods({
       for (let i = 0; i < 10; i++) {
         const mid = (lo + hi) * 0.5;
         const local = this._toLocalXZ(ox + ux * mid, oz + uz * mid, this._entityLocalXZ);
-        scratch.set(local.x, 0, local.z);
+        scratch.set(local.x, oy + uy * mid, local.z);
         scratch.project(camera);
         const inside = Math.abs(scratch.x) <= pad
           && Math.abs(scratch.y) <= pad
@@ -653,20 +660,20 @@ export function createDoctrineTellMethods({
           hi = mid;
         }
       }
-      return { x: ox + ux * best, z: oz + uz * best };
+      return { x: ox + ux * best, y: oy + uy * best, z: oz + uz * best };
     },
 
-    _spawnDoctrineTellOffscreenCue(slot, style, cx, cz, ux, uz, isStart) {
+    _spawnDoctrineTellOffscreenCue(slot, style, cx, cz, ux, uz, isStart, cy = 0, uy = 0) {
       const reduced = slot.reduced;
       const drift = slot.still ? 0 : 1;
       const life = reduced ? 0.36 : 0.28;
       const bear = Math.atan2(uz, ux);
       // Directional bearing streaks pointing at the real enemy bearing (no rings — owner 2026-11-23).
-      this._spawnSprite(SPR_FLASH, cx, 0, cz, life, 3.6, 10.5, style.markOp * (reduced ? 0.7 : 0.9), 0.0, style.color0, ux * 6 * drift, uz * 6 * drift, 2.4, bear);
+      this._spawnSprite(SPR_FLASH, cx, cy, cz, life, 3.6, 10.5, style.markOp * (reduced ? 0.7 : 0.9), 0.0, style.color0, ux * 6 * drift, uz * 6 * drift, 2.4, bear);
       if (isStart && !slot.steady) {
         this._spawnSprite(
           SPR_FLASH,
-          cx, 0, cz, life * 0.8, 3.0, 8.0, style.coreOp * (reduced ? 0.65 : 1), 0.0, style.color1, ux * 8 * drift, uz * 8 * drift, 2.0, bear,
+          cx, cy, cz, life * 0.8, 3.0, 8.0, style.coreOp * (reduced ? 0.65 : 1), 0.0, style.color1, ux * 8 * drift, uz * 8 * drift, 2.0, bear,
         );
       }
       this._c0.set(style.color0);
@@ -681,14 +688,14 @@ export function createDoctrineTellMethods({
           px, pz,
           ux * sp, uz * sp,
           0.22 + i * 0.02, 1.8, 0.1,
-          this._c0, this._c1, 2.4, 0, 0, bear, undefined, 1,
+          this._c0, this._c1, 2.4, cy + uy * along, uy * sp, bear, undefined, 1,
         );
       }
       if (slot.kind === DOCTRINE_TELL_KIND.FLYBY && !slot.still) {
-        this._spawnSprite(SPR_PUFF, cx + ux * 8, 0, cz + uz * 8, life, 4.0, 10.0, style.linkOp, 0.0, style.color1, ux * 12, uz * 12);
+        this._spawnSprite(SPR_PUFF, cx + ux * 8, cy + uy * 8, cz + uz * 8, life, 4.0, 10.0, style.linkOp, 0.0, style.color1, ux * 12, uz * 12);
       }
       if (style.useLight && isStart) {
-        this._eventLight({ x: cx, z: cz }, 'tell', { severity: 'link', color: style.light });
+        this._eventLight({ x: cx, y: cy, z: cz }, 'tell', { severity: 'link', color: style.light });
       }
     },
 

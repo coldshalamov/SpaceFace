@@ -86,6 +86,7 @@ export function snapshotCombatImpactCue(state, kind, payload, projected = null) 
   }
   if (target?.pos && Number.isFinite(target.pos.x) && Number.isFinite(target.pos.z)) {
     snapshot.cueTargetX = target.pos.x;
+    if (Number.isFinite(target.pos.y) && kind !== 'entity:killed') snapshot.cueTargetY = target.pos.y;
     snapshot.cueTargetZ = target.pos.z;
     snapshot.cueTargetRot = Number.isFinite(target.rot) ? target.rot : 0;
     snapshot.cueTargetRadius = Number.isFinite(target.radius) ? target.radius : null;
@@ -124,6 +125,14 @@ export function presentedCombatCuePayload(kind, payload, actors, tick = null) {
       const sin = Math.sin(rot);
       const ox = payload.cueOffsetX * cos - payload.cueOffsetZ * sin;
       const oz = payload.cueOffsetX * sin + payload.cueOffsetZ * cos;
+      // The impact and the far side move with the same hull. Legacy cues
+      // without a captured centre retain any measured world height.
+      const hasY = Number.isFinite(actor.pos.y);
+      const dy = hasY && Number.isFinite(payload.cueTargetY) ? actor.pos.y - payload.cueTargetY : 0;
+      const pos = { ...(payload.pos || {}), x: actor.pos.x + ox, z: actor.pos.z + oz };
+      const hitY = pos.y ?? payload.receipt?.point?.y;
+      if (Number.isFinite(hitY)) pos.y = hitY + dy;
+      else if (hasY && actor.pos.y !== 0) pos.y = actor.pos.y;
       // Measure both offsets at entry. Older cues have only the live exit.
       const exit = payload.exitPoint ?? payload.receipt?.exitPoint;
       let projected = null;
@@ -132,18 +141,22 @@ export function presentedCombatCuePayload(kind, payload, actors, tick = null) {
         const far = Number.isFinite(entry?.x) && Number.isFinite(entry?.z) ? entry : exit;
         const dx = far.x - payload.cueTargetX, dz = far.z - payload.cueTargetZ;
         const exitPoint = { x: actor.pos.x + dx * cos - dz * sin, z: actor.pos.z + dx * sin + dz * cos };
+        const farY = far.y ?? exit.y;
+        if (Number.isFinite(farY)) exitPoint.y = farY + dy;
         projected = { exitPoint };
         if (payload.receipt?.exitPoint) projected.receipt = { ...payload.receipt, exitPoint };
       }
-      return {
+      const presented = {
         ...payload,
         ...projected,
-        pos: { ...(payload.pos || {}), x: actor.pos.x + ox, z: actor.pos.z + oz },
+        pos,
         presentedTargetX: actor.pos.x,
         presentedTargetZ: actor.pos.z,
         presentedTargetRot: Number.isFinite(actor.rot) ? actor.rot : null,
         presentedCueTick: tick,
       };
+      if (hasY) presented.presentedTargetY = actor.pos.y;
+      return presented;
     }
     return payload;
   }
@@ -165,6 +178,7 @@ export function snapshotDoctrineTell(state, receipt) {
     targetGeneration: receipt.targetGeneration ?? target?.occupantGeneration ?? null,
     ...(sourceMatches ? {
       sourceX: receipt.sourceX ?? source.pos?.x,
+      ...(Number.isFinite(source.pos?.y) ? { sourceY: receipt.sourceY ?? source.pos.y } : {}),
       sourceZ: receipt.sourceZ ?? source.pos?.z,
       sourceRadius: receipt.sourceRadius ?? source.radius,
       ...(receipt.kind === 'detonator_fuse' ? {
@@ -177,6 +191,7 @@ export function snapshotDoctrineTell(state, receipt) {
     } : {}),
     ...(targetMatches ? {
       targetX: receipt.targetX ?? target.pos?.x,
+      ...(Number.isFinite(target.pos?.y) ? { targetY: receipt.targetY ?? target.pos.y } : {}),
       targetZ: receipt.targetZ ?? target.pos?.z,
     } : {}),
   };
@@ -225,7 +240,8 @@ export function resolveDoctrineDangerTellSource(state, payload, represented) {
   if (exact(source)) return source;
   return {
     id: payload.entityId, occupantGeneration: payload.sourceGeneration,
-    pos: { x: payload.sourceX, z: payload.sourceZ },
+    pos: { x: payload.sourceX, z: payload.sourceZ,
+      ...(Number.isFinite(payload.sourceY) ? { y: payload.sourceY } : {}) },
     vel: { x: payload.sourceVx, z: payload.sourceVz },
     rot: payload.sourceRotation, radius: payload.sourceRadius,
     data: { enemyTypeId: payload.sourceEnemyTypeId, combatJob: payload.sourceCombatJob },
@@ -314,8 +330,15 @@ function mergeImpactPayload(base, extra) {
         x: weightedPair(target.pos.x, addition.pos.x, baseCount, additionCount),
         z: weightedPair(target.pos.z, addition.pos.z, baseCount, additionCount),
       };
+      if (Number.isFinite(target.pos.y) || Number.isFinite(addition.pos.y)) {
+        target.pos.y = weightedPair(target.pos.y ?? target.cueTargetY, addition.pos.y ?? addition.cueTargetY,
+          baseCount, additionCount);
+      }
     } else if (key === 'cueOffset' && Number.isFinite(target.cueOffsetX) && Number.isFinite(addition.cueOffsetX)) {
       target.cueOffsetX = weightedPair(target.cueOffsetX, addition.cueOffsetX, baseCount, additionCount);
+      if (Number.isFinite(target.cueTargetY) && Number.isFinite(addition.cueTargetY)) {
+        target.cueTargetY = weightedPair(target.cueTargetY, addition.cueTargetY, baseCount, additionCount);
+      }
       target.cueOffsetZ = weightedPair(target.cueOffsetZ, addition.cueOffsetZ, baseCount, additionCount);
     }
   }

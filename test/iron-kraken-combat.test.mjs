@@ -371,12 +371,27 @@ function damageHarness() {
   return { state, bus, target, attacker, fight, request, route, cues };
 }
 
+test('damage without a contact follows the target and never leaks altitude into a planar hit', () => {
+  const h = damageHarness();
+  const positions = [];
+  h.bus.on('combat:damage', p => positions.push({ ...p.pos }));
+  delete h.request.packet.hit;
+  for (const y of [-22, 0, 12]) {
+    h.target.pos.y = y;
+    h.route(h.request);
+  }
+  assert.deepEqual(positions.map(p => p.y), [-22, undefined, 12]);
+});
+
 test('only a real direct frontal hit on the open core earns 1.8× through the canonical router', () => {
   const h = damageHarness();
+  h.target.pos.y = 18;
+  h.request.packet.hit.pos.y = 20;
   const result = h.route(h.request);
   assert.equal(result.ok, true); assert.equal(result.rawTotal, 18);
   assert.equal(result.ironKrakenCoreFactor, 1.8);
   assert.equal(h.cues.length, 1); assert.equal(h.cues[0].label, 'MANTLE CORE');
+  assert.equal(h.cues[0].pos.y, 20);
   for (const change of [
     h => { h.fight.phase = 'tell'; },
     h => { h.fight.suspended = true; },

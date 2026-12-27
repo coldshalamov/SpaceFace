@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 import { worldTickFor } from './worldFrame.js';
+import { drawnBody } from './frameView.js';
 
 const NODES = Object.freeze({
   warden: ['MOTION_WARDEN_SHIELD_PORT', 'MOTION_WARDEN_SHIELD_STARBOARD'],
@@ -24,11 +25,19 @@ function phaseWeight(view, tick) {
   const p = smooth((tick - start) / (end - start));
   return view.phase === 'windup' ? p : view.phase === 'recovery' ? 1 - p : 1;
 }
-function localSimPoint(root, live, x, z, out, height = .3) {
+const wardPose = { pos: {} }, guardPose = { pos: {} };
+function localWardPoint(root, live, view, state, out) {
+  const ward = view.targetId != null && view.targetGeneration != null
+    ? drawnBody(state, view.targetId, wardPose, view.targetGeneration) : null;
+  if (ward && (ward.alive === false || ward.occupantGeneration !== view.targetGeneration)) return false;
+  const guard = ward && drawnBody(state, live.id, guardPose, live.occupantGeneration);
+  const from = guard?.pos ?? live.pos;
   root.getWorldPosition(ORIGIN);
-  out.set(ORIGIN.x + x - (Number(live?.pos?.x) || 0), ORIGIN.y + height,
-    ORIGIN.z + z - (Number(live?.pos?.z) || 0));
+  out.set(ORIGIN.x + (ward?.pos.x ?? view.targetX) - (from?.x ?? 0),
+    (ward?.pos.y ?? ORIGIN.y) + .7,
+    ORIGIN.z + (ward?.pos.z ?? view.targetZ) - (from?.z ?? 0));
   root.worldToLocal(out);
+  return true;
 }
 function buildLink(root) {
   const geometry = new THREE.BufferGeometry();
@@ -43,14 +52,14 @@ function buildLink(root) {
   mesh.name = 'SF_SWARM_WARDEN_LINK'; mesh.visible = false; mesh.frustumCulled = false; root.add(mesh);
   return { mesh, source: new THREE.Vector3(), target: new THREE.Vector3() };
 }
-function writeLink(link, root, live, view, strength, emitter) {
+function writeLink(link, root, live, view, strength, emitter, state) {
   if (strength <= .01 || !Number.isFinite(view.targetX) || !Number.isFinite(view.targetZ)) {
     link.mesh.visible = false; return;
   }
   root.updateWorldMatrix(true, false);
   if (emitter) { emitter.getWorldPosition(link.source); root.worldToLocal(link.source); }
   else link.source.set(0, .7, 0);
-  localSimPoint(root, live, view.targetX, view.targetZ, link.target, .7);
+  if (!localWardPoint(root, live, view, state, link.target)) { link.mesh.visible = false; return; }
   DELTA.copy(link.target).sub(link.source);
   if (DELTA.lengthSq() < 1) { link.mesh.visible = false; return; }
   DELTA.normalize(); U.crossVectors(DELTA, UP);
@@ -222,7 +231,7 @@ export function attachSwarmSpecialistVisual(root, entity) {
     if (kind === 'warden') {
       link ||= buildLink(root);
       const hp = Number.isFinite(view.linkHp) && view.linkMaxHp > 0 ? Math.max(0, Math.min(1, view.linkHp / view.linkMaxHp)) : 1;
-      writeLink(link, root, live, view, view.phase === 'active' ? hp : view.phase === 'windup' ? weight * .35 : 0, emitter);
+      writeLink(link, root, live, view, view.phase === 'active' ? hp : view.phase === 'windup' ? weight * .35 : 0, emitter, state);
     } else if (kind === 'jackal') {
       wake ||= buildWake(root);
       writeWake(wake, root, live, view, view.phase === 'active' ? 1 : view.phase === 'windup' ? weight : 0, emitter, tick);

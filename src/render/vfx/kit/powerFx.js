@@ -106,7 +106,7 @@ function emitProwLamps(field, e, x, z, k) {
   for (let side = -1; side <= 1; side += 2) {
     const lx = x + fx * r * 0.8 - fz * side * r * 0.52;
     const lz = z + fz * r * 0.8 + fx * side * r * 0.52;
-    emitTellLight(field, 2 + r * 0.54, lx, lz, Math.max(2.4, r * (0.24 + 0.14 * beat)), 0.55 + beat, LAMP_WHITE);
+    emitTellLight(field, (e.pos.y ?? 0) + 2 + r * 0.54, lx, lz, Math.max(2.4, r * (0.24 + 0.14 * beat)), 0.55 + beat, LAMP_WHITE);
     field._lane(lx, lz, lx + fx * length, lz + fz * length, LAMP_WHITE, 0.14 + 0.3 * beat, !still, field.time);
   }
 }
@@ -118,7 +118,7 @@ function emitDishCone(field, e, x, z, k, c) {
   const r = Math.max(7, Math.min(36, e.radius || 10));
   const still = field.reduced?.motion || field.reduced?.flash;
   const nx = x + Math.cos(h) * r * 0.9, nz = z + Math.sin(h) * r * 0.9;
-  const y = 2 + r * 0.54;
+  const y = (e.pos.y ?? 0) + 2 + r * 0.54;
   emitTellLight(field, y, nx, nz, r * (0.3 + 0.55 * k), 0.45 + 0.85 * k, c);
   emitTellLight(field, y + 0.4, nx, nz, r * (0.1 + 0.2 * k), 0.7 + 0.9 * k, LAMP_WHITE);
   let arc = 0, range = 0;
@@ -145,7 +145,7 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
   const still = field.reduced?.motion || field.reduced?.flash;
   const phase = still ? 0 : TAU * k * duration * signal.hz;
   const pulse = still ? 0.6 : 0.5 + 0.5 * Math.cos(phase);
-  const y = 2 + r * 0.54;
+  const y = (e.pos.y ?? 0) + 2 + r * 0.54;
   let forward = 0, side = 0, dx = fx, dz = fz, span = 0;
   let size = 0.4, gain = 1;
   const load = still ? 0.7 : k * k * (3 - 2 * k); // eased wind-up, held at one pose for reduced motion
@@ -242,7 +242,7 @@ function emitWaspBackbeat(field, e, x, z, k, committed, c) {
   const h = Number.isFinite(e.rot) ? e.rot : 0;
   const fx = Math.cos(h), fz = Math.sin(h);
   const r = Math.max(7, Math.min(36, e.radius || 10));
-  const y = 2 + r * 0.54;
+  const y = (e.pos.y ?? 0) + 2 + r * 0.54;
   const aftX = x - fx * r * 0.87, aftZ = z - fz * r * 0.87;
   for (let side = -1; side <= 1; side += 2) {
     emitTellLight(field, y, aftX - fz * side * r * lateral, aftZ + fx * side * r * lateral,
@@ -733,7 +733,7 @@ export class PowerFx {
     const exact = isRequiredDoctrineDangerTell(p, state?.playerId);
     if (exact && doctrineTellPresentationTick(state, p) > p.tick + p.durationTicks) return;
     const e = exact ? resolveDoctrineDangerTellSource(state, p, drawnBody(state, p.entityId, _tellDrawn))
-      : state?.entities?.get?.(p.entityId);
+      : drawnBody(state, p.entityId, _tellDrawn, p.sourceGeneration);
     if (!e || !e.pos) return;
     const d = e.data || {};
     const job = (exact && p.sourceCombatJob) || enemyTellJobFor(d)
@@ -780,12 +780,13 @@ export class PowerFx {
     const axis = spd > 4 ? Math.atan2(vz, vx) : (Number.isFinite(e.rot) ? e.rot : 0);
     const gx = l.x + Math.cos(axis) * rad * 0.7;
     const gz = l.z + Math.sin(axis) * rad * 0.7;
-    this._spark(gx, 2.2, gz, 0, 0, 0, this.time, 0.16, Math.min(18, rad * 0.9), Math.min(26, rad * 1.3), 0, 0,
+    const y = e.pos.y ?? 0;
+    this._spark(gx, y + 2.2, gz, 0, 0, 0, this.time, 0.16, Math.min(18, rad * 0.9), Math.min(26, rad * 1.3), 0, 0,
       c[0] * 1.2, c[1] * 1.2, c[2] * 1.2, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3, SPARK_SHAPE.GLOW, SPARK_ADD);
     for (let i = 0; i < 6; i++) {
       const a = axis + (unit(seed, i + ((this.time * 10) | 0)) - 0.5) * 0.9;
       const v = 90 + 130 * unit(seed, 20 + i);
-      this._spark(gx, 2.0, gz, Math.cos(a) * v, 0, Math.sin(a) * v, this.time, 0.22, 1.3, 0.4, 4.5, 0.04,
+      this._spark(gx, y + 2.0, gz, Math.cos(a) * v, 0, Math.sin(a) * v, this.time, 0.22, 1.3, 0.4, 4.5, 0.04,
         c[0], c[1], c[2], c[0] * 0.25, c[1] * 0.25, c[2] * 0.25, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
@@ -877,7 +878,7 @@ export class PowerFx {
       const cueTick = exact ? doctrineTellPresentationTick(state, exact) : null;
       if (exact ? cueTick > exact.tick + exact.durationTicks : t > tl.until) { tells.delete(id); continue; }
       const e = exact ? resolveDoctrineDangerTellSource(state, exact, drawnBody(state, tl.id, _tellUpdateDrawn))
-        : tl.lineFuse ? drawnBody(state, tl.id, _tellUpdateDrawn) || ents?.get?.(tl.id) : ents?.get?.(id);
+        : drawnBody(state, tl.id ?? id, _tellUpdateDrawn, tl.generation);
       if (!e || !e.pos || e.alive === false || (!exact && tl.generation !== e.occupantGeneration)) {
         tells.delete(id);
         continue;
@@ -912,7 +913,7 @@ export class PowerFx {
         if (spd > 6) {
           const ux = vx / spd; const uz = vz / spd;
           const rad = Number.isFinite(e.radius) ? e.radius : 12;
-          this._spark(ax + ux * rad * 0.85, 2.2, az + uz * rad * 0.85, 0, 0, 0, t, 0.06, Math.min(16, rad * 0.55), Math.min(12, rad * 0.4), 0, 0,
+          this._spark(ax + ux * rad * 0.85, (e.pos.y ?? 0) + 2.2, az + uz * rad * 0.85, 0, 0, 0, t, 0.06, Math.min(16, rad * 0.55), Math.min(12, rad * 0.4), 0, 0,
             c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, SPARK_SHAPE.GLOW, SPARK_ADD);
         }
       } else if (lane === 'burst') {
@@ -928,7 +929,7 @@ export class PowerFx {
         this._lane(ax, az, ax + (bx - ax) * f, az + (bz - az) * f, c, 0.6 + 0.6 * k, true, t);
       } else if (!tl.signal) {
         const h = Number.isFinite(e.rot) ? e.rot : 0;
-        this._spark(ax - Math.cos(h) * 8, 2, az - Math.sin(h) * 8, 0, 0, 0, t, 0.05, 5 + 3 * k, 5, 0, 0, c[0], c[1], c[2], c[0], c[1], c[2], SPARK_SHAPE.GLOW, SPARK_ADD);
+        this._spark(ax - Math.cos(h) * 8, (e.pos.y ?? 0) + 2, az - Math.sin(h) * 8, 0, 0, 0, t, 0.05, 5 + 3 * k, 5, 0, 0, c[0], c[1], c[2], c[0], c[1], c[2], SPARK_SHAPE.GLOW, SPARK_ADD);
       }
     }
   }

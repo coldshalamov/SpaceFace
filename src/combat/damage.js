@@ -716,10 +716,17 @@ export function createDamageRouter(context, statusService, options = {}) {
     // place, which either read would see identically), so reuse it.
     const player = attacker && result.attackerId === playerId ? attacker : entity(playerId);
     const playerAttack = !!player && result.attackerId === playerId;
+    // The simulation's normalized contact is planar. Keep the original
+    // vertical witness on the picture only, outside the damage packet.
+    const point = packet.hit?.pos;
+    const measuredY = input?.packet?.hit?.pos?.y;
+    const height = Number.isFinite(measuredY) ? measuredY : target.pos?.y;
+    const hitPos = point && Number.isFinite(height) && (height !== 0 || target.pos?.y !== 0)
+      ? { x: point.x, y: height, z: point.z } : point;
     if (coreFactor > 1 && playerAttack && totalApplied > 0 && bus?.emit) {
       bus.emit('combat:weakPointHit', { targetId: target.id, ownerId: playerId,
         label: 'MANTLE CORE', mult: coreFactor, critical: true, criticalLabel: 'CORE',
-        pos: { x: packet.hit.pos.x, z: packet.hit.pos.z } });
+        pos: { ...hitPos } });
     }
     const playerIdentity = playerAttack ? currentPlayerRewardIdentity(state, player) : null;
     const durableTruth = playerAttack ? readPlayerFirstHitTruth(target, playerIdentity) : null;
@@ -771,7 +778,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       channels: packet.channels,
     });
 
-    if (shieldBroke && bus) bus.emit('shieldDown', { combatantId: target.id, pos: packet.hit && packet.hit.pos || target.pos });
+    if (shieldBroke && bus) bus.emit('shieldDown', { combatantId: target.id, pos: hitPos || target.pos });
     if (bus) {
       if (bus.setPayloadSnapshot) bus.setPayloadSnapshot('combat:damage', snapshotDamagePayload);
       if (input && input.wardFromId != null) {
@@ -785,7 +792,7 @@ export function createDamageRouter(context, statusService, options = {}) {
           targetId: input.wardFromId,
           attackerId: result.attackerId,
         };
-        if (hit && hit.pos) warded.pos = { x: hit.pos.x, z: hit.pos.z };
+        if (hitPos) warded.pos = { ...hitPos };
         if (hit && hit.normal) warded.normal = { x: hit.normal.x, z: hit.normal.z };
         if (hit && hit.approach) warded.approach = { x: hit.approach.x, z: hit.approach.z };
         bus.emit('combat:warded', warded);
@@ -820,13 +827,13 @@ export function createDamageRouter(context, statusService, options = {}) {
       dp.brokeShield = shieldBroke;
       dp.shieldAbsorbed = shieldDamage > 0;
       dp.isPlayer = target.id === state.playerId;
-      // hit.pos is fresh-per-packet and shared as-is; the no-contact fallback writes the
-      // pooled scratch child instead of minting {x,z} per hit.
-      const hitPos = packet.hit && packet.hit.pos;
+      // Keep planar and raised fallback shapes stable across pooled hits.
       if (hitPos) dp.pos = hitPos;
       else {
-        const sp = dp._posScratch;
+        const raised = Number.isFinite(target.pos.y) && target.pos.y !== 0;
+        const sp = raised ? dp._raisedPosScratch : dp._posScratch;
         sp.x = target.pos.x;
+        if (raised) sp.y = target.pos.y;
         sp.z = target.pos.z;
         dp.pos = sp;
       }
@@ -871,7 +878,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         bus.emit('combat:emp', {
           targetId: target.id,
           attackerId: result.attackerId,
-          pos: packet.hit && packet.hit.pos || { x: target.pos.x, z: target.pos.z },
+          pos: hitPos || { ...target.pos },
           weaponId,
         });
       }
@@ -1051,13 +1058,12 @@ const DIRECTIONAL_NEUTRAL = Object.freeze({ factor: 1, arc: null });
 // synchronously within the emit; the deferred presentation lane snapshots top-level fields at
 // _emitCue entry. Every field must be rewritten on each use or removed; nested sub-objects
 // (channels, before, after, pos, approach, normal, origin) are fresh-per-packet or
-// externally owned — never pooled. The one exception is _posScratch, the pooled fallback
-// for hits with no contact point.
+// externally owned — never pooled except for the two fallback positions for hits without a point.
 // Deferred presentation tails queue this pooled record past the emit — the clone below
 // freezes every field they can read (nested refs are fresh-per-packet per above), with the
 // scratch child copied out so a queued tail sees this emit's pose, not the next refill's.
 function snapshotDamagePayload(p) {
-  const pos = p.pos === p._posScratch ? { x: p.pos.x, z: p.pos.z } : p.pos;
+  const pos = p.pos === p._posScratch || p.pos === p._raisedPosScratch ? { ...p.pos } : p.pos;
   return { ...p, pos };
 }
 function createDamageEmitPayload() {
@@ -1078,6 +1084,7 @@ function createDamageEmitPayload() {
   // snapshotDamagePayload spreads, or any serialized copy of the emitted record.
   Object.defineProperty(payload, '_posScratch',
     { value: { x: 0, z: 0 }, writable: true, enumerable: false, configurable: true });
+  Object.defineProperty(payload, '_raisedPosScratch', { value: { x: 0, y: 0, z: 0 } });
   return payload;
 }
 // A combat:damage listener can synchronously route another hit (volatileExposure ruptures a pod a

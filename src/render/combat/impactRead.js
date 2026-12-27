@@ -20,7 +20,7 @@ export function readWeaponContact(p, target, out = createImpactRecord()) {
     : p.shieldDamage > 0 || surface?.shield > 0 ? 'shield'
     : surface?.armorHp > 0 ? 'armor' : 'hull';
   makeImpactRecord(out, {
-    x: pos?.x, y: pos?.y, z: pos?.z, targetId: p.targetId,
+    x: pos?.x, y: pos?.y ?? receipt?.point?.y ?? p.presentedTargetY ?? target?.pos?.y ?? p.cueTargetY, z: pos?.z, targetId: p.targetId,
     nx: c * n?.x - s * n?.z, ny: n?.y, nz: s * n?.x + c * n?.z, axisSigned: true,
     vx: c * vx - s * vz, vy, vz: s * vx + c * vz,
     materialId: impactMaterialForTarget(surface, layer), eventClass: 'pinprick',

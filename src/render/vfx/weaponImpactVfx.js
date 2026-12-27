@@ -376,7 +376,7 @@ export function createWeaponImpactVfxMethods({
     pending.set(key, {
       x: Number(p.x) || 0, z: Number(p.z) || 0,
       nx: Number(p.nx) || 0, ny: Number(p.ny) || 0,
-      outX: p.outX, outZ: p.outZ,
+      outX: p.outX, outY: p.outY, outZ: p.outZ,
       weaponId: p.weaponId ?? null, rank: p.rank ?? null,
       projectileId: p.projectileId, ownerId: p.ownerId ?? null, targetId: p.targetId ?? null,
     });
@@ -393,24 +393,26 @@ export function createWeaponImpactVfxMethods({
     return bounce;
   },
 
-  _showBoltExit(p, exit, ex, ez, distance, victimRadius, life, priority) {
+  _showBoltExit(p, exit, ex, ez, distance, victimRadius, life, priority, ey = 0, entryY = p.pos?.y ?? 0) {
     const mine = p.attackerId != null && p.attackerId === this.state?.playerId;
     const light = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
-    this._spawnProjectileTrailStreak(exit.x, .32, exit.z,
+    const y = Number.isFinite(exit.y) ? exit.y : entryY;
+    this._spawnProjectileTrailStreak(exit.x, y + .32, exit.z,
       mine ? .21 : life, mine ? 1.85 : .14,
       mine ? Math.max(14, Math.min(31, distance * 1.65)) : victimRadius * 1.15,
       (mine ? 1 : .72) * light, mine ? 0x2cfff2 : 0xeaf6ff, ex * 30, ez * 30, ex, ez,
-      priority);
+      priority, ey * 30, ey);
     if (mine && !this._isReduced() && !this._tableVfxCulled(exit.x, exit.z)) {
       // Peel two short fins off the far face, leaving a needle down
       // the bore. Never infer a far surface from a target radius.
       for (let sign = -1; sign <= 1; sign += 2) {
         const fx = ex - ez * sign * .48, fz = ez + ex * sign * .48;
-        this._spawnProjectileTrailStreak(exit.x + fx * 3.8, .51, exit.z + fz * 3.8,
-          .17, 1.32, 8.6, .97 * light, 0x49ffce, fx * 24, fz * 24, fx, fz, priority);
+        const fy = ey ? ey / Math.hypot(fx, ey, fz) : 0;
+        this._spawnProjectileTrailStreak(exit.x + fx * 3.8, y + .51 + ey * 3.8, exit.z + fz * 3.8,
+          .17, 1.32, 8.6, .97 * light, 0x49ffce, fx * 24, fz * 24, fx, fz, priority, ey * 24, fy);
       }
-      this._spawnProjectileTrailStreak(exit.x + ex * 11, .54, exit.z + ez * 11,
-        .18, .86, 22, light, 0xe1ffff, ex * 60, ez * 60, ex, ez, priority);
+      this._spawnProjectileTrailStreak(exit.x + ex * 11, y + .54 + ey * 11, exit.z + ez * 11,
+        .18, .86, 22, light, 0xe1ffff, ex * 60, ez * 60, ex, ez, priority, ey * 60, ey);
     }
   },
 
@@ -423,8 +425,9 @@ export function createWeaponImpactVfxMethods({
     if (bounce.ownerId == null || bounce.ownerId !== this.state?.playerId
       || this._tableVfxCulled(x, z)) return;
     const incoming = p.projectileVelocity || p.receipt?.velocity;
-    const speed = Math.hypot(incoming?.x, incoming?.z);
-    const after = Math.hypot(bounce.outX, bounce.outZ);
+    const up = incoming?.y || 0, outUp = bounce.outY || 0;
+    const speed = up ? Math.hypot(incoming.x, up, incoming.z) : Math.hypot(incoming?.x, incoming?.z);
+    const after = outUp ? Math.hypot(bounce.outX, outUp, bounce.outZ) : Math.hypot(bounce.outX, bounce.outZ);
     if (!(speed > .01 && after > .01 && Number.isFinite(speed + after))) return;
     const turn = Number.isFinite(p.presentedTargetRot) && Number.isFinite(p.cueTargetRot)
       ? p.presentedTargetRot - p.cueTargetRot : 0;
@@ -435,20 +438,21 @@ export function createWeaponImpactVfxMethods({
     const az = (s * incoming.x + c * incoming.z) / speed;
     const light = resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale;
     const calm = this._isReduced();
-    const back = ax * dx + az * dz < -.96;
+    const ay = up / speed, dy = outUp / after;
+    const back = ax * dx + ay * dy + az * dz < -.96;
     const length = Math.min(calm ? 9 : 26, after * .052);
     const tail = Math.min(15, speed * .032);
     // A returning disc retraces its own wake. Keep a single, two-tone cut.
     if (!calm && !back) {
-      this._spawnProjectileTrailStreak(x - ax * tail * .5, y + .52, z - az * tail * .5,
-        .145, 1.65, tail, .94 * light, 0xde5bff, 0, 0, ax, az, .71);
+      this._spawnProjectileTrailStreak(x - ax * tail * .5, y + .52 - ay * tail * .5, z - az * tail * .5,
+        .145, 1.65, tail, .94 * light, 0xde5bff, 0, 0, ax, az, .71, 0, ay);
     }
-    this._spawnProjectileTrailStreak(x + dx * length * .5, y + .56, z + dz * length * .5,
-      .225, calm ? 1.3 : 2.4, length, light, 0xb650ff, 0, 0, dx, dz, .74);
+    this._spawnProjectileTrailStreak(x + dx * length * .5, y + .56 + dy * length * .5, z + dz * length * .5,
+      .225, calm ? 1.3 : 2.4, length, light, 0xb650ff, 0, 0, dx, dz, .74, 0, dy);
     if (!calm) {
-      this._spawnProjectileTrailStreak(x + dx * length * .36, y + .58, z + dz * length * .36,
+      this._spawnProjectileTrailStreak(x + dx * length * .36, y + .58 + dy * length * .36, z + dz * length * .36,
         .16, .83, length * .72, light, back ? 0x65fff5 : 0xffccff,
-        dx * 43, dz * 43, dx, dz, .74);
+        dx * 43, dz * 43, dx, dz, .74, dy * 43, dy);
     }
   },
 
@@ -680,7 +684,8 @@ export function createWeaponImpactVfxMethods({
     if (!this._scene || !Number.isFinite(p?.pos?.x) || !Number.isFinite(p.pos.z)) return;
     this._emitJuiceCue('combat.weakPoint', p, 2);
     const flash = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
-    this._spawnSprite(SPR_FLASH, p.pos.x, .24, p.pos.z, .09, .55, 1.1, .62 * flash, 0,
+    const y = Number.isFinite(p.pos.y) ? p.pos.y : (this._ent?.(p.targetId)?.pos?.y ?? 0);
+    this._spawnSprite(SPR_FLASH, p.pos.x, y + .24, p.pos.z, .09, .55, 1.1, .62 * flash, 0,
       '#fff5dc', 0, 0, 1, 0);
   },
   };

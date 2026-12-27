@@ -2622,7 +2622,7 @@ export const weapons = {
       // actual departing leg, including hull returns and assisted banks.
       const leg = result.bounce.velocity;
       this.bus.emit('projectile:bounced', {
-        outX: leg.x, outZ: leg.z,
+        outX: leg.x, outY: leg.y ?? projectile.vel?.y ?? 0, outZ: leg.z,
         tick: payload.tick, bolt: payload.bolt,
         x: at ? at.x : 0, z: at ? at.z : 0,
         nx: n ? Number(n.x) || 0 : 0, ny: n ? Number(n.z) || 0 : 0,

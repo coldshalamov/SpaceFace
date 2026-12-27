@@ -2,7 +2,7 @@
 // changing tells. Comparing cached scalars avoids serializing a steady tell every tick.
 const FIELDS = Object.freeze([
   'kind', 'phase', 'phaseStartedAt', 'phaseEndsAt',
-  'targetId', 'targetX', 'targetZ', 'wardCandidateId', 'linkEnergy', 'linkMaxEnergy', 'linkHp', 'linkMaxHp',
+  'targetId', 'targetGeneration', 'targetX', 'targetZ', 'wardCandidateId', 'linkEnergy', 'linkMaxEnergy', 'linkHp', 'linkMaxHp',
   'linkRange', 'linkReadyAt', 'salvoCursor', 'salvoStartedAt', 'nextSalvoTick', 'salvoNextReleaseTick',
   'anchorActive', 'anchorRadius', 'anchorStrength', 'windupSourceX', 'windupSourceZ',
   'interrupted', 'interruptedAt',

@@ -87,6 +87,18 @@ test('every existing weak-point class emits deterministic critical metadata with
   assert.equal(f.receipts.length, Object.keys(WEAK_POINTS_BY_CLASS).length * 2);
 });
 
+test('weak-point flashes keep measured height or use the elevated target for a planar hit', t => {
+  const f = fixture(t);
+  f.target.pos.y = 18;
+  const heights = [];
+  f.bus.on('combat:damage', p => heights.push(p.pos.y));
+  for (const y of [undefined, 0, 21]) {
+    f.bus.emit('projectile:hit', createImpactHit({ ...HIT, pos: { ...HIT.pos, y } }));
+  }
+  assert.deepEqual(f.receipts.map(cue => cue.pos.y), [18, 0, 21]);
+  assert.deepEqual(heights, [18, 0, 21]);
+});
+
 test('projectile hit produces one critical callout and one correctly multiplied damage number', t => {
   const f = fixture(t);
   const dom = mountText(t, f);
