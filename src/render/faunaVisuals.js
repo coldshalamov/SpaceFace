@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { faunaSpeciesById, FAUNA_SPECIES } from '../data/alienFauna.js';
 import { alienStrainById } from '../data/alienEcology.js';
 import { bindCreatureSkin } from './creatureSkinLibrary.js';
+import { assembleInfestation } from './alienGrowthGeometry.js';
 import { buildNurseryRay, buildNurseryFlock, buildOpenVeilRay } from './veilRayNurseryVisuals.js';
 import { bolusSilhouette } from './bolusSilhouettes.js';
 import { createCasketSegmentGeometry, createCasketHeadGeometry } from './casketWormGeometry.js';
@@ -1714,235 +1715,35 @@ export function buildFaunaMesh(entity) {
   return root;
 }
 
-// ── Infestation growth props (doc 03 kit) — dressing entities place_alien_growth_<module> ────
-// These replace a bare empty Group for the alien_growth_* placeIds in buildFallbackPlaceProp.
+// A living dock has a dark cuticle, blood-red tendons and small exposed
+// organs. Keep the luminous finish off the carapace and mineralised shell.
+function infestationMaterial(finish) {
+  switch (finish) {
+    case 'heart': return glowMat(0xff3517, 1.24);
+    case 'ember': return glowMat(0xff811f, .98);
+    case 'sinew': return darkTissueMat(0x8a3728, 0xad2b12, { mixAmount:.45, roughness:.49, emissiveIntensity:.04 });
+    case 'bone': return darkTissueMat(0xb2956d, 0x3d2518, { mixAmount:.54, roughness:.71 });
+    case 'mirror': return darkTissueMat(0x89c8d8, 0x253c55, { roughness:.22, metalness:.73, normalScale:.32 });
+    case 'dead': return darkTissueMat(0x696256, 0, { mixAmount:.38, roughness:.95, metalness:0 });
+    default: return darkTissueMat(0x776361, 0x6b2314, { mixAmount:.49, roughness:.56 });
+  }
+}
 
 export function buildAlienGrowthProp(placeId, radius = 8) {
   const moduleId = String(placeId || '').replace(/^alien_growth_/, '');
-  const g = new THREE.Group();
-  g.name = `SF_AlienGrowth_${moduleId}`;
+  const root = new THREE.Group();
+  root.name = 'SF_AlienGrowth_' + moduleId;
   const r = Math.max(2, radius || 8);
-  const tissue = tissueMat(0x8f9484);
-  const fil = tissueMat(0x7e3a2e);
-  const glow = glowMat(0xff8a3c, 0.9);
-
-  switch (moduleId) {
-    case 'filament_sheet':
-    case 'membrane_patch': {
-      const sheet = new THREE.Mesh(geo('gr_sheet', () => {
-        const s = new THREE.SphereGeometry(1, 18, 8);
-        s.scale(1, 0.08, 1);
-        return s;
-      }), fil);
-      sheet.scale.setScalar(r);
-      g.add(sheet);
-      for (let i = 0; i < 4; i += 1) {
-        const bead = new THREE.Mesh(geo('gr_bead', () => new THREE.SphereGeometry(0.16, 8, 6)), glow);
-        bead.position.set(Math.cos(i * 1.7) * r * 0.7, r * 0.12, Math.sin(i * 1.7) * r * 0.7);
-        bead.scale.setScalar(r * 0.5);
-        g.add(bead);
-      }
-      break;
-    }
-    case 'node_bulb_small':
-    case 'node_bulb_large': {
-      const bulb = new THREE.Mesh(geo('gr_bulb', () => new THREE.SphereGeometry(0.8, 14, 10)), glow);
-      bulb.scale.setScalar(r * (moduleId === 'node_bulb_large' ? 1.1 : 0.8));
-      bulb.position.y = r * 0.4;
-      g.add(bulb);
-      const collar = new THREE.Mesh(geo('gr_collar', () => new THREE.TorusGeometry(0.9, 0.24, 8, 20)), fil);
-      collar.rotation.x = Math.PI / 2;
-      collar.scale.setScalar(r * 0.8);
-      g.add(collar);
-      break;
-    }
-    case 'cyst_cluster': {
-      for (let i = 0; i < 5; i += 1) {
-        const cyst = new THREE.Mesh(geo('gr_cyst', () => new THREE.SphereGeometry(0.4, 10, 8)),
-          i % 2 ? glow : tissue);
-        const a = (i / 5) * Math.PI * 2;
-        cyst.position.set(Math.cos(a) * r * 0.4, r * 0.22, Math.sin(a) * r * 0.4);
-        cyst.scale.setScalar(r * (0.7 + (i % 3) * 0.18));
-        g.add(cyst);
-      }
-      break;
-    }
-    case 'calcified_collar': {
-      const ring = new THREE.Mesh(geo('gr_ring', () => new THREE.TorusGeometry(1, 0.3, 8, 24)), tissue);
-      ring.rotation.x = Math.PI / 2;
-      ring.scale.setScalar(r * 0.85);
-      g.add(ring);
-      break;
-    }
-    case 'tendril_cluster':
-    case 'nerve_bundle': {
-      const tendril = geo('gr_tendril', () => {
-        const s = new THREE.ConeGeometry(0.2, 2.2, 6);
-        s.translate(0, 1.1, 0);
-        return s;
-      });
-      for (let i = 0; i < 6; i += 1) {
-        const t = new THREE.Mesh(tendril, i % 2 ? fil : tissue);
-        const a = (i / 6) * Math.PI * 2;
-        t.position.set(Math.cos(a) * r * 0.45, 0, Math.sin(a) * r * 0.45);
-        t.rotation.z = Math.cos(a) * 0.55;
-        t.rotation.x = -Math.sin(a) * 0.55;
-        t.scale.setScalar(r * 0.8);
-        g.add(t);
-      }
-      break;
-    }
-    case 'vent_lung':
-    case 'lung_bladder':
-    case 'spore_chimney': {
-      const stack = new THREE.Mesh(geo('gr_stack', () => {
-        const s = new THREE.CylinderGeometry(0.35, 0.9, 2.6, 10);
-        s.translate(0, 1.3, 0);
-        return s;
-      }), tissue);
-      stack.scale.setScalar(r * 0.75);
-      g.add(stack);
-      const vent = new THREE.Mesh(geo('gr_vent', () => new THREE.SphereGeometry(0.3, 10, 6)), glow);
-      vent.position.y = r * 2.0;
-      vent.scale.setScalar(r * 0.8);
-      g.add(vent);
-      break;
-    }
-    case 'nerve_lace':
-    case 'false_cable': {
-      // Phase 16 B-table: a cable-run of filament strands crossing like wiring — for
-      // false_cable the cable is the lure (it reads as dead conduit until close).
-      const strand = geo('gr_lace', () => {
-        const s = new THREE.CylinderGeometry(0.05, 0.09, 2.8, 5);
-        s.translate(0, 1.4, 0);
-        return s;
-      });
-      for (let i = 0; i < 8; i += 1) {
-        const t = new THREE.Mesh(strand, i % 2 ? fil : tissue);
-        const a = (i / 8) * Math.PI * 2;
-        t.position.set(Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5);
-        t.rotation.z = Math.cos(a) * 1.0;
-        t.rotation.x = -Math.sin(a) * 1.0;
-        t.scale.setScalar(r * 0.7);
-        g.add(t);
-      }
-      if (moduleId === 'false_cable') {
-        const tip = new THREE.Mesh(geo('gr_lace_tip', () => new THREE.SphereGeometry(0.12, 6, 5)), glow);
-        tip.position.y = r * 1.2;
-        tip.scale.setScalar(r * 0.4);
-        g.add(tip);
-      }
-      break;
-    }
-    case 'red_core': {
-      // B-table: a hard glowing node — the field's reactor organ.
-      const core = new THREE.Mesh(geo('gr_redcore', () => new THREE.SphereGeometry(0.62, 14, 10)),
-        glowMat(0xff3b2f, 1.8));
-      core.scale.setScalar(r * 0.9);
-      core.position.y = r * 0.5;
-      g.add(core);
-      const cage = new THREE.Mesh(geo('gr_redcage', () => new THREE.TorusGeometry(0.8, 0.1, 6, 16)), fil);
-      cage.rotation.x = Math.PI / 2;
-      cage.scale.setScalar(r * 0.8);
-      g.add(cage);
-      break;
-    }
-    case 'memory_knot': {
-      // B-table: a dense folded knot — the site’s archive organ.
-      const knot = new THREE.Mesh(geo('gr_knot', () => new THREE.TorusKnotGeometry(0.55, 0.2, 48, 8)), tissue);
-      knot.scale.setScalar(r * 0.75);
-      knot.position.y = r * 0.6;
-      g.add(knot);
-      const bead = new THREE.Mesh(geo('gr_knot_bead', () => new THREE.SphereGeometry(0.16, 8, 6)), glow);
-      bead.position.y = r * 0.6;
-      bead.scale.setScalar(r * 0.6);
-      g.add(bead);
-      break;
-    }
-    case 'mirror_membrane': {
-      // B-table: a flat mirrored sheet standing off the hull — phantom-echo organ.
-      const pane = new THREE.Mesh(geo('gr_mirror', () => {
-        const s = new THREE.SphereGeometry(1, 16, 8);
-        s.scale(1, 0.05, 1);
-        return s;
-      }), new THREE.MeshStandardMaterial({
-        color: 0x2a2f38, roughness: 0.25, metalness: 0.7,
-        emissive: 0x223344, emissiveIntensity: 0.2,
-      }));
-      pane.scale.setScalar(r);
-      pane.position.y = r * 0.3;
-      g.add(pane);
-      break;
-    }
-    case 'dead_crown': {
-      // B-table: the severed-state crown — a ring of dried spike blades, no glow.
-      const spike = geo('gr_deadspike', () => {
-        const s = new THREE.ConeGeometry(0.14, 2.6, 5);
-        s.translate(0, 1.3, 0);
-        return s;
-      });
-      const dead = new THREE.MeshStandardMaterial({
-        color: 0x6e6a5e, roughness: 0.95, metalness: 0.0,
-      });
-      for (let i = 0; i < 9; i += 1) {
-        const s2 = new THREE.Mesh(spike, dead);
-        const a = (i / 9) * Math.PI * 2;
-        s2.position.set(Math.cos(a) * r * 0.55, 0, Math.sin(a) * r * 0.55);
-        s2.rotation.z = Math.cos(a) * 0.8;
-        s2.rotation.x = -Math.sin(a) * 0.8;
-        s2.scale.setScalar(r * 0.7);
-        g.add(s2);
-      }
-      break;
-    }
-    case 'silt_root': {
-      // B-table: a low mineral root ridge — the underground half of the colony.
-      const ridge = geo('gr_ridge', () => {
-        const s = new THREE.BoxGeometry(0.5, 0.5, 2.2);
-        s.translate(0, 0.25, 0);
-        return s;
-      });
-      for (let i = 0; i < 4; i += 1) {
-        const seg = new THREE.Mesh(ridge, tissue);
-        const a = i * 0.7;
-        seg.position.set(Math.cos(a) * r * 0.4, 0, Math.sin(a) * r * 0.4);
-        seg.rotation.y = a;
-        seg.scale.setScalar(r * 0.75);
-        g.add(seg);
-      }
-      break;
-    }
-    case 'sensory_fan':
-    case 'mineral_root':
-    default: {
-      const blade = geo('gr_blade', () => {
-        const s = new THREE.ConeGeometry(0.16, 2.4, 4);
-        s.translate(0, 1.2, 0);
-        return s;
-      });
-      for (let i = 0; i < 7; i += 1) {
-        const b = new THREE.Mesh(blade, i % 2 ? tissue : fil);
-        const a = -0.9 + (i / 6) * 1.8;
-        b.position.set(Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5);
-        b.rotation.z = a * 0.7;
-        b.scale.setScalar(r * 0.85);
-        g.add(b);
-      }
-      break;
-    }
-  }
-  // Some growth variants use only one of these finishes. Retire the unused
-  // materials so they do not keep a pending skin subscription alive.
-  const usedMaterials = new Set();
-  g.traverse((node) => {
-    if (node.material) {
-      for (const material of (Array.isArray(node.material) ? node.material : [node.material])) usedMaterials.add(material);
-    }
+  assembleInfestation(moduleId, (part, finish, build, size = 1, x = 0, y = 0, z = 0) => {
+    const geometry = geo('growth:' + part, build);
+    const mesh = new THREE.Mesh(geometry, infestationMaterial(finish));
+    mesh.name = root.name + '_' + part;
+    mesh.scale.setScalar(r * size);
+    mesh.position.set(x*r, y*r, z*r);
+    mesh.receiveShadow = true;
+    root.add(mesh);
   });
-  for (const material of [tissue, fil, glow]) {
-    if (!usedMaterials.has(material)) material.dispose();
-  }
-  g.userData.kind = 'alienGrowth';
-  g.userData.moduleId = moduleId;
-  return g;
+  root.userData.kind = 'alienGrowth';
+  root.userData.moduleId = moduleId;
+  return root;
 }
