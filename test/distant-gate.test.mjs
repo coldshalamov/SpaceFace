@@ -5,12 +5,11 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { buildPlacePropRootSteps } from '../src/render/partsLibrary.js';
+import { buildAuthoredStationArchetype } from '../src/render/partsLibrary.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { loadMotionBank } from '../src/render/motionBank.js';
-import { attachStationHlod } from '../src/render/hlod.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
 
 test('the shipping jump ring keeps its authored moving tips across distance cuts and a close return', async t => {
@@ -38,23 +37,23 @@ test('the shipping jump ring keeps its authored moving tips across distance cuts
   t.after(() => loader.dispose());
   const pkg = await loader.load(metadata, { expectedContentHash: binding.hash, expectedRuntimeHash: binding.runtimeHash });
   const record = assembleRenderPackageRecord(pkg, binding.sourceUrl, metadata.assetId, binding);
-  const entity = { id: 416, type: 'station', radius: 32,
-    data: { isGate: true, placeId: 'place_gate_jump_ring', dockRadius: 70, placeTargetRadius: 70 } };
-  const scene = new THREE.Scene(), boundary = new THREE.Group();
-  boundary.userData.kind = 'station';
-  const steps = buildPlacePropRootSteps(entity, record, scene, boundary);
-  let step;
-  do { step = steps.next(); } while (!step.done);
-  const { root } = step.value;
+  // Match a world-spawned gate. The seat has a placeId, but the live entity
+  // admitted through the queue carries only an archetype and its dock fit.
+  const entity = { id: 416, type: 'station', alive: true, radius: 32, pos: { x: 0, z: 0 },
+    data: { isGate: true, archetypeGlb: 'place_gate_jump_ring', dockRadius: 70, placeScale: 5,
+      corridorBearingDeg: -32, collisionProxy: 'gate_jump_ring' } };
+  const scene = new THREE.Scene();
+  const boundary = buildAuthoredStationArchetype(entity, { releaseMode: true, loadAuthoredPart: async () => record });
+  scene.add(boundary);
+  const receipt = await boundary.userData.requestAuthoredUpgrade({}, scene);
+  assert.equal(receipt.error, null);
+  assert.equal(receipt.result, true);
+  const root = boundary.userData.hull;
   t.after(() => {
     root.userData.detachAuthoredMotion?.();
     releaseStaticBatchGeometryTree(root);
   });
-  boundary.add(root);
-  Object.assign(boundary.userData, {
-    hull: root, authoredAssetState: 'authored', updateLod: root.userData.updateLod, visualBounds: root.userData.visualBounds,
-  });
-  scene.add(attachStationHlod(boundary, entity));
+  assert.equal(root.userData.gateDistanceCut, true, root.userData.placeId);
   const camera = new THREE.PerspectiveCamera(50, 16/9, 1, 14000);
   const look = (x, depth) => {
     boundary.position.set(x, 0, -depth);
@@ -82,9 +81,9 @@ test('the shipping jump ring keeps its authored moving tips across distance cuts
   const tips = far.find(node => node.name === 'Gate_EmitterCarriages');
   assert.equal(tips.parent, root.getObjectByName('MOTION_GATE_TIP_0').parent);
   const p = tips.geometry.attributes.position;
-  root.userData.updateAuthoredMotion(entity, 0, {});
+  boundary.userData.updateAuthoredMotion(entity, 0, {});
   const rest = p.array.slice();
-  root.userData.updateAuthoredMotion(entity, 1.5, {});
+  boundary.userData.updateAuthoredMotion(entity, 1.5, {});
   assert.notDeepEqual(p.array, rest);
   assert.ok(medium.includes(tips) && medium.length < 16);
   assert.deepEqual(look(0, 250).map(n => n.id), close.map(n => n.id));

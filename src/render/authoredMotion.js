@@ -365,7 +365,10 @@ export function* attachAuthoredMotionDriverSteps(root, entity, controllers) {
   }
   // Ambient/attach clips arm on the first update so their anchor lands on the real clock.
   const updateStormshiftCollector = createStormshiftCollectorMotionDriver(entity, live);
-  const updateGate = entity?.type === 'station' && root.userData.placeId === 'place_gate_jump_ring'
+  // The station boundary knows the place-file stem, but a queued live
+  // upgrade builds its interior with the package's asset ID. Bind the
+  // distance geometry to the controller that owns the twelve emitters.
+  const updateGate = entity?.type === 'station' && live.some(controller => controller.rigId === 'gate_emitter_index')
     ? installDistantGate(root) : null;
   let attachFired = false;
   if (!driverBank.length && !updateStormshiftCollector
