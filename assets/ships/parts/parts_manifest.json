@@ -3494,7 +3494,7 @@
       "textureSize": 512,
       "mount": "origin",
       "tris": 54278,
-      "bytes": 14071088,
+      "bytes": 12143020,
       "hooks": [],
       "sockets": [
         "SOCKET_Flythrough_Entry",

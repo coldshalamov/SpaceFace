@@ -73,6 +73,55 @@ function maintenanceMark(size) {
   </svg>`);
 }
 
+// The black cargo deck carries gouges in pairs, where a sled went across
+// the countersunk latches. Stamp depth and the exposed substrate together.
+// Narrow strip repeats flank a quiet walking surface. No light is baked in.
+function freightDeck(rgb, heights, orm, size) {
+  const unit = x => Math.max(0, Math.min(1, x));
+  const band = (d, width) => unit(width + .5 - Math.abs(d));
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, j = 3 * i;
+    const v = Math.min(y, size - 1 - y), u = Math.min(x, size - 1 - x);
+    const lane = Math.abs(v - 84);
+    const joint = Math.min(u, Math.abs(v - 36), Math.abs(v - 132),
+      Math.abs(x - 352) + Math.max(0, 132 - v));
+    const gap = band(joint, 1.9);
+    const seal = band(lane - 17, 2.6);
+    const recess = Math.max(gap, seal);
+    const rail = band(lane, 14);
+    const lip = band(lane - 12, 1.6);
+    const latchX = (x + 32) % 128 - 64;
+    const latchY = v - 156;
+    const latch = Math.max(Math.abs(latchX) - 18, Math.abs(latchY) - 9,
+      Math.abs(latchX) + Math.abs(latchY) - 23);
+    const pocket = unit(.5 - latch), bevel = band(latch, 1.5);
+    const stud = Math.hypot(Math.abs(latchX) - 10, latchY);
+    const bolt = band(stud, 3.5), seat = band(stud - 4.8, 1.1);
+    const stripe = v > 8 && v < 26 && (x + (y > 256 ? v : -v) + 64) % 64 < 27;
+    const patina = (rgb[j] + rgb[j+1] + rgb[j+2]) / 3;
+    const scab = unit((patina - 58) / 57);
+    const soot = unit((46 - patina) / 28);
+    // A wheel skips where it crosses a panel seam. Long scores wander
+    // together, interrupted where the oxide coat has survived.
+    const track = v - 82 - 1.8 * Math.sin(x * Math.PI / 128);
+    const drag = Math.max(band(track, 1.6), band(track - 6, .8), band(track + 3, .6));
+    const rub = unit(.55 * rail + .26 * lip + .75 * drag + .45 * bolt + .25 * bevel + .58 * scab);
+    const oil = band(lane - 22, 5) * (.49 + .47 * soot);
+    const bare = rub * (1 - .84 * recess) * (1 - .63 * soot);
+    const dark = 1 - .77 * recess - .42 * pocket - .37 * oil - .3 * seat;
+    const paint = stripe ? .77 * (1 - scab) * (1 - .75 * soot) : 0;
+    const value = (38 + .33 * patina + 67 * bare + 18 * bolt + 12 * bevel) * dark;
+    rgb[j] = clamp(value * .90 + 141 * paint);
+    rgb[j + 1] = clamp(value * .97 + 85 * paint);
+    rgb[j + 2] = clamp(value * 1.02 - 15 * paint);
+    heights[i] = .68 + .19 * rail - .49 * recess - .28 * pocket + .12 * bevel
+      + .25 * bolt - .12 * seat - .08 * drag - .041 * scab;
+    orm[j] = clamp(251 - 163 * recess - 59 * pocket - 74 * seat - 21 * oil);
+    orm[j + 1] = clamp(211 - 101 * bare - 71 * oil + 30 * recess + 13 * paint);
+    orm[j + 2] = clamp(68 + 175 * bare - 42 * paint - 40 * oil);
+  }
+}
+
 async function skin(index) {
   const lit = index===WHITE || index===AMBER;
   const size = lit ? 128 : 512;
@@ -117,7 +166,19 @@ async function skin(index) {
     orm[3*p+1] = clamp(lit ? 118 : 212 - chip*54 - metal*.18 + rust*62);
     orm[3*p+2] = clamp(lit ? 10 : metal*(1-rust*.82) + (index===NAVY || index===CHAR ? chip*99 : 0));
   }
-  const sample = (x,y) => H[((y+size)%size)*size+(x+size)%size];
+  if (index===CHAR) freightDeck(rgb,H,orm,size);
+  // A scratch in the pigment does not have the same depth as a channel.
+  // Filter the height field before taking slopes to keep scuffs from
+  // sparkling at grazing angles. The deck carries its own measured depths.
+  const wrap = (x,y) => ((y+size)%size)*size+(x+size)%size;
+  const relief = lit || index === CHAR ? H : new Float32Array(H.length);
+  if (relief !== H) {
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      const p=y*size+x;
+      relief[p] = .36 * H[p] + .16 * (H[wrap(x-1,y)] + H[wrap(x+1,y)] + H[wrap(x,y-1)] + H[wrap(x,y+1)]);
+    }
+  }
+  const sample = (x,y) => relief[wrap(x,y)];
   for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
     const p = (y*size+x)*3;
     const dx = (sample(x-1,y)-sample(x+1,y))*.75+(sample(x-2,y)-sample(x+2,y))*.45;
@@ -126,14 +187,15 @@ async function skin(index) {
     normal[p]=clamp(128+dx*k);normal[p+1]=clamp(128+dy*k);normal[p+2]=clamp(128+k);
   }
   return {
-    baseColor: await png(rgb,size), normal: await png(normal,size),
+    baseColor: await png(rgb,size), normal: lit || index===CHAR ? await png(normal,size)
+      : await sharp(normal,{raw:{width:size,height:size,channels:3}}).resize(384,384).png().toBuffer(),
     orm: await png(orm,size), emissive: lit ? await png(light,size) : null,
   };
 }
 
 export async function paintWreck(materials) {
   const finishes = [
-    'navy paint and magnesium wear', 'carbonized armor', 'tarnished conduit and deck signage',
+    'navy paint and magnesium wear', 'carbonized armor and worn freight runners', 'tarnished conduit and deck signage',
     'cold worklights and crew windows', 'amber relay clock and red evacuation slats',
     'flaked ivory paint', 'stained crew gallery', 'exposed mechanical services',
   ];

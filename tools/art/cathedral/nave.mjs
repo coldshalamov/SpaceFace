@@ -91,7 +91,9 @@ function deck(yard, a, b) {
     beam(PIPE,[a,-51,z-s*22],[b,-51,z-s*22],7,8,{cut:mid?.3:0});
     beam(CHAR,[a,-42,z-s*21],[b,-42,z-s*21],3.2,3.8);
     if(mid) {
-      beam(CHAR,[a,-41,z],[b,-41,z],31,2.2);
+      // Two 15.5 m freight tracks per surviving gallery. Line up the
+      // pressed seams and scraped runners with the 18 m transverse ribs.
+      beam(CHAR,[a,-41,z],[b,-41,z],31,2.2,{topUV:[-2.5/18,0,dx/18,2]});
       beam(BONE,[a,-40.05,z-s*13.5],[b,-40.05,z-s*13.5],.96,.74);
       for(let t=a+2.5,j=0;t<b-12;t+=18,j++) {
         if(j%4!==0 && (j+x>0 || s<0)) light(j%7 ? WHITE : AMBER,[t,-39.28,z-s*20.95],[t+7,-39.28,z-s*20.95],1.1,.92);

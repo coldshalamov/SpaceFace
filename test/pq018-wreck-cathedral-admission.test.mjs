@@ -27,8 +27,8 @@ const RELEASE_PATH = `assets/ships/release/parts/${PART_FILE}`;
 const RENDER_PATH = 'assets/ships/release/render-packages/wreck-cathedral/render.glb';
 
 // Nine vaulted pressure frames. Source and materials are built by tools/art/cathedral/build.mjs.
-const SOURCE_SHA256 = '9bb3973d4b5fa0cf3236655af18d18574ef41a5f0e7e9c800de806d5d7604e27';
-const SOURCE_BYTES = 14071088;
+const SOURCE_SHA256 = '0badb3a2f38def2a159088c0806dbe68c7b5a6e8e4a0c9c6f620f2a0de84db7e';
+const SOURCE_BYTES = 12143020;
 
 // Every marker the later PQ-018 phases bind against. Release optimization must not rename, merge,
 // or drop any of them, and their local transforms must survive byte-for-byte.

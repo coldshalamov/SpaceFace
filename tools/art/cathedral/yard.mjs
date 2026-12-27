@@ -26,7 +26,7 @@ export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, f
   // Give every broad panel a proper coordinate frame. Top and bottom
   // never share normals with the plate edge. The two small signal maps
   // use a register of lamp apertures instead of tiling as metal.
-  function quad(m, a, b, c, d, uv, outward) {
+  function quad(m, a, b, c, d, uv, outward, cap = false) {
     const bucket = sections[m], base = bucket.p.length / 3;
     const t = b.clone().sub(a), bitangent = d.clone().sub(a);
     const n = t.clone().cross(bitangent).normalize();
@@ -35,20 +35,27 @@ export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, f
     }
     const flip = outward && n.dot(outward) < 0;
     if (flip) n.negate();
+    const metric = !faceMap && !uv && m !== WHITE && m !== AMBER && m !== RUST;
     const [x, y, width, height] = faceMap ? faceMap(m,t.length(),bitangent.length(),a,uv)
       : uv || ((m === WHITE || m === AMBER)
       ? [.025, .04, .95, .21]
-      : m===RUST ? [.025,.02,.95,.36]
-      : [0, 0, Math.max(.14, t.length() / metres[m]), Math.max(.09, bitangent.length() / metres[m])]);
+      : m===RUST ? [0,.023,t.length()/14,Math.min(.35, bitangent.length()/14)]
+      : [0, 0, t.length()/metres[m], bitangent.length()/metres[m]]);
     t.normalize();
+    // Fan-quad caps are trapezoids. Sending each through all four corners
+    // of a UV rectangle stretched a cable loom over each narrow wedge.
+    // Project through one common frame per cap, including its bevels.
+    if (metric && cap) t.crossVectors(Math.abs(n.y) > .94 ? Z : Y, n).normalize();
+    const down = metric ? n.clone().cross(t).multiplyScalar(flip ? -1 : 1) : null;
     if (width < 0) t.negate();
     const hand = (flip ? -1 : 1) * Math.sign(width * height);
     for (const p of [a, b, c, d]) {
       bucket.p.push(p.x + originX, p.y, p.z + originZ);
       bucket.n.push(n.x, n.y, n.z);
       bucket.t.push(t.x, t.y, t.z, hand);
+      if (metric) bucket.uv.push(t.dot(p)/metres[m], down.dot(p)/metres[m]);
     }
-    bucket.uv.push(x,y, x+width,y, x+width,y+height, x,y+height);
+    if (!metric) bucket.uv.push(x,y, x+width,y, x+width,y+height, x,y+height);
     if (flip) bucket.ix.push(base,base+2,base+1, base,base+3,base+2);
     else bucket.ix.push(base,base+1,base+2, base,base+2,base+3);
   }
@@ -84,14 +91,14 @@ export function yard(lod, { originX = CENTER_X, originZ = CENTER_Z, slots = 8, f
       const k = (j+1) % left.length;
       const edge = bevel && j % 2;
       const paint = opts.edge != null && edge ? opts.edge : m;
-      quad(paint,left[j],right[j],right[k],left[k],edge ? opts.edgeUV : opts.uv,
+      quad(paint,left[j],right[j],right[k],left[k],edge ? opts.edgeUV : j===1 && opts.topUV ? opts.topUV : opts.uv,
         left[j].clone().add(left[k]).addScaledVector(a,-2));
     }
     if (opts.open) return;
     for (const [points, p, q] of [[left,a,b],[right,b,a]]) {
       const normal = p.clone().sub(q);
       for (let j = 1; j < points.length - 2; j += 2) {
-        quad(opts.cap ?? m, points[0], points[j], points[j+1], points[j+2],opts.capUV,normal);
+        quad(opts.cap ?? m, points[0], points[j], points[j+1], points[j+2],opts.capUV,normal,true);
       }
     }
   }
