@@ -208,6 +208,8 @@ test('one real Pallas curtain-convoy loss survives JSON Continue, gives Vonn a m
   const resumed = vonnFreightLossFor(after.state);
   assert.deepEqual(resumed, savedCase, 'the normalized bounded Vonn case survives JSON Continue exactly');
   assert.ok(vonnFreightLossMapOffer(after.state), 'the resumed physical marker remains reachable on the map');
+  // Wrecks come back on the first moment of play, not inside the load itself.
+  after.sim.step(1 / 60);
   const wreck = after.state.entityList.find((entity) => entity && entity.alive !== false
     && entity.data && entity.data.markerId === resumed.markerId);
   assert.ok(wreck, 'the aftermath owner rematerialized the same marker-backed wreck after Continue');

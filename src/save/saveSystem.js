@@ -3360,6 +3360,10 @@ export const save = {
       } else if (d.stationId == null && saved.pos) {
         state.restoreStationPosIds.set(`${d.homeSectorId || ''}|${Math.round(saved.pos.x)},${Math.round(saved.pos.z)}`, saved.id);
         state.restoreChunkReservedIds.add(saved.id);
+      } else if (d.stationId != null) {
+        // A named station claims its own number when its sector is built; a rock laid down before a
+        // neighbouring sector's turn must not have taken it.
+        state.restoreChunkReservedIds.add(saved.id);
       }
     }
     const savedPlayerRow = data.entities && data.entities.player;
@@ -5176,6 +5180,7 @@ export const save = {
         && !isCapitalPlate && !isLaneBody;
       spec.flags = Object.assign({}, spec.flags, { noInterp: true });
       if (keepPersistent) spec.flags.persistent = true;
+      else if (saved.flags?.persistent === false) spec.flags.persistent = false;
       else delete spec.flags.persistent;
       // A saved hostile constraint owner is included by its live attachment, not promoted to a durable actor.
       if(batch?.transientCeresOwners?.has(String(saved.id))&&saved.flags?.persistent!==true)delete spec.flags.persistent;

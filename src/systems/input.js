@@ -1917,15 +1917,9 @@ export const input = {
         if (swallowed[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
       }
       if (keys) for (const code in keys) {
-        // A restore is custody, not a menu birth: a fire key held through Continue
-        // keeps firing exactly as straight play left it. Confirm codes stay fenced.
-        const restoreFire = _reason === 'restore-custody'
-          && actionForCode(this.state, code) === 'fire' && !BIRTH_CONFIRM_CODES.has(code);
-        if (keys[code] && isBirthFencedCode(this.state, code) && !restoreFire) fence[code] = true;
+        if (keys[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
       }
-      // Restore custody: a trigger held through Continue keeps firing (the mouse lane
-      // reports changes only, so fencing it here would strand the hold until re-press).
-      if (_reason !== 'restore-custody' && (this._m0 === true || this._launchMouseHold === true)) this._birthFenceMouse0 = true;
+      if (this._m0 === true || this._launchMouseHold === true) this._birthFenceMouse0 = true;
     }
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
     const touchQuarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
@@ -1938,23 +1932,20 @@ export const input = {
     if (this._swallowedFlightKeys) this._swallowedFlightKeys = Object.create(null);
     if (keys) {
       for (const code in keys) {
-        // Restore custody: continuous holds (thrust/boost/brake/steering) and held fire
-        // survive Continue exactly; the capture lane only reports changes, so clearing
-        // them here would strand a still-held key until its next physical re-press. The
-        // rope key keeps its retire: its grammar re-derives the hold on the first tick.
-        if (_reason === 'restore-custody') {
-          const action = actionForCode(this.state, code);
-          if (action === 'fire' || canResumeFlightHold(this.state, action)) continue;
-        }
+        // Restore custody: continuous holds (thrust/boost/brake/steering) survive Continue
+        // exactly; the capture lane only reports changes, so clearing them here would strand a
+        // still-held key until its next physical re-press. Guns do not: the world behind the
+        // loading screen is a new one, and the first shot in it takes a fresh press. The rope key
+        // keeps its retire: its grammar re-derives the hold on the first tick.
+        if (_reason === 'restore-custody' && !isBirthFencedCode(this.state, code)
+          && canResumeFlightHold(this.state, actionForCode(this.state, code))) continue;
         keys[code] = false;
       }
     }
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
-    if (_reason !== 'restore-custody') {
-      this._m0 = false;
-      this._launchMouseHold = false;
-    }
+    this._m0 = false;
+    this._launchMouseHold = false;
     this._m1 = false;
     this._wheelLatches = Object.create(null);
     this._viewAim = null;

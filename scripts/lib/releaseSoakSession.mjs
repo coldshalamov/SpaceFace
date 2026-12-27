@@ -1051,6 +1051,16 @@ function diffPayloadPaths(before, after, limit = 24) {
   return out;
 }
 
+// Row order is not a fact about the world (a load builds the stations first); the numbers are.
+function rowsByNumber(rows) {
+  return [...rows].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+}
+
+function rowsPaired(data) {
+  const rows = data?.entities?.persistent;
+  return Array.isArray(rows) ? { ...data, entities: { ...data.entities, persistent: rowsByNumber(rows) } } : data;
+}
+
 function saveReloadSemanticPayload(data) {
   const payload = stableSavePayload(data);
   if (payload && payload.entities && typeof payload.entities === 'object') {
@@ -1063,6 +1073,7 @@ function saveReloadSemanticPayload(data) {
     // Every load gives each hull a new lifetime number; the fence itself is checked below.
     delete payload.entities.player?.occupantGeneration;
     for (const row of payload.entities.persistent || []) delete row.occupantGeneration;
+    if (payload.entities.persistent) payload.entities.persistent = rowsByNumber(payload.entities.persistent);
     if (!Object.keys(payload.entities).length) delete payload.entities;
   }
   // Ecology alarms are seconds long and are never written back.
@@ -1102,7 +1113,7 @@ export function compareSaveReloadPayloads(beforePayload, afterPayload, state) {
     afterHash,
     rawBeforeHash: sha256Hex(beforePayload),
     rawAfterHash: sha256Hex(afterPayload),
-    rawDivergentPaths: diffPayloadPaths(beforePayload, afterPayload, 64),
+    rawDivergentPaths: diffPayloadPaths(rowsPaired(beforePayload), rowsPaired(afterPayload), 64),
     divergentPaths,
     allocatorReconciliation,
     comparison: 'durable_state_and_allocator_reconciliation',

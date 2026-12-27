@@ -43,7 +43,7 @@ async function restore(host, seed, slot, version, generation = 1) {
   assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
 }
 
-test('Continue twice and F9 discard outgoing commands, then held and fresh W fly the restored ship', async (t) => {
+test('Continue twice and F9 keep the keys still under the hand, drop the ones let go, and lose no Tab across worlds', async (t) => {
   const { h: host, seed } = await campaignHost(t, { seed: 4242, boot: null });
   const s = host.state;
   const flight = { kind: 'mode', mode: 'flight' };
@@ -58,10 +58,11 @@ test('Continue twice and F9 discard outgoing commands, then held and fresh W fly
       const { x, z } = p.pos;
       const forward = () => p.vel.x * Math.cos(p.rot) + p.vel.z * Math.sin(p.rot);
       const before = forward();
+      // The turn is let go while the loading screen is up; W stays under the finger.
+      await host.send(0, up('KeyA'));
       if (slot === 'quick') {
         await host.step(1, flight);
-        assert.equal(s.input.moveZ, 0, 'the old W cannot fly the quick-save');
-        await host.step(1, down(s, 'KeyW'));
+        assert.equal(s.input.moveZ, 1, 'W never left the hand, so it flies the quick-save');
       } else {
         // A movement key held through the reveal is live even when the OS sends a repeat.
         await host.send(0, down(s, 'KeyW', label === 'second Continue'));

@@ -609,7 +609,7 @@ for (const seed of SEEDS) {
     const oldId = row.bodyId, oldGeneration = row.bodyGeneration, missingId = missing.bodyId;
     assert.ok(entitySnapshot.persistent.some(body => body.id === oldId));
     assert.equal(entitySnapshot.persistent.find(body => body.id === oldId).occupantGeneration, oldGeneration,
-      'actual save projection carries the generation only as a binding hint; spawn still mints fresh ones');
+      'actual save projection carries the generation the pod had');
     assert.equal(f.fieldsOwner.serialize().fields.length, 0, 'diagnostic field envelopes must not leak into durable field saves');
     f.bus.emit('save:restoring', {});
     f.runtime.deserialize(featureSnapshot);
@@ -629,7 +629,7 @@ for (const seed of SEEDS) {
     const restored = f.runtime.active, rebound = restored.ledger.samples[0];
     assert.equal(rebound.status, 'drifting'); assert.equal(rebound.charge, row.charge);
     assert.equal(rebound.bodyId, remap.get(String(oldId))); assert.notEqual(rebound.bodyId, oldId);
-    assert.notEqual(rebound.bodyGeneration, oldGeneration);
+    assert.equal(rebound.bodyGeneration, oldGeneration, 'the same pod under a new number');
     assert.equal(restored.ledger.samples[1].status, 'lost');
     assert.equal(f.state.entities.size, countBeforeRestore, 'feature restore never calls spawn');
     assert.equal(foreign.alive, true); assert.ok(sampleBody(restored.ledger, rebound.id, f.state));

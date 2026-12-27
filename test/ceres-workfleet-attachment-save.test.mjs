@@ -582,7 +582,7 @@ test('earned hostile latch survives actual Continue with both original couplings
     const saver=destination.registry.get('save');assert.equal(saver._restore(clone(data),'quick').restored,true);
     const state=destination.state;state.mode='flight';
     const bodies=finiteBodies(state),hostile=state.entityList.find(e=>e.alive&&e.data?.ai?.encounterId==='fixture:earned-snare');
-    assert.ok(hostile);assert.notEqual(hostile,source.hostile);assert.notEqual(hostile.occupantGeneration,source.hostile.occupantGeneration);
+    assert.ok(hostile);assert.notEqual(hostile,source.hostile);assert.equal(hostile.occupantGeneration,source.hostile.occupantGeneration);
     assert.equal(hostile.flags.persistent,undefined);assert.equal(hasPendingCeresWorkfleetAttachments(state),false);
     assert.equal(attachmentIds(state).length,3);
     reconcileCeresWorkfleetPresentation({state});physics.syncFromEntities([...bodies,hostile]);
@@ -597,7 +597,7 @@ test('earned hostile latch survives actual Continue with both original couplings
     assert.equal(saver._serializeEntities().persistent.some(e=>e.id===hostile.id),false,'released transient attacker does not become permanently persistent');
     const prior=hostile;assert.equal(saver._restore(clone(data),'quick').restored,true);
     const fresh=destination.state.entityList.find(e=>e.alive&&e.data?.ai?.encounterId==='fixture:earned-snare');
-    assert.notEqual(fresh,prior);assert.notEqual(fresh.occupantGeneration,prior.occupantGeneration);
+    assert.notEqual(fresh,prior);assert.equal(fresh.occupantGeneration,prior.occupantGeneration);
     assert.equal(destination.state.combat.attachments.byId[source.foreign.id].ownerId,fresh.id);
   }finally{physics.dispose();destination.registry.get('save').destroy();destination.dispose();source.close();}
 });

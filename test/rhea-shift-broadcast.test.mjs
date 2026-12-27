@@ -99,6 +99,8 @@ test('station radio connects actual world rescue, Save, admitted replacement shi
   assert.equal(t.state.world.records.byId[t.rec().worldRecordId].alive,true);
   const shift=projection(t);assert.match(shift.text,/back on the yard-to-slag run/);
   radioState=radio(t);t.state.simTime=160;radioState.b._tick();assert.equal(radioState.calls.at(-1).text,shift.text);
+  // The stand-in station beside the pilot is this test's own; a world holds each named station once.
+  t.sim.helpers.removeEntity(radioState.station.id,{immediate:true});
   await t.reload();t.due();assert.deepEqual(projection(t),shift);
   const current=t.hulls()[0];assert.equal(current.data.worldRecordId,t.rec().worldRecordId);
   assert.deepEqual(t.sim.helpers.npcJobs.get(current.data.jobId).job.route,t.route);
