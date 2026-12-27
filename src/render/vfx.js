@@ -392,7 +392,7 @@ import {
   createMasslineSwingTrace,
   createMasslineSwingTraceGeometry,
   createSwingHaul,
-  followSwing,
+  followSwing, swingOrbitSpeed,
   pushMasslineSwingSample,
   resetMasslineSwingTrace,
   swingTraceLife,
@@ -6420,13 +6420,10 @@ export const vfx = {
   },
 
   _spawnStationSideEventStreak(
-    x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ,
+    x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ, axisY = 0,
   ) {
-    // Restored: ce36f6f5f deleted this forwarder with the station-operation
-    // migration but the NPC-job-signature call sites still use it (TypeError
-    // every frame). Same forward as before, 1/0 emitted convention.
     return this._spawnProjectileTrailStreak(
-      x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ,
+      x, y, z, life, width, length, opacity, color, vx, vz, axisX, axisZ, undefined, 0, axisY,
     ) ? 1 : 0;
   },
 
@@ -7284,6 +7281,7 @@ export const vfx = {
       mesh: matter.mesh,
       matter,
       plan: createMasslineReleaseArcPlan(),
+      aimPose: { x: 0, y: 0, z: 0, rot: 0 },
       input: {
         active: false,
         releaseTarget: null,
@@ -7297,8 +7295,8 @@ export const vfx = {
         reducedFlash: false,
       },
       postTarget: {
-        kind: 'entity', source: 'release-rated', targetId: null,
-        pos: { x: NaN, z: NaN }, radius: 0,
+        kind: 'entity', source: 'release-rated', targetId: null, rot: 0,
+        pos: { x: NaN, y: NaN, z: NaN }, radius: 0,
       },
       fade: 0,
       ratingAge: Infinity,
@@ -7374,7 +7372,7 @@ export const vfx = {
 
     if (postActive) {
       input.releaseTarget = arc.postTarget;
-      input.liveTarget = arc.postTarget.targetId != null ? this._ent(arc.postTarget.targetId) : null;
+      input.liveTarget = null; // identity, size, aim and altitude were stamped on the cut
     } else if (preActive) {
       input.releaseTarget = throwState.releaseTarget;
       // The annulus rides the per-tick resolved holder — the seeded targetId names a slot that
@@ -7389,6 +7387,8 @@ export const vfx = {
       input.liveTarget = null;
     }
 
+    input.center = preActive && input.liveTarget?.alive !== false && input.liveTarget?.pos
+      ? readPresentedPose(input.liveTarget, state, arc.aimPose) : null;
     const plan = resolveMasslineReleaseArcPlan(arc.plan, input);
     arc.fade = plan.visible
       ? Math.min(1, arc.fade + dt * 10)
@@ -7435,8 +7435,8 @@ export const vfx = {
     const scratch = createMasslineSwingTraceGeometry();
     this._masslineSwingTrace = {
       ...createCueStrip(this._scene, 'massline-swing-trace', scratch, 7, { gain: 1.25, staged: true }),
-      trace, haul: createSwingHaul(), samplePos: { x: 0, z: 0 },
-      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
+      trace, haul: createSwingHaul(), samplePos: { x: 0, y: 0, z: 0, rot: 0 },
+      look: { nowS: 0, lifeS: 1, eye: null, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
     };
     this._swingTraceQuietIdle = false;
   },
@@ -7465,10 +7465,10 @@ export const vfx = {
         );
         if (sustain.bite) {
           const bite = resolveLatchShieldBite(target, source.pos.x, source.pos.z,
-            this._lineShieldBiteScratch ||= {}, sustain.strength);
+            this._lineShieldBiteScratch ||= {}, sustain.strength, source.pos.y);
           if (bite.live) {
             bite.refresh = sustain.refresh;
-            addShieldContact(target.id, bite.dirX, 0.12, bite.dirZ, bite.strength, bite);
+            addShieldContact(target.id, bite.dirX, bite.dirY, bite.dirZ, bite.strength, bite);
             this._lineShieldBiteAt = this._causeNow();
           }
         }
@@ -7647,36 +7647,25 @@ export const vfx = {
       : null;
 
     if (live && target && target.alive !== false && source && target.pos && target.vel) {
-      // A new latch restarts the trail — never let one target's arc bleed into the next.
-      if (trace.targetId !== target.id) {
+      if (trace.targetId !== target.id || trace.generation !== target.occupantGeneration) {
         resetMasslineSwingTrace(trace);
         trace.targetId = target.id;
+        trace.generation = target.occupantGeneration;
       }
-      // Only a real swing draws the arc, and a slow or straight tow leaves nothing: the cue keeps
-      // meaning "this body is orbiting you, hard", not "a line exists". The body is followed all the
-      // same, so an arc never joins two swings with a straight line across the tow between them.
-      const sv = source.vel || { x: 0, z: 0 };
-      const rx = target.pos.x - source.pos.x;
-      const rz = target.pos.z - source.pos.z;
-      const dist = Math.hypot(rx, rz);
-      const tangential = dist > 1e-6
-        ? Math.abs(rx * (target.vel.z - sv.z) - rz * (target.vel.x - sv.x)) / dist
-        : 0;
-      presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-      // Its colour, length, width and light all come from what is on the Rope and how fast it goes round.
-      followSwing(trace, dt, st.haul, target.id, tangential);
-      pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat, trace.strength,
-        target.vel.x, target.vel.z);
+      const pos = readPresentedPose(target, state, st.samplePos);
+      followSwing(trace, dt, st.haul, target.id, swingOrbitSpeed(source, target));
+      pushMasslineSwingSample(trace, pos.x, pos.z, this._t, trace.heat, trace.strength,
+        target.vel.x, target.vel.z, pos.y, target.vel.y);
       st.look.width = swingTraceWidth(Number(target.radius) || 8, trace.heat);
       trace.fade = Math.min(1, trace.fade + dt * 8);
     } else {
       // Let go, and the arc runs on into the throw while it dissolves: the ribbon shows the release.
       trace.fade = Math.max(0, trace.fade - dt * 2);
       const flung = trace.fade > 0 && trace.count > 0 ? this._ent(trace.targetId) : null;
-      if (flung && flung.alive !== false && flung.pos) {
-        presentedAnchorXZ(flung, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat, trace.strength,
-          flung.vel?.x, flung.vel?.z);
+      if (flung && flung.alive !== false && flung.pos && flung.occupantGeneration === trace.generation) {
+        const pos = readPresentedPose(flung, state, st.samplePos);
+        pushMasslineSwingSample(trace, pos.x, pos.z, this._t, trace.heat, trace.strength,
+          flung.vel?.x, flung.vel?.z, pos.y, flung.vel?.y);
       }
       if (trace.fade <= 0 && trace.count > 0) resetMasslineSwingTrace(trace);
     }
@@ -7686,6 +7675,7 @@ export const vfx = {
     // Longer with weight; speed lengthens it by itself, and half a turn is always the end of it.
     const calm = this._isReduced() ? 0.5 : 1;
     look.nowS = this._t;
+    look.eye = state?.render?.camera?.matrixWorld?.elements;
     look.lifeS = swingTraceLife(trace.heat, trace.strength) * calm;
     look.reachRad = MASSLINE_SWING_TRACE_REACH_RAD * calm;
     look.fade = trace.fade * accessibility.flashOpacityScale;
@@ -7726,9 +7716,9 @@ export const vfx = {
       plan: {
         visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
         nodeCount: 0, resolved: false, hasAftermath: false,
-        wreckEntityId: null, aftermathX: NaN, aftermathZ: NaN,
+        wreckEntityId: null, aftermathX: NaN, aftermathY: NaN, aftermathZ: NaN,
       },
-      wreckPos: { x: 0, z: 0 },
+      wreckPos: { x: 0, y: 0, z: 0, rot: 0 },
     };
   },
 
@@ -7752,8 +7742,8 @@ export const vfx = {
     let wreckPos = null;
     if (record.wreckEntityId != null) {
       const wreck = this._ent(record.wreckEntityId);
-      if (wreck && wreck.alive !== false && wreck.pos) {
-        wreckPos = presentedAnchorXZ(wreck, this._renderInterpolationAlpha(), chain.wreckPos, -1, this.state);
+      if (wreck?.alive !== false && wreck?.pos && masslineChainBindWreckEntity(record, wreck)) {
+        wreckPos = readPresentedPose(wreck, state, chain.wreckPos);
       }
     }
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
@@ -7821,10 +7811,8 @@ export const vfx = {
     }
     return masslineChainNoteContact(record, {
       victimId: p[victimIdField],
-      x: pos.x,
-      z: pos.z,
-      dirX,
-      dirZ,
+      x: pos.x, y: pos.y ?? this._apexFlare.body.pos.y, z: pos.z,
+      dirX, dirZ,
       nowS: this._t,
     }) >= 0;
   },
@@ -7844,8 +7832,7 @@ export const vfx = {
     const n = p.normal;
     return masslineChainNoteContact(record, {
       victimId,
-      x: pos.x,
-      z: pos.z,
+      x: pos.x, y: pos.y ?? this._apexFlare.body.pos.y, z: pos.z, dirY: n?.y,
       dirX: n && Number.isFinite(n.x) ? n.x : 0,
       dirZ: n && Number.isFinite(n.z) ? n.z : 0,
       nowS: this._t,
@@ -7866,8 +7853,7 @@ export const vfx = {
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
     return masslineChainNoteAftermath(record, {
       victimId: p.id,
-      x: pos.x,
-      z: pos.z,
+      x: pos.x, y: pos.y ?? this._ent(p.id)?.pos?.y, z: pos.z,
       nowS: this._t,
     });
   },
@@ -7887,13 +7873,12 @@ export const vfx = {
     return masslineChainBindWreckEntity(record, entity);
   },
 
-  // Monofilament blade — the taut sweep itself, drawn beside the swing trace. One world-XZ
-  // segment along the chord. Slack, break, and release drop it this frame; it does not fade.
+  // The blade shares the cable's pitched mounts and drops immediately on slack or release.
   _initMonofilamentBlade() {
     if (!this._scene || this._monofilamentBlade) return;
     this._monofilamentBlade = createMonofilamentBlade(this._scene);
     this._monofilamentBlade.writeEndpoints = (source, target, remote, out, alpha) =>
-      writeTetherVisualEndpoints(source, target, remote, out, alpha, this.state);
+      writeTetherVisualEndpoints(source, target, remote, out, alpha, this.state, this._monofilamentBlade);
   },
 
   _resetMonofilamentBlade() {
@@ -9003,7 +8988,7 @@ export const vfx = {
     const eyeAt = this.state.render?.camera?.position;
     if (eyeAt && !(lineVisual.worldPerPixel > 0)) {
       lineVisual.worldPerPixel = worldSizeForPixels(
-        Math.hypot(eyeAt.x - (ax + bx) / 2, eyeAt.y - 1.5, eyeAt.z - (az + bz) / 2), 1,
+        Math.hypot(eyeAt.x - (ax + bx) / 2, eyeAt.y - (endpoints.ay + endpoints.by) / 2, eyeAt.z - (az + bz) / 2), 1,
         this.state.render.camera.fov || 50, drawnWorldHeight(this.state.render));
     }
     const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
@@ -9052,7 +9037,7 @@ export const vfx = {
     curve.segments = profile.segments;
     curve.slackBow = cable.bow;
     writeMasslineCenterline(cable.centerline, curve);
-    uniforms.uRopeSpan.value[0] = cable.centerline.length;
+    uniforms.uRopeSpan.value[0] = Math.hypot(cable.centerline.length, cable.centerline.dy);
 
     const fray = Math.max(0, (cable.overloadMix - 0.35) / 0.65);
     const rope = cable.ropeFrame;
@@ -9088,9 +9073,10 @@ export const vfx = {
         this._c0.set('#ffffff'); this._c1.copy(this._tetherColorHot);
         const side = Math.random() < 0.5 ? -1 : 1;
         const eject = (10 + Math.random() * 26) * (0.5 + fray * 0.5) * side;
-        this._spawnParticle(axG + dx * frac, azG + dz * frac,
-          px * eject, pz * eject,
-          0.2 + Math.random() * 0.35, 1.0 + fray * 0.8, 0.0, this._c0, this._c1, 2.2, 1.4, 0);
+        const line = cable.centerline, k = Math.round(line.segments * frac);
+        this._spawnParticle(bxG + line.x[k] - bx, bzG + line.z[k] - bz, px * eject, pz * eject,
+          0.2 + Math.random() * 0.35, 1.0 + fray * 0.8, 0.0, this._c0, this._c1, 2.2,
+          line.ay + line.along[k] * line.dy, (frac - 0.5) * eject);
       }
     } else cable.sparkAcc = 0;
   },
@@ -15553,7 +15539,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
   if (cable?.wasActive) {
     pose.mountX = x; pose.mountY = y; pose.mountZ = z;
   }
-  if (!Number.isFinite(x) || !Number.isFinite(z) || x * x + z * z < 1e-6) return null;
+  if (!Number.isFinite(x) || !Number.isFinite(z) || x * x + z * z + (y || 0) ** 2 < 1e-6) return null;
   const rec = globalShipMicroMotion.peekRecord(entity.id);
   const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
     ? rec.localPose : null;
@@ -15696,8 +15682,8 @@ function clearMasslineReleaseTarget(target) {
   target.kind = 'point';
   target.source = 'release-target';
   target.targetId = null;
-  target.pos.x = NaN;
-  target.pos.z = NaN;
+  target.rot = 0;
+  target.pos.x = target.pos.y = target.pos.z = NaN;
   target.radius = 0;
 }
 

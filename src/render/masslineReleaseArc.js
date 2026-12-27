@@ -35,37 +35,17 @@ export function resolveMasslineReleaseArcPlan(out, input) {
 
   const releaseTarget = input.releaseTarget;
   const liveTarget = input.liveTarget;
-  const explicitCenter = input.center;
-  let centerX = NaN;
-  let centerZ = NaN;
-
-  if (finitePoint(explicitCenter)) {
-    centerX = explicitCenter.x;
-    centerZ = explicitCenter.z;
-  } else if (hasQuality) {
-    // Post-release (NXI-197): mark the release point. Freeze it to the
-    // captured release frame — releaseTarget.pos was stamped at the release moment —
-    // and only fall back to the live entity when that record has no frozen point.
-    if (releaseTarget && finitePoint(releaseTarget.pos)) {
-      centerX = releaseTarget.pos.x;
-      centerZ = releaseTarget.pos.z;
-    } else if (liveTarget && liveTarget.alive !== false && finitePoint(liveTarget.pos)) {
-      centerX = liveTarget.pos.x;
-      centerZ = liveTarget.pos.z;
-    }
-  } else if (liveTarget && liveTarget.alive !== false && finitePoint(liveTarget.pos)) {
-    centerX = liveTarget.pos.x;
-    centerZ = liveTarget.pos.z;
-  } else if (releaseTarget && finitePoint(releaseTarget.pos)) {
-    centerX = releaseTarget.pos.x;
-    centerZ = releaseTarget.pos.z;
-  }
-  if (!Number.isFinite(centerX) || !Number.isFinite(centerZ)) return fail(out, 'no-world-target');
-
-  const targetRadius = positive(
-    input.targetRadius,
-    positive(liveTarget && liveTarget.radius, positive(releaseTarget && releaseTarget.radius, 0)),
-  );
+  // Keep all three coordinates, bearing and size on the same side of the cut.
+  // A recycled destination must never move or inflate a recorded release.
+  const aimed = finitePoint(input.center) ? input.center : null;
+  const live = liveTarget?.alive !== false && finitePoint(liveTarget?.pos) ? liveTarget.pos : null;
+  const saved = finitePoint(releaseTarget?.pos) ? releaseTarget.pos : null;
+  const frozen = hasQuality && saved;
+  const center = aimed || frozen || live || saved;
+  if (!center) return fail(out, 'no-world-target');
+  const targetRadius = positive(input.targetRadius, frozen
+    ? positive(releaseTarget.radius, 0)
+    : positive(liveTarget?.radius, positive(releaseTarget?.radius, 0)));
   const padding = Math.max(0, finite(input.radiusPadding, 3));
   const radius = Math.max(1, targetRadius + padding);
   const reducedMotion = input.reducedMotion === true;
@@ -85,11 +65,12 @@ export function resolveMasslineReleaseArcPlan(out, input) {
   out.targetId = releaseTarget && releaseTarget.targetId != null
     ? releaseTarget.targetId
     : (liveTarget && liveTarget.id != null ? liveTarget.id : null);
-  out.centerX = centerX;
-  out.centerZ = centerZ;
+  out.centerX = center.x;
+  out.centerZ = center.z;
   out.radius = radius;
-  out.y = finite(input.y, 1.5);
-  out.startAngle = finite(input.startAngle, 0);
+  out.y = finite(center.y) + finite(input.y, 1.5);
+  out.startAngle = finite(input.startAngle, frozen
+    ? finite(releaseTarget.rot) : finite(aimed?.rot, finite(liveTarget?.rot)));
   out.reducedMotion = reducedMotion;
   out.reducedFlash = reducedFlash;
   out.windowOpen = windowOpen;

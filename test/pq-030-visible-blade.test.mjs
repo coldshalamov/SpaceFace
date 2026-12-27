@@ -1,4 +1,4 @@
-// PQ-030 — a taut monofilament sweep draws as a world-XZ blade segment.
+// PQ-030 — a taut monofilament sweep draws as a world-space blade segment.
 // Seed 30000. Present during the swing, gone the same tick the line is released or goes slack.
 // The segment is the chord mesh beside the swing trace, not a screen-space card.
 
@@ -212,7 +212,7 @@ test('PQ-030 seed 30000: the taut sweep draws a world blade and the release remo
   const expected = {
     ax: 0, az: 0, bx: 0, bz: 0, dirX: 1, dirZ: 0, chord: 0, targetRadius: 0,
   };
-  assert.equal(writeTetherVisualEndpoints(harness.player, harness.anchor, false, expected, 1), true);
+  assert.equal(writeTetherVisualEndpoints(harness.player, harness.anchor, false, expected, 1, harness.state), true);
   const chordX = metrics.bx - metrics.ax;
   const chordZ = metrics.bz - metrics.az;
   const shipX = harness.anchor.pos.x - harness.player.pos.x;
@@ -254,6 +254,41 @@ test('PQ-030 seed 30000: the taut sweep draws a world blade and the release remo
     `PQ-030 VISIBLE BLADE SEED=${SEED} SEGMENT_PRESENT=${during.shown} DRAW_PRESENT=${during.draw} `
     + `SEGMENT_ABSENT=${after.shown} DRAW_ABSENT=${after.draw}`,
   );
+});
+
+test('a loaded blade follows both committed fittings through a dive and a vertical chord', () => {
+  const { state, player, anchor } = setupSwing();
+  const presenter = createPresenter(state);
+  const offset = 2 ** 25;
+  player.pos.x = offset;
+  player.pos.y = 16;
+  anchor.pos.x = offset + 100;
+  anchor.pos.y = -20;
+  const sourceAnchor = { x: offset + 6, y: 18, z: 0 };
+  const targetAnchor = { x: offset + 90, y: -19, z: 0 };
+  state.render = { combatLine: { managed: true, tether: {
+    active: true, targetId: anchor.id, source: player, target: anchor, sourceAnchor, targetAnchor,
+  } } };
+  presenter.ctx._frameMembrane = { toLocal(point, out) {
+    out.x = point.x - offset;
+    out.z = point.z;
+    return out;
+  } };
+  const blade = present(presenter);
+  assert.equal(blade.draw, 6);
+  const p = blade.mesh.geometry.attributes.position.array;
+  assert.deepEqual([p[1], p[4], p[7], p[10]], [19.62, 19.62, -17.38, -17.38].map(Math.fround));
+  assert.equal(p[0], 6);
+  assert.equal(p[6], 90);
+  targetAnchor.x = offset + 6;
+  anchor.pos.x = offset + 16;
+  targetAnchor.y = 0;
+  assert.equal(present(presenter).draw, 6);
+  assert.equal(p[7], Math.fround(1.62));
+  assert.ok(Math.abs(p[3] - p[0] - 0.72) < 1e-6);
+  assert.deepEqual([p[0], p[2], p[3], p[5]], [p[6], p[8], p[9], p[11]]);
+  targetAnchor.y = sourceAnchor.y;
+  assert.equal(present(presenter).draw, 0, 'fully coincident sockets have no blade');
 });
 
 test('PQ-030 seed 30000: a slack monofilament line drops the blade on that tick', () => {

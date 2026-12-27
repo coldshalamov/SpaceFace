@@ -86,9 +86,9 @@ export function createTetherCableEventMethods({
         const breakBite = resolveLatchShieldBite(
           target, cable.endpointScratch?.bx ?? source.pos.x, cable.endpointScratch?.bz ?? source.pos.z,
           this._lineShieldBiteScratch || (this._lineShieldBiteScratch = {}),
-          LINE_SHIELD_BREAK_STRENGTH * (this._isReduced() ? 0.5 : 1),
+          LINE_SHIELD_BREAK_STRENGTH * (this._isReduced() ? 0.5 : 1), cable.endpointScratch?.by ?? source.pos.y,
         );
-        if (breakBite.live) addShieldContact(target.id, breakBite.dirX, 0.12, breakBite.dirZ, breakBite.strength);
+        if (breakBite.live) addShieldContact(target.id, breakBite.dirX, breakBite.dirY, breakBite.dirZ, breakBite.strength, breakBite);
       }
       partLine(this, cable, exactEndpoints ? target : null, 'snap');
       this._emitJuiceCue('presentation.tether.break', p, 1.5);
@@ -147,7 +147,9 @@ export function createTetherCableEventMethods({
           // Freeze the accepted release frame: stamp where the target entity was at the
           // moment of release, so the post-release annulus stays anchored to that
           // historical point instead of following the still-moving entity (NXI-197).
+          postTarget.rot = capturedEntity.rot;
           postTarget.pos.x = capturedEntity.pos.x;
+          postTarget.pos.y = capturedEntity.pos.y ?? 0;
           postTarget.pos.z = capturedEntity.pos.z;
           postTarget.radius = Number.isFinite(captured.radius)
             ? Math.max(0, captured.radius)
@@ -157,6 +159,7 @@ export function createTetherCableEventMethods({
           postTarget.kind = captured.kind || 'point';
           postTarget.source = captured.source || 'release-target';
           postTarget.pos.x = captured.pos.x;
+          postTarget.pos.y = captured.pos.y ?? 0;
           postTarget.pos.z = captured.pos.z;
           postTarget.radius = Number.isFinite(captured.radius) ? Math.max(0, captured.radius) : 0;
         }
@@ -212,10 +215,8 @@ export function createTetherCableEventMethods({
       if (chain) {
         masslineChainNoteRelease(chain.record, {
           thrownId: target.id,
-          x: target.pos.x,
-          z: target.pos.z,
-          dirX: axisX,
-          dirZ: axisZ,
+          x: target.pos.x, y: target.pos.y, z: target.pos.z,
+          dirX: target.vel.x, dirY: target.vel.y, dirZ: target.vel.z,
           nowS: this._t,
         });
       }
@@ -310,13 +311,14 @@ export function createTetherCableEventMethods({
       // The ribbon supplies the travelling light. Only a live membrane
       // receives another signal, at the accepted attachment on its surface.
       const seated = Number.isFinite(p.targetX) && Number.isFinite(p.targetZ)
-        && Math.hypot(p.targetX - target.pos.x, p.targetZ - target.pos.z) > 1e-6;
+        && Math.hypot(p.targetX - target.pos.x, p.targetZ - target.pos.z,
+          Number.isFinite(p.targetY) ? p.targetY - (target.pos.y ?? 0) : 0) > 1e-6;
       const bite = resolveLatchShieldBite(target,
         seated ? p.targetX : owner.pos.x, seated ? p.targetZ : owner.pos.z,
         this._lineShieldBiteScratch || (this._lineShieldBiteScratch = {}),
-        this._isReduced() ? 0.5 : 1);
+        this._isReduced() ? 0.5 : 1, seated ? p.targetY : owner.pos.y);
       if (bite.live) {
-        addShieldContact(target.id, bite.dirX, 0.12, bite.dirZ, bite.strength);
+        addShieldContact(target.id, bite.dirX, bite.dirY, bite.dirZ, bite.strength, bite);
         this._lineShieldBiteAt = this._causeNow();
       }
     },

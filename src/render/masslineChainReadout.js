@@ -51,11 +51,14 @@ export function createMasslineChainReadout(capacity = CHAIN_READOUT_NODE_CAP) {
     nodeCount: 0,
     kind: new Uint8Array(cap),
     xs: new Float32Array(cap),
+    ys: new Float32Array(cap),
     zs: new Float32Array(cap),
     dirX: new Float32Array(cap),
+    dirY: new Float32Array(cap),
     dirZ: new Float32Array(cap),
     // Entity/marker identity per node (victimId on contact, victimId on aftermath).
     ids: new Array(cap).fill(null),
+    aftermathIndex: -1,
     aftermathVictimId: null,
     aftermathMarkerId: null,
     wreckEntityId: null,
@@ -73,6 +76,7 @@ export function resetMasslineChainReadout(record) {
   record.resolvedS = NaN;
   record.nodeCount = 0;
   record.ids.fill(null);
+  record.aftermathIndex = -1;
   record.aftermathVictimId = null;
   record.aftermathMarkerId = null;
   record.wreckEntityId = null;
@@ -94,7 +98,7 @@ export function masslineChainNoteRelease(record, input) {
   record.thrownId = input.thrownId != null ? input.thrownId : null;
   record.bornS = finite(input.nowS, 0);
   record.lastEventS = record.bornS;
-  return writeNode(record, CHAIN_NODE_RELEASE, x, z, input.dirX, input.dirZ, null, input.nowS);
+  return writeNode(record, CHAIN_NODE_RELEASE, x, z, null, input);
 }
 
 /**
@@ -118,12 +122,12 @@ export function masslineChainNoteContact(record, input) {
     if (record.kind[last] === CHAIN_NODE_CONTACT && record.ids[last] === victimId
       && victimId != null) {
       const dx = x - record.xs[last];
+      const dy = finite(input.y) - record.ys[last];
       const dz = z - record.zs[last];
-      if (dx * dx + dz * dz < 64) return -1;
+      if (dx * dx + dy * dy + dz * dz < 64) return -1;
     }
   }
-  return writeNode(record, CHAIN_NODE_CONTACT, x, z, input && input.dirX,
-    input && input.dirZ, victimId, input && input.nowS);
+  return writeNode(record, CHAIN_NODE_CONTACT, x, z, victimId, input);
 }
 
 /** The chain's resolving kill — the struck victim's accepted death point. */
@@ -135,11 +139,9 @@ export function masslineChainNoteAftermath(record, input) {
   const victimId = input && input.victimId != null ? input.victimId : null;
   if (!isChainVictim(record, victimId)) return false;
   // One aftermath per chain — the first resolved kill owns the slot.
-  for (let i = 0; i < record.nodeCount; i += 1) {
-    if (record.kind[i] === CHAIN_NODE_AFTERMATH) return false;
-  }
-  const wrote = writeNode(record, CHAIN_NODE_AFTERMATH, x, z, null, null, victimId,
-    input && input.nowS);
+  if (record.aftermathIndex >= 0) return false;
+  const wrote = writeNode(record, CHAIN_NODE_AFTERMATH, x, z, victimId, input);
+  record.aftermathIndex = wrote;
   if (wrote >= 0) record.aftermathVictimId = victimId;
   return wrote >= 0;
 }
@@ -156,6 +158,7 @@ function isChainVictim(record, victimId) {
 export function masslineChainBindMarker(record, markerId, victimId) {
   if (!record || !record.active) return false;
   if (victimId == null || victimId !== record.aftermathVictimId) return false;
+  if (record.aftermathMarkerId !== markerId) record.wreckEntityId = null;
   record.aftermathMarkerId = markerId != null ? markerId : null;
   return record.aftermathMarkerId != null;
 }
@@ -179,10 +182,10 @@ export function masslineChainBindWreckEntity(record, entity) {
  * input = {
  *   nowS,                       presentation clock (same timebase the events stamped)
  *   selectedId,                 state.player.targetId — selection ends the emphasis
- *   wreckPos: {x,z} | null,     presented position of the bound wreck entity
+ *   wreckPos: {x,y?,z} | null,  presented position of the bound wreck entity
  *   markerWu,                   world-unit marker size (adapter compensates zoom)
  *   segWidthWu,                 world-unit connective width
- *   y,                          draw height
+ *   y,                          lift above each recorded world height
  *   fadeScale,                  accessibility scale (flashOpacityScale etc.)
  * }
  */
@@ -234,27 +237,31 @@ export function resolveMasslineChainReadoutPlan(record, input, out) {
   plan.nodeCount = record.nodeCount;
   plan.resolved = resolved;
   plan.wreckEntityId = record.wreckEntityId;
-  plan.aftermathX = record.nodeCount > 0 && record.kind[record.nodeCount - 1] === CHAIN_NODE_AFTERMATH
+  plan.aftermathX = record.aftermathIndex >= 0
     && record.wreckEntityId != null
     && input.wreckPos && Number.isFinite(input.wreckPos.x) && Number.isFinite(input.wreckPos.z)
     ? input.wreckPos.x : NaN;
+  plan.aftermathY = Number.isFinite(plan.aftermathX)
+    ? finite(input.wreckPos.y, record.ys[record.aftermathIndex]) : NaN;
   plan.aftermathZ = Number.isFinite(plan.aftermathX)
     ? input.wreckPos.z : NaN;
   plan.hasAftermath = record.aftermathVictimId != null;
   return plan;
 }
 
-function writeNode(record, kind, x, z, dirX, dirZ, id, nowS) {
+function writeNode(record, kind, x, z, id, input) {
   if (record.nodeCount >= record.capacity) return -1;
   const i = record.nodeCount;
   record.nodeCount = i + 1;
   record.kind[i] = kind;
   record.xs[i] = x;
+  record.ys[i] = finite(input?.y);
   record.zs[i] = z;
-  record.dirX[i] = Number.isFinite(dirX) ? dirX : 0;
-  record.dirZ[i] = Number.isFinite(dirZ) ? dirZ : 0;
+  record.dirX[i] = kind === CHAIN_NODE_AFTERMATH ? 0 : finite(input?.dirX);
+  record.dirY[i] = kind === CHAIN_NODE_AFTERMATH ? 0 : finite(input?.dirY);
+  record.dirZ[i] = kind === CHAIN_NODE_AFTERMATH ? 0 : finite(input?.dirZ);
   record.ids[i] = id != null ? id : null;
-  record.lastEventS = Math.max(record.lastEventS, finite(nowS, record.lastEventS));
+  record.lastEventS = Math.max(record.lastEventS, finite(input?.nowS, record.lastEventS));
   return i;
 }
 
@@ -272,9 +279,11 @@ export function createMasslineChainReadoutGeometry(nodeCapacity = CHAIN_READOUT_
     indices[offset] = vertex;
     indices[offset + 1] = vertex + 1;
     indices[offset + 2] = vertex + 2;
-    indices[offset + 3] = vertex + 1;
-    indices[offset + 4] = vertex + 3;
-    indices[offset + 5] = vertex + 2;
+    // Both shapes walk the perimeter. Sharing the 0–2 diagonal keeps the
+    // two sides of a diamond from adding light over the same quarter.
+    indices[offset + 3] = vertex;
+    indices[offset + 4] = vertex + 2;
+    indices[offset + 5] = vertex + 3;
   }
   return { quadCapacity, positions, colors, indices, indexCount: 0 };
 }
@@ -294,7 +303,7 @@ export function writeMasslineChainReadoutGeometry(out, record, plan) {
 
   const positions = out.positions;
   const colors = out.colors;
-  const y = finite(plan.y, 1.3);
+  const lift = finite(plan.y, 1.3);
   const marker = Math.max(0.4, finite(plan.markerWu, 2));
   const segHalf = Math.max(0.05, finite(plan.segWidthWu, marker * 0.3)) * 0.5;
   const fade = clamp01(plan.fade);
@@ -303,31 +312,33 @@ export function writeMasslineChainReadoutGeometry(out, record, plan) {
   // Node anchor resolution happens here, once: the aftermath node rides the bound wreck
   // entity's presented position when it exists, else stays on its recorded kill point.
   // Every other node is its captured world point verbatim.
-  const useWreckPos = Number.isFinite(plan.aftermathX) && Number.isFinite(plan.aftermathZ);
+  const wreck = Number.isFinite(plan.aftermathX) && Number.isFinite(plan.aftermathZ)
+    ? record.aftermathIndex : -1;
+  const wreckY = wreck >= 0 ? finite(plan.aftermathY, record.ys[wreck]) : 0;
 
   // Connective segments first so node diamonds overwrite them where they meet.
   for (let i = 1; i < n && emitted < quadCapacity; i += 1) {
-    const x0 = record.xs[i - 1];
-    const z0 = record.zs[i - 1];
-    let x1 = record.xs[i];
-    let z1 = record.zs[i];
-    if (useWreckPos && record.kind[i] === CHAIN_NODE_AFTERMATH) {
-      x1 = plan.aftermathX;
-      z1 = plan.aftermathZ;
-    }
+    const x0 = i - 1 === wreck ? plan.aftermathX : record.xs[i - 1];
+    const y0 = lift + (i - 1 === wreck ? wreckY : record.ys[i - 1]);
+    const z0 = i - 1 === wreck ? plan.aftermathZ : record.zs[i - 1];
+    const x1 = i === wreck ? plan.aftermathX : record.xs[i];
+    const y1 = lift + (i === wreck ? wreckY : record.ys[i]);
+    const z1 = i === wreck ? plan.aftermathZ : record.zs[i];
     const dx = x1 - x0;
     const dz = z1 - z0;
     const len = Math.hypot(dx, dz);
-    if (!(len > 1e-4)) continue;
-    const px = (-dz / len) * segHalf;
-    const pz = (dx / len) * segHalf;
+    // A horizontal perpendicular stays full width on a steep dive. A
+    // straight vertical link has no bearing, so span its width along X.
+    if (!(len > 1e-4) && !(Math.abs(y1 - y0) > 1e-4)) continue;
+    const px = len > 1e-4 ? (-dz / len) * segHalf : segHalf;
+    const pz = len > 1e-4 ? (dx / len) * segHalf : 0;
     const c = CHAIN_NODE_COLOR[record.kind[i]] || CHAIN_NODE_COLOR[CHAIN_NODE_CONTACT];
     const g = fade * 0.34;
     const offset = emitted * 12;
-    positions[offset] = x0 - px; positions[offset + 1] = y; positions[offset + 2] = z0 - pz;
-    positions[offset + 3] = x0 + px; positions[offset + 4] = y; positions[offset + 5] = z0 + pz;
-    positions[offset + 6] = x1 - px; positions[offset + 7] = y; positions[offset + 8] = z1 - pz;
-    positions[offset + 9] = x1 + px; positions[offset + 10] = y; positions[offset + 11] = z1 + pz;
+    positions[offset] = x0 - px; positions[offset + 1] = y0; positions[offset + 2] = z0 - pz;
+    positions[offset + 3] = x0 + px; positions[offset + 4] = y0; positions[offset + 5] = z0 + pz;
+    positions[offset + 6] = x1 + px; positions[offset + 7] = y1; positions[offset + 8] = z1 + pz;
+    positions[offset + 9] = x1 - px; positions[offset + 10] = y1; positions[offset + 11] = z1 - pz;
     colors[offset] = c.r * g; colors[offset + 1] = c.g * g; colors[offset + 2] = c.b * g;
     colors[offset + 3] = c.r * g; colors[offset + 4] = c.g * g; colors[offset + 5] = c.b * g;
     colors[offset + 6] = c.r * g; colors[offset + 7] = c.g * g; colors[offset + 8] = c.b * g;
@@ -336,29 +347,28 @@ export function writeMasslineChainReadoutGeometry(out, record, plan) {
   }
 
   for (let i = 0; i < n && emitted < quadCapacity; i += 1) {
-    let cx = record.xs[i];
-    let cz = record.zs[i];
-    if (useWreckPos && record.kind[i] === CHAIN_NODE_AFTERMATH) {
-      cx = plan.aftermathX;
-      cz = plan.aftermathZ;
-    }
+    const cx = i === wreck ? plan.aftermathX : record.xs[i];
+    const cy = lift + (i === wreck ? wreckY : record.ys[i]);
+    const cz = i === wreck ? plan.aftermathZ : record.zs[i];
     // Diamond axis: the node's recorded direction; an unrecorded direction falls back to +X.
     let ax = record.dirX[i];
+    let ay = record.dirY[i];
     let az = record.dirZ[i];
     const alen = Math.hypot(ax, az);
-    if (!(alen > 1e-4)) { ax = 1; az = 0; }
-    else { ax /= alen; az /= alen; }
-    const px = -az;
-    const pz = ax;
+    const px = alen > 1e-4 ? -az / alen : 0;
+    const pz = alen > 1e-4 ? ax / alen : 1;
+    const length = ay ? Math.hypot(alen, ay) : alen;
+    if (!(length > 1e-4)) { ax = 1; ay = 0; az = 0; }
+    else { ax /= length; ay /= length; az /= length; }
     const long = marker * (record.kind[i] === CHAIN_NODE_CONTACT ? 1.25 : 1);
     const wide = marker * 0.55;
     const c = CHAIN_NODE_COLOR[record.kind[i]] || CHAIN_NODE_COLOR[CHAIN_NODE_RELEASE];
     const g = fade;
     const offset = emitted * 12;
-    positions[offset] = cx - ax * long; positions[offset + 1] = y; positions[offset + 2] = cz - az * long;
-    positions[offset + 3] = cx + px * wide; positions[offset + 4] = y; positions[offset + 5] = cz + pz * wide;
-    positions[offset + 6] = cx + ax * long; positions[offset + 7] = y; positions[offset + 8] = cz + az * long;
-    positions[offset + 9] = cx - px * wide; positions[offset + 10] = y; positions[offset + 11] = cz - pz * wide;
+    positions[offset] = cx - ax * long; positions[offset + 1] = cy - ay * long; positions[offset + 2] = cz - az * long;
+    positions[offset + 3] = cx + px * wide; positions[offset + 4] = cy; positions[offset + 5] = cz + pz * wide;
+    positions[offset + 6] = cx + ax * long; positions[offset + 7] = cy + ay * long; positions[offset + 8] = cz + az * long;
+    positions[offset + 9] = cx - px * wide; positions[offset + 10] = cy; positions[offset + 11] = cz - pz * wide;
     colors[offset] = c.r * g * 0.55; colors[offset + 1] = c.g * g * 0.55; colors[offset + 2] = c.b * g * 0.55;
     colors[offset + 3] = c.r * g; colors[offset + 4] = c.g * g; colors[offset + 5] = c.b * g;
     colors[offset + 6] = c.r * g * 0.55; colors[offset + 7] = c.g * g * 0.55; colors[offset + 8] = c.b * g * 0.55;

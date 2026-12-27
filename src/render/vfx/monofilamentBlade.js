@@ -5,7 +5,7 @@ export const MONOFILAMENT_BLADE_HEAD = 'monofilament_sweep';
 export const MONOFILAMENT_BLADE_TAUT_RATIO = 0.92;
 
 const BLADE_HALF_WIDTH = 0.36;
-const BLADE_Y = 1.62;
+const BLADE_LIFT = 1.62;
 
 export function createMonofilamentBlade(scene) {
   if (!scene) return null;
@@ -40,7 +40,12 @@ export function createMonofilamentBlade(scene) {
   return {
     mesh,
     positions: position.array,
-    world: { ax: 0, az: 0, bx: 0, bz: 0, dirX: 1, dirZ: 0, chord: 0, targetRadius: 4 },
+    world: { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, dirX: 1, dirZ: 0, chord: 0, targetRadius: 4 },
+    local: { x: 0, z: 0 },
+    // Use the live cable's socket and near-overlap rules. Blades never draw a release fade.
+    wasActive: true,
+    sourcePose: { misses: 3 },
+    targetPose: { misses: 3 },
     present: false,
   };
 }
@@ -80,30 +85,35 @@ export function updateMonofilamentBlade(
   if (!monofilamentHeadFitted(tether, player)) return hideMonofilamentBlade(blade);
   const target = typeof resolveEntity === 'function' ? resolveEntity.call(owner, tether.targetId) : null;
   if (!target || target.alive === false || !target.pos) return hideMonofilamentBlade(blade);
+  // The cut gate uses the planar span. The blade follows the presented sockets in 3D.
   const span = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
   if (!monofilamentLineTaut(tether.phase, span, Number(tether.restLength))) {
     return hideMonofilamentBlade(blade);
   }
   const alpha = typeof renderAlpha === 'function' ? renderAlpha.call(owner) : 1;
+  preparePose(blade.sourcePose, player, blade.present);
+  preparePose(blade.targetPose, target, blade.present);
   if (typeof writeEndpoints !== 'function'
     || !writeEndpoints(player, target, false, blade.world, alpha)) {
     return hideMonofilamentBlade(blade);
   }
   const world = blade.world;
-  const px = -world.dirZ * BLADE_HALF_WIDTH;
-  const pz = world.dirX * BLADE_HALF_WIDTH;
+  // Localize before narrowing to Float32, or a distant frame origin can swallow the width.
+  const a = localize.call(owner, world.ax, world.az, blade.local);
+  const ax = a.x, az = a.z, ay = world.ay + BLADE_LIFT;
+  const b = localize.call(owner, world.bx, world.bz, blade.local);
+  const bx = b.x, bz = b.z, by = world.by + BLADE_LIFT;
+  const dx = bx - ax, dz = bz - az;
+  const run = Math.hypot(dx, dz);
+  if (run <= 1e-6 && Math.abs(by - ay) <= 1e-6) return hideMonofilamentBlade(blade);
+  // A horizontal perpendicular keeps its width at any pitch, including a vertical chord.
+  const px = run > 1e-6 ? -dz / run * BLADE_HALF_WIDTH : BLADE_HALF_WIDTH;
+  const pz = run > 1e-6 ? dx / run * BLADE_HALF_WIDTH : 0;
   const positions = blade.positions;
-  positions[0] = world.ax - px; positions[1] = BLADE_Y; positions[2] = world.az - pz;
-  positions[3] = world.ax + px; positions[4] = BLADE_Y; positions[5] = world.az + pz;
-  positions[6] = world.bx - px; positions[7] = BLADE_Y; positions[8] = world.bz - pz;
-  positions[9] = world.bx + px; positions[10] = BLADE_Y; positions[11] = world.bz + pz;
-  const scratch = owner._spawnLocalXZ || (owner._spawnLocalXZ = { x: 0, z: 0 });
-  for (let vertex = 0; vertex < 4; vertex += 1) {
-    const offset = vertex * 3;
-    const local = localize.call(owner, positions[offset], positions[offset + 2], scratch);
-    positions[offset] = local.x;
-    positions[offset + 2] = local.z;
-  }
+  positions[0] = ax - px; positions[1] = ay; positions[2] = az - pz;
+  positions[3] = ax + px; positions[4] = ay; positions[5] = az + pz;
+  positions[6] = bx - px; positions[7] = by; positions[8] = bz - pz;
+  positions[9] = bx + px; positions[10] = by; positions[11] = bz + pz;
   const mesh = blade.mesh;
   mesh.geometry.setDrawRange(0, 6);
   mesh.geometry.attributes.position.needsUpdate = true;
@@ -112,6 +122,17 @@ export function updateMonofilamentBlade(
   mesh.visible = true;
   blade.present = true;
   return true;
+}
+
+// The line pose reader may hold the last drawn pose over a short frame gap.
+// A new latch or a recycled entity cannot inherit the old socket.
+function preparePose(pose, entity, present) {
+  if (present && pose.id === entity.id && pose.generation === entity.occupantGeneration
+    && pose.epoch === entity.worldEpoch) return;
+  pose.id = entity.id;
+  pose.generation = entity.occupantGeneration;
+  pose.epoch = entity.worldEpoch;
+  pose.misses = 3;
 }
 
 function monofilamentHeadFitted(tether, player) {

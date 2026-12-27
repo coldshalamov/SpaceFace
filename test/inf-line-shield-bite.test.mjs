@@ -42,6 +42,38 @@ test('a latch on a shielded hull plans a full-strength bite; an unshielded hull 
   assert.equal(targetShieldUp(TARGET), true);
 });
 
+test('a pitched bite seats on the membrane in world axes and never inherits a refresh', () => {
+  const target = { ...TARGET, id: 'climbing', rot: 1.2, pos: { x: 3, y: -4, z: 9 } };
+  const plan = { refresh: true };
+  resolveLatchShieldBite(target, 0, 9, plan, 0.5, 0);
+  assert.equal(plan.live, true);
+  assert.equal(plan.refresh, false);
+  assert.deepEqual(plan.origin, { x: -0.6, y: 0.8, z: 0 });
+  assert.equal(plan.incident.y, -0.8);
+  plan.refresh = true;
+  resolveLatchShieldBite(target, 3, 9, plan, 1, -12);
+  assert.equal(plan.refresh, false);
+  assert.equal(plan.live, true);
+  assert.equal(plan.dirY, -1);
+  assert.equal(plan.tangent.y, 0);
+  try {
+    addShieldContact(target.id, plan.dirX, plan.dirY, plan.dirZ, plan.strength, plan);
+    const wire = readShieldContacts(target.id, new Float32Array(16));
+    assert.deepEqual([...wire.slice(0, 3)], [0, -1, 0]);
+  } finally {
+    clearShieldContacts(target.id);
+  }
+  for (const y of [undefined, -4]) {
+    resolveLatchShieldBite(target, 0, 9, plan, 1, y);
+    assert.equal(plan.dirY, 0.12);
+    assert.ok(plan.tangent.y > 0.9);
+  }
+  plan.refresh = true;
+  resolveLatchShieldBite(target, 3, 9, plan, 1, -4);
+  assert.equal(plan.refresh, false);
+  assert.equal(plan.live, false);
+});
+
 test('a strained line keeps its bite alive on the bounded cadence; slack lets it decay', () => {
   const out = {};
   // Fresh bite at t=0: loaded line re-asserts only after the sustain window.

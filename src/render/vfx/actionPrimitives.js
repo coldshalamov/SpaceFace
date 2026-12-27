@@ -74,9 +74,6 @@ vec3 actionPoint(float t,float v){
       p.y=sin(curl+twist)*lift*taper;
     }
     p.z+=sin(t*11.0-age*3.3+phase)*width*.12*belly;
-    // Pitch the whole cross-section before yaw. Both a rolled shoulder
-    // and a moving charge use distance along the same three-dimensional span.
-    p.xy+=mat2(iMotion.z,iMotion.w,-iMotion.w,iMotion.z)*p.xy;
   }else if(kind<3.5){
     // A deposited lenticular patch has area and a raised wet/welded rim.
     // Its unequal boundary and vertical seam distinguish it from a flat decal.
@@ -112,6 +109,9 @@ vec3 actionPoint(float t,float v){
     p.z=v*width*t;
     p.y=.02;
   }
+  // Pitch a shoulder, fold or recoil in the same local frame before yaw.
+  // Flat records store an exact zero delta.
+  p.xy+=mat2(iMotion.z,iMotion.w,-iMotion.w,iMotion.z)*p.xy;
   p.z+=iBehavior.z;
   float c=cos(iOrigin.w),s=sin(iOrigin.w);
   return iOrigin.xyz+vec3(c*p.x-s*p.z,p.y,c*p.z+s*p.x);

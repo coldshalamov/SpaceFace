@@ -24,7 +24,7 @@ function planShell() {
   return {
     visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
     nodeCount: 0, resolved: false, hasAftermath: false,
-    wreckEntityId: null, aftermathX: NaN, aftermathZ: NaN,
+    wreckEntityId: null, aftermathX: NaN, aftermathY: NaN, aftermathZ: NaN,
   };
 }
 
@@ -131,6 +131,76 @@ test('the aftermath node rides the bound wreck entity, never a stale pin', () =>
     nowS: 1.1, selectedId: 'wreck-7', wreckPos: { x: 24, z: 9 },
   }), plan);
   assert.equal(plan.resolved, true);
+});
+
+test('each link and its tick follow the recorded height through a vertical dive and a moving wreck', () => {
+  const record = createMasslineChainReadout();
+  const scratch = createMasslineChainReadoutGeometry();
+  const { positions: p } = scratch;
+  const plan = planShell();
+  const draw = wreckPos => {
+    resolveMasslineChainReadoutPlan(record, planInput({ nowS: 1, y: 1.25, wreckPos }), plan);
+    writeMasslineChainReadoutGeometry(scratch, record, plan);
+  };
+  masslineChainNoteRelease(record, { thrownId: 1, x: -5, y: 21, z: 1, dirX: 3, dirY: -12, dirZ: 4 });
+  masslineChainNoteContact(record, { victimId: 2, x: 0, y: -8, z: 1, dirY: -1 });
+  assert.equal(masslineChainNoteContact(record, { victimId: 2, x: 0, y: -15, z: 1 }), -1);
+  assert.equal(masslineChainNoteContact(record, { victimId: 2, x: 0, y: -16, z: 1 }), 2);
+  masslineChainNoteAftermath(record, { victimId: 2, x: 0, y: -20, z: 1 });
+  masslineChainNoteContact(record, { victimId: 3, x: 20, y: 0, z: 5 });
+  assert.ok(masslineChainBindMarker(record, 'mk', 2));
+  assert.ok(masslineChainBindWreckEntity(record, { id: 5, data: { markerId: 'mk' } }));
+  draw({ x: 0, y: 0, z: 1 });
+  assert.equal(plan.y, 1.25);
+  assert.equal(plan.aftermathY, 0);
+  assert.equal(scratch.indexCount, 9 * 6);
+  assert.ok(p.every(Number.isFinite));
+  const heights = [22.25, -6.75, -14.75, 1.25, 1.25];
+  for (let i = 0; i < heights.length; i++) {
+    const d = (4 + i) * 12;
+    assert.equal((p[d + 1] + p[d + 7]) / 2, heights[i]);
+    const length = Math.hypot(p[d] - p[d + 6], p[d + 1] - p[d + 7], p[d + 2] - p[d + 8]);
+    assert.ok(Math.abs(length - (i === 0 || i === 3 ? 4 : 5)) < 1e-5, 'pitch preserves tick size');
+    if (i === 4) break;
+    const s = i * 12;
+    assert.deepEqual([p[s + 1], p[s + 4], p[s + 7], p[s + 10]],
+      [heights[i], heights[i], heights[i + 1], heights[i + 1]]);
+    assert.ok(Math.abs(Math.hypot(p[s] - p[s + 3], p[s + 2] - p[s + 5]) - 0.6) < 1e-5);
+  }
+  // A later contact cannot take over the first kill's wreck anchor.
+  const incomingY = 2 * 12 + 7;
+  const outgoingY = 3 * 12 + 1;
+  const wreckTickY = (4 + 3) * 12 + 1;
+  draw({ x: 6, y: -30, z: 1 });
+  assert.deepEqual([p[incomingY], p[outgoingY], p[wreckTickY]], [-28.75, -28.75, -28.75]);
+  draw({ x: 6, z: 1 });
+  assert.equal(p[wreckTickY], -18.75, 'an XZ-only wreck keeps the accepted kill height');
+  masslineChainBindMarker(record, 'replacement', 2);
+  draw({ x: 6, y: 9, z: 1 });
+  assert.equal(record.wreckEntityId, null);
+  assert.equal(p[wreckTickY], -18.75);
+  masslineChainNoteRelease(record, { thrownId: 4, x: 0, z: 0 });
+  draw(null);
+  assert.equal(scratch.indexCount, 6);
+  assert.deepEqual([p[1], p[4], p[7], p[10]], [1.25, 1.25, 1.25, 1.25]);
+});
+
+test('both triangles of every flat link and diamond tile its area once with consistent winding', () => {
+  const record = createMasslineChainReadout();
+  masslineChainNoteRelease(record, { thrownId: 1, x: 0, z: 0 });
+  masslineChainNoteContact(record, { victimId: 2, x: 10, z: 0 });
+  const plan = resolveMasslineChainReadoutPlan(record, planInput({ nowS: 1 }), planShell());
+  const { positions: p, indices, indexCount } = writeMasslineChainReadoutGeometry(
+    createMasslineChainReadoutGeometry(), record, plan);
+  assert.equal(indexCount, 18);
+  const triangle = i => {
+    const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+    return ((p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[b + 2] - p[a + 2]) * (p[c] - p[a])) / 2;
+  };
+  for (const [i, area] of [[0, 6], [6, 4.4], [12, 5.5]]) {
+    assert.ok(triangle(i) < 0 && triangle(i + 3) < 0);
+    assert.ok(Math.abs(triangle(i) + triangle(i + 3) + area) < 1e-5);
+  }
 });
 
 test('the readout stays bounded and dissolves on quiet; reset reuses the same allocation', () => {

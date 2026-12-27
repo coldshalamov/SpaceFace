@@ -187,7 +187,7 @@ export function createRopeFleetSurface() {
 
 // Scratch for the point on the cord a loose piece hangs from.
 const at = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, ny: 0, nz: 1 };
-let positions, alongs, vertex, eye, row;
+let positions, alongs, vertex, eye, row, span, runRatio, riseRatio;
 
 function pointOnLine(line, u, first = 1) {
   const last = line.segments;
@@ -196,17 +196,21 @@ function pointOnLine(line, u, first = 1) {
   const a = line.along[i - 1];
   const t = Math.max(0, Math.min(1, (u - a) / Math.max(1e-6, line.along[i] - a)));
   const dx = line.x[i] - line.x[i - 1], dz = line.z[i] - line.z[i - 1];
-  const length = Math.hypot(dx, dz) || 1;
+  const length = Math.hypot(dx, dz);
   at.x = line.x[i - 1] + dx * t; at.z = line.z[i - 1] + dz * t;
   at.y = line.ay + line.dy * u;
-  at.tx = dx / length; at.tz = dz / length;
-  faceEye(at.x, at.y, at.z, at.tx, line.dy / Math.max(1e-6, line.length), at.tz);
+  at.tx = length ? dx / length : 1; at.tz = length ? dz / length : 0;
+  faceEye(at.x, at.y, at.z, at.tx * runRatio, riseRatio, at.tz * runRatio);
   return i;
 }
 
 // Across the strip: perpendicular to its run and to the view ray, so it keeps its width in Chase.
 function faceEye(x, y, z, tx, ty, tz) {
-  if (!eye) { at.nx = -tz; at.ny = 0; at.nz = tx; return; }
+  if (!eye) {
+    const run = Math.hypot(tx, tz);
+    at.nx = run ? -tz / run : 1; at.ny = 0; at.nz = run ? tx / run : 0;
+    return;
+  }
   faceRibbonEye(at, tx, ty, tz, eye[12] - x, eye[13] - y, eye[14] - z);
 }
 
@@ -226,12 +230,13 @@ function station(x, y, z, half, along) {
 function grain(line, u, out, half, kind) {
   pointOnLine(line, u);
   const x = at.x - at.tz * out, z = at.z + at.tx * out;
-  const x0 = x - at.tx * half, z0 = z - at.tz * half;
-  const x1 = x + at.tx * half, z1 = z + at.tz * half;
-  station(x0, at.y, z0, 0, kind);
-  station(x0, at.y, z0, half, kind);
-  station(x1, at.y, z1, half, kind + 1);
-  station(x1, at.y, z1, 0, kind + 1);
+  const run = half * runRatio, rise = half * riseRatio;
+  const x0 = x - at.tx * run, z0 = z - at.tz * run;
+  const x1 = x + at.tx * run, z1 = z + at.tz * run;
+  station(x0, at.y - rise, z0, 0, kind);
+  station(x0, at.y - rise, z0, half, kind);
+  station(x1, at.y + rise, z1, half, kind + 1);
+  station(x1, at.y + rise, z1, 0, kind + 1);
 }
 
 // Walk the cable once. Store the opposite helix one strip farther on so
@@ -241,11 +246,9 @@ function windings(line, frame) {
   const { halfWidth, load, travel, reelRank = 0, crane } = frame;
   // More turns of thicker stock as the reel grows. Even at rank three the
   // tightest lay has six samples per turn. Leave room to see between the runs.
-  const turns = Math.min(2.6, 1.05 + line.length / 135) + 0.4 * reelRank;
+  const turns = Math.min(2.6, 1.05 + span / 135) + 0.4 * reelRank;
   const radius = halfWidth * (3.45 - 1.76 * load + 0.26 * reelRank);
   const gauge = 1 + 0.32 * reelRank;
-  const slope = line.dy / Math.max(1e-6, line.length);
-  const normalise = 1 / Math.sqrt(1 + slope * slope);
   const other = (FILAMENT_STEPS + 1) * 2;
   let step = 1;
   for (let i = 0; i <= FILAMENT_STEPS; i++) {
@@ -259,13 +262,13 @@ function windings(line, frame) {
     // Crane builds a stout eye at the load end. It takes up more bots as
     // the weight comes on, then closes all the way down to the real hook.
     const eyelet = crane ? Math.max(0, 1 - Math.abs(u - 0.79) * 5) * (0.65 + load) : 0;
-    const r = Math.min(line.length * 0.065, radius + halfWidth * eyelet) * envelope;
+    const r = Math.min(span * 0.065, radius + halfWidth * eyelet) * envelope;
     const across = Math.sin(phase) * r;
-    const depth = near * r * normalise;
+    const depth = near * r;
     const { x, y, z, tx, tz, nx, ny, nz } = at;
-    const dx = nx * across + (ny * tz - nz * slope) * depth;
-    const dy = ny * across + (nz * tx - nx * tz) * depth;
-    const dz = nz * across + (nx * slope - ny * tx) * depth;
+    const dx = nx * across + (ny * tz * runRatio - nz * riseRatio) * depth;
+    const dy = ny * across + (nz * tx - nx * tz) * runRatio * depth;
+    const dz = nz * across + (nx * riseRatio - ny * tx * runRatio) * depth;
     const width = halfWidth * envelope * (gauge + 1.6 * eyelet);
     // A slimmer back half lets the pale central cord occlude the return
     // even though all three spans are in the same transparent draw.
@@ -281,17 +284,14 @@ function windings(line, frame) {
 // the filament's light, so the charge can run straight through them.
 function returnWings(line, frame, midReach) {
   const { halfWidth, drift, travel, cutting } = frame;
-  const slope = line.dy / Math.max(1e-6, line.length);
-  const length = Math.hypot(line.length, line.dy);
-  const unit = 1 / Math.sqrt(1 + slope * slope);
   for (let i = 0; i < GRAINS / 2; i++) {
     const u = 1 - ((0.25 + i * 0.5 + drift * 0.17 + travel * 1.6) % 1);
     pointOnLine(line, u);
     const { x, y, z, tx, tz, nx, ny, nz } = at;
     const reach = eye ? Math.hypot(eye[12] - x, eye[13] - y, eye[14] - z) : 1;
     const scale = Math.max(0.3, Math.min(3, (reach / Math.max(1e-6, midReach)) ** 0.8));
-    const w = Math.min(halfWidth * scale, length * 0.025) * Math.min(1, Math.min(u, 1 - u) * 7);
-    const step = unit * w, dx = tx * step, dy = slope * step, dz = tz * step;
+    const w = Math.min(halfWidth * scale, span * 0.025) * Math.min(1, Math.min(u, 1 - u) * 7);
+    const step = runRatio * w, dx = tx * step, dy = riseRatio * w, dz = tz * step;
     const along = 10 + u;
     for (let side = -1; side <= 1; side += 2) {
       const wing = side * w * (cutting ? 3.3 : 1.95);
@@ -310,18 +310,20 @@ function thorns(line, halfWidth) {
   for (let i = 0; i < THORNS; i++) {
     const from = THORN_GAP_WU * (i + 0.6);
     // The last one grows out of the hull as the line runs out, never popping.
-    const grown = Math.min(1, (line.length - from) / THORN_GAP_WU);
+    const grown = Math.min(1, (span - from) / THORN_GAP_WU);
     if (grown <= 0) return;
-    pointOnLine(line, 1 - from / line.length);
+    pointOnLine(line, 1 - from / span);
     const { x, y, z, tx, tz } = at;
     const sideways = i % 2 ? -1 : 1;
-    const dx = -tx * 0.64 - tz * 0.77 * sideways, dz = -tz * 0.64 + tx * 0.77 * sideways;
-    faceEye(x, y, z, dx, 0, dz);
+    const run = -runRatio * 0.64, dy = -riseRatio * 0.64;
+    const dx = tx * run - tz * 0.77 * sideways, dz = tz * run + tx * 0.77 * sideways;
+    faceEye(x, y, z, dx, dy, dz);
+    const tipY = y + dy * length * grown;
     const tipX = x + dx * length * grown, tipZ = z + dz * length * grown;
     station(x, y, z, 0, 8);
     station(x, y, z, halfWidth * 1.15 * grown, 8);
-    station(tipX, y, tipZ, halfWidth * 0.12, 9);
-    station(tipX, y, tipZ, 0, 9);
+    station(tipX, tipY, tipZ, halfWidth * 0.12, 9);
+    station(tipX, tipY, tipZ, 0, 9);
   }
 }
 
@@ -355,6 +357,11 @@ export function beginRopes(surface, cameraWorld = null) {
  */
 export function addRope(line, frame, index = 0) {
   const segments = Math.min(line.segments, MASSLINE_CABLE_SEGMENT_CAPACITY);
+  // The horizontal arc is sampled at constant slope. All loose ends,
+  // windings and barbs use the same true distance as the cord.
+  span = line.dy ? Math.hypot(line.length, line.dy) : line.length;
+  runRatio = span ? line.length / span : 1;
+  riseRatio = span ? line.dy / span : 0;
   row = index * LINE_STRIDE;
   const { halfWidth, load, fray, drift, travel, of = ROPE_OF.PILOT, plain = false } = frame;
   // In Chase the near end can be a tenth as far as the far one. Hold the width on screen most of
@@ -401,7 +408,7 @@ export function addRope(line, frame, index = 0) {
       const grown = Math.min(1, open - i);
       const root = 0.14 + 0.72 * ((i * 0.382 + 0.31) % 1);
       const sideways = i % 2 ? -1 : 1;
-      const length = Math.min(line.length * 0.13, 7 + scatter(i, 5) * 6) * grown;
+      const length = Math.min(span * 0.13, 7 + scatter(i, 5) * 6) * grown;
       const quiver = Math.sin(drift * 23 + i * 2.1) * 0.12;
       pointOnLine(line, root);
       const { x, y, z, tx, tz } = at;
@@ -410,11 +417,12 @@ export function addRope(line, frame, index = 0) {
         const u = k / STRAND_SPANS;
         const lift = sideways * length * (0.52 + quiver) * u * u;
         const forward = length * (u - 0.3 * u * u);
-        station(x + tx * forward - tz * lift, y, z + tz * forward + tx * lift,
+        const along = forward * runRatio;
+        station(x + tx * along - tz * lift, y + riseRatio * forward, z + tz * along + tx * lift,
           halfWidth * 0.5 * (1 - 0.7 * u), 4 + u);
       }
       const v = vertex * 3 - 6;
-      station((positions[v] + positions[v + 3]) / 2, y, (positions[v + 2] + positions[v + 5]) / 2, 0, 5);
+      station((positions[v] + positions[v + 3]) / 2, (positions[v + 1] + positions[v + 4]) / 2, (positions[v + 2] + positions[v + 5]) / 2, 0, 5);
     }
   }
 
