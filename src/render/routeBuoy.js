@@ -4,7 +4,7 @@ import { gunSteelMaterial } from './fittedGuns.js';
 import { getGeometry } from './visualResources.js';
 
 const IRON = 0x546875, EDGE = 0x9bb5b9, COAL = 0x15212e, SHOE = 0x2e414e;
-const ENAMEL = 0xe5dcc3, WARNING = 0xf68b26, TILE = 0x1b4761;
+const ENAMEL = 0xd4c6a6, WARNING = 0xe37822, TILE = 0x204963;
 
 // Consecutive shoulders of one turned part. Clockwise in XZ so the
 // top cap faces +Y and the collar shades into the recess below it.
@@ -32,15 +32,17 @@ function plate(out, angle, shape, half, paint, edge = IRON) {
     const j = (i+1) % shape.length;
     out.face([back[i], back[j], front[j], front[i]], edge, 1, [.58,.86,1,.7]);
   }
-  out.face(front, paint);
-  out.face(back.reverse(), paint, .86);
+  const patina = shape.map(([,y], i) => .76 + y*.18 + .17*Math.cos(i*1.8 + angle));
+  out.face(front, paint, 1, patina);
+  out.face(back.reverse(), paint, .91, patina.reverse());
 }
 
 function spar() {
   const out = new Surface();
   turned(out, [
     [-.64,.11,COAL], [-.35,.13,IRON], [-.31,.155,EDGE], [-.18,.155,WARNING],
-    [-.16,.12,SHOE], [.24,.12,IRON], [.29,.14,EDGE], [.45,.14,ENAMEL],
+    [-.16,.12,SHOE], [.18,.12,IRON], [.205,.126,COAL], [.226,.126,EDGE],
+    [.24,.12,SHOE], [.29,.14,EDGE], [.45,.14,ENAMEL],
     [.47,.1,COAL], [.56,.1,SHOE], [.62,.257,IRON], [.685,.257,WARNING], [.71,.19,COAL],
   ]);
   // A retaining ring splits the two amber windows. The cool running
@@ -65,6 +67,27 @@ function ballast() {
   return out.geometry(true);
 }
 
+// Flush inserts on both faces of the vane. Keep the seams large enough
+// to read on approach, with bare alloy where the access plate slides.
+function inserts(out, angle, index) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  function panel(shape, tint, height, gains) {
+    const face = side => shape.map(([x,y]) => [x*c-side*height*s, y, x*s+side*height*c]);
+    out.face(face(1), tint, 1, gains);
+    out.face(face(-1).reverse(), tint, .91, gains?.reverse());
+  }
+  panel([[.267,.014],[.46,-.004],[.46,.21],[.36,.3],[.267,.272]], SHOE,.0345,[.19,.28,.52,.86,.43]);
+  panel([[.281,.029],[.446,.016],[.446,.196],[.36,.27],[.281,.251]], IRON,.037,[.46,.29,.59,.74,.66]);
+  for (let i=0;i<3;++i) {
+    const y = .056 + i*.05;
+    panel([[.307,y],[.42,y-.015],[.42,y+.011],[.307,y+.023]],COAL,.039,[.34,.49,.98,.81]);
+  }
+  panel([[.269,-.164],[.386,-.22],[.301,-.158],[.275,-.157]],EDGE,.034,[.33,.79,.32,.63]);
+  const y = .184 + index*.019;
+  panel([[.249,y],[.264,y],[.264,y+.073],[.255,y+.059]],WARNING,.035);
+  panel([[.45,-.248],[.466,-.258],[.466,-.193],[.45,-.184]],SHOE,.035);
+}
+
 function vanes() {
   const out = new Surface();
   // Radio blades sit on diagonal brackets, with a clear gap back to
@@ -76,6 +99,7 @@ function vanes() {
     plate(out, a, [[.24,-.2],[.478,-.31],[.495,.227],[.355,.34],[.24,.31]], .032, TILE, EDGE);
     plate(out, a, [[.4,-.11],[.487,-.141],[.49,-.045],[.4,-.014]], .034, ENAMEL);
     plate(out, a, [[.414,.294],[.494,.223],[.494,.282],[.417,.345]], .036, WARNING, WARNING);
+    inserts(out, a, i);
   }
   return out.geometry(true);
 }
