@@ -49,6 +49,7 @@ import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { acceptMissionOnLane } from '../adventureDecisions.js';
 import { isHaulerSideLot } from '../../systems/cargoCustody.js';
+import { inShipStores } from '../../systems/shipStores.js';
 import {
   holdUnitSellPrice,
   setStationExitOwner,
@@ -766,7 +767,9 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     const cargo = (s.player && s.player.cargo) || {};
     const items = cargo.items || {};
     const sid = stationId();
-    const ids = Object.keys(items).filter((id) => Number(items[id]) > 0);
+    // The bag's Stores tab owns supplies and personal effects. The hold meter
+    // and its Market shortcuts describe the same freight, including sealed lots.
+    const ids = Object.keys(items).filter((id) => !inShipStores(id) && Number(items[id]) > 0);
     // The hold shows what the berth actually pays: the economy owner's sell quote is the same
     // figure the Market's Sell column reads (standing, strikes, market days, ending terms), so
     // the two screens can never name different prices for the same good.

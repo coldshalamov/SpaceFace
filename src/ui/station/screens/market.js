@@ -399,6 +399,12 @@ export function trackedCargoGuidance(state, cmdtyId, commodityName) {
   const settlement = isDelivery ? partialDeliverySettlement(mission, state) : null;
   if (settlement) {
     const shortfall = Math.max(0, Math.floor(Number(settlement.shortfallUnits) || 0));
+    if (mission.source === 'custodyRecovery') {
+      return {
+        state: 'partial',
+        text: `Return ${commodityName} ×${fmt(settlement.deliverQty)} at ${destination}. ${fmt(shortfall)} still owed.`,
+      };
+    }
     const fullCr = Math.max(0, Math.round(Number(mission.reward_cr) || 0));
     const settleText = settlement.tracked === true
       ? `The sealed manifest is fixed and cannot be topped up here (${fmt(shortfall)} units short); undock and deliver what remains aboard — the dock settles at the recorded rate.`
@@ -423,6 +429,11 @@ export function trackedCargoGuidance(state, cmdtyId, commodityName) {
     aboard = deliverable >= need;
     remaining = Math.max(0, need - deliverable);
     sealedElsewhere = Math.max(0, held - deliverable);
+  }
+  if (mission.source === 'custodyRecovery' && isDelivery) {
+    return aboard
+      ? { state: 'aboard', text: `Return ${commodityName} ×${fmt(requested)} at ${destination}.` }
+      : { state: 'missing', text: `Recover or buy ${commodityName} for ${destination}. Partial returns accepted.` };
   }
   if (aboard) {
     return {

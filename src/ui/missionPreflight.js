@@ -326,7 +326,7 @@ export function missionCargoFootprint(m) {
   const p = m && m.params || {};
   if (!p.cmdtyId || !(p.qty > 0)) return { qty: 0, volume: 0 };
   const commodity = COMMODITY_BY_ID.get(p.cmdtyId);
-  const volPerU = commodity && commodity.volPerU > 0 ? commodity.volPerU : 1;
+  const volPerU = inShipStores(p.cmdtyId) ? 0 : commodity && commodity.volPerU > 0 ? commodity.volPerU : 1;
   return { qty: Math.floor(p.qty), volume: Math.floor(p.qty) * volPerU };
 }
 
@@ -900,7 +900,11 @@ export function missionPreflight(m, state) {
   }
 
   const cargoNeed = missionCargoFootprint(m);
-  if (cargoNeed.qty > 0) {
+  if (cargoNeed.qty > 0 && m.source === 'custodyRecovery') {
+    // No consignment loads on acceptance. A return can settle with a partial lot,
+    // including eligible goods already aboard, as in missions._acceptPreflight.
+    chips.push({ kind: 'info', text: `Return up to ${fmtHoldUnits(cargoNeed.qty)} × ${commodityName(m.params.cmdtyId)} · partial returns accepted` });
+  } else if (cargoNeed.qty > 0) {
     const oneLoad = ONE_LOAD_CARGO_TYPES.has(m && m.type);
     if (oneLoad) {
       // The sim's _acceptPreflight rejects on free slots, before collateral/upfront charges.

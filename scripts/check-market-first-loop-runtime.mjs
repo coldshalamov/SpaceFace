@@ -6,6 +6,7 @@
 // Routes panel that shows the best known runs (profit) with one-click "Set Course". First-loop bar:
 // a new player can read prices, actually trade (credits move), and plot a profitable route.
 import { pressNewGame } from './lib/titleRoute.mjs';
+import { inShipStores } from '../src/systems/shipStores.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -118,6 +119,7 @@ try {
     const rows = [...document.querySelectorAll('[data-screen="station"] .sx-mkt-row[data-cmdty]')];
     return {
       rowCount: rows.length,
+      available: rows.filter(r => !r.querySelector('.sx-mkt-row__none')).map(r => r.dataset.cmdty),
       sampled: rows.slice(0, 5).map((r) => ({
         id: r.getAttribute('data-cmdty'),
         name: text(r.querySelector('.sx-mkt-row__name')),
@@ -146,8 +148,13 @@ try {
   assert.match(readable.credits, /\d/, 'the docked view should show current credits');
 
   // ---- trade: a real BUY moves credits (the loop actually works) ----
-  const c0 = await page.evaluate(() => window.SF.state.player.credits);
-  await domClick(page, '[data-screen="station"] .sx-mkt-row');
+  const freightId = readable.available.find(id => !inShipStores(id));
+  assert.ok(freightId, 'the first market should offer freight for the hold');
+  const { credits: c0, held } = await page.evaluate(id => {
+    const player = window.SF.state.player;
+    return { credits: player.credits, held: player.cargo.items[id] || 0 };
+  }, freightId);
+  await domClick(page, `[data-screen="station"] .sx-mkt-row[data-cmdty="${freightId}"]`);
   await page.waitForTimeout(200);
   // A separate bounded span retains BUY CPU stacks rather than evicting them with dock/setup work.
   buyTrace = await startStationHandoffTrace(browser, 'market-buy', { compact: true });
@@ -177,14 +184,17 @@ try {
   }
   const c1 = await page.evaluate(() => window.SF.state.player.credits);
   assert.ok(c1 < c0, 'buying should spend credits: ' + c0 + ' -> ' + c1);
-  await page.waitForFunction(() => Object.values(window.SF.state.player.cargo.items || {}).some((qty) => qty > 0),
-    null, { timeout: DOCK_TIMEOUT_MS });
+  await page.waitForFunction(({ id, held }) => window.SF.state.player.cargo.items[id] > held,
+    { id: freightId, held }, { timeout: DOCK_TIMEOUT_MS });
 
   // ---- cargo handoff: the common "sell what I hauled" action (Hold on the door head, then the good in
   // the manifest) must open the same Market in sell mode and focus its list on what is actually in the
   // hold, even when Market is already open.
   await domClick(page, '[data-screen="station"] .sx-dh [data-hold]');
-  await domClick(page, '[data-screen="station"] .sx-pop--hold [data-hold-item]');
+  const manifest = await page.locator('[data-screen="station"] .sx-pop--hold [data-hold-item]')
+    .evaluateAll(rows => rows.map(row => row.dataset.holdItem));
+  assert.ok(!manifest.some(inShipStores), 'personal stores must not appear as freight');
+  await domClick(page, `[data-screen="station"] .sx-pop--hold [data-hold-item="${freightId}"]`);
   await page.waitForFunction(() => {
     const active = document.querySelector('[data-screen="station"] .sx-seg__btn.is-on');
     return active && active.getAttribute('data-mode') === 'sell';
@@ -204,6 +214,7 @@ try {
     };
   });
   assert.equal(sellHandoff.mode, 'sell', 'cargo handoff should open the sell console');
+  assert.equal(sellHandoff.selectedId, freightId, 'Sell should select the freight just bought');
   assert.ok(sellHandoff.rows.length > 0, 'cargo handoff should retain sellable cargo rows');
   assert.ok(sellHandoff.rowHeld.every((qty) => qty > 0),
     'cargo handoff should focus an item that is actually in the player hold: ' + JSON.stringify(sellHandoff));

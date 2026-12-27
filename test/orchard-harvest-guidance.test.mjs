@@ -4,7 +4,7 @@ import { setup } from './fixtures/anvil-orchard-custody-source.mjs';
 import { ready } from './fixtures/anvil-orchard-custody-ready.mjs';
 import { createOrchardHarvestEncounter } from '../src/world/anvilOrchardHarvestEncounter.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';
-import { cargo } from '../src/systems/cargo.js';
+import { addCargo, cargo, removeCargo, slotFitFor } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
 
 function guide(h) {
@@ -76,11 +76,21 @@ test('real cargo refusal never acknowledges; accepted finite pickup survives Sav
   cargo.init(registry.ctx); mining.init(registry.ctx);
   const h = guide(raw);
   try {
-    const cap = h.state.player.cargo.capVolume;
-    h.state.player.cargo.capVolume = 0;
-    mining._collectPickupViaEvent(h.pod, h.worker);
+    // Leave room for three units. A four-unit native pod cannot be split.
+    const id = h.pod.data.commodityId;
+    const load = slotFitFor(h.state, id) - 3;
+    assert.ok(load > 0);
+    assert.equal(addCargo(h.state, id, load), load);
+    assert.equal(slotFitFor(h.state, id), 3);
+    const refused = mining._collectPickupViaEvent(h.pod, h.worker);
+    assert.equal(refused.accepted, 0);
+    assert.equal(refused.rejected, 4);
+    assert.equal(h.pod.alive, true);
+    assert.equal(h.pod.data.amount, 4);
+    assert.equal(h.state.player.cargo.items[id], load);
     assert.equal(h.state.player.hints.anvilOrchardHarvest?.collected, undefined);
-    h.state.player.cargo.capVolume = cap; h.state.simTime = 2;
+    assert.equal(removeCargo(h.state, id, load), load);
+    h.state.simTime = 2;
     mining._collectPickupViaEvent(h.pod, h.worker);
     assert.equal(h.state.sites.anvilOrchard.lots[0].outcome, 'delivered');
     assert.deepEqual(h.state.player.hints.anvilOrchardHarvest?.collected, { lotId: h.pod.data.worldRecordId, units: 4 });

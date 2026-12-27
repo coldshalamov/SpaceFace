@@ -19,6 +19,8 @@ import { commodityDisplayName, MISSION_CARGO_NAMES } from '../src/ui/commodityNa
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { missions, CONTRACT_47A_SAMPLE_ID } from '../src/systems/missions.js';
+import { addCargo, slotFitFor } from '../src/systems/cargo.js';
+import { missionPreflight } from '../src/ui/missionPreflight.js';
 import { recommendedActions } from '../src/ui/screens/missionLog.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -140,18 +142,27 @@ test('the first story contract names its cargo as a proper name', () => {
   assert.doesNotMatch(name, /47a assay/, 'the old lower-case id spelling is gone');
 });
 
-test('the mission log says "47-A Sample short", not "47a assay sample short"', () => {
+test('47-A names the tow and keeps legacy sample recovery available with a full hold', () => {
   const { state, mission } = openingFixture();
-  // A 47-A carry row that the log does not recognise as the paperwork lane (an older save, or a
-  // row rebuilt without its contract id) falls to the generic "N <cargo> short" sentence — the
-  // very line the first minute of play used to misname.
+  const cargo = state.player.cargo;
+  const fit = slotFitFor(state, 'cmdty_food');
+  assert.ok(fit > 0 && Number.isFinite(fit));
+  assert.equal(addCargo(state, 'cmdty_food', fit), fit);
+  assert.equal(slotFitFor(state, 'cmdty_food'), 0);
+  const { usedVolume, usedMass } = cargo;
+  const slots = structuredClone(cargo.slots);
+  const tracked = () => recommendedActions(state, state.missions.active, state.ui.trackedMissionId)
+    .find(a => a?.missionId === mission.id)?.body;
+  assert.equal(tracked(), 'Rope the marked 47-A sample and tow it to Helios Station.');
+  // Older saves without the contract id use the generic retrieval lane.
   delete mission.params.contractId;
-  const actions = recommendedActions(state, state.missions.active, state.ui.trackedMissionId);
-  const tracked = actions.find((a) => a && a.missionId === mission.id);
-  assert.ok(tracked, 'the tracked contract is a recommended action');
-  assert.match(tracked.body, /1 47-A Sample short/, `got: ${tracked.body}`);
-  assert.doesNotMatch(tracked.body, /47a assay/i);
-  assert.doesNotMatch(tracked.body, /_/);
+  assert.equal(missionPreflight(mission, state).blocker, null);
+  assert.equal(tracked(), 'recover 47-A Sample ×1 for Helios Station. No hold space needed.');
+  assert.equal(addCargo(state, CONTRACT_47A_SAMPLE_ID, 1), 1);
+  assert.equal(tracked(), 'deliver 47-A Sample to Helios Station.');
+  assert.equal(cargo.usedVolume, usedVolume);
+  assert.equal(cargo.usedMass, usedMass);
+  assert.deepEqual(cargo.slots, slots);
 });
 
 test('screens that name cargo use the one helper, not a private id-to-words fallback', () => {

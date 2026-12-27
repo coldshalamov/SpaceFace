@@ -1,7 +1,7 @@
 /**
  * D106 — E1 depth-program consequence events must have production consumers. Each emit
  * asserted by the authored tests now lands in its owning system: the ghost swarm spawns,
- * persistent story cargo reaches the hold, faction trade posture is recorded, ambient comms
+ * persistent story cargo reaches ship stores, faction trade posture is recorded, ambient comms
  * register (and voice once), and a vengeful moral return closes the debt.
  */
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { scanner } from '../src/systems/scanner.js';
-import { cargo as cargoSystem } from '../src/systems/cargo.js';
+import { addCargo, cargo as cargoSystem, slotFitFor } from '../src/systems/cargo.js';
 import { factions } from '../src/systems/factions.js';
 import { story as storySystem } from '../src/systems/story.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
@@ -57,16 +57,27 @@ test('sensorGhost:swarm spawns marked, passive, bounded-lifetime ghost contacts 
   }
 });
 
-test('cargo:persistentAdded grants the story item into the hold (idempotent, unknown ids refuse)', () => {
+test('cargo:persistentAdded grants the story item once with a full freight hold and refuses unknown ids', () => {
   const t = bootPlayerSim(47202, [cargoSystem]);
+  const cargo = t.state.player.cargo;
+  const fit = slotFitFor(t.state, 'cmdty_food');
+  assert.ok(fit > 0 && Number.isFinite(fit));
+  assert.equal(addCargo(t.state, 'cmdty_food', fit), fit);
+  assert.equal(addCargo(t.state, 'cmdty_food', 1), 0);
+  const { usedMass, usedVolume } = cargo;
+  const slots = structuredClone(cargo.slots);
+  assert.ok(usedMass > 0 && usedVolume > 0);
   t.state.story.persistentCargo = ['depth_vols_black_box'];
   t.bus.emit('cargo:persistentAdded', { id: 'depth_vols_black_box', label: 'Captain Vols black box' });
   assert.equal(t.state.player.cargo.items.depth_vols_black_box, 1);
-  assert.ok(t.state.player.cargo.usedMass > 0, 'the story item has authored mass');
   t.bus.emit('cargo:persistentAdded', { id: 'depth_vols_black_box', label: 'again' });
   assert.equal(t.state.player.cargo.items.depth_vols_black_box, 1, 'a re-register never duplicates the item');
   t.bus.emit('cargo:persistentAdded', { id: 'not_a_registered_story_item' });
   assert.equal(t.state.player.cargo.items.not_a_registered_story_item, undefined);
+  assert.equal(cargo.items.cmdty_food, fit);
+  assert.equal(cargo.usedMass, usedMass);
+  assert.equal(cargo.usedVolume, usedVolume);
+  assert.deepEqual(cargo.slots, slots);
 });
 
 test('faction:tradePosture records durable posture on the owning faction record', () => {

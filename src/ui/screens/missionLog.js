@@ -508,22 +508,23 @@ function nextStepText(m, state) {
       ? `Next: tow the 47-A sample to ${dest}. Keep the Rope on till you dock.`
       : `Next: Rope the marked 47-A sample and tow it to ${dest}.`;
   }
-  // SF-246: the shared sim row knows the phase the static type-switch cannot see — a held
-  // contract term, a wiped-out hunt, a hold short of the manifest, a berth a sector away.
-  // Set-piece lanes above keep their authored lines; every other phase falls to the switch.
+  // Use the live contract phase after the authored missions, then fall back to mission type.
   const next = state ? missionNextActionRow(state, m) : null;
   if (next) {
     if (next.phase === 'blocked') {
       const clause = next.blockedClauses[0] || {};
       return `Next: ${clause.pendingText || clause.label || 'settle the held contract term'}`;
     }
-    if (next.phase === 'target_lost') {
-      return 'Next: no marked target remains — report the hunt to settle the contract.';
-    }
+    if (next.phase === 'target_lost') return 'Next: no marked target remains — report the hunt to settle the contract.';
     if (next.phase === 'acquire' && next.action) {
       const short = Math.max(0, Number(next.action.qty) || 0);
       const name = cmdtyName(next.action.commodityId);
-      const partial = next.carry && next.carry.partialSettlement;
+      const partial = next.carry?.partialSettlement;
+      if (m.source === 'custodyRecovery') {
+        return partial?.deliverQty
+          ? `Next: return ${name} ×${partial.deliverQty} at ${dest}. ${short} still owed.`
+          : `Next: recover or buy ${name} for ${dest}. Partial returns accepted.`;
+      }
       if (m.type === 'salvage_retrieval' && inShipStores(p.cmdtyId) && !partial?.deliverQty) {
         return `Next: recover ${name} ×${short} for ${dest}. No hold space needed.`;
       }
@@ -531,9 +532,8 @@ function nextStepText(m, state) {
         ? `Next: ${short} ${name} short — load the rest, or settle ${partial.deliverQty} at ${dest} for ${partial.payCr} cr.`
         : `Next: ${short} ${name} short — load the rest before ${dest}.`;
     }
-    if (next.phase === 'travel' && next.destination && next.destination.sectorId) {
-      const sector = SECTOR_BY_ID.get(next.destination.sectorId);
-      const sectorName = sector && sector.name ? sector.name : 'the destination sector';
+    if (next.phase === 'travel' && next.destination?.sectorId) {
+      const sectorName = SECTOR_BY_ID.get(next.destination.sectorId)?.name || 'the destination sector';
       return `Next: travel to ${sectorName} — ${dest} is another sector over.`;
     }
   }
