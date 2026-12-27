@@ -1,0 +1,161 @@
+import * as THREE from 'three';
+import { gunSteelMaterial } from '../fittedGuns.js';
+import { Surface } from '../machinedSurface.js';
+import { bodyDamageTier } from '../vfx/bodyHitRead.js';
+
+// The broad planes are recognition marks at 30 px. In chase the deep leading
+// faces and canted ends carry the same colours. Sections run out from the hull
+// [span, trailing X, leading X, crown Y] in thousandths of a hull radius.
+const COAL = 0x20252b, IRON = 0x566170, STEEL = 0xb7bbb3, BONE = 0xffedd2;
+const VERMILION = 0xff4724, CHERRY = 0xdd1633, RUST = 0x882825, GOLD = 0xffb521;
+
+// Stroke is the fore/aft travel, lift and roll of the rigid carriage. The
+// central gap is real, including at full travel. Guns, lamps and exhaust
+// remain at their authored sockets.
+const tools = {
+  // A forked, swept yellow jacket. The two tips pull back and lift together
+  // when the swarm folds into an attack pass.
+  wasp_swarmer: {
+    stroke: [-172, 38, 0], depth: 95,
+    ribs: [[58, -116, 327, 88], [183, -167, 262, 89], [388, -325, 75, 119],
+      [453, -379, 12, 133], [584, -498, -207, 169], [649, -540, -400, 192]],
+    paint: [COAL, GOLD, COAL, GOLD, BONE],
+  },
+  // Two thick explosive lobes, porcelain caps and a black retaining hoop.
+  // Leave the lamp aft of the split warhead, even as the arming shoe slides.
+  detonator_dart: {
+    stroke: [108, 32, 0], depth: 214,
+    ribs: [[38, 203, 676, 148], [109, 168, 739, 188], [275, 132, 655, 210],
+      [353, 137, 608, 190], [460, 169, 513, 144], [495, 244, 427, 93]],
+    paint: [COAL, VERMILION, COAL, BONE, RUST],
+  },
+  // The ace presents one long scythe, with a short counterweight on
+  // the opposite side. It banks further into the existing pass animation.
+  corsair_raider: {
+    stroke: [91, 14, 0.14], depth: 114,
+    ribs: [[95, -381, 180, 115], [236, -322, 155, 132], [370, -240, 173, 137],
+      [462, -150, 225, 125], [608, 61, 380, 115], [694, 278, 533, 152]],
+    short: [[95, -381, 180, 115], [236, -322, 155, 132], [300, -336, 78, 150],
+      [344, -360, 22, 164], [406, -407, -119, 191], [435, -411, -283, 214]],
+    paint: [COAL, CHERRY, BONE, CHERRY, CHERRY],
+  },
+  // Parallel, long-stroke induction rails either side of the muzzle.
+  lancer_sniper: {
+    stroke: [211, 9, 0], depth: 104,
+    ribs: [[56, -450, 691, 127], [98, -490, 706, 154], [164, -462, 707, 162],
+      [191, -428, 654, 152], [243, -394, 250, 119], [262, -318, 184, 93]],
+    paint: [VERMILION, 0xdfffe9, COAL, STEEL, VERMILION],
+  },
+  // Square shields with replaceable corners, shoved forward to ram.
+  bruiser_brawler: {
+    stroke: [119, 4, 0], depth: 258,
+    ribs: [[76, 281, 713, 181], [179, 211, 762, 251], [355, 173, 762, 267],
+      [401, 160, 743, 244], [555, 161, 739, 219], [593, 199, 696, 179]],
+    paint: [IRON, 0xab2429, COAL, CHERRY, STEEL],
+  },
+  // Rubber-faced jaws around the load, closing the gap to the wreck.
+  load_tug: {
+    stroke: [130, -15, 0], depth: 178,
+    ribs: [[117, 121, 487, 195], [229, 67, 534, 173], [315, 109, 752, 157],
+      [372, 229, 778, 156], [448, 432, 771, 159], [492, 458, 732, 134]],
+    paint: [IRON, GOLD, COAL, 0xffd971, COAL],
+  },
+  // A broad pack leader with mismatched salvage outriggers. The recovery
+  // vanes rake down aft and kick sideways as it rocks into its pass.
+  reaver_pirate: {
+    stroke: [-92, 8, -0.18], depth: 165,
+    ribs: [[99, -489, 214, 135], [201, -510, 146, 176], [318, -608, 94, 155],
+      [354, -619, 24, 140], [452, -659, -225, 98], [477, -641, -271, 73]],
+    paint: [COAL, RUST, COAL, VERMILION, STEEL],
+  },
+};
+const stock = new Map();
+
+// The lip is bright on top and deep enough to catch the light head-on.
+// Each side gets a closed cut at the break. Taking a corner off exposes
+// the dark backing instead of leaving a hole through to the sky.
+function section([span, aft, fore, y], side, depth) {
+  const z = side * span;
+  const bevel = Math.min((fore - aft) * .22, depth * .32);
+  return [[aft, y - bevel, z], [fore - bevel, y, z], [fore, y - bevel, z],
+    [fore, y - depth, z], [aft, y - depth, z]];
+}
+
+function makeCarriage(tool) {
+  const skin = new Surface();
+  function panel(side, start, end, seal) {
+    const ribs = side < 0 && tool.short || tool.ribs;
+    const face = (points, color, value = 1, tint) => {
+      if (side < 0) { points.reverse(); tint?.reverse(); }
+      skin.face(points, color, value, tint);
+    };
+    let a = section(ribs[start], side, tool.depth);
+    if (start === 0) face(a.slice(), IRON);
+    for (let i = start; i < end; i++) {
+      const b = section(ribs[i + 1], side, tool.depth);
+      const color = tool.paint[i];
+      face([a[0], b[0], b[1], a[1]], color, 1, [.46, .69, 1.3, 1.07]);
+      face([a[1], b[1], b[2], a[2]], color === COAL ? IRON : BONE, .89);
+      face([a[2], b[2], b[3], a[3]], color, 1, [1.2, 1, .46, .43]);
+      face([a[3], b[3], b[4], a[4]], color, .39);
+      face([a[4], b[4], b[0], a[0]], IRON, .65);
+      a = b;
+    }
+    face(a.reverse(), seal);
+  }
+  // Lay the survivors down first. Each damage tier is a shorter draw of
+  // the same buffers. The centre remains legible even under critical damage.
+  panel(1, 0, 3, COAL);
+  panel(-1, 0, 3, COAL);
+  const critical = skin.indices.length;
+  panel(1, 3, 4, IRON);
+  const wounded = skin.indices.length;
+  panel(1, 4, 5, STEEL);
+  const chipped = skin.indices.length;
+  panel(-1, 3, 5, STEEL);
+  const whole = skin.geometry(true);
+  return [skin.indices.length, chipped, wounded, critical].map((count, i) => {
+    const g = i ? new THREE.BufferGeometry() : whole;
+    if (i) {
+      for (const [name, attr] of Object.entries(whole.attributes)) g.setAttribute(name, attr);
+      g.setIndex(whole.index);
+      g.boundingBox = whole.boundingBox;
+      g.boundingSphere = whole.boundingSphere;
+    }
+    g.userData.spacefaceSharedAsset = true;
+    g.setDrawRange(0, count);
+    return g;
+  });
+}
+
+export function fitHostileHardware(root, entity) {
+  const d = entity.data;
+  const id = d?.enemyTypeId || d?.lootTableId || d?.archetypeId;
+  if (!Object.hasOwn(tools, id)) return;
+  const hull = root.userData.hull;
+  const tool = tools[id];
+  let views = stock.get(id);
+  if (!views) stock.set(id, views = makeCarriage(tool));
+  const carriage = new THREE.Mesh(views[bodyDamageTier(entity.hull, entity.hullMax)], gunSteelMaterial);
+  carriage.name = 'AttackCarriage_' + id;
+  carriage.userData.keepSeparate = true;
+  carriage.scale.setScalar(.001);
+  carriage.updateMatrix();
+  carriage.matrixAutoUpdate = false;
+  hull.add(carriage);
+
+  const [travel, lift, roll] = tool.stroke;
+  let shown = 0;
+  hull.userData.setAttackStroke = charge => {
+    if (shown === charge) return;
+    shown = charge;
+    carriage.position.set(travel * .001 * charge, lift * .001 * charge, 0);
+    carriage.rotation.x = roll * charge;
+    carriage.updateMatrix();
+  };
+  const damage = root.userData.updateDamageState;
+  root.userData.updateDamageState = (live, now) => {
+    damage?.(live, now);
+    if (live.hull > 0) carriage.geometry = views[bodyDamageTier(live.hull, live.hullMax)];
+  };
+}

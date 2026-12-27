@@ -2571,6 +2571,10 @@ export function createShipMicroMotionTracker() {
         && !entity.data?.boss && !entity.data?.nemesis && !entity.data?.missionTag
         && entity.data?.runRole !== 'elite') dropWindup(rec);
 
+    // Close the weapon even if the interruption also lets this hull sleep.
+    if (rec.windupT0 >= 0) rec.windupCharge = isPlayer ? 0 : windupCharge(simTime - rec.windupT0, rec.windupS);
+    hull.userData?.setAttackStroke?.(reducedMotion ? rec.windupCharge * 0.3 : rec.windupCharge);
+
     // Quiet settled craft: hold the rest pose, skip RCS/gimbal/bell/haul springs.
     {
       const speed0 = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
@@ -3225,7 +3229,6 @@ export function createShipMicroMotionTracker() {
     motion.ry = (rec.hullYawBase || 0) - hullYawOffset;
     if (rec.windupT0 >= 0) {
       const age = simTime - rec.windupT0;
-      rec.windupCharge = 0;
       if (!Number.isFinite(age) || age < 0 || age >= rec.windupS + WINDUP_TAIL_S) rec.windupT0 = -1;
       else if (!isPlayer) {
         const d = entity.data || {};
@@ -3235,7 +3238,6 @@ export function createShipMicroMotionTracker() {
         motion.rz -= p.pitch;
         motion.rx += p.roll;
         motion.ry += p.yaw;
-        rec.windupCharge = windupCharge(age, rec.windupS);
       }
     }
     let setDownActive = false;
