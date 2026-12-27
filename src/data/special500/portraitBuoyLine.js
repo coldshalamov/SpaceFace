@@ -48,11 +48,12 @@ export const PORTRAIT_BUOY_SECTORS = Object.freeze([
   }),
   Object.freeze({
     sectorId: 'sector_tethys_junction',
+    // Between the Nereid and Dione gates, clear of both approaches.
     bearingRad: 0.02,
     buoys: Object.freeze([
-      Object.freeze({ x: 2200, z: 0 }),
-      Object.freeze({ x: 2400, z: 48 }),
-      Object.freeze({ x: 2398, z: 96 }),
+      Object.freeze({ x: 2400, z: -300 }),
+      Object.freeze({ x: 2400, z: -252 }),
+      Object.freeze({ x: 2398, z: -204 }),
     ]),
     baseShrouds: Object.freeze([
       'a customs runner who filed every manifest honest and died broke and liked',
