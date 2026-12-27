@@ -18,8 +18,12 @@ import {
   BODY_SOCKET_ROLES,
   LEGACY_RCS_SOCKET_KEY,
 } from '../thruster/bodySockets.js';
+import { resolveHullThrusterLayout } from '../thruster/thrusterAllocator.js';
+import { globalShipMicroMotion } from '../shipMicroMotion.js';
+import { modelTruthRowForEntity, modelTruthSkinPolygon } from '../../data/modelTruth.js';
 
 const PLUME_SOCKET_CAPACITY = 4;
+const SEATED = 0.85;
 const COLD_DRIVE = Object.freeze({ drive: 0, throttle: 0, speed: 0, boost: 0, reverse: 0, retroOnly: false });
 const RCS_ROLE_KEYS = Object.freeze([
   BODY_SOCKET_ROLES.RCS_BOW_PORT,
@@ -269,13 +273,49 @@ function readWakeSocket(host, row, entity) {
   wake.angle = pose.angle;
 }
 
+const corner = {}, reach = {};
+
+/** How far out the measured hull reaches at `x`, on the side of `z` (both in hull radii). */
+function hullEdgeAt(entity, x, z) {
+  const outline = modelTruthSkinPolygon(modelTruthRowForEntity(entity));
+  let edge = 0;
+  for (let i = 0, a = outline?.at(-1); i < (outline?.length || 0); a = outline[i++]) {
+    const b = outline[i];
+    if ((a.x > x) === (b.x > x)) continue;
+    const at = a.z + (b.z - a.z) * (x - a.x) / (b.x - a.x);
+    if (at * z > 0) edge = Math.max(edge, Math.abs(at));
+  }
+  return edge || Infinity;
+}
+
+// Most hulls carry no side nozzles of their own. Their fitted corners ride the drawn hull, at its height and
+// in its bank: left on the flight plane, a jet burns in open air as soon as the ship climbs.
+function seatFittedCorner(row, role, pose) {
+  const { host, entity } = row;
+  const jet = resolveHullThrusterLayout(entity).thrusters.find((t) => t.role === role);
+  if (!jet || !entity.pos) return;
+  const r = entity.radius || 6, tilt = entity.presentation?.tumble || entity;
+  // The layout is a rough box. Where the plate is slimmer, the jet sits in the plate.
+  const side = Math.sign(jet.z) * Math.min(Math.abs(jet.z), hullEdgeAt(entity, jet.x, jet.z) * SEATED);
+  const motion = globalShipMicroMotion.peekRecord(entity.id);
+  const local = motion && motion.generation === entity.occupantGeneration ? motion.localPose : null;
+  projectHullSocket(corner, jet.x * r, side * r, entity.rot || 0, tilt, local, jet.y * r);
+  projectHullSocket(reach, jet.x * r + jet.ex, side * r + jet.ez, entity.rot || 0, tilt, local, jet.y * r + jet.ey);
+  // A brake socket names the push, a corner socket its exhaust.
+  const sign = role === BODY_SOCKET_ROLES.RETRO_PORT || role === BODY_SOCKET_ROLES.RETRO_STARBOARD ? -1 : 1;
+  pose.ax = (reach.x - corner.x) * sign; pose.ay = (reach.y - corner.y) * sign; pose.az = (reach.z - corner.z) * sign;
+  localXZ(host, entity.pos.x + corner.x, entity.pos.z + corner.z, pose);
+  pose.y = (entity.pos.y || 0) + corner.y;
+  pose.present = true;
+}
+
 function readControlSocket(row, role, pose) {
   const { host, entity } = row;
   // Empty is authoritative. Only unavailable queries fall back to a mesh.
   const list = host._queryBodySockets?.(entity, role);
   const socket = list == null ? host._rcsSocketObjects?.(entity)?.[LEGACY_RCS_SOCKET_KEY[role]] : list[0];
   pose.present = false;
-  if (!socket) return;
+  if (!socket) { seatFittedCorner(row, role, pose); return; }
   const view = socket.isBodySocketPose === true ? null : entity?.view;
   if (role === BODY_SOCKET_ROLES.RETRO_PORT || role === BODY_SOCKET_ROLES.RETRO_STARBOARD) {
     pose.present = !!host._writeRetroSocketPose?.(socket, pose, view);

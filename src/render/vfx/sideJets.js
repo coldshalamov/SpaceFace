@@ -8,16 +8,15 @@
 import { PLAYER_RETRO_VOLUME_RECIPE } from '../thruster/recipes/plasmaStreamRecipe.js';
 import { PlayerRetroJets, applyPlayerRetroVolume } from '../thruster/systems/playerRetroVolume.js';
 import { BODY_SOCKET_ROLES } from '../thruster/bodySockets.js';
-import { RCS_GEOMETRY } from '../rcsJets.js';
 import { clamp, finite, positive } from '../../core/math.js';
 
 const HELD = 0.62;          // drive while the key is down and the ship is already at strafe speed
 const CARVE = 0.45;         // share shown for the side push of a banked turn, which nobody asked for by hand
 const FLOOR = 0.1;          // below this it is trim, and the puffs have it
-const LENGTH = 1.15;        // against the bow jet
+const LENGTH = 1.5;         // against the bow jet: this one throws the whole ship sideways
+const DECK = 0.2;           // of the hull radius: the stern pair burns over the wing, or the wing hides it from above
 const PORT = Object.freeze([BODY_SOCKET_ROLES.RCS_BOW_PORT, BODY_SOCKET_ROLES.RCS_STERN_PORT]);
 const STARBOARD = Object.freeze([BODY_SOCKET_ROLES.RCS_BOW_STARBOARD, BODY_SOCKET_ROLES.RCS_STERN_STARBOARD]);
-const REACH = Object.freeze([RCS_GEOMETRY.bowLong, -RCS_GEOMETRY.sternLong]);
 
 /** Signed side-jet drive, positive when the hull is pushed to starboard. 0 leaves the flank dark. */
 export function sideJetDemand(actuators, strafeScale, moveX) {
@@ -39,9 +38,9 @@ export function createSideJets(THREE, scene) {
   const params = { ...PLAYER_RETRO_VOLUME_RECIPE, drive: 0, boost: 0, turbulence: 0 };
   let flank = 0;
 
-  /** `row` is the player's presented socket row, `local` its hull origin in scene space. */
-  jets.stepSide = (player, row, actuators, strafeScale, moveX, profileId, local, camera, dt, a11y) => {
-    if (!player?.pos) { jets.reset(); return; }
+  /** `row` is the player's presented socket row. */
+  jets.stepSide = (player, row, actuators, strafeScale, moveX, profileId, camera, dt, a11y) => {
+    if (!player?.pos || !row) { jets.reset(); return; }
     const demand = sideJetDemand(actuators, strafeScale, moveX);
     // One flank burns at a time. A reversal starts the other one cold instead of teleporting the flame.
     if (demand !== 0 && Math.sign(demand) !== flank) {
@@ -52,21 +51,11 @@ export function createSideJets(THREE, scene) {
     jets.configure(profileId, player.radius);
     jets.visualScale *= LENGTH;
     const roles = flank > 0 ? PORT : STARBOARD;
-    const rot = finite(player.rot), radius = positive(player.radius, 6);
-    const fx = Math.cos(rot), fz = Math.sin(rot);
     for (let i = 0; i < 2; i++) {
-      const seat = seats[i], pose = row?.controlPose(roles[i]);
-      if (pose?.present) {
-        // A corner socket points along its exhaust; this jet wants the push.
-        seat.x = pose.x; seat.y = pose.y; seat.z = pose.z;
-        seat.ax = -pose.ax; seat.ay = -pose.ay; seat.az = -pose.az;
-      } else {
-        const long = REACH[i] * radius, side = -flank * RCS_GEOMETRY.side * radius;
-        seat.x = local.x + fx * long - fz * side;
-        seat.y = 0;
-        seat.z = local.z + fz * long + fx * side;
-        seat.ax = -fz * flank; seat.ay = 0; seat.az = fx * flank;
-      }
+      // A corner socket points along its exhaust; this jet wants the push.
+      const seat = seats[i], pose = row.controlPose(roles[i]);
+      seat.x = pose.x; seat.y = pose.y + i * DECK * positive(player.radius, 6); seat.z = pose.z;
+      seat.ax = -pose.ax; seat.ay = -pose.ay; seat.az = -pose.az;
     }
     if (camera) jets.setCamera(camera);
     applyPlayerRetroVolume(jets, seats, Math.abs(demand), dt, a11y, params);

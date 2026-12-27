@@ -217,7 +217,6 @@ test('only the control roles in use read sockets, once per presented frame', () 
     o.system._queryBodySockets = (entity, role) => { reads.push(role); return []; };
     const row = o.system._buildPresentedSockets(0).rowFor(o.player.id);
     const port = row.controlPose('rcs-bow-port');
-    assert.equal(port.present, false);
     assert.ok(row.controlPose('rcs-bow-port') === port);
     assert.deepEqual(reads, ['rcs-bow-port']);
     row.controlPose('retro-starboard');
@@ -225,6 +224,24 @@ test('only the control roles in use read sockets, once per presented frame', () 
     o.system._buildPresentedSockets(0);
     row.controlPose('rcs-bow-port');
     assert.equal(reads.length, 3, 'a new picture invalidates the earlier role');
+  } finally { o.system.destroy(); }
+});
+
+test('a hull with no side nozzles burns from its own drawn flank, up, down and banked', () => {
+  const o = makeHarness();
+  try {
+    o.system._queryBodySockets = () => [];
+    o.player.pos.y = -14;
+    o.player.rot = 0.6;
+    const level = { ...o.system._buildPresentedSockets(0).rowFor(o.player.id).controlPose('rcs-bow-port') };
+    assert.equal(level.present, true);
+    assert.equal(level.y, -14, 'a jet rides at the height of its ship');
+    assert.ok(Math.hypot(level.x - 0.5 * 8 * Math.cos(0.6), level.z - 0.5 * 8 * Math.sin(0.6)) < 0.15 * 8, 'in the slim nose, not beside it');
+    assert.ok(Math.abs(Math.hypot(level.ax, level.ay, level.az) - 1) < 1e-9);
+    assert.ok(Math.abs(-Math.sin(0.6) * level.ax + Math.cos(0.6) * level.az + 1) < 1e-9, 'the port corner blows to port');
+    o.player.bank = 0.5;
+    const banked = o.system._buildPresentedSockets(0).rowFor(o.player.id).controlPose('rcs-bow-port');
+    assert.ok(Math.abs(banked.y - level.y) > 0.4 && Math.abs(banked.ay) > 0.3, 'and leans with it');
   } finally { o.system.destroy(); }
 });
 

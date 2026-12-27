@@ -742,17 +742,15 @@ export class PlasmaRibbonPlume {
     this.material.uniforms.uRibbonCount.value = this.ribbons;
     this.jetLength = opts.jetLength != null ? opts.jetLength : JET_LENGTH_WU;
 
-    if (opts.maxNozzles > 1) {
-      this.mesh = new T.InstancedMesh(this.geometry, this.material, opts.maxNozzles);
-      this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      this.mesh.count = 0;
-      this._bellAim = new T.Vector3();
-      this._bellTurn = new T.Quaternion();
-      this._bellPose = new T.Matrix4();
-      if (adaptive) bindPlayerPlumeDetail(T, this.mesh);
-    } else {
-      this.mesh = new T.Mesh(this.geometry, this.material);
-    }
+    // A single flame is a crowd of one. Every ribbon shares one instanced program, and a plain mesh
+    // gives it no matrix: the card reads zeros, and the whole jet folds to a point without an error.
+    this.mesh = new T.InstancedMesh(this.geometry, this.material, Math.max(1, opts.maxNozzles || 1));
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.mesh.count = 0;
+    this._bellAim = new T.Vector3();
+    this._bellTurn = new T.Quaternion();
+    this._bellPose = new T.Matrix4();
+    if (adaptive) bindPlayerPlumeDetail(T, this.mesh);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
     this.mesh.visible = false;
@@ -769,7 +767,7 @@ export class PlasmaRibbonPlume {
   reset() {
     this._time = 0;
     this.mesh.visible = false;
-    if (this.mesh.isInstancedMesh) this.mesh.count = 0;
+    this.mesh.count = 0;
   }
 
   /**
@@ -789,7 +787,7 @@ export class PlasmaRibbonPlume {
     const live = env && env.live != null ? !!env.live : drive > 0.002;
     if (!nozzle || !live) {
       this.mesh.visible = false;
-      if (this.mesh.isInstancedMesh) this.mesh.count = 0;
+      this.mesh.count = 0;
       return;
     }
 
@@ -804,18 +802,17 @@ export class PlasmaRibbonPlume {
     else this._sideRef.normalize();
     u.uAft.value.copy(this._aft);
     u.uSideRef.value.copy(this._sideRef);
-    if (this.mesh.isInstancedMesh) {
-      this.mesh.count = count;
-      for (let i = 0; i < count; i++) {
-        const bell = bells ? bells[i] : nozzle;
-        u.uSeatScale.value.setComponent(i, bell.seatScale || 1);
-        this._bellAim.set(bell.aftX, bell.aftY, bell.aftZ);
-        this._bellTurn.setFromUnitVectors(this._aft, this._bellAim);
-        this._bellPose.makeRotationFromQuaternion(this._bellTurn).setPosition(bell.x, bell.y, bell.z);
-        this.mesh.setMatrixAt(i, this._bellPose);
-      }
-      this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = count;
+    for (let i = 0; i < count; i++) {
+      const bell = bells ? bells[i] : nozzle;
+      u.uSeatScale.value.setComponent(i, bell.seatScale || 1);
+      if (bells) this._bellAim.set(bell.aftX, bell.aftY, bell.aftZ);
+      else this._bellAim.copy(this._aft);
+      this._bellTurn.setFromUnitVectors(this._aft, this._bellAim);
+      this._bellPose.makeRotationFromQuaternion(this._bellTurn).setPosition(bell.x, bell.y, bell.z);
+      this.mesh.setMatrixAt(i, this._bellPose);
     }
+    this.mesh.instanceMatrix.needsUpdate = true;
 
     u.uTime.value = this._time % 3600;
     u.uDrive.value = drive;
@@ -880,11 +877,11 @@ export class PlasmaRibbonPlume {
   }
 
   contextLossResources() {
-    return [this.mesh, this.mesh.instanceMatrix, this.geometry, this.material].filter(Boolean);
+    return [this.mesh, this.mesh.instanceMatrix, this.geometry, this.material];
   }
 
   dispose() {
-    if (this.mesh.isInstancedMesh) this.mesh.dispose();
+    this.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);

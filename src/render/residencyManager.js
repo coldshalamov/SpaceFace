@@ -2520,7 +2520,8 @@ export function isLiveFirstFlightEffect(object) {
   if (name === 'sf-retro-volume-root' || name.startsWith('sf-retro-volume')) return true;
   // PlayerRetroJets (the bow retro pair) roots as `sf-retro-jets-root`. The name test above missed it,
   // so its two ShaderMaterial programs first linked mid-flight (swarm GPU brick, 2026-09-13).
-  if (name === 'sf-retro-jets-root') return true;
+  // The side jets are a second pair of the same class. Left out, only their collars ever drew.
+  if (name === 'sf-retro-jets-root' || name === 'sf-side-jets-root') return true;
   if (name === 'SF_RibbonTrail') return true;
   // Hull scar/scorch marks: the layer is created lazily on the first wound event, so its
   // LineBasicMaterial otherwise linked inside the first presented frame it drew (+0.6 s).

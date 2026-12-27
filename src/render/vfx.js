@@ -12926,7 +12926,7 @@ export const vfx = {
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
       this._updateRetroVolume(player, acts, dt, a11y, alloc);
       energy.sideJets?.stepSide(player, playerRow, acts, this._rcsScaleFor(player?._flightFrame).strafe, this.state.input?.moveX,
-        this._profileIdForRow(player), this._toLocalXZ(player?.pos?.x || 0, player?.pos?.z || 0, this._spawnLocalXZ), this.state.render?.camera, dt, a11y);
+        this._profileIdForRow(player), this.state.render?.camera, dt, a11y);
       // Player RCS rides the active family system (corner quads from least-squares allocation).
       const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
       if (rcsSystem) {

@@ -2076,3 +2076,22 @@ test('instanced shadow casters need no depth program of their own', async t => {
   morphing.morphAttributes.position = [morphing.attributes.position.clone()];
   assert.equal(shadowDraw(new THREE.Mesh(morphing, new THREE.MeshStandardMaterial())).links, 1);
 });
+
+// The ribbon family is baked instanced. A plain mesh hands it no matrix, the card reads zeros, and the
+// flame folds to a point with no error: the nose jets went unseen for two weeks that way.
+test('a lone flame brings the instance matrix its shared program places it by', async () => {
+  const { PlasmaRibbonPlume } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const ribbon = Object.values(effects).find((e) => e.name === 'ribbon');
+  assert.match(ribbon.vertexShader, /instanceMatrix/);
+  const flame = new PlasmaRibbonPlume(THREE, { stations: 40 });
+  flame.update(1 / 60, { x: 5, y: -14, z: 9, aftX: 0, aftZ: 1 }, { drive: 1 });
+  assert.equal(flame.mesh.isInstancedMesh, true);
+  assert.equal(flame.mesh.count, 1);
+  const seat = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
+  flame.mesh.getMatrixAt(0, seat);
+  seat.decompose(at, turn, size);
+  assert.deepEqual(at.toArray(), [5, -14, 9]);
+  assert.ok(turn.angleTo(new THREE.Quaternion()) < 1e-6 && Math.abs(size.x - 1) < 1e-6);
+  flame.dispose();
+});
