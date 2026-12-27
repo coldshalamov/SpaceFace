@@ -51,8 +51,17 @@ const shoulders = {
   ship_pelican:   [-291,  43, 262,  .91, .23],
 };
 
-const COAL = 0x142431, DARK = 0x354351, EDGE = 0x97b6c3, PORCELAIN = 0xffedcd;
-const copper = 0xc16936, lemon = 0xffc742, ice = 0x60f4ff, arc = 0xc286ff, core = 0xeaffff;
+const COAL = 0x111e29, DARK = 0x314251, EDGE = 0x718794, PORCELAIN = 0xcebca1;
+const copper = 0x9a522c, lemon = 0xffbd32, ice = 0x39d5ff, arc = 0xad6cff, core = 0xffebba;
+// A shipyard sprays the closed jackets to match the customer's hull.
+// The exposed bus, warm return and machined edges are common spares.
+const jacket = {
+  ship_wasp: 0x304760, ship_kestrel: 0x1f5962, ship_mule: 0xb66a26, ship_drifter: 0x884231,
+  ship_hornet: 0xb37b23, ship_bastion: 0x64514a, ship_hawser: 0x996629, ship_ironback: 0x635445,
+  ship_pelican: 0xb25437, ship_ranger: 0x315137, ship_warden: 0x343f5a, ship_atlas: 0x994226,
+  ship_colossus: 0x383e4a, ship_leviathan: 0x422c58, ship_saucer: 0x267995,
+};
+const sideFalloff = [.34, .34, 1, 1], railFalloff = [.5, .5, 1, 1], lip = [.54, .54, 1.12, 1.12];
 
 // Append to the existing metal and luminous glass draws. All construction
 // is at assembly or card change. No per-frame transform or extra light.
@@ -61,7 +70,8 @@ export function stampPilotPylons(body, lamps, id, fit) {
   if (!at || !fit) return;
   const [dock, y, beam, scale, slope] = at;
   const k = .001 * scale;
-  const finish = [new Color(), new Color(), new Color(COAL)];
+  const paint = jacket[id] || DARK;
+  const finish = [new Color(), new Color(), new Color(COAL), new Color(0x9ca7a6)];
   for (const sign of [-1, 1]) {
     // Plates on the far side have the opposite winding. The outboard
     // return blade turns up at its tip to catch the rack light in chase.
@@ -70,11 +80,12 @@ export function stampPilotPylons(body, lamps, id, fit) {
       finish[0].setHex(coat);
       finish[1].setHex(rim);
       for (let i = 0; i < v.length; i += 4) {
-        const x = v[i], z = -v[i + 2], c = finish[v[i + 3]];
+        const x = v[i], z = -v[i + 2], packed = v[i + 3];
+        const c = finish[packed & 3], ao = (packed >> 2) / 255;
         body.positions.push(dock * .001 + k * x,
           y * .001 + k * (v[i + 1] + slope * z + lift * Math.max(0, -x - 186)),
           sign * (beam * .001 + k * z));
-        body.colors.push(c.r, c.g, c.b);
+        body.colors.push(c.r * ao, c.g * ao, c.b * ao);
       }
       for (let i = 0; i < indices.length; i += 3) body.indices.push(base + indices[i],
         base + indices[i + (sign < 0 ? 1 : 2)], base + indices[i + (sign < 0 ? 2 : 1)]);
@@ -82,53 +93,60 @@ export function stampPilotPylons(body, lamps, id, fit) {
     const pos = (x, h, z) => [dock * .001 + k * x, y * .001 + k * (h + slope * z), sign * (beam * .001 + k * z)];
     // A conductor has a dorsal strip and a visible aft return. End the
     // luminous glass inside an unlit ferrule, including on the underside.
-    function bar(x0, x1, z0, z1, foot, height, coat, edge, light, power = 2.4) {
+    function bar(x0, x1, z0, z1, foot, height, coat, edge, light, power = 2.1) {
       const a = pos(x0, foot, z0), b = pos(x0, foot, z1);
       const c = pos(x1, foot, z1), d = pos(x1, foot, z0);
       const A = pos(x0, height, z0), B = pos(x0, height, z1);
       const C = pos(x1, height, z1), D = pos(x1, height, z0);
-      const face = (s, p, hex, gain) => s.face(sign > 0 ? p : p.reverse(), hex, gain);
-      face(body, [A, B, C, D], coat);
-      face(body, [a, b, B, A], edge);
-      face(body, [b, c, C, B], edge, .74);
-      face(body, [c, d, D, C], edge);
-      face(body, [d, a, A, D], edge, .6);
+      // Reverse winding by exchanging the end pairs. Keep the dark root
+      // on the inside on both wings, including the vertical return face.
+      const face = (s, p, hex, gain, tint) =>
+        s.face(sign > 0 ? p : [p[1], p[0], p[3], p[2]], hex, gain, tint);
+      face(body, [A, B, C, D], coat, 1, lip);
+      face(body, [a, b, B, A], edge, 1, sideFalloff);
+      face(body, [b, c, C, B], edge, .86, sideFalloff);
+      face(body, [c, d, D, C], edge, 1, sideFalloff);
+      face(body, [d, a, A, D], edge, .7, sideFalloff);
       face(body, [d, c, b, a], DARK, .46);
       if (!light) return;
       const end = x1 - (x1 - x0) * .12;
-      const l = z0 + 4, r = z1 - 4, h = height + 1;
-      face(lamps, [pos(x0, h, l), pos(x0, h, r), pos(end, h, r), pos(end, h, l)], light, power);
+      const inset = (z1 - z0) * .28;
+      const l = z0 + inset, r = z1 - inset, h = height + 1;
+      face(lamps, [pos(x0, h, l), pos(x0, h, r), pos(end, h, r), pos(end, h, l)], light, power, railFalloff);
       const aft = x0 - 1, low = foot + (height - foot) * .26;
       face(lamps, [pos(aft, low, l), pos(aft, low, r), pos(aft, h, r), pos(aft, h, l)], light, power);
     }
     const hue = fit & FIRE ? 0xff6a21 : fit & ARC ? arc : fit & SHIELD ? ice : lemon;
-    casting(saddle, EDGE, DARK);
+    casting(saddle, 0x55616c, DARK);
     bar(-100, 121, -42, 25, -59, 16, 0x526577, COAL);
     bar(-179, -33, 180, 234, -12, 13, COAL, DARK);
     if (fit & SHIELD) {
-      casting(guard, 0x2c6272, PORCELAIN);
+      casting(guard, paint, DARK);
       bar(-157, 39, -25, 8, 17, 58, COAL, EDGE, ice);
-      bar(-217, -166, -35, 18, 66, 84, PORCELAIN, DARK);
+      bar(-217, -166, -35, 18, 54, 83, EDGE, DARK);
+      bar(-200, -183, -34, 16, 74, 88, PORCELAIN, DARK);
     }
     if (fit & (DRIVE | ARC | FIRE)) {
-      casting(duct, copper, DARK);
+      casting(duct, 0x844425, DARK);
       bar(-317, -126, 63, 113, 8, 30, COAL, 0x593b36, hue, 3.1);
       for (let i = 0; i < 3; ++i) bar(-280 + i * 42, -265 + i * 42, 39, 132, 28, 72 - i * 9, EDGE, DARK);
     }
     if (fit & FORK) {
-      casting(yoke, PORCELAIN, copper);
+      casting(yoke, 0x495967, 0x483c33);
       bar(-155, 215, 209, 235, 26, 63, COAL, DARK, lemon, 3);
-      bar(-183, -25, 174, 198, 21, 72, 0xb37c3e, COAL, core);
-      bar(63, 93, 167, 264, 9, 68, DARK, EDGE);
+      bar(-183, -25, 174, 198, 21, 72, copper, COAL, core);
+      bar(54, 100, 175, 265, 8, 68, paint, COAL);
+      bar(86, 100, 180, 263, 65, 70, PORCELAIN, EDGE);
+      bar(-130, -105, 205, 271, 50, 70, copper, DARK);
     }
     if (fit & PIERCE) {
-      casting(lance, EDGE, 0x3e5264);
+      casting(lance, 0x384859, DARK);
       bar(-68, 160, 90, 134, -5, 37, DARK, COAL, ice);
       bar(53, 394, 106, 133, 35, 53, COAL, EDGE, ice, 3.7);
-      bar(126, 154, 78, 153, 10, 63, PORCELAIN, DARK);
+      bar(126, 154, 78, 153, 10, 63, 0x947048, DARK);
     }
     if (fit & BANK) {
-      casting(prism, 0x8654d4, PORCELAIN, .53);
+      casting(prism, 0x51377f, 0x665192, .53);
       const line = [[-342, 74, 319], [-333, 69, 337], [-201, .9, 292], [-201, -1, 263]];
       // The underside of the bent glass is visible from aft.
       const strip = line.map(p => pos(...p));
