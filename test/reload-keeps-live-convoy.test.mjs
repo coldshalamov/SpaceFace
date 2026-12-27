@@ -1,34 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
-import { createAdventureFirstHour } from '../src/testing/bots/adventureRoute.js';
-import { BotInputBridge } from '../src/testing/bots/harness.js';
-import { createBotWorldSnapshot, createPilotBot } from '../src/testing/bots/pilotBot.js';
 
 test('Continue keeps a working sweep tug alive with its saved hull until a real kill', async (t) => {
-  // This departure crowds the first seven berths beside the spill.
   const seed = 73311;
   const host = await bootSimHost({ seed });
   t.after(() => host.dispose());
   await host.enterFlight();
   const { state, registry } = host;
-  const route = createAdventureFirstHour(host);
-  const pilot = createPilotBot({ seed, persona: 'ghost:ordinary' });
-  const bridge = new BotInputBridge({ state, getSystem: name => registry.get(name) });
+  // Trigger the production spill directly. A pilot flying the departure no longer
+  // has to hit a loaded freighter to reach the save/restore boundary.
+  const player = state.entities.get(state.playerId);
+  const hauler = host.host.sim.spawn({
+    type: 'ship', team: 2, pos: { x: player.pos.x + 900, z: player.pos.z + 800 },
+    vel: { x: 0, z: 0 }, radius: 20, hull: 100, hullMax: 100,
+    data: { trafficRole: 'hauler', cargo: { cmdty_ore_iron: 12 } },
+  });
   let spill, dispatch;
   host.bus.on('freight:cargoSpilled', p => { spill = p; });
   host.bus.on('plants:sweepStart', p => { dispatch = p; });
-  for (let tick = 0; !spill && tick < 600; tick++) {
-    const snapshot = createBotWorldSnapshot(state);
-    const intent = route.controls(snapshot) ?? pilot.decide(snapshot);
-    if (intent?.verbPress) bridge.pressOneShot(intent.verbPress);
-    bridge.apply(intent);
-    await host.step(1);
-    bridge.drainActionReceipts();
-  }
-  route.dispose();
-
+  const pod = registry.get('traffic')._spillHaulerCargoFromViolence(hauler, player);
   assert.ok(spill, 'the departure spilled freight');
+  assert.ok(pod?.alive && spill.podIds.includes(pod.id));
+  assert.equal(hauler.data.cargo.cmdty_ore_iron + spill.qty, 12);
   const tug = state.entities.get(dispatch?.sweeperId);
   assert.ok(tug?.alive && tug.data.plantsSweepSquad, 'the spill dispatched a working tug');
   tug.hull -= 13; // Distinguish the saved hull from a fresh replacement.

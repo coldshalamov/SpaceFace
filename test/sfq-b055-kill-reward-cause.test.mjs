@@ -13,6 +13,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 function createVictim(id, lifeId, level = 1) {
   return {
     id,
+    type: 'ship',
     alive: false,
     pos: { x: 10, z: 20 },
     vel: { x: 0, z: 0 },
