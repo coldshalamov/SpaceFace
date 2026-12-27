@@ -64,7 +64,7 @@ export const SWARM_HELP_ROWS = Object.freeze([
   ['E', 'Interact'],
   ['Tab', 'Pick an enemy · Shift-Tab a rock or wreck'],
   FLIGHT_ZOOM_HELP,
-  ['\\ / R3', 'Chase / overhead camera', 'steeringView'],
+  ['Wheel click / \\ / R3', 'Chase / overhead camera', 'steeringView'],
   ['C', 'Scoreboard'],
   ['Esc', 'Pause'],
 ]);

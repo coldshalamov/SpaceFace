@@ -32,7 +32,7 @@ import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { TARGET_LINE, TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from '../targetKeys.js';
 import { readCloakState, resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
 import { resolveGamepadBindings, GAMEPAD_DEFAULT_BINDINGS, GAMEPAD_BUTTON_LABELS, gamepadButtonNames, gamepadButtonLabels } from '../../systems/gamepad.js';
-import { BINDINGS, missionLogPadRoute, gamepadGlyphForAction, steeringViewKeys } from '../bindings.js';
+import { BINDINGS, VIEW_CLICK_LABEL, missionLogPadRoute, gamepadGlyphForAction, steeringViewKeys } from '../bindings.js';
 import { SLICES } from '../contextWheel.js';
 import { FLIGHT_ZOOM_HELP, isSwarmControls } from '../../data/swarmControls.js';
 import { contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
@@ -389,7 +389,7 @@ export function controlSections(state) {
       ['Local system map', null, BINDINGS.localmap.label],
       ['Pilot Tree', null, BINDINGS.techTree.label],
       [FLIGHT_ZOOM_HELP[1], null, FLIGHT_ZOOM_HELP[0]],
-      ['Chase / overhead camera', null, BINDINGS.steeringView.label, viewNote + ' Races keep throttle and steering.'],
+      ['Chase / overhead camera', null, `${VIEW_CLICK_LABEL} / ${BINDINGS.steeringView.label}`, viewNote + ' Races keep throttle and steering.'],
       ['Restart time trial', null, BINDINGS.raceRestart.label],
       ['Mission log', null, BINDINGS.missionLog.label],
       ['Cargo hold', null, BINDINGS.cargo.label],

@@ -17,10 +17,10 @@ function fixture(custom = null) {
   const element = { style: {}, dataset: {}, classList: { add() {}, remove() {}, contains: () => false },
     addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], querySelector: () => null,
     closest: () => null, contains: () => false };
-  const keys = [];
+  const keys = [], presses = [];
   install('document', { body: element, documentElement: element, activeElement: null,
     getElementById: () => element, querySelector: () => null,
-    addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); }, removeEventListener() {} });
+    addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); if (type === 'mousedown') presses.push(fn); }, removeEventListener() {} });
   install('window', { addEventListener() {}, removeEventListener() {} });
   const pad = { id: 'chase-toggle', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -44,6 +44,7 @@ function fixture(custom = null) {
       const ev = { key: '\\', code: 'Backslash', preventDefault() {}, stopPropagation() { this.cancelBubble = true; }, ...extra };
       for (const fn of keys) fn(ev);
     },
+    press(button) { for (const fn of presses) fn({ type: 'mousedown', button, target: null, preventDefault() {} }); },
     modal(value) { modal = value; },
     buttons(...indices) { for (let i = 0; i < pad.buttons.length; i++) pad.buttons[i] = { pressed: indices.includes(i), value: indices.includes(i) ? 1 : 0 }; tick(); },
     dispose() { ui.dispose(); for (const [name, original] of originals) {
@@ -64,6 +65,21 @@ test('Backslash reaches the camera in both flights, including while boosting', (
     f.switchView({ shiftKey: true, key: '|' });
     assert.equal(f.state.settings.gameplay.steeringView, 'overhead');
     assert.equal(f.events.length, 2);
+  } finally { f.dispose(); }
+});
+
+test('a click of the mouse wheel changes the view in flight and nowhere else', () => {
+  const f = fixture();
+  try {
+    f.press(1);
+    assert.equal(f.state.settings.gameplay.steeringView, 'racing');
+    f.press(0); f.press(2);
+    assert.equal(f.events.length, 1, 'the fire and telekinesis buttons leave it alone');
+    f.modal(true); f.press(1); f.modal(false);
+    f.state.ui.fieldBuildActive = true; f.press(1); f.state.ui.fieldBuildActive = false;
+    assert.equal(f.events.length, 1);
+    f.press(1);
+    assert.equal(f.state.settings.gameplay.steeringView, 'overhead');
   } finally { f.dispose(); }
 });
 

@@ -128,6 +128,9 @@ const PAD_ACTION_FOR = Object.freeze({
   breakRight: 'breakRight',
 });
 
+/** The view key's seat on the mouse (src/ui/input.js). */
+export const VIEW_CLICK_LABEL = 'Wheel click';
+
 // The touch overlay's own button captions for the UI actions it covers.
 const TOUCH_LABEL_FOR = Object.freeze({
   commsSkip: 'Skip',
@@ -144,9 +147,9 @@ export function missionLogPadRoute(map = _padMap || GAMEPAD_DEFAULT_BINDINGS, op
   return pause ? `${pause} → More → Mission Log` : 'Set a Pause button in Settings to open the Mission Log';
 }
 
-/** The compact flight card shows both toggle seats even before a pad is connected. */
+/** The compact flight card shows every toggle seat even before a pad is connected. */
 export function steeringViewKeys(padMap) {
-  return [BINDINGS.steeringView.label, ...gamepadButtonLabels('steeringView', padMap)].join(' / ');
+  return [VIEW_CLICK_LABEL, BINDINGS.steeringView.label, ...gamepadButtonLabels('steeringView', padMap)].join(' / ');
 }
 
 let _promptDevice = 'kbm';

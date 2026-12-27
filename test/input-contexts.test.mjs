@@ -263,7 +263,7 @@ test('both live Help sheets teach the wheel (zoom, or the winch when roped) and 
   assert.deepEqual(rows.slice(0, 3), [
     ['Thrust', null, 'W S'], ['Turn', null, 'A D'], ['Brake / full stop', null, 'J'],
   ]);
-  assert.equal(rows.find(([verb]) => verb === 'Chase / overhead camera')[2], '\\ / LB + Home');
+  assert.equal(rows.find(([verb]) => verb === 'Chase / overhead camera')[2], 'Wheel click / \\ / LB + Home');
 });
 
 test('chase Help and diagram follow the chosen view and remaps, while races keep throttle', () => {

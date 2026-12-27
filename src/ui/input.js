@@ -1502,6 +1502,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (control && !isTextEntryTarget(control)) ev.preventDefault();
   };
 
+  // A click of the mouse wheel is the view key under the hand that is already on the mouse.
+  const switchViewOnWheelClick = (ev) => {
+    if (ev.button !== 1 || ev.pointerType === 'touch' || state.mode !== 'flight' || state.input?.blocked
+      || state.ui?.fieldBuildActive || screenManager.isOpen() || isConfirmOpen() || isTextEntryTarget(ev.target)) return;
+    ev.preventDefault();
+    bus.emit('race:toggleView', { source: 'mouse' });
+  };
+
   const getScreenId = () => isConfirmOpen() ? 'confirm'
     : topScreenId(state) || screenManager.top?.() || (screenManager.isOpen() ? 'modal' : null);
   const disposeCapture = registerScreenHandler({
@@ -1524,7 +1532,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       if (isUiInteractionFenced(state)) return onBlackoutPointerEvent(ev);
       if (type === 'pointerdown') clearGamepadFocus(ev);
       if (type === 'mousedown' || type === 'mouseup') onLeashButtons(ev);
-      if (type === 'mousedown') preventFlightHudMouseFocus(ev);
+      if (type === 'mousedown') { preventFlightHudMouseFocus(ev); switchViewOnWheelClick(ev); }
     },
   });
 
