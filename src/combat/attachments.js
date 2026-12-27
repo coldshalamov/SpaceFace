@@ -387,10 +387,10 @@ export function rebasePersistedTetherPolicy(def, policy) {
   return rebased;
 }
 
-/** A fitted head's snapshotted spring takes precedence over the base Line. */
-export function liveSpringOptions(def, policy) {
+/** A fitted head's snapshotted spring takes precedence over the base Line. The pilot's own line bucks. */
+export function liveSpringOptions(def, policy, owner) {
   const spring = policy?.headId && policy.spring && typeof policy.spring === 'object'
-    ? policy.spring : def?.spring;
+    ? policy.spring : (owner?.isPlayer === true && def?.pilotSpring) || def?.spring;
   return { ...spring, canonicalizeReplay: false };
 }
 
@@ -1389,7 +1389,7 @@ export function createAttachmentService(context) {
     return {
       restLength: Math.min(maxLength, Math.max(minLength, requestedRestLength)),
       break: tetherPolicy.break || {},
-      spring: liveSpringOptions(def, tetherPolicy),
+      spring: liveSpringOptions(def, tetherPolicy, owner),
       forceScale: masslineForceScale(attachment),
       reelRevision: attachment.reelRevision,
       springState: attachment.physicsSpringState,

@@ -4,6 +4,7 @@ import { bodyTranslation, bodyRotation, bodyLinvel, applyBodyImpulse } from '../
 import { resolvePhysicsBodySpec, consumePhysicsCommand, consumeProjectileContinuation } from '../physicsAuthority.js';
 import { stableEntityKeyOf } from '../stableEntityIdentity.js';
 import { observeAppliedImpulse, constraintJournal, observeConstraint, observeRelease, journalFor } from '../../combat/stuntEvidence.js';
+import { PILOT_ROPE_SPRING, WORK_ROPE_SPRING } from '../../data/ropeSpring.js';
 import { flyLevelOnRelease } from './floorLaw.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
@@ -27,6 +28,8 @@ const LOAD_STRETCH_RATIO = 0.05;
 // omega * dt bound for the load-scaled stiffness (semi-implicit Euler at 60 Hz is stable below 2;
 // half of one keeps the damping impulse under the body's own momentum as well).
 const STABLE_OMEGA_DT = 0.5;
+// The stiffest line a load of any mass may keep. Above it, a light one takes only what its step can follow.
+const SAFE_K = 640;
 // Most yaw one step of line load may add to what it holds, rad/s.
 const LOAD_TURN_STEP = 0.45;
 // While the pilot actively reels in (holds G / negative reelDelta), the winch hauls harder so a
@@ -49,9 +52,7 @@ const TWIN_BRIDLE_TENSION_OVERSHOOT = 1.05;
 // A player cut spends remaining whip PE. Occupational cleanup and load-breaks do not.
 const PLAYER_WHIP_RELEASE_REASONS = new Set(['tether_cut', 'cut']);
 const SPRING_TUNES = Object.freeze({
-  // Underdamped with a short catch: the line snaps taut, the ship bucks against the load once or
-  // twice and settles. At 0.95 / 0.35 s it could only drag, which read as a brake.
-  tether_standard: Object.freeze({ K: 140, zeta: 0.5, captureS: 0.12, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 }),
+  tether_standard: WORK_ROPE_SPRING,
   attachment_massline: Object.freeze({ K: 170, zeta: 0.90, captureS: 0.30 }),
 });
 
@@ -111,7 +112,8 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     anchorB: targetAnchorLocal || localAnchorFromWorld(target, targetWorld, targetPos),
     restLength,
     break: normalizeBreak(input.break),
-    spring: normalizeSpring(input.spring || (input.break && input.break.spring), input.defId, input.break),
+    spring: normalizeSpring(input.spring || (input.break && input.break.spring)
+      || (pilotHoldsRope(input.defId, owner) ? PILOT_ROPE_SPRING : null), input.defId, input.break),
     forceScale: clamp(finite(input.forceScale, 1), 0, 4),
     reelRevision: Math.max(0, Math.trunc(finite(input.reelRevision))),
     springState: cloneSpringState(input.springState),
@@ -457,8 +459,8 @@ function applyAttachmentSpring(bodyOwner, attachment, observing) {
     const loadStiffness = coupledLoad
       / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
     const stiffnessCap = scratch.clampStabilityMass * (STABLE_OMEGA_DT / bodyOwner.fixedDt) ** 2;
-    const tautK = Math.min(Math.max(spring.K, loadStiffness), Math.max(spring.K, stiffnessCap));
-    const tautDamping = tautK > spring.K ? dampingForStiffness(tautK, spring, mu) : dampingForSpring(spring, mu);
+    const tautK = Math.min(Math.max(spring.K, loadStiffness), Math.max(Math.min(spring.K, SAFE_K), stiffnessCap));
+    const tautDamping = tautK !== spring.K ? dampingForStiffness(tautK, spring, mu) : dampingForSpring(spring, mu);
     const k = inCapture ? tautK * smooth * smooth : tautK;
     const c = inCapture ? tautDamping * (0.5 + 0.5 * smooth) : tautDamping;
     state.lastStiffness = k;
@@ -744,13 +746,18 @@ function applyAttachmentImpulse(attachment, impulseA, impulseB, source, target) 
   if (attachment && attachment.defId === 'tether_standard') {
     // The pilot's end pulls through the centre, so the line never takes the helm. The load is held
     // where it was grabbed: a yank off its centre turns it, and it swings grip-first behind the ship.
+    // A crew's line only carries: their lifts are set down to a fraction of a degree.
     applyCenterImpulse(attachment.owner, impulseA);
     applyCenterImpulse(attachment.target, impulseB);
-    turnLoadToLine(attachment, impulseB, target);
+    if (pilotHoldsRope(attachment.defId, attachment.owner)) turnLoadToLine(attachment, impulseB, target);
     return;
   }
   applyImpulseAtPoint(attachment.owner, impulseA, source);
   applyImpulseAtPoint(attachment.target, impulseB, target);
+}
+
+function pilotHoldsRope(defId, owner) {
+  return defId === 'tether_standard' && owner?.entity?.isPlayer === true;
 }
 
 const _loadTurn = { x: 0, y: 0, z: 0 };

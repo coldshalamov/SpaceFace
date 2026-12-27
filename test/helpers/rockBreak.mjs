@@ -124,7 +124,8 @@ export async function sweepUp(t, kind, { floor = true, carry = 40, ticks = 160, 
   if (floor) ensureFoundryHall(state);
   else state.run.arenaId = 'open_space';
   const foe = spawnFoe(sim, kind, { x: start.x + 170, z: start.z });
-  const rock = spawnRock(sim, { x: start.x + 170, z: start.z - foe.radius - 58 }, 30);
+  // The taut line bends the rock's path in towards the pilot, so it starts that much further out.
+  const run = foe.radius + 58, rock = spawnRock(sim, { x: start.x + 181, z: start.z - run }, 30);
   await ropeRock(sim, rock, 120);
   const each = watch(sim, foe);
   const packet = scalarHitToDamagePacket({ damage: 5000, damageType: 'kinetic', pos: { ...foe.pos }, shieldBypass: 1,

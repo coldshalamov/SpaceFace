@@ -17,11 +17,11 @@ function body(id,type,x,z,{mass=16,radius=8,hull=100,team=1,vx=0,vz=0}={}){
     physicsBody:{schemaVersion:1,dynamic:true,radius,mass,inertiaY:48,ccd:true,revision:0}};
 }
 async function razorBolas({grade='razor',wingman=true,replay=false}={}){
-  const player=body(0,'ship',0,0,{team:0,mass:400}),payload=body(1,'ship',35,0,{vz:110,mass:80}),first=body(2,'ship',-90,27,{hull:300,mass:10});
+  const player=body(0,'ship',0,0,{team:0,mass:400}),payload=body(1,'ship',35,0,{vz:110,mass:80}),first=body(2,'ship',-90,44,{hull:300,mass:10});
   // A collateral hit needs the struck hull to reach the wingman at half combat cruise, so the thrown
   // body is heavy and the hull it meets is tough enough to live and carry the momentum on. (A light
   // fodder hull now dies on the first contact and passes nothing along.) The seats follow the fling.
-  const entities=[player,payload,first];if(wingman)entities.push(body(3,'ship',-135,27,{hull:6,mass:10}));
+  const entities=[player,payload,first];if(wingman)entities.push(body(3,'ship',-135,48,{hull:6,mass:10}));
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{},
     run:{kind:'survival',phase:'active',seed:7,wave:1}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);

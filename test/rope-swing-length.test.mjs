@@ -121,7 +121,8 @@ test('only what the winch gave is held back: fly at it and your own speed is you
   assert.ok(Math.abs(at.bumps[0] - 100) < 5, `flown into at ${at.bumps[0]}`);
 
   const h = await rope(t, 200);
-  while (h.rest() > HAUL.swingLength + 1e-3) h.step();
+  // Before the winch has eased it to a stop at the end.
+  while (h.rest() > HAUL.swingLength + 25) h.step();
   h.tap('BracketRight');
   const fast = h.closing();
   assert.ok(fast > 50, `it is still coming in at ${fast}`);

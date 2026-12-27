@@ -1,5 +1,6 @@
 import { CINDERGLASS_JOB_COMBAT_PROFILE, CINDERGLASS_JOB_MOUNT_DEFINITION } from '../features/cinderglassJob/definition.js';
 // LAST_ARGUMENT_INTEGRATION_V1
+import { PILOT_ROPE_SPRING, WORK_ROPE_SPRING } from './ropeSpring.js';
 import { LAST_ARGUMENT_SUBSYSTEMS, LAST_ARGUMENT_COMBAT_PROFILE } from './lastArgumentCombat.js';
 // SG-03 canonical combat grammar. Pure data: no DOM, renderer, wall clock, or runtime imports.
 // Durations are integer simulation ticks at the SG-01 fixed step (normally 60 Hz).
@@ -426,7 +427,8 @@ export const ATTACHMENT_DEFS = Object.freeze([
     // The force budget was doubled previously, but the independent geometric edge stayed at 0.72x
     // rest length and remained the real snap authority for short latches. Double that usable stretch
     // envelope as well; only an opted-in extreme endpoint can part the line on its load envelope.
-    spring: { K: 140, zeta: 0.95, captureS: 0.35, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 },
+    spring: WORK_ROPE_SPRING,
+    pilotSpring: PILOT_ROPE_SPRING,
     // overloadGraceS is how long an opted-in extreme endpoint may sit over its rating before the
     // envelope parts it. Normal entities do not opt in, so ordinary piloting cannot sever the line.
     massline: { enabled: true, overloadGraceS: 1.1, automaticBreakPolicy: 'extreme_load_only' },

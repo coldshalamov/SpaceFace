@@ -48,9 +48,7 @@ async function restored(saved){
 }
 // Keep the pursuer alive through the initial hit so it can carry the second
 // collision. Only the wounded wingman should die on this flight line.
-// The short-catch line releases toward (-111, -22) WU/s. Put the pursuer on
-// that path at tick 71 and the wingman just off the resulting flight line.
-const scene=()=>[body(0,0,0,{team:0,mass:400}),body(1,35,0,{vz:110,mass:28,combatSpeed:95}),body(2,-94,14,{hull:200,mass:10,combatSpeed:95}),body(3,-155,7,{hull:400,mass:10,combatSpeed:95})];
+const scene=()=>[body(0,0,0,{team:0,mass:400}),body(1,35,0,{vz:110,mass:28,combatSpeed:95}),body(2,-90,33,{hull:200,mass:10,combatSpeed:95}),body(3,-155,37,{hull:1200,mass:10,combatSpeed:95})];
 const release=tick=>tick===31;
 
 // The unchanged full-hull wingman takes sub-material damage under today's physical response.

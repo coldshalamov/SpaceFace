@@ -256,11 +256,9 @@ test('a released Orchard pod stays outside the gust through a native maximum-spo
     assert.equal(orchardPhase(state.sites.anvilOrchard, state.tick).remainingTicks, 1);
     const tugDisplacement = Math.hypot(tug.pos.x - initialTug.x, tug.pos.z - initialTug.z);
     const podDisplacement = Math.hypot(pod.pos.x - initialPod.x, pod.pos.z - initialPod.z);
-    // Live capital drive was retuned from 140 to 48 WU/s^2 main acceleration
-    // (SWARM-TUNE-1 021d1ddbbb8, TUNE-2 62cf0d16619): the maximum-spool line on the
-    // socket-held pod now holds the hull after ~173 WU of escape, so the retired 400 WU
-    // displacement and +75 WU during-gust advance pinned the old drive tune.
-    assert.ok(tugDisplacement > 150, `native hull escape motion under the live capital drive was observed (${tugDisplacement.toFixed(1)} WU)`);
+    // The pilot's line barely stretches, so the hull gets only as far as it can drag the heavy pod.
+    // The 170 WU it once made here was the line paying out like elastic.
+    assert.ok(tugDisplacement > 25, `native hull escape motion under the live capital drive was observed (${tugDisplacement.toFixed(1)} WU)`);
     assert.ok(podDisplacement > 5, `native tow moved the released pod (${podDisplacement.toFixed(1)} WU)`);
     assert.ok(minAngularMargin > 0.1, `minimum endpoint clearance from the gust wedge: ${minAngularMargin}`);
     assert.equal(sampledSafeAcceleration, 0);

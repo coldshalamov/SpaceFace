@@ -41,7 +41,7 @@ async function fixture(defId = 'attachment_massline') {
     sourceAnchorLocal: { x: 0, y: 0, z: 0 }, targetAnchorLocal: { x: 0, y: 0, z: 0 },
     restLength: 50, reelRevision: 0, physicsSpringState: null };
   const def = clone(ATTACHMENT_DEFS.find(value => value.id === defId));
-  if(defId==='tether_standard')Object.assign(def.spring,{mode:'frame_coupler',K:640,zeta:1.05,maxForce:24000,velocityGain:8});
+  if(defId==='tether_standard')def.pilotSpring=Object.assign(def.spring,{mode:'frame_coupler',K:640,zeta:1.05,maxForce:24000,velocityGain:8});
   const { state, service, helpers } = context(entities, semantic, def);
   const source = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   source.syncFromEntities(entities);

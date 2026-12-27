@@ -529,7 +529,7 @@ function commitRetargets(state, live, world, result, owner, attachments) {
           targetWorld: next.pos,
           targetAnchorLocal: { x: attachment.lugLocalX || 0, y: 0, z: attachment.lugLocalZ || 0 },
           restLength: attachment.restLength,
-          spring: liveSpringOptions(def, attachment.tetherPolicy),
+          spring: liveSpringOptions(def, attachment.tetherPolicy, ship),
           tick: world.tick,
         });
       }

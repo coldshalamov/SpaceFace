@@ -148,6 +148,29 @@ test('an active Elastic Whip snapshots through combat save and Continue', () => 
   assert.deepEqual(restored.combat.attachments.byId.att_000001.tetherPolicy, policy);
 });
 
+test("against the pilot's own rope, the Whip stretches further and flings the load back harder", async () => {
+  const sample = async (spring, id) => {
+    const owner = makeBody(`${id}-owner`, 0), load = makeBody(`${id}-load`, 80, { vel: { x: 120, z: 0 } });
+    const runtime = await createSg02DynamicBodyOwner({ fixedDt: DT, quantum: 1e-5, mode: 'rapier-dynamic' });
+    try {
+      runtime.syncFromEntities([owner, load]);
+      runtime.createAttachment({ attachmentId: id, defId: 'tether_standard', ownerId: owner.id, targetId: load.id,
+        sourceWorld: owner.pos, targetWorld: load.pos, restLength: 82, spring, tick: 0 });
+      let reach = 0, back = 0;
+      for (let tick = 0; tick < 120; tick += 1) {
+        runtime.step(DT);
+        reach = Math.max(reach, load.pos.x - owner.pos.x - 82);
+        back = Math.max(back, owner.vel.x - load.vel.x);
+      }
+      return { reach, back };
+    } finally { runtime.dispose(); }
+  };
+  const rope = await sample(STANDARD.pilotSpring, 'pilot-rope');
+  const whip = await sample(effectiveTetherPolicy(STANDARD, { data: { derived: { masslineHeadId: 'elastic_whip' } } }).spring, 'pilot-whip');
+  assert.ok(whip.reach > rope.reach * 2.5, JSON.stringify({ rope, whip }));
+  assert.ok(whip.back > rope.back * 1.25, JSON.stringify({ rope, whip }));
+});
+
 async function sampleSpring(spring, id) {
   const owner = makeBody(`${id}-owner`, 0, { vel: { x: 0, z: 31 } });
   const payload = makeBody(`${id}-payload`, 120, { vel: { x: 0, z: 31 } });

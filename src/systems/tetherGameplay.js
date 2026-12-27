@@ -66,6 +66,7 @@ import { stepRopeYank } from '../combat/hullTopple.js';
 import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 
 import { ledgerAwarePos } from '../world/presentationSources.js';
+import { pilotPull } from '../data/ropeSpring.js';
 
 const TETHER_DEF_ID = 'tether_standard';
 // The lines F holds. Saves can still restore a pilot line of the older massline definition.
@@ -3035,7 +3036,7 @@ export const tetherGameplay = {
     t.restLength = restLength || 0;
     t.phase = t.active ? normalizePhase(phase) : 'slack';
     t.load = t.active ? Math.max(computeTetherLoad(t.phase, t.strain),
-      t.phase === 'slack' ? 0 : clampNumber(finite(telemetry?.overloadRatio), 0, 1)) : 0;
+      t.phase === 'slack' ? 0 : clampNumber(Math.max(finite(telemetry?.overloadRatio), pilotPull(state.entities.get(state.playerId), telemetry)), 0, 1)) : 0;
     // SFQ-B026 — the smoothed display read of real constraint load vs break threshold. A gone line
     // clears it with the rest of its mirror; consumers degrade to strain when the field is absent.
     t.tensionEstimate = t.active ? Math.min(2, Math.max(0, finite(this._tensionEstimate, 0))) : 0;
