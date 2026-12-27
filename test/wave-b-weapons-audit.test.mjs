@@ -120,6 +120,36 @@ test('30 seconds of held fire sustain fitted rates at zero cap and carry fractio
   assert.deepEqual(heldShots('wpn_autocannon_s', 26, 6), [0, 10, 18, 25]);
 });
 
+test('Rope presses do not interrupt a held gun, its spin-up or a beam in either mode', () => {
+  for (const swarm of [false, true]) {
+    const { sys, state, player, spawns } = drumHarness({ nodes: ['gunner_spin_up'] });
+    if (swarm) state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 11 });
+    player.cap = 0;
+    player.flags = {};
+    state.entityList = [player];
+    player.data.weapons = [projectileMount('wpn_pulse_laser_s'), projectileMount('wpn_beam_laser_m')];
+    sys.helpers = { getEntity: key => state.entities.get(key) };
+    const fired = [];
+    for (let tick = 0; tick <= 16; tick++) {
+      state.tick = tick;
+      state.simTime = tick / 60;
+      state.input.actions = { tetherFire: tick === 8 };
+      const before = spawns.length;
+      sys._runWeaponsNpcQuietIdle(1 / 60, state);
+      if (spawns.length > before) fired.push(tick);
+      assert.equal(state.combat.beams.length, 1, 'the beam stays lit on the latch tick');
+      if (!swarm) assert.ok(Math.abs(player.data.gunnerSpinHeldS - (tick + 1) / 60) < 1e-8);
+    }
+    assert.deepEqual(fired, [0, 8, 16]);
+    assert.equal(player.cap, 0);
+    state.input.fire = false;
+    sys._runWeaponsNpcQuietIdle(1 / 60, state);
+    assert.equal(player.data._triggerHeld, false);
+    if (!swarm) assert.equal(player.data.gunnerSpinHeldS, 0);
+    assert.equal(state.combat.beams.length, 0);
+  }
+});
+
 test('a manual beam still fires against its gimbal stop with a tether target behind it', () => {
   const { sys, player, state } = makeSys();
   const id = 'wpn_beam_laser_m';
@@ -297,8 +327,9 @@ test('energy table: ordinary + directed-utility player guns fire free at zero ca
     const r = probeProjectile(id, kind, 0);
     rows.push([id, kind, 'PAYS', r.fired === 0 ? 'held@cap0' : 'FIRED@cap0']);
     assert.equal(r.fired, 0, `${id} (${kind}) must hold fire at zero capacitor`);
-    assert.ok(r.h.events.some((e) => e.name === 'toast' && e.payload.text === 'Capacitor empty'),
-      `${id} names the empty capacitor once`);
+    const notices = r.h.events.filter(e => e.name === 'toast').map(e => e.payload.text);
+    assert.deepEqual(notices, defOf(id).tracking === 'homing' ? [] : ['Ordnance recharging — keep firing'],
+      `${id} only reports recovery when an otherwise valid shot is waiting`);
   }
   // Guided ordnance with a lock and charge: fires and pays exactly its launch cost.
   {

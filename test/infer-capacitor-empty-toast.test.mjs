@@ -1,4 +1,4 @@
-// One "Capacitor empty" for the ship per trigger hold. A passed energy check does not re-arm it.
+// One automatic recharge notice for the ship per trigger hold. A passed energy check does not re-arm it.
 // Wave B (fh2-refvid-01): ordinary player guns and sustained player beams are free and never
 // post this line; only cost-paying player weapons (guided ordnance, deployables, and the
 // mortar/debris-orbit specials) can empty the capacitor and say so, once per hold.
@@ -47,7 +47,7 @@ test('a cost-paying special at an empty capacitor says so once while fire is hel
   const w = { energyCost: 4, _cooldown: 0, _heat: 0 };
   sys._serviceProjectileWeapon(player, w, MORTAR_DEF, true, 0, 1 / 60, state, 0, null);
   sys._serviceProjectileWeapon(player, w, MORTAR_DEF, true, 0, 1 / 60, state, 0, null);
-  assert.deepEqual(toasts(events), ['Capacitor empty']);
+  assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
 });
 
 test('an ordinary player gun at zero capacitor fires free and says nothing', () => {
@@ -60,16 +60,32 @@ test('an ordinary player gun at zero capacitor fires free and says nothing', () 
   assert.deepEqual(toasts(events), []);
 });
 
-test('a mount that sees charge, then misses its lock, does not speak again in the same hold', () => {
+test('only a valid launch solution can report a recharge and lock changes never spam it', () => {
   const { sys, state, player, events } = host();
   sys.state = state;
   const w = { energyCost: 4, tracking: 'homing', _cooldown: 0, _heat: 0 };
   const def = { energyCost: 4, tracking: 'homing' };
-  sys._serviceProjectileWeapon(player, w, def, true, 0, 1 / 60, state, 0, null);
-  sys._serviceProjectileWeapon(player, w, def, true, 80, 1 / 60, state, 0, null);
-  sys._serviceProjectileWeapon(player, w, def, true, 0, 1 / 60, state, 0, null);
-  assert.deepEqual(toasts(events), ['Capacitor empty']);
+  const target = { id: 42, alive: true, pos: { x: 80, z: 0 } };
+  const fire = cap => sys._serviceProjectileWeapon(player, w, def, true, cap, 1 / 60, state, 0, target);
+  fire(0);
+  player.data.combat = { lockTarget: target.id, lockProgress: 1 };
+  w.range = 50;
+  fire(0);
+  assert.deepEqual(toasts(events), [], 'idle and out-of-range launchers cannot cry empty');
+  w.range = 100;
+  fire(0);
+  player.data.combat.lockProgress = 0.5;
+  fire(80);
+  player.data.combat.lockProgress = 1;
+  fire(0);
+  assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
   assert.equal(sys._playerCapEmptyTold, true);
+  let fired = 0;
+  sys._emitProjectileVolley = () => { fired += 1; };
+  assert.equal(fire(4), 0, 'the same trigger hold pays the normal launch cost when it can');
+  assert.equal(fired, 1);
+  assert.equal(player.data.combat.lockProgress, 0, 'a new launch still needs a fresh lock');
+  assert.equal(toasts(events).length, 1);
 });
 
 test('two dry paying mounts share one line', () => {
@@ -79,7 +95,7 @@ test('two dry paying mounts share one line', () => {
   player.data.weapons = [a, b];
   sys._byId.set('mortar', MORTAR_DEF);
   sys._serviceShip(player, true, true, 1 / 60, state, 0, null);
-  assert.deepEqual(toasts(events), ['Capacitor empty']);
+  assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
 });
 
 test('forcing the guns quiet while the button is down does not re-arm the line', () => {
@@ -105,7 +121,7 @@ test('releasing the trigger lets the next empty press speak again', () => {
   assert.equal(sys._playerCapEmptyTold, false);
   assert.equal(w._mineBankTold, false);
   sys._serviceProjectileWeapon(player, w, MORTAR_DEF, true, 0, 1 / 60, state, 0, null);
-  assert.deepEqual(toasts(events), ['Capacitor empty']);
+  assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
 });
 
 test('the quiet idle skip clears the latch when the trigger is up', () => {
@@ -147,11 +163,11 @@ test('holding fire on a cooked player gun posts no receipt (there is no vent to 
   assert.deepEqual(toasts(events), []);
 });
 
-test('a cooked empty paying special names the capacitor, not heat', () => {
+test('a cooked empty paying special explains its automatic recharge', () => {
   const { sys, state, player, events } = host();
   const w = { energyCost: 8, _cooldown: 0, _heat: 100, heat: 6, heatMax: 100 };
   sys._serviceDeployWeapon(player, w, { energyCost: 8, heatPerShot: 6, heatMax: 100 }, true, 0, state, 0);
-  assert.deepEqual(toasts(events), ['Capacitor empty']);
+  assert.deepEqual(toasts(events), ['Ordnance recharging — keep firing']);
 });
 
 test('a player beam cuts free at zero capacitor; an NPC beam still holds and stays silent', () => {

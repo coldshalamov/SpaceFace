@@ -914,14 +914,15 @@ export const weapons = {
     if (player && !state.input?.fire) this._releasePlayerOrdnanceNotices(player);
     if (player?.alive && !player.flags.docked) {
       const phase = state.player?.cruise?.phase;
-      const firing = phase !== 'charging' && phase !== 'cruising'
-        && !!state.input.fire && !state.input.actions?.tetherFire;
+      // Rope has its own input. A latch can change the firing solution,
+      // but must not eat a due round, drop a beam or reset a held spin-up.
+      const firing = phase !== 'charging' && phase !== 'cruising' && !!state.input.fire;
       // A tether owns the solution ahead of auto-aim. Pass the actual target
       // to every mount so mixed batteries use their own speed and socket.
       const gate = this._tetherFireSolution(player, state);
       const target = gate?.target || validAutoAimTarget(state, this.helpers, player);
       if (state.player) state.player.gunTargetId = target?.id ?? lockedBody(state)?.id ?? null;
-      if (!quiet || firing || target || gate) {
+      if (!quiet || firing || player.data?._triggerHeld || target || gate) {
         const aim = gate ? gate.angle : Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot;
         this._serviceShip(player, firing, true, dt, state, aim, target, gate);
       }
@@ -1769,13 +1770,13 @@ export const weapons = {
   /**
    * One capacitor line for the whole ship, per trigger hold. A passed energy check must not
    * re-arm it — the next mount, or the next round of the same hold, would speak again.
-   * Vent and cruise force `firing` false while the button is still down; only a real release
+   * Cruise forces `firing` false while the button is still down. Only a real release
    * (`state.input.fire` clear) drops the latch, including on the quiet idle skip.
    */
   _noteCapacitorEmpty() {
     if (this._playerCapEmptyTold) return;
     this._playerCapEmptyTold = true;
-    if (this.bus) this.bus.emit('toast', { text: 'Capacitor empty', kind: 'warn', ttl: 1.6 });
+    if (this.bus) this.bus.emit('toast', { text: 'Ordnance recharging — keep firing', kind: 'info', ttl: 1.4 });
   },
 
   _noteGunsOut() {
@@ -1834,7 +1835,10 @@ export const weapons = {
     if (!isPlayer && (w._heat || 0) >= heatMax) {
       return capLeft;            // overheated (NPC only)
     }
-    if (paysEnergyCost && capLeft < energyCost) {
+    // An unaddressed rack is idle. Only report recharge when a player
+    // missile actually has a valid, in-range lock and could otherwise fly.
+    const shortOfCharge = paysEnergyCost && capLeft < energyCost;
+    if (shortOfCharge && !(isPlayer && isMissile)) {
       if (isPlayer && energyCost > 0) this._noteCapacitorEmpty();
       return capLeft;
     }
@@ -1871,6 +1875,10 @@ export const weapons = {
       if (Number.isFinite(range)) {
         const dx = tgt.pos.x - e.pos.x, dz = tgt.pos.z - e.pos.z;
         if (range < 0 || dx * dx + dz * dz > range * range) return capLeft;
+      }
+      if (shortOfCharge) {
+        this._noteCapacitorEmpty();
+        return capLeft;
       }
       dir = Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x);
     } else if (isTurret) {
