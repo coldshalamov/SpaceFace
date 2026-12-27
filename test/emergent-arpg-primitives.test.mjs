@@ -1,5 +1,5 @@
 // Combat lab for the emergent ARPG primitives.
-// Fixed seeds 4242 and 8008. Forces land through the Rapier dynamic owner.
+// Fixed seeds 4242 and 8008. Rapier moves bodies, projectile flight moves missiles.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { compileEmergentAttack, dipoleImpulse, reflectVelocity, slugMomentum, sp
 import { createBus } from '../src/core/eventBus.js';
 import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { environmentMaterials } from '../src/systems/environmentMaterials.js';
+import { physics } from '../src/core/physics.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { EMERGENT_LIMITS, EMERGENT_POOL, EMERGENT_WEAPON_DEFS, emergentWeaponByKind } from '../src/data/emergentPrimitives.js';
@@ -99,7 +100,7 @@ function clear(state) {
   state.input.actions = {};
 }
 
-async function step(state, owner, n, before) {
+async function step(state, owner, n, before, flight) {
   for (let i = 0; i < n; i++) {
     if (before) before();
     state.tick += 1;
@@ -107,7 +108,9 @@ async function step(state, owner, n, before) {
     emergentPrimitives.update(DT, state);
     environmentMaterials.update(DT, state);
     owner.syncFromEntities(state.entityList);
+    const tick = owner.tick;
     owner.step(DT);
+    flight?._integrateProjectiles(state, owner, owner.tick - tick);
   }
 }
 
@@ -467,11 +470,18 @@ async function exercise(state, owner, seed) {
     vel: { x: 0, z: 30 },
     radius: 1,
     mass: 2,
-    data: { tracking: 'homing' },
+    data: { kind: 'missile', tracking: 'homing' },
   });
   state.playerId = striker.id;
   launchEmergent(state, striker, emergentWeaponByKind('gong'), 0);
-  await step(state, owner, 20);
+  const flight = { ...physics };
+  flight.init({ state });
+  try {
+    await step(state, owner, 20, null, flight);
+  } finally {
+    flight.destroy();
+  }
+  assert.ok(missile.pos.x < 18 && missile.pos.z > 14, `${seed} missile veered in flight`);
   assert.ok(neighbor.shield < 100, `${seed} shield ${neighbor.shield}`);
   assert.ok(spd(neighbor) > 0.5, `${seed} shock moves the neighbor`);
   assert.ok(Math.abs(missile.vel.x) > 0.2, `${seed} missile deflected`);
