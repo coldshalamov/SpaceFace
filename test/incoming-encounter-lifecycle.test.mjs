@@ -170,7 +170,7 @@ test('default production simHost original-tool Continue reaches the real dock co
   const originals=resumed.state.entityList.filter(e=>e.alive&&e.data?.stableId===stableId);
   assert.equal(originals.length,1);
   const original=originals[0];
-  assert.notEqual(original.occupantGeneration,originalGeneration);
+  assert.equal(original.occupantGeneration,originalGeneration,'the same wrench');
   assert.equal(restored.vars.wrenchGeneration,original.occupantGeneration);
   assert.deepEqual({x:original.pos.x,z:original.pos.z},wrench.pos);
   assert.deepEqual({x:original.vel.x,z:original.vel.z},wrench.vel);assert.equal(original.hull,.7);

@@ -4193,6 +4193,10 @@ export const save = {
         if (subset._stableKey && stableEntityKeyOf(entity) !== subset._stableKey) continue;
         if (!entity.data || typeof entity.data !== 'object') entity.data = {};
         for (const key of SAVED_RUNTIME_STAMP_KEYS) {
+          // The law already gave back the brake a patrol held for its challenge; the saved copy
+          // would press it again with nobody left to release it, and the patrol would sit there.
+          if (key === 'intent' && subset.intent?.heatChallengeBrakeBorrow
+            && entity.data.intent && !entity.data.intent.heatChallengeBrakeBorrow) continue;
           if (key in subset) entity.data[key] = clonePlain(subset[key]);
           else delete entity.data[key];
         }
@@ -5124,7 +5128,11 @@ export const save = {
       // adopt that body instead of minting a second one at a fresh id.
       if (saved.type === 'payload' && Number.isSafeInteger(saved.id)) {
         const occupant = state.entities && state.entities.get(saved.id);
-        if (occupant && occupant.alive !== false && occupant.type === 'payload') {
+        // Never another saved crate that merely took this number earlier in the same pass:
+        // adopting that one would overwrite it and lose this one.
+        if (occupant && occupant.alive !== false && occupant.type === 'payload'
+          && !this._restoredBodies?.has(occupant)
+          && stableEntityKeyOf(occupant) === stableEntityKeyOf(saved)) {
           if (saved.pos && occupant.pos) {
             occupant.pos.set(saved.pos.x || 0, finiteY(saved.pos), saved.pos.z || 0);
             if (occupant.prevPos) occupant.prevPos.copy(occupant.pos);
@@ -5196,6 +5204,7 @@ export const save = {
       const savedActivity = spec.activity;
       delete spec.activity;
       const e = this.helpers.spawnEntity(spec);
+      (this._restoredBodies ||= new WeakSet()).add(e);
       // Ordinary spawns construct planar vectors. Restore the saved vertical
       // components before the first native sync, including interpolation history.
       if (Number.isFinite(spec.pos?.y)) e.prevPos.y = e.pos.y = spec.pos.y;

@@ -262,27 +262,31 @@ function restoreBodyRecords(owner, restore, originals, originalContracts, entiti
       const staged0 = rec.entity;
       // An anchored body's offset belongs to its recoil row, already applied above; without one it
       // stands at rest, however far a knock had pushed it when the game was saved.
-      const at = isAnchoredPhysicalBody(entity) ? { x: staged0.pos.x, z: staged0.pos.z } : saved;
+      // A body with its own saved entity row stands where that row put it, or where its owner has
+      // moved it since (an old wreck site that was relocated): this older copy never drags it back.
+      const ownRow = entity.flags?.persistent === true;
+      const at = ownRow || isAnchoredPhysicalBody(entity) ? { x: staged0.pos.x, z: staged0.pos.z } : saved;
+      const yaw0 = ownRow ? staged0.rot : saved.yaw;
       // Already standing where it was saved: leave the pose its own builder gave it, to the last bit.
-      if (!floorBody0 && staged0.pos.x === at.x && staged0.pos.z === at.z && staged0.rot === saved.yaw) continue;
+      if (!floorBody0 && staged0.pos.x === at.x && staged0.pos.z === at.z && staged0.rot === yaw0) continue;
       const local0 = globalToFrame(at, owner._frameOrigin, {});
       staged0.pos.x = at.x; staged0.pos.z = at.z;
       if (staged0.prevPos && typeof staged0.prevPos === 'object') {
         staged0.prevPos.x = at.x; staged0.prevPos.z = at.z;
       }
-      staged0.rot = saved.yaw;
+      staged0.rot = yaw0;
       original.restoredRot = true;
       setBodyTranslationXYZ(rec.body, local0.x,
         floorBody0 ? f0?.y ?? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0, local0.z);
-      if (!floorBody0) setBodyYaw(rec.body, saved.yaw);
+      if (!floorBody0) setBodyYaw(rec.body, yaw0);
       if (f0 && floorBody0) {
         setBodyRotation(rec.body, { x: f0.q[0], y: f0.q[1], z: f0.q[2], w: f0.q[3] }, false);
         setBodyAngvelXYZ(rec.body, f0.w[0], f0.w[1], f0.w[2], false);
       }
       invalidatePreStepYaw(rec);
       owner._setBodyPose(rec, local0.x, local0.z);
-      owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, saved.yaw, 0);
-      stampBodySnapshot(rec, entity.id, at.x, at.z, saved.yaw, 0, 0, 0);
+      owner._bodyTable.setKinematics(owner._ensureRow(rec), local0.x, local0.z, 0, 0, yaw0, 0);
+      stampBodySnapshot(rec, entity.id, at.x, at.z, yaw0, 0, 0, 0);
       continue;
     }
     const episode = saved.contactEpisode;

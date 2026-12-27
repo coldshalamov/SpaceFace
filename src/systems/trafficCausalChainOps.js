@@ -339,6 +339,9 @@ export const trafficCausalChainOps = {
         ? byRecord.get(recordId) : living.get(row.id);
       if (!hull || claimed.has(hull.id)) return false;
       claimed.add(hull.id);
+      // Row and hull carry one manifest between them; the save wrote it twice. Left as two copies,
+      // every yard refuses the load because the hold no longer holds the offered lot.
+      if (hull.data?.cargoManifest && row.manifest) row.manifest = hull.data.cargoManifest;
       if (row.id !== hull.id) { row.id = hull.id; changed = true; }
       return true;
     });

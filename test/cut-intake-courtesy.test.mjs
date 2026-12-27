@@ -347,7 +347,9 @@ test("actual body Save/Continue preserves courtesy; identical static station fix
     assert.ok(t.entry);
     t.jobs._tryRelink(t.entry, t.state.simTime);
     assert.equal(t.entry.entityId, t.worker.id);
-    assert.equal(t.state.entityIndex.byStationId.has(CUT), false, "this body-focused save fixture has no world station producer");
+    // The save brings the yard back with it; take it away to see the missing-yard answer.
+    for (const yard of t.state.entityList.filter((e) => e.type === "station" && e.data?.stationId === staticStation.data.stationId)) t.sim.helpers.removeEntity(yard.id, { immediate: true });
+    assert.equal(t.state.entityIndex.byStationId.has(CUT), false);
     assert.equal(applyCutIntakeCourtesy(t.jobs, t.entry, t.worker, t.state.simTime), false, "missing static station fails closed");
     t.station = t.sim.spawn(staticStation);
     assert.equal(applyCutIntakeCourtesy(t.jobs, t.entry, t.worker, t.state.simTime), true, "same restored body resumes the remaining permission");

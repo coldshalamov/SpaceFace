@@ -778,8 +778,7 @@ test('real save/Continue reacquires the production pair through stable jobs afte
     const ward = liveByRecordId(pair.sim, recordId(WARD_ROW.slot));
     const escort = liveByRecordId(pair.sim, recordId(ESCORT_ROW.slot));
     assert.ok(wardEntry && escortEntry && ward && escort);
-    assert.notDeepEqual([ward.id, escort.id], oldIds,
-      'Continue rematerializes fresh numeric identities under the stable pair');
+    assert.deepEqual([ward.id, escort.id], oldIds, 'Continue brings the same pair back');
     assert.deepEqual({ phase: escortEntry.job.phase, progress: escortEntry.job.progress, sequence: escortEntry.job.sequence }, {
       phase: NPC_JOB_PHASE.HOLD,
       progress: 0.375,

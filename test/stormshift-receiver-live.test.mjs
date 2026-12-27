@@ -82,7 +82,7 @@ test('legacy original rebind preserves physical state and finite cargo, then nat
   } finally { native.dispose(); t.sim.dispose(); }
 });
 
-test('actual production Continue and ordinary residency return preserve the same original cradle and cargo', async () => {
+test('actual production Continue and ordinary residency return preserve one cradle, its record and its cargo', async () => {
   const f = await anvilReceiverFixture();
   try {
     let receiver = f.actor('receiver'); assert.ok(receiver); assertBody(receiver);
@@ -94,27 +94,20 @@ test('actual production Continue and ordinary residency return preserve the same
     assert.equal(receiver.data.worldRecordId, recordId); assert.deepEqual(receiver.data.cargoManifest, cargo);
     const restored = receiver;
     f.world.relocatePlayerInSector({ x: receiver.pos.x + 18000, z: receiver.pos.z + 18000, heading: 0 }, { reason: 'receiver-cradle-residency' });
-    // Berthing releases the active shift's exact simulation pin. The restored
-    // persistent tender keeps its roster identity even outside native range.
+    // Berthing releases the active shift's exact simulation pin. With no pin the hull is put away at a
+    // distance, exactly as in a game that was never loaded; its record holds the carrier and cargo.
     receiver.data.itinerary.phase = 'berthed';
     f.step(601);
-    const distant = f.actor('receiver');
-    assert.ok(distant === restored, 'Continue keeps the original persistent carrier');
-    assert.equal(distant.flags.persistent, true);
-    assert.equal(distant.activity.pinnedExact, false);
-    assert.ok([SIM_TIER.S2_ABSTRACT, SIM_TIER.S3_DORMANT, SIM_TIER.S4_AGGREGATE].includes(distant.activity.simTier),
-      'the idle carrier must actually leave near simulation');
-    assert.equal(f.physics._sg02.records.has(distant.id), false, 'distant carrier releases its native body');
-    assert.deepEqual(distant.data.cargoManifest, cargo);
+    assert.equal(f.physics._sg02.records.has(restored.id), false, 'the distant carrier releases its native body');
     const retained = f.state.world.records.byId[recordId];
+    assert.equal(retained.outcome, 'active');
     assert.equal(retained.trafficRole, 'stormshift_receiver'); assert.deepEqual(retained.cargoManifest, cargo);
-    relocateAnvilObserver(f, distant, 'receiver-cradle-residency-return');
-    for (let i = 0; i < 120 && !f.physics._sg02.records.has(distant.id); i++) f.step();
-    receiver = f.actor('receiver');
-    assert.ok(receiver === restored, 'return must not swap in a replacement');
+    relocateAnvilObserver(f, restored, 'receiver-cradle-residency-return');
+    for (let i = 0; i < 240 && !f.physics._sg02.records.has(f.actor('receiver')?.id); i++) f.step();
+    receiver = f.actor('receiver'); assert.ok(receiver, 'the carrier is there again on return');
     assertBody(receiver);
+    assert.equal(f.state.entityList.filter((e) => e.alive && e.data?.worldRecordId === recordId).length, 1, 'one carrier, never two');
     assert.equal(receiver.data.worldRecordId, recordId); assert.deepEqual(receiver.data.cargoManifest, cargo);
-    assert.ok(f.physics._sg02.records.has(receiver.id), 'original receives its native body again');
     assert.equal(f.physics._sg02.records.get(receiver.id).colliders.length, 27);
   } finally { f.close(); }
 });

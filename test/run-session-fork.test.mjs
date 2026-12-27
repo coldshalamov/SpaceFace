@@ -47,7 +47,7 @@ function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
 }
 
-test('an award shares the immutable records and copies only telemetry and pilot', () => {
+test('an award shares every record it does not write, and copies the pilot only for experience', () => {
   const { state } = boot();
   const before = state.run;
   const beforeTelemetry = before.telemetry;
@@ -63,9 +63,9 @@ test('an award shares the immutable records and copies only telemetry and pilot'
   assert.equal(after.shopHistory, before.shopHistory);
   assert.equal(after.arenaMutators, before.arenaMutators);
   assert.equal(after.style, before.style);
-  // The two records the path can write are its own copies.
-  assert.notEqual(after.telemetry, before.telemetry);
-  assert.notEqual(after.pilot, before.pilot);
+  // Credits alone touch neither of the two records this path can write.
+  assert.equal(after.telemetry, before.telemetry);
+  assert.equal(after.pilot, before.pilot);
 
   // The previous run object is untouched: nothing was written through the shared references.
   assert.equal(before.credits, 0);
@@ -117,12 +117,12 @@ test('200 awards and 200 threat calls do no JSON work and commit through the del
   assert.equal(parseCalls, 0, 'the hot paths never parse a run back');
   assert.equal(state.run.credits, 200);
   assert.equal(state.run.threatBudget, 199);
-  // Every award commit named its copies, so _commitRun took the validateRunDelta branch; the
-  // unchanged threat requests never forked or committed at all.
+  // Every award commit named its copies (none, for credits alone), so _commitRun took the
+  // validateRunDelta branch; the unchanged threat requests never forked or committed at all.
   assert.equal(commits.length, 200);
   for (const commit of commits) {
     assert.equal(commit.event, 'run:awarded');
-    assert.deepEqual(commit.copiedKeys, ['telemetry', 'pilot']);
+    assert.deepEqual(commit.copiedKeys, []);
   }
 });
 

@@ -435,8 +435,8 @@ test('the selected Spine Break operation is one physical mission cast across Sav
   assert.equal(continuedLeads.length, 1, 'Continue restores exactly the existing convoy lead');
   assert.notEqual(continuedLeads[0].id, savedTug.id,
     'a recycled saved tug id is rebound from its durable mission identity');
-  assert.notEqual(continuedLeads[0].occupantGeneration, savedTugGeneration,
-  'Continue assigns a fresh live generation and the mission owner safely rebinds it');
+  assert.equal(continuedMission.params.spineBreakWorksite.tugGeneration, continuedLeads[0].occupantGeneration,
+    'the mission owner is bound to the life the restored tug has now');
   assert.equal(continuedMission._escorteeId, continuedLeads[0].id,
     'Continue reconnects the escort objective to the restored tug, not the blocker');
   assert.equal(continuedMission.params.spineBreakWorksite.containers.length, 6,

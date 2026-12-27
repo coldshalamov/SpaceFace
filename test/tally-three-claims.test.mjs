@@ -33,7 +33,8 @@ async function boot({wire=null}={}){
   const remap=new Map();
   if(wire){
     remap.set(String(wire.playerId),player.id);
-    for(const spec of wire.entities.persistent){const e=sim.spawn({...clone(spec),id:undefined});remap.set(String(spec.id),e.id);}
+    // The harness stands its own receiver up, so the saved one is the same station, not a second.
+    for(const spec of wire.entities.persistent){if(spec.type==='station')continue;const e=sim.spawn({...clone(spec),id:undefined});remap.set(String(spec.id),e.id);}
   }
   sim.bus.emit('sector:enter',{sectorId:T.sectorId});
   const crate=tallyThreeBody(state,T.worldRecordId);assert.ok(crate);

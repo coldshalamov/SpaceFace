@@ -65,7 +65,7 @@ for (const restore of [false, true]) test(`native ordinary crew rescue ${restore
       const resolve = id => f.state.entityList.filter(e => e.alive && e.data?.worldRecordId === id);
       assert.equal(resolve(ids.tender).length, 1); assert.equal(resolve(ids.casualty).length, 1);
       [tender] = resolve(ids.tender); [casualty] = resolve(ids.casualty);
-      assert.notEqual(casualty.id, originalCasualtyId);
+      assert.equal(casualty.id, originalCasualtyId, 'the same casualty');
       assert.equal(casualty.data.jobId, jobId);
       assert.equal(JSON.stringify(f.state.world.records.byId[ids.casualty].cargoManifest), cargoBefore);
       assert.equal(rt._crewDriveState(casualty.id), true, 'Continue must not silently heal the disabled NPC');

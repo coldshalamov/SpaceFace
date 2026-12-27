@@ -193,7 +193,7 @@ test('actual cold and repeated Continue preserve the original recorder, finite s
       const recorder = system._find('recorder'), player = destination.state.entities.get(destination.state.playerId);
       assert.ok(recorder); assert.notEqual(recorder, previous);
       assert.equal(system.readout().recoveryActive, true, 'explicit recovery intent survives actual cold Continue');
-      if (pass > 0) assert.notEqual(recorder.occupantGeneration, previous.occupantGeneration);
+      if (pass > 0) assert.equal(recorder.occupantGeneration, previous.occupantGeneration, 'the same recorder');
       assert.equal([...destination.state.entities.values()].filter(e => e.alive && e.data?.lastShiftSiteId === C.siteId).length, 3);
       assert.equal(system._find('cargo').data.salvagePool.cmdty_ore_bronzium, 2);
       assert.equal(system.archive().receipt.id, filed.receipt.id); assert.equal(system.serialize().receipts.length, 1);

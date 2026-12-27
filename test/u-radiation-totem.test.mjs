@@ -264,7 +264,11 @@ test('refused doses stay dim; applied doses light the hit pulse, and rebuilt vis
     replacement.getObjectByName('hazard-radiation-field').material, replacement.getObjectByName('hazard-radiation-pulse').material];
   let removed = 0;
   for (const material of replacementMaterials) material.addEventListener('dispose', () => removed++);
+  // Off the scene but still alive it is only suspended; once the body is gone its look is released.
   scene.add(replacement); scene.remove(replacement);
+  updateHazardTotemVisuals(host, 103, 1 / 60, null);
+  assert.equal(removed, 0);
+  h.source.alive = false;
   updateHazardTotemVisuals(host, 103, 1 / 60, null);
   assert.equal(removed, 3);
 });

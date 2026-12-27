@@ -92,7 +92,7 @@ test('canonical custody remains outside Weir roles, cleanup and cold restore', t
   for (const c of captures) {
     const restoredBody = body(resumed, c.vesselId);
     assert.equal(restoredBody.data.shipjackGeneration, c.shipjackGeneration);
-    assert.notEqual(restoredBody.occupantGeneration, c.generation, 'cold host binds a fresh occupant');
+    assert.equal(restoredBody.occupantGeneration, c.generation, 'the same prisoner hull');
     assert.deepEqual(restoredBody.pos, c.e.pos, 'same captured hull pose');
     assert.equal(restoredBody.hull, c.e.hull, 'same captured hull damage');
   }
