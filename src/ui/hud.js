@@ -882,6 +882,8 @@ export function objectiveMarkerStep(state, label) {
   return 'OBJECTIVE';
 }
 
+function isGateLeg(wp) { return wp?.kind === 'gate-fallback' || wp?.kind === 'episode-gate'; }
+
 function objectiveMarkerDistanceText(travel) {
   return travel && travel.distanceText != null ? String(travel.distanceText) : '—';
 }
@@ -1050,7 +1052,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     const tracked = command.mission;
     const waypoint = command.waypoint;
     const action = mtObjectiveAction(waypoint && waypoint.reason || mtObjectiveText(tracked), waypoint, port);
-    const gate = view.waypoint?.kind === 'gate-fallback' || view.waypoint?.kind === 'episode-gate';
+    const gate = isGateLeg(view.waypoint);
     const travel = !gate && goal ? goal.travel : travelFromPose(view.pilot, null);
     let deadline = '';
     let urgent = false;
@@ -2632,6 +2634,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   
   let guidance = null;
   let trackerOwnsGoal = false;
+  let trackerTravel = null, trackerDeadline = '';
+  function paintTrackerTravel() {
+    setText(mtReadings, fightGlassOn(state, root) ? ''
+      : mtReadingsLine('', trackerTravel.distanceText, objectiveMarkerEtaText(trackerTravel), trackerDeadline));
+  }
   const minimap = createFlightMinimap(ctx, () => guidance);
   // The full chart's symbol key and objective bracket live as long as the HUD does.
   const mapParityTeardown = installMapParityBridge();
@@ -5545,31 +5552,23 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // dock-modal because the persistent `act:<n>` receipt is separate.
     const actLine = dest.show && showObjective ? String(dest.actLine || '') : '';
     setTextSwap(mtTitle, actLine);
-    // The 290px nowrap field shows the short act title; the full canon heading stays on the
-    // node's tooltip and accessible name so nothing is lost to the ellipsis.
+    // The compact act title keeps its full heading for speech and hover.
     const actFull = actLine ? journeyActTrackerFullLine(state) : '';
-    // Every other write here goes through a compared writer; these three did not, so an
-    // unchanged act line re-wrote the tooltip and the accessible name 10×/s (and cleared the
-    // label whenever the line went empty). setTitle/setAttr/clearAttr all keep their own cache.
     setTitle(mtTitle, actFull);
     if (actFull) setAttr(mtTitle, 'aria-label', actFull);
     else clearAttr(mtTitle, 'aria-label');
     setDisplay(mtTitle, !!actLine);
-    // The muted-safe tutorial caption rides the tracker's secondary line. It is additive:
-    // the objective's verb, distance and recall state above are untouched.
     const words = showObjective
       ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
       : { action: '', line: '', readings: [], objective: '' };
     trackerOwnsGoal = !!(showObjective && dest.show && guidance.goal && words.objective === dest.line);
+    trackerTravel = null;
     const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.line);
     if (!showCaption) setClass(mtTime, 'sf-mt-urgent', dest.urgent);
     if (!showObjective && !showCaption) {
       if (!mtDetails.hidden) setMissionDetails(false);
       setDisplay(missionTracker, false);
     } else {
-      // A caption may be the only reason the tracker is up; never leave a stale objective
-      // line sitting above it.
-      // words (flightObjectiveWords) is the goal's one wording, computed above before the caption.
       const objective = words.objective;
       setText(mtObj, objective);
       const action = words.line;
@@ -5595,21 +5594,21 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       setText(mtActionKey, keyed ? keyed.key : '');
       // Touch has no keyboard cap to show ("RMB / F"); the chip is for keyboard and controller play.
       setHidden(mtActionKey, !keyed || document.documentElement.getAttribute('data-sf-mobile-flight') === '1');
-      // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading
-      // octant arrow from the compact reading line (at 14 px, ↙ reads like a checkmark on an
-      // active step). The full `mtObj` line keeps the bearing glyph for non-dial surfaces.
+      // The dial already carries the bearing. Retain the glyph off the dial.
       const compactReadings = bearingDeg != null
         ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
         : readings;
-      // Pose still follows the overlay. Only the tracker slice formats the distance and ETA.
+      // The compact line follows the same moving pose as the edge marker.
       const travel = guidance.goal?.travel;
       const compactTravel = trackerOwnsGoal && !delivery && travel && (station || (
-        !mtRouteGuidance(state, guidance.waypoint) && !crackerRunEntryGuidance(state, guidance.waypoint)
+        !isGateLeg(guidance.waypoint) && !mtRouteGuidance(state, guidance.waypoint) && !crackerRunEntryGuidance(state, guidance.waypoint)
         && !(command?.mission && (command.mission.deadline_s != null || command.mission.type === 'tender_haul'))
         && travel.distanceText !== 'ROUTE PENDING'));
-      setText(mtReadings, fightGlassOn(state, root) ? '' : compactTravel
-        ? mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), dest.deadline || '')
-        : compactReadings.join('\n'));
+      if (compactTravel) {
+        trackerTravel = travel;
+        trackerDeadline = dest.deadline || '';
+        paintTrackerTravel();
+      } else setText(mtReadings, fightGlassOn(state, root) ? '' : compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }
@@ -5911,6 +5910,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       minimapTask.request();
     } else if (overlayTick && (guidance.goal || guidance.berth)) {
       refreshFlightPose(guidance, p);
+      if (trackerTravel && trackerTravel === guidance.goal?.travel) paintTrackerTravel();
     }
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
@@ -6147,20 +6147,21 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
     }
     const fight = fightGlassOn(state, root);
-    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly + '|' + fight;
+    // The phone hides tracker readings, so its bearing keeps the range.
+    const nameOnly = fight || (travel === trackerTravel && document.documentElement.dataset.sfMobileFlight !== '1');
+    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly + '|' + fight + '|' + nameOnly;
     if (objectiveSig !== lastObjectiveSig) {
       lastObjectiveSig = objectiveSig;
       setTitle(arrow, label);
       setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel, fight));
       setStyle(arrowLabel, 'display', bearingOnly ? 'none' : '');
       const markerText = bearingOnly ? '' : objectiveMarkerLine(state, label, travel, goalParts);
-      // In a fight the arrow shows the goal's name only; shownMarkerText carries that
-      // choice into the repaint guard so entering/leaving a fight repaints at once.
-      const shownMarkerText = fight && markerText ? (goalParts.name || markerText) : markerText;
+      const shownMarkerText = nameOnly && markerText ? (goalParts.name || markerText) : markerText;
       if (shownMarkerText !== lastObjectiveMarkerText) {
         setText(goalName, bearingOnly ? '' : goalParts.name);
-        setText(goalReadings, bearingOnly || fight ? '' : goalParts.readings);
-        if (!bearingOnly && !fight) applyDistanceSpeech(arrowLabel, travel.distanceText);
+        setText(goalReadings, bearingOnly || nameOnly ? '' : goalParts.readings);
+        if (!bearingOnly && !nameOnly) applyDistanceSpeech(arrowLabel, travel.distanceText);
+        else { setTitle(arrowLabel, ''); clearAttr(arrowLabel, 'aria-label'); }
         lastObjectiveMarkerText = shownMarkerText;
         remeasureGoalLabel();
       }

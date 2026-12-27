@@ -354,6 +354,34 @@ test('ordinary objectives keep their step and distance, hide unknown ETA, and Sw
   );
 });
 
+test('a moving local goal reads once on the tracker and keeps its precise spoken range', () => {
+  const { state, player } = baseState();
+  state.nav.waypoint = { kind: 'navigation', label: 'Loose rock', pos: { x: 200, z: 0 } };
+  player.vel = { x: 40, z: 0 };
+  const fixture = mountHud({
+    width: 1280, height: 720, state,
+    worldToScreen: (point, out) => Object.assign(out || {}, { x: 1400, y: 360, onScreen: false }),
+  });
+  try {
+    fixture.frame();
+    const tracker = fixture.dom.doc.querySelector('.sf-mt-compact-readings');
+    const arrow = fixture.dom.doc.querySelector('.sf-objarrow');
+    const label = arrow.querySelector('.sf-objarrow__label');
+    assert.equal(tracker.textContent, '200 m · ETA 5s');
+    assert.equal(label.textContent, 'GOAL · LOOSE ROCK');
+    player.pos.x = 8;
+    state.simTime += 1 / 24;
+    fixture.frame(1 / 24);
+    assert.equal(tracker.textContent, '192 m · ETA 5s');
+    assert.equal(arrow.getAttribute('aria-label'), 'Current objective: LOOSE ROCK, 192 m, ETA 5s');
+    fixture.dom.doc.documentElement.dataset.sfMobileFlight = '1';
+    fixture.frame(1 / 24);
+    assert.equal(label.textContent, 'GOAL · LOOSE ROCK · 192 m · ETA 5s', 'phone hides the tracker reading');
+  } finally {
+    fixture.restore();
+  }
+});
+
 test('the mounted HUD arrow paints the 47-A cross-sector step and matching accessible name', () => {
   const { state } = crossSector47AState();
   const fixture = mountHud({
