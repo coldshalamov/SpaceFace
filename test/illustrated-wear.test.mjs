@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { sharedMaterialFor } from '../src/render/partsLibrary.js';
 import {
   WEAR_CLASSES, WEAR_SHEET, WEAR_STREAKS, WEAR_SEAMS, WEAR_RASH_BITES, WEAR_SCORCH_U_MAX, playerWearClass,
   WEAR_RASH_EDGE_V, WEAR_RASH_NOSE_U, wearPayloadFor, wearPlanFor, wearSheetFor, wearSheetPixels,
@@ -20,6 +22,22 @@ test('the three combustion layouts stain their own bells and the Saucer stays cl
   assert.equal(masks.size, 3);
   assert.equal(wearSheetFor(playerWearClass('saucer')), null);
   assert.ok(N * N * WEAR_CLASSES.length < 4 * 1024 * 1024);
+});
+
+test('pooled industrial steel keeps the right hull mask when the player changes ships', () => {
+  const steel = new THREE.MeshStandardMaterial();
+  steel.userData.spacefaceMaterialRole = 'mechanical';
+  steel.userData.spacefaceHullBounds = { center: [0, 0, 0], size: [14, 4, 8] };
+  const bind = forgeShip => {
+    steel.userData.forgeShip = forgeShip;
+    return sharedMaterialFor(steel, {}, { wearClass: 'player', wear: 0.83 });
+  };
+  const hitch = bind('kestrel');
+  assert.equal(hitch.userData.spacefaceHullWear.classId, 'hitch');
+  assert.equal(bind('wasp').userData.spacefaceHullWear.classId, 'shiv');
+  assert.equal(bind('mule').userData.spacefaceHullWear.classId, 'mule');
+  assert.equal(bind('saucer').userData.spacefaceHullWear, undefined);
+  assert.equal(bind('kestrel'), hitch);
 });
 
 test('the same class gives the same sheet bytes and two classes differ', () => {

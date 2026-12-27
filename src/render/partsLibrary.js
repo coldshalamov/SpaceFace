@@ -101,7 +101,7 @@ import { fitCrewHabitat } from './crewHabitatFittings.js';
 import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
-import { wearPayloadFor } from './illustratedWear.js';
+import { playerWearClass, wearPayloadFor } from './illustratedWear.js';
 import { SHIP_BY_ID } from '../data/ships.js';
 import { modelTruthRow, modelTruthRowForEntity } from '../data/modelTruth.js';
 import { factionBerthById } from '../data/factionBerths.js';
@@ -18566,15 +18566,18 @@ function installShipStencils(material, base, palette) {
   material.userData = { ...(material.userData || {}), spacefaceHullStencils: payload };
 }
 
-/** Directed wear (illustratedWear.js): which placed-mark sheet a body class draws. The strength is never
- * the sheet's own: it is palette.wear, the one WEAR_BY_CLASS number. Strength 0 (civil) gets no payload. */
-function wearSheetForBodyClass(bodyClass, palette, material) {
-  if (bodyClass === 'player') return 'hitch';
-  if (bodyClass === 'hostile_fodder') {
-    const weight = material?.userData?.sfHostileWeight;
-    return weight === 'light' || weight === 'heavy' ? `raider-${weight}` : 'raider-medium';
-  }
-  return 'raider-heavy';
+// Select the fitted mask before looking up pooled steel, even for identical paint.
+function playerWearToken(base, palette) {
+  if (palette.wearClass !== 'player' || !base.userData.spacefaceHullBounds
+      || !STENCIL_SURFACE_ROLES.has(String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase())) return '';
+  return '|wear:' + (playerWearClass(base.userData.forgeShip) || 'clean');
+}
+
+function wearSheetForBodyClass(bodyClass, base, material) {
+  if (bodyClass === 'player') return playerWearClass(base.userData.forgeShip);
+  if (bodyClass !== 'hostile_fodder') return 'raider-heavy';
+  const weight = material?.userData?.sfHostileWeight;
+  return weight === 'light' || weight === 'heavy' ? `raider-${weight}` : 'raider-medium';
 }
 
 function installShipWear(material, base, palette) {
@@ -18585,7 +18588,7 @@ function installShipWear(material, base, palette) {
   if (!(strength > 0) || !base?.userData?.spacefaceHullBounds) return;
   const semanticRole = String(base.userData.spacefaceMaterialRole || '').trim().toLowerCase();
   if (!STENCIL_SURFACE_ROLES.has(semanticRole)) return;
-  const sheet = barge ? 'hitch' : wearSheetForBodyClass(palette.wearClass, palette, material);
+  const sheet = barge ? 'hitch' : wearSheetForBodyClass(palette.wearClass, base, material);
   const payload = wearPayloadFor(sheet, base.userData.spacefaceHullBounds);
   if (!payload) return;
   material.userData = { ...(material.userData || {}), spacefaceHullWear: { ...payload, strength } };
@@ -18629,7 +18632,7 @@ export function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${warmTrimShareToken(base, palette)}`;
+  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}${lampShareToken(base)}|${decalToken}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = glass ? prepareGlassCopy(base, tags) : cloneSurfaceSource(base);
@@ -18739,7 +18742,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
   const decalToken = hullStencilToken(palette);
-  const key = `${authoredBindingKey(base, base, descriptor)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
+  const key = `${authoredBindingKey(base, base, descriptor)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${playerWearToken(base, palette)}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
   let material = cache.get(key);
   if (!material) {
     material = applyAppearanceFinish(
