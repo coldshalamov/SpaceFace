@@ -3023,7 +3023,7 @@ function checkLoadRejectsUnrepairablePlayerEntityBeforeRestore() {
   assert(events.some((e) => e.event === 'save:error' && e.payload.reason === 'invalid_player'), 'invalid save should emit invalid_player');
 }
 
-function checkCombatRewardsAndLootKinds() {
+function checkAuthoredCombatRewards() {
   const grants = [];
   const spawned = [];
   const events = [];
@@ -3071,9 +3071,11 @@ function checkCombatRewardsAndLootKinds() {
   combat.kill(target, killer.id);
 
   assert.equal(target.alive, false, 'killed target should be marked dead');
-  assert(grants.some((g) => g.amount === 50 && g.reason === 'bounty'), 'authored bounty should pay out');
-  assert(grants.some((g) => g.amount === 7 && g.reason === 'loot'), 'loot credits should still pay out');
-  assert.equal(spawned[0].data.kind, 'module', 'weapon loot should spawn as module pickup');
+  assert.deepEqual(grants.map(({ reason, amount }) => [reason, amount]), [['bounty', 50], ['loot', 7]],
+    'authored bounty and loot credits should each pay once');
+  // Authored combat loot pays money only. Real freight comes from the victim's manifest.
+  assert.equal(spawned.length, 0, 'a guaranteed weapon roll must not manufacture a module pickup');
+  assert.equal(events.some(e => e.event === 'loot:drop'), false, 'the item must not spawn via the drop bus either');
   assert(events.some((e) => e.event === 'entity:killed' && e.payload.bountyCr === 50), 'kill event should carry bounty');
 
   const npcGrants = [];
@@ -3787,7 +3789,7 @@ function checkAmmoServiceOnlyChargesAcceptedCargo() {
   economy.state = state;
   economy.bus = bus;
 
-  // Capacity is measured in stack slots. Leave one unit free in the final stack.
+  // Munitions ride in the pilot's magazine. Leave room for one round.
   const initial = slotFitFor(state, 'cmdty_munitions') - 1;
   assert.equal(addCargo(state, 'cmdty_munitions', initial), initial);
   assert.equal(slotFitFor(state, 'cmdty_munitions'), 1);
@@ -3796,14 +3798,17 @@ function checkAmmoServiceOnlyChargesAcceptedCargo() {
 
   assert.equal(state.player.cargo.items.cmdty_munitions, initial + 1, 'ammo service should add only units that fit');
   assert.equal(state.player.credits, 988, 'ammo service should charge only accepted munitions');
-  assert(events.some((e) => e.event === 'cargo:full'), 'partial ammo service should report a full hold');
+  assert(events.some(e => e.event === 'toast' && e.payload.kind === 'success' && /Bought 1 munitions/.test(e.payload.text)),
+    'partial service reports the amount actually bought');
+  assert(!events.some(e => e.event === 'cargo:full'), 'a full magazine is independent of freight capacity');
 
   assert.equal(slotFitFor(state, 'cmdty_munitions'), 0);
   events.length = 0;
   economy.handleService({ type: 'ammo', amount: 5 });
-  assert.equal(state.player.cargo.items.cmdty_munitions, initial + 1, 'full hold should not receive ammo');
-  assert.equal(state.player.credits, 988, 'full hold should not be charged for rejected ammo');
-  assert(events.some((e) => e.event === 'toast' && e.payload.kind === 'error'), 'rejected ammo service should notify the player');
+  assert.equal(state.player.cargo.items.cmdty_munitions, initial + 1, 'full magazine should not receive ammo');
+  assert.equal(state.player.credits, 988, 'full magazine should not be charged for rejected ammo');
+  assert(events.some(e => e.event === 'toast' && e.payload.kind === 'info' && e.payload.text === 'Magazine full'),
+    'rejected ammo service should explain the magazine is full');
 }
 
 function checkRefuelServiceOnlyChargesAffordableFuel() {
@@ -5234,7 +5239,7 @@ checkLoadRejectsSaveWithoutPlayerEntity();
 checkLoadRepairsMalformedPlayerSaveIntoPlayableShip();
 checkSaveLoadDefersFlightWhenAuthoredVisualGateExists();
 checkLoadRejectsUnrepairablePlayerEntityBeforeRestore();
-checkCombatRewardsAndLootKinds();
+checkAuthoredCombatRewards();
 checkCombatPrefersAuthoredProjectilePacket();
 checkDifficultyScalesPlayerOutgoingDamage();
 checkBeamDamageUsesSpatialCandidatesForCrowdedScenes();
