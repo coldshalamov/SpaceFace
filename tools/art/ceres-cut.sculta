@@ -1,0 +1,17 @@
+# Ceres belt. Shaft 06 carried spoil to the flare rack before the centre span went.
+# Plan in decimetres. The running surface is +Z in the shop, +Y in flight.
+# Cast truss with five different through-punches. The solid end seats a cable drum.
+edge = [(-680,-76),(-545,-76),(-490,-60),(337,-60),(433,-104),(578,-104),(664,-45),(664,41),(588,115),(434,115),(342,69),(-462,69),(-590,95),(-680,95)]
+web = [[(-525,-39),(-390,-39),(-469,43),(-525,43)],[(-418,43),(-350,-30),(-239,43)],[(-296,-39),(-128,-39),(-198,31)],[(-165,43),(-86,-32),(34,43)],[(-29,-39),(119,-39),(73,33)],[(115,43),(158,-32),(271,43)],[(201,-39),(340,-39),(382,-26),(337,43),(316,43)],[(411,-16),(448,-68),(549,-68),(612,-19),(612,25),(554,81),(459,81),(411,40)]]
+truss = extrude2d(edge,-15,14,holes=web) | bevel(top_rim,3) | flat() | mat("truss",color=(.21,.24,.24),metallic=.7,roughness=.62)
+
+# Jaw shoes straddle the black cut and bear on the uncut strata.
+body = [(-368,-158),(-306,-205),(-156,-205),(-41,-147),(259,-147),(359,-88),(393,-46),(393,54),(276,158),(42,158),(-73,136),(-154,189),(-311,189),(-368,158)]
+cuts = [[(-303,-147),(-190,-147),(-131,-94),(-303,-94)],[(-295,87),(-129,87),(-190,133),(-295,133)],[(46,-67),(176,-67),(252,-29),(252,28),(173,78),(46,78)]]
+shoe = extrude2d(body,-52,23,holes=cuts) | bevel(top_rim,11) | flat() | mat("shoe",color=(.73,.39,.1),metallic=.44,roughness=.55)
+
+# The open service flange is missing a section of its skirt. Two separate
+# windows once straddled its pressure gauge. These are voids even in silhouette.
+flange = [(-300,-113),(-220,-193),(33,-193),(76,-231),(177,-231),(243,-151),(243,128),(169,197),(-192,197),(-300,114)]
+window = [[(-252,-73),(-186,-144),(-101,-144),(-101,-70),(-183,-35),(-242,-35)],[(-250,29),(-170,29),(-113,71),(-113,137),(-179,137),(-250,70)],[(9,-68),(69,-112),(142,-97),(177,-56),(177,61),(123,118),(46,118),(9,59)]]
+cap = extrude2d(flange,-22,20,holes=window) | bevel(top_rim,8) | flat() | mat("cap",color=(.31,.25,.16),metallic=.66,roughness=.48)

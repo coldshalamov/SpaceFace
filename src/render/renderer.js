@@ -141,6 +141,7 @@ const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : n
 // Camera world orientation, read once per sync pass for the Swarm threat marks.
 
 import { createSpaceBackground } from './spaceBackground.js';
+import { CUT_SECTOR, prepareCeresCut } from './ceresCut.js';
 import { prepareOpeningSkyFields } from './openingSkyPrepare.js';
 import { rendererCoordinates } from './rendererCoordinates.js';
 import { captureResidentReceipt, createOpeningGpuPreparation } from './openingGpuResources.js';
@@ -12061,6 +12062,11 @@ export const render = {
           || sectorId === state.world?.currentSectorId || !rendererGenerationIsActive()) return;
       const next = this._nextAdventureSector;
       if (next?.report.sectorId === sectorId && next.lease.isActive()) return;
+      if (sectorId === CUT_SECTOR) {
+        prepareCeresCut(sectorId);
+        import('./ninthMouthStone.js').then(m => m.prepareNinthMouthStone()).catch(
+          error => stormWarn('ceres-throat', '[render] Ceres throat preparation failed', error));
+      }
       const ready = prepareAdventureSector(this, sectorId, {
         approach: true, isActive: rendererGenerationIsActive,
       });

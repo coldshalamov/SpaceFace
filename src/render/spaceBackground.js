@@ -9,10 +9,8 @@ import * as THREE from 'three';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { ENCLOSED_SKY_ARENA_IDS } from '../data/combatLabSetups.js';
+import { mountSectorUnderlay, syncUnderlayVisibility, updateSectorUnderlay, disposeSectorUnderlay } from './sectorUnderlay.js';
 import { withSectorLandmark } from './sectorLandmarkBackground.js';
-import {
-  disposeHarbourUnderlay, syncHarbourUnderlay, updateHarbourUnderlay,
-} from './harbourUnderlay.js';
 import {
   resolveBackgroundComposition,
   resolveBackgroundStructure,
@@ -157,6 +155,17 @@ const PLANET_STYLE_GLSL = /* glsl */`
   float sfSkyOut = dot(sfSkyLit, vec3(0.2126, 0.7152, 0.0722));
   outgoingLight = shadePaintedPlanetDisc(mix(sfSkyLit, vec3(sfSkyOut), 0.20) * 0.82, vSfPlanetUv);
 `;
+
+function backgroundPaint(params) {
+  return new THREE.MeshBasicMaterial({ fog: false, ...params });
+}
+
+// The sky follows the camera. Stationary parts of the world stay siblings
+// so their matrices and depth writes survive the sky's transform.
+function attachScenery(scene, layer) {
+  scene.add(layer);
+  layer.updateWorldMatrix(true, false);
+}
 
 function stylePlanetMaterial(material) {
   material.onBeforeCompile = (shader) => {
@@ -1485,7 +1494,7 @@ export class SpaceBackground {
 
     this.group = new THREE.Group();
     applySpaceBackgroundRootContract(this.group, this.bgY);
-    scene.add(this.group);
+    attachScenery(scene, this.group);
 
     // DUST P3a — the resident hero planet's bounce is a CPU record (colour, intensity, level), not a
     // light: the scene's light census is the key, rim, one hemisphere, the dynamic pool's 2 points and two player cones
@@ -3286,7 +3295,7 @@ export class SpaceBackground {
       geo.userData.deepFieldRecipeId = recipe.id;
       geo.userData.deepFieldStructureId = st2.id;
       geometries.push(geo);
-      const mat = new THREE.MeshBasicMaterial({
+      const mat = backgroundPaint({
         map: tex,
         transparent: true,
         opacity: Number.isFinite(st2.opacity) ? st2.opacity : 0.92,
@@ -3297,7 +3306,6 @@ export class SpaceBackground {
         // Double-sided TRANSPARENT materials are otherwise split into a back-face pass and a
         // front-face pass — two submissions per structure for no visual gain on a flat quad.
         forceSinglePass: true,
-        fog: false,
       });
       mat.name = `SF_DeepFieldStructure_${recipe.id}_${st2.id}`;
       mat.userData.deepFieldRecipeId = recipe.id;
@@ -3605,6 +3613,7 @@ export class SpaceBackground {
     if (!this._backdropMemo) this._backdropMemo = { hidden: null };
     const memo = this._backdropMemo;
     const suppressed = backdropSuppressed();
+    syncUnderlayVisibility(this._underlay, this.state, suppressed);
     if (suppressed === !!memo.hidden) return suppressed;
 
     applyBackdropSuppression(this.group, suppressed, memo);
@@ -3628,13 +3637,10 @@ export class SpaceBackground {
   // --------------------------------------------------------------------------
   update(frameDt, bgTime, camPos) {
     // A closed hall has no sky or planet bounce.
-    const backdropHidden = this.syncBackdropVisibility();
-    const harbour = this._harbourUnderlay;
-    if (harbour) harbour.group.visible = !backdropHidden && this.state?.run?.kind !== 'survival';
-    if (backdropHidden) return;
+    if (this.syncBackdropVisibility()) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
-    if (harbour?.group.visible) updateHarbourUnderlay(harbour, this.bgTime, this.state?.world?.frameOrigin, this.camera);
+    if (this._underlay) updateSectorUnderlay(this._underlay, this.bgTime, this.state?.world?.frameOrigin, this.camera);
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;
     const cz = Number.isFinite(camPos.z) ? camPos.z : 0;
     this.camX = cx; this.camZ = cz;
@@ -4043,13 +4049,8 @@ export class SpaceBackground {
     this.backgroundComposition = resolveBackgroundComposition(visualProfile);
     this.backgroundStructure = resolveBackgroundStructure(visualProfile);
     this.deepFieldRecipe = withSectorLandmark(resolveDeepFieldStructureRecipe(this.backgroundStructure), id);
-    // Harbour depth dressing (render-only, world-anchored): mounts the sector's
-    // underlay row when it has one, disposes it when the sector moves on.
-    this._harbourUnderlay = syncHarbourUnderlay(this.scene, id, {
-      state: this.state,
-      previous: this._harbourUnderlay,
-      frameOrigin: this.state && this.state.world ? this.state.world.frameOrigin : null,
-    });
+    disposeSectorUnderlay(this._underlay);
+    this._underlay = mountSectorUnderlay(this.scene, id, this.state, attachScenery, backgroundPaint);
     this._structureCoverage = estimatePhenomenonCoverage(this.backgroundStructure);
     const targetNebulaOpacity = Math.max(0, Math.min(0.45,
       Number(visualProfile && visualProfile.background && visualProfile.background.nebulaOpacity) || 0));
@@ -4350,8 +4351,8 @@ export class SpaceBackground {
 
   dispose() {
     this._disposed = true;
-    disposeHarbourUnderlay(this._harbourUnderlay);
-    this._harbourUnderlay = null;
+    disposeSectorUnderlay(this._underlay);
+    this._underlay = null;
     this._l0BakeMaterial?.dispose();
     this._l0BakeMaterial = null;
     this.deepSkyPlates?.dispose();

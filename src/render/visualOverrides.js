@@ -1837,6 +1837,12 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
     // the pre-mint legs and the outer catch, which a .then-scoped mint could not reach.
     const mintedAdmissionOptions = admissionOptions();
     const pad = liveEntity?.data?.swarmFloorPad;
+    const bank = liveEntity?.data?.ninthMouthRole;
+    const cut = (bank === 'shoulder_north' || bank === 'shoulder_south') && spec.file === 'places/place_asteroid_rock_a.glb'
+      ? import('./ninthMouthStone.js').then(m => m.prepareNinthMouthStone()).catch(error => {
+        reportVisualWarning(options, '[quarry] optional service cut unavailable', error);
+        return null;
+      }) : null;
     // Same admission barrier as ship/capsule boundaries, without the serial upgrade queue: the
     // packaged body is compiled and its buffers uploaded while still detached, and publication
     // waits on the opening-graph release. Adding the group straight to the live scene left its
@@ -1855,6 +1861,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       admissionDeadline: true,
       ...requestOptions,
     }).then(async (record) => {
+      const mountBank = cut && record ? await cut : null;
       // Superseded while the load was in flight (a readmission minted a newer
       // epoch): release the late, unclaimed record untouched — no group is
       // built, no verdict is written, the live run owns the boundary.
@@ -1940,7 +1947,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           return false;
         }
         dressFloorOffer(packaged, pad, spec.file);
-        dressQuarryCut(packaged, liveEntity, spec);
+        if (!mountBank?.(packaged, bank)) dressQuarryCut(packaged, liveEntity, spec);
         claimLamp = prepareGenericCargoMaterials(packaged, root, liveEntity, spec);
         // One released latch's painted shell; clone before tinting so shared steel and
         // every other salvage clamp retain their authored materials.
