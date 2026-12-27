@@ -3,6 +3,7 @@
 // what they did not: actual danger extent, a readable warning, and a field that follows its source.
 // No billboards, light pools, post passes, sim writes, wall clocks, RNG, or private frame loop.
 import * as THREE from 'three';
+import { faceRibbonEye } from './ribbonFacing.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope } from '../combat/bombDynamics.js';
 import { readFrameOrigin, globalToFrame } from './frameCoordinates.js';
@@ -267,6 +268,9 @@ export class BombPresentationBatch {
     scene.add(this.mesh);
     this.origin = { x: 0, z: 0 };
     this.local = { x: 0, z: 0 };
+    this.across = { nx: 0, ny: 0, nz: 0 };
+    this.ribbonEye = null;
+    this.ribbonMix = 0;
     this.sphere = new THREE.Sphere();
     this.frustum = new THREE.Frustum();
     this.clip = new THREE.Matrix4();
@@ -388,8 +392,12 @@ export class BombPresentationBatch {
         const speed = Math.hypot(bomb.vel?.x || 0, bomb.vel?.z || 0);
         const ax = speed > 0.01 ? bomb.vel.x / speed : Math.cos(bomb.rot || 0);
         const az = speed > 0.01 ? bomb.vel.z / speed : Math.sin(bomb.rot || 0);
+        // Only the capsule's luminous strips turn to the eye. Warning and field markings stay put.
+        this.ribbonMix = state.camera?.viewMix || 0;
+        this.ribbonEye = this.ribbonMix > 0 ? camera?.position : null;
         this.drift(x, z, ax, az, speed, r, g, b, d, now, def.id,
           moving ? Math.max(0, now - (Number(d.spawnedAt) || 0)) : 0, seed);
+        this.ribbonEye = null;
         if (d.phase === 'warning') {
           const progress = Math.max(0, Math.min(1, (now - d.warningAt) / Math.max(0.001, d.resolveAt - d.warningAt)));
           this.warning(x, z, def.radius, r, g, b, progress, def.field?.kind === 'singularity');
@@ -828,10 +836,17 @@ export class BombPresentationBatch {
   ribbon(ax, az, bx, bz, width, r, g, b, opacity, ay = 0.55, by = 0.55) {
     const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
     if (length < 1e-6 || this.count + 6 > BOMB_PRESENTATION_MAX_VERTICES) return;
-    const nx = -dz / length * width / 2, nz = dx / length * width / 2;
-    this.tri(ax + nx, ay, az + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz,
+    let nx = -dz / length * width / 2, ny = 0, nz = dx / length * width / 2;
+    const eye = this.ribbonEye;
+    if (eye) {
+      const side = this.across;
+      faceRibbonEye(side, dx / length, (by - ay) / length, dz / length,
+        eye.x - ax, eye.y - ay, eye.z - az, this.ribbonMix);
+      nx = side.nx * width / 2; ny = side.ny * width / 2; nz = side.nz * width / 2;
+    }
+    this.tri(ax + nx, ay + ny, az + nz, ax - nx, ay - ny, az - nz, bx + nx, by + ny, bz + nz,
       r, g, b, opacity, -1, 1, -1, 0, 0, 1);
-    this.tri(bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx - nx, by, bz - nz,
+    this.tri(bx + nx, by + ny, bz + nz, ax - nx, ay - ny, az - nz, bx - nx, by - ny, bz - nz,
       r, g, b, opacity, -1, 1, 1, 1, 0, 1);
   }
   vertex(x, y, z, r, g, b, opacity) {

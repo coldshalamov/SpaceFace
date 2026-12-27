@@ -15,6 +15,7 @@
 //   * With nothing in reach, charge stays on the drum.
 
 import * as THREE from 'three';
+import { faceRibbonEye } from '../ribbonFacing.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
@@ -127,16 +128,20 @@ function ribbonGeometry(quads) {
 }
 
 const _side = new Float32Array(32 * 2);
+const _sideY = new Float32Array(32);
+const across = { nx: 0, ny: 0, nz: 0 };
 
 /**
- * Write a polyline as one continuous ribbon (mitred joints, no gaps), flat across in XZ, starting
+ * Write a polyline as one continuous ribbon (mitred joints, no gaps), flat unless given an eye, starting
  * at quad `q0`; the height runs from y0 at the first point to y1 at the last. Returns the next quad.
  */
-function writeStrip(geometry, q0, pts, count, halfWidth, y0, y1 = y0) {
+function writeStrip(geometry, q0, pts, count, halfWidth, y0, y1 = y0, eye = null) {
   const pos = geometry.attributes.position.array;
+  const rise = (y1 - y0) / (count - 1);
   for (let i = 0; i < count; i++) {
     let nx = 0;
     let nz = 0;
+    let slope = 0;
     for (let j = i - 1; j <= i; j++) {
       if (j < 0 || j >= count - 1) continue;
       const dx = pts[j * 2 + 2] - pts[j * 2];
@@ -144,6 +149,7 @@ function writeStrip(geometry, q0, pts, count, halfWidth, y0, y1 = y0) {
       const d = Math.hypot(dx, dz) || 1;
       nx += -dz / d;
       nz += dx / d;
+      if (eye) slope += rise / d;
     }
     const n = Math.hypot(nx, nz) || 1;
     // Mitre: widen at a bend so the ribbon keeps its width, capped so a hairpin cannot spike.
@@ -157,9 +163,18 @@ function writeStrip(geometry, q0, pts, count, halfWidth, y0, y1 = y0) {
     // Taper both ends: the bolt reads as a strike, not a bar.
     const t = count > 1 ? i / (count - 1) : 0;
     const taper = i === 0 ? 0.5 : i === count - 1 ? 0.25 : 1 - 0.25 * t;
-    const w = (halfWidth * taper) / cosHalf;
-    _side[i * 2] = (nx / n) * w;
-    _side[i * 2 + 1] = (nz / n) * w;
+    let w = (halfWidth * taper) / cosHalf;
+    let sx = nx / n, sy = 0, sz = nz / n;
+    if (eye) {
+      faceRibbonEye(across, sz, slope / n, -sx,
+        eye.x - pts[i * 2], eye.y - (y0 + rise * i), eye.z - pts[i * 2 + 1], eye.mix);
+      sx = across.nx; sy = across.ny; sz = across.nz;
+      // Keep the same edge through a jag that doubles back across the sightline.
+      if (i && sx * _side[i * 2 - 2] + sy * _sideY[i - 1] + sz * _side[i * 2 - 1] < 0) w = -w;
+    }
+    _side[i * 2] = sx * w;
+    _sideY[i] = sy * w;
+    _side[i * 2 + 1] = sz * w;
   }
   let q = q0;
   for (let i = 0; i < count - 1; i++) {
@@ -170,10 +185,10 @@ function writeStrip(geometry, q0, pts, count, halfWidth, y0, y1 = y0) {
     const bx = pts[i * 2 + 2];
     const bz = pts[i * 2 + 3];
     const o = q * 12;
-    pos[o] = ax + _side[i * 2]; pos[o + 1] = ya; pos[o + 2] = az + _side[i * 2 + 1];
-    pos[o + 3] = ax - _side[i * 2]; pos[o + 4] = ya; pos[o + 5] = az - _side[i * 2 + 1];
-    pos[o + 6] = bx + _side[i * 2 + 2]; pos[o + 7] = yb; pos[o + 8] = bz + _side[i * 2 + 3];
-    pos[o + 9] = bx - _side[i * 2 + 2]; pos[o + 10] = yb; pos[o + 11] = bz - _side[i * 2 + 3];
+    pos[o] = ax + _side[i * 2]; pos[o + 1] = ya + _sideY[i]; pos[o + 2] = az + _side[i * 2 + 1];
+    pos[o + 3] = ax - _side[i * 2]; pos[o + 4] = ya - _sideY[i]; pos[o + 5] = az - _side[i * 2 + 1];
+    pos[o + 6] = bx + _side[i * 2 + 2]; pos[o + 7] = yb + _sideY[i + 1]; pos[o + 8] = bz + _side[i * 2 + 3];
+    pos[o + 9] = bx - _side[i * 2 + 2]; pos[o + 10] = yb - _sideY[i + 1]; pos[o + 11] = bz - _side[i * 2 + 3];
     q++;
   }
   return q;
@@ -398,7 +413,7 @@ function ensureFx(scene) {
       root.add(m);
       flashes.push({ mesh: m, bornAt: 0, until: 0, size: 10 });
     }
-    fx = { root, bolts, flashes, warmFrames: WARM_FRAMES };
+    fx = { root, bolts, flashes, warmFrames: WARM_FRAMES, eye: { x: 0, y: 0, z: 0, mix: 0 } };
   }
   if (fx.root.parent) fx.root.parent.remove(fx.root);
   scene.add(fx.root);
@@ -453,7 +468,7 @@ function spawnFlash(f, coilId, x, z, size, now) {
 // Reserve the last core quad for the travelling double-exposure. Interpolate
 // within one actual jag span so the hot section cannot bridge a corner.
 const hot = new Float32Array(4);
-function race(b, now, still, calm) {
+function race(b, now, still, calm, eye) {
   const n = MAIN_POINTS - 1;
   const seed = hash01(b.seed, 0, 41);
   const head = still ? .65 + .1 * seed : Math.min(.999, (now - b.bornAt) / BOLT_LIFE_S * .94 + .05 * seed);
@@ -469,11 +484,22 @@ function race(b, now, still, calm) {
   }
   const dy = (b.by - b.ay) / n;
   writeStrip(b.core.geometry, n + FORK_POINTS - 1, hot, 2, b.thin ? 3 : calm ? 8 : 12,
-    b.ay + dy * (i + lo), b.ay + dy * (i + hi));
+    b.ay + dy * (i + lo), b.ay + dy * (i + hi), eye);
   b.core.geometry.attributes.position.needsUpdate = true;
 }
 
-function tickBolts(f, now, reduced, still) {
+function tickBolts(f, now, reduced, still, state) {
+  const camera = state?.render?.camera?.position;
+  const mix = camera && state.camera?.viewMix > 0 ? Math.min(1, state.camera.viewMix) : 0;
+  const eye = mix ? f.eye : null;
+  let changed = mix !== f.eye.mix;
+  f.eye.mix = mix;
+  if (eye) {
+    // Bolt vertices are global, the render camera is relative to the floating origin.
+    const x = camera.x - f.root.position.x, z = camera.z - f.root.position.z;
+    changed ||= eye.x !== x || eye.y !== camera.y || eye.z !== z;
+    eye.x = x; eye.y = camera.y; eye.z = z;
+  }
   for (const b of f.bolts) {
     const live = b.until > now;
     if (!live) {
@@ -484,7 +510,7 @@ function tickBolts(f, now, reduced, still) {
     b.glow.visible = true;
     b.core.visible = true;
     const step = reduced ? 0 : Math.min(2, Math.floor((now - b.bornAt) / BOLT_REJAG_S));
-    if (step === b.step) { race(b, now, still, reduced); continue; }
+    if (step === b.step && !changed) { race(b, now, still, reduced, eye); continue; }
     b.step = step;
     const forkPts = jag(b.ax, b.az, b.bx, b.bz, b.seed, step, b.fork && !reduced);
     b.path.set(_main);
@@ -492,13 +518,14 @@ function tickBolts(f, now, reduced, still) {
     const y0 = b.ay, y1 = b.by;
     const glowW = b.thin ? 4 : b.charged ? 12 : 7;
     const coreW = b.thin ? 1.1 : b.charged ? 3 : 2;
-    for (const [mesh, w] of [[b.glow, glowW], [b.core, coreW]]) {
-      let q = writeStrip(mesh.geometry, 0, _main, MAIN_POINTS, w, y0, y1);
-      if (forkPts) q = writeStrip(mesh.geometry, q, _fork, forkPts, w * 0.6, y1);
+    for (let layer = 0; layer < 2; layer++) {
+      const mesh = layer ? b.core : b.glow, w = layer ? coreW : glowW;
+      let q = writeStrip(mesh.geometry, 0, _main, MAIN_POINTS, w, y0, y1, eye);
+      if (forkPts) q = writeStrip(mesh.geometry, q, _fork, forkPts, w * 0.6, y1, y1, eye);
       clearFrom(mesh.geometry, q);
       mesh.geometry.attributes.position.needsUpdate = true;
     }
-    race(b, now, still, reduced);
+    race(b, now, still, reduced, eye);
   }
 }
 
@@ -696,7 +723,7 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
     const root = coilRoots.get(p.coilId);
     if (root && root.userData.hazardCoil) root.userData.hazardCoil.crawlNextAt = now; // the skin answers the strike
   }
-  tickBolts(f, now, reduced, still);
+  tickBolts(f, now, reduced, still, host.state);
   tickFlashes(f, now, reduced);
   if (f.warmFrames > 0) f.warmFrames -= 1;
 }

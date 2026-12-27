@@ -10,7 +10,7 @@
 // no queued discharges (:686). Coil count is per-scene arc totems; costs are per coil.
 //
 // - tickBolts (caller :727, 28 slots x glow+core = 56 meshes, L36/L372-378, 11 quads =
-//   132 position floats each): live bolts write only on rejag step change (step gate
+//   132 glow position floats): live bolts rewrite on chase eye or rejag step change (step gate
 //   :473-475, step=max 2 at 0.04s, BOLT_LIFE 0.11s) and spawn resets step=-1
 //   (spawnBolt:421, spawnGroundStrike:441). Inputs change per spawn on the live route:
 //   seed carries the sim serial (hazardTotems.js:370 serial=0, +=1 at :531/:700) and
@@ -239,6 +239,44 @@ test('C R030 bolts STOP pin: step gate elides repeats; spawn reset rewrites even
       'STOP pin: spawn resets step=-1, identical payload rewrites and bumps (no tuple elision landed)');
     assert.deepEqual(bytesOf(glow), step0Glow, 'identical respawn reproduces step-0 glow bytes');
     assert.deepEqual(bytesOf(core), step0Core, 'identical respawn reproduces step-0 core bytes');
+  } finally { disposeRoot(h.root); }
+});
+
+test('Arc Coil chase widths follow the global eye while the strike clock stays still', () => {
+  const h = makeCoil(9107);
+  try {
+    const camera = new THREE.PerspectiveCamera(60, 1, .1, 1000);
+    camera.position.set(0, 5, 100);
+    camera.lookAt(0, 5, 0);
+    camera.updateMatrixWorld();
+    h.host.state.render = { camera };
+    h.host.state.camera = { viewMix: 0 };
+    h.tick(10);
+    h.bus.emit('hazard:arcDischarge', { coilId: 9107, serial: 1, charged: true,
+      segments: [{ hop: 1, ax: -50, az: 0, bx: 50, bz: 0 }] });
+    h.tick(10.01);
+    const [glow, core] = h.scene.getObjectByName('hazard_arc_fx').children;
+    const flat = [bytesOf(glow), bytesOf(core)];
+    const span = (mesh, i) => {
+      const y = j => new THREE.Vector3().fromBufferAttribute(posOf(mesh), j).project(camera).y * 500;
+      return Math.abs(y(i) - y(i + 1));
+    };
+    assert.equal(span(core, 0), 0);
+    h.host.state.camera.viewMix = 1;
+    h.tick(10.01);
+    assert.ok(span(glow, 0) > 100 && span(core, 0) > 25);
+    assert.ok(span(core, 32) > 15 && span(core, 44) > 100, 'fork and travelling hot quad');
+    const versions = versOf([glow, core]);
+    h.host._frameMembrane = { origin: { x: 300, z: -200 } };
+    camera.position.set(-300, 5, 300);
+    h.tick(10.01);
+    assert.deepEqual(versOf([glow, core]), versions, 'camera and frame rebase together');
+    camera.position.y += 30;
+    h.tick(10.01);
+    assert.ok(posOf(glow).version > versions[0] && posOf(core).version > versions[1]);
+    h.host.state.camera.viewMix = 0;
+    h.tick(10.01);
+    assert.deepEqual([bytesOf(glow), bytesOf(core)], flat);
   } finally { disposeRoot(h.root); }
 });
 

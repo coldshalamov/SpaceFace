@@ -19,6 +19,35 @@ test('presentation lazily admits its shared body, GPU flow and parcels and dispo
   s.mode = 'menu'; updateBombPresentation(s); assert.equal(s.render.scene.children.length, 0);
   assert.equal(bombPresentationStats(s).vertices, 0); releaseBombPresentation(s);
 });
+test('chase preserves fuse and wake width without turning the warning footprint', () => {
+  const e = entity(), s = world([e]), batch = new BombPresentationBatch(s.render.scene);
+  e.data.phase = 'drift';
+  const camera = s.render.camera = new THREE.PerspectiveCamera(60, 1, .1, 1000);
+  camera.position.set(0, 4.1, 100);
+  camera.lookAt(0, 4.1, 0);
+  const draw = mix => {
+    s.camera = { viewMix: mix };
+    batch.update(s, [e], 1);
+    return batch.positions.slice(0, batch.count * 3);
+  };
+  const screenY = i => new THREE.Vector3().fromBufferAttribute(batch.positionAttribute, i).project(camera).y * 500;
+  const span = i => Math.abs(screenY(i) - screenY(i + 1));
+  try {
+    const flat = draw(0);
+    const jaw = batch.count - 7 * 6; // Two jaws followed by five wake quads.
+    assert.ok(span(jaw) < .01);
+    assert.equal(draw(1).length, flat.length);
+    assert.ok(span(jaw) > 10 && span(jaw + 6) > 10 && span(jaw + 12) > 30);
+    assert.deepEqual(draw(0), flat);
+    Object.assign(e.data, { phase: 'warning', warningAt: .5, resolveAt: 1.5 });
+    const warning = draw(0).slice(flat.length);
+    assert.ok(warning.length > 0);
+    assert.deepEqual(draw(1).slice(flat.length), warning);
+    camera.position.set(100, 4.1, -4);
+    camera.lookAt(0, 4.1, -4);
+    assert.ok(draw(.5).every(Number.isFinite) && draw(1).every(Number.isFinite));
+  } finally { batch.dispose(); }
+});
 test('field geometry is bounded, finite and stable in memory under maximum occupancy', () => {
   const entities = Array.from({ length: 30 }, (_, i) => entity(i)); const s = world(entities);
   const batch = new BombPresentationBatch(s.render.scene), positions = batch.positions, colors = batch.colors;

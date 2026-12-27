@@ -12,6 +12,7 @@
 // No clock and no game state in here. The owners (vfx.js::_updateTetherCable for the pilot's line,
 // combat/npcCableFx.js for the rest) hand in the centreline, the load and an accessibility-gated time.
 import * as THREE from 'three';
+import { faceRibbonEye } from './ribbonFacing.js';
 import {
   MASSLINE_CABLE_SEGMENT_CAPACITY, commitMasslineSurface, createMasslineRibbonSurface,
 } from './masslineCableSurface.js';
@@ -205,12 +206,8 @@ function pointOnLine(line, u, first = 1) {
 
 // Across the strip: perpendicular to its run and to the view ray, so it keeps its width in Chase.
 function faceEye(x, y, z, tx, ty, tz) {
-  at.nx = -tz; at.ny = 0; at.nz = tx;
-  if (!eye) return;
-  const vx = eye[12] - x, vy = eye[13] - y, vz = eye[14] - z;
-  const cx = ty * vz - tz * vy, cy = tz * vx - tx * vz, cz = tx * vy - ty * vx;
-  const size = Math.hypot(cx, cy, cz);
-  if (size > 1e-6) { at.nx = cx / size; at.ny = cy / size; at.nz = cz / size; }
+  if (!eye) { at.nx = -tz; at.ny = 0; at.nz = tx; return; }
+  faceRibbonEye(at, tx, ty, tz, eye[12] - x, eye[13] - y, eye[14] - z);
 }
 
 function stationAt(index, x, y, z, half, along) {
