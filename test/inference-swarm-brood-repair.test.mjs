@@ -39,12 +39,17 @@ test('native Brood explosion kills open the ordinary scoopable recovery opportun
   // not the whole wave on tick 1 — wave 1's opening pack is six bodies at this seed.
   assert.ok(engine.census().alive > 0, 'the composed opening pack landed');
   const packSize = engine.census().alive;
+  let reward, firstDeath;
+  h.bus.on('run:awardRequested', p => { if (p.reason === 'brood') reward = p.killReward; });
+  h.bus.on('swarm:broodDeathPositions', p => { firstDeath = p.deaths[0].pos; });
   engine.onExplosion({ pos: { x: 320, z: -80 }, radius: 100000, ownerId: h.player.id });
   assert.equal(engine.census().alive, 0);
   assert.equal(h.cells().length, Math.floor(packSize / swarmRepairInterval(0.2)),
     'one pack wipe offers the interval-earned, ration-bounded recovery');
   const cell = h.cells()[0];
   assert.deepEqual(cell.pos, { x: 320, z: -80 }, 'the pickup stays at the real blast receipt');
+  assert.deepEqual(reward.pos, { ...firstDeath, y: 0 }, 'the payout appears at the first earned body');
+  assert.notEqual(reward.pos.x, cell.pos.x, 'the body and the explosion have distinct origins here');
   assert.ok(Number.isFinite(cell.data.despawnAt));
   h.bus.emit('pickup:collected', { pickupId: cell.id, collectorId: h.player.id });
   assert.equal(h.player.hull, 84, 'Brood supply uses the existing 22% hull scoop');

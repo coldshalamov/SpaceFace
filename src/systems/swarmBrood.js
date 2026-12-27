@@ -386,6 +386,7 @@ export function createBroodEngine(deps = {}) {
   const killScore = new Int32Array(CAUSE_N);
   const killPosX = new Float32Array(CAUSE_N);
   const killPosZ = new Float32Array(CAUSE_N);
+  const rewardDeath = new Int32Array(CAUSE_N);
   const DIRECT_HIT_MAX = 4;
   const directHitKind = new Uint8Array(DIRECT_HIT_MAX);
   const directHitSlot = new Int32Array(DIRECT_HIT_MAX);
@@ -427,11 +428,8 @@ export function createBroodEngine(deps = {}) {
   }
 
   function noteCreditedDeath(c, familyId, key, x, z) {
-    // Prefer an earned kill as the source, even after an ambient death of the same cause.
-    if (creditedCount[c] === 0) {
-      killPosX[c] = finite(x);
-      killPosZ[c] = finite(z);
-    }
+    // The payout follows the first earned body. Recovery and blast VFX keep the cause position.
+    if (creditedCount[c] === 0) rewardDeath[c] = deathScratchCount;
     creditedCount[c]++;
     const pay = killPayFor(familyId);
     killCredits[c] += pay.credits;
@@ -4395,7 +4393,7 @@ export function createBroodEngine(deps = {}) {
       if (credits > 0 || score > 0 || xp > 0) {
         bus.emit('run:awardRequested', {
           credits, score, xp, reason: 'brood', wave,
-          killReward: killRewardOrigin(null, { x: killPosX[c], z: killPosZ[c] }, creditedCount[c], 1),
+          killReward: killRewardOrigin(null, deathScratch[rewardDeath[c]], creditedCount[c], 1),
         });
       }
     }

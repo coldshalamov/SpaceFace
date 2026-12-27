@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
-import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createRunState } from '../src/core/runState.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { mining } from '../src/systems/mining.js';
@@ -10,7 +9,7 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmChain } from '../src/systems/swarmChain.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
-function bank({ gap = 0.2, wall = false, collectEarly = false } = {}) {
+function bank({ gap = 0.2, wall = false } = {}) {
   const seed = 142;
   const sim = createSimulation({ seed, systems: [runSession, survivalRewards, swarmChain, mining] });
   try {
@@ -22,13 +21,13 @@ function bank({ gap = 0.2, wall = false, collectEarly = false } = {}) {
     noteSwarmPilotAction(state);
     const hall = ensureFoundryHall(state);
     const x = hall.at.x + (wall ? hall.halfX - 68 : 400), z = hall.at.z + 300;
-    const chips = [];
+    const chips = [], paid = [];
+    bus.on('combat:rewardPaid', p => paid.push(p));
     bus.on('entity:spawned', p => {
       const e = state.entities.get(p.id);
       if (e?.type === 'pickup' && e.data?.wallet === 'run') chips.push(e);
     });
     const start = state.run.credits;
-    const collect = chip => bus.emit('pickup:collected', { pickupId: chip.id, collectorId: state.playerId });
     for (let i = 0; i < 3; i++) {
       state.simTime = i * gap;
       state.tick = Math.round(state.simTime * 60);
@@ -39,35 +38,29 @@ function bank({ gap = 0.2, wall = false, collectEarly = false } = {}) {
       const receipt = { id: victim.id, killerId: state.playerId, simTime: state.simTime, cause: 'body_collision' };
       bus.emit('entity:killed', receipt);
       bus.emit('combat:kill', receipt);
-      assert.equal(chips.length, i + 1);
-      if (collectEarly && i === 0) collect(chips[0]);
+      assert.equal(paid.length, i + 1);
+      const payment = paid[i];
+      assert.equal(payment.victimId, victim.id);
+      assert.equal(payment.wallet, 'run');
+      assert.deepEqual(payment.pos, { x: victim.pos.x, y: 0, z });
+      assert.deepEqual(payment.vel, { x: victim.vel.x, z: victim.vel.z });
+      assert.ok(payment.credits > 0 && payment.xp > 0);
+      assert.equal(state.run.credits - start, paid.reduce((sum, p) => sum + p.credits, 0));
+      bus.emit('entity:killed', receipt);
+      assert.equal(paid.length, i + 1, 'a replayed kill cannot pay again');
     }
-    const wake = chips.map(c => {
-      const kick = consumePhysicsCommand(c)?.impulses?.[0];
-      if (!kick) return null;
-      return [Math.round(c.pos.x - x + c.vel.x + kick.x / c.mass),
-        Math.round(c.pos.z - z + c.vel.z + kick.z / c.mass)];
-    });
-    for (const chip of chips) { collect(chip); collect(chip); }
-    const value = chips.reduce((sum, c) => sum + c.data.credits, 0);
-    assert.ok(value > 0);
-    assert.equal(state.run.credits - start, value);
-    return { wake, value, ttl: chips.map((c, i) => c.data.despawnAt - i * gap) };
+    assert.equal(chips.length, 0, 'no second payout left to collect in the wake');
+    assert.equal(state.run.credits - start, paid.reduce((sum, p) => sum + p.credits, 0));
+    return paid.map(p => p.credits);
   } finally {
     sim.dispose();
   }
 }
 
-test('a triple sweeps its actual drops down the final flight path without a second payout', () => {
-  const triple = bank();
-  const singles = bank({ gap: 5 });
-  assert.deepEqual(triple.wake, [[40, 0], [80, 0], [120, 0]]);
-  assert.deepEqual(singles.wake, [null, null, null]);
-  assert.equal(triple.value, singles.value);
-  assert.deepEqual(triple.ttl, singles.ttl);
+test('a triple pays once at each kill along the flight path, just like isolated kills', () => {
+  assert.deepEqual(bank(), bank({ gap: 5 }));
 });
 
-test('the wake stops before steel and leaves claimed chips alone', () => {
-  assert.deepEqual(bank({ wall: true }).wake, [[40, 0], null, null]);
-  assert.deepEqual(bank({ collectEarly: true }).wake, [null, [80, 0], [120, 0]]);
+test('steel cannot block a kill payment or move the reward off the victim', () => {
+  assert.deepEqual(bank({ wall: true }), bank());
 });

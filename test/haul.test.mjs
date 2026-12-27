@@ -1008,9 +1008,9 @@ function startPress(h) {
 }
 
 /** A wreck, or a living Wasp (or the kind that `alive` names), on the Rope that has broken `count` more, brought to a stop. */
-async function stillHaul(t, count, { wave = 1, alive = false, ...where } = {}, more = () => ({})) {
+async function stillHaul(t, count, { wave = 1, alive = false, pack = PACK[5], ...where } = {}, more = () => ({})) {
   const h = await boot(t, spawn => ({ core: alive ? spawn.enemy(alive === true ? 'wasp_swarmer' : alive, 170, -110) : spawn.wreck(170, -110),
-    wasps: PACK[5].slice(0, count).map(([x, z]) => spawn.enemy('wasp_swarmer', count === 1 ? 170 : x, z)), ...more(spawn) }), where);
+    wasps: pack.slice(0, count).map(([x, z]) => spawn.enemy('wasp_swarmer', count === 1 ? 170 : x, z)), ...more(spawn) }), where);
   h.state.run.wave = wave;
   h.wake();
   h.tap(h.core);
@@ -1964,7 +1964,9 @@ test('a rock with ships aboard that the Breaker head splits on a slam splits int
 
 test('a small ship still goes off as it dies when it carries a haul, and a bigger one still does not', async t => {
   const fly = async (what, { kind = 'wasp_swarmer', ship = 'ship_kestrel', count = 3, thrown = false }) => {
-    const h = count ? await stillHaul(t, count, { alive: true, hall: false, ship, also: [impulseCharges] })
+    // Leave the third Wasp outside the first pair's cookoffs so the haul itself breaks all three.
+    const pack = [[157, -60], [183, -60], [170, 45]];
+    const h = count ? await stillHaul(t, count, { alive: true, hall: false, ship, pack, also: [impulseCharges] })
       : await boot(t, ({ enemy }) => ({ core: enemy(kind, 170, -110) }), { hall: false, ship, also: [impulseCharges] });
     if (!count) h.wake();
     if (thrown) { h.tap(h.core); h.run(5); }

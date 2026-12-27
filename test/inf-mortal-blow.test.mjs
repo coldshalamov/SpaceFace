@@ -6,7 +6,7 @@
 // through and out the far side with a short white core and a `mortal` contact light, handing off
 // to the overload flare as its window opens.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { vfx } from '../src/render/vfx.js';
 import test from 'node:test';
 
 import { isMortalBlowContact, resolveMortalBlowPlan } from '../src/render/vfx/mortalBlowRead.js';
@@ -94,18 +94,22 @@ test('the mortal light severity sits between an ordinary hull hit and a shield t
   assert.ok(mortal.priority > hull.priority, 'a killing blow never loses its light to an ordinary hit');
 });
 
-test('the live owner is wired: the damage handler reads the mortal blow and names its severity', () => {
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(vfx, /import \{ isMortalBlowContact, resolveMortalBlowPlan \} from '\.\/vfx\/mortalBlowRead\.js';/);
-  assert.match(vfx, /const mortal = isMortalBlowContact\(p\);/);
-  assert.match(
-    vfx,
-    /if \(reported\) \{[\s\S]{0,400}?_spawnProjectileTrailStreak/,
-    'a reported exit point draws the blow-through streak',
-  );
-  assert.match(
-    vfx,
-    /severity: mortal \? 'mortal' : 'hull'/,
-    'the contact light wears the mortal severity on the killing strike only',
-  );
+test('the damage handler draws only reported exits and reserves mortal light for the killing blow', () => {
+  const streaks = [], lights = [];
+  const owner = Object.assign(Object.create(vfx), {
+    _scene: {}, state: { playerId: 1, tick: 10, entities: new Map() },
+    _contactReceipt: () => null, _ent: () => null, _isReduced: () => false,
+    _emitJuiceCue() {}, _posFrom: p => p.pos, _spawnSprite() {}, _composeImpact: () => true,
+    _spawnProjectileTrailStreak: (...args) => streaks.push(args),
+    _emitContactLight: (_contact, _pos, _kind, options) => lights.push(options.severity),
+  });
+  const hit = { bolt: true, pos: { x: 10, z: 20 }, attackerId: 2, targetId: 3 };
+  owner._onDamage(damageReceipt({ ...hit, exitPoint: { x: 16, z: 12 } }));
+  assert.equal(streaks.length, 1);
+  assert.deepEqual(streaks[0].slice(0, 3), [16, .32, 12]);
+  assert.deepEqual(streaks[0].slice(10, 12), [.6, -.8]);
+  owner._onDamage(damageReceipt(hit));
+  assert.equal(streaks.length, 1, 'never invent an exit for a fatal hit');
+  owner._onDamage(damageReceipt({ ...hit, bolt: false, after: { hull: 4 } }));
+  assert.deepEqual(lights, ['mortal', 'mortal', 'hull']);
 });
