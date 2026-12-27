@@ -803,7 +803,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function rebuildJournalIfNeeded() {
     const journal = host.journal;
     if (!journal || !journal.needsRebuild()) return null;
-    const reason = journal.getDiagnostics ? journal.getDiagnostics().rebuildReason : null;
+    const reason = journal.getRebuildReason ? journal.getRebuildReason() : null;
     host.rebuildReasons[reason || 'unknown'] = (host.rebuildReasons[reason || 'unknown'] || 0) + 1;
     const entities = collectJournalPresentationEntities(host.state);
     const tick = Number.isSafeInteger(host.state.tick) && host.state.tick >= 0 ? host.state.tick : 0;
@@ -837,7 +837,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function isDeferredGameNewRebuild(turn = null, force = false) {
     if (force || !host.journal?.needsRebuild()) return false;
     if (turn?.bootProcessed) return false;
-    const reason = host.journal.getDiagnostics?.().rebuildReason;
+    const reason = host.journal.getRebuildReason?.();
     if (deferredNewGamePrelude !== null) {
       // Keep the prelude held across old-world step side effects (scenario
       // materialize, undock, relocation, overflow), but a real restore supersedes it.
@@ -2407,6 +2407,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           host.lastBusEmit = type;
           host.suppressedEmitTypes.set(type, (host.suppressedEmitTypes.get(type) | 0) + 1);
           try { host.bus.emit(type, payload); } finally { host.suppressedEmitTypes.set(type, host.suppressedEmitTypes.get(type) - 1); }
+          if ((type === 'game:exitToMenu' || type === 'game:startFailed') && deferredNewGamePrelude !== null) {
+            // A cancelled launch no longer waits for a boot rebuild that will not arrive.
+            deferredNewGamePrelude = null;
+            flushTurnJournalRebuild(activeTurn, { force: true });
+          }
         },
         // Stage-9 remediation: consumes the staged new-game receipt at the
         // first post-boot 'flight' transition and emits game:started once on the

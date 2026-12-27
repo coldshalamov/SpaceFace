@@ -1270,3 +1270,169 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     await worker.shutdown();
   }
 });
+
+test('an unpaired new-game prelude falls back after 60 deferred non-idle turns and publishes one roster', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('prelude-fallback', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    await worker.turn(BOOT, 0);
+    await worker.turn(FLIGHT, 0);
+    const stepped = await worker.turn([], 1);
+    const journal = host.journal;
+    const before = {
+      rebuilds: host.journalRebuildCount,
+      writeSequence: journal.getWriteSequence(),
+      stamps: tableStamps(table),
+      slot: latestSlot(table),
+      stats: { ...stepped.clockDiagnostics.lean.table },
+    };
+    assert.ok(before.slot && before.slot.rowCount > 50, 'the new game has a published roster before the prelude');
+    const prelude = await worker.turn([{ t: 'bus', seq: 10, p: { emit: 'game:new', payload: { seed: 4242 } } }], 0);
+    assert.equal(prelude.journalFullRebuild, false);
+    assert.equal(prelude.journalValid, false);
+    assert.equal(prelude.journalStart, prelude.journalEnd);
+    assert.equal(prelude.pack?.count ?? 0, 0, 'the held prelude ships an empty range');
+    assert.equal(journal.needsRebuild(), true);
+    assert.equal(journal.getRebuildReason(), 'game-new');
+    assert.equal(host.journalRebuildCount, before.rebuilds);
+    assert.deepStrictEqual(tableStamps(table), before.stamps, 'the prelude turn writes no table sequence');
+    for (const key of ['writes', 'published', 'rows', 'membership']) {
+      assert.equal(prelude.clockDiagnostics.lean.table[key], before.stats[key], `the prelude keeps table ${key}`);
+    }
+    // The prelude turn is deferred turn 1. 58 further non-idle command-only turns
+    // stay held without a table write or sequence; the 59th further (turn 60) falls back.
+    for (let i = 1; i <= 58; i++) {
+      const held = await worker.turn([{ t: 'rpc', seq: 10 + i, p: { id: `prelude-noop-${i}`, op: 'noop' } }], 0);
+      assert.equal(held.journalFullRebuild, false, `deferred turn ${i + 1} stays held`);
+      assert.equal(held.journalValid, false);
+      assert.equal(held.journalStart, held.journalEnd);
+      assert.equal(held.pack?.count ?? 0, 0);
+      assert.equal(journal.needsRebuild(), true);
+      assert.equal(journal.getRebuildReason(), 'game-new');
+      assert.equal(host.journalRebuildCount, before.rebuilds);
+      assert.equal(journal.getWriteSequence(), before.writeSequence, `deferred turn ${i + 1} appends no journal records`);
+      assert.deepStrictEqual(tableStamps(table), before.stamps, `deferred turn ${i + 1} leaves table stamps unchanged`);
+      assert.deepStrictEqual(latestSlot(table), before.slot, `deferred turn ${i + 1} leaves the prior picture`);
+      for (const key of ['writes', 'published', 'rows', 'membership']) {
+        assert.equal(held.clockDiagnostics.lean.table[key], before.stats[key],
+          `deferred turn ${i + 1} keeps table ${key}`);
+      }
+    }
+    const fallback = await worker.turn([{ t: 'rpc', seq: 80, p: { id: 'prelude-noop-fallback', op: 'noop' } }], 0);
+    assert.equal(fallback.journalFullRebuild, true, 'the 60th deferred turn falls back to the prelude rebuild');
+    assert.equal(fallback.journalValid, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.equal(journal.getRebuildReason(), null);
+    assert.equal(journal.getWriteSequence() > before.writeSequence, true);
+    assert.equal(host.journalRebuildCount, before.rebuilds + 1, 'the fallback rebuilds once');
+    assert.equal(fallback.journalStart, journal.getLastRebuildStart());
+    assert.equal(fallback.journalEnd, journal.getWriteSequence());
+    assert.ok(fallback.journalStart < fallback.journalEnd);
+    assert.equal(fallback.pack?.start, fallback.journalStart);
+    assert.equal(fallback.pack?.end, fallback.journalEnd);
+    assert.equal(fallback.clockDiagnostics.lean.table.writes, before.stats.writes + 1, 'the fallback writes the table once');
+    assert.equal(fallback.clockDiagnostics.lean.table.published, before.stats.published + 1,
+      'the fallback publishes one usable picture');
+    const after = tableStamps(table);
+    assert.equal(after.seq, before.stamps.seq + 2, 'one seqlock publication');
+    assert.equal(after.epoch, before.stamps.epoch);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > 50);
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+  } finally { await worker.shutdown(); }
+});
+
+test('a failed boot rebuild retries on game:started and publishes one usable roster with the latest range', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('failed-boot-retry', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    const journal = host.journal;
+    const realRebuild = journal.rebuildFrom;
+    journal.rebuildFrom = () => realRebuild(null, 0);
+    const boot = await worker.turn(BOOT, 0);
+    assert.equal(boot.journalFullRebuild, false, 'the failed boot rebuild ships no roster');
+    assert.equal(boot.journalValid, false);
+    assert.equal(boot.journalStart, boot.journalEnd);
+    assert.equal(boot.pack?.count ?? 0, 0);
+    assert.equal(journal.needsRebuild(), true);
+    assert.ok(journal.getRebuildFailureCount() > 0, 'the boot rebuild failure is counted');
+    assert.equal(host.journalRebuildCount, 0, 'no successful rebuild committed');
+    assert.deepStrictEqual(tableStamps(table), { seq: 0, newest: 0, epoch: 1, overflowed: 0 },
+      'the failed boot touches no table sequence');
+    assert.equal(createRenderTableReader(table).latest().slot, null, 'no stale or partial boot roster');
+    for (const key of ['writes', 'published']) {
+      assert.equal(boot.clockDiagnostics.lean.table[key], 0, `failed boot keeps table ${key}`);
+    }
+    const failuresAfterBoot = journal.getRebuildFailureCount();
+    journal.rebuildFrom = realRebuild;
+    const flight = await worker.turn(FLIGHT, 0);
+    assert.equal(host.gameStartedEmits, 1);
+    assert.equal(flight.journalFullRebuild, true, 'game:started retries the failed boot rebuild');
+    assert.equal(flight.journalValid, true);
+    assert.equal(journal.needsRebuild(), false);
+    assert.equal(journal.getRebuildReason(), null);
+    assert.equal(host.journalRebuildCount, 1, 'exactly one successful rebuild');
+    assert.equal(host.rebuildReasons['game-started'], 1);
+    assert.equal(journal.getRebuildFailureCount(), failuresAfterBoot, 'the successful retry is not another failure');
+    assert.equal(flight.journalStart, journal.getLastRebuildStart());
+    assert.equal(flight.journalEnd, journal.getWriteSequence());
+    assert.ok(flight.journalStart < flight.journalEnd);
+    assert.equal(flight.pack?.start, flight.journalStart);
+    assert.equal(flight.pack?.end, flight.journalEnd);
+    assert.equal(journal.hasRange(flight.journalStart, flight.journalEnd), true);
+    assert.equal(flight.clockDiagnostics.lean.table.writes, 1, 'the retry writes the table once');
+    assert.equal(flight.clockDiagnostics.lean.table.published, 1, 'the retry publishes one usable roster');
+    const after = tableStamps(table);
+    assert.equal(after.seq, 2);
+    assert.equal(after.epoch, 1);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > 50, 'the retry publishes the usable new-game roster');
+    assert.equal(slot.tick, host.state.tick);
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+  } finally { await worker.shutdown(); }
+});
+
+test('an unrelated rebuild after a successful boot makes game:started publish the later roster with its latest range', { timeout: 120000 }, async () => {
+  const table = createRenderTable({ capacity: 1024, shared: true });
+  const ring = createSimEventRingBuffer({ capacity: 1 << 22, shared: true });
+  const worker = await startWorker('unrelated-rebuild', { tap: true });
+  try {
+    await worker.init({ renderTable: table, eventRing: ring, combatDrawTransport: true });
+    const host = worker.module.currentWorkerHost();
+    const journal = host.journal;
+    const boot = await worker.turn(BOOT, 0);
+    assert.equal(boot.journalFullRebuild, true);
+    assert.equal(host.journalRebuildCount, 1);
+    const bootSlot = createRenderTableReader(table).latest().slot;
+    assert.ok(bootSlot && bootSlot.rowCount > 50);
+    const bootGeneration = journal.getRebuildGeneration();
+    const unrelated = await worker.turn(
+      [{ t: 'bus', seq: 20, p: { emit: 'world:playerRelocated', payload: {} } }], 0);
+    assert.equal(unrelated.journalFullRebuild, true);
+    assert.equal(journal.getRebuildGeneration(), bootGeneration + 1);
+    assert.equal(host.journalRebuildCount, 2);
+    assert.equal(host.rebuildReasons['player-relocated'], 1);
+    const flight = await worker.turn(FLIGHT, 0);
+    assert.equal(host.gameStartedEmits, 1);
+    assert.equal(flight.journalFullRebuild, true, 'game:started does not suppress the unrelated rebuild');
+    assert.equal(flight.journalValid, true);
+    assert.equal(journal.getRebuildGeneration(), bootGeneration + 2);
+    assert.equal(host.journalRebuildCount, 3, 'game:started adds exactly one rebuild');
+    assert.equal(host.rebuildReasons['game-started'], 1);
+    assert.equal(flight.journalStart, journal.getLastRebuildStart());
+    assert.equal(flight.journalEnd, journal.getWriteSequence());
+    assert.ok(flight.journalStart < flight.journalEnd);
+    assert.equal(flight.pack?.start, flight.journalStart);
+    assert.equal(flight.pack?.end, flight.journalEnd);
+    assert.equal(journal.hasRange(flight.journalStart, flight.journalEnd), true);
+    const slot = createRenderTableReader(table).latest().slot;
+    assert.ok(slot && slot.rowCount > 50, 'the later game:started roster is published');
+    assert.ok(assertRowsMatchJournal(slot, journal) > 50);
+  } finally { await worker.shutdown(); }
+});

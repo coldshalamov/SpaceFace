@@ -16,7 +16,7 @@ Work in the existing `foundation/ember-perf` checkout. This file supersedes HAND
 
 Start at `publishRenderRoster` in src/core/wholeSimBrowserWorker.js. The non-flight step and zero-step detail callers separately test a pending rebuild. Make the writer reject pending journals before changing stamps or touching active/candidate tables. Remove redundant caller guards only after testing. Preserve the host's beforePublish hold, Continue error receipt, sealed restore, stopped clock and scheduled-step accounting. Test pending -> failed -> recovered, zero-step repair, deferred boot and a replacement table. No new sequence or stale picture while held, exactly one usable publication on recovery. Extend lean-transport-worker and local-combat-publication.
 
-## F02 [ ] Make launch and rebuild ownership explicit - A1, R8
+## F02 [x] Make launch and rebuild ownership explicit - A1, R8
 
 Trace game:new -> newGameBoot -> game:started through coreSystem, laneSimulationService and presentationJournal. Replace the host's read of getDiagnostics().rebuildReason for control flow with direct owner state. Check the 60-turn fallback, cancelled launch, duplicate prelude, unrelated rebuild, failed boot, next launch and Continue during a hold. Scope suppression to the matching boot so it cannot suppress a later rebuild. Keep single successful rebuild and latest retained range. Use startup-journal, lean-transport-worker and local-combat-publication. Preserve failures from F01.
 

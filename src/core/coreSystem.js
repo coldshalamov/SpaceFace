@@ -492,6 +492,15 @@ export const core = {
     this._presentationJournalUnsubscribes = [];
 
     const state = this.state, bus = this.bus;
+    let privateSpawnEpoch = {};
+    let newGameRebuildRequested = false;
+    let newGameRebuildGeneration = -1;
+    let newGameRebuildFailures = -1;
+    const clearNewGameRebuildExpectation = () => {
+      newGameRebuildRequested = false;
+      newGameRebuildGeneration = -1;
+      newGameRebuildFailures = -1;
+    };
     const publishPresentation = (method, entity) => {
       const journal = this.presentationJournal;
       if (!journal || typeof journal[method] !== 'function') return 0;
@@ -514,8 +523,6 @@ export const core = {
     };
     this._publishPresentation = publishPresentation;
 
-    let privateSpawnEpoch = {};
-    let newGameRebuildRequested = false;
     const constructEntity = (spec, fence = null) => {
       const e = makeEntity(spec, state.transforms);
       try {
@@ -853,7 +860,7 @@ export const core = {
       }),
       bus.on('entity:spawnRequest', ({ spec }) => spawnEntity(spec)),
       bus.on('ship:appearanceChanged', ({ id }) => markEntityVisualChanged(id)),
-      bus.on('save:restoring', () => {privateSpawnEpoch={};newGameRebuildRequested=false;clearDeferredSpawnJobs();requestPresentationRebuild('save-restoring');}),
+      bus.on('save:restoring', () => {privateSpawnEpoch={};clearNewGameRebuildExpectation();clearDeferredSpawnJobs();requestPresentationRebuild('save-restoring');}),
       // Hard sector exits retire the decoration queue too: a job captured old-sector
       // markers, and the marker row is what rematerializes the body on the next enter.
       // Continuous membership handoffs keep the world (and the queue) intact.
@@ -864,18 +871,44 @@ export const core = {
       // first preStep cannot invent a multi-day day:tick from _lastDay still sitting at 0.
       bus.on('save:loaded', () => {
         this.syncDayBoundaryFromSimTime(state);
-        newGameRebuildRequested = false;
+        clearNewGameRebuildExpectation();
         requestPresentationRebuild('save-loaded');
       }),
+      bus.on('game:exitToMenu', clearNewGameRebuildExpectation),
+      bus.on('game:startFailed', clearNewGameRebuildExpectation),
       // A same-sector teleport (world.relocatePlayerInSector) writes pos and prevPos together, so
       // the per-tick recordTransformIfChanged never sees it, and the render pose blend has no
       // continuous source across it. A parked hull stayed at the old spot with the camera on it
       // (measured: Helios capture 1915 WU from the sim pose for 55 s). Re-seed like a sector entry.
       bus.on('world:playerRelocated', () => requestPresentationRebuild('player-relocated')),
-      bus.on('game:new', () => { privateSpawnEpoch = {}; newGameRebuildRequested = true; clearDeferredSpawnJobs(); requestPresentationRebuild('game-new'); }),
-      bus.on('game:newGame', () => { privateSpawnEpoch = {}; newGameRebuildRequested = true; clearDeferredSpawnJobs(); requestPresentationRebuild('game-new'); }),
+      bus.on('game:new', () => {
+        privateSpawnEpoch = {};
+        clearNewGameRebuildExpectation();
+        clearDeferredSpawnJobs();
+        requestPresentationRebuild('game-new');
+      }),
+      bus.on('game:newGame', () => {
+        privateSpawnEpoch = {};
+        clearDeferredSpawnJobs();
+        requestPresentationRebuild('game-new');
+        // Scope game:started suppression to this boot's one successful rebuild.
+        // A pending/failed attempt, or an extra rebuild after a later request, must
+        // reach game:started instead of being swallowed by an old expectation.
+        const journal = this.presentationJournal;
+        newGameRebuildRequested = true;
+        newGameRebuildGeneration = journal?.getRebuildGeneration?.() ?? -1;
+        newGameRebuildFailures = journal?.getRebuildFailureCount?.() ?? -1;
+      }),
       bus.on('game:started', () => {
-        if (newGameRebuildRequested) { newGameRebuildRequested = false; return; }
+        const journal = this.presentationJournal;
+        const pending = journal?.needsRebuild?.() === true;
+        const generation = journal?.getRebuildGeneration?.() ?? -1;
+        const failures = journal?.getRebuildFailureCount?.() ?? -1;
+        const matched = newGameRebuildRequested && !pending
+          && generation === newGameRebuildGeneration + 1
+          && failures === newGameRebuildFailures;
+        clearNewGameRebuildExpectation();
+        if (matched) return;
         requestPresentationRebuild('game-started');
       }),
     );
