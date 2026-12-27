@@ -532,12 +532,14 @@ const FLAME_FAN = weaponRecipe({
 const BANK_STREAM = weaponRecipe({
   family: 'stream', variant: 'bank-stream',
   muzzle: {
-    life: 0.065, width: 0.92, height: 2.35, bore: true, boreLife: 0.11,
-    haze: 0.1, lightPeak: 1.9, lightDistance: 11,
+    // A flash per round, gone before the next one: it strobes.
+    life: 0.05, width: 1.7, height: 5.2, bore: true, boreLife: 0.11,
+    haze: 0.1, lightPeak: 3.4, lightDistance: 16,
   },
   flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
-    dashLength: 12.6, width: 0.78, intensity: 2.5, pixelFloor: 10,
+    // Rounds fly 25 WU apart at full rate. The bolt fills most of the gap, so the eye joins them up.
+    dashLength: 21, width: 1.25, intensity: 3.4, pixelFloor: 10,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
   shield: { life: 0.1, haze: 0.18 },

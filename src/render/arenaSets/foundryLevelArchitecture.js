@@ -177,7 +177,8 @@ function crackedColumnRows(o, rows) {
   const { x, z } = o.local, w = o.halfX * 2, h = o.top - FLOOR, drum = h / 2 - 1.8;
   for (const s of [-1, 1]) {
     const y = FLOOR + h / 2 + s * (h / 4 + 0.6);
-    rows.push([x, y, z, w, drum, w, LEVEL_COLORS.concrete, 0, STEEL.rolled, STEEL.column]);
+    // Panelled on every face: once it is over, any of them can be the one on top.
+    rows.push([x, y, z, w, drum, w, LEVEL_COLORS.concrete, 0, STEEL.column, STEEL.column]);
     rows.push([x, y - s * (drum / 2 - 1.6), z, w + 1.6, 4, w + 1.6, 0x803829, 0, STEEL.strap, STEEL.tooth]);
   }
   rows.push([x, FLOOR + h / 2, z, w - 5, 3.4, w - 5, 0x3a211c, 0, STEEL.column, STEEL.tooth]);
