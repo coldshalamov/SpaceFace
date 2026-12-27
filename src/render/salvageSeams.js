@@ -1,5 +1,6 @@
 import { Matrix4, Vector3 } from 'three';
 import { SALVAGE_LAMP_TEARS } from './salvageLamp.js';
+import { matchesPresentedOwner } from './worldObjectPicking.js';
 
 const mounts = new WeakMap();
 const toHull = new Matrix4(), leafToHull = new Matrix4(), sample = new Vector3();
@@ -34,6 +35,8 @@ function fit(root, hull, state) {
   let cut = null, remaining = 288;
   hull.traverseVisible(node => {
     if (!node.isMesh || node.isInstancedMesh || node.material?.transparent || node.material?.visible === false
+        || node.material?.colorWrite === false || node.userData?.authoredResolvingMarker
+        || node.name === 'AuthoredResolvingStandIn'
         || node.userData?.spacefaceSocket || node.userData?.resolvingMarker === true) return;
     const p = node.geometry?.attributes?.position;
     if (!p?.count || p.itemSize < 3) return;
@@ -84,14 +87,20 @@ function fit(root, hull, state) {
 // The scratch lives with the view. Three world coordinates already include
 // the frame origin. An unavailable authoring boundary must not throw
 // free-floating sparks into a player's approach.
-export function salvageSeams(root) {
+export function salvageSeams(root, budget = null) {
   if (!root?.isObject3D) return null;
   if (!root.visible || root.userData.pipelinesPending) return false;
   const hull = root.userData.hull || root;
-  if (hull.visible === false || (hull !== root && !hull.parent)) return false;
+  for (let node = hull; node !== root; node = node.parent) {
+    if (!node || node.visible === false) return false;
+  }
   const state = root.userData.authoredAssetState;
   let record = mounts.get(root);
   if (!record || record.hull !== hull || record.state !== state || record.shape !== hull.children.length) {
+    if (budget) {
+      if (!budget.remaining) return false;
+      budget.remaining--;
+    }
     record = fit(root, hull, state);
   }
   let live = false;
@@ -99,7 +108,7 @@ export function salvageSeams(root) {
     const { node, parent, world } = link;
     if (node.parent !== (parent?.node ?? null) || (link.geometry && node.geometry !== link.geometry)) {
       mounts.delete(root);
-      return salvageSeams(root);
+      return salvageSeams(root, budget);
     }
     link.visible = node.visible && parent?.visible !== false && node.material?.visible !== false;
     if (!link.visible) continue;
@@ -115,4 +124,33 @@ export function salvageSeams(root) {
     }
   }
   return live ? record.points : false;
+}
+
+// Reuse the work lamp's six torn lips. The winning plate carries the
+// outlet AND its exhaust axis. Only the position crosses the frame origin.
+export function wreckMountRoot(state, wreck) {
+  const meshes = state.render?.meshes;
+  const root = meshes ? meshes.get(wreck.id) : wreck.view?.root;
+  if (!root?.isObject3D) return meshes ? false : null;
+  return root.visible && !root.userData.pipelinesPending && matchesPresentedOwner(root, wreck) ? root : false;
+}
+
+const outlet = new Vector3(), axis = new Vector3();
+export function wreckOutlet(state, wreck, angle, membrane, budget = null, preferCut = true) {
+  const root = wreckMountRoot(state, wreck);
+  if (!root) return root;
+  const points = salvageSeams(root, budget);
+  if (!points) return false;
+  let lip, best = -Infinity;
+  for (const point of points) {
+    if (!point?.mount.visible) continue;
+    const score = Math.cos(point.angle - angle) + (preferCut && point.mount.node.material?.userData?.hulkCut ? 3 : 0);
+    if (score > best) { lip = point; best = score; }
+  }
+  if (!lip) return false;
+  outlet.copy(lip).applyMatrix4(lip.mount.frame);
+  axis.copy(lip).transformDirection(lip.mount.frame);
+  if (membrane) membrane.toGlobal(outlet, outlet);
+  outlet.dx = axis.x; outlet.dy = axis.y; outlet.dz = axis.z;
+  return outlet;
 }

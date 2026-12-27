@@ -182,6 +182,21 @@ test('one immediate bonus per 12 kills, no missed streaks or floor pickups', () 
   assert.equal(h.emitted.some(e => e.event === 'swarm:dropDropped'), false);
 });
 
+test('a raised offer keeps its height from spawn through chime and collection, floor receipts stay planar', () => {
+  const h = boot();
+  for (const y of [-22, 0, 13]) {
+    h.emitted.length = 0;
+    h.bus.emit('swarm:dropRequested', { dropId: 'magnet', pos: { x: 20, y, z: 0 } });
+    const [offer] = liveDrops(h);
+    const expected = y ? { x: 20, y, z: 0 } : { x: 20, z: 0 };
+    assert.deepEqual(offer.pos, expected);
+    assert.deepEqual(h.emitted.find(e => e.event === 'swarm:dropDropped').payload.pos, expected);
+    assert.deepEqual(h.emitted.find(e => e.event === 'audio:cue' && e.payload.id === 'sfx_vent_chime').payload.position, expected);
+    h.bus.emit('pickup:collected', { pickupId: offer.id, collectorId: h.player.id, kind: SWARM_DROP_KIND });
+    assert.deepEqual(h.emitted.find(e => e.event === 'swarm:dropCollected').payload.pos, expected);
+  }
+});
+
 test('a Black Friday offer remains an optional floor item with its original TTL', () => {
   const h = boot();
   h.bus.emit('swarm:dropRequested', { dropId: 'magnet', pos: { x: 20, z: 0 } });

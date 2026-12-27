@@ -18,6 +18,7 @@ import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
+import { combatEventPosition } from '../combat/combatEventPosition.js';
 import { isRunCombatant, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isHostileToPlayer } from './scanner.js';
 import { SWARM_BROOD_MAX } from '../data/swarmBrood.js';
@@ -243,7 +244,7 @@ export const swarmDrops = {
     const spawned = helpers.spawnEntity({
       type: 'pickup',
       name: dropDef.name,
-      pos: { x: pos.x, z: pos.z },
+      pos: combatEventPosition(pos),
       vel: vel || { x: 0, z: 0 },
       radius: 5,
       mass: 0.1,
@@ -268,13 +269,13 @@ export const swarmDrops = {
       wave: run.wave,
       dropId: dropDef.id,
       name: dropDef.name,
-      pos: { x: pos.x, z: pos.z },
+      pos: combatEventPosition(pos),
       ttl: SWARM_DROP_TTL_S,
       ...(reason ? { reason } : {}),
     });
     this._emit('audio:cue', {
       id: 'sfx_vent_chime',
-      position: { x: pos.x, z: pos.z },
+      position: combatEventPosition(pos),
       gain: 0.35,
       rate: 1.1,
     });
@@ -364,7 +365,7 @@ export const swarmDrops = {
       id: entity?.id ?? null,
       automatic: !entity,
       durationS: dropDef.durationS,
-      pos: pos && { x: pos.x, z: pos.z },
+      pos: pos && combatEventPosition(pos),
       dropId: dropDef.id,
       name: dropDef.name,
       wave: run.wave,

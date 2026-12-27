@@ -274,6 +274,60 @@ const bearings = sparks => sparks.map(s => Math.atan2(s.vz, s.vx));
 const speeds = sparks => sparks.map(s => Math.hypot(s.vx, s.vz));
 const within = (values, low, high) => values.every(v => v >= low - 1e-6 && v <= high + 1e-6);
 
+test('wreck coolant follows the torn plate through drift, frame origin and occupant handoff', () => {
+  const { state, system } = haulStage();
+  const wreck = { id: 2, type: 'wreck', alive: true, occupantGeneration: 4,
+    pos: { x: 1020, y: 45, z: 2000 }, radius: 9, data: { killedAt: 1.9 } };
+  state.entities.set(2, wreck);
+  state.entityList = [...state.entities.values()];
+  const root = new THREE.Group();
+  root.position.set(20, 45, 0);
+  root.rotation.set(.2, 1.3, -.4);
+  root.scale.set(2, 1, .7);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), new THREE.MeshBasicMaterial());
+  plate.position.x = 7;
+  root.add(plate);
+  root.userData.presentationOccupantGeneration = 4;
+  state.render.meshes = new Map([[2, root]]);
+  const sprites = [], embers = [];
+  system._spawnSprite = (...args) => sprites.push(args);
+  system._leanEffects.spawnEmber = (...args) => embers.push(args);
+  try {
+    assert.equal(system._updateWreckWisps(), 1);
+    const [, x, y, z] = sprites[0];
+    const local = plate.worldToLocal(new THREE.Vector3(x - 1000, y, z - 2000));
+    assert.ok(new THREE.Vector3(Math.abs(local.x), Math.abs(local.y), Math.abs(local.z))
+      .distanceTo(new THREE.Vector3(1, 1.5, 2)) < 1e-6);
+    assert.deepEqual(sprites[1].slice(1, 4), [x, y, z]);
+    assert.deepEqual(embers[0].slice(0, 3), [x - 1000, y - .1, z - 2000]);
+    assert.equal(system._updateWreckWisps(), 0);
+    wreck.occupantGeneration++;
+    assert.equal(system._updateWreckWisps(), 0, 'stale mesh must stay dark');
+    root.userData.presentationOccupantGeneration++;
+    plate.visible = false;
+    assert.equal(system._updateWreckWisps(), 0);
+    plate.visible = true;
+    plate.position.y += 8;
+    sprites.length = 0;
+    assert.equal(system._updateWreckWisps(), 1, 'fresh occupant can vent in the same time slot');
+    const expected = plate.localToWorld(local);
+    assert.ok(expected.distanceTo(new THREE.Vector3(sprites[0][1] - 1000, sprites[0][2], sprites[0][3] - 2000)) < 1e-6);
+  } finally { plate.geometry.dispose(); plate.material.dispose(); }
+});
+
+test('dying sputter uses the mounted nozzle and carries its vertical direction and velocity', () => {
+  const { system } = haulStage();
+  const streaks = [];
+  system._c0 = new THREE.Color(); system._c1 = new THREE.Color();
+  system._trailSocketWorldPose = () => ({ x: 1010, y: -20, z: 2020, forwardX: -.8, forwardY: .6, forwardZ: 0 });
+  system._spawnProjectileTrailStreak = (...args) => streaks.push(args);
+  system._emitDyingSputter({ id: 2, pos: { x: 1000, y: -30, z: 2000 }, vel: { x: 0, y: 5, z: 0 } });
+  assert.equal(streaks.length, 3);
+  for (const streak of streaks) assert.deepEqual(streak.slice(0, 3), [1010, -20, 2020]);
+  assert.equal(streaks[1][14], .6);
+  assert.equal(streaks[1][13], 19 * .6 + 3);
+});
+
 test('every haul event crosses from the simulation worker to the page whole', () => {
   for (const [name, payload] of Object.entries(HAUL_EVENTS)) {
     const wire = projectBridgeEvent(name, payload);

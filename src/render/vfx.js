@@ -82,7 +82,7 @@ import {
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
-import { resolveFunnelMoteStream, spiralMoteWithinDraw } from './pickupMotionPresentation.js';
+import { drawLootWake } from './vfx/lootWake.js';
 import { notePresentationFrame } from './worldFrame.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import {
@@ -115,8 +115,6 @@ import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
 import { readOwnedExceptionalSpeed } from './velocityLanguage.js';
 import {
-  lootMagnetFocusDelta,
-  shouldDrawLootMagnetTrail,
   shouldDrawTableVfx,
   tableLookAtDelta,
   tableLookAtOrigin,
@@ -440,7 +438,7 @@ import {
   salvageLampLive,
   writeSalvageLampQuads,
 } from './salvageLamp.js';
-import { salvageSeams } from './salvageSeams.js';
+import { salvageSeams, wreckMountRoot, wreckOutlet } from './salvageSeams.js';
 import {
   resolveStormCrossingBeat,
   stormStaticTickPlan,
@@ -1009,20 +1007,7 @@ const DOCTRINE_TELL_KIND = Object.freeze({
 // 30 ticks @ 60 Hz = 0.5s; floor keeps a readable window even if payload omits durationTicks.
 const DOCTRINE_TELL_MIN_LIFE = 0.5;
 const DOCTRINE_TELL_PULSE = 0.11;
-
-
-// Optional subsystem cadence (Hz) for EMISSION and re-plans only; anything that moves runs every frame.
-// The player Hitch continuous plume is intentionally NOT cadence-gated: it is ship-attached
-// nozzle geometry, and lagging pose updates at high speed creates a ghosted double thruster.
-// Loot magnet comet trails. The magnet itself is real physics (src/systems/mining.js: range 420,
-// accel 900 wu/s², velocity-inheriting homing) and it already works — but a drop flying home looked
-// like a small drifting rock, so the single most repeated reward in the game read as nothing. This
-// draws it as light. Fully asleep when nothing is homing.
-// Tractor physics still reaches 420–780 WU. Trails only paint on the live table, and never
-// farther than TABLE_LOOT_MAGNET_CAP_WU even on a zoomed-out wide lens. Off-table pull stays
-// real and dim. The tractor cap is player-centered; the glass cull uses the live look-at.
-const _lootMagnetFocusScratch = { x: 0, z: 0 };
-const _lootMagnetMotePosScratch = { x: 0, z: 0 };
+const _lootIntakePose = { x: 0, y: 0, z: 0, rot: 0 };
 const _tableLookAtScratch = { x: 0, z: 0 };
 const _shockwavePose = { x: 0, y: 0, z: 0, rot: 0 };
 // Weapon-scar identity scratch: parse the striking weapon's core color once per noted hit.
@@ -1036,7 +1021,7 @@ const WRECK_WISP_INTERVAL_S = 2.4;
 const WRECK_WISP_MAX_TRACKED = 64;
 // Wreck aftermath scratch: one picture per emitted wisp (wreckAftermathState writes it).
 const _wreckBurnScratch = { burn: 0, smoke: 0, vent: 1 };
-const _funnelMoteScratch = { cycle: 0, angle: 0 };
+const _wispFits = { remaining: 0 };
 const _veinPatternScratch = {
   axisAngle: 0,
   swell: 0,
@@ -1162,7 +1147,6 @@ function writeArcadeSpawnSpec(
   spec.endColor = endColor;
   return spec;
 }
-const LOOT_MAGNET_MIN_SPEED = 26;        // wu/s; below this a drop is drifting, not being pulled
 const LOOT_MAGNET_MAX_TRAILED = 24;      // hard cap on simultaneously trailed drops
 // A swarm repair cell pulls the repair verb's mint thread (actionVfx 'beam:repaired', 0x84ffd2):
 // the one drop that buys hull back never wakes as cargo amber, credit gold or pod green.
@@ -5650,7 +5634,10 @@ export const vfx = {
           const side = explosionPattern01(serial, 'ignition', d.fireIndex, 91) < 0.5 ? -1 : 1;
           const seamAngle = heading + side * (Math.PI * 0.5)
             + explosionPatternSigned(serial, 'ignition', d.fireIndex, 92) * 0.55;
-          const outAngle = seamAngle + explosionPatternSigned(serial, 'ignition', d.fireIndex, 93) * 0.34;
+          const lip = wreckOutlet(this.state, wreck, seamAngle - heading, this._frameMembrane);
+          if (lip === false) continue;
+          const outAngle = (lip ? Math.atan2(lip.dz, lip.dx) : seamAngle)
+            + explosionPatternSigned(serial, 'ignition', d.fireIndex, 93) * 0.34;
           const ox = Math.cos(seamAngle), oz = Math.sin(seamAngle);
           const vx = wreck.vel && Number.isFinite(wreck.vel.x) ? wreck.vel.x : 0;
           const vz = wreck.vel && Number.isFinite(wreck.vel.z) ? wreck.vel.z : 0;
@@ -5658,13 +5645,14 @@ export const vfx = {
           const px = wreck.pos.x + ox * r * (0.34 + explosionPattern01(serial, 'ignition', d.fireIndex, 94) * 0.22);
           const pz = wreck.pos.z + oz * r * (0.34 + explosionPattern01(serial, 'ignition', d.fireIndex, 95) * 0.22);
           const outward = (4 + explosionPattern01(serial, 'ignition', d.fireIndex, 96) * 8) * tierScale;
-          this._spawnSprite(SPR_COMBUSTION, px, -0.42, pz,
+          const horizontal = lip ? Math.hypot(lip.dx, lip.dz) : 1;
+          this._spawnSprite(SPR_COMBUSTION, lip?.x ?? px, lip?.y ?? ((wreck.pos.y || 0) - .42), lip?.z ?? pz,
             0.20 + progress * 0.10,
             r * 0.09 * tierScale, r * (0.24 + progress * 0.12) * tierScale,
             0.48 + progress * 0.18, 0, progress > 0.85 ? '#fff0bd' : '#ff8f32',
-            vx * 0.58 + Math.cos(outAngle) * outward,
-            vz * 0.58 + Math.sin(outAngle) * outward,
-            2.25, outAngle);
+            vx * 0.58 + Math.cos(outAngle) * outward * horizontal,
+            vz * 0.58 + Math.sin(outAngle) * outward * horizontal,
+            2.25, outAngle, undefined, (wreck.vel?.y || 0) * .58 + (lip?.dy || 0) * outward);
         }
       }
     }
@@ -5674,16 +5662,40 @@ export const vfx = {
   _emitDyingSputter(wreck) {
     const r = Math.max(2, wreck.radius || 4);
     const heading = Number.isFinite(wreck.rot) ? wreck.rot : 0;
-    const bx = -Math.cos(heading), bz = -Math.sin(heading);
+    const root = wreckMountRoot(this.state, wreck);
+    if (root === false) return;
+    // A detached view can still carry the previous hull's socket cache.
+    let nozzle = null;
+    if (!wreck.view?.root) nozzle = this._trailSocketWorldPose(wreck);
+    else if (wreck.view.root === root) {
+      const queried = this._queryBodySockets(wreck, BODY_SOCKET_ROLES.PLUME);
+      if (queried?.length) nozzle = this._trailSocketPoseFromObject(queried[0], null);
+      // Empty socket markers may hide themselves. Their parent plate must
+      // still be mounted and visible, including after a stage change.
+      if (!nozzle) for (const socket of this._trailSocketObjects(wreck)) {
+        let node = socket.parent;
+        while (node && node !== root && node.visible) node = node.parent;
+        if (node !== root) continue;
+        nozzle = this._trailSocketPoseFromObject(socket, wreck.view);
+        if (nozzle) break;
+      }
+    }
+    const stern = nozzle || wreckOutlet(this.state, wreck, Math.PI, this._frameMembrane, null, false);
+    if (stern === false) return;
+    const bx = nozzle?.forwardX ?? stern?.dx ?? -Math.cos(heading);
+    const bz = nozzle?.forwardZ ?? stern?.dz ?? -Math.sin(heading);
+    const dy = nozzle?.forwardY ?? stern?.dy ?? 0;
+    const horizontal = Math.hypot(bx, bz);
     this._c0.set('#ff9a3c'); this._c1.set('#3a1c08');
     for (let k = 0; k < 3; k++) {
       const a = Math.atan2(bz, bx) + (k - 1) * 0.55;
       const sp = 14 + k * 5;
-      const dx = Math.cos(a), dz = Math.sin(a);
+      const dx = Math.cos(a) * horizontal, dz = Math.sin(a) * horizontal;
       this._spawnProjectileTrailStreak(
-        wreck.pos.x + bx * r * 0.7, 0.4, wreck.pos.z + bz * r * 0.7,
+        stern?.x ?? wreck.pos.x + bx * r * 0.7, stern?.y ?? ((wreck.pos.y || 0) + .4), stern?.z ?? wreck.pos.z + bz * r * 0.7,
         0.16, 0.10, 0.75, 0.9, '#ffb35c',
         dx * sp + (wreck.vel ? wreck.vel.x * 0.6 : 0), dz * sp + (wreck.vel ? wreck.vel.z * 0.6 : 0), dx, dz,
+        undefined, dy * sp + (wreck.vel?.y || 0) * .6, dy,
       );
     }
   },
@@ -11320,69 +11332,14 @@ export const vfx = {
     }
     const tableWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
     const now = worldNowFor(state);
-    const burst = this._burst || 1;
+    const bay = readPresentedPose(player, state, _lootIntakePose);
     let drawn = 0;
     for (let pass = 0; pass < 2 && drawn < LOOT_MAGNET_MAX_TRAILED; pass++) {
       const list = pass === 0 ? pickups : payloads;
       // Unindexed fallback returns the same entityList for both buckets — one pass covers it.
       if (list === pickups && pass === 1) break;
       for (let i = 0; i < list.length && drawn < LOOT_MAGNET_MAX_TRAILED; i++) {
-      const e = list[i];
-      if (!e || !e.alive || (e.type !== 'pickup' && e.type !== 'payload') || !e.pos) continue;
-      const vx = e.vel?.x || 0, vz = e.vel?.z || 0;
-      if (vx * vx + vz * vz < LOOT_MAGNET_MIN_SPEED * LOOT_MAGNET_MIN_SPEED) continue;
-      const pdx = e.pos.x - player.pos.x, pdz = e.pos.z - player.pos.z;
-      const focus = lootMagnetFocusDelta(state, player.pos, e.pos, _lootMagnetFocusScratch);
-      if (!shouldDrawLootMagnetTrail(pdx, pdz, focus.x, focus.z, tableWu)) continue;
-      const speed = Math.hypot(vx, vz);
-      if (speed < LOOT_MAGNET_MIN_SPEED) continue;
-      drawn++;
-
-      const col = lootTrailColorFor(e);
-      // Closing hard reads hotter and longer: the trail is a speed gauge you never have to read.
-      const rush = Math.min(1, speed / 260);
-      const roll = Math.atan2(vz, vx);
-      const stretch = 1.5 + rush * 2.0;
-
-      // Head: a small white-cored spark riding the drop itself.
-      this._spawnSprite(SPR_FLASH, e.pos.x, 1.2, e.pos.z,
-        0.16 + rush * 0.10, 1.5 + rush * 1.3, 0.5,
-        0.55 + rush * 0.35, 0.0, '#ffffff', vx * 0.35, vz * 0.35,
-        Math.min(3.5, stretch), roll);
-      // Tail: a coloured streak laid down behind it, drifting slower so it reads as a wake.
-      this._spawnSprite(SPR_FLASH, e.pos.x - vx * step * 1.4, 1.1, e.pos.z - vz * step * 1.4,
-        0.24 + rush * 0.16, 1.1 + rush * 1.9, 0.35,
-        0.30 + rush * 0.28, 0.0, col, vx * 0.18, vz * 0.18,
-        Math.min(3.5, stretch * 1.25), roll);
-      // A couple of trailing embers so the wake has grain rather than being one clean smear.
-      if (burst > 0.7) {
-        this._c0.set('#ffffff'); this._c1.set(col);
-        const jitter = (Math.random() - 0.5) * 8;
-        this._spawnParticle(
-          e.pos.x - vx * step, e.pos.z - vz * step,
-          vx * 0.22 - vz * 0.02 + jitter, vz * 0.22 + vx * 0.02 + jitter,
-          0.22 + Math.random() * 0.16, 0.9 + rush * 0.7, 0.0,
-          this._c0, this._c1, 2.4, 1.1, 0, roll, 0.7 + rush * 0.5,
-        );
-        // Gravimetric funnel mote. The spiral sits on the live table disc, not a fixed
-        // 200 WU ring that stays up after the glass has shrunk. Phase is still the drop id
-        // plus sim time (resolveFunnelMoteStream); velocity aims at the bay.
-        const mote = resolveFunnelMoteStream(e.id, Number.isFinite(now) ? now : 0, _funnelMoteScratch);
-        const t = mote.cycle;
-        const spiralR = (1 - t) * 3.5;
-        const mx = e.pos.x - pdx * t + Math.cos(mote.angle) * spiralR;
-        const mz = e.pos.z - pdz * t + Math.sin(mote.angle) * spiralR;
-        _lootMagnetMotePosScratch.x = mx;
-        _lootMagnetMotePosScratch.z = mz;
-        const moteFocus = lootMagnetFocusDelta(state, player.pos, _lootMagnetMotePosScratch, _lootMagnetFocusScratch);
-        if (spiralMoteWithinDraw(moteFocus.x, moteFocus.z, tableWu)) {
-          const dl = Math.hypot(pdx, pdz) || 1;
-          this._spawnSprite(SPR_FLASH, mx, 1.0, mz,
-            0.22, 0.55, 0.18, 0.5, 0.0, col,
-            (-pdx / dl) * 36, (-pdz / dl) * 36,
-            1.4, mote.angle);
-        }
-      }
+        if (drawLootWake(this, list[i], player, bay, now, step, tableWu, SPR_FLASH, lootTrailColorFor)) drawn++;
       }
     }
     this._lootMagnetLive = drawn;
@@ -11423,6 +11380,7 @@ export const vfx = {
     if (!player || !player.pos) return 0;
     const wrecks = indexedTypeScan(state, 'wrecks');
     const slots = this._wreckWispSlots || (this._wreckWispSlots = new Map());
+    _wispFits.remaining = 4;
     const simTime = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (this._t || 0);
     const tableWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
     const drawSq = tableWu * tableWu;
@@ -11436,42 +11394,51 @@ export const vfx = {
       const h = hashVfxId(e.id);
       const phase = ((h & 0xffff) / 0xffff) * WRECK_WISP_INTERVAL_S;
       const slot = Math.floor((simTime + phase) / WRECK_WISP_INTERVAL_S);
-      if (slots.get(e.id) === slot) continue;
-      slots.set(e.id, slot);
+      const previous = slots.get(e.id);
+      if (previous?.slot === slot && previous.generation === e.occupantGeneration) continue;
+      const angle = (((h >>> 16) & 0xff) / 255) * Math.PI * 2;
+      const lip = wreckOutlet(state, e, angle, this._frameMembrane, _wispFits);
+      if (lip === false) continue;
+      const receipt = previous || {};
+      receipt.slot = slot;
+      receipt.generation = e.occupantGeneration;
+      if (!previous) slots.set(e.id, receipt);
       // A wreck the sim stamped as freshly killed burns and smokes at the breach, then cools
       // into the cold husk that only vents (wreckAftermathState shapes the envelopes; killedAt
       // is the sim's own kill-time truth). Unstamped set dressing stays cold, as before.
       const ageS = resolveWreckAgeS(e.data, simTime);
       const pic = wreckBurnPicture(ageS, _wreckBurnScratch);
-      const a = (((h >>> 16) & 0xff) / 255) * Math.PI * 2;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
+      const a = lip ? Math.atan2(lip.dz, lip.dx) : angle;
+      const ca = lip?.dx ?? Math.cos(a);
+      const sa = lip?.dz ?? Math.sin(a);
+      const up = lip?.dy ?? 0;
       const breach = (e.radius || 6) * 0.5;
       const rs = Math.min(2.2, Math.max(0.7, (e.radius || 6) / 8));
-      const bx = e.pos.x + ca * breach;
-      const bz = e.pos.z + sa * breach;
+      const bx = lip?.x ?? e.pos.x + ca * breach;
+      const by = lip?.y ?? ((e.pos.y || 0) + .5);
+      const bz = lip?.z ?? e.pos.z + sa * breach;
       const wobble = () => (Math.random() - 0.5) * 1.2;
       // The pressure vent was always here: pale gas drifting outward as the hull cools.
       this._spawnSprite(SPR_PUFF,
-        bx, 0.5, bz,
+        bx, by, bz,
         1.6, 0.9, 3.6, 0.20, 0.0, '#cfe8ff',
-        ca * 1.6 + wobble(), sa * 1.6 + wobble());
+        ca * 1.6 + wobble(), sa * 1.6 + wobble(), 1, null, undefined, up * 1.6);
       // The fire of one aboard a haul is out while it hangs there.
       if (pic.burn > 0.02 && !this._isHauled(e)) {
         // Open flame: a combustion body licking out along the breach azimuth. SPR_COMBUSTION
         // carries its own accessibility scaling inside _spawnSprite — no extra dimming here.
         this._spawnSprite(SPR_COMBUSTION,
-          bx, 0.5, bz,
+          bx, by, bz,
           0.7 + Math.random() * 0.7, (0.9 + 0.5 * pic.burn) * rs, 3.2 * rs,
           0.55 * pic.burn, 0, '#ff8a3c',
-          ca * 2.2, sa * 2.2, 1.3, a);
+          ca * 2.2, sa * 2.2, 1.3, a, undefined, up * 2.2);
         // Dark smoke — normal-blended so it reads against the void while the metal is hot.
         if (pic.smoke > 0.05) {
           this._spawnSprite(SPR_PUFF,
-            bx, 0.9, bz,
+            bx, by + .4, bz,
             2.0 + Math.random(), 1.1 * rs, 4.6 * rs,
             0.34 * pic.smoke, 0, '#17110d',
-            ca * 1.1 + wobble() * 0.5, sa * 1.1 + wobble() * 0.5);
+            ca * 1.1 + wobble() * 0.5, sa * 1.1 + wobble() * 0.5, 1, null, undefined, up * 1.1);
         }
         // Embers: hot flecks thrown off the breach while the fire is live.
         if (pic.burn > 0.4 && this._leanEffects) {
@@ -11479,7 +11446,7 @@ export const vfx = {
           const ea = a + seedSigned(e.id, slot, 1) * 0.45;
           const speed = 7 + seed01(e.id, slot, 2) * 6;
           const local = this._toLocalXZ(bx, bz, this._spawnLocalXZ);
-          this._leanEffects.spawnEmber(local.x, 0.4, local.z,
+          this._leanEffects.spawnEmber(local.x, by - .1, local.z,
             Math.cos(ea) * speed, 18 + seed01(e.id, slot, 3) * 8, Math.sin(ea) * speed, seed);
         }
       }
@@ -11487,8 +11454,8 @@ export const vfx = {
     }
     if (slots.size > WRECK_WISP_MAX_TRACKED) {
       const cutoff = Math.floor(simTime / WRECK_WISP_INTERVAL_S) - 2;
-      for (const [id, slot] of slots) {
-        if (slot < cutoff) slots.delete(id);
+      for (const [id, receipt] of slots) {
+        if (receipt.slot < cutoff) slots.delete(id);
       }
     }
     return emitted;

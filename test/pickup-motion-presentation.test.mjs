@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
+import { autoPickupHoming, pickupAttractionLift } from '../src/render/pickupMotionPresentation.js';
 
 function createMockPickupMesh() {
   const gem = {
@@ -16,6 +17,40 @@ function createMockPickupMesh() {
     children: [gem],
   };
 }
+
+test('a scoop follows both displayed heights once, reaching the pilot by the collection boundary', () => {
+  const tracker = createPickupMotionTracker();
+  const mesh = createMockPickupMesh();
+  const pilot = { id: 9, type: 'ship', radius: 12, pos: { x: 0, y: 40, z: 0 }, prevPos: { x: 0, y: 0, z: 0 } };
+  const ore = { id: 10, type: 'pickup', radius: 2.2, data: { kind: 'ore' },
+    pos: { x: 40, y: -20, z: 0 }, prevPos: { x: 20, y: -8, z: 0 } };
+  const state = { render: { frameRecord: { fallbackAlpha: 0.25 } } };
+  tracker.updatePickupMotion(ore, mesh, 1, 0.016, pilot, { reducedMotion: true, reducedFlash: true }, state);
+  assert.equal(mesh.userData.gem.position.y, 21, 'displayed XZ gap 25, ore at -11, pilot at +10');
+  assert.equal(pickupAttractionLift(ore, pilot, 1, 28.2, 12, 0), -12);
+  assert.equal(pickupAttractionLift(ore, pilot, 1, 80, -12, 32), 0);
+  assert.equal(pickupAttractionLift(ore, pilot, 1, (80 + 28.2) / 2, 12, -20), -16);
+  assert.equal(ore.pos.y, -20);
+});
+
+test('physical goods stay whole above the pilot, combat chips wait for their dispersal beat', () => {
+  const tracker = createPickupMotionTracker();
+  const pilot = { pos: { x: 0, y: -60, z: 0 } };
+  const offer = { id: 11, type: 'pickup', pos: { x: 0, y: 20, z: 0 }, radius: 2.2 };
+  for (const data of [{ claimedCargo: true }, { kind: 'cargo' }, { requiresLine: true }, { swarmRepair: true },
+    { freightCustodyPod: {} }, { pickupEmbargoUntil: 2 }, { kind: 'power_charge' }, { npcMiningSource: {} },
+    { combatLoot: true, homeAt: 2 }]) {
+    const entity = { ...offer, data };
+    const mesh = createMockPickupMesh();
+    assert.equal(autoPickupHoming(entity, 1), false);
+    tracker.updatePickupMotion(entity, mesh, 1, 0.5, pilot, { reducedMotion: true, reducedFlash: true });
+    assert.equal(mesh.userData.gem.position.y, 0);
+    assert.equal(mesh.userData.gem.scale.val, 1);
+  }
+  const chip = { ...offer, data: { combatLoot: true, homeAt: 2 } };
+  assert.equal(autoPickupHoming(chip, 2), true);
+  assert.equal(pickupAttractionLift(chip, pilot, 2, 0), -80);
+});
 
 test('pickup motion: 3D multi-axis tumble and vertical levitation bobbing', () => {
   const tracker = createPickupMotionTracker();

@@ -60,6 +60,46 @@ function makeHarness() {
   return { system, state, bus, player };
 }
 
+test('the wake follows the displayed lens into a raised intake and leaves physical cargo on its own path', () => {
+  const { system, state, player } = makeHarness();
+  const pickup = {
+    id: 93, type: 'pickup', alive: true, radius: 2, pos: { x: 160, y: -60, z: 7 },
+    vel: { x: -68, y: 0, z: 0 }, data: { kind: 'credits', combatLoot: true, homeAt: 0 },
+  };
+  const poses = { [player.id]: { x: 10, y: 34, z: 4 }, [pickup.id]: { x: 30, y: -7, z: 4 } };
+  state.render.frameRecord = { frame: 6, display: {
+    presentedPose(id, out) { return Object.assign(out, poses[id], { valid: true, rot: 0 }); },
+  } };
+  state.entityIndex.pickups = [pickup];
+  const flashes = [], particles = [];
+  system._burst = 1;
+  system._spawnSprite = (...a) => flashes.push(a);
+  system._spawnParticle = (...a) => particles.push(a);
+  assert.equal(system._updateLootMagnet(1 / 60), 1);
+  assert.equal(flashes.length, 3);
+  assert.deepEqual(flashes[0].slice(1, 4), [30, 35.2, 4]);
+  assert.equal(particles[0][10], 35.1);
+  assert.equal(flashes[2][2], 35);
+  assert.equal(pickup.pos.y, -60);
+
+  flashes.length = particles.length = 0;
+  poses[pickup.id].x = 120;
+  system._updateLootMagnet(1 / 60);
+  assert.ok(flashes[0][2] > -6 && flashes[0][2] < 35);
+  assert.ok(flashes[1][2] < flashes[0][2] && flashes[1][15] > 0);
+  assert.ok(flashes[2][2] >= flashes[0][2] - .2 && flashes[2][2] <= 35 && flashes[2][15] > 0);
+
+  flashes.length = particles.length = 0;
+  pickup.data = { largeCanister: true };
+  pickup.vel.y = -24;
+  system._updateLootMagnet(1 / 60);
+  assert.equal(flashes.length, 2, 'no intake spiral for a physical canister');
+  assert.equal(flashes[0][2], -5.8);
+  assert.equal(particles[0][11], -24 * .22);
+  pickup.data.unlitDrop = true;
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
+});
+
 test('loot-magnet quiet-latches on empty pickups+payloads buckets', () => {
   const { system, state } = makeHarness();
   assert.equal(system._updateLootMagnet(1 / 60), 0);

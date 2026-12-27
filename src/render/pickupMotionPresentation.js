@@ -23,6 +23,8 @@ import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
 import { createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 import { hash32 } from '../core/rng.js';
+import { isPowerChargeEntity, isSmallMagnetPickup, SMALL_PICKUP_MAGNET_RANGE_WU } from '../core/pickupKind.js';
+import { readPresentedPose } from './presentedFrameRecord.js';
 
 /** Largest pitch/roll of a Swarm drop cartridge; its lens stays toward the camera. */
 export const SWARM_DROP_WOBBLE_RAD = 0.3;
@@ -39,6 +41,32 @@ function hashId(id) {
 export const TRACTOR_MAGNET_RANGE_WU = 350;   // magnet attractor presentation range
 export const TRACTOR_VORTEX_RANGE_WU = 200;   // fallback spiral radius before a table stamp exists
 export const TRACTOR_VORTEX_MAX_RADIUS_WU = 6.0;
+
+// Only automatic scoops turn toward the pilot. A course offer is too large for
+// magnet drift but still collected on an XZ flyby. Freight stays on its own body.
+export function autoPickupHoming(entity, simTime) {
+  if (!entity || entity.alive === false || (entity.type && entity.type !== 'pickup')) return false;
+  const d = entity.data;
+  if (d && (d.anchored || d.physicalCustodyOnly || d.requiresLine || d.largeCanister
+    || d.kind === 'cargo' || d.freightCustodyPod || d.switchyardCarId || d.tetherPayload || d.claimedCargo
+    || d.npcMiningSource || d.heistFacilityRole === 'cargo_capsule'
+    || simTime < d.pickupEmbargoUntil || simTime < d.pickupAcceptanceRetryAt
+    || (d.combatLoot && simTime < d.homeAt))) return false;
+  return !entity.type || d?.swarmDrop === true || (isSmallMagnetPickup(entity) && !isPowerChargeEntity(entity));
+}
+
+// World-space offset shared by the model and its trail. Finish at the mining
+// scoop boundary (ship + 14 WU + pickup), before the simulation retires it.
+export function pickupAttractionLift(entity, player, simTime, distanceXZ,
+  startY = entity?.pos?.y || 0, targetY = player?.pos?.y || 0) {
+  if (startY === targetY || !player || !autoPickupHoming(entity, simTime)) return 0;
+  const contact = (player.radius || 6) + 14 + (entity.radius || 0);
+  const range = Math.max(contact + 1, entity.data?.combatLoot ? TRACTOR_VORTEX_RANGE_WU : SMALL_PICKUP_MAGNET_RANGE_WU);
+  if (distanceXZ >= range) return 0;
+  if (distanceXZ <= contact) return targetY - startY;
+  const t = (range - distanceXZ) / (range - contact);
+  return (targetY - startY) * t * t * (3 - 2 * t);
+}
 
 /** Spiral visuals follow the live table draw radius. The sim magnet range stays put. */
 export function spiralVisualRangeWu(tableDrawWu) {
@@ -184,17 +212,22 @@ export function pickupMotionTarget(mesh) {
   return (mesh?.userData && mesh.userData.gem) || (mesh?.children && mesh.children[0]) || mesh;
 }
 
+// Keep authored dimensions across tracker resets and pooled mesh reuse.
+const authoredScales = new WeakMap();
+
 export function createPickupMotionTracker() {
   const pickupStates = new Map();
+  const source = { x: 0, y: 0, z: 0, rot: 0 };
+  const destination = { x: 0, y: 0, z: 0, rot: 0 };
   const vortexScratch = { radius: 0, x: 0, z: 0 };
   const stretchScratch = { transverse: 1, along: 1 };
   const haloPoseScratch = { spinX: 0, spinY: 0, kick: 0, glow: 0.55 };
   let busSubscribers = [];
   let lastSimTime = 0;
 
-  function getState(pickupId) {
+  function getState(pickupId, generation) {
     let rec = pickupStates.get(pickupId);
-    if (!rec) {
+    if (!rec || (generation != null && rec.generation != null && generation !== rec.generation)) {
       const h = hashId(pickupId);
       const phase = ((h & 0xff) / 255) * Math.PI * 2;
       const spinSpeed = 1.4 + (((h >> 8) & 0xff) / 255) * 1.8;
@@ -202,6 +235,7 @@ export function createPickupMotionTracker() {
       const rollSpin = 0.5 + (((h >> 24) & 0x7f) / 127) * 0.9;
 
       rec = {
+        generation,
         phase,
         spinSpeed,
         pitchSpin,
@@ -216,6 +250,7 @@ export function createPickupMotionTracker() {
       };
       pickupStates.set(pickupId, rec);
     }
+    if (generation != null && rec.generation == null) rec.generation = generation;
     return rec;
   }
 
@@ -226,7 +261,9 @@ export function createPickupMotionTracker() {
     const id = payload && payload.id != null ? payload.id : (entity && entity.id);
     const type = (payload && payload.type) || (entity && entity.type);
     if (id == null || type !== 'pickup') return;
-    getState(id).materializeT0 = lastSimTime;
+    const rec = getState(id, entity?.occupantGeneration);
+    rec.materializeT0 = lastSimTime;
+    rec.scaleRatio = 1;
   }
 
   function bindEvents(bus) {
@@ -242,11 +279,9 @@ export function createPickupMotionTracker() {
     pickupStates.clear();
   }
 
-  function updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}) {
+  function updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}, state = null) {
     if (!entity || !mesh) return;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
     const animDt = Math.max(0, frameDt); // the WorldFrame dt: 0 while the world is held
-    const rec = getState(entity.id);
     // The renderer passes reducedMotion; retain motionReduce for existing direct callers.
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
@@ -257,6 +292,9 @@ export function createPickupMotionTracker() {
       mesh.userData.swarmDropMotionReduced = reducedMotion;
     }
     lastSimTime = simTime;
+    // The shell, end collars and placard are siblings, not a single gem.
+    if (mesh.userData?.visualLanguage === 'sealed-cargo-canister') return;
+    const rec = getState(entity.id, entity.occupantGeneration);
     rec.animTime = rec.animTime == null ? (Number.isFinite(simTime) ? simTime : 0) : (rec.animTime + animDt);
 
     // Check distance to player for tractor beam suction vortex
@@ -265,10 +303,14 @@ export function createPickupMotionTracker() {
     let pullFactor = 0;
     let approachYaw = 0;
 
-    if (playerEntity && playerEntity.pos && entity.pos) {
-      const dx = playerEntity.pos.x - entity.pos.x;
-      const dz = playerEntity.pos.z - entity.pos.z;
+    let lift = 0;
+    if (playerEntity?.pos && entity.pos && autoPickupHoming(entity, simTime)) {
+      const from = state ? readPresentedPose(entity, state, source) : entity.pos;
+      const to = state ? readPresentedPose(playerEntity, state, destination) : playerEntity.pos;
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
       distToPlayer = Math.hypot(dx, dz);
+      lift = pickupAttractionLift(entity, playerEntity, simTime, distToPlayer, from.y || 0, to.y || 0);
       approachYaw = resolveIntakeYaw(dx, dz);
 
       pullFactor = resolveTractorPullFactor(distToPlayer);
@@ -323,7 +365,7 @@ export function createPickupMotionTracker() {
     pose.ry = alignment > 0 ? blendAngle(rec.rotY, approachYaw, alignment) : rec.rotY;
     pose.rz = roll * (1 - alignment);
     pose.x = vortexOffsetX;
-    pose.y = bob;
+    pose.y = bob + lift / (mesh.scale?.y || 1);
     pose.z = vortexOffsetZ;
 
     // Transponder strobe: aviation-grade double-flash carried as a scale ping (two sharp kicks
@@ -356,6 +398,11 @@ export function createPickupMotionTracker() {
     const scale = targetObj.scale;
     const s = rec.scaleRatio * matMul * (1 + strobe * strobeGain);
     if (scale && typeof scale.set === 'function') {
+      let base = authoredScales.get(targetObj);
+      if (!base) {
+        base = { x: scale.x ?? 1, y: scale.y ?? 1, z: scale.z ?? 1 };
+        authoredScales.set(targetObj, base);
+      }
       if (alignment > 0) {
         // Squeezed across the throat and drawn out along the approach: the body is being taken
         // in, not shrunk in place. Local +Z is the approach axis once the yaw blend has landed.
@@ -364,6 +411,7 @@ export function createPickupMotionTracker() {
       } else {
         pose.sx = s; pose.sy = s; pose.sz = s;
       }
+      pose.sx *= base.x; pose.sy *= base.y; pose.sz *= base.z;
       pose.scaleValid = true;
     } else if (scale && typeof scale.setScalar === 'function') {
       // Scalar-only mock/lite rigs lose the intake stretch but keep the compression + ping.

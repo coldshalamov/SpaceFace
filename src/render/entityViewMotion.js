@@ -64,7 +64,7 @@ function move(frame, entity, mesh, typeName, isCraft, machineAwake) {
     const pose = globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, a11y);
     if (pose) submitAsteroidPose(owner._asteroidInstancePool, pose.body, pose);
   } else if (typeName === 'pickup') {
-    const pose = globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, framePlayer, a11y);
+    const pose = globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, framePlayer, a11y, owner.state);
     if (pose) applyLocalMotionPose(pickupMotionTarget(mesh), pose);
   } else if (typeName === 'bomb' || typeName === 'mine' || typeName === 'vectormine'
       || typeName === 'charge' || typeName === 'payload' || typeName === 'beacon') {
