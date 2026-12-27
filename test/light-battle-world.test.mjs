@@ -90,12 +90,16 @@ test('a bolt fired in a real physics step hits a row', async () => {
 test('kills reach the page through the real bridge, pay in exact slices, and count for combo', async () => {
   const purse = h.registry.get('survivalRewards')._purse;
   const startDead = purse.dead;
+  // The meter's own effect on pay is tested apart (light-battle-join): hold it at one so the slices can be counted.
+  const chain = h.registry.get('swarmChain'), tier = chain.livePayMultiplier;
+  chain.livePayMultiplier = () => 1;
   const startAwards = awards.length;
   events.length = 0;
   const p = player();
   const struck = pack.strike({ pos: { x: p.pos.x, z: p.pos.z }, radius: 4000, damage: 1e6, ownerId: state.playerId });
   assert.ok(struck.killed >= 24, `killed ${struck.killed}`);
   await send(20); // past the number window
+  chain.livePayMultiplier = tier;
   const sent = events.filter((e) => e.t === 'light:killed');
   assert.ok(sent.length >= 1, 'light:killed crossed the bridge');
   const payload = sent[0].p;
@@ -122,8 +126,9 @@ test('a reset while the list is being read stops the telling and leaves nothing 
   const world = table.world;
   const off = h.bus.on('light:blast', () => h.bus.emit('run:ended', {}));
   events.length = 0;
-  // A blast row first, then a death row: the listener ends the run between them.
+  // A death the pilot earned, then a blast whose listener ends the run, then another death: none may be told.
   const push = (row) => { world.e.set(row, world.h[L.H_EN] * L.E_W); world.h[L.H_EN]++; };
+  push([L.E_DIED, 0, 0, 0, 0, L.C_SHOT, 1, 1, 0, 0, 0, 0]);
   push([L.E_BLAST, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1]);
   push([L.E_DIED, 0, 0, 0, 0, L.C_SHOT, 1, 1, 0, 0, 0, 0]);
   h.registry.get('battle')._drain(table);

@@ -284,6 +284,25 @@ test('the switch off leaves the round exactly as planned', () => {
   survivalWave.destroy();
 });
 
+test('a round whose opening ship became light opens with the crowd, not an empty room', () => {
+  const beat = (champion) => {
+    const bus = createBus();
+    survivalWave.init({ bus, helpers: { pack: { spawn: () => true, count: () => 0 } }, state: { mode: 'flight', playerId: 1,
+      simTime: 0, tick: 0, settings: { gameplay: { lightSwarm: true } }, run: liveRun(1),
+      entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 }, alive: true }]]) } });
+    const roster = [{ enemyId: 'wasp_swarmer', role: 'mass', weight: 1, fromWave: 1 }];
+    bus.emit('run:wavePlanned', { wave: 1, plan: { ok: true, completionRules: {}, schedule: [
+      { atTick: 0, enemyId: 'wasp_swarmer', count: 1, gateGroup: 0, role: 'mass', champion },
+      { atTick: 0, enemyId: 'wasp_swarmer', count: 9, gateGroup: 1, role: 'mass', afterOpeningBeat: true },
+    ], swarm: { killTarget: 10, concurrent: 10, spawnDistance: 700, roster } } });
+    const open = survivalWave.openingBeatOpen(1);
+    survivalWave.destroy();
+    return open;
+  };
+  assert.equal(beat(false), false);
+  assert.equal(beat(true), true, 'a ship that stays still gets its beat');
+});
+
 test('the switch on moves light kinds to the table, in arcs, and the wave waits for them', () => {
   const spawned = [];
   let alive = 0;

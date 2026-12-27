@@ -22,8 +22,11 @@ import { SWARM_PHYSICAL_CAUSE_WORDS, SWARM_PHYSICAL_WEAPON_CAUSES, SWARM_ROOM_KI
 export const KILL_XP_BASE = 2;
 export const WAVE_CLEAR_SCORE = 0;
 export const RUN_WALLET = 'run';
-/** A light wave pays this much of what the ships it replaced would have paid at base rate. */
-export const LIGHT_PAY_SHARE = 1.5;
+/**
+ * A light wave's base pay, as a share of what the ships it replaced would have paid at base rate. The chain meter counts
+ * bodies, so a crowd runs it about 2.2 times higher than those ships did: 0.7 lands a wave near 1.5 times the old pay.
+ */
+export const LIGHT_PAY_SHARE = 0.7;
 export const killXpFor = level => KILL_XP_BASE + (Number.isInteger(level) && level >= 1 ? level : 1);
 export const killScoreFor = (_level, threatClass = 'fodder') => threatReward(threatClass).baseScore;
 export const chipValueForPlan = () => 10; // cohort lives use the threat table, never an infinite per-spawn purse
@@ -286,6 +289,7 @@ export const survivalRewards = {
     this._payStipend();
   },
   // The light wave's purse: what the replaced ships would have paid (XP, Scrap, stake), times LIGHT_PAY_SHARE.
+  // Each death's slice is then multiplied by the chain tier on the meter and by room pay, as a ship's pay is.
   // Held here, not in state.stunts.rewards: that bag is rebuilt on game:started, after the first round is planned.
   // It is never saved, because a Swarm resume replays its round and plans it again.
   _onLightPlanned(payload) {
@@ -295,7 +299,7 @@ export const survivalRewards = {
     const weight = mix.reduce((n, e) => n + e.weight, 0) || 1;
     const scrap = mix.reduce((n, e) => n + e.weight * threatReward(lightThreatClass(e.role)).credits, 0) / weight;
     const ships = Math.max(0, payload.replaced || 0) * LIGHT_PAY_SHARE;
-    this._purse = { wave: payload.wave, total: payload.total, dead: 0,
+    this._purse = { wave: payload.wave, total: payload.total, dead: 0, owed: { xp: 0, credits: 0 },
       credits: Math.round(ships * scrap * this._creditScale(run)),
       xp: Math.round(ships * killXpFor(payload.level)) };
   },
@@ -310,28 +314,32 @@ export const survivalRewards = {
     const chain = swarm ? this.registry?.get?.('swarmChain') : null;
     const chainMult = chain?.state === this.state ? chain.livePayMultiplier() : 1;
     const purse = swarm && this._purse?.wave === run.wave ? this._purse : null;
-    // The next slice: floor(pot * n / total) minus what came before, so fractions carry instead of rounding away.
-    const slice = (pot, n) => n > purse.total ? 0
-      : Math.floor(pot * n / purse.total) - Math.floor(pot * (n - 1) / purse.total);
+    // Slices are fractions of a coin: the purse keeps what it owes and hands over whole coins, so none is lost.
+    const slice = (pot, mult) => {
+      if (purse.dead > purse.total) return 0;
+      const before = Math.floor(purse.owed[pot] + 1e-6);
+      purse.owed[pot] += purse[pot] * mult / purse.total;
+      return Math.floor(purse.owed[pot] + 1e-6) - before;
+    };
     let xp = 0, score = 0, credits = 0, paid = 0, last = null, roomPaid = 1;
     for (const row of payload.rows) {
-      const n = purse ? ++purse.dead : 0;
+      if (purse) purse.dead++;
       // A dart that spent itself is the wave's own attack: out of the clear share, as for a ship.
       if (!row.credited && row.cause === 'self') r.waveSelfKills = (r.waveSelfKills || 0) + 1;
       else r.waveTotalKills = (r.waveTotalKills || 0) + 1;
       if (row.credited) r.waveCreditedKills = (r.waveCreditedKills || 0) + 1;
       if (swarm && !row.credited) continue;
       score += row.credited ? row.threat.baseScore : 0;
+      // The room did it: rock, wall, wreck or another body.
+      const roomPay = swarm && row.cause === 'terrain' ? SWARM_ROOM_KILL_PAY : 1;
+      const payMult = swarmKillPayMultiplier(chainMult, roomPay);
+      roomPaid = Math.max(roomPaid, roomPay);
       if (purse) {
-        xp += slice(purse.xp, n);
-        credits += slice(purse.credits, n);
+        xp += slice('xp', payMult);
+        credits += slice('credits', payMult);
       } else {
-        // The room did it: rock, wall or wreck.
-        const roomPay = swarm && row.cause === 'terrain' ? SWARM_ROOM_KILL_PAY : 1;
-        const payMult = swarmKillPayMultiplier(chainMult, roomPay);
         xp += Math.round(killXpFor(row.level) * payMult);
         credits += row.threat.credits * this._creditScale(run) * payMult;
-        roomPaid = Math.max(roomPaid, roomPay);
       }
       paid++;
       last = row;

@@ -13,6 +13,8 @@ import { survivalRewards, killXpFor, LIGHT_PAY_SHARE } from '../src/systems/surv
 import { lootShards } from '../src/systems/lootShards.js';
 import { factions } from '../src/systems/factions.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
+import { swarmChainPayMultiplier } from '../src/systems/swarmChain.js';
+import { waveLightCount } from '../src/data/lightKinds.js';
 import { threatReward } from '../src/combat/stuntScoring.js';
 import { applyBigSwarmFlag, bigSwarmOn } from '../src/core/bigSwarmFlag.js';
 import { profileSettingsSnapshot } from '../src/save/profileSettings.js';
@@ -149,24 +151,24 @@ test('a light tug warns, shoves into the pilot and hurts like a charger', () => 
   assert.equal(r.hurts[0]?.origin.id, 'brood_charger');
 });
 
-function rewards() {
+function rewards(chain = null) {
   const bus = createBus();
   const state = { playerId: 1, entities: new Map(), mode: 'flight', simTime: 1, tick: 1, stunts: {}, run: swarmRun() };
   const awards = [];
   bus.on('run:awardRequested', (p) => awards.push(p));
-  survivalRewards.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  survivalRewards.init({ state, bus, helpers: {}, registry: { get: () => chain && Object.assign(chain, { state }) } });
   return { bus, state, awards };
 }
 const dead = (credited, cause = 'direct') => ({ kind: 'wasp_swarmer', cause, credited, x: 0, z: 0, level: 1,
   threat: threatReward('fodder') });
 const sum = (awards, key) => awards.filter((a) => a.reason === 'kill').reduce((n, a) => n + a[key], 0);
 
-test('a planned wave pays one and a half times the replaced ships, in slices that add up exactly', () => {
+test('a planned wave pays its share of the replaced ships, in slices that add up exactly', () => {
   const r = rewards();
   r.bus.emit('light:planned', { wave: 2, total: 7, replaced: 3, level: 2, mix: [{ role: 'mass', weight: 1 }] });
   const credits = Math.round(3 * LIGHT_PAY_SHARE * threatReward('fodder').credits);
   const xp = Math.round(3 * LIGHT_PAY_SHARE * killXpFor(2));
-  for (let i = 0; i < 7; i++) r.bus.emit('light:killed', { rows: [dead(true, 'terrain')], batches: [] });
+  for (let i = 0; i < 7; i++) r.bus.emit('light:killed', { rows: [dead(true)], batches: [] });
   assert.equal(sum(r.awards, 'credits'), credits);
   assert.equal(sum(r.awards, 'xp'), xp);
   assert.equal(sum(r.awards, 'score'), 7 * 100, 'score counts every body');
@@ -175,11 +177,32 @@ test('a planned wave pays one and a half times the replaced ships, in slices tha
   survivalRewards.destroy();
 });
 
+test('a slice is paid at the tier the chain meter shows and at room pay, never past the top tier', () => {
+  const plan = { wave: 2, total: 10, replaced: 10, level: 1, mix: [{ role: 'mass', weight: 1 }] };
+  const base = Math.round(10 * LIGHT_PAY_SHARE * threatReward('fodder').credits);
+  for (const [tier, cause, mult] of [[1, 'terrain', 2.5], [2, 'direct', 2], [2, 'terrain', 5], [6, 'terrain', 6]]) {
+    const r = rewards({ livePayMultiplier: () => tier });
+    r.bus.emit('light:planned', plan);
+    for (let i = 0; i < 10; i++) r.bus.emit('light:killed', { rows: [dead(true, cause)], batches: [] });
+    assert.equal(sum(r.awards, 'credits'), Math.floor(base * mult + 1e-6), `${tier} ${cause}`);
+    survivalRewards.destroy();
+  }
+});
+
+test('over a round of unbroken chain a crowd pays between one and two times the ships it stands for', () => {
+  const run = (n) => { let s = 0; for (let i = 0; i < n; i++) s += swarmChainPayMultiplier(i); return s; };
+  for (const [wave, ships] of [[1, 8], [5, 20], [10, 30], [20, 40], [20, 60]]) {
+    const bodies = waveLightCount(wave);
+    const ratio = LIGHT_PAY_SHARE * ships / bodies * run(bodies) / run(ships);
+    assert.ok(ratio > 1.2 && ratio < 1.8, `round ${wave}: ${ratio.toFixed(2)}`);
+  }
+});
+
 test('a body the pilot did not kill forfeits its slice, and a new run has no purse', () => {
   const r = rewards();
   r.bus.emit('light:planned', { wave: 2, total: 4, replaced: 4, level: 1, mix: [{ role: 'mass', weight: 1 }] });
   r.bus.emit('light:killed', { rows: [dead(false), dead(false), dead(true), dead(true)], batches: [] });
-  assert.equal(sum(r.awards, 'credits'), 30);
+  assert.equal(sum(r.awards, 'credits'), Math.round(4 * LIGHT_PAY_SHARE * threatReward('fodder').credits) / 2);
   r.bus.emit('run:started', {});
   assert.equal(survivalRewards._purse, null);
   survivalRewards.destroy();

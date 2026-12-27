@@ -2534,6 +2534,8 @@ export const survivalWave = {
     const shipRoster = roster.filter((e) => !isLight(e.enemyId));
     const taken = this._pending.filter((item) => !stays(item.entry));
     this._pending = this._pending.filter((item) => stays(item.entry));
+    // The opening beat waits for a first ship to fall. With none left to open it, the crowd opens the round.
+    if (this._openingBeat && !this._pending.some((item) => item.entry.afterOpeningBeat !== true)) this._openingBeat = null;
     const scheduledShips = this._pending.reduce((n, item) => n + (item.entry.count || 0), 0);
     const all = weigh(roster);
     const lightShare = all > 0 ? weigh(lightRoster) / all : 1;
