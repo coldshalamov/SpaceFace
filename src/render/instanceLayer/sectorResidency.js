@@ -130,6 +130,27 @@ export async function prepareSectorHulls(owner, sector, isActive, pace, { budget
   hulls.ticket = ticket;
 }
 
+// Gate control events and the worker's world mirror arrive on separate lanes.
+// Consume the event once, against its real sector + epoch at a frame boundary.
+// The event bus temporarily lends its own serial to the mirror inside listeners.
+export function stageGateArrival(owner, payload, commit) {
+  const { state } = owner;
+  const { sectorId, enterEpoch } = payload;
+  const generation = state.render?.admissionRunGeneration;
+  owner._pendingGateArrival = () => {
+    const world = state.world;
+    if (state.render?.admissionRunGeneration !== generation || state.run?.kind !== 'adventure'
+        || !world || world.enterSerial > enterEpoch) {
+      owner._pendingGateArrival = null;
+      return;
+    }
+    if (state.mode !== 'flight' || world.currentSectorId !== sectorId
+        || (enterEpoch != null && world.enterSerial !== enterEpoch)) return;
+    owner._pendingGateArrival = null;
+    commit(payload, 'sector:enter', true);
+  };
+}
+
 // Detached holders are short lived. The lease pins the source geometries and
 // materials they share with live instances, never hundreds of scene nodes.
 async function prepareAdventureSectorRun(owner, sectorId, {

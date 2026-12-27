@@ -19,7 +19,7 @@ import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFra
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, captureFittedLife, createAppearanceHolds } from './appearanceAdmissionReceipt.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
-import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls } from './instanceLayer/sectorResidency.js';
+import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls, stageGateArrival } from './instanceLayer/sectorResidency.js';
 import { disposeDetachedObject, drainDisposal, releaseOwnedSurface, releaseVisualHook, releaseVisualSkins, walkDisposalSteps } from './disposeSubtree.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
@@ -6062,6 +6062,7 @@ function createPassProfiler(renderer) {
 function releaseSectorLeases(owner, reason) {
   const current = owner._adventureSector;
   const next = owner._nextAdventureSector;
+  owner._pendingGateArrival = null;
   owner._crossingStock = owner._adventureSector = owner._nextAdventureSector = null;
   current?.departure?.lease.release(reason);
   current?.lease.release(reason);
@@ -12383,8 +12384,9 @@ export const render = {
       return handle ? { handle, gate: survival ? null : handle.ready } : null;
     };
     const onSectorEntered = ({
-      sectorId, sector, continuous, noTeleport, enterEpoch, enterTick, arenaId,
-    } = {}, event = 'sector:enter') => {
+      sectorId, sector, continuous: crossing, noTeleport, enterEpoch, enterTick, arenaId,
+    } = {}, event = 'sector:enter', streamedGate = false) => {
+      const continuous = crossing === true || streamedGate;
       const exactSectorId = String(sectorId || sector && sector.id || '');
       // A queued emit's evicted tail can deliver this listener inside a newer enter's live
       // window (the pendingSlicedEmits cap force-drains stale emits whole), and an epochless
@@ -12576,10 +12578,8 @@ export const render = {
       }
 
       if (continuous === true) {
-        // Continuous free-flight is already covered by the resident procedural graph and the
-        // normal spatial authored-upgrade runway. Do not assemble a whole-sector decode/GPU batch
-        // at the seam; that batch is exactly the admission spike the visual transition is meant to
-        // hide. Intentional jumps retain the prepare-then-publish contract below.
+        // Live crossings and charged gates already have the playable graph. Adopt the
+        // incoming cast without freezing control for every distant wreck and traffic fit.
         // The crossing lease (taken at the membership candidate) becomes the arrival lease: the
         // neighbour's closed stack stays leased for the whole stay, never decoded at the seam.
         if (this._sectorArchetypeBank && exactSectorId) {
@@ -12625,7 +12625,14 @@ export const render = {
       }
       this._publishAssetResidencyDiagnosticsDeferred();
     };
-    onBus('sector:enter', payload => onSectorEntered(payload));
+    onBus('sector:enter', payload => {
+      if (payload?.gateArrival && state.mode === 'flight' && state.run?.kind === 'adventure') {
+        stageGateArrival(this, payload, onSectorEntered);
+        return;
+      }
+      this._pendingGateArrival = null;
+      onSectorEntered(payload);
+    });
     onBus('swarm:arenaEntered', payload => onSectorEntered({
       ...payload,
       // world.sectors is a throttled mirror leaf; the authored catalog still carries the
@@ -20736,6 +20743,7 @@ export const render = {
   prepareFrame(alpha, frameDt, presentationFrame = null) {
     if (loadOwnsFrame(this.state)) return false;
     try {
+      this._pendingGateArrival?.();
       return this._preparePresentedFrame(alpha, frameDt, presentationFrame);
     } catch (error) {
       render._restoreDisplayProjection.call(this);

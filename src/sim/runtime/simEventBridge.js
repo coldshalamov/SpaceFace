@@ -423,6 +423,7 @@ export const EVENT_BRIDGE_ADAPTERS = {
       entryPoint: p.entryPoint ?? null,
       firstVisit: p.firstVisit,
       continuous: p.continuous,
+      ...(p.gateArrival === true ? { gateArrival: true, enterEpoch: p.enterEpoch } : {}),
       noTeleport: p.noTeleport,
     }, 0);
     return flat === REJECT ? undefined : flat;

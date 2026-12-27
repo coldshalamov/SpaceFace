@@ -1605,6 +1605,7 @@ export const world = {
     // pre-reset payload mismatched forever. Each enter mints once at acceptance.
     const enterPayload = {
       sectorId, sector, entryPoint, firstVisit, continuous, noTeleport,
+      ...(opts.fromJump === true && opts.via === 'gate' && placePlayer ? { gateArrival: true } : {}),
       enterEpoch: state.world.enterSerial,
       // A same-sector refresh or Continue is not a departure; pre-existing
       // payloads in that sector must not be treated as an outgoing cohort.

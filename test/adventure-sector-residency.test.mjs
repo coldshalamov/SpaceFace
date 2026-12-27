@@ -11,8 +11,36 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { render } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
-import { adventureRequestKey, adventureSectorRequests, prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
+import { adventureRequestKey, adventureSectorRequests, prepareAdventureSector, stageGateArrival } from '../src/render/instanceLayer/sectorResidency.js';
 import { makeCanopyMaterial } from '../src/render/assetLoader.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+
+test('live gate arrival adopts the destination once on the matching world frame, regardless of wire order', () => {
+  const sectorId = 'sector_ceres_belt';
+  const { flat } = projectBridgeEvent('sector:enter', {
+    sectorId, gateArrival: true, continuous: false, enterEpoch: 7,
+  });
+  assert.equal(flat.gateArrival, true);
+  assert.equal(flat.continuous, false, 'routing the picture cannot change physical travel');
+  const world = { currentSectorId: 'sector_helios_prime', enterSerial: 6 };
+  const owner = { state: { world, run: { kind: 'adventure' }, mode: 'flight', render: {} } };
+  const entries = [];
+  const enter = (...args) => entries.push(args);
+  stageGateArrival(owner, flat, enter);
+  owner._pendingGateArrival();
+  world.currentSectorId = sectorId;
+  owner._pendingGateArrival();
+  assert.equal(entries.length, 0);
+  world.enterSerial = 7;
+  owner._pendingGateArrival();
+  assert.equal(owner._pendingGateArrival, null);
+  assert.deepEqual(entries, [[flat, 'sector:enter', true]]);
+  stageGateArrival(owner, flat, enter);
+  world.enterSerial++;
+  owner._pendingGateArrival();
+  assert.equal(entries.length, 1, 'superseded event dropped');
+  assert.equal(owner._pendingGateArrival, null);
+});
 
 test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station cast until Helios is ready', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
