@@ -133,12 +133,30 @@ test('a level-up never promises a pick the tree cannot give', () => {
   assert.equal(harness.state.run.pilot.offer.cards.length, 3);
 });
 
-test('Swarm deals only live cards and a reroll includes the remaining fresh card', () => {
+test('the last Adventure-only card cannot consume Scrap or strand the Swarm hand', () => {
   const live = ['rigger_quick_latch', 'conjurer_cold_grip', 'bruiser_stagger', 'rigger_long_reel_rank'];
+  withPilotLiveNodesForTest(live, () => {
+    const h = boot(24);
+    beginSwarm(h, 24);
+    h.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
+    Object.assign(h.state.run, { phase: 'draft', wave: 2 });
+    const hand = h.state.run.pilot.offer.cards.slice();
+    assert.deepEqual(new Set(hand), new Set(live.filter(id => id !== 'conjurer_cold_grip')));
+    assert.equal(runSession.rerollPilotOffer(h.state), false);
+    assert.equal(named(h.emitted, 'run:pilotRerollRejected').at(-1).payload.reason, 'nothing_eligible');
+    assert.deepEqual(h.state.run.pilot.offer.cards, hand);
+    assert.equal(h.state.run.credits, 1000);
+    assert.equal(runSession.choosePilotCard(h.state, 0), true);
+  });
+});
+
+test('Swarm deals only live cards and a reroll includes the remaining fresh card', () => {
+  const live = ['rigger_quick_latch', 'gunner_pierce', 'bruiser_stagger', 'rigger_long_reel_rank'];
   withPilotLiveNodesForTest(live, () => {
     const harness = boot(24);
     beginSwarm(harness, 24);
     harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
+    Object.assign(harness.state.run, { phase: 'draft', wave: 2 });
     const hand = harness.state.run.pilot.offer.cards;
     assert.equal(new Set(hand).size, 3);
     assert.equal(hand.length, 3);
