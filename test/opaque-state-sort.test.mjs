@@ -14,6 +14,8 @@ let nextId = 1;
 const mat = (extra = {}) => ({ id: nextId++, colorWrite: true, depthTest: true, depthWrite: true,
   stencilWrite: false, depthFunc: 3 /* LessEqualDepth */, ...extra });
 const item = (name, material, z = 0, renderOrder = 0) => ({ name, material, z, renderOrder });
+const hullItem = (name, material, z = 0, renderOrder = 0, object = { isMesh: true }, materialVariant = 0) =>
+  ({ ...item(name, material, z, renderOrder), object, materialVariant });
 
 // Exercise the shipped list's row recycling and dispatch without creating a GL context.
 function nativeFrames(renderer, makeOpaqueSort = createOpaqueStateSort) {
@@ -127,6 +129,70 @@ test('ordinary opaque draws group by program, then material, then front-to-back'
   const list = [item('a-far', a, 9), item('b', b, 5), item('c', c, 1), item('a-near', a, 2)];
   sort(list);
   assert.deepEqual(list.map((i) => i.name), ['b', 'a-near', 'a-far', 'c']);
+});
+
+test('native opaque hull material runs order by nearest depth inside one program without adding switches', () => {
+  const a = mat(); const b = mat(); const c = mat();
+  const programs = new Map([[a, 7], [b, 7], [c, 7]]);
+  const sort = createOpaqueStateSort(rendererWith(programs));
+  const list = [
+    hullItem('a-far-1', a, 9), hullItem('a-far-2', a, 10),
+    hullItem('b-near-1', b, 2), hullItem('b-near-2', b, 3),
+    hullItem('c-mid', c, 5),
+  ];
+  resetOpaqueSortStats();
+  sort(list);
+  assert.deepEqual(list.map((i) => i.name),
+    ['b-near-1', 'b-near-2', 'c-mid', 'a-far-1', 'a-far-2'],
+    'whole material runs sorted by nearest depth, each run intact');
+  assert.equal(opaqueSortStats.lastSwitches, 0);
+  assert.equal(opaqueSortStats.lastMaterialSwitches, 2);
+  const order = list.map((i) => i.name);
+  sort(list);
+  assert.deepEqual(list.map((i) => i.name), order, 'stable cached view keeps the same order');
+});
+
+test('equal nearest depths keep original material run order', () => {
+  const a = mat(); const b = mat();
+  const sort = createOpaqueStateSort(rendererWith(new Map([[a, 7], [b, 7]])));
+  const list = [hullItem('b', b, 4), hullItem('a', a, 4)];
+  sort(list);
+  assert.deepEqual(list.map((i) => i.name), ['a', 'b']);
+});
+
+test('hull run ordering preserves barriers, wide receivers, non-native variants and boundary switches', () => {
+  const a = mat(); const b = mat(); const mask = mat({ colorWrite: false });
+  const sort = createOpaqueStateSort(rendererWith(new Map([[a, 7], [b, 7], [mask, 2]])));
+  const split = [hullItem('a-far', a, 9), hullItem('b-near', b, 2),
+    hullItem('mask', mask, 0), hullItem('a-far2', a, 9), hullItem('b-near2', b, 2)];
+  sort(split);
+  assert.deepEqual(split.map((i) => i.name),
+    ['b-near', 'a-far', 'mask', 'b-near2', 'a-far2'], 'barrier stays put and segments reorder independently');
+
+  const wide = markWideReceiver(mat());
+  const wideNear = markWideReceiver(mat());
+  const wideSort = createOpaqueStateSort(rendererWith(new Map([[wide, 7], [wideNear, 7]])));
+  const wideList = [hullItem('wide-far', wide, 9), hullItem('wide-near', wideNear, 2)];
+  wideSort(wideList);
+  assert.deepEqual(wideList.map((i) => i.name), ['wide-far', 'wide-near'],
+    'wide receiver groups keep their existing state order');
+
+  const mixedSort = createOpaqueStateSort(rendererWith(new Map([[a, 7], [b, 7]])));
+  const mixed = [hullItem('a-native', a, 9), hullItem('b-instanced', b, 2, 0, { isMesh: true, isInstancedMesh: true }, 2)];
+  mixedSort(mixed);
+  assert.deepEqual(mixed.map((i) => i.name), ['a-native', 'b-instanced'],
+    'mixed native/instanced group is untouched');
+
+  const c = mat();
+  const boundarySort = createOpaqueStateSort(rendererWith(new Map([[a, 7], [b, 7], [c, 7]])));
+  const boundary = [
+    hullItem('a-far', a, 9, 0), hullItem('b-near', b, 2, 0),
+    hullItem('b-next', b, 5, 1), hullItem('c-next', c, 6, 1),
+  ];
+  resetOpaqueSortStats();
+  boundarySort(boundary);
+  assert.deepEqual(boundary.map((i) => i.name), ['a-far', 'b-near', 'b-next', 'c-next']);
+  assert.equal(opaqueSortStats.lastMaterialSwitches, 2, 'boundary material switches do not increase');
 });
 
 test('order-sensitive draws are barriers: nothing crosses them', () => {

@@ -15,9 +15,11 @@
 //   - draws that skip or do not write depth, use a non-default depth function, blend, or use stencil.
 // The clip-space sky also splits the list, but can follow its next ordinary segment (see below).
 // Within a segment: renderOrder (an author's "draw this big occluder first/last"), then wide
-// receivers last (see markWideReceiver), then program, then program variant and material, then
-// front-to-back distance (early depth rejection), with the original traversal
-// order as the final tie-break (stable).
+// receivers last (see markWideReceiver), then program. Inside a group of ordinary native
+// unbatched opaque meshes, contiguous whole material runs order by nearest depth (equal minima
+// keep material-run order), then by front-to-back distance within each run. Other groups keep
+// program variant and material order, then distance, with original traversal order as the final
+// tie-break (stable).
 import { AdditiveBlending, LessEqualDepth, LessDepth, NoBlending, NormalBlending } from 'three';
 import { SF_DEV } from '../core/devMode.js';
 
@@ -66,6 +68,78 @@ export function markWideReceiver(material, { underlay = false } = {}) {
 function byState(a, b) {
   return (a.renderOrder - b.renderOrder) || (a.__sfWide - b.__sfWide) || (a.__sfProgramKey - b.__sfProgramKey)
     || (a.__sfMaterialKey - b.__sfMaterialKey) || (a.z - b.z) || (a.__sfOrder - b.__sfOrder);
+}
+
+function isOrdinaryOpaqueHull(item) {
+  const object = item.object, material = item.material;
+  return item.__sfWide === 0 && object?.isMesh === true && object.isBatchedMesh !== true
+    && object.isInstancedMesh !== true && object.isSkinnedMesh !== true
+    && (item.materialVariant | 0) === 0 && !!material && material.transparent !== true
+    && material.depthWrite !== false && material.depthTest !== false
+    && material.stencilWrite !== true && !(material.alphaTest > 0);
+}
+
+function reverseItems(items, a, b) {
+  while (a < b) { const swap = items[a]; items[a++] = items[b]; items[b--] = swap; }
+}
+
+// Within a state-sorted native opaque group, material runs are already contiguous. Order
+// those whole runs by nearest depth so near hulls still reject farther fragments first.
+function orderHullRuns(items, start, end) {
+  for (let group = start; group < end;) {
+    const first = items[group];
+    const renderOrder = first.renderOrder, wide = first.__sfWide, program = first.__sfProgramKey;
+    let groupEnd = group + 1;
+    while (groupEnd < end) {
+      const next = items[groupEnd];
+      if (next.renderOrder !== renderOrder || next.__sfWide !== wide || next.__sfProgramKey !== program) break;
+      groupEnd++;
+    }
+    if (wide === 0 && groupEnd - group > 1) {
+      let runs = false, key = first.__sfMaterialKey, ok = isOrdinaryOpaqueHull(first);
+      for (let i = group + 1; i < groupEnd && ok; i++) {
+        if (!isOrdinaryOpaqueHull(items[i])) ok = false;
+        else if (items[i].__sfMaterialKey !== key) runs = true;
+      }
+      if (ok && runs) {
+        const prevId = group > start ? items[group - 1].material?.id : null;
+        const nextId = groupEnd < end ? items[groupEnd].material?.id : null;
+        let boundarySwitch = false;
+        for (let i = group; i < groupEnd; i++) {
+          const id = items[i].material.id;
+          if (id === prevId || id === nextId) { boundarySwitch = true; break; }
+        }
+        if (!boundarySwitch) {
+          for (let sorted = group; sorted < groupEnd;) {
+            const runKey = items[sorted].__sfMaterialKey;
+            let runEnd = sorted + 1, minZ = items[sorted].z;
+            while (runEnd < groupEnd && items[runEnd].__sfMaterialKey === runKey) {
+              if (items[runEnd].z < minZ) minZ = items[runEnd].z;
+              runEnd++;
+            }
+            let insert = group;
+            while (insert < sorted) {
+              const priorKey = items[insert].__sfMaterialKey;
+              let priorEnd = insert + 1, priorMin = items[insert].z;
+              while (priorEnd < sorted && items[priorEnd].__sfMaterialKey === priorKey) {
+                if (items[priorEnd].z < priorMin) priorMin = items[priorEnd].z;
+                priorEnd++;
+              }
+              if (priorMin > minZ) break;
+              insert = priorEnd;
+            }
+            if (insert < sorted) {
+              reverseItems(items, insert, sorted - 1);
+              reverseItems(items, sorted, runEnd - 1);
+              reverseItems(items, insert, runEnd - 1);
+            }
+            sorted = runEnd;
+          }
+        }
+      }
+    }
+    group = groupEnd;
+  }
 }
 
 // The session proof, world-stills bench and frame sample read per-frame deltas. Counting only, the
@@ -218,10 +292,11 @@ export function createOpaqueStateSort(renderer) {
       scratch[rank] = item;
     }
     if (!ordered) scratch.sort(byState);
+    for (let i = 0; i < n; i++) scratch[i].__sfOrder = i;
+    orderHullRuns(scratch, 0, n);
     const offset = sky ? start - 1 : start;
     for (let i = 0; i < n; i++) {
       const item = scratch[i];
-      item.__sfOrder = i;
       list[offset + i] = item;
       scratch[i] = undefined;
     }
