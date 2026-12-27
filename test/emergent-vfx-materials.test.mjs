@@ -40,6 +40,7 @@ test('electrical contact preserves both zero-coordinate endpoints and floating-o
 test('deposited matter and prism shards are opaque scene-lit bodies with four bounded instance draws',()=>{
   const pools=createEmergentPrimitivePools();pools.update(fixture());
   assert.equal(primaryMeshes(pools).every(mesh=>mesh.isInstancedMesh),true); assert.equal(pools.particles.capacity,96);
+  const programs=[];
   for(const body of [pools.gels,pools.prisms]) {
     assert.equal(body.material.isMeshPhysicalMaterial,true);
     assert.equal(body.material.transparent,false);
@@ -49,7 +50,11 @@ test('deposited matter and prism shards are opaque scene-lit bodies with four bo
     body.material.onBeforeCompile(shader);
     assert.ok(shader.vertexShader.includes('articulate(position)'));
     assert.equal(shader.uniforms.uTime,uniforms(pools.arcs).uTime);
+    assert.equal(shader.uniforms.uDeposit.value, body===pools.gels);
+    programs.push([shader.vertexShader,shader.fragmentShader,body.material.defines,body.material.customProgramCacheKey()]);
   }
+  assert.deepEqual(programs[0],programs[1]);
+  assert.notEqual(pools.gels.material.roughness,pools.prisms.material.roughness);
   assert.equal(pools.prisms.geometry.index,null,'independent face normals preserve optical facets');
   pools.dispose();
 });

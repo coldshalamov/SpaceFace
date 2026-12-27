@@ -16,27 +16,26 @@ const PRISM_CYCLE = Object.freeze({ attack: 0.18, release: 0.28, code: 0 });
 // Both geometry and material use these fronts. Birth supplies local material; retirement is a
 // different traversal, so an intact deposit/crystal never just reverses its spawn animation.
 const MATTER_FRONTS = /* glsl */`
+uniform bool uDeposit;
 float matterArrival(vec3 surface,vec4 response) {
-#if FAMILY == 2
-  float path=surface.x*(0.62+0.12*sin(surface.y*3.0+response.x));
-  path+=0.06*(1.0+sin(surface.y*5.0+response.x));
-  return smoothstep(path,path+0.16,response.y);
-#else
+  if (uDeposit) {
+    float path=surface.x*(0.62+0.12*sin(surface.y*3.0+response.x));
+    path+=0.06*(1.0+sin(surface.y*5.0+response.x));
+    return smoothstep(path,path+0.16,response.y);
+  }
   float facet=0.045*sin(surface.x*6.283185+response.x+surface.z);
   float path=surface.z*0.17+surface.y*0.37+facet;
   return smoothstep(path,path+0.17,response.y);
-#endif
 }
 float matterDrain(vec3 surface,vec4 response) {
-#if FAMILY == 2
-  float path=0.10+0.34*(0.5+0.5*cos(surface.y-response.x))+0.13*(1.0-surface.x);
-  return smoothstep(path,path+0.34,response.w);
-#else
+  if (uDeposit) {
+    float path=0.10+0.34*(0.5+0.5*cos(surface.y-response.x))+0.13*(1.0-surface.x);
+    return smoothstep(path,path+0.34,response.w);
+  }
   // Different tips delaminate first; the breaking front travels down each reflecting face.
   float path=surface.z*0.14+(1.0-surface.y)*0.39;
   path+=0.035*sin(surface.x*12.56637+response.x+surface.z*1.8);
   return smoothstep(path,path+0.26,response.w);
-#endif
 }
 `;
 
@@ -57,8 +56,6 @@ vec3 reactiveFolds(vec2 q,float seed,float clock) {
 // Parameters describe constructed surfaces, not noise final art. Variation changes articulated
 // shape and transport timing, never the simulation's RNG or a moving-position texture hash.
 const DEFORM = /* glsl */`
-${MATTER_FRONTS}
-${REACTIVE_FOLDS}
 attribute vec3 aSurface;
 attribute vec4 iResponse; // stable seed, build/extent, heat, retirement
 attribute float iBorn;
@@ -140,34 +137,33 @@ vec3 articulate(vec3 p) {
   float angle=u+sin(member*3.7+seed)*0.08+(1.0-v)*shoulder*0.08*folded;
   float foldHeight=shoulder*sin(v*3.14159265)*(0.034+0.078*folded);
   return vec3(cos(angle)*r,foldHeight,sin(angle)*r);
-#elif FAMILY == 2
-  // Local material arrives from unequal contact sectors, then ridge crests creep across the
-  // deposited mass. During release one side drains first and the other folds into its furrow.
-  // The radial footprint stays fixed; this is redistribution, not a growing/shrinking object.
-  float arrival=matterArrival(aSurface,iResponse);
-  float drain=matterDrain(aSurface,iResponse);
-  float edge=pow(clamp(u,0.0,1.0),5.0);
-  float creep=(sin(v*5.0-clock*1.8+seed)+0.4*sin(v*9.0+clock*1.1))*0.012;
-  p.xz*=1.0-edge*(0.025+creep)*uMotion;
-  vec2 q=vec2(cos(v),sin(v))*u;
-  vec3 folds=reactiveFolds(q,seed,clock);
-  float interior=1.0-smoothstep(0.70,0.98,u);
-  float wetHeight=0.028+interior*(0.045+folds.x*0.085+folds.y*0.105+folds.z*0.07);
-  if(member<0.5)p.y=wetHeight;
-  p.y=max(0.0,p.y*(0.08+0.92*arrival)*(1.0-drain));
-  p.xz*=1.0-edge*drain*0.035*uMotion;
-  return p;
 #else
-  // Crystal facets nucleate independently from their bases. Once supplied, each splinter
-  // flexes about its own root; the reflecting plane never spins. Retirement peels its tip
-  // into smaller face-local remnants instead of scaling the whole crystal down.
   float arrival=matterArrival(aSurface,iResponse);
   float drain=matterDrain(aSurface,iResponse);
-  float lever=max(0.0,p.y+0.18);
-  float differential=sin(clock*(1.3+member*0.27)+seed+member*2.1);
-  p.x+=(differential*0.025+(1.0-arrival)*(member-1.0)*0.045)*lever*uMotion;
-  p.z+=(sin(clock*(1.1+member*0.18)-seed+member)*0.017+drain*(member-1.0)*0.022)*lever*uMotion;
-  p.y-=drain*lever*0.12*uMotion;
+  if (uDeposit) {
+    // Local material arrives from unequal contact sectors, then ridge crests creep across the
+    // deposited mass. During release one side drains first and the other folds into its furrow.
+    // The radial footprint stays fixed; this is redistribution, not a growing/shrinking object.
+    float edge=pow(clamp(u,0.0,1.0),5.0);
+    float creep=(sin(v*5.0-clock*1.8+seed)+0.4*sin(v*9.0+clock*1.1))*0.012;
+    p.xz*=1.0-edge*(0.025+creep)*uMotion;
+    vec2 q=vec2(cos(v),sin(v))*u;
+    vec3 folds=reactiveFolds(q,seed,clock);
+    float interior=1.0-smoothstep(0.70,0.98,u);
+    float wetHeight=0.028+interior*(0.045+folds.x*0.085+folds.y*0.105+folds.z*0.07);
+    if(member<0.5)p.y=wetHeight;
+    p.y=max(0.0,p.y*(0.08+0.92*arrival)*(1.0-drain));
+    p.xz*=1.0-edge*drain*0.035*uMotion;
+  } else {
+    // Crystal facets nucleate independently from their bases. Once supplied, each splinter
+    // flexes about its own root; the reflecting plane never spins. Retirement peels its tip
+    // into smaller face-local remnants instead of scaling the whole crystal down.
+    float lever=max(0.0,p.y+0.18);
+    float differential=sin(clock*(1.3+member*0.27)+seed+member*2.1);
+    p.x+=(differential*0.025+(1.0-arrival)*(member-1.0)*0.045)*lever*uMotion;
+    p.z+=(sin(clock*(1.1+member*0.18)-seed+member)*0.017+drain*(member-1.0)*0.022)*lever*uMotion;
+    p.y-=drain*lever*0.12*uMotion;
+  }
   return p;
 #endif
 }
@@ -362,11 +358,14 @@ function material(family, uniforms) {
     metalness:family===2?0.12:0.24,clearcoat:family===2?0.42:0.8,clearcoatRoughness:0.15,
     transparent:false,depthWrite:true,toneMapped:false,
   });
-  mat.defines={...mat.defines,FAMILY:family};
+  // Wet ridges and splinters have the same physical layout. Keep their
+  // distinct material responses in one driver program, selected per draw.
+  mat.defines={...mat.defines,FAMILY:2};
   mat.userData.uniforms=uniforms;
   mat.onBeforeCompile=(shader)=>{
     Object.assign(shader.uniforms,uniforms);
-    shader.vertexShader=DEFORM+shader.vertexShader;
+    shader.uniforms.uDeposit={value:family===2};
+    shader.vertexShader=MATTER_FRONTS+REACTIVE_FOLDS+DEFORM+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=articulate(position);');
     shader.fragmentShader=MATTER_FRONTS+REACTIVE_FOLDS+`uniform float uTime; uniform float uMotion; uniform float uFlash;
       varying vec3 vSurface; varying vec4 vResponse; varying float vClock;
@@ -375,13 +374,15 @@ function material(family, uniforms) {
         float ridge=smoothstep(1.0-width-pixel,1.0+pixel,wave);
         return mix(ridge,width,smoothstep(1.3,3.14,fwidth(phase)));
       }\n`+shader.fragmentShader;
-    if(family===2)shader.fragmentShader=shader.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>',/* glsl */`
+    shader.fragmentShader=shader.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>',/* glsl */`
       #include <clearcoat_normal_fragment_maps>
       // Geometry carries the wet ridges; lighting must follow their changing slopes as well.
-      normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
-      #ifdef USE_CLEARCOAT
-        clearcoatNormal=normal;
-      #endif
+      if (uDeposit) {
+        normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+        #ifdef USE_CLEARCOAT
+          clearcoatNormal=normal;
+        #endif
+      }
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',/* glsl */`
       #include <emissivemap_fragment>
@@ -394,41 +395,41 @@ function material(family, uniforms) {
       float breakingEdge=4.0*drained*(1.0-drained);
       float opticalEdge=pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0);
       float transport=vClock;
-      ${family===2?`
-      vec2 q=vec2(cos(vSurface.y),sin(vSurface.y))*vSurface.x;
-      vec3 folds=reactiveFolds(q,vResponse.x,transport);
-      float edgePixel=max(fwidth(vSurface.x)*0.8,0.0015);
-      float boundary=smoothstep(0.924-edgePixel,0.934+edgePixel,vSurface.x)*(1.0-smoothstep(0.947-edgePixel,0.957+edgePixel,vSurface.x));
-      float interior=1.0-smoothstep(0.75,0.97,vSurface.x);
-      // Two wet deposited ridges and a broken lip leave open space between them. A full
-      // opaque disc made the whole force footprint a screen-filling green occluder.
-      float lip=boundary*(0.45+0.55*sin(vSurface.y*5.0+vResponse.x));
-      if(vSurface.z>0.5 || (max(folds.x,folds.y)<0.40 && lip<0.45)) discard;
-      float chargeA=opticalPulseAA(q.x*7.2-transport*3.1+vResponse.x,0.46);
-      float chargeB=opticalPulseAA(q.x*6.1+transport*2.0-vResponse.x,0.38);
-      float creaseA=pow(folds.x,3.0)*chargeA,creaseB=pow(folds.y,3.0)*chargeB;
-      float reaction=folds.z*(0.5+0.5*sin(transport*2.7+q.x*4.0));
-      diffuseColor.rgb*=0.52+folds.x*0.26+folds.y*0.20;
-      totalEmissiveRadiance+=vec3(0.006,0.025,0.013)*(folds.x+folds.y)*interior;
-      totalEmissiveRadiance+=(vec3(0.04,0.64,0.30)*creaseA+vec3(0.025,0.30,0.47)*creaseB
-        +vec3(0.52,0.62,0.14)*reaction)*interior*uFlash*vResponse.z;
-      totalEmissiveRadiance+=vec3(0.015,0.14,0.07)*boundary*(0.16+folds.x*0.22+folds.y*0.2)*uFlash*vResponse.z;
-      totalEmissiveRadiance+=vec3(0.01,0.10,0.05)*(formationEdge*0.8+breakingEdge*0.24)*uFlash;
-      `:`
-      vec3 spectral=0.5+0.5*cos(vec3(0.0,2.1,4.2)+opticalEdge*8.0+vSurface.z*1.7+vResponse.x);
-      float face=floor(min(vSurface.x,0.999)*8.0);
-      float travellingFace=opticalPulseAA(vSurface.y*6.4-transport*(1.7+vSurface.z*0.21)+vResponse.x+face*1.3,0.32);
-      float lateral=fract(vSurface.x*8.0),pixel=max(fwidth(vSurface.x*8.0),0.015);
-      float bevel=1.0-smoothstep(0.025-pixel,0.13+pixel,min(lateral,1.0-lateral));
-      float facingLight=0.18+0.82*pow(max(0.0,dot(normal,normalize(vec3(0.3,0.8,0.5)))),2.0);
-      totalEmissiveRadiance+=(vec3(0.06,0.12,0.17)+spectral*(travellingFace*facingLight*2.3
-        +bevel*(0.55+travellingFace*1.6)+opticalEdge*0.35))*uFlash*vResponse.z;
-      totalEmissiveRadiance+=spectral*(formationEdge*0.7+breakingEdge*0.38)*uFlash;
-      diffuseColor.rgb*=0.70+spectral*opticalEdge*0.8;
-      `}
+      if (uDeposit) {
+        vec2 q=vec2(cos(vSurface.y),sin(vSurface.y))*vSurface.x;
+        vec3 folds=reactiveFolds(q,vResponse.x,transport);
+        float edgePixel=max(fwidth(vSurface.x)*0.8,0.0015);
+        float boundary=smoothstep(0.924-edgePixel,0.934+edgePixel,vSurface.x)*(1.0-smoothstep(0.947-edgePixel,0.957+edgePixel,vSurface.x));
+        float interior=1.0-smoothstep(0.75,0.97,vSurface.x);
+        // Two wet deposited ridges and a broken lip leave open space between them. A full
+        // opaque disc made the whole force footprint a screen-filling green occluder.
+        float lip=boundary*(0.45+0.55*sin(vSurface.y*5.0+vResponse.x));
+        if(vSurface.z>0.5 || (max(folds.x,folds.y)<0.40 && lip<0.45)) discard;
+        float chargeA=opticalPulseAA(q.x*7.2-transport*3.1+vResponse.x,0.46);
+        float chargeB=opticalPulseAA(q.x*6.1+transport*2.0-vResponse.x,0.38);
+        float creaseA=pow(folds.x,3.0)*chargeA,creaseB=pow(folds.y,3.0)*chargeB;
+        float reaction=folds.z*(0.5+0.5*sin(transport*2.7+q.x*4.0));
+        diffuseColor.rgb*=0.52+folds.x*0.26+folds.y*0.20;
+        totalEmissiveRadiance+=vec3(0.006,0.025,0.013)*(folds.x+folds.y)*interior;
+        totalEmissiveRadiance+=(vec3(0.04,0.64,0.30)*creaseA+vec3(0.025,0.30,0.47)*creaseB
+          +vec3(0.52,0.62,0.14)*reaction)*interior*uFlash*vResponse.z;
+        totalEmissiveRadiance+=vec3(0.015,0.14,0.07)*boundary*(0.16+folds.x*0.22+folds.y*0.2)*uFlash*vResponse.z;
+        totalEmissiveRadiance+=vec3(0.01,0.10,0.05)*(formationEdge*0.8+breakingEdge*0.24)*uFlash;
+      } else {
+        vec3 spectral=0.5+0.5*cos(vec3(0.0,2.1,4.2)+opticalEdge*8.0+vSurface.z*1.7+vResponse.x);
+        float face=floor(min(vSurface.x,0.999)*8.0);
+        float travellingFace=opticalPulseAA(vSurface.y*6.4-transport*(1.7+vSurface.z*0.21)+vResponse.x+face*1.3,0.32);
+        float lateral=fract(vSurface.x*8.0),pixel=max(fwidth(vSurface.x*8.0),0.015);
+        float bevel=1.0-smoothstep(0.025-pixel,0.13+pixel,min(lateral,1.0-lateral));
+        float facingLight=0.18+0.82*pow(max(0.0,dot(normal,normalize(vec3(0.3,0.8,0.5)))),2.0);
+        totalEmissiveRadiance+=(vec3(0.06,0.12,0.17)+spectral*(travellingFace*facingLight*2.3
+          +bevel*(0.55+travellingFace*1.6)+opticalEdge*0.35))*uFlash*vResponse.z;
+        totalEmissiveRadiance+=spectral*(formationEdge*0.7+breakingEdge*0.38)*uFlash;
+        diffuseColor.rgb*=0.70+spectral*opticalEdge*0.8;
+      }
     `);
   };
-  mat.customProgramCacheKey=()=>`emergent-structure-${family}-reactive-folds-v6`;
+  mat.customProgramCacheKey=()=> 'emergent-structure-matter-v7';
   return mat;
 }
 
